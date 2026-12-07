@@ -109,6 +109,7 @@ export interface AuditField {
   name: string;
   before: string | null;
   after: string | null;
+  format?: "code";
   nameplate?: AuditNameplateMark;
 }
 

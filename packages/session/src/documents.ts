@@ -4,13 +4,21 @@ import type { Session } from "./sample-session.ts";
 
 /**
  * Technical documents on an asset, an asset type or a location (#172, Doc
- * rules 2-5, 8 and 9). A document is a titled record; its files are
- * numbered versions, uploaded in parts like photos and recordings, and the
- * newest verified one is what people open.
+ * rules 2-5, 8 and 9), and work instructions on a work order (#173). A
+ * document is a titled record; its files are numbered versions, uploaded in
+ * parts like photos and recordings, and the newest verified one is what
+ * people open.
  */
 
-export const documentOwnerKinds = ["asset", "location", "asset_type"] as const;
+export const documentOwnerKinds = [
+  "asset",
+  "location",
+  "asset_type",
+  "work_order",
+] as const;
 export type DocumentOwnerKind = (typeof documentOwnerKinds)[number];
+/** A technical document's owner: everything but a work order, which owns only instructions. */
+export type TechnicalOwnerKind = Exclude<DocumentOwnerKind, "work_order">;
 
 /**
  * Where an asset's documents come from, in source order (DESIGN.md): its
@@ -26,8 +34,10 @@ export const documentSources = [
 export type DocumentSource = (typeof documentSources)[number];
 
 /** A document's owner record: an asset type's documents belong to the organisation. */
-export interface DocumentOwner {
-  kind: DocumentOwnerKind;
+export interface DocumentOwner<
+  K extends DocumentOwnerKind = DocumentOwnerKind,
+> {
+  kind: K;
   id: string;
   name: string;
 }
@@ -41,6 +51,10 @@ export interface DocumentFile {
   byte_size: number;
   verified_at: string;
   created_by_name: string;
+  /** Lower-case hex SHA-256 of the parts' SHA-256s, the upload contract's. */
+  digest: string;
+  /** The size of the parts the digest was taken over. */
+  part_size: number;
 }
 
 /** One row of a documents list. */
@@ -52,6 +66,8 @@ export interface DocumentSummary {
   /** Open "Needs update" notes; null for someone who may not change the document. */
   open_notes: number | null;
   archived_at: string | null;
+  /** A planner marked it to keep on the phones of people assigned to its asset's work (Doc rule 7). */
+  keep_on_phones: boolean;
 }
 
 export interface DocumentGroup {
@@ -66,6 +82,12 @@ export interface DocumentPowers {
   edit: boolean;
   /** Mark "Needs update" with a note. */
   note: boolean;
+  /** Approve a safety procedure's version (Doc rule 6). */
+  approve: boolean;
+  /** Move a work order to another version of its instruction before work starts (Doc rule 5). */
+  use_version: boolean;
+  /** Mark a technical document "Keep on phones" (Doc rule 7). */
+  keep_on_phones: boolean;
 }
 
 /** `GET /api/assets/:id/documents`: the asset's documents in source order. */
@@ -79,7 +101,7 @@ export interface AssetDocuments {
 
 /** `GET /api/locations/:id/documents` and `GET /api/asset-types/:id/documents`. */
 export interface OwnerDocuments {
-  owner: DocumentOwner;
+  owner: DocumentOwner<"location" | "asset_type">;
   documents: DocumentSummary[];
   powers: DocumentPowers;
   max_file_bytes: number;
@@ -134,7 +156,9 @@ export interface DocumentUpload {
  * document serves the whole organisation (`held`: every role they hold at
  * any site, and their company role): anyone who reads any site opens it,
  * anyone who may mark a document anywhere notes it, and only a document
- * role held at company level changes it (product lead, 2026-12-05).
+ * role held at company level changes it (product lead, 2026-12-05). The
+ * same company rule holds for Keep on phones, the Planner's. Approving and
+ * Use vN are for a work order's instructions, so only at a site.
  */
 export function documentPowers(
   scope: "site" | "organisation",
@@ -143,13 +167,15 @@ export function documentPowers(
 ): DocumentPowers {
   const any = (action: Parameters<typeof can>[1]) =>
     held.some((role) => can(role, action));
+  const changes = (action: Parameters<typeof can>[1]) =>
+    scope === "site" ? any(action) : company !== null && can(company, action);
   return {
     open: any("readSiteRecords"),
-    edit:
-      scope === "site"
-        ? any("editDocuments")
-        : company !== null && can(company, "editDocuments"),
+    edit: changes("editDocuments"),
     note: any("markDocumentNeedsUpdate"),
+    approve: scope === "site" && any("approveSafetyProcedure"),
+    use_version: scope === "site" && any("planWorkOrders"),
+    keep_on_phones: changes("planWorkOrders"),
   };
 }
 
@@ -187,6 +213,11 @@ export interface AssetDocumentChain {
   location: Named;
 }
 
+/** A work order's places technical documents come from: its asset's, or its location's alone. */
+export type DocumentChain =
+  | AssetDocumentChain
+  | { asset: null; parents: readonly []; type: null; location: Named };
+
 /**
  * An asset's documents in source order (DESIGN.md "Work order and source
  * order"): one group per source that has any, one row per document even
@@ -194,11 +225,11 @@ export interface AssetDocumentChain {
  * keep their given order within an owner.
  */
 export function groupAssetDocuments(
-  chain: AssetDocumentChain,
+  chain: DocumentChain,
   documents: readonly DocumentSummary[],
 ): { groups: DocumentGroup[]; count: number } {
   const owners: Record<DocumentSource, Array<[DocumentOwnerKind, string]>> = {
-    asset: [["asset", chain.asset.id]],
+    asset: chain.asset ? [["asset", chain.asset.id]] : [],
     parent: chain.parents.map((p) => ["asset", p.id]),
     asset_type: chain.type ? [["asset_type", chain.type.id]] : [],
     location: [["location", chain.location.id]],
@@ -323,6 +354,16 @@ export const DOCUMENT_REFUSALS = [
   "part_size_wrong",
   "part_hash_wrong",
   "part_mismatch",
+  "work_order_locked",
+  "work_order_started",
+  "document_not_technical",
+  "document_not_safety",
+  "document_version_unverified",
+  "document_version_unapproved",
+  "document_approval_role_refused",
+  "document_approval_needs_person",
+  "document_version_not_waiting",
+  "document_not_approvable",
 ] as const;
 export type DocumentRefusal = (typeof DOCUMENT_REFUSALS)[number];
 
@@ -335,6 +376,10 @@ export type DocumentError =
   | { error: "not_allowed" }
   | { error: "bad_request" }
   | { error: "version_taken" }
+  /** Use vN: the issued version isn't the one the Planner saw. */
+  | { error: "work_order_changed" }
+  /** Use vN after work started: the work order keeps `issued_number`. */
+  | { error: "work_order_started"; issued_number: number }
   | {
       error: "invalid";
       field: "title" | "note";

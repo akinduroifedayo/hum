@@ -66,10 +66,38 @@ export const humWrites = {
   },
 };
 
-/** `send` that moves `humWrites` when Hum answers a write. */
+const replyListeners = new Set<{ server: string; listener: () => void }>();
+
+/**
+ * Whether `url` is a call to `server`'s API (a base URL from
+ * `normaliseServer`). Every Hum call is under `/api/`, so another Hum on the
+ * same host under a path never matches.
+ */
+const isTo = (url: string, server: string): boolean =>
+  url.startsWith(`${server}/api/`);
+
+/**
+ * Tells a server's subscribers each time it replies with any HTTP status,
+ * reads and refusals included (never with no connection). The phone store
+ * counts it as heard from Hum, so work made before it isn't made offline
+ * (#396). Replies from any other server tell it nothing.
+ */
+export const humReplies = {
+  subscribe(server: string, listener: () => void): () => void {
+    const entry = { server, listener };
+    replyListeners.add(entry);
+    return () => {
+      replyListeners.delete(entry);
+    };
+  },
+};
+
+/** `send` that tells `humReplies` of every reply and moves `humWrites` when Hum answers a write. */
 export function observeWrites(send: Fetch): Fetch {
   return async (url, init) => {
     const res = await send(url, init);
+    for (const { server, listener } of replyListeners)
+      if (isTo(url, server)) listener();
     const method = (init.method ?? "GET").toUpperCase();
     if (method !== "GET" && method !== "HEAD") {
       writes += 1;

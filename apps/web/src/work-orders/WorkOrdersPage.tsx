@@ -14,6 +14,7 @@ import {
   type MediaKind,
   mainPhotoPath,
   mayHere,
+  mayRecordChecklist,
   mayRecordDowntimeOn,
   moveFrom,
   NEEDS_DAY_AND_SHIFT,
@@ -56,12 +57,20 @@ import {
   useRecordActivity,
 } from "../audit/RecordActivity.tsx";
 import {
+  checklistBlock,
+  stateOf as checklistStateOf,
+  stepAnchor,
+} from "../checklist-model.ts";
+import { draftConfirmation, draftOpen } from "../close-out-draft-model.ts";
+import {
   closeOutRole,
   closeOutTimeRows,
   confirmForPeople,
 } from "../close-out-model.ts";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
+import { WorkOrderDocuments } from "../documents/WorkOrderDocuments.tsx";
+import type { DocumentsApi } from "../documents-api.ts";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { mediaCopy } from "../media-copy.ts";
 import {
@@ -71,6 +80,7 @@ import {
   uploadCardOf,
   type Viewer,
 } from "../media-model.ts";
+import { BreakInPill } from "../planner/BreakIn.tsx";
 import { PlannerWeekPage } from "../planner/PlannerWeekPage.tsx";
 import { readinessCopy } from "../readiness-copy.ts";
 import {
@@ -130,6 +140,7 @@ import {
   type WorkOrderView,
 } from "../work-orders-model.ts";
 import { AssetDowntimePanel, StoppedSignal } from "./AssetDowntime.tsx";
+import { ChecklistSection } from "./ChecklistSection.tsx";
 import {
   CloseOutEditor,
   type CloseOutSettingState,
@@ -141,6 +152,7 @@ import {
   PutOnHoldDialog,
   TimeWorkedStrip,
 } from "./HoldPanel.tsx";
+import { useChecklist } from "./useChecklist.ts";
 import { useWorkOrders } from "./useWorkOrders.ts";
 import {
   MoreMenu,
@@ -155,6 +167,8 @@ const focusable =
   'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
 const pinnedQuery = "(width < 600px)";
+/** How often a drafting close-out is read again (#165). */
+const DRAFT_POLL_MS = 4000;
 
 function subscribePinned(onChange: () => void) {
   const media = window.matchMedia(pinnedQuery);
@@ -169,6 +183,7 @@ function usePinnedActions(): boolean {
   );
 }
 
+import { t } from "@hum/i18n/web";
 import { StatusPill } from "./WorkOrderStatusPill.tsx";
 export interface WorkOrdersPageProps {
   session: Session;
@@ -191,6 +206,8 @@ export interface WorkOrdersPageProps {
   onDowntimeChanged: () => void;
   /** Opens Settings › Crews & shifts, read-only for most roles (#157). */
   onCrews?: () => void;
+  /** Instructions and documents (#173). */
+  documents?: DocumentsApi;
 }
 
 export function WorkOrdersPage({
@@ -212,21 +229,32 @@ export function WorkOrdersPage({
   onOpenAsset,
   onDowntimeChanged,
   onCrews,
+  documents,
 }: WorkOrdersPageProps) {
   const site = currentSite(session);
   const compact = layout === "compact";
   const pinned = usePinnedActions();
   const noRead = noReadOf(session);
   const reads = noRead === null;
-  const works = useWorkOrders({ api, siteId: site.id, online, active: reads });
+  const [board, setBoard] = useState<Board>("work_orders");
+  const works = useWorkOrders({
+    api,
+    siteId: site.id,
+    online,
+    active: reads,
+    refreshProjection: board === "work_orders",
+  });
   const { list, details, loadDetail, reload } = works;
   const view = list.kind === "loading" ? null : list.view;
   const orders = view?.work_orders ?? [];
+  const breakIn = useMemo(
+    () => new Set(view?.break_in_work_order_ids),
+    [view?.break_in_work_order_ids],
+  );
   const subTypes = view?.sub_types ?? [];
   const may = useCallback((a: Action) => mayHere(session, a), [session]);
   // Hidden, not greyed, for anyone who doesn't triage (`147`).
   const triages = triage !== undefined && may("triageRequests");
-  const [board, setBoard] = useState<Board>("work_orders");
   const plan = useMemo<PlanContext>(
     () => ({
       shifts: view?.shifts ?? [],
@@ -247,6 +275,14 @@ export function WorkOrdersPage({
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<Priority[]>([]);
   const [selected, setSelected] = useState<string | null>(opening);
+  const checklist = useChecklist(api, reads ? selected : null, online);
+  const checklistState =
+    checklist.load.kind === "loaded"
+      ? checklistStateOf(checklist.load.record)
+      : null;
+  const [missingChecklistFor, setMissingChecklistFor] = useState<string | null>(
+    null,
+  );
   const [dialog, setDialog] = useState<WorkOrderDialog | null>(null);
   const [popover, setPopover] = useState(false);
   const [more, setMore] = useState(false);
@@ -318,6 +354,7 @@ export function WorkOrdersPage({
     setManualTimeOpen(false);
     setTimeError(null);
     setClosingOut(null);
+    setMissingChecklistFor(null);
     if (selected !== null) loadDetail(selected);
   }, [selected, loadDetail]);
 
@@ -374,6 +411,14 @@ export function WorkOrdersPage({
   const state = selected === null ? undefined : details[selected];
   const detail = shownDetail(state, row);
   const order = detail?.work_order ?? null;
+  // While Hum drafts the close-out (#165), read the work order again until
+  // the draft is ready or failed.
+  const drafting = detail?.closeout_draft?.state === "drafting";
+  useEffect(() => {
+    if (!drafting || !online || selected === null) return;
+    const id = setInterval(() => loadDetail(selected), DRAFT_POLL_MS);
+    return () => clearInterval(id);
+  }, [drafting, online, selected, loadDetail]);
   const record = useRecordActivity(
     "work_order",
     order?.id ?? "",
@@ -432,8 +477,9 @@ export function WorkOrdersPage({
   const refused = useCallback(() => {
     reload();
     if (selected !== null) loadDetail(selected);
+    checklist.reload();
     onRefused();
-  }, [reload, loadDetail, selected, onRefused]);
+  }, [reload, loadDetail, selected, checklist.reload, onRefused]);
 
   const pick = async (option: MoveOption) => {
     if (!order) return;
@@ -450,6 +496,7 @@ export function WorkOrdersPage({
       setMoveProblem(null);
       setClosingOut(order.id);
       void loadCloseOutSetting();
+      checklist.reload();
       return;
     }
     // WO rule 24: starting a Not ready work order asks first, and an unmet
@@ -460,6 +507,18 @@ export function WorkOrdersPage({
     ) {
       openDialog({ kind: "start", id: order.id });
       return;
+    }
+    if (option.kind === "close") {
+      const block = checklistBlock(checklistState);
+      if (block) {
+        setPopover(false);
+        setMissingChecklistFor(order.id);
+        setMoveProblem(block.title);
+        requestAnimationFrame(() =>
+          document.getElementById(stepAnchor(block.stepId))?.focus(),
+        );
+        return;
+      }
     }
     if (option.asks) {
       openDialog({
@@ -488,7 +547,12 @@ export function WorkOrdersPage({
       );
       return;
     }
-    setMoveProblem(refusalText(result.error, codeOf(order), null));
+    setMoveProblem(
+      refusalText(result.error, codeOf(order), null, {
+        workType: order.work_type,
+        mayAuthor: may("buildChecklists"),
+      }),
+    );
     if (refusalReloads(result.error)) refused();
   };
 
@@ -709,6 +773,7 @@ export function WorkOrdersPage({
       places={places}
       setting={view?.priority_setting ?? null}
       mayOverride={may("overridePriority")}
+      mayBuildChecklists={may("buildChecklists")}
       timeZone={site.time_zone}
       plan={plan}
       works={works}
@@ -753,6 +818,7 @@ export function WorkOrdersPage({
     return (
       <>
         <PlannerWeekPage
+          siteId={site.id}
           siteName={site.name}
           timeZone={site.time_zone}
           list={list}
@@ -761,6 +827,7 @@ export function WorkOrdersPage({
           online={online}
           layout={layout}
           canSchedule={may("planWorkOrders")}
+          canLock={may("lockWeek")}
           boardSwitch={boardSwitch(null)}
           onReload={reload}
           onOpenOrder={(id) => {
@@ -818,6 +885,7 @@ export function WorkOrdersPage({
           siteName={site.name}
           list={list}
           rows={listed.rows}
+          breakIn={breakIn}
           counts={listed}
           shown={shown}
           query={query}
@@ -846,6 +914,7 @@ export function WorkOrdersPage({
       boardSwitch={boardSwitch(null)}
       siteName={site.name}
       rows={queue.rows}
+      breakIn={breakIn}
       counts={queue}
       shown={shown}
       query={query}
@@ -874,11 +943,19 @@ export function WorkOrdersPage({
       : [];
   const planning = order ? mayPlan(order, may) : false;
   const closeRole = order ? closeOutRole(order, mayHereOrder, may) : "read";
+  const confirmation = detail
+    ? draftConfirmation(
+        detail,
+        personId,
+        closeRole,
+        may("confirmCloseOutForTechnician"),
+      )
+    : { role: closeRole, speakerId: undefined };
   const closing =
     order !== null &&
     closingOut === order.id &&
     closeRole === "edit" &&
-    order.status === "in_progress";
+    (order.status === "in_progress" || order.status === "complete");
   const viewerName =
     plan.people.find((p) => p.id === personId)?.name ?? session.person.name;
   const closeOutShared =
@@ -910,6 +987,8 @@ export function WorkOrdersPage({
           works,
           notify,
           onRefused: refused,
+          checklist: checklistState,
+          mayBuildChecklists: may("buildChecklists"),
         }
       : null;
   const closeOut =
@@ -917,20 +996,38 @@ export function WorkOrdersPage({
       <CloseOutEditor
         key={order.id}
         {...closeOutShared}
+        mayDecideDraft={confirmation.role === "edit"}
         onCancel={() => setClosingOut(null)}
-        onCompleted={() => setClosingOut(null)}
+        onCompleted={() => {
+          setClosingOut(null);
+          setMissingChecklistFor(null);
+          checklist.reload();
+        }}
+        checklistReady={checklist.load.kind === "loaded"}
+        onChecklistBlocked={() => setMissingChecklistFor(order.id)}
         onRetryLists={() => void loadCloseOutSetting()}
         onTryAgain={() => {
           void loadCloseOutSetting();
           loadDetail(order.id);
         }}
       />
-    ) : detail.closeout !== null || detail.late_closeout.length > 0 ? (
+    ) : detail.closeout !== null ||
+      detail.late_closeout.length > 0 ||
+      draftOpen(detail) ? (
       <CloseOutSummary
         key={order.id}
         {...closeOutShared}
-        role={closeRole}
-        mayConfirmOwn={closeRole === "edit" && order.status === "complete"}
+        onTypeInstead={() => {
+          setClosingOut(order.id);
+          void loadCloseOutSetting();
+          checklist.reload();
+        }}
+        role={confirmation.role}
+        mayKeepFollowUp={may("planWorkOrders")}
+        speakerId={confirmation.speakerId}
+        mayConfirmOwn={
+          confirmation.role === "edit" && order.status === "complete"
+        }
         onPanel={onConfirmPanel}
         candidates={confirmForPeople(
           order,
@@ -1226,6 +1323,49 @@ export function WorkOrdersPage({
           {detail && order ? (
             <WorkOrderSheet
               detail={detail}
+              checklist={
+                <ChecklistSection
+                  key={`checklist-${order.id}`}
+                  order={order}
+                  api={api}
+                  siteId={site.id}
+                  siteName={site.name}
+                  timeZone={site.time_zone}
+                  online={online}
+                  checklist={checklist}
+                  orders={orders.filter(
+                    (other) => other.follow_up_of === order.id,
+                  )}
+                  missingShown={missingChecklistFor === order.id}
+                  readOnly={closing}
+                  assetCode={selectedAsset?.code ?? null}
+                  maySaveTemplate={may("buildChecklists")}
+                  mayRaise={
+                    order.status !== "cancelled" &&
+                    (mayCreate ||
+                      mayRecordChecklist(order, personId, plan.crews, roles))
+                  }
+                  onOpenOrder={open}
+                  onFollowUp={(stepFollowUp) =>
+                    openDialog({ kind: "new", source: order, stepFollowUp })
+                  }
+                  notify={notify}
+                />
+              }
+              documents={
+                documents ? (
+                  <WorkOrderDocuments
+                    key={`documents-${order.id}`}
+                    api={documents}
+                    workOrderId={order.id}
+                    code={codeOf(order)}
+                    online={online}
+                    locked={isLocked(order.status)}
+                    notify={notify}
+                  />
+                ) : null
+              }
+              breakIn={breakIn.has(order.id)}
               source={orders.find((other) => other.id === order.follow_up_of)}
               followUps={orders.filter(
                 (other) => other.follow_up_of === order.id,
@@ -1475,6 +1615,7 @@ function WorkOrderList({
   siteName,
   list,
   rows,
+  breakIn,
   counts,
   shown,
   query,
@@ -1497,6 +1638,7 @@ function WorkOrderList({
   siteName: string;
   list: ReturnType<typeof useWorkOrders>["list"];
   rows: readonly WorkOrder[];
+  breakIn: ReadonlySet<string>;
   counts: {
     total: number;
     open: number;
@@ -1694,6 +1836,7 @@ function WorkOrderList({
                         <span className="wo-row-title">{w.title}</span>
                         <span className="wo-row-meta">{placeText(w)}</span>
                         {isStopped(w) ? <StoppedSignal /> : null}
+                        {breakIn.has(w.id) ? <BreakInPill /> : null}
                       </button>
                       <ReviewBadge table="work_order" id={w.id} />
                     </td>
@@ -1738,6 +1881,7 @@ function WorkOrderList({
                     <span className="wo-narrow-line">
                       <span className="wo-code">{rowCodes(w)}</span>
                       {isStopped(w) ? <StoppedSignal /> : null}
+                      {breakIn.has(w.id) ? <BreakInPill /> : null}
                       <span aria-hidden="true">·</span>
                       {needsDayAndShift(w) ? (
                         <NeedsSchedule />
@@ -1771,6 +1915,7 @@ function Queue({
   boardSwitch,
   siteName,
   rows,
+  breakIn,
   counts,
   shown,
   query,
@@ -1787,6 +1932,7 @@ function Queue({
   plan: PlanContext;
   siteName: string;
   rows: readonly WorkOrder[];
+  breakIn: ReadonlySet<string>;
   counts: { total: number; open: number; closed: number };
   shown: WorkOrderView;
   query: string;
@@ -1838,6 +1984,7 @@ function Queue({
                 <StatusPill status={w.status} />
               </span>
               <span className="wo-card-title">{w.title}</span>
+              {breakIn.has(w.id) ? <BreakInPill /> : null}
               <span className="wo-card-meta">
                 {[
                   placeCode(w),
@@ -1871,6 +2018,9 @@ function Queue({
 
 function WorkOrderSheet({
   detail,
+  checklist,
+  documents,
+  breakIn,
   source,
   followUps,
   downtime,
@@ -1905,14 +2055,17 @@ function WorkOrderSheet({
   closing,
   closeOut,
 }: {
-  /** The close-out is open: the sheet shows it alone under the title (W1). */
+  /** Close-out and its checklist stay in the sheet while the other sections tuck away. */
   closing: boolean;
   closeOut: ReactNode;
+  checklist: ReactNode;
+  documents: ReactNode;
   plan: PlanContext;
   /** The person plans work here (they see controls, not the planner note). */
   planner: boolean;
   onAssign?: () => void;
   detail: WorkOrderDetail;
+  breakIn: boolean;
   source?: WorkOrder;
   followUps: readonly WorkOrder[];
   downtime: ReactNode;
@@ -1959,6 +2112,7 @@ function WorkOrderSheet({
         <p className="wo-meta">
           <span className="hum-tag-id">{codeOf(order)}</span>
           <span>{workTypeLine(order, subTypes)}</span>
+          {breakIn ? <BreakInPill /> : null}
           {mark("work_type")}
           {mark("sub_type_id")}
           <span className="wo-priority-chip">{header.chip}</span>
@@ -2007,6 +2161,12 @@ function WorkOrderSheet({
             />
           ) : null}
           {closeOut}
+        </>
+      )}
+      {checklist}
+      {closing ? null : (
+        <>
+          {documents}
           <Readiness
             order={order}
             may={mayForOrder(order, may, viewer, plan.crews)}
@@ -2087,7 +2247,7 @@ function WorkOrderSheet({
             <dl className="wo-plan-rows">
               {downtime ? (
                 <div className="wo-plan-wide">
-                  <dt>Asset downtime</dt>
+                  <dt>{t("web.work-orders.WorkOrdersPage.WorkOrderSheet")}</dt>
                   <dd>{downtime}</dd>
                 </div>
               ) : null}

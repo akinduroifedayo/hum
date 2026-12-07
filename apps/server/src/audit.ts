@@ -36,12 +36,14 @@ import {
   nameplateFieldId,
   nameplateWasRead,
   type PickEntry,
+  type ProposalField,
   parseCloseOutSetting,
   parseHoldReasons,
   parseNameplateLedger,
   parsePrioritySetting,
   pickLists,
   priorities,
+  proposalFieldLabels,
   readinessCheckLabels,
   readinessChecks,
   readinessOf,
@@ -204,6 +206,9 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'equipment_flag' THEN 'Flags'
   WHEN 'work_order' THEN 'Work orders' WHEN 'media' THEN 'Work orders'
   WHEN 'work_order_time' THEN 'Work orders' WHEN 'work_order_closeout' THEN 'Work orders'
+  WHEN 'checklist_step' THEN 'Work orders' WHEN 'checklist_result' THEN 'Work orders'
+  WHEN 'checklist_signoff' THEN 'Work orders' WHEN 'checklist_template' THEN 'Work orders'
+  WHEN 'closeout_draft' THEN 'Work orders' WHEN 'closeout_ai_field' THEN 'Work orders'
   WHEN 'asset_downtime' THEN 'Assets'
   WHEN 'request' THEN 'Work orders' WHEN 'planner_week' THEN 'Work orders'
   WHEN 'document' THEN 'Documents' WHEN 'document_version' THEN 'Documents'
@@ -213,7 +218,9 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
 /** The Activity kind of an entry; `changed` is its changed columns. */
 const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
-  WHEN e.table_name IN ('work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request') THEN 'Work'
+  WHEN e.table_name IN ('work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
+                        'checklist_step', 'checklist_result', 'checklist_signoff',
+                        'closeout_draft', 'closeout_ai_field') THEN 'Work'
   WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN 'Documents'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
@@ -293,6 +300,8 @@ interface Row {
   event_company_role: boolean | null;
   event_actor_name: string | null;
   current_name: string | null;
+  /** A document entry's issued version's number (#173). */
+  issued_number: number | null;
   actor_email: string | null;
   company_wide: boolean;
   while_on_hold: boolean | null;
@@ -348,7 +357,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN 'person'
            WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
-           WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout') THEN 'work_order'
+           WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout',
+                                 'checklist_step', 'checklist_result', 'checklist_signoff',
+                                 'closeout_draft', 'closeout_ai_field') THEN 'work_order'
            WHEN e.table_name = 'asset_downtime' THEN 'asset'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
@@ -372,7 +383,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
              THEN e.after_value ->> 'person_id'
            WHEN e.table_name IN ${SITE_SETTING_SQL}
              THEN e.after_value ->> 'site_id'
-           WHEN e.table_name IN ('media', 'work_order_time') THEN e.after_value ->> 'work_order_id'
+           WHEN e.table_name IN ('media', 'work_order_time', 'checklist_step', 'checklist_result',
+                                 'checklist_signoff', 'closeout_ai_field') THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name = 'asset_downtime' THEN e.after_value ->> 'asset_id'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN e.after_value ->> 'work_order_id'
@@ -395,9 +407,16 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                 ELSE ${editsSiteDocuments}::boolean END)
       AND ((e.site_id = ${site}::uuid
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
-                                 'asset_downtime', 'document', 'document_version', 'document_note')
+                                 'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
+                                 'asset_downtime', 'document', 'document_version', 'document_note',
+                                 'closeout_ai_field')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
-                AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state'))
+                AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
+            -- An AI draft shows only when a person dismisses it (#165): its
+            -- confirm is the ledger's entries, and Hum's drafting isn't a decision.
+            OR (e.site_id = ${site}::uuid AND e.table_name = 'closeout_draft' AND e.action = 'update'
+                AND e.after_value ->> 'state' = 'dismissed'
+                AND e.before_value ->> 'state' IS DISTINCT FROM 'dismissed'))
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person',
                                                    'document', 'document_version', 'document_note'))
@@ -522,6 +541,7 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
 
 function where(c: Conditions): string {
   const parts = Object.values(c).filter(Boolean);
+  // i18n-ignore: SQL keyword
   return parts.length === 0 ? "TRUE" : parts.join(" AND ");
 }
 
@@ -536,7 +556,10 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
   coalesce(ev.role, wev.role) AS event_role,
   coalesce(ev.company_role, wev.company_role) AS event_company_role,
   coalesce(ev.actor_name, wev.actor_name) AS event_actor_name,
-  ap.name AS current_name`;
+  ap.name AS current_name,
+  CASE WHEN e.table_name = 'document' AND e.after_value ->> 'issued_version_id' IS NOT NULL
+    THEN (SELECT v.number FROM document_version v
+          WHERE v.id = (e.after_value ->> 'issued_version_id')::uuid) END AS issued_number`;
 
 const JOIN_WORK_ORDER_EVENT_OF_STATUS_CHANGE = `LEFT JOIN LATERAL (
        SELECT x.kind, x.reason, x.role, x.company_role, x.actor_name FROM work_order_event x
@@ -706,6 +729,8 @@ async function readNames(
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM work_sub_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_shift WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_crew WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, NULL, title, NULL, NULL FROM checklist_step WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM checklist_template WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT m.id::text, w.code, w.title, NULL, NULL
        FROM media m JOIN work_order w ON w.id = m.work_order_id
        WHERE m.id = ANY ($1::uuid[]) AND m.site_id = $2
@@ -935,6 +960,7 @@ function fieldsOf(
     ];
   }
   if (row.table_name === "equipment_flag") return flagFields(row, show);
+  if (row.table_name === "closeout_ai_field") return aiDraftFields(row, show);
   if (row.table_name === "media") return mediaFields(row, show);
   if (DOCUMENT_TABLES.includes(row.table_name))
     return documentFields(row, show);
@@ -1014,6 +1040,54 @@ function fieldsOf(
 }
 
 type Show = (column: string, value: unknown) => string | null;
+
+/** A drafted value in words: a close-out field as the close-out shows it, a follow-up as the work order it makes. */
+function draftValueWords(field: string, value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (field === "follow_up") {
+    const title = (value as { title?: unknown }).title;
+    return typeof title === "string" ? `New work order: ${title}` : null;
+  }
+  return showValue("work_order_closeout", field, value, {
+    names: new Map(),
+    timeZone: "UTC",
+    entry: {},
+    actor: { id: "", name: "" },
+  });
+}
+
+/**
+ * One decision on a drafted field (AI rule 6, #165): the field with Hum's
+ * draft before and the saved value after when edited or left out, the
+ * saved value alone when confirmed, and for whom and why in someone's place.
+ */
+function aiDraftFields(row: Row, show: Show): AuditField[] {
+  const after = row.after_value;
+  const field = String(after.field);
+  const name = proposalFieldLabels[field as ProposalField] ?? NOT_AVAILABLE;
+  const decision = after.decision;
+  const fields: AuditField[] = [
+    {
+      name,
+      before:
+        decision === "confirmed"
+          ? null
+          : draftValueWords(field, after.ai_value),
+      after:
+        decision === "dismissed"
+          ? "Not used"
+          : draftValueWords(field, after.saved_value),
+    },
+  ];
+  for (const column of ["decided_for", "confirm_reason", "confirm_note"])
+    if (after[column] !== null && after[column] !== undefined)
+      fields.push({
+        name: columnName(row.table_name, column),
+        before: null,
+        after: show(column, after[column]),
+      });
+  return fields;
+}
 
 /** Each readiness check a change touched (#159): its state before and after, and the note given. */
 function readinessFields(was: unknown, now: unknown): AuditField[] {
@@ -1248,14 +1322,20 @@ function mediaFields(row: Row, show: Show): AuditField[] {
 /** A document's title, a version's file and size, a note's text; never the bytes. */
 function documentFields(row: Row, show: Show): AuditField[] {
   const values = row.after_value;
-  const field = (column: string): AuditField => ({
+  const field = (column: string, before: unknown = null): AuditField => ({
     name: columnName(row.table_name, column),
-    before: null,
+    before: before === null ? null : show(column, before),
     after: show(column, values[column]),
   });
   switch (row.table_name) {
     case "document":
-      return row.action === "create" ? [field("title")] : [];
+      if (row.action === "create")
+        return values.kind === "instruction"
+          ? [field("title"), field("safety")]
+          : [field("title")];
+      return ["issued_version_id", "keep_on_phones"]
+        .filter((column) => row.changed.includes(column))
+        .map((column) => field(column, row.before_value?.[column] ?? null));
     case "document_version":
       return row.action === "create"
         ? [field("file_name"), field("byte_size")]
@@ -1335,12 +1415,24 @@ function actionOf(row: Row, viewer: Viewer): string {
       return `${what} uploaded and verified`;
     }
     case "document":
-      if (row.action === "create") return "Document added";
+      if (row.action === "create")
+        return after.kind === "instruction"
+          ? "Work instruction added"
+          : "Document added";
       if (changed.has("archived_at")) return "Document archived";
+      if (changed.has("issued_version_id"))
+        return before.issued_version_id
+          ? `Work order moved to version ${row.issued_number}`
+          : `Issued with version ${row.issued_number}`;
+      if (changed.has("keep_on_phones"))
+        return after.keep_on_phones
+          ? "Kept on phones"
+          : "No longer kept on phones";
       return "Document edited";
     case "document_version":
       if (row.action === "create") return "New version upload started";
       if (changed.has("verified_at")) return "Version uploaded and verified";
+      if (changed.has("approved_at")) return "Safety procedure approved";
       return "Version edited";
     case "document_note":
       if (row.action === "create") return "Marked Needs update";
@@ -1415,6 +1507,40 @@ function actionOf(row: Row, viewer: Viewer): string {
           ? `Close-out confirmed for ${after.confirmed_for_name}`
           : "Close-out confirmed";
       return "Close-out edited";
+    case "checklist_step":
+      if (row.action === "create")
+        return after.from_template_id
+          ? "Checklist step added from a template"
+          : "Checklist step added";
+      if (row.action === "remove") return "Checklist step removed";
+      if (changed.size === 1 && changed.has("position"))
+        return "Checklist steps reordered";
+      return "Checklist step edited";
+    case "checklist_result":
+      return "Checklist result recorded";
+    case "checklist_signoff":
+      return "Checklist signed off";
+    // AI rule 6 (#165): who decided, never Hum.
+    case "closeout_draft":
+      return "AI draft dismissed";
+    case "closeout_ai_field": {
+      const field = proposalFieldLabels[after.field as ProposalField];
+      const decision = after.decision as string;
+      const forWhom =
+        typeof after.decided_for_name === "string"
+          ? ` for ${after.decided_for_name}`
+          : "";
+      return field && ["confirmed", "edited", "dismissed"].includes(decision)
+        ? `AI draft ${decision} · ${field}${forWhom}`
+        : "AI draft decided";
+    }
+    case "checklist_template":
+      if (row.action === "create") return "Checklist template saved";
+      if (changed.has("retired_at"))
+        return after.retired_at
+          ? "Checklist template retired"
+          : "Checklist template brought back";
+      return "Checklist template edited";
     case "work_order_time": {
       const onHold = row.while_on_hold ? " · logged while on hold" : "";
       if (after.kind === "start") return `Timer started${onHold}`;

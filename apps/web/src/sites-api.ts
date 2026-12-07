@@ -5,6 +5,7 @@ import {
   type SiteDetails,
   type SiteError,
   type SiteInput,
+  type SiteMediaSettings,
   type SiteRequestSettings,
   type SitesView,
 } from "@hum/session";
@@ -17,10 +18,12 @@ export type SitesResult<T> = api.Result<T, SiteError>;
 export interface SitesApi {
   list(): Promise<SitesResult<SitesView>>;
   create(input: SiteInput): Promise<SitesResult<SiteDetails>>;
-  /** Site fields, and an Admin's request settings (#167). */
+  /** Site fields, and an Admin's request (#167), recording and language (#165) settings. */
   edit(
     id: string,
-    input: Partial<SiteInput> & Partial<SiteRequestSettings>,
+    input: Partial<SiteInput> &
+      Partial<SiteRequestSettings> &
+      Partial<SiteMediaSettings>,
   ): Promise<SitesResult<SiteDetails>>;
 }
 

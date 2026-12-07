@@ -1,5 +1,6 @@
 import { View } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
+import { brandGlyphs } from "./brand-icons.ts";
 
 type Shape = (
   | { d: string }
@@ -197,6 +198,32 @@ const glyphs = {
   layers: {
     shapes: [
       { d: "M12 3.5 3 8l9 4.5L21 8zM3 12l9 4.5 9-4.5M3 16l9 4.5 9-4.5" },
+    ],
+  },
+  // Brand icons (brand/icons/*.svg): checklist step types (#171).
+  checklist: {
+    strokeWidth: 1.75,
+    shapes: [
+      { d: "M10 6.5h10M10 12h10M10 17.5h10" },
+      { d: "M3.5 6.5l1.5 1.5 2.5-3M3.5 12l1.5 1.5 2.5-3" },
+      { d: "M4 17.5h2.5" },
+    ],
+  },
+  reading: {
+    strokeWidth: 1.75,
+    shapes: [
+      { d: "M4 17.5a8 8 0 1 1 16 0" },
+      { d: "M12 17.5l4-5.5" },
+      { d: "M3 20.5h18" },
+    ],
+  },
+  note: {
+    strokeWidth: 1.75,
+    shapes: [
+      {
+        d: "M5.5 3.5h9l4 4v12a1 1 0 0 1-1 1h-12a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Z",
+      },
+      { d: "M14 3.5v4.5h4.5M8 12.5h8M8 16.5h5" },
     ],
   },
   history: {
@@ -401,6 +428,7 @@ const glyphs = {
     strokeWidth: 1.75,
     shapes: [{ circle: [12, 12, 8.5] }, { d: "M12 11v5.5M12 7.75h.01" }],
   },
+  ...brandGlyphs,
 } satisfies Record<string, Glyph>;
 
 export type IconName = keyof typeof glyphs;

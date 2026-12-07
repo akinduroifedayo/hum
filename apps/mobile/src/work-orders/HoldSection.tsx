@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type HoldReason,
   holdNoteProblem,
@@ -45,7 +46,14 @@ export function PhoneHoldPanel({ panel }: { panel: PhoneHoldPanelView }) {
         },
       ]}
       accessibilityRole="summary"
-      accessibilityLabel={`On hold: ${panel.reason}, ${panel.duration}, ${panel.heldByAt}`}
+      accessibilityLabel={t(
+        "mobile.work-orders.HoldSection.PhoneHoldPanel.accessibilityLabel",
+        {
+          reason: panel.reason,
+          duration: panel.duration,
+          heldByAt: panel.heldByAt,
+        },
+      )}
     >
       <View style={styles.holdHead}>
         <View style={[styles.amberPill, { backgroundColor: colors.amberBg }]}>
@@ -55,7 +63,7 @@ export function PhoneHoldPanel({ panel }: { panel: PhoneHoldPanelView }) {
             color={colors.amberText}
             lines={{ normal: 1, large: "wrap" }}
           >
-            On hold
+            {t("mobile.work-orders.HoldSection.PhoneHoldPanel")}
           </HumText>
         </View>
         <View style={styles.durationWrap}>
@@ -64,7 +72,7 @@ export function PhoneHoldPanel({ panel }: { panel: PhoneHoldPanelView }) {
             color={colors.textSecondary}
             lines={{ normal: 1, large: "wrap" }}
           >
-            Time on hold
+            {t("mobile.work-orders.HoldSection.PhoneHoldPanel.2")}
           </HumText>
           <HumText
             type="body"
@@ -87,7 +95,9 @@ export function PhoneHoldPanel({ panel }: { panel: PhoneHoldPanelView }) {
           </HumText>
           <HumText type="meta" color={colors.textSecondary}>
             {panel.heldByAt}
-            {panel.pending ? " · Saved on device" : ""}
+            {panel.pending
+              ? t("mobile.work-orders.HoldSection.PhoneHoldPanel.3")
+              : ""}
           </HumText>
           {panel.note ? (
             <HumText
@@ -148,7 +158,7 @@ export function PhoneTimeStrip({
       <View style={styles.timeHeader}>
         <View style={styles.timeTitleRow}>
           <HumText type="title-section" color={colors.textPrimary}>
-            Time worked
+            {t("mobile.work-orders.HoldSection.PhoneTimeStrip")}
           </HumText>
           <HumText
             type="body"
@@ -160,17 +170,17 @@ export function PhoneTimeStrip({
           </HumText>
           {strip.timersStopped ? (
             <HumText type="meta" color={colors.textSecondary}>
-              Timers stopped
+              {t("mobile.work-orders.HoldSection.PhoneTimeStrip.2")}
             </HumText>
           ) : null}
         </View>
         {strip.heldText ? (
           <HumText type="meta" color={colors.textSecondary}>
-            On hold{" "}
+            {t("mobile.work-orders.HoldSection.PhoneTimeStrip.3")}{" "}
             <HumText type="meta" mono color={colors.textSecondary}>
               {strip.heldText}
             </HumText>{" "}
-            · counted separately
+            {t("mobile.work-orders.HoldSection.PhoneTimeStrip.4")}
           </HumText>
         ) : null}
       </View>
@@ -194,7 +204,7 @@ export function PhoneTimeStrip({
 
       {strip.people.length === 0 ? (
         <HumText type="body" color={colors.textSecondary}>
-          No time logged yet.
+          {t("mobile.work-orders.HoldSection.PhoneTimeStrip.5")}
         </HumText>
       ) : (
         <View style={styles.personList}>
@@ -208,7 +218,9 @@ export function PhoneTimeStrip({
                 <View style={styles.flex}>
                   <HumText type="body" color={colors.textPrimary}>
                     {person.name}
-                    {person.isViewer ? " (you)" : ""}
+                    {person.isViewer
+                      ? t("mobile.work-orders.HoldSection.PhoneTimeStrip.6")
+                      : ""}
                   </HumText>
                   <HumText
                     type="meta"
@@ -220,8 +232,12 @@ export function PhoneTimeStrip({
                           : colors.textSecondary
                     }
                   >
-                    {person.running ? "Running" : "Stopped"}
-                    {person.whileOnHold ? " · Logged while on hold" : ""}
+                    {person.running
+                      ? t("mobile.work-orders.HoldSection.PhoneTimeStrip.7")
+                      : t("mobile.work-orders.HoldSection.PhoneTimeStrip.8")}
+                    {person.whileOnHold
+                      ? t("mobile.work-orders.HoldSection.PhoneTimeStrip.9")
+                      : ""}
                   </HumText>
                 </View>
               </View>
@@ -237,7 +253,7 @@ export function PhoneTimeStrip({
         <View style={[styles.timeActions, { borderTopColor: colors.hairline }]}>
           {strip.myTimer.canStart ? (
             <Press
-              label="Start timer"
+              label={t("mobile.work-orders.HoldSection.PhoneTimeStrip.label")}
               onPress={startGuarded ? undefined : onStartTimer}
               style={[
                 styles.actionBtn,
@@ -253,12 +269,12 @@ export function PhoneTimeStrip({
                 color={colors.ctaPrimaryFg}
                 style={styles.bold}
               >
-                Start timer
+                {t("mobile.work-orders.HoldSection.PhoneTimeStrip.10")}
               </HumText>
             </Press>
           ) : strip.myTimer.canStop ? (
             <Press
-              label="Stop timer"
+              label={t("mobile.work-orders.HoldSection.PhoneTimeStrip.label.2")}
               onPress={onStopTimer}
               style={[
                 styles.actionBtn,
@@ -275,12 +291,12 @@ export function PhoneTimeStrip({
                 color={colors.textPrimary}
                 style={styles.bold}
               >
-                Stop timer
+                {t("mobile.work-orders.HoldSection.PhoneTimeStrip.11")}
               </HumText>
             </Press>
           ) : null}
           <Press
-            label="Add time"
+            label={t("mobile.work-orders.HoldSection.PhoneTimeStrip.label.3")}
             onPress={onAddTime}
             style={[
               styles.actionBtn,
@@ -292,7 +308,7 @@ export function PhoneTimeStrip({
             ]}
           >
             <HumText type="body" color={colors.textPrimary}>
-              Add time
+              {t("mobile.work-orders.HoldSection.PhoneTimeStrip.12")}
             </HumText>
           </Press>
         </View>
@@ -336,11 +352,15 @@ export function PutOnHoldSheet({
 
   const confirm = () => {
     if (!reasonKey) {
-      setReasonError("Choose a reason before putting this work order on hold.");
+      setReasonError(
+        t("mobile.work-orders.HoldSection.PutOnHoldSheet.confirm"),
+      );
       return;
     }
     if (holdNoteProblem(note)) {
-      setNoteError("Keep the note under 1,000 characters.");
+      setNoteError(
+        t("mobile.work-orders.HoldSection.PutOnHoldSheet.confirm.2"),
+      );
       return;
     }
     setReasonError(null);
@@ -365,9 +385,14 @@ export function PutOnHoldSheet({
         >
           <View style={styles.sheetHeader}>
             <HumText type="title-section" color={colors.textPrimary}>
-              {`Put ${codeOf(order)} on hold`}
+              {t("mobile.work-orders.HoldSection.PutOnHoldSheet", {
+                codeOf: codeOf(order),
+              })}
             </HumText>
-            <TextButton label="Cancel" onPress={onClose} />
+            <TextButton
+              label={t("mobile.work-orders.HoldSection.PutOnHoldSheet.label")}
+              onPress={onClose}
+            />
           </View>
 
           <ScrollView
@@ -376,7 +401,9 @@ export function PutOnHoldSheet({
             keyboardShouldPersistTaps="handled"
           >
             <HumText type="body" color={colors.textSecondary}>
-              {`Time on hold is counted separately. When you take this work order off hold, it returns to ${workOrderStatusLabels[order.status]}.`}
+              {t("mobile.work-orders.HoldSection.PutOnHoldSheet.2", {
+                workOrderStatusLabels: workOrderStatusLabels[order.status],
+              })}
             </HumText>
 
             {timersWarning ? (
@@ -395,7 +422,7 @@ export function PutOnHoldSheet({
             ) : null}
 
             <HumText type="meta" color={colors.textSecondary}>
-              Why is the work stopping?
+              {t("mobile.work-orders.HoldSection.PutOnHoldSheet.3")}
             </HumText>
 
             <View style={styles.reasonOptions}>
@@ -452,12 +479,14 @@ export function PutOnHoldSheet({
             ) : null}
 
             <HumText type="meta" color={colors.textSecondary}>
-              {`An admin can change this list for ${siteName}.`}
+              {t("mobile.work-orders.HoldSection.PutOnHoldSheet.4", {
+                siteName,
+              })}
             </HumText>
 
             <View style={styles.fieldGroup}>
               <HumText type="meta" color={colors.textSecondary}>
-                Note (optional)
+                {t("mobile.work-orders.HoldSection.PutOnHoldSheet.5")}
               </HumText>
               <TextInput
                 value={note}
@@ -466,7 +495,9 @@ export function PutOnHoldSheet({
                   if (noteError) setNoteError(null);
                 }}
                 multiline
-                placeholder="Supplier ETA, permit number, or context"
+                placeholder={t(
+                  "mobile.work-orders.HoldSection.PutOnHoldSheet.placeholder",
+                )}
                 placeholderTextColor={colors.textMuted}
                 style={[
                   styles.noteInput,
@@ -496,7 +527,12 @@ export function PutOnHoldSheet({
                   {error}
                 </HumText>
                 {reasonKey ? (
-                  <TextButton label="Retry" onPress={confirm} />
+                  <TextButton
+                    label={t(
+                      "mobile.work-orders.HoldSection.PutOnHoldSheet.label.2",
+                    )}
+                    onPress={confirm}
+                  />
                 ) : null}
               </View>
             ) : null}
@@ -504,7 +540,13 @@ export function PutOnHoldSheet({
 
           <View style={styles.sheetFooter}>
             <PrimaryButton
-              label={chosen ? `Put on hold · ${chosen.name}` : "Put on hold"}
+              label={
+                chosen
+                  ? t("mobile.work-orders.HoldSection.PutOnHoldSheet.label.3", {
+                      name: chosen.name,
+                    })
+                  : t("mobile.work-orders.HoldSection.PutOnHoldSheet.label.4")
+              }
               onPress={confirm}
             />
           </View>
@@ -539,7 +581,7 @@ export function ManualTimeSheet({
       new Date().toISOString(),
     );
     if (!parsed) {
-      setError("Enter a duration between 1 minute and 24 hours.");
+      setError(t("mobile.work-orders.HoldSection.ManualTimeSheet.confirm"));
       return;
     }
     setError(null);
@@ -563,20 +605,24 @@ export function ManualTimeSheet({
         >
           <View style={styles.sheetHeader}>
             <HumText type="title-section" color={colors.textPrimary}>
-              {`Add time to ${codeOf(order)}`}
+              {t("mobile.work-orders.HoldSection.ManualTimeSheet", {
+                codeOf: codeOf(order),
+              })}
             </HumText>
-            <TextButton label="Cancel" onPress={onClose} />
+            <TextButton
+              label={t("mobile.work-orders.HoldSection.ManualTimeSheet.label")}
+              onPress={onClose}
+            />
           </View>
 
           <View style={styles.sheetContent}>
             <HumText type="body" color={colors.textSecondary}>
-              Add a stretch of your own time worked. Saved on this phone first,
-              then synced.
+              {t("mobile.work-orders.HoldSection.ManualTimeSheet.2")}
             </HumText>
             <View style={styles.manualRow}>
               <View style={styles.flex}>
                 <HumText type="meta" color={colors.textSecondary}>
-                  Hours
+                  {t("mobile.work-orders.HoldSection.ManualTimeSheet.3")}
                 </HumText>
                 <TextInput
                   value={hours}
@@ -597,7 +643,7 @@ export function ManualTimeSheet({
               </View>
               <View style={styles.flex}>
                 <HumText type="meta" color={colors.textSecondary}>
-                  Minutes
+                  {t("mobile.work-orders.HoldSection.ManualTimeSheet.4")}
                 </HumText>
                 <TextInput
                   value={minutes}
@@ -625,7 +671,12 @@ export function ManualTimeSheet({
           </View>
 
           <View style={styles.sheetFooter}>
-            <PrimaryButton label="Add time" onPress={confirm} />
+            <PrimaryButton
+              label={t(
+                "mobile.work-orders.HoldSection.ManualTimeSheet.label.2",
+              )}
+              onPress={confirm}
+            />
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -658,12 +709,20 @@ export function PhoneHoldUndoBar({
       <HumText type="body" color={colors.textOnFill} style={styles.flex}>
         {text}
       </HumText>
-      <Press label="Undo hold" onPress={onUndo} style={styles.undoAction}>
+      <Press
+        label={t("mobile.work-orders.HoldSection.PhoneHoldUndoBar.label")}
+        onPress={onUndo}
+        style={styles.undoAction}
+      >
         <HumText type="body" color={colors.ctaPrimaryBg} style={styles.bold}>
-          Undo
+          {t("mobile.work-orders.HoldSection.PhoneHoldUndoBar")}
         </HumText>
       </Press>
-      <Press label="Dismiss" onPress={onDismiss} style={styles.undoAction}>
+      <Press
+        label={t("mobile.work-orders.HoldSection.PhoneHoldUndoBar.label.2")}
+        onPress={onDismiss}
+        style={styles.undoAction}
+      >
         <Icon name="close" size={16} color={colors.textOnFill} />
       </Press>
     </View>

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { type DocumentFile, documentViewOf } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { Asset } from "expo-asset";
@@ -8,6 +9,8 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { newDeviceId } from "../auth/device-id.ts";
 import { HumText, useShell } from "../shell/ui";
+import { fileDigest } from "../work-orders/media.ts";
+import { readPart } from "../work-orders/media-files.ts";
 import type { DocumentsApi } from "./api.ts";
 import { documentCopy as copy } from "./model.ts";
 import {
@@ -16,6 +19,7 @@ import {
   DocumentProblem,
   documentStyles,
 } from "./ui";
+import { type RenderedCopy, shownCopy } from "./work-order-documents.ts";
 
 const pdfAsset: number = require("./pdf-viewer.html");
 
@@ -44,17 +48,32 @@ export function DocumentViewer({
   api,
   file,
   online,
+  local = null,
+  approving = false,
+  onShown,
 }: {
   api: DocumentsApi;
   file: DocumentFile;
   online: boolean;
+  /** This version's whole copy on the phone, opened with no signal. */
+  local?: string | null;
+  /**
+   * Opened by the person who may approve it: a PDF opens only when pdf.js
+   * reads every page whole, and the copy on screen is hashed for Hum to
+   * check.
+   */
+  approving?: boolean;
+  /** The approver’s rendered copy and digest, or null while it is unavailable. */
+  onShown?: (copy: RenderedCopy | null) => void;
 }) {
   const { colors, platform } = useShell();
   const view = documentViewOf(file.mime_type);
   const web = useRef<WebView<object>>(null);
-  const [preview, setPreview] = useState<{ uri: string; root: string } | null>(
-    null,
-  );
+  const [preview, setPreview] = useState<{
+    uri: string;
+    root: string;
+    digest: string | null;
+  } | null>(null);
   const [pages, setPages] = useState<{ page: number; pages: number } | null>(
     null,
   );
@@ -63,30 +82,48 @@ export function DocumentViewer({
   const [error, setError] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [downloadError, setDownloadError] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const [loadedUri, setLoadedUri] = useState<string | null>(null);
+  const loaded = preview !== null && loadedUri === preview.uri;
+
+  const reachable = online || local !== null;
 
   useEffect(() => {
-    if (!online || view === "download") return;
+    const copy = preview?.digest
+      ? { versionId: file.id, uri: preview.uri, digest: preview.digest }
+      : null;
+    onShown?.(shownCopy({ reachable, loaded, error, copy }));
+  }, [preview, file.id, error, loaded, onShown, reachable]);
+
+  useEffect(() => {
+    if (!reachable || view === "download") return;
     const abort = new AbortController();
     const directory = folder();
-    const source = api.content(file.id);
+    const source = local === null ? api.content(file.id) : null;
     setPreview(null);
     setPages(null);
     setError(false);
-    setLoaded(false);
+    setLoadedUri(null);
 
     async function open() {
-      if (!source) throw new Error("Connection needed");
+      if (!source && local === null) throw new Error("Connection needed");
       directory.create();
       const suffix = file.mime_type.split("/")[1];
       const filename = view === "image" ? `source.${suffix}` : "source.pdf";
       const data = new File(directory, filename);
-      await fetchFile(source, data, file.byte_size, abort.signal);
+      if (local !== null) new File(local).copy(data);
+      else if (source)
+        await fetchFile(source, data, file.byte_size, abort.signal);
+      const hashed = approving
+        ? await fileDigest(data.uri, file.byte_size, file.part_size, readPart)
+        : null;
       let uri = data.uri;
       if (view === "pdf") {
         const asset = await Asset.fromModule(pdfAsset).downloadAsync();
         if (!asset.localUri) throw new Error("PDF renderer unavailable");
-        const html = new File(directory, "preview.html");
+        const html = new File(
+          directory,
+          approving ? "approve.html" : "preview.html",
+        );
         new File(asset.localUri).copy(html);
         uri = html.uri;
       } else if (view === "image") {
@@ -96,7 +133,7 @@ export function DocumentViewer({
           <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
           <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src file:">
           <style>body{margin:0;background:${colors.surfaceSubtle}}img{display:block;width:100%;height:auto}</style>
-          <img alt="Document image">
+          <img alt="${t("mobile.documents.DocumentViewer.imageAlt").replace(/"/g, "&quot;")}">
           <script>
             const image = document.querySelector('img');
             const report = (state) => window.ReactNativeWebView.postMessage(JSON.stringify(state));
@@ -107,7 +144,8 @@ export function DocumentViewer({
           </html>`);
         uri = html.uri;
       }
-      if (!abort.signal.aborted) setPreview({ uri, root: directory.uri });
+      if (abort.signal.aborted) return;
+      setPreview({ uri, root: directory.uri, digest: hashed });
     }
 
     void open()
@@ -123,29 +161,32 @@ export function DocumentViewer({
     };
   }, [
     api,
+    approving,
     attempt,
     colors.surfaceSubtle,
     file.byte_size,
     file.id,
     file.mime_type,
-    online,
+    file.part_size,
+    local,
+    reachable,
     view,
   ]);
 
   useEffect(() => {
-    if (!online || view === "download" || loaded || error) return;
+    if (!reachable || view === "download" || loaded || error) return;
     const timer = setTimeout(() => setError(true), 45_000);
     return () => clearTimeout(timer);
-  }, [attempt, error, loaded, online, view]);
+  }, [attempt, error, loaded, reachable, view]);
 
   async function download() {
-    if (sharing || !online) return;
+    if (sharing || !reachable) return;
     setSharing(true);
     setDownloadError(false);
     const directory = folder();
     try {
-      const source = api.content(file.id);
-      if (!source || !(await Sharing.isAvailableAsync()))
+      const source = local === null ? api.content(file.id) : null;
+      if ((!source && local === null) || !(await Sharing.isAvailableAsync()))
         throw new Error("Download unavailable");
       const name = file.file_name
         .replace(/[\\/:*?"<>|]/g, "_")
@@ -155,7 +196,8 @@ export function DocumentViewer({
         .replace(/^\.+$/, "document");
       directory.create();
       const output = new File(directory, name);
-      await fetchFile(source, output, file.byte_size);
+      if (local !== null) new File(local).copy(output);
+      else if (source) await fetchFile(source, output, file.byte_size);
       await Sharing.shareAsync(output.uri, {
         mimeType: file.mime_type,
         dialogTitle: copy.download,
@@ -182,29 +224,39 @@ export function DocumentViewer({
 
   const downloadAction = (
     <DocumentAction
-      label={sharing ? "Downloading…" : copy.download}
+      label={
+        sharing
+          ? t(
+              "mobile.documents.DocumentViewer.DocumentViewer.downloadAction.label",
+            )
+          : copy.download
+      }
       onPress={download}
-      disabled={!online || sharing}
+      disabled={!reachable || sharing}
     />
   );
-  if (!online) return <DocumentProblem text={copy.connection} offline />;
+  if (!reachable) return <DocumentProblem text={copy.connection} offline />;
   return (
     <View style={documentStyles.stack}>
       <View style={documentStyles.actions}>
         {view !== "download" ? (
           <>
             <DocumentAction
-              label="Zoom out"
+              label={t("mobile.documents.DocumentViewer.DocumentViewer.label")}
               onPress={() => zoom(-0.5)}
               disabled={!loaded || error}
             />
             <DocumentAction
-              label="Zoom in"
+              label={t(
+                "mobile.documents.DocumentViewer.DocumentViewer.label.2",
+              )}
               onPress={() => zoom(0.5)}
               disabled={!loaded || error}
             />
             <DocumentAction
-              label="Fit"
+              label={t(
+                "mobile.documents.DocumentViewer.DocumentViewer.label.3",
+              )}
               onPress={() => zoom(0)}
               disabled={!loaded || error}
             />
@@ -213,15 +265,18 @@ export function DocumentViewer({
         {downloadAction}
       </View>
       {downloadError ? (
-        <DocumentProblem text="Couldn’t download file." retry={download} />
+        <DocumentProblem
+          text={t("mobile.documents.DocumentViewer.DocumentViewer.text")}
+          retry={download}
+        />
       ) : null}
       {view === "download" ? (
         <HumText type="body" color={colors.textSecondary}>
-          Download to open this file type.
+          {t("mobile.documents.DocumentViewer.DocumentViewer")}
         </HumText>
       ) : error ? (
         <DocumentProblem
-          text="Couldn’t open file."
+          text={t("mobile.documents.DocumentViewer.DocumentViewer.text.2")}
           retry={() => setAttempt((value) => value + 1)}
         />
       ) : (
@@ -236,10 +291,16 @@ export function DocumentViewer({
         >
           {preview ? (
             <WebView<object>
-              key={reset}
+              key={`${preview.uri}:${reset}`}
               ref={web}
               accessibilityLabel={
-                view === "image" ? "Document image" : "PDF preview"
+                view === "image"
+                  ? t(
+                      "mobile.documents.DocumentViewer.DocumentViewer.accessibilityLabel",
+                    )
+                  : t(
+                      "mobile.documents.DocumentViewer.DocumentViewer.accessibilityLabel.2",
+                    )
               }
               source={{ uri: preview.uri }}
               originWhitelist={["*"]}
@@ -250,6 +311,11 @@ export function DocumentViewer({
               allowFileAccessFromFileURLs={view === "pdf"}
               allowUniversalAccessFromFileURLs={false}
               allowingReadAccessToURL={preview.root}
+              injectedJavaScript={
+                view === "pdf"
+                  ? `document.querySelector('canvas')?.setAttribute('aria-label', ${JSON.stringify(t("mobile.documents.DocumentViewer.pdfPage"))}); true;`
+                  : undefined
+              }
               setBuiltInZoomControls
               setDisplayZoomControls={false}
               nestedScrollEnabled
@@ -258,13 +324,13 @@ export function DocumentViewer({
                 try {
                   const state = JSON.parse(nativeEvent.data);
                   if (state.error) setError(true);
-                  if (state.image === true) setLoaded(true);
+                  if (state.image === true) setLoadedUri(preview.uri);
                   if (
                     Number.isInteger(state.page) &&
                     Number.isInteger(state.pages)
                   ) {
                     setPages({ page: state.page, pages: state.pages });
-                    setLoaded(true);
+                    setLoadedUri(preview.uri);
                   }
                 } catch {
                   setError(true);
@@ -276,7 +342,9 @@ export function DocumentViewer({
           {!loaded ? (
             <View pointerEvents="none" style={styles.loading}>
               <ActivityIndicator
-                accessibilityLabel="Loading preview"
+                accessibilityLabel={t(
+                  "mobile.documents.DocumentViewer.DocumentViewer.accessibilityLabel.3",
+                )}
                 color={colors.textSecondary}
               />
             </View>
@@ -286,19 +354,26 @@ export function DocumentViewer({
       {pages ? (
         <View style={documentStyles.stack}>
           <DocumentMeta type="meta" color={colors.textSecondary}>
-            {`Page ${pages.page} of ${pages.pages}`}
+            {t("mobile.documents.DocumentViewer.DocumentViewer.2", {
+              page: pages.page,
+              pages: pages.pages,
+            })}
           </DocumentMeta>
           {pages.pages > 1 ? (
             <View style={documentStyles.actions}>
               <DocumentAction
-                label="Previous page"
+                label={t(
+                  "mobile.documents.DocumentViewer.DocumentViewer.label.4",
+                )}
                 disabled={pages.page <= 1}
                 onPress={() =>
                   web.current?.injectJavaScript("window.humPage(-1);true;")
                 }
               />
               <DocumentAction
-                label="Next page"
+                label={t(
+                  "mobile.documents.DocumentViewer.DocumentViewer.label.5",
+                )}
                 disabled={pages.page >= pages.pages}
                 onPress={() =>
                   web.current?.injectJavaScript("window.humPage(1);true;")

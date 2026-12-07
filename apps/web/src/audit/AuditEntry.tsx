@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   auditDisplayFields,
   auditEntryTitle,
@@ -296,7 +297,7 @@ export function whoText(entry: AuditEntryView): string {
   return isPerson(entry)
     ? whoLine(entry)
     : entry.source === "Hum"
-      ? "Hum"
+      ? t("web.audit.AuditEntry.whoText")
       : `${entry.source} · ${entry.actorName}`;
 }
 

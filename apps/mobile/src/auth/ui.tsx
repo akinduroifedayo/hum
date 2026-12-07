@@ -1,5 +1,6 @@
 import { humMarkTiles } from "@hum/session";
 import {
+  controlHeight,
   disabledOpacity,
   iconSize,
   nativeMonoFallback,
@@ -96,16 +97,20 @@ export function Mark() {
 
 export function PrimaryButton({
   label,
+  leading,
   loadingLabel,
   loading = false,
   disabled = false,
+  gloved = false,
   tone = "primary",
   onPress,
 }: {
   label: string;
+  leading?: ReactNode;
   loadingLabel?: string;
   loading?: boolean;
   disabled?: boolean;
+  gloved?: boolean;
   /**
    * `destructive` is the redline fill for an action that ends something;
    * `secondary` is the standard secondary, which AI confirms use.
@@ -134,7 +139,9 @@ export function PrimaryButton({
       style={[
         styles.primary,
         {
-          minHeight: look[platform].primary,
+          minHeight: gloved
+            ? controlHeight.native.button
+            : look[platform].primary,
           borderRadius: ios ? radius.lg : radius.pill,
           backgroundColor: destructive
             ? colors.redline
@@ -151,7 +158,7 @@ export function PrimaryButton({
           : null,
       ]}
     >
-      {loading ? <ActivityIndicator size="small" color={fg} /> : null}
+      {loading ? <ActivityIndicator size="small" color={fg} /> : leading}
       <HumText type="body-large" color={fg} style={styles.strong}>
         {shown}
       </HumText>

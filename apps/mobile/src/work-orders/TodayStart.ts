@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { siteClock } from "@hum/session";
 import { AccessibilityInfo, Alert } from "react-native";
 import type { Connection } from "../shell/sync.ts";
@@ -7,8 +8,9 @@ import { startAlertOf } from "./readiness.ts";
 import type { StartResult } from "./today.ts";
 import type { PhoneWorkOrders } from "./WorkOrdersScreen";
 
-export const todayStartChanged =
-  "Couldn't start this work order. Check its current status and readiness.";
+export const todayStartChanged = t(
+  "mobile.work-orders.TodayStart.todayStartChanged",
+);
 
 export function promptTodayStart(
   source: NonNullable<PhoneWorkOrders["today"]>,
@@ -40,8 +42,8 @@ export function promptTodayStart(
     if (result.ok) {
       AccessibilityInfo.announceForAccessibility(
         result.paused.length
-          ? "Your previous timer paused. Your timer is running here."
-          : "Your timer is running.",
+          ? t("mobile.work-orders.TodayStart.promptTodayStart.apply")
+          : t("mobile.work-orders.TodayStart.promptTodayStart.apply.2"),
       );
     }
     onResult(result);
@@ -52,16 +54,20 @@ export function promptTodayStart(
   }
   const switching =
     runningElsewhere && warning?.kind !== "held"
-      ? `Starting this pauses your timer on ${codeOf(runningElsewhere.order)}. That work order stays In progress.`
+      ? t("mobile.work-orders.TodayStart.promptTodayStart.switching", {
+          codeOf: codeOf(runningElsewhere.order),
+        })
       : null;
   const saved =
     warning && connection === "offline"
       ? source.lastSyncedAt
-        ? `Based on what this phone saved at ${siteClock(new Date(source.lastSyncedAt), timeZone)}.`
-        : "Based on what this phone saved."
+        ? t("mobile.work-orders.TodayStart.promptTodayStart.saved", {
+            siteClock: siteClock(new Date(source.lastSyncedAt), timeZone),
+          })
+        : t("mobile.work-orders.TodayStart.promptTodayStart.saved.2")
       : null;
   Alert.alert(
-    warning?.title ?? "Your timer runs on one work order at a time",
+    warning?.title ?? t("mobile.work-orders.TodayStart.promptTodayStart"),
     [warning?.body, saved, switching].filter(Boolean).join("\n\n"),
     warning?.kind === "held"
       ? [{ text: words.ok, style: "cancel" }]
@@ -71,8 +77,8 @@ export function promptTodayStart(
             text: warning
               ? words.startAnyway
               : row.start === "start_work"
-                ? "Start work"
-                : "Start my timer",
+                ? t("mobile.work-orders.TodayStart.promptTodayStart.text")
+                : t("mobile.work-orders.TodayStart.promptTodayStart.text.2"),
             onPress: apply,
           },
         ],

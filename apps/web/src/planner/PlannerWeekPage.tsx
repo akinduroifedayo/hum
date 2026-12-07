@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type BacklogReadinessFilter,
   buildPlannerWeek,
@@ -7,6 +8,7 @@ import {
   defaultAgendaDay,
   excessDeltaText,
   formatHours,
+  isoWeekNumber,
   liveCrews,
   liveShifts,
   overCapacityText,
@@ -18,6 +20,7 @@ import {
   siteToday,
   siteWorkers,
   type WeekGroupedPmTile,
+  type WeekSingleTile,
   type WorkOrder,
   type WorkOrderDetail,
   type WorkOrderMove,
@@ -35,15 +38,39 @@ import {
 } from "react";
 import { plannerWeekCopy as words } from "../planner-week-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
+import type { ToastAction } from "../shell/Toast.tsx";
 import type { Layout } from "../shell-model.ts";
 import { siteTimeZoneName } from "../site-fields.ts";
+import { createWeekApi, type WeekApi } from "../week-api.ts";
+import { weekCopy } from "../week-copy.ts";
+import {
+  breakInTileName as breakInName,
+  breakInTileIds,
+  lockPreviewOf,
+  moveNeedsReason,
+  placesOutsideBaseline,
+  scheduleChangesCount,
+  showsConnectionNote,
+  siteMoment,
+  weekHeaderItems,
+  weekLockStateOf,
+} from "../week-model.ts";
 import type { ListState } from "../work-orders/useWorkOrders.ts";
 import type { WorkAsset, WorkPlace } from "../work-orders/WorkOrderDialogs.tsx";
 import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import type { WorkOrdersResult } from "../work-orders-api.ts";
 import { codeOf, refusalText } from "../work-orders-model.ts";
+import { BreakInMarker, ProposalMark } from "./BreakIn.tsx";
+import { DraftWeekRow, DraftWeekSheet, useDraftWeek } from "./DraftWeek.tsx";
+import { ScheduleChangesSheet } from "./ScheduleChangesSheet.tsx";
+import { useWeekLock } from "./useWeekLock.ts";
+import { WeekBand } from "./WeekBand.tsx";
+import { LockWeekDialog, UnlockWeekDialog } from "./WeekLockDialogs.tsx";
+
+const defaultWeekApi = createWeekApi();
 
 export interface PlannerWeekPageProps {
+  siteId: string;
   siteName: string;
   timeZone: string;
   list: ListState;
@@ -53,6 +80,9 @@ export interface PlannerWeekPageProps {
   layout: Layout;
   /** True only when the user holds Planner scheduling permission (`planWorkOrders`). */
   canSchedule: boolean;
+  /** `lockWeek`: only the Planner locks and unlocks the week (#175). */
+  canLock: boolean;
+  weekApi?: WeekApi;
   boardSwitch: ReactNode;
   onReload: () => void;
   onOpenOrder: (id: string) => void;
@@ -66,13 +96,14 @@ export interface PlannerWeekPageProps {
       scheduled_day?: string | null;
       scheduled_shift_id?: string | null;
       scheduled_start_time?: string | null;
+      reason?: string;
     },
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
   onMoveOrder: (
     id: string,
     move: WorkOrderMove,
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
-  notify: (text: string, done?: boolean) => void;
+  notify: (text: string, done?: boolean, action?: ToastAction) => void;
   onRefused: () => void;
 }
 
@@ -83,6 +114,8 @@ interface PlacementDraft {
   crewId: string;
   leadId: string;
   startTime: string;
+  /** Required when the move touches a locked week (#175). */
+  reason: string;
 }
 
 interface OffShiftDropNotice {
@@ -94,6 +127,7 @@ interface OffShiftDropNotice {
 }
 
 export function PlannerWeekPage({
+  siteId,
   siteName,
   timeZone,
   list,
@@ -102,6 +136,8 @@ export function PlannerWeekPage({
   online,
   layout,
   canSchedule,
+  canLock,
+  weekApi = defaultWeekApi,
   boardSwitch,
   onReload,
   onOpenOrder,
@@ -142,6 +178,10 @@ export function PlannerWeekPage({
     null,
   );
   const returnFocusTo = useRef<HTMLElement | null>(null);
+  const [reasonMissing, setReasonMissing] = useState(false);
+  const [lockDialog, setLockDialog] = useState<"lock" | "unlock" | null>(null);
+  const [changesOpen, setChangesOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
 
   const [narrow, setNarrow] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth < 768 : false,
@@ -226,6 +266,69 @@ export function PlannerWeekPage({
   const activeShifts = useMemo(() => liveShifts(shifts), [shifts]);
   const workers = useMemo(() => siteWorkers(people), [people]);
 
+  // Locked weeks and Draft week (#175).
+  const weekLock = useWeekLock({
+    api: weekApi,
+    siteId,
+    weekStart,
+    online,
+    refresh: loadedAt,
+  });
+  const weekView = weekLock.load.kind === "loading" ? null : weekLock.load.view;
+  const weekAccess = {
+    mayLock: canLock,
+    draftAvailable: weekLock.draftAvailable,
+    online,
+  };
+  const headerItems = weekHeaderItems(
+    weekLockStateOf(weekLock.load),
+    weekAccess,
+  );
+  const breakIn = useMemo(() => breakInTileIds(weekView), [weekView]);
+  const breakInTileName = (tile: WeekSingleTile) =>
+    breakInName(
+      codeOf(tile.order),
+      tile.order.title,
+      tile.hours,
+      tile.ready ? null : `${words.notReady}: ${tile.unmetLabels.join(", ")}`,
+    );
+  const plan = useMemo(
+    () => ({ weekStart, orders, shifts, crews }),
+    [weekStart, orders, shifts, crews],
+  );
+  const openBacklog = () => {
+    if (compact) setBacklogSheetOpen(true);
+    else setBacklogOpen(true);
+  };
+  const draft = useDraftWeek({
+    api: weekApi,
+    siteId,
+    ctx: plan,
+    onUnavailable: weekLock.hideDraft,
+    onRefused,
+    onConfirmed: (scheduled, left) => {
+      notify(weekCopy.confirmedToast(scheduled, left), true, {
+        label: weekCopy.openBacklog,
+        run: openBacklog,
+        presentation: "work-area",
+      });
+      onReload();
+    },
+  });
+  const lockOrUnlock = async (reason: string | null) => {
+    const res =
+      reason === null
+        ? await weekApi.lock(siteId, weekStart)
+        : await weekApi.unlock(siteId, weekStart, reason);
+    if (res.ok) {
+      weekLock.show(res.value);
+      onReload();
+      return true;
+    }
+    if (res.error.error === "role_refused") onRefused();
+    return false;
+  };
+
   const openPlacement = (
     order: WorkOrder,
     preset?: { day?: string; shiftId?: string | null; crewId?: string | null },
@@ -256,7 +359,9 @@ export function PlannerWeekPage({
       crewId: defaultCrewId,
       leadId: order.lead_id ?? "",
       startTime: order.scheduled_start_time ?? "",
+      reason: "",
     });
+    setReasonMissing(false);
   };
 
   const closePlacement = () => {
@@ -352,6 +457,12 @@ export function PlannerWeekPage({
     });
   }, [placement, placementOrder, shifts, crews, orders]);
 
+  const placementNeedsReason =
+    placement !== null &&
+    placementOrder !== null &&
+    placementOrder.status !== "approved" &&
+    moveNeedsReason(weekView, placementOrder.scheduled_day, placement.day);
+
   const handleSaveAsPlanned = async () => {
     if (!placement || !placementOrder || saving) return;
     setSaving(true);
@@ -387,6 +498,10 @@ export function PlannerWeekPage({
       await handleSaveAsPlanned();
       return;
     }
+    if (placementNeedsReason && placement.reason.trim() === "") {
+      setReasonMissing(true);
+      return;
+    }
     setSaving(true);
     setPlacementError(null);
 
@@ -396,6 +511,7 @@ export function PlannerWeekPage({
       scheduled_day: placement.day,
       scheduled_shift_id: placement.shiftId,
       scheduled_start_time: placement.startTime.trim() || null,
+      ...(placementNeedsReason ? { reason: placement.reason.trim() } : {}),
     });
 
     if (!updated.ok) {
@@ -512,6 +628,29 @@ export function PlannerWeekPage({
 
   const primaryOverload = week.overloadedDays[0] ?? null;
 
+  const weekActions: Record<
+    "draft" | "lock" | "unlock" | "changes",
+    () => void
+  > = {
+    draft: () => void draft.start(),
+    lock: () => setLockDialog("lock"),
+    unlock: () => setLockDialog("unlock"),
+    changes: () => setChangesOpen(true),
+  };
+  const weekActionLabel = (item: keyof typeof weekActions) =>
+    item === "draft"
+      ? draft.state.kind === "preparing"
+        ? weekCopy.drafting
+        : weekCopy.draftWeek
+      : item === "lock"
+        ? weekCopy.lockWeek
+        : item === "unlock"
+          ? weekCopy.unlockWeek
+          : weekCopy.scheduleChanges(scheduleChangesCount(weekView));
+  const optionItems = headerItems.filter(
+    (item): item is keyof typeof weekActions => item in weekActions,
+  );
+
   const backlogPanel = (
     <aside
       className={`pw-backlog${medium ? " is-slideover" : ""}`}
@@ -522,7 +661,10 @@ export function PlannerWeekPage({
           {words.backlogTitle}
         </h2>
         <span className="pw-backlog-meta">
-          {week.backlogAll.length} · {formatHours(week.backlogHours)} h
+          {t("web.planner.PlannerWeekPage.PlannerWeekPage.backlogPanel", {
+            length: week.backlogAll.length,
+            formatHours: formatHours(week.backlogHours),
+          })}
         </span>
         {compact ? (
           <button
@@ -536,7 +678,9 @@ export function PlannerWeekPage({
         ) : null}
       </div>
       <fieldset className="pw-backlog-tabs">
-        <legend className="sr-only">Backlog filter</legend>
+        <legend className="sr-only">
+          {t("web.planner.PlannerWeekPage.PlannerWeekPage.backlogPanel.2")}
+        </legend>
         {(
           [
             ["all", words.backlogFilterAll],
@@ -606,7 +750,12 @@ export function PlannerWeekPage({
                     {codeOf(card.order)}
                   </span>
                 </span>
-                <span className="pw-hours">{formatHours(card.hours)} h</span>
+                <span className="pw-hours">
+                  {t(
+                    "web.planner.PlannerWeekPage.PlannerWeekPage.backlogPanel.3",
+                    { formatHours: formatHours(card.hours) },
+                  )}
+                </span>
               </div>
               <button
                 type="button"
@@ -691,22 +840,99 @@ export function PlannerWeekPage({
               ›
             </button>
           </div>
-          {!compact ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn-secondary"
-              aria-expanded={backlogOpen}
-              onClick={() => setBacklogOpen((v) => !v)}
-            >
-              {words.backlogToggle(week.backlogAll.length)}
-            </button>
+          {headerItems.map((item) => {
+            if (item === "backlog")
+              return compact ? null : (
+                <button
+                  key={item}
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  aria-expanded={backlogOpen}
+                  onClick={() => setBacklogOpen((v) => !v)}
+                >
+                  {words.backlogToggle(week.backlogAll.length)}
+                </button>
+              );
+            if (item === "locked")
+              return (
+                <span key={item} className="wk-pill is-neutral">
+                  <Icon id="lock" size={14} />
+                  {weekCopy.locked}
+                </span>
+              );
+            // 768–1279px and narrower: the rest sit in Week options.
+            if (layout === "compact") return null;
+            return (
+              <button
+                key={item}
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={item === "draft" && draft.state.kind === "preparing"}
+                onClick={weekActions[item]}
+              >
+                {item === "draft" ? null : (
+                  <Icon
+                    id={item === "changes" ? "history" : "lock"}
+                    size={16}
+                  />
+                )}
+                {weekActionLabel(item)}
+                {item === "draft" ? <ProposalMark /> : null}
+              </button>
+            );
+          })}
+          {layout === "compact" && optionItems.length > 0 ? (
+            <div className="wk-options">
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                aria-expanded={optionsOpen}
+                aria-controls="wk-options-list"
+                onClick={() => setOptionsOpen((v) => !v)}
+              >
+                {weekCopy.weekOptions}
+                <Icon id="chevron-down" size={16} />
+              </button>
+              {optionsOpen ? (
+                <ul id="wk-options-list" className="wk-options-list">
+                  {optionItems.map((item) => (
+                    <li key={item}>
+                      <button
+                        type="button"
+                        className="wk-options-item"
+                        disabled={
+                          item === "draft" && draft.state.kind === "preparing"
+                        }
+                        onClick={() => {
+                          setOptionsOpen(false);
+                          weekActions[item]();
+                        }}
+                      >
+                        {weekActionLabel(item)}
+                        {item === "draft" ? <ProposalMark /> : null}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </header>
 
+      <DraftWeekRow
+        state={draft.state}
+        weekStart={weekStart}
+        onStop={draft.close}
+        onRetry={draft.start}
+      />
+
       {!online ? (
         <div className="pw-banner" role="status">
           <span>{words.offlineBanner(loadedAt)}</span>
+          {showsConnectionNote(weekAccess) ? (
+            <span className="wk-meta">{weekCopy.needsConnection}</span>
+          ) : null}
           <button
             type="button"
             className="hum-btn hum-btn-secondary"
@@ -760,10 +986,19 @@ export function PlannerWeekPage({
         </div>
       ) : null}
 
+      <WeekBand
+        load={weekLock.load}
+        timeZone={timeZone}
+        online={online}
+        onRetry={weekLock.retry}
+      />
+
       {!compact ? (
         <section
           className="pw-summary-strip"
-          aria-label="Week capacity summary"
+          aria-label={t(
+            "web.planner.PlannerWeekPage.PlannerWeekPage.aria-label",
+          )}
         >
           <div className="pw-summary-total">
             <span className="pw-ratio-hero">
@@ -836,9 +1071,16 @@ export function PlannerWeekPage({
         </div>
       ) : compact ? (
         /* Narrow web (<768px) day agenda */
-        <section className="pw-agenda" aria-label="Day agenda">
+        <section
+          className="pw-agenda"
+          aria-label={t(
+            "web.planner.PlannerWeekPage.PlannerWeekPage.aria-label.2",
+          )}
+        >
           <fieldset className="pw-day-strip">
-            <legend className="sr-only">Days of week</legend>
+            <legend className="sr-only">
+              {t("web.planner.PlannerWeekPage.PlannerWeekPage")}
+            </legend>
             {week.days.map((d) => (
               <button
                 key={d.day}
@@ -914,7 +1156,9 @@ export function PlannerWeekPage({
                           {tile.assetCode ?? tile.assetName}
                         </span>
                         <span className="pw-hours">
-                          {formatHours(tile.hours)} h
+                          {t("web.planner.PlannerWeekPage.PlannerWeekPage.2", {
+                            formatHours: formatHours(tile.hours),
+                          })}
                         </span>
                       </div>
                       <span className="pw-tile-title">{tile.assetName}</span>
@@ -927,6 +1171,11 @@ export function PlannerWeekPage({
                       key={tile.id}
                       type="button"
                       className={`pw-tile${tile.ready ? "" : " is-not-ready"}`}
+                      aria-label={
+                        breakIn.has(tile.order.id)
+                          ? breakInTileName(tile)
+                          : undefined
+                      }
                       onClick={() => onOpenOrder(tile.order.id)}
                     >
                       <div className="pw-card-top">
@@ -934,10 +1183,13 @@ export function PlannerWeekPage({
                           {codeOf(tile.order)}
                         </span>
                         <span className="pw-hours">
-                          {formatHours(tile.hours)} h
+                          {t("web.planner.PlannerWeekPage.PlannerWeekPage.2", {
+                            formatHours: formatHours(tile.hours),
+                          })}
                         </span>
                       </div>
                       <span className="pw-tile-title">{tile.order.title}</span>
+                      {breakIn.has(tile.order.id) ? <BreakInMarker /> : null}
                       {!tile.ready ? (
                         <div className="pw-not-ready">
                           <span aria-hidden="true">▲</span>
@@ -968,8 +1220,11 @@ export function PlannerWeekPage({
             aria-expanded={backlogSheetOpen}
             onClick={() => setBacklogSheetOpen(true)}
           >
-            {words.backlogTitle} · {week.backlogAll.length} ·{" "}
-            {formatHours(week.backlogHours)} h
+            {t("web.planner.PlannerWeekPage.PlannerWeekPage.3", {
+              backlogTitle: words.backlogTitle,
+              length: week.backlogAll.length,
+              formatHours: formatHours(week.backlogHours),
+            })}
           </button>
 
           {backlogSheetOpen ? (
@@ -1113,7 +1368,14 @@ export function PlannerWeekPage({
                                           {tile.assetCode ?? tile.assetName}
                                         </span>
                                         <span className="pw-hours">
-                                          {formatHours(tile.hours)} h
+                                          {t(
+                                            "web.planner.PlannerWeekPage.PlannerWeekPage.2",
+                                            {
+                                              formatHours: formatHours(
+                                                tile.hours,
+                                              ),
+                                            },
+                                          )}
                                         </span>
                                       </div>
                                       <span className="pw-tile-title">
@@ -1130,6 +1392,11 @@ export function PlannerWeekPage({
                                       className={`pw-tile${tile.ready ? "" : " is-not-ready"}`}
                                       draggable={allowMutate}
                                       title={`${codeOf(tile.order)} · ${tile.order.title}${tile.ready ? "" : ` · ${words.notReady}: ${tile.unmetLabels.join(", ")}`}`}
+                                      aria-label={
+                                        breakIn.has(tile.order.id)
+                                          ? breakInTileName(tile)
+                                          : undefined
+                                      }
                                       onDragStart={(e) =>
                                         handleDragStart(e, tile.order.id)
                                       }
@@ -1141,12 +1408,22 @@ export function PlannerWeekPage({
                                           {codeOf(tile.order)}
                                         </span>
                                         <span className="pw-hours">
-                                          {formatHours(tile.hours)} h
+                                          {t(
+                                            "web.planner.PlannerWeekPage.PlannerWeekPage.2",
+                                            {
+                                              formatHours: formatHours(
+                                                tile.hours,
+                                              ),
+                                            },
+                                          )}
                                         </span>
                                       </div>
                                       <span className="pw-tile-title">
                                         {tile.order.title}
                                       </span>
+                                      {breakIn.has(tile.order.id) ? (
+                                        <BreakInMarker />
+                                      ) : null}
                                       {!tile.ready ? (
                                         <div className="pw-not-ready">
                                           <span aria-hidden="true">▲</span>
@@ -1354,6 +1631,43 @@ export function PlannerWeekPage({
                 )
               ) : null}
 
+              {placementPreview?.ok &&
+              placesOutsideBaseline(
+                weekView,
+                placementOrder.id,
+                placement.day,
+              ) ? (
+                <div className="wk-flag is-breakin">
+                  <Icon id="break-in" size={16} />
+                  {weekCopy.notInBaseline}
+                </div>
+              ) : null}
+
+              {placementNeedsReason ? (
+                <label className="hum-field">
+                  <span className="hum-field-label">
+                    {weekCopy.changeReasonLabel}
+                  </span>
+                  <textarea
+                    className="hum-input wk-textarea"
+                    value={placement.reason}
+                    maxLength={500}
+                    aria-invalid={reasonMissing}
+                    aria-describedby="pw-reason-help"
+                    onChange={(e) => {
+                      const reason = e.target.value;
+                      setPlacement((p) => (p ? { ...p, reason } : p));
+                      if (reason.trim() !== "") setReasonMissing(false);
+                    }}
+                  />
+                  <span id="pw-reason-help" className="hum-type-meta">
+                    {reasonMissing
+                      ? weekCopy.changeReasonMissing
+                      : weekCopy.changeReasonHelper}
+                  </span>
+                </label>
+              ) : null}
+
               {placementError ? (
                 <div className="pw-drop-notice" role="alert">
                   {placementError}
@@ -1393,6 +1707,45 @@ export function PlannerWeekPage({
         </div>
       ) : null}
 
+      {lockDialog === "lock" ? (
+        <LockWeekDialog
+          preview={lockPreviewOf(plan)}
+          siteName={siteName}
+          zoneName={zoneName}
+          onLock={() => lockOrUnlock(null)}
+          onClose={() => setLockDialog(null)}
+        />
+      ) : null}
+      {lockDialog === "unlock" && weekView?.week ? (
+        <UnlockWeekDialog
+          weekNumber={isoWeekNumber(weekStart)}
+          lockedAt={siteMoment(weekView.week.locked_at, timeZone)}
+          onUnlock={(reason) => lockOrUnlock(reason)}
+          onClose={() => setLockDialog(null)}
+        />
+      ) : null}
+      {changesOpen ? (
+        <ScheduleChangesSheet
+          load={weekLock.load}
+          ctx={plan}
+          siteName={siteName}
+          zoneName={zoneName}
+          timeZone={timeZone}
+          onRetry={weekLock.retry}
+          onClose={() => setChangesOpen(false)}
+        />
+      ) : null}
+      {draft.state.kind === "open" ? (
+        <DraftWeekSheet
+          state={draft.state}
+          ctx={plan}
+          people={people}
+          workers={workers}
+          dispatch={draft.dispatch}
+          onConfirm={() => void draft.confirm()}
+        />
+      ) : null}
+
       {/* Grouped PMs Dialog */}
       {groupedModal ? (
         <div className="hum-dialog-backdrop" role="presentation">
@@ -1426,8 +1779,10 @@ export function PlannerWeekPage({
                   <div className="pw-card-top">
                     <span className="hum-tag-id pw-code">{codeOf(wo)}</span>
                     <span className="pw-hours">
-                      {formatHours(wo.estimated_hours ?? 0)} h ·{" "}
-                      {workOrderStatusLabels[wo.status]}
+                      {t("web.planner.PlannerWeekPage.PlannerWeekPage.4", {
+                        formatHours: formatHours(wo.estimated_hours ?? 0),
+                        workOrderStatusLabels: workOrderStatusLabels[wo.status],
+                      })}
                     </span>
                   </div>
                   <span className="pw-tile-title">{wo.title}</span>

@@ -1,72 +1,139 @@
 // Settings › Close-out (#162, DESIGN #151 Close-out row; b7-05 rows and lane).
+import { t } from "@hum/i18n/web";
 
 export const closeOutSettingsCopy = {
-  title: "Close-out",
-  navLabel: "Close-out",
-  navHelper: "Required fields and pick lists per work type",
+  title: t("web.close-out-settings-copy.closeOutSettingsCopy.title"),
+  navLabel: t("web.close-out-settings-copy.closeOutSettingsCopy.navLabel"),
+  navHelper: t("web.close-out-settings-copy.closeOutSettingsCopy.navHelper"),
   scope: (siteName: string) =>
-    `Applies to work completed at ${siteName} from now on. Past close-outs keep what was recorded.`,
-  workTypes: "Work type",
-  requiredHeading: "Required to complete",
-  requiredHelp:
-    "Marking Complete waits for these. Time worked comes from each person’s timer.",
-  closeAutomatically: "Close automatically",
-  closeAutomaticallyHelp:
-    "Closed as soon as it’s Complete with its close-out confirmed. Off: a supervisor reviews and closes it.",
+    t("web.close-out-settings-copy.closeOutSettingsCopy.scope", { siteName }),
+  workTypes: t("web.close-out-settings-copy.closeOutSettingsCopy.workTypes"),
+  requiredHeading: t(
+    "web.close-out-settings-copy.closeOutSettingsCopy.requiredHeading",
+  ),
+  requiredHelp: t(
+    "web.close-out-settings-copy.closeOutSettingsCopy.requiredHelp",
+  ),
+  closeAutomatically: t(
+    "web.close-out-settings-copy.closeOutSettingsCopy.closeAutomatically",
+  ),
+  closeAutomaticallyHelp: t(
+    "web.close-out-settings-copy.closeOutSettingsCopy.closeAutomaticallyHelp",
+  ),
+  closeAutomaticallyLater: t(
+    "web.close-out-settings-copy.closeOutSettingsCopy.closeAutomaticallyLater",
+  ),
+  humDefault: t("web.close-out-settings-copy.closeOutSettingsCopy.humDefault"),
+  changed: t("web.close-out-settings-copy.closeOutSettingsCopy.changed"),
+  reset: t("web.close-out-settings-copy.closeOutSettingsCopy.reset"),
+  resetLabel: (type: string) =>
+    t("web.close-out-settings-copy.closeOutSettingsCopy.resetLabel", { type }),
   listHeading: {
-    problem: "Problem list",
-    cause: "Cause list",
-    remedy: "Remedy list",
+    problem: t(
+      "web.close-out-settings-copy.closeOutSettingsCopy.listHeading.problem",
+    ),
+    cause: t(
+      "web.close-out-settings-copy.closeOutSettingsCopy.listHeading.cause",
+    ),
+    remedy: t(
+      "web.close-out-settings-copy.closeOutSettingsCopy.listHeading.remedy",
+    ),
   },
   listCount: (live: number, max: number) =>
-    `${live + 1} of ${max} choices · Other is always last`,
-  otherRow: "Other",
-  otherHelp: "Always last. Asks for the words.",
+    t("web.close-out-settings-copy.closeOutSettingsCopy.listCount", {
+      value: live + 1,
+      max,
+    }),
+  otherRow: t("web.close-out-settings-copy.closeOutSettingsCopy.otherRow"),
+  otherHelp: t("web.close-out-settings-copy.closeOutSettingsCopy.otherHelp"),
   addLabel: {
-    problem: "New problem",
-    cause: "New cause",
-    remedy: "New remedy",
+    problem: t(
+      "web.close-out-settings-copy.closeOutSettingsCopy.addLabel.problem",
+    ),
+    cause: t("web.close-out-settings-copy.closeOutSettingsCopy.addLabel.cause"),
+    remedy: t(
+      "web.close-out-settings-copy.closeOutSettingsCopy.addLabel.remedy",
+    ),
   },
   addPlaceholder: {
-    problem: "e.g. Seized",
-    cause: "e.g. Overload",
-    remedy: "e.g. Rebuilt",
+    problem: t(
+      "web.close-out-settings-copy.closeOutSettingsCopy.addPlaceholder.problem",
+    ),
+    cause: t(
+      "web.close-out-settings-copy.closeOutSettingsCopy.addPlaceholder.cause",
+    ),
+    remedy: t(
+      "web.close-out-settings-copy.closeOutSettingsCopy.addPlaceholder.remedy",
+    ),
   },
-  add: "Add",
+  add: t("web.close-out-settings-copy.closeOutSettingsCopy.add"),
   listFull: (max: number) =>
-    `A list holds ${max} choices, Other included. Retire one to add another.`,
-  rename: "Rename",
-  renameLabel: (name: string) => `Rename ${name}`,
-  saveName: "Keep",
-  cancelName: "Cancel",
-  retire: "Retire",
-  retireLabel: (name: string) => `Retire ${name}`,
-  restore: "Restore",
-  restoreLabel: (name: string) => `Restore ${name}`,
-  retiredNote:
-    "Retired choices aren’t offered on new close-outs and stay on past ones.",
-  save: "Save changes",
-  saving: "Saving…",
-  discard: "Discard",
-  retry: "Try again",
-  reload: "Reload settings",
-  savedToast: (siteName: string) => `Close-out settings saved for ${siteName}.`,
-  loadFailedTitle: "Couldn’t load close-out settings",
-  loadFailedBody: "Hum didn’t answer. Try loading them again.",
-  offlineNote:
-    "No connection. Changing close-out settings needs a connection; the web keeps nothing on this computer.",
-  staleError:
-    "Someone else changed close-out settings while you were editing. Reload to see their changes.",
+    t("web.close-out-settings-copy.closeOutSettingsCopy.listFull", { max }),
+  moveUp: (name: string) =>
+    t("web.close-out-settings-copy.closeOutSettingsCopy.moveUp", { name }),
+  moveDown: (name: string) =>
+    t("web.close-out-settings-copy.closeOutSettingsCopy.moveDown", { name }),
+  rename: t("web.close-out-settings-copy.closeOutSettingsCopy.rename"),
+  renameLabel: (name: string) =>
+    t("web.close-out-settings-copy.closeOutSettingsCopy.renameLabel", { name }),
+  saveName: t("web.close-out-settings-copy.closeOutSettingsCopy.saveName"),
+  cancelName: t("web.close-out-settings-copy.closeOutSettingsCopy.cancelName"),
+  retire: t("web.close-out-settings-copy.closeOutSettingsCopy.retire"),
+  retireLabel: (name: string) =>
+    t("web.close-out-settings-copy.closeOutSettingsCopy.retireLabel", { name }),
+  restore: t("web.close-out-settings-copy.closeOutSettingsCopy.restore"),
+  restoreLabel: (name: string) =>
+    t("web.close-out-settings-copy.closeOutSettingsCopy.restoreLabel", {
+      name,
+    }),
+  retiredNote: t(
+    "web.close-out-settings-copy.closeOutSettingsCopy.retiredNote",
+  ),
+  save: t("web.close-out-settings-copy.closeOutSettingsCopy.save"),
+  saving: t("web.close-out-settings-copy.closeOutSettingsCopy.saving"),
+  discard: t("web.close-out-settings-copy.closeOutSettingsCopy.discard"),
+  retry: t("web.close-out-settings-copy.closeOutSettingsCopy.retry"),
+  reload: t("web.close-out-settings-copy.closeOutSettingsCopy.reload"),
+  savedToast: (siteName: string) =>
+    t("web.close-out-settings-copy.closeOutSettingsCopy.savedToast", {
+      siteName,
+    }),
+  loadFailedTitle: t(
+    "web.close-out-settings-copy.closeOutSettingsCopy.loadFailedTitle",
+  ),
+  loadFailedBody: t(
+    "web.close-out-settings-copy.closeOutSettingsCopy.loadFailedBody",
+  ),
+  offlineNote: t(
+    "web.close-out-settings-copy.closeOutSettingsCopy.offlineNote",
+  ),
+  staleError: t("web.close-out-settings-copy.closeOutSettingsCopy.staleError"),
   blankError: (list: string, type: string) =>
-    `Give every choice on the ${type} ${list} a name.`,
+    t("web.close-out-settings-copy.closeOutSettingsCopy.blankError", {
+      type,
+      list,
+    }),
   tooLongError: (list: string, type: string) =>
-    `Keep each choice on the ${type} ${list} under 120 characters.`,
+    t("web.close-out-settings-copy.closeOutSettingsCopy.tooLongError", {
+      type,
+      list,
+    }),
   duplicateError: (list: string, type: string) =>
-    `Two choices on the ${type} ${list} read the same. “Other” is taken too.`,
+    t("web.close-out-settings-copy.closeOutSettingsCopy.duplicateError", {
+      type,
+      list,
+    }),
   fullError: (list: string, type: string, max: number) =>
-    `The ${type} ${list} holds ${max} choices at most, Other included.`,
-  nameTakenError:
-    "Two choices on one list read the same, or one reads “Other”. Rename one and save again.",
-  keptError: "Hum keeps every choice a list ever had. Reload and try again.",
-  genericError: "Couldn’t save close-out settings. Try again.",
+    t("web.close-out-settings-copy.closeOutSettingsCopy.fullError", {
+      type,
+      list,
+      max,
+    }),
+  nameTakenError: t(
+    "web.close-out-settings-copy.closeOutSettingsCopy.nameTakenError",
+  ),
+  keptError: t("web.close-out-settings-copy.closeOutSettingsCopy.keptError"),
+  genericError: t(
+    "web.close-out-settings-copy.closeOutSettingsCopy.genericError",
+  ),
 } as const;

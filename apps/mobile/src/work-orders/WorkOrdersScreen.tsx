@@ -1,8 +1,11 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type Action,
   type AssetDowntime,
+  type ChecklistFollowUp,
   type CriticalityAnswers,
   checkList,
+  type DraftEdits,
   dayAndShift,
   draftChanges,
   draftOf,
@@ -10,9 +13,11 @@ import {
   draftProblems,
   emptyDraft,
   type HoldReason,
+  isAssignedTo,
   isLocked,
   type MainPhoto,
   mayMarkCheckOn,
+  mayRecordChecklist,
   mayRecordDowntimeOn,
   mayWorkOn,
   moveFrom,
@@ -100,6 +105,7 @@ import {
   useRecordActivity,
 } from "../audit/ui";
 import { PrimaryButton, TextButton } from "../auth/ui";
+import { WorkOrderDocumentsEntry } from "../documents/WorkOrderDocuments";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import { RowPill } from "../locations/LocationRow";
 import { useBack } from "../shell/back-handler.ts";
@@ -124,15 +130,23 @@ import {
 } from "../shell/ui";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { Attachments, type PhoneMedia } from "./Attachments";
+import { ChecklistSection, type PhoneChecklist } from "./ChecklistSection";
 import {
+  CloseOutAiProposal,
   CloseOutBlock,
   CloseOutSheet,
   ConfirmForScreen,
   closeOutViewFor,
+  DraftRefusedCard,
   type PhoneCloseOut,
 } from "./CloseOutSheet";
+import {
+  closeOutSourceOf,
+  draftDecisionOf,
+  standInNeedsFollowUpOmission,
+} from "./close-out-draft-model.ts";
 import type { WaitingFor } from "./close-out-model.ts";
-import { closeOutCopy, workOrderCopy as words } from "./copy.ts";
+import { checklistCopy, closeOutCopy, workOrderCopy as words } from "./copy.ts";
 import {
   ManualTimeSheet,
   PhoneHoldPanel,
@@ -204,6 +218,7 @@ import {
   startAlertOf,
 } from "./readiness.ts";
 import type {
+  DraftIdentity,
   HoldResult,
   MoveResult,
   PlanResult,
@@ -213,6 +228,9 @@ import type {
 } from "./store.ts";
 import { promptTodayStart, todayStartChanged } from "./TodayStart";
 import type { StartResult, TodayList } from "./today.ts";
+import { BreakInPill } from "./WeekParts";
+import type { WeekApi } from "./week-api.ts";
+import type { WeekAnswer, WeekLockView, WeekRows } from "./week-lock.ts";
 
 export interface WorkAssetRef {
   id: string;
@@ -288,7 +306,12 @@ export interface PhoneWorkOrders {
   personId: string;
   roles: readonly Role[];
   /** A Planner's assignment and schedule, queued with or without signal. */
-  plan: (id: string, changes: PlanChanges, status?: string) => PlanResult;
+  plan: (
+    id: string,
+    changes: PlanChanges,
+    status?: string,
+    reason?: string,
+  ) => PlanResult;
   discard: (order: WorkOrderNode) => void;
   review: (
     table: string,
@@ -300,12 +323,28 @@ export interface PhoneWorkOrders {
   media?: PhoneMedia;
   /** Close-out by hand (#162): Complete goes through its sheet. */
   closeOut?: PhoneCloseOut;
+  checklist?: PhoneChecklist;
+  /** Locked weeks and Draft week (#175): the synced week rows, and the online-only calls. */
+  week?: {
+    breakIn?: ReadonlySet<string>;
+    read: (
+      weekStart: string,
+      answer: WeekAnswer | null,
+    ) => { rows: WeekRows; view: WeekLockView };
+    api: WeekApi | null;
+    /** After a call Hum answered: sync, so the phone pulls what changed. */
+    refresh: () => void;
+  };
   revision: number;
 }
 
 export type WorkOrderOpen =
   | { kind: "page"; id: string; fromToday?: true; action?: "hold" }
-  | { kind: "new"; source?: WorkOrderNode }
+  | {
+      kind: "new";
+      source?: WorkOrderNode;
+      checklistFollowUp?: ChecklistFollowUp;
+    }
   | { kind: "week" };
 
 const placeIn = (data: PhoneWorkOrders, w: WorkOrderNode) =>
@@ -503,7 +542,9 @@ export function WorkOrdersList({
         ))}
         {onOpenWeek ? (
           <Press
-            label="Planner’s week"
+            label={t(
+              "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label",
+            )}
             onPress={onOpenWeek}
             style={[
               styles.chip,
@@ -514,7 +555,7 @@ export function WorkOrdersList({
             ]}
           >
             <HumText type="body" color={colors.textPrimary}>
-              Planner’s week
+              {t("mobile.work-orders.WorkOrdersScreen.WorkOrdersList")}
             </HumText>
           </Press>
         ) : null}
@@ -540,6 +581,7 @@ export function WorkOrdersList({
       ) : (
         <Group>
           {rows.map((w) => {
+            const breakIn = data.week?.breakIn?.has(w.id);
             const stopped =
               data.assets.find((asset) => asset.id === w.asset_id)?.downtime
                 ?.restarted_at === null;
@@ -550,7 +592,16 @@ export function WorkOrdersList({
                   codeOf(w),
                   w.title,
                   workOrderStatusLabels[w.status],
-                  stopped ? "Asset stopped" : null,
+                  stopped
+                    ? t(
+                        "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label.2",
+                      )
+                    : null,
+                  breakIn
+                    ? t(
+                        "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label.3",
+                      )
+                    : null,
                 ]
                   .filter(Boolean)
                   .join(", ")}
@@ -578,6 +629,7 @@ export function WorkOrdersList({
                 </View>
                 <View style={large ? styles.rowEndStacked : styles.rowEnd}>
                   <StatusChip status={w.status} />
+                  {breakIn ? <BreakInPill /> : null}
                   <SyncTag order={w} />
                 </View>
               </Press>
@@ -646,11 +698,16 @@ export function WorkOrderScreens({
         data={data}
         order={null}
         source={source}
+        checklistFollowUp={open.checklistFollowUp}
         onCancel={
           source ? () => onOpen({ kind: "page", id: source.id }) : onClose
         }
         onSaved={(id) => {
-          onMessage(words.createdToast);
+          onMessage(
+            open.checklistFollowUp
+              ? checklistCopy.followUpSaved
+              : words.createdToast,
+          );
           onOpen({ kind: "page", id });
         }}
       />
@@ -688,7 +745,11 @@ type Step =
   | { kind: "manualTime" }
   | { kind: "activity" }
   | { kind: "closeOut" }
-  | { kind: "confirmFor"; who: WaitingFor };
+  | {
+      kind: "confirmFor";
+      who: WaitingFor;
+      draft?: { identity: DraftIdentity; edits: DraftEdits };
+    };
 
 function WorkOrderPage({
   data,
@@ -715,6 +776,7 @@ function WorkOrderPage({
   const large = fontScale >= largeTextScale;
   const [step, setStep] = useState<Step>({ kind: openHold ? "hold" : "page" });
   const [nowIso, setNowIso] = useState(() => new Date().toISOString());
+  const [showMissingSteps, setShowMissingSteps] = useState(false);
   const [holdError, setHoldError] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const [startGuarded, setStartGuarded] = useState(false);
@@ -746,11 +808,13 @@ function WorkOrderPage({
     }, ms);
   };
   const scroll = useRef<ScrollViewInstance>(null);
+  const checklistY = useRef(0);
+  const groupY = useRef(new Map<string, number>());
+  const stepY = useRef(new Map<string, number>());
   const view = useRef({ height: 0, offset: 0, attachments: 0, clear: 0 });
   /** Scrolls a message in the attachments section fully clear of the pinned bar. */
   const reveal = (y: number, height: number) => {
     const bottom = view.current.attachments + y + height + spacing.lg;
-    // The bar and its fade float over the scroll view's end.
     const shown = view.current.height - view.current.clear;
     if (bottom > view.current.offset + shown)
       scroll.current?.scrollTo({
@@ -777,15 +841,42 @@ function WorkOrderPage({
         .flat()
         .find((row) => row.order.id === order.id)
     : undefined;
-  const rows = moveRows(order.status, data.may, waiting, works);
+  const availableRows = moveRows(order.status, data.may, waiting, works);
   const mayPlan = data.may("planWorkOrders");
   const plan = planViewOf(order, data.schedule, mayPlan);
   const source = data.orders.find((other) => other.id === order.follow_up_of);
   const asset = data.assets.find((other) => other.id === order.asset_id);
-  const followUps = data.orders.filter(
-    (other) => other.follow_up_of === order.id,
+  const checklist = data.checklist?.read(order);
+  const canRunChecklist = mayRecordChecklist(
+    order,
+    data.personId,
+    data.schedule.crews,
+    data.roles,
   );
-  const closeNote = closeWaitsNote(order.status, data.may, waiting);
+  const canCloseOut = availableRows.some((row) => row.kind === "complete");
+  const goToChecklist = (stepId?: string, number?: number, remaining = 0) => {
+    const target = checklist?.state.sections
+      .flatMap((section) => section.steps)
+      .find((row) => row.step.id === stepId);
+    const group = target ? (groupY.current.get(target.step.section) ?? 0) : 0;
+    const row = target ? (stepY.current.get(target.step.id) ?? 0) : 0;
+    setStep({ kind: "page" });
+    if (remaining) setShowMissingSteps(true);
+    requestAnimationFrame(() => {
+      scroll.current?.scrollTo({
+        y: Math.max(0, checklistY.current + group + row - spacing.lg),
+        animated: !reduceMotion,
+      });
+      if (number !== undefined && remaining)
+        AccessibilityInfo.announceForAccessibility(
+          checklistCopy.missingAnnounce(remaining, number),
+        );
+    });
+  };
+  const followUps = data.orders.filter(
+    (other) => other.follow_up_of === order.id && !other.follow_up_step_id,
+  );
+
   const reopenable =
     order.status === "closed" && mayReopen(order.status, data.may);
   const actions = pageActions(order.status, data.may);
@@ -844,8 +935,64 @@ function WorkOrderPage({
         people: data.schedule.people,
         crews: data.schedule.crews,
         sheet,
+        now: nowIso,
       })
     : null;
+  const closeBlocked =
+    order.status === "complete" && closing?.view.state.ready === false;
+  const rows = closeBlocked
+    ? availableRows.filter((row) => row.kind !== "close")
+    : availableRows;
+  const closeNote =
+    closeWaitsNote(order.status, data.may, waiting) ??
+    (closeBlocked && availableRows.some((row) => row.kind === "close")
+      ? closeOutCopy.ai.waiting
+      : null);
+  const aiDraft = closeOutData?.draft(order.id) ?? null;
+  const aiActive =
+    aiDraft?.state === "drafting" ||
+    aiDraft?.state === "ready" ||
+    (aiDraft?.state === "failed" && aiDraft.failed_reason !== "ai_off");
+  const draftSource = closeOutSourceOf(
+    aiDraft
+      ? (closeOutData?.recordingOf(aiDraft.source_media_id) ?? null)
+      : null,
+    data.schedule.people,
+    events,
+    data.personId,
+    aiDraft
+      ? closeOutData?.offlineRecording(aiDraft.source_media_id) === true
+      : false,
+  );
+  const refusal = closeOutData?.draftRefusalOf(order.id) ?? null;
+  const reviewCloseOut =
+    order.status === "complete" &&
+    closing?.view.mode.kind === "edit" &&
+    (aiActive || closeBlocked);
+  const draftDecision = draftDecisionOf({
+    speaker: draftSource.speaker,
+    viewer: { id: data.personId, roles: data.roles },
+    canEdit: closing?.view.mode.kind === "edit",
+    plan: order,
+    people: data.schedule.people,
+    crews: data.schedule.crews,
+    timePersonIds: sheet.people.map((person) => person.person_id),
+  });
+  const openDraftStandIn =
+    draftDecision.kind === "standIn" && aiDraft
+      ? (edits: DraftEdits) =>
+          setStep({
+            kind: "confirmFor",
+            who: draftDecision.who,
+            draft: {
+              identity: {
+                version: aiDraft.version,
+                source_digest: aiDraft.source_digest,
+              },
+              edits,
+            },
+          })
+      : undefined;
   const timersWarning = phoneTimersWarning(
     sheet,
     holdViewer,
@@ -860,8 +1007,8 @@ function WorkOrderPage({
     if (!result.ok) {
       setHoldError(
         result.problem === "reason_not_offered"
-          ? "That hold reason is no longer offered at this site."
-          : "Couldn't put this work order on hold. Try again.",
+          ? t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold")
+          : t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold.2"),
       );
       return;
     }
@@ -879,8 +1026,8 @@ function WorkOrderPage({
     );
     AccessibilityInfo.announceForAccessibility(
       stoppedBefore.includesViewer
-        ? "On hold. Your timer stopped."
-        : "Work order put on hold.",
+        ? t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold.3")
+        : t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold.4"),
     );
     if (undoTimer.current) clearTimeout(undoTimer.current);
     setUndoBanner({
@@ -902,10 +1049,15 @@ function WorkOrderPage({
     setUndoBanner(null);
     armGuard(PHONE_RESUME_GUARD_MS);
     AccessibilityInfo.announceForAccessibility(
-      `Resumed. ${workOrderStatusLabels[holdPanel.fromStatus]}. Timers stay stopped until each person starts their own.`,
+      t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleResume", {
+        workOrderStatusLabels: workOrderStatusLabels[holdPanel.fromStatus],
+      }),
     );
     onMessage(
-      `${code} resumed · back to ${workOrderStatusLabels[holdPanel.fromStatus]}.`,
+      t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleResume.2", {
+        code,
+        workOrderStatusLabels: workOrderStatusLabels[holdPanel.fromStatus],
+      }),
     );
   };
 
@@ -920,11 +1072,15 @@ function WorkOrderPage({
     setNowIso(new Date().toISOString());
     if (outcome === "refused") {
       onMessage(
-        "Hold couldn't be undone because something changed since. Use Resume work instead.",
+        t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleUndoHold"),
       );
       return;
     }
-    onMessage(`${code} hold undone. Timers restored.`);
+    onMessage(
+      t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleUndoHold.2", {
+        code,
+      }),
+    );
   };
 
   const handleTodayStart = () => {
@@ -961,7 +1117,11 @@ function WorkOrderPage({
     if (res.ok) {
       setNowIso(at);
       AccessibilityInfo.announceForAccessibility(
-        kind === "start" ? "Your timer is running." : "Your timer stopped.",
+        kind === "start"
+          ? t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleTimer")
+          : t(
+              "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleTimer.2",
+            ),
       );
     }
   };
@@ -975,7 +1135,12 @@ function WorkOrderPage({
     if (res.ok) {
       setNowIso(new Date().toISOString());
       setStep({ kind: "page" });
-      onMessage(`Added ${duration} to your time worked.`);
+      onMessage(
+        t(
+          "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleManualTime",
+          { duration },
+        ),
+      );
     }
   };
 
@@ -1015,8 +1180,16 @@ function WorkOrderPage({
         { text: words.cancel, style: "cancel" },
         {
           text: words.closeWorkOrder,
-          onPress: () =>
-            queue(moveFrom(order.status, "close"), words.closed(code)),
+          onPress: () => {
+            const move = moveFrom(order.status, "close");
+            if (!closeOutData) {
+              queue(move, words.closed(code));
+              return;
+            }
+            const result = closeOutData.close(order, move);
+            if (result.ok) onMessage(words.closed(code));
+            else if ("closeout" in result) onMessage(closeOutCopy.ai.waiting);
+          },
         },
       ]);
       return;
@@ -1219,6 +1392,8 @@ function WorkOrderPage({
                   styles.body,
                   { paddingBottom: clearance ?? spacing["3xl"] },
                 ]}
+                keyboardShouldPersistTaps="handled"
+                automaticallyAdjustKeyboardInsets={ios}
                 scrollEventThrottle={64}
                 onLayout={(e) => {
                   view.current.height = e.nativeEvent.layout.height;
@@ -1255,6 +1430,9 @@ function WorkOrderPage({
                         >
                           {typeLine}
                         </HumText>
+                        {data.week?.breakIn?.has(order.id) ? (
+                          <BreakInPill />
+                        ) : null}
                         <SyncTag order={order} />
                       </View>
                       <RecordTitle text={order.title} />
@@ -1316,6 +1494,59 @@ function WorkOrderPage({
                       events={events}
                       timeZone={data.timeZone}
                     />
+                    {order.version > 0 ? (
+                      <WorkOrderDocumentsEntry
+                        workOrderId={order.id}
+                        code={code}
+                        status={order.status}
+                      />
+                    ) : null}
+                    {data.checklist && checklist ? (
+                      <ChecklistSection
+                        checklist={checklist}
+                        data={data.checklist}
+                        order={order}
+                        orders={data.orders}
+                        assetCode={asset?.code ?? null}
+                        canRecord={canRunChecklist && !isLocked(order.status)}
+                        assigned={isAssignedTo(
+                          order,
+                          data.personId,
+                          data.schedule.crews,
+                        )}
+                        canFollowUp={
+                          canRunChecklist && order.status !== "cancelled"
+                        }
+                        showMissing={showMissingSteps}
+                        connection={status.connection}
+                        timeZone={data.timeZone}
+                        personName={data.personName}
+                        onLayout={(y) => {
+                          checklistY.current = y;
+                        }}
+                        onStepLayout={(id, y) => {
+                          stepY.current.set(id, y);
+                        }}
+                        onGroupLayout={(name, y) => {
+                          groupY.current.set(name, y);
+                        }}
+                        onGoToStep={goToChecklist}
+                        onFollowUp={(checklistFollowUp) =>
+                          onOpen({
+                            kind: "new",
+                            source: order,
+                            checklistFollowUp,
+                          })
+                        }
+                        onOpenOrder={(id) => onOpen({ kind: "page", id })}
+                        onOpenInbox={onSettle}
+                        onCloseOut={
+                          closing && canCloseOut
+                            ? () => setStep({ kind: "closeOut" })
+                            : undefined
+                        }
+                      />
+                    ) : null}
                     {data.closeOut && closing ? (
                       <CloseOutBlock
                         closeOut={data.closeOut}
@@ -1324,9 +1555,56 @@ function WorkOrderPage({
                         events={events}
                         timeZone={data.timeZone}
                         onContinue={() => setStep({ kind: "closeOut" })}
+                        draftOpen={closing.view.state.draftOpen}
                         onConfirmFor={(who) =>
                           setStep({ kind: "confirmFor", who })
                         }
+                      />
+                    ) : null}
+                    {data.closeOut &&
+                    aiDraft &&
+                    aiActive &&
+                    order.status !== "cancelled" &&
+                    order.status !== "closed" &&
+                    (order.status === "complete" ||
+                      draftDecision.kind !== "own") ? (
+                      <CloseOutAiProposal
+                        key={`${aiDraft.source_digest}:${aiDraft.attempts}`}
+                        closeOut={data.closeOut}
+                        order={order}
+                        draft={aiDraft}
+                        values={closing?.shown ?? null}
+                        source={draftSource}
+                        siteName={data.siteName}
+                        timeZone={data.timeZone}
+                        online={status.connection === "online"}
+                        mayDecide={draftDecision.kind === "own"}
+                        onConfirmFor={openDraftStandIn}
+                        onDraftChanged={() =>
+                          onMessage(closeOutCopy.ai.refusalChanged)
+                        }
+                        mayKeepFollowUp={mayPlan}
+                        waitingFor={
+                          draftDecision.kind === "standIn"
+                            ? draftDecision.who
+                            : undefined
+                        }
+                      />
+                    ) : null}
+                    {reviewCloseOut ? (
+                      <PrimaryButton
+                        label={closeOutCopy.ai.review}
+                        tone="secondary"
+                        onPress={() => setStep({ kind: "closeOut" })}
+                      />
+                    ) : null}
+                    {refusal && closeOutData ? (
+                      <DraftRefusedCard
+                        reason={refusal.reason}
+                        onDiscard={() =>
+                          closeOutData.discardDraftRefusal(refusal.id)
+                        }
+                        onInbox={() => onSettle(refusal.id)}
                       />
                     ) : null}
                     {large && pinned === "start" ? (
@@ -1482,6 +1760,7 @@ function WorkOrderPage({
           {...closing}
           sheet={sheet}
           personId={data.personId}
+          source={draftSource}
           siteName={data.siteName}
           timeZone={data.timeZone}
           online={status.connection === "online"}
@@ -1491,10 +1770,23 @@ function WorkOrderPage({
               : null
           }
           media={data.media}
+          checklist={checklist}
+          onGoToChecklist={goToChecklist}
+          onChecklistBlocked={() => setShowMissingSteps(true)}
+          mayDecideDraft={draftDecision.kind === "own"}
+          onConfirmForDraft={openDraftStandIn}
+          mayKeepFollowUp={mayPlan}
+          draftWaitingFor={
+            draftDecision.kind === "standIn" ? draftDecision.who : undefined
+          }
           onCompleted={() => {
             setStep({ kind: "page" });
             setNowIso(new Date().toISOString());
-            onMessage(closeOutCopy.completed(code));
+            onMessage(
+              status.connection === "online"
+                ? closeOutCopy.completed(code)
+                : closeOutCopy.ai.saved,
+            );
           }}
           onClose={back}
         />
@@ -1503,12 +1795,28 @@ function WorkOrderPage({
         <ConfirmForScreen
           who={step.who}
           me={data.personName}
+          confirmsDraft={step.draft !== undefined}
           onSubmit={(reason, note) => {
-            const result = closeOutData.confirmFor(order.id, {
-              for: step.who.id,
-              reason,
-              note,
-            });
+            const input = { for: step.who.id, reason, note };
+            const result = step.draft
+              ? aiDraft?.state === "ready" &&
+                aiDraft.version === step.draft.identity.version &&
+                aiDraft.source_digest === step.draft.identity.source_digest &&
+                draftDecision.kind === "standIn" &&
+                draftDecision.who.id === step.who.id &&
+                !standInNeedsFollowUpOmission(
+                  aiDraft.proposal,
+                  step.draft.edits,
+                  mayPlan,
+                )
+                ? closeOutData.confirmDraft(
+                    order,
+                    step.draft.identity,
+                    step.draft.edits,
+                    input,
+                  )
+                : { ok: false as const, problem: "draft_changed" as const }
+              : closeOutData.confirmFor(order.id, input);
             if (result.ok) {
               setStep({ kind: "page" });
               onMessage(closeOutCopy.confirmedFor(step.who.name));
@@ -2269,7 +2577,7 @@ function MoveSheet({
             ))}
             {onPutOnHold ? (
               <Press
-                label="Put on hold. Choose why. Time on hold is counted apart from time worked."
+                label={t("mobile.work-orders.WorkOrdersScreen.MoveSheet.label")}
                 onPress={onPutOnHold}
                 style={styles.row}
               >
@@ -2280,10 +2588,10 @@ function MoveSheet({
                     color={colors.textPrimary}
                     style={styles.strong}
                   >
-                    Put on hold…
+                    {t("mobile.work-orders.WorkOrdersScreen.MoveSheet")}
                   </HumText>
                   <HumText type="body" color={colors.textSecondary}>
-                    Choose why. Time on hold is counted apart from time worked.
+                    {t("mobile.work-orders.WorkOrdersScreen.MoveSheet.2")}
                   </HumText>
                 </View>
                 <Icon name="chevron-right" size={16} color={colors.textMuted} />
@@ -2359,7 +2667,6 @@ function ReasonFrame({
         </HumText>
       </View>
       <PinnedBarScope
-        style={styles.reasonViewport}
         bar={
           <PinnedActionBar>
             <PrimaryButton label={act} tone={tone} onPress={onSubmit} />
@@ -2918,12 +3225,14 @@ function WorkOrderForm({
   data,
   order,
   source,
+  checklistFollowUp,
   onCancel,
   onSaved,
 }: {
   data: PhoneWorkOrders;
   order: WorkOrderNode | null;
   source?: WorkOrderNode;
+  checklistFollowUp?: ChecklistFollowUp;
   onCancel: () => void;
   onSaved: (id: string) => void;
 }) {
@@ -2940,6 +3249,11 @@ function WorkOrderForm({
             on: source.asset_id ? "asset" : "location",
             asset_id: source.asset_id,
             location_id: source.location_id,
+            ...(checklistFollowUp && {
+              work_type: checklistFollowUp.work_type,
+              title: checklistFollowUp.title,
+              description: checklistFollowUp.description,
+            }),
           },
         ),
   );
@@ -2969,11 +3283,28 @@ function WorkOrderForm({
       if (result.ok) onSaved(order.id);
       return;
     }
-    const input = newWorkOrderOf(draft, data.assets);
+    const fallback =
+      checklistFollowUp?.asset_id && !asset
+        ? [
+            {
+              id: checklistFollowUp.asset_id,
+              location_id: checklistFollowUp.location_id,
+            },
+          ]
+        : data.assets;
+    const input = newWorkOrderOf(draft, fallback);
     if (!input || given === null) return;
     const override = draftOverride(draft, given);
     const result = data.create(
-      source ? { ...input, follow_up_of: source.id } : input,
+      checklistFollowUp
+        ? {
+            ...input,
+            follow_up_of: checklistFollowUp.follow_up_of,
+            follow_up_step_id: checklistFollowUp.follow_up_step_id,
+          }
+        : source
+          ? { ...input, follow_up_of: source.id }
+          : input,
       override && {
         from: given,
         to: override.priority,
@@ -3052,7 +3383,7 @@ function WorkOrderForm({
               </HumText>
             </>
           ) : null}
-          {editing ? null : (
+          {editing || checklistFollowUp ? null : (
             <>
               <HumText type="body" color={colors.textSecondary}>
                 {words.workIsOn}
@@ -3102,17 +3433,24 @@ function WorkOrderForm({
               )}
             </>
           )}
-          <Choice
-            label={words.workType}
-            value={draft.work_type}
-            options={workTypes.map((t) => ({
-              value: t,
-              label: workTypeLabels[t],
-            }))}
-            onChange={(t) =>
-              setDraft((was) => withWorkType(was, t, data.subTypes))
-            }
-          />
+          {checklistFollowUp ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {workTypeLabels[checklistFollowUp.work_type]} ·{" "}
+              {checklistFollowUp.line}
+            </HumText>
+          ) : (
+            <Choice
+              label={words.workType}
+              value={draft.work_type}
+              options={workTypes.map((t) => ({
+                value: t,
+                label: workTypeLabels[t],
+              }))}
+              onChange={(t) =>
+                setDraft((was) => withWorkType(was, t, data.subTypes))
+              }
+            />
+          )}
           {subs.length > 0 ? (
             <Choice
               label={words.subType}
@@ -3208,7 +3546,11 @@ export function PhoneWorkOrderDowntime({
     mayRecordDowntimeOn(data.roles, order, data.personId, data.schedule.crews);
   if (!asset.downtime && !mayRecord) return null;
   return (
-    <Group title="Asset downtime">
+    <Group
+      title={t(
+        "mobile.work-orders.WorkOrdersScreen.PhoneWorkOrderDowntime.title",
+      )}
+    >
       <AssetDowntimePanel
         asset={asset}
         interval={asset.downtime}
@@ -3287,7 +3629,11 @@ export function PhoneAssetDowntime({
         onOpenOrder={onOpenOrder}
       />
       {linked.length > 1 ? (
-        <Group title="Choose the work order for this downtime">
+        <Group
+          title={t(
+            "mobile.work-orders.WorkOrdersScreen.PhoneAssetDowntime.title",
+          )}
+        >
           {linked.map((order) => (
             <TextButton
               key={order.id}
@@ -3861,7 +4207,6 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: radius.pill,
   },
-  reasonViewport: { flex: 1, overflow: "hidden" },
   field: { gap: spacing.unit },
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   input: {

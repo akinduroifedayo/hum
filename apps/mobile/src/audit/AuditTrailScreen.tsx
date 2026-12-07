@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { nativeTextStyle, radius, spacing } from "@hum/tokens";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -119,17 +120,17 @@ export function AuditTrailScreen({
     },
     filter,
   );
-  const { trail: t, load, older } = pages;
+  const { trail, load, older } = pages;
   const now = new Date();
   const rows = useMemo(
-    () => (t ? trailRows(t.entries, new Date(), zone) : []),
-    [t, zone],
+    () => (trail ? trailRows(trail.entries, new Date(), zone) : []),
+    [trail, zone],
   );
   const searching = picked.q.trim().length >= 2;
   const narrowed = searching || chipsActive(picked) > 0;
   const offline = !access.online || load === "unreachable";
-  const footer = t ? trailFooter(t, older, !offline) : null;
-  const showSkeleton = useDelayed(t === null && load === "asking");
+  const footer = trail ? trailFooter(trail, older, !offline) : null;
+  const showSkeleton = useDelayed(trail === null && load === "asking");
 
   const exports = useExport(access, mayExport, filter, offline, onAway);
 
@@ -142,7 +143,7 @@ export function AuditTrailScreen({
   const personName =
     picked.actor === null
       ? null
-      : (t?.people.find((p) => p.id === picked.actor)?.name ?? null);
+      : (trail?.people.find((p) => p.id === picked.actor)?.name ?? null);
   const exportFilters = [
     searching ? `${words.search}: ${picked.q.trim()}` : null,
     picked.range === "any" ? null : filterCopy.ranges[picked.range],
@@ -156,7 +157,7 @@ export function AuditTrailScreen({
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
 
   let empty: React.ReactNode = null;
-  if (t === null) {
+  if (trail === null) {
     if (load === "asking")
       empty = showSkeleton ? <EntrySkeleton rows={6} /> : null;
     else
@@ -169,7 +170,7 @@ export function AuditTrailScreen({
           }
         />
       );
-  } else if (t.entries.length === 0) {
+  } else if (trail.entries.length === 0) {
     if (searching && chipsActive(picked) === 0)
       empty = (
         <Empty
@@ -203,17 +204,18 @@ export function AuditTrailScreen({
       );
   }
 
-  const count = t
+  const count = trail
     ? narrowed
-      ? words.matches(t.total)
-      : words.entries(t.total)
+      ? words.matches(trail.total)
+      : words.entries(trail.total)
     : null;
-  const asOf = t && offline ? words.asOf(clockText(t.loadedAt, zone)) : null;
+  const asOf =
+    trail && offline ? words.asOf(clockText(trail.loadedAt, zone)) : null;
   const showExport =
     mayExport &&
     !offline &&
-    t !== null &&
-    t.total > 0 &&
+    trail !== null &&
+    trail.total > 0 &&
     exports.job?.state !== "preparing";
 
   const chips = (
@@ -330,18 +332,18 @@ export function AuditTrailScreen({
           ) : null}
         </View>
       ) : null}
-      {offline && t ? (
+      {offline && trail ? (
         <Banner
           icon="no-connection"
           lead={words.offlineLead}
-          body={words.offlineBody(clockText(t.loadedAt, zone))}
+          body={words.offlineBody(clockText(trail.loadedAt, zone))}
           inset={ios}
         />
-      ) : load === "failed" && t ? (
+      ) : load === "failed" && trail ? (
         <Banner
           icon="alert"
           lead={words.refreshFailed}
-          body={words.showingLoaded(clockText(t.loadedAt, zone))}
+          body={words.showingLoaded(clockText(trail.loadedAt, zone))}
           inset={ios}
           action={{ label: words.tryAgain, onPress: pages.retry }}
         />
@@ -390,7 +392,8 @@ export function AuditTrailScreen({
                 strong: true,
                 align: "end",
                 onPress: () =>
-                  t && exports.start(t.total, exportFilters, maySeeEmails),
+                  trail &&
+                  exports.start(trail.total, exportFilters, maySeeEmails),
               }
             : undefined
         }
@@ -409,7 +412,7 @@ export function AuditTrailScreen({
           footer && rows.length > 0 ? (
             <TrailFooter
               footer={footer}
-              total={t?.total ?? 0}
+              total={trail?.total ?? 0}
               onRetry={pages.retry}
               onLookFurther={
                 picked.range === "any"
@@ -464,7 +467,7 @@ export function AuditTrailScreen({
           title={filterCopy.person}
           options={[
             { id: "", label: filterCopy.anyone },
-            ...(t?.people ?? []).map((p) => ({ id: p.id, label: p.name })),
+            ...(trail?.people ?? []).map((p) => ({ id: p.id, label: p.name })),
           ]}
           selected={picked.actor ?? ""}
           onPick={(id) => {
@@ -480,7 +483,7 @@ export function AuditTrailScreen({
           options={[
             { id: "", label: filterCopy.allRecords },
             ...new Map(
-              (t?.entries ?? []).map((entry) => [
+              (trail?.entries ?? []).map((entry) => [
                 entry.recordId,
                 {
                   id: entry.recordId,
@@ -491,7 +494,7 @@ export function AuditTrailScreen({
           ]}
           selected={picked.record?.id ?? ""}
           onPick={(id) => {
-            const entry = t?.entries.find((item) => item.recordId === id);
+            const entry = trail?.entries.find((item) => item.recordId === id);
             setPicked((f) => ({
               ...f,
               record: entry
@@ -514,7 +517,7 @@ export function AuditTrailScreen({
             ...auditKinds.map((k) => ({
               id: k,
               label: k,
-              detail: countText(t?.activityCounts[k]),
+              detail: countText(trail?.activityCounts[k]),
             })),
           ]}
           selected={picked.kind ?? ""}
@@ -535,12 +538,19 @@ export function AuditTrailScreen({
             {
               id: "",
               label: filterCopy.allSources,
-              leading: <Check on={picked.sources.length === 0} label="all" />,
+              leading: (
+                <Check
+                  on={picked.sources.length === 0}
+                  label={t(
+                    "mobile.audit.AuditTrailScreen.AuditTrailScreen.options.leading.label",
+                  )}
+                />
+              ),
             },
             ...auditSources.map((s) => ({
               id: s,
               label: s,
-              detail: countText(t?.activityCounts[s]),
+              detail: countText(trail?.activityCounts[s]),
               leading: <Check on={picked.sources.includes(s)} label={s} />,
             })),
           ]}
@@ -552,7 +562,8 @@ export function AuditTrailScreen({
                   ? []
                   : toggleSource(
                       f.sources,
-                      auditSources.find((s) => s === id) ?? "Person",
+                      auditSources.find((s) => s === id) ?? // i18n-ignore: an audit source code
+                        "Person",
                       auditSources,
                     ),
             }))

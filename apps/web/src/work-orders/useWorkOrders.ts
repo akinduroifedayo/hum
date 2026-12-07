@@ -7,7 +7,6 @@ import type {
   WorkOrderChanges,
   WorkOrderDetail,
   WorkOrderMove,
-  WorkOrdersView,
 } from "@hum/session";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
@@ -18,6 +17,7 @@ import type {
   MarkMissingResult,
   PriorityChangeInput,
   PutOnHoldInput,
+  SiteWorkOrdersView,
   WorkOrdersApi,
   WorkOrdersFailure,
   WorkOrdersResult,
@@ -30,11 +30,11 @@ import {
 
 export type ListState =
   | { kind: "loading" }
-  | { kind: "loaded"; view: WorkOrdersView; at: string }
+  | { kind: "loaded"; view: SiteWorkOrdersView; at: string }
   | {
       kind: "failed";
       failure: WorkOrdersFailure;
-      view: WorkOrdersView | null;
+      view: SiteWorkOrdersView | null;
       at: string | null;
     };
 
@@ -48,7 +48,7 @@ export interface WorkOrders {
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
   update: (
     id: string,
-    changes: WorkOrderChanges & PlanChanges,
+    changes: WorkOrderChanges & PlanChanges & { reason?: string },
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
   move: (
     id: string,
@@ -95,6 +95,8 @@ export interface WorkOrders {
     id: string,
     command: CloseOutCommand,
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+  /** #165: Try again on a draft Hum couldn't make. */
+  retryDraft: (id: string) => Promise<WorkOrdersResult<WorkOrderDetail>>;
   closeOutSetting: () => Promise<CloseOutSettingResult>;
   partSuggestions: (typed: string) => Promise<WorkOrdersResult<string[]>>;
   deleteRecording: (mediaId: string) => Promise<DeleteRecordingResult>;
@@ -106,21 +108,26 @@ export function useWorkOrders({
   siteId,
   online,
   active,
+  refreshProjection,
 }: {
   api: WorkOrdersApi;
   siteId: string;
   online: boolean;
   active: boolean;
+  /** The Planner refreshes its list once at the end of a placement. */
+  refreshProjection: boolean;
 }): WorkOrders {
   const [list, setList] = useState<ListState>({ kind: "loading" });
   const [details, setDetails] = useState<Record<string, DetailState>>({});
   const site = useRef(siteId);
+  const listRequest = useRef(0);
   site.current = siteId;
 
   const reload = useCallback(() => {
     const asked = siteId;
+    const request = ++listRequest.current;
     void api.list(asked).then((result) => {
-      if (site.current !== asked) return;
+      if (site.current !== asked || listRequest.current !== request) return;
       const now = new Date().toISOString();
       setList((was) =>
         result.ok
@@ -173,15 +180,20 @@ export function useWorkOrders({
     async (
       id: string | null,
       call: Promise<WorkOrdersResult<WorkOrderDetail>>,
+      changesBreakIn = false,
     ) => {
       const asked = siteId;
       const result = await call;
-      if (result.ok) settle(result.value.work_order.id, result, asked);
-      else if (id && result.error.error === "not_found")
+      if (result.ok) {
+        settle(result.value.work_order.id, result, asked);
+        if (changesBreakIn && refreshProjection && site.current === asked)
+          reload();
+      } else if (id && result.error.error === "not_found") {
         settle(id, result, asked);
+      }
       return result;
     },
-    [siteId, settle],
+    [siteId, settle, refreshProjection, reload],
   );
 
   return {
@@ -190,13 +202,14 @@ export function useWorkOrders({
     reload,
     loadDetail,
     create: (input) => answer(null, api.create(siteId, input)),
-    update: (id, changes) => answer(id, api.update(id, changes)),
-    move: (id, move) => answer(id, api.move(id, move)),
+    update: (id, changes) =>
+      answer(id, api.update(id, changes), "scheduled_day" in changes),
+    move: (id, move) => answer(id, api.move(id, move), true),
     changePriority: (id, change) => answer(id, api.changePriority(id, change)),
-    hold: (id, input) => answer(id, api.hold(id, input)),
-    resume: (id, holdId) => answer(id, api.resume(id, holdId)),
-    undoHold: (id, holdId) => answer(id, api.undoHold(id, holdId)),
-    logTime: (id, entry) => answer(id, api.logTime(id, entry)),
+    hold: (id, input) => answer(id, api.hold(id, input), true),
+    resume: (id, holdId) => answer(id, api.resume(id, holdId), true),
+    undoHold: (id, holdId) => answer(id, api.undoHold(id, holdId), true),
+    logTime: (id, entry) => answer(id, api.logTime(id, entry), true),
     holdReasons: () => api.holdReasons(siteId),
     setReadinessApplies: (id, check, applies) =>
       answer(id, api.setReadinessApplies(id, check, applies)),
@@ -205,6 +218,7 @@ export function useWorkOrders({
     editCloseOut: (id, changes) => answer(id, api.editCloseOut(id, changes)),
     confirmCloseOut: (id, command) =>
       answer(id, api.confirmCloseOut(id, command)),
+    retryDraft: (id) => answer(id, api.retryDraft(id)),
     closeOutSetting: () => api.closeOutSetting(siteId),
     partSuggestions: (typed) => api.partSuggestions(siteId, typed),
     deleteRecording: (mediaId) => api.deleteRecording(mediaId),

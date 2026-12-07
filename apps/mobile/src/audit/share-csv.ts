@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { Directory, File, Paths } from "expo-file-system";
 import { isAvailableAsync, shareAsync } from "expo-sharing";
 import { Platform } from "react-native";
@@ -26,7 +27,7 @@ export async function shareAuditCsv(csv: string): Promise<void> {
     await shareAsync(file.uri, {
       mimeType: "text/csv",
       UTI: "public.comma-separated-values-text",
-      dialogTitle: "Export audit trail",
+      dialogTitle: t("mobile.audit.share-csv.shareAuditCsv.dialogTitle"),
     });
   } catch (error) {
     directory.delete();

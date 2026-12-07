@@ -552,11 +552,21 @@ export class DeviceStore {
    * Queues one whole command on a record (#71). It never changes the record's
    * fields here; `commandsShown` lists it until the server's copy holds it.
    */
-  command(table: string, id: string, fields: Record<string, Json>): string {
+  /**
+   * Queues a whole command on a record. `siteId` names the site of one the
+   * device doesn't hold, which Hum makes when it applies the command (a
+   * close-out confirmed from Hum's draft before anyone typed one, #165).
+   */
+  command(
+    table: string,
+    id: string,
+    fields: Record<string, Json>,
+    siteId?: string,
+  ): string {
     return this.db.transaction(() => {
-      const record = this.record(table, id);
-      if (!record) throw new Error(`${table} ${id} is not on this device`);
-      return this.enqueue("command", table, id, record.site_id, fields, {});
+      const site = this.record(table, id)?.site_id ?? siteId;
+      if (!site) throw new Error(`${table} ${id} is not on this device`);
+      return this.enqueue("command", table, id, site, fields, {});
     });
   }
 
@@ -705,6 +715,24 @@ export class DeviceStore {
       )
       .map(({ id }) => this.record(table, id))
       .filter((r): r is LocalRecord => r !== undefined);
+  }
+
+  /** The last pulled copy, without any device edits or unpulled receipts. */
+  confirmedRecords(table: string): LocalRecord[] {
+    return this.db
+      .all<ServerRecordRow & { id: string }>(
+        "SELECT id, site_id, version, row FROM server_record WHERE table_name = ? ORDER BY id",
+        [table],
+      )
+      .map(({ id, ...server }) =>
+        localRecord(
+          table,
+          id,
+          { ...server, row: JSON.parse(server.row) as ServerRow },
+          [],
+        ),
+      )
+      .filter((r): r is LocalRecord => r !== undefined && !r.data.deleted_at);
   }
 
   /** A table's device views, with sync state and latest refusal, read in batches. */
@@ -870,6 +898,7 @@ export class DeviceStore {
     mediaId: string,
     answer: { received: number; verified: boolean },
   ): void {
+    this.heardFromHum();
     this.db.run(
       `UPDATE media_file SET acked = ?,
          state = CASE WHEN ? THEN 'verified' ELSE state END
@@ -1034,32 +1063,64 @@ export class DeviceStore {
     });
   }
 
-  /** Ends a try: rows still Uploading go back to Queued. */
+  /**
+   * Ends a try: rows still Uploading go back to Queued. A try that found no
+   * connection marks made offline every unsent change made since Hum last
+   * answered (#396): the phone heard nothing from Hum between making it and
+   * this try. A lost reply looks the same, so it errs toward offline. A store
+   * whose build never heard Hum keeps the earlier rule: only this try's
+   * first-try changes.
+   */
   markQueued(
     changeIds: string[],
     reason: "retry" | "offline-on-first-attempt" = "retry",
   ): void {
     this.db.transaction(() => {
+      const heard = this.db.get<{ value: string }>(
+        "SELECT value FROM sync_meta WHERE key = 'answered_seq'",
+      );
+      const offline = reason === "offline-on-first-attempt";
+      if (offline && heard)
+        this.db.run(
+          `UPDATE outbox SET change = json_set(change, '$.made_offline', json('true'))
+           WHERE state <> 'sent' AND seq > CAST(? AS INTEGER)
+             AND json_type(change, '$.made_offline') = 'false'`,
+          [heard.value],
+        );
       for (const id of changeIds) {
         this.sending.delete(id);
         this.db.run(
           `UPDATE outbox SET
              state = CASE state WHEN 'uploading' THEN 'queued' ELSE state END,
              change = CASE
-               WHEN ? = 'offline-on-first-attempt' AND attempts = 1
+               WHEN ? AND attempts = 1
                  AND json_type(change, '$.made_offline') = 'false'
                THEN json_set(change, '$.made_offline', json('true'))
                ELSE change
              END
            WHERE change_id = ? AND state <> 'sent'`,
-          [reason, id],
+          [offline && !heard ? 1 : 0, id],
         );
       }
     });
   }
 
+  /**
+   * Hum replied (receipts, a pull, a file part, or any HTTP status): keeps
+   * the last outbox seq issued, for `markQueued`. AUTOINCREMENT never reuses
+   * a seq, and no clock is read.
+   */
+  heardFromHum(): void {
+    this.db.run(
+      `INSERT OR REPLACE INTO sync_meta (key, value)
+       SELECT 'answered_seq', CAST(COALESCE(
+         (SELECT seq FROM sqlite_sequence WHERE name = 'outbox'), 0) AS TEXT)`,
+    );
+  }
+
   applyReceipts(receipts: Receipt[]): void {
     this.db.transaction(() => {
+      this.heardFromHum();
       for (const receipt of receipts) {
         const row = this.db.get<OutboxRow>(
           `${OUTBOX} WHERE change_id = ? AND state <> 'sent'`,
@@ -1106,10 +1167,16 @@ export class DeviceStore {
 
   applyPull(response: PullResponse): void {
     this.db.transaction(() => {
+      this.heardFromHum();
       if (response.access !== undefined)
         this.db.run(
           "INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('access', ?)",
           [String(response.access)],
+        );
+      if (response.close_out_drafting !== undefined)
+        this.db.run(
+          "INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('close_out_drafting', ?)",
+          [JSON.stringify(response.close_out_drafting)],
         );
       this.dropSitesNoLongerMember(response.sites);
       const redownloading = new Set(
@@ -1293,6 +1360,20 @@ export class DeviceStore {
       [change.change_id, table, recordId, JSON.stringify(change)],
     );
     return change.change_id;
+  }
+
+  /**
+   * Whether the site drafted close-outs at the last pull (#165), or null
+   * before a pull from a Hum that says so: the phone can't tell, so Hum
+   * decides.
+   */
+  closeOutDrafting(siteId: string): boolean | null {
+    const row = this.db.get<{ value: string }>(
+      "SELECT value FROM sync_meta WHERE key = 'close_out_drafting'",
+    );
+    if (!row) return null;
+    const sites: unknown = JSON.parse(row.value);
+    return Array.isArray(sites) && sites.includes(siteId);
   }
 
   private access(): { access?: number } {

@@ -306,14 +306,13 @@
   align-items: center;
   gap: var(--space-sm) var(--space-md);
 }
-/* #145-34's panel: the tray fill with a hairline top, no coloured edge. */
+/* P12's panel: hairline rows above and below, like the sheet's other rows. */
 .co-panel {
   display: grid;
   gap: var(--space-md);
-  padding: var(--space-lg);
+  padding-block: var(--space-lg);
   border-top: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-tray);
+  border-bottom: 1px solid var(--border-hairline);
 }
 .co-panel-title {
   margin: 0;
@@ -381,4 +380,151 @@
 }
 .cos-other {
   color: var(--text-secondary);
+}
+
+/* Hum's proposal from a spoken note (#165, DESIGN "AI proposal"): a neutral
+   elevated block with a hairline; the AI chip is the nameplate's, and the
+   cobalt AI mark sits on each row until it is confirmed. No sparkle, no
+   pulse. */
+.co-proposal {
+  --plate-ai-border: color-mix(in srgb, var(--signal-focus) 30%, transparent);
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border: var(--hairline-width) solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+.co-proposal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+.co-proposal-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin: 0;
+  font-size: 14px;
+}
+.co-wave {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  height: 16px;
+}
+.co-wave > span {
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--text-secondary);
+}
+.co-transcript {
+  margin: 0;
+  font-size: 14px;
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+.co-transcript-full {
+  padding-left: var(--space-md);
+  border-left: var(--hairline-width) solid var(--border-hairline);
+  white-space: pre-wrap;
+}
+.co-proposal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+}
+.co-proposal-meta .co-goto {
+  font-weight: 500;
+}
+@media (width < 600px) {
+  .co-proposal-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+.co-proposal-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--hairline-width) solid var(--border-hairline);
+}
+.co-proposal-rows > li {
+  border-bottom: var(--hairline-width) solid var(--border-hairline);
+}
+.co-proposal-row {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: var(--space-md);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-sm) 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+.co-proposal-row.is-skeleton {
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+}
+.co-proposal-row.is-button {
+  cursor: pointer;
+}
+.co-proposal-row.is-button > .shell-icon {
+  align-self: center;
+  color: var(--text-secondary);
+}
+.co-proposal-row.is-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .co-proposal-row.is-button:hover > .shell-icon {
+    color: var(--text-primary);
+  }
+}
+.co-proposal-row.is-editing {
+  display: block;
+  padding-block: var(--space-md);
+}
+.co-proposal-label {
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+}
+.co-proposal-value {
+  overflow-wrap: anywhere;
+}
+.co-ai-mark {
+  color: var(--signal-focus);
+  font-size: 11px;
+  font-weight: 600;
+}
+.co-row-editor {
+  display: grid;
+  gap: var(--space-sm);
+  max-width: 480px;
+}
+.co-provenance {
+  margin: 2px 0 0;
+}
+@container co-section (width < 30rem) {
+  .co-proposal-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .co-proposal-label {
+    grid-column: 1 / -1;
+  }
+}
+.co-read dd.co-provenance {
+  font-size: var(--helper-size);
 }

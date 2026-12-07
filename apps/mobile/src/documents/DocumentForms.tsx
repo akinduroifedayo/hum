@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type DocumentDetail,
   type DocumentFile,
@@ -12,7 +13,7 @@ import {
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { Switch, View } from "react-native";
 import { newDeviceId } from "../auth/device-id.ts";
 import { HumText, useShell } from "../shell/ui";
 import { readPart } from "../work-orders/media-files.ts";
@@ -30,6 +31,7 @@ import {
   DocumentProblem,
   documentStyles,
 } from "./ui";
+import { workOrderDocumentsCopy as instructionCopy } from "./work-order-documents.ts";
 
 type Target =
   | { kind: "new"; owner: DocumentOwner }
@@ -72,6 +74,9 @@ export function UploadDocumentForm({
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [safety, setSafety] = useState(false);
+  const instruction =
+    target.kind === "new" && target.owner.kind === "work_order";
   const tooLarge = file !== null && file.size > limit;
   const sending = progress !== null;
   const hasTitle =
@@ -112,10 +117,14 @@ export function UploadDocumentForm({
       prepared.current = null;
       setFile(tuple);
       setTitle((value) => value || titleFromFileName(asset.name));
-      setError(tuple.size ? null : "Choose a file that contains data.");
+      setError(
+        tuple.size
+          ? null
+          : t("mobile.documents.DocumentForms.UploadDocumentForm.pick"),
+      );
       setSubmitted(false);
     } catch {
-      setError("Couldn’t choose a file.");
+      setError(t("mobile.documents.DocumentForms.UploadDocumentForm.pick.2"));
     } finally {
       if (live.current) {
         onBusy(false);
@@ -137,7 +146,9 @@ export function UploadDocumentForm({
       const result = await uploadDocument(
         file,
         prepared.current,
-        target.kind === "new" ? { ...target, title: title.trim() } : target,
+        target.kind === "new"
+          ? { ...target, title: title.trim(), safety: instruction && safety }
+          : target,
         api,
         readPart,
         setProgress,
@@ -159,7 +170,7 @@ export function UploadDocumentForm({
       } else {
         setError(
           result.kind === "refused" && result.error.error === "not_allowed"
-            ? "You no longer have permission to upload this document."
+            ? t("mobile.documents.DocumentForms.UploadDocumentForm.upload")
             : copy.uploadError,
         );
       }
@@ -199,23 +210,44 @@ export function UploadDocumentForm({
         label={
           imageOnly
             ? file
-              ? "Change photo"
-              : "Choose photo"
+              ? t("mobile.documents.DocumentForms.UploadDocumentForm.label")
+              : t("mobile.documents.DocumentForms.UploadDocumentForm.label.2")
             : file
-              ? "Change file"
-              : "Choose file"
+              ? t("mobile.documents.DocumentForms.UploadDocumentForm.label.3")
+              : t("mobile.documents.DocumentForms.UploadDocumentForm.label.4")
         }
         onPress={pick}
         disabled={sending || picking}
       />
       {target.kind === "new" ? (
         <DocumentField
-          label="Title"
+          label={t("mobile.documents.DocumentForms.UploadDocumentForm.label.5")}
           value={title}
           setValue={setTitle}
           maxLength={MAX_DOCUMENT_TITLE}
           editable={!sending && !submitted}
         />
+      ) : null}
+      {instruction ? (
+        <View style={documentStyles.switchRow}>
+          <HumText
+            type="body-large"
+            color={colors.textPrimary}
+            style={documentStyles.fill}
+          >
+            {instructionCopy.safety}
+          </HumText>
+          <Switch
+            accessibilityLabel={instructionCopy.safety}
+            value={safety}
+            disabled={sending || submitted}
+            onValueChange={setSafety}
+            trackColor={{
+              true: colors.ctaPrimaryBg,
+              false: colors.hairlineStrong,
+            }}
+          />
+        </View>
       ) : null}
       {!online ? <DocumentProblem text={copy.connection} offline /> : null}
       {tooLarge ? <DocumentProblem text={copy.tooLarge(limit)} /> : null}
@@ -230,7 +262,11 @@ export function UploadDocumentForm({
           mono
           color={colors.textSecondary}
         >
-          {percent === 0 ? "Preparing upload…" : `Uploading · ${percent}%`}
+          {percent === 0
+            ? t("mobile.documents.DocumentForms.UploadDocumentForm")
+            : t("mobile.documents.DocumentForms.UploadDocumentForm.2", {
+                percent,
+              })}
         </DocumentMeta>
       ) : !error || !canUpload ? (
         <DocumentAction
@@ -276,15 +312,15 @@ export function DocumentNoteForm({
     else
       setProblem(
         answer.kind === "refused" && answer.error.error === "not_allowed"
-          ? "You no longer have permission to send this note."
-          : "Couldn’t send note. Your note is still here.",
+          ? t("mobile.documents.DocumentForms.DocumentNoteForm.submit")
+          : t("mobile.documents.DocumentForms.DocumentNoteForm.submit.2"),
       );
   }
 
   return (
     <View style={documentStyles.stack}>
       <DocumentField
-        label="What needs to change?"
+        label={t("mobile.documents.DocumentForms.DocumentNoteForm.label")}
         value={note}
         setValue={setNote}
         maxLength={MAX_DOCUMENT_NOTE}
@@ -294,9 +330,17 @@ export function DocumentNoteForm({
       {!online ? <DocumentProblem text={copy.connection} offline /> : null}
       {problem ? <DocumentProblem text={problem} /> : null}
       <View style={documentStyles.actions}>
-        <DocumentAction label="Cancel" onPress={onBack} disabled={busy} />
         <DocumentAction
-          label={busy ? "Sending…" : "Send note"}
+          label={t("mobile.documents.DocumentForms.DocumentNoteForm.label.2")}
+          onPress={onBack}
+          disabled={busy}
+        />
+        <DocumentAction
+          label={
+            busy
+              ? t("mobile.documents.DocumentForms.DocumentNoteForm.label.3")
+              : t("mobile.documents.DocumentForms.DocumentNoteForm.label.4")
+          }
           onPress={submit}
           disabled={!online || busy || !note.trim()}
           primary

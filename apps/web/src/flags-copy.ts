@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import type { FlagError, FlagStatus } from "@hum/session";
 
 /**
@@ -5,160 +6,173 @@ import type { FlagError, FlagStatus } from "@hum/session";
  * #97). "Equipment" appears only in the flag's own phrases.
  */
 export const flagsCopy = {
-  flagEquipment: "Flag equipment",
-  flagHere: "Flag equipment here",
-  flagNotInHum: "Flag equipment that isn’t in Hum",
-  flagQuery: (query: string) => `Flag “${query}”`,
-  noHitsOffer:
-    "Can you see it, but it isn’t in Hum? Flag it. Someone who adds assets will add it or dismiss it with a reason. You’ll see which in Your flags.",
-  noHitsOfferHandler:
-    "Can you see it, but you can’t add it now? Flag it, and it waits in Flags to handle until you or someone else adds it.",
+  flagEquipment: t("web.flags-copy.flagsCopy.flagEquipment"),
+  flagHere: t("web.flags-copy.flagsCopy.flagHere"),
+  flagNotInHum: t("web.flags-copy.flagsCopy.flagNotInHum"),
+  flagQuery: (query: string) =>
+    t("web.flags-copy.flagsCopy.flagQuery", { query }),
+  noHitsOffer: t("web.flags-copy.flagsCopy.noHitsOffer"),
+  noHitsOfferHandler: t("web.flags-copy.flagsCopy.noHitsOfferHandler"),
 
-  toHandle: "Flags to handle",
-  yours: "Your flags",
+  toHandle: t("web.flags-copy.flagsCopy.toHandle"),
+  yours: t("web.flags-copy.flagsCopy.yours"),
   status: {
-    waiting: "Waiting",
-    added: "Added",
-    dismissed: "Dismissed",
+    waiting: t("web.flags-copy.flagsCopy.status.waiting"),
+    added: t("web.flags-copy.flagsCopy.status.added"),
+    dismissed: t("web.flags-copy.flagsCopy.status.dismissed"),
   } as Record<FlagStatus, string>,
   statusChip: (status: "waiting" | "all") =>
-    status === "waiting" ? "Status: Waiting" : "Status: All",
-  locationChip: (name: string | null) => `Location: ${name ?? "All"}`,
-  showHandled: "Show added and dismissed flags",
-  waitingGroup: (n: number) => `Waiting ${n}`,
-  handledGroup: (n: number) => `Added and dismissed ${n}`,
+    status === "waiting"
+      ? t("web.flags-copy.flagsCopy.statusChip")
+      : t("web.flags-copy.flagsCopy.statusChip.2"),
+  locationChip: (name: string | null) =>
+    t("web.flags-copy.flagsCopy.locationChip.2", {
+      value: name ?? t("web.flags-copy.flagsCopy.locationChip"),
+    }),
+  showHandled: t("web.flags-copy.flagsCopy.showHandled"),
+  waitingGroup: (n: number) =>
+    t("web.flags-copy.flagsCopy.waitingGroup", { n }),
+  handledGroup: (n: number) =>
+    t("web.flags-copy.flagsCopy.handledGroup", { n }),
   columns: {
-    name: "Name, in their words",
-    location: "Location",
-    by: "Flagged by",
-    when: "Flagged",
-    photo: "Photo",
-    status: "Status",
+    name: t("web.flags-copy.flagsCopy.columns.name"),
+    location: t("web.flags-copy.flagsCopy.columns.location"),
+    by: t("web.flags-copy.flagsCopy.columns.by"),
+    when: t("web.flags-copy.flagsCopy.columns.when"),
+    photo: t("web.flags-copy.flagsCopy.columns.photo"),
+    status: t("web.flags-copy.flagsCopy.columns.status"),
   },
-  emptyTitle: "No flags waiting",
-  emptyBody:
-    "When someone finds equipment with no record in Hum, their flag shows up here so you can add it as an asset or dismiss it.",
-  emptyYours: "You haven’t flagged anything yet.",
-  loadFailed: "Flags didn’t load.",
-  tryAgain: "Try again",
+  emptyTitle: t("web.flags-copy.flagsCopy.emptyTitle"),
+  emptyBody: t("web.flags-copy.flagsCopy.emptyBody"),
+  emptyYours: t("web.flags-copy.flagsCopy.emptyYours"),
+  loadFailed: t("web.flags-copy.flagsCopy.loadFailed"),
+  tryAgain: t("web.flags-copy.flagsCopy.tryAgain"),
 
-  formTitle: "Flag equipment",
-  editTitle: "Edit flag",
+  formTitle: t("web.flags-copy.flagsCopy.formTitle"),
+  editTitle: t("web.flags-copy.flagsCopy.editTitle"),
   formIntro: (site: string) =>
-    `For equipment with no record in Hum. Someone who adds assets at ${site} will add it or dismiss it with a reason. You’ll see which in Your flags.`,
-  editIntro:
-    "You can change your flag while it’s waiting. Whoever handles it sees the latest version.",
-  name: "Name",
-  nameHelp: "In your own words: what it is, or what’s written on it.",
-  nameBlank: "Write what it is, in your own words, so someone can find it.",
-  nameLong: "Keep it to 200 characters.",
-  location: "Location",
-  near: "Found on or near (optional)",
-  nearNone: "None",
-  photo: "Photo (optional)",
-  takePhoto: "Take a photo",
-  retake: "Retake",
-  removePhoto: "Remove",
-  photoBad:
-    "That photo couldn’t be used. Try a JPEG or PNG under 1 MB once shrunk.",
-  note: "Note (optional)",
-  noteLong: "Keep the note to 2,000 characters.",
-  submit: "Flag equipment",
-  saveChanges: "Save changes",
-  saving: "Saving…",
-  cancel: "Cancel",
-  raised: "Flag sent",
-  edited: "Flag changed",
+    t("web.flags-copy.flagsCopy.formIntro", { site }),
+  editIntro: t("web.flags-copy.flagsCopy.editIntro"),
+  name: t("web.flags-copy.flagsCopy.name"),
+  nameHelp: t("web.flags-copy.flagsCopy.nameHelp"),
+  nameBlank: t("web.flags-copy.flagsCopy.nameBlank"),
+  nameLong: t("web.flags-copy.flagsCopy.nameLong"),
+  location: t("web.flags-copy.flagsCopy.location"),
+  near: t("web.flags-copy.flagsCopy.near"),
+  nearNone: t("web.flags-copy.flagsCopy.nearNone"),
+  photo: t("web.flags-copy.flagsCopy.photo"),
+  takePhoto: t("web.flags-copy.flagsCopy.takePhoto"),
+  retake: t("web.flags-copy.flagsCopy.retake"),
+  removePhoto: t("web.flags-copy.flagsCopy.removePhoto"),
+  photoBad: t("web.flags-copy.flagsCopy.photoBad"),
+  note: t("web.flags-copy.flagsCopy.note"),
+  noteLong: t("web.flags-copy.flagsCopy.noteLong"),
+  submit: t("web.flags-copy.flagsCopy.submit"),
+  saveChanges: t("web.flags-copy.flagsCopy.saveChanges"),
+  saving: t("web.flags-copy.flagsCopy.saving"),
+  cancel: t("web.flags-copy.flagsCopy.cancel"),
+  raised: t("web.flags-copy.flagsCopy.raised"),
+  edited: t("web.flags-copy.flagsCopy.edited"),
 
-  youFlagged: (date: string) => `You flagged this on ${date}.`,
-  you: "You",
-  noteDetail: "Note",
-  whatYouSent: "What you sent",
-  whyDismissed: "Why it was dismissed",
+  youFlagged: (date: string) =>
+    t("web.flags-copy.flagsCopy.youFlagged", { date }),
+  you: t("web.flags-copy.flagsCopy.you"),
+  noteDetail: t("web.flags-copy.flagsCopy.noteDetail"),
+  whatYouSent: t("web.flags-copy.flagsCopy.whatYouSent"),
+  whyDismissed: t("web.flags-copy.flagsCopy.whyDismissed"),
   handledLine: (name: string, role: string | null, when: string) =>
     [name, role, when].filter(Boolean).join(" · "),
-  withdrawnBy: (name: string) => `Withdrawn by ${name}`,
+  withdrawnBy: (name: string) =>
+    t("web.flags-copy.flagsCopy.withdrawnBy", { name }),
   addedAs: (code: string | null, name: string) =>
-    `Added as ${[code, name].filter(Boolean).join(" ")}`,
-  kept: "The flag stays in Hum with this reason. Nothing was deleted.",
-  editFlag: "Edit flag",
-  withdrawFlag: "Withdraw flag",
-  changeHint:
-    "You can change or withdraw it while it’s waiting. A withdrawn flag stays in Hum as dismissed.",
-  withdrawTitle: "Withdraw this flag?",
-  withdrawBody:
-    "It shows as dismissed, withdrawn by you. Nothing is deleted, and nobody needs to handle it.",
-  withdraw: "Withdraw",
-  withdrawn: "Flag withdrawn",
+    t("web.flags-copy.flagsCopy.addedAs", {
+      join: [code, name].filter(Boolean).join(" "),
+    }),
+  kept: t("web.flags-copy.flagsCopy.kept"),
+  editFlag: t("web.flags-copy.flagsCopy.editFlag"),
+  withdrawFlag: t("web.flags-copy.flagsCopy.withdrawFlag"),
+  changeHint: t("web.flags-copy.flagsCopy.changeHint"),
+  withdrawTitle: t("web.flags-copy.flagsCopy.withdrawTitle"),
+  withdrawBody: t("web.flags-copy.flagsCopy.withdrawBody"),
+  withdraw: t("web.flags-copy.flagsCopy.withdraw"),
+  withdrawn: t("web.flags-copy.flagsCopy.withdrawn"),
 
-  addFromFlag: "Add asset from this flag",
-  attach: "Attach to an asset already added",
-  dismissWithReason: "Dismiss with a reason",
-  addTitle: "Add asset from this flag",
-  wherePut: (name: string) => `Where ${name} said it is.`,
-  parent: "Parent asset",
-  parentNone: "No parent",
-  parentFromFlag: "Found on or near it, from the flag.",
+  addFromFlag: t("web.flags-copy.flagsCopy.addFromFlag"),
+  attach: t("web.flags-copy.flagsCopy.attach"),
+  dismissWithReason: t("web.flags-copy.flagsCopy.dismissWithReason"),
+  addTitle: t("web.flags-copy.flagsCopy.addTitle"),
+  wherePut: (name: string) => t("web.flags-copy.flagsCopy.wherePut", { name }),
+  parent: t("web.flags-copy.flagsCopy.parent"),
+  parentNone: t("web.flags-copy.flagsCopy.parentNone"),
+  parentFromFlag: t("web.flags-copy.flagsCopy.parentFromFlag"),
   addSummary: (note: string | null, name: string, when: string) =>
     [note ? `“${note}”` : null, name, when].filter(Boolean).join(" · "),
-  keepPhoto: "Keep the flag’s photo on the asset",
-  addNote:
-    "You can fill in the type’s fields and score criticality on the asset page once it’s added.",
+  keepPhoto: t("web.flags-copy.flagsCopy.keepPhoto"),
+  addNote: t("web.flags-copy.flagsCopy.addNote"),
   addFooter: (name: string) =>
-    `${name} will see the flag as added, with a link to this asset.`,
-  addAsset: "Add asset",
-  added: "Asset added from the flag",
+    t("web.flags-copy.flagsCopy.addFooter", { name }),
+  addAsset: t("web.flags-copy.flagsCopy.addAsset"),
+  added: t("web.flags-copy.flagsCopy.added"),
 
-  dismissTitle: "Dismiss this flag?",
+  dismissTitle: t("web.flags-copy.flagsCopy.dismissTitle"),
   dismissBody: (name: string) =>
-    `${name} sees your reason on the flag. The flag is kept with your reason; nothing is deleted.`,
-  reason: "Reason",
-  reasonPlaceholder:
-    "For example: already in Hum as AST-0388, or not plant equipment.",
-  reasonBlank: (name: string) => `Write a reason. ${name} sees it on the flag.`,
-  reasonLong: "Keep the reason to 500 characters.",
-  dismissFlag: "Dismiss flag",
-  dismissed: "Flag dismissed",
+    t("web.flags-copy.flagsCopy.dismissBody", { name }),
+  reason: t("web.flags-copy.flagsCopy.reason"),
+  reasonPlaceholder: t("web.flags-copy.flagsCopy.reasonPlaceholder"),
+  reasonBlank: (name: string) =>
+    t("web.flags-copy.flagsCopy.reasonBlank", { name }),
+  reasonLong: t("web.flags-copy.flagsCopy.reasonLong"),
+  dismissFlag: t("web.flags-copy.flagsCopy.dismissFlag"),
+  dismissed: t("web.flags-copy.flagsCopy.dismissed"),
 
-  attachTitle: "Attach to an asset already added",
-  attachSearch: (site: string) => `Find any asset at ${site} by name or code`,
+  attachTitle: t("web.flags-copy.flagsCopy.attachTitle"),
+  attachSearch: (site: string) =>
+    t("web.flags-copy.flagsCopy.attachSearch", { site }),
   attachHere: (location: string, name: string, n: number) =>
-    `In ${location}, where ${name} flagged it ${n}`,
-  attachElsewhere: (site: string, n: number) => `Elsewhere at ${site} ${n}`,
+    t("web.flags-copy.flagsCopy.attachHere", { location, name, n }),
+  attachElsewhere: (site: string, n: number) =>
+    t("web.flags-copy.flagsCopy.attachElsewhere", { site, n }),
   attachedAssetOrigin: (name: string, date: string) =>
-    `Added ${date} from ${name}’s flag`,
-  attachNote:
-    "Nothing is merged by itself. Both flags stay on the asset’s activity.",
-  attachTo: (code: string | null) => `Attach to ${code ?? "this asset"}`,
-  attachNone: "No assets match.",
-  attached: "Flag attached",
+    t("web.flags-copy.flagsCopy.attachedAssetOrigin", { date, name }),
+  attachNote: t("web.flags-copy.flagsCopy.attachNote"),
+  attachTo: (code: string | null) =>
+    t("web.flags-copy.flagsCopy.attachTo.2", {
+      value: code ?? t("web.flags-copy.flagsCopy.attachTo"),
+    }),
+  attachNone: t("web.flags-copy.flagsCopy.attachNone"),
+  attached: t("web.flags-copy.flagsCopy.attached"),
 
-  needsReview: "1 needs review",
-  refusedTitle: "Your change to this flag wasn’t applied",
+  needsReview: t("web.flags-copy.flagsCopy.needsReview"),
+  refusedTitle: t("web.flags-copy.flagsCopy.refusedTitle"),
   refusedBody: (name: string, what: string, when: string) =>
-    `${name} ${what} it at ${when}, before your change reached Hum. The first action stands.`,
-  refusedWhat: { added: "added", dismissed: "dismissed" } as Record<
-    "added" | "dismissed",
-    string
-  >,
-  refusedAsset: (asset: string) => `You added ${asset}.`,
-  refusedAssetStays:
-    "The asset stays in Hum. You can attach the flag to it, or leave the flag dismissed.",
-  attachThis: (code: string | null) => `Attach this flag to ${code ?? "it"}`,
-  leaveIt: "Leave it",
+    t("web.flags-copy.flagsCopy.refusedBody", { name, what, when }),
+  refusedWhat: {
+    added: t("web.flags-copy.flagsCopy.refusedWhat.added"),
+    dismissed: t("web.flags-copy.flagsCopy.refusedWhat.dismissed"),
+  } as Record<"added" | "dismissed", string>,
+  refusedAsset: (asset: string) =>
+    t("web.flags-copy.flagsCopy.refusedAsset", { asset }),
+  refusedAssetStays: t("web.flags-copy.flagsCopy.refusedAssetStays"),
+  attachThis: (code: string | null) =>
+    t("web.flags-copy.flagsCopy.attachThis.2", {
+      value: code ?? t("web.flags-copy.flagsCopy.attachThis"),
+    }),
+  leaveIt: t("web.flags-copy.flagsCopy.leaveIt"),
 
-  assetFlags: "From flags",
+  assetFlags: t("web.flags-copy.flagsCopy.assetFlags"),
   assetFlagLine: (name: string, addedNew: boolean) =>
-    addedNew ? `Added from ${name}’s flag` : `${name}’s flag attached`,
-  photoAlt: (name: string) => `Photo flagged as ${name}`,
-  keptPhotoAlt: "Photo kept on this asset from a flag",
-  noConnection: "No connection. Try again when you’re back online.",
+    addedNew
+      ? t("web.flags-copy.flagsCopy.assetFlagLine", { name })
+      : t("web.flags-copy.flagsCopy.assetFlagLine.2", { name }),
+  photoAlt: (name: string) => t("web.flags-copy.flagsCopy.photoAlt", { name }),
+  keptPhotoAlt: t("web.flags-copy.flagsCopy.keptPhotoAlt"),
+  noConnection: t("web.flags-copy.flagsCopy.noConnection"),
 };
 
 /** What a person reads when a flag call fails. */
 export function flagErrorText(
   error: FlagError | { error: "no_connection" } | { error: "server_error" },
-  raiser = "They",
+  raiser = t("web.flags-copy.flagErrorText"),
 ): string {
   switch (error.error) {
     case "no_connection":
@@ -177,14 +191,14 @@ export function flagErrorText(
     case "flag_handled":
     case "flag_not_dismissed":
     case "flag_withdrawn":
-      return "Someone acted on this flag first. The first action stands.";
+      return t("web.flags-copy.flagErrorText.2");
     case "flag_location_missing":
-      return "That location is no longer in Hum. Pick another.";
+      return t("web.flags-copy.flagErrorText.3");
     case "flag_asset_missing":
-      return "That asset is no longer in Hum. Pick another.";
+      return t("web.flags-copy.flagErrorText.4");
     case "flag_photo_invalid":
       return flagsCopy.photoBad;
     default:
-      return "That didn’t work. Try again.";
+      return t("web.flags-copy.flagErrorText.5");
   }
 }

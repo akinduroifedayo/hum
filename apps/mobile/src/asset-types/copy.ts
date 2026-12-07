@@ -1,299 +1,440 @@
-const plural = (n: number, one: string, many = `${one}s`) =>
-  `${n} ${n === 1 ? one : many}`;
+import { t } from "@hum/i18n/mobile";
+
+const plural = (
+  n: number,
+  one: string,
+  many = t("mobile.asset-types.copy.plural", { one }),
+) => `${n} ${n === 1 ? one : many}`;
 
 export const typesScreen = {
-  title: "Asset types",
-  back: "Manage",
-  newType: "New asset type",
-  find: "Find an asset type",
-  clearSearch: "Clear search",
-  all: "All",
-  starter: "Starter",
-  custom: "Custom",
-  archived: "Archived",
+  title: t("mobile.asset-types.copy.typesScreen.title"),
+  back: t("mobile.asset-types.copy.typesScreen.back"),
+  newType: t("mobile.asset-types.copy.typesScreen.newType"),
+  find: t("mobile.asset-types.copy.typesScreen.find"),
+  clearSearch: t("mobile.asset-types.copy.typesScreen.clearSearch"),
+  all: t("mobile.asset-types.copy.typesScreen.all"),
+  starter: t("mobile.asset-types.copy.typesScreen.starter"),
+  custom: t("mobile.asset-types.copy.typesScreen.custom"),
+  archived: t("mobile.asset-types.copy.typesScreen.archived"),
   segment: (label: string, n: number) => `${label} · ${n}`,
   /** `Northfield Foods · 34 starter, 1 custom` */
   summary: (org: string, starter: number, custom: number) =>
-    `${org} · ${starter} starter, ${custom} custom`,
+    t("mobile.asset-types.copy.typesScreen.summary", { org, starter, custom }),
   /** `4 fields · 142 assets · Custom` */
   rowLine: (fields: number, assets: number, custom: boolean) =>
-    [plural(fields, "field"), plural(assets, "asset"), custom ? "Custom" : null]
+    [
+      plural(fields, t("mobile.asset-types.copy.typesScreen.rowLine")),
+      plural(assets, t("mobile.asset-types.copy.typesScreen.rowLine.2")),
+      custom ? t("mobile.asset-types.copy.typesScreen.rowLine.3") : null,
+    ]
       .filter(Boolean)
       .join(" · "),
-  crit: (level: string) => `Crit ${level}`,
-  notScored: "Not scored",
-  readOnly: "Read-only · Company-level Manager or Admin can edit",
-  showArchived: (n: number) => `Archived types · ${n}`,
-  archivedHelp:
-    "Archived types are hidden from lists and pickers. Nothing was deleted.",
-  archivedBack: "Asset types",
-  loading: "Loading…",
+  crit: (level: string) =>
+    t("mobile.asset-types.copy.typesScreen.crit", { level }),
+  notScored: t("mobile.asset-types.copy.typesScreen.notScored"),
+  readOnly: t("mobile.asset-types.copy.typesScreen.readOnly"),
+  showArchived: (n: number) =>
+    t("mobile.asset-types.copy.typesScreen.showArchived", { n }),
+  archivedHelp: t("mobile.asset-types.copy.typesScreen.archivedHelp"),
+  archivedBack: t("mobile.asset-types.copy.typesScreen.archivedBack"),
+  loading: t("mobile.asset-types.copy.typesScreen.loading"),
 };
 
 export const emptyTypes = {
-  customTitle: "No custom asset types yet",
-  customBody:
-    "Custom types are shared across your organisation, alongside the 34 starter types.",
-  browseStarter: (n: number) => `Browse ${n} starter types`,
-  noMatchTitle: (query: string) => `No asset types match "${query}"`,
-  noMatchBody: "Check the spelling, or reset the search.",
-  resetSearch: "Reset search",
-  newNamed: (query: string) => `New type "${query}"`,
-  archivedTitle: "No archived types",
-  archivedBody: "A custom type with no assets can be archived from its page.",
-  firstTitle: "Asset types haven't loaded yet",
-  firstBody:
-    "Connect to the internet once to see your organisation's asset types on this phone.",
+  customTitle: t("mobile.asset-types.copy.emptyTypes.customTitle"),
+  customBody: t("mobile.asset-types.copy.emptyTypes.customBody"),
+  browseStarter: (n: number) =>
+    t("mobile.asset-types.copy.emptyTypes.browseStarter", { n }),
+  noMatchTitle: (query: string) =>
+    t("mobile.asset-types.copy.emptyTypes.noMatchTitle", { query }),
+  noMatchBody: t("mobile.asset-types.copy.emptyTypes.noMatchBody"),
+  resetSearch: t("mobile.asset-types.copy.emptyTypes.resetSearch"),
+  newNamed: (query: string) =>
+    t("mobile.asset-types.copy.emptyTypes.newNamed", { query }),
+  archivedTitle: t("mobile.asset-types.copy.emptyTypes.archivedTitle"),
+  archivedBody: t("mobile.asset-types.copy.emptyTypes.archivedBody"),
+  firstTitle: t("mobile.asset-types.copy.emptyTypes.firstTitle"),
+  firstBody: t("mobile.asset-types.copy.emptyTypes.firstBody"),
 };
 
 export const loadError = {
-  title: "Couldn’t refresh.",
-  body: "Showing what this phone saved.",
-  action: "Try again",
+  title: t("mobile.asset-types.copy.loadError.title"),
+  body: t("mobile.asset-types.copy.loadError.body"),
+  action: t("mobile.asset-types.copy.loadError.action"),
 };
 
 export const noConnection = {
-  title: "No connection.",
-  body: "Asset types are read-only.",
+  title: t("mobile.asset-types.copy.noConnection.title"),
+  body: t("mobile.asset-types.copy.noConnection.body"),
 };
 
 export const typePage = {
-  back: "Asset types",
-  more: "More actions",
-  details: "Details",
-  activity: "Activity",
-  activityCount: (n: number) => `Activity · ${n.toLocaleString("en-US")}`,
-  starterType: "Starter type",
-  customType: "Custom type",
+  back: t("mobile.asset-types.copy.typePage.back"),
+  more: t("mobile.asset-types.copy.typePage.more"),
+  details: t("mobile.asset-types.copy.typePage.details"),
+  activity: t("mobile.asset-types.copy.typePage.activity"),
+  activityCount: (n: number) =>
+    t("mobile.asset-types.copy.typePage.activityCount", {
+      toLocaleString: n.toLocaleString("en-US"),
+    }),
+  starterType: t("mobile.asset-types.copy.typePage.starterType"),
+  customType: t("mobile.asset-types.copy.typePage.customType"),
   /** `Starter type · 142 assets at Dallas Plant 02` */
   subline: (starter: boolean, assets: number, site: string) =>
-    `${starter ? "Starter type" : "Custom type"} · ${plural(assets, "asset")} at ${site}`,
+    t("mobile.asset-types.copy.typePage.subline.4", {
+      value: starter
+        ? t("mobile.asset-types.copy.typePage.subline")
+        : t("mobile.asset-types.copy.typePage.subline.2"),
+      plural: plural(assets, t("mobile.asset-types.copy.typePage.subline.3")),
+      site,
+    }),
   archivedSubline: (assets: number) =>
-    `Custom type · ${plural(assets, "asset")} · Hidden from pickers`,
-  archivedTag: "Archived",
+    t("mobile.asset-types.copy.typePage.archivedSubline.2", {
+      plural: plural(
+        assets,
+        t("mobile.asset-types.copy.typePage.archivedSubline"),
+      ),
+    }),
+  archivedTag: t("mobile.asset-types.copy.typePage.archivedTag"),
   archivedTitle: (when: string, who: string | null) =>
-    who ? `Archived on ${when} by ${who}` : `Archived on ${when}`,
-  archivedBody:
-    "Hidden from asset type lists and pickers. Nothing was deleted; bring it back any time.",
+    who
+      ? t("mobile.asset-types.copy.typePage.archivedTitle", { when, who })
+      : t("mobile.asset-types.copy.typePage.archivedTitle.2", { when }),
+  archivedBody: t("mobile.asset-types.copy.typePage.archivedBody"),
   archivedFoot: (type: string) =>
-    `Read-only while archived. Bring ${type} back to edit its fields or use it on new assets.`,
-  bringBack: "Bring back",
-  extraFields: (type: string) => `${type} extra fields`,
-  extraFieldsShort: "Extra fields",
-  addField: "Add field",
-  fieldsFootEdit:
-    "Every asset also has Make, Model, Serial number and Installed. Tap a field to rename, reorder or remove it.",
-  fieldsFoot: "Every asset also has Make, Model, Serial number and Installed.",
-  noFields: "No extra fields yet.",
+    t("mobile.asset-types.copy.typePage.archivedFoot", { type }),
+  bringBack: t("mobile.asset-types.copy.typePage.bringBack"),
+  extraFields: (type: string) =>
+    t("mobile.asset-types.copy.typePage.extraFields", { type }),
+  extraFieldsShort: t("mobile.asset-types.copy.typePage.extraFieldsShort"),
+  addField: t("mobile.asset-types.copy.typePage.addField"),
+  fieldsFootEdit: t("mobile.asset-types.copy.typePage.fieldsFootEdit"),
+  fieldsFoot: t("mobile.asset-types.copy.typePage.fieldsFoot"),
+  noFields: t("mobile.asset-types.copy.typePage.noFields"),
   /** `Number (mm) · Required` */
   fieldLine: (kind: string, unit: string | undefined, required: boolean) =>
-    [unit ? `${kind} (${unit})` : kind, required ? "Required" : null]
+    [
+      unit ? `${kind} (${unit})` : kind,
+      required ? t("mobile.asset-types.copy.typePage.fieldLine") : null,
+    ]
       .filter(Boolean)
       .join(" · "),
   usage: (used: number, total: number) =>
-    used > total ? String(used) : `${used} of ${total}`,
+    used > total
+      ? String(used)
+      : t("mobile.asset-types.copy.typePage.usage", { used, total }),
   usageSpoken: (used: number, total: number) =>
     used > total
-      ? `${plural(used, "asset")} ${used === 1 ? "has" : "have"} a value`
-      : `${used} of ${total} assets have a value`,
-  criticalityGroup: "Default criticality",
-  criticalityRow: "Default criticality",
+      ? t("mobile.asset-types.copy.typePage.usageSpoken.4", {
+          plural: plural(
+            used,
+            t("mobile.asset-types.copy.typePage.usageSpoken"),
+          ),
+          value:
+            used === 1
+              ? t("mobile.asset-types.copy.typePage.usageSpoken.2")
+              : t("mobile.asset-types.copy.typePage.usageSpoken.3"),
+        })
+      : t("mobile.asset-types.copy.typePage.usageSpoken.5", { used, total }),
+  criticalityGroup: t("mobile.asset-types.copy.typePage.criticalityGroup"),
+  criticalityRow: t("mobile.asset-types.copy.typePage.criticalityRow"),
   criticalityFoot: (type: string) =>
-    `Used for new ${type} assets with no parent asset. Child assets start from their parent's answers.`,
-  notScoredTitle: "No default criticality answers",
+    t("mobile.asset-types.copy.typePage.criticalityFoot", { type }),
+  notScoredTitle: t("mobile.asset-types.copy.typePage.notScoredTitle"),
   notScoredBody: (type: string) =>
-    `New ${type} assets with no parent asset start as Not scored and are treated as C for priority.`,
-  editDefaults: "Edit defaults",
-  setDefaults: "Set defaults",
-  laterGroup: "Added in a later version",
-  defaultPms: "Default PMs",
-  spareParts: "Spare parts list",
-  nothingYet: "Nothing yet",
-  drawingGroup: "Icon",
-  noDrawing: "Generic icon",
-  chooseDrawing: "Choose icon",
-  changeDrawing: "Change",
-  source: "Source",
-  starterSource: "Built-in Hum library · Cannot be archived",
-  scope: "Scope",
-  scopeValue: (org: string) => `Shared across ${org}`,
-  scopeEdit: "Company-level Manager or Admin can edit",
-  assetsUsing: "Assets using this type",
+    t("mobile.asset-types.copy.typePage.notScoredBody", { type }),
+  editDefaults: t("mobile.asset-types.copy.typePage.editDefaults"),
+  setDefaults: t("mobile.asset-types.copy.typePage.setDefaults"),
+  laterGroup: t("mobile.asset-types.copy.typePage.laterGroup"),
+  defaultPms: t("mobile.asset-types.copy.typePage.defaultPms"),
+  spareParts: t("mobile.asset-types.copy.typePage.spareParts"),
+  nothingYet: t("mobile.asset-types.copy.typePage.nothingYet"),
+  drawingGroup: t("mobile.asset-types.copy.typePage.drawingGroup"),
+  noDrawing: t("mobile.asset-types.copy.typePage.noDrawing"),
+  chooseDrawing: t("mobile.asset-types.copy.typePage.chooseDrawing"),
+  changeDrawing: t("mobile.asset-types.copy.typePage.changeDrawing"),
+  source: t("mobile.asset-types.copy.typePage.source"),
+  starterSource: t("mobile.asset-types.copy.typePage.starterSource"),
+  scope: t("mobile.asset-types.copy.typePage.scope"),
+  scopeValue: (org: string) =>
+    t("mobile.asset-types.copy.typePage.scopeValue", { org }),
+  scopeEdit: t("mobile.asset-types.copy.typePage.scopeEdit"),
+  assetsUsing: t("mobile.asset-types.copy.typePage.assetsUsing"),
   assetsUsingValue: (site: number, siteName: string, total: number) =>
-    `${plural(site, "asset")} at ${siteName} · ${total} across all sites`,
-  lastUpdated: "Last updated",
-  editType: "Edit type",
-  archive: "Archive",
-  moveUp: "Move up",
-  moveDown: "Move down",
-  renameOrEdit: "Rename or edit",
-  removeField: "Remove field",
-  cancel: "Cancel",
-  noActivity: "No changes yet.",
-  pageOffline:
-    "This type opens on this phone once it has been seen with a connection.",
-  activityOffline:
-    "Activity shows once this phone has opened the type with a connection.",
-  removedGroup: "Removed fields",
+    t("mobile.asset-types.copy.typePage.assetsUsingValue.2", {
+      plural: plural(
+        site,
+        t("mobile.asset-types.copy.typePage.assetsUsingValue"),
+      ),
+      siteName,
+      total,
+    }),
+  lastUpdated: t("mobile.asset-types.copy.typePage.lastUpdated"),
+  editType: t("mobile.asset-types.copy.typePage.editType"),
+  archive: t("mobile.asset-types.copy.typePage.archive"),
+  moveUp: t("mobile.asset-types.copy.typePage.moveUp"),
+  moveDown: t("mobile.asset-types.copy.typePage.moveDown"),
+  renameOrEdit: t("mobile.asset-types.copy.typePage.renameOrEdit"),
+  removeField: t("mobile.asset-types.copy.typePage.removeField"),
+  cancel: t("mobile.asset-types.copy.typePage.cancel"),
+  noActivity: t("mobile.asset-types.copy.typePage.noActivity"),
+  pageOffline: t("mobile.asset-types.copy.typePage.pageOffline"),
+  activityOffline: t("mobile.asset-types.copy.typePage.activityOffline"),
+  removedGroup: t("mobile.asset-types.copy.typePage.removedGroup"),
   removedLine: (line: string, when: string, who: string) =>
-    `${line} · Removed on ${when} by ${who}`,
+    t("mobile.asset-types.copy.typePage.removedLine", { line, when, who }),
   removedKept: (n: number) =>
-    n === 0 ? "No saved values" : `${plural(n, "asset")} keep saved values`,
+    n === 0
+      ? t("mobile.asset-types.copy.typePage.removedKept")
+      : t("mobile.asset-types.copy.typePage.removedKept.3", {
+          plural: plural(
+            n,
+            t("mobile.asset-types.copy.typePage.removedKept.2"),
+          ),
+        }),
   removedFoot: (type: string) =>
-    `Removed fields no longer show on ${type} forms. Assets with a saved value keep it read-only, in exports and in the audit trail.`,
-  laterNote:
-    "Default PMs and spare parts lists are added in a later version of Hum.",
-  about: "About this type",
-  moving: "Moving…",
+    t("mobile.asset-types.copy.typePage.removedFoot", { type }),
+  laterNote: t("mobile.asset-types.copy.typePage.laterNote"),
+  about: t("mobile.asset-types.copy.typePage.about"),
+  moving: t("mobile.asset-types.copy.typePage.moving"),
 };
 
 export const criticality = {
-  title: "Default criticality",
-  save: "Save",
+  title: t("mobile.asset-types.copy.criticality.title"),
+  save: t("mobile.asset-types.copy.criticality.save"),
   /** `Production 4` */
   setter: (question: string, answer: number) => `${question} ${answer}`,
-  setsLevel: "Sets the level",
-  levelTitle: (level: string) => `Default Criticality ${level}`,
+  setsLevel: t("mobile.asset-types.copy.criticality.setsLevel"),
+  levelTitle: (level: string) =>
+    t("mobile.asset-types.copy.criticality.levelTitle", { level }),
   levelBody: (question: string, answer: number) =>
-    `Set by the highest answer: ${question} ${answer}. 5 is A, 4 is B, 3 is C, 1 or 2 is D.`,
-  unsetTitle: "Not scored yet",
-  unsetBody: "Answer all four questions to set a default level.",
+    t("mobile.asset-types.copy.criticality.levelBody", { question, answer }),
+  unsetTitle: t("mobile.asset-types.copy.criticality.unsetTitle"),
+  unsetBody: t("mobile.asset-types.copy.criticality.unsetBody"),
   info: (type: string, n: number) =>
-    `Default answers apply only to new ${type} assets that have no parent asset. Child assets start from their parent's answers. Existing ${plural(n, `${type} asset`)} keep the answers they already have.`,
+    t("mobile.asset-types.copy.criticality.info.2", {
+      type,
+      plural: plural(
+        n,
+        t("mobile.asset-types.copy.criticality.info", { type }),
+      ),
+    }),
   answer: (question: string, n: number) => `${question}, ${n}`,
-  incomplete: "Answer all four questions.",
+  incomplete: t("mobile.asset-types.copy.criticality.incomplete"),
   /** `1 · No risk` */
   anchor: (n: number, text: string) => `${n} · ${text}`,
   /** The signed-off #53 questions behind each answer. */
   questions: {
-    safety: "If it fails, could someone get hurt?",
-    production: "If it stops, how much output is lost?",
-    quality: "If it runs badly, does product quality suffer?",
-    repairCost: "How costly is a repair or replacement?",
+    safety: t("mobile.asset-types.copy.criticality.questions.safety"),
+    production: t("mobile.asset-types.copy.criticality.questions.production"),
+    quality: t("mobile.asset-types.copy.criticality.questions.quality"),
+    repairCost: t("mobile.asset-types.copy.criticality.questions.repairCost"),
   },
 };
 
 export const fieldForm = {
-  addTitle: "Add extra field",
-  editTitle: "Rename or edit field",
-  add: "Add",
-  save: "Save",
-  close: "Close",
+  addTitle: t("mobile.asset-types.copy.fieldForm.addTitle"),
+  editTitle: t("mobile.asset-types.copy.fieldForm.editTitle"),
+  add: t("mobile.asset-types.copy.fieldForm.add"),
+  save: t("mobile.asset-types.copy.fieldForm.save"),
+  close: t("mobile.asset-types.copy.fieldForm.close"),
   /** `Conveyor · Northfield Foods` */
   context: (type: string, org: string) => `${type} · ${org}`,
-  name: "Field name",
-  nameHelp: (type: string) => `Shown on ${type} assets, forms and exports.`,
-  was: (old: string) => `Was "${old}"`,
-  kind: "Field type",
-  unit: "Unit",
-  unitHelp: "Optional. For example mm, kW or psi.",
-  choices: "Choices",
-  choicesHelp: "Separate choices with commas.",
-  choicesKept: "Existing choices keep their saved values when renamed.",
-  choiceLabel: (n: number) => `Choice ${n}`,
-  addChoice: "Add choice",
-  removeChoice: (n: number) => `Remove choice ${n}`,
+  name: t("mobile.asset-types.copy.fieldForm.name"),
+  nameHelp: (type: string) =>
+    t("mobile.asset-types.copy.fieldForm.nameHelp", { type }),
+  was: (old: string) => t("mobile.asset-types.copy.fieldForm.was", { old }),
+  kind: t("mobile.asset-types.copy.fieldForm.kind"),
+  unit: t("mobile.asset-types.copy.fieldForm.unit"),
+  unitHelp: t("mobile.asset-types.copy.fieldForm.unitHelp"),
+  choices: t("mobile.asset-types.copy.fieldForm.choices"),
+  choicesHelp: t("mobile.asset-types.copy.fieldForm.choicesHelp"),
+  choicesKept: t("mobile.asset-types.copy.fieldForm.choicesKept"),
+  choiceLabel: (n: number) =>
+    t("mobile.asset-types.copy.fieldForm.choiceLabel", { n }),
+  addChoice: t("mobile.asset-types.copy.fieldForm.addChoice"),
+  removeChoice: (n: number) =>
+    t("mobile.asset-types.copy.fieldForm.removeChoice", { n }),
   moveChoice: (n: number, direction: "up" | "down") =>
-    `Move choice ${n} ${direction}`,
-  required: "Required on new assets",
-  requiredHelp: (type: string) => `Asked when creating or editing a ${type}.`,
+    t("mobile.asset-types.copy.fieldForm.moveChoice", { n, direction }),
+  required: t("mobile.asset-types.copy.fieldForm.required"),
+  requiredHelp: (type: string) =>
+    t("mobile.asset-types.copy.fieldForm.requiredHelp", { type }),
   locked: (n: number, type: string) =>
-    `Locked because ${plural(n, `${type} asset`)} already ${n === 1 ? "has" : "have"} saved values here.`,
+    t("mobile.asset-types.copy.fieldForm.locked.4", {
+      plural: plural(
+        n,
+        t("mobile.asset-types.copy.fieldForm.locked", { type }),
+      ),
+      value:
+        n === 1
+          ? t("mobile.asset-types.copy.fieldForm.locked.2")
+          : t("mobile.asset-types.copy.fieldForm.locked.3"),
+    }),
   impactAddTitle: (type: string, n: number) =>
-    `What happens to existing ${type} assets (${n})`,
+    t("mobile.asset-types.copy.fieldForm.impactAddTitle", { type, n }),
   impactAddOptional: (type: string, n: number, field: string) =>
-    `Existing ${plural(n, `${type} asset`)} start with ${field} blank. Nothing else changes.`,
+    t("mobile.asset-types.copy.fieldForm.impactAddOptional.2", {
+      plural: plural(
+        n,
+        t("mobile.asset-types.copy.fieldForm.impactAddOptional", { type }),
+      ),
+      field,
+    }),
   impactAddRequired: (type: string, n: number, field: string) =>
-    `Existing ${plural(n, `${type} asset`)} keep working with ${field} blank. People are asked to fill it in only when they edit one of those assets or add a new ${type}.`,
-  impactEditTitle: "What happens to existing assets",
+    t("mobile.asset-types.copy.fieldForm.impactAddRequired.2", {
+      plural: plural(
+        n,
+        t("mobile.asset-types.copy.fieldForm.impactAddRequired", { type }),
+      ),
+      field,
+      type,
+    }),
+  impactEditTitle: t("mobile.asset-types.copy.fieldForm.impactEditTitle"),
   impactEdit: (type: string, n: number, saved: number) =>
-    `Renaming updates the label on all ${plural(n, `${type} asset`)} right away. All ${plural(saved, "saved value")} stay intact — nothing is cleared. The previous name stays in the audit trail.`,
-  audit: "Goes in the audit trail.",
-  thisField: "this field",
+    t("mobile.asset-types.copy.fieldForm.impactEdit.3", {
+      plural: plural(
+        n,
+        t("mobile.asset-types.copy.fieldForm.impactEdit", { type }),
+      ),
+      plural2: plural(
+        saved,
+        t("mobile.asset-types.copy.fieldForm.impactEdit.2"),
+      ),
+    }),
+  audit: t("mobile.asset-types.copy.fieldForm.audit"),
+  thisField: t("mobile.asset-types.copy.fieldForm.thisField"),
   errorSummary: (n: number) =>
-    n === 1 ? "Fix 1 thing to save." : `Fix ${n} things to save.`,
-  pickKind: "Field type",
+    n === 1
+      ? t("mobile.asset-types.copy.fieldForm.errorSummary")
+      : t("mobile.asset-types.copy.fieldForm.errorSummary.2", { n }),
+  pickKind: t("mobile.asset-types.copy.fieldForm.pickKind"),
 };
 
 export const removeField = {
-  title: "Remove field",
-  heading: (field: string, type: string) => `Remove "${field}" from ${type}?`,
-  sub: (org: string) =>
-    `Changes apply across ${org} and go in the audit trail.`,
+  title: t("mobile.asset-types.copy.removeField.title"),
+  heading: (field: string, type: string) =>
+    t("mobile.asset-types.copy.removeField.heading", { field, type }),
+  sub: (org: string) => t("mobile.asset-types.copy.removeField.sub", { org }),
   impact: (used: number, total: number, type: string) =>
-    `${used > total ? plural(used, `${type} asset`) : `${used} of ${plural(total, `${type} asset`)}`} ${used === 1 ? "has" : "have"} a saved value`,
+    t("mobile.asset-types.copy.removeField.impact.5", {
+      value:
+        used > total
+          ? plural(
+              used,
+              t("mobile.asset-types.copy.removeField.impact", { type }),
+            )
+          : t("mobile.asset-types.copy.removeField.impact.2", {
+              used,
+              plural: plural(
+                total,
+                t("mobile.asset-types.copy.removeField.impact", { type }),
+              ),
+            }),
+      value2:
+        used === 1
+          ? t("mobile.asset-types.copy.removeField.impact.3")
+          : t("mobile.asset-types.copy.removeField.impact.4"),
+    }),
   none: (type: string) =>
-    `No ${type} assets have a saved value for this field.`,
-  more: (n: number, type: string) => `and ${n} more ${type} assets`,
-  rulesTitle: "What happens to existing assets",
+    t("mobile.asset-types.copy.removeField.none", { type }),
+  more: (n: number, type: string) =>
+    t("mobile.asset-types.copy.removeField.more", { n, type }),
+  rulesTitle: t("mobile.asset-types.copy.removeField.rulesTitle"),
   ruleStops: (field: string, type: string) =>
-    `${field} stops showing on ${type} forms and blank assets.`,
+    t("mobile.asset-types.copy.removeField.ruleStops", { field, type }),
   ruleKept: (n: number) =>
-    `On those ${plural(n, "asset")}, saved values stay read-only under Removed fields on the asset page, in exports and in the audit trail.`,
-  ruleNothing: "Nothing is deleted. Retired assets stay untouched.",
+    t("mobile.asset-types.copy.removeField.ruleKept.2", {
+      plural: plural(n, t("mobile.asset-types.copy.removeField.ruleKept")),
+    }),
+  ruleNothing: t("mobile.asset-types.copy.removeField.ruleNothing"),
   bullet: (rule: string) => `• ${rule}`,
-  ruleReAdd:
-    "Adding a field with the same name later starts it as a new field.",
-  confirm: "Remove field",
-  keep: "Keep field",
+  ruleReAdd: t("mobile.asset-types.copy.removeField.ruleReAdd"),
+  confirm: t("mobile.asset-types.copy.removeField.confirm"),
+  keep: t("mobile.asset-types.copy.removeField.keep"),
 };
 
 export const archiveType = {
-  title: (type: string) => `Archive "${type}"?`,
+  title: (type: string) =>
+    t("mobile.asset-types.copy.archiveType.title", { type }),
   body: (type: string, org: string) =>
-    `${type} has no assets across ${org}. Archiving hides ${type} from asset type lists and pickers. Its fields and audit trail stay in Hum, and a company-level Manager or Admin can bring it back any time. Nothing is deleted.`,
-  keep: "Keep active",
-  confirm: "Archive type",
-  blockedTitle: (type: string) => `Can't archive "${type}"`,
+    t("mobile.asset-types.copy.archiveType.body", { type, org, type2: type }),
+  keep: t("mobile.asset-types.copy.archiveType.keep"),
+  confirm: t("mobile.asset-types.copy.archiveType.confirm"),
+  blockedTitle: (type: string) =>
+    t("mobile.asset-types.copy.archiveType.blockedTitle", { type }),
   blockedBody: (n: number, org: string, type: string) =>
-    `${plural(n, "asset")} at ${org} still use ${type}. Only a custom type with no assets can be archived. Change those assets to another type first.`,
-  close: "Close",
+    t("mobile.asset-types.copy.archiveType.blockedBody.2", {
+      plural: plural(n, t("mobile.asset-types.copy.archiveType.blockedBody")),
+      org,
+      type,
+    }),
+  close: t("mobile.asset-types.copy.archiveType.close"),
 };
 
 export const newType = {
-  title: "New asset type",
-  editTitle: "Edit type",
-  create: "Create",
-  save: "Save",
-  close: "Close",
-  name: "Asset type name",
-  namePlaceholder: "For example, Washdown station",
-  nameHelp: (org: string) => `Shared across ${org}. Must be unique.`,
-  fields: "Extra fields",
-  startBlank: "Start blank",
-  copyFrom: (type: string) => `Copy from ${type}`,
-  pickCopy: "Copy extra fields from",
-  drawing: "Icon",
-  noDrawing: "Generic icon",
-  criticalityNote:
-    "Default criticality starts as Not scored. Set it on the type page.",
-  audit: "Goes in the audit trail.",
+  title: t("mobile.asset-types.copy.newType.title"),
+  editTitle: t("mobile.asset-types.copy.newType.editTitle"),
+  create: t("mobile.asset-types.copy.newType.create"),
+  save: t("mobile.asset-types.copy.newType.save"),
+  close: t("mobile.asset-types.copy.newType.close"),
+  name: t("mobile.asset-types.copy.newType.name"),
+  namePlaceholder: t("mobile.asset-types.copy.newType.namePlaceholder"),
+  nameHelp: (org: string) =>
+    t("mobile.asset-types.copy.newType.nameHelp", { org }),
+  fields: t("mobile.asset-types.copy.newType.fields"),
+  startBlank: t("mobile.asset-types.copy.newType.startBlank"),
+  copyFrom: (type: string) =>
+    t("mobile.asset-types.copy.newType.copyFrom", { type }),
+  pickCopy: t("mobile.asset-types.copy.newType.pickCopy"),
+  drawing: t("mobile.asset-types.copy.newType.drawing"),
+  noDrawing: t("mobile.asset-types.copy.newType.noDrawing"),
+  criticalityNote: t("mobile.asset-types.copy.newType.criticalityNote"),
+  audit: t("mobile.asset-types.copy.newType.audit"),
 };
 
 export const saveError = {
-  conflict:
-    "Someone else changed this type a moment ago. Hum loaded their version; check it and try again.",
-  noConnection: "No connection. Changing a type needs a connection.",
-  tryAgain: "Try again",
+  conflict: t("mobile.asset-types.copy.saveError.conflict"),
+  noConnection: t("mobile.asset-types.copy.saveError.noConnection"),
+  tryAgain: t("mobile.asset-types.copy.saveError.tryAgain"),
 };
 
 export const activity = {
-  created: (n: number) => `Started with ${plural(n, "extra field")}`,
-  added: (field: string) => `Added field "${field}"`,
-  removed: (field: string) => `Removed field "${field}" · Saved values kept`,
-  renamed: (from: string, to: string) => `Renamed field "${from}" → "${to}"`,
+  created: (n: number) =>
+    t("mobile.asset-types.copy.activity.created.2", {
+      plural: plural(n, t("mobile.asset-types.copy.activity.created")),
+    }),
+  added: (field: string) =>
+    t("mobile.asset-types.copy.activity.added", { field }),
+  removed: (field: string) =>
+    t("mobile.asset-types.copy.activity.removed", { field }),
+  renamed: (from: string, to: string) =>
+    t("mobile.asset-types.copy.activity.renamed", { from, to }),
   required: (field: string, required: boolean) =>
-    `"${field}" is now ${required ? "required" : "optional"} on new assets`,
+    t("mobile.asset-types.copy.activity.required.3", {
+      field,
+      value: required
+        ? t("mobile.asset-types.copy.activity.required")
+        : t("mobile.asset-types.copy.activity.required.2"),
+    }),
   unit: (field: string, from: string, to: string) =>
-    `"${field}" unit: ${from || "none"} → ${to || "none"}`,
+    t("mobile.asset-types.copy.activity.unit.2", {
+      field,
+      value: from || t("mobile.asset-types.copy.activity.unit"),
+      value2: to || t("mobile.asset-types.copy.activity.unit"),
+    }),
   kind: (field: string, from: string, to: string) =>
-    `"${field}" type: ${from} → ${to}`,
-  choices: (field: string) => `Changed the choices on "${field}"`,
-  order: (names: readonly string[]) => `New order: ${names.join(", ")}`,
-  name: (from: string, to: string) => `Name: "${from}" → "${to}"`,
-  drawing: (from: string, to: string) => `Icon: ${from} → ${to}`,
+    t("mobile.asset-types.copy.activity.kind", { field, from, to }),
+  choices: (field: string) =>
+    t("mobile.asset-types.copy.activity.choices", { field }),
+  order: (names: readonly string[]) =>
+    t("mobile.asset-types.copy.activity.order", { join: names.join(", ") }),
+  name: (from: string, to: string) =>
+    t("mobile.asset-types.copy.activity.name", { from, to }),
+  drawing: (from: string, to: string) =>
+    t("mobile.asset-types.copy.activity.drawing", { from, to }),
   defaults: (from: string, to: string) =>
-    `Default criticality: ${from} → ${to}`,
+    t("mobile.asset-types.copy.activity.defaults", { from, to }),
   /** `2 Dec 2026 · Priya Natarajan` */
   meta: (when: string, who: string) => `${when} · ${who}`,
 };

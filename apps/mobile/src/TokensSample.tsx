@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type ButtonVariant,
   buttonVariants,
@@ -33,19 +34,19 @@ const platform = Platform.OS === "android" ? "android" : "ios";
 const type = (role: TypeRole | "body-large") => nativeTextStyle(platform, role);
 
 const sampleText: Record<TypeRole | "body-large", string> = {
-  "title-page": "WO-1042 Replace drive belt",
-  "title-section": "Drive Motor M-304",
-  "row-title": "Parts kitted",
-  body: "Lock out the isolator, then check belt tension.",
-  "body-large": "Check belt tension at both pulleys.",
-  meta: "BIN C-14 · LEAD TIME 2D",
-  pill: "Ready",
+  "title-page": t("mobile.TokensSample.sampleText.title-page"),
+  "title-section": t("mobile.TokensSample.sampleText.title-section"),
+  "row-title": t("mobile.TokensSample.sampleText.row-title"),
+  body: t("mobile.TokensSample.sampleText.body"),
+  "body-large": t("mobile.TokensSample.sampleText.body-large"),
+  meta: t("mobile.TokensSample.sampleText.meta"),
+  pill: t("mobile.TokensSample.sampleText.pill"),
   telemetry: "00:42:18 · 68.4 °C",
 };
 
 const labels: Record<ButtonVariant, string> = {
-  primary: "Mark met",
-  secondary: "Dismiss",
+  primary: t("mobile.TokensSample.labels.primary"),
+  secondary: t("mobile.TokensSample.labels.secondary"),
 };
 
 function Section({
@@ -155,7 +156,9 @@ function SampleButton({
               <ActivityIndicator size="small" color={look.color} />
             ) : null}
             <Text style={[type("body"), { color: look.color }]}>
-              {state === "loading" ? "Saving…" : labels[variant]}
+              {state === "loading"
+                ? t("mobile.TokensSample.SampleButton")
+                : labels[variant]}
             </Text>
           </Animated.View>
         </Pressable>
@@ -170,7 +173,7 @@ function SampleInput({ a, state }: { a: HumAppearance; state: InputState }) {
   return (
     <View style={styles.field}>
       <Text style={[type("meta"), { color: a.colors.textMuted }]}>
-        Meter reading ({state})
+        {t("mobile.TokensSample.SampleInput", { state })}
       </Text>
       <View
         style={[
@@ -183,9 +186,12 @@ function SampleInput({ a, state }: { a: HumAppearance; state: InputState }) {
           defaultValue={
             state === "error" ? "-14" : state === "default" ? "" : "14,280"
           }
-          placeholder="Hours"
+          placeholder={t("mobile.TokensSample.SampleInput.placeholder")}
           placeholderTextColor={a.colors.textMuted}
-          accessibilityLabel={`Meter reading, ${state}`}
+          accessibilityLabel={t(
+            "mobile.TokensSample.SampleInput.accessibilityLabel",
+            { state },
+          )}
           style={[
             type("body"),
             styles.input,
@@ -203,7 +209,7 @@ function SampleInput({ a, state }: { a: HumAppearance; state: InputState }) {
       </View>
       {look.errorColor ? (
         <Text style={[type("meta"), { color: look.errorColor }]}>
-          Enter a reading of 0 or more
+          {t("mobile.TokensSample.SampleInput.2")}
         </Text>
       ) : null}
     </View>
@@ -213,7 +219,11 @@ function SampleInput({ a, state }: { a: HumAppearance; state: InputState }) {
 /** Every token and core primitive state on the phone, to compare with web /tokens. */
 export function TokensSample({ onClose }: { onClose: () => void }) {
   const a = useHumAppearance();
-  const [tab, setTab] = useState<"Details" | "Activity">("Details");
+  const [tab, setTab] = useState<"details" | "activity">("details");
+  const tabs = [
+    { id: "details", label: t("mobile.TokensSample.TokensSample.8") },
+    { id: "activity", label: t("mobile.TokensSample.TokensSample.9") },
+  ] as const;
   const c = a.colors;
   return (
     <ScrollView
@@ -222,30 +232,39 @@ export function TokensSample({ onClose }: { onClose: () => void }) {
     >
       <View style={styles.header}>
         <Text style={[type("title-page"), { color: c.textPrimary }]}>
-          Design tokens
+          {t("mobile.TokensSample.TokensSample")}
         </Text>
         <Pressable accessibilityRole="button" onPress={onClose} hitSlop={12}>
-          <Text style={[type("body"), { color: c.focus }]}>Close</Text>
+          <Text style={[type("body"), { color: c.focus }]}>
+            {t("mobile.TokensSample.TokensSample.2")}
+          </Text>
         </Pressable>
       </View>
       <Text style={[type("meta"), { color: c.textMuted }]}>
-        {a.scheme === "dark" ? "OLED dark" : "Light"} · Reduce Motion{" "}
-        {a.reduceMotion ? "on" : "off"}
+        {t("mobile.TokensSample.TokensSample.7", {
+          value:
+            a.scheme === "dark"
+              ? t("mobile.TokensSample.TokensSample.3")
+              : t("mobile.TokensSample.TokensSample.4"),
+          value2: a.reduceMotion
+            ? t("mobile.TokensSample.TokensSample.5")
+            : t("mobile.TokensSample.TokensSample.6"),
+        })}
       </Text>
 
-      <Section title="Theme colours" a={a}>
+      <Section title={t("mobile.TokensSample.TokensSample.title")} a={a}>
         {Object.entries(c).map(([key, value]) => (
           <Swatch key={key} a={a} color={value} label={key} />
         ))}
       </Section>
 
-      <Section title="Primitives" a={a}>
+      <Section title={t("mobile.TokensSample.TokensSample.title.2")} a={a}>
         {Object.entries(primitives).map(([key, value]) => (
           <Swatch key={key} a={a} color={value} label={key} />
         ))}
       </Section>
 
-      <Section title="Type" a={a}>
+      <Section title={t("mobile.TokensSample.TokensSample.title.3")} a={a}>
         {(Object.keys(sampleText) as (TypeRole | "body-large")[]).map(
           (role) => (
             <View key={role}>
@@ -258,7 +277,7 @@ export function TokensSample({ onClose }: { onClose: () => void }) {
         )}
       </Section>
 
-      <Section title="Radius and spacing" a={a}>
+      <Section title={t("mobile.TokensSample.TokensSample.title.4")} a={a}>
         <View style={styles.wrap}>
           {Object.entries(radius).map(([name, px]) => (
             <View key={name} style={styles.stateCell}>
@@ -288,7 +307,7 @@ export function TokensSample({ onClose }: { onClose: () => void }) {
         ))}
       </Section>
 
-      <Section title="Buttons" a={a}>
+      <Section title={t("mobile.TokensSample.TokensSample.title.5")} a={a}>
         {buttonVariants.map((variant) => (
           <View key={variant} style={styles.wrap}>
             {phoneButtonStates.map((state) => (
@@ -298,7 +317,7 @@ export function TokensSample({ onClose }: { onClose: () => void }) {
         ))}
       </Section>
 
-      <Section title="Inputs and segmented control" a={a}>
+      <Section title={t("mobile.TokensSample.TokensSample.title.6")} a={a}>
         {controlStates.input.map((state) => (
           <SampleInput key={state} a={a} state={state} />
         ))}
@@ -309,21 +328,21 @@ export function TokensSample({ onClose }: { onClose: () => void }) {
             { backgroundColor: c.surfaceSubtle, borderColor: c.hairline },
           ]}
         >
-          {(["Details", "Activity"] as const).map((label) => (
+          {tabs.map(({ id, label }) => (
             <Pressable
-              key={label}
+              key={id}
               accessibilityRole="tab"
-              accessibilityState={{ selected: tab === label }}
-              onPress={() => setTab(label)}
+              accessibilityState={{ selected: tab === id }}
+              onPress={() => setTab(id)}
               style={[
                 styles.segment,
-                tab === label ? { backgroundColor: c.surface } : null,
+                tab === id ? { backgroundColor: c.surface } : null,
               ]}
             >
               <Text
                 style={[
                   type("body"),
-                  { color: tab === label ? c.textPrimary : c.textSecondary },
+                  { color: tab === id ? c.textPrimary : c.textSecondary },
                 ]}
               >
                 {label}

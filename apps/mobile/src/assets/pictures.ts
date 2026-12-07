@@ -127,7 +127,10 @@ export async function keepPictures(options: {
     shelf.names(),
   );
   for (const name of plan.drop) shelf.remove(name);
-  const headers = { authorization: `Bearer ${options.token}` };
+  const headers = {
+    // i18n-ignore: HTTP authorization scheme
+    authorization: `Bearer ${options.token}`,
+  };
   for (const { assetId, photo, slot, name } of plan.fetch) {
     const original = mainPhotoPath(assetId, photo);
     const path = slot

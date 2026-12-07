@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { disabledOpacity, nativeTextStyle, radius, spacing } from "@hum/tokens";
 import { requireOptionalNativeModule } from "expo";
 import { Asset } from "expo-asset";
@@ -6,7 +7,10 @@ import { StyleSheet, TextInput, View } from "react-native";
 import { Icon, type IconName } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
 
+// i18n-ignore: native font registration identifier
 const monoFamily = "JetBrainsMono";
+// i18n-ignore: Expo native module identifier
+const fontLoaderModuleName = "ExpoFontLoader";
 const monoAsset: number = require("@hum/labels/fonts/JetBrainsMono-Bold.ttf");
 let monoLoad: Promise<boolean> | undefined;
 
@@ -17,7 +21,7 @@ export function DocumentMeta(props: ComponentProps<typeof HumText>) {
     monoLoad ??= (async () => {
       const loader = requireOptionalNativeModule<{
         loadAsync: (family: string, uri: string) => Promise<void>;
-      }>("ExpoFontLoader");
+      }>(fontLoaderModuleName);
       if (!loader) return false;
       const asset = await Asset.fromModule(monoAsset).downloadAsync();
       if (!asset.localUri) return false;
@@ -93,10 +97,12 @@ function DocumentPill({
   label,
   icon,
   tone = "neutral",
+  mono = false,
 }: {
   label: string;
   icon?: IconName;
   tone?: "neutral" | "quiet" | "amber";
+  mono?: boolean;
 }) {
   const { colors } = useShell();
   const fg =
@@ -117,16 +123,33 @@ function DocumentPill({
       ]}
     >
       {icon ? <Icon name={icon} size={14} color={fg} /> : null}
-      <HumText
-        type="meta"
-        color={fg}
-        style={styles.strong}
-        lines={{ normal: 1, large: "wrap" }}
-      >
-        {label}
-      </HumText>
+      {mono ? (
+        <DocumentMeta
+          type="meta"
+          color={fg}
+          lines={{ normal: 1, large: "wrap" }}
+        >
+          {label}
+        </DocumentMeta>
+      ) : (
+        <HumText
+          type="meta"
+          color={fg}
+          style={styles.strong}
+          lines={{ normal: 1, large: "wrap" }}
+        >
+          {label}
+        </HumText>
+      )}
     </View>
   );
+}
+
+export interface RowAvailability {
+  text: string;
+  icon?: IconName;
+  mono?: boolean;
+  quiet?: boolean;
 }
 
 export function DocumentRow({
@@ -136,26 +159,51 @@ export function DocumentRow({
   availability,
   trailing,
   badge,
+  chip,
+  status = [],
   offline = false,
+  muted = false,
   grouped = false,
   onPress,
 }: {
   icon: "file" | "image" | "table";
   title: string;
   detail?: string;
-  availability?: string;
+  availability?: string | RowAvailability;
   trailing?: string;
   badge?: string;
+  /** A neutral word chip with no glyph, such as Safety procedure. */
+  chip?: string;
+  status?: ReadonlyArray<{ text: string; icon: IconName }>;
   offline?: boolean;
+  /** Shown only to those who manage documents: quieter ink. */
+  muted?: boolean;
   /** Inside a `Section` group, which draws the hairlines. */
   grouped?: boolean;
   onPress: () => void;
 }) {
   const { colors } = useShell();
-  const pills = availability || badge || trailing;
+  const shown: RowAvailability | undefined =
+    typeof availability === "string"
+      ? {
+          text: availability,
+          icon: offline ? "no-connection" : undefined,
+          quiet: offline,
+        }
+      : availability;
+  const pills = shown || badge || trailing || chip;
+  const ink = muted ? colors.textMuted : colors.textPrimary;
   return (
     <Press
-      label={[title, detail, availability, trailing, badge]
+      label={[
+        title,
+        chip,
+        detail,
+        ...status.map((line) => line.text),
+        shown?.text,
+        trailing,
+        badge,
+      ]
         .filter(Boolean)
         .join(", ")}
       onPress={onPress}
@@ -173,32 +221,45 @@ export function DocumentRow({
         <Icon
           name={`document-${icon}`}
           size={20}
-          color={colors.textSecondary}
+          color={muted ? colors.textMuted : colors.textSecondary}
         />
       </View>
       <View style={styles.rowText}>
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          style={styles.strong}
-        >
+        <HumText type="body-large" color={ink} style={styles.strong}>
           {title}
         </HumText>
         {detail ? (
-          <DocumentMeta type="meta" color={colors.textSecondary}>
+          <DocumentMeta
+            type="meta"
+            color={muted ? colors.textMuted : colors.textSecondary}
+          >
             {detail}
           </DocumentMeta>
         ) : null}
+        {status.map((line) => (
+          <View key={line.text} style={styles.statusLine}>
+            <Icon name={line.icon} size={14} color={colors.textSecondary} />
+            <HumText
+              type="meta"
+              color={muted ? colors.textMuted : colors.textSecondary}
+              style={styles.fill}
+            >
+              {line.text}
+            </HumText>
+          </View>
+        ))}
         {pills ? (
           <View style={styles.pills}>
+            {chip ? <DocumentPill label={chip} /> : null}
             {badge ? (
               <DocumentPill label={badge} icon="warning" tone="amber" />
             ) : null}
-            {availability ? (
+            {shown ? (
               <DocumentPill
-                label={availability}
-                icon={offline ? "no-connection" : undefined}
-                tone={offline ? "quiet" : "neutral"}
+                label={shown.text}
+                icon={shown.icon}
+                tone={shown.quiet ? "quiet" : "neutral"}
+                mono={shown.mono}
               />
             ) : null}
             {trailing ? <DocumentPill label={trailing} /> : null}
@@ -250,7 +311,12 @@ export function DocumentProblem({
           {text}
         </HumText>
       </View>
-      {retry ? <DocumentAction label="Try again" onPress={retry} /> : null}
+      {retry ? (
+        <DocumentAction
+          label={t("mobile.documents.ui.DocumentProblem.label")}
+          onPress={retry}
+        />
+      ) : null}
     </View>
   );
 }
@@ -300,6 +366,8 @@ export function DocumentField({
 
 export const documentStyles = StyleSheet.create({
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  fill: { flex: 1 },
+  switchRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   content: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
@@ -321,7 +389,7 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   row: {
-    minHeight: 56,
+    minHeight: 50,
     paddingVertical: spacing.sm,
     flexDirection: "row",
     alignItems: "center",
@@ -342,8 +410,9 @@ const styles = StyleSheet.create({
     gap: spacing.unit,
     minHeight: 22,
     paddingHorizontal: spacing.sm,
-    borderRadius: radius.sm,
+    borderRadius: radius.status,
   },
+  statusLine: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
   problem: { padding: spacing.md, borderRadius: radius.md, gap: spacing.sm },
   problemLine: {
     flexDirection: "row",

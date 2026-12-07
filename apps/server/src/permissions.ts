@@ -51,6 +51,13 @@ const holdMove = {
   why: "from Approved or Planned the planner's row, from Scheduled or In progress the Start/Complete row with WO rule 8 (#158)",
 } as const;
 
+const buildChecklists = { kind: "action", action: "buildChecklists" } as const;
+const draftDecider = {
+  kind: "anyOf",
+  actions: ["startAndCompleteWork", "confirmCloseOutForTechnician"],
+  why: "the technician on the work, or a stand-in who may confirm in their place (Q8)",
+} as const;
+
 const flag = { kind: "action", action: "flagEquipment" } as const;
 const handleFlag = { kind: "action", action: "handleEquipmentFlag" } as const;
 
@@ -155,8 +162,9 @@ export const ROUTE_RULES = {
     action: "triageRequests",
   },
   "POST /api/sites/:siteId/work-orders": {
-    kind: "action",
-    action: "planWorkOrders",
+    kind: "anyOf",
+    actions: ["planWorkOrders", "startAndCompleteWork"],
+    why: "a Planner raises any; someone on the work raises a follow-up from a checklist step (WO rule 22, #171, `workOrderCreateAction`)",
   },
   // Any reader asks; only a Planner at a site with week drafts on hears yes (#175).
   "GET /api/sites/:siteId/weeks/:weekStart/draft": read,
@@ -240,6 +248,38 @@ export const ROUTE_RULES = {
   "POST /api/work-orders/:id/close-out/confirm-for": {
     kind: "action",
     action: "confirmCloseOutForTechnician",
+  },
+  // Hum's AI draft (#165, AI rule 2): the same rows as confirming it; the
+  // technician or a Q8 stand-in dismisses it or asks Hum to try again.
+  "POST /api/work-orders/:id/close-out/draft/confirm": {
+    kind: "action",
+    action: "startAndCompleteWork",
+  },
+  "POST /api/work-orders/:id/close-out/draft/confirm-for": {
+    kind: "action",
+    action: "confirmCloseOutForTechnician",
+  },
+  "POST /api/work-orders/:id/close-out/draft/dismiss": draftDecider,
+  "POST /api/work-orders/:id/close-out/draft/retry": draftDecider,
+  // Checklists (#171; WO rule 22): a Planner builds the steps and the
+  // site's templates; results and the sign-off are the Start/Complete row
+  // with WO rule 8 (`applyChecklistResult`, `applyChecklistSignoff`).
+  "GET /api/work-orders/:id/checklist": read,
+  "POST /api/work-orders/:id/checklist/steps": buildChecklists,
+  "PATCH /api/work-orders/:id/checklist/steps/:stepId": buildChecklists,
+  "POST /api/work-orders/:id/checklist/steps/:stepId/remove": buildChecklists,
+  "PUT /api/work-orders/:id/checklist/order": buildChecklists,
+  "POST /api/work-orders/:id/checklist/template": buildChecklists,
+  "POST /api/work-orders/:id/checklist/apply-template": buildChecklists,
+  "GET /api/sites/:siteId/checklist-templates": read,
+  "PATCH /api/checklist-templates/:id": buildChecklists,
+  "POST /api/work-orders/:id/checklist/results": {
+    kind: "action",
+    action: "startAndCompleteWork",
+  },
+  "POST /api/work-orders/:id/checklist/sign-off": {
+    kind: "action",
+    action: "startAndCompleteWork",
   },
   "GET /api/sites/:siteId/close-out-settings": read,
   "PUT /api/sites/:siteId/close-out-settings": {
@@ -336,6 +376,23 @@ export const ROUTE_RULES = {
   "GET /api/document-versions/:id/parts": read,
   "PUT /api/document-versions/:id/parts/:index": editDocuments,
   "GET /api/document-versions/:id/content": read,
+  "GET /api/work-orders/:id/documents": read,
+  "POST /api/document-versions/:id/approve": {
+    kind: "action",
+    action: "approveSafetyProcedure",
+  },
+  "POST /api/work-orders/:id/documents/:documentId/use": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
+  "PUT /api/documents/:id/keep-on-phones": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
+  "GET /api/phone-documents": {
+    kind: "identity",
+    why: "the signed-in person's own assigned work, at sites they read (Doc rule 7)",
+  },
   "POST /api/sync/pull": read,
   "POST /api/sync/push": { kind: "sync" },
 } as const satisfies Record<string, RouteRule>;

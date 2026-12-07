@@ -1,6 +1,6 @@
 # Hum (open-source CMMS): V1 spec
 
-**Status:** APPROVED by Ife on 2026-12-02 as the basis for the build proofs, on the condition that the PM scheduler and the parts cost ledger are proven by small tested models before production code (his pick: "Fix wording, then prove by build"). Written 2026-12-02 by the product lead. A third, narrow review found 12 more gaps; they are fixed and marked "Third review fix". The PM scheduler and cost ledger proofs then found nine rule gaps; Ife said "Apply them" and they are marked "Proof fix". The import and offline sync proofs found ten more; he said "Apply them" again and those are in "Import, export and restore rules" and in work order rules 18 to 20. All six rule sets below were decided with him on Dec 2. An adversarial review the same day proved 17 gaps in them; all were fixed on his instruction ("Fix them all") and are marked "Review fix" where the rule changed. A second review of the fixed rules proved 22 further gaps; those were fixed the same day, again on his instruction, and are marked "Second review fix". The design system ("Quiet Flow") is locked in `DESIGN.md`; no production code exists.
+**Status:** APPROVED by Ife on 2026-12-02 as the basis for the build proofs, on the condition that the PM scheduler and the parts cost ledger are proven by small tested models before production code (his pick: "Fix wording, then prove by build"). Written 2026-12-02 by the product lead. A third, narrow review found 12 more gaps; they are fixed and marked "Third review fix". The PM scheduler and cost ledger proofs then found nine rule gaps; Ife said "Apply them" and they are marked "Proof fix". The import and offline sync proofs found ten more; he said "Apply them" again and those are in "Import, export and restore rules" and in work order rules 18 to 20. All six rule sets below were decided with him on Dec 2. An adversarial review the same day proved 17 gaps in them; all were fixed on his instruction ("Fix them all") and are marked "Review fix" where the rule changed. A second review of the fixed rules proved 22 further gaps; those were fixed the same day, again on his instruction, and are marked "Second review fix". The design system ("Quiet Flow") is locked in `DESIGN.md`; no production code exists. On 2026-12-07 Ife approved adding what a code review of Atlas CMMS found missing here (decision 12); those additions are marked "Atlas gap".
 **Name:** Hum ("the hum of a healthy plant"). Kept by Ife on Dec 2 after seeing the name clearance screen, which rated it high risk. See "Pre-launch gates".
 **Research:** competitive teardown (Dec 2) and competitor and pain-point studies (Nov 29) by the researcher, kept in the team's shared Product Ideas folder; public sources only, nothing tested hands-on.
 
@@ -19,6 +19,7 @@
 | 9 | AI works out of the box on our cloud, inside the subscription; bring-your-own key or agent is an option everywhere, and the way AI runs on self-host. An exception to his bring-your-own rule, for this product only. We build no models. | His pick |
 | 10 | Dec 6: V1 ships in two launches. Launch 1 is nearly all of V1; Launch 2 adds single sign-on, custom roles, company-wide policies, ERP and sensors. See "Launch 1 and Launch 2". | His picks on the product lead's split |
 | 11 | Dec 6: the cloud is free at launch. Pricing comes once people use it, and will be cheaper than every competitor. | His words |
+| 12 | Dec 7: at least everything Atlas CMMS does, then better. Notifications, comments, labour and other cost, and automation rules join Launch 1. Interface languages, custom fields beyond asset types, work order links, extra scan codes, Zapier and n8n apps, and LDAP sign-in join Launch 2. Billing customers, floor plans, white-labelling and drawn signatures stay out. | His yes ("Yes let's map out the spec") to the product lead's Atlas comparison |
 
 ## Problem Statement
 
@@ -49,6 +50,7 @@ Checked by the researcher on Nov 29 and Dec 2 unless marked otherwise.
 - **Reliability complaints recur.** UpKeep photo sync failures, crash reports in low-star iOS reviews, and Atlas issue reports of lost meter input and repeated meter-triggered work orders. Individual reports, not rates.
 - **Planning gaps are specific.** A Limble manager: "you cannot have different dates for when orders are planned, kitted, due etc." An eMaint reviewer could not see a calendar for a continental shift.
 - **Open-source rivals exist.** Atlas (AGPL, about 880 stars, cloud tiers) is real and active. MantPro is small. Open source alone is not the edge.
+- **Atlas CMMS code review** (product lead, Dec 7, public repo `Grashjs/cmms` at commit `b8d4ea0`). Atlas has push, email and in-app notifications; hourly labour rates, time categories and other costs on work orders; comments with mentions; an automation rule builder; 11 interface languages; custom fields on most records; work order links; NFC and barcode scanning; a Zapier app; and LDAP. Its phone app keeps loaded records for reading but blocks creating records and scanning with no connection, and it keeps one stock count per part, with no bins or reservations. Its preventive maintenance repeats on a calendar, and a separate meter rule raises work above or below a limit; there is no "whichever comes first". Atlas charges for API access, webhooks, automation rules, single sign-on and branding. Read from the code; Atlas was not run.
 - **Not established:** willingness to pay, on-prem demand, how common any complaint is, and whether our design is in fact better. Ife has chosen to prove it by building.
 
 ## Users and their jobs
@@ -105,6 +107,27 @@ Checked by the researcher on Nov 29 and Dec 2 unless marked otherwise.
 44. As a manager, I want dashboards, approvals and asset, PM and parts management on my phone, so that I am not tied to a desk.
 45. As a storeroom lead or buyer, I want to manage stock, counts, purchase requests and receiving on my phone, so that I work where the parts are.
 
+**Notifications and comments** (Atlas gap)
+46. As a technician, I want a push on my phone when work is assigned to me or changes under me, so that I don't have to keep checking.
+47. As a planner, I want to hear at once about an on-the-spot breakdown, so that I can react before the shift ends.
+48. As anyone, I want to choose which notifications reach me, how, and when, so that they stay worth reading.
+49. As a technician, I want to comment on a work order and mention a person or crew, with photos, even with no signal, so that questions are answered on the record instead of in a side chat.
+50. As a planner, I want to send a message to a requester on their request, so that they know what is happening without calling.
+
+**Labour and other cost** (Atlas gap)
+51. As a manager, I want labour cost worked out from time and each person's rate, beside parts, services and other costs, so that cost per asset is true.
+52. As a technician or planner, I want to add a one-off cost with a receipt photo, so that money spent outside Hum lands on the work.
+
+**Automation** (Atlas gap)
+53. As an admin, I want rules such as "when a breakdown is raised on line 3, give it to crew B and tell the supervisor", tried against the last 30 days before I switch them on, so that routine routing happens by itself and safely.
+54. As a planner, I want a reading outside its limits to raise a corrective work order in my queue, so that problems found on rounds are not lost.
+
+**Launch 2 additions** (Atlas gap)
+55. As a technician, I want Hum's screens, notifications and emails in Spanish, or my own language, so that I can read everything on shift.
+56. As an admin, I want to add our own fields to work orders, requests, parts, locations, vendors, purchase orders and PMs, so that Hum holds what our plant tracks.
+57. As a planner, I want to link work orders as duplicates, blockers or related work, so that I can see what holds up what.
+58. As a technician, I want to scan the barcode or NFC tag already on a machine or part, so that we don't have to relabel everything.
+
 **Reports**
 27. As a manager, I want backlog, PM compliance, downtime, MTTR, MTBF, cost and parts dashboards, so that I can run the department.
 28. As a manager, I want to build and save my own report and export it, so that I am not limited to presets.
@@ -145,7 +168,12 @@ V1 is everything below, delivered in two launches (see "Launch 1 and Launch 2" r
 | Preventive maintenance | Calendar, running-hours and meter triggers, alone or combined; fixed and floating. In a 2-year simulation of 500 PMs with late, early and skipped completions, zero duplicate work orders, and every due cycle ends in exactly one outcome: completed on time, completed early or late, overdue, skipped with a reason, or paused. Behaves as set out in "Preventive maintenance rules". Compliance is reported by asset and team. |
 | Parts | Behaves as set out in "Parts, storeroom and purchasing rules". Stock by site, storeroom and bin. Reserve to a work order, never more than is available; the "parts kitted" readiness check is met when the kit is marked ready, and no two work orders are ever both kitted on the same unit of stock. Scan to issue. Minimum and maximum levels, alerts, cycle counts, movement history. Stock totals reconcile after an offline session. |
 | Purchasing | Request, approve, order, receive (including partial), with vendors and cost landing on the work order and asset. |
-| Reports | Backlog, PM compliance, downtime, MTTR, MTBF, cost and parts dashboards. A saved custom report. CSV and PDF export. Definitions of each metric shown on the screen. |
+| Notifications | Atlas gap. Behaves as set out in "Notifications rules". For a recipient outside their quiet hours, Hum hands an assignment's push to Apple's or Google's push service within 10 seconds of accepting the assignment. Each event reaches each intended person once, through the channels they chose, outside their quiet hours. A lock screen shows only the record's code, title and what happened. A self-hosted install sends pushes with no readable record content leaving it. |
+| Comments | Atlas gap. Behaves as set out in "Comments rules". Comments and mentions are part of the 500-action offline test: zero lost, none in the Conflict Inbox. A mentioned person is notified within 10 seconds of the comment reaching Hum. |
+| Labour and other cost | Atlas gap. Behaves as set out in "Labour and other cost rules". Every work order shows labour, parts, services and other cost (labour only to those who may see it; others see totals excluding labour). Changing a rate never changes a cost already recorded. An asset's cost equals its work orders' costs plus direct charges to it, plus its children's (Labour and other cost rule 6). Labour rates and labour cost never reach a role that may not see them, on any surface. |
+| Automation rules | Atlas gap. Behaves as set out in "Automation rules". An admin builds a rule from an event, conditions and actions and sees how often it would have matched in the last 30 days (or since the event list began, if shorter) before switching it on. Every action a rule takes shows the rule and its author in the audit trail. No rule can change stock, place or approve an order, move a status, or overwrite a value a person set. A rule that runs more than 100 times in an hour pauses itself and tells its author. |
+| Ready for translation | Atlas gap. Every piece of user-facing text on web and phone, and in notifications, emails, labels and PDFs, comes from translation files. A check in the gate fails when new screen text bypasses them; text the server builds (emails, PDFs, labels) is checked by a test that renders each one with a test language and finds no untranslated words. The languages themselves come in Launch 2. |
+| Reports | Backlog, PM compliance, downtime, MTTR, MTBF, cost (split into labour, parts, services and other) and parts dashboards. A saved custom report. CSV and PDF export. Definitions of each metric shown on the screen. |
 | Sites and access | Several sites in one account with separate assets, stock and teams and cross-site reporting. Roles and permissions, single sign-on, audit trail of every change. All of it is built in V1 and free on self-host; on the cloud, single sign-on, custom roles, site groups and cross-site roll-up reports are in the Enterprise plan. |
 | Import and export | Behaves as set out in "Import, export and restore rules". CSV plus MaintainX and UpKeep imports with preview, error report and undo. Counts reconcile to the source file, record by record: imported plus skipped plus errored equals the records in the file. Full export restores into a clean install where every record matches the original by identity, field values and links (each work order, part movement and history entry still belongs to the same asset), not only by counts. |
 | Integrations | Documented API, webhooks and MCP server, free on self-host and in the Standard cloud plan. Slack and Teams alerts. One ERP connector (ERPNext) and one sensor or meter feed working end to end, with the framework for more. SAP is not part of V1 acceptance. |
@@ -157,7 +185,7 @@ V1 is everything below, delivered in two launches (see "Launch 1 and Launch 2" r
 
 Decided with Ife on 2026-12-06. Where this section and the table above disagree, this section sets what Launch 1 must pass.
 
-**Launch 1** must pass every row of the V1 table above, except the items listed under Launch 2. That includes in particular: full phone versions for every role (manager, storeroom and admin as well as technician and planner); several sites in one account, with moving stock between sites and cross-site reports; multi-step approval chains; every report, including the custom report builder and PDF; the full AI set in "AI rules"; the API, webhooks and the MCP server; import, export and restore; and the self-host install.
+**Launch 1** must pass every row of the V1 table above, except the items listed under Launch 2. That includes in particular: full phone versions for every role (manager, storeroom and admin as well as technician and planner); several sites in one account, with moving stock between sites and cross-site reports; multi-step approval chains; every report, including the custom report builder and PDF; the full AI set in "AI rules"; the API, webhooks and the MCP server; import, export and restore; and the self-host install. The Atlas gaps of 2026-12-07 add notifications, comments, labour and other cost, automation rules, and text that is ready for translation.
 
 **Launch 2** adds, after Launch 1 is in people's hands:
 1. Single sign-on and user provisioning.
@@ -166,6 +194,11 @@ Decided with Ife on 2026-12-06. Where this section and the table above disagree,
 4. The ERPNext connector and the running-hours sensor feed. The connector interface is still designed with SAP's records in mind.
 5. Slack and Teams alerts. This is the product lead's call: webhooks in Launch 1 cover the need.
 6. Paid support for self-hosters (already later under "Free and paid").
+7. Interface languages: English and Spanish first (Atlas gap; see "Launch 2 additions").
+8. Custom fields beyond asset types, including extra fields on the request form (Atlas gap).
+9. Work order links: duplicate of, holds up or waits on, related to (Atlas gap).
+10. Extra scan codes: a barcode or NFC tag already on an asset, location or part, beside Hum's QR label (Atlas gap).
+11. Zapier and n8n apps built on the webhooks, and LDAP sign-in for self-hosters beside single sign-on (Atlas gap).
 
 **Release path:** when Launch 1 is complete, the team tests it hard and tries to break it. When it holds up, Ife posts it on Reddit and Hacker News himself for people to try. Agents never post.
 
@@ -176,7 +209,7 @@ Decided with Ife on 2026-12-02 (map ticket "Work order lifecycle and planning ru
 1. **Status and readiness are separate.** Statuses: Requested, Approved, Planned, Scheduled, In progress, On hold, Complete, Closed, Cancelled. Each change keeps its own date. Readiness sits beside status. A planner or supervisor can cancel a work order that is not yet Complete, with a required reason. A Cancelled work order is locked and kept, never deleted, and no longer counts as open. Cancelling a Preventive work order skips its PM cycle with the same reason (PM rule 8). (Second review fix: Cancelled added. Third review fix, Ife's pick.)
 2. **Readiness checks:** parts kitted, machine available, permit or lockout, tools or contractor booked. Each applies only to work orders that need it. Ready means every applicable check is met. Non-stock items bought for the work order count under parts kitted; bought services count under tools or contractor booked. Readiness is checked again whenever stock, reservations or orders change, so a Ready work order can go back to Not ready. (Review fix.)
 3. **Requests** are their own records. A planner approves a request into a new work order, merges it into an existing one, or rejects it with a reason the requester sees. The requester does not give an urgency; the planner picks it at triage. After approval or merge, the requester sees the request's state and the work order's status. (Ife's pick, Q9, 2026-12-03.)
-4. **On-the-spot work orders:** a technician can create and start a Breakdown or Safety work order in one move. It starts on the phone at once, with or without signal, and is flagged unplanned. The planner sees it within 5 seconds of the phone syncing. (Review fix.)
+4. **On-the-spot work orders:** a technician can create and start a Breakdown or Safety work order in one move. It starts on the phone at once, with or without signal, and is flagged unplanned. The technician who creates it is its lead (product lead, 2026-12-07). The planner sees it within 5 seconds of the phone syncing. (Review fix.)
 5. **Work types** are a fixed set: Breakdown, Corrective, Preventive, Inspection, Safety, Improvement. Companies add sub-types beneath each.
 6. **Priority** is read from the table below, from the asset's criticality and the problem's urgency, as a level 1 to 4 with a target finish time. A planner can override it with a reason. The table works with AI off: a person picks the urgency, and AI may only suggest it. An unscored asset, and work raised on a location with no asset, is treated as C. Admins can change the table and the targets per site. (Review fix. The table and targets are the product lead's proposals.)
 
@@ -192,14 +225,14 @@ Decided with Ife on 2026-12-02 (map ticket "Work order lifecycle and planning ru
 8. **Assignment:** one lead (the technician accountable for this work order; not the Team lead role), plus any number of other technicians, a crew, or both (for example a crew plus a visiting electrician). Each person logs their own time. ("Or both": product lead, 2026-12-06, #157.)
 9. **On hold** requires a reason from a list that ships with defaults (waiting for parts, machine access, vendor, approval, information) and that an admin can change. Time on hold is counted separately from working time.
 10. **Complete, then Closed.** The technician marks Complete; a supervisor reviews and Closes. Admins can set a work type to close automatically; automatic closing waits until any drafted close-out fields are confirmed.
-11. **Close-out** for Breakdown and Corrective work requires problem, cause, remedy, time worked and parts used. Hum pre-fills these from the spoken note and photo for the technician to confirm. Admins choose required fields per work type; Preventive and Inspection default to checklist plus time. With AI off, the same fields are entered by hand. Offline with AI on, the technician records the note and photo and marks Complete; Hum drafts the fields after the phone syncs and the technician confirms them. The work order cannot be Closed until they are confirmed. If the technician cannot confirm (a guest whose access ended, someone who has left or is off sick), a Planner, Supervisor, Manager or Admin at that site can confirm in their place (Ife's pick, Q8, 2026-12-03). Until the part catalogue arrives in milestone 4, parts used are typed with a quantity, with suggestions from parts typed earlier at that site, and are kept as typed (Ife's pick, Q11, 2026-12-03). The technician can always type the fields instead. (Review fix; second review fix.)
+11. **Close-out** for Breakdown and Corrective work requires problem, cause, remedy, time worked and parts used. Hum pre-fills problem, cause, remedy and parts from the spoken note and photo for the technician to confirm; time worked always comes from the person's timer and manual time entries, never AI (product lead, #165, 2026-12-07). Admins choose required fields per work type; Preventive and Inspection default to checklist plus time. With AI off, the same fields are entered by hand. Offline with AI on, the technician records the note and photo and marks Complete; Hum drafts the fields after the phone syncs and the technician confirms them. The work order cannot be Closed until they are confirmed. If the technician cannot confirm (a guest whose access ended, someone who has left or is off sick), a Planner, Supervisor, Manager or Admin at that site can confirm in their place (Ife's pick, Q8, 2026-12-03). Until the part catalogue arrives in milestone 4, parts used are typed with a quantity, with suggestions from parts typed earlier at that site, and are kept as typed (Ife's pick, Q11, 2026-12-03). The technician can always type the fields instead. (Review fix; second review fix.)
 12. **Closed work orders are locked.** A supervisor can reopen one with a reason that stays in its history.
 13. **Follow-up work orders** are raised from inside a work order, linked to it, and land in the planner's queue.
 14. **Downtime** is recorded on the asset with its own stop and restart times, linked to the work order. It is not derived from work order duration. As specified in the approved #150 screens, a technician assigned to the work order records the actual stop and restart, online or offline. A Supervisor can correct the times with a reason. Hum retains the original times and attributes the correction in the audit trail.
 15. **Approval rules** are optional and off by default. An admin can switch them on by work type, estimated cost or site. Approval works from the phone and records who and when.
 16. **Planner's week:** the backlog beside a week grid of shifts and crews showing capacity against planned hours. The planner drags work orders in, sees which are not ready and why, and can ask Hum for a draft week to edit and accept.
 17. **Locked week:** locking is optional. Once locked, Hum reports schedule compliance and break-in work. Later changes are allowed and recorded.
-18. **Late offline entries.** An entry made offline is late when it arrives after one of these: its work order was Closed or Cancelled; its work order was marked Complete by someone else and the author made the entry before their device had seen that (an entry made after seeing it is normal, because a Complete work order stays editable until Closed); its asset was Retired; or the author's guest access had ended. A locked week does not make an entry late. (Review fix; second review fix.)
+18. **Late offline entries.** An entry made offline is late when it arrives after one of these: its work order was Closed or Cancelled; its work order was marked Complete by someone else and the author made the entry before their device had seen that (an entry made after seeing it is normal, because a Complete work order stays editable until Closed); its asset was Retired; or the author's guest access had ended. A locked week does not make an entry late. A comment is late only when its author's access had ended (Comments rule 7). (Review fix; second review fix; comments added 2026-12-07.)
    - A late entry is never dropped and never applied silently. It is kept, shown on the record as a late entry, and sent to the supervisor review queue.
    - **Guest exception.** Stock counts and meter readings from a guest whose access had ended are held, not applied, until a supervisor accepts them. (Proof fix.)
    - **Rejected counts and readings.** A rejected late count is reversed by an adjustment with the supervisor's reason; a rejected late meter reading is marked void and ignored for due points. Neither is deleted. (Proof fix.)
@@ -234,7 +267,7 @@ The numeric targets (30 seconds, 60 seconds, 5 seconds, 30 minutes, test sizes) 
 Decided with Ife on 2026-12-02 (map ticket "Preventive maintenance rules"). Terms are defined in `GLOSSARY.md`.
 
 1. **Asset PMs and routes.** An asset PM belongs to one asset. A route belongs to a location and walks many assets in order, with one work order and a checkpoint per asset. PM compliance for a route is scored per checkpoint, against each asset. A checkpoint on a paused asset is left out, and the route's work order can be completed once every other checkpoint is done or skipped with a reason. A Retired asset drops off the route. If every asset on a route is paused when it falls due, the cycle is recorded as paused and no work order is made; if its work order already exists, Hum cancels it and records the cycle as paused. In V1 a route has a time trigger only; a meter needing its own PM gets an asset PM. (Review fix; second review fix.)
-2. **Triggers:** a time interval, a meter reading, or whichever comes first. A condition trigger (a sensor crossing a limit) is a separate rule that raises a work order; it is not a PM schedule.
+2. **Triggers:** a time interval, a meter reading, or whichever comes first. A condition trigger (a reading crossing a limit) is a separate rule that raises a work order; it is not a PM schedule. It is built as an automation rule (see "Automation rules"), so it works on readings typed by a person or taken on a route as well as on a sensor feed. (Atlas gap.)
 3. **Fixed or floating, chosen per PM. New PMs start fixed.** (Review fix; rewritten after the second review.) Each trigger counts from a start point: a date for time, a reading for a meter. Its due point is the start point plus one interval.
    - **Fixed, one trigger:** when a cycle ends, the start point moves on by exactly one interval, whenever the work was done. A 500-hour PM is due at 500, 1,000, 1,500.
    - **Floating, one trigger:** when a cycle is completed, the start point becomes the completion date, or the meter reading at completion.
@@ -304,7 +337,7 @@ Decided with Ife on 2026-12-02 (map ticket on assets, roles, permissions and mul
 
 ### Roles and access
 
-6. **Built-in roles:** Requester, Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager, Admin. A Viewer can read everything at their site and change nothing. "Team lead" is the role; the "lead" on a work order is whichever technician is accountable for it. (Review fix: Viewer added, Lead renamed.) An admin can copy a role and change what it may do (on the cloud, custom roles are in the Enterprise plan). A custom role counts for billing if it was copied from a counted role, or if it may log time, schedule work or issue parts, whatever it was copied from. An admin cannot change that. (Third review fix, Ife's pick.) A person can hold more than one role.
+6. **Built-in roles:** Requester, Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager, Admin. A Viewer can read everything at their site, except labour rates and labour cost (Labour and other cost rule 7), and change nothing. "Team lead" is the role; the "lead" on a work order is whichever technician is accountable for it. (Review fix: Viewer added, Lead renamed.) An admin can copy a role and change what it may do (on the cloud, custom roles are in the Enterprise plan). A custom role counts for billing if it was copied from a counted role, or if it may log time, schedule work or issue parts, whatever it was copied from. An admin cannot change that. (Third review fix, Ife's pick.) A person can hold more than one role.
 7. **Requesters need no account.** Anyone can scan an asset's QR code or open a link, submit a request with a photo, and follow it by link or email. An admin can require sign-in per site. Requesters are free and unlimited. Open request links are limited per QR code and per device, with a cap on photos per request; an admin can change the limits or pause a code. Defaults, proposed by the product lead: 10 requests an hour per code, 5 an hour per device, 5 photos per request. (Review fix.)
 8. **Contractors** get a guest login that sees only the work orders assigned to them and can log time, photos and close-out. A guest is a kind of login, not a role. Access ends on a set date or when the last work order assigned to them is Closed, whichever is first. Offline entries that arrive after access ended go to the supervisor review queue (work order rule 18). (Review fix.)
 9. **Audit trail:** every change to a work order, asset, part, PM, role or setting records who, when, and the value before and after. It is visible on the record, exportable, and included in the Standard cloud plan as well as self-host.
@@ -385,7 +418,7 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
    - **Kinds of change** for the filter in the foundation: Assets, Locations, Asset types, Sites, People and roles, Flags, Conflicts and review, Settings. Work orders, PMs, Parts, Documents and Imports are added in their milestones.
    - **One Activity layout everywhere:** each record's Activity tab uses the same entry layout as the site trail.
    - **Built for volume.** (Product lead's calls at Ife's go, 2026-12-02: the trail will grow from setup changes to every work order, reading and part movement.) The trail loads in pages from the server, never all at once, and can be searched by record code or name. An export of more than a few thousand entries is prepared in the background, and the person gets a download link when it is ready; they can keep working meanwhile.
-   - **Source filter.** Every entry records its source: a person, an import, a sensor feed, an agent, or Hum itself (for example a sign-in lock; product lead's call, 2026-12-03). The trail can be filtered by source. Entries from an automatic source made in one run are grouped into one line (for example "42 readings from the sensor feed") that opens to show each one.
+   - **Source filter.** Every entry records its source: a person, an import, a sensor feed, an agent, an automation rule (with the rule's name and author; Atlas gap), or Hum itself (for example a sign-in lock; product lead's call, 2026-12-03). The trail can be filtered by source. Entries from an automatic source made in one run are grouped into one line (for example "42 readings from the sensor feed") that opens to show each one.
    - **Sign-ins are not changes.** (Product lead's call, 2026-12-03, from the design lead's #74 review.) Successful sign-ins and sign-outs, session expiry and single wrong passwords are not shown in the audit trail or a person's Activity; the server still keeps them in its protected history. A sign-in lock is shown as one entry ("Sign-in locked after 10 wrong tries", source Hum). Access changes are shown too, under People and roles (person: Roles and access): roles given or removed, invite or reset link copied, password set from a reset link, sign-in unlocked, access ended and access restored. No entry ever shows a link, token, password or device secret; an entry says only that the link was copied, and by whom.
    - **Busy records.** A record's Activity tab can be filtered by kind of change, so field edits can be seen apart from work on the record.
    - **Volume details.** (Product lead's calls, from the design lead's questions on #134.) An export of more than 5,000 entries is prepared in the background; the number is an engineering setting and never shown. A download link works for 7 days, then the file is deleted (the entries stay in Hum) and the person can prepare it again. An import records who started it and shows "Started by" that person; the entries stay Import entries, not that person's. A record's Activity kinds: asset and location: Field edits, State and moves, Flags, Conflicts; asset type: Fields, Defaults and drawing, Archive; person: Roles and access, Details. Later milestones add Work, Readings, Parts and Documents.
@@ -442,7 +475,18 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Build checklists and save checklist templates | no | no | no | no | yes | no | no | no | no |
 | Confirm a close-out for a technician who cannot (WO rule 11) | no | no | no | no | yes | no | yes | yes | yes |
 
-The four work order rows are Ife's picks of 2026-12-03 (Q8: "Planner owns it"; close-out: "Also Planner"). The work order rows from editing to cancelling are the product lead's call of 2026-12-05 (comment on #155): creating and planning a work order also covers Approved to Planned to Scheduled, and until assignment exists any Technician, Team lead, Planner or Supervisor at the site can start and complete work; the assignment ticket narrows that to assignees and leads. Manager and Admin get no other work order actions. Overriding priority is the planner of WO rule 6, as the #144 role and status rules draw it (#156). Inviting a contractor guest is Ife's pick of 2026-12-03 ("Also Planner", beside Supervisor, Manager and Admin). The readiness rows are the product lead's calls of 2026-12-06 (#159): a person marks a check, never AI or an agent (AI rule 5); a Planner or Supervisor picks which checks a work order needs while it is Requested, Approved, Planned or Scheduled, and none apply until they do; the roles that mark a check can also set it back to Not met with an optional note; and Parts kitted is marked by hand until kitting replaces it. Any Technician at the site could mark Permit or lockout until assignment existed; with assignment (#157) a Technician marks it on assigned work only as its lead, another technician on it or a member of its crew, the same people who may start it, while Team leads, Planners and Supervisors keep the row. Other work order rows (downtime, locking the week) and the PM, parts and purchasing rows come with their tickets.
+The four work order rows are Ife's picks of 2026-12-03 (Q8: "Planner owns it"; close-out: "Also Planner"). The work order rows from editing to cancelling are the product lead's call of 2026-12-05 (comment on #155): creating and planning a work order also covers Approved to Planned to Scheduled, and until assignment exists any Technician, Team lead, Planner or Supervisor at the site can start and complete work; the assignment ticket narrows that to assignees and leads. Manager and Admin get no other work order actions. Overriding priority is the planner of WO rule 6, as the #144 role and status rules draw it (#156). Inviting a contractor guest is Ife's pick of 2026-12-03 ("Also Planner", beside Supervisor, Manager and Admin). The readiness rows are the product lead's calls of 2026-12-06 (#159): a person marks a check, never AI or an agent (AI rule 5); a Planner or Supervisor picks which checks a work order needs while it is Requested, Approved, Planned or Scheduled, and none apply until they do; the roles that mark a check can also set it back to Not met with an optional note; and Parts kitted is marked by hand until kitting replaces it. Any Technician at the site could mark Permit or lockout until assignment existed; with assignment (#157) a Technician marks it on assigned work only as its lead, another technician on it or a member of its crew, the same people who may start it, while Team leads, Planners and Supervisors keep the row. Other work order rows (downtime, locking the week) and the PM, parts and purchasing rows come with their tickets. 
+**Rows to add with their tickets (Atlas gaps, product lead's calls of 2026-12-07; Ife can overturn any of them).** Each row joins the table above in the same PR as the code that adds its action, as the table is checked against the code. Roles are listed by who gets "yes"; everyone else gets "no".
+- Comment on a record and mention people (a guest only on assigned work; Comments rule 2): Technician, Team lead, Planner, Storekeeper, Supervisor, Manager, Admin.
+- Post a message to a requester on their request (Comments rule 8): Planner.
+- Add an other cost to a work order (on assigned work only its lead, other technicians and crew members): Technician, Team lead, Planner, Supervisor.
+- Correct an other cost, with a reason, before Close: Supervisor.
+- See labour rates and labour cost; export time sheets (a site's Admin can open labour cost to all readers; Labour and other cost rule 7): Manager, Admin.
+- Set labour rates, guest rates and time categories: Admin.
+- Correct a time entry's category, with a reason: Supervisor.
+- Build, switch on and pause automation rules (Automation rule 5): Planner, Manager, Admin.
+- Set the site's notification defaults: Admin.
+- The on-the-spot creator becomes its lead (WO rule 4): the "Create, assign and schedule" row's note gains this with its ticket.
 
 ## Documents and work instructions rules
 
@@ -458,6 +502,130 @@ Added on 2026-12-02 at Ife's request: people must be able to attach assembly dra
 8. **Nothing is deleted.** Archiving a document removes it from everyday views; work orders that used it keep the version they used. Adding, replacing, approving and archiving are in the audit trail.
 9. **Size.** An admin sets the largest file a site accepts; the proposed default is 100 MB.
 10. **Sequence.** Technical documents on assets, asset types and locations, and work instructions on work orders, come in milestone 2 with photo upload. Instructions on PMs come in milestone 3. Documents on parts come in milestone 4.
+
+## Notifications rules
+
+Added on 2026-12-07 (Atlas gap, decision 12). The defaults are the product lead's calls; Ife can change any of them.
+
+1. **Channels.** Every signed-in person except a Requester has a notification inbox on web and phone. A Requester follows their requests in *My requests* and on the status page, where a request with a new decision or message carries an unread mark. Phones also get push. Email is used when the site has a mail service (Foundation rule 1) and the person has chosen it for that event. Slack and Teams come in Launch 2; until then, webhooks reach other tools.
+2. **One event list.** Notifications, webhooks and automation rules work from the same list of events (Implementation Decisions). Each milestone adds the events of its own records.
+3. **Who is told by default.**
+
+   | Event | Told by default |
+   |---|---|
+   | Work assigned to me or to my crew | Its lead, other technicians and crew members: push and inbox |
+   | Work I'm on is put on hold, moved back, cancelled or reopened, or its day or shift changes | The same people: push and inbox |
+   | An on-the-spot Breakdown or Safety work order is raised | Planners and Supervisors at the site: push and inbox |
+   | A Priority 1 work order is created | Supervisors at the site: push and inbox |
+   | A new request is waiting for triage | Planners: inbox (the Requests count) |
+   | My request is decided, or a message is posted to me on it | The requester: on the status page, and by email if they gave one |
+   | My work is due today, or overdue | The lead: inbox, with one push at the start of their shift |
+   | An approval is waiting for me | The approver: push and inbox |
+   | A change of mine needs review, or my conflict is waiting | Its author: inbox |
+   | A new entry in the review queue | Supervisors: inbox (the Conflicts and review count) |
+   | Equipment is flagged, or my flag is handled | People who may handle flags; the person who raised it: inbox |
+   | I'm mentioned, or someone comments on work I'm on | That person: push and inbox |
+   | A safety procedure is waiting for approval, or a document is marked "Needs update" | The people who approve or change it: inbox |
+   | A part falls below its minimum, a purchase request needs approval, or parts for my work are received (milestone 4) | Storekeepers, approvers, the work's lead: inbox |
+   | PM work orders are created (milestone 3) | Planners: one daily summary |
+   | An automation rule's "notify" action | Whoever the rule names |
+
+4. **Each person chooses.** For each event a person turns push and email on or off; the inbox keeps every notification. Queue items (a new request waiting for triage; a change of mine that needs review or my conflict waiting; a new entry in the review queue) show at the top of the inbox as counts under *Waiting for you*, not as notification rows, and leave the count once settled. An Admin sets the site's defaults.
+5. **Quiet hours and shifts.** A person in a crew gets no pushes when none of their crews at that site is on shift; a person in no crew has no shift-based quiet hours. Anyone can also set quiet hours. Held pushes wait in the inbox. A person can opt in to Priority 1 and on-the-spot Safety notifications at any hour (for example while on call).
+6. **Never twice, never your own.** One notification per event per person, however many roles or crews put them in it. The first event on a record pushes at once; further events on it for the same person within 2 minutes join that notification in the inbox, with no new push. Reading it on one device marks it read on all. Nobody is told about their own action.
+7. **Only what you may read.** Hum checks, when it sends, that the person can read the record now. A person whose access has ended gets nothing.
+8. **Lock screens and emails show little.** A push shows the record's code and title and what happened ("WO-0142 Pump P-3 seal leak · assigned to you"), never notes, photos, costs or a requester's details. A request has no code or title, so its push names the asset or location and "new request". An email carries the same and a link; the record opens only after sign-in. Emails to a requester are the exception: their link is the request's status page (no sign-in), and a message to the requester is included word for word.
+9. **Offline.** Hum makes notifications when an event reaches it, so an event made with no signal notifies once its device syncs. Tapping a push opens the record; if the phone doesn't have it yet, it says so and opens the record when it arrives. The phone's inbox shows what it held at its last sync.
+10. **Push from a self-hosted Hum.** Pushes to phones must pass through Apple's and Google's services. A self-hosted Hum sends them through a relay that Hum's cloud runs free of charge. The relay carries only a sealed wake-up with no record content, and the phone then fetches the text from its own server. If the phone cannot reach its server in time (an install reachable only on site or over VPN, or poor signal), the push shows only "New activity in Hum", and the inbox has the detail once the phone connects. An Android phone where Hum was force-stopped gets pushes again once Hum is opened. An Admin can instead choose sealed text: the short text (code, title, what happened) travels inside the push, encrypted with a key only that phone holds, so the relay, Apple and Google see only ciphertext and no fetch is needed. Or an Admin can turn push off. The relay registers each install and limits its rate. (Product lead's call, 2026-12-07, after the builder confirmed it can be built.)
+11. **Not the audit trail.** A notification is not a change and writes no audit entry; read marks are not changes either. Hum keeps a delivery log (sent, delivered, failed) for 90 days that an Admin can read, so "I never got it" can be checked, then removes it. Notifications and the delivery log are a named class outside the audit and keep-forever rules.
+12. **Imports and restores notify nobody.** Records made by an import or a restore raise no notifications.
+13. **AI sends nothing of its own.** Only the events in rule 3 and automation rules notify.
+
+## Comments rules
+
+Added on 2026-12-07 (Atlas gap, decision 12). The defaults are the product lead's calls; Ife can change any of them.
+
+1. **Where.** Work orders, requests, assets, PMs and purchase orders (each with its milestone). Everyone who may read a record reads its comments, except requesters, signed in or not, who see only messages to them (rule 8). There are no other private comments in V1.
+2. **Who comments.** Every role at the site except Requester and Viewer. A guest comments only on work orders assigned to them.
+3. **Mentions.** A person can mention anyone, or any crew, who can read the record; nobody else is offered. A mention notifies (Notifications rules).
+4. **Photos and files** use the same upload as work order photos (WO rule 20) and the site's file size limit, but belong to the comment, so they attach to a Closed or Cancelled work order like the comment does. A comment shows Uploading until its files are verified; the work order's Close does not wait for them.
+5. **Offline.** Comments and their edits are only ever added, so they never go to the Conflict Inbox; this is a named exception to WO rule 19. A comment made with no signal is saved on the device and sent in order. Comments are ordered by the time they were made on the device, as audit entries are (Foundation rule 13).
+6. **Corrections.** The author can edit a comment for 15 minutes after it reaches Hum and can withdraw it at any time. Each edit is kept as a new version; the latest version to reach Hum shows. An edit that reaches Hum after the 15 minutes is refused: it shows on the comment itself, on the author's device, with the reason and a choice to post it as a new comment or discard it, and never goes to the Conflict Inbox. A withdrawal is always accepted. The comment shows "edited" or "withdrawn". Earlier versions are kept and shown only to Supervisors, Managers and Admins, in the comment's history and in the audit trail. Nothing is deleted.
+7. **Comments on closed records.** A comment on a Closed or Cancelled work order, or on a Retired asset, attaches as normal and changes nothing else; it never reopens the record and is not a late entry. A comment queued before its author's access ended, staff or guest, goes to the review queue as their other entries do (Foundation rule 10, WO rule 18).
+8. **Messages to the requester.** On a request, a Planner can post a comment marked "To requester". It shows on the request's status page and is emailed if the requester gave an email. Every other comment stays internal. Requesters cannot reply in V1.
+9. **Comments carry over.** A request's comments show on the work order it was approved or merged into.
+10. **AI** reads comments as sources for answers and close-out drafts, linking them (AI rule 3), and can summarise a long thread when asked, marked as AI. It never posts a comment.
+11. **Activity.** Comments appear on the record's Activity under a Comments kind.
+
+## Labour and other cost rules
+
+Added on 2026-12-07 (Atlas gap, decision 12). The defaults are the product lead's calls; Ife can change any of them.
+
+1. **Labour rate.** Each person has an hourly labour rate at each site, in the site's currency, set by an Admin. A person with no rate is costed at the site's default rate; with none, at zero and flagged "no rate". A new rate applies from a date the Admin picks, today or later, never earlier.
+2. **Time categories.** Time is logged as Normal, Overtime or Travel; Normal is the default. Each site sets a multiplier per category (defaults: Normal 1, Overtime 1.5, Travel 1) and can add categories.
+3. **Cost is fixed when the time is worked.** A time entry is costed at the person's rate and multiplier in force when the work was done, by device time, or by the time Hum received it if the device time is later (Foundation rule 13). A later rate change never rewrites a recorded cost, as with parts issue costs (parts rule 9).
+4. **Guests and contractors.** A guest's time is costed at the site's default guest rate, or at a rate an Admin sets for that guest at any time after the invitation; with neither, at zero, and Admins see the guest flagged "no rate". Contractor work bought on a purchase order is a service cost, not labour, so it is never counted twice.
+5. **Other cost.** A one-off cost on a work order for money spent outside Hum: description, amount, category (a site list; starter entries Equipment hire, Travel, Consumables, Other) and an optional receipt photo. It works offline and is only ever added. A Supervisor can correct one, with a reason, until the work order is Closed.
+6. **Four kinds of cost.** A work order's cost is labour plus parts plus services plus other cost. An asset's cost is its work orders' costs plus anything charged to it directly (parts rule 3, WO rule 18), plus its children's. On a route work order (PM rule 1), parts issued at a checkpoint go to that asset, and labour and other cost stay on the route's location. Each kind rolls up both trees (assets rule 1) and shows separately in reports.
+7. **Who sees labour money.** Labour rates, and labour cost (which can reveal a rate when one person did the work), show only to Managers and Admins, unless the site's Admin opens labour cost to everyone who reads the site. This one rule covers every surface: screens, reports, exports, the audit trail (values show as hidden to others), AI answers, the API and agents, each read with the role of the person or agent asking. Parts, services and other costs stay visible to everyone who reads the site, as before. For someone who may not see labour cost, every total and roll-up leaves labour out and is labelled "excluding labour", so labour cannot be worked out by subtraction.
+8. **Correcting a category.** Time entries never change. A Supervisor corrects a wrong category with a reason, as a new entry that replaces it; the original stays in history.
+9. **Time sheets.** A Manager or Admin exports time by person and period as CSV, with categories and cost. Hum is not a payroll system.
+10. **Separate books.** Labour and other cost stay out of the parts cost books (parts rule 9), which still balance on their own.
+
+## Automation rules
+
+Added on 2026-12-07 (Atlas gap, decision 12). The defaults are the product lead's calls; Ife can change any of them.
+
+1. **What a rule is.** When an event happens (Notifications rule 2) and the rule's conditions match, Hum takes the rule's actions. A Planner, Manager or Admin at a site builds the site's rules. Everyone sees which rule touched a record. Company-wide rules come with pushed policies in Launch 2.
+2. **Conditions** can use the work type and sub-type, priority, urgency, asset, asset type, location and anything under it, criticality, crew, shift, who raised it, words in the title, a reading's value against a limit, and custom fields (Launch 2). Every condition in a rule must match; separate rules cover "or".
+3. **Actions a rule may take:**
+   - notify people, roles or a crew (Notifications rules);
+   - fill a blank lead, crew or sub-type on a work order that is Approved or Planned (never on an on-the-spot work order, which starts In progress with its creator as lead, WO rule 4);
+   - choose which readiness checks apply (never mark one met);
+   - apply a checklist template while no result has been recorded;
+   - raise a work order, which starts Approved in the planner's queue (this is the condition trigger of PM rule 2). The rule carries a work type and an urgency the author picks when building it, so priority comes from the priority table (WO rule 6) as for any new work order. A rule raises at most one open work order per asset: while one is open (not yet Complete or Cancelled), further matches are listed on it ("matched again at 412 °C") and raise nothing. Only confirmed readings count: a flagged reading counts once it is confirmed, and a held or void reading never does (PM rule 10, WO rule 18);
+   - suggest a purchase request for a person to approve;
+   - call a webhook.
+4. **What a rule never does.** It never changes stock; places, approves or receives an order; decides a request; moves a status; sets or overrides priority; meets a readiness check; touches safety content (AI rule 5); deletes anything; or overwrites a value a person set. Rules fill gaps and people decide. Approval rules still apply to anything a rule raises.
+5. **Who a rule acts as.** A rule acts as Hum, recorded with the rule's name and its author. Its powers are exactly the actions in rule 3, which are a Planner's planning powers at that site; it never has more, whoever wrote it. Building a rule is its own power: a Manager or Admin who builds one, or confirms an AI draft of one, may give it these planning actions even though they have no work order actions by hand. This is a stated exception to the role table and to AI rule 2. When the author's access ends, or they no longer hold Planner, Manager or Admin at the site, the rule pauses and the site's Admins are told.
+6. **One pass, no chains.** Each event runs each matching rule once, in the order the rules are listed. A change made by a rule starts no other rule, so rules cannot loop. When two rules fill the same field, the first wins and the rule editor warns about the overlap.
+7. **On the server.** Rules run when the event reaches Hum, never on a phone, so an event made with no signal runs its rules when its device syncs. Imports and restores run no rules; live sensor readings do.
+8. **Try before switching on.** New rules start off. Before switching one on, the editor shows how often it would have matched in the last 30 days, with examples, judged on the records as they were at the time. Until the event list has 30 days of history, the preview covers the days it has and says so.
+9. **Safety valve.** A rule that runs more than 100 times in an hour pauses itself and tells its author and the site's Admins.
+10. **Visible.** Every action shows on the record ("Crew B assigned by rule 'Line 3 breakdowns'") and in the audit trail with the source "automation rule". A person can change anything a rule set; the rule doesn't put it back.
+11. **AI drafts rules; rules are not AI.** Anyone who may build rules can describe one in plain words, and AI drafts it as a proposal with its 30-day preview; nothing is saved until they confirm it. A rule does exactly what it says, and rules work fully with AI off.
+
+## Launch 2 additions
+
+Added on 2026-12-07 (Atlas gap, decision 12). Built after Launch 1; the defaults are the product lead's calls.
+
+### Interface languages
+
+1. Every screen, notification, email, label and PDF shows in the person's chosen language; a site sets the default. Launch 2 ships English and Spanish, complete and checked by a native speaker. Other languages follow when a translation is contributed and checked the same way.
+2. Records stay as written. Hum translates no names, notes or comments by itself; a person can ask AI to show a note in their language, marked as AI, with the original one tap away.
+3. Dates, numbers and units follow the person's language and region; stored values don't change. Voice close-out still fills fields in the site's language (AI rule 9).
+4. **Ready from Launch 1.** All user-facing text lives in translation files, and the gate fails a change that adds text outside them, so Launch 2 is translation, not rework. Words Hum writes into records itself (for example the reason "Late offline entry", or starter list entries) are stored as keys and shown in the reader's language; words people type are stored as typed. A starter list entry (hold reasons, problem, cause and remedy) shows translated until an Admin edits its name, then as typed. The retrofit ticket also moves words Hum already stored as plain text into keys.
+
+### Custom fields
+
+1. A company-level Manager or Admin adds fields to work orders (per work type), requests, parts, locations, vendors, purchase orders and PMs. They have the same kinds and rules as asset type fields (Foundation rule 12): removing a field keeps saved values, and a field's kind is fixed once any record has a value.
+2. A field can be required per work type; a blank required field holds Complete, like a required close-out field.
+3. Request fields show on the QR request form after the description; a requester can skip any that isn't required.
+4. A PM's fields copy to each work order it creates.
+5. Custom fields sync and clash by field like any other field, and appear in lists, filters, reports, exports, imports, the API, webhooks and automation rule conditions.
+
+### Work order links
+
+A Planner or Supervisor links two work orders at the same site as duplicate of, holds up or waits on, or related to ("blocked" stays out of the product, `DESIGN.md`). Marking a duplicate offers to cancel it with the reason "Duplicate of" and the other work order's code. A "waits on" link shows as a warning on the planner's week and never stops a status move. Follow-up links (WO rule 13) stay as they are.
+
+### Extra scan codes
+
+An asset, location or part can carry extra scan codes: a barcode already printed on it, or an NFC tag's ID. Scanning any of them opens the record, as its QR label does. A code is unique within the site; adding one that is taken is refused and names the record that has it. On a phone without NFC, only the camera scans. An iPhone reads a tag's ID only for the tag types Apple supports; the asset page says when a tag can't be read on iPhone.
+
+### Connectors and LDAP
+
+- Zapier and n8n apps, built on the webhooks and API, so people who don't write code can connect Hum to other tools.
+- LDAP and Active Directory sign-in for self-hosters, beside single sign-on and under the same rules.
 
 ## Import, export and restore rules
 
@@ -520,6 +688,7 @@ Product lead's calls, logged here:
 - AI reads broadly and proposes; a person confirms every AI change. Outside agents propose by default and write directly only where an admin grants it, within their role. See "AI rules".
 - Stack, accepted by Ife on 2026-12-02 from the builder's proposal, as the basis for the offline sync proof: one TypeScript codebase; React for web; Expo React Native for iOS and Android; a Node server; PostgreSQL as the only database; and an offline sync layer we write ourselves. Records that are only ever added (meter readings, parts movements, checklist steps, time logs, photos) cannot conflict. Clashing edits to the same field keep both versions and go to a Conflict Inbox for a person, whoever made them. Late entries (work order rule 18) go to the supervisor review queue, and only there, even when they also clash. Photos and voice notes upload in resumable pieces and are verified. PowerSync Open Edition is the fallback for the read path if the proof shows we need it.
 - First connectors, accepted by Ife on 2026-12-02: ERPNext as the first ERP connector and one MQTT feed of running hours as the first machine feed, both chosen because they can be built and tested for free. SAP is the first real-world target after that, because Ife knows plants that run it; the connector interface is designed with SAP's records in mind from the start.
+- One event list (product lead's call, 2026-12-07, Atlas gap): notifications, webhooks and automation rules all read the same list of events. Each event is defined once, with who may see it, and each milestone adds its own. The audit trail stays separate and complete. Notifications and their delivery log are outside the audit trail and may be removed after their keep time, so the data model rules in `AGENTS.md` and the schema contract name them as an exempt class (the builder adds this with the first notifications ticket).
 - Design bar, set by Ife on 2026-12-02: be ambitious. "Go for 10x better design than the competition. Go for 100x better ux and ui. We need professional grade beauty and polish."
 
 ## Build order (sequence, not scope)
@@ -527,12 +696,12 @@ Product lead's calls, logged here:
 0. **Design teardown and prototype** (see below). Before any production code.
 1. **Risk proofs (all four passed and were independently verified on 2026-12-02; code under `proofs/`):** lossless offline sync, PM scheduling correctness, import with reconciliation. Added on 2026-12-02 as the condition of approval: the PM proof builds the scheduler as a small tested model, and a fourth small proof builds the parts cost ledger the same way. They pass when every due cycle has exactly one outcome, no due point is ever created behind the current date or reading, and purchases equal stock value plus charges plus variance. Where a model shows a rule is wrong, the rule is changed with Ife, not worked around.
 2. **Foundation:** sites, people, roles, asset hierarchy, QR, audit trail.
-3. **Work:** requests, work orders, field app close-out, checklists.
+3. **Work:** requests, work orders, field app close-out, checklists; notifications (inbox and push), comments, labour and other cost (Atlas gaps). From 2026-12-07 all new user-facing text goes in translation files; one ticket moves existing text into them before Launch 1.
 4. **PM:** calendar and meter schedules, compliance.
 5. **Parts and purchasing.**
 6. **Reports, custom reports, AI questions.**
-7. **Imports, export and restore, API, webhooks, MCP, Slack and Teams.**
-8. **Approvals and self-host packaging (Launch 1); single sign-on, ERP connector and sensor feed (Launch 2).**
+7. **Imports, export and restore, API, webhooks, automation rules, MCP, Slack and Teams.**
+8. **Approvals and self-host packaging (Launch 1); single sign-on, ERP connector and sensor feed, plus the Launch 2 additions: languages, custom fields, work order links, extra scan codes, Zapier and n8n apps, and LDAP (Launch 2).**
 
 AI and design run through every step, not as a step of their own.
 
@@ -550,12 +719,14 @@ Status on 2026-12-02: the teardown is done. Ife locked the design system ("Quiet
 - Test what a person can observe, not how it is built.
 - The three risk proofs each have a repeatable test that stays in the suite: the offline conflict run, the PM simulation, the import reconciliation.
 - The QA lead checks every row of the acceptance table before anything is called done.
+- The break-it phase before Launch 1 includes three side-by-side runs against Atlas CMMS with the same invented data: finish a job offline and reconnect; plan a week with a parts shortage; move a plant's records over from an Atlas export through the CSV importer. (Atlas gap.)
 - Sample data is invented. No data from any real employer or plant.
 
 ## Success Metrics
 
 - Every acceptance row passes.
 - Side by side with MaintainX on the five prototype flows, Ife judges ours better on each.
+- Side by side with Atlas CMMS on the same five flows, Ife judges ours better on each, and every Atlas feature in "Evidence" has a Hum equivalent in Launch 1 or Launch 2, or is listed under "Out of Scope" with a reason.
 - Zero lost records in the offline test, repeated on each release.
 
 Commercial targets are deferred with distribution.
@@ -566,6 +737,7 @@ Commercial targets are deferred with distribution.
 - Marketing, launch, SEO and distribution plans.
 - Predictive maintenance from sensor data (beyond readings and threshold triggers).
 - Desktop apps.
+- Billing customers for service work, floor-plan maps of locations, white-labelling, drawn signatures, and right-to-left interface languages. Atlas has some of these; plant maintenance teams don't need them for V1, and sign-off by name and time covers the signature (WO rule 22). (Decided 2026-12-07.)
 - Outreach, interviews, or anything posted publicly by the team. The one planned exception is Ife's own posts of Launch 1 (see "Launch 1 and Launch 2").
 - Any real employer's systems, data and vendors, entirely.
 

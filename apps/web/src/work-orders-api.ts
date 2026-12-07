@@ -1,5 +1,8 @@
 import {
   type AssetWorkView,
+  type ChecklistResultInput,
+  type ChecklistStepFields,
+  type ChecklistTemplate,
   type CloseOutChanges,
   type CloseOutCommand,
   type CloseOutSetting,
@@ -33,6 +36,12 @@ import {
   type WorkType,
 } from "@hum/session";
 import * as api from "./api-call.ts";
+import {
+  type ChecklistRecord,
+  parseChecklistRecord,
+  parseTemplate,
+  parseTemplates,
+} from "./checklist-model.ts";
 
 export type WorkOrdersFailure = api.Failure<WorkOrderError>;
 export type WorkOrdersResult<T> = api.Result<T, WorkOrderError>;
@@ -102,16 +111,21 @@ export interface PutOnHoldInput {
   note: string | null;
 }
 
+export type SiteWorkOrdersView = WorkOrdersView & {
+  break_in_work_order_ids?: string[];
+};
+
 export interface WorkOrdersApi {
-  list(siteId: string): Promise<WorkOrdersResult<WorkOrdersView>>;
+  list(siteId: string): Promise<WorkOrdersResult<SiteWorkOrdersView>>;
   detail(id: string): Promise<WorkOrdersResult<WorkOrderDetail>>;
   create(
     siteId: string,
     input: CreateWorkOrder,
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  /** `reason` is kept on the change record when the move touches a locked week (#175). */
   update(
     id: string,
-    changes: WorkOrderChanges & PlanChanges,
+    changes: WorkOrderChanges & PlanChanges & { reason?: string },
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
   move(
     id: string,
@@ -170,11 +184,13 @@ export interface WorkOrdersApi {
     id: string,
     changes: CloseOutChanges,
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
-  /** #162: confirming the close-out, by the technician or in their place (Q8). */
+  /** #162: confirming the close-out, by the technician or in their place (Q8); #165: confirming or dismissing Hum's draft. */
   confirmCloseOut(
     id: string,
     command: CloseOutCommand,
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  /** #165: Try again on a draft Hum couldn't make. */
+  retryDraft(id: string): Promise<WorkOrdersResult<WorkOrderDetail>>;
   /** #162: the site's required fields, Close automatically and pick lists. */
   closeOutSetting(siteId: string): Promise<CloseOutSettingResult>;
   saveCloseOutSetting(
@@ -190,6 +206,46 @@ export interface WorkOrdersApi {
   deleteRecording(mediaId: string): Promise<DeleteRecordingResult>;
   /** WO rule 20: a Supervisor, Manager or Admin marks a file that can't arrive Missing. */
   markMissing(mediaId: string, reason: string): Promise<MarkMissingResult>;
+  /** #171: the checklist record everyone who reads the work order sees. */
+  checklist(id: string): Promise<WorkOrdersResult<ChecklistRecord>>;
+  /** #171: a Planner's steps (`buildChecklists`), one at a time. */
+  addChecklistStep(
+    id: string,
+    fields: ChecklistStepFields,
+  ): Promise<WorkOrdersResult<ChecklistRecord>>;
+  editChecklistStep(
+    id: string,
+    stepId: string,
+    changes: Partial<ChecklistStepFields>,
+  ): Promise<WorkOrdersResult<ChecklistRecord>>;
+  removeChecklistStep(
+    id: string,
+    stepId: string,
+  ): Promise<WorkOrdersResult<ChecklistRecord>>;
+  orderChecklist(
+    id: string,
+    order: readonly string[],
+  ): Promise<WorkOrdersResult<ChecklistRecord>>;
+  recordChecklistResult(
+    id: string,
+    input: ChecklistResultInput & { id: string },
+  ): Promise<WorkOrdersResult<ChecklistRecord>>;
+  signOffChecklist(
+    id: string,
+    signoffId: string,
+  ): Promise<WorkOrdersResult<ChecklistRecord>>;
+  /** #171: the site's checklist templates, saved from and applied to work orders. */
+  checklistTemplates(
+    siteId: string,
+  ): Promise<WorkOrdersResult<ChecklistTemplate[]>>;
+  saveChecklistTemplate(
+    id: string,
+    name: string,
+  ): Promise<WorkOrdersResult<ChecklistTemplate>>;
+  applyChecklistTemplate(
+    id: string,
+    templateId: string,
+  ): Promise<WorkOrdersResult<ChecklistRecord>>;
 }
 
 const MARK_REFUSALS = [
@@ -248,8 +304,21 @@ const FIELDS = new Set([
   "estimated_hours",
   "reason",
   "note",
+  // Checklist steps and templates (#171).
+  "name",
+  "section",
+  "reading_min",
+  "reading_max",
+  "reading_unit",
 ]);
-const PROBLEMS = new Set(["blank", "too_long", "not_hours"]);
+const PROBLEMS = new Set([
+  "blank",
+  "too_long",
+  "not_hours",
+  "out_of_range",
+  "limits_reversed",
+  "reading_only",
+]);
 
 export function parseWorkOrderError(body: unknown): WorkOrderError | null {
   if (typeof body !== "object" || body === null || !("error" in body))
@@ -270,6 +339,15 @@ export function parseWorkOrderError(body: unknown): WorkOrderError | null {
   }
   return null;
 }
+
+/** Each close-out command's route under `/api/work-orders/:id/close-out/`. */
+const CLOSE_OUT_COMMAND_PATHS = {
+  confirm: "confirm",
+  confirm_for: "confirm-for",
+  confirm_draft: "draft/confirm",
+  confirm_draft_for: "draft/confirm-for",
+  dismiss_draft: "draft/dismiss",
+} as const satisfies Record<CloseOutCommand["kind"], string>;
 
 function parsed<T>(read: (body: unknown) => T | null) {
   return (body: unknown): T => {
@@ -350,6 +428,21 @@ function parseSiteHoldReasonsView(body: unknown): SiteHoldReasonsView | null {
   return { ...base, used };
 }
 
+function parseSiteWorkOrdersView(body: unknown): SiteWorkOrdersView | null {
+  const view = parseWorkOrdersView(body);
+  if (!view) return null;
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("break_in_work_order_ids" in body)
+  )
+    return view;
+  const ids: unknown = body.break_in_work_order_ids;
+  if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string"))
+    return null;
+  return { ...view, break_in_work_order_ids: ids };
+}
+
 export function createWorkOrdersApi(
   fetchImpl: api.Fetch = api.humFetch,
 ): WorkOrdersApi {
@@ -370,6 +463,10 @@ export function createWorkOrdersApi(
   const holdReasonsPath = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}/hold-reasons`;
   const detail = parsed(parseWorkOrderDetail);
+  const checklist = parsed(parseChecklistRecord);
+  const checklistPath = (id: string) => `${orderPath(id)}/checklist`;
+  const stepPath = (id: string, stepId: string) =>
+    `${checklistPath(id)}/steps/${encodeURIComponent(stepId)}`;
   const timeDetail = parsed((body) =>
     typeof body === "object" && body !== null && "detail" in body
       ? parseWorkOrderDetail((body as { detail: unknown }).detail)
@@ -378,9 +475,9 @@ export function createWorkOrdersApi(
   return {
     list: (siteId) =>
       call(
-        `/api/sites/${encodeURIComponent(siteId)}/work-orders`,
+        `/api/sites/${encodeURIComponent(siteId)}/work-orders?break_in=1`,
         { method: "GET" },
-        parsed(parseWorkOrdersView),
+        parsed(parseSiteWorkOrdersView),
       ),
     detail: (id) => call(orderPath(id), { method: "GET" }, detail),
     create: (siteId, body) =>
@@ -443,8 +540,14 @@ export function createWorkOrdersApi(
       call(`${orderPath(id)}/close-out`, { method: "PATCH", body }, detail),
     confirmCloseOut: (id, { kind, ...body }) =>
       call(
-        `${orderPath(id)}/close-out/${kind === "confirm" ? "confirm" : "confirm-for"}`,
+        `${orderPath(id)}/close-out/${CLOSE_OUT_COMMAND_PATHS[kind]}`,
         { method: "POST", body },
+        detail,
+      ),
+    retryDraft: (id) =>
+      call(
+        `${orderPath(id)}/close-out/draft/retry`,
+        { method: "POST", body: {} },
         detail,
       ),
     closeOutSetting: (siteId) =>
@@ -498,6 +601,49 @@ export function createWorkOrdersApi(
             ? mediaOf(body.media)
             : null,
         ),
+      ),
+    checklist: (id) => call(checklistPath(id), { method: "GET" }, checklist),
+    addChecklistStep: (id, body) =>
+      call(`${checklistPath(id)}/steps`, { method: "POST", body }, checklist),
+    editChecklistStep: (id, stepId, body) =>
+      call(stepPath(id, stepId), { method: "PATCH", body }, checklist),
+    removeChecklistStep: (id, stepId) =>
+      call(
+        `${stepPath(id, stepId)}/remove`,
+        { method: "POST", body: {} },
+        checklist,
+      ),
+    orderChecklist: (id, order) =>
+      call(
+        `${checklistPath(id)}/order`,
+        { method: "PUT", body: { order } },
+        checklist,
+      ),
+    recordChecklistResult: (id, body) =>
+      call(`${checklistPath(id)}/results`, { method: "POST", body }, checklist),
+    signOffChecklist: (id, signoffId) =>
+      call(
+        `${checklistPath(id)}/sign-off`,
+        { method: "POST", body: { id: signoffId } },
+        checklist,
+      ),
+    checklistTemplates: (siteId) =>
+      call(
+        `/api/sites/${encodeURIComponent(siteId)}/checklist-templates`,
+        { method: "GET" },
+        parsed(parseTemplates),
+      ),
+    saveChecklistTemplate: (id, name) =>
+      call(
+        `${checklistPath(id)}/template`,
+        { method: "POST", body: { name } },
+        parsed(parseTemplate),
+      ),
+    applyChecklistTemplate: (id, templateId) =>
+      call(
+        `${checklistPath(id)}/apply-template`,
+        { method: "POST", body: { template_id: templateId } },
+        checklist,
       ),
   };
 }

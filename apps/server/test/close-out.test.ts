@@ -235,7 +235,7 @@ test("Complete waits for every field Breakdown requires, typed by hand, then for
   assert.equal(detail.body.closeout?.note, "Fitting was cracked");
 });
 
-test("No parts used is an answer; Preventive needs only time; the site's own fields rule", async (t) => {
+test("No parts used is an answer; Preventive needs its checklist and time; the site's own fields rule", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());
   const wo = await s.inProgress();
@@ -253,12 +253,22 @@ test("No parts used is an answer; Preventive needs only time; the site's own fie
   assert.equal(done.status, 200, JSON.stringify(done.body));
 
   const route = await s.inProgress("preventive", "Line 3 lube route");
+  const completeRoute = () =>
+    s.call("Dana", "POST", `/api/work-orders/${route}/complete`, {
+      from: "in_progress",
+    });
+  // Preventive requires Checklist (#400): first a checklist, then time.
   assert.equal(
-    (
-      await s.call("Dana", "POST", `/api/work-orders/${route}/complete`, {
-        from: "in_progress",
-      })
-    ).body.error,
+    (await completeRoute()).body.error,
+    "work_order_closeout_no_checklist",
+  );
+  await s.call("Planner", "POST", `/api/work-orders/${route}/checklist/steps`, {
+    kind: "note",
+    title: "Grease points done",
+    required: false,
+  });
+  assert.equal(
+    (await completeRoute()).body.error,
     "work_order_closeout_incomplete",
   );
   await s.logTime("Dana", route);

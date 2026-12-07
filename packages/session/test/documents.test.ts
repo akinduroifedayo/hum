@@ -43,9 +43,12 @@ const doc = (
     byte_size: 2_936_013,
     verified_at: "2026-12-03T09:42:00.000Z",
     created_by_name: "Priya Nair",
+    digest: "a".repeat(64),
+    part_size: 1048576,
   },
   open_notes: null,
   archived_at: null,
+  keep_on_phones: false,
   ...over,
 });
 
@@ -135,6 +138,13 @@ describe("who does what with documents (Doc rule 4)", () => {
       assert.equal(powers.edit, editors.includes(role), `${role} edit`);
       assert.equal(powers.note, noters.includes(role), `${role} note`);
       assert.equal(powers.open, role !== "Requester", `${role} open`);
+      assert.equal(
+        powers.approve,
+        ["Supervisor", "Manager", "Admin"].includes(role),
+        `${role} approve`,
+      );
+      assert.equal(powers.use_version, role === "Planner", `${role} use`);
+      assert.equal(powers.keep_on_phones, role === "Planner", `${role} keep`);
     }
   });
 
@@ -143,10 +153,24 @@ describe("who does what with documents (Doc rule 4)", () => {
       open: true,
       edit: false,
       note: true,
+      approve: false,
+      use_version: false,
+      keep_on_phones: false,
     });
     assert.deepEqual(
       documentPowers("organisation", ["Viewer", "Manager"], "Manager"),
-      { open: true, edit: true, note: true },
+      {
+        open: true,
+        edit: true,
+        note: true,
+        approve: false,
+        use_version: false,
+        keep_on_phones: false,
+      },
+    );
+    assert.equal(
+      documentPowers("organisation", ["Viewer"], "Planner").keep_on_phones,
+      true,
     );
     assert.equal(
       documentPowers("organisation", ["Viewer"], "Viewer").edit,
@@ -163,6 +187,9 @@ describe("who does what with documents (Doc rule 4)", () => {
       open: true,
       edit: false,
       note: false,
+      approve: false,
+      use_version: false,
+      keep_on_phones: false,
     });
     assert.equal(documentPowersIn(session, "asset_type").note, true);
     assert.equal(

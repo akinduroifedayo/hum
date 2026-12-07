@@ -1,191 +1,213 @@
+import { t } from "@hum/i18n/web";
 import type { PersonField, PersonProblem } from "@hum/session";
 import { setupProblemMessage } from "./auth-copy.ts";
 
 /** The actions in `Your roles at <Site> no longer let you <action>.` */
 export const refusedAction = {
-  open: "add people and give roles",
-  roles: "change this person’s roles",
+  open: t("web.people-copy.refusedAction.open"),
+  roles: t("web.people-copy.refusedAction.roles"),
 };
 
 /** Every word Settings › People & roles shows (DESIGN.md "People & roles", #51). */
 export const peopleCopy = {
-  peopleAndRoles: "People & roles",
-  filter: "Filter name or email",
-  role: "Role:",
-  access: "Access:",
-  all: "All",
+  peopleAndRoles: t("web.people-copy.peopleCopy.peopleAndRoles"),
+  filter: t("web.people-copy.peopleCopy.filter"),
+  role: t("web.people-copy.peopleCopy.role"),
+  access: t("web.people-copy.peopleCopy.access"),
+  all: t("web.people-copy.peopleCopy.all"),
   accessStates: {
-    active: "Active",
-    invited: "Invited",
-    ended: "Access ended",
+    active: t("web.people-copy.peopleCopy.accessStates.active"),
+    invited: t("web.people-copy.peopleCopy.accessStates.invited"),
+    ended: t("web.people-copy.peopleCopy.accessStates.ended"),
   },
-  you: "(you)",
-  everySite: "Every site",
-  linkExpired: "Link expired",
-  peopleAt: (site: string) => `People at ${site}`,
-  noMatches: (query: string) => `No results for “${query}”`,
-  noFilterMatches: "No one matches these filters.",
-  openPeopleTray: "Open people",
-  closePeopleTray: "Close people",
-  loading: "Loading people",
-  addPerson: "Add person",
+  you: t("web.people-copy.peopleCopy.you"),
+  everySite: t("web.people-copy.peopleCopy.everySite"),
+  linkExpired: t("web.people-copy.peopleCopy.linkExpired"),
+  peopleAt: (site: string) =>
+    t("web.people-copy.peopleCopy.peopleAt", { site }),
+  noMatches: (query: string) =>
+    t("web.people-copy.peopleCopy.noMatches", { query }),
+  noFilterMatches: t("web.people-copy.peopleCopy.noFilterMatches"),
+  openPeopleTray: t("web.people-copy.peopleCopy.openPeopleTray"),
+  closePeopleTray: t("web.people-copy.peopleCopy.closePeopleTray"),
+  loading: t("web.people-copy.peopleCopy.loading"),
+  addPerson: t("web.people-copy.peopleCopy.addPerson"),
 
-  rolesBySite: "Roles by site",
-  moreThanOne: "A person can hold more than one role at a site",
+  rolesBySite: t("web.people-copy.peopleCopy.rolesBySite"),
+  moreThanOne: t("web.people-copy.peopleCopy.moreThanOne"),
   getsAfterPassword: (first: string) =>
-    `${first} gets these after setting a password`,
-  companyRole: "Company-level role",
-  appliesEverywhere: "Applies at every site",
-  none: "None",
-  inherited: (role: string) => `${role} · company`,
-  changeRoles: "Change",
-  changeRolesAt: (site: string) => `Change roles at ${site}`,
-  changeCompanyRole: "Change company-level role",
-  companyRoleAside: "One role, at every site",
-  noCompanyRole: "No company-level role",
-  saveRoles: "Save roles",
-  removeSiteRoles: "Remove site roles",
-  companyRoleStillApplies: "The company-level role still applies at this site.",
-  staleRoles:
-    "Someone changed these roles while the editor was open. Review the current roles before saving again.",
-  rolesChanged: (first: string) => `${first}’s roles changed`,
-  rolesOffline: "Roles change when this computer reconnects.",
-  lastAdmin:
-    "Hum needs at least one company-level Admin. Give someone else Admin first.",
-  canDoAt: (first: string, site: string) => `What ${first} can do at ${site}`,
-  may: "May",
-  mayNot: "May not",
+    t("web.people-copy.peopleCopy.getsAfterPassword", { first }),
+  companyRole: t("web.people-copy.peopleCopy.companyRole"),
+  appliesEverywhere: t("web.people-copy.peopleCopy.appliesEverywhere"),
+  none: t("web.people-copy.peopleCopy.none"),
+  inherited: (role: string) =>
+    t("web.people-copy.peopleCopy.inherited", { role }),
+  changeRoles: t("web.people-copy.peopleCopy.changeRoles"),
+  changeRolesAt: (site: string) =>
+    t("web.people-copy.peopleCopy.changeRolesAt", { site }),
+  changeCompanyRole: t("web.people-copy.peopleCopy.changeCompanyRole"),
+  companyRoleAside: t("web.people-copy.peopleCopy.companyRoleAside"),
+  noCompanyRole: t("web.people-copy.peopleCopy.noCompanyRole"),
+  saveRoles: t("web.people-copy.peopleCopy.saveRoles"),
+  removeSiteRoles: t("web.people-copy.peopleCopy.removeSiteRoles"),
+  companyRoleStillApplies: t(
+    "web.people-copy.peopleCopy.companyRoleStillApplies",
+  ),
+  staleRoles: t("web.people-copy.peopleCopy.staleRoles"),
+  rolesChanged: (first: string) =>
+    t("web.people-copy.peopleCopy.rolesChanged", { first }),
+  rolesOffline: t("web.people-copy.peopleCopy.rolesOffline"),
+  lastAdmin: t("web.people-copy.peopleCopy.lastAdmin"),
+  canDoAt: (first: string, site: string) =>
+    t("web.people-copy.peopleCopy.canDoAt", { first, site }),
+  may: t("web.people-copy.peopleCopy.may"),
+  mayNot: t("web.people-copy.peopleCopy.mayNot"),
 
-  signInAndAccess: "Sign-in and access",
-  forgottenPassword: "Forgotten password",
+  signInAndAccess: t("web.people-copy.peopleCopy.signInAndAccess"),
+  forgottenPassword: t("web.people-copy.peopleCopy.forgottenPassword"),
   forgottenHelp: (first: string) =>
-    `Copy a reset link and send it to ${first} yourself.`,
-  copyResetLink: "Copy reset link",
-  endAccess: "End access",
+    t("web.people-copy.peopleCopy.forgottenHelp", { first }),
+  copyResetLink: t("web.people-copy.peopleCopy.copyResetLink"),
+  endAccess: t("web.people-copy.peopleCopy.endAccess"),
   endActiveHelp: (first: string) =>
-    `Signs ${first} out on every device. Work and history stay.`,
+    t("web.people-copy.peopleCopy.endActiveHelp", { first }),
   endInvitedHelp: (first: string) =>
-    `${first} can’t join with any link. The record and history stay.`,
-  accessOffline:
-    "Reset links and ending access come back when this computer reconnects.",
-  lockedOffline:
-    "Unlocking, reset links and ending access come back when this computer reconnects.",
-  lockedUntil: (time: string) => `Sign-in locked until ${time}`,
+    t("web.people-copy.peopleCopy.endInvitedHelp", { first }),
+  accessOffline: t("web.people-copy.peopleCopy.accessOffline"),
+  lockedOffline: t("web.people-copy.peopleCopy.lockedOffline"),
+  lockedUntil: (time: string) =>
+    t("web.people-copy.peopleCopy.lockedUntil", { time }),
   lockedBody: (time: string) =>
-    `Too many wrong passwords. It unlocks by itself at ${time}.`,
-  lockedBadge: "Locked",
-  unlockNow: "Unlock now",
+    t("web.people-copy.peopleCopy.lockedBody", { time }),
+  lockedBadge: t("web.people-copy.peopleCopy.lockedBadge"),
+  unlockNow: t("web.people-copy.peopleCopy.unlockNow"),
   unlockSooner: (first: string) =>
-    `An Admin for all of ${first}’s sites can unlock it sooner.`,
+    t("web.people-copy.peopleCopy.unlockSooner", { first }),
   onlyAdminForAll: (first: string) =>
-    `Only an Admin for all of ${first}’s sites can copy ${first} a reset link, unlock sign-in or end access.`,
-  canSignInAgain: (first: string) => `${first} can sign in again.`,
-  copied: "Copied",
-  copyFailed: "Copy the link below and send it yourself.",
+    t("web.people-copy.peopleCopy.onlyAdminForAll", { first, first2: first }),
+  canSignInAgain: (first: string) =>
+    t("web.people-copy.peopleCopy.canSignInAgain", { first }),
+  copied: t("web.people-copy.peopleCopy.copied"),
+  copyFailed: t("web.people-copy.peopleCopy.copyFailed"),
 
   inviteExpiredTitle: (first: string, day: string) =>
-    `${first}’s invite link expired on ${day}`,
+    t("web.people-copy.peopleCopy.inviteExpiredTitle", { first, day }),
   inviteExpiredBody: (first: string) =>
-    `${first} hasn’t set a password yet. Invite links work once, for 7 days. Copy a new link and send it to ${first} yourself. The old link stops working.`,
+    t("web.people-copy.peopleCopy.inviteExpiredBody", { first, first2: first }),
   inviteLiveTitle: (first: string, day: string) =>
-    `${first}’s invite link works until ${day}`,
+    t("web.people-copy.peopleCopy.inviteLiveTitle", { first, day }),
   inviteLiveBody: (first: string) =>
-    `${first} hasn’t set a password yet. Copy a new link if the first one is lost, and send it to ${first} yourself. The old link stops working.`,
-  copyNewInviteLink: "Copy new invite link",
-  newInviteHelp: "The new link works once, for 7 days.",
+    t("web.people-copy.peopleCopy.inviteLiveBody", { first, first2: first }),
+  copyNewInviteLink: t("web.people-copy.peopleCopy.copyNewInviteLink"),
+  newInviteHelp: t("web.people-copy.peopleCopy.newInviteHelp"),
 
-  endTitle: (name: string) => `End ${name}’s access?`,
+  endTitle: (name: string) =>
+    t("web.people-copy.peopleCopy.endTitle", { name }),
   endBody: (first: string) =>
-    `${first} is signed out everywhere: at once on devices that are online, the next time the others connect. Unsynced work stays on the phone. ${first}’s work and history stay.`,
-  rolesThatEnd: "Roles that end",
-  keepAccess: "Keep access",
+    t("web.people-copy.peopleCopy.endBody", { first, first2: first }),
+  rolesThatEnd: t("web.people-copy.peopleCopy.rolesThatEnd"),
+  keepAccess: t("web.people-copy.peopleCopy.keepAccess"),
 
-  accessEndedOn: (day: string) => `Access ended ${day}`,
+  accessEndedOn: (day: string) =>
+    t("web.people-copy.peopleCopy.accessEndedOn", { day }),
   endedBy: (by: string, first: string) =>
-    `${by} ended it. ${first}’s work orders, readings and history stay in Hum.`,
+    t("web.people-copy.peopleCopy.endedBy", { by, first }),
   endedStays: (first: string) =>
-    `${first}’s work orders, readings and history stay in Hum.`,
-  rolesHad: (first: string) => `Roles ${first} had`,
-  restoredWithAccess: "Restored with access",
+    t("web.people-copy.peopleCopy.endedStays", { first }),
+  rolesHad: (first: string) =>
+    t("web.people-copy.peopleCopy.rolesHad", { first }),
+  restoredWithAccess: t("web.people-copy.peopleCopy.restoredWithAccess"),
   changeAfterRestoring: (first: string) =>
-    `You can change ${first}’s roles after restoring.`,
-  restoreAccess: "Restore access",
+    t("web.people-copy.peopleCopy.changeAfterRestoring", { first }),
+  restoreAccess: t("web.people-copy.peopleCopy.restoreAccess"),
   restoreHelp: (first: string) =>
-    `${first} sets a new password from a reset link you copy next`,
+    t("web.people-copy.peopleCopy.restoreHelp", { first }),
 
-  addIntro:
-    "You’ll get an invite link to copy and send. They set their own password.",
-  fullName: "Full name",
-  email: "Email",
-  site: "Site",
-  rolesAt: (site: string) => `Roles at ${site}`,
-  pickOneOrMore: "Pick one or more",
-  giveAnotherSite: "Give a role at another site",
-  giveCompanyRole: "Give a company-level role",
-  pickOne: "Pick one",
-  remove: "Remove",
-  cancel: "Cancel",
-  adding: "Adding…",
+  addIntro: t("web.people-copy.peopleCopy.addIntro"),
+  fullName: t("web.people-copy.peopleCopy.fullName"),
+  email: t("web.people-copy.peopleCopy.email"),
+  site: t("web.people-copy.peopleCopy.site"),
+  rolesAt: (site: string) => t("web.people-copy.peopleCopy.rolesAt", { site }),
+  pickOneOrMore: t("web.people-copy.peopleCopy.pickOneOrMore"),
+  giveAnotherSite: t("web.people-copy.peopleCopy.giveAnotherSite"),
+  giveCompanyRole: t("web.people-copy.peopleCopy.giveCompanyRole"),
+  pickOne: t("web.people-copy.peopleCopy.pickOne"),
+  remove: t("web.people-copy.peopleCopy.remove"),
+  cancel: t("web.people-copy.peopleCopy.cancel"),
+  adding: t("web.people-copy.peopleCopy.adding"),
 
-  takenTitle: (name: string) => `This email belongs to ${name}`,
+  takenTitle: (name: string) =>
+    t("web.people-copy.peopleCopy.takenTitle", { name }),
   takenEnded: (role: string | null, day: string) =>
-    role ? `${role} · Access ended ${day}` : `Access ended ${day}`,
+    role
+      ? t("web.people-copy.peopleCopy.takenEnded", { role, day })
+      : t("web.people-copy.peopleCopy.takenEnded.2", { day }),
   takenBody: (organisation: string, first: string) =>
-    `One email is one person at ${organisation}. Restore ${first}’s access instead of adding a second person. ${first}’s work and history are still here.`,
-  restoreThem: (first: string) => `Restore ${first}’s access`,
-  sameRoles: (first: string) => `${first} comes back with the same roles`,
-  restoring: "Restoring…",
-  alreadyHere: (name: string) => `${name} is already here`,
-  openPage: (first: string) => `Open ${first}’s page`,
+    t("web.people-copy.peopleCopy.takenBody", {
+      organisation,
+      first,
+      first2: first,
+    }),
+  restoreThem: (first: string) =>
+    t("web.people-copy.peopleCopy.restoreThem", { first }),
+  sameRoles: (first: string) =>
+    t("web.people-copy.peopleCopy.sameRoles", { first }),
+  restoring: t("web.people-copy.peopleCopy.restoring"),
+  alreadyHere: (name: string) =>
+    t("web.people-copy.peopleCopy.alreadyHere", { name }),
+  openPage: (first: string) =>
+    t("web.people-copy.peopleCopy.openPage", { first }),
   emailTaken: (organisation: string) =>
-    `This email belongs to someone at ${organisation}.`,
+    t("web.people-copy.peopleCopy.emailTaken", { organisation }),
 
-  isAdded: (name: string) => `${name} is added`,
-  roleAtSite: (roles: string, site: string) => `${roles} at ${site}`,
-  roleEverySite: (role: string) => `${role} at every site`,
-  sendInvite: (first: string) => `Send ${first} this invite link`,
+  isAdded: (name: string) => t("web.people-copy.peopleCopy.isAdded", { name }),
+  roleAtSite: (roles: string, site: string) =>
+    t("web.people-copy.peopleCopy.roleAtSite", { roles, site }),
+  roleEverySite: (role: string) =>
+    t("web.people-copy.peopleCopy.roleEverySite", { role }),
+  sendInvite: (first: string) =>
+    t("web.people-copy.peopleCopy.sendInvite", { first }),
   sendInviteBody: (first: string) =>
-    `Send it yourself by message or email. ${first} opens it, sets a password and signs in.`,
-  copyInviteLink: "Copy invite link",
-  inviteHelp:
-    "The link works once, for 7 days. Hum emails invites itself once this site has a mail service set up.",
-  sendReset: (first: string) => `Send ${first} this reset link`,
+    t("web.people-copy.peopleCopy.sendInviteBody", { first }),
+  copyInviteLink: t("web.people-copy.peopleCopy.copyInviteLink"),
+  inviteHelp: t("web.people-copy.peopleCopy.inviteHelp"),
+  sendReset: (first: string) =>
+    t("web.people-copy.peopleCopy.sendReset", { first }),
   sendResetBody: (first: string) =>
-    `Send it yourself by message or email. ${first} opens it, sets a new password and signs in.`,
-  resetHelp: "The link works once, for 24 hours.",
-  addAnother: "Add another person",
+    t("web.people-copy.peopleCopy.sendResetBody", { first }),
+  resetHelp: t("web.people-copy.peopleCopy.resetHelp"),
+  addAnother: t("web.people-copy.peopleCopy.addAnother"),
 
-  onlyYouTitle: "Only you are here so far",
+  onlyYouTitle: t("web.people-copy.peopleCopy.onlyYouTitle"),
   onlyYouBody: (site: string) =>
-    `Add the people who work at ${site}. You give each person a role at each site, then copy an invite link for them. They open it and set a password.`,
+    t("web.people-copy.peopleCopy.onlyYouBody", { site }),
   onlyYouSteps: [
-    "Add a person with their name and email",
-    "Pick their roles at this site. A person can hold more than one.",
-    "Copy the invite link and send it to them yourself",
+    t("web.people-copy.peopleCopy.onlyYouSteps"),
+    t("web.people-copy.peopleCopy.onlyYouSteps.2"),
+    t("web.people-copy.peopleCopy.onlyYouSteps.3"),
   ] as const,
 
-  offlineTitle: "No connection",
+  offlineTitle: t("web.people-copy.peopleCopy.offlineTitle"),
   offlineSaved: (time: string) =>
-    `People and roles change only with a connection. This is what was saved on this computer at ${time}.`,
-  offlineChange: "People and roles change only with a connection.",
-  loadNoConnection:
-    "People need a connection to load. Check Wi-Fi or the network, then try again.",
-  tryAgain: "Try again",
-  refusedTitle: "Your roles changed",
+    t("web.people-copy.peopleCopy.offlineSaved", { time }),
+  offlineChange: t("web.people-copy.peopleCopy.offlineChange"),
+  loadNoConnection: t("web.people-copy.peopleCopy.loadNoConnection"),
+  tryAgain: t("web.people-copy.peopleCopy.tryAgain"),
+  refusedTitle: t("web.people-copy.peopleCopy.refusedTitle"),
   refusedBody: (site: string, action: string = refusedAction.open) =>
-    `Your roles at ${site} no longer let you ${action}. Nothing was changed. This screen now shows what you can do.`,
-  ok: "OK",
+    t("web.people-copy.peopleCopy.refusedBody", { site, action }),
+  ok: t("web.people-copy.peopleCopy.ok"),
 } as const;
 
 const blank: Partial<Record<PersonField, string>> = {
-  name: "Enter their full name.",
-  email: "Enter their email.",
+  name: t("web.people-copy.blank.name"),
+  email: t("web.people-copy.blank.email"),
 };
 
 const problems: Partial<Record<PersonProblem, string>> = {
-  no_role: "Pick at least one role.",
-  bad_role: "Pick roles from the list.",
-  duplicate_site: "Pick each site once.",
+  no_role: t("web.people-copy.problems.no_role"),
+  bad_role: t("web.people-copy.problems.bad_role"),
+  duplicate_site: t("web.people-copy.problems.duplicate_site"),
 };
 
 /** The message for a problem with one of the add form's fields. */

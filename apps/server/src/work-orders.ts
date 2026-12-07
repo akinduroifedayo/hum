@@ -84,18 +84,27 @@ import {
 } from "./access.ts";
 import { createDowntimeService } from "./asset-downtime.ts";
 import {
+  type ChecklistsService,
+  createChecklistsService,
+  workOrderCreateAction,
+} from "./checklists.ts";
+import {
   AUTO_CLOSE_ACTOR,
   applyCloseOutCommand,
   applyCloseOutEdit,
+  type CloseOutDrafting,
   type CloseOutError,
   closeIfAutomatic,
   closeOutStateOf,
+  draftPendingOn,
   mediaUploading,
+  NO_DRAFTING,
   partSuggestionsAt,
   readCloseOut,
   readCloseOutSetting,
   saveCloseOutSetting,
 } from "./close-out.ts";
+import { aiFieldsOf, readDraft } from "./close-out-draft.ts";
 import {
   createScheduleService,
   crewsOf,
@@ -103,7 +112,11 @@ import {
   type ScheduleService,
   shiftsOf,
 } from "./schedule.ts";
-import { createWeekLockService, type WeekLockService } from "./week-lock.ts";
+import {
+  breakInWorkOrderIds,
+  createWeekLockService,
+  type WeekLockService,
+} from "./week-lock.ts";
 import {
   applyHoldCommand,
   applyTimeEntry,
@@ -111,15 +124,23 @@ import {
   holdsOf,
   readHoldReasons,
   saveHoldReasons,
+  stopTimersForComplete,
   timeOf,
 } from "./work-order-time.ts";
 
+type SiteWorkOrdersView = WorkOrdersView & {
+  break_in_work_order_ids?: string[];
+};
+
 export interface WorkOrdersService extends ScheduleService, WeekLockService {
   downtime: ReturnType<typeof createDowntimeService>;
+  /** Checklists: building, templates, results and the sign-off (#171). */
+  checklists: ChecklistsService;
   list(
     personId: string,
     siteId: string,
-  ): Promise<WorkOrdersView | WorkOrderError>;
+    includeBreakIn?: boolean,
+  ): Promise<SiteWorkOrdersView | WorkOrderError>;
   detail(
     personId: string,
     id: string,
@@ -229,7 +250,7 @@ const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.status, w.status_since, w.urgency, w.priority, w.priority_overridden,
   w.target_from, w.finish_by, w.lead_id, w.assignee_ids, w.crew_id,
   w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id, w.scheduled_start_time,
-  w.readiness, w.follow_up_of, w.created_by, w.created_at, w.version, w.field_versions`;
+  w.readiness, w.follow_up_of, w.follow_up_step_id, w.created_by, w.created_at, w.version, w.field_versions`;
 
 const EVENT_COLUMNS = `e.id, e.site_id, e.work_order_id, e.kind, e.from_status,
   e.to_status, e.from_priority, e.to_priority, e.reason, e.role, e.company_role,
@@ -287,6 +308,8 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
     late_time: await lateTimeOf(db, id),
     closeout: await readCloseOut(db, id),
     late_closeout: await lateCloseOutsOf(db, id),
+    closeout_draft: await readDraft(db, id),
+    closeout_ai_fields: await aiFieldsOf(db, id),
   };
 }
 
@@ -337,6 +360,14 @@ async function lateTimeOf(db: Db, id: string): Promise<LateTime[]> {
       }),
     )
     .filter((l): l is LateTime => l !== null);
+}
+
+class CreateRefused extends Error {
+  readonly refusal: WorkOrderError;
+  constructor(refusal: WorkOrderError) {
+    super(refusal.error);
+    this.refusal = refusal;
+  }
 }
 
 export function refusal(err: unknown): WorkOrderError | null {
@@ -467,6 +498,8 @@ export async function applyWorkOrderCommand(
   move: WorkOrderMove,
   siteId?: string,
   madeAt: Date | null = null,
+  now: () => number = Date.now,
+  drafting: CloseOutDrafting = NO_DRAFTING,
 ): Promise<{ row: WorkOrderRow } | WorkOrderCommandError> {
   const found = await tx.client.query<{
     site_id: string;
@@ -526,13 +559,21 @@ export async function applyWorkOrderCommand(
     return { error: "work_order_needs_schedule" };
   if (step.to === "closed" && (await mediaUploading(tx.client, id)))
     return { error: "work_order_media_uploading" };
-  // WO rules 10 and 11: Complete and Close wait for the close-out.
+  // WO rules 10 and 11: Complete and Close wait for the close-out. While an
+  // AI draft is pending (#165), Complete waits for no typed field.
+  const draftPending =
+    step.to === "complete" &&
+    (await draftPendingOn(tx.client, id, current.site_id, drafting));
   if (step.to === "complete" || step.to === "closed") {
-    const closeOut = await closeOutStateOf(tx.client, id, current);
-    if (closeOut.missing.length > 0)
+    const state = await closeOutStateOf(tx.client, id, current, draftPending);
+    const needs = step.to === "complete" ? state.complete : state;
+    // The checklist the work type requires comes first (#400): the
+    // technician can't attach one.
+    if (state.checklistGap === "none")
+      return { error: "work_order_closeout_no_checklist" };
+    if (needs.missing.length > 0)
       return { error: "work_order_closeout_incomplete" };
-    if (closeOut.unconfirmed)
-      return { error: "work_order_closeout_unconfirmed" };
+    if (needs.unconfirmed) return { error: "work_order_closeout_unconfirmed" };
   }
   if (
     (move.kind === "start" || move.kind === "complete") &&
@@ -565,15 +606,29 @@ export async function applyWorkOrderCommand(
     await updateRecord(tx, "work_order_hold", open.rows[0].id, {
       end_kind: "cancelled",
     });
+  // The database's Complete gate takes Hum's word that the site drafts (#165).
+  if (draftPending) await setDraftPending(tx, id);
   // Back to Planned takes it off its day and shift (#144), in the same entry.
   await updateRecord(tx, "work_order", id, {
     status: step.to,
     ...(move.from === "scheduled" && step.to === "planned" ? unscheduled : {}),
   });
+  if (draftPending) await setDraftPending(tx, "");
   await setReason(tx, "");
-  // WO rule 10: a type set to close automatically closes now if nothing holds it.
-  if (step.to === "complete") await closeIfAutomatic(tx, id);
+  if (step.to === "complete") {
+    // #383: Complete stops every running timer, as the person completing.
+    await stopTimersForComplete(tx, current.site_id, id, madeAt, now);
+    // WO rule 10: a type set to close automatically closes now if nothing holds it.
+    await closeIfAutomatic(tx, id);
+  }
   return { row: await readRow(tx.client, id) };
+}
+
+async function setDraftPending(tx: ActorTx, id: string): Promise<void> {
+  await tx.client.query(
+    "SELECT set_config('hum.closeout_draft_pending', $1, true)",
+    [id],
+  );
 }
 
 /** Whether its last status change was Hum closing it automatically. */
@@ -679,6 +734,7 @@ export async function applyWorkOrderOrPriority(
   siteId?: string,
   madeAt: Date | null = null,
   now: () => number = Date.now,
+  drafting: CloseOutDrafting = NO_DRAFTING,
 ): Promise<{ row: WorkOrderRow } | WorkOrderCommandError> {
   if (command.kind === "readiness_applies" || command.kind === "readiness_mark")
     return applyReadinessCommand(tx, personId, id, command, siteId, madeAt);
@@ -700,7 +756,16 @@ export async function applyWorkOrderOrPriority(
     );
     return "error" in done ? done : { row: await readRow(tx.client, id) };
   }
-  return applyWorkOrderCommand(tx, personId, id, command, siteId, madeAt);
+  return applyWorkOrderCommand(
+    tx,
+    personId,
+    id,
+    command,
+    siteId,
+    madeAt,
+    now,
+    drafting,
+  );
 }
 
 /**
@@ -732,6 +797,9 @@ export async function insertWorkOrder(
     asset_id: input.asset_id,
     location_id: input.location_id,
     ...(input.follow_up_of ? { follow_up_of: input.follow_up_of } : {}),
+    ...(input.follow_up_step_id
+      ? { follow_up_step_id: input.follow_up_step_id }
+      : {}),
     status: "approved",
     urgency: input.urgency,
     ...given,
@@ -847,10 +915,13 @@ export async function workOrdersAt(
 export function createWorkOrdersService({
   pool,
   now = Date.now,
+  drafting = NO_DRAFTING,
 }: {
   pool: Pool;
   /** The server's clock, for the Undo time of putting on hold. */
   now?: () => number;
+  /** Whether a site drafts close-outs, for the Complete gate (#165). */
+  drafting?: CloseOutDrafting;
 }): WorkOrdersService {
   async function write<T>(
     personId: string,
@@ -890,6 +961,7 @@ export function createWorkOrdersService({
       site_id: siteId,
       asset_id: input.asset_id,
       follow_up_of: input.follow_up_of ?? null,
+      follow_up_step_id: input.follow_up_step_id ?? null,
       ...(input.asset_id === null ? { location_id: input.location_id } : {}),
       urgency: input.urgency,
       ...stored(fieldsOf(input)),
@@ -938,8 +1010,9 @@ export function createWorkOrdersService({
     ...createScheduleService({ pool }),
     ...createWeekLockService({ pool }),
     downtime: createDowntimeService(pool),
+    checklists: createChecklistsService({ pool }),
 
-    async list(personId, siteId) {
+    async list(personId, siteId, includeBreakIn) {
       if (!(await readableSite(pool, personId, siteId)))
         return { error: "not_found" };
       const subTypes = await pool.query(
@@ -948,8 +1021,18 @@ export function createWorkOrdersService({
          WHERE s.id = $1 AND t.deleted_at IS NULL ORDER BY t.work_type, t.name`,
         [siteId],
       );
+      const orders = await workOrdersAt(pool, siteId);
       return {
-        work_orders: await workOrdersAt(pool, siteId),
+        work_orders: orders,
+        ...(includeBreakIn
+          ? {
+              break_in_work_order_ids: await breakInWorkOrderIds(
+                pool,
+                siteId,
+                orders,
+              ),
+            }
+          : {}),
         sub_types: subTypes.rows
           .map(workSubTypeOf)
           .filter((t): t is WorkSubType => t !== null),
@@ -1013,7 +1096,12 @@ export function createWorkOrdersService({
     async create(personId, siteId, input) {
       const held = await readableSite(pool, personId, siteId);
       if (!held) return { error: "not_found" };
-      if (!mayDo(held, "planWorkOrders")) return { error: "role_refused" };
+      // A Planner, or a person on the work raising a step's follow-up (#171).
+      if (
+        !mayDo(held, "planWorkOrders") &&
+        !(input.follow_up_step_id && mayDo(held, "startAndCompleteWork"))
+      )
+        return { error: "role_refused" };
       const problem = workOrderFieldsProblem(fieldsOf(input));
       if (problem) return { error: "invalid", ...problem };
       const reason = input.override && moveReasonProblem(input.override.reason);
@@ -1038,7 +1126,15 @@ export function createWorkOrdersService({
       if (!locationId) return { error: "bad_request" };
       try {
         return await write(personId, async (tx) => {
-          await actAs(tx, held, "planWorkOrders");
+          const allowed = await workOrderCreateAction(
+            tx,
+            held,
+            personId,
+            siteId,
+            input,
+          );
+          if ("error" in allowed) throw new CreateRefused(allowed);
+          await actAs(tx, held, allowed.action);
           const made = await insertWorkOrder(tx, personId, siteId, {
             ...input,
             location_id: locationId,
@@ -1049,6 +1145,7 @@ export function createWorkOrdersService({
           };
         });
       } catch (err) {
+        if (err instanceof CreateRefused) return err.refusal;
         if (input.id && isIdTaken(err))
           return earlierCreate(personId, siteId, input);
         throw err;
@@ -1078,6 +1175,7 @@ export function createWorkOrdersService({
           undefined,
           null,
           now,
+          drafting,
         );
         return "error" in applied ? applied : readDetail(tx.client, id);
       });
@@ -1266,6 +1364,7 @@ const lower = (v: string | null | undefined) => (v ? v.toLowerCase() : null);
 const CREATE_KEYS = [
   "id",
   "follow_up_of",
+  "follow_up_step_id",
   "asset_id",
   "location_id",
   "urgency",
@@ -1296,7 +1395,7 @@ export function readNewWorkOrder(
   )
     return { error: "bad_request" };
   const { id, asset_id, location_id, title, work_type, sub_type_id } = body;
-  const { follow_up_of } = body;
+  const { follow_up_of, follow_up_step_id } = body;
   const { description, estimated_hours, urgency } = body;
   const override = readOverride(body.override);
   if (
@@ -1304,6 +1403,8 @@ export function readNewWorkOrder(
     override === null ||
     !optionalId(id) ||
     !optionalId(follow_up_of) ||
+    !optionalId(follow_up_step_id) ||
+    (follow_up_step_id && !follow_up_of) ||
     !optionalId(asset_id) ||
     !optionalId(location_id) ||
     (!asset_id && !location_id) ||
@@ -1317,6 +1418,9 @@ export function readNewWorkOrder(
   return {
     ...(id ? { id: id.toLowerCase() } : {}),
     ...(follow_up_of ? { follow_up_of: follow_up_of.toLowerCase() } : {}),
+    ...(follow_up_step_id
+      ? { follow_up_step_id: follow_up_step_id.toLowerCase() }
+      : {}),
     asset_id: lower(asset_id),
     location_id: lower(location_id),
     title,

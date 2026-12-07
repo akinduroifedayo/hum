@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import { pictureRenditionPath } from "@hum/session";
 import { assetPicture } from "@hum/tokens";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
@@ -47,7 +48,7 @@ export function AssetPicture({
   } as CSSProperties;
   const classes = `asset-picture${muted ? " is-muted" : ""}`;
   const link = openable && showPhoto && loaded === photo;
-  const label = `Main photo of ${name}`;
+  const label = t("web.locations.AssetPicture.AssetPicture.label", { name });
   if (!showPhoto && !type)
     return lane ? (
       <span className={`${classes} is-lane`} style={style} aria-hidden="true" />

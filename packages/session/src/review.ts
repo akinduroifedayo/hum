@@ -1,4 +1,5 @@
 import { parseDowntimeCommand } from "./asset-downtime.ts";
+import { checklistValueOf } from "./checklist.ts";
 import { conflictFieldLabel } from "./conflicts.ts";
 import { isObject } from "./parse.ts";
 import { isRequestState } from "./requests.ts";
@@ -16,13 +17,20 @@ import {
   readinessStateWords,
 } from "./work-order-readiness.ts";
 
-export type LateReason = "retired" | "access_ended" | "closed" | "cancelled";
+/** `signed_off`: a checklist result that reached Hum after the sign-off (WO rule 22). */
+export type LateReason =
+  | "retired"
+  | "access_ended"
+  | "closed"
+  | "cancelled"
+  | "signed_off";
 
 const LATE_REASONS: readonly LateReason[] = [
   "retired",
   "access_ended",
   "closed",
   "cancelled",
+  "signed_off",
 ];
 
 export type ReviewResolution = "accepted" | "noted" | "rejected";
@@ -191,6 +199,12 @@ export function parseReviewRow(row: unknown): ReviewRow | null {
  * a Retired asset stays a note even if the asset was restored since, and
  * a review decision never changes a Retired asset.
  */
+/** Checklist records a phone adds (#171): judged by their work order's status. */
+export const CHECKLIST_TABLES: readonly string[] = [
+  "checklist_result",
+  "checklist_signoff",
+];
+
 export type AcceptEffect =
   | "keep_as_note"
   | "attach_as_note"
@@ -205,6 +219,14 @@ export function acceptEffect(
   // after a reopen when the work order is Closed (#158, WO rule 18).
   if (entry.table_name === "work_order_time")
     return recordState === "closed" ? "reopen_then_apply" : "apply";
+  // A checklist result or sign-off, likewise; one on a Cancelled work order
+  // is kept as a note (#171).
+  if (CHECKLIST_TABLES.includes(entry.table_name))
+    return recordState === "closed"
+      ? "reopen_then_apply"
+      : recordState === "cancelled"
+        ? "attach_as_note"
+        : "apply";
   // A close-out is judged by its work order's status, like the work order (#162).
   const onWorkOrder =
     entry.table_name === "work_order" ||
@@ -321,6 +343,20 @@ const TRIAGE_STATES = {
 
 export function wasNowOf(entry: ReviewDetail): WasNow[] {
   const was = entry.late_was;
+  if (entry.table_name === "checklist_result") {
+    const value = checklistValueOf(entry.fields);
+    const now =
+      value?.kind === "pass_fail"
+        ? value.outcome === "pass"
+          ? "Pass"
+          : "Fail"
+        : value?.kind === "reading"
+          ? String(value.reading)
+          : (value?.note ?? null);
+    return [{ field: "Checklist result", was: null, now }];
+  }
+  if (entry.table_name === "checklist_signoff")
+    return [{ field: "Checklist", was: null, now: "Signed off" }];
   if (entry.table_name === "asset_downtime") {
     const command =
       entry.op === "command" ? parseDowntimeCommand(entry.fields) : null;

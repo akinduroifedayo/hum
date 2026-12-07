@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   currencyForLocale,
   DEFAULT_UNITS,
@@ -149,7 +150,8 @@ export function problemText(field: SetupField, problem: SetupProblem): string {
  */
 export function timeZoneLabel(timeZone: string): string {
   // iOS can return "Central" for this zone, even with longGeneric.
-  if (timeZone === "America/Chicago") return "Central Time (Chicago)";
+  if (timeZone === "America/Chicago")
+    return t("mobile.auth.first-run.timeZoneLabel");
   const city = timeZone.split("/").at(-1)?.replaceAll("_", " ") ?? timeZone;
   try {
     const name = new Intl.DateTimeFormat("en", {

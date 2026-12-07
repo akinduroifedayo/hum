@@ -2,18 +2,20 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import type { DocumentSummary, OwnerDocuments } from "@hum/session";
+import { endsWhole } from "../src/approval-pdf.ts";
 import {
   parseAssetDocuments,
   parseDocumentDetail,
   parseDocumentError,
   parseOwnerDocuments,
 } from "../src/documents-api.ts";
+import { words } from "../src/documents-copy.ts";
 import {
   contentPath,
   documentIconOf,
+  groupTitle,
   hexOf,
   isTooLarge,
-  needsUpdate,
   nextListState,
   ownerDocumentsList,
   partRanges,
@@ -21,13 +23,28 @@ import {
   prepareFile,
   rowActionOf,
   shownList,
+  showsNewestTag,
   type UploadPorts,
   uploadFile,
 } from "../src/documents-model.ts";
+import { pdfs } from "./pdfs.ts";
 
 function sha256Raw(bytes: Uint8Array): Buffer {
   return createHash("sha256").update(bytes).digest();
 }
+
+describe("a PDF ready to approve", () => {
+  it("ends at its last complete save, including a missing EOF line, and rejects an unfinished later save", () => {
+    assert.ok(endsWhole(pdfs.whole));
+    assert.ok(endsWhole(pdfs.withoutEofLine));
+    for (const cut of [
+      pdfs.cutInBody,
+      pdfs.cutInLaterSave,
+      pdfs.cutEarlyInLaterSave,
+    ])
+      assert.equal(endsWhole(cut), false);
+  });
+});
 
 function expectedDigest(parts: Uint8Array[]): string {
   const joined = Buffer.concat(parts.map(sha256Raw));
@@ -47,9 +64,12 @@ function sampleRow(overrides: Partial<DocumentSummary> = {}): DocumentSummary {
       byte_size: 4096,
       verified_at: "2026-12-05T12:00:00Z",
       created_by_name: "Dana Reyes",
+      digest: "a".repeat(64),
+      part_size: 1048576,
     },
     open_notes: null,
     archived_at: null,
+    keep_on_phones: false,
     ...overrides,
   };
 }
@@ -251,7 +271,6 @@ describe("file helpers and row actions", () => {
 
     const pdfRow = sampleRow();
     assert.equal(rowActionOf(pdfRow), "open");
-    assert.equal(needsUpdate(pdfRow), false);
 
     const xlsxRow = sampleRow({
       newest: {
@@ -263,7 +282,6 @@ describe("file helpers and row actions", () => {
       open_notes: 2,
     });
     assert.equal(rowActionOf(xlsxRow), "download");
-    assert.equal(needsUpdate(xlsxRow), true);
   });
 });
 
@@ -295,7 +313,14 @@ describe("list state and owner shaping", () => {
     const base: OwnerDocuments = {
       owner: { kind: "location", id: "loc-1", name: "Line 3" },
       documents: [],
-      powers: { open: true, edit: false, note: false },
+      powers: {
+        open: true,
+        edit: false,
+        note: false,
+        approve: false,
+        use_version: false,
+        keep_on_phones: false,
+      },
       max_file_bytes: 100 * 1024 * 1024,
     };
     assert.deepEqual(ownerDocumentsList(base).groups, []);
@@ -333,16 +358,30 @@ describe("document API parsers", () => {
     const asset = parseAssetDocuments({
       groups: [{ source: "asset", documents: [row] }],
       count: 1,
-      powers: { open: true, edit: true, note: true },
+      powers: {
+        open: true,
+        edit: true,
+        note: true,
+        approve: false,
+        use_version: false,
+        keep_on_phones: false,
+      },
       max_file_bytes: 104_857_600,
     });
     assert.equal(asset.count, 1);
     assert.equal(asset.groups[0]?.source, "asset");
 
     const owner = parseOwnerDocuments({
-      owner: row.owner,
+      owner: { kind: "location", id: "l-1", name: "Line 3" },
       documents: [row],
-      powers: { open: true, edit: false, note: true },
+      powers: {
+        open: true,
+        edit: false,
+        note: true,
+        approve: false,
+        use_version: false,
+        keep_on_phones: false,
+      },
       max_file_bytes: 104_857_600,
     });
     assert.equal(owner.documents.length, 1);
@@ -362,9 +401,93 @@ describe("document API parsers", () => {
           created_by_name: "Sam Chen",
         },
       ],
-      powers: { open: true, edit: true, note: true },
+      powers: {
+        open: true,
+        edit: true,
+        note: true,
+        approve: false,
+        use_version: false,
+        keep_on_phones: false,
+      },
       max_file_bytes: 104_857_600,
     });
     assert.equal(detail.notes[0]?.note, "Update torque spec");
+  });
+});
+
+describe("source subheads", () => {
+  const fromOwner = (kind: "asset" | "location" | "asset_type", name: string) =>
+    sampleRow({ owner: { kind, id: `${kind}-${name}`, name } });
+
+  it("names the one owner the rows come from, in sentence case", () => {
+    assert.equal(
+      groupTitle({
+        source: "location",
+        documents: [fromOwner("location", "Line 3")],
+      }),
+      "From location Line 3",
+    );
+    assert.equal(
+      groupTitle({
+        source: "asset_type",
+        documents: [fromOwner("asset_type", "Drive motor")],
+      }),
+      "From asset type Drive motor",
+    );
+    assert.equal(
+      groupTitle({
+        source: "parent",
+        documents: [fromOwner("asset", "Line 3 conveyor")],
+      }),
+      "From Line 3 conveyor",
+    );
+    assert.equal(
+      groupTitle({
+        source: "asset",
+        documents: [fromOwner("asset", "Drive Motor M-304")],
+      }),
+      "On this asset",
+    );
+  });
+
+  it("falls back to the source's name when its rows come from more than one owner", () => {
+    assert.equal(
+      groupTitle({
+        source: "parent",
+        documents: [
+          fromOwner("asset", "Line 3 conveyor"),
+          fromOwner("asset", "Line 3"),
+        ],
+      }),
+      "Parent assets",
+    );
+  });
+});
+
+describe("the Newest tag", () => {
+  const v = (id: string, number: number) => ({
+    ...sampleRow().newest,
+    id,
+    number,
+  });
+
+  it("hides when the person sees only the issued version", () => {
+    assert.equal(showsNewestTag([v("v1", 1)], "v1"), false);
+  });
+
+  it("shows when there are versions to tell apart, or none is issued", () => {
+    assert.equal(showsNewestTag([v("v2", 2), v("v1", 1)], "v1"), true);
+    assert.equal(showsNewestTag([v("v1", 1)], null), true);
+  });
+});
+
+describe("Use vN words", () => {
+  it("say who opens what, and what happens if work starts first", () => {
+    assert.equal(
+      words.useBody("WO-0002", 2, 3),
+      "People on WO-0002 will open v3 instead of v2. If work starts first, it keeps v2.",
+    );
+    assert.equal(words.keepVersion(2), "Keep v2");
+    assert.equal(words.use(3), "Use v3");
   });
 });

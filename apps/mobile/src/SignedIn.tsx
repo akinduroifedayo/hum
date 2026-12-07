@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { labelsPdf } from "@hum/labels/pdf";
 import {
   type AssetTypesView,
@@ -65,6 +66,7 @@ import type { Profile } from "./auth/profile.ts";
 import {
   credentialFetch,
   devBuild,
+  humReplies,
   humWrites,
   mayCarryCredentials,
 } from "./auth/server.ts";
@@ -74,9 +76,15 @@ import {
   RECHECK_MS,
   type SessionCheck,
 } from "./auth/session-check.ts";
-import { deviceId as loadDeviceId } from "./auth/storage.ts";
+import {
+  deviceId as loadDeviceId,
+  markRecordingOffline,
+  phoneVoicePreference,
+  wasRecordingOffline,
+} from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
 import { DocumentsAccess } from "./documents/DocumentsEntry";
+import { documentKeeper } from "./documents/document-shelf.ts";
 import { assetFlagsOf, flagPhotoSource } from "./flags/api.ts";
 import type { PhoneFlags } from "./flags/FlagsScreen";
 import {
@@ -145,23 +153,36 @@ import {
   type SyncLane,
   syncLane,
 } from "./sync/lane.ts";
+import {
+  checklistOf,
+  recordResult,
+  signOffChecklist,
+} from "./work-orders/checklist.ts";
+import { draftRefusal } from "./work-orders/close-out-draft-model.ts";
 import { attachFile, readPart } from "./work-orders/media-files.ts";
 import { emptySchedule } from "./work-orders/model.ts";
 import {
   changeReadiness,
+  closeOutDraftShown,
+  closeOutLedgerOf,
   closeOutListsKnown,
   closeOutSettingOf,
   closeOutShown,
+  closeOutStateOf,
   completeWithCloseOut,
+  confirmCloseOut,
+  confirmCloseOutDraft,
   confirmCloseOutFor,
   createWorkOrder,
   crewsOf,
   discardRefusal,
+  dismissCloseOutDraft,
   editWorkOrder,
   eventsOf,
   holdReasonsOf,
   lateCloseOutShown,
   logTime,
+  moveWithCloseOut,
   moveWorkOrder,
   overridePriority,
   partSuggestionsOf,
@@ -182,6 +203,15 @@ import {
   todayOf,
 } from "./work-orders/today.ts";
 import type { PhoneWorkOrders } from "./work-orders/WorkOrdersScreen";
+import { weekApi } from "./work-orders/week-api.ts";
+import {
+  breakInOrdersOf,
+  pendingMovesOf,
+  reportInputsOf,
+  weekLockOf,
+  weekRowsOf,
+  withAnswer,
+} from "./work-orders/week-lock.ts";
 
 const next = <T,>(items: readonly T[], item: T) =>
   items[(items.indexOf(item) + 1) % items.length] as T;
@@ -287,6 +317,9 @@ export function SignedIn({
       return;
     }
     store.current = opened;
+    const stopHearing = humReplies.subscribe(server, () =>
+      opened.heardFromHum(),
+    );
     setStoreStatus({ status: "ready", pending: pendingOf(opened) });
     const lost = (error: "signed_out" | "session_ended") => {
       if (live) callbacks.current.onLost(error);
@@ -295,6 +328,12 @@ export function SignedIn({
       store: opened,
       personId,
       server,
+      token,
+      send: credentialFetch(server, devBuild),
+    });
+    const keptDocuments = documentKeeper({
+      server,
+      personId,
       token,
       send: credentialFetch(server, devBuild),
     });
@@ -318,7 +357,10 @@ export function SignedIn({
         callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
         // Roles changed elsewhere reach this phone with its next sync (#67).
         ask();
-        if (live) keepPictures();
+        if (live) {
+          keepPictures();
+          keptDocuments.refresh();
+        }
       },
       onLost: lost,
     });
@@ -379,6 +421,7 @@ export function SignedIn({
       live = false;
       // Audit answers live only as long as this person's session here (#74).
       auditMemory.clear();
+      keptDocuments.stop();
       recentChoices.current.clear();
       started.retire();
       foreground.remove();
@@ -387,6 +430,7 @@ export function SignedIn({
       askAgain.current = () => {};
       lane.current = null;
       store.current = null;
+      stopHearing();
       opened.close();
     };
   }, [server, personId, token, via]);
@@ -554,6 +598,27 @@ export function SignedIn({
     requestsData,
     connection === "online" && !networkDown,
   );
+  // Locked weeks and Draft week (#175) are online only and never queue.
+  const weekCalls = useMemo(
+    () => (siteId ? weekApi(server, token, siteId) : null),
+    [server, token, siteId],
+  );
+  const weekRecords = useMemo(() => {
+    void revision;
+    const device = store.current;
+    if (!ready || !mayReadRecords || !siteId || !timeZone || !device)
+      return null;
+    const rows = weekRowsOf(device, siteId);
+    const reportInputs =
+      rows.weeks.length > 0 ? reportInputsOf(device, siteId) : null;
+    return {
+      rows,
+      reportInputs,
+      breakIn: reportInputs
+        ? breakInOrdersOf(rows, timeZone, reportInputs)
+        : new Set<string>(),
+    };
+  }, [ready, mayReadRecords, siteId, timeZone, revision]);
   const subTypes = useMemo(() => {
     void revision;
     return ready && store.current ? subTypesOf(store.current) : [];
@@ -1232,8 +1297,8 @@ export function SignedIn({
           schedule,
           personId,
           roles: workRoles,
-          plan: (id, changes, status) =>
-            written(planWorkOrder(opened, id, changes, status)),
+          plan: (id, changes, status, reason) =>
+            written(planWorkOrder(opened, id, changes, status, reason)),
           discard: (order) => {
             if (!order.refusal) return;
             discardRefusal(opened, order.refusal);
@@ -1247,29 +1312,145 @@ export function SignedIn({
             roles: shown.rolesAt[shown.currentSiteCode] ?? [],
             personId,
             limit: fileLimit(opened),
-            attach: async (id, taken) =>
-              written(
-                await attachFile(
-                  opened,
-                  server,
-                  personId,
-                  {
-                    ...taken,
-                    siteId: currentSite(session).id,
-                    workOrderId: id,
-                  },
-                  fileLimit(opened),
-                ),
-              ),
+            attach: async (id, taken) => {
+              const result = await attachFile(
+                opened,
+                server,
+                personId,
+                {
+                  ...taken,
+                  siteId: currentSite(session).id,
+                  workOrderId: id,
+                },
+                fileLimit(opened),
+              );
+              if (
+                result.ok &&
+                taken.kind === "recording" &&
+                (networkDown || connection === "offline")
+              ) {
+                try {
+                  markRecordingOffline(server, result.media_id);
+                } catch {
+                  // The note still saves; offline Complete provides another sync signal.
+                }
+              }
+              return written(result);
+            },
             content: (id) =>
               mayCarryCredentials(server, devBuild)
                 ? {
                     uri: `${server}/api/media/${encodeURIComponent(id)}/content`,
-                    headers: { authorization: `Bearer ${token}` },
+                    headers: {
+                      // i18n-ignore: HTTP authorization scheme
+                      authorization: `Bearer ${token}`,
+                    },
                   }
                 : null,
           },
+          checklist: {
+            read: (order) =>
+              checklistOf(opened, order, {
+                id: personId,
+                name: session.person.name,
+              }),
+            record: (order, step, input) =>
+              written(
+                recordResult(
+                  opened,
+                  order,
+                  step,
+                  input,
+                  new Date().toISOString(),
+                ),
+              ),
+            signOff: (order) =>
+              written(
+                signOffChecklist(opened, order, new Date().toISOString(), {
+                  id: personId,
+                  name: session.person.name,
+                }),
+              ),
+            syncFailed: syncStatus.failureId !== null,
+            retry: () => lane.current?.sync("try-again"),
+            hasInboxItem: (id) =>
+              inbox.items.some((item) => item.id === id) ||
+              inbox.review.some((item) => item.id === id) ||
+              inbox.sent.some((item) => item.id === id),
+          },
           closeOut: {
+            draft: (id) => closeOutDraftShown(opened, id),
+            offlineRecording: (id) => wasRecordingOffline(server, id),
+            recordingOf: (id) => {
+              const recording = opened.record("media", id)?.data;
+              return recording
+                ? {
+                    speaker:
+                      typeof recording.created_by === "string"
+                        ? recording.created_by
+                        : null,
+                    durationMs:
+                      typeof recording.duration_ms === "number"
+                        ? recording.duration_ms
+                        : null,
+                    verifiedAt:
+                      typeof recording.verified_at === "string"
+                        ? recording.verified_at
+                        : null,
+                  }
+                : null;
+            },
+            ledger: (id) => closeOutLedgerOf(opened, id),
+            aiEnabled: opened.closeOutDrafting(currentSite(session).id),
+            state: (order, now) =>
+              closeOutStateOf(opened, order, workOrderData.holds, now),
+            voice: phoneVoicePreference(server, personId),
+            close: (order, move) =>
+              written(
+                moveWithCloseOut(
+                  opened,
+                  order,
+                  move,
+                  workOrderData.holds,
+                  new Date().toISOString(),
+                ),
+              ),
+            confirmTyped: (id) => written(confirmCloseOut(opened, id)),
+            confirmDraft: (order, expected, edits, standIn) =>
+              written(
+                confirmCloseOutDraft(opened, order, edits, standIn, expected),
+              ),
+            dismissDraft: (id, expected) =>
+              written(dismissCloseOutDraft(opened, id, expected)),
+            draftRefusalOf: (id) => {
+              for (const refused of opened
+                .refusedChanges("work_order_closeout", id)
+                .reverse()) {
+                const reason = draftRefusal(refused.detail);
+                if (reason) return { id: refused.change.change_id, reason };
+              }
+              return null;
+            },
+            discardDraftRefusal: (id) => {
+              opened.discard(id);
+              onLocalWrite();
+            },
+            retryDraft: async (id) => {
+              const response = await credentialFetch(server, devBuild)(
+                `${server}/api/work-orders/${encodeURIComponent(id)}/close-out/draft/retry`,
+                {
+                  method: "POST",
+                  headers: {
+                    // i18n-ignore: HTTP authorization scheme
+                    authorization: `Bearer ${token}`,
+                    "content-type": "application/json",
+                  },
+                  body: "{}",
+                },
+              );
+              if (response.ok) lane.current?.sync();
+              return response.ok;
+            },
             shown: (id) => closeOutShown(opened, id),
             setting: closeOutSettingOf(opened, currentSite(session).id),
             listsKnown: closeOutListsKnown(opened, currentSite(session).id),
@@ -1291,6 +1472,42 @@ export function SignedIn({
               ),
             confirmFor: (id, input) =>
               written(confirmCloseOutFor(opened, id, input)),
+          },
+          week: {
+            breakIn: weekRecords?.breakIn,
+            read: (weekStart, answer) => {
+              const site = currentSite(session);
+              const pulled = weekRecords?.rows ?? weekRowsOf(opened, site.id);
+              const captured = answer?.week;
+              const pulledWeek = pulled.weeks.find(
+                (w) => w.week_start === weekStart,
+              );
+              const freshAnswer =
+                captured?.week_start === weekStart &&
+                (!pulledWeek || pulledWeek.version < captured.version)
+                  ? answer
+                  : null;
+              const rows = freshAnswer
+                ? withAnswer(pulled, freshAnswer)
+                : pulled;
+              return {
+                rows,
+                view: weekLockOf({
+                  weekStart,
+                  timeZone: site.time_zone,
+                  rows,
+                  orders: workOrderData.orders,
+                  pending: pendingMovesOf(opened, site.id),
+                  answer: freshAnswer,
+                  ...(weekRecords?.reportInputs ??
+                    reportInputsOf(opened, site.id)),
+                  shifts: schedule.shifts,
+                  crews: schedule.crews,
+                }),
+              };
+            },
+            api: connection === "online" && !networkDown ? weekCalls : null,
+            refresh: onLocalWrite,
           },
           revision,
         }
@@ -1352,7 +1569,13 @@ export function SignedIn({
       nodes.filter((n) => n.sync === "needs_review").length +
       assetNodes.filter((a) => a.sync === "needs_review").length +
       flagNodes.filter((f) => f.sync === "needs_review").length +
-      workOrderData.orders.filter((w) => w.sync === "needs_review").length,
+      workOrderData.orders.filter((w) => w.sync === "needs_review").length +
+      inbox.items.filter(
+        (item) =>
+          item.kind === "not_applied" &&
+          (item.refusal.change.table === "checklist_result" ||
+            item.refusal.change.table === "checklist_signoff"),
+      ).length,
     syncedAt: profile.syncedAt,
     now: Date.now(),
   });
@@ -1481,7 +1704,10 @@ export function SignedIn({
                 <DevGroup
                   server={server}
                   role={role ?? currentRole(session)}
-                  syncState={preview?.name ?? "Live"}
+                  syncState={
+                    preview?.name ??
+                    t("mobile.SignedIn.SignedIn.content.sheetFooter.syncState")
+                  }
                   store={storeStatus}
                   onNextRole={() =>
                     setRole(next(roles, role ?? currentRole(session)))

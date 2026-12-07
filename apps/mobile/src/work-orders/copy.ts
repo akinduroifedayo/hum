@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type PlanProblem,
   type WorkOrderField,
@@ -27,70 +28,88 @@ export type RefusalReasonText =
   | "crew"
   | "shift"
   | "leadTwice"
-  | "notAssigned";
+  | "notAssigned"
+  | "stepRemoved"
+  | "signedOff"
+  | "noChecklist";
 
 export const workOrderCopy = {
-  workOrders: "Work orders",
-  back: "Work orders",
-  resumeWork: "Resume work",
-  startWork: "Start work",
+  workOrders: t("mobile.work-orders.copy.workOrderCopy.workOrders"),
+  back: t("mobile.work-orders.copy.workOrderCopy.back"),
+  resumeWork: t("mobile.work-orders.copy.workOrderCopy.resumeWork"),
+  startWork: t("mobile.work-orders.copy.workOrderCopy.startWork"),
   startWorkNote: (code: string) =>
-    `Moves ${code} to In progress and starts your timer. Each person logs their own time.`,
-  search: "Find a work order",
-  open: (n: number) => `Open ${n}`,
-  closedAndCancelled: (n: number) => `Closed and cancelled ${n}`,
-  views: "Work order views",
-  codeOnUpload: "Code given when it uploads",
-  noCodeYet: "No code yet",
-  noOpenTitle: "All caught up",
+    t("mobile.work-orders.copy.workOrderCopy.startWorkNote", { code }),
+  search: t("mobile.work-orders.copy.workOrderCopy.search"),
+  open: (n: number) => t("mobile.work-orders.copy.workOrderCopy.open", { n }),
+  closedAndCancelled: (n: number) =>
+    t("mobile.work-orders.copy.workOrderCopy.closedAndCancelled", { n }),
+  views: t("mobile.work-orders.copy.workOrderCopy.views"),
+  codeOnUpload: t("mobile.work-orders.copy.workOrderCopy.codeOnUpload"),
+  noCodeYet: t("mobile.work-orders.copy.workOrderCopy.noCodeYet"),
+  noOpenTitle: t("mobile.work-orders.copy.workOrderCopy.noOpenTitle"),
   noOpenBody: (site: string) =>
-    `No open work orders at ${site}. New work shows up here as Approved.`,
-  noClosedTitle: "Nothing closed or cancelled yet",
-  noClosedBody: "Closed and cancelled work orders are kept here for good.",
-  noMatches: (query: string) => `No work orders match “${query}”.`,
-  noReadTitle: "No work orders to show",
+    t("mobile.work-orders.copy.workOrderCopy.noOpenBody", { site }),
+  noClosedTitle: t("mobile.work-orders.copy.workOrderCopy.noClosedTitle"),
+  noClosedBody: t("mobile.work-orders.copy.workOrderCopy.noClosedBody"),
+  noMatches: (query: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.noMatches", { query }),
+  noReadTitle: t("mobile.work-orders.copy.workOrderCopy.noReadTitle"),
   noReadBody: (site: string) =>
-    `Your role at ${site} doesn’t include work orders.`,
-  newWorkOrder: "New work order",
-  followUpTitle: "New follow-up work order",
-  raiseFollowUp: "Raise follow-up work order",
-  followUps: "Follow-up work orders",
-  noFollowUps: "None yet",
-  followUpOf: (code: string, title: string) => `Follow-up of ${code} ${title}`,
-  followUpAsset: (code: string) => `Same asset as ${code}. You can change it.`,
-  followUpLinks:
-    "Linked both ways. The new work order lands in the planner’s queue as Approved.",
+    t("mobile.work-orders.copy.workOrderCopy.noReadBody", { site }),
+  newWorkOrder: t("mobile.work-orders.copy.workOrderCopy.newWorkOrder"),
+  followUpTitle: t("mobile.work-orders.copy.workOrderCopy.followUpTitle"),
+  raiseFollowUp: t("mobile.work-orders.copy.workOrderCopy.raiseFollowUp"),
+  followUps: t("mobile.work-orders.copy.workOrderCopy.followUps"),
+  noFollowUps: t("mobile.work-orders.copy.workOrderCopy.noFollowUps"),
+  followUpOf: (code: string, title: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.followUpOf", { code, title }),
+  followUpAsset: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.followUpAsset", { code }),
+  followUpLinks: t("mobile.work-orders.copy.workOrderCopy.followUpLinks"),
 
-  status: "Status",
-  since: (when: string) => `since ${when}`,
-  locked: "locked",
-  history: "Status history",
+  status: t("mobile.work-orders.copy.workOrderCopy.status"),
+  since: (when: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.since", { when }),
+  locked: t("mobile.work-orders.copy.workOrderCopy.locked"),
+  history: t("mobile.work-orders.copy.workOrderCopy.history"),
   notReached: "–",
-  plan: "Plan",
-  asset: "Asset",
-  location: "Location",
-  estimatedDuration: "Estimated duration",
-  problem: "Problem",
+  plan: t("mobile.work-orders.copy.workOrderCopy.plan"),
+  asset: t("mobile.work-orders.copy.workOrderCopy.asset"),
+  location: t("mobile.work-orders.copy.workOrderCopy.location"),
+  estimatedDuration: t(
+    "mobile.work-orders.copy.workOrderCopy.estimatedDuration",
+  ),
+  problem: t("mobile.work-orders.copy.workOrderCopy.problem"),
   none: "—",
-  changeStatus: "Change status",
-  reopenAction: "Reopen…",
-  edit: "Edit",
-  activity: "Activity",
-  madeOffline: "Made offline",
-  cancelledBy: (when: string, who: string) => `${when} by ${who}`,
-  cancelledNote: "Locked and kept. It doesn’t count as open work.",
-  cancelledForGood:
-    "A cancelled work order is locked and kept with its history. It can’t be reopened. To do the work later, raise a new work order.",
+  changeStatus: t("mobile.work-orders.copy.workOrderCopy.changeStatus"),
+  reopenAction: t("mobile.work-orders.copy.workOrderCopy.reopenAction"),
+  edit: t("mobile.work-orders.copy.workOrderCopy.edit"),
+  activity: t("mobile.work-orders.copy.workOrderCopy.activity"),
+  madeOffline: t("mobile.work-orders.copy.workOrderCopy.madeOffline"),
+  cancelledBy: (when: string, who: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.cancelledBy", { when, who }),
+  cancelledNote: t("mobile.work-orders.copy.workOrderCopy.cancelledNote"),
+  cancelledForGood: t("mobile.work-orders.copy.workOrderCopy.cancelledForGood"),
   quoted: (text: string) => `“${text}”`,
 
-  noSignal:
-    "No signal. Saved on this phone. It uploads when you’re back online.",
+  noSignal: t("mobile.work-orders.copy.workOrderCopy.noSignal"),
 
-  refusedTitle: "Your change wasn’t applied",
+  refusedTitle: t("mobile.work-orders.copy.workOrderCopy.refusedTitle"),
   refusedMove: (code: string, to: WorkOrderStatus, time: string, why: string) =>
-    `You moved ${code} to ${workOrderStatusLabels[to]} on this phone at ${time}. ${why} Nothing else changed.`,
+    t("mobile.work-orders.copy.workOrderCopy.refusedMove", {
+      code,
+      workOrderStatusLabels: workOrderStatusLabels[to],
+      time,
+      why,
+    }),
   refusedPriority: (code: string, to: number, time: string, why: string) =>
-    `You changed ${code} to Priority ${to} on this phone at ${time}. ${why} Nothing else changed.`,
+    t("mobile.work-orders.copy.workOrderCopy.refusedPriority", {
+      code,
+      to,
+      time,
+      why,
+    }),
   refusedReadiness: (
     code: string,
     check: string,
@@ -99,433 +118,792 @@ export const workOrderCopy = {
     why: string,
   ) =>
     met === null
-      ? `You changed the readiness checks on ${code} on this phone at ${time}. ${why} Nothing else changed.`
-      : `You marked ${check} ${met ? "met" : "not met"} on ${code} on this phone at ${time}. ${why} Nothing else changed.`,
+      ? t("mobile.work-orders.copy.workOrderCopy.refusedReadiness", {
+          code,
+          time,
+          why,
+        })
+      : t("mobile.work-orders.copy.workOrderCopy.refusedReadiness.4", {
+          check,
+          value: met
+            ? t("mobile.work-orders.copy.workOrderCopy.refusedReadiness.2")
+            : t("mobile.work-orders.copy.workOrderCopy.refusedReadiness.3"),
+          code,
+          time,
+          why,
+        }),
   refusedEdit: (code: string, time: string, why: string) =>
-    `You changed ${code} on this phone at ${time}. ${why} Nothing else changed.`,
-  discard: "Discard",
+    t("mobile.work-orders.copy.workOrderCopy.refusedEdit", { code, time, why }),
+  discard: t("mobile.work-orders.copy.workOrderCopy.discard"),
   why: {
-    cancelled: "It had already been cancelled, and it’s locked.",
-    closed: "It had already been closed, and it’s locked.",
-    locked: "It was already locked when it reached Hum.",
-    moved: "Someone had already moved it, so the move no longer fits.",
-    role: "Your role doesn’t allow that change.",
-    invalid: "Hum couldn’t take one of the values.",
-    gone: "It isn’t at this site any more.",
-    followUpMissing: "The original work order isn’t available at this site.",
-    media: "Hum hadn’t verified every photo and recording on it yet.",
-    priority: "Someone had already changed its priority.",
-    permit:
-      "Permit or lockout wasn’t met when it reached Hum. A person must meet it before work starts.",
-    readiness:
-      "The readiness checks had already changed, so the change no longer fits.",
-    readinessNotAssigned:
-      "It’s assigned to other people. Its lead, others, crew, a team lead, planner or supervisor mark Permit or lockout.",
-    shiftOff: "That shift doesn’t work on the day picked.",
-    scheduleIncomplete: "A day needs a shift, and a start time needs a day.",
-    needsSchedule: "It needed a day and shift to be Scheduled.",
-    person: "Someone picked can’t be given work at this site any more.",
-    crew: "That crew is archived or isn’t at this site.",
-    shift: "That shift is archived or isn’t at this site.",
-    leadTwice: "The lead was also picked as another technician.",
-    notAssigned:
-      "It’s assigned to other people. Its lead, others, crew or a supervisor start and complete it.",
-  } satisfies Record<RefusalReasonText, string>,
+    cancelled: t("mobile.work-orders.copy.workOrderCopy.why.cancelled"),
+    closed: t("mobile.work-orders.copy.workOrderCopy.why.closed"),
+    locked: t("mobile.work-orders.copy.workOrderCopy.why.locked"),
+    moved: t("mobile.work-orders.copy.workOrderCopy.why.moved"),
+    role: t("mobile.work-orders.copy.workOrderCopy.why.role"),
+    invalid: t("mobile.work-orders.copy.workOrderCopy.why.invalid"),
+    gone: t("mobile.work-orders.copy.workOrderCopy.why.gone"),
+    followUpMissing: t(
+      "mobile.work-orders.copy.workOrderCopy.why.followUpMissing",
+    ),
+    media: t("mobile.work-orders.copy.workOrderCopy.why.media"),
+    priority: t("mobile.work-orders.copy.workOrderCopy.why.priority"),
+    permit: t("mobile.work-orders.copy.workOrderCopy.why.permit"),
+    readiness: t("mobile.work-orders.copy.workOrderCopy.why.readiness"),
+    readinessNotAssigned: t(
+      "mobile.work-orders.copy.workOrderCopy.why.readinessNotAssigned",
+    ),
+    shiftOff: t("mobile.work-orders.copy.workOrderCopy.why.shiftOff"),
+    scheduleIncomplete: t(
+      "mobile.work-orders.copy.workOrderCopy.why.scheduleIncomplete",
+    ),
+    needsSchedule: t("mobile.work-orders.copy.workOrderCopy.why.needsSchedule"),
+    person: t("mobile.work-orders.copy.workOrderCopy.why.person"),
+    crew: t("mobile.work-orders.copy.workOrderCopy.why.crew"),
+    shift: t("mobile.work-orders.copy.workOrderCopy.why.shift"),
+    leadTwice: t("mobile.work-orders.copy.workOrderCopy.why.leadTwice"),
+    notAssigned: t("mobile.work-orders.copy.workOrderCopy.why.notAssigned"),
+    stepRemoved: t("mobile.work-orders.copy.workOrderCopy.why.stepRemoved"),
+    signedOff: t("mobile.work-orders.copy.workOrderCopy.why.signedOff"),
+    // `noChecklist` names the work type: `closeOutCopy.needsChecklist` (#400).
+  } satisfies Record<Exclude<RefusalReasonText, "noChecklist">, string>,
 
   // Readiness (#159): beside the status, never a status, never "Blocked".
-  readiness: "Readiness",
-  ready: "Ready",
-  notReady: "Not ready",
-  readinessNone: "No readiness checks apply.",
-  met: "Met",
-  notMet: "Not met",
+  readiness: t("mobile.work-orders.copy.workOrderCopy.readiness"),
+  ready: t("mobile.work-orders.copy.workOrderCopy.ready"),
+  notReady: t("mobile.work-orders.copy.workOrderCopy.notReady"),
+  readinessNone: t("mobile.work-orders.copy.workOrderCopy.readinessNone"),
+  met: t("mobile.work-orders.copy.workOrderCopy.met"),
+  notMet: t("mobile.work-orders.copy.workOrderCopy.notMet"),
   metBy: (name: string, role: string, time: string) =>
-    `Met by ${name}, ${role} · ${time}`,
+    t("mobile.work-orders.copy.workOrderCopy.metBy", { name, role, time }),
   setBackBy: (name: string, role: string, time: string) =>
-    `Set back to not met by ${name}, ${role} · ${time}`,
+    t("mobile.work-orders.copy.workOrderCopy.setBackBy", { name, role, time }),
   addedBy: (name: string, role: string, time: string) =>
-    `Added by ${name}, ${role} · ${time}`,
-  markMet: "Mark met",
-  setBack: "Set back to not met",
-  chooseChecks: "Choose checks",
-  chooseTitle: (code: string) => `Readiness checks for ${code}`,
-  chooseIntro:
-    "Tick the checks this work order needs before it starts. Nothing applies until you tick it.",
-  saveChecks: "Save checks",
-  checksSaved: (code: string) => `Readiness checks saved on ${code}.`,
-  setBackTitle: (check: string) => `Set ${check} back to not met?`,
+    t("mobile.work-orders.copy.workOrderCopy.addedBy", { name, role, time }),
+  markMet: t("mobile.work-orders.copy.workOrderCopy.markMet"),
+  setBack: t("mobile.work-orders.copy.workOrderCopy.setBack"),
+  chooseChecks: t("mobile.work-orders.copy.workOrderCopy.chooseChecks"),
+  chooseTitle: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.chooseTitle", { code }),
+  chooseIntro: t("mobile.work-orders.copy.workOrderCopy.chooseIntro"),
+  saveChecks: t("mobile.work-orders.copy.workOrderCopy.saveChecks"),
+  checksSaved: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.checksSaved", { code }),
+  setBackTitle: (check: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.setBackTitle", { check }),
   setBackIntro: (code: string) =>
-    `${code} shows Not ready until someone marks it met again.`,
-  note: "Note (optional)",
-  noteHelp: "Say why, so the next person knows.",
-  noteLong: "Keep the note to 500 characters.",
-  markedMet: (check: string) => `${check} marked met.`,
-  setBackDone: (check: string) => `${check} set back to not met.`,
-  startTitle: (code: string) => `Start ${code} while not ready?`,
+    t("mobile.work-orders.copy.workOrderCopy.setBackIntro", { code }),
+  note: t("mobile.work-orders.copy.workOrderCopy.note"),
+  noteHelp: t("mobile.work-orders.copy.workOrderCopy.noteHelp"),
+  noteLong: t("mobile.work-orders.copy.workOrderCopy.noteLong"),
+  markedMet: (check: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.markedMet", { check }),
+  setBackDone: (check: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.setBackDone", { check }),
+  startTitle: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.startTitle", { code }),
   startWarn: (checks: string) =>
-    `These checks aren’t met: ${checks}. You can still start it.`,
-  startAnyway: "Start anyway",
-  dontStart: "Don’t start",
-  startHeldTitle: (code: string) => `${code} can’t start yet`,
+    t("mobile.work-orders.copy.workOrderCopy.startWarn", { checks }),
+  startAnyway: t("mobile.work-orders.copy.workOrderCopy.startAnyway"),
+  dontStart: t("mobile.work-orders.copy.workOrderCopy.dontStart"),
+  startHeldTitle: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.startHeldTitle", { code }),
   startHeld: (others: string | null) =>
-    `Permit or lockout isn’t met. A person must meet it before work starts.${others ? ` Also not met: ${others}.` : ""}`,
-  ok: "OK",
+    t("mobile.work-orders.copy.workOrderCopy.startHeld.2", {
+      value: others
+        ? t("mobile.work-orders.copy.workOrderCopy.startHeld", { others })
+        : "",
+    }),
+  ok: t("mobile.work-orders.copy.workOrderCopy.ok"),
 
-  moveTitle: "Change status",
+  moveTitle: t("mobile.work-orders.copy.workOrderCopy.moveTitle"),
   moveHeader: (code: string, from: WorkOrderStatus) =>
-    `Move ${code} from ${workOrderStatusLabels[from]} to`,
+    t("mobile.work-orders.copy.workOrderCopy.moveHeader", {
+      code,
+      workOrderStatusLabels: workOrderStatusLabels[from],
+    }),
   moveMeta: (code: string, from: WorkOrderStatus, since: string) =>
-    `${code} · ${workOrderStatusLabels[from]} since ${since}`,
+    t("mobile.work-orders.copy.workOrderCopy.moveMeta", {
+      code,
+      workOrderStatusLabels: workOrderStatusLabels[from],
+      since,
+    }),
   forward: {
-    planned: "The work is planned. Next it is scheduled.",
-    scheduled: "It’s scheduled. Next someone starts it.",
-    in_progress: "Work starts now.",
-    complete:
-      "The work is done. A supervisor, manager or admin closes it next.",
-    closed:
-      "Locks the work order. A supervisor, manager or admin can reopen it with a reason.",
+    planned: t("mobile.work-orders.copy.workOrderCopy.forward.planned"),
+    scheduled: t("mobile.work-orders.copy.workOrderCopy.forward.scheduled"),
+    in_progress: t("mobile.work-orders.copy.workOrderCopy.forward.in_progress"),
+    complete: t("mobile.work-orders.copy.workOrderCopy.forward.complete"),
+    closed: t("mobile.work-orders.copy.workOrderCopy.forward.closed"),
   } as Partial<Record<WorkOrderStatus, string>>,
   backTo: (status: WorkOrderStatus) =>
-    `Back to ${workOrderStatusLabels[status]}…`,
-  requiresReason: "Asks for a reason",
-  cancelAction: "Cancel work order…",
-  cancelEffect: "Cancelled and locked, kept with its history.",
-  sheetFooter: "Each move keeps its own date in the status history.",
-  cancel: "Cancel",
+    t("mobile.work-orders.copy.workOrderCopy.backTo", {
+      workOrderStatusLabels: workOrderStatusLabels[status],
+    }),
+  requiresReason: t("mobile.work-orders.copy.workOrderCopy.requiresReason"),
+  cancelAction: t("mobile.work-orders.copy.workOrderCopy.cancelAction"),
+  cancelEffect: t("mobile.work-orders.copy.workOrderCopy.cancelEffect"),
+  sheetFooter: t("mobile.work-orders.copy.workOrderCopy.sheetFooter"),
+  cancel: t("mobile.work-orders.copy.workOrderCopy.cancel"),
   moved: (code: string, status: WorkOrderStatus) =>
-    `${code} moved to ${workOrderStatusLabels[status]}.`,
+    t("mobile.work-orders.copy.workOrderCopy.moved", {
+      code,
+      workOrderStatusLabels: workOrderStatusLabels[status],
+    }),
 
   backTitle: (code: string, status: WorkOrderStatus) =>
-    `Move ${code} back to ${workOrderStatusLabels[status]}?`,
-  backIntro: "The reason stays in Activity.",
+    t("mobile.work-orders.copy.workOrderCopy.backTitle", {
+      code,
+      workOrderStatusLabels: workOrderStatusLabels[status],
+    }),
+  backIntro: t("mobile.work-orders.copy.workOrderCopy.backIntro"),
   backOffDay: (dayShift: string) =>
-    `This takes it off ${dayShift}. The reason stays in Activity.`,
-  reason: "Reason",
-  reasonPlaceholder: "Why is it moving back?",
-  moveBack: "Move back",
-  cancelTitle: (code: string) => `Cancel ${code}?`,
-  cancelIntro:
-    "It becomes Cancelled and locked. It stays in Hum with its history and no longer counts as open work. Nothing is deleted.",
-  cancelReason: "Why is this work order cancelled?",
+    t("mobile.work-orders.copy.workOrderCopy.backOffDay", { dayShift }),
+  reason: t("mobile.work-orders.copy.workOrderCopy.reason"),
+  reasonPlaceholder: t(
+    "mobile.work-orders.copy.workOrderCopy.reasonPlaceholder",
+  ),
+  moveBack: t("mobile.work-orders.copy.workOrderCopy.moveBack"),
+  cancelTitle: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.cancelTitle", { code }),
+  cancelIntro: t("mobile.work-orders.copy.workOrderCopy.cancelIntro"),
+  cancelReason: t("mobile.work-orders.copy.workOrderCopy.cancelReason"),
   cancelReasonBlank: (code: string) =>
-    `Give a reason. People who open ${code} later will see it.`,
-  keepWorkOrder: "Keep work order",
-  cancelWorkOrder: "Cancel work order",
-  cancelled: (code: string) => `${code} cancelled.`,
-  closeTitle: (code: string) => `Close ${code}?`,
-  closeBody:
-    "Closing locks the work order. If something comes up later, a supervisor, manager or admin can reopen it with a reason.",
-  closeWorkOrder: "Close work order",
-  closed: (code: string) => `${code} closed.`,
-  reopenTitle: (code: string) => `Reopen ${code}?`,
-  reopenIntro:
-    "Closed work orders are locked. Reopening unlocks it and moves it back to In progress. The reason stays in its history for good.",
-  keepClosed: "Keep closed",
-  reopenWorkOrder: "Reopen work order",
-  reopened: (code: string) => `${code} reopened. It’s In progress.`,
-  reasonBlank: "Give a reason. It stays in Activity.",
-  reasonLong: "Keep the reason to 500 characters.",
+    t("mobile.work-orders.copy.workOrderCopy.cancelReasonBlank", { code }),
+  keepWorkOrder: t("mobile.work-orders.copy.workOrderCopy.keepWorkOrder"),
+  cancelWorkOrder: t("mobile.work-orders.copy.workOrderCopy.cancelWorkOrder"),
+  cancelled: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.cancelled", { code }),
+  closeTitle: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.closeTitle", { code }),
+  closeBody: t("mobile.work-orders.copy.workOrderCopy.closeBody"),
+  closeWorkOrder: t("mobile.work-orders.copy.workOrderCopy.closeWorkOrder"),
+  closed: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.closed", { code }),
+  reopenTitle: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.reopenTitle", { code }),
+  reopenIntro: t("mobile.work-orders.copy.workOrderCopy.reopenIntro"),
+  keepClosed: t("mobile.work-orders.copy.workOrderCopy.keepClosed"),
+  reopenWorkOrder: t("mobile.work-orders.copy.workOrderCopy.reopenWorkOrder"),
+  reopened: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.reopened", { code }),
+  reasonBlank: t("mobile.work-orders.copy.workOrderCopy.reasonBlank"),
+  reasonLong: t("mobile.work-orders.copy.workOrderCopy.reasonLong"),
 
-  newTitle: "New work order",
-  editTitle: (code: string) => `Edit ${code}`,
-  create: "Create",
-  save: "Save",
-  close: "Close",
-  workIsOn: "Work is on",
-  anAsset: "An asset",
-  aLocation: "A location",
-  locationNote:
-    "Work on a location with no asset is treated as Crit C when Hum sets priority.",
-  chooseAsset: "Choose an asset",
-  chooseLocation: "Choose a location",
-  pickAsset: "Choose the asset the work is on.",
-  pickLocation: "Choose the location the work is on.",
-  workType: "Work type",
-  subType: "Sub-type",
-  noSubType: "None",
-  title: "Title",
-  hoursLabel: "Estimated duration (hours)",
-  hoursHelp: "For example 2.5",
-  problemOptional: "Problem (optional)",
-  urgency: "Urgency",
-  pickUrgency: "Choose how urgent it is.",
-  priority: (n: number) => `Priority ${n}`,
-  priorityLevel: "Priority",
-  finishWithin: (target: string) => `Finish within ${target}`,
+  newTitle: t("mobile.work-orders.copy.workOrderCopy.newTitle"),
+  editTitle: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.editTitle", { code }),
+  create: t("mobile.work-orders.copy.workOrderCopy.create"),
+  save: t("mobile.work-orders.copy.workOrderCopy.save"),
+  close: t("mobile.work-orders.copy.workOrderCopy.close"),
+  workIsOn: t("mobile.work-orders.copy.workOrderCopy.workIsOn"),
+  anAsset: t("mobile.work-orders.copy.workOrderCopy.anAsset"),
+  aLocation: t("mobile.work-orders.copy.workOrderCopy.aLocation"),
+  locationNote: t("mobile.work-orders.copy.workOrderCopy.locationNote"),
+  chooseAsset: t("mobile.work-orders.copy.workOrderCopy.chooseAsset"),
+  chooseLocation: t("mobile.work-orders.copy.workOrderCopy.chooseLocation"),
+  pickAsset: t("mobile.work-orders.copy.workOrderCopy.pickAsset"),
+  pickLocation: t("mobile.work-orders.copy.workOrderCopy.pickLocation"),
+  workType: t("mobile.work-orders.copy.workOrderCopy.workType"),
+  subType: t("mobile.work-orders.copy.workOrderCopy.subType"),
+  noSubType: t("mobile.work-orders.copy.workOrderCopy.noSubType"),
+  title: t("mobile.work-orders.copy.workOrderCopy.title"),
+  hoursLabel: t("mobile.work-orders.copy.workOrderCopy.hoursLabel"),
+  hoursHelp: t("mobile.work-orders.copy.workOrderCopy.hoursHelp"),
+  problemOptional: t("mobile.work-orders.copy.workOrderCopy.problemOptional"),
+  urgency: t("mobile.work-orders.copy.workOrderCopy.urgency"),
+  pickUrgency: t("mobile.work-orders.copy.workOrderCopy.pickUrgency"),
+  priority: (n: number) =>
+    t("mobile.work-orders.copy.workOrderCopy.priority", { n }),
+  priorityLevel: t("mobile.work-orders.copy.workOrderCopy.priorityLevel"),
+  finishWithin: (target: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.finishWithin", { target }),
   finishByMeta: (n: number, when: string) =>
-    `Priority ${n} · Finish by ${when}`,
+    t("mobile.work-orders.copy.workOrderCopy.finishByMeta", { n, when }),
   priorityChanged: (from: number, to: number) =>
-    `Priority changed from ${from} to ${to}`,
-  usePriority: (n: number) => `Use Priority ${n}`,
-  overrideNote: "The reason goes in Activity with the priority Hum gave.",
-  humGave: (n: number) => `Hum gave Priority ${n}`,
-  changePriorityAction: "Change priority…",
-  changePriorityTitle: (code: string) => `Change priority of ${code}?`,
-  changePriority: "Change priority",
-  keepPriority: (n: number) => `Keep Priority ${n}`,
+    t("mobile.work-orders.copy.workOrderCopy.priorityChanged", { from, to }),
+  usePriority: (n: number) =>
+    t("mobile.work-orders.copy.workOrderCopy.usePriority", { n }),
+  overrideNote: t("mobile.work-orders.copy.workOrderCopy.overrideNote"),
+  humGave: (n: number) =>
+    t("mobile.work-orders.copy.workOrderCopy.humGave", { n }),
+  changePriorityAction: t(
+    "mobile.work-orders.copy.workOrderCopy.changePriorityAction",
+  ),
+  changePriorityTitle: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.changePriorityTitle", { code }),
+  changePriority: t("mobile.work-orders.copy.workOrderCopy.changePriority"),
+  keepPriority: (n: number) =>
+    t("mobile.work-orders.copy.workOrderCopy.keepPriority", { n }),
   finishByLine: (when: string, target: string) =>
-    `Finish by ${when} · ${target} from when it was created.`,
-  alreadyPast: "That’s already past.",
-  priorityToast: (code: string, n: number) => `${code} is Priority ${n}.`,
-  formFooter:
-    "Starts as Approved, open in the planner’s queue. Saved on this phone first, then synced.",
-  editFooter: "Saved on this phone first, then synced. Changes go in Activity.",
-  createdToast: "Work order saved. It gets its code when it uploads.",
-  savedToast: (code: string) => `${code} saved.`,
+    t("mobile.work-orders.copy.workOrderCopy.finishByLine", { when, target }),
+  alreadyPast: t("mobile.work-orders.copy.workOrderCopy.alreadyPast"),
+  priorityToast: (code: string, n: number) =>
+    t("mobile.work-orders.copy.workOrderCopy.priorityToast", { code, n }),
+  formFooter: t("mobile.work-orders.copy.workOrderCopy.formFooter"),
+  editFooter: t("mobile.work-orders.copy.workOrderCopy.editFooter"),
+  createdToast: t("mobile.work-orders.copy.workOrderCopy.createdToast"),
+  savedToast: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.savedToast", { code }),
   problems: {
-    title_blank: "Give the work order a title so people can find it.",
-    title_too_long: "Keep the title to 200 characters.",
-    description_too_long: "Keep the problem to 4,000 characters.",
-    estimated_hours_not_hours: "Give the hours as a number above 0, like 2.5.",
-    reason_blank: "Give a reason. It stays in Activity.",
-    reason_too_long: "Keep the reason to 500 characters.",
+    title_blank: t(
+      "mobile.work-orders.copy.workOrderCopy.problems.title_blank",
+    ),
+    title_too_long: t(
+      "mobile.work-orders.copy.workOrderCopy.problems.title_too_long",
+    ),
+    description_too_long: t(
+      "mobile.work-orders.copy.workOrderCopy.problems.description_too_long",
+    ),
+    estimated_hours_not_hours: t(
+      "mobile.work-orders.copy.workOrderCopy.problems.estimated_hours_not_hours",
+    ),
+    reason_blank: t(
+      "mobile.work-orders.copy.workOrderCopy.problems.reason_blank",
+    ),
+    reason_too_long: t(
+      "mobile.work-orders.copy.workOrderCopy.problems.reason_too_long",
+    ),
   } as Partial<Record<`${WorkOrderField}_${WorkOrderProblem}`, string>>,
 
   // Assignment and scheduling (#157, WO rules 7 and 8; DESIGN.md #144, #150).
-  dayAndShift: "Day and shift",
-  notScheduled: "Not scheduled yet",
-  lead: "Lead",
-  noLead: "No lead yet",
-  with: "With",
-  nobodyElse: "Nobody else yet",
-  ownTime: "Each person logs their own time",
-  plannerOnly: "Only the planner changes it.",
-  planAction: "Assign and schedule…",
-  planTitle: (code: string) => `Assign and schedule ${code}`,
-  savePlan: "Save plan",
-  keepPlan: "Keep as it was",
-  planFooter: "Saved on this phone first, then synced. Changes go in Activity.",
-  planToast: (code: string) => `${code} plan saved.`,
+  dayAndShift: t("mobile.work-orders.copy.workOrderCopy.dayAndShift"),
+  notScheduled: t("mobile.work-orders.copy.workOrderCopy.notScheduled"),
+  lead: t("mobile.work-orders.copy.workOrderCopy.lead"),
+  noLead: t("mobile.work-orders.copy.workOrderCopy.noLead"),
+  with: t("mobile.work-orders.copy.workOrderCopy.with"),
+  nobodyElse: t("mobile.work-orders.copy.workOrderCopy.nobodyElse"),
+  ownTime: t("mobile.work-orders.copy.workOrderCopy.ownTime"),
+  plannerOnly: t("mobile.work-orders.copy.workOrderCopy.plannerOnly"),
+  planAction: t("mobile.work-orders.copy.workOrderCopy.planAction"),
+  planTitle: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.planTitle", { code }),
+  savePlan: t("mobile.work-orders.copy.workOrderCopy.savePlan"),
+  keepPlan: t("mobile.work-orders.copy.workOrderCopy.keepPlan"),
+  planFooter: t("mobile.work-orders.copy.workOrderCopy.planFooter"),
+  planToast: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.planToast", { code }),
   // WO rule 7: every route into Scheduled picks a day and shift first.
-  scheduleTitle: (code: string) => `Schedule ${code}`,
-  scheduleAct: "Schedule",
-  scheduleIntro: "Scheduled work needs a day and a shift. Pick both.",
+  scheduleTitle: (code: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.scheduleTitle", { code }),
+  scheduleAct: t("mobile.work-orders.copy.workOrderCopy.scheduleAct"),
+  scheduleIntro: t("mobile.work-orders.copy.workOrderCopy.scheduleIntro"),
   pickDayFirst: (code: string) =>
-    `Pick a day and shift for ${code}, then move it back to Scheduled.`,
-  pickLead: "Choose the lead",
-  leadHelp: "The technician accountable for this work order.",
-  otherTechnicians: "Other technicians",
-  crew: "Crew",
-  noCrew: "No crew",
-  day: "Day",
-  noDay: "Not scheduled",
-  typedDay: "Or type a day (YYYY-MM-DD)",
-  shift: "Shift",
-  pickShift: "Choose a shift",
-  offShift: "Off shift",
-  startTime: "Start time (optional)",
-  startTimeHelp:
-    "HH:MM, for example 07:30. Leave it empty if the shift is enough.",
+    t("mobile.work-orders.copy.workOrderCopy.pickDayFirst", { code }),
+  pickLead: t("mobile.work-orders.copy.workOrderCopy.pickLead"),
+  leadHelp: t("mobile.work-orders.copy.workOrderCopy.leadHelp"),
+  otherTechnicians: t("mobile.work-orders.copy.workOrderCopy.otherTechnicians"),
+  crew: t("mobile.work-orders.copy.workOrderCopy.crew"),
+  noCrew: t("mobile.work-orders.copy.workOrderCopy.noCrew"),
+  day: t("mobile.work-orders.copy.workOrderCopy.day"),
+  noDay: t("mobile.work-orders.copy.workOrderCopy.noDay"),
+  typedDay: t("mobile.work-orders.copy.workOrderCopy.typedDay"),
+  shift: t("mobile.work-orders.copy.workOrderCopy.shift"),
+  pickShift: t("mobile.work-orders.copy.workOrderCopy.pickShift"),
+  offShift: t("mobile.work-orders.copy.workOrderCopy.offShift"),
+  startTime: t("mobile.work-orders.copy.workOrderCopy.startTime"),
+  startTimeHelp: t("mobile.work-orders.copy.workOrderCopy.startTimeHelp"),
   shiftOffDay: (shift: string, day: string, runs = "") =>
     runs === ""
-      ? `${shift} is off on ${day}.`
-      : `${shift} is off on ${day}. It works ${runs}.`,
-  shiftArchived: "This shift was archived. Pick another.",
-  crewArchived: "This crew was archived. Pick another.",
-  noLongerHere: "No longer at this site",
-  withNoLongerHere: (name: string) => `${name} (No longer at this site)`,
-  noShiftThatDay: (day: string) => `No shift works on ${day}.`,
-  noShiftsYet: "This site has no shifts yet. An admin sets them up on the web.",
+      ? t("mobile.work-orders.copy.workOrderCopy.shiftOffDay", { shift, day })
+      : t("mobile.work-orders.copy.workOrderCopy.shiftOffDay.2", {
+          shift,
+          day,
+          runs,
+        }),
+  shiftArchived: t("mobile.work-orders.copy.workOrderCopy.shiftArchived"),
+  crewArchived: t("mobile.work-orders.copy.workOrderCopy.crewArchived"),
+  noLongerHere: t("mobile.work-orders.copy.workOrderCopy.noLongerHere"),
+  withNoLongerHere: (name: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.withNoLongerHere", { name }),
+  noShiftThatDay: (day: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.noShiftThatDay", { day }),
+  noShiftsYet: t("mobile.work-orders.copy.workOrderCopy.noShiftsYet"),
   planProblems: {
-    not_day: "Give the day as YYYY-MM-DD, for example 2026-12-03.",
-    not_time: "Give the start time as HH:MM, for example 07:30.",
-    schedule_incomplete: "Pick a shift for the day, or clear the day.",
-    needs_schedule: "Scheduled work needs a day and a shift. Pick both.",
-    lead_twice: "The lead is already on the work order. Pick someone else.",
-    duplicate_person: "Pick each technician once.",
+    not_day: t("mobile.work-orders.copy.workOrderCopy.planProblems.not_day"),
+    not_time: t("mobile.work-orders.copy.workOrderCopy.planProblems.not_time"),
+    schedule_incomplete: t(
+      "mobile.work-orders.copy.workOrderCopy.planProblems.schedule_incomplete",
+    ),
+    needs_schedule: t(
+      "mobile.work-orders.copy.workOrderCopy.planProblems.needs_schedule",
+    ),
+    lead_twice: t(
+      "mobile.work-orders.copy.workOrderCopy.planProblems.lead_twice",
+    ),
+    duplicate_person: t(
+      "mobile.work-orders.copy.workOrderCopy.planProblems.duplicate_person",
+    ),
   } satisfies Record<PlanProblem, string>,
-  leadMeta: (name: string) => `Lead ${name}`,
+  leadMeta: (name: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.leadMeta", { name }),
 
-  openWork: "Open work",
-  workHistory: "Work history",
+  openWork: t("mobile.work-orders.copy.workOrderCopy.openWork"),
+  workHistory: t("mobile.work-orders.copy.workOrderCopy.workHistory"),
   includesChildren: (n: number) =>
-    `Includes its ${n} child ${n === 1 ? "asset" : "assets"}`,
-  noOpenWork: "No open work on this asset.",
-  noWorkHistory: "No closed or cancelled work yet.",
+    t("mobile.work-orders.copy.workOrderCopy.includesChildren.3", {
+      n,
+      value:
+        n === 1
+          ? t("mobile.work-orders.copy.workOrderCopy.includesChildren")
+          : t("mobile.work-orders.copy.workOrderCopy.includesChildren.2"),
+    }),
+  noOpenWork: t("mobile.work-orders.copy.workOrderCopy.noOpenWork"),
+  noWorkHistory: t("mobile.work-orders.copy.workOrderCopy.noWorkHistory"),
 
   // Photos and recordings (#160, DESIGN.md #145).
-  photosAndRecordings: "Photos and recordings",
-  photo: "Photo",
-  voiceNote: "Voice note",
-  stopRecording: "Stop recording",
-  recordingNow: "Recording",
+  photosAndRecordings: t(
+    "mobile.work-orders.copy.workOrderCopy.photosAndRecordings",
+  ),
+  photo: t("mobile.work-orders.copy.workOrderCopy.photo"),
+  voiceNote: t("mobile.work-orders.copy.workOrderCopy.voiceNote"),
+  stopRecording: t("mobile.work-orders.copy.workOrderCopy.stopRecording"),
+  recordingNow: t("mobile.work-orders.copy.workOrderCopy.recordingNow"),
   stoppedAfter: (seconds: number) =>
-    `Stopped, ${seconds} ${Number(seconds) === 1 ? "second" : "seconds"}`,
-  voiceNoteRow: (length: string) => `Voice note, ${length}`,
-  playVoiceNote: (length: string) => `Play voice note, ${length}`,
-  pauseVoiceNote: "Pause voice note",
+    t("mobile.work-orders.copy.workOrderCopy.stoppedAfter.3", {
+      seconds,
+      value:
+        Number(seconds) === 1
+          ? t("mobile.work-orders.copy.workOrderCopy.stoppedAfter")
+          : t("mobile.work-orders.copy.workOrderCopy.stoppedAfter.2"),
+    }),
+  voiceNoteRow: (length: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.voiceNoteRow", { length }),
+  playVoiceNote: (length: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.playVoiceNote", { length }),
+  pauseVoiceNote: t("mobile.work-orders.copy.workOrderCopy.pauseVoiceNote"),
   uploadingVerified: (verified: number, total: number) =>
-    `Uploading · ${verified} of ${total} ${total === 1 ? "file" : "files"} verified`,
-  closeWaits:
-    "Close work order waits until every photo and recording is uploaded and verified, or marked missing.",
+    t("mobile.work-orders.copy.workOrderCopy.uploadingVerified.3", {
+      verified,
+      total,
+      value:
+        total === 1
+          ? t("mobile.work-orders.copy.workOrderCopy.uploadingVerified")
+          : t("mobile.work-orders.copy.workOrderCopy.uploadingVerified.2"),
+    }),
+  closeWaits: t("mobile.work-orders.copy.workOrderCopy.closeWaits"),
   tooLarge: (what: string, size: string, site: string, max: string) =>
-    `This ${what} is ${size}. ${site} takes files up to ${max}.`,
-  notSaved: (what: string) => `The ${what} didn’t save. Try again.`,
-  aPhoto: "photo",
-  aVoiceNote: "voice note",
-  takePhoto: "Take photo",
-  cameraDenied:
-    "Hum can’t use the camera. Allow it in Settings to add a photo.",
-  microphoneDenied:
-    "Hum can’t use the microphone. Allow it in Settings to record a voice note.",
-  allowCamera: "Allow camera",
-  openSettings: "Open Settings",
-  fileNotWhole: "The file didn’t arrive whole at Hum.",
-  fileMissing: "The file is no longer on this phone.",
-  fileChanged: "The file changed on this phone after it was saved.",
-  fileLimit: (site: string, max: string) => `${site} takes files up to ${max}.`,
-  fileRole: "Your role doesn’t allow adding it.",
-  fileLocked: "The work order was already locked.",
-  fileRefused: "Hum couldn’t take this file.",
-  missing: "Missing",
+    t("mobile.work-orders.copy.workOrderCopy.tooLarge", {
+      what,
+      size,
+      site,
+      max,
+    }),
+  notSaved: (what: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.notSaved", { what }),
+  aPhoto: t("mobile.work-orders.copy.workOrderCopy.aPhoto"),
+  aVoiceNote: t("mobile.work-orders.copy.workOrderCopy.aVoiceNote"),
+  takePhoto: t("mobile.work-orders.copy.workOrderCopy.takePhoto"),
+  cameraDenied: t("mobile.work-orders.copy.workOrderCopy.cameraDenied"),
+  microphoneDenied: t("mobile.work-orders.copy.workOrderCopy.microphoneDenied"),
+  allowCamera: t("mobile.work-orders.copy.workOrderCopy.allowCamera"),
+  openSettings: t("mobile.work-orders.copy.workOrderCopy.openSettings"),
+  fileNotWhole: t("mobile.work-orders.copy.workOrderCopy.fileNotWhole"),
+  fileMissing: t("mobile.work-orders.copy.workOrderCopy.fileMissing"),
+  fileChanged: t("mobile.work-orders.copy.workOrderCopy.fileChanged"),
+  fileLimit: (site: string, max: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.fileLimit", { site, max }),
+  fileRole: t("mobile.work-orders.copy.workOrderCopy.fileRole"),
+  fileLocked: t("mobile.work-orders.copy.workOrderCopy.fileLocked"),
+  fileRefused: t("mobile.work-orders.copy.workOrderCopy.fileRefused"),
+  missing: t("mobile.work-orders.copy.workOrderCopy.missing"),
   markedBy: (name: string, role: string, time: string) =>
-    `Marked missing by ${name}, ${role} · ${time}`,
+    t("mobile.work-orders.copy.workOrderCopy.markedBy", { name, role, time }),
 } as const;
 
 /** Close-out by hand on the phone (#162; DESIGN.md v4 boards P1 to P13). */
 export const closeOutCopy = {
-  title: "Close out",
-  cancel: "Cancel",
-  back: "Back",
-  done: "Done",
+  title: t("mobile.work-orders.copy.closeOutCopy.title"),
+  cancel: t("mobile.work-orders.copy.closeOutCopy.cancel"),
+  back: t("mobile.work-orders.copy.closeOutCopy.back"),
+  done: t("mobile.work-orders.copy.closeOutCopy.done"),
   metaLine: (type: string, asset: string | null, priority: number | null) =>
-    [type, asset, priority === null ? null : `Priority ${priority}`]
+    [
+      type,
+      asset,
+      priority === null
+        ? null
+        : t("mobile.work-orders.copy.closeOutCopy.metaLine", { priority }),
+    ]
       .filter((part): part is string => part !== null)
       .join(" · "),
   aiOff: (site: string) =>
-    `AI drafting is off at ${site}. A voice note is kept as an attachment, with no transcript and no draft.`,
-  noConnection: "No connection.",
+    t("mobile.work-orders.copy.closeOutCopy.aiOff", { site }),
+  voice: {
+    holdToTalk: t("mobile.work-orders.copy.closeOutCopy.voice.holdToTalk"),
+    tapToTalk: t("mobile.work-orders.copy.closeOutCopy.voice.tapToTalk"),
+    hint: t("mobile.work-orders.copy.closeOutCopy.voice.hint"),
+    release: t("mobile.work-orders.copy.closeOutCopy.voice.release"),
+    tapToStop: t("mobile.work-orders.copy.closeOutCopy.voice.tapToStop"),
+    recording: t("mobile.work-orders.copy.closeOutCopy.voice.recording"),
+    saving: t("mobile.work-orders.copy.closeOutCopy.voice.saving"),
+    toggle: t("mobile.work-orders.copy.closeOutCopy.voice.toggle"),
+    on: t("mobile.work-orders.copy.closeOutCopy.voice.on"),
+    off: t("mobile.work-orders.copy.closeOutCopy.voice.off"),
+    preferenceFailed: t(
+      "mobile.work-orders.copy.closeOutCopy.voice.preferenceFailed",
+    ),
+  },
+  ai: {
+    proposal: t("mobile.work-orders.copy.closeOutCopy.ai.proposal"),
+    confirm: t("mobile.work-orders.copy.closeOutCopy.ai.confirm"),
+    confirmAllFor: (first: string) =>
+      t("mobile.work-orders.copy.closeOutCopy.ai.confirmAllFor", { first }),
+    confirmTyped: t("mobile.work-orders.copy.closeOutCopy.ai.confirmTyped"),
+    dismiss: t("mobile.work-orders.copy.closeOutCopy.ai.dismiss"),
+    dismissHelp: t("mobile.work-orders.copy.closeOutCopy.ai.dismissHelp"),
+    showOriginal: t("mobile.work-orders.copy.closeOutCopy.ai.showOriginal"),
+    hideOriginal: t("mobile.work-orders.copy.closeOutCopy.ai.hideOriginal"),
+    spoken: (spoken: string, fields: string) =>
+      t("mobile.work-orders.copy.closeOutCopy.ai.spoken", { spoken, fields }),
+    followUp: (title: string) =>
+      t("mobile.work-orders.copy.closeOutCopy.ai.followUp", { title }),
+    leftOut: t("mobile.work-orders.copy.closeOutCopy.ai.leftOut"),
+    edited: t("mobile.work-orders.copy.closeOutCopy.ai.edited"),
+    drafting: (length: string | null) =>
+      length
+        ? t("mobile.work-orders.copy.closeOutCopy.ai.drafting", { length })
+        : t("mobile.work-orders.copy.closeOutCopy.ai.drafting.2"),
+    failed: t("mobile.work-orders.copy.closeOutCopy.ai.failed"),
+    retry: t("mobile.work-orders.copy.closeOutCopy.ai.retry"),
+    retryFailed: t("mobile.work-orders.copy.closeOutCopy.ai.retryFailed"),
+    titleBlank: t("mobile.work-orders.copy.closeOutCopy.ai.titleBlank"),
+    titleLong: t("mobile.work-orders.copy.closeOutCopy.ai.titleLong"),
+    leaveOut: t("mobile.work-orders.copy.closeOutCopy.ai.leaveOut"),
+    leaveOutFollowUp: t(
+      "mobile.work-orders.copy.closeOutCopy.ai.leaveOutFollowUp",
+    ),
+    restoreFollowUp: t(
+      "mobile.work-orders.copy.closeOutCopy.ai.restoreFollowUp",
+    ),
+    standInFollowUp: t(
+      "mobile.work-orders.copy.closeOutCopy.ai.standInFollowUp",
+    ),
+    needsConnection: t(
+      "mobile.work-orders.copy.closeOutCopy.ai.needsConnection",
+    ),
+    offline: (photos: number, notes: number) => {
+      if (!photos && !notes)
+        return t("mobile.work-orders.copy.closeOutCopy.ai.offline");
+      const photo =
+        photos === 1
+          ? t("mobile.work-orders.copy.closeOutCopy.ai.offline.photo")
+          : t("mobile.work-orders.copy.closeOutCopy.ai.offline.photo.2");
+      const note =
+        notes === 1
+          ? t("mobile.work-orders.copy.closeOutCopy.ai.offline.note")
+          : t("mobile.work-orders.copy.closeOutCopy.ai.offline.note.2");
+      if (notes && photos)
+        return t("mobile.work-orders.copy.closeOutCopy.ai.offline.2", {
+          note,
+          photo,
+        });
+      return notes
+        ? t("mobile.work-orders.copy.closeOutCopy.ai.offline.5", {
+            note,
+            value:
+              notes === 1
+                ? t("mobile.work-orders.copy.closeOutCopy.ai.offline.3")
+                : t("mobile.work-orders.copy.closeOutCopy.ai.offline.4"),
+          })
+        : t("mobile.work-orders.copy.closeOutCopy.ai.offline.6", {
+            photo,
+            value:
+              photos === 1
+                ? t("mobile.work-orders.copy.closeOutCopy.ai.offline.3")
+                : t("mobile.work-orders.copy.closeOutCopy.ai.offline.4"),
+          });
+    },
+    saved: t("mobile.work-orders.copy.closeOutCopy.ai.saved"),
+    afterSyncTitle: t("mobile.work-orders.copy.closeOutCopy.ai.afterSyncTitle"),
+    afterSync: (length: string | null, at: string, who: string | null) =>
+      t("mobile.work-orders.copy.closeOutCopy.ai.afterSync.4", {
+        value:
+          length === null
+            ? t("mobile.work-orders.copy.closeOutCopy.ai.afterSync")
+            : t("mobile.work-orders.copy.closeOutCopy.ai.afterSync.2", {
+                length,
+              }),
+        at,
+        value2: who
+          ? t("mobile.work-orders.copy.closeOutCopy.ai.afterSync.3", { who })
+          : "",
+      }),
+    review: t("mobile.work-orders.copy.closeOutCopy.ai.review"),
+    waiting: t("mobile.work-orders.copy.closeOutCopy.ai.waiting"),
+    refused: t("mobile.work-orders.copy.closeOutCopy.ai.refused"),
+    inbox: t("mobile.work-orders.copy.closeOutCopy.ai.inbox"),
+    discard: t("mobile.work-orders.copy.closeOutCopy.ai.discard"),
+    refusalMissing: t("mobile.work-orders.copy.closeOutCopy.ai.refusalMissing"),
+    refusalDecided: t("mobile.work-orders.copy.closeOutCopy.ai.refusalDecided"),
+    refusalNotReady: t(
+      "mobile.work-orders.copy.closeOutCopy.ai.refusalNotReady",
+    ),
+    refusalChanged: t("mobile.work-orders.copy.closeOutCopy.ai.refusalChanged"),
+    refusalOff: t("mobile.work-orders.copy.closeOutCopy.ai.refusalOff"),
+  },
+  noConnection: t("mobile.work-orders.copy.closeOutCopy.noConnection"),
   noLists: (site: string) =>
-    ` This phone hasn’t saved ${site}’s lists yet, so type each one. Hum keeps it as Other, in your words.`,
+    t("mobile.work-orders.copy.closeOutCopy.noLists", { site }),
   gettingLists: (site: string) =>
-    `Getting ${site}’s lists. Photo and voice note already work.`,
-  whatHappened: "What happened",
-  requiredCount: (filled: number, of: number) => `${filled} of ${of} required`,
-  required: "Required",
-  optional: "Optional",
-  other: "Other",
-  keptAsOther: "kept as Other",
-  chooseFromList: "Choose from the site list",
+    t("mobile.work-orders.copy.closeOutCopy.gettingLists", { site }),
+  whatHappened: t("mobile.work-orders.copy.closeOutCopy.whatHappened"),
+  requiredCount: (filled: number, of: number) =>
+    t("mobile.work-orders.copy.closeOutCopy.requiredCount", { filled, of }),
+  required: t("mobile.work-orders.copy.closeOutCopy.required"),
+  optional: t("mobile.work-orders.copy.closeOutCopy.optional"),
+  other: t("mobile.work-orders.copy.closeOutCopy.other"),
+  keptAsOther: t("mobile.work-orders.copy.closeOutCopy.keptAsOther"),
+  chooseFromList: t("mobile.work-orders.copy.closeOutCopy.chooseFromList"),
   typePlaceholder: {
-    problem: "Type what you found",
-    cause: "Type the cause",
-    remedy: "Type what you did",
+    problem: t("mobile.work-orders.copy.closeOutCopy.typePlaceholder.problem"),
+    cause: t("mobile.work-orders.copy.closeOutCopy.typePlaceholder.cause"),
+    remedy: t("mobile.work-orders.copy.closeOutCopy.typePlaceholder.remedy"),
   },
   fieldName: {
-    problem: "Problem",
-    cause: "Cause",
-    remedy: "Remedy",
-    time: "Time",
-    parts: "Parts used",
-    checklist: "Checklist",
+    problem: t("mobile.work-orders.copy.closeOutCopy.fieldName.problem"),
+    cause: t("mobile.work-orders.copy.closeOutCopy.fieldName.cause"),
+    remedy: t("mobile.work-orders.copy.closeOutCopy.fieldName.remedy"),
+    time: t("mobile.work-orders.copy.closeOutCopy.fieldName.time"),
+    parts: t("mobile.work-orders.copy.closeOutCopy.fieldName.parts"),
+    checklist: t("mobile.work-orders.copy.closeOutCopy.fieldName.checklist"),
   },
   listIntro: (site: string, types: string) =>
-    `${site}’s list for ${types} work. An admin edits it in work settings.`,
-  otherPlaceholder: "Say it in your own words",
-  partsUsed: "Parts used",
-  partCount: (n: number) => (n === 1 ? "1 part" : `${n} parts`),
-  addPart: "Add a part",
-  partNamePlaceholder: "Type the part name",
-  addThisPart: "Add",
-  noPartsUsed: "No parts used",
+    t("mobile.work-orders.copy.closeOutCopy.listIntro", { site, types }),
+  otherPlaceholder: t("mobile.work-orders.copy.closeOutCopy.otherPlaceholder"),
+  partsUsed: t("mobile.work-orders.copy.closeOutCopy.partsUsed"),
+  partCount: (n: number) =>
+    n === 1
+      ? t("mobile.work-orders.copy.closeOutCopy.partCount")
+      : t("mobile.work-orders.copy.closeOutCopy.partCount.2", { n }),
+  addPart: t("mobile.work-orders.copy.closeOutCopy.addPart"),
+  partNamePlaceholder: t(
+    "mobile.work-orders.copy.closeOutCopy.partNamePlaceholder",
+  ),
+  addThisPart: t("mobile.work-orders.copy.closeOutCopy.addThisPart"),
+  noPartsUsed: t("mobile.work-orders.copy.closeOutCopy.noPartsUsed"),
   typedBefore: (siteCode: string) =>
-    `Typed at ${siteCode} before · kept as typed`,
-  suggestion: (name: string) => `Use ${name}, typed here before`,
-  fewer: (name: string) => `One fewer ${name}`,
-  removePart: (name: string) => `Remove ${name}`,
-  more: (name: string) => `One more ${name}`,
-  quantityOf: (name: string, n: number) => `${name}, quantity ${n}`,
-  time: "Time",
-  fromTimer: "From your timer · not editable here",
-  myTime: "My time worked",
-  noneLogged: "None logged",
-  downtimeOn: (asset: string) => `Downtime on ${asset}`,
-  noneRecorded: "None recorded",
-  stillStopped: "still stopped",
-  checklist: "Checklist",
-  checklistRequired: (type: string) => `Required for ${type}`,
-  noChecklist: "No checklist on this work order",
-  noChecklistSub: "Nothing to tick off here.",
-  note: "Note",
-  notePlaceholder: "Anything the next person should know",
+    t("mobile.work-orders.copy.closeOutCopy.typedBefore", { siteCode }),
+  suggestion: (name: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.suggestion", { name }),
+  fewer: (name: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.fewer", { name }),
+  removePart: (name: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.removePart", { name }),
+  more: (name: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.more", { name }),
+  quantityOf: (name: string, n: number) =>
+    t("mobile.work-orders.copy.closeOutCopy.quantityOf", { name, n }),
+  time: t("mobile.work-orders.copy.closeOutCopy.time"),
+  fromTimer: t("mobile.work-orders.copy.closeOutCopy.fromTimer"),
+  myTime: t("mobile.work-orders.copy.closeOutCopy.myTime"),
+  noneLogged: t("mobile.work-orders.copy.closeOutCopy.noneLogged"),
+  downtimeOn: (asset: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.downtimeOn", { asset }),
+  noneRecorded: t("mobile.work-orders.copy.closeOutCopy.noneRecorded"),
+  stillStopped: t("mobile.work-orders.copy.closeOutCopy.stillStopped"),
+  checklist: t("mobile.work-orders.copy.closeOutCopy.checklist"),
+  noChecklist: t("mobile.work-orders.copy.closeOutCopy.noChecklist"),
+  /**
+   * The work type requires Checklist and the work order has none (#400).
+   * Phones can't add steps, so this always asks a planner; also Hum's refusal.
+   */
+  needsChecklist: (type: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.needsChecklist", { type }),
+  note: t("mobile.work-orders.copy.closeOutCopy.note"),
+  notePlaceholder: t("mobile.work-orders.copy.closeOutCopy.notePlaceholder"),
   routineNote: (type: string) =>
-    `${type} work needs the checklist and your time. No failure fields.`,
+    t("mobile.work-orders.copy.closeOutCopy.routineNote", { type }),
   closesItself: (site: string) =>
-    ` At ${site} it closes itself once Hum has it; an admin set this in work settings.`,
-  slide: "Slide to complete",
-  completeButton: "Complete with a button",
-  completeA11y: (code: string) => `Complete ${code}`,
-  slideHint: "Slide right, or double-tap, to complete.",
-  confirmTitle: (code: string) => `Complete ${code}?`,
-  confirmBody:
-    "Hum saves your close-out as confirmed by you and marks it Complete. It works with no signal.",
-  confirmAct: "Complete",
-  completed: (code: string) => `${code} marked Complete.`,
-  completeFailed: "Couldn’t mark it Complete. Try again.",
+    t("mobile.work-orders.copy.closeOutCopy.closesItself", { site }),
+  slide: t("mobile.work-orders.copy.closeOutCopy.slide"),
+  completeButton: t("mobile.work-orders.copy.closeOutCopy.completeButton"),
+  completeA11y: (code: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.completeA11y", { code }),
+  slideHint: t("mobile.work-orders.copy.closeOutCopy.slideHint"),
+  confirmTitle: (code: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.confirmTitle", { code }),
+  confirmBody: t("mobile.work-orders.copy.closeOutCopy.confirmBody"),
+  confirmAct: t("mobile.work-orders.copy.closeOutCopy.confirmAct"),
+  completed: (code: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.completed", { code }),
+  completeFailed: t("mobile.work-orders.copy.closeOutCopy.completeFailed"),
   gapsTitle: (n: number) =>
-    `${n} ${n === 1 ? "field" : "fields"} needed to complete`,
-  gapsBody: (type: string, list: string) => `${type} work needs ${list}.`,
-  goTo: (field: string) => `Go to ${field}`,
+    t("mobile.work-orders.copy.closeOutCopy.gapsTitle.3", {
+      n,
+      value:
+        n === 1
+          ? t("mobile.work-orders.copy.closeOutCopy.gapsTitle")
+          : t("mobile.work-orders.copy.closeOutCopy.gapsTitle.2"),
+    }),
+  gapsBody: (type: string, list: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.gapsBody", { type, list }),
+  goTo: (field: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.goTo", { field }),
   gapWord: {
-    problem: "a problem",
-    cause: "a cause",
-    remedy: "a remedy",
-    time: "time worked",
-    parts: "the parts used",
-    checklist: "the checklist",
+    problem: t("mobile.work-orders.copy.closeOutCopy.gapWord.problem"),
+    cause: t("mobile.work-orders.copy.closeOutCopy.gapWord.cause"),
+    remedy: t("mobile.work-orders.copy.closeOutCopy.gapWord.remedy"),
+    time: t("mobile.work-orders.copy.closeOutCopy.gapWord.time"),
+    parts: t("mobile.work-orders.copy.closeOutCopy.gapWord.parts"),
+    checklist: t("mobile.work-orders.copy.closeOutCopy.gapWord.checklist"),
   },
   fieldError: {
-    problem:
-      "Add a problem. Pick one, or choose Other and say it in your own words.",
-    cause:
-      "Add a cause. Pick one, or choose Other and say it in your own words.",
-    remedy:
-      "Add a remedy. Pick one, or choose Other and say it in your own words.",
-    time: "No time logged yet. Start your timer or add time on the work order.",
-    parts: "Add a part, or choose No parts used.",
-    checklist: "Finish the checklist.",
+    problem: t("mobile.work-orders.copy.closeOutCopy.fieldError.problem"),
+    cause: t("mobile.work-orders.copy.closeOutCopy.fieldError.cause"),
+    remedy: t("mobile.work-orders.copy.closeOutCopy.fieldError.remedy"),
+    time: t("mobile.work-orders.copy.closeOutCopy.fieldError.time"),
+    parts: t("mobile.work-orders.copy.closeOutCopy.fieldError.parts"),
+    checklist: t("mobile.work-orders.copy.closeOutCopy.fieldError.checklist"),
   },
-  otherBlank: "Say it in your own words, or pick from the list.",
+  otherBlank: t("mobile.work-orders.copy.closeOutCopy.otherBlank"),
   tooLong: (max: number) =>
-    `Keep it under ${max.toLocaleString("en-US")} characters.`,
-  entryUnknown: "That choice is no longer on the site’s list. Pick again.",
-  partNameBlank: "Name the part.",
-  quantity: "Use a quantity above 0.",
-  tooManyParts: (max: number) => `Up to ${max} parts.`,
-  savedOnDevice: (time: string) => `Saved on device · ${time}`,
+    t("mobile.work-orders.copy.closeOutCopy.tooLong", {
+      toLocaleString: max.toLocaleString("en-US"),
+    }),
+  entryUnknown: t("mobile.work-orders.copy.closeOutCopy.entryUnknown"),
+  partNameBlank: t("mobile.work-orders.copy.closeOutCopy.partNameBlank"),
+  quantity: t("mobile.work-orders.copy.closeOutCopy.quantity"),
+  tooManyParts: (max: number) =>
+    t("mobile.work-orders.copy.closeOutCopy.tooManyParts", { max }),
+  savedOnDevice: (time: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.savedOnDevice", { time }),
   madeOffline: (closesItself: boolean) =>
-    `Made offline. It uploads when the phone reconnects. ${
-      closesItself
-        ? "Hum closes it once it has it."
-        : "A supervisor reviews and closes it after."
-    }`,
-  parts: "Parts",
+    t("mobile.work-orders.copy.closeOutCopy.madeOffline.3", {
+      value: closesItself
+        ? t("mobile.work-orders.copy.closeOutCopy.madeOffline")
+        : t("mobile.work-orders.copy.closeOutCopy.madeOffline.2"),
+    }),
+  parts: t("mobile.work-orders.copy.closeOutCopy.parts"),
   partLine: (name: string, quantity: number) => `${name} × ${quantity}`,
-  savedNotConfirmed: "Close-out saved · not confirmed yet",
-  continueCloseOut: "Continue close out",
-  waitingFor: (name: string) => `Waiting for ${name} to confirm`,
-  cantCloseYet: "Can’t be Closed yet",
+  savedNotConfirmed: t(
+    "mobile.work-orders.copy.closeOutCopy.savedNotConfirmed",
+  ),
+  continueCloseOut: t("mobile.work-orders.copy.closeOutCopy.continueCloseOut"),
+  waitingFor: (name: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.waitingFor", { name }),
+  cantCloseYet: t("mobile.work-orders.copy.closeOutCopy.cantCloseYet"),
   lockNote: (first: string) =>
-    `You can confirm for ${first}, but not change a field. Only someone who may complete this work order can edit it.`,
-  lockNoteNoConfirm:
-    "Only someone who may complete this work order can edit or confirm it.",
-  confirmFor: (first: string) => `Confirm for ${first}…`,
+    t("mobile.work-orders.copy.closeOutCopy.lockNote", { first }),
+  lockNoteNoConfirm: t(
+    "mobile.work-orders.copy.closeOutCopy.lockNoteNoConfirm",
+  ),
+  confirmFor: (first: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.confirmFor", { first }),
   confirmForLine: (first: string) =>
-    `Only when ${first} can’t · your name and reason are recorded`,
-  confirmForTitle: (name: string) => `Confirm for ${name}`,
+    t("mobile.work-orders.copy.closeOutCopy.confirmForLine", { first }),
+  confirmForTitle: (name: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.confirmForTitle", { name }),
   confirmForIntro: (first: string) =>
-    `Only when ${first} can’t confirm. Your name and the reason are recorded.`,
-  whyCant: (first: string) => `Why ${first} can’t`,
-  chooseWhy: (first: string) => `Choose why ${first} can’t confirm.`,
-  reason: "Reason",
+    t("mobile.work-orders.copy.closeOutCopy.confirmForIntro", { first }),
+  whyCant: (first: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.whyCant", { first }),
+  chooseWhy: (first: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.chooseWhy", { first }),
+  reason: t("mobile.work-orders.copy.closeOutCopy.reason"),
   reasonHelp: (first: string) =>
-    `Required with Other. Type why ${first} can’t confirm.`,
+    t("mobile.work-orders.copy.closeOutCopy.reasonHelp", { first }),
   recordedAs: (me: string, name: string, why: string | null) =>
-    `Recorded as “Confirmed by ${me} for ${name}${why ? ` · ${why}` : ""}” in Activity and the audit trail.`,
-  confirmForAct: (first: string) => `Confirm for ${first}`,
-  confirmedFor: (name: string) => `Confirmed for ${name}.`,
-  confirmChanged:
-    "The close-out changed since you opened it. Read it again, then confirm.",
-  lateTitle: "Confirmed after it was closed",
-  lateBody: "Kept as recorded and sent to the supervisor review queue.",
+    t("mobile.work-orders.copy.closeOutCopy.recordedAs", {
+      me,
+      name,
+      value: why ? ` · ${why}` : "",
+    }),
+  confirmForAct: (first: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.confirmForAct", { first }),
+  confirmedFor: (name: string) =>
+    t("mobile.work-orders.copy.closeOutCopy.confirmedFor", { name }),
+  confirmChanged: t("mobile.work-orders.copy.closeOutCopy.confirmChanged"),
+  lateTitle: t("mobile.work-orders.copy.closeOutCopy.lateTitle"),
+  lateBody: t("mobile.work-orders.copy.closeOutCopy.lateBody"),
+} as const;
+
+/** Running a work order's checklist on the phone (#171; DESIGN.md "Checklists (#148)"). */
+export const checklistCopy = {
+  title: t("mobile.work-orders.copy.checklistCopy.title"),
+  required: t("mobile.work-orders.copy.checklistCopy.required"),
+  pass: t("mobile.work-orders.copy.checklistCopy.pass"),
+  fail: t("mobile.work-orders.copy.checklistCopy.fail"),
+  outsideLimits: t("mobile.work-orders.copy.checklistCopy.outsideLimits"),
+  stepA11y: (n: number, title: string, required: boolean) =>
+    t("mobile.work-orders.copy.checklistCopy.stepA11y.2", {
+      n,
+      title,
+      value: required
+        ? t("mobile.work-orders.copy.checklistCopy.stepA11y")
+        : "",
+    }),
+  passA11y: (title: string) =>
+    t("mobile.work-orders.copy.checklistCopy.passA11y", { title }),
+  failA11y: (title: string) =>
+    t("mobile.work-orders.copy.checklistCopy.failA11y", { title }),
+  readingLabel: (title: string, unit: string | null) =>
+    unit
+      ? t("mobile.work-orders.copy.checklistCopy.readingLabel", { title, unit })
+      : t("mobile.work-orders.copy.checklistCopy.readingLabel.2", { title }),
+  readingPlaceholder: t(
+    "mobile.work-orders.copy.checklistCopy.readingPlaceholder",
+  ),
+  readingInvalid: t("mobile.work-orders.copy.checklistCopy.readingInvalid"),
+  readingTooBig: t("mobile.work-orders.copy.checklistCopy.readingTooBig"),
+  noteLabel: (title: string) =>
+    t("mobile.work-orders.copy.checklistCopy.noteLabel", { title }),
+  notePlaceholder: t("mobile.work-orders.copy.checklistCopy.notePlaceholder"),
+  noteRequired: t("mobile.work-orders.copy.checklistCopy.noteRequired"),
+  noteTooLong: (max: number) =>
+    t("mobile.work-orders.copy.checklistCopy.noteTooLong", {
+      toLocaleString: max.toLocaleString("en-US"),
+    }),
+  recorded: (title: string, what: string) =>
+    t("mobile.work-orders.copy.checklistCopy.recorded", { title, what }),
+  none: t("mobile.work-orders.copy.checklistCopy.none"),
+  unavailableTitle: t("mobile.work-orders.copy.checklistCopy.unavailableTitle"),
+  unavailableBody: t("mobile.work-orders.copy.checklistCopy.unavailableBody"),
+  loading: t("mobile.work-orders.copy.checklistCopy.loading"),
+  errorTitle: t("mobile.work-orders.copy.checklistCopy.errorTitle"),
+  errorBody: t("mobile.work-orders.copy.checklistCopy.errorBody"),
+  tryAgain: t("mobile.work-orders.copy.checklistCopy.tryAgain"),
+  signOff: t("mobile.work-orders.copy.checklistCopy.signOff"),
+  signoffRefused: t("mobile.work-orders.copy.checklistCopy.signoffRefused"),
+  signoffByFinisher: t(
+    "mobile.work-orders.copy.checklistCopy.signoffByFinisher",
+  ),
+  signoffLate: t("mobile.work-orders.copy.checklistCopy.signoffLate"),
+  saveReading: t("mobile.work-orders.copy.checklistCopy.saveReading"),
+  saveNote: t("mobile.work-orders.copy.checklistCopy.saveNote"),
+  stepChanged: t("mobile.work-orders.copy.checklistCopy.stepChanged"),
+  signOffChanged: t("mobile.work-orders.copy.checklistCopy.signOffChanged"),
+  followUpSaved: t("mobile.work-orders.copy.checklistCopy.followUpSaved"),
+  reviewAccepted: t("mobile.work-orders.copy.checklistCopy.reviewAccepted"),
+  reviewNoted: t("mobile.work-orders.copy.checklistCopy.reviewNoted"),
+  reviewRejected: t("mobile.work-orders.copy.checklistCopy.reviewRejected"),
+  lateRecord: t("mobile.work-orders.copy.checklistCopy.lateRecord"),
+  afterAccessEnded: t("mobile.work-orders.copy.checklistCopy.afterAccessEnded"),
+  signOffNote: (name: string) =>
+    t("mobile.work-orders.copy.checklistCopy.signOffNote", { name }),
+  signedOffAt: (line: string, time: string) => `${line} · ${time}`,
+  signedOffToast: t("mobile.work-orders.copy.checklistCopy.signedOffToast"),
+  recordedAfterSignOff: t(
+    "mobile.work-orders.copy.checklistCopy.recordedAfterSignOff",
+  ),
+  inReview: t("mobile.work-orders.copy.checklistCopy.inReview"),
+  raiseFollowUp: t("mobile.work-orders.copy.checklistCopy.raiseFollowUp"),
+  openInInbox: t("mobile.work-orders.copy.checklistCopy.openInInbox"),
+  refused: (why: string) =>
+    t("mobile.work-orders.copy.checklistCopy.refused", { why }),
+  goToStep: (n: number) =>
+    t("mobile.work-orders.copy.checklistCopy.goToStep", { n }),
+  stepsLeft: (n: number) =>
+    n === 1
+      ? t("mobile.work-orders.copy.checklistCopy.stepsLeft")
+      : t("mobile.work-orders.copy.checklistCopy.stepsLeft.2", { n }),
+  holdsComplete: t("mobile.work-orders.copy.checklistCopy.holdsComplete"),
+  missingAnnounce: (n: number, step: number) =>
+    t("mobile.work-orders.copy.checklistCopy.missingAnnounce.3", {
+      value:
+        n === 1
+          ? t("mobile.work-orders.copy.checklistCopy.missingAnnounce")
+          : t("mobile.work-orders.copy.checklistCopy.missingAnnounce.2", { n }),
+      step,
+    }),
 } as const;

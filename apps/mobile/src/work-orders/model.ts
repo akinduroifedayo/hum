@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type Action,
   addDays,
@@ -54,11 +55,18 @@ import {
   type WorkOrderMoveKind,
   type WorkOrderPlan,
   type WorkOrderStatus,
+  type WorkType,
   workingRunsAround,
   workOrderStatusLabels,
+  workTypeLabels,
 } from "@hum/session";
 import { settleInInbox } from "../inbox/copy.ts";
-import { type RefusalReasonText, workOrderCopy as words } from "./copy.ts";
+import { draftRefusal } from "./close-out-draft-model.ts";
+import {
+  closeOutCopy,
+  type RefusalReasonText,
+  workOrderCopy as words,
+} from "./copy.ts";
 import type { WorkOrderNode, WorkOrderRefusal } from "./store.ts";
 
 export interface MoveRow {
@@ -140,10 +148,9 @@ export function mayReopen(
  * Why Hum refused a change. A locked work order names what locked it from
  * its pulled events; until they arrive the phone only knows it was locked.
  */
-export function refusalWhy(
-  refusal: WorkOrderRefusal,
-  events: readonly WorkOrderEvent[],
-): RefusalReasonText {
+export function refusalWhy<
+  R extends Pick<WorkOrderRefusal, "reason" | "detail">,
+>(refusal: R, events: readonly WorkOrderEvent[]): RefusalReasonText {
   if (refusal.reason === "not_allowed") return "role";
   if (refusal.reason === "unknown_record" || refusal.reason === "wrong_site")
     return "gone";
@@ -174,9 +181,27 @@ export function refusalWhy(
     return "readiness";
   if (refusal.detail === "work_order_readiness_not_assigned")
     return "readinessNotAssigned";
+  if (refusal.detail === "checklist_step_removed") return "stepRemoved";
+  if (refusal.detail === "checklist_signed_off") return "signedOff";
+  if (refusal.detail === "work_order_closeout_no_checklist")
+    return "noChecklist";
   const plan = PLAN_REFUSALS[refusal.detail ?? ""];
   if (plan) return plan;
   return "invalid";
+}
+
+/**
+ * Why Hum refused, in words. The no-checklist refusal names the work type
+ * (#400); without it, it reads like any other refusal.
+ */
+export function whyText(
+  why: RefusalReasonText,
+  workType: WorkType | null,
+): string {
+  if (why !== "noChecklist") return words.why[why];
+  return workType
+    ? closeOutCopy.needsChecklist(workTypeLabels[workType])
+    : words.why.invalid;
 }
 
 const PLAN_REFUSALS: Readonly<Record<string, RefusalReasonText>> = {
@@ -304,14 +329,17 @@ export interface RefusedCard {
 export function refusedCardOf<
   R extends { fields: string[]; itemId: string | null },
 >(
-  order: Pick<WorkOrderNode, "code" | "refusal">,
+  order: Pick<WorkOrderNode, "code" | "refusal"> &
+    Partial<Pick<WorkOrderNode, "work_type">>,
   events: readonly WorkOrderEvent[],
   review: R | null,
   timeZone: string,
 ): { card: RefusedCard | null; banner: R | null } {
   const refusal = order.refusal;
   if (!refusal) return { card: null, banner: review };
-  const why = words.why[refusalWhy(refusal, events)];
+  const why =
+    draftRefusal(refusal.detail) ??
+    whyText(refusalWhy(refusal, events), order.work_type ?? null);
   const time = siteClock(refusal.made_at, timeZone);
   const to = refusal.move
     ? (nextStatus(refusal.move.from, refusal.move.kind)?.to ?? null)
@@ -710,27 +738,27 @@ export function planFormResult(
 }
 
 const WEEKDAY_LONG = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
+  t("mobile.work-orders.model.WEEKDAY_LONG"),
+  t("mobile.work-orders.model.WEEKDAY_LONG.2"),
+  t("mobile.work-orders.model.WEEKDAY_LONG.3"),
+  t("mobile.work-orders.model.WEEKDAY_LONG.4"),
+  t("mobile.work-orders.model.WEEKDAY_LONG.5"),
+  t("mobile.work-orders.model.WEEKDAY_LONG.6"),
+  t("mobile.work-orders.model.WEEKDAY_LONG.7"),
 ];
 const MONTH_LONG = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
+  t("mobile.work-orders.model.MONTH_LONG"),
+  t("mobile.work-orders.model.MONTH_LONG.2"),
+  t("mobile.work-orders.model.MONTH_LONG.3"),
+  t("mobile.work-orders.model.MONTH_LONG.4"),
+  t("mobile.work-orders.model.MONTH_LONG.5"),
+  t("mobile.work-orders.model.MONTH_LONG.6"),
+  t("mobile.work-orders.model.MONTH_LONG.7"),
+  t("mobile.work-orders.model.MONTH_LONG.8"),
+  t("mobile.work-orders.model.MONTH_LONG.9"),
+  t("mobile.work-orders.model.MONTH_LONG.10"),
+  t("mobile.work-orders.model.MONTH_LONG.11"),
+  t("mobile.work-orders.model.MONTH_LONG.12"),
 ];
 
 /** `Thursday 3 December 2026`, the full day and date for a screen reader. */
@@ -812,7 +840,9 @@ export function shiftDayNote(
     return words.shiftOffDay(
       picked.name,
       dayLabel(d),
-      workingRunsAround(picked, d).join(" and "),
+      workingRunsAround(picked, d).join(
+        t("mobile.work-orders.model.shiftDayNote"),
+      ),
     );
   if (!picked && shiftsWorkingOn(shifts, d).length === 0)
     return words.noShiftThatDay(dayLabel(d));

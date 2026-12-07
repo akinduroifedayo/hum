@@ -1,5 +1,7 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type CloseOut,
+  type CloseOutAiField,
   type CloseOutChanges,
   type CloseOutField,
   type CloseOutProblem,
@@ -30,6 +32,7 @@ import {
   workTypes,
 } from "@hum/session";
 import type { SyncState } from "@hum/sync/device";
+import { provenanceOf } from "./close-out-draft-model.ts";
 import { closeOutCopy as words } from "./copy.ts";
 import { formatPhoneDuration } from "./hold-model.ts";
 
@@ -102,6 +105,22 @@ export function draftChanges(
   const note = draft.note.trim() === "" ? null : draft.note.trim();
   if (note !== (shown?.note ?? null)) out.note = note;
   return out;
+}
+
+/** Merge a new sync snapshot with the fields the technician has edited here. */
+export function draftOnLatest(
+  draft: CloseOutDraft,
+  base: CloseOut | null,
+  latest: CloseOut | null,
+): CloseOutDraft {
+  const changes = draftChanges(draft, base);
+  const current = draftOf(latest);
+  for (const field of pickLists) {
+    if (field in changes) current[field] = draft[field];
+  }
+  if ("parts_used" in changes) current.parts = draft.parts;
+  if (draft.note !== (base?.note ?? "")) current.note = draft.note;
+  return current;
 }
 
 /** Which parts of the sheet show, from the shared close-out view (WO rules 10, 11). */
@@ -188,7 +207,10 @@ export function gapsFromMissing(missing: readonly CloseOutField[]) {
 const joinWords = (list: readonly string[]) =>
   list.length <= 1
     ? (list[0] ?? "")
-    : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
+    : t("mobile.work-orders.close-out-model.joinWords", {
+        join: list.slice(0, -1).join(", "),
+        at: String(list.at(-1)),
+      });
 
 const typeLabel = (workType: string) =>
   isWorkType(workType) ? workTypeLabels[workType] : workType;
@@ -406,18 +428,29 @@ export function closeOutRoleOf(view: Pick<CloseOutView, "mode">): {
 export interface SummaryRow {
   label: string;
   value: string;
+  provenance?: string;
 }
 
 /** The read-only close-out: label beside value, parts as `name × quantity`. */
-export function summaryRowsOf(closeOut: CloseOut): SummaryRow[] {
+export function summaryRowsOf(
+  closeOut: CloseOut,
+  ledger: readonly CloseOutAiField[] = [],
+): SummaryRow[] {
+  const provenance = provenanceOf(closeOut, ledger);
   const rows: SummaryRow[] = [];
   for (const field of pickLists) {
     const pick = closeOut[field];
-    if (pick) rows.push({ label: words.fieldName[field], value: pick.text });
+    if (pick)
+      rows.push({
+        label: words.fieldName[field],
+        value: pick.text,
+        ...(provenance[field] ? { provenance: provenance[field] } : {}),
+      });
   }
   if (closeOut.parts_used)
     rows.push({
       label: words.parts,
+      ...(provenance.parts_used ? { provenance: provenance.parts_used } : {}),
       value:
         closeOut.parts_used.length === 0
           ? words.noPartsUsed
@@ -468,6 +501,7 @@ export function closeOutPanelOf(input: {
   completedAt: string | null;
   late: boolean;
   timeZone: string;
+  ledger?: readonly CloseOutAiField[];
 }): CloseOutPanel {
   const { status, closeOut, rule, role } = input;
   const done = status === "complete" || status === "closed";
@@ -476,7 +510,7 @@ export function closeOutPanelOf(input: {
     return done && input.late
       ? { kind: "summary", rows: [], saved: null, note: null, late: true }
       : { kind: "none" };
-  const rows = summaryRowsOf(closeOut);
+  const rows = summaryRowsOf(closeOut, input.ledger);
   const waits =
     status !== "closed" &&
     closeOut.confirmed_at === null &&

@@ -1,0 +1,915 @@
+import { t } from "@hum/i18n/mobile";
+import {
+  type DocumentFile,
+  documentFileLine,
+  documentPowersIn,
+  documentViewOf,
+  type WorkOrderDocuments,
+} from "@hum/session";
+import { radius, spacing } from "@hum/tokens";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Section } from "../asset-types/ui";
+import { Icon } from "../shell/icons";
+import { HumText, Press, useShell } from "../shell/ui";
+import { Banner, BarButton, ScreenBar } from "../sites/ui";
+import type { DocumentsApi } from "./api.ts";
+import { UploadDocumentForm } from "./DocumentForms";
+import { useDocumentsAccess } from "./DocumentsEntry";
+import { DocumentViewer } from "./DocumentViewer";
+import { documentCopy, fileIcon } from "./model.ts";
+import {
+  localFileFor,
+  offlineWorkOrderDocuments,
+  retryPhoneCopies,
+  subscribePhoneCopies,
+  usePhoneCopy,
+} from "./phone-copies.ts";
+import {
+  DocumentAction,
+  DocumentMeta,
+  DocumentProblem,
+  DocumentRow,
+  documentStyles,
+  type RowAvailability,
+} from "./ui";
+import {
+  approveProblem,
+  approvesOnScreen,
+  availabilityOf,
+  workOrderDocumentsCopy as copy,
+  findRow,
+  keepProblem,
+  listToRead,
+  mayAddInstruction,
+  type ReadingList,
+  type ReadingRow,
+  type RenderedCopy,
+  type RowActions,
+  rowActions,
+  runDocumentAction,
+  statusIcon,
+  technicalGroupTitle,
+  useVersionProblem,
+  waitingEntry,
+} from "./work-order-documents.ts";
+
+type ApprovalProblem = ReturnType<typeof approveProblem> & {
+  versionId: string;
+  uri: string;
+};
+
+type Route =
+  | { kind: "list" }
+  | { kind: "add" }
+  | { kind: "document"; id: string; version?: string }
+  | { kind: "replace"; id: string };
+
+/** The saved copy of this work order's documents, kept current as the keeper runs. */
+function useSavedDocuments(workOrderId: string) {
+  const [saved, setSaved] = useState(() =>
+    offlineWorkOrderDocuments(workOrderId),
+  );
+  useEffect(() => {
+    setSaved(offlineWorkOrderDocuments(workOrderId));
+    return subscribePhoneCopies(() =>
+      setSaved(offlineWorkOrderDocuments(workOrderId)),
+    );
+  }, [workOrderId]);
+  return saved;
+}
+
+/**
+ * Instructions and documents on the work order page (#173): the entry row,
+ * and the pushed screens it opens.
+ */
+export function WorkOrderDocumentsEntry({
+  workOrderId,
+  code,
+  status,
+}: {
+  workOrderId: string;
+  code: string;
+  status: string;
+}) {
+  const access = useDocumentsAccess();
+  const { colors, platform, reduceMotion } = useShell();
+  const saved = useSavedDocuments(workOrderId);
+  const [answer, setAnswer] = useState<WorkOrderDocuments | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [routes, setRoutes] = useState<Route[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<
+    (ApprovalProblem & { route: Route }) | null
+  >(null);
+  const request = useRef(0);
+  const online = access?.online ?? false;
+  const api = access?.api;
+  const route = routes.at(-1);
+
+  const refresh = useCallback(async () => {
+    if (!api || !online) return;
+    const sequence = ++request.current;
+    setLoading(true);
+    const result = await api.workOrder(workOrderId);
+    if (sequence !== request.current) return;
+    setLoading(false);
+    if (result.kind === "ok") {
+      setAnswer(result.value);
+      setFailed(false);
+    } else setFailed(true);
+  }, [api, online, workOrderId]);
+
+  useEffect(() => {
+    void refresh();
+    return () => {
+      request.current++;
+    };
+  }, [refresh]);
+
+  if (!access || !api) return null;
+
+  const list = listToRead({ online, failed, answer, saved });
+
+  const back = () => {
+    if (!busy) {
+      setRefusal(null);
+      setRoutes((old) => old.slice(0, -1));
+    }
+  };
+  const push = (next: Route) => {
+    setRefusal(null);
+    setRoutes((old) => [...old, next]);
+  };
+  const row = list && route && "id" in route ? findRow(list, route.id) : null;
+
+  function onSaved(id: string) {
+    setBusy(false);
+    setRoutes([{ kind: "list" }, { kind: "document", id }]);
+    void refresh();
+  }
+
+  function title() {
+    switch (route?.kind) {
+      case "add":
+        return copy.add;
+      case "replace":
+        return documentCopy.replace;
+      case "document":
+        return row?.title ?? copy.entry;
+      default:
+        return copy.entry;
+    }
+  }
+
+  function content() {
+    if (!route || !api) return null;
+    if (route.kind === "list")
+      return (
+        <ReadingListScreen
+          list={list}
+          online={online}
+          failed={failed}
+          code={code}
+          canAdd={mayAddInstruction(list, online, status)}
+          onOpen={(id, version) =>
+            push(
+              version
+                ? { kind: "document", id, version }
+                : { kind: "document", id },
+            )
+          }
+          onAdd={() => push({ kind: "add" })}
+          onRetry={refresh}
+        />
+      );
+    if (route.kind === "add")
+      return mayAddInstruction(list, online, status) &&
+        list?.maxFileBytes != null ? (
+        <UploadDocumentForm
+          api={api}
+          target={{
+            kind: "new",
+            owner: { kind: "work_order", id: workOrderId, name: code },
+          }}
+          maxBytes={list.maxFileBytes}
+          online={online}
+          onBusy={setBusy}
+          onSaved={onSaved}
+        />
+      ) : (
+        <DocumentProblem text={documentCopy.connection} offline />
+      );
+    const problem = refusal?.route === route ? refusal : null;
+    if (!row || !list)
+      return problem ? (
+        <DocumentProblem text={problem.text} />
+      ) : (
+        <DocumentProblem text={documentCopy.connection} offline />
+      );
+    if (route.kind === "replace")
+      return rowActions(row, list, {
+        online,
+        viewing: row.open.id,
+        previewable: false,
+        shown: null,
+        keepAllowed: false,
+      }).replace && list.maxFileBytes !== null ? (
+        <UploadDocumentForm
+          api={api}
+          target={{ kind: "version", documentId: row.id }}
+          maxBytes={list.maxFileBytes}
+          online={online}
+          onBusy={setBusy}
+          onSaved={onSaved}
+        />
+      ) : (
+        <DocumentProblem text={documentCopy.connection} offline />
+      );
+    if (route.kind === "document")
+      return (
+        <RowScreen
+          key={`${row.id}:${route.version ?? ""}`}
+          api={api}
+          row={row}
+          list={list}
+          version={route.version}
+          online={online}
+          code={code}
+          workOrderId={workOrderId}
+          keepAllowed={
+            row.owner !== null &&
+            documentPowersIn(access.session, row.owner.kind).keep_on_phones
+          }
+          onBusy={setBusy}
+          onAnswer={setAnswer}
+          onRefresh={refresh}
+          refusal={problem}
+          onRefusal={(result) =>
+            setRefusal(result ? { ...result, route } : null)
+          }
+          onOpenVersion={(version) =>
+            push({ kind: "document", id: row.id, version })
+          }
+          onReplace={() => push({ kind: "replace", id: row.id })}
+          onArchived={() => {
+            setRoutes([{ kind: "list" }]);
+            void refresh();
+          }}
+          onApproved={() =>
+            setRoutes((old) =>
+              old.filter((item) => !(item.kind === "document" && item.version)),
+            )
+          }
+        />
+      );
+    return null;
+  }
+
+  return (
+    <>
+      <DocumentRow
+        icon="file"
+        title={copy.entry}
+        detail={
+          list
+            ? `${list.count} ${list.count === 1 ? t("mobile.documents.WorkOrderDocuments.WorkOrderDocumentsEntry.detail") : t("mobile.documents.WorkOrderDocuments.WorkOrderDocumentsEntry.detail.2")}`
+            : !online
+              ? documentCopy.connection
+              : undefined
+        }
+        onPress={() => {
+          setRoutes([{ kind: "list" }]);
+          void refresh();
+        }}
+      />
+      {route ? (
+        <Modal
+          visible
+          animationType={reduceMotion ? "none" : "slide"}
+          onRequestClose={back}
+          presentationStyle="fullScreen"
+        >
+          <SafeAreaView
+            edges={["bottom", "left", "right"]}
+            style={[styles.screen, { backgroundColor: colors.canvas }]}
+          >
+            <ScreenBar
+              kind="screen"
+              title={null}
+              leading={
+                <BarButton
+                  label={t(
+                    "mobile.documents.WorkOrderDocuments.WorkOrderDocumentsEntry.leading.label",
+                  )}
+                  icon={platform === "ios" ? "chevron-left" : "arrow-left"}
+                  disabled={busy}
+                  onPress={back}
+                />
+              }
+            />
+            <ScrollView
+              key={`${route.kind}:${"id" in route ? route.id : ""}`}
+              contentContainerStyle={documentStyles.content}
+              keyboardShouldPersistTaps="handled"
+              refreshControl={
+                route.kind === "list" && online ? (
+                  <RefreshControl
+                    refreshing={loading && answer !== null}
+                    onRefresh={refresh}
+                  />
+                ) : undefined
+              }
+            >
+              <HumText
+                accessibilityRole="header"
+                type="title-page"
+                maxScale={2}
+                color={colors.textPrimary}
+              >
+                {title()}
+              </HumText>
+              {content()}
+            </ScrollView>
+          </SafeAreaView>
+        </Modal>
+      ) : null}
+    </>
+  );
+}
+
+function OfflineNote() {
+  return (
+    <Banner
+      icon="no-connection"
+      lead={copy.offlineLead}
+      body={copy.offlineBody}
+      inset
+    />
+  );
+}
+
+function ReadingListScreen({
+  list,
+  online,
+  failed,
+  code,
+  canAdd,
+  onOpen,
+  onAdd,
+  onRetry,
+}: {
+  list: ReadingList | null;
+  online: boolean;
+  failed: boolean;
+  code: string;
+  canAdd: boolean;
+  onOpen: (id: string, version?: string) => void;
+  onAdd: () => void;
+  onRetry: () => void;
+}) {
+  const { colors } = useShell();
+  return (
+    <>
+      <HumText type="body" color={colors.textSecondary}>
+        {code}
+      </HumText>
+      {!online ? <OfflineNote /> : null}
+      {online && failed ? (
+        <DocumentProblem
+          text={list ? copy.refreshError : copy.loadError}
+          retry={onRetry}
+        />
+      ) : null}
+      {!online && !list ? (
+        <DocumentProblem text={documentCopy.connection} offline />
+      ) : null}
+      {online && !list && !failed ? (
+        <View
+          accessibilityLabel={t(
+            "mobile.documents.WorkOrderDocuments.ReadingListScreen.accessibilityLabel",
+          )}
+          accessibilityRole="progressbar"
+        >
+          {[0, 1, 2].map((key) => (
+            <View
+              key={key}
+              style={[
+                styles.skeleton,
+                { backgroundColor: colors.surfaceSubtle },
+              ]}
+            />
+          ))}
+        </View>
+      ) : null}
+      {list ? (
+        <Section title={copy.instructions} count={list.instructions.length}>
+          {list.instructions.length ? (
+            list.instructions.map((row) => (
+              <ReadingRowView
+                key={row.id}
+                row={row}
+                online={online}
+                onPress={(version) => onOpen(row.id, version)}
+              />
+            ))
+          ) : (
+            <HumText
+              type="body"
+              color={colors.textSecondary}
+              style={styles.empty}
+            >
+              {copy.emptyInstructions}
+            </HumText>
+          )}
+        </Section>
+      ) : null}
+      {list && list.groups.length === 0 ? (
+        <Section title={copy.technical} count={0}>
+          <HumText
+            type="body"
+            color={colors.textSecondary}
+            style={styles.empty}
+          >
+            {copy.emptyTechnical}
+          </HumText>
+        </Section>
+      ) : null}
+      {list?.groups.map((group) => (
+        <Section
+          key={group.source}
+          title={`${copy.technical} · ${technicalGroupTitle(group)}`}
+          count={group.rows.length}
+        >
+          {group.rows.map((row) => (
+            <ReadingRowView
+              key={row.id}
+              row={row}
+              online={online}
+              onPress={() => onOpen(row.id)}
+            />
+          ))}
+        </Section>
+      ))}
+      {canAdd ? <DocumentAction label={copy.add} onPress={onAdd} /> : null}
+    </>
+  );
+}
+
+function rowAvailability(
+  availability: ReturnType<typeof availabilityOf>,
+): RowAvailability | undefined {
+  switch (availability?.kind) {
+    case "on_phone":
+      return { text: availability.text, icon: "phone" };
+    case "saving":
+      return { text: availability.text, mono: true };
+    case "device_full":
+      return { text: availability.text };
+    case "connection_needed":
+      return { text: availability.text, icon: "no-connection", quiet: true };
+    default:
+      return undefined;
+  }
+}
+
+function ReadingRowView({
+  row,
+  online,
+  onPress,
+}: {
+  row: ReadingRow;
+  online: boolean;
+  onPress: (version?: string) => void;
+}) {
+  const availability = availabilityOf(usePhoneCopy(row.open.id), online);
+  const entry = waitingEntry(row, online);
+  return (
+    <View>
+      <DocumentRow
+        grouped
+        icon={fileIcon(row.open)}
+        title={row.title}
+        detail={row.detail}
+        chip={row.safety ? copy.safety : undefined}
+        status={[
+          ...row.status,
+          ...(entry?.kind === "needs_pdf" ? [copy.approveNeedsPdf] : []),
+        ].map((text) => ({ text, icon: statusIcon(text) }))}
+        muted={row.muted}
+        availability={rowAvailability(availability)}
+        onPress={() => onPress()}
+      />
+      {entry?.kind === "review" ? (
+        <DocumentAction
+          label={copy.review(entry.version.number)}
+          onPress={() => onPress(entry.version.version_id)}
+        />
+      ) : null}
+      {availability?.kind === "failed" ? (
+        <RetryLine text={availability.text} />
+      ) : null}
+    </View>
+  );
+}
+
+/** `Couldn't save to this phone. Try again.`: runs the keeper again. */
+function RetryLine({ text }: { text: string }) {
+  const { colors } = useShell();
+  return (
+    <Press label={text} onPress={retryPhoneCopies} style={styles.retry}>
+      <Icon name="alert" size={16} color={colors.redlineText} />
+      <HumText
+        type="meta"
+        color={colors.redlineText}
+        style={documentStyles.fill}
+      >
+        {text}
+      </HumText>
+    </Press>
+  );
+}
+
+function RowScreen({
+  api,
+  row,
+  list,
+  version,
+  online,
+  code,
+  workOrderId,
+  keepAllowed,
+  onBusy,
+  onAnswer,
+  onRefresh,
+  refusal,
+  onRefusal,
+  onOpenVersion,
+  onReplace,
+  onArchived,
+  onApproved,
+}: {
+  api: DocumentsApi;
+  row: ReadingRow;
+  list: ReadingList;
+  version: string | undefined;
+  online: boolean;
+  code: string;
+  workOrderId: string;
+  keepAllowed: boolean;
+  onBusy: (busy: boolean) => void;
+  onAnswer: (answer: WorkOrderDocuments) => void;
+  onRefresh: () => Promise<void>;
+  refusal: ApprovalProblem | null;
+  onRefusal: (problem: ApprovalProblem | null) => void;
+  onOpenVersion: (version: string) => void;
+  onReplace: () => void;
+  onArchived: () => void;
+  onApproved: () => void;
+}) {
+  const { colors } = useShell();
+  const [other, setOther] = useState<DocumentFile | null>(null);
+  const [otherFailed, setOtherFailed] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+  const pending = useRef(false);
+  const [keep, setKeep] = useState(row.keepOnPhones);
+  const file = version && version !== row.open.id ? other : row.open;
+  const viewing = file?.id ?? row.open.id;
+  const [rendered, setRendered] = useState<RenderedCopy | null>(null);
+  const actions = rowActions(row, list, {
+    online,
+    viewing,
+    previewable: file ? documentViewOf(file.mime_type) !== "download" : false,
+    shown: rendered,
+    refusedUri: refusal?.invalidate ? refusal.uri : null,
+    keepAllowed,
+  });
+  const waiting = waitingEntry(row, online, viewing);
+  const availability = availabilityOf(usePhoneCopy(viewing), online);
+
+  useEffect(() => setKeep(row.keepOnPhones), [row.keepOnPhones]);
+
+  useEffect(() => {
+    if (!version || version === row.open.id || !online) return;
+    let live = true;
+    void api.detail(row.id).then((answer) => {
+      if (!live) return;
+      const found =
+        answer.kind === "ok"
+          ? answer.value.versions.find((item) => item.id === version)
+          : undefined;
+      if (found) setOther(found);
+      else setOtherFailed(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, online, row.id, row.open.id, version]);
+
+  function run(work: () => Promise<void>) {
+    setProblem(null);
+    return runDocumentAction(
+      pending,
+      (busy) => {
+        setWorking(busy);
+        onBusy(busy);
+      },
+      work,
+    );
+  }
+
+  function approve(target: NonNullable<RowActions["approve"]>) {
+    if (!rendered) return;
+    void run(async () => {
+      onRefusal(null);
+      const answer = await api.approve(target.version_id, target.digest);
+      if (answer.kind === "ok") {
+        onAnswer(answer.value);
+        onApproved();
+      } else {
+        onRefusal({
+          versionId: target.version_id,
+          uri: rendered.uri,
+          ...approveProblem(answer),
+        });
+        void onRefresh();
+      }
+    });
+  }
+
+  function useVersion(target: { version_id: string; number: number }) {
+    const issued = row.issued;
+    if (!issued) return;
+    Alert.alert(
+      copy.useTitle(target.number, code),
+      copy.useBody(code, issued.number, target.number),
+      [
+        { text: copy.keepVersion(issued.number), style: "cancel" },
+        {
+          text: copy.use(target.number),
+          onPress: () =>
+            void run(async () => {
+              const answer = await api.useVersion(workOrderId, row.id, {
+                version_id: target.version_id,
+                seen: issued.version_id,
+              });
+              if (answer.kind === "ok") onAnswer(answer.value);
+              else {
+                setProblem(useVersionProblem(answer, code));
+                void onRefresh();
+              }
+            }),
+        },
+      ],
+    );
+  }
+
+  function changeKeep(next: boolean) {
+    setKeep(next);
+    void run(async () => {
+      const answer = await api.keepOnPhones(row.id, next);
+      if (answer.kind === "ok") {
+        setKeep(answer.value.keep_on_phones);
+        void onRefresh();
+      } else {
+        setKeep(!next);
+        setProblem(keepProblem(answer));
+      }
+    });
+  }
+
+  function archive() {
+    Alert.alert(
+      t("mobile.documents.WorkOrderDocuments.RowScreen.archive"),
+      t("mobile.documents.WorkOrderDocuments.RowScreen.archive.2"),
+      [
+        {
+          text: t("mobile.documents.WorkOrderDocuments.RowScreen.archive.text"),
+          style: "cancel",
+        },
+        {
+          text: documentCopy.archive,
+          style: "destructive",
+          onPress: () =>
+            void run(async () => {
+              const answer = await api.archive(row.id);
+              if (answer.kind === "ok") onArchived();
+              else
+                setProblem(
+                  t(
+                    "mobile.documents.WorkOrderDocuments.RowScreen.archive.onPress",
+                  ),
+                );
+            }),
+        },
+      ],
+    );
+  }
+
+  if (!file)
+    return otherFailed || !online ? (
+      <DocumentProblem
+        text={
+          online
+            ? t("mobile.documents.WorkOrderDocuments.RowScreen.text")
+            : documentCopy.connection
+        }
+        offline={!online}
+      />
+    ) : (
+      <ActivityIndicator
+        accessibilityLabel={t(
+          "mobile.documents.WorkOrderDocuments.RowScreen.accessibilityLabel",
+        )}
+        color={colors.textSecondary}
+      />
+    );
+
+  const shown = rowAvailability(availability);
+  const approving =
+    online && !!list.powers?.approve && approvesOnScreen(row, file.id);
+  return (
+    <>
+      <DocumentMeta type="telemetry" color={colors.textSecondary}>
+        {documentFileLine(file)}
+      </DocumentMeta>
+      {row.safety || row.status.length ? (
+        <View style={documentStyles.stack}>
+          {row.safety ? (
+            <View style={[styles.chip, { borderColor: colors.hairlineStrong }]}>
+              <HumText type="meta" color={colors.textPrimary}>
+                {copy.safety}
+              </HumText>
+            </View>
+          ) : null}
+          {row.status.map((text) => (
+            <View key={text} style={styles.statusLine}>
+              <Icon
+                name={statusIcon(text)}
+                size={16}
+                color={colors.textSecondary}
+              />
+              <HumText
+                type="body"
+                color={row.muted ? colors.textMuted : colors.textSecondary}
+                style={documentStyles.fill}
+              >
+                {text}
+              </HumText>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {shown ? (
+        <View style={styles.statusLine}>
+          {shown.icon ? (
+            <Icon name={shown.icon} size={16} color={colors.textSecondary} />
+          ) : null}
+          {shown.mono ? (
+            <DocumentMeta type="meta" color={colors.textSecondary}>
+              {shown.text}
+            </DocumentMeta>
+          ) : (
+            <HumText type="body" color={colors.textSecondary}>
+              {shown.text}
+            </HumText>
+          )}
+        </View>
+      ) : availability?.kind === "failed" ? (
+        <RetryLine text={availability.text} />
+      ) : null}
+      {!online ? <OfflineNote /> : null}
+      {actions.use && row.issued ? (
+        <View style={documentStyles.stack}>
+          <HumText type="body" color={colors.textPrimary}>
+            {copy.issuedWith(row.issued.number)}
+          </HumText>
+          <DocumentAction
+            label={copy.use(actions.use.number)}
+            onPress={() => actions.use && useVersion(actions.use)}
+            disabled={working}
+          />
+        </View>
+      ) : null}
+      {problem ? <DocumentProblem text={problem} /> : null}
+      {refusal?.versionId === file.id &&
+      (!rendered || refusal.uri === rendered.uri) ? (
+        <DocumentProblem text={refusal.text} />
+      ) : null}
+      <DocumentViewer
+        key={`${file.id}:${approving}`}
+        api={api}
+        online={online}
+        file={file}
+        local={approving ? null : localFileFor(file.id)}
+        approving={approving}
+        onShown={setRendered}
+      />
+      {actions.needsPdf || waiting?.kind === "needs_pdf" ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {copy.approveNeedsPdf}
+        </HumText>
+      ) : null}
+      {actions.approve ? (
+        <DocumentAction
+          label={copy.approve(actions.approve.number)}
+          onPress={() => actions.approve && approve(actions.approve)}
+          disabled={working}
+          primary
+        />
+      ) : null}
+      {waiting?.kind === "review" ? (
+        <DocumentRow
+          icon={fileIcon(file)}
+          title={copy.review(waiting.version.number)}
+          status={[
+            {
+              text: t(
+                "mobile.documents.WorkOrderDocuments.RowScreen.status.text",
+                {
+                  number: waiting.version.number,
+                },
+              ),
+              icon: "approval",
+            },
+          ]}
+          onPress={() => onOpenVersion(waiting.version.version_id)}
+        />
+      ) : null}
+      {actions.keep !== null ? (
+        <View style={documentStyles.switchRow}>
+          <HumText
+            type="body-large"
+            color={colors.textPrimary}
+            style={documentStyles.fill}
+          >
+            {copy.keepOnPhones}
+          </HumText>
+          <Switch
+            accessibilityLabel={copy.keepOnPhones}
+            value={keep}
+            disabled={working}
+            onValueChange={changeKeep}
+            trackColor={{
+              true: colors.ctaPrimaryBg,
+              false: colors.hairlineStrong,
+            }}
+          />
+        </View>
+      ) : null}
+      {actions.replace || actions.archive ? (
+        <View style={documentStyles.actions}>
+          {actions.replace ? (
+            <DocumentAction
+              label={documentCopy.replace}
+              onPress={onReplace}
+              disabled={working}
+            />
+          ) : null}
+          {actions.archive ? (
+            <DocumentAction
+              label={documentCopy.archive}
+              onPress={archive}
+              disabled={working}
+              destructive
+            />
+          ) : null}
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  skeleton: { height: 50, marginBottom: spacing.unit, borderRadius: radius.md },
+  empty: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  retry: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+    minHeight: 44,
+    paddingHorizontal: spacing.lg,
+  },
+  statusLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  chip: {
+    alignSelf: "flex-start",
+    minHeight: 22,
+    justifyContent: "center",
+    paddingHorizontal: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radius.status,
+  },
+});

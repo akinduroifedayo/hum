@@ -8,7 +8,13 @@ import {
   type Scheme,
   spacing,
 } from "@hum/tokens";
-import { createContext, type ReactNode, useContext, useRef } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useRef,
+  useState,
+} from "react";
 import {
   type AccessibilityRole,
   type AccessibilityState,
@@ -210,9 +216,12 @@ export function Press({
   state,
   onPress,
   onLongPress,
+  onPressIn,
+  onPressOut,
   hitSlop,
   largeContentTitle,
   style,
+  pressedStyle,
   children,
 }: {
   label: string;
@@ -221,12 +230,16 @@ export function Press({
   state?: AccessibilityState;
   onPress?: () => void;
   onLongPress?: () => void;
+  onPressIn?: () => void;
+  onPressOut?: () => void;
   hitSlop?: number;
   largeContentTitle?: string;
   style?: StyleProp<ViewStyle>;
+  pressedStyle?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
   const { motion } = useShell();
+  const [pressed, setPressed] = useState(false);
   const scale = useRef(new Animated.Value(1)).current;
   const to = (value: number) =>
     Animated.timing(scale, {
@@ -243,12 +256,20 @@ export function Press({
       onPress={onPress}
       onLongPress={onLongPress}
       disabled={onPress === undefined && onLongPress === undefined}
-      onPressIn={() => to(motion.pressScale)}
-      onPressOut={() => to(1)}
+      onPressIn={() => {
+        onPressIn?.();
+        if (pressedStyle) setPressed(true);
+        to(motion.pressScale);
+      }}
+      onPressOut={() => {
+        onPressOut?.();
+        if (pressedStyle) setPressed(false);
+        to(1);
+      }}
       hitSlop={hitSlop}
       accessibilityShowsLargeContentViewer={largeContentTitle !== undefined}
       accessibilityLargeContentTitle={largeContentTitle}
-      style={[style, { transform: [{ scale }] }]}
+      style={[style, pressed && pressedStyle, { transform: [{ scale }] }]}
     >
       {children}
     </AnimatedPressable>

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   auditDisplayFields,
   auditEntryTitle,
@@ -115,9 +116,12 @@ const sourceIcons: Record<Exclude<AuditSource, "Person" | "Hum">, IconName> = {
   Agent: "layers",
 };
 
-const monoFields = new Set(["Code", "Serial number"]);
-const monoValue = (name: string, value: string) =>
-  monoFields.has(name) || /^[\d,.\s]+$/.test(value);
+const legacyCodeFields = new Set([
+  // i18n-ignore: field name in older API responses
+  "Code",
+  // i18n-ignore: field name in older API responses
+  "Serial number",
+]);
 
 /** `Made offline` and `Company-wide`: neutral chips, never signal colours. */
 export function Mark({ label, icon }: { label: string; icon?: IconName }) {
@@ -156,12 +160,12 @@ export function Marks({ entry }: { entry: AuditEntryView }) {
 }
 
 function Value({
-  name,
+  code,
   value,
   strong,
   full,
 }: {
-  name: string;
+  code: boolean;
   value: string | null;
   strong: boolean;
   full: boolean;
@@ -179,7 +183,7 @@ function Value({
       </HumText>
     );
   const long = value.length > LONG_VALUE;
-  const mono = monoValue(name, value);
+  const mono = code || /^[\d,.\s]+$/.test(value);
   return (
     <View style={styles.fill}>
       <HumText
@@ -232,6 +236,7 @@ export function WasNow({
   clash?: boolean;
 }) {
   const { colors, fontScale } = useShell();
+  const code = field.format === "code" || legacyCodeFields.has(field.name);
   const large = clash || fontScale >= largeTextScale;
   const rowStyle = large ? styles.stacked : styles.wasRow;
   const labelWidth = { width: large ? undefined : fontScale > 1.3 ? 36 : 32 };
@@ -244,18 +249,18 @@ export function WasNow({
   const was = clash
     ? entryCopy.alreadyInHum
     : mark === "edited" || mark === "cleared"
-      ? "Hum"
+      ? t("mobile.audit.ui.WasNow.was")
       : entryCopy.was;
   const now = clash ? entryCopy.entered : entryCopy.now;
   const decision =
     mark === "confirmed"
-      ? "confirmed as read"
+      ? t("mobile.audit.ui.WasNow.decision")
       : mark === "edited"
-        ? "edited"
+        ? t("mobile.audit.ui.WasNow.edited")
         : mark === "cleared"
-          ? "cleared"
+          ? t("mobile.audit.ui.WasNow.cleared")
           : mark === "typed"
-            ? "typed, not read"
+            ? t("mobile.audit.ui.WasNow.decision.2")
             : null;
   const fieldLabel = decision ? `${field.name} · ${decision}` : field.name;
   return (
@@ -280,19 +285,14 @@ export function WasNow({
           <HumText type="meta" color={colors.textMuted} style={labelWidth}>
             {was}
           </HumText>
-          <Value
-            name={field.name}
-            value={field.before}
-            strong={clash}
-            full={full}
-          />
+          <Value code={code} value={field.before} strong={clash} full={full} />
         </View>
       ) : null}
       <View style={rowStyle}>
         <HumText type="meta" color={colors.textMuted} style={labelWidth}>
           {now}
         </HumText>
-        <Value name={field.name} value={field.after} strong full={full} />
+        <Value code={code} value={field.after} strong full={full} />
       </View>
     </View>
   );
@@ -788,7 +788,7 @@ export function Chip({
       </Press>
       {onClear ? (
         <Press
-          label={`Clear ${label}`}
+          label={t("mobile.audit.ui.Chip.label", { label })}
           onPress={onClear}
           hitSlop={spacing.sm}
           style={styles.chipClear}
@@ -1304,7 +1304,7 @@ export function EntryScreen({
                   {f.nameplate === "also" &&
                   fields[i - 1]?.nameplate !== "also" ? (
                     <HumText type="meta" color={colors.textSecondary}>
-                      Also added
+                      {t("mobile.audit.ui.EntryScreen")}
                     </HumText>
                   ) : null}
                   <WasNow field={f} label full clash={entry.clash} />

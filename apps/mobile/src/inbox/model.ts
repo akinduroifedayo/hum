@@ -8,6 +8,7 @@ import {
   fieldReviewsOf,
   isNoteEffect,
   type Keep,
+  MAX_CHECKLIST_NOTE,
   parseConflictCommand,
   parseConflictRow,
   parseReviewRow,
@@ -18,6 +19,7 @@ import {
 import type { Json } from "@hum/sync";
 import type { DeviceStore, OutboxState, RefusedChange } from "@hum/sync/device";
 import { decidedFirst } from "../requests/model.ts";
+import { readingInputOf } from "../work-orders/checklist.ts";
 
 /** What the Inbox needs of the phone's sync store. */
 export type InboxStore = Pick<
@@ -130,6 +132,21 @@ function recordRef(
             ? record.data.description
             : "",
   };
+}
+
+/** Entries belonging to a work order link back to that work order. */
+function entryRecord(
+  store: InboxStore,
+  table: string,
+  id: string,
+  fields: Record<string, unknown>,
+): RecordRef | null {
+  if (table === "work_order_closeout")
+    return recordRef(store, "work_order", id);
+  return (table === "checklist_result" || table === "checklist_signoff") &&
+    typeof fields.work_order_id === "string"
+    ? recordRef(store, "work_order", fields.work_order_id)
+    : recordRef(store, table, id);
 }
 
 /**
@@ -293,7 +310,12 @@ function lateItems(
     const item: LateItem = {
       id: entry.id,
       entry,
-      record: recordRef(store, entry.table_name, entry.record_id),
+      record: entryRecord(
+        store,
+        entry.table_name,
+        entry.record_id,
+        entry.fields,
+      ),
       now: {
         state:
           typeof target?.data.state === "string"
@@ -490,7 +512,7 @@ export function inboxOf(
       refusal,
       record: conflict
         ? recordRef(store, conflict.table_name, conflict.record_id)
-        : recordRef(store, change.table, change.record_id),
+        : entryRecord(store, change.table, change.record_id, change.fields),
       ...(change.table === "request"
         ? { decided: decidedFirst(store, refusal) }
         : {}),
@@ -546,11 +568,38 @@ export function notAppliedChoices(
     (change.op !== "create" && change.op !== "update")
   )
     return { correct: false };
+  if (change.table === "checklist_result") {
+    if (refusal.detail !== "checklist_result_invalid")
+      return { correct: false };
+    const field =
+      typeof change.fields.note === "string"
+        ? "note"
+        : typeof change.fields.reading === "number"
+          ? "reading"
+          : null;
+    return field ? { correct: true, fields: [field] } : { correct: false };
+  }
   const fields = Object.keys(change.fields).filter((f) => {
     const kind = correctionFor(change.table, f);
     return kind === "text" || kind === "date";
   });
   return fields.length > 0 ? { correct: true, fields } : { correct: false };
+}
+
+export function correctedChecklistValue(
+  field: string,
+  typed: string,
+): { value: Json } | null {
+  if (field === "reading") {
+    const reading = readingInputOf(typed);
+    return reading.ok ? { value: reading.reading } : null;
+  }
+  const text = typed.trim();
+  return field === "note" &&
+    text.length > 0 &&
+    text.length <= MAX_CHECKLIST_NOTE
+    ? { value: text }
+    : null;
 }
 
 /**

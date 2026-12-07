@@ -5,7 +5,13 @@ import path from "node:path";
 import { createRecord, type Site, updateRecord, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
 import { nodeLabelFonts } from "@hum/labels/node-fonts";
-import { DEFAULT_PICK_LISTS, type Role, workTypes } from "@hum/session";
+import {
+  type CloseOutRule,
+  DEFAULT_PICK_LISTS,
+  type Role,
+  type WorkType,
+  workTypes,
+} from "@hum/session";
 import { SYNC_REGISTRY, type SyncedTable } from "@hum/sync";
 import {
   DeviceStore,
@@ -17,10 +23,12 @@ import {
 } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import type pg from "pg";
+import { type AiConfig, createAiGateway } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
 import { createAssetsService } from "../src/assets.ts";
 import { createAuditService } from "../src/audit.ts";
 import { createAuthService } from "../src/auth.ts";
+import { createCloseOutDrafts } from "../src/close-out-draft.ts";
 import { createConflictsService } from "../src/conflicts.ts";
 import { createDocumentsService } from "../src/documents.ts";
 import { createFlagsService } from "../src/flags.ts";
@@ -68,17 +76,38 @@ export interface Device {
 }
 
 /** Every service the app takes, on one pool. */
+/** An AI destination for close-out drafts (#165): the operator's catalog and a fake provider. */
+export interface HarnessAi {
+  config: AiConfig;
+  fetch: typeof fetch;
+}
+
 export function services(
   pool: pg.Pool,
   registry?: readonly SyncedTable[],
   pageSize?: number,
   now?: () => number,
+  ai?: HarnessAi,
 ) {
   const auth = createAuthService({ pool });
-  const media = createMediaService({ pool });
+  const closeOutDrafts = createCloseOutDrafts({
+    pool,
+    ...(ai ? { gateway: createAiGateway({ pool, ...ai }) } : {}),
+  });
+  const media = createMediaService({
+    pool,
+    drafts: closeOutDrafts,
+  });
   return {
+    closeOutDrafts,
     auth,
-    sync: createSyncService({ pool, registry, pageSize, now }),
+    sync: createSyncService({
+      pool,
+      registry,
+      pageSize,
+      now,
+      drafting: closeOutDrafts.drafting,
+    }),
     sites: createSitesService({ pool }),
     locations: createLocationsService({ pool }),
     assets: createAssetsService({ pool }),
@@ -87,7 +116,11 @@ export function services(
     people: createPeopleService({ pool, auth }),
     labels: createLabelsService({ pool, fonts: nodeLabelFonts }),
     flags: createFlagsService({ pool }),
-    workOrders: createWorkOrdersService({ pool, now }),
+    workOrders: createWorkOrdersService({
+      pool,
+      now,
+      drafting: closeOutDrafts.drafting,
+    }),
     media,
     documents: createDocumentsService({ pool }),
     requests: createRequestsService({ pool, media }),
@@ -105,6 +138,8 @@ export async function startSyncHarness(
     pageSize?: number;
     /** The server's clock, for the Undo time. */
     now?: () => number;
+    /** Close-out drafts go to this destination (#165); without it no site drafts. */
+    ai?: HarnessAi;
   } = {},
 ) {
   const db = await freshDatabase();
@@ -114,6 +149,7 @@ export async function startSyncHarness(
     options.registry,
     options.pageSize,
     options.now,
+    options.ai,
   );
   const app = createApp({
     checkDatabase: async () => ({ version: "test" }),
@@ -143,6 +179,7 @@ export async function startSyncHarness(
     app,
     auth,
     sync,
+    closeOutDrafts: rest.closeOutDrafts,
     /** The organisation's first Admin, who set it up. */
     admin,
 
@@ -370,4 +407,24 @@ export async function noCloseOutRequired(
       lists: JSON.stringify(DEFAULT_PICK_LISTS),
     }),
   );
+}
+
+/** Sets one work type's close-out rule on a site that already has its setting row. */
+export async function closeOutRuleAt(
+  pool: pg.Pool,
+  siteId: string,
+  workType: WorkType,
+  rule: CloseOutRule,
+): Promise<void> {
+  await withActor(pool, "system:migration", async (tx) => {
+    const found = await tx.client.query<{ id: string; rules: object }>(
+      "SELECT id, rules FROM site_closeout_setting WHERE site_id = $1",
+      [siteId],
+    );
+    const row = found.rows[0];
+    if (!row) throw new Error("no close-out setting at this site");
+    await updateRecord(tx, "site_closeout_setting", row.id, {
+      rules: JSON.stringify({ ...row.rules, [workType]: rule }),
+    });
+  });
 }

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type Action,
   checkList,
@@ -52,10 +53,12 @@ export function holdReasonIcon(reasonKey: string): IconId {
  */
 export function formatDuration(ms: number): string {
   const safe = Math.max(0, Math.floor(ms / 60_000));
-  if (safe < 60) return `${safe} min`;
+  if (safe < 60) return t("web.work-order-hold-model.formatDuration", { safe });
   const hours = Math.floor(safe / 60);
   const mins = safe % 60;
-  return mins === 0 ? `${hours} h` : `${hours} h ${mins} min`;
+  return mins === 0
+    ? `${hours} h`
+    : t("web.work-order-hold-model.formatDuration.2", { hours, mins });
 }
 
 /** Whether the viewer may put this work order on hold (#158 product call 1). */
@@ -125,7 +128,11 @@ export function holdPanelOf(
   const unmet = unmetChecks(order.readiness);
   const unmetSummary =
     unmet.length > 0
-      ? `${unmet.length} of ${order.readiness.length} checks not met · ${checkList(unmet)}`
+      ? t("web.work-order-hold-model.holdPanelOf.unmetSummary", {
+          length: unmet.length,
+          length2: order.readiness.length,
+          checkList: checkList(unmet),
+        })
       : null;
   return {
     holdId: hold.id,
@@ -187,20 +194,31 @@ function personName(
   viewer: { id: string; name: string },
 ): string {
   if (personId === viewer.id) return viewer.name;
-  return people.find((p) => p.id === personId)?.name ?? "Team member";
+  return (
+    people.find((p) => p.id === personId)?.name ??
+    t("web.work-order-hold-model.personName")
+  );
 }
 
 function lateDetail(entry: LateTime, timeZone: string): string {
   if (entry.kind === "manual" && entry.started_at && entry.ended_at) {
-    return `${formatDuration(Date.parse(entry.ended_at) - Date.parse(entry.started_at))} added offline`;
+    return t("web.work-order-hold-model.lateDetail", {
+      formatDuration: formatDuration(
+        Date.parse(entry.ended_at) - Date.parse(entry.started_at),
+      ),
+    });
   }
   if (entry.kind === "start" && entry.started_at) {
-    return `Timer start at ${siteDayTime(entry.started_at, timeZone)}`;
+    return t("web.work-order-hold-model.lateDetail.2", {
+      siteDayTime: siteDayTime(entry.started_at, timeZone),
+    });
   }
   if (entry.kind === "stop" && entry.ended_at) {
-    return `Timer stop at ${siteDayTime(entry.ended_at, timeZone)}`;
+    return t("web.work-order-hold-model.lateDetail.3", {
+      siteDayTime: siteDayTime(entry.ended_at, timeZone),
+    });
   }
-  return "Late offline time entry";
+  return t("web.work-order-hold-model.lateDetail.4");
 }
 
 export function timeStripOf(

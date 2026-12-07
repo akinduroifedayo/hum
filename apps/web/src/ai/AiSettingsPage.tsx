@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   AI_FEATURES,
   AI_MODE_LABELS,
@@ -40,7 +41,9 @@ import { Field, PasswordInput, SheetNote } from "../auth/Field.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
+import type { SitesApi } from "../sites-api.ts";
 import { sitesCopy } from "../sites-copy.ts";
+import { RecordingSettings } from "./RecordingSettings.tsx";
 
 const skeletonRows = [0, 1, 2, 3, 4, 5];
 
@@ -48,6 +51,8 @@ export interface AiSettingsPageProps {
   session: Session;
   organisation: string;
   api: AiApi;
+  /** Recording retention and site language save through the sites API (#165). */
+  sitesApi: SitesApi;
   online: boolean;
   layout: Layout;
   notify: (message: string, done?: boolean) => void;
@@ -73,6 +78,7 @@ export function AiSettingsPage({
   session,
   organisation,
   api,
+  sitesApi,
   online,
   layout,
   notify,
@@ -389,26 +395,40 @@ export function AiSettingsPage({
               }}
             />
           ) : (
-            <Overview
-              id={overviewId}
-              view={view}
-              online={online}
-              pending={pending}
-              failed={failed}
-              onChange={(trigger) => {
-                returnTo.current = trigger.id;
-                clearNotice();
-                setSetup(true);
-              }}
-              onFeature={(feature, trigger) => {
-                returnTo.current = trigger.id;
-                setFailed(null);
-                setFeature(feature);
-              }}
-              onSiteToggle={toggleSite}
-              onRetry={fetchView}
-              onToggle={toggle}
-            />
+            <>
+              <Overview
+                id={overviewId}
+                view={view}
+                online={online}
+                pending={pending}
+                failed={failed}
+                onChange={(trigger) => {
+                  returnTo.current = trigger.id;
+                  clearNotice();
+                  setSetup(true);
+                }}
+                onFeature={(feature, trigger) => {
+                  returnTo.current = trigger.id;
+                  setFailed(null);
+                  setFeature(feature);
+                }}
+                onSiteToggle={toggleSite}
+                onRetry={fetchView}
+                onToggle={toggle}
+              />
+              <RecordingSettings
+                sitesApi={sitesApi}
+                siteId={site.id}
+                siteName={site.name}
+                online={online}
+                notify={notify}
+                onRefused={() => {
+                  setRefused(true);
+                  onRefused();
+                }}
+                onSignedOut={onSignedOut}
+              />
+            </>
           )}
         </div>
       </main>
@@ -527,7 +547,7 @@ function Overview({
               <span>
                 {summary.provider}
                 {summary.provider !== aiCopy.noProvider
-                  ? ` · ${view?.mode === "on" ? "Hum-managed" : summary.mode}`
+                  ? ` · ${view?.mode === "on" ? t("web.ai.AiSettingsPage.Overview") : summary.mode}`
                   : ""}
               </span>
             ) : (

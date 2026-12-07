@@ -12,9 +12,19 @@ import {
   type DocumentUpload,
   documentOwnerKinds,
   documentSources,
+  type InstructionFile,
+  type InstructionRow,
+  type InstructionState,
   isDocumentRefusal,
+  isRole,
+  type KeptDocumentFile,
   type MediaParts,
   type OwnerDocuments,
+  type PhoneDocuments,
+  type VersionRef,
+  type WaitingVersion,
+  type WorkOrderDocuments,
+  type WorkOrderDocumentsView,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import {
@@ -48,6 +58,11 @@ function list<T>(value: unknown, item: (v: unknown) => T): T[] {
   return value.map(item);
 }
 
+function flag(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new BadAnswer();
+  return value;
+}
+
 function nullable<T>(value: unknown, item: (v: unknown) => T): T | null {
   return value === null ? null : item(value);
 }
@@ -60,7 +75,20 @@ function powersOf(value: unknown): DocumentPowers {
     typeof v.note !== "boolean"
   )
     throw new BadAnswer();
-  return { open: v.open, edit: v.edit, note: v.note };
+  if (
+    typeof v.approve !== "boolean" ||
+    typeof v.use_version !== "boolean" ||
+    typeof v.keep_on_phones !== "boolean"
+  )
+    throw new BadAnswer();
+  return {
+    open: v.open,
+    edit: v.edit,
+    note: v.note,
+    approve: v.approve,
+    use_version: v.use_version,
+    keep_on_phones: v.keep_on_phones,
+  };
 }
 
 function ownerOf(value: unknown): DocumentOwner {
@@ -84,6 +112,8 @@ function fileOf(value: unknown): DocumentFile {
     byte_size: count(v.byte_size),
     verified_at: text(v.verified_at),
     created_by_name: text(v.created_by_name),
+    digest: text(v.digest),
+    part_size: count(v.part_size),
   };
 }
 
@@ -96,6 +126,7 @@ function summaryOf(value: unknown): DocumentSummary {
     newest: fileOf(v.newest),
     open_notes: nullable(v.open_notes, count),
     archived_at: nullable(v.archived_at, text),
+    keep_on_phones: flag(v.keep_on_phones),
   };
 }
 
@@ -121,8 +152,11 @@ export function parseAssetDocuments(body: unknown): AssetDocuments {
 
 export function parseOwnerDocuments(body: unknown): OwnerDocuments {
   const v = object(body);
+  const owner = ownerOf(v.owner);
+  if (owner.kind !== "location" && owner.kind !== "asset_type")
+    throw new BadAnswer();
   return {
-    owner: ownerOf(v.owner),
+    owner: { ...owner, kind: owner.kind },
     documents: list(v.documents, summaryOf),
     powers: powersOf(v.powers),
     max_file_bytes: count(v.max_file_bytes),
@@ -149,6 +183,117 @@ export function parseDocumentDetail(body: unknown): DocumentDetail {
     }),
     powers: powersOf(v.powers),
     max_file_bytes: count(v.max_file_bytes),
+  };
+}
+
+function instructionFileOf(value: unknown): InstructionFile {
+  const approval = object(value).approval;
+  return {
+    ...fileOf(value),
+    approval: nullable(approval, (a) => {
+      const v = object(a);
+      const role = text(v.role);
+      if (!isRole(role)) throw new BadAnswer();
+      return { at: text(v.at), by_name: text(v.by_name), role };
+    }),
+  };
+}
+
+function versionRefOf(value: unknown): VersionRef {
+  const v = object(value);
+  return { version_id: text(v.version_id), number: count(v.number) };
+}
+
+function waitingOf(value: unknown): WaitingVersion {
+  const v = object(value);
+  return {
+    ...versionRefOf(v),
+    ...(v.mime_type === undefined ? {} : { mime_type: text(v.mime_type) }),
+    approve: flag(v.approve),
+  };
+}
+
+function instructionStateOf(value: unknown): InstructionState {
+  const v = object(value);
+  if (v.kind === "issued")
+    return {
+      kind: "issued",
+      issued: instructionFileOf(v.issued),
+      waiting: nullable(v.waiting, waitingOf),
+    };
+  if (v.kind === "unapproved")
+    return { kind: "unapproved", waiting: waitingOf(v.waiting) };
+  throw new BadAnswer();
+}
+
+function instructionRowOf(value: unknown): InstructionRow {
+  const v = object(value);
+  return {
+    id: text(v.id),
+    title: text(v.title),
+    safety: flag(v.safety),
+    archived_at: nullable(v.archived_at, text),
+    state: instructionStateOf(v.state),
+    open: instructionFileOf(v.open),
+    use_newest: nullable(v.use_newest, versionRefOf),
+    status: list(v.status, text),
+  };
+}
+
+function keptFileOf(value: unknown): KeptDocumentFile {
+  const v = object(value);
+  const digest = text(v.digest);
+  if (!/^[0-9a-f]{64}$/.test(digest)) throw new BadAnswer();
+  return {
+    version_id: text(v.version_id),
+    document_id: text(v.document_id),
+    file_name: text(v.file_name),
+    mime_type: text(v.mime_type),
+    byte_size: count(v.byte_size),
+    digest,
+    part_size: count(v.part_size),
+  };
+}
+
+function viewOf(value: unknown): WorkOrderDocumentsView {
+  const v = object(value);
+  return {
+    instructions: list(v.instructions, instructionRowOf),
+    groups: list(v.groups, groupOf),
+  };
+}
+
+/** `GET /api/work-orders/:id/documents`, and the answer of approve and Use vN. */
+export function parseWorkOrderDocuments(body: unknown): WorkOrderDocuments {
+  const v = object(body);
+  return {
+    ...viewOf(v),
+    powers: powersOf(v.powers),
+    max_file_bytes: count(v.max_file_bytes),
+  };
+}
+
+/** `GET /api/phone-documents`; throws on anything else. */
+export function parsePhoneDocuments(body: unknown): PhoneDocuments {
+  const v = object(body);
+  return {
+    work_orders: list(v.work_orders, (w) => {
+      const order = object(w);
+      return {
+        work_order_id: text(order.work_order_id),
+        site_id: text(order.site_id),
+        view: viewOf(order.view),
+      };
+    }),
+    keep: list(v.keep, keptFileOf),
+  };
+}
+
+function parseKeepOnPhones(body: unknown) {
+  const v = object(body);
+  return {
+    document_id: text(v.document_id),
+    keep_on_phones: flag(v.keep_on_phones),
   };
 }
 
@@ -186,9 +331,14 @@ export function parseDocumentError(body: unknown): DocumentError | null {
     error === "not_found" ||
     error === "not_allowed" ||
     error === "bad_request" ||
-    error === "version_taken"
+    error === "version_taken" ||
+    error === "work_order_changed"
   )
     return { error };
+  if (error === "work_order_started")
+    return typeof b.issued_number === "number"
+      ? { error, issued_number: b.issued_number }
+      : null;
   if (!isDocumentRefusal(error)) return null;
   return typeof b.max_file_bytes === "number"
     ? { error, max_file_bytes: b.max_file_bytes }
@@ -204,7 +354,10 @@ export function documentsApi(
 ) {
   const call = apiCaller(server, parseDocumentError, options);
   const send = credentialFetch(server, devBuild, options.fetch);
-  const headers = { authorization: `Bearer ${token}` };
+  const headers = {
+    // i18n-ignore: HTTP authorization scheme
+    authorization: `Bearer ${token}`,
+  };
   const auth = { secret: true, token } as const;
   const partsPath = (version: string) =>
     `/api/document-versions/${id(version)}/parts`;
@@ -250,10 +403,44 @@ export function documentsApi(
           method: "POST",
           body:
             target.kind === "new"
-              ? { owner: target.owner, title: target.title, file }
+              ? {
+                  owner: target.owner,
+                  title: target.title,
+                  file,
+                  ...(target.safety ? { safety: true } : {}),
+                }
               : file,
         },
         parseUpload,
+      ),
+    workOrder: (workOrder: string) =>
+      call(
+        `/api/work-orders/${id(workOrder)}/documents`,
+        { ...auth, method: "GET" },
+        parseWorkOrderDocuments,
+      ),
+    /** `digest`: of the file as this phone rendered it, so Hum approves only its own bytes. */
+    approve: (version: string, digest: string) =>
+      call(
+        `/api/document-versions/${id(version)}/approve`,
+        { ...auth, method: "POST", body: { digest } },
+        parseWorkOrderDocuments,
+      ),
+    useVersion: (
+      workOrder: string,
+      document: string,
+      input: { version_id: string; seen: string },
+    ) =>
+      call(
+        `/api/work-orders/${id(workOrder)}/documents/${id(document)}/use`,
+        { ...auth, method: "POST", body: input },
+        parseWorkOrderDocuments,
+      ),
+    keepOnPhones: (document: string, keep: boolean) =>
+      call(
+        `/api/documents/${id(document)}/keep-on-phones`,
+        { ...auth, method: "PUT", body: { keep } },
+        parseKeepOnPhones,
       ),
     parts: (version: string) =>
       call(partsPath(version), { ...auth, method: "GET" }, parseParts),

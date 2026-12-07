@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import type { HealthResponse } from "@hum/server/health";
 import { type Fetch, humFetch } from "./api-call.ts";
 
@@ -23,35 +24,44 @@ export async function fetchHealth(
   }
   const body: unknown = await res.json().catch(() => null);
   if (isHealthResponse(body)) return { status: "loaded", body };
-  return { status: "failed", error: `Server answered HTTP ${res.status}` };
+  return {
+    status: "failed",
+    error: t("web.health.fetchHealth.error", { status: res.status }),
+  };
 }
 
 export function summarizeHealth(state: HealthState): HealthSummary {
   switch (state.status) {
     case "checking":
       return {
-        server: "Checking...",
-        database: "Checking...",
-        message: "Checking the Hum server.",
+        server: t("web.health.summarizeHealth.server"),
+        database: t("web.health.summarizeHealth.database"),
+        message: t("web.health.summarizeHealth.message"),
       };
     case "failed":
       return {
-        server: "Unreachable",
-        database: "Unknown",
-        message: `Hum can't reach its server (${state.error}). Is pnpm dev running?`,
+        server: t("web.health.summarizeHealth.server.2"),
+        database: t("web.health.summarizeHealth.database.2"),
+        message: t("web.health.summarizeHealth.message.2", {
+          error: state.error,
+        }),
       };
     case "loaded":
       if (state.body.database === "reachable") {
         return {
-          server: "Reachable",
-          database: `Reachable (${shortVersion(state.body.postgresVersion)})`,
-          message: "Server and database are both up.",
+          server: t("web.health.summarizeHealth.server.3"),
+          database: t("web.health.summarizeHealth.database.3", {
+            shortVersion: shortVersion(state.body.postgresVersion),
+          }),
+          message: t("web.health.summarizeHealth.message.3"),
         };
       }
       return {
-        server: "Reachable",
-        database: "Unreachable",
-        message: `The server is up but can't reach the database${state.body.error ? ` (${state.body.error})` : ""}.`,
+        server: t("web.health.summarizeHealth.server.3"),
+        database: t("web.health.summarizeHealth.database.4"),
+        message: t("web.health.summarizeHealth.message.4", {
+          value: state.body.error ? ` (${state.body.error})` : "",
+        }),
       };
   }
 }
@@ -65,7 +75,9 @@ function isHealthResponse(value: unknown): value is HealthResponse {
 }
 
 function shortVersion(version: string | null): string {
-  return version?.match(/^PostgreSQL [\d.]+/)?.[0] ?? "version unknown";
+  return (
+    version?.match(/^PostgreSQL [\d.]+/)?.[0] ?? t("web.health.shortVersion")
+  );
 }
 
 function errorMessage(err: unknown): string {

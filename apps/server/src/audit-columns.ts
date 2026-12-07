@@ -1,6 +1,7 @@
 import {
   AI_MODE_LABELS,
   assetTypeDrawings,
+  checklistStepKindLabels,
   commandFields,
   confirmReasonLabels,
   criticalityOf,
@@ -22,6 +23,7 @@ import {
   roles,
   siteClock,
   siteDayTime,
+  siteLanguageLabels,
   urgencyLabels,
   WEEKDAY_SHORT,
   weekRangeLabel,
@@ -556,6 +558,7 @@ export const AUDIT_COLUMNS = {
     request_limit_per_code: count("Requests per QR code an hour"),
     request_limit_per_device: count("Requests per device an hour"),
     request_photo_limit: count("Photos per request"),
+    language: oneOf("Close-out draft language", siteLanguageLabels),
   },
   site_ai_setting: {
     ...RECORD,
@@ -705,6 +708,7 @@ export const AUDIT_COLUMNS = {
       access_ended: "After access ended",
       closed: "After it was Closed",
       cancelled: "After it was Cancelled",
+      signed_off: "After the checklist was signed off",
     }),
     reject_reason: literal("Reason"),
     /** Read by `notedFields` in `audit.ts`, never as its own field. */
@@ -747,11 +751,18 @@ export const AUDIT_COLUMNS = {
       "asset_id",
       "location_id",
       "asset_type_id",
+      "work_order_id",
       "archived_at",
       "archived_by",
     ),
-    kind: oneOf("Kind", { technical: "Technical document" }),
+    kind: oneOf("Kind", {
+      technical: "Technical document",
+      instruction: "Work instruction",
+    }),
     title: literal("Title"),
+    safety: yesNo("Safety procedure"),
+    issued_version_id: reference("Issued version"),
+    keep_on_phones: yesNo("Keep on phones"),
   },
   document_version: {
     ...RECORD,
@@ -764,7 +775,11 @@ export const AUDIT_COLUMNS = {
       "part_count",
       "digest",
       "verified_at",
+      "approved_by",
+      "approved_by_name",
+      "approved_role",
     ),
+    approved_at: siteTime("Approved"),
     number: {
       name: "Version",
       show: (value) => (typeof value === "number" ? `v${value}` : UNSHOWN),
@@ -804,6 +819,116 @@ export const AUDIT_COLUMNS = {
     confirmed_for: person("Confirmed for"),
     confirm_reason: oneOf("Why they couldn't", confirmReasonLabels),
     confirm_note: literal("Reason"),
+  },
+  // AI close-out drafts (#165). The draft shows only when a person
+  // dismisses it; each decision on a drafted field is worded by
+  // `aiDraftFields` in `audit.ts`, with the person who decided as the actor.
+  closeout_draft: {
+    ...RECORD,
+    ...hidden(
+      "site_id",
+      "source_media_id",
+      "source_digest",
+      "language",
+      "transcript",
+      "spoken_language",
+      "proposal",
+      "failed_reason",
+      "attempts",
+      "decided_by",
+      "decided_by_name",
+      "decided_at",
+      "confirmed_at",
+    ),
+    state: oneOf("AI draft", {
+      drafting: "Drafting",
+      ready: "Waiting for a confirm",
+      failed: "Couldn't draft",
+      dismissed: "Dismissed",
+      confirmed: "Confirmed",
+    }),
+  },
+  closeout_ai_field: {
+    ...hidden(
+      "id",
+      "site_id",
+      "work_order_id",
+      "field",
+      "decision",
+      "decided_by_name",
+      "decided_for_name",
+      "follow_up_id",
+      "created_at",
+      "created_by",
+      "sync_seq",
+      "sync_txid",
+    ),
+    ai_value: composed("Hum’s draft"),
+    saved_value: composed("Saved"),
+    decided_for: person("Confirmed for"),
+    confirm_reason: oneOf("Why they couldn't", confirmReasonLabels),
+    confirm_note: literal("Reason"),
+  },
+  // Checklists (#171): steps a Planner builds, results and the sign-off
+  // a phone adds, and the site's templates.
+  checklist_step: {
+    ...RECORD,
+    ...hidden("site_id", "work_order_id", "position"),
+    section: literal("Section"),
+    kind: oneOf("Step type", checklistStepKindLabels),
+    title: literal("Step"),
+    required: yesNo("Required"),
+    reading_min: count("Lowest"),
+    reading_max: count("Highest"),
+    reading_unit: literal("Unit"),
+    from_template_id: reference("From template"),
+  },
+  checklist_result: {
+    ...hidden(
+      "id",
+      "site_id",
+      "work_order_id",
+      "recorded_by_name",
+      "made_offline",
+      "sync_seq",
+      "sync_txid",
+      "created_at",
+      "created_by",
+    ),
+    step_id: reference("Step"),
+    outcome: oneOf("Result", { pass: "Pass", fail: "Fail" }),
+    reading: count("Reading"),
+    note: literal("Note"),
+    recorded_at: siteTime("Recorded"),
+  },
+  checklist_signoff: {
+    ...hidden(
+      "id",
+      "site_id",
+      "work_order_id",
+      "signed_by_name",
+      "made_offline",
+      "sync_seq",
+      "sync_txid",
+      "created_at",
+      "created_by",
+    ),
+    signed_at: siteTime("Signed off"),
+  },
+  checklist_template: {
+    ...RECORD,
+    ...hidden("site_id", "source_work_order_id", "retired_by"),
+    name: literal("Template"),
+    steps: {
+      name: "Steps",
+      show: (v) =>
+        Array.isArray(v)
+          ? v.length === 1
+            ? "1 step"
+            : `${v.length} steps`
+          : UNSHOWN,
+    },
+    retired_at: siteTime("Retired"),
   },
   work_order_time: {
     ...RECORD,
@@ -862,6 +987,7 @@ export const AUDIT_COLUMNS = {
   work_order: {
     ...RECORD,
     follow_up_of: reference("Follow-up of"),
+    follow_up_step_id: reference("Raised from step"),
     ...hidden("site_id", "status_since", "priority_overridden", "target_from"),
     code: literal("Code"),
     asset_id: reference("Asset"),

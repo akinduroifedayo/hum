@@ -1,5 +1,7 @@
+import { t } from "@hum/i18n/mobile";
 import {
   auditMonoValue,
+  checklistValueOf,
   conflictFieldLabel,
   correctedValue,
   correctionFor,
@@ -46,6 +48,7 @@ import {
   acceptEffectOf,
   acceptsAsNote,
   type Choice,
+  correctedChecklistValue,
   type Decision,
   decisionEffect,
   type Inbox,
@@ -346,6 +349,7 @@ function LateRow({
     closed: copy.editToClosed,
     cancelled: copy.editToCancelled,
     access_ended: copy.afterAccessEnded,
+    signed_off: copy.resultAfterSignOff,
   }[entry.late_reason];
   const received = timeText(entry.client_received_at, new Date(), timeZone);
   const final = !entry.pending && entry.status === "resolved";
@@ -595,10 +599,12 @@ function LateSheet({
           {entry.late_reason === "retired"
             ? copy.lateTitleRetired(noun(entry.table_name))
             : entry.late_reason === "closed"
-              ? copy.lateTitleLocked("Closed")
+              ? copy.lateTitleLocked("closed")
               : entry.late_reason === "cancelled"
-                ? copy.lateTitleLocked("Cancelled")
-                : copy.lateTitleAccess(name)}
+                ? copy.lateTitleLocked("cancelled")
+                : entry.late_reason === "signed_off"
+                  ? copy.resultAfterSignOff
+                  : copy.lateTitleAccess(name)}
         </HumText>
         <HumText type="body" color={colors.textSecondary}>
           {picked
@@ -675,6 +681,7 @@ function LateSheet({
               closed: copy.closedAt,
               cancelled: copy.cancelledAt,
               access_ended: copy.accessEndedAt,
+              signed_off: copy.signedOffAt,
             }[entry.late_reason]
           }
           value={at(entry.late_at)}
@@ -835,7 +842,12 @@ function rowLine(item: InboxItem, timeZone: string, now: number): string {
     case "clash": {
       const c = item.conflict;
       const field = conflictFieldLabel(c.table_name, c.field);
-      return `${field} · ${c.client_name ?? ""} vs ${c.server_steps.at(-1)?.name ?? copy.alreadyInHum} · ${at(c.created_at)}`;
+      return t("mobile.inbox.InboxTab.rowLine", {
+        field,
+        value: c.client_name ?? "",
+        value2: c.server_steps.at(-1)?.name ?? copy.alreadyInHum,
+        at: at(c.created_at),
+      });
     }
     case "not_applied":
       return notAppliedReason(item.refusal, item.decided);
@@ -1123,12 +1135,14 @@ function CorrectedField({
   onChange,
   problem,
   date,
+  numeric,
 }: {
   accessibilityLabel?: string;
   value: string;
   onChange: (text: string) => void;
   problem: string | null;
   date: boolean;
+  numeric?: boolean;
 }) {
   const { colors, platform } = useShell();
   return (
@@ -1137,9 +1151,20 @@ function CorrectedField({
         accessibilityLabel={accessibilityLabel}
         value={value}
         onChangeText={onChange}
-        placeholder={date ? "YYYY-MM-DD" : undefined}
+        placeholder={
+          date
+            ? t("mobile.inbox.InboxTab.CorrectedField.placeholder")
+            : undefined
+        }
         placeholderTextColor={colors.textMuted}
         autoCorrect={false}
+        keyboardType={
+          numeric
+            ? platform === "ios"
+              ? "numbers-and-punctuation"
+              : "numeric"
+            : undefined
+        }
         style={[
           styles.input,
           {
@@ -1192,14 +1217,33 @@ function ClashSheet({
   const firstValue = isBlank(c.base_value);
   const serverWas =
     steps.length > 1
-      ? `Was ${show(c.base_value)}, then ${steps
-          .slice(0, -1)
-          .map((s) => `${show(s.value)} at ${at(s.at)}`)
-          .join(", then ")}`
+      ? t("mobile.inbox.InboxTab.ClashSheet.serverWas.3", {
+          show: show(c.base_value),
+          join: steps
+            .slice(0, -1)
+            .map((s) =>
+              t("mobile.inbox.InboxTab.ClashSheet.serverWas", {
+                show: show(s.value),
+                at: at(s.at),
+              }),
+            )
+            .join(t("mobile.inbox.InboxTab.ClashSheet.serverWas.2")),
+        })
       : firstValue
         ? undefined
-        : `Was ${show(c.base_value)}`;
-  const who = `${c.client_name ?? "Someone"} changed it ${inSentence(deviceLabel(c, deviceId))} at ${at(made.at)}${c.client_made_offline ? ` with ${copy.noSignal}` : ""}. ${last?.name ?? "Someone"} changed it in Hum at ${at(last?.at ?? c.created_at)}. Nothing changes until someone chooses.`;
+        : t("mobile.inbox.InboxTab.ClashSheet.serverWas.4", {
+            show: show(c.base_value),
+          });
+  const who = t("mobile.inbox.InboxTab.ClashSheet.who.3", {
+    value: c.client_name ?? t("mobile.inbox.InboxTab.ClashSheet.who"),
+    inSentence: inSentence(deviceLabel(c, deviceId)),
+    at: at(made.at),
+    value2: c.client_made_offline
+      ? t("mobile.inbox.InboxTab.ClashSheet.who.2", { noSignal: copy.noSignal })
+      : "",
+    value3: last?.name ?? t("mobile.inbox.InboxTab.ClashSheet.who"),
+    at2: at(last?.at ?? c.created_at),
+  });
 
   const save = () => {
     const value = correctedValue(c.table_name, c.field, text);
@@ -1218,10 +1262,22 @@ function ClashSheet({
         field={field}
         value={show(c.client_value)}
         meta={[
-          `Made ${at(made.at)} on the device${c.client_made_offline ? ` · ${copy.noSignal}` : ""}${made.clockAhead ? ` · ${copy.clockAhead}` : ""}`,
-          `Reached Hum ${at(c.client_received_at)}`,
+          t("mobile.inbox.InboxTab.ClashSheet.meta", {
+            at: at(made.at),
+            value: c.client_made_offline ? ` · ${copy.noSignal}` : "",
+            value2: made.clockAhead ? ` · ${copy.clockAhead}` : "",
+          }),
+          t("mobile.inbox.InboxTab.ClashSheet.meta.2", {
+            at: at(c.client_received_at),
+          }),
         ]}
-        was={firstValue ? undefined : `Was ${show(c.base_value)}`}
+        was={
+          firstValue
+            ? undefined
+            : t("mobile.inbox.InboxTab.ClashSheet.was", {
+                show: show(c.base_value),
+              })
+        }
       />
       <ValueCard
         label={copy.alreadyInHum}
@@ -1427,21 +1483,43 @@ function NotAppliedSheet({
     Object.fromEntries(
       Object.entries(change.fields).map(([k, v]) => [
         k,
-        typeof v === "string" ? v : "",
+        typeof v === "string" || typeof v === "number" ? String(v) : "",
       ]),
     ),
   );
   const [problem, setProblem] = useState<string | null>(null);
+  const checklistEntry = change.table === "checklist_result";
+  const checklistValue = checklistEntry
+    ? checklistValueOf(change.fields)
+    : null;
   const entered =
-    change.table === "sync_conflict" || change.table === "request"
+    change.table === "sync_conflict" ||
+    change.table === "request" ||
+    change.table === "checklist_signoff"
       ? []
-      : Object.entries(change.fields);
+      : checklistEntry
+        ? Object.entries(change.fields).filter(
+            ([field]) =>
+              field === checklistValue?.kind ||
+              (field === "outcome" && checklistValue?.kind === "pass_fail"),
+          )
+        : Object.entries(change.fields);
+  const labelOf = (field: string) =>
+    checklistEntry
+      ? ({
+          reading: t("mobile.inbox.InboxTab.NotAppliedSheet.labelOf.reading"),
+          note: t("mobile.inbox.InboxTab.NotAppliedSheet.labelOf.note"),
+          outcome: t("mobile.inbox.InboxTab.NotAppliedSheet.labelOf.outcome"),
+        }[field] ?? field)
+      : conflictFieldLabel(change.table, field);
 
   const send = () => {
     if (!choices.correct) return;
     const fields: Record<string, Json> = {};
     for (const f of choices.fields) {
-      const value = correctedValue(change.table, f, drafts[f] ?? "");
+      const value = checklistEntry
+        ? correctedChecklistValue(f, drafts[f] ?? "")
+        : correctedValue(change.table, f, drafts[f] ?? "");
       if (!value) return setProblem(copy.correctedProblem);
       fields[f] = value.value;
     }
@@ -1457,7 +1535,7 @@ function NotAppliedSheet({
         title={notAppliedTitle(refusal)}
         body={
           readingUnavailable
-            ? "Hum couldn’t verify the nameplate reading. You can add the same values as a manual asset."
+            ? t("mobile.inbox.InboxTab.NotAppliedSheet.body")
             : notAppliedReason(refusal, item.decided)
         }
       />
@@ -1474,8 +1552,14 @@ function NotAppliedSheet({
           {entered.map(([field, value]) => (
             <InfoRow
               key={field}
-              label={conflictFieldLabel(change.table, field)}
-              value={show(value)}
+              label={labelOf(field)}
+              value={
+                field === "outcome" && checklistEntry
+                  ? value === "pass"
+                    ? t("mobile.inbox.InboxTab.NotAppliedSheet.value")
+                    : t("mobile.inbox.InboxTab.NotAppliedSheet.value.2")
+                  : show(value)
+              }
             />
           ))}
         </Section>
@@ -1485,7 +1569,7 @@ function NotAppliedSheet({
           {choices.fields.map((f) => (
             <View key={f} style={styles.field}>
               <HumText type="meta" color={colors.textSecondary}>
-                {conflictFieldLabel(change.table, f)}
+                {labelOf(f)}
               </HumText>
               <CorrectedField
                 value={drafts[f] ?? ""}
@@ -1494,7 +1578,9 @@ function NotAppliedSheet({
                   setProblem(null);
                 }}
                 problem={null}
+                accessibilityLabel={labelOf(f)}
                 date={correctionFor(change.table, f) === "date"}
+                numeric={checklistEntry && f === "reading"}
               />
             </View>
           ))}
@@ -1514,7 +1600,7 @@ function NotAppliedSheet({
         <>
           {readingUnavailable ? (
             <WideButton
-              label="Add as manual asset"
+              label={t("mobile.inbox.InboxTab.NotAppliedSheet.label")}
               onPress={() => {
                 actions.resend(change.change_id, {});
                 onDone();
@@ -1610,7 +1696,12 @@ function SettledFirstSheet({
         field={field}
         value={attemptValue}
         meta={[
-          `Made ${at(item.attempt.change.made_at)}${item.attempt.change.made_offline ? ` · ${copy.noSignal}` : ""}`,
+          t("mobile.inbox.InboxTab.SettledFirstSheet.meta", {
+            at: at(item.attempt.change.made_at),
+            value: item.attempt.change.made_offline
+              ? ` · ${copy.noSignal}`
+              : "",
+          }),
         ]}
       />
       {item.record ? (

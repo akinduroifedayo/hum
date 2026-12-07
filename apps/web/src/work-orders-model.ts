@@ -1,6 +1,8 @@
+import { t } from "@hum/i18n/web";
 import {
   type Action,
   allowedMoves,
+  type ChecklistFollowUp,
   type CriticalityAnswers,
   type CriticalityLevel,
   currentSite,
@@ -55,9 +57,12 @@ import {
   type WorkOrderPlan,
   type WorkOrderStatus,
   type WorkOrdersView,
+  type WorkType,
   workingRunsAround,
   workOrderLists,
+  workTypeLabels,
 } from "@hum/session";
+import { closeOutCopy } from "./close-out-copy.ts";
 import { closeOutRefusal } from "./close-out-model.ts";
 import { mediaCopy } from "./media-copy.ts";
 import { readinessCopy } from "./readiness-copy.ts";
@@ -333,20 +338,20 @@ export function mayReopen(
 
 function statusLabel(status: WorkOrderStatus): string | undefined {
   return {
-    requested: "Requested",
-    approved: "Approved",
-    planned: "Planned",
-    scheduled: "Scheduled",
-    in_progress: "In progress",
-    on_hold: "On hold",
-    complete: "Complete",
-    closed: "Closed",
-    cancelled: "Cancelled",
+    requested: t("web.work-orders-model.statusLabel.requested"),
+    approved: t("web.work-orders-model.statusLabel.approved"),
+    planned: t("web.work-orders-model.statusLabel.planned"),
+    scheduled: t("web.work-orders-model.statusLabel.scheduled"),
+    in_progress: t("web.work-orders-model.statusLabel.in_progress"),
+    on_hold: t("web.work-orders-model.statusLabel.on_hold"),
+    complete: t("web.work-orders-model.statusLabel.complete"),
+    closed: t("web.work-orders-model.statusLabel.closed"),
+    cancelled: t("web.work-orders-model.statusLabel.cancelled"),
   }[status];
 }
 
 export type WorkOrderDialog =
-  | { kind: "new"; source?: WorkOrder }
+  | { kind: "new"; source?: WorkOrder; stepFollowUp?: ChecklistFollowUp }
   | { kind: "start"; id: string }
   | { kind: "readinessChoose"; id: string }
   | { kind: "readinessSetBack"; id: string; check: ReadinessCheckName }
@@ -433,6 +438,8 @@ export function refusalText(
   failure: WorkOrdersFailure,
   code: string,
   statusNow: WorkOrderStatus | null,
+  /** The work order's type and whether the viewer may add a checklist, for `work_order_closeout_no_checklist` (#400). */
+  checklistFor?: { workType: WorkType; mayAuthor: boolean },
 ): string {
   switch (failure.error) {
     case "no_connection":
@@ -449,6 +456,13 @@ export function refusalText(
       return words.refused.work_order_locked(code);
     case "work_order_media_uploading":
       return words.refused.work_order_media_uploading;
+    case "work_order_closeout_no_checklist":
+      return checklistFor
+        ? closeOutCopy.needsChecklist(
+            workTypeLabels[checklistFor.workType],
+            checklistFor.mayAuthor,
+          )
+        : words.refused.other;
     case "work_order_permit_not_met":
     case "work_order_readiness_not_applicable":
     case "work_order_readiness_choice_status":
@@ -510,7 +524,14 @@ export function refusalReloads(failure: WorkOrdersFailure): boolean {
     failure.error === "work_order_readiness_not_assigned" ||
     failure.error === "role_refused" ||
     failure.error === "work_order_not_assigned" ||
+    failure.error === "work_order_closeout_no_checklist" ||
+    failure.error === "work_order_closeout_incomplete" ||
     failure.error === "work_order_closeout_changed" ||
+    failure.error === "work_order_closeout_draft_missing" ||
+    failure.error === "work_order_closeout_draft_not_ready" ||
+    failure.error === "work_order_closeout_draft_changed" ||
+    failure.error === "work_order_closeout_draft_decided" ||
+    failure.error === "work_order_closeout_draft_ai_off" ||
     failure.error === "work_order_person_invalid" ||
     failure.error === "work_order_crew_invalid" ||
     failure.error === "work_order_shift_invalid" ||
@@ -727,7 +748,9 @@ export function offShiftReason(
   return words.offShift(
     shift.name,
     dayLabel(day),
-    workingRunsAround(shift, day).join(" and "),
+    workingRunsAround(shift, day).join(
+      t("web.work-orders-model.offShiftReason"),
+    ),
   );
 }
 

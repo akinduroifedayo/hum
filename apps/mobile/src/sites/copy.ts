@@ -1,76 +1,81 @@
+import { t } from "@hum/i18n/mobile";
 export const notOnDevice = {
-  title: (site: string) => `${site} isn’t on this device yet`,
+  title: (site: string) => t("mobile.sites.copy.notOnDevice.title", { site }),
   body: (current: string) =>
-    `Connect to the internet once to open it. You can keep working at ${current}.`,
-  ok: "OK",
+    t("mobile.sites.copy.notOnDevice.body", { current }),
+  ok: t("mobile.sites.copy.notOnDevice.ok"),
 };
 
 export const bar = {
-  backTo: (parent: string) => `Back to ${parent}`,
+  backTo: (parent: string) => t("mobile.sites.copy.bar.backTo", { parent }),
 };
 
 export const sitesScreen = {
-  title: "Sites",
-  back: "Back",
-  manage: "Manage",
-  newSite: "New site",
-  current: "Current",
+  title: t("mobile.sites.copy.sitesScreen.title"),
+  back: t("mobile.sites.copy.sitesScreen.back"),
+  manage: t("mobile.sites.copy.sitesScreen.manage"),
+  newSite: t("mobile.sites.copy.sitesScreen.newSite"),
+  current: t("mobile.sites.copy.sitesScreen.current"),
   /** `Central Time (Chicago) · USD`; a site saved before #65 may have no currency yet. */
   line: (timeZone: string, currency: string) =>
     currency ? `${timeZone} · ${currency}` : timeZone,
   onlySite: {
-    title: (site: string) => `${site} is your only site.`,
-    body: "Add a site when you run more than one plant. Each site keeps its own assets, people, time zone and currency.",
+    title: (site: string) =>
+      t("mobile.sites.copy.sitesScreen.onlySite.title", { site }),
+    body: t("mobile.sites.copy.sitesScreen.onlySite.body"),
   },
 };
 
 export const loadError = {
-  title: "Couldn’t refresh.",
-  body: "Showing what this phone saved.",
-  action: "Try again",
+  title: t("mobile.sites.copy.loadError.title"),
+  body: t("mobile.sites.copy.loadError.body"),
+  action: t("mobile.sites.copy.loadError.action"),
 };
 
 export const noConnection = {
-  title: "No connection.",
-  body: "Sites need a connection to change.",
+  title: t("mobile.sites.copy.noConnection.title"),
+  body: t("mobile.sites.copy.noConnection.body"),
 };
 
 export const siteForm = {
-  newTitle: "New site",
-  editTitle: "Edit site",
-  save: "Save",
-  cancel: "Cancel",
-  close: "Close",
-  name: "Name",
-  namePlaceholder: "For example, Dallas Plant 02",
-  nameInlinePlaceholder: "Dallas Plant 02",
-  code: "Short code",
-  codePlaceholder: "D02",
-  codeHelp: "Shown on the site chip at the top of the app. 2 to 4 characters.",
-  timeZone: "Time zone",
-  currency: "Currency",
-  adminNote: "You’ll be the Admin of this site.",
+  newTitle: t("mobile.sites.copy.siteForm.newTitle"),
+  editTitle: t("mobile.sites.copy.siteForm.editTitle"),
+  save: t("mobile.sites.copy.siteForm.save"),
+  cancel: t("mobile.sites.copy.siteForm.cancel"),
+  close: t("mobile.sites.copy.siteForm.close"),
+  name: t("mobile.sites.copy.siteForm.name"),
+  namePlaceholder: t("mobile.sites.copy.siteForm.namePlaceholder"),
+  nameInlinePlaceholder: t("mobile.sites.copy.siteForm.nameInlinePlaceholder"),
+  code: t("mobile.sites.copy.siteForm.code"),
+  codePlaceholder: t("mobile.sites.copy.siteForm.codePlaceholder"),
+  codeHelp: t("mobile.sites.copy.siteForm.codeHelp"),
+  timeZone: t("mobile.sites.copy.siteForm.timeZone"),
+  currency: t("mobile.sites.copy.siteForm.currency"),
+  adminNote: t("mobile.sites.copy.siteForm.adminNote"),
   codeTaken: (code: string, takenBy: string | null) =>
-    `${code} is already used by ${takenBy ?? "another site"}. Choose another code.`,
-  failed: "Hum couldn’t save this site. Try again.",
+    t("mobile.sites.copy.siteForm.codeTaken.2", {
+      code,
+      value: takenBy ?? t("mobile.sites.copy.siteForm.codeTaken"),
+    }),
+  failed: t("mobile.sites.copy.siteForm.failed"),
 };
 
 export const discard = {
-  title: "Discard your changes?",
+  title: t("mobile.sites.copy.discard.title"),
   /** The site's name before this edit, or null for a new site. */
   body: (site: string | null) =>
     site === null
-      ? "This site isn’t saved yet."
-      : `Your edits to ${site} aren’t saved.`,
-  keep: "Keep editing",
-  discard: "Discard",
+      ? t("mobile.sites.copy.discard.body")
+      : t("mobile.sites.copy.discard.body.2", { site }),
+  keep: t("mobile.sites.copy.discard.keep"),
+  discard: t("mobile.sites.copy.discard.discard"),
 };
 
 export const refused = {
-  title: "Your roles changed",
+  title: t("mobile.sites.copy.refused.title"),
   body: (site: string, action: string) =>
-    `Your roles at ${site} no longer let you ${action}. Nothing was changed. This screen now shows what you can do.`,
-  addSites: "add sites",
-  editSite: "edit this site",
-  ok: "OK",
+    t("mobile.sites.copy.refused.body", { site, action }),
+  addSites: t("mobile.sites.copy.refused.addSites"),
+  editSite: t("mobile.sites.copy.refused.editSite"),
+  ok: t("mobile.sites.copy.refused.ok"),
 };

@@ -961,6 +961,7 @@ export function Shell({
               onOpened={clearWorkOrderOpening}
               onDowntimeChanged={assets.reload}
               onCrews={mayCrews ? () => setPage("crews") : undefined}
+              {...(documents ? { documents: documents.api } : {})}
               onOpenAsset={(id) => {
                 const row = assets.tree.get(id);
                 if (!row) return;
@@ -1021,6 +1022,7 @@ export function Shell({
               session={session}
               organisation={sites.organisation}
               api={ai.api}
+              sitesApi={sites.api}
               online={sites.online}
               layout={layout}
               notify={notify}
@@ -1282,6 +1284,7 @@ export function Shell({
                             ? { ok: true, value: ownerDocumentsList(r.value) }
                             : r;
                         }}
+                        online={sites.online}
                         notify={notify}
                       />
                     )
@@ -1381,6 +1384,7 @@ export function Shell({
                         owner={{ kind: "asset", id: asset.id }}
                         heading={documentsCopy.documentsCount}
                         load={() => documents.api.forAsset(asset.id)}
+                        online={sites.online}
                         notify={notify}
                       />
                     )
@@ -1405,6 +1409,7 @@ export function Shell({
                               ? { ok: true, value: ownerDocumentsList(r.value) }
                               : r;
                           }}
+                          online={sites.online}
                           notify={notify}
                         />
                       </div>

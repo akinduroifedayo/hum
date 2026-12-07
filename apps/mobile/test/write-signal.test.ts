@@ -4,6 +4,7 @@ import { httpTransport } from "@hum/sync/device";
 import { assetTypesApi } from "../src/asset-types/api.ts";
 import {
   credentialFetch,
+  humReplies,
   humWrites,
   observeWrites,
 } from "../src/auth/server.ts";
@@ -109,5 +110,43 @@ describe("every way the phone writes moves it", () => {
       await moved(() => transport.push({ changes: [] }).catch(() => undefined)),
       1,
     );
+  });
+});
+
+// Any reply from Hum, a read or an error status included, tells the phone
+// store that Hum was reachable, so work made before it isn't marked made
+// offline (#396). No connection tells it nothing.
+describe("the reply signal (auth/server.ts)", () => {
+  it("tells a server's subscribers about every reply from it, reads and errors included, and nothing with no connection", async () => {
+    let told = 0;
+    const stop = humReplies.subscribe(SERVER, () => {
+      told += 1;
+    });
+    await observeWrites(answering(200))(`${SERVER}/api/session`, {});
+    await observeWrites(answering(503))(`${SERVER}/api/sync/push`, {
+      method: "POST",
+    });
+    await observeWrites(async () => {
+      throw new TypeError("Network request failed");
+    })(SERVER, {}).catch(() => undefined);
+    stop();
+    await observeWrites(answering(200))(SERVER, {});
+    assert.equal(told, 2);
+  });
+
+  it("ignores replies from another server, even one whose address starts the same or sits under it", async () => {
+    let told = 0;
+    const stop = humReplies.subscribe(SERVER, () => {
+      told += 1;
+    });
+    await observeWrites(answering(200))(
+      "https://hum.oldplant.example/api/session",
+      {},
+    );
+    await observeWrites(answering(200))(`${SERVER}.evil.example/api`, {});
+    // Another Hum on the same host under a path: its API isn't `${SERVER}/api/`.
+    await observeWrites(answering(200))(`${SERVER}/old-hum/api/session`, {});
+    stop();
+    assert.equal(told, 0);
   });
 });

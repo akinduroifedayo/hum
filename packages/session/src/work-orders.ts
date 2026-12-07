@@ -1,9 +1,16 @@
+import type { ChecklistStepField, ChecklistStepProblem } from "./checklist.ts";
 import {
   type CloseOut,
   closeOutOf,
   type LateCloseOut,
   lateCloseOutOf,
 } from "./close-out.ts";
+import {
+  type CloseOutAiField,
+  type CloseOutDraft,
+  closeOutAiFieldOf,
+  closeOutDraftOf,
+} from "./close-out-draft.ts";
 import { type Media, mediaOf } from "./media.ts";
 import { isObject } from "./parse.ts";
 import { isRole, type Role } from "./roles.ts";
@@ -111,6 +118,8 @@ export interface WorkOrder extends WorkOrderPlan {
   /** The readiness checks that apply, met or not (#159); none is Ready. */
   readiness: ReadinessCheck[];
   follow_up_of?: string | null;
+  /** The checklist step it was raised from, on the work order it follows up (#171). */
+  follow_up_step_id?: string | null;
   created_by: string;
   created_at: string;
   version: number;
@@ -118,6 +127,7 @@ export interface WorkOrder extends WorkOrderPlan {
 
 export interface NewWorkOrder {
   follow_up_of?: string;
+  follow_up_step_id?: string;
   asset_id: string | null;
   location_id: string;
   title: string;
@@ -219,6 +229,7 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_time_kept",
   "work_order_time_not_own",
   // Close-out by hand (#162).
+  "work_order_closeout_no_checklist",
   "work_order_closeout_incomplete",
   "work_order_closeout_unconfirmed",
   "work_order_closeout_changed",
@@ -226,6 +237,28 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_closeout_confirm_for_invalid",
   "work_order_closeout_invalid",
   "work_order_closeout_kept",
+  // AI close-out drafts (#165).
+  "work_order_closeout_draft_missing",
+  "work_order_closeout_draft_not_ready",
+  "work_order_closeout_draft_changed",
+  "work_order_closeout_draft_decided",
+  "work_order_closeout_draft_ai_off",
+  "work_order_closeout_draft_invalid",
+  "work_order_closeout_draft_kept",
+  "work_order_closeout_draft_needs_person",
+  // Checklists (#171).
+  "checklist_frozen",
+  "checklist_step_invalid",
+  "checklist_step_removed",
+  "checklist_result_invalid",
+  "checklist_signed_off",
+  "checklist_empty",
+  "checklist_incomplete",
+  "checklist_signer_required",
+  "checklist_order_changed",
+  "checklist_template_kept",
+  "checklist_template_retired",
+  "checklist_template_name_taken",
 ] as const;
 export type WorkOrderRefusal = (typeof WORK_ORDER_REFUSALS)[number];
 
@@ -234,6 +267,8 @@ export function isWorkOrderRefusal(value: unknown): value is WorkOrderRefusal {
 }
 
 export type WorkOrderField =
+  | ChecklistStepField
+  | "name"
   | "title"
   | "description"
   | "estimated_hours"
@@ -242,14 +277,18 @@ export type WorkOrderField =
   | "problem"
   | "cause"
   | "remedy"
-  | "parts_used";
+  | "parts_used"
+  | "follow_up";
 export type WorkOrderProblem =
+  | ChecklistStepProblem
   | "blank"
   | "too_long"
   | "not_hours"
   | "part_name_blank"
   | "quantity"
-  | "too_many_parts";
+  | "too_many_parts"
+  /** An edit sent with a draft confirm on a field Hum didn't offer (#165). */
+  | "not_offered";
 
 export type WorkOrderError =
   | { error: "not_found" }
@@ -398,6 +437,7 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     finish_by: finish,
     readiness: readinessOf(row.readiness),
     follow_up_of: id(row.follow_up_of),
+    follow_up_step_id: id(row.follow_up_step_id),
     ...workOrderPlanOf(row),
     created_by: createdBy,
     created_at: createdAt,
@@ -524,6 +564,10 @@ export interface WorkOrderDetail {
   closeout: CloseOut | null;
   /** Close-out edits and confirms that arrived late, until decided (#162). */
   late_closeout: LateCloseOut[];
+  /** Hum's AI draft of the close-out, or null (#165). Hum always sends it. */
+  closeout_draft?: CloseOutDraft | null;
+  /** Every decision on a drafted field, oldest first (AI rule 6). */
+  closeout_ai_fields?: CloseOutAiField[];
 }
 
 export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
@@ -540,7 +584,20 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
       ? null
       : closeOutOf(body.closeout);
   if (body.closeout && !closeout) return null;
-  return order && events && media && holds && time && lateTime && lateCloseOut
+  const draft =
+    body.closeout_draft === undefined || body.closeout_draft === null
+      ? null
+      : closeOutDraftOf(body.closeout_draft);
+  if (body.closeout_draft && !draft) return null;
+  const aiFields = listOf(body.closeout_ai_fields ?? [], closeOutAiFieldOf);
+  return order &&
+    events &&
+    media &&
+    holds &&
+    time &&
+    lateTime &&
+    lateCloseOut &&
+    aiFields
     ? {
         work_order: order,
         events,
@@ -550,6 +607,8 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
         late_time: lateTime,
         closeout,
         late_closeout: lateCloseOut,
+        closeout_draft: draft,
+        closeout_ai_fields: aiFields,
       }
     : null;
 }

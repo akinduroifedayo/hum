@@ -66,7 +66,7 @@ export function apiCaller<E>(
   return async function call<T, F = never>(
     path: string,
     init: {
-      method: "GET" | "POST" | "PATCH";
+      method: "GET" | "POST" | "PATCH" | "PUT";
       secret: boolean;
       token?: string;
       body?: unknown;
@@ -84,7 +84,12 @@ export function apiCaller<E>(
           ...(init.body === undefined
             ? {}
             : { "content-type": "application/json" }),
-          ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
+          ...(init.token
+            ? {
+                // i18n-ignore: HTTP authorization scheme
+                authorization: `Bearer ${init.token}`,
+              }
+            : {}),
         },
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
       });

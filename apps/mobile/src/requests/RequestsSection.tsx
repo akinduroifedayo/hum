@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   approvePreview,
   bySuggestedUrgency,
@@ -28,6 +29,7 @@ import { Icon } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Choice, Input, UrgencyList } from "../work-orders/WorkOrdersScreen";
+import { AiMark } from "./AiMark";
 import { requestsCopy as words } from "./copy.ts";
 import {
   mayTakeBack,
@@ -57,7 +59,8 @@ export interface PhoneRequests extends TriageContext {
 /** The Inbox item id a request opens under. */
 export const requestItemId = (id: string) => `request:${id}`;
 
-const codeOf = (w: TriageOrder) => w.code ?? "WO-…";
+const codeOf = (w: TriageOrder) =>
+  w.code ?? t("mobile.requests.RequestsSection.codeOf");
 
 export function RequestsSection({
   requests,
@@ -306,9 +309,7 @@ export function RequestSheet({
           </HumText>
           {suggestion?.urgency ? (
             <>
-              <HumText type="body" color={colors.focus}>
-                {words.aiUrgency(urgencyLabels[suggestion.urgency.value])}
-              </HumText>
+              <AiMark value={urgencyLabels[suggestion.urgency.value]} />
               <HumText type="body" color={colors.textSecondary}>
                 {suggestion.urgency.reason}
               </HumText>
@@ -436,7 +437,9 @@ export function RequestSheet({
                   label={`${codeOf(w)} · ${w.title}`}
                   detail={[
                     workOrderStatusLabels[w.status],
-                    `Priority ${w.priority}`,
+                    t("mobile.requests.RequestsSection.RequestSheet.detail", {
+                      priority: w.priority,
+                    }),
                     w.id === match?.id ? words.humsMatch : null,
                   ]
                     .filter(Boolean)

@@ -41,11 +41,15 @@ import {
   type MediaRefusal,
   type NameplateError,
   newAssetDowntimeOf,
+  newStepFields,
   normalisePassword,
   type PeopleError,
   parseAddPersonRequest,
   parseAssetCommand,
   parseAuditFilter,
+  parseChecklistResultInput,
+  parseChecklistSignoffInput,
+  parseChecklistStepChanges,
   parseCloseOutChanges,
   parseCloseOutCommand,
   parseCloseOutSettingInput,
@@ -117,12 +121,17 @@ import {
 } from "./assets.ts";
 import type { AuditService } from "./audit.ts";
 import type { AuthService, Identity } from "./auth.ts";
+import { type ChecklistError, readTemplateChanges } from "./checklists.ts";
+import type { CloseOutDraftsService } from "./close-out-draft.ts";
 import type { ConflictsService } from "./conflicts.ts";
 import {
   type DocumentsService,
+  readApprovalDigest,
   readDocumentFile,
   readDocumentNote,
+  readKeepOnPhones,
   readNewDocument,
+  readUseVersion,
 } from "./documents.ts";
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
@@ -414,6 +423,7 @@ const DOCUMENT_STATUS = {
   part_hash_wrong: 400,
   document_digest_mismatch: 422,
   version_taken: 409,
+  work_order_changed: 409,
   invalid: 400,
   bad_request: 400,
   not_allowed: 403,
@@ -814,6 +824,8 @@ export function createApp({
     weekDrafts?: WeekDraftsService;
     /** Without it, the nameplate reading routes don't exist. */
     nameplate?: NameplateService;
+    /** Without it, no site drafts close-outs and Try again answers AI off (#165). */
+    closeOutDrafts?: CloseOutDraftsService;
   };
 }) {
   const app = new Hono();
@@ -1423,7 +1435,11 @@ export function createApp({
     app.get("/api/sites/:siteId/work-orders", async (c) => {
       const req = await workOrderRequest(c, "siteId");
       if ("answer" in req) return req.answer;
-      const result = await workOrders.list(req.personId, req.id);
+      const result = await workOrders.list(
+        req.personId,
+        req.id,
+        c.req.query("break_in") === "1",
+      );
       return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
@@ -1578,9 +1594,14 @@ export function createApp({
         : c.json(result.detail);
     });
 
+    // An AI draft (#165): confirmed, confirmed in someone's place or
+    // dismissed through the same authority as a confirm.
     for (const [path, kind] of [
       ["confirm", "confirm"],
       ["confirm-for", "confirm_for"],
+      ["draft/confirm", "confirm_draft"],
+      ["draft/confirm-for", "confirm_draft_for"],
+      ["draft/dismiss", "dismiss_draft"],
     ] as const)
       app.post(`/api/work-orders/:id/close-out/${path}`, async (c) => {
         const req = await workOrderRequest(c, "id");
@@ -1599,6 +1620,216 @@ export function createApp({
           ? workOrderError(c, result)
           : c.json(result.detail);
       });
+
+    // Try again on a draft that failed (#165); with no drafting service no
+    // site drafts.
+    app.post("/api/work-orders/:id/close-out/draft/retry", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const tried = services.closeOutDrafts
+        ? await services.closeOutDrafts.retry(req.personId, req.id)
+        : ({ error: "work_order_closeout_draft_ai_off" } as const);
+      if ("error" in tried) return workOrderError(c, tried);
+      const result = await workOrders.detail(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    // Checklists (#171; WO rule 22). A Planner builds the steps and the
+    // site's templates; results and the sign-off come from phones through
+    // sync, or here, through the same authority.
+    const checklistError = (c: Context, error: ChecklistError) =>
+      error.error === "wrong_site"
+        ? c.json({ error: "not_found" }, 404)
+        : workOrderError(c, error);
+    const checklistAnswer = <T extends object>(
+      c: Context,
+      result: T | ChecklistError,
+      status: 200 | 201 = 200,
+    ) =>
+      "error" in result
+        ? checklistError(c, result as ChecklistError)
+        : c.json(result, status);
+    const stepParam = (c: Context): string | null => {
+      const id = c.req.param("stepId") ?? "";
+      return UUID.test(id) ? id.toLowerCase() : null;
+    };
+
+    app.get("/api/work-orders/:id/checklist", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.read(req.personId, req.id),
+      );
+    });
+
+    app.post("/api/work-orders/:id/checklist/steps", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const changes = parseChecklistStepChanges(await readBody(c));
+      const fields = changes && newStepFields(changes);
+      if (!fields) return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.addStep(req.personId, req.id, fields),
+        201,
+      );
+    });
+
+    app.patch("/api/work-orders/:id/checklist/steps/:stepId", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const stepId = stepParam(c);
+      if (!stepId) return workOrderError(c, { error: "not_found" });
+      const changes = parseChecklistStepChanges(await readBody(c));
+      if (!changes || Object.keys(changes).length === 0)
+        return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.editStep(
+          req.personId,
+          req.id,
+          stepId,
+          changes,
+        ),
+      );
+    });
+
+    app.post(
+      "/api/work-orders/:id/checklist/steps/:stepId/remove",
+      async (c) => {
+        const req = await workOrderRequest(c, "id");
+        if ("answer" in req) return req.answer;
+        const stepId = stepParam(c);
+        if (!stepId) return workOrderError(c, { error: "not_found" });
+        return checklistAnswer(
+          c,
+          await workOrders.checklists.removeStep(req.personId, req.id, stepId),
+        );
+      },
+    );
+
+    app.put("/api/work-orders/:id/checklist/order", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const order =
+        isObject(body) && Object.keys(body).length === 1 ? body.order : null;
+      if (
+        !Array.isArray(order) ||
+        !order.every((s) => typeof s === "string" && UUID.test(s))
+      )
+        return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.reorder(
+          req.personId,
+          req.id,
+          order.map((s: string) => s.toLowerCase()),
+        ),
+      );
+    });
+
+    app.post("/api/work-orders/:id/checklist/results", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const { id, ...rest } = isObject(body) ? body : {};
+      const input = parseChecklistResultInput(rest);
+      if (typeof id !== "string" || !UUID.test(id) || !input)
+        return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.record(req.personId, req.id, {
+          ...input,
+          id: id.toLowerCase(),
+        }),
+        201,
+      );
+    });
+
+    app.post("/api/work-orders/:id/checklist/sign-off", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const { id, ...rest } = isObject(body) ? body : {};
+      const input = parseChecklistSignoffInput(rest);
+      if (typeof id !== "string" || !UUID.test(id) || !input)
+        return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.signOff(req.personId, req.id, {
+          ...input,
+          id: id.toLowerCase(),
+        }),
+        201,
+      );
+    });
+
+    app.post("/api/work-orders/:id/checklist/template", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      if (
+        !isObject(body) ||
+        Object.keys(body).length !== 1 ||
+        typeof body.name !== "string"
+      )
+        return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.saveTemplate(
+          req.personId,
+          req.id,
+          body.name,
+        ),
+        201,
+      );
+    });
+
+    app.post("/api/work-orders/:id/checklist/apply-template", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const templateId =
+        isObject(body) && Object.keys(body).length === 1
+          ? body.template_id
+          : null;
+      if (typeof templateId !== "string" || !UUID.test(templateId))
+        return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.applyTemplate(
+          req.personId,
+          req.id,
+          templateId.toLowerCase(),
+        ),
+      );
+    });
+
+    app.get("/api/sites/:siteId/checklist-templates", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.templates(req.personId, req.id),
+      );
+    });
+
+    app.patch("/api/checklist-templates/:id", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const changes = readTemplateChanges(await readBody(c));
+      if (!changes) return workOrderError(c, { error: "bad_request" });
+      return checklistAnswer(
+        c,
+        await workOrders.checklists.changeTemplate(
+          req.personId,
+          req.id,
+          changes,
+        ),
+      );
+    });
 
     app.get("/api/sites/:siteId/close-out-settings", async (c) => {
       const req = await workOrderRequest(c, "siteId");
@@ -1964,6 +2195,64 @@ export function createApp({
         if ("answer" in req) return req.answer;
         return answer(c, await documents.forOwner(req.personId, kind, req.id));
       });
+
+    app.get("/api/work-orders/:id/documents", async (c) => {
+      const req = await documentRequest(c);
+      if ("answer" in req) return req.answer;
+      return answer(c, await documents.forWorkOrder(req.personId, req.id));
+    });
+
+    app.post("/api/work-orders/:id/documents/:documentId/use", async (c) => {
+      const req = await documentRequest(c);
+      if ("answer" in req) return req.answer;
+      const documentId = c.req.param("documentId");
+      if (!UUID.test(documentId))
+        return documentError(c, { error: "not_found" });
+      const input = readUseVersion(await readBody(c));
+      if ("error" in input) return documentError(c, input);
+      return answer(
+        c,
+        await documents.useVersion(
+          req.personId,
+          req.id,
+          documentId.toLowerCase(),
+          input,
+        ),
+      );
+    });
+
+    app.get("/api/phone-documents", async (c) => {
+      c.header("Cache-Control", "no-store");
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      return c.json(await documents.phoneDocuments(who.identity.person_id));
+    });
+
+    app.put("/api/documents/:id/keep-on-phones", async (c) => {
+      const req = await documentRequest(c);
+      if ("answer" in req) return req.answer;
+      const keep = readKeepOnPhones(await readBody(c));
+      if (typeof keep !== "boolean") return documentError(c, keep);
+      return answer(
+        c,
+        await documents.keepOnPhones(req.personId, req.id, keep),
+      );
+    });
+
+    app.post("/api/document-versions/:id/approve", async (c) => {
+      const req = await documentRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await documents.approve(
+        req.personId,
+        req.id,
+        readApprovalDigest(await readBody(c)),
+      );
+      // An upload's mismatch is a body Hum can't take (422); here the
+      // version stands and the approver's copy is what differs.
+      return "error" in result && result.error === "document_digest_mismatch"
+        ? c.json(result, 409)
+        : answer(c, result);
+    });
 
     app.post("/api/documents", async (c) => {
       const who = await identify(c);

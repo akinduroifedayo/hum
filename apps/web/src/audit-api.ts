@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type AuditEntryView,
   type AuditExport,
@@ -110,9 +111,9 @@ function parseField(value: unknown): AuditField {
   const field = record(value, "field");
   const mark = field.nameplate;
   return {
-    name: text(field.name, "field name"),
-    before: textOrNull(field.before, "field before"),
-    after: textOrNull(field.after, "field after"),
+    name: text(field.name, t("web.audit-api.parseField.name")),
+    before: textOrNull(field.before, t("web.audit-api.parseField.before")),
+    after: textOrNull(field.after, t("web.audit-api.parseField.after")),
     ...(typeof mark === "string" &&
     (nameplateMarks as readonly string[]).includes(mark)
       ? { nameplate: mark as AuditNameplateMark }
@@ -177,8 +178,8 @@ export function parseAuditPage(value: unknown): AuditPage {
     people: people.map((p) => {
       const person = record(p, "person");
       return {
-        id: text(person.id, "person id"),
-        name: text(person.name, "person name"),
+        id: text(person.id, t("web.audit-api.parseAuditPage.people.id")),
+        name: text(person.name, t("web.audit-api.parseAuditPage.people.name")),
       };
     }),
     activityCounts,
@@ -191,11 +192,21 @@ export function parseAuditExport(value: unknown): AuditExport {
   const job = record(value, "export");
   const filter = parseAuditFilter(job.filter);
   return {
-    state: member(exportStates, job.state, "export state"),
-    id: text(job.id, "export id"),
-    count: count(job.count, "export count"),
-    startedAt: text(job.startedAt, "export startedAt"),
-    finishedAt: textOrNull(job.finishedAt, "export finishedAt"),
+    state: member(
+      exportStates,
+      job.state,
+      t("web.audit-api.parseAuditExport.state"),
+    ),
+    id: text(job.id, t("web.audit-api.parseAuditExport.id")),
+    count: count(job.count, t("web.audit-api.parseAuditExport.count")),
+    startedAt: text(
+      job.startedAt,
+      t("web.audit-api.parseAuditExport.startedAt"),
+    ),
+    finishedAt: textOrNull(
+      job.finishedAt,
+      t("web.audit-api.parseAuditExport.finishedAt"),
+    ),
     ...(filter ? { filter } : {}),
   };
 }

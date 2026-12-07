@@ -1,4 +1,6 @@
 import {
+  type ChecklistGap,
+  type ChecklistState,
   type CloseOut,
   type CloseOutChanges,
   type CloseOutCommand,
@@ -7,6 +9,7 @@ import {
   type CloseOutValueField,
   type CloseOutValues,
   type ConfirmReason,
+  checklistGate,
   closeOutChangesProblem,
   closeOutFieldLabels,
   closeOutFields,
@@ -22,6 +25,7 @@ import {
   type PickLists,
   type PickOption,
   type PickValue,
+  type ProposalField,
   pickLists,
   pickOptions,
   type SiteCrew,
@@ -34,6 +38,7 @@ import {
   type WorkType,
   workTypeLabels,
 } from "@hum/session";
+import { type ChecklistBlock, checklistBlock } from "./checklist-model.ts";
 import { closeOutCopy as words } from "./close-out-copy.ts";
 import type { IconId } from "./shell-model.ts";
 import { formatDuration } from "./work-order-hold-model.ts";
@@ -282,7 +287,22 @@ export interface CloseOutCheck {
     body: string;
     goTo: { field: CloseOutErrorField; label: string };
   } | null;
+  /** What the checklist holds Complete for, or null. */
+  checklist: CloseOutChecklistBlock | null;
 }
+
+/**
+ * No checklist on work whose type requires one (WO rule 11, #400), or blank
+ * required steps, which hold Complete for every work type (WO rule 22).
+ */
+export type CloseOutChecklistBlock =
+  | {
+      gap: "none";
+      title: string;
+      /** `Go to Checklist`, for someone who may add one; else null. */
+      goTo: string | null;
+    }
+  | ({ gap: "blank_required" } & ChecklistBlock);
 
 const ERROR_ORDER: readonly CloseOutErrorField[] = [
   "problem",
@@ -337,7 +357,9 @@ function formatError(
 /**
  * What stands between this draft and Complete: each required field filled
  * (`closeOutMissing`; an explicit "No parts used" counts, time is what
- * people logged) and each value well formed for the site's lists.
+ * people logged), each value well formed for the site's lists, every
+ * required checklist step with a result, and a checklist when the work type
+ * requires one (`checklistGate`).
  */
 export function checkCloseOut({
   draft,
@@ -345,12 +367,21 @@ export function checkCloseOut({
   lists,
   workedMs,
   workType,
+  checklist = null,
+  mayBuildChecklists = false,
+  draftPending = false,
 }: {
   draft: CloseOutDraft;
   rule: CloseOutRule;
   lists: PickLists;
   workedMs: number;
   workType: WorkType;
+  /** The work order's checklist as read (no steps when it has none); null when it isn't read yet, which holds nothing here. */
+  checklist?: ChecklistState | null;
+  /** The viewer may add a checklist here (`buildChecklists`). */
+  mayBuildChecklists?: boolean;
+  /** An AI draft is on its way (#165): Complete waits for no typed field. */
+  draftPending?: boolean;
 }): CloseOutCheck {
   const values = valuesOfDraft(draft);
   const errors: Partial<Record<CloseOutErrorField, string>> = {};
@@ -363,7 +394,16 @@ export function checkCloseOut({
   const wrongNote = formatError(values, "note", lists);
   if (wrongNote) errors.note = wrongNote;
 
-  const { missing } = closeOutMissing({ closeOut: values, rule, workedMs });
+  const {
+    complete: { missing },
+    checklistGap,
+  } = closeOutMissing({
+    closeOut: values,
+    rule,
+    workedMs,
+    checklist: checklist ? checklistGate(checklist) : null,
+    draftPending,
+  });
   const nouns: string[] = [];
   for (const field of missing) {
     if (field === "checklist") continue;
@@ -384,7 +424,29 @@ export function checkCloseOut({
           goTo: { field: first, label: words.goTo(errorLabel[first]) },
         }
       : null,
+    checklist: checklistBlockFor(
+      checklistGap,
+      checklist,
+      workType,
+      mayBuildChecklists,
+    ),
   };
+}
+
+function checklistBlockFor(
+  gap: ChecklistGap | null,
+  checklist: ChecklistState | null,
+  workType: WorkType,
+  mayAuthor: boolean,
+): CloseOutChecklistBlock | null {
+  if (gap === "none")
+    return {
+      gap,
+      title: words.needsChecklist(workTypeLabels[workType], mayAuthor),
+      goTo: mayAuthor ? words.goToChecklist : null,
+    };
+  const block = gap === "blank_required" ? checklistBlock(checklist) : null;
+  return block ? { gap: "blank_required", ...block } : null;
 }
 
 /** Whether Hum waits for a confirm before Complete (WO rule 11): a typed field is required and nobody confirmed. */
@@ -520,6 +582,16 @@ export function confirmForPeople(
   return out;
 }
 
+export function waitingForConfirmation(
+  role: CloseOutRole,
+  technicianName?: string,
+): string {
+  if (role === "edit") return words.waitingForYou;
+  return technicianName
+    ? words.waitingFor(technicianName)
+    : words.waitingForSomeone;
+}
+
 /** `Marco` from `Marco Vélez`, for the short lines. */
 export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name;
@@ -577,35 +649,42 @@ export function confirmForCommand(
 export interface CloseOutSummaryRow {
   label: string;
   value: string;
-  required: boolean;
+  /** `Drafted by Hum · confirmed by Dana Reyes` (#165, AI rule 6), or null. */
+  provenance: string | null;
 }
 
 export function closeOutSummary(
   closeOut: CloseOutValues | null,
   layout: CloseOutLayout,
+  provenance: Partial<Record<PickList | "parts", string>> = {},
+  pendingFields: readonly ProposalField[] = [],
 ): CloseOutSummaryRow[] {
   const rows: CloseOutSummaryRow[] = [];
   if (layout.failure) {
-    for (const which of pickLists)
+    for (const which of pickLists) {
+      if (pendingFields.includes(which)) continue;
       rows.push({
         label: closeOutFieldLabels[which],
         value: closeOut?.[which]?.text ?? words.notGiven,
-        required: layout.required[which],
+        provenance: provenance[which] ?? null,
       });
-    const parts = closeOut?.parts_used ?? null;
-    rows.push({
-      label: closeOutFieldLabels.parts,
-      value:
-        parts === null
-          ? words.notGiven
-          : parts.length === 0
-            ? words.noPartsUsed
-            : parts.map((p) => words.partLine(p.name, p.quantity)).join(", "),
-      required: layout.required.parts,
-    });
+    }
+    if (!pendingFields.includes("parts_used")) {
+      const parts = closeOut?.parts_used ?? null;
+      rows.push({
+        label: closeOutFieldLabels.parts,
+        provenance: provenance.parts ?? null,
+        value:
+          parts === null
+            ? words.notGiven
+            : parts.length === 0
+              ? words.noPartsUsed
+              : parts.map((p) => words.partLine(p.name, p.quantity)).join(", "),
+      });
+    }
   }
   if (closeOut?.note)
-    rows.push({ label: words.note, value: closeOut.note, required: false });
+    rows.push({ label: words.note, value: closeOut.note, provenance: null });
   return rows;
 }
 
