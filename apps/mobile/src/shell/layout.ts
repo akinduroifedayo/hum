@@ -16,6 +16,16 @@ export const fabSize = 56;
 
 export const largeTextScale = 1.5;
 
+/**
+ * A record's title, tag chip and mono meta stop growing at 2× (#257): past
+ * it the title splits words. Body, ordinary meta and controls keep scaling.
+ */
+export const recordTextMaxScale = 2;
+/** A word in a record title shrinks to this before it may wrap mid-word. */
+export const titleWordMinScale = 0.7;
+/** The pinned bar's one action at large text sizes: 56pt, one line to 1.6×. */
+export const pinnedAction = { height: 56, maxScale: 1.6 };
+
 /** A text's line limit: a count, or `"wrap"` for as many lines as it needs. */
 export type LineLimit = number | "wrap";
 
@@ -255,6 +265,29 @@ export function scanBarLayout({
 export const barText = { maxScale: { ios: 1, android: androidBarMaxScale } };
 
 /**
+ * The iOS frosted back pill (WO-1039): chevron and the parent's name, 40pt
+ * tall with a 48pt hit area. Its label stays at every text size.
+ */
+export const frostedBack = {
+  height: 40,
+  hit: 48,
+  padStart: 8,
+  padEnd: 14,
+  chevron: 20,
+  gap: 2,
+};
+
+export function frostedBackWidth(label: string) {
+  return (
+    frostedBack.padStart +
+    frostedBack.chevron +
+    frostedBack.gap +
+    textWidth(label.length, nativeType.ios["body-large"].size, 1) +
+    frostedBack.padEnd
+  );
+}
+
+/**
  * A pushed screen's bar: leading button, title, sync pill, then a text
  * `action` or a `trailing` icon button. The action keeps a fixed slot
  * (`action` wide), the pill drops its suffix before it would crowd the
@@ -268,6 +301,7 @@ export function screenBarPillLayout({
   trailing,
   pillLabel,
   pillWord = pillLabel,
+  back,
 }: {
   platform: NativePlatform;
   fontScale: number;
@@ -276,10 +310,14 @@ export function screenBarPillLayout({
   trailing: boolean;
   pillLabel: string;
   pillWord?: string;
+  /** The frosted back pill's label, which keeps its room on iOS. */
+  back?: string;
 }): { pill: PillFit; title: boolean; action: number; titleRoom: number } {
   const ios = platform === "ios";
   const type = nativeType[platform];
-  const leading = ios ? 72 + headerGap : touchTarget.android.size;
+  const leading = ios
+    ? Math.max(72, back ? frostedBackWidth(back) : 0) + headerGap
+    : touchTarget.android.size;
   const margins = ios ? screenMargin * 2 : screenMargin + headerGap * 2;
   const actionWidth = action
     ? Math.max(
