@@ -257,9 +257,9 @@ export function WasNow({
     mark === "confirmed"
       ? t("mobile.audit.ui.WasNow.decision")
       : mark === "edited"
-        ? "edited"
+        ? t("mobile.audit.ui.WasNow.edited")
         : mark === "cleared"
-          ? "cleared"
+          ? t("mobile.audit.ui.WasNow.cleared")
           : mark === "typed"
             ? t("mobile.audit.ui.WasNow.decision.2")
             : null;
