@@ -1354,6 +1354,8 @@ function NotAppliedSheet({
   const { refusal } = item;
   const { change } = refusal;
   const choices = notAppliedChoices(refusal, !discardOnly);
+  const readingUnavailable =
+    Boolean(change.nameplate) && refusal.detail === "nameplate_read_not_found";
   const [correcting, setCorrecting] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -1387,7 +1389,11 @@ function NotAppliedSheet({
       <Heading
         pill={copy.needsReview}
         title={notAppliedTitle(refusal)}
-        body={notAppliedReason(refusal, item.decided)}
+        body={
+          readingUnavailable
+            ? "Hum couldn’t verify the nameplate reading. You can add the same values as a manual asset."
+            : notAppliedReason(refusal, item.decided)
+        }
       />
       {change.table === "request" ? (
         <Section title={copy.whatYouEntered}>
@@ -1440,7 +1446,15 @@ function NotAppliedSheet({
         </View>
       ) : (
         <>
-          {choices.correct ? (
+          {readingUnavailable ? (
+            <WideButton
+              label="Add as manual asset"
+              onPress={() => {
+                actions.resend(change.change_id, {});
+                onDone();
+              }}
+            />
+          ) : choices.correct ? (
             <View style={styles.choiceCard}>
               <HumText type="meta" color={colors.textSecondary}>
                 {copy.correctHelp}

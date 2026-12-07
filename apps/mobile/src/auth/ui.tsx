@@ -97,7 +97,7 @@ export function PrimaryButton({
   loading?: boolean;
   disabled?: boolean;
   /** `destructive` is the redline fill for an action that ends something. */
-  tone?: "primary" | "destructive";
+  tone?: "primary" | "ai-confirm" | "destructive";
   onPress: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
@@ -119,7 +119,11 @@ export function PrimaryButton({
         {
           minHeight: look[platform].primary,
           borderRadius: ios ? radius.lg : radius.pill,
-          backgroundColor: destructive ? colors.redline : colors.ctaPrimaryBg,
+          backgroundColor: destructive
+            ? colors.redline
+            : tone === "ai-confirm"
+              ? colors.aiConfirmBg
+              : colors.ctaPrimaryBg,
           opacity: disabled ? disabledOpacity : 1,
         },
       ]}
@@ -392,6 +396,8 @@ type FieldProps = FieldMessages &
     /** Android: long text wraps at every size, as first run's name and email. */
     wraps?: boolean;
     trailing?: ReactNode;
+    /** The selected nameplate box points to this field. */
+    highlighted?: boolean;
   };
 
 /** A field's error, after the redline `!` icon, or its help. */
@@ -508,6 +514,7 @@ export function Field({
   mono,
   wraps,
   trailing,
+  highlighted = false,
   editable,
   ...input
 }: FieldProps) {
@@ -554,7 +561,13 @@ export function Field({
       >
         <HumText
           type={stacked ? "meta" : "body-large"}
-          color={stacked ? colors.textSecondary : colors.textPrimary}
+          color={
+            highlighted
+              ? colors.focus
+              : stacked
+                ? colors.textSecondary
+                : colors.textPrimary
+          }
           style={stack ? undefined : { width: look.ios.label }}
         >
           {label}
@@ -580,7 +593,7 @@ export function Field({
   const floated = focused || Boolean(input.value) || editable === false;
   const borderColor = red
     ? colors.redline
-    : focused
+    : focused || highlighted
       ? colors.focus
       : colors.hairlineStrong;
   return (
@@ -592,7 +605,7 @@ export function Field({
           {
             minHeight: look.android.row,
             borderColor,
-            borderWidth: focused || red ? 2 : 1,
+            borderWidth: focused || highlighted || red ? 2 : 1,
             backgroundColor: colors.surface,
             // A trailing button's target reaches the outline; its icon keeps the inset.
             paddingRight: trailing ? 0 : spacing.unit,
@@ -688,12 +701,14 @@ export function ChoiceField({
   value,
   error,
   help,
+  highlighted = false,
   stacked = false,
   onPress,
 }: FieldMessages & {
   label: string;
   value: string;
   stacked?: boolean;
+  highlighted?: boolean;
   onPress: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
@@ -738,7 +753,13 @@ export function ChoiceField({
       >
         <HumText
           type="body-large"
-          color={error ? colors.redlineText : colors.textPrimary}
+          color={
+            error
+              ? colors.redlineText
+              : highlighted
+                ? colors.focus
+                : colors.textPrimary
+          }
           style={stack ? undefined : styles.fill}
         >
           {label}
@@ -769,8 +790,12 @@ export function ChoiceField({
           staticLabel && styles.largeFieldPadding,
           {
             minHeight: look.android.row,
-            borderColor: error ? colors.redline : colors.hairlineStrong,
-            borderWidth: error ? 2 : 1,
+            borderColor: error
+              ? colors.redline
+              : highlighted
+                ? colors.focus
+                : colors.hairlineStrong,
+            borderWidth: error || highlighted ? 2 : 1,
             backgroundColor: colors.surface,
           },
         ]}

@@ -34,6 +34,7 @@ import type { Saved } from "./asset-types/cache.ts";
 import { phoneTypesCache } from "./asset-types/storage.ts";
 import { assetRefusal } from "./assets/copy.ts";
 import { changeAssetDowntime, saveAssetDowntime } from "./assets/downtime.ts";
+import { nameplateApi } from "./assets/nameplate-api.ts";
 import {
   assetEventsOf,
   assetsOf,
@@ -919,6 +920,7 @@ export function SignedIn({
     nodes,
     assets: assetNodes,
     types,
+    nameplateReader: nameplateApi(server, token, currentSite(session).id),
     loading:
       storeStatus.status === "opening" ||
       (opened?.record("site", currentSite(session).id) === undefined &&

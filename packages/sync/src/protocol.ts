@@ -1,3 +1,5 @@
+import { type NameplateInput, parseNameplateInput } from "@hum/session";
+
 export type Json =
   | string
   | number
@@ -25,6 +27,8 @@ export interface Change {
   op: Op;
   /** create: initial values. update: only the changed fields. remove: {}. command: the command. */
   fields: Record<string, Json>;
+  /** A reviewed asset create references the reading separately from the record fields. */
+  nameplate?: NameplateInput;
   /** update: per changed field, the field version this device last saw. */
   base: Record<string, number>;
   made_at: string;
@@ -210,6 +214,15 @@ function parseChange(value: unknown, path: string): Change {
     value.resends === undefined
       ? undefined
       : text(value.resends, `${path}.resends`);
+  const nameplate =
+    value.nameplate === undefined
+      ? undefined
+      : parseNameplateInput(value.nameplate);
+  if (
+    nameplate === null ||
+    (nameplate && (table !== "asset" || op !== "create"))
+  )
+    fail(`${path}.nameplate`, "must reference a reading on an asset create");
   const access = value.access;
   if (
     access !== undefined &&
@@ -223,6 +236,7 @@ function parseChange(value: unknown, path: string): Change {
     site_id: uuid(value.site_id, `${path}.site_id`),
     op: op as Op,
     fields: fields as Record<string, Json>,
+    ...(nameplate ? { nameplate } : {}),
     base: base as Record<string, number>,
     made_at: madeAt,
     ...(typeof value.made_offline === "boolean"

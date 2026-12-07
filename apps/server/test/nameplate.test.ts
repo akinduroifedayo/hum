@@ -8,6 +8,7 @@ import {
   type NameplateResult,
   parseNameplateReading,
 } from "@hum/session";
+import type { Change, PushResponse } from "@hum/sync";
 import { createDevNameplateAi } from "../dev/fake-nameplate.ts";
 import {
   type AiConfig,
@@ -18,7 +19,12 @@ import {
   projectPayload,
 } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
-import { createNameplateService } from "../src/nameplate.ts";
+import { createAssetsService } from "../src/assets.ts";
+import {
+  createNameplateProofs,
+  createNameplateService,
+} from "../src/nameplate.ts";
+import { createSyncService } from "../src/sync.ts";
 import {
   type SyncHarness,
   services,
@@ -117,13 +123,17 @@ function appWith(
   fetchImpl: typeof fetch = fetch,
 ) {
   const pool = h.appPool;
+  const proofs = createNameplateProofs();
   return createApp({
     checkDatabase: async () => ({ version: "test" }),
     services: {
       ...services(pool),
+      assets: createAssetsService({ pool, proofs }),
+      sync: createSyncService({ pool, proofs }),
       ai: createAiService({ pool, config: config ?? NO_AI, fetch: fetchImpl }),
       nameplate: createNameplateService({
         pool,
+        proofs,
         ...(config
           ? { gateway: createAiGateway({ pool, config, fetch: fetchImpl }) }
           : {}),
@@ -703,6 +713,94 @@ describe("adding an asset from a nameplate reading (#178)", () => {
       assert.equal(res.status, 400, JSON.stringify(nameplate));
     }
     assert.equal(await count(), before);
+  });
+
+  function phoneCreate(
+    fields: Change["fields"],
+    nameplate?: Change["nameplate"],
+  ): Change {
+    return {
+      change_id: randomUUID(),
+      record_id: randomUUID(),
+      table: "asset",
+      site_id: f.homeId,
+      op: "create",
+      fields,
+      base: {},
+      made_at: new Date().toISOString(),
+      made_offline: true,
+      ...(nameplate ? { nameplate } : {}),
+    };
+  }
+
+  async function push(change: Change) {
+    const res = await call(f.app, "POST", "/api/sync/push", f.admin, {
+      changes: [change],
+    });
+    assert.equal(res.status, 200, await res.clone().text());
+    const { receipts } = (await res.json()) as PushResponse;
+    assert.equal(receipts.length, 1);
+    return receipts[0];
+  }
+
+  it("applies a confirmed phone create once and audits the reviewed values", async () => {
+    const change = phoneCreate(
+      { ...asRead(), make: "Sample Pump Workshop" },
+      { reading_id: reading, cleared: false },
+    );
+    const applied = await push(change);
+    assert.equal(applied?.outcome, "applied");
+    assert.deepEqual(await push(change), { ...applied, replayed: true });
+
+    const res = await call(
+      f.app,
+      "GET",
+      `/api/sites/${f.homeId}/audit?table=asset&record=${change.record_id}`,
+      f.admin,
+    );
+    const { entries } = (await res.json()) as AuditPage;
+    assert.equal(entries.length, 1);
+    const [entry] = entries;
+    assert.ok(entry);
+    assert.equal(entry.action, "Added from a nameplate photo");
+    assert.equal(fieldOf(entry, "Make")?.nameplate, "edited");
+    assert.equal(fieldOf(entry, "Serial number")?.nameplate, "confirmed");
+  });
+
+  it("refuses a proof it cannot verify and a client-supplied ledger, and still accepts a manual offline create", async () => {
+    const unavailable = phoneCreate(asRead(), {
+      reading_id: createNameplateProofs().seal(f.h.admin, f.homeId, {
+        outcome: "unreadable",
+        reason: "no_plate",
+      }),
+      cleared: false,
+    });
+    const supplied = phoneCreate({ ...asRead(), nameplate_ai: {} });
+    for (const [change, reason, detail] of [
+      [unavailable, "invalid", "nameplate_read_not_found"],
+      [supplied, "field_not_writable", "nameplate_ai"],
+    ] as const) {
+      const result = await push(change);
+      assert.equal(result?.outcome, "refused");
+      if (result?.outcome !== "refused") throw new Error("Expected refusal");
+      assert.equal(result.reason, reason);
+      assert.equal(result.detail, detail);
+      assert.equal(
+        (
+          await f.h.pool.query("SELECT 1 FROM asset WHERE id = $1", [
+            change.record_id,
+          ])
+        ).rowCount,
+        0,
+      );
+    }
+    const manual = phoneCreate(asRead());
+    assert.equal((await push(manual))?.outcome, "applied");
+    const { rows } = await f.h.pool.query(
+      "SELECT nameplate_ai FROM asset WHERE id = $1",
+      [manual.record_id],
+    );
+    assert.deepEqual(rows, [{ nameplate_ai: null }]);
   });
 
   it("keeps a plain add as Added in its location, with no ledger and no AI line", async () => {

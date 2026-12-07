@@ -49,6 +49,7 @@ import {
   nameplateValue,
   normaliseCode,
   type PlaceRef,
+  parseNameplateInput,
   sameAnswers,
   scoredBy,
 } from "@hum/session";
@@ -64,7 +65,6 @@ import {
 } from "./access.ts";
 import {
   type createNameplateProofs,
-  MAX_NAMEPLATE_PROOF_CHARS,
   processNameplateProofs,
 } from "./nameplate.ts";
 
@@ -339,6 +339,60 @@ function readLedger(
   };
 }
 
+type AssetCreateValues = Omit<NewAsset, "id" | "state"> & {
+  site_id: string;
+  state: AssetState;
+};
+
+export function assetCreateValues(
+  siteId: string,
+  input: NewAsset,
+): AssetCreateValues | AssetError {
+  const own = readOwnFields(input);
+  if ("error" in own) return own;
+  const state: AssetState = input.state ?? "in_service";
+  if (!creatableAssetStates.includes(state))
+    return {
+      error: "invalid",
+      field: "state",
+      problem: "not_allowed",
+    } as const;
+  return {
+    site_id: siteId,
+    location_id: input.location_id,
+    parent_id: input.parent_id,
+    asset_type_id: input.asset_type_id,
+    name: own.name ?? "",
+    state,
+    make: own.nameplate.make ?? null,
+    model: own.nameplate.model ?? null,
+    serial_number: own.nameplate.serial_number ?? null,
+    installed_on: own.nameplate.installed_on ?? null,
+    field_values: input.field_values,
+  };
+}
+
+/** Both API and sync creates attach the server-derived ledger in the insert. */
+export async function insertAsset(
+  tx: ActorTx,
+  personId: string,
+  id: string | undefined,
+  stored: AssetCreateValues,
+  proofs: ReturnType<typeof createNameplateProofs>,
+  nameplate?: NameplateInput,
+) {
+  const ledger = nameplate
+    ? readLedger(proofs, personId, nameplate, stored)
+    : null;
+  if (ledger && "error" in ledger) return ledger;
+  return createRecord<RecordFields>(tx, "asset", {
+    ...(id ? { id } : {}),
+    ...stored,
+    field_values: JSON.stringify(stored.field_values),
+    ...(ledger ? { nameplate_ai: JSON.stringify(ledger) } : {}),
+  });
+}
+
 export function createAssetsService({
   pool,
   now = () => new Date(),
@@ -449,24 +503,8 @@ export function createAssetsService({
       if (!organisationId) return { error: "not_found" };
       const held = await rolesAt(pool, personId, siteId);
       if (!mayEditAssets(held)) return { error: "role_refused" };
-      const own = readOwnFields(input);
-      if ("error" in own) return own;
-      const state: AssetState = input.state ?? "in_service";
-      if (!creatableAssetStates.includes(state))
-        return { error: "invalid", field: "state", problem: "not_allowed" };
-      const stored = {
-        site_id: siteId,
-        location_id: input.location_id,
-        parent_id: input.parent_id,
-        asset_type_id: input.asset_type_id,
-        name: own.name ?? "",
-        state,
-        make: own.nameplate.make ?? null,
-        model: own.nameplate.model ?? null,
-        serial_number: own.nameplate.serial_number ?? null,
-        installed_on: own.nameplate.installed_on ?? null,
-        field_values: input.field_values,
-      };
+      const stored = assetCreateValues(siteId, input);
+      if ("error" in stored) return stored;
       if (input.id) {
         const taken = await pool.query("SELECT 1 FROM asset WHERE id = $1", [
           input.id,
@@ -484,16 +522,15 @@ export function createAssetsService({
       try {
         return await write(personId, async (tx) => {
           await actAs(tx, held, "editAssetsAndLocations");
-          const ledger = input.nameplate
-            ? readLedger(proofs, personId, input.nameplate, stored)
-            : null;
-          if (ledger && "error" in ledger) return ledger;
-          const made = await createRecord<RecordFields>(tx, "asset", {
-            ...(input.id ? { id: input.id } : {}),
-            ...stored,
-            field_values: JSON.stringify(input.field_values),
-            ...(ledger ? { nameplate_ai: JSON.stringify(ledger) } : {}),
-          });
+          const made = await insertAsset(
+            tx,
+            personId,
+            input.id,
+            stored,
+            proofs,
+            input.nameplate,
+          );
+          if ("error" in made) return made;
           return {
             asset: toDetail(await readDetail(tx.client, made.id), held),
             created: true,
@@ -1058,19 +1095,6 @@ function readAssetBody(
   return out;
 }
 
-function readNameplateInput(value: unknown): NameplateInput | null {
-  if (
-    !isObject(value) ||
-    Object.keys(value).sort().join() !== "cleared,reading_id" ||
-    typeof value.reading_id !== "string" ||
-    value.reading_id.length > MAX_NAMEPLATE_PROOF_CHARS ||
-    !value.reading_id.includes(".") ||
-    typeof value.cleared !== "boolean"
-  )
-    return null;
-  return { reading_id: value.reading_id, cleared: value.cleared };
-}
-
 /**
  * `POST /api/sites/:siteId/assets`: a `NewAsset`, name and location
  * required, and optionally the nameplate reading it was checked against.
@@ -1078,7 +1102,7 @@ function readNameplateInput(value: unknown): NameplateInput | null {
 export function readNewAsset(body: unknown): NewAssetRequest | AssetError {
   const { nameplate, ...rest } = isObject(body) ? body : {};
   const reading =
-    nameplate === undefined ? undefined : readNameplateInput(nameplate);
+    nameplate === undefined ? undefined : parseNameplateInput(nameplate);
   if (reading === null) return { error: "bad_request" };
   const input = readAssetBody(isObject(body) ? rest : body, CREATE_FIELDS);
   if ("error" in input) return input;

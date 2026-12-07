@@ -43,6 +43,7 @@ import {
   RetireSheet,
   StateSheet,
 } from "../assets/Lifecycle";
+import type { NameplateApi } from "../assets/nameplate-api.ts";
 import { ScoreSheet } from "../assets/ScoreSheet";
 import type {
   AssetCommandResult,
@@ -106,6 +107,7 @@ export interface AssetsData {
   assets: readonly AssetNode[];
   /** Null until a type catalog has been fetched on this phone. */
   types: readonly AssetType[] | null;
+  nameplateReader?: NameplateApi;
   /** The site's first download is still running. */
   loading: boolean;
   edit: ((edit: LocationEdit) => EditResult) | null;
@@ -1135,7 +1137,8 @@ export function AssetsTab({
           locationId={formLocation.id}
           tree={assetTree}
           types={data.types}
-          offline={status.connection === "offline"}
+          nameplateReader={data.nameplateReader}
+          offline={status.connection !== "online"}
           onSave={data.editAsset}
           onClose={cancel}
           onSaved={assets.openAsset}

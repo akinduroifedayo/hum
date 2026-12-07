@@ -110,7 +110,7 @@ const nameplateProofs = aiConfig.secretKey
 const services = databaseUrl
   ? {
       auth,
-      sync: createSyncService({ pool }),
+      sync: createSyncService({ pool, proofs: nameplateProofs }),
       sites: createSitesService({ pool }),
       locations: createLocationsService({ pool }),
       assetTypes: createAssetTypesService({ pool }),
