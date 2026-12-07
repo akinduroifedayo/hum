@@ -1115,6 +1115,34 @@ export const web = {
     "You signed out. Sign in again when you’re ready.",
   "web.auth-copy.authCopy.sessionEndedTitle": "Your session ended",
   "web.auth-copy.authCopy.guestEndedTitle": "Your guest access ended",
+  "web.guest-copy.guestCopy.today": "Today",
+  "web.guest-copy.guestCopy.account": "Your account",
+  "web.guest-copy.guestCopy.badge": "Guest",
+  "web.guest-copy.guestCopy.working": "Working on",
+  "web.guest-copy.guestCopy.upNext": "Up next",
+  "web.guest-copy.guestCopy.waiting": "Complete, waiting to be closed",
+  "web.guest-copy.guestCopy.none": "No work orders assigned",
+  "web.guest-copy.guestCopy.loading": "Loading your assigned work orders",
+  "web.guest-copy.guestCopy.retry": "Try again",
+  "web.guest-copy.guestCopy.loadFailed": "Your work didn’t load.",
+  "web.guest-copy.guestCopy.reconnect":
+    "No connection. Reconnect to see your work orders.",
+  "web.guest-copy.guestCopy.start": "Start work",
+  "web.guest-copy.guestCopy.startTimer": "Start my timer",
+  "web.guest-copy.guestCopy.stopTimer": "Stop my timer",
+  "web.guest-copy.guestCopy.complete": "Mark Complete",
+  "web.guest-copy.guestCopy.yourTime": "Your time: {minutes} min",
+  "web.guest-copy.guestCopy.closeOutOnPhone":
+    "This work order needs its close-out first. Enter it in the Hum phone app, then mark Complete.",
+  "web.guest-copy.guestCopy.refused":
+    "Hum didn’t take that. Reload and try again.",
+  "web.guest-copy.guestCopy.back": "Back to Today",
+  "web.guest-copy.guestCopy.site": "Contractor at {site}",
+  "web.guest-copy.guestCopy.endsOn":
+    "Your access ends after {day}, or when your last assigned work order is closed.",
+  "web.guest-copy.guestCopy.boundary":
+    "You see only the work orders assigned to you.",
+  "web.guest-copy.guestCopy.signOut": "Sign out",
   "web.auth-copy.authCopy.guestEndedHelp.end_date":
     "Your end date has passed. Ask the person who invited you if you need more time.",
   "web.auth-copy.authCopy.guestEndedHelp.last_work_closed":

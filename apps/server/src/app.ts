@@ -1567,6 +1567,12 @@ export function createApp({
       return c.json(result.detail, result.created ? 201 : 200);
     });
 
+    app.get("/api/guest/work-orders", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      return c.json(await workOrders.guestWork(who.identity.person_id));
+    });
+
     app.get("/api/work-orders/:id", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;

@@ -177,7 +177,11 @@ export function initialAuthState(
 }
 
 export function openableSites(view: SessionView): SessionView["sites"] {
-  return view.sites.filter((s) => s.roles.length > 0);
+  // A guest opens their one site, where they hold no role (#176).
+  const guest = view.guest;
+  return view.sites.filter((s) =>
+    guest ? s.id === guest.site_id : s.roles.length > 0,
+  );
 }
 
 function siteToOpen(view: SessionView, wanted: string | null): string | null {

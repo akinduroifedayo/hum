@@ -1,0 +1,141 @@
+/* A contractor guest's web (#176, DESIGN.md "Contractors as Guests"): Today and Your account. */
+
+.guest-shell {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+  background: var(--bg-ground);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+}
+.guest-dock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-lg);
+  background: var(--bg-dock);
+}
+.guest-site {
+  margin-inline-end: auto;
+  color: var(--text-on-fill);
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+}
+.guest-tab {
+  min-height: 44px;
+  padding: 0 var(--space-md);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-on-fill);
+  font: inherit;
+  font-size: var(--type-body-size);
+}
+.guest-tab[aria-current="page"] {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+}
+.guest-main {
+  display: grid;
+  align-content: start;
+  gap: var(--space-md);
+  width: min(100%, 720px);
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: var(--space-2xl) var(--space-lg);
+}
+.guest-title {
+  margin: 0;
+  font-family: var(--type-title-page-family);
+  font-size: var(--type-title-page-size);
+  font-weight: var(--type-title-page-weight);
+  line-height: var(--type-title-page-line-height);
+  overflow-wrap: anywhere;
+}
+.guest-group {
+  display: grid;
+  gap: var(--space-sm);
+}
+.guest-group-title {
+  margin: 0;
+  font-size: var(--type-title-section-size);
+  font-weight: var(--type-title-section-weight);
+}
+.guest-list {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.guest-row {
+  display: grid;
+  gap: var(--space-unit);
+  width: 100%;
+  min-height: 50px;
+  padding: var(--space-md);
+  border: var(--hairline-width) solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.guest-row-title {
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  overflow-wrap: anywhere;
+}
+.guest-row-meta,
+.guest-note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-body-size);
+}
+.guest-body {
+  margin: 0;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
+  overflow-wrap: anywhere;
+}
+.guest-badge {
+  padding: 0 var(--space-sm);
+  border: var(--hairline-width) solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+}
+.guest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.guest-button {
+  min-height: 50px;
+  padding: 0 var(--space-lg);
+  border: 0;
+  border-radius: var(--radius-action);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+  font: inherit;
+  font-weight: var(--type-row-title-weight);
+}
+.guest-button:disabled {
+  opacity: var(--opacity-disabled);
+}
+.guest-link {
+  justify-self: start;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  text-decoration: underline;
+}
+.guest-tab:focus-visible,
+.guest-row:focus-visible,
+.guest-button:focus-visible,
+.guest-link:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-width);
+}

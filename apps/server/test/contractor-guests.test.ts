@@ -355,6 +355,17 @@ describe("what a guest sees (#176)", () => {
     assert.equal(asLead.status, 409);
     assert.equal((await assign(mine, [kai.id])).status, 200);
 
+    const today = await call(kai.token, "GET", "/api/guest/work-orders");
+    assert.deepEqual(
+      today.body.work_orders.map((w: Answer) => [w.id, w.place]),
+      [[mine, "Case Packer CP-04"]],
+    );
+    const staffToday = await call(
+      as("Planner"),
+      "GET",
+      "/api/guest/work-orders",
+    );
+    assert.deepEqual(staffToday.body.work_orders, []);
     const detail = await call(kai.token, "GET", `/api/work-orders/${mine}`);
     assert.equal(detail.status, 200);
     assert.equal(detail.body.work_order.lead_id, null);

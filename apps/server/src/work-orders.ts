@@ -13,6 +13,7 @@ import {
   defaultPrioritySetting,
   editableWorkOrderFields,
   finishBy,
+  type GuestWork,
   guestView,
   type HoldCommand,
   type HoldReasonInput,
@@ -149,6 +150,8 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
     personId: string,
     id: string,
   ): Promise<WorkOrderDetail | WorkOrderError>;
+  /** A guest's Today (#176): the work orders assigned to them; none for anyone else. */
+  guestWork(personId: string): Promise<GuestWork>;
   create(
     personId: string,
     siteId: string,
@@ -1123,6 +1126,21 @@ export function createWorkOrdersService({
           return { error: "priority_setting_changed" };
         throw err;
       }
+    },
+
+    async guestWork(personId) {
+      const res = await pool.query<GuestWork["work_orders"][number]>(
+        `SELECT w.id, w.code, w.title, w.status, w.priority,
+                w.scheduled_day::text AS scheduled_day,
+                coalesce(a.name, l.name) AS place
+         FROM work_order w
+         JOIN location l ON l.id = w.location_id
+         LEFT JOIN asset a ON a.id = w.asset_id
+         WHERE ${guestAssigned("w", "$1")}
+         ORDER BY w.priority, w.code, w.id`,
+        [personId],
+      );
+      return { work_orders: res.rows };
     },
 
     async detail(personId, id) {

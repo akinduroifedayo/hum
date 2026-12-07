@@ -1,0 +1,70 @@
+import {
+  type GuestWorkRow,
+  timeSheet,
+  type WorkOrderDetail,
+  type WorkOrderMove,
+} from "@hum/session";
+
+/**
+ * A contractor guest's web (#176): Today is the work orders assigned to
+ * them, and only those. Working first, then up next, then Complete waiting
+ * to be closed; Closed and Cancelled work isn't theirs to do.
+ */
+export interface GuestToday {
+  working: GuestWorkRow[];
+  upNext: GuestWorkRow[];
+  waiting: GuestWorkRow[];
+}
+
+export function guestToday(rows: readonly GuestWorkRow[]): GuestToday {
+  return {
+    working: rows.filter((r) => r.status === "in_progress"),
+    upNext: rows.filter(
+      (r) =>
+        r.status !== "in_progress" &&
+        r.status !== "complete" &&
+        r.status !== "closed" &&
+        r.status !== "cancelled",
+    ),
+    waiting: rows.filter((r) => r.status === "complete"),
+  };
+}
+
+/** What a guest may do on one of their work orders now. */
+export type GuestAction =
+  | { kind: "move"; move: WorkOrderMove }
+  | { kind: "timer"; entry: "start" | "stop" };
+
+export function guestActions(
+  detail: WorkOrderDetail,
+  guestId: string,
+  now: string,
+): GuestAction[] {
+  const order = detail.work_order;
+  const mine = timeSheet(detail.time, detail.holds, now).people.find(
+    (p) => p.person_id === guestId,
+  );
+  switch (order.status) {
+    case "scheduled":
+      return [{ kind: "move", move: { kind: "start", from: "scheduled" } }];
+    case "in_progress":
+      return [
+        { kind: "timer", entry: mine?.running ? "stop" : "start" },
+        { kind: "move", move: { kind: "complete", from: "in_progress" } },
+      ];
+    default:
+      return [];
+  }
+}
+
+/** Their own time on the work order, in whole minutes. */
+export function guestMinutes(
+  detail: WorkOrderDetail,
+  guestId: string,
+  now: string,
+): number {
+  const mine = timeSheet(detail.time, detail.holds, now).people.find(
+    (p) => p.person_id === guestId,
+  );
+  return Math.floor((mine?.total_ms ?? 0) / 60_000);
+}

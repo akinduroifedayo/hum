@@ -4,6 +4,10 @@ import type { IssuedLink, PersonAccess } from "./people.ts";
 import { type Action, can, type Role } from "./roles.ts";
 import { isDay } from "./schedule.ts";
 import { nameProblem } from "./sites.ts";
+import {
+  isWorkOrderStatus,
+  type WorkOrderStatus,
+} from "./work-order-lifecycle.ts";
 
 /**
  * Contractor guests (#176; Assets rule 8): a kind of login, never a role. A
@@ -42,6 +46,49 @@ export interface SiteGuest {
   ends_on: string;
   /** Null while their access stands. */
   ended: { at: string; reason: GuestEndReason } | null;
+}
+
+/** One work order on a guest's Today, as `GET /api/guest/work-orders` answers it. */
+export interface GuestWorkRow {
+  id: string;
+  code: string | null;
+  title: string;
+  status: WorkOrderStatus;
+  priority: number;
+  scheduled_day: string | null;
+  /** The asset's name, or the place's when the work is on a place. */
+  place: string;
+}
+
+/** `GET /api/guest/work-orders`: the work orders assigned to the guest, and nothing else. */
+export interface GuestWork {
+  work_orders: GuestWorkRow[];
+}
+
+export function parseGuestWork(body: unknown): GuestWork {
+  if (!isObject(body) || !Array.isArray(body.work_orders))
+    throw new SessionViewError("work_orders is not a list");
+  return {
+    work_orders: body.work_orders.map((row, i) => {
+      if (!isObject(row))
+        throw new SessionViewError(`work_orders[${i}] is not an object`);
+      if (!isWorkOrderStatus(row.status) || typeof row.priority !== "number")
+        throw new SessionViewError(`work_orders[${i}] does not read`);
+      return {
+        id: str(row.id, `work_orders[${i}].id`),
+        code:
+          row.code === null ? null : str(row.code, `work_orders[${i}].code`),
+        title: str(row.title, `work_orders[${i}].title`),
+        status: row.status,
+        priority: row.priority,
+        scheduled_day:
+          row.scheduled_day === null
+            ? null
+            : str(row.scheduled_day, `work_orders[${i}].scheduled_day`),
+        place: str(row.place, `work_orders[${i}].place`),
+      };
+    }),
+  };
 }
 
 /** `POST /api/sites/:siteId/guests`. */
