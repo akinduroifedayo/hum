@@ -206,7 +206,10 @@ describe("opening a label (#167)", () => {
       "kind",
       "name",
       "path",
+      "picture",
     ]);
+    // An asset label's picture says only which kind it is (#298).
+    assert.deepEqual(res.body.form.place.picture, { kind: "none" });
     assert.equal(res.body.outcome, "form");
     assert.equal(res.body.form.site, "North Plant");
     assert.equal(res.body.form.place.name, "Infeed Motor");

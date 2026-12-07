@@ -704,6 +704,12 @@ async function readNames(
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM work_sub_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_shift WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_crew WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT m.id::text, w.code, w.title, NULL, NULL
+       FROM media m JOIN work_order w ON w.id = m.work_order_id
+       WHERE m.id = ANY ($1::uuid[]) AND m.site_id = $2
+     UNION ALL SELECT v.id::text, NULL, d.title || coalesce(', version ' || v.number, ''), NULL, NULL
+       FROM document_version v JOIN document d ON d.id = v.document_id
+       WHERE v.id = ANY ($1::uuid[]) AND v.site_id = $2
      UNION ALL SELECT f ->> 'id', NULL, f ->> 'name', f.ord, f ->> 'kind' = 'choice'
        FROM asset_type t, jsonb_array_elements(t.fields) WITH ORDINALITY AS f(f, ord)
        WHERE t.organisation_id = $3 AND f ->> 'id' = ANY ($1::uuid[]::text[])

@@ -35,6 +35,7 @@ import { phoneTypesCache } from "./asset-types/storage.ts";
 import { assetRefusal } from "./assets/copy.ts";
 import { changeAssetDowntime, saveAssetDowntime } from "./assets/downtime.ts";
 import { nameplateApi } from "./assets/nameplate-api.ts";
+import { pictureKeeper } from "./assets/picture-shelf.ts";
 import {
   assetEventsOf,
   assetsOf,
@@ -281,6 +282,13 @@ export function SignedIn({
     const lost = (error: "signed_out" | "session_ended") => {
       if (live) callbacks.current.onLost(error);
     };
+    const keepPictures = pictureKeeper({
+      store: opened,
+      personId,
+      server,
+      token,
+      send: credentialFetch(server, devBuild),
+    });
     const started = syncLane({
       store: opened,
       transport: httpTransport({
@@ -301,6 +309,7 @@ export function SignedIn({
         callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
         // Roles changed elsewhere reach this phone with its next sync (#67).
         ask();
+        if (live) keepPictures();
       },
       onLost: lost,
     });

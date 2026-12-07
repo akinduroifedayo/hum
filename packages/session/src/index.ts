@@ -2,6 +2,7 @@ export * from "./ai.ts";
 export * from "./asset-criticality.ts";
 export * from "./asset-downtime.ts";
 export * from "./asset-lifecycle.ts";
+export * from "./asset-picture.ts";
 export * from "./asset-type-drawings.ts";
 export * from "./asset-type-error.ts";
 export * from "./asset-types.ts";

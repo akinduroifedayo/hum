@@ -90,7 +90,9 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
       "field_values",
     ],
     createOnly: ["location_id", "parent_id", "state"],
-    updateOnly: ["code"],
+    // The main photo (#298) names a photo Hum already holds for the asset,
+    // so only an existing asset takes one; the database judges it.
+    updateOnly: ["code", "main_photo"],
     needs: "editAssetsAndLocations",
     // State, move, retire and restore come only as whole commands (#71).
     commands: assetCommandAction,
