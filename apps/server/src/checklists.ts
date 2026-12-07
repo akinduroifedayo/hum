@@ -57,7 +57,7 @@ import { crewsOf } from "./schedule.ts";
 // authority under the work order's row lock (`applyChecklistResult`,
 // `applyChecklistSignoff`). The database keeps every rule too: steps freeze
 // at the first result, results and sign-offs are add-only
-// (`0040_checklists.sql`).
+// (`0041_checklists.sql`).
 
 type Db = Pool | PoolClient;
 
