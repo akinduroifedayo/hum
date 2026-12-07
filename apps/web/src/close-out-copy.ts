@@ -1,6 +1,8 @@
 // Close-out by hand on the web (#162; WO rules 10, 11, 18 and 23; DESIGN
 // boards W1–W4, P12 and P13).
 
+const NEEDS_CHECKLIST = "This work type needs a checklist.";
+
 export const closeOutCopy = {
   heading: "Close out",
   /** `Corrective needs problem, cause, remedy, parts used and time worked`. */
@@ -26,6 +28,8 @@ export const closeOutCopy = {
   noPartsUsed: "No parts used",
   checklist: "Checklist",
   noChecklist: "No checklist on this work order",
+  /** The work type requires Checklist and the work order has none (#400). */
+  needsChecklist: NEEDS_CHECKLIST,
   note: "Note",
   notePlaceholder: "Anything the next person should know",
   myTime: "My time worked",
@@ -145,6 +149,7 @@ export const closeOutCopy = {
 
   // Refusals.
   refused: {
+    work_order_closeout_no_checklist: NEEDS_CHECKLIST,
     work_order_closeout_incomplete:
       "Fill in the required close-out fields first.",
     work_order_closeout_unconfirmed:

@@ -511,6 +511,7 @@ export function refusalReloads(failure: WorkOrdersFailure): boolean {
     failure.error === "work_order_readiness_not_assigned" ||
     failure.error === "role_refused" ||
     failure.error === "work_order_not_assigned" ||
+    failure.error === "work_order_closeout_no_checklist" ||
     failure.error === "work_order_closeout_incomplete" ||
     failure.error === "work_order_closeout_changed" ||
     failure.error === "work_order_person_invalid" ||

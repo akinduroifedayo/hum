@@ -1,4 +1,5 @@
 import {
+  type ChecklistGap,
   type ChecklistState,
   type CloseOut,
   type CloseOutChanges,
@@ -285,9 +286,17 @@ export interface CloseOutCheck {
     body: string;
     goTo: { field: CloseOutErrorField; label: string };
   } | null;
-  /** Blank required checklist steps hold Complete for every work type (WO rule 22). */
-  checklist: ChecklistBlock | null;
+  /** What the checklist holds Complete for, or null. */
+  checklist: CloseOutChecklistBlock | null;
 }
+
+/**
+ * No checklist on work whose type requires one (WO rule 11, #400), or blank
+ * required steps, which hold Complete for every work type (WO rule 22).
+ */
+export type CloseOutChecklistBlock =
+  | { gap: "none"; title: string }
+  | ({ gap: "blank_required" } & ChecklistBlock);
 
 const ERROR_ORDER: readonly CloseOutErrorField[] = [
   "problem",
@@ -342,8 +351,9 @@ function formatError(
 /**
  * What stands between this draft and Complete: each required field filled
  * (`closeOutMissing`; an explicit "No parts used" counts, time is what
- * people logged), each value well formed for the site's lists, and every
- * required checklist step with a result (`checklistGate`).
+ * people logged), each value well formed for the site's lists, every
+ * required checklist step with a result, and a checklist when the work type
+ * requires one (`checklistGate`).
  */
 export function checkCloseOut({
   draft,
@@ -358,7 +368,7 @@ export function checkCloseOut({
   lists: PickLists;
   workedMs: number;
   workType: WorkType;
-  /** The work order's checklist; null when it has none or it isn't read yet. */
+  /** The work order's checklist as read (no steps when it has none); null when it isn't read yet, which holds nothing here. */
   checklist?: ChecklistState | null;
 }): CloseOutCheck {
   const values = valuesOfDraft(draft);
@@ -372,11 +382,11 @@ export function checkCloseOut({
   const wrongNote = formatError(values, "note", lists);
   if (wrongNote) errors.note = wrongNote;
 
-  const { missing } = closeOutMissing({
+  const { missing, checklistGap } = closeOutMissing({
     closeOut: values,
     rule,
     workedMs,
-    ...(checklist ? { checklist: checklistGate(checklist) } : {}),
+    checklist: checklist ? checklistGate(checklist) : null,
   });
   const nouns: string[] = [];
   for (const field of missing) {
@@ -398,8 +408,17 @@ export function checkCloseOut({
           goTo: { field: first, label: words.goTo(errorLabel[first]) },
         }
       : null,
-    checklist: missing.includes("checklist") ? checklistBlock(checklist) : null,
+    checklist: checklistBlockFor(checklistGap, checklist),
   };
+}
+
+function checklistBlockFor(
+  gap: ChecklistGap | null,
+  checklist: ChecklistState | null,
+): CloseOutChecklistBlock | null {
+  if (gap === "none") return { gap, title: words.needsChecklist };
+  const block = gap === "blank_required" ? checklistBlock(checklist) : null;
+  return block ? { gap: "blank_required", ...block } : null;
 }
 
 /** Whether Hum waits for a confirm before Complete (WO rule 11): a typed field is required and nobody confirmed. */

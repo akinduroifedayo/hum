@@ -200,7 +200,7 @@ export function CloseOutEditor({
   const complete = async () => {
     if (!online || busy || !lists || !check || !checklistReady) return;
     setShowErrors(true);
-    if (check.checklist) onChecklistBlocked();
+    if (check.checklist?.gap === "blank_required") onChecklistBlocked();
     if (check.summary || check.checklist) {
       requestAnimationFrame(() => summaryRef.current?.focus());
       return;
@@ -351,18 +351,21 @@ export function CloseOutEditor({
           <Icon id="alert" size={18} />
           <div>
             <p className="co-summary-title">{check.checklist.title}</p>
-            <p>
-              {check.checklist.body}{" "}
-              <button
-                type="button"
-                className="co-goto"
-                onClick={() =>
-                  check.checklist && goToStep(check.checklist.stepId)
-                }
-              >
-                {check.checklist.goTo}
-              </button>
-            </p>
+            {check.checklist.gap === "blank_required" ? (
+              <p>
+                {check.checklist.body}{" "}
+                <button
+                  type="button"
+                  className="co-goto"
+                  onClick={() =>
+                    check.checklist?.gap === "blank_required" &&
+                    goToStep(check.checklist.stepId)
+                  }
+                >
+                  {check.checklist.goTo}
+                </button>
+              </p>
+            ) : null}
           </div>
         </div>
       ) : null}
