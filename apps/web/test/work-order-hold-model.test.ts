@@ -202,6 +202,8 @@ describe("work-order-hold-model", () => {
         }),
       ],
       late_time: [],
+      closeout: null,
+      late_closeout: [],
     };
     const now = "2026-12-06T12:30:00.000Z";
     const viewer = {
@@ -259,6 +261,8 @@ describe("work-order-hold-model", () => {
         }),
       ],
       late_time: [],
+      closeout: null,
+      late_closeout: [],
     };
     const warn = stoppedTimersWarning(
       detail,
