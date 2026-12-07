@@ -70,6 +70,7 @@ import {
   type DraftSource,
   draftValue,
   draftWaitingLine,
+  formSheetKeyboardOffset,
   offeredEdits,
   offlineCaptureLine,
   proposalOf,
@@ -2419,7 +2420,9 @@ function ProposalTextEditor({
   onSave: (value: DraftProposal[ProposalField]) => void;
   onCancel: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, platform } = useShell();
+  const { height: windowHeight } = useWindowDimensions();
+  const [frameBottom, setFrameBottom] = useState<number | null>(null);
   const [parts, setParts] = useState<CloseOutDraft>(() => ({
     ...draftOf(null),
     parts: Array.isArray(initial)
@@ -2458,7 +2461,18 @@ function ProposalTextEditor({
   };
   return (
     <Layer over="proposal" onClose={onCancel}>
-      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+      <KeyboardAvoidingView
+        behavior="padding"
+        style={styles.fill}
+        keyboardVerticalOffset={formSheetKeyboardOffset({
+          platform,
+          windowHeight,
+          frameBottom,
+        })}
+        onLayout={(e) =>
+          setFrameBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)
+        }
+      >
         <PinnedBarScope
           bar={
             <PinnedActionBar style={styles.footer}>

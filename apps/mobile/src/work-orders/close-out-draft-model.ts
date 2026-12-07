@@ -24,6 +24,7 @@ import {
   type WorkOrderPlan,
 } from "@hum/session";
 import type { MediaItem } from "@hum/sync/device";
+import type { NativePlatform } from "@hum/tokens";
 import { closeOutCopy as words } from "./copy.ts";
 
 export type DraftRecording = {
@@ -264,4 +265,27 @@ export function draftRefusal(detail: string | null | undefined): string | null {
     default:
       return null;
   }
+}
+
+/**
+ * The proposal editor's `keyboardVerticalOffset` (#390). React Native's
+ * KeyboardAvoidingView pads by its frame's bottom less the keyboard's screen
+ * top, but measures the frame from the iOS form sheet's top, which sits below
+ * the screen's, so it padded short by that gap and the keyboard covered the
+ * pinned actions. The compact form sheet ends at the screen's bottom, so the
+ * gap is the window's height less the frame's bottom. Android's modal fills
+ * the window and keeps none.
+ */
+export function formSheetKeyboardOffset({
+  platform,
+  windowHeight,
+  frameBottom,
+}: {
+  platform: NativePlatform;
+  windowHeight: number;
+  /** The KeyboardAvoidingView's `layout.y + layout.height` in the sheet. */
+  frameBottom: number | null;
+}): number {
+  if (platform !== "ios" || frameBottom === null) return 0;
+  return Math.max(windowHeight - frameBottom, 0);
 }
