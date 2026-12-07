@@ -303,16 +303,9 @@ function TabItems({
   onSelect: (tab: TabId) => void;
   onMessage: (message: string) => void;
 }) {
-  const { colors, scheme, platform } = useShell();
+  const { colors, platform } = useShell();
   const ios = platform === "ios";
-  const dark = scheme === "dark";
-  const indicator = ios
-    ? dark
-      ? colors.surfaceElevated
-      : colors.surfaceSubtle
-    : dark
-      ? colors.hairlineStrong
-      : colors.hairline;
+  const indicator = colors.tabCurrentBg;
   return (
     <View
       accessibilityRole="tablist"
@@ -320,7 +313,8 @@ function TabItems({
     >
       {items.map((tab) => {
         const selected = tab.id === active;
-        const color = selected ? colors.textPrimary : colors.textSecondary;
+        const color = selected ? colors.tabCurrentFg : colors.textSecondary;
+        const labelColor = selected && !ios ? colors.textPrimary : color;
         return (
           <Press
             key={tab.id}
@@ -376,7 +370,7 @@ function TabItems({
             </View>
             <HumText
               type="meta"
-              color={color}
+              color={labelColor}
               maxScale={tabLabelMaxScale[platform]}
               style={[styles.center, selected && styles.selectedLabel]}
             >

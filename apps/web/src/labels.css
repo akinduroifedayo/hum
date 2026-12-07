@@ -35,7 +35,7 @@
   background: var(--scrim);
 }
 .lbl-code :focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .lbl-muted {

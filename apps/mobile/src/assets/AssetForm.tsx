@@ -442,7 +442,7 @@ export function AssetForm({
             label={addLabel}
             disabled={pendingRead}
             loading={!!savingPhoto}
-            tone={marked > 0 ? "ai-confirm" : "primary"}
+            tone={marked > 0 ? "secondary" : "primary"}
             onPress={submit}
           />
         )

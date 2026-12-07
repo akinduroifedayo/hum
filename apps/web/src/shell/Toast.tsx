@@ -40,7 +40,7 @@ export function Toast({
       {message ? (
         <div key={message.id} className="shell-toast" data-theme="dark">
           {message.done ? <Icon id="check-circle" size={16} /> : null}
-          <span>{message.text}</span>
+          <span className="shell-toast-text">{message.text}</span>
           {message.action ? (
             <>
               <button

@@ -145,7 +145,7 @@
 }
 .plate-box.is-active,
 .plate-box:focus-visible {
-  outline: var(--focus-width) solid var(--signal-focus);
+  outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: var(--focus-width);
   background: color-mix(in srgb, var(--signal-focus) 12%, transparent);
 }
@@ -239,7 +239,7 @@
   cursor: pointer;
 }
 .plate-link:focus-visible {
-  outline: var(--focus-width) solid var(--signal-focus);
+  outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: var(--focus-width);
 }
 
@@ -328,7 +328,7 @@
   overflow-wrap: anywhere;
 }
 .asset-control.is-paired .hum-input {
-  outline: var(--focus-width) solid var(--signal-focus);
+  outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: var(--hairline-width);
 }
 

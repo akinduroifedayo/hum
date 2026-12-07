@@ -225,7 +225,7 @@
   align-content: center;
 }
 .req-add-photo:has(+ input:focus-visible) {
-  outline: var(--focus-width) solid var(--signal-focus);
+  outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: 2px;
 }
 .req-photo-remove {
@@ -244,7 +244,7 @@
   cursor: pointer;
 }
 .req-photo-remove:focus-visible {
-  outline: var(--focus-width) solid var(--signal-focus);
+  outline: var(--focus-width) solid var(--focus-ring);
 }
 .req-photo-pending {
   display: grid;

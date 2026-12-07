@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { roles } from "@hum/session";
 import {
+  barModules,
   copy,
   isFilterShortcut,
   type LaterFeature,
@@ -10,6 +11,8 @@ import {
   moduleMessage,
   modules,
   moduleTooltip,
+  moreModules,
+  navFor,
   railSlot,
   roleFromSearch,
   type SyncState,
@@ -157,6 +160,26 @@ describe("layout", () => {
     // Compact: the rail goes inside whichever sheet is open, the flag list included.
     assert.equal(railSlot("compact"), "in-sheet");
     assert.equal(railSlot("wide"), "beside");
+  });
+});
+
+describe("navigation", () => {
+  it("draws the sidebar from 768px and the bottom bar below", () => {
+    assert.equal(navFor(1440), "sidebar");
+    assert.equal(navFor(768), "sidebar");
+    assert.equal(navFor(767), "bar");
+    assert.equal(navFor(390), "bar");
+  });
+
+  it("puts Work orders, PMs and Assets on the bar and the rest in More, in the sidebar's order", () => {
+    assert.deepEqual(
+      barModules.map((m) => m.label),
+      ["Work orders", "PMs", "Assets"],
+    );
+    assert.deepEqual(
+      [...barModules, ...moreModules].map((m) => m.id),
+      modules.map((m) => m.id),
+    );
   });
 });
 

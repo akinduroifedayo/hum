@@ -63,6 +63,12 @@ export function SiteSwitcher({
     if (!box || !at) return;
     const place = () => {
       const badge = at.getBoundingClientRect();
+      const head = at.closest(".shell-narrow-head")?.getBoundingClientRect();
+      if (head) {
+        box.style.left = `${Math.max(8, badge.right - box.offsetWidth)}px`;
+        box.style.top = `${head.bottom + 8}px`;
+        return;
+      }
       const dock = at.closest(".shell-dock")?.getBoundingClientRect();
       box.style.left = `${(dock?.right ?? badge.right) + 8}px`;
       box.style.top = `${Math.max(8, badge.top - 12)}px`;

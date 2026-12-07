@@ -87,7 +87,9 @@ import {
   isFilterShortcut,
   type Layout,
   layoutFor,
+  navFor,
   railSlot,
+  type ShellNav,
   type SyncState,
 } from "../shell-model.ts";
 import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
@@ -103,18 +105,25 @@ import { Toast, type ToastAction, type ToastMessage } from "./Toast.tsx";
 import { Tray } from "./Tray.tsx";
 import { WorkSheet } from "./WorkSheet.tsx";
 
-const wideQuery = "(min-width: 1280px)";
-
-function subscribeLayout(onChange: () => void) {
-  const media = window.matchMedia(wideQuery);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
+function subscribeWidth(query: string) {
+  return (onChange: () => void) => {
+    const media = window.matchMedia(query);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  };
 }
+
+const subscribeLayout = subscribeWidth("(min-width: 1280px)");
+const subscribeNav = subscribeWidth("(min-width: 768px)");
 
 function useLayout(): Layout {
   return useSyncExternalStore(subscribeLayout, () =>
     layoutFor(window.innerWidth),
   );
+}
+
+function useNav(): ShellNav {
+  return useSyncExternalStore(subscribeNav, () => navFor(window.innerWidth));
 }
 
 const focusable =
@@ -197,6 +206,7 @@ export function Shell({
   onSignOut: () => void;
 }) {
   const layout = useLayout();
+  const nav = useNav();
   const site = currentSite(session);
   const roleMayEdit = mayHere(session, "editAssetsAndLocations");
   const [page, setPageState] = useState<ShellPage>("assets");
@@ -842,17 +852,33 @@ export function Shell({
     } else assets.openLocation(id);
   };
 
+  const statusBar = (
+    <StatusBar
+      sync={
+        reviewCount > 0 ? { kind: "needs_review", count: reviewCount } : sync
+      }
+      onReview={mayInbox ? () => leavePage(() => openInbox(null)) : undefined}
+      online={sites.online}
+      siteName={site.name}
+      layout={layout}
+      narrow={nav === "bar"}
+      commandRef={commandRef}
+      notify={notify}
+    />
+  );
+
   return (
     <AuditContext.Provider value={auditContext}>
       <ReviewContext.Provider value={reviewContext}>
         <div
-          className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "request-links" || settings === "crews" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "request-links" || settings === "crews" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
             organisation={sites.organisation}
             email={email}
             page={page}
+            nav={nav}
             notify={notify}
             onPage={(next) => {
               if (next !== page) guard(() => leavePage(() => setPage(next)));
@@ -861,7 +887,8 @@ export function Shell({
               guard(() => leavePage(() => sites.onSwitchSite(id)))
             }
             onSignOut={() => guard(() => leavePage(onSignOut))}
-            inbox={mayInbox ? { count: reviewCount } : undefined}
+            inbox={mayInbox}
+            narrowStatus={nav === "bar" ? statusBar : undefined}
           />
           {settings === "work-orders" && workOrders ? (
             <WorkOrdersPage
@@ -1282,21 +1309,7 @@ export function Shell({
             />
           )}
           {settings !== "assets" || inSheet ? null : rail}
-          <StatusBar
-            sync={
-              reviewCount > 0
-                ? { kind: "needs_review", count: reviewCount }
-                : sync
-            }
-            onReview={
-              mayInbox ? () => leavePage(() => openInbox(null)) : undefined
-            }
-            online={sites.online}
-            siteName={site.name}
-            layout={layout}
-            commandRef={commandRef}
-            notify={notify}
-          />
+          {nav === "sidebar" ? statusBar : null}
           {settings !== "assets" ? null : (
             <>
               <RowMenu

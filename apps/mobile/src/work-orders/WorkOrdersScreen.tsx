@@ -53,7 +53,13 @@ import {
   workTypeLine,
   workTypes,
 } from "@hum/session";
-import { radius, shadows, spacing } from "@hum/tokens";
+import {
+  iconSize,
+  radius,
+  shadows,
+  spacing,
+  workOrderStatusIcon,
+} from "@hum/tokens";
 import {
   Children,
   type ComponentRef,
@@ -99,7 +105,13 @@ import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, screenMargin, sheetLayout } from "../shell/layout.ts";
-import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
+import {
+  HumText,
+  Press,
+  RecordTag,
+  useShell,
+  useShellStatus,
+} from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { Attachments, type PhoneMedia } from "./Attachments";
 import { workOrderCopy as words } from "./copy.ts";
@@ -278,34 +290,30 @@ const placeIn = (data: PhoneWorkOrders, w: WorkOrderNode) =>
 
 export function StatusChip({ status }: { status: WorkOrderStatus }) {
   const { colors } = useShell();
-  const cobalt = status === "in_progress";
   const amber = status === "on_hold";
-  const lock = status === "cancelled" || status === "closed";
+  const color = amber
+    ? colors.amberText
+    : status === "in_progress"
+      ? colors.textPrimary
+      : status === "cancelled"
+        ? colors.textMuted
+        : colors.textSecondary;
   return (
     <View
       style={[
         styles.pill,
-        cobalt
-          ? { backgroundColor: colors.focusBg, borderColor: "transparent" }
-          : amber
-            ? { backgroundColor: colors.amberBg, borderColor: "transparent" }
-            : { borderColor: colors.hairlineStrong },
+        {
+          backgroundColor: amber ? colors.amberBg : undefined,
+          borderColor: amber ? "transparent" : colors.hairline,
+        },
       ]}
     >
-      {amber ? (
-        <Icon name="hold" size={12} color={colors.amberText} />
-      ) : status === "complete" ? (
-        <Icon name="check" size={12} color={colors.textPrimary} />
-      ) : lock ? (
-        <Icon name="lock" size={12} color={colors.textSecondary} />
-      ) : null}
-      <HumText
-        type="meta"
-        color={
-          cobalt ? colors.focus : amber ? colors.amberText : colors.textPrimary
-        }
-        style={styles.strong}
-      >
+      <Icon
+        name={workOrderStatusIcon[status]}
+        size={iconSize.compact}
+        color={color}
+      />
+      <HumText type="meta" color={color} style={styles.strong}>
         {workOrderStatusLabels[status]}
       </HumText>
     </View>
@@ -439,9 +447,13 @@ export function WorkOrdersList({
                 style={[styles.row, large && styles.rowStacked]}
               >
                 <View style={large ? null : styles.fill}>
-                  <HumText type="meta" mono color={colors.textSecondary}>
-                    {unbroken(codeOf(w))}
-                  </HumText>
+                  {w.code ? (
+                    <RecordTag code={unbroken(w.code)} />
+                  ) : (
+                    <HumText type="meta" color={colors.textMuted}>
+                      {codeOf(w)}
+                    </HumText>
+                  )}
                   <HumText type="body-large" color={colors.textPrimary}>
                     {unbroken(w.title)}
                   </HumText>
@@ -1469,7 +1481,6 @@ function StatusCard({
   const unmet = unmetChecks(order.readiness);
   const ready = unmet.length === 0;
   const count = readinessCount(unmet.length, order.readiness.length);
-  const readinessColor = ready ? colors.clearText : colors.amberText;
   return (
     <View
       style={[
@@ -1493,28 +1504,34 @@ function StatusCard({
           </HumText>
           {checked ? (
             <>
-              <View
-                style={[
-                  styles.pill,
-                  {
-                    backgroundColor: ready ? colors.clearBg : colors.amberBg,
-                    borderColor: "transparent",
-                  },
-                ]}
-              >
-                <Icon
-                  name={ready ? "check" : "warning"}
-                  size={12}
-                  color={readinessColor}
-                />
-                <HumText
-                  type="meta"
-                  color={readinessColor}
-                  style={styles.strong}
-                >
-                  {ready ? words.ready : words.notReady}
+              {ready ? (
+                <HumText type="meta" color={colors.textSecondary}>
+                  {words.ready}
                 </HumText>
-              </View>
+              ) : (
+                <View
+                  style={[
+                    styles.pill,
+                    {
+                      backgroundColor: colors.amberBg,
+                      borderColor: "transparent",
+                    },
+                  ]}
+                >
+                  <Icon
+                    name="warning"
+                    size={iconSize.compact}
+                    color={colors.amberText}
+                  />
+                  <HumText
+                    type="meta"
+                    color={colors.amberText}
+                    style={styles.strong}
+                  >
+                    {words.notReady}
+                  </HumText>
+                </View>
+              )}
               {count ? (
                 <HumText type="body" color={colors.textSecondary}>
                   {count}

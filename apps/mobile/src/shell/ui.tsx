@@ -4,7 +4,9 @@ import {
   type NativeTypeRole,
   nativeMonoFallback,
   nativeTextStyle,
+  radius,
   type Scheme,
+  spacing,
 } from "@hum/tokens";
 import { createContext, type ReactNode, useContext, useRef } from "react";
 import {
@@ -17,6 +19,7 @@ import {
   Text,
   type TextStyle,
   useWindowDimensions,
+  View,
   type ViewStyle,
 } from "react-native";
 import { type HumAppearance, useHumAppearance } from "../appearance";
@@ -164,6 +167,35 @@ export function HumText({
     </Text>
   );
 }
+
+export function RecordTag({ code }: { code: string }) {
+  const { colors } = useShell();
+  return (
+    <View style={[recordTag.chip, { borderColor: colors.hairlineStrong }]}>
+      <View
+        style={[recordTag.dot, { backgroundColor: colors.textMuted }]}
+        importantForAccessibility="no"
+      />
+      <HumText type="meta" mono color={colors.textPrimary}>
+        {code}
+      </HumText>
+    </View>
+  );
+}
+
+const recordTag = StyleSheet.create({
+  chip: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+    minHeight: 22,
+    paddingHorizontal: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.tag,
+  },
+  dot: { width: 5, height: 5, borderRadius: radius.pill },
+});
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 

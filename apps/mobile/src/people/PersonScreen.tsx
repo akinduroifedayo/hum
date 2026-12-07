@@ -920,7 +920,7 @@ function EndAccessBody({
     scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle;
   const button = {
     minHeight: ios
-      ? controlHeight.native.buttonFloor
+      ? controlHeight.native.buttonPinned
       : touchTarget.android.size,
     borderRadius: ios ? radius.lg : radius.pill,
   };

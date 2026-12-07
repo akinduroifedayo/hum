@@ -29,10 +29,13 @@
   background: var(--signal-clear-bg);
   color: var(--signal-clear-text);
 }
-.wo-pill.is-cobalt {
-  border-color: transparent;
-  background: var(--signal-focus-bg);
-  color: var(--signal-focus);
+.wo-pill.is-outline {
+  border-color: var(--border-hairline);
+  color: var(--text-secondary);
+}
+.wo-pill.is-active {
+  border-color: var(--border-hairline);
+  color: var(--text-primary);
 }
 .wo-pill.is-amber {
   border-color: transparent;
@@ -333,7 +336,7 @@
   justify-content: space-between;
   gap: var(--space-sm);
 }
-.wo-card-line .wo-code {
+.wo-card-line .hum-tag-id {
   font-size: 11px;
 }
 .wo-card-title {
@@ -682,7 +685,7 @@
   object-fit: cover;
 }
 .wo-photo-tile:focus-visible {
-  outline: var(--focus-width) solid var(--signal-focus);
+  outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: 2px;
 }
 .wo-media-line,
@@ -1319,7 +1322,7 @@ td.wo-muted {
 }
 
 .triage-filter[aria-pressed="true"] {
-  outline: 1px solid var(--signal-focus);
+  outline: 1px solid var(--focus-ring);
 }
 
 /* #158: Hold panel, per-person time strip, Put on hold dialog, Admin hold reasons */

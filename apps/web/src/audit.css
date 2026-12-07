@@ -162,7 +162,7 @@
   width: 100%;
 }
 .audit-search:focus-within {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 .audit-search input {
@@ -838,7 +838,7 @@ dl.audit-export-summary > div {
   cursor: pointer;
 }
 .audit-kind-chip:focus-within {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 .audit-activity {

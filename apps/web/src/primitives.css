@@ -66,6 +66,31 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.hum-tag-id {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  min-height: 22px;
+  box-sizing: border-box;
+  padding-inline: 6px;
+  border-radius: var(--radius-tag);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  font-feature-settings: var(--type-telemetry-features);
+  white-space: nowrap;
+}
+.hum-tag-id::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--text-muted);
+}
+
 /* Buttons: default, hover (fine pointer only), focus-visible, active, disabled, loading. */
 .hum-btn {
   --btn-bg: var(--btn-primary-bg);
@@ -78,12 +103,14 @@ body {
   gap: var(--space-sm);
   box-sizing: border-box;
   height: var(--height-btn-primary);
-  padding: var(--space-sm) 14px;
+  padding: 0 var(--space-md);
   border: 1px solid var(--btn-border);
   border-radius: var(--radius-md);
   background-color: var(--btn-bg);
   color: var(--btn-fg);
   font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transform: scale(1);
   transition:
@@ -91,18 +118,12 @@ body {
     box-shadow var(--duration-fade) linear,
     opacity var(--duration-fade) linear;
 }
-.hum-btn--ai-confirm {
-  --btn-bg: var(--btn-ai-bg);
-  --btn-fg: var(--text-on-fill);
-  height: var(--height-btn-ai);
-}
 .hum-btn--secondary {
   --btn-bg: var(--bg-sheet);
   --btn-fg: var(--text-primary);
   --btn-border: var(--border-strong);
   --btn-hover-overlay: var(--border-hairline);
   height: var(--height-btn-secondary);
-  padding: var(--space-sm) var(--space-md);
 }
 [data-theme="dark"] .hum-btn--secondary {
   --btn-bg: var(--bg-elevated);
@@ -129,8 +150,9 @@ body {
 }
 .hum-btn:focus-visible,
 .hum-btn.is-focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-ring-gap);
 }
 .hum-btn:active:not(:disabled, [aria-busy="true"]),
 .hum-btn.is-active {
@@ -157,7 +179,6 @@ body {
   }
 }
 
-/* Inputs: 1px strong border, 8px radius, 34px, inline error beneath. */
 .hum-field {
   display: grid;
   gap: var(--space-unit);
@@ -166,7 +187,7 @@ body {
   box-sizing: border-box;
   height: var(--height-input);
   padding: 0 var(--space-md);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-md);
   background: var(--bg-sheet);
   color: var(--text-primary);
@@ -175,10 +196,22 @@ body {
 .hum-input::placeholder {
   color: var(--text-muted);
 }
+@media (hover: hover) and (pointer: fine) {
+  .hum-input:hover:not(:disabled, [readonly], [aria-invalid="true"]) {
+    border-color: var(--text-secondary);
+  }
+}
 .hum-input:focus-visible,
 .hum-input.is-focus-visible {
-  outline: 2px solid var(--signal-focus);
+  border-color: var(--text-primary);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-ring-gap);
+}
+.hum-input[readonly] {
+  border-color: var(--border-hairline);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
 }
 .hum-input[aria-invalid="true"] {
   border-color: var(--signal-redline);
@@ -212,6 +245,7 @@ body {
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
   transition: background-color var(--duration-segment) var(--ease-in-out);
 }
@@ -223,7 +257,7 @@ body {
 }
 .hum-segmented button:focus-visible,
 .hum-segmented label:has(:focus-visible) {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 /* Dark: the sheet colour would hide the thumb on a dark sheet, so it takes

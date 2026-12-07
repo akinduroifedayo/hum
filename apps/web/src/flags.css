@@ -30,7 +30,7 @@
   box-shadow: inset 0 0 0 1px var(--tree-ring);
 }
 .flg-entry:focus-visible {
-  outline: var(--focus-width) solid var(--signal-focus);
+  outline: var(--focus-width) solid var(--focus-ring);
 }
 .flg-count {
   margin-left: var(--space-sm);
@@ -237,7 +237,7 @@
   text-decoration: none;
 }
 .flg-link:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .flg-why,
