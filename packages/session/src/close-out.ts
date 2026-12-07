@@ -162,11 +162,11 @@ const ROUTINE: PickLists = perLanguage(() => ({
  */
 export const DEFAULT_PICK_LISTS: Readonly<Record<WorkType, PickLists>> =
   perLanguage(() => ({
-    breakdown: FAILURE,
-    corrective: FAILURE,
-    preventive: ROUTINE,
-    inspection: ROUTINE,
-    safety: FAILURE,
+    breakdown: { ...FAILURE },
+    corrective: { ...FAILURE },
+    preventive: { ...ROUTINE },
+    inspection: { ...ROUTINE },
+    safety: { ...FAILURE },
     improvement: {
       problem: entries(
         ["slow", t("session.close-out.DEFAULT_PICK_LISTS.improvement.problem")],

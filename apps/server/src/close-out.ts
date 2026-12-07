@@ -113,7 +113,7 @@ export async function readCloseOutSetting(
      WHERE site_id = $1 AND deleted_at IS NULL`,
     [siteId],
   );
-  if (!res.rows[0]) return defaultCloseOutSetting;
+  if (!res.rows[0]) return { ...defaultCloseOutSetting };
   const setting = parseCloseOutSetting(res.rows[0]);
   if (!setting) throw new Error("site_closeout_setting row does not read");
   return setting;

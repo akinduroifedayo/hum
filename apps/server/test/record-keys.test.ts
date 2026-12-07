@@ -10,6 +10,7 @@ import { forReader } from "@hum/i18n/server";
 import { recordText } from "@hum/i18n/session";
 import {
   type AuditPage,
+  type CloseOutSetting,
   closeOutOf,
   DEFAULT_CLOSE_OUT_RULES,
   DEFAULT_HOLD_REASONS,
@@ -355,4 +356,63 @@ test("an Admin can save translated defaults, rename one and rename it back, whil
     words?.find((r) => r.key === "approval")?.name,
     pseudo("Approval"),
   );
+});
+
+test("first close-out settings save keeps untouched starter names translatable", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const site = await h.createSite("West Plant", []);
+  const { token } = await h.signIn(h.admin);
+  const route = `/api/sites/${site.id}/close-out-settings`;
+  const headers = h.bearer(token);
+  const read = async (locale: "en" | "pseudo") => {
+    const response = await forReader(locale, () =>
+      h.app.request(route, { headers }),
+    );
+    assert.equal(response.status, 200);
+    return (await response.json()) as CloseOutSetting;
+  };
+  const defaults = await read("pseudo");
+  assert.equal(defaults.version, 0);
+  assert.deepEqual(defaults.rules, DEFAULT_CLOSE_OUT_RULES);
+  assert.equal(defaults.lists.breakdown.problem[1]?.name, pseudo("Leaking"));
+
+  const response = await forReader("pseudo", () =>
+    h.app.request(route, {
+      method: "PUT",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({
+        version: defaults.version,
+        rules: defaults.rules,
+        lists: Object.fromEntries(
+          Object.entries(defaults.lists).map(([type, lists]) => [
+            type,
+            Object.fromEntries(
+              Object.entries(lists).map(([field, entries]) => [
+                field,
+                entries.map(({ key, name, retired_at }) => ({
+                  key,
+                  name:
+                    type === "breakdown" &&
+                    field === "problem" &&
+                    key === "not_running"
+                      ? "Check guard"
+                      : name,
+                  retired: retired_at !== null,
+                })),
+              ]),
+            ),
+          ]),
+        ),
+      }),
+    }),
+  );
+  assert.equal(response.status, 200, await response.text());
+  const english = await read("en");
+  const translated = await read("pseudo");
+  assert.equal(english.version, 1);
+  assert.equal(english.lists.breakdown.problem[0]?.name, "Check guard");
+  assert.equal(translated.lists.breakdown.problem[0]?.name, "Check guard");
+  assert.equal(english.lists.breakdown.problem[1]?.name, "Leaking");
+  assert.equal(translated.lists.breakdown.problem[1]?.name, pseudo("Leaking"));
 });
