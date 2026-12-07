@@ -244,6 +244,7 @@ function keptFileOf(value: unknown): KeptDocumentFile {
     mime_type: text(v.mime_type),
     byte_size: count(v.byte_size),
     digest,
+    part_size: count(v.part_size),
   };
 }
 

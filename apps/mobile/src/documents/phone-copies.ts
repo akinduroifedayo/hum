@@ -3,7 +3,6 @@ import {
   type DocumentSummary,
   type InstructionRow,
   type KeptDocumentFile,
-  MEDIA_PART_BYTES,
   type PhoneDocuments,
   partCountOf,
 } from "@hum/session";
@@ -201,15 +200,15 @@ export function phoneCopies(shelf: DocumentShelf) {
 
       async function save(file: KeptDocumentFile): Promise<PhoneCopy | "lost"> {
         const url = `${options.server}/api/document-versions/${encodeURIComponent(file.version_id)}/content`;
-        const parts = partCountOf(file.byte_size, MEDIA_PART_BYTES);
+        const parts = partCountOf(file.byte_size, file.part_size);
         const hashes: Uint8Array[] = [];
         let writer: CopyWriter | null = null;
         let kept = false;
         try {
           writer = shelf.open(file.version_id);
           for (let index = 0; index < parts; index++) {
-            const start = index * MEDIA_PART_BYTES;
-            const end = Math.min(file.byte_size, start + MEDIA_PART_BYTES);
+            const start = index * file.part_size;
+            const end = Math.min(file.byte_size, start + file.part_size);
             let bytes: Uint8Array;
             try {
               const res = await options.send(url, {

@@ -32,14 +32,19 @@ const bytesOf = (size: number, seed: number) =>
   Uint8Array.from({ length: size }, (_, i) => (i * 7 + seed) % 251);
 
 /** The digest Hum keeps: SHA-256 over each part's SHA-256. */
-function digestOf(bytes: Uint8Array): string {
+function digestOf(bytes: Uint8Array, partSize = MEDIA_PART_BYTES): string {
   const hashes: Uint8Array[] = [];
-  for (let at = 0; at < bytes.length; at += MEDIA_PART_BYTES)
-    hashes.push(sha256(bytes.subarray(at, at + MEDIA_PART_BYTES)));
+  for (let at = 0; at < bytes.length; at += partSize)
+    hashes.push(sha256(bytes.subarray(at, at + partSize)));
   return mediaDigest(hashes);
 }
 
-const fileOf = (id: string, number: number, bytes: Uint8Array) =>
+const fileOf = (
+  id: string,
+  number: number,
+  bytes: Uint8Array,
+  partSize = MEDIA_PART_BYTES,
+) =>
   ({
     id,
     number,
@@ -48,7 +53,8 @@ const fileOf = (id: string, number: number, bytes: Uint8Array) =>
     byte_size: bytes.length,
     verified_at: "2026-12-01T08:00:00.000Z",
     created_by_name: "Priya Shah",
-    digest: digestOf(bytes),
+    digest: digestOf(bytes, partSize),
+    part_size: partSize,
   }) satisfies DocumentFile;
 
 const kept = (documentId: string, file: DocumentFile) => ({
@@ -58,6 +64,7 @@ const kept = (documentId: string, file: DocumentFile) => ({
   mime_type: file.mime_type,
   byte_size: file.byte_size,
   digest: file.digest,
+  part_size: file.part_size,
 });
 
 /** Hum's answer: the instruction issued with `issued`, and the pump manual kept on phones. */
@@ -254,6 +261,20 @@ describe("document copies on the phone (#173)", () => {
     assert.equal(copies.fileFor(LOTO_V1), null);
     assert.ok(![...files.keys()].some((name) => name.startsWith(LOTO_V1)));
     assert.deepEqual(copies.copyOf(MANUAL_V3), { kind: "on_phone" });
+  });
+
+  it("checks a file in the parts it was uploaded in, whatever their size", async () => {
+    const small = bytesOf(65536 * 3 + 10, 4);
+    const smallParts = fileOf(MANUAL_V3, 3, small, 65536);
+    const { files, shelf } = memoryShelf();
+    const server = served(hum(() => manifest(LOTO_1, smallParts)));
+    server.served.set(MANUAL_V3, small);
+    const copies = phoneCopies(shelf);
+
+    await server.keep(copies);
+
+    assert.deepEqual(copies.copyOf(MANUAL_V3), { kind: "on_phone" });
+    assert.deepEqual(files.get(MANUAL_V3), small);
   });
 
   it("keeps nothing of a download cut off part way, and finishes it on the next run", async () => {
