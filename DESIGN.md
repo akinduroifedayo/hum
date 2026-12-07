@@ -1552,13 +1552,14 @@ Scope: [#373](https://github.com/akinduroifedayo/hum/issues/373), WO rules 10, 1
 - **Where:** Manage › Settings, in the site group after `Hold reasons`. The row is `Close-out` with the helper `Required fields and pick lists per work type`. It has the same permission as the other site settings, and a role without it doesn't see the row. It's web only, like Priority, Hold reasons and AI settings; the phone app gets no screen.
 - **Page:** a Barlow title `Close-out`, then the scope line `Applies to work completed at <site> from now on. Past close-outs keep what was recorded.` Next come segmented tabs, one per work type (`Breakdown`, `Corrective`, `Preventive`, `Inspection`, `Safety`, `Improvement`). Each tab shows:
   - **Required to complete:** a checkbox for each of `Problem`, `Cause`, `Remedy`, `Time worked`, `Parts used` and `Checklist`, in the API's order, with the helper `Marking Complete waits for these. Time worked comes from each person's timer.`;
-  - **Close automatically:** a switch row with `Closed as soon as it's Complete with its close-out confirmed. Off: a supervisor reviews and closes it.` Under the switch, a second muted line reads `Applies from now on. Work that's already Complete stays Complete; close it by hand.` (#384: saving never sweeps old work). It's off by default for every work type;
+  - **Close automatically:** a switch row with `Closed as soon as it's Complete with its close-out confirmed. Off: a supervisor reviews and closes it.` Upcoming copy (#384, not in `04adefd`; Patch builds it with the #373 follow-ups): under the switch, a second muted line reads `Applies from now on. Work that's already Complete stays Complete; close it by hand.` Saving the setting never sweeps work that's already Complete; a later close-out confirmation or a file being verified, marked missing or deleted can still close it automatically (#384 decision). It's off by default for every work type;
   - **Problem list, Cause list, Remedy list:** Hold-reasons rows with `Rename` and `Retire`, and the count `N of 8 choices · Other is always last`. Then the fixed row `Other` (`Always last. Asks for the words.`), then `New <problem|cause|remedy>` with `Add`. Retired choices show with `Restore` and the note `Retired choices aren't offered on new close-outs and stay on past ones.` Nothing is deleted.
-  
+
   `Discard` + `Save changes` save the whole setting with its `version`. Saves are audited like other settings.
 - **List size:** 8 choices including Other. At 8, `Add` is dimmed, with `A list holds 8 choices, Other included. Retire one to add another.` The API doesn't cap the length, so the editor enforces it.
-- **Errors (Hold-reasons pattern, circle-bang icon):** these apply on Save, with focus on the first error.
+- **Errors (Hold-reasons pattern, circle-bang icon):** these apply on Save. The message shows in an alert above `Discard` / `Save changes` and is announced; focus stays where it was (as built at `04adefd`; moving focus to the first error is a follow-up below).
   - Blank name, over 120 characters, or a duplicate or `Other`: each is named with its work type and list.
+  - Name taken on the server (`closeout_entry_name_taken`): `Two choices on one list read the same, or one reads “Other”. Rename one and save again.`
   - Version conflict (`closeout_setting_changed`): `Someone else changed close-out settings while you were editing. Reload to see their changes.` + `Reload settings`.
   - `closeout_entry_kept`: `Hum keeps every choice a list ever had. Reload and try again.`
   - Anything else: `Couldn't save close-out settings. Try again.`
@@ -1566,12 +1567,13 @@ Scope: [#373](https://github.com/akinduroifedayo/hum/issues/373), WO rules 10, 1
   - Saving: `Saving…`.
   - Saved: the toast `Close-out settings saved for <site>.`
   - Load failed: `Couldn't load close-out settings` + `Try again`.
-  - Offline: the note `No connection. Changing close-out settings needs a connection; the web keeps nothing on this computer.` Editing is read-only, with actions hidden.
+  - Offline: a neutral note with the `wifi-off` icon, `No connection` / `No connection. Changing close-out settings needs a connection; the web keeps nothing on this computer.` A page that already loaded stays editable: changes are kept on the page, and `Save changes` is disabled until the connection is back. Nothing is saved on this computer, so leaving still asks with the discard dialog. If nothing loaded yet, the Load failed state shows.
   - Leaving with unsaved edits: the Hold-reasons discard dialog.
-- **Responsive:** at narrow widths the tabs scroll sideways, checkboxes wrap to two per row, and list rows keep `Rename` / `Retire` in their trailing lane.
+- **Responsive:** at narrow widths the work type tabs wrap onto a second line, the checkbox grid drops columns to fit the width, and list rows keep `Rename` / `Retire` in their trailing lane.
 - **Follow-ups for the milestone review (not blocking):**
   - `Move up` / `Move down` on list rows, as on Hold reasons, so a site can put its common choices first (the API already keeps the order);
-  - a per-tab `Hum default` / `Reset` hint.
+  - a per-tab `Hum default` / `Reset` hint;
+  - on a failed Save, move focus to the first field in error (or to the alert for a server error), per the Hold-reasons pattern.
 
 ### Request by QR & Requester Status (#146)
 
