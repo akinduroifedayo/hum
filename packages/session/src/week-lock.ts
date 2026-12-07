@@ -1,0 +1,348 @@
+import { isObject } from "./parse.ts";
+import { weekStartOf } from "./planner-week.ts";
+import { can, type Role } from "./roles.ts";
+import { addDays, isDay, siteToday } from "./schedule.ts";
+import type { WorkOrderTime } from "./work-order-time.ts";
+import { shownAt, type WorkOrder, type WorkOrderEvent } from "./work-orders.ts";
+
+/**
+ * Locked weeks (#175; WO rules 17 and 18, glossary "Locked week",
+ * "Schedule compliance", "Break-in work"). A Planner locks a site's week,
+ * which keeps a baseline of the work scheduled in it then. Hum reports the
+ * week against its latest baseline. Later changes are allowed and recorded,
+ * and a locked week never makes an offline entry late.
+ */
+
+/** A site's week once it was first locked (`planner_week`). */
+export interface PlannerWeekLock {
+  id: string;
+  site_id: string;
+  week_start: string;
+  locked: boolean;
+  /** The latest baseline: the last lock's, kept through an unlock. */
+  baseline_id: string;
+  locked_at: string;
+  locked_by: string;
+  locked_by_name: string;
+  /** Set while the week is unlocked, all four together. */
+  unlocked_at: string | null;
+  unlocked_by: string | null;
+  unlocked_by_name: string | null;
+  unlock_reason: string | null;
+  version: number;
+}
+
+/** One work order as the week's plan held it at the lock. */
+export interface WeekBaselineEntry {
+  work_order_id: string;
+  code: string;
+  title: string;
+  day: string;
+  shift_id: string | null;
+  crew_id: string | null;
+  lead_id: string | null;
+  hours: number | null;
+}
+
+/** What a week's plan held when it was locked (`planner_week_baseline`). Never changes. */
+export interface WeekBaseline {
+  id: string;
+  site_id: string;
+  week_start: string;
+  entries: WeekBaselineEntry[];
+  locked_by_name: string;
+  created_by: string;
+  created_at: string;
+}
+
+/** A work order's placement before and after a change in a locked week (`planner_week_change`). */
+export interface WeekScheduleChange {
+  id: string;
+  site_id: string;
+  week_start: string;
+  work_order_id: string;
+  from_day: string | null;
+  from_shift_id: string | null;
+  from_crew_id: string | null;
+  from_lead_id: string | null;
+  to_day: string | null;
+  to_shift_id: string | null;
+  to_crew_id: string | null;
+  to_lead_id: string | null;
+  reason: string | null;
+  actor_name: string;
+  made_at: string | null;
+  made_offline: boolean;
+  created_by: string;
+  created_at: string;
+}
+
+export const MAX_UNLOCK_REASON_LENGTH = 500;
+
+export function mayLockWeek(roles: readonly Role[]): boolean {
+  return roles.some((r) => can(r, "lockWeek"));
+}
+
+/** A Monday as `YYYY-MM-DD`: the only day a week starts. */
+export function isWeekStart(value: unknown): value is string {
+  return isDay(value) && weekStartOf(value) === value;
+}
+
+/** The trimmed reason to unlock, or null when it is blank or too long. */
+export function unlockReasonOf(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const reason = value.trim();
+  return reason !== "" && [...reason].length <= MAX_UNLOCK_REASON_LENGTH
+    ? reason
+    : null;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const text = (v: unknown): string | null => (typeof v === "string" ? v : null);
+const id = (v: unknown): string | null =>
+  typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null;
+const time = (v: unknown): string | null => {
+  if (v instanceof Date) return v.toISOString();
+  return typeof v === "string" && !Number.isNaN(Date.parse(v))
+    ? new Date(v).toISOString()
+    : null;
+};
+const day = (v: unknown): string | null => (isDay(v) ? v : null);
+const hours = (v: unknown): number | null => {
+  const n = typeof v === "string" ? Number(v) : v;
+  return typeof n === "number" && Number.isFinite(n) ? n : null;
+};
+/** An optional value: null when absent, undefined when present but malformed. */
+const optional = <T>(v: unknown, read: (v: unknown) => T | null) =>
+  v === null || v === undefined ? null : (read(v) ?? undefined);
+
+export function plannerWeekLockOf(row: unknown): PlannerWeekLock | null {
+  if (!isObject(row)) return null;
+  const week = {
+    id: id(row.id),
+    site_id: id(row.site_id),
+    week_start: day(row.week_start),
+    baseline_id: id(row.baseline_id),
+    locked_at: time(row.locked_at),
+    locked_by: text(row.locked_by),
+    locked_by_name: text(row.locked_by_name),
+  };
+  const unlock = {
+    unlocked_at: optional(row.unlocked_at, time),
+    unlocked_by: optional(row.unlocked_by, text),
+    unlocked_by_name: optional(row.unlocked_by_name, text),
+    unlock_reason: optional(row.unlock_reason, text),
+  };
+  if (
+    Object.values(week).some((v) => v === null) ||
+    Object.values(unlock).some((v) => v === undefined) ||
+    typeof row.locked !== "boolean" ||
+    typeof row.version !== "number" ||
+    Object.values(unlock).some((v) => (v === null) !== row.locked)
+  )
+    return null;
+  return {
+    ...(week as { [K in keyof typeof week]: string }),
+    ...(unlock as { [K in keyof typeof unlock]: string | null }),
+    locked: row.locked,
+    version: row.version,
+  };
+}
+
+function baselineEntryOf(entry: unknown): WeekBaselineEntry | null {
+  if (!isObject(entry)) return null;
+  const fixed = {
+    work_order_id: id(entry.work_order_id),
+    code: text(entry.code),
+    title: text(entry.title),
+    day: day(entry.day),
+  };
+  const placed = {
+    shift_id: optional(entry.shift_id, id),
+    crew_id: optional(entry.crew_id, id),
+    lead_id: optional(entry.lead_id, id),
+    hours: optional(entry.hours, hours),
+  };
+  if (
+    Object.values(fixed).some((v) => v === null) ||
+    Object.values(placed).some((v) => v === undefined)
+  )
+    return null;
+  return {
+    ...(fixed as { [K in keyof typeof fixed]: string }),
+    shift_id: placed.shift_id ?? null,
+    crew_id: placed.crew_id ?? null,
+    lead_id: placed.lead_id ?? null,
+    hours: placed.hours ?? null,
+  };
+}
+
+export function weekBaselineOf(row: unknown): WeekBaseline | null {
+  if (!isObject(row) || !Array.isArray(row.entries)) return null;
+  const entries = row.entries.map(baselineEntryOf);
+  const fields = {
+    id: id(row.id),
+    site_id: id(row.site_id),
+    week_start: day(row.week_start),
+    locked_by_name: text(row.locked_by_name),
+    created_by: text(row.created_by),
+    created_at: time(row.created_at),
+  };
+  if (
+    Object.values(fields).some((v) => v === null) ||
+    entries.some((e) => e === null)
+  )
+    return null;
+  return {
+    ...(fields as { [K in keyof typeof fields]: string }),
+    entries: entries as WeekBaselineEntry[],
+  };
+}
+
+export function weekScheduleChangeOf(row: unknown): WeekScheduleChange | null {
+  if (!isObject(row)) return null;
+  const fixed = {
+    id: id(row.id),
+    site_id: id(row.site_id),
+    week_start: day(row.week_start),
+    work_order_id: id(row.work_order_id),
+    actor_name: text(row.actor_name),
+    created_by: text(row.created_by),
+    created_at: time(row.created_at),
+  };
+  const placed = {
+    from_day: optional(row.from_day, day),
+    from_shift_id: optional(row.from_shift_id, id),
+    from_crew_id: optional(row.from_crew_id, id),
+    from_lead_id: optional(row.from_lead_id, id),
+    to_day: optional(row.to_day, day),
+    to_shift_id: optional(row.to_shift_id, id),
+    to_crew_id: optional(row.to_crew_id, id),
+    to_lead_id: optional(row.to_lead_id, id),
+    reason: optional(row.reason, text),
+    made_at: optional(row.made_at, time),
+  };
+  if (
+    Object.values(fixed).some((v) => v === null) ||
+    Object.values(placed).some((v) => v === undefined) ||
+    typeof row.made_offline !== "boolean"
+  )
+    return null;
+  return {
+    ...(fixed as { [K in keyof typeof fixed]: string }),
+    ...(placed as { [K in keyof typeof placed]: string | null }),
+    made_offline: row.made_offline,
+  };
+}
+
+export type BreakInWhy = "added" | "worked";
+
+export interface WeekReport {
+  baselineCount: number;
+  completedCount: number;
+  /** Whole percent of the baseline completed in the week; null for an empty baseline. */
+  compliance: number | null;
+  /** `4 of 5 · 80%`, or `No work in the plan`. */
+  complianceText: string;
+  breakIn: Array<{ work_order_id: string; why: BreakInWhy }>;
+  breakInCount: number;
+}
+
+export interface WeekReportInput {
+  weekStart: string;
+  /** The site's time zone: the week is its seven local days. */
+  timeZone: string;
+  baseline: WeekBaseline | null;
+  orders: ReadonlyArray<Pick<WorkOrder, "id" | "status" | "scheduled_day">>;
+  events: ReadonlyArray<
+    Pick<
+      WorkOrderEvent,
+      "work_order_id" | "to_status" | "made_at" | "created_at"
+    >
+  >;
+  times: ReadonlyArray<
+    Pick<WorkOrderTime, "work_order_id" | "kind" | "started_at" | "created_at">
+  >;
+}
+
+export const NO_WORK_IN_PLAN = "No work in the plan";
+
+/**
+ * Schedule compliance and Break-in work for a week, against its latest
+ * baseline; null before its first lock. A baseline work order counts as
+ * completed when its first move into Complete or Closed falls within the
+ * week. Break-in work is any other work order, Cancelled ones aside, now
+ * scheduled in the week (`added`) or started in it (`worked`). A moment is
+ * the device's time unless it is later than Hum's receipt (Foundation rule
+ * 13), read in the site's time zone.
+ */
+export function weekReport({
+  weekStart,
+  timeZone,
+  baseline,
+  orders,
+  events,
+  times,
+}: WeekReportInput): WeekReport | null {
+  if (!baseline) return null;
+  const weekEnd = addDays(weekStart, 6);
+  const inDays = (day: string | null) =>
+    day !== null && day >= weekStart && day <= weekEnd;
+  const inWeek = (moment: string) =>
+    inDays(siteToday(new Date(moment), timeZone));
+
+  const planned = new Set(baseline.entries.map((e) => e.work_order_id));
+  const firstCompletion = new Map<string, string>();
+  for (const event of events) {
+    if (event.to_status !== "complete" && event.to_status !== "closed")
+      continue;
+    const at = shownAt(event);
+    const earlier = firstCompletion.get(event.work_order_id);
+    if (earlier === undefined || at < earlier)
+      firstCompletion.set(event.work_order_id, at);
+  }
+  const completedCount = [...planned].filter((orderId) => {
+    const at = firstCompletion.get(orderId);
+    return at !== undefined && inWeek(at);
+  }).length;
+
+  const started = new Set<string>();
+  for (const event of events)
+    if (event.to_status === "in_progress" && inWeek(shownAt(event)))
+      started.add(event.work_order_id);
+  for (const entry of times)
+    if (
+      entry.kind === "start" &&
+      entry.started_at !== null &&
+      inWeek(
+        shownAt({ made_at: entry.started_at, created_at: entry.created_at }),
+      )
+    )
+      started.add(entry.work_order_id);
+
+  const breakIn: WeekReport["breakIn"] = [];
+  for (const order of orders) {
+    if (planned.has(order.id) || order.status === "cancelled") continue;
+    if (inDays(order.scheduled_day))
+      breakIn.push({ work_order_id: order.id, why: "added" });
+    else if (started.has(order.id))
+      breakIn.push({ work_order_id: order.id, why: "worked" });
+  }
+
+  const baselineCount = planned.size;
+  const compliance =
+    baselineCount === 0
+      ? null
+      : Math.round((completedCount / baselineCount) * 100);
+  return {
+    baselineCount,
+    completedCount,
+    compliance,
+    complianceText:
+      compliance === null
+        ? NO_WORK_IN_PLAN
+        : `${completedCount} of ${baselineCount} · ${compliance}%`,
+    breakIn,
+    breakInCount: breakIn.length,
+  };
+}

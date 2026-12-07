@@ -44,6 +44,7 @@ export const roleMatrixGroups = [
     name: "Work orders and requests",
     actions: [
       "planWorkOrders",
+      "lockWeek",
       "editWorkOrders",
       "startAndCompleteWork",
       "editCrewsAndShifts",

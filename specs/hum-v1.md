@@ -425,6 +425,7 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Invite a contractor guest (assets rule 8) | no | no | no | no | yes | no | yes | yes | yes |
 | Create and edit sites | no | no | no | no | no | no | no | no | yes |
 | Create, assign and schedule work orders (technicians still create on-the-spot work, WO rule 4) | no | no | no | no | yes | no | no | no | no |
+| Lock or unlock the week, with a reason to unlock (only the Planner, per DESIGN.md's product lead decision on the week lock, WO rule 17) | no | no | no | no | yes | no | no | no | no |
 | Edit a work order's title, work type, sub-type, description and estimate | no | no | no | no | yes | no | no | no | no |
 | Start a work order and mark it Complete: on assigned work only its lead, other technicians and crew members, plus Supervisors (WO rule 8, #157) | no | no | yes | yes | yes | no | yes | no | no |
 | Set up crews, shifts and rotations (Settings › Crews & shifts; everyone at the site can view them) | no | no | no | no | yes | no | yes | yes | yes |
