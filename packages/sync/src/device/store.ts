@@ -473,8 +473,6 @@ export class DeviceStore {
   private readonly isOffline: (() => boolean) | undefined;
   /** Changes out in a try Hum hasn't answered; a restart forgets them. */
   private readonly sending = new Set<string>();
-  /** When Hum last answered a push or pull; a restart forgets it. */
-  private answeredAt = "";
   private closed = false;
 
   private constructor(db: SqlDriver, isOffline?: () => boolean) {
@@ -1071,8 +1069,8 @@ export class DeviceStore {
           `UPDATE outbox SET change = json_set(change, '$.made_offline', json('true'))
            WHERE attempts = 0 AND state <> 'sent'
              AND json_type(change, '$.made_offline') = 'false'
-             AND json_extract(change, '$.made_at') > ?`,
-          [this.answeredAt],
+             AND json_extract(change, '$.made_at') > COALESCE(
+               (SELECT value FROM sync_meta WHERE key = 'answered_at'), '')`,
         );
       for (const id of changeIds) {
         this.sending.delete(id);
@@ -1092,9 +1090,17 @@ export class DeviceStore {
     });
   }
 
+  /** Keeps when Hum last answered a push or pull, for `markQueued`. */
+  private noteAnswered(): void {
+    this.db.run(
+      "INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('answered_at', ?)",
+      [new Date().toISOString()],
+    );
+  }
+
   applyReceipts(receipts: Receipt[]): void {
-    this.answeredAt = new Date().toISOString();
     this.db.transaction(() => {
+      this.noteAnswered();
       for (const receipt of receipts) {
         const row = this.db.get<OutboxRow>(
           `${OUTBOX} WHERE change_id = ? AND state <> 'sent'`,
@@ -1140,8 +1146,8 @@ export class DeviceStore {
   }
 
   applyPull(response: PullResponse): void {
-    this.answeredAt = new Date().toISOString();
     this.db.transaction(() => {
+      this.noteAnswered();
       if (response.access !== undefined)
         this.db.run(
           "INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('access', ?)",
