@@ -415,9 +415,9 @@ New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFi
 4px base spatial grid (`4, 8, 12, 16, 20, 24, 32px`). Responsive behavior is structural—collapsing trays and rails—never fluidly shrinking desktop UI typography.
 
 - **Web Desktop (`≥1280px`):**
-  - **Left sidebar (Ife's choice, 2026-12-06; replaces the #303 floating top bar):** fixed `76px` Obsidian sidebar (`--bg-dock`), full height beside the tray, sheet and status bar. Top to bottom: the Hum mark in a `32px` violet tile (radius `9px`, white mark `20px`), the site badge (`D02`, mono `10px / 600`, `1px` `rgba(255,255,255,0.16)` border, radius `4px`), then the modules in the app's order and words (`Work orders`, `PMs`, `Assets`, `Parts`, `Reports`). Each item is `64px` wide, at least `52px` tall, radius `10px`: a `20px` icon above a Geist `11px / 600` label that may wrap to two lines (`Conflict Inbox`). Below a spacer: `Conflict Inbox` (roles that have it, Foundation rule 14), `Manage` (gear; hidden for roles with nothing to manage) and the avatar (`30px`, opens `Your account`). Selected: violet fill (`--brand-violet`), white icon and label, `aria-current="page"`. The violet tile is only `1.67:1` against the sidebar, so selection never rests on colour alone: the white label and `aria-current` carry it. Labels were confirmed by the product lead on 2026-12-06 (every nav item shows its icon and label). Press (any pointer): `rgba(255,255,255,0.12)` fill at `0ms`. Unselected: `#A3AAB5` icon and label. Hover (fine pointer): `rgba(255,255,255,0.08)` fill. Unbuilt modules keep their place at `55%` with the `Coming later` tooltip (see *Modules not in this version*). Keyboard: one tab stop per item, arrow keys move within the list, focus ring `2px` `#60A5FA` on the dark sidebar. The planner's week lives under `Work orders`, so `Work orders` stays selected there.
+  - **Left sidebar (Ife's choice, 2026-12-06; replaces the #303 floating top bar):** fixed `76px` Obsidian sidebar (`--bg-dock`), full height beside the tray, sheet and status bar. Top to bottom: the Hum mark in a `32px` violet tile (radius `9px`, white mark `20px`), the site badge (`D02`, mono `10px / 600`, `1px` `rgba(255,255,255,0.16)` border, radius `4px`), then the modules in the app's order and words (`Work orders`, `PMs`, `Assets`, `Parts`, `Reports`). Each item is `64px` wide, at least `52px` tall, radius `10px`: a `20px` icon above a Geist `11px / 600` label that may wrap to two lines (`Conflict Inbox`). Below a spacer: `Notifications` (bell, neutral unread badge, every role with an account; see *Notifications (#409)*), `Conflict Inbox` (roles that have it, Foundation rule 14), `Manage` (gear; hidden for roles with nothing to manage) and the avatar (`30px`, opens `Your account`). Selected: violet fill (`--brand-violet`), white icon and label, `aria-current="page"`. The violet tile is only `1.67:1` against the sidebar, so selection never rests on colour alone: the white label and `aria-current` carry it. Labels were confirmed by the product lead on 2026-12-06 (every nav item shows its icon and label). Press (any pointer): `rgba(255,255,255,0.12)` fill at `0ms`. Unselected: `#A3AAB5` icon and label. Hover (fine pointer): `rgba(255,255,255,0.08)` fill. Unbuilt modules keep their place at `55%` with the `Coming later` tooltip (see *Modules not in this version*). Keyboard: one tab stop per item, arrow keys move within the list, focus ring `2px` `#60A5FA` on the dark sidebar. The planner's week lives under `Work orders`, so `Work orders` stays selected there.
   - `30px` bottom Obsidian Status Bar (`⌘K Command menu` left; live sync + `Needs review` trigger right).
-  - **Workbench (Work Orders / Assets / Parts):** `260–280px` Alabaster Queue Tray (`#F2F3F6`, top filter chips `All / Ready / Not ready / Down`) + elevated Ceramic Work Sheet (fluid center, `min-width: 540px`) + `260px` right rail with 2-tab switcher (`Details` | `Activity · N`).
+  - **Workbench (Work Orders / Assets / Parts):** `260–280px` Alabaster Queue Tray (`#F2F3F6`, top filter chips `All / Ready / Not ready / Down`) + elevated Ceramic Work Sheet (fluid center, `min-width: 540px`) + `260px` right rail with 2-tab switcher (`Details` | `Activity · N`). On records that take comments (work orders, requests) the rail is `340px` (#410, approved 2026-12-07; replaces the earlier `260px` lock there).
   - **Planner's Week:** Removes permanent right rail (`+260px` reclaimed) for a full-width crew-by-shift grid showing every working day of the site's shift pattern (**7 days** where the site runs weekends or rotating shifts, user story 9) + on-demand `Backlog N` slide-over drawer + `40px` inline AI leveling strip when overloaded.
 - **Web Compact / Tablet (`768–1279px`):** Queue Tray collapses to a left slide-over drawer; right rail stacks below the procedure body or opens in a sheet; Planner pins the `200px` Crew Capacity column left while all working days of the site's shift pattern scroll horizontally.
 - **Narrow web (below `768px`):** The bottom navigation shows `Work orders`, `PMs`, `Assets` and `More`, in 52px targets on a full-width sheet with a top hairline, padded for the safe area. `More` keeps the remaining destinations and account actions with their existing permissions. The fixed header carries the mark, current destination, site, `Search and commands` icon button (`44px`) and a single app-wide sync pill. The pill opens Conflict Inbox when there is review work and the current role has access. Use a dot and review count on narrow text layouts while keeping the full accessible label. Show a time only when the sync source supplies one. The `30px` status bar remains from `768px` up.
@@ -1346,7 +1346,7 @@ Where a person settles what sync could not: two values that clashed on one field
 
 - **Where it lives:**
   - Web: a dock destination `Conflict Inbox` (queue tray + work sheet + 260px rail, `57-01`). The status bar's crimson `N need review` pill opens it.
-  - Phones: the `Inbox` tab (`Today`, `Assets`, `Parts`, `Inbox`) with a crimson count badge. Sections `Needs review` and, for roles that have late entries, `Sent for review` (`57-15`, `57-22`).
+  - Phones: the `Inbox` tab (`Today`, `Assets`, `Parts`, `Inbox`) with a crimson count badge while something needs review (a neutral unread count otherwise, #409). Since #409 (2026-12-07) the tab opens on *Waiting for you* count rows; `Conflicts and review` opens this list. Sections `Needs review` and, for roles that have late entries, `Sent for review` (`57-15`, `57-22`).
   - On a record: a crimson banner `<Field> needs review` + secondary `Settle in Conflict Inbox`, a `● Needs review · 2 values` mark beside the field, and a `Two values clashed` entry in Activity with `Review in Conflict Inbox` (`57-07`). In lists, a crimson `Needs review` chip in the trailing slot; a late entry shows the amber `Late entry` chip instead.
 - **Two kinds of item, one list:**
   - **Two values clashed:** both values stand side by side. Nothing changes in Hum until someone chooses. Hum keeps showing the server value in the meantime.
@@ -1667,7 +1667,7 @@ The planner's queue of new requests: approve one into a work order, merge it int
 
 - **Round 1 review decisions (product lead, 2026-12-03; boards redrawn after the character round picks the new direction):**
   - **Requester email:** only an Admin sees the address (Foundation rules 10 and 13). Everyone else sees `Email updates on`, with no address.
-  - **Phone Inbox:** one `Inbox` tab with two named sections, `Requests` and `Conflicts and review` (#57, Foundation rule 14). `Requests` shows only for roles that triage and is hidden, not greyed, for everyone else. Every role keeps the `Inbox` tab except Requesters: a Requester has no `Inbox` tab on the phone, because their refused changes show on the request page (#310, Settings rule 14).
+  - **Phone Inbox:** *Superseded by #409 (approved 2026-12-07): the tab now leads with* Waiting for you *count rows for these two sections, then the notification feed; see* Notifications (#409). Originally: one `Inbox` tab with two named sections, `Requests` and `Conflicts and review` (#57, Foundation rule 14). `Requests` shows only for roles that triage and is hidden, not greyed, for everyone else. Every role keeps the `Inbox` tab except Requesters: a Requester has no `Inbox` tab on the phone, because their refused changes show on the request page (#310, Settings rule 14).
   - **Undo:** 10 seconds after Approve, Merge or Reject, the same as Conflict Inbox choices (Foundation rule 14). Offline on a phone, a decision can be undone until it uploads. A rejection's email goes out only after the undo window.
   - **Offline triage on phones:** allowed. Decisions queue on the device; the first decision to reach Hum stands, and a later one shows `Needs review` with who decided (WO rule 21). The web never queues.
   - **Merge and priority:** a merge never changes the target work order's priority. Hum may suggest a change, marked AI, and the planner overrides with a reason (WO rule 6; AI rule 1).
@@ -2038,6 +2038,128 @@ The Paper comparison shows Linear’s section index and detail pane, Stripe’s 
 People & roles uses the approved 56px Obsidian Dock and 30px status bar. The selected Guest row has a full-row highlight; the 260px rail shows that person’s access. Compact web keeps the dock and status bar and presents person details inside the work sheet. The People list and person details use the established role gates. iOS pushes Admin forms from the site/account sheet and uses native date and password fields. A guest’s iOS close-out uses a form sheet in the #145 pattern, with the completion actions pinned above the safe area. Android uses its native date picker, app bar and system Back. The work order detail retains the guest navigation bar, and the close-out editor pins its completion actions above the system navigation inset. Keep keyboard and system Back behavior and focus return consistent. On both phones, long titles wrap and push controls down the scrollable body.
 
 Reference screens show Miro putting expiry in the invite context and Slite making guests visible in the people list. The approved earlier-of rule and Guest login badge are Hum’s. Paper pairs the actual captures with the Hum proposal. [Miro](https://mobbin.com/screens/26b6d75f-30b9-4bb8-bb3a-8ec27b94ac02), [Slite](https://mobbin.com/screens/03b40a05-692b-401e-bc0b-1b574e7ad1cf).
+
+### Notifications (#409)
+
+Approved by Ife on 2026-12-07 (relayed by the product lead: "I agree with everything"), direction C, "One inbox". Spec: `specs/hum-v1.md` › Notifications rules 1–13 (#405). Boards: `docs/design/atlas-gap/409/` (`409-00` variants, `409-01` inbox, `409-02` push and email, `409-03` settings, `409-04` states, `409-05` Atlas), each in light and dark. They were drawn as HTML on the #296 kit because Paper Desktop wasn't running.
+
+**This replaces a locked rule.** The phone Inbox layout locked in #147 round 1 and #57 (full `Requests` and `Conflicts and review` lists at the top of the tab) is replaced by *Waiting for you* count rows followed by the notification feed. The tabs (`Today`, `Assets`, `Parts`, `Inbox`) and the `+` button don't change.
+
+- **Where it lives:**
+  - **Web ≥1280:** a new sidebar item, `Notifications` (`bell`, `11px / 600` label), in the bottom group above `Conflict Inbox`, for every role with an account. It opens a `400px` panel anchored to the sidebar edge, over the tray, so the open record stays put. The panel uses `--bg-sheet` (dark `#1C222D`) and `--shadow-modal`, with no scrim. Its header has `Notifications`, a settings gear (opens *Your account › Notifications*) and close. At its foot, `Open full list` opens the same list as a page.
+  - **Web 768–1279 (design lead's call, not drawn):** the same sidebar item and panel. The panel keeps `400px` and covers the tray.
+  - **Web below 768 (and 200% zoom):** a `44px` bell in the header opens the full list as a page. `Back` returns to the record.
+  - **Phones:** the `Inbox` tab leads with **Waiting for you**: count rows for `Requests` (roles that triage only; hidden, not greyed, for everyone else) and `Conflicts and review`. Each row has a `16pt` icon, label, sub-line (`3 waiting` / `Nothing to review`) and a mono count, and opens its list. **Notifications** follow, grouped `Today` / `Earlier`. A Requester still has no `Inbox` tab: decisions and messages show on their request page and by email.
+- **Queues versus notifications:** queues hold what to do, and notifications say what happened. A new request only bumps the `Requests` count. It never appears as a notification row too (Notifications rule 3).
+- **Row naming per surface:** the conflicts row is named after where it goes. On web that's the sidebar's `Conflict Inbox`; on phones it's the tab's `Conflicts and review` section. Same destination, with the label the person already sees there.
+- **Notification row (web, iOS and Android alike):**
+  - kind icon in the `20px` lane: `user` assigned, `at` mention, `comment`, `alert` Priority 1, `clock` due or overdue, `hold` and the other change icons, `approval`;
+  - the tag ID chip;
+  - the title (one line, `…`), what happened (up to 2 lines), and who · when (`Priya Nair, Planner · 09:41`, time in mono);
+  - unread: a `7px` **ink** dot in the trailing slot, never red.
+  - Updates to one record within 2 minutes group into one row, `N updates`, which opens in place to list them (Notifications rule 6). Tapping a row opens the record at the thing that changed.
+- **Badges:** the sidebar `Notifications` badge is neutral (`#F3F4F6` fill, ink mono `10px`; dark `--bg-elevated`, `--text-primary`). The phone `Inbox` tab badge stays crimson only while something *Needs review* (#57). Otherwise it shows a neutral unread count.
+- **Motion:**
+  - panel enter: `180ms` ease-out, `translateX(-12px)` → 0 with opacity 0 → 1;
+  - exit: `120ms`;
+  - reduced motion: opacity only;
+  - Esc or close returns focus to the bell.
+  - Phones push the list with the platform's own transition.
+- **Push and email copy:**
+  - The push title is code + record title (`WO-1051 Boiler B-1 low water trip`). The body says what happened (`Priority 1 created`, `Luis Ortega mentioned you`).
+  - Comment text, notes, photos and costs never go in a push or email.
+  - A request pushed by an automation rule's *notify* action is titled `New request · <asset or location>`.
+  - A self-hosted push that can't fetch its text in time says `New activity in Hum` (rule 10).
+  - Tapping a push before the record is on the phone shows `WO-1042 isn't on this phone yet`, `Hum is fetching it. It opens here by itself when it arrives.`, a `Fetching · WO-1042` sync pill and `Back to Inbox` (rule 9).
+  - Staff email: one event per email, with the same title and a button to open the record. Requester email (rule 8 exception): the request state, plus any *To requester* message.
+  - The full table of events and copy is on board `409-02`.
+- **Defaults (Ife, 2026-12-07, as drawn):** a new request reaches Planners in the inbox only, with no push. A Viewer gets mentions only (they can read the record), with no *Waiting for you* rows. Access ended: nothing is sent (rule 7). Imports and restores raise nothing (rule 12).
+- **Settings:**
+  - **Your account › Notifications (web) / Settings › Notifications (phones):**
+    - One matrix: events down, `Inbox` / `Push` / `Email` across. `Inbox` is locked on (lock icon, rule 4).
+    - The matrix starts from the site defaults; `Reset to site defaults` puts them back.
+    - **Quiet hours:** an *Off shift: no pushes* card names the person's crew and its hours (rule 5), then *My own quiet hours* (time range), then *Priority 1 and on-the-spot Safety at any hour* (on-call opt-in, off by default). A live line says what's held now: `Now: quiet until 06:00. 2 pushes are waiting in your inbox.`
+    - A person in no crew sees `You're not in a crew, so only your own quiet hours apply.`
+    - With no mail service, the Email column is hidden and the line `Email comes when your Admin sets up mail.` shows.
+  - **Manage › Notifications (Admin):**
+    - The same matrix as site defaults. Changing a default doesn't touch anyone who already chose.
+    - **Push from this server** (self-hosted only): `Fetch text from this server` (default), `Sealed text`, or `Off`, as radio cards with the selected card on a `1.5px` ink ring.
+    - **Delivery log:** sent, delivered and failed, kept 90 days, opened with `Open log`.
+  - **Switches:** "on" is an **ink** track (`--text-primary`; Porcelain in dark), never the platform green, because green means a state (Functional Signal Rule). Android uses Material 3 switches in the same ink.
+- **States (board `409-04`, all on phones and web):**
+  - **Empty:** `bell`, `You're up to date`, `Work assigned to you, mentions and changes to your jobs show here.`, with the secondary `Choose what reaches you`. On the web panel, `Requests and conflicts keep their counts in Waiting for you.` is added.
+  - **Loading:** static skeleton rows after `300ms`, online only.
+  - **Offline (phones):** `Showing what this phone had at 13:20. New notifications come when it reconnects.` The cached rows stay. The web never queues.
+  - **Load error:** `Notifications didn't load`, plus `Showing the ones this phone saved.` and `Try again`. On web, `Hum couldn't reach the list.` + `Try again`. Android uses a Snackbar.
+  - **Long text:** titles clamp to 1 line in rows and wrap in full on the record. The tag ID never wraps.
+  - **200% text and AX sizes:** rows reflow to one column, and the count stays beside the label.
+  - **Roles:** Technician (no `Requests` row), Viewer (mentions only), Requester (no `Inbox` tab).
+- **Icons added to the kit (1.75 stroke):** `bell`, `bellOff`, `at`, `moon`, `mail`, `push`.
+- **Do:** keep one badge per surface; say why a push was held; keep the inbox complete whatever the push and email settings say.
+- **Don't:**
+  - show request rows in the feed;
+  - put comment text or costs in a push or email;
+  - use red for unread;
+  - use the platform-green switch;
+  - add a second inbox or a bell popover on phones.
+
+### Comments, mentions and messages to the requester (#410)
+
+Approved by Ife on 2026-12-07 (relayed by the product lead), direction A, "One timeline", including the `340px` Activity rail. Spec: `specs/hum-v1.md` › Comments rules 1–11 (#405), plus Notifications rule 8 for the requester email. Boards: `docs/design/atlas-gap/410/` (`410-00` variants, `410-01` thread, `410-02` corrections and states, `410-03` to the requester, `410-04` Atlas), each in light and dark, drawn as HTML on the #296 kit.
+
+**This replaces a locked rule.** On records that take comments (work orders and requests), the right rail is **`340px`**, not `260px`. Everywhere else, and in the Layout section's other workbenches, the rail stays `260px`.
+
+- **Where it lives:**
+  - Comments sit in `Activity` among the changes around them (Comments rule 11). There's no new tab. The rail keeps its two tabs, `Details` | `Activity · N`.
+  - **Filter:** `All · Comments · Changes`, a segmented control under the tabs, with counts. `All` is the default.
+  - **Web ≥1280:** the composer is pinned at the foot of the Activity rail.
+  - **Web 768–1279:** the rail stacks under the sheet as it does today, and the composer sits at the end of Activity.
+  - **Web below 768 and 200% zoom:** Activity is a section of the page, and the composer follows the last entry.
+  - **iPhone:** a `Write a comment…` field at the top of Activity opens a form sheet with the composer and the keyboard. The pinned `Start` / `Resume work` bar stays the view's one pinned action.
+  - **Android:** an Extended FAB, `Comment` (`comment` icon), on the Activity tab. It opens the composer as a Material 3 bottom sheet over the keyboard (design lead's call; only the FAB is drawn).
+- **Comment row:**
+  - avatar (`28px` web / `34pt` phone);
+  - the name, and the role at the time the comment was posted (`Dana Reyes · Team lead`);
+  - mono time;
+  - the body (`13/19` web, `16/22` phone);
+  - photo thumbs (`56px` web / `72pt` phone, 2 per row at AX sizes).
+  - The meta line carries one of: `edited`, `Edit · N min left` (author, for 15 minutes), `Uploading`, `Saved on device`, or `History` (Supervisors, Managers and Admins only).
+  - A `⋯` menu holds `Edit` (author, within 15 minutes) and `Withdraw` (author, any time).
+- **Motion:** a posted comment drops in with `translateY(6px)` + opacity over `160ms` ease-out. The mention picker uses `scale(.97)` + opacity over `120ms` from the caret. Reduced motion: opacity only.
+- **Change entry:** one quiet line between comments (`15px` icon, `12px` `--text-secondary`), e.g. `Waiting for parts · Dana Reyes · 09:12`.
+- **Mentions:**
+  - In the body, a mention is bold with a hairline underline, never coloured.
+  - Typing `@` opens a picker headed `Can read WO-…` that lists only people and crews who can read the record (rule 3). On phones it sits above the keyboard.
+- **Composer:** a control-line border, then `camera` / `paperclip` / `@` tools and a **secondary** `Comment` button (`send` icon). The view's one Marigold action stays in the header. ⌘↵ posts on web.
+- **To requester** (requests only, Planners only; rule 8):
+  - An `Internal | To requester` segmented control sits **above** the box. `Internal` is the default.
+  - With `To requester` chosen, the box gets an ink edge, a line saying `<first name> sees this on their status page and by email.`, and the button becomes `Send to requester`. It sends at once, with no undo.
+  - Sent messages carry the `toRequester` icon + `To requester` label.
+  - The public status page lists them under `Messages from the maintenance team`; the request page shows `Message from the maintenance team`.
+  - When a request becomes a work order, its comments carry over into the work order's Activity under `From request · <asset>`, followed by the approval change entry (rule 9).
+- **Corrections:**
+  - **Edited:** `edited` in the meta line. Earlier versions show only in `History` (Supervisors, Managers and Admins), which opens a `Comment history` panel in the rail: `Now showing`, then `Version N`, each timed.
+  - **Withdrawn:** `withdraw` icon + `Withdrawn by <name> · time` in muted text. The body is gone from the timeline and kept in History (rule 6).
+  - **Refused late edit (author's device only):** a neutral note inside the comment, `Your edit wasn't applied`, explains that it reached Hum after the 15 minutes. It offers `Post as new comment` / `Discard`. It never reaches the Conflict Inbox and never uses red.
+  - **Offline (phones):** the comment posts at once with `Saved on device`, then `Queued`, then synced (rule 5). Comments never clash. The web never queues.
+  - **Closed or Cancelled work order:** comments attach as normal, with the note `Comments on Closed or Cancelled work attach as normal. They don't reopen it and aren't late entries.` (rule 7)
+- **AI thread summary (rule 10, only when asked):** a line with the `note` icon, `Proposal · AI`, then `Thread summary: …`, inside a neutral hairline box above the composer. No sparkle icons.
+- **Roles:** a Viewer reads comments and gets no composer and no `⋯` menu. A Guest gets the composer only on work orders assigned to them. Mentions only reach people who can read the record.
+- **States (board `410-02`):**
+  - **Empty:** `No comments yet`, plus `Ask a question or leave a note for the next shift. Everyone who can read this work order sees it.`
+  - **Loading:** skeleton rows after `300ms`.
+  - **Load error:** `Comments didn't load`, plus `Your draft is kept.` and `Try again`.
+  - **Long text:** bodies wrap in full with `overflow-wrap: anywhere`. Long names wrap above the role at AX sizes.
+  - **Access ended before upload:** the queued comment goes to the review queue with the author's other entries.
+  - **Android:** the same states, with a Snackbar for errors.
+- **Icons added to the kit:** `comment`, `toRequester`, `withdraw`, `paperclip`, `send` (`at` is shared with #409).
+- **Do:** keep comments and changes in one story; keep the composer's button secondary; show who will read a message to the requester before it sends.
+- **Don't:**
+  - add a `Comments` tab;
+  - cover the record with a thread drawer;
+  - colour mentions;
+  - use red for a refused edit;
+  - show earlier versions to a role without History.
 
 ### Complete State Matrix (Mandatory for Every Surface)
 
