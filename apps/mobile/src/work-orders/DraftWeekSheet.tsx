@@ -21,6 +21,7 @@ import {
 } from "react-native";
 import { Field, FieldGroup, PrimaryButton, TextButton } from "../auth/ui";
 import { Icon } from "../shell/icons";
+import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import {
   type DraftAction,
