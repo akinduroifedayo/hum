@@ -99,6 +99,17 @@ export interface WeekLockEvent {
 
 export const MAX_UNLOCK_REASON_LENGTH = 500;
 
+/**
+ * The plan fields whose change a locked week records, with its reason
+ * (`hum_planner_week_change`).
+ */
+export const placementFields = [
+  "scheduled_day",
+  "scheduled_shift_id",
+  "crew_id",
+  "lead_id",
+] as const;
+
 export function mayLockWeek(roles: readonly Role[]): boolean {
   return roles.some((r) => can(r, "lockWeek"));
 }
@@ -282,7 +293,7 @@ export type BreakInWhy = "added" | "worked";
 export interface WeekReport {
   baselineCount: number;
   completedCount: number;
-  /** Whole percent of the baseline completed in the week; null for an empty baseline. */
+  /** Percent of the baseline completed in the week, rounded down to a whole number; null for an empty baseline. */
   compliance: number | null;
   /** `4 of 5 · 80%`, or `No work in the plan`. */
   complianceText: string;
@@ -448,7 +459,7 @@ export function weekReport({
   const compliance =
     baselineCount === 0
       ? null
-      : Math.round((completedCount / baselineCount) * 100);
+      : Math.floor((completedCount * 100) / baselineCount);
   return {
     baselineCount,
     completedCount,

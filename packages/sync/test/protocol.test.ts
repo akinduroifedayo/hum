@@ -24,6 +24,13 @@ describe("protocol parsing at the server boundary", () => {
     assert.deepEqual(changes[0]?.fields, { name: "North Plant" });
   });
 
+  it("keeps a change's reason as sent", () => {
+    const { changes } = parsePushRequest({
+      changes: [{ ...change, reason: " Breakdown on line 3 " }],
+    });
+    assert.equal(changes[0]?.reason, " Breakdown on line 3 ");
+  });
+
   for (const [what, bad] of [
     ["an unknown op", { ...change, op: "upsert" }],
     ["a record id that is not a uuid", { ...change, record_id: "site-1" }],
@@ -35,6 +42,7 @@ describe("protocol parsing at the server boundary", () => {
     ["a negative base version", { ...change, base: { name: -1 } }],
     ["a missing change id", { ...change, change_id: "" }],
     ["a timestamp that is not one", { ...change, made_at: "yesterday" }],
+    ["a reason that is not text", { ...change, reason: 7 }],
   ] as const) {
     it(`refuses ${what}`, () => {
       assert.throws(() => parsePushRequest({ changes: [bad] }), ProtocolError);
