@@ -334,7 +334,7 @@ function SyncTag({ order }: { order: WorkOrderNode }) {
 
 function TitleWord({ word, width }: { word: string; width: number }) {
   const { colors, fontScale } = useShell();
-  const [needsScroll, setNeedsScroll] = useState(false);
+  const [needsWrap, setNeedsWrap] = useState(false);
   const floor = Math.max(
     1,
     Math.min(fontScale, recordTextMaxScale) * titleWordMinScale,
@@ -350,23 +350,20 @@ function TitleWord({ word, width }: { word: string; width: number }) {
         importantForAccessibility="no"
         style={[styles.title, styles.titleMeasure, { width }]}
         onTextLayout={({ nativeEvent }) =>
-          setNeedsScroll(nativeEvent.lines.length > 1)
+          setNeedsWrap(nativeEvent.lines.length > 1)
         }
       >
         {word}
       </HumText>
-      {needsScroll ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <HumText
-            type="large-title"
-            color={colors.textPrimary}
-            maxScale={floor}
-            lines={oneLine}
-            style={styles.title}
-          >
-            {word}
-          </HumText>
-        </ScrollView>
+      {needsWrap ? (
+        <HumText
+          type="large-title"
+          color={colors.textPrimary}
+          maxScale={floor}
+          style={[styles.title, { width }]}
+        >
+          {word}
+        </HumText>
       ) : (
         <HumText
           type="large-title"
