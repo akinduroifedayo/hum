@@ -41,4 +41,12 @@ export const brandGlyphs = {
       { d: "M8.5 10.5h7M8.5 14h7M8.5 17.5h4" },
     ],
   },
+  // A static spinner: Draft week's preparing row never loops it.
+  sync: {
+    strokeWidth: 1.75,
+    shapes: [
+      { d: "M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1" },
+      { d: "M17.8 3.5v3.6h-3.6M6.2 20.5v-3.6h3.6" },
+    ],
+  },
 } as const;
