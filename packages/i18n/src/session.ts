@@ -7,6 +7,8 @@ export const t = createTranslator(session);
 // a newer server keep their saved wording on an older phone.
 type RecordKey = Extract<
   keyof typeof session,
+  | "session.records.nameplatePhoto"
+  | "session.records.unplacedAssets"
   | "session.records.automaticClose"
   | "session.review.LATE_ENTRY_REOPEN_REASON"
   | `session.work-order-time.DEFAULT_HOLD_REASONS${string}`
@@ -19,7 +21,7 @@ function isRecordKey(key: unknown): key is RecordKey {
   return (
     typeof key === "string" &&
     Object.hasOwn(session, key) &&
-    /^(?:session\.records\.automaticClose$|session\.review\.LATE_ENTRY_REOPEN_REASON$|session\.work-order-time\.DEFAULT_HOLD_REASONS(?:\.|$)|session\.close-out\.(?:FAILURE|ROUTINE|DEFAULT_PICK_LISTS\.improvement)\.)/.test(
+    /^(?:session\.records\.(?:automaticClose|unplacedAssets|nameplatePhoto)$|session\.review\.LATE_ENTRY_REOPEN_REASON$|session\.work-order-time\.DEFAULT_HOLD_REASONS(?:\.|$)|session\.close-out\.(?:FAILURE|ROUTINE|DEFAULT_PICK_LISTS\.improvement)\.)/.test(
       key,
     )
   );

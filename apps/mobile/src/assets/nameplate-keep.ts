@@ -1,4 +1,4 @@
-import { t } from "@hum/i18n/mobile";
+import { nameplateUploadTarget } from "@hum/session";
 import { File, Paths } from "expo-file-system";
 import { newDeviceId } from "../auth/device-id.ts";
 import type { DocumentsApi } from "../documents/api.ts";
@@ -36,13 +36,7 @@ export async function keepNameplatePhoto(
     const result = await uploadDocument(
       file,
       prepared,
-      {
-        kind: "new",
-        owner: { kind: "asset", id: assetId },
-        title: t(
-          "mobile.assets.nameplate-keep.keepNameplatePhoto.result.title",
-        ),
-      },
+      nameplateUploadTarget(assetId),
       api,
       readPart,
       () => {},

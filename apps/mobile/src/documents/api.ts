@@ -1,3 +1,4 @@
+import { recordText } from "@hum/i18n/session";
 import {
   type AssetDocuments,
   type DocumentDetail,
@@ -98,7 +99,10 @@ function ownerOf(value: unknown): DocumentOwner {
   return {
     kind: v.kind as DocumentOwnerKind,
     id: text(v.id),
-    name: text(v.name),
+    name: recordText(v.name_message_key, text(v.name)),
+    ...(typeof v.name_message_key === "string"
+      ? { name_message_key: v.name_message_key }
+      : {}),
   };
 }
 
@@ -121,7 +125,10 @@ function summaryOf(value: unknown): DocumentSummary {
   const v = object(value);
   return {
     id: text(v.id),
-    title: text(v.title),
+    title: recordText(v.title_message_key, text(v.title)),
+    ...(typeof v.title_message_key === "string"
+      ? { title_message_key: v.title_message_key }
+      : {}),
     owner: ownerOf(v.owner),
     newest: fileOf(v.newest),
     open_notes: nullable(v.open_notes, count),
@@ -167,7 +174,10 @@ export function parseDocumentDetail(body: unknown): DocumentDetail {
   const v = object(body);
   return {
     id: text(v.id),
-    title: text(v.title),
+    title: recordText(v.title_message_key, text(v.title)),
+    ...(typeof v.title_message_key === "string"
+      ? { title_message_key: v.title_message_key }
+      : {}),
     owner: ownerOf(v.owner),
     archived_at: nullable(v.archived_at, text),
     versions: list(v.versions, fileOf),
@@ -401,6 +411,9 @@ export function documentsApi(
               ? {
                   owner: target.owner,
                   title: target.title,
+                  ...(target.title_preset
+                    ? { title_preset: target.title_preset }
+                    : {}),
                   file,
                   ...(target.safety ? { safety: true } : {}),
                 }

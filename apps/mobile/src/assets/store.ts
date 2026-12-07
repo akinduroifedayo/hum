@@ -1,3 +1,4 @@
+import { recordText } from "@hum/i18n/session";
 import {
   type AssetChanges,
   type AssetCommand,
@@ -204,7 +205,10 @@ export function placeNamesOf(
   for (const table of ["location", "asset"])
     for (const record of store.records(table))
       if (record.site_id === siteId && typeof record.data.name === "string")
-        names.set(record.id, record.data.name);
+        names.set(
+          record.id,
+          recordText(record.data.name_message_key, record.data.name),
+        );
   return names;
 }
 

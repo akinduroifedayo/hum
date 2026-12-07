@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { inLocale, pseudo } from "@hum/i18n";
 import {
   type DocumentFile,
   MEDIA_PART_BYTES,
@@ -354,6 +355,20 @@ describe("document copies on the phone (#173)", () => {
     server.served.set(LOTO_V1, loto1);
     await server.keep(copies);
     assert.deepEqual(copies.copyOf(LOTO_V1), { kind: "on_phone" });
+  });
+
+  it("reads a keyed nameplate title from the offline manifest in the current language", async () => {
+    const { shelf } = memoryShelf();
+    const answer = manifest(LOTO_1, MANUAL_3);
+    const doc = answer.work_orders[0]?.view.groups[0]?.documents[0];
+    assert.ok(doc);
+    doc.title = "Nameplate photo";
+    doc.title_message_key = "session.records.nameplatePhoto";
+    await served(hum(() => answer)).keep(phoneCopies(shelf));
+    const saved = () =>
+      phoneCopies(shelf).workOrder(WORK_ORDER)?.groups[0]?.documents[0]?.title;
+    assert.equal(inLocale("pseudo", saved), pseudo("Nameplate photo"));
+    assert.equal(inLocale("en", saved), "Nameplate photo");
   });
 
   it("keeps the old manifest and files when Hum can't answer, and reads them after a restart", async () => {

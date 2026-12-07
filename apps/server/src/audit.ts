@@ -7,7 +7,7 @@ import {
 } from "@hum/db";
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/server";
-import { recordKeyAt, recordText } from "@hum/i18n/session";
+import { recordKeyAt, recordText, t as sessionText } from "@hum/i18n/session";
 import {
   AI_FEATURES,
   type AuditEntryView,
@@ -173,6 +173,8 @@ const INTERNAL = [
   "version",
   "field_versions",
   "name_keys",
+  "name_message_key",
+  "title_message_key",
   "pick_message_keys",
   "reason_message_key",
   "sync_seq",
@@ -480,7 +482,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
        OR (e.site_id IS NULL AND e.table_name IN ${DOCUMENT_TABLES_SQL})) AS company_wide,
       coalesce(a.code, l.code, s.code, w.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
-        ELSE coalesce(a.name, l.name, s.name, t.name, o.name, p.name, f.name, w.title,
+        ELSE coalesce(a.name, hum_location_name(l,${sql.add(sessionText("session.records.unplacedAssets"))}), s.name, t.name, o.name, p.name, f.name, w.title,
                       left(e.after_value ->> 'description', 80)) END AS label
     FROM visible e
     LEFT JOIN asset a ON e.subject_table = 'asset' AND a.id = e.subject_uuid AND a.site_id = ${site}::uuid
@@ -562,8 +564,16 @@ function where(c: Conditions): string {
   return parts.length === 0 ? "TRUE" : parts.join(" AND ");
 }
 
+function locationSnapshot(column: "before_value" | "after_value"): string {
+  const snapshot = `e.${column}`;
+  return `CASE WHEN e.table_name = 'location' AND NOT (${snapshot} ? 'name_message_key')
+    THEN ${snapshot} || jsonb_build_object('name_message_key', hum_legacy_unplaced_key(${snapshot}))
+    ELSE ${snapshot} END AS ${column}`;
+}
+
 const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
-  e.before_value, e.after_value, e.created_at, e.created_by, e.made_at, e.made_offline,
+  ${locationSnapshot("before_value")}, ${locationSnapshot("after_value")},
+  e.created_at, e.created_by, e.made_at, e.made_offline,
   to_char(e.sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at,
   e.subject_table, e.subject_id, e.changed, e.kind, e.activity,
   e.source_label AS source, e.code, e.label, e.actor_name, e.actor_role,
@@ -742,7 +752,7 @@ async function readNames(
     choice: boolean | null;
   }>(
     `SELECT id::text, code, name, NULL::bigint AS ord, NULL::boolean AS choice FROM asset WHERE id = ANY ($1::uuid[]) AND site_id = $2
-     UNION ALL SELECT id::text, code, name, NULL, NULL FROM location WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, code, hum_location_name(location,$4), NULL, NULL FROM location WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM asset_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM person WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM work_sub_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
@@ -753,7 +763,7 @@ async function readNames(
      UNION ALL SELECT m.id::text, w.code, w.title, NULL, NULL
        FROM media m JOIN work_order w ON w.id = m.work_order_id
        WHERE m.id = ANY ($1::uuid[]) AND m.site_id = $2
-     UNION ALL SELECT v.id::text, NULL, d.title || coalesce(', version ' || v.number, ''), NULL, NULL
+     UNION ALL SELECT v.id::text, NULL, (CASE WHEN d.title_message_key IS NOT NULL THEN $5::text ELSE d.title END) || coalesce(', version ' || v.number, ''), NULL, NULL
        FROM document_version v JOIN document d ON d.id = v.document_id
        WHERE v.id = ANY ($1::uuid[]) AND v.site_id = $2
      UNION ALL SELECT f ->> 'id', NULL, f ->> 'name', f.ord, f ->> 'kind' = 'choice'
@@ -764,7 +774,13 @@ async function readNames(
          jsonb_array_elements(CASE WHEN jsonb_typeof(f -> 'options') = 'array'
            THEN f -> 'options' ELSE '[]'::jsonb END) o
        WHERE t.organisation_id = $3 AND o ->> 'id' = ANY ($1::uuid[]::text[])`,
-    [[...ids], viewer.siteId, viewer.organisationId],
+    [
+      [...ids],
+      viewer.siteId,
+      viewer.organisationId,
+      sessionText("session.records.unplacedAssets"),
+      sessionText("session.records.nameplatePhoto"),
+    ],
   );
   return new Map(
     res.rows.map((r) => [
@@ -1077,6 +1093,8 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
     if (column === null || column === "hidden") continue;
     const render = (snapshot: Record<string, unknown> | null) => {
       const words = show(key, snapshot?.[key]);
+      if (row.table_name === "location" && key === "name")
+        return recordText(snapshot?.name_message_key, words);
       return row.table_name === "work_order_closeout" && words !== null
         ? recordText(recordKeyAt(snapshot?.pick_message_keys, key), words)
         : words;
@@ -1407,7 +1425,10 @@ function documentFields(row: Row, show: Show): AuditField[] {
   const field = (column: string, before: unknown = null): AuditField => ({
     name: columnName(row.table_name, column),
     before: before === null ? null : show(column, before),
-    after: show(column, values[column]),
+    after:
+      column === "title"
+        ? recordText(values.title_message_key, show(column, values[column]))
+        : show(column, values[column]),
   });
   switch (row.table_name) {
     case "document":

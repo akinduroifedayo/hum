@@ -6,6 +6,7 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
+import { recordText, t as sessionText } from "@hum/i18n/session";
 import {
   isMediaRefusal,
   type LabelKind,
@@ -160,6 +161,7 @@ type Closed =
   | { outcome: "paused"; form: RequestForm };
 
 interface LabelRow extends SiteRequestSettings {
+  name_message_key: string | null;
   id: string;
   site_id: string;
   site_name: string;
@@ -184,7 +186,7 @@ async function labelRow(db: Db, ref: LabelRef): Promise<LabelRow | null> {
     : "false AS has_photo, false AS typed, NULL::text AS drawing";
   const res = await db.query<LabelRow>(
     `SELECT r.id::text, r.site_id::text, s.name AS site_name, s.time_zone,
-            r.name, r.code, ${place}, r.parent_id::text, r.requests_paused,
+            r.name, ${asset ? "NULL::text" : "r.name_message_key"} AS name_message_key, r.code, ${place}, r.parent_id::text, r.requests_paused,
             s.request_sign_in_required, s.request_limit_per_code,
             s.request_limit_per_device, s.request_photo_limit, ${picture}
      FROM ${asset ? "asset" : "location"} r
@@ -193,7 +195,9 @@ async function labelRow(db: Db, ref: LabelRef): Promise<LabelRow | null> {
      WHERE r.id = $1::uuid AND r.deleted_at IS NULL AND s.deleted_at IS NULL`,
     [ref.id],
   );
-  return res.rows[0] ?? null;
+  const row = res.rows[0];
+  if (row) row.name = recordText(row.name_message_key, row.name);
+  return row ?? null;
 }
 
 /** The names above a label's record, outermost first: locations, then parent assets. */
@@ -205,10 +209,10 @@ async function pathOf(
   const res = await db.query<{ names: string[] }>(
     `WITH RECURSIVE
        places AS (
-         SELECT id, parent_id, name, 0 AS depth FROM location
+         SELECT id, parent_id, hum_location_name(location,$3) AS name, 0 AS depth FROM location
          WHERE id = $1::uuid
          UNION ALL
-         SELECT l.id, l.parent_id, l.name, p.depth + 1
+         SELECT l.id, l.parent_id, hum_location_name(l,$3), p.depth + 1
          FROM location l JOIN places p ON l.id = p.parent_id),
        owners AS (
          SELECT id, parent_id, name, 0 AS depth FROM asset WHERE id = $2::uuid
@@ -220,6 +224,7 @@ async function pathOf(
     [
       kind === "asset" ? row.location_id : row.parent_id,
       kind === "asset" ? row.parent_id : null,
+      sessionText("session.records.unplacedAssets"),
     ],
   );
   return res.rows[0]?.names ?? [];
@@ -677,8 +682,10 @@ export function createRequestsService({
       }>(
         ref.kind === "asset"
           ? "SELECT name, code, location_id::text, parent_id::text FROM asset WHERE id = $1"
-          : "SELECT name, code, id::text AS location_id, parent_id::text FROM location WHERE id = $1",
-        [ref.id],
+          : "SELECT hum_location_name(location,$2) AS name, code, id::text AS location_id, parent_id::text FROM location WHERE id = $1",
+        ref.kind === "asset"
+          ? [ref.id]
+          : [ref.id, sessionText("session.records.unplacedAssets")],
       );
       const p = place.rows[0];
       if (!p) return null;
@@ -843,10 +850,10 @@ export function createRequestsService({
         `SELECT 'asset' AS kind, id::text, name, code, requests_paused AS paused
          FROM asset WHERE site_id = $1::uuid AND deleted_at IS NULL
          UNION ALL
-         SELECT 'location', id::text, name, code, requests_paused
+         SELECT 'location', id::text, hum_location_name(location,$2), code, requests_paused
          FROM location WHERE site_id = $1::uuid AND deleted_at IS NULL
          ORDER BY code, id`,
-        [siteId],
+        [siteId, sessionText("session.records.unplacedAssets")],
       );
       return res.rows;
     },

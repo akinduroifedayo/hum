@@ -1,5 +1,5 @@
 import { perLanguage } from "@hum/i18n";
-import { t } from "@hum/i18n/session";
+import { recordText, t } from "@hum/i18n/session";
 import { type CodeProblem, isCodeProblem } from "./labels.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
 
@@ -181,7 +181,10 @@ export function locationFromRecord(record: {
   return {
     id: record.id,
     parent_id: typeof parent_id === "string" ? parent_id : null,
-    name: typeof name === "string" ? name : "",
+    name: recordText(
+      record.data.name_message_key,
+      typeof name === "string" ? name : "",
+    ),
     code: typeof code === "string" ? code : null,
   };
 }

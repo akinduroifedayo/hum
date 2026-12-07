@@ -580,7 +580,7 @@ export const AUDIT_COLUMNS = perLanguage(
       },
       location: {
         ...RECORD,
-        ...hidden("site_id"),
+        ...hidden("site_id", "name_message_key"),
         parent_id: reference(
           t("server.audit-columns.AUDIT_COLUMNS.location.parent_id"),
         ),
@@ -1027,6 +1027,7 @@ export const AUDIT_COLUMNS = perLanguage(
       document: {
         ...RECORD,
         ...hidden(
+          "title_message_key",
           "organisation_id",
           "site_id",
           "asset_id",

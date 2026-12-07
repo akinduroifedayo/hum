@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
-import { type Role, roles } from "@hum/session";
+import { pseudo } from "@hum/i18n";
+import { forReader } from "@hum/i18n/server";
+import { nameplateUploadTarget, type Role, roles } from "@hum/session";
 import { mediaDigest, sha256 } from "@hum/sync";
 import { createAuditService } from "../src/audit.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
@@ -201,6 +203,87 @@ before(async () => {
 after(() => h.close());
 
 describe("who adds, opens and notes documents (Doc rule 4, #172)", () => {
+  it("keys only an explicit asset nameplate photo, preserves manual titles, and checks the preset on upload retries", async () => {
+    const s = await site("Nameplate Plant");
+    const owner = { kind: "asset" as const, id: s.asset };
+    const token = as("Planner");
+    const file = fileOf(randomBytes(128), "nameplate.jpg", "image/jpeg");
+    const { title, title_preset } = nameplateUploadTarget(s.asset);
+    const body = { owner, title, title_preset, file: file.meta };
+    const put = (input: unknown) =>
+      call(token, "POST", "/api/documents", input);
+    assert.equal(
+      (await put({ ...body, owner: { kind: "location", id: s.line } })).status,
+      400,
+    );
+    assert.equal(
+      (await put({ ...body, file: fileOf(randomBytes(50)).meta })).status,
+      400,
+    );
+    assert.equal(
+      (await put({ ...body, title: "Inspection photo" })).status,
+      400,
+    );
+    const made = await put(body);
+    assert.equal(made.status, 201);
+    assert.equal((await put(body)).body.document_id, made.body.document_id);
+    const different = await put({ ...body, title_preset: undefined });
+    assert.equal(different.body.error, "version_taken");
+    await upload(token, made.body.version_id, file);
+    const custom = await add(
+      token,
+      owner,
+      "Nameplate photo",
+      fileOf(randomBytes(128), "nameplate.jpg", "image/jpeg"),
+    );
+    const read = (id: string) => call(token, "GET", `/api/documents/${id}`);
+    await forReader("pseudo", async () => {
+      assert.equal(
+        (await read(made.body.document_id)).body.title,
+        pseudo("Nameplate photo"),
+      );
+      assert.equal((await read(custom.id)).body.title, "Nameplate photo");
+      const list = await call(token, "GET", `/api/assets/${s.asset}/documents`);
+      assert.equal(
+        list.body.groups[0].documents.find(
+          (d: { id: string }) => d.id === made.body.document_id,
+        ).title,
+        pseudo("Nameplate photo"),
+      );
+      const activity = await call(
+        token,
+        "GET",
+        `/api/sites/${s.id}/audit?table=asset&record=${s.asset}&activity=Documents`,
+      );
+      assert.equal(activity.status, 200);
+      const titles = activity.body.entries.flatMap(
+        (entry: { fields: { after: string | null }[] }) =>
+          entry.fields.map((f) => f.after),
+      );
+      assert.ok(titles.includes(pseudo("Nameplate photo")));
+      assert.ok(titles.includes("Nameplate photo"));
+      const photos = await call(token, "GET", `/api/assets/${s.asset}/photos`);
+      assert.equal(
+        photos.body.photos.find(
+          (p: { photo: { id: string } }) => p.photo.id === made.body.version_id,
+        ).title,
+        pseudo("Nameplate photo"),
+      );
+    });
+    await withActor(h.pool, h.admin, async (tx) => {
+      await updateRecord(tx, "document", made.body.document_id, {
+        title: "Rated load",
+      });
+      await updateRecord(tx, "document", made.body.document_id, {
+        title: "Nameplate photo",
+      });
+    });
+    const retitled = await forReader("pseudo", () =>
+      read(made.body.document_id),
+    );
+    assert.equal(retitled.body.title, "Nameplate photo");
+  });
+
   it("lets the five document roles add at the site, and everyone else only open", async () => {
     const s = await site("Roles Plant");
     for (const role of [

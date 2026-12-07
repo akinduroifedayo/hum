@@ -1,5 +1,5 @@
 import { perLanguage } from "@hum/i18n";
-import { t } from "@hum/i18n/session";
+import { englishRecordText, t } from "@hum/i18n/session";
 import { fileSizeText } from "./media.ts";
 import { can, type Role } from "./roles.ts";
 import type { Session } from "./sample-session.ts";
@@ -42,6 +42,17 @@ export interface DocumentOwner<
   kind: K;
   id: string;
   name: string;
+  name_message_key?: string;
+}
+
+/** A nameplate capture chooses this preset; a document title entered by hand never does. */
+export function nameplateUploadTarget(assetId: string) {
+  return {
+    kind: "new",
+    owner: { kind: "asset", id: assetId },
+    title: englishRecordText("session.records.nameplatePhoto"),
+    title_preset: "nameplate_photo",
+  } as const;
 }
 
 /** A verified version of a document. */
@@ -63,6 +74,7 @@ export interface DocumentFile {
 export interface DocumentSummary {
   id: string;
   title: string;
+  title_message_key?: string;
   owner: DocumentOwner;
   newest: DocumentFile;
   /** Open "Needs update" notes; null for someone who may not change the document. */
@@ -122,6 +134,7 @@ export interface DocumentNote {
 export interface DocumentDetail {
   id: string;
   title: string;
+  title_message_key?: string;
   owner: DocumentOwner;
   archived_at: string | null;
   /** Verified versions, newest first. */
