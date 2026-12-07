@@ -68,6 +68,8 @@ import {
 } from "../close-out-model.ts";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
+import { WorkOrderDocuments } from "../documents/WorkOrderDocuments.tsx";
+import type { DocumentsApi } from "../documents-api.ts";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { mediaCopy } from "../media-copy.ts";
 import {
@@ -201,6 +203,8 @@ export interface WorkOrdersPageProps {
   onDowntimeChanged: () => void;
   /** Opens Settings › Crews & shifts, read-only for most roles (#157). */
   onCrews?: () => void;
+  /** Instructions and documents (#173). */
+  documents?: DocumentsApi;
 }
 
 export function WorkOrdersPage({
@@ -222,6 +226,7 @@ export function WorkOrdersPage({
   onOpenAsset,
   onDowntimeChanged,
   onCrews,
+  documents,
 }: WorkOrdersPageProps) {
   const site = currentSite(session);
   const compact = layout === "compact";
@@ -1316,6 +1321,19 @@ export function WorkOrdersPage({
                   notify={notify}
                 />
               }
+              documents={
+                documents ? (
+                  <WorkOrderDocuments
+                    key={`documents-${order.id}`}
+                    api={documents}
+                    workOrderId={order.id}
+                    code={codeOf(order)}
+                    online={online}
+                    locked={isLocked(order.status)}
+                    notify={notify}
+                  />
+                ) : null
+              }
               breakIn={breakIn.has(order.id)}
               source={orders.find((other) => other.id === order.follow_up_of)}
               followUps={orders.filter(
@@ -1970,6 +1988,7 @@ function Queue({
 function WorkOrderSheet({
   detail,
   checklist,
+  documents,
   breakIn,
   source,
   followUps,
@@ -2009,6 +2028,7 @@ function WorkOrderSheet({
   closing: boolean;
   closeOut: ReactNode;
   checklist: ReactNode;
+  documents: ReactNode;
   plan: PlanContext;
   /** The person plans work here (they see controls, not the planner note). */
   planner: boolean;
@@ -2115,6 +2135,7 @@ function WorkOrderSheet({
       {checklist}
       {closing ? null : (
         <>
+          {documents}
           <Readiness
             order={order}
             may={mayForOrder(order, may, viewer, plan.crews)}
