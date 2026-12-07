@@ -1,14 +1,17 @@
 import {
-  type BreakInWhy,
   type DraftPlacement,
+  isClock,
+  type NumberedBaseline,
   type PlannerWeekLock,
   plannerWeekLockOf,
   SessionViewError,
   type WeekBaseline,
+  type WeekLockEvent,
   type WeekReport,
   type WeekScheduleChange,
   weekBaselineOf,
   weekDraftOf,
+  weekLockEventOf,
   weekScheduleChangeOf,
 } from "@hum/session";
 import * as api from "./api-call.ts";
@@ -20,6 +23,10 @@ export interface WeekView {
   /** Newest first. */
   changes: WeekScheduleChange[];
   report: WeekReport | null;
+  /** Every baseline with its own report, newest first. */
+  baselines: NumberedBaseline[];
+  /** Lock and unlock events, newest first. */
+  events: WeekLockEvent[];
 }
 
 /** One placement sent to `POST …/draft/confirm`, with the version the Planner saw. */
@@ -29,6 +36,8 @@ export interface ConfirmPlacement {
   day: string;
   shift_id: string;
   crew_id: string | null;
+  lead_id: string | null;
+  scheduled_start_time: string | null;
 }
 
 export interface DraftRowRefusal {
@@ -109,18 +118,17 @@ const count = (v: unknown): number => {
   return v;
 };
 
-function reportOf(body: unknown): WeekReport | null {
-  if (body === null || body === undefined) return null;
+function reportOf(body: unknown): WeekReport {
   if (!isObject(body) || !Array.isArray(body.breakIn))
     throw new SessionViewError("answer is not a week report");
-  const breakIn = body.breakIn.map((row) => {
+  const breakIn = body.breakIn.map((row): WeekReport["breakIn"][number] => {
     if (
       !isObject(row) ||
       typeof row.work_order_id !== "string" ||
       (row.why !== "added" && row.why !== "worked")
     )
       throw new SessionViewError("answer is not a week report");
-    return { work_order_id: row.work_order_id, why: row.why as BreakInWhy };
+    return { work_order_id: row.work_order_id, why: row.why };
   });
   return {
     baselineCount: count(body.baselineCount),
@@ -129,28 +137,48 @@ function reportOf(body: unknown): WeekReport | null {
     complianceText:
       typeof body.complianceText === "string" ? body.complianceText : "",
     breakIn,
-    breakInCount: breakIn.length,
+    breakInCount: count(body.breakInCount),
+    breakInWorkedCount: count(body.breakInWorkedCount),
+    breakInWorkedMs: count(body.breakInWorkedMs),
   };
 }
 
+function numberedBaselineOf(body: unknown): NumberedBaseline {
+  if (!isObject(body))
+    throw new SessionViewError("answer is not a numbered baseline");
+  const baseline = weekBaselineOf(body.baseline);
+  const number = count(body.number);
+  if (!baseline || number === 0)
+    throw new SessionViewError("answer is not a numbered baseline");
+  return { number, baseline, report: reportOf(body.report) };
+}
+
 function weekViewOf(body: unknown): WeekView {
-  if (!isObject(body) || !Array.isArray(body.changes))
+  if (
+    !isObject(body) ||
+    !Array.isArray(body.changes) ||
+    !Array.isArray(body.baselines) ||
+    !Array.isArray(body.events)
+  )
     throw new SessionViewError("answer is not a week");
   const week = body.week === null ? null : plannerWeekLockOf(body.week);
-  const baseline =
-    body.baseline === null ? null : weekBaselineOf(body.baseline);
-  const changes = body.changes.map(weekScheduleChangeOf);
+  const baselines = body.baselines.map(numberedBaselineOf);
+  const changes: (WeekScheduleChange | null)[] =
+    body.changes.map(weekScheduleChangeOf);
+  const events: (WeekLockEvent | null)[] = body.events.map(weekLockEventOf);
   if (
     (body.week !== null && !week) ||
-    (body.baseline !== null && !baseline) ||
-    changes.some((c) => c === null)
+    !changes.every((change) => change !== null) ||
+    !events.every((event) => event !== null)
   )
     throw new SessionViewError("answer is not a week");
   return {
     week,
-    baseline,
-    changes: changes as WeekScheduleChange[],
-    report: reportOf(body.report),
+    baseline: baselines[0]?.baseline ?? null,
+    changes,
+    report: baselines[0]?.report ?? null,
+    baselines,
+    events,
   };
 }
 
@@ -165,20 +193,29 @@ function draftAnswerOf(body: unknown): DraftAnswer {
   const proposal = body.proposal;
   if (!isObject(proposal) || !Array.isArray(proposal.rows))
     throw new SessionViewError("answer is not a draft");
-  const placements = weekDraftOf({
-    placements: proposal.rows.map((row) =>
-      isObject(row) && isObject(row.order)
-        ? {
-            work_order_id: row.order.id,
-            day: row.day,
-            shift_id: row.shift_id,
-            crew_id: row.crew_id,
-            reason: row.reason,
-          }
-        : null,
-    ),
+  const placements = proposal.rows.map((row) => {
+    if (!isObject(row) || !isObject(row.order))
+      throw new SessionViewError("answer is not a draft row");
+    const placement = weekDraftOf({
+      placements: [
+        {
+          work_order_id: row.order.id,
+          day: row.day,
+          shift_id: row.shift_id,
+          crew_id: row.crew_id,
+          reason: row.reason,
+        },
+      ],
+    })?.[0];
+    const { lead_id, start_time } = row;
+    if (
+      !placement ||
+      (lead_id !== null && typeof lead_id !== "string") ||
+      (start_time !== null && !isClock(start_time))
+    )
+      throw new SessionViewError("answer is not a draft row");
+    return { ...placement, lead_id, start_time };
   });
-  if (!placements) throw new SessionViewError("answer is not a draft");
   return { placements };
 }
 

@@ -5,10 +5,12 @@ import {
   baseline,
   change,
   DAY_SHIFT,
+  event,
   lockedWeek,
   order,
   SITE,
   uuid,
+  view,
   WEEK,
 } from "./week-fixtures.ts";
 
@@ -39,10 +41,11 @@ const offline: typeof fetch = async () => {
 
 const weekPath = `/api/sites/${SITE}/weeks/${WEEK}`;
 
-const lockedView = {
+const lockedView = view({
   week: lockedWeek(),
   baseline: baseline([uuid(101)]),
   changes: [change({})],
+  events: [event()],
   report: {
     baselineCount: 1,
     completedCount: 0,
@@ -50,20 +53,17 @@ const lockedView = {
     complianceText: "0 of 1 · 0%",
     breakIn: [{ work_order_id: uuid(102), why: "added" }],
     breakInCount: 1,
+    breakInWorkedCount: 1,
+    breakInWorkedMs: 5_400_000,
   },
-};
+});
 
 describe("week API client", () => {
   it("reads a week that was never locked", async () => {
-    const { api, sent } = server(200, {
-      week: null,
-      baseline: null,
-      changes: [],
-      report: null,
-    });
+    const { api, sent } = server(200, view());
     assert.deepEqual(await api.week(SITE, WEEK), {
       ok: true,
-      value: { week: null, baseline: null, changes: [], report: null },
+      value: view(),
     });
     assert.deepEqual(sent, [{ url: weekPath, method: "GET", body: undefined }]);
   });
@@ -78,9 +78,13 @@ describe("week API client", () => {
       [uuid(101)],
     );
     assert.equal(res.value.changes[0]?.reason, "Crew A is short a fitter");
+    assert.deepEqual(res.value.baselines, lockedView.baselines);
+    assert.deepEqual(res.value.events, [event()]);
     assert.deepEqual(res.value.report?.breakIn, [
       { work_order_id: uuid(102), why: "added" },
     ]);
+    assert.equal(res.value.report?.breakInWorkedCount, 1);
+    assert.equal(res.value.report?.breakInWorkedMs, 5_400_000);
   });
 
   it("treats a malformed week as a server error", async () => {
@@ -152,6 +156,8 @@ describe("week API client", () => {
             shift_id: DAY_SHIFT.id,
             crew_id: null,
             reason: "Crew A has hours",
+            lead_id: uuid(51),
+            start_time: "07:30",
             preview: {},
             warnings: [],
             valid: true,
@@ -171,6 +177,8 @@ describe("week API client", () => {
             shift_id: DAY_SHIFT.id,
             crew_id: null,
             reason: "Crew A has hours",
+            lead_id: uuid(51),
+            start_time: "07:30",
           },
         ],
       },
@@ -206,6 +214,8 @@ describe("week API client", () => {
         day: "2026-12-08",
         shift_id: DAY_SHIFT.id,
         crew_id: null,
+        lead_id: uuid(51),
+        scheduled_start_time: null,
       },
     ];
     assert.deepEqual(await api.confirmDraft(SITE, WEEK, placements), {

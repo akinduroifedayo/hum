@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  breakInTileIds,
   breakInTileName,
   lockPreviewOf,
   moveNeedsReason,
@@ -19,6 +20,7 @@ import {
   CREW_B,
   change,
   DAY_SHIFT,
+  event,
   lockedWeek,
   order,
   uuid,
@@ -37,6 +39,8 @@ const report = (done: number, total: number, breakIn: string[] = []) => ({
   complianceText: "",
   breakIn: breakIn.map((id) => ({ work_order_id: id, why: "added" as const })),
   breakInCount: breakIn.length,
+  breakInWorkedCount: 0,
+  breakInWorkedMs: 0,
 });
 
 const unlocked = lockedWeek({
@@ -175,13 +179,12 @@ describe("lock confirmation", () => {
 
 describe("locked band", () => {
   it("has no band before the first lock", () => {
-    assert.equal(weekBandOf(view(), [], ZONE), null);
+    assert.equal(weekBandOf(view(), ZONE), null);
   });
 
   it("shows compliance as a ratio with a percentage rounded down", () => {
     const band = weekBandOf(
       view({ week: lockedWeek(), report: report(12, 17) }),
-      [],
       ZONE,
     );
     assert.deepEqual(band?.compliance, {
@@ -191,7 +194,6 @@ describe("locked band", () => {
     });
     const almost = weekBandOf(
       view({ week: lockedWeek(), report: report(199, 200) }),
-      [],
       ZONE,
     );
     assert.match(
@@ -203,7 +205,6 @@ describe("locked band", () => {
   it("shows no percentage for an empty baseline", () => {
     const band = weekBandOf(
       view({ week: lockedWeek(), report: report(0, 0) }),
-      [],
       ZONE,
     );
     assert.deepEqual(band?.compliance, {
@@ -212,43 +213,51 @@ describe("locked band", () => {
     });
   });
 
-  it("counts Break-in work and its hours, and zero without red", () => {
-    const orders = [
-      order({ id: uuid(201), estimated_hours: 3 }),
-      order({ id: uuid(202), estimated_hours: 1.5 }),
-    ];
-    const band = weekBandOf(
-      view({
-        week: lockedWeek(),
-        report: report(0, 1, [uuid(201), uuid(202)]),
-      }),
-      orders,
+  it("shows only recorded Break-in totals, including after unlocking", () => {
+    const markers = report(0, 1, [uuid(201), uuid(202)]);
+    const worked = {
+      ...markers,
+      breakInWorkedCount: 1,
+      breakInWorkedMs: 5_400_000,
+    };
+    for (const week of [lockedWeek(), unlocked]) {
+      const band = weekBandOf(view({ week, report: worked }), ZONE);
+      assert.deepEqual(band?.breakIn, { value: "1 · 1.5 h", zero: false });
+    }
+    const pendingOnly = weekBandOf(
+      view({ week: lockedWeek(), report: markers }),
       ZONE,
     );
-    assert.deepEqual(band?.breakIn, { value: "2 · 4.5 h", zero: false });
-    const none = weekBandOf(
-      view({ week: lockedWeek(), report: report(0, 1) }),
-      orders,
-      ZONE,
-    );
-    assert.deepEqual(none?.breakIn, { value: "0", zero: true });
+    assert.deepEqual(pendingOnly?.breakIn, { value: "0", zero: true });
   });
 
   it("names who locked or unlocked the baseline", () => {
     assert.equal(
-      weekBandOf(view({ week: lockedWeek(), report: report(0, 1) }), [], ZONE)
+      weekBandOf(view({ week: lockedWeek(), report: report(0, 1) }), ZONE)
         ?.baseline,
       "Locked Fri 4 Dec 14:20 by Priya Nair",
     );
     assert.equal(
-      weekBandOf(view({ week: unlocked, report: report(0, 1) }), [], ZONE)
+      weekBandOf(view({ week: unlocked, report: report(0, 1) }), ZONE)
         ?.baseline,
-      "Unlocked Sat 5 Dec 09:10 by Priya Nair",
+      "Baseline 1 · Unlocked Sat 5 Dec 09:10 by Priya Nair",
     );
   });
 });
 
 describe("Break-in tiles", () => {
+  it("shows markers for a locked week and removes them on unlock", () => {
+    const marked = report(0, 1, [uuid(201)]);
+    assert.deepEqual(
+      [...breakInTileIds(view({ week: lockedWeek(), report: marked }))],
+      [uuid(201)],
+    );
+    assert.equal(
+      breakInTileIds(view({ week: unlocked, report: marked })).size,
+      0,
+    );
+  });
+
   it("end their accessible name with break-in work", () => {
     assert.equal(
       breakInTileName("WO-1093", "Clear infeed jam", 3, null),
@@ -312,7 +321,7 @@ describe("schedule changes", () => {
       ZONE,
     );
     assert.equal(changes.count, 1);
-    assert.deepEqual(changes.since, [
+    assert.deepEqual(changes.baselines[0]?.rows, [
       {
         id: change({}).id,
         icon: "history",
@@ -325,7 +334,7 @@ describe("schedule changes", () => {
       },
     ]);
     assert.equal(
-      changes.baseline?.meta,
+      changes.baselines[0]?.meta,
       "Locked Fri 4 Dec 14:20 by Priya Nair · 4 / 18 complete",
     );
   });
@@ -337,56 +346,85 @@ describe("schedule changes", () => {
       from_shift_id: null,
       from_crew_id: null,
     });
-    const [row] = scheduleChangesOf(
-      view({
-        week: lockedWeek(),
-        baseline: baseline([uuid(101)]),
-        changes: [added],
-        report: report(0, 1, [uuid(102)]),
-      }),
-      ctx,
-      ZONE,
-    ).since;
+    const [row] =
+      scheduleChangesOf(
+        view({
+          week: lockedWeek(),
+          baseline: baseline([uuid(101)]),
+          changes: [added],
+          report: report(0, 1, [uuid(102)]),
+        }),
+        ctx,
+        ZONE,
+      ).baselines[0]?.rows ?? [];
     assert.equal(row?.icon, "break-in");
     assert.equal(row?.breakIn, true);
     assert.match(row?.move ?? "", /^Backlog → Thu 10/);
   });
 
-  it("keeps changes made before this baseline apart", () => {
+  it("groups moves and lock events under the baseline they belong to", () => {
+    const first = baseline([uuid(101)]);
+    const second = {
+      ...baseline([uuid(102)]),
+      id: uuid(42),
+      created_at: "2026-12-05T16:02:00.000Z",
+    };
+    const unlock = event({
+      id: uuid(72),
+      kind: "unlocked",
+      created_at: "2026-12-05T15:10:00.000Z",
+      reason: "Shutdown moved to Thursday",
+    });
+    const relock = event({
+      id: uuid(73),
+      baseline_id: second.id,
+      created_at: second.created_at,
+    });
     const early = change({
       id: uuid(62),
-      created_at: "2026-12-03T10:00:00.000Z",
+      created_at: "2026-12-05T14:00:00.000Z",
     });
-    const changes = scheduleChangesOf(
-      view({
-        week: lockedWeek(),
-        baseline: baseline([uuid(101)]),
-        changes: [change({}), early],
-        report: report(0, 1),
-      }),
-      ctx,
-      ZONE,
-    );
+    const locked = lockedWeek({
+      baseline_id: second.id,
+      locked_at: second.created_at,
+    });
+    const loaded = view({
+      week: locked,
+      baseline: second,
+      report: report(0, 1),
+      baselines: [
+        { number: 2, baseline: second, report: report(0, 1) },
+        { number: 1, baseline: first, report: report(1, 1) },
+      ],
+      events: [relock, unlock, event()],
+      changes: [change({}), early],
+    });
+    const history = scheduleChangesOf(loaded, ctx, ZONE);
+    assert.equal(history.count, 5);
+    const [current, previous] = history.baselines;
     assert.deepEqual(
-      changes.since.map((c) => c.id),
-      [change({}).id],
-    );
-    assert.deepEqual(
-      changes.before.map((c) => c.id),
-      [uuid(62)],
-    );
-  });
-
-  it("shows the unlock and its reason on the current baseline", () => {
-    const { baseline: current } = scheduleChangesOf(
-      view({ week: unlocked, baseline: baseline([]), report: report(0, 0) }),
-      ctx,
-      ZONE,
+      current?.rows.map((row) => [row.id, row.icon]),
+      [
+        [change({}).id, "history"],
+        [relock.id, "lock"],
+      ],
     );
     assert.equal(
       current?.meta,
-      "Locked Fri 4 Dec 14:20 by Priya Nair · Unlocked Sat 5 Dec 09:10 by Priya Nair · 0 / 0 complete",
+      "Locked Sat 5 Dec 10:02 by Priya Nair · 0 / 1 complete",
     );
-    assert.equal(current?.unlockReason, "Shutdown moved to Thursday");
+    assert.equal(previous?.unlockReason, "Shutdown moved to Thursday");
+    assert.match(
+      previous?.meta ?? "",
+      /Unlocked Sat 5 Dec 09:10 by Priya Nair · 1 \/ 1 complete$/,
+    );
+    assert.deepEqual(
+      previous?.rows.map((row) => row.id),
+      [unlock.id, early.id, event().id],
+    );
+    assert.equal(
+      weekBandOf(loaded, ZONE)?.baseline,
+      "Baseline 2 · Locked Sat 5 Dec 10:02 by Priya Nair",
+    );
   });
 });

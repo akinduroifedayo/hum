@@ -43,11 +43,12 @@ import { siteTimeZoneName } from "../site-fields.ts";
 import { createWeekApi, type WeekApi } from "../week-api.ts";
 import { weekCopy } from "../week-copy.ts";
 import {
-  breakInIds,
+  breakInTileIds,
   breakInTileName as breakInName,
   lockPreviewOf,
   moveNeedsReason,
   placesOutsideBaseline,
+  scheduleChangesCount,
   showsConnectionNote,
   siteMoment,
   weekHeaderItems,
@@ -282,7 +283,7 @@ export function PlannerWeekPage({
     weekLockStateOf(weekLock.load),
     weekAccess,
   );
-  const breakIn = useMemo(() => breakInIds(weekView), [weekView]);
+  const breakIn = useMemo(() => breakInTileIds(weekView), [weekView]);
   const breakInTileName = (tile: WeekSingleTile) =>
     breakInName(
       codeOf(tile.order),
@@ -308,6 +309,7 @@ export function PlannerWeekPage({
       notify(weekCopy.confirmedToast(scheduled, left), true, {
         label: weekCopy.openBacklog,
         run: openBacklog,
+        presentation: "work-area",
       });
       onReload();
     },
@@ -642,7 +644,7 @@ export function PlannerWeekPage({
         ? weekCopy.lockWeek
         : item === "unlock"
           ? weekCopy.unlockWeek
-          : weekCopy.scheduleChanges(weekView?.changes.length ?? 0);
+          : weekCopy.scheduleChanges(scheduleChangesCount(weekView));
   const optionItems = headerItems.filter(
     (item): item is keyof typeof weekActions => item in weekActions,
   );
@@ -974,7 +976,6 @@ export function PlannerWeekPage({
 
       <WeekBand
         load={weekLock.load}
-        orders={orders}
         timeZone={timeZone}
         online={online}
         onRetry={weekLock.retry}
@@ -1697,6 +1698,7 @@ export function PlannerWeekPage({
           state={draft.state}
           ctx={plan}
           people={people}
+          workers={workers}
           dispatch={draft.dispatch}
           onConfirm={() => void draft.confirm()}
         />

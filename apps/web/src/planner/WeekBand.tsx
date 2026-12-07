@@ -1,4 +1,3 @@
-import type { WorkOrder } from "@hum/session";
 import { Icon } from "../shell/Icon.tsx";
 import { weekCopy as words } from "../week-copy.ts";
 import { type WeekLoad, weekBandOf } from "../week-model.ts";
@@ -9,13 +8,11 @@ import { type WeekLoad, weekBandOf } from "../week-model.ts";
  */
 export function WeekBand({
   load,
-  orders,
   timeZone,
   online,
   onRetry,
 }: {
   load: WeekLoad;
-  orders: readonly WorkOrder[];
   timeZone: string;
   online: boolean;
   onRetry: () => void;
@@ -46,7 +43,7 @@ export function WeekBand({
         ) : null}
       </div>
     );
-  const band = load.view ? weekBandOf(load.view, orders, timeZone) : null;
+  const band = load.view ? weekBandOf(load.view, timeZone) : null;
   if (!band) return null;
   return (
     <section className="wk-band" aria-label={words.bandLabel}>

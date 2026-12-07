@@ -3,6 +3,7 @@ import type {
   SiteCrew,
   SiteShift,
   WeekBaseline,
+  WeekLockEvent,
   WeekScheduleChange,
   WorkOrder,
 } from "@hum/session";
@@ -159,8 +160,35 @@ export function change(over: Partial<WeekScheduleChange>): WeekScheduleChange {
   };
 }
 
+export function event(over: Partial<WeekLockEvent> = {}): WeekLockEvent {
+  const week = lockedWeek();
+  return {
+    id: uuid(71),
+    site_id: SITE,
+    week_start: WEEK,
+    kind: "locked",
+    baseline_id: week.baseline_id,
+    reason: null,
+    actor_name: week.locked_by_name,
+    created_by: week.locked_by,
+    created_at: week.locked_at,
+    ...over,
+  };
+}
+
 export function view(over: Partial<WeekView> = {}): WeekView {
-  return { week: null, baseline: null, changes: [], report: null, ...over };
+  return {
+    week: null,
+    baseline: null,
+    changes: [],
+    report: null,
+    baselines:
+      over.baseline && over.report
+        ? [{ number: 1, baseline: over.baseline, report: over.report }]
+        : [],
+    events: [],
+    ...over,
+  };
 }
 
 export { uuid };

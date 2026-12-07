@@ -1,3 +1,4 @@
+import { isoWeekNumber } from "@hum/session";
 import { Icon } from "../shell/Icon.tsx";
 import { weekCopy as words } from "../week-copy.ts";
 import {
@@ -19,19 +20,35 @@ function ChangeRow({ row }: { row: ScheduleChangeRow }) {
       </span>
       <div className="wk-change-body">
         <div className="wk-change-title">
-          {row.code ? <span className="hum-tag-id">{row.code}</span> : null}
+          {row.icon !== "lock" && row.code ? (
+            <span className="hum-tag-id">{row.code}</span>
+          ) : null}
           <span className="wk-clamp-2">{row.title}</span>
         </div>
-        <span className="wk-mono-line">{row.move}</span>
+        {row.icon !== "lock" ? (
+          <span className="wk-mono-line">{row.move}</span>
+        ) : null}
         <span className="wk-meta">{row.by}</span>
         {row.reason ? (
           <span className="wk-change-reason">
             {words.reasonLine(row.reason)}
           </span>
         ) : null}
-        {row.breakIn ? <BreakInPill /> : null}
+        {row.icon !== "lock" && row.breakIn ? <BreakInPill /> : null}
       </div>
     </li>
+  );
+}
+
+function ChangeRows({ rows }: { rows: ScheduleChangeRow[] }) {
+  return rows.length === 0 ? (
+    <p className="wk-meta">{words.noChanges}</p>
+  ) : (
+    <ul className="wk-list">
+      {rows.map((row) => (
+        <ChangeRow key={row.id} row={row} />
+      ))}
+    </ul>
   );
 }
 
@@ -55,12 +72,13 @@ export function ScheduleChangesSheet({
 }) {
   const view = load.kind === "loading" ? null : load.view;
   const changes = view ? scheduleChangesOf(view, ctx, timeZone) : null;
+  const [current, ...earlier] = changes?.baselines ?? [];
   return (
     <WeekSheet
       labelledBy="wk-changes-title"
       title={words.scheduleChanges(changes?.count ?? 0)}
       subtitle={words.changesSubtitle(
-        changes?.weekNumber ?? 0,
+        isoWeekNumber(ctx.weekStart),
         siteName,
         zoneName,
       )}
@@ -83,49 +101,43 @@ export function ScheduleChangesSheet({
             {words.tryAgain}
           </button>
         </div>
-      ) : (
+      ) : current ? (
         <>
-          {changes.baseline ? (
-            <section className="wk-section">
-              <h3 className="wk-section-title">{words.baselines}</h3>
-              <div className="wk-baseline">
+          <section className="wk-section">
+            <h3 className="wk-section-title">{words.baselines}</h3>
+            {changes.baselines.map((baseline) => (
+              <div key={baseline.number} className="wk-baseline">
                 <span className="wk-baseline-name">
-                  {words.currentBaseline}
+                  {baseline.current
+                    ? words.currentBaseline(baseline.number)
+                    : words.baselineNumber(baseline.number)}
                 </span>
-                <span className="wk-meta">{changes.baseline.meta}</span>
-                {changes.baseline.unlockReason ? (
+                <span className="wk-meta">{baseline.meta}</span>
+                {baseline.unlockReason ? (
                   <span className="wk-change-reason">
-                    {words.quoted(changes.baseline.unlockReason)}
+                    {words.quoted(baseline.unlockReason)}
                   </span>
                 ) : null}
               </div>
-            </section>
-          ) : null}
-          <section className="wk-section">
-            <h3 className="wk-section-title">{words.changesSince}</h3>
-            {changes.since.length === 0 ? (
-              <p className="wk-meta">{words.noChanges}</p>
-            ) : (
-              <ul className="wk-list">
-                {changes.since.map((row) => (
-                  <ChangeRow key={row.id} row={row} />
-                ))}
-              </ul>
-            )}
+            ))}
           </section>
-          {changes.before.length > 0 ? (
-            <details className="wk-section">
+          <section className="wk-section">
+            <h3 className="wk-section-title">
+              {words.changesSince(current.number)}
+            </h3>
+            <ChangeRows rows={current.rows} />
+          </section>
+          {earlier.map((baseline) => (
+            <details key={baseline.number} className="wk-section">
               <summary className="wk-section-title">
-                {words.changesBefore(changes.before.length)}
+                {words.changesDuring(baseline.number, baseline.rows.length)}
               </summary>
-              <ul className="wk-list">
-                {changes.before.map((row) => (
-                  <ChangeRow key={row.id} row={row} />
-                ))}
-              </ul>
+              <ChangeRows rows={baseline.rows} />
             </details>
-          ) : null}
+          ))}
         </>
+      ) : (
+        <p className="wk-meta">{words.noChanges}</p>
       )}
     </WeekSheet>
   );

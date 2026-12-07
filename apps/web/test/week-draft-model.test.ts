@@ -76,16 +76,24 @@ describe("drafting", () => {
     );
   });
 
-  it("says there is nothing to draft when Hum places nothing", () => {
+  it("says there is nothing to draft when no Planned work is waiting", () => {
     const state = draftReducer(
       { kind: "preparing" },
       {
         type: "drafted",
         placements: [],
-        ctx,
+        ctx: { ...ctx, orders: [DRAFTY] },
       },
     );
     assert.deepEqual(state, { kind: "nothing" });
+  });
+
+  it("shows work left in the backlog when no placement was proposed", () => {
+    const sheet = draftSheetOf(opened([]), ctx, []);
+    assert.deepEqual(
+      sheet.left.map((row) => row.order.id),
+      [BELT.id, PUMP.id, VALVE.id],
+    );
   });
 
   it("ignores an answer that arrives after Stop drafting", () => {
@@ -118,6 +126,8 @@ describe("editing the proposal", () => {
         day: "2026-12-10",
         shiftId: DAY_SHIFT.id,
         crewId: CREW_B.id,
+        leadId: uuid(52),
+        startTime: "09:15",
       },
     });
     const moved = draftReducer(editing, { type: "update", ctx });
@@ -126,6 +136,24 @@ describe("editing the proposal", () => {
     const pump = moved.proposal.rows.find((r) => r.order.id === PUMP.id);
     assert.equal(pump?.day, "2026-12-10");
     assert.equal(pump?.crew_id, CREW_B.id);
+    assert.equal(pump?.lead_id, uuid(52));
+    assert.equal(pump?.start_time, "09:15");
+    assert.match(
+      draftSheetOf(moved, ctx, [{ id: uuid(52), name: "Ana Diaz" }]).rows[1]
+        ?.place ?? "",
+      /09:15 · Lead Ana Diaz$/,
+    );
+    const request = confirmRequest(moved.proposal);
+    assert.ok("placements" in request);
+    assert.deepEqual(request.placements[1], {
+      work_order_id: PUMP.id,
+      version: PUMP.version,
+      day: "2026-12-10",
+      shift_id: DAY_SHIFT.id,
+      crew_id: CREW_B.id,
+      lead_id: uuid(52),
+      scheduled_start_time: "09:15",
+    });
     assert.equal(pump?.preview.ok && pump.preview.beforePlanned, 0);
     assert.equal(moved.edited, true);
     assert.equal(moved.editor, null);
@@ -140,6 +168,8 @@ describe("editing the proposal", () => {
         day: "2026-12-08",
         shiftId: DAY_SHIFT.id,
         crewId: CREW_A.id,
+        leadId: null,
+        startTime: null,
       },
       ctx,
     );
@@ -158,6 +188,8 @@ describe("editing the proposal", () => {
         day: "2026-12-12",
         shiftId: DAY_SHIFT.id,
         crewId: CREW_A.id,
+        leadId: null,
+        startTime: null,
       },
       ctx,
     );
@@ -207,6 +239,8 @@ describe("confirming", () => {
           day: "2026-12-08",
           shift_id: DAY_SHIFT.id,
           crew_id: null,
+          lead_id: null,
+          scheduled_start_time: null,
         },
       ],
     });
