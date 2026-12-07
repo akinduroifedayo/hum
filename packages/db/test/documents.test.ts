@@ -132,11 +132,15 @@ describe("documents: the database's rules (#172)", () => {
       }
     }, actor);
 
-  const verify = (version: DocumentVersion, actor = PLANNER) =>
+  const verify = (
+    version: DocumentVersion,
+    actor = PLANNER,
+    verifiedAt = new Date(),
+  ) =>
     write(
       (tx) =>
         updateRecord<DocumentVersion>(tx, "document_version", version.id, {
-          verified_at: new Date(),
+          verified_at: verifiedAt,
         }),
       actor,
     );
@@ -357,7 +361,9 @@ describe("documents: the database's rules (#172)", () => {
       ),
       "document_version_fixed",
     );
-    await refused(verify(first), "document_version_fixed");
+    assert.ok(firstDone.verified_at);
+    const changedAt = new Date(firstDone.verified_at.getTime() + 1);
+    await refused(verify(first, PLANNER, changedAt), "document_version_fixed");
     await refused(
       putParts(first, file, PLANNER, [0]),
       "document_version_fixed",
