@@ -11,7 +11,7 @@ import {
   useAudioRecorderState,
 } from "expo-audio";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
@@ -27,8 +27,9 @@ import { pictureSizeFor } from "../flags/photo.ts";
 import { RowPill } from "../locations/LocationRow";
 import { FullScreenTask, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
+import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { workOrderCopy as words } from "./copy.ts";
+import { closeOutCopy, workOrderCopy as words } from "./copy.ts";
 import {
   type AttachmentRow,
   type AttachResult,
@@ -37,6 +38,16 @@ import {
   stoppedText,
 } from "./media.ts";
 import type { WorkOrderNode } from "./store.ts";
+
+import {
+  type VoiceEvent,
+  type VoiceMode,
+  type VoicePhase,
+  type VoicePreference,
+  voiceActionOf,
+  voiceLabelOf,
+  voiceModeOf,
+} from "./voice-capture.ts";
 
 type Source = { uri: string; headers?: Record<string, string> };
 
@@ -55,6 +66,11 @@ export interface PhoneMedia {
   content: (mediaId: string) => Source | null;
 }
 
+const RECORDING_OPTIONS = {
+  ...RecordingPresets.HIGH_QUALITY,
+  isMeteringEnabled: true,
+};
+
 const noun = (kind: MediaKind) =>
   kind === "photo" ? words.aPhoto : words.aVoiceNote;
 
@@ -67,7 +83,8 @@ export function Attachments({
   order,
   onReveal,
   heading = true,
-  tileHeight = 50,
+  voice,
+  onVoiceBusy,
 }: {
   media: PhoneMedia;
   order: WorkOrderNode;
@@ -75,10 +92,11 @@ export function Attachments({
   onReveal?: (y: number, height: number) => void;
   /** The close-out sheet's capture row has no section title (#162 P1). */
   heading?: boolean;
-  /** `50pt` on the page, `56pt` in the close-out sheet. */
-  tileHeight?: number;
+  /** Only the AI-enabled close-out uses hold to talk. */
+  voice?: VoicePreference;
+  onVoiceBusy?: (busy: boolean) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, reduceMotion, fontScale } = useShell();
   const view = attachmentsOf(
     media.itemsOf(order.id),
     { roles: media.roles, personId: media.personId },
@@ -87,9 +105,44 @@ export function Attachments({
   );
   const [camera, setCamera] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorder = useAudioRecorder(
+    voice ? RECORDING_OPTIONS : RecordingPresets.HIGH_QUALITY,
+  );
   const recorderState = useAudioRecorderState(recorder, 250);
-  const [recording, setRecording] = useState(false);
+  const [phase, setPhase] = useState<VoicePhase>("idle");
+  const capture = useRef({
+    phase: "idle" as VoicePhase,
+    mode: "toggle" as VoiceMode,
+    started: 0,
+    cancelled: false,
+    mounted: false,
+  });
+  const [toggle, setToggle] = useState(() => voice?.tapToToggle() ?? false);
+  const [screenReader, setScreenReader] = useState(false);
+  useEffect(() => {
+    capture.current.mounted = true;
+    let live = true;
+    void AccessibilityInfo.isScreenReaderEnabled().then((enabled) => {
+      if (live) setScreenReader(enabled);
+    });
+    const subscription = AccessibilityInfo.addEventListener(
+      "screenReaderChanged",
+      setScreenReader,
+    );
+    return () => {
+      live = false;
+      const active = capture.current;
+      active.mounted = false;
+      active.cancelled = true;
+      subscription.remove();
+      if (active.phase === "recording") {
+        // The recorder hook releases the native recorder when this screen unmounts.
+        void setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+      }
+    };
+  }, []);
+  const mode = voice ? voiceModeOf(toggle, screenReader) : "toggle";
+  const recording = phase === "recording";
   const player = useAudioPlayer(null);
   const playing = useAudioPlayerStatus(player);
   const [playingId, setPlayingId] = useState<string | null>(null);
@@ -110,41 +163,86 @@ export function Attachments({
       say(words.notSaved(noun(taken.kind)));
     }
   };
-  const voiceNote = async () => {
-    if (!recording) {
-      try {
-        const permission = await requestRecordingPermissionsAsync();
-        if (!permission.granted) {
-          say(words.microphoneDenied);
-          return;
-        }
-        await setAudioModeAsync({
-          allowsRecording: true,
-          playsInSilentMode: true,
-        });
-        await recorder.prepareToRecordAsync();
-        recorder.record();
-        setRecording(true);
-        say(null);
-        AccessibilityInfo.announceForAccessibility(words.recordingNow);
-      } catch {
-        say(words.notSaved(words.aVoiceNote));
-      }
-      return;
+  const setVoicePhase = (next: VoicePhase) => {
+    capture.current.phase = next;
+    if (capture.current.mounted) {
+      setPhase(next);
+      onVoiceBusy?.(next !== "idle");
     }
-    const ms = recorder.getStatus().durationMillis;
-    setRecording(false);
+  };
+  const start = async () => {
+    const active = capture.current;
+    active.mode = mode;
+    active.cancelled = false;
+    active.started = Date.now();
+    setVoicePhase("starting");
+    let audioMode = false;
     try {
+      const permission = await requestRecordingPermissionsAsync();
+      if (!active.mounted) return;
+      if (!permission.granted) {
+        say(words.microphoneDenied);
+        return;
+      }
+      if (active.cancelled) return;
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+      });
+      audioMode = true;
+      if (!active.mounted || active.cancelled) return;
+      await recorder.prepareToRecordAsync();
+      if (!active.mounted) return;
+      if (active.cancelled) {
+        await recorder.stop();
+        return;
+      }
+      player.pause();
+      recorder.record();
+      active.started = Date.now();
+      setVoicePhase("recording");
+      say(null);
+      AccessibilityInfo.announceForAccessibility(words.recordingNow);
+    } catch {
+      if (active.mounted) say(words.notSaved(words.aVoiceNote));
+    } finally {
+      if (active.phase === "starting") {
+        if (audioMode)
+          await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+        setVoicePhase("idle");
+      }
+    }
+  };
+  const stop = async (discard: boolean) => {
+    setVoicePhase("stopping");
+    try {
+      const ms = recorder.getStatus().durationMillis;
       await recorder.stop();
       await setAudioModeAsync({ allowsRecording: false });
+      if (!capture.current.mounted || discard) return;
+      AccessibilityInfo.announceForAccessibility(stoppedText(ms));
+      if (recorder.uri)
+        await save({ kind: "recording", uri: recorder.uri, durationMs: ms });
+      else say(words.notSaved(words.aVoiceNote));
     } catch {
-      say(words.notSaved(words.aVoiceNote));
-      return;
+      if (capture.current.mounted) say(words.notSaved(words.aVoiceNote));
+    } finally {
+      setVoicePhase("idle");
     }
-    AccessibilityInfo.announceForAccessibility(stoppedText(ms));
-    if (recorder.uri)
-      await save({ kind: "recording", uri: recorder.uri, durationMs: ms });
-    else say(words.notSaved(words.aVoiceNote));
+  };
+  const voiceEvent = (event: VoiceEvent) => {
+    const active = capture.current;
+    const action = voiceActionOf(
+      active.phase === "idle" ? mode : active.mode,
+      active.phase,
+      event,
+      Date.now() - active.started,
+    );
+    if (action === "start") void start();
+    else if (active.phase === "starting" && action === "discard")
+      active.cancelled = true;
+    else if (action === "stop" || action === "discard")
+      void stop(action === "discard");
   };
   const play = (row: AttachmentRow) => {
     if (playingId === row.id && playing.playing) {
@@ -165,6 +263,12 @@ export function Attachments({
   const photos = view.rows.filter((r) => r.kind === "photo");
   const recordings = view.rows.filter((r) => r.kind === "recording");
   const timer = durationText(recorderState.durationMillis);
+  const mic = voiceLabelOf(
+    phase === "idle" ? mode : capture.current.mode,
+    phase,
+    recorderState.durationMillis,
+  );
+  const busy = phase !== "idle";
   const showReason = (row: AttachmentRow) =>
     row.pill.reason
       ? () => Alert.alert(row.pill.label, row.pill.reason ?? "")
@@ -181,17 +285,27 @@ export function Attachments({
         </HumText>
       ) : null}
       {view.capture ? (
-        <View style={styles.tiles}>
+        <View
+          style={[
+            styles.tiles,
+            fontScale >= largeTextScale && styles.tilesStacked,
+          ]}
+        >
           <Press
             label={words.photo}
-            onPress={() => {
-              say(null);
-              setCamera(true);
-            }}
+            state={{ disabled: busy }}
+            onPress={
+              busy
+                ? undefined
+                : () => {
+                    say(null);
+                    setCamera(true);
+                  }
+            }
             style={[
               styles.tile,
               {
-                minHeight: tileHeight,
+                minHeight: voice ? 80 : 50,
                 backgroundColor: colors.surface,
                 borderColor: colors.hairlineStrong,
               },
@@ -204,37 +318,100 @@ export function Attachments({
           </Press>
           <Press
             label={
-              recording ? `${words.stopRecording}, ${timer}` : words.voiceNote
+              voice
+                ? mic.a11y
+                : recording
+                  ? `${words.stopRecording}, ${timer}`
+                  : words.voiceNote
             }
-            onPress={() => void voiceNote()}
+            hint={voice && phase === "idle" ? mic.detail : undefined}
+            state={{ busy: phase === "starting" || phase === "stopping" }}
+            onPress={() => voiceEvent("press")}
+            onPressIn={() => voiceEvent("press_in")}
+            onPressOut={() => voiceEvent("press_out")}
             style={[
               styles.tile,
+              voice && [
+                styles.voiceTile,
+                fontScale >= largeTextScale && styles.voiceTileStacked,
+              ],
               {
-                minHeight: tileHeight,
+                minHeight: voice ? 56 : 50,
                 backgroundColor: colors.surface,
                 borderColor: recording ? colors.redline : colors.hairlineStrong,
               },
             ]}
           >
             {recording ? (
-              <>
-                <View
-                  style={[styles.dot, { backgroundColor: colors.redline }]}
-                />
-                <HumText type="body-large" mono color={colors.textPrimary}>
-                  {timer}
-                </HumText>
-              </>
+              <View style={[styles.dot, { backgroundColor: colors.redline }]} />
             ) : (
-              <>
-                <Icon name="mic" size={22} color={colors.textPrimary} />
+              <Icon name="mic" size={22} color={colors.textPrimary} />
+            )}
+            {voice ? (
+              <View style={styles.voiceText}>
                 <HumText type="body-large" color={colors.textPrimary}>
-                  {words.voiceNote}
+                  {mic.title}
                 </HumText>
-              </>
+                {mic.detail ? (
+                  <HumText
+                    type="meta"
+                    mono={recording}
+                    color={colors.textSecondary}
+                  >
+                    {recording ? timer : mic.detail}
+                  </HumText>
+                ) : null}
+                {recording ? (
+                  reduceMotion ? (
+                    <Icon
+                      name="waveform"
+                      size={20}
+                      color={colors.textSecondary}
+                    />
+                  ) : (
+                    <RecordingWave
+                      elapsedMs={recorderState.durationMillis}
+                      decibels={recorderState.metering}
+                    />
+                  )
+                ) : null}
+              </View>
+            ) : (
+              <HumText
+                type="body-large"
+                mono={recording}
+                color={colors.textPrimary}
+              >
+                {recording ? timer : words.voiceNote}
+              </HumText>
             )}
           </Press>
         </View>
+      ) : null}
+      {voice && view.capture && !screenReader ? (
+        <Press
+          role="switch"
+          label={closeOutCopy.voice.toggle}
+          state={{ checked: toggle, disabled: busy }}
+          onPress={
+            busy
+              ? undefined
+              : () => {
+                  try {
+                    voice.setTapToToggle(!toggle);
+                    setToggle(!toggle);
+                  } catch {
+                    say(closeOutCopy.voice.preferenceFailed);
+                  }
+                }
+          }
+          style={[styles.voicePreference, { borderColor: colors.hairline }]}
+        >
+          <HumText type="meta" color={colors.textSecondary}>
+            {closeOutCopy.voice.toggle}:{" "}
+            {toggle ? closeOutCopy.voice.on : closeOutCopy.voice.off}
+          </HumText>
+        </Press>
       ) : null}
       {problem ? (
         <View
@@ -491,10 +668,66 @@ function PhotoCamera({
 
 const photoTileSize = 76;
 
+function RecordingWave({
+  elapsedMs,
+  decibels,
+}: {
+  elapsedMs: number;
+  decibels?: number;
+}) {
+  const { colors } = useShell();
+  const [levels, setLevels] = useState<number[]>([]);
+  useEffect(() => {
+    if (elapsedMs > 0 && decibels !== undefined) {
+      const level = Math.max(0, Math.min(1, (decibels + 60) / 60));
+      setLevels((samples) => [
+        ...samples.slice(-7),
+        spacing.unit + level * spacing.md,
+      ]);
+    }
+  }, [elapsedMs, decibels]);
+  if (levels.length === 0)
+    return <Icon name="waveform" size={20} color={colors.textSecondary} />;
+  return (
+    <View
+      style={styles.wave}
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+    >
+      {levels.map((height, index) => (
+        <View
+          key={index}
+          style={[
+            styles.waveBar,
+            { height, backgroundColor: colors.textSecondary },
+          ]}
+        />
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   centred: { alignItems: "center", justifyContent: "center" },
   group: { gap: spacing.sm },
+  voiceTile: { flex: 2, alignSelf: "center" },
+  voiceTileStacked: { alignSelf: "stretch" },
+  tilesStacked: { flexDirection: "column" },
+  wave: {
+    height: spacing.lg,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+  },
+  waveBar: { width: spacing.unit, borderRadius: radius.pill },
+  voiceText: { flex: 1 },
+  voicePreference: {
+    minHeight: 44,
+    justifyContent: "center",
+    alignSelf: "flex-end",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   tiles: { flexDirection: "row", gap: spacing.sm },
   tile: {
     flex: 1,

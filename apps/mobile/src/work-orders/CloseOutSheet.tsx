@@ -1,29 +1,40 @@
 import {
+  type CloseOutDraft as AiDraft,
   type AssetDowntime,
   type CloseOut,
+  type CloseOutAiField,
   type CloseOutChanges,
   type CloseOutProblem,
   type CloseOutRule,
   type CloseOutSetting,
+  type CloseOutState,
   type CloseOutValueField,
+  type CloseOutValues,
   type CloseOutView,
   type ConfirmReason,
   checklistCountLine,
   checklistGap,
   checklistGate,
+  closeOutChangesProblem,
   closeOutRuleFor,
   closeOutValueFields,
   closeOutView,
   confirmReasonLabels,
   confirmReasons,
+  type DraftEdits,
+  type DraftProposal,
+  followUpTitleProblem,
   isWorkType,
   OTHER_KEY,
   type PickValue,
+  type ProposalField,
+  proposalFieldLabels,
   type Role,
   type SiteCrew,
   type SitePerson,
   type TimeSheet,
   type WorkOrderEvent,
+  type WorkOrderMove,
   type WorkOrderStatus,
   workTypeLabels,
 } from "@hum/session";
@@ -42,6 +53,7 @@ import {
   View,
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
+import { AiMark } from "../requests/AiMark";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
@@ -49,6 +61,18 @@ import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { Attachments, type PhoneMedia } from "./Attachments";
 import type { ChecklistOnPhone } from "./checklist.ts";
+import {
+  afterSyncLine,
+  completeFieldGaps,
+  type DraftRecording,
+  type DraftSource,
+  draftValue,
+  draftWaitingLine,
+  offeredEdits,
+  offlineCaptureLine,
+  proposalOf,
+  standInNeedsFollowUpOmission,
+} from "./close-out-draft-model.ts";
 import {
   addPart,
   type CloseOutDraft,
@@ -61,6 +85,7 @@ import {
   confirmForProblemOf,
   draftChanges,
   draftOf,
+  draftOnLatest,
   gapSummaryOf,
   gapsFromMissing,
   gapText,
@@ -85,14 +110,40 @@ import type {
   CloseOutResult,
   CompleteResult,
   ConfirmResult,
+  DraftCommandResult,
+  DraftIdentity,
+  MoveResult,
   WorkOrderNode,
 } from "./store.ts";
+import type { VoicePreference } from "./voice-capture.ts";
 
 type CloseOutOrder = { id: string; site_id: string; work_type: string };
 
 /** What the work order page needs for close-out by hand (#162), all of it working with no signal. */
 export interface PhoneCloseOut {
   shown: (workOrderId: string) => CloseOut | null;
+  aiEnabled: boolean | null;
+  draft: (id: string) => AiDraft | null;
+  offlineRecording: (id: string) => boolean;
+  recordingOf: (id: string) => DraftRecording | null;
+  ledger: (id: string) => CloseOutAiField[];
+  state: (order: CloseOutOrder, now: string) => CloseOutState;
+  voice: VoicePreference;
+  close: (
+    order: CloseOutOrder,
+    move: WorkOrderMove,
+  ) => MoveResult | { ok: false; closeout: CloseOutState };
+  confirmTyped: (id: string) => ConfirmResult;
+  confirmDraft: (
+    order: CloseOutOrder,
+    expected: DraftIdentity,
+    edits: DraftEdits,
+    standIn?: { for: string; reason: ConfirmReason; note: string | null },
+  ) => DraftCommandResult;
+  dismissDraft: (id: string, expected: DraftIdentity) => DraftCommandResult;
+  retryDraft: (id: string) => Promise<boolean>;
+  draftRefusalOf: (id: string) => { id: string; reason: string } | null;
+  discardDraftRefusal: (id: string) => void;
   /** The site's lists and required fields as the phone last pulled them. */
   setting: CloseOutSetting;
   /** False until the site's first pull lands: then each field is typed (P6, P7). */
@@ -120,23 +171,26 @@ export function closeOutViewFor(input: {
   people: readonly Pick<SitePerson, "id" | "name">[];
   crews: readonly Pick<SiteCrew, "id" | "member_ids">[];
   sheet: TimeSheet;
+  now: string;
 }): { view: CloseOutView; shown: CloseOut | null; rule: CloseOutRule } {
   const shown = input.closeOut.shown(input.order.id);
+  const view = closeOutView({
+    status: input.order.status,
+    workType: input.order.work_type,
+    plan: input.order,
+    crews: input.crews,
+    viewer: input.viewer,
+    people: input.people,
+    timePersonIds: input.sheet.people.map((p) => p.person_id),
+    setting: input.closeOut.setting,
+    closeOut: shown,
+    workedMs: input.sheet.worked_ms,
+  });
+  const state = input.closeOut.state(input.order, input.now);
   return {
     shown,
     rule: closeOutRuleFor(input.closeOut.setting, input.order.work_type),
-    view: closeOutView({
-      status: input.order.status,
-      workType: input.order.work_type,
-      plan: input.order,
-      crews: input.crews,
-      viewer: input.viewer,
-      people: input.people,
-      timePersonIds: input.sheet.people.map((p) => p.person_id),
-      setting: input.closeOut.setting,
-      closeOut: shown,
-      workedMs: input.sheet.worked_ms,
-    }),
+    view: { ...view, state },
   };
 }
 
@@ -160,6 +214,7 @@ export function CloseOutSheet({
   shown,
   sheet,
   personId,
+  source,
   siteName,
   timeZone,
   online,
@@ -168,6 +223,10 @@ export function CloseOutSheet({
   checklist,
   onGoToChecklist,
   onChecklistBlocked,
+  mayDecideDraft,
+  onConfirmForDraft,
+  draftWaitingFor,
+  mayKeepFollowUp,
   onCompleted,
   onClose,
 }: {
@@ -178,6 +237,7 @@ export function CloseOutSheet({
   shown: CloseOut | null;
   sheet: TimeSheet;
   personId: string;
+  source: DraftSource;
   siteName: string;
   timeZone: string;
   online: boolean;
@@ -186,6 +246,10 @@ export function CloseOutSheet({
   checklist?: ChecklistOnPhone;
   onGoToChecklist?: (id?: string, number?: number, remaining?: number) => void;
   onChecklistBlocked?: () => void;
+  mayDecideDraft: boolean;
+  onConfirmForDraft?: (edits: DraftEdits) => void;
+  draftWaitingFor?: WaitingFor;
+  mayKeepFollowUp: boolean;
   onCompleted: () => void;
   onClose: () => void;
 }) {
@@ -194,8 +258,17 @@ export function CloseOutSheet({
   const { height } = useWindowDimensions();
   const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
-  const [draft, setDraft] = useState<CloseOutDraft>(() => draftOf(shown));
+  const [base, setBase] = useState(shown);
+  const [typed, setDraft] = useState<CloseOutDraft>(() => draftOf(shown));
+  const draft = draftOnLatest(typed, base, shown);
+  const [, setVoiceBusy] = useState(false);
+  const voiceBusy = useRef(false);
+  const voiceStatus = (on: boolean) => {
+    voiceBusy.current = on;
+    setVoiceBusy(on);
+  };
   const [tried, setTried] = useState(false);
+  const [draftChanged, setDraftChanged] = useState(false);
   const [hubGaps, setHubGaps] = useState<CloseOutGap[]>([]);
   const [saveError, setSaveError] = useState<{
     field: CloseOutValueField;
@@ -226,7 +299,20 @@ export function CloseOutSheet({
     onGoToChecklist?.(firstStep?.step.id, firstStep?.number, requiredSteps);
   };
   const lists = closeOut.listsKnown ? "lists" : online ? "loading" : "typed";
-  const local = closeOutGapsOf(draft, rule, sheet.worked_ms);
+  const local = closeOutGapsOf(draft, rule, sheet.worked_ms).filter(
+    ({ field, reason }) =>
+      reason === "other_blank" ||
+      completeFieldGaps(view.state, [field]).length > 0,
+  );
+  const aiDraft = closeOut.draft(order.id);
+  const current = { ...shown, ...draftChanges(draft, shown, true) };
+  const values: CloseOutValues = {
+    problem: current.problem ?? null,
+    cause: current.cause ?? null,
+    remedy: current.remedy ?? null,
+    parts_used: current.parts_used ?? null,
+    note: current.note ?? null,
+  };
   const gaps = tried ? (local.length > 0 ? local : hubGaps) : [];
   const gapOf = (field: string) => gaps.find((g) => g.field === field) ?? null;
   const summary = gapSummaryOf(gaps, order.work_type);
@@ -241,13 +327,24 @@ export function CloseOutSheet({
   );
 
   const change = (next: CloseOutDraft) => {
+    setBase(shown);
     setDraft(next);
+    setHubGaps([]);
     setSaveError(null);
     setError(null);
   };
   const keepTyped = () => {
     const keep = draftChanges(draft, shown, true);
-    if (Object.keys(keep).length > 0) closeOut.save(order, keep);
+    if (Object.keys(keep).length === 0) return true;
+    const saved = closeOut.save(order, keep);
+    if (!saved.ok) {
+      setSaveError({
+        field: saved.field,
+        text: problemText(saved.field, saved.problem),
+      });
+      return false;
+    }
+    return true;
   };
   const cancel = () => {
     keepTyped();
@@ -274,6 +371,7 @@ export function CloseOutSheet({
 
   /** Completes, or shows what stops it; answers whether it completed. */
   const attempt = (): boolean => {
+    if (voiceBusy.current) return false;
     if (noChecklist) {
       setTried(true);
       keepTyped();
@@ -318,7 +416,7 @@ export function CloseOutSheet({
         toTop(needsChecklist);
         return false;
       }
-      const found = gapsFromMissing(result.closeout.missing);
+      const found = gapsFromMissing(result.closeout.complete.missing);
       if (found.length === 0) {
         setError(words.completeFailed);
         return false;
@@ -338,6 +436,7 @@ export function CloseOutSheet({
     return false;
   };
   const button = () => {
+    if (voiceBusy.current) return;
     if (local.length > 0) {
       attempt();
       return;
@@ -470,7 +569,46 @@ export function CloseOutSheet({
               media={media}
               order={order}
               heading={false}
-              tileHeight={56}
+              voice={closeOut.aiEnabled === true ? closeOut.voice : undefined}
+              onVoiceBusy={voiceStatus}
+            />
+          ) : null}
+
+          {closeOut.aiEnabled === true &&
+          !online &&
+          aiDraft === null &&
+          media ? (
+            <InfoLine icon="no-connection">
+              <HumText type="body" color={colors.textSecondary}>
+                {offlineCaptureLine(media.itemsOf(order.id))}
+              </HumText>
+            </InfoLine>
+          ) : null}
+          {draftChanged ? <FieldError text={words.ai.refusalChanged} /> : null}
+          {aiDraft ? (
+            <CloseOutAiProposal
+              key={`${aiDraft.source_digest}:${aiDraft.attempts}`}
+              closeOut={closeOut}
+              order={order}
+              draft={aiDraft}
+              values={values}
+              source={source}
+              siteName={siteName}
+              timeZone={timeZone}
+              online={online}
+              mayDecide={mayDecideDraft}
+              onConfirmFor={onConfirmForDraft}
+              waitingFor={draftWaitingFor}
+              mayKeepFollowUp={mayKeepFollowUp}
+              beforeDecision={keepTyped}
+              onDraftChanged={() => setDraftChanged(true)}
+              onDecided={() => {
+                setDraftChanged(false);
+                const shown = closeOut.shown(order.id);
+                setBase(shown);
+                setDraft(draftOf(shown));
+                setHubGaps([]);
+              }}
             />
           ) : null}
 
@@ -487,20 +625,20 @@ export function CloseOutSheet({
                 {words.noLists(siteName)}
               </HumText>
             </InfoLine>
-          ) : layout.failure ? (
+          ) : closeOut.aiEnabled === false ? (
             <InfoLine icon="info">
               <HumText type="body" color={colors.textSecondary}>
                 {words.aiOff(siteName)}
               </HumText>
             </InfoLine>
-          ) : (
+          ) : !layout.failure ? (
             <InfoLine icon="info">
               <HumText type="body" color={colors.textSecondary}>
                 {words.routineNote(typeLabel(order.work_type))}
                 {rule.close_automatically ? words.closesItself(siteName) : ""}
               </HumText>
             </InfoLine>
-          )}
+          ) : null}
 
           {layout.failure ? (
             <View onLayout={(e) => place("group")(e.nativeEvent.layout.y)}>
@@ -685,12 +823,48 @@ export function CloseOutSheet({
 
           {error ? <FieldError text={error} /> : null}
         </ScrollView>
-        <CompleteBar
-          code={code}
-          disabled={lists === "loading"}
-          onComplete={attempt}
-          onButton={button}
-        />
+        {order.status === "complete" ? (
+          <View style={styles.footer}>
+            <PrimaryButton
+              label={
+                !view.state.draftOpen && view.state.unconfirmed
+                  ? words.ai.confirmTyped
+                  : words.done
+              }
+              disabled={voiceBusy.current}
+              onPress={() => {
+                if (!keepTyped()) return;
+                const state = closeOut.state(order, new Date().toISOString());
+                if (!state.draftOpen && state.unconfirmed) {
+                  if (state.missing.length > 0) {
+                    setTried(true);
+                    const found = gapsFromMissing(state.missing);
+                    setHubGaps(found);
+                    const first = gapSummaryOf(found, order.work_type);
+                    if (first) toTop(`${first.title}. ${first.body}`);
+                    else setError(words.completeFailed);
+                    return;
+                  }
+                  if (!closeOut.confirmTyped(order.id).ok) {
+                    setError(words.confirmChanged);
+                    return;
+                  }
+                }
+                onClose();
+              }}
+            />
+          </View>
+        ) : (
+          <CompleteBar
+            code={code}
+            disabled={
+              voiceBusy.current ||
+              (lists === "loading" && view.state.draftPending === false)
+            }
+            onComplete={attempt}
+            onButton={button}
+          />
+        )}
       </View>
       {picking ? (
         <PickListScreen
@@ -1250,13 +1424,13 @@ function Layer({
   children,
 }: {
   /** `sheet`: drawn inside the close-out sheet on Android, already clear of the status bar. */
-  over: "sheet" | "page";
+  over: "sheet" | "page" | "proposal";
   onClose: () => void;
   children: ReactNode;
 }) {
   const { colors, platform } = useShell();
   const topInset = useTopInset();
-  if (platform === "ios")
+  if (platform === "ios" || over === "proposal")
     return (
       <Modal
         animationType="slide"
@@ -1295,13 +1469,17 @@ function PickListScreen({
   intro,
   value,
   onPick,
+  onLeaveOut,
   onBack,
+  over = "sheet",
 }: {
   field: PickField;
+  over?: "page" | "sheet" | "proposal";
   options: ReturnType<typeof listOptionsOf>;
   intro: string;
   value: PickValue | null;
   onPick: (pick: PickValue) => void;
+  onLeaveOut?: () => void;
   onBack: () => void;
 }) {
   const { colors } = useShell();
@@ -1318,7 +1496,7 @@ function PickListScreen({
     onPick({ key: OTHER_KEY, text });
   };
   return (
-    <Layer over="sheet" onClose={onBack}>
+    <Layer over={over} onClose={onBack}>
       <KeyboardAvoidingView behavior="padding" style={styles.fill}>
         <ScrollView
           contentContainerStyle={[
@@ -1416,6 +1594,13 @@ function PickListScreen({
               );
             })}
           </Box>
+          {onLeaveOut ? (
+            <TextButton
+              label={words.ai.leaveOut}
+              tone="neutral"
+              onPress={onLeaveOut}
+            />
+          ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </Layer>
@@ -1429,12 +1614,19 @@ function PickListScreen({
 export function ConfirmForScreen({
   who,
   me,
+  confirmsDraft = false,
   onSubmit,
   onCancel,
+  over = "page",
 }: {
   who: WaitingFor;
   me: string;
-  onSubmit: (reason: ConfirmReason, note: string | null) => ConfirmResult;
+  confirmsDraft?: boolean;
+  onSubmit: (
+    reason: ConfirmReason,
+    note: string | null,
+  ) => ConfirmResult | DraftCommandResult;
+  over?: "page" | "sheet";
   onCancel: () => void;
 }) {
   const { colors } = useShell();
@@ -1452,13 +1644,15 @@ export function ConfirmForScreen({
     const result = onSubmit(reason, note.trim() === "" ? null : note.trim());
     if (!result.ok)
       setError(
-        "field" in result
-          ? confirmForProblemOf(reason, note, who.first)
-          : words.confirmChanged,
+        result.problem === "draft_changed"
+          ? words.ai.refusalChanged
+          : (("field" in result && result.field === "note"
+              ? confirmForProblemOf(reason, note, who.first)
+              : null) ?? words.confirmChanged),
       );
   };
   return (
-    <Layer over="page" onClose={onCancel}>
+    <Layer over={over} onClose={onCancel}>
       <KeyboardAvoidingView behavior="padding" style={styles.fill}>
         <ScrollView
           contentContainerStyle={styles.content}
@@ -1545,7 +1739,11 @@ export function ConfirmForScreen({
           style={[styles.footer, { paddingBottom: bottomInset + spacing.md }]}
         >
           <PrimaryButton
-            label={words.confirmForAct(who.first)}
+            label={
+              confirmsDraft
+                ? words.ai.confirmAllFor(who.first)
+                : words.confirmForAct(who.first)
+            }
             onPress={submit}
           />
           <TextButton label={words.cancel} tone="neutral" onPress={onCancel} />
@@ -1566,6 +1764,7 @@ export function CloseOutBlock({
   timeZone,
   onContinue,
   onConfirmFor,
+  draftOpen,
 }: {
   closeOut: PhoneCloseOut;
   order: WorkOrderNode;
@@ -1576,6 +1775,7 @@ export function CloseOutBlock({
   timeZone: string;
   onContinue: () => void;
   onConfirmFor: (who: WaitingFor) => void;
+  draftOpen: boolean;
 }) {
   const { colors } = useShell();
   const completedAt =
@@ -1590,6 +1790,7 @@ export function CloseOutBlock({
     completedAt,
     late: closeOut.lateOf(order.id),
     timeZone,
+    ledger: closeOut.ledger(order.id),
   });
   if (panel.kind === "none") return null;
   return (
@@ -1656,7 +1857,8 @@ export function CloseOutBlock({
         <WaitingBlock
           panel={panel}
           complete={(order.status as WorkOrderStatus) === "complete"}
-          onConfirmFor={onConfirmFor}
+          showPerson={!draftOpen}
+          onConfirmFor={draftOpen ? undefined : onConfirmFor}
         />
       )}
     </View>
@@ -1666,11 +1868,13 @@ export function CloseOutBlock({
 function WaitingBlock({
   panel,
   complete,
+  showPerson,
   onConfirmFor,
 }: {
   panel: Extract<CloseOutPanel, { kind: "waiting" }>;
   complete: boolean;
-  onConfirmFor: (who: WaitingFor) => void;
+  showPerson: boolean;
+  onConfirmFor?: (who: WaitingFor) => void;
 }) {
   const { colors } = useShell();
   const who = panel.confirmFor;
@@ -1681,7 +1885,7 @@ function WaitingBlock({
           {words.cantCloseYet}
         </HumText>
       ) : null}
-      {who ? (
+      {who && showPerson ? (
         <HumText
           type="body-large"
           color={colors.textPrimary}
@@ -1697,7 +1901,7 @@ function WaitingBlock({
           {who ? words.lockNote(who.first) : words.lockNoteNoConfirm}
         </HumText>
       </View>
-      {who ? (
+      {who && onConfirmFor ? (
         <>
           <InfoLine icon="info">
             <HumText type="meta" color={colors.textSecondary}>
@@ -1739,7 +1943,9 @@ function SummaryRows({
         <View
           key={row.label}
           accessible
-          accessibilityLabel={`${row.label}: ${row.value}`}
+          accessibilityLabel={[row.label, row.value, row.provenance]
+            .filter(Boolean)
+            .join(". ")}
           style={[styles.summaryRow, large && styles.summaryRowStacked]}
         >
           <HumText
@@ -1749,20 +1955,520 @@ function SummaryRows({
           >
             {row.label}
           </HumText>
-          <HumText
-            type="body-large"
-            color={colors.textPrimary}
-            style={styles.fill}
-          >
-            {row.value}
-          </HumText>
+          <View style={styles.fill}>
+            <HumText type="body-large" color={colors.textPrimary}>
+              {row.value}
+            </HumText>
+            {row.provenance ? (
+              <HumText type="meta" color={colors.textSecondary}>
+                {row.provenance}
+              </HumText>
+            ) : null}
+          </View>
         </View>
       ))}
     </View>
   );
 }
 
+export function DraftRefusedCard({
+  reason,
+  onDiscard,
+  onInbox,
+}: {
+  reason: string;
+  onDiscard: () => void;
+  onInbox: () => void;
+}) {
+  const { colors } = useShell();
+  return (
+    <View
+      style={[
+        styles.block,
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
+      ]}
+    >
+      <HumText type="body-large" color={colors.textPrimary}>
+        {words.ai.refused}
+      </HumText>
+      <HumText type="body" color={colors.textSecondary}>
+        {reason}
+      </HumText>
+      <TextButton align="start" label={words.ai.inbox} onPress={onInbox} />
+      <TextButton align="start" label={words.ai.discard} onPress={onDiscard} />
+    </View>
+  );
+}
+
+/** The proposal appears in the sheet and again from a Complete work order. */
+export function CloseOutAiProposal({
+  closeOut,
+  order,
+  draft,
+  values,
+  source,
+  siteName,
+  timeZone,
+  online,
+  mayDecide,
+  beforeDecision,
+  onDraftChanged,
+  onDecided,
+  onConfirmFor,
+  waitingFor,
+  mayKeepFollowUp,
+}: {
+  closeOut: PhoneCloseOut;
+  order: WorkOrderNode;
+  draft: AiDraft;
+  values: CloseOutValues | null;
+  source: DraftSource;
+  siteName: string;
+  timeZone: string;
+  online: boolean;
+  mayDecide: boolean;
+  beforeDecision?: () => boolean;
+  onDraftChanged: () => void;
+  onDecided?: () => void;
+  onConfirmFor?: (edits: DraftEdits) => void;
+  waitingFor?: WaitingFor;
+  mayKeepFollowUp: boolean;
+}) {
+  const { colors, fontScale } = useShell();
+  const [original, showOriginal] = useState(false);
+  const [edits, setEdits] = useState<DraftEdits>({});
+  const [editing, setEditing] = useState<ProposalField | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const proposal = proposalOf(draft, values, source);
+  if (!proposal) return null;
+  const ai = words.ai;
+  const afterSync = afterSyncLine(draft, source, timeZone);
+  const waitingLine = draftWaitingLine(mayDecide, source);
+  const needsOmission =
+    proposal.kind === "ready" &&
+    standInNeedsFollowUpOmission(proposal.offer, edits, mayKeepFollowUp);
+  const cancelEdit = () => setEditing(null);
+  const edit = (field: ProposalField, value: DraftProposal[ProposalField]) => {
+    if (proposal.kind !== "ready") return;
+    setEdits((was) => {
+      const next = { ...was };
+      if (JSON.stringify(value) === JSON.stringify(proposal.offer[field]))
+        delete next[field];
+      else Object.assign(next, { [field]: value });
+      return next;
+    });
+    setError(null);
+    cancelEdit();
+  };
+  const decide = (confirm: boolean) => {
+    if (proposal.kind !== "ready" || beforeDecision?.() === false) return;
+    const result = confirm
+      ? closeOut.confirmDraft(order, draft, offeredEdits(proposal.offer, edits))
+      : closeOut.dismissDraft(order.id, draft);
+    if (result.ok) onDecided?.();
+    else if (result.problem === "draft_changed") onDraftChanged();
+    else
+      setError(
+        "field" in result &&
+          isValueField(result.field) &&
+          result.field !== "note"
+          ? problemText(result.field, result.problem as CloseOutProblem)
+          : ai.refusalChanged,
+      );
+  };
+  const retry = async () => {
+    if (!online || retrying || beforeDecision?.() === false) return;
+    setRetrying(true);
+    setError(null);
+    try {
+      if (!(await closeOut.retryDraft(order.id))) setError(ai.retryFailed);
+    } catch {
+      setError(ai.retryFailed);
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  return (
+    <View
+      style={[
+        styles.block,
+        {
+          backgroundColor: colors.surfaceElevated,
+          borderColor: colors.hairline,
+        },
+      ]}
+    >
+      {waitingLine && proposal.kind === "ready" ? (
+        <HumText type="body" color={colors.textPrimary}>
+          {waitingLine}
+        </HumText>
+      ) : null}
+      {proposal.kind === "drafting" ? (
+        <>
+          <View style={styles.infoLine}>
+            <Icon name="waveform" size={20} color={colors.textSecondary} />
+            <HumText type="body" color={colors.textPrimary} style={styles.fill}>
+              {proposal.line}
+            </HumText>
+          </View>
+          {proposal.skeletons.map((field) => (
+            <View
+              key={field}
+              style={[styles.aiSkeleton, { backgroundColor: colors.hairline }]}
+            />
+          ))}
+        </>
+      ) : proposal.kind === "failed" ? (
+        <>
+          <HumText type="body" color={colors.textPrimary}>
+            {ai.failed}
+          </HumText>
+          {mayDecide || onConfirmFor ? (
+            <>
+              <PrimaryButton
+                label={ai.retry}
+                disabled={!online}
+                loading={retrying}
+                tone="secondary"
+                onPress={() => void retry()}
+              />
+              {!online ? (
+                <HumText type="meta" color={colors.textSecondary}>
+                  {ai.needsConnection}
+                </HumText>
+              ) : null}
+            </>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {afterSync ? (
+            <View style={styles.section}>
+              <HumText
+                type="body-large"
+                color={colors.textPrimary}
+                style={styles.strong}
+              >
+                {ai.afterSyncTitle}
+              </HumText>
+              <HumText type="body" color={colors.textSecondary}>
+                {afterSync}
+              </HumText>
+            </View>
+          ) : null}
+          <AiMark kind="chip" value={String(proposal.count)} />
+          <HumText type="body" color={colors.textSecondary}>
+            {ai.proposal}
+          </HumText>
+          {proposal.excerpt ? (
+            <HumText
+              type="body"
+              color={colors.textPrimary}
+              style={styles.transcript}
+            >
+              {original ? proposal.transcript : proposal.excerpt}
+            </HumText>
+          ) : null}
+          {proposal.languages ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {proposal.languages}
+            </HumText>
+          ) : null}
+          {proposal.showOriginal ? (
+            <TextButton
+              align="start"
+              label={original ? ai.hideOriginal : ai.showOriginal}
+              onPress={() => showOriginal(!original)}
+            />
+          ) : null}
+          {proposal.rows.map(({ field, label }) => {
+            const edited = field in edits;
+            const value = draftValue(
+              field,
+              edited ? (edits[field] ?? null) : proposal.offer[field],
+            );
+            const row = (
+              <>
+                <View style={styles.fill}>
+                  <HumText type="meta" color={colors.textSecondary}>
+                    {label}
+                  </HumText>
+                  <HumText type="body-large" color={colors.textPrimary}>
+                    {value}
+                  </HumText>
+                </View>
+                {edited ? (
+                  <HumText type="meta" color={colors.textSecondary}>
+                    {ai.edited}
+                  </HumText>
+                ) : (
+                  <AiMark kind="row" />
+                )}
+                {mayDecide ? (
+                  <Icon
+                    name="chevron-right"
+                    size={18}
+                    color={colors.textSecondary}
+                  />
+                ) : null}
+              </>
+            );
+            const style = [
+              styles.row,
+              {
+                borderTopWidth: StyleSheet.hairlineWidth,
+                borderTopColor: colors.hairline,
+              },
+            ];
+            return mayDecide ? (
+              <Press
+                key={field}
+                label={`${label}. ${value}. ${edited ? ai.edited : "AI"}`}
+                onPress={() => setEditing(field)}
+                style={style}
+              >
+                {row}
+              </Press>
+            ) : (
+              <View key={field}>
+                <View style={style}>{row}</View>
+                {onConfirmFor && field === "follow_up" ? (
+                  <TextButton
+                    align="start"
+                    tone="neutral"
+                    label={edited ? ai.restoreFollowUp : ai.leaveOutFollowUp}
+                    onPress={() =>
+                      edit(field, edited ? proposal.offer[field] : null)
+                    }
+                  />
+                ) : null}
+              </View>
+            );
+          })}
+          {mayDecide ? (
+            <>
+              <PrimaryButton
+                gloved
+                label={ai.confirm}
+                onPress={() => decide(true)}
+              />
+              <PrimaryButton
+                gloved
+                label={ai.dismiss}
+                tone="secondary"
+                onPress={() => decide(false)}
+              />
+              <HumText type="meta" color={colors.textSecondary}>
+                {ai.dismissHelp}
+              </HumText>
+            </>
+          ) : onConfirmFor && waitingFor ? (
+            <>
+              {needsOmission ? (
+                <HumText type="meta" color={colors.textSecondary}>
+                  {ai.standInFollowUp}
+                </HumText>
+              ) : null}
+              <HumText type="meta" color={colors.textSecondary}>
+                {words.confirmForLine(waitingFor.first)}
+              </HumText>
+              <PrimaryButton
+                gloved
+                disabled={needsOmission}
+                label={words.confirmFor(waitingFor.first)}
+                tone="secondary"
+                onPress={() => {
+                  if (!needsOmission && beforeDecision?.() !== false)
+                    onConfirmFor(offeredEdits(proposal.offer, edits));
+                }}
+              />
+            </>
+          ) : null}
+          {editing ? (
+            <ProposalEditor
+              key={editing}
+              field={editing}
+              value={
+                editing in edits
+                  ? (edits[editing] ?? null)
+                  : proposal.offer[editing]
+              }
+              closeOut={closeOut}
+              order={order}
+              siteName={siteName}
+              large={fontScale >= largeTextScale}
+              onSave={(next) => edit(editing, next)}
+              onCancel={cancelEdit}
+            />
+          ) : null}
+        </>
+      )}
+      {error ? <FieldError text={error} /> : null}
+    </View>
+  );
+}
+
+function ProposalEditor({
+  field,
+  value,
+  closeOut,
+  order,
+  siteName,
+  large,
+  onSave,
+  onCancel,
+}: {
+  field: ProposalField;
+  value: DraftProposal[ProposalField];
+  closeOut: PhoneCloseOut;
+  order: CloseOutOrder;
+  siteName: string;
+  large: boolean;
+  onSave: (value: DraftProposal[ProposalField]) => void;
+  onCancel: () => void;
+}) {
+  if (field === "problem" || field === "cause" || field === "remedy")
+    return (
+      <PickListScreen
+        field={field}
+        options={listOptionsOf(closeOut.setting, order.work_type, field)}
+        intro={listIntroOf(closeOut.setting, order.work_type, field, siteName)}
+        value={value && "key" in value ? value : null}
+        onPick={onSave}
+        onLeaveOut={() => onSave(null)}
+        onBack={onCancel}
+        over="proposal"
+      />
+    );
+  return (
+    <ProposalTextEditor
+      field={field}
+      initial={value}
+      large={large}
+      closeOut={closeOut}
+      order={order}
+      onSave={onSave}
+      onCancel={onCancel}
+    />
+  );
+}
+
+function ProposalTextEditor({
+  field,
+  initial,
+  large,
+  closeOut,
+  order,
+  onSave,
+  onCancel,
+}: {
+  field: "follow_up" | "parts_used";
+  initial: DraftProposal[ProposalField];
+  large: boolean;
+  closeOut: PhoneCloseOut;
+  order: CloseOutOrder;
+  onSave: (value: DraftProposal[ProposalField]) => void;
+  onCancel: () => void;
+}) {
+  const { colors } = useShell();
+  const bottomInset = useBottomInset();
+  const [parts, setParts] = useState<CloseOutDraft>(() => ({
+    ...draftOf(null),
+    parts: Array.isArray(initial)
+      ? initial.map((part) => ({ ...part, typedBefore: false }))
+      : null,
+  }));
+  const [title, setTitle] = useState(
+    initial && "title" in initial ? initial.title : "",
+  );
+  const [error, setError] = useState<string | null>(null);
+  useBack(onCancel);
+  const done = () => {
+    if (field === "follow_up") {
+      const problem = followUpTitleProblem(title);
+      if (problem)
+        setError(
+          problem === "blank" ? words.ai.titleBlank : words.ai.titleLong,
+        );
+      else onSave({ title: title.trim() });
+      return;
+    }
+    if (parts.parts === null) {
+      setError(words.fieldError.parts);
+      return;
+    }
+    const value = parts.parts.map(({ name, quantity }) => ({ name, quantity }));
+    const workType = isWorkType(order.work_type)
+      ? order.work_type
+      : "corrective";
+    const problem = closeOutChangesProblem(
+      { parts_used: value },
+      closeOut.setting.lists[workType],
+    );
+    if (problem) setError(problemText(problem.field, problem.problem));
+    else onSave(value);
+  };
+  return (
+    <Layer over="proposal" onClose={onCancel}>
+      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+        >
+          {field === "parts_used" ? (
+            <PartsSection
+              draft={parts}
+              trail={words.optional}
+              gap={null}
+              refusal={null}
+              siteCode={closeOut.siteCode}
+              suggestions={closeOut.suggestions}
+              large={large}
+              onChange={(next) => {
+                setParts(next);
+                setError(null);
+              }}
+            />
+          ) : (
+            <>
+              <SectionHead title={proposalFieldLabels[field]} trail={null} />
+              <TextInput
+                accessibilityLabel={proposalFieldLabels[field]}
+                style={[
+                  styles.noteInput,
+                  {
+                    color: colors.textPrimary,
+                    borderColor: colors.hairlineStrong,
+                  },
+                ]}
+                value={title}
+                onChangeText={setTitle}
+              />
+            </>
+          )}
+          {error ? <FieldError text={error} /> : null}
+        </ScrollView>
+        <View
+          style={[styles.footer, { paddingBottom: bottomInset + spacing.md }]}
+        >
+          <PrimaryButton label={words.done} onPress={done} />
+          <TextButton
+            label={words.ai.leaveOut}
+            tone="neutral"
+            onPress={() => onSave(null)}
+          />
+          <TextButton label={words.cancel} tone="neutral" onPress={onCancel} />
+        </View>
+      </KeyboardAvoidingView>
+    </Layer>
+  );
+}
+
 const styles = StyleSheet.create({
+  aiSkeleton: { height: spacing.sm, borderRadius: radius.xs },
+  transcript: { fontStyle: "italic" },
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
   strong: { fontWeight: "600" },

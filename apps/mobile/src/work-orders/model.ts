@@ -60,6 +60,7 @@ import {
   workTypeLabels,
 } from "@hum/session";
 import { settleInInbox } from "../inbox/copy.ts";
+import { draftRefusal } from "./close-out-draft-model.ts";
 import {
   closeOutCopy,
   type RefusalReasonText,
@@ -335,7 +336,9 @@ export function refusedCardOf<
 ): { card: RefusedCard | null; banner: R | null } {
   const refusal = order.refusal;
   if (!refusal) return { card: null, banner: review };
-  const why = whyText(refusalWhy(refusal, events), order.work_type ?? null);
+  const why =
+    draftRefusal(refusal.detail) ??
+    whyText(refusalWhy(refusal, events), order.work_type ?? null);
   const time = siteClock(refusal.made_at, timeZone);
   const to = refusal.move
     ? (nextStatus(refusal.move.from, refusal.move.kind)?.to ?? null)

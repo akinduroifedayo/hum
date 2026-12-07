@@ -4,6 +4,7 @@ import {
   type ChecklistFollowUp,
   type CriticalityAnswers,
   checkList,
+  type DraftEdits,
   dayAndShift,
   draftChanges,
   draftOf,
@@ -129,12 +130,19 @@ import { BarButton, ScreenBar } from "../sites/ui";
 import { Attachments, type PhoneMedia } from "./Attachments";
 import { ChecklistSection, type PhoneChecklist } from "./ChecklistSection";
 import {
+  CloseOutAiProposal,
   CloseOutBlock,
   CloseOutSheet,
   ConfirmForScreen,
   closeOutViewFor,
+  DraftRefusedCard,
   type PhoneCloseOut,
 } from "./CloseOutSheet";
+import {
+  closeOutSourceOf,
+  draftDecisionOf,
+  standInNeedsFollowUpOmission,
+} from "./close-out-draft-model.ts";
 import type { WaitingFor } from "./close-out-model.ts";
 import { checklistCopy, closeOutCopy, workOrderCopy as words } from "./copy.ts";
 import {
@@ -208,6 +216,7 @@ import {
   startAlertOf,
 } from "./readiness.ts";
 import type {
+  DraftIdentity,
   HoldResult,
   MoveResult,
   PlanResult,
@@ -724,7 +733,11 @@ type Step =
   | { kind: "manualTime" }
   | { kind: "activity" }
   | { kind: "closeOut" }
-  | { kind: "confirmFor"; who: WaitingFor };
+  | {
+      kind: "confirmFor";
+      who: WaitingFor;
+      draft?: { identity: DraftIdentity; edits: DraftEdits };
+    };
 
 function WorkOrderPage({
   data,
@@ -817,7 +830,7 @@ function WorkOrderPage({
         .flat()
         .find((row) => row.order.id === order.id)
     : undefined;
-  const rows = moveRows(order.status, data.may, waiting, works);
+  const availableRows = moveRows(order.status, data.may, waiting, works);
   const mayPlan = data.may("planWorkOrders");
   const plan = planViewOf(order, data.schedule, mayPlan);
   const source = data.orders.find((other) => other.id === order.follow_up_of);
@@ -829,7 +842,7 @@ function WorkOrderPage({
     data.schedule.crews,
     data.roles,
   );
-  const canCloseOut = rows.some((row) => row.kind === "complete");
+  const canCloseOut = availableRows.some((row) => row.kind === "complete");
   const goToChecklist = (stepId?: string, number?: number, remaining = 0) => {
     const target = checklist?.state.sections
       .flatMap((section) => section.steps)
@@ -852,7 +865,7 @@ function WorkOrderPage({
   const followUps = data.orders.filter(
     (other) => other.follow_up_of === order.id && !other.follow_up_step_id,
   );
-  const closeNote = closeWaitsNote(order.status, data.may, waiting);
+
   const reopenable =
     order.status === "closed" && mayReopen(order.status, data.may);
   const actions = pageActions(order.status, data.may);
@@ -911,8 +924,64 @@ function WorkOrderPage({
         people: data.schedule.people,
         crews: data.schedule.crews,
         sheet,
+        now: nowIso,
       })
     : null;
+  const closeBlocked =
+    order.status === "complete" && closing?.view.state.ready === false;
+  const rows = closeBlocked
+    ? availableRows.filter((row) => row.kind !== "close")
+    : availableRows;
+  const closeNote =
+    closeWaitsNote(order.status, data.may, waiting) ??
+    (closeBlocked && availableRows.some((row) => row.kind === "close")
+      ? closeOutCopy.ai.waiting
+      : null);
+  const aiDraft = closeOutData?.draft(order.id) ?? null;
+  const aiActive =
+    aiDraft?.state === "drafting" ||
+    aiDraft?.state === "ready" ||
+    (aiDraft?.state === "failed" && aiDraft.failed_reason !== "ai_off");
+  const draftSource = closeOutSourceOf(
+    aiDraft
+      ? (closeOutData?.recordingOf(aiDraft.source_media_id) ?? null)
+      : null,
+    data.schedule.people,
+    events,
+    data.personId,
+    aiDraft
+      ? closeOutData?.offlineRecording(aiDraft.source_media_id) === true
+      : false,
+  );
+  const refusal = closeOutData?.draftRefusalOf(order.id) ?? null;
+  const reviewCloseOut =
+    order.status === "complete" &&
+    closing?.view.mode.kind === "edit" &&
+    (aiActive || closeBlocked);
+  const draftDecision = draftDecisionOf({
+    speaker: draftSource.speaker,
+    viewer: { id: data.personId, roles: data.roles },
+    canEdit: closing?.view.mode.kind === "edit",
+    plan: order,
+    people: data.schedule.people,
+    crews: data.schedule.crews,
+    timePersonIds: sheet.people.map((person) => person.person_id),
+  });
+  const openDraftStandIn =
+    draftDecision.kind === "standIn" && aiDraft
+      ? (edits: DraftEdits) =>
+          setStep({
+            kind: "confirmFor",
+            who: draftDecision.who,
+            draft: {
+              identity: {
+                version: aiDraft.version,
+                source_digest: aiDraft.source_digest,
+              },
+              edits,
+            },
+          })
+      : undefined;
   const timersWarning = phoneTimersWarning(
     sheet,
     holdViewer,
@@ -1082,8 +1151,16 @@ function WorkOrderPage({
         { text: words.cancel, style: "cancel" },
         {
           text: words.closeWorkOrder,
-          onPress: () =>
-            queue(moveFrom(order.status, "close"), words.closed(code)),
+          onPress: () => {
+            const move = moveFrom(order.status, "close");
+            if (!closeOutData) {
+              queue(move, words.closed(code));
+              return;
+            }
+            const result = closeOutData.close(order, move);
+            if (result.ok) onMessage(words.closed(code));
+            else if ("closeout" in result) onMessage(closeOutCopy.ai.waiting);
+          },
         },
       ]);
       return;
@@ -1347,7 +1424,51 @@ function WorkOrderPage({
                   events={events}
                   timeZone={data.timeZone}
                   onContinue={() => setStep({ kind: "closeOut" })}
+                  draftOpen={closing.view.state.draftOpen}
                   onConfirmFor={(who) => setStep({ kind: "confirmFor", who })}
+                />
+              ) : null}
+              {data.closeOut &&
+              aiDraft &&
+              aiActive &&
+              order.status !== "cancelled" &&
+              order.status !== "closed" &&
+              (order.status === "complete" || draftDecision.kind !== "own") ? (
+                <CloseOutAiProposal
+                  key={`${aiDraft.source_digest}:${aiDraft.attempts}`}
+                  closeOut={data.closeOut}
+                  order={order}
+                  draft={aiDraft}
+                  values={closing?.shown ?? null}
+                  source={draftSource}
+                  siteName={data.siteName}
+                  timeZone={data.timeZone}
+                  online={status.connection === "online"}
+                  mayDecide={draftDecision.kind === "own"}
+                  onConfirmFor={openDraftStandIn}
+                  onDraftChanged={() =>
+                    onMessage(closeOutCopy.ai.refusalChanged)
+                  }
+                  mayKeepFollowUp={mayPlan}
+                  waitingFor={
+                    draftDecision.kind === "standIn"
+                      ? draftDecision.who
+                      : undefined
+                  }
+                />
+              ) : null}
+              {reviewCloseOut ? (
+                <PrimaryButton
+                  label={closeOutCopy.ai.review}
+                  tone="secondary"
+                  onPress={() => setStep({ kind: "closeOut" })}
+                />
+              ) : null}
+              {refusal && closeOutData ? (
+                <DraftRefusedCard
+                  reason={refusal.reason}
+                  onDiscard={() => closeOutData.discardDraftRefusal(refusal.id)}
+                  onInbox={() => onSettle(refusal.id)}
                 />
               ) : null}
               {large && pinned === "start" ? (
@@ -1611,6 +1732,7 @@ function WorkOrderPage({
           {...closing}
           sheet={sheet}
           personId={data.personId}
+          source={draftSource}
           siteName={data.siteName}
           timeZone={data.timeZone}
           online={status.connection === "online"}
@@ -1623,10 +1745,20 @@ function WorkOrderPage({
           checklist={checklist}
           onGoToChecklist={goToChecklist}
           onChecklistBlocked={() => setShowMissingSteps(true)}
+          mayDecideDraft={draftDecision.kind === "own"}
+          onConfirmForDraft={openDraftStandIn}
+          mayKeepFollowUp={mayPlan}
+          draftWaitingFor={
+            draftDecision.kind === "standIn" ? draftDecision.who : undefined
+          }
           onCompleted={() => {
             setStep({ kind: "page" });
             setNowIso(new Date().toISOString());
-            onMessage(closeOutCopy.completed(code));
+            onMessage(
+              status.connection === "online"
+                ? closeOutCopy.completed(code)
+                : closeOutCopy.ai.saved,
+            );
           }}
           onClose={back}
         />
@@ -1635,12 +1767,28 @@ function WorkOrderPage({
         <ConfirmForScreen
           who={step.who}
           me={data.personName}
+          confirmsDraft={step.draft !== undefined}
           onSubmit={(reason, note) => {
-            const result = closeOutData.confirmFor(order.id, {
-              for: step.who.id,
-              reason,
-              note,
-            });
+            const input = { for: step.who.id, reason, note };
+            const result = step.draft
+              ? aiDraft?.state === "ready" &&
+                aiDraft.version === step.draft.identity.version &&
+                aiDraft.source_digest === step.draft.identity.source_digest &&
+                draftDecision.kind === "standIn" &&
+                draftDecision.who.id === step.who.id &&
+                !standInNeedsFollowUpOmission(
+                  aiDraft.proposal,
+                  step.draft.edits,
+                  mayPlan,
+                )
+                ? closeOutData.confirmDraft(
+                    order,
+                    step.draft.identity,
+                    step.draft.edits,
+                    input,
+                  )
+                : { ok: false as const, problem: "draft_changed" as const }
+              : closeOutData.confirmFor(order.id, input);
             if (result.ok) {
               setStep({ kind: "page" });
               onMessage(closeOutCopy.confirmedFor(step.who.name));
