@@ -65,7 +65,7 @@ const body = {
   results: [],
   signoff: null,
   late_results: [],
-  may: { build: false, record: true, sign: true },
+  may: { build: false, record: true, sign: false },
 };
 
 it("adapts add-only REST results, permissions and sign-off to the checklist view", () => {
@@ -95,7 +95,7 @@ it("adapts add-only REST results, permissions and sign-off to the checklist view
     ],
   });
   assert.ok(record);
-  assert.deepEqual(record.may, { build: false, record: true });
+  assert.deepEqual(record.may, { build: false, record: true, sign: false });
   assert.equal(record.results[0]?.recorded_by, "tech");
   assert.equal(record.signoff?.signed_by, "tech");
   assert.deepEqual(record.late[0]?.value, { kind: "reading", reading: 4 });
