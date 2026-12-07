@@ -20,6 +20,7 @@ export function NameplatePanel({
   onRead,
   onStop,
   onRemove,
+  keepPhoto,
 }: {
   view: PanelView;
   boxes: readonly PlateBox[];
@@ -33,6 +34,11 @@ export function NameplatePanel({
   onRead: () => void;
   onStop: () => void;
   onRemove?: () => void;
+  keepPhoto?: {
+    checked: boolean;
+    disabled: boolean;
+    set: (checked: boolean) => void;
+  };
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -161,6 +167,17 @@ export function NameplatePanel({
           </div>
         ) : null}
       </figure>
+      {keepPhoto ? (
+        <label className="plate-keep">
+          <input
+            type="checkbox"
+            checked={keepPhoto.checked}
+            disabled={keepPhoto.disabled}
+            onChange={(event) => keepPhoto.set(event.target.checked)}
+          />
+          {words.keepPhoto}
+        </label>
+      ) : null}
       {view.kind === "reading" ? (
         <p className="plate-muted">{words.readingNote}</p>
       ) : null}

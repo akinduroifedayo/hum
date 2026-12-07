@@ -76,6 +76,10 @@ export function DocumentsAccess({
   );
 }
 
+export function useDocumentsApi() {
+  return useContext(Access)?.api;
+}
+
 export function DocumentsEntry({ owner }: { owner: DocumentOwner }) {
   const access = useContext(Access);
   if (!access) return null;

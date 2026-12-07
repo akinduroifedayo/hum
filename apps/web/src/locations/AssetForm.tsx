@@ -39,9 +39,11 @@ import {
   openAssetDraft,
 } from "../assets-model.ts";
 import { previewLine } from "../criticality-model.ts";
+import { createDocumentsApi } from "../documents-api.ts";
 import { locationsCopy } from "../locations-copy.ts";
 import { matches } from "../locations-model.ts";
 import { nameplateCopy as plateWords } from "../nameplate-copy.ts";
+import { attachNameplatePhoto } from "../nameplate-keep.ts";
 import {
   awaitsReading,
   bannerOf,
@@ -64,6 +66,7 @@ import type { Assets } from "./useAssets.ts";
 
 export const formId = "asset-edit-form";
 const parentOptionLimit = 100;
+const documents = createDocumentsApi();
 
 const failureMessage = (failure: AssetsFailure): string => {
   switch (failure.error) {
@@ -111,6 +114,7 @@ export function AssetForm({
   /** How many fields are still marked AI: the primary reads Confirm and add asset while any are. */
   onAiMarks?: (marked: number) => void;
 }) {
+  const [keepPhoto, setKeepPhoto] = useState(true);
   const [plate, dispatch] = useReducer(nameplateReducer, target, (t) =>
     openNameplateForm(openAssetDraft(t)),
   );
@@ -360,21 +364,32 @@ export function AssetForm({
     setSaving(true);
     onSaving(true);
     const nameplate = nameplateInputOf(plate);
+    const photo =
+      keepPhoto && plate.panel.kind === "photo" ? plate.panel.photo : null;
+    let photoFailed = false;
     try {
       const result = await assets.save(
         target,
         write.kind === "create" && nameplate
           ? { ...write, body: { ...write.body, nameplate } }
           : write,
+        photo
+          ? async ({ id }) => {
+              photoFailed =
+                (await attachNameplatePhoto(id, photo.base64, documents)) ===
+                "failed";
+            }
+          : undefined,
       );
       if (!result) return;
-      if (result.ok)
+      if (result.ok) {
+        const message = creating
+          ? words.created(result.value.name)
+          : words.updated(result.value.name);
         onSaved(
-          creating
-            ? words.created(result.value.name)
-            : words.updated(result.value.name),
+          photoFailed ? `${message} ${plateWords.keepPhotoFailed}` : message,
         );
-      else {
+      } else {
         const fieldProblems = answerProblems(result.error);
         if (fieldProblems) reportProblems(fieldProblems);
         else setFailure(result.error);
@@ -926,6 +941,11 @@ export function AssetForm({
         }}
         onStop={stopReading}
         onRemove={removePhoto}
+        keepPhoto={{
+          checked: keepPhoto,
+          disabled: saving || !assets.online,
+          set: setKeepPhoto,
+        }}
       />
       {formView}
     </div>

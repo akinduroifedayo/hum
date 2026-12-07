@@ -1141,7 +1141,13 @@ export function AssetsTab({
           offline={status.connection !== "online"}
           onSave={data.editAsset}
           onClose={cancel}
-          onSaved={assets.openAsset}
+          onSaved={(id, photoFailed) => {
+            assets.openAsset(id);
+            if (photoFailed)
+              onMessage(
+                "The nameplate photo couldn’t be saved. Add it from Documents once the asset has synced.",
+              );
+          }}
         />
       ) : null}
     </>

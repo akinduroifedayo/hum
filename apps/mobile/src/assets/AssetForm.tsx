@@ -21,15 +21,18 @@ import {
   readFieldDrafts,
   startingCriticality,
 } from "@hum/session";
+import { spacing } from "@hum/tokens";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { CritChip, FormSheet, OptionSheet } from "../asset-types/ui";
 import { Picker } from "../auth/Picker";
 import { ChoiceField, Field, FieldGroup, PrimaryButton } from "../auth/ui";
+import { useDocumentsApi } from "../documents/DocumentsEntry";
 import { locations } from "../locations/copy.ts";
 import type { LocationNode } from "../locations/store.ts";
 import { SEPARATOR } from "../locations/view.ts";
-import { HumText, useShell } from "../shell/ui";
+import { Icon } from "../shell/icons";
+import { HumText, Press, useShell } from "../shell/ui";
 import {
   assetEditProblem,
   assetCopy as copy,
@@ -40,6 +43,7 @@ import { previewLine } from "./criticality.ts";
 import { NameplatePanel, nameplateFieldReview } from "./NameplatePanel";
 import { type PlatePhoto, plateReducer } from "./nameplate.ts";
 import type { NameplateApi } from "./nameplate-api.ts";
+import { keepNameplatePhoto } from "./nameplate-keep.ts";
 import { locationChoices, parentChoices, selectLocation } from "./placement.ts";
 import type { AssetEdit, AssetEditResult, AssetNode } from "./store.ts";
 
@@ -76,9 +80,15 @@ export function AssetForm({
   nameplateReader?: NameplateApi;
   onSave: (edit: AssetEdit) => AssetEditResult;
   onClose: () => void;
-  onSaved: (id: string) => void;
+  onSaved: (id: string, photoFailed?: boolean) => void;
 }) {
   const { colors } = useShell();
+  const documents = useDocumentsApi();
+  const [keepPhoto, setKeepPhoto] = useState(true);
+  const [savingPhoto, setSavingPhoto] = useState<{ id: string; uri: string }>();
+  const mounted = useRef(false);
+  const finishingPhoto = useRef(false);
+  const [photoWaitExpired, setPhotoWaitExpired] = useState(false);
   const [assetAtOpen] = useState(asset);
   const [name, setName] = useState(assetAtOpen?.name ?? "");
   const [plateForm, dispatch] = useReducer(plateReducer, {
@@ -97,6 +107,31 @@ export function AssetForm({
   });
   const { nameplate, typeId, fields: drafts } = plateForm.draft;
   const [selected, setSelected] = useState<number>();
+  const createdSync = savingPhoto ? tree.get(savingPhoto.id)?.sync : undefined;
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!savingPhoto) return;
+    const timer = setTimeout(() => setPhotoWaitExpired(true), 20_000);
+    return () => clearTimeout(timer);
+  }, [savingPhoto]);
+  useEffect(() => {
+    if (!savingPhoto || !documents || finishingPhoto.current) return;
+    const { id, uri } = savingPhoto;
+    if (offline || createdSync === "needs_review" || photoWaitExpired) {
+      finishingPhoto.current = true;
+      onSaved(id, true);
+    } else if (createdSync === "synced") {
+      finishingPhoto.current = true;
+      void keepNameplatePhoto(documents, id, uri).then((saved) => {
+        if (mounted.current) onSaved(id, !saved);
+      });
+    }
+  }, [createdSync, documents, offline, onSaved, photoWaitExpired, savingPhoto]);
   const readSeq = useRef(0);
   const live = useRef({ offline, types });
   useEffect(() => {
@@ -247,8 +282,12 @@ export function AssetForm({
             field_values: fieldCheck?.values ?? {},
           },
         });
-    if (result.ok) onSaved(result.id);
-    else {
+    if (result.ok) {
+      const photo = !assetAtOpen && keepPhoto ? plateForm.photo : null;
+      if (photo && !offline && documents)
+        setSavingPhoto({ id: result.id, uri: photo.uri });
+      else onSaved(result.id, photo !== null);
+    } else {
       submittedOnce.current = false;
       setFailure(assetEditProblem[result.problem]);
     }
@@ -402,12 +441,13 @@ export function AssetForm({
           <PrimaryButton
             label={addLabel}
             disabled={pendingRead}
+            loading={!!savingPhoto}
             tone={marked > 0 ? "ai-confirm" : "primary"}
             onPress={submit}
           />
         )
       }
-      onClose={onClose}
+      onClose={savingPhoto ? () => {} : onClose}
     >
       {offline ? (
         <HumText type="body" color={colors.textSecondary}>
@@ -438,6 +478,43 @@ export function AssetForm({
             dispatch({ kind: "remove" });
           }}
         />
+      ) : null}
+      {!assetAtOpen && plateForm.photo && documents ? (
+        <Press
+          label="Keep this photo on the asset"
+          hint={offline ? "Connection needed to keep the photo." : undefined}
+          role="checkbox"
+          state={{ checked: keepPhoto, disabled: !!savingPhoto }}
+          onPress={
+            savingPhoto ? undefined : () => setKeepPhoto((keep) => !keep)
+          }
+          style={{
+            minHeight: 48,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: spacing.sm,
+          }}
+        >
+          <View
+            style={{
+              width: 20,
+              height: 20,
+              alignItems: "center",
+              justifyContent: "center",
+              borderWidth: 1,
+              borderRadius: 4,
+              borderColor: keepPhoto ? colors.focus : colors.hairlineStrong,
+            }}
+          >
+            {keepPhoto ? (
+              <Icon name="check" size={16} color={colors.focus} />
+            ) : null}
+          </View>
+          <HumText type="body" color={colors.textPrimary} style={{ flex: 1 }}>
+            Keep this photo on the asset
+            {offline ? " · Connection needed" : ""}
+          </HumText>
+        </Press>
       ) : null}
       {failure ? (
         <HumText
