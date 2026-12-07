@@ -117,18 +117,34 @@ describe("every way the phone writes moves it", () => {
 // store that Hum was reachable, so work made before it isn't marked made
 // offline (#396). No connection tells it nothing.
 describe("the reply signal (auth/server.ts)", () => {
-  it("tells subscribers about every reply, reads and errors included, and nothing with no connection", async () => {
+  it("tells a server's subscribers about every reply from it, reads and errors included, and nothing with no connection", async () => {
     let told = 0;
-    const stop = humReplies.subscribe(() => {
+    const stop = humReplies.subscribe(SERVER, () => {
       told += 1;
     });
-    await observeWrites(answering(200))(SERVER, {});
-    await observeWrites(answering(503))(SERVER, { method: "POST" });
+    await observeWrites(answering(200))(`${SERVER}/api/session`, {});
+    await observeWrites(answering(503))(`${SERVER}/api/sync/push`, {
+      method: "POST",
+    });
     await observeWrites(async () => {
       throw new TypeError("Network request failed");
     })(SERVER, {}).catch(() => undefined);
     stop();
     await observeWrites(answering(200))(SERVER, {});
     assert.equal(told, 2);
+  });
+
+  it("ignores replies from another server, even one whose address starts the same", async () => {
+    let told = 0;
+    const stop = humReplies.subscribe(SERVER, () => {
+      told += 1;
+    });
+    await observeWrites(answering(200))(
+      "https://hum.oldplant.example/api/session",
+      {},
+    );
+    await observeWrites(answering(200))(`${SERVER}.evil.example/api`, {});
+    stop();
+    assert.equal(told, 0);
   });
 });
