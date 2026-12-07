@@ -2,7 +2,11 @@ import type { ReactNode } from "react";
 import { authCopy } from "../auth-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 
-/** The signed-out L-frame: the dock with only the mark, the status bar, the canvas. */
+/**
+ * The signed-out L-frame: the dock with only the mark, the status bar, the
+ * canvas. Below 768px `auth.css` lays the same dock out as a top bar and
+ * hides the status bar.
+ */
 export function AuthFrame({
   status = null,
   leaving = false,
