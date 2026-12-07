@@ -24,6 +24,7 @@ import { criticalityCopy, lifecycleCopy as words } from "../assets-copy.ts";
 import { draftOrigin, scoreInfo } from "../criticality-model.ts";
 import { labelsCopy as labelWords } from "../labels-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
+import type { IconId } from "../shell-model.ts";
 import { stateIcon } from "./AssetStatePill.tsx";
 import type { Assets } from "./useAssets.ts";
 
