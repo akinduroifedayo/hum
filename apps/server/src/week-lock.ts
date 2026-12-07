@@ -198,7 +198,9 @@ async function readWeek(
        ORDER BY created_at, id`,
       [siteId, start, end],
     )
-  ).rows.map(workOrderTimeOf).filter((entry) => entry !== null);
+  ).rows
+    .map(workOrderTimeOf)
+    .filter((entry) => entry !== null);
   const timed = [...new Set(times.map((entry) => entry.work_order_id))];
   const holds = timed.length
     ? (
@@ -206,7 +208,9 @@ async function readWeek(
           "SELECT * FROM work_order_hold WHERE work_order_id = ANY ($1::uuid[])",
           [timed],
         )
-      ).rows.map(workOrderHoldOf).filter((hold) => hold !== null)
+      ).rows
+        .map(workOrderHoldOf)
+        .filter((hold) => hold !== null)
     : [];
   const moved = events.rows.map((e) => e.work_order_id as string);
   const orders = await db.query<{

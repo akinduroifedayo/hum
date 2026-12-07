@@ -2,21 +2,21 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   isWeekStart,
-  siteWeekBounds,
   mayLockWeek,
   plannerWeekLockOf,
+  siteWeekBounds,
   unlockReasonOf,
   type WeekBaseline,
   type WeekLockEvent,
   type WeekReportInput,
   type WeekScheduleChange,
+  type WorkOrderTime,
   weekBaselineOf,
   weekHistory,
   weekLockEventOf,
   weekReport,
   weekScheduleChangeOf,
   weekTimeline,
-  type WorkOrderTime,
 } from "../src/index.ts";
 
 // Locked weeks (#175; WO rule 17). Dallas Plant 02 keeps Chicago time, so
@@ -84,7 +84,8 @@ const time = (
   person_id: id(700),
   hold_id: null,
   stop_reason: fields.kind === "stop" ? "stopped_by_me" : null,
-  created_at: fields.ended_at ?? fields.started_at ?? "2026-12-15T12:00:00.000Z",
+  created_at:
+    fields.ended_at ?? fields.started_at ?? "2026-12-15T12:00:00.000Z",
   created_by: id(700),
   ...fields,
 });

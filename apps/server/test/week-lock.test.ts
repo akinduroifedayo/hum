@@ -6,8 +6,8 @@ import {
   addDays,
   type NumberedBaseline,
   type Role,
-  siteWeekBounds,
   siteToday,
+  siteWeekBounds,
   type WeekBaseline,
   type WeekLockEvent,
   type WeekReport,
@@ -373,7 +373,9 @@ test("the week API counts confirmed Break-in time across local boundaries, exclu
   const read = await s.call("Viewer", "GET", path);
   assert.equal(read.status, 200);
   assert.deepEqual(
-    new Map(read.body.report?.breakIn.map((row) => [row.work_order_id, row.why])),
+    new Map(
+      read.body.report?.breakIn.map((row) => [row.work_order_id, row.why]),
+    ),
     new Map([
       [repair, "worked"],
       [timer, "worked"],
