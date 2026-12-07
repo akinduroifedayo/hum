@@ -64,10 +64,6 @@ const NOT_A_PINNED_BAR: Record<string, { count: number; why: string }> = {
     count: 1,
     why: "the Change status bottom sheet's own end",
   },
-  "work-orders/DraftWeekSheet.tsx": {
-    count: 2,
-    why: "the Draft week sheet and its placement editor's own ends",
-  },
   "work-orders/WeekParts.tsx": {
     count: 2,
     why: "the week confirmation and Android options bottom sheets' own ends",

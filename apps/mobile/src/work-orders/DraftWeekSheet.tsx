@@ -20,7 +20,6 @@ import {
   type ViewInstance,
 } from "react-native";
 import { Field, FieldGroup, PrimaryButton, TextButton } from "../auth/ui";
-import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import {
@@ -58,7 +57,6 @@ export function DraftWeekSheet({
   onConfirm: () => void;
 }) {
   const { colors, platform, reduceMotion } = useShell();
-  const bottomInset = useBottomInset();
   const view = draftViewOf(state, {
     shifts: ctx.shifts,
     crews: ctx.crews,
@@ -148,244 +146,262 @@ export function DraftWeekSheet({
                 <ProposalMarker />
               </View>
             </View>
-            <ScrollView style={styles.fill} contentContainerStyle={styles.body}>
-              {view.flagged ? (
-                <View
-                  ref={flaggedRef}
-                  accessible
-                  accessibilityLiveRegion="assertive"
-                  style={[
-                    styles.flagged,
-                    { backgroundColor: colors.redlineBg },
+            <PinnedBarScope
+              bar={
+                <PinnedActionBar
+                  background={colors.surface}
+                  style={styles.footer}
+                >
+                  <PrimaryButton
+                    tone="secondary"
+                    label={draftCopy.confirm}
+                    leading={<ProposalMarker />}
+                    loadingLabel={draftCopy.confirming}
+                    loading={state.confirming}
+                    onPress={onConfirm}
+                  />
+                  <TextButton
+                    label={draftCopy.cancel}
+                    onPress={() => dispatch({ type: "cancel" })}
+                  />
+                </PinnedActionBar>
+              }
+            >
+              {(clearance) => (
+                <ScrollView
+                  style={styles.fill}
+                  contentContainerStyle={[
+                    styles.body,
+                    clearance === null ? null : { paddingBottom: clearance },
                   ]}
                 >
-                  <Icon name="alert" size={16} color={colors.redlineText} />
-                  <HumText
-                    type="body"
-                    color={colors.redlineText}
-                    style={styles.fill}
-                  >
-                    {view.flagged}
-                  </HumText>
-                </View>
-              ) : null}
-              <HumText type="body" color={colors.textSecondary}>
-                {draftCopy.intro}
-              </HumText>
-              <HumText type="body" mono color={colors.textPrimary}>
-                {view.summary}
-              </HumText>
-
-              <HumText
-                type="title-section"
-                color={colors.textPrimary}
-                accessibilityRole="header"
-              >
-                {t("mobile.work-orders.DraftWeekSheet.DraftWeekSheet", {
-                  length: view.rows.length,
-                })}
-              </HumText>
-              {view.rows.map((r) => (
-                <View
-                  key={r.row.order.id}
-                  style={[
-                    styles.card,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: r.problem ? colors.redline : colors.hairline,
-                    },
-                  ]}
-                >
-                  <View
-                    accessible
-                    accessibilityLabel={[
-                      r.row.order.code,
-                      r.row.order.title,
-                      r.line,
-                      r.hours,
-                      r.notReady,
-                      r.problem,
-                    ]
-                      .filter(Boolean)
-                      .join(", ")}
-                    style={styles.cardText}
-                  >
-                    <View style={styles.titleLine}>
-                      {r.row.order.code ? (
-                        <RecordTag code={r.row.order.code} />
-                      ) : null}
+                  {view.flagged ? (
+                    <View
+                      ref={flaggedRef}
+                      accessible
+                      accessibilityLiveRegion="assertive"
+                      style={[
+                        styles.flagged,
+                        { backgroundColor: colors.redlineBg },
+                      ]}
+                    >
+                      <Icon name="alert" size={16} color={colors.redlineText} />
                       <HumText
-                        type="meta"
-                        mono
-                        color={colors.textSecondary}
-                        style={styles.push}
+                        type="body"
+                        color={colors.redlineText}
+                        style={styles.fill}
                       >
-                        {r.hours}
+                        {view.flagged}
                       </HumText>
                     </View>
-                    <HumText
-                      type="body"
-                      color={colors.textPrimary}
-                      lines={{ normal: 2, large: "wrap" }}
-                    >
-                      {r.row.order.title}
-                    </HumText>
-                    <HumText type="meta" color={colors.textSecondary}>
-                      {r.line}
-                    </HumText>
-                    {r.notReady ? (
-                      <View
-                        style={[
-                          styles.pill,
-                          { backgroundColor: colors.amberBg },
-                        ]}
-                      >
-                        <Icon
-                          name="warning"
-                          size={14}
-                          color={colors.amberText}
-                        />
-                        <HumText type="meta" color={colors.amberText}>
-                          {r.notReady}
-                        </HumText>
-                      </View>
-                    ) : null}
-                    {r.problem ? (
-                      <View style={styles.problem}>
-                        <Icon
-                          name="alert"
-                          size={16}
-                          color={colors.redlineText}
-                        />
-                        <HumText
-                          type="meta"
-                          color={colors.redlineText}
-                          style={styles.fill}
-                        >
-                          {r.problem}
-                        </HumText>
-                      </View>
-                    ) : null}
-                  </View>
-                  <View style={styles.rowActions}>
-                    <TextButton
-                      label={draftCopy.editPlacement}
-                      align="start"
-                      onPress={() =>
-                        dispatch({ type: "edit", id: r.row.order.id })
-                      }
-                    />
-                    {r.problem ? (
-                      <TextButton
-                        label={draftCopy.leave}
-                        align="start"
-                        onPress={() =>
-                          dispatch({ type: "leave", id: r.row.order.id, ctx })
-                        }
-                      />
-                    ) : null}
-                  </View>
-                </View>
-              ))}
+                  ) : null}
+                  <HumText type="body" color={colors.textSecondary}>
+                    {draftCopy.intro}
+                  </HumText>
+                  <HumText type="body" mono color={colors.textPrimary}>
+                    {view.summary}
+                  </HumText>
 
-              {view.left.length > 0 ? (
-                <>
                   <HumText
                     type="title-section"
                     color={colors.textPrimary}
                     accessibilityRole="header"
                   >
-                    {t("mobile.work-orders.DraftWeekSheet.DraftWeekSheet.2", {
-                      length: view.left.length,
+                    {t("mobile.work-orders.DraftWeekSheet.DraftWeekSheet", {
+                      length: view.rows.length,
                     })}
                   </HumText>
-                  {view.left.map((l) => (
+                  {view.rows.map((r) => (
                     <View
-                      key={l.order.id}
-                      accessible
-                      accessibilityLabel={[
-                        l.order.code,
-                        l.order.title,
-                        l.reason,
-                      ]
-                        .filter(Boolean)
-                        .join(", ")}
+                      key={r.row.order.id}
                       style={[
                         styles.card,
-                        styles.cardText,
                         {
                           backgroundColor: colors.surface,
-                          borderColor: colors.hairline,
+                          borderColor: r.problem
+                            ? colors.redline
+                            : colors.hairline,
                         },
                       ]}
                     >
-                      {l.order.code ? <RecordTag code={l.order.code} /> : null}
-                      <HumText
-                        type="body"
-                        color={colors.textPrimary}
-                        lines={{ normal: 2, large: "wrap" }}
+                      <View
+                        accessible
+                        accessibilityLabel={[
+                          r.row.order.code,
+                          r.row.order.title,
+                          r.line,
+                          r.hours,
+                          r.notReady,
+                          r.problem,
+                        ]
+                          .filter(Boolean)
+                          .join(", ")}
+                        style={styles.cardText}
                       >
-                        {l.order.title}
-                      </HumText>
-                      <View style={styles.problem}>
-                        <Icon
-                          name={l.icon}
-                          size={16}
-                          color={
-                            l.icon === "warning"
-                              ? colors.amberText
-                              : colors.textSecondary
+                        <View style={styles.titleLine}>
+                          {r.row.order.code ? (
+                            <RecordTag code={r.row.order.code} />
+                          ) : null}
+                          <HumText
+                            type="meta"
+                            mono
+                            color={colors.textSecondary}
+                            style={styles.push}
+                          >
+                            {r.hours}
+                          </HumText>
+                        </View>
+                        <HumText
+                          type="body"
+                          color={colors.textPrimary}
+                          lines={{ normal: 2, large: "wrap" }}
+                        >
+                          {r.row.order.title}
+                        </HumText>
+                        <HumText type="meta" color={colors.textSecondary}>
+                          {r.line}
+                        </HumText>
+                        {r.notReady ? (
+                          <View
+                            style={[
+                              styles.pill,
+                              { backgroundColor: colors.amberBg },
+                            ]}
+                          >
+                            <Icon
+                              name="warning"
+                              size={14}
+                              color={colors.amberText}
+                            />
+                            <HumText type="meta" color={colors.amberText}>
+                              {r.notReady}
+                            </HumText>
+                          </View>
+                        ) : null}
+                        {r.problem ? (
+                          <View style={styles.problem}>
+                            <Icon
+                              name="alert"
+                              size={16}
+                              color={colors.redlineText}
+                            />
+                            <HumText
+                              type="meta"
+                              color={colors.redlineText}
+                              style={styles.fill}
+                            >
+                              {r.problem}
+                            </HumText>
+                          </View>
+                        ) : null}
+                      </View>
+                      <View style={styles.rowActions}>
+                        <TextButton
+                          label={draftCopy.editPlacement}
+                          align="start"
+                          onPress={() =>
+                            dispatch({ type: "edit", id: r.row.order.id })
                           }
                         />
-                        <HumText
-                          type="meta"
-                          color={
-                            l.icon === "warning"
-                              ? colors.amberText
-                              : colors.textSecondary
-                          }
-                          style={styles.fill}
-                        >
-                          {l.reason}
-                        </HumText>
+                        {r.problem ? (
+                          <TextButton
+                            label={draftCopy.leave}
+                            align="start"
+                            onPress={() =>
+                              dispatch({
+                                type: "leave",
+                                id: r.row.order.id,
+                                ctx,
+                              })
+                            }
+                          />
+                        ) : null}
                       </View>
                     </View>
                   ))}
-                </>
-              ) : null}
-              {state.confirmFailed ? (
-                <HumText
-                  type="body"
-                  color={colors.redlineText}
-                  accessibilityLiveRegion="polite"
-                >
-                  {draftCopy.confirmFailed}
-                </HumText>
-              ) : null}
-            </ScrollView>
-            <View
-              style={[
-                styles.footer,
-                {
-                  borderTopColor: colors.hairline,
-                  backgroundColor: colors.surface,
-                  paddingBottom: bottomInset + spacing.sm,
-                },
-              ]}
-            >
-              <PrimaryButton
-                tone="secondary"
-                label={draftCopy.confirm}
-                leading={<ProposalMarker />}
-                loadingLabel={draftCopy.confirming}
-                loading={state.confirming}
-                onPress={onConfirm}
-              />
-              <TextButton
-                label={draftCopy.cancel}
-                onPress={() => dispatch({ type: "cancel" })}
-              />
-            </View>
+
+                  {view.left.length > 0 ? (
+                    <>
+                      <HumText
+                        type="title-section"
+                        color={colors.textPrimary}
+                        accessibilityRole="header"
+                      >
+                        {t(
+                          "mobile.work-orders.DraftWeekSheet.DraftWeekSheet.2",
+                          {
+                            length: view.left.length,
+                          },
+                        )}
+                      </HumText>
+                      {view.left.map((l) => (
+                        <View
+                          key={l.order.id}
+                          accessible
+                          accessibilityLabel={[
+                            l.order.code,
+                            l.order.title,
+                            l.reason,
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}
+                          style={[
+                            styles.card,
+                            styles.cardText,
+                            {
+                              backgroundColor: colors.surface,
+                              borderColor: colors.hairline,
+                            },
+                          ]}
+                        >
+                          {l.order.code ? (
+                            <RecordTag code={l.order.code} />
+                          ) : null}
+                          <HumText
+                            type="body"
+                            color={colors.textPrimary}
+                            lines={{ normal: 2, large: "wrap" }}
+                          >
+                            {l.order.title}
+                          </HumText>
+                          <View style={styles.problem}>
+                            <Icon
+                              name={l.icon}
+                              size={16}
+                              color={
+                                l.icon === "warning"
+                                  ? colors.amberText
+                                  : colors.textSecondary
+                              }
+                            />
+                            <HumText
+                              type="meta"
+                              color={
+                                l.icon === "warning"
+                                  ? colors.amberText
+                                  : colors.textSecondary
+                              }
+                              style={styles.fill}
+                            >
+                              {l.reason}
+                            </HumText>
+                          </View>
+                        </View>
+                      ))}
+                    </>
+                  ) : null}
+                  {state.confirmFailed ? (
+                    <HumText
+                      type="body"
+                      color={colors.redlineText}
+                      accessibilityLiveRegion="polite"
+                    >
+                      {draftCopy.confirmFailed}
+                    </HumText>
+                  ) : null}
+                </ScrollView>
+              )}
+            </PinnedBarScope>
           </>
         )}
       </KeyboardAvoidingView>
@@ -414,7 +430,6 @@ function EditPlacement({
   dispatch: (action: DraftAction) => void;
 }) {
   const { colors } = useShell();
-  const bottomInset = useBottomInset();
   const [to, setTo] = useState<DraftTarget>(initial);
   const [start, setStart] = useState(initial.startTime ?? "");
   const validStart = start.trim() === "" || isClock(start.trim());
@@ -452,189 +467,194 @@ function EditPlacement({
           {draftCopy.editPlacement}
         </HumText>
       </View>
-      <ScrollView
-        style={styles.fill}
-        contentContainerStyle={styles.body}
-        keyboardShouldPersistTaps="handled"
-      >
-        {order ? (
-          <HumText type="body" color={colors.textPrimary} style={styles.bold}>
-            {[order.code, order.title].filter(Boolean).join(" · ")}
-          </HumText>
-        ) : null}
-        <HumText type="meta" color={colors.textSecondary}>
-          {draftCopy.day}
-        </HumText>
-        <View style={styles.choices}>
-          {days.map((d) => (
-            <Press
-              key={d.day}
-              label={d.label}
-              state={{ selected: to.day === d.day }}
-              onPress={() => setTo((t) => ({ ...t, day: d.day }))}
-              style={choice(to.day === d.day)}
-            >
-              <HumText type="meta" color={colors.textPrimary}>
-                {d.short}
-              </HumText>
-            </Press>
-          ))}
-        </View>
-        <HumText type="meta" color={colors.textSecondary}>
-          {draftCopy.shiftAndCrew}
-        </HumText>
-        <View style={styles.choices}>
-          {liveShifts(ctx.shifts).map((shift) => {
-            const label = t(
-              "mobile.work-orders.DraftWeekSheet.EditPlacement.label",
-              { name: shift.name },
-            );
-            const selected = to.shiftId === shift.id && to.crewId === null;
-            return (
-              <Press
-                key={shift.id}
-                label={label}
-                state={{ selected }}
-                onPress={() =>
-                  setTo((t) => ({ ...t, shiftId: shift.id, crewId: null }))
-                }
-                style={choice(selected)}
-              >
-                <HumText type="meta" color={colors.textPrimary}>
-                  {label}
-                </HumText>
-              </Press>
-            );
-          })}
-          {crews.map((c) => {
-            const shift = ctx.shifts.find((s) => s.id === c.shift_id);
-            const label = shift ? `${shift.name} · ${c.name}` : c.name;
-            const selected = to.crewId === c.id;
-            return (
-              <Press
-                key={c.id}
-                label={label}
-                state={{ selected }}
-                onPress={() =>
-                  setTo((t) => ({
-                    ...t,
-                    crewId: c.id,
-                    shiftId: c.shift_id ?? t.shiftId,
-                  }))
-                }
-                style={choice(selected)}
-              >
-                <HumText type="meta" color={colors.textPrimary}>
-                  {label}
-                </HumText>
-              </Press>
-            );
-          })}
-        </View>
-        <HumText type="meta" color={colors.textSecondary}>
-          {draftCopy.lead}
-        </HumText>
-        <View style={styles.choices}>
-          {[
-            { id: null, name: draftCopy.noLead },
-            ...siteWorkers(people).filter(
-              (p) => !order?.assignee_ids.includes(p.id),
-            ),
-          ].map((person) => {
-            const selected = to.leadId === person.id;
-            return (
-              <Press
-                key={person.id ?? "no-lead"}
-                label={person.name}
-                state={{ selected }}
-                onPress={() => setTo((t) => ({ ...t, leadId: person.id }))}
-                style={choice(selected)}
-              >
-                <HumText type="meta" color={colors.textPrimary}>
-                  {person.name}
-                </HumText>
-              </Press>
-            );
-          })}
-        </View>
-        <FieldGroup>
-          <Field
-            label={draftCopy.startTime}
-            value={start}
-            onChangeText={setStart}
-            placeholder={t(
-              "mobile.work-orders.DraftWeekSheet.EditPlacement.placeholder",
-            )}
-            autoCorrect={false}
-            autoCapitalize="none"
-            help={draftCopy.startTimeHelp}
-            error={validStart ? undefined : draftCopy.invalidStartTime}
-            stacked
-            mono
-          />
-        </FieldGroup>
-        <View
-          accessibilityLiveRegion="polite"
-          style={[
-            styles.card,
-            styles.cardText,
-            {
-              backgroundColor: colors.surfaceSubtle,
-              borderColor: colors.hairline,
-            },
-          ]}
-        >
-          {lines.map((line, i) => (
-            <HumText
-              key={line}
-              type={i === 0 && preview?.ok ? "body" : "meta"}
-              mono={i === 0 && preview?.ok}
-              color={
-                !preview?.ok
-                  ? colors.redlineText
-                  : i === 0
-                    ? preview.overloadedAfter
-                      ? colors.redlineText
-                      : colors.textPrimary
-                    : colors.amberText
+      <PinnedBarScope
+        bar={
+          <PinnedActionBar background={colors.surface} style={styles.footer}>
+            <PrimaryButton
+              tone="secondary"
+              label={draftCopy.update}
+              disabled={!preview?.ok || !validStart}
+              onPress={() =>
+                dispatch({
+                  type: "update",
+                  id,
+                  to: { ...to, startTime: start.trim() || null },
+                  ctx,
+                })
               }
-            >
-              {line}
-            </HumText>
-          ))}
-          <HumText type="meta" color={colors.textSecondary}>
-            {draftCopy.proposalOnly}
-          </HumText>
-        </View>
-      </ScrollView>
-      <View
-        style={[
-          styles.footer,
-          {
-            borderTopColor: colors.hairline,
-            backgroundColor: colors.surface,
-            paddingBottom: bottomInset + spacing.sm,
-          },
-        ]}
+            />
+            <TextButton
+              label={draftCopy.cancel}
+              onPress={() => dispatch({ type: "edit", id: null })}
+            />
+          </PinnedActionBar>
+        }
       >
-        <PrimaryButton
-          tone="secondary"
-          label={draftCopy.update}
-          disabled={!preview?.ok || !validStart}
-          onPress={() =>
-            dispatch({
-              type: "update",
-              id,
-              to: { ...to, startTime: start.trim() || null },
-              ctx,
-            })
-          }
-        />
-        <TextButton
-          label={draftCopy.cancel}
-          onPress={() => dispatch({ type: "edit", id: null })}
-        />
-      </View>
+        {(clearance) => (
+          <ScrollView
+            style={styles.fill}
+            contentContainerStyle={[
+              styles.body,
+              clearance === null ? null : { paddingBottom: clearance },
+            ]}
+            keyboardShouldPersistTaps="handled"
+          >
+            {order ? (
+              <HumText
+                type="body"
+                color={colors.textPrimary}
+                style={styles.bold}
+              >
+                {[order.code, order.title].filter(Boolean).join(" · ")}
+              </HumText>
+            ) : null}
+            <HumText type="meta" color={colors.textSecondary}>
+              {draftCopy.day}
+            </HumText>
+            <View style={styles.choices}>
+              {days.map((d) => (
+                <Press
+                  key={d.day}
+                  label={d.label}
+                  state={{ selected: to.day === d.day }}
+                  onPress={() => setTo((t) => ({ ...t, day: d.day }))}
+                  style={choice(to.day === d.day)}
+                >
+                  <HumText type="meta" color={colors.textPrimary}>
+                    {d.short}
+                  </HumText>
+                </Press>
+              ))}
+            </View>
+            <HumText type="meta" color={colors.textSecondary}>
+              {draftCopy.shiftAndCrew}
+            </HumText>
+            <View style={styles.choices}>
+              {liveShifts(ctx.shifts).map((shift) => {
+                const label = t(
+                  "mobile.work-orders.DraftWeekSheet.EditPlacement.label",
+                  { name: shift.name },
+                );
+                const selected = to.shiftId === shift.id && to.crewId === null;
+                return (
+                  <Press
+                    key={shift.id}
+                    label={label}
+                    state={{ selected }}
+                    onPress={() =>
+                      setTo((t) => ({ ...t, shiftId: shift.id, crewId: null }))
+                    }
+                    style={choice(selected)}
+                  >
+                    <HumText type="meta" color={colors.textPrimary}>
+                      {label}
+                    </HumText>
+                  </Press>
+                );
+              })}
+              {crews.map((c) => {
+                const shift = ctx.shifts.find((s) => s.id === c.shift_id);
+                const label = shift ? `${shift.name} · ${c.name}` : c.name;
+                const selected = to.crewId === c.id;
+                return (
+                  <Press
+                    key={c.id}
+                    label={label}
+                    state={{ selected }}
+                    onPress={() =>
+                      setTo((t) => ({
+                        ...t,
+                        crewId: c.id,
+                        shiftId: c.shift_id ?? t.shiftId,
+                      }))
+                    }
+                    style={choice(selected)}
+                  >
+                    <HumText type="meta" color={colors.textPrimary}>
+                      {label}
+                    </HumText>
+                  </Press>
+                );
+              })}
+            </View>
+            <HumText type="meta" color={colors.textSecondary}>
+              {draftCopy.lead}
+            </HumText>
+            <View style={styles.choices}>
+              {[
+                { id: null, name: draftCopy.noLead },
+                ...siteWorkers(people).filter(
+                  (p) => !order?.assignee_ids.includes(p.id),
+                ),
+              ].map((person) => {
+                const selected = to.leadId === person.id;
+                return (
+                  <Press
+                    key={person.id ?? "no-lead"}
+                    label={person.name}
+                    state={{ selected }}
+                    onPress={() => setTo((t) => ({ ...t, leadId: person.id }))}
+                    style={choice(selected)}
+                  >
+                    <HumText type="meta" color={colors.textPrimary}>
+                      {person.name}
+                    </HumText>
+                  </Press>
+                );
+              })}
+            </View>
+            <FieldGroup>
+              <Field
+                label={draftCopy.startTime}
+                value={start}
+                onChangeText={setStart}
+                placeholder={t(
+                  "mobile.work-orders.DraftWeekSheet.EditPlacement.placeholder",
+                )}
+                autoCorrect={false}
+                autoCapitalize="none"
+                help={draftCopy.startTimeHelp}
+                error={validStart ? undefined : draftCopy.invalidStartTime}
+                stacked
+                mono
+              />
+            </FieldGroup>
+            <View
+              accessibilityLiveRegion="polite"
+              style={[
+                styles.card,
+                styles.cardText,
+                {
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.hairline,
+                },
+              ]}
+            >
+              {lines.map((line, i) => (
+                <HumText
+                  key={line}
+                  type={i === 0 && preview?.ok ? "body" : "meta"}
+                  mono={i === 0 && preview?.ok}
+                  color={
+                    !preview?.ok
+                      ? colors.redlineText
+                      : i === 0
+                        ? preview.overloadedAfter
+                          ? colors.redlineText
+                          : colors.textPrimary
+                        : colors.amberText
+                  }
+                >
+                  {line}
+                </HumText>
+              ))}
+              <HumText type="meta" color={colors.textSecondary}>
+                {draftCopy.proposalOnly}
+              </HumText>
+            </View>
+          </ScrollView>
+        )}
+      </PinnedBarScope>
     </>
   );
 }
@@ -695,10 +715,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  footer: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    gap: spacing.unit,
-  },
+  footer: { gap: spacing.unit },
 });
