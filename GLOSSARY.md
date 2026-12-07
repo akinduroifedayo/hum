@@ -139,7 +139,7 @@ _Avoid_: Round, tour
 What makes a PM come due: a time interval, a meter reading, or whichever comes first.
 
 **Condition trigger**:
-A rule that raises a work order when a sensor reading crosses a limit. It is not a PM.
+An automation rule that raises a work order when a reading crosses a limit, whether a person typed the reading, took it on a route or a sensor sent it. It is not a PM.
 
 **Meter**:
 A running count on an asset, such as run-hours or cycles, fed by typed, scanned, route or sensor readings.
@@ -342,7 +342,7 @@ The answers to four questions (safety, production, quality, repair cost), each 1
 A named set of things a person may do. Hum ships nine: Requester, Viewer, Technician, Team lead, Planner, Storekeeper, Supervisor, Manager, Admin. An admin can copy and change them.
 
 **Viewer**:
-A role that can read everything at a site and change nothing. Free on every plan.
+A role that can read everything at a site, except labour rates and labour cost, and change nothing. Free on every plan.
 
 **Team lead**:
 The role of a technician who also runs a crew. Not the same as the lead on a work order.
@@ -427,3 +427,61 @@ _Avoid_: Status (for an asset), health
 
 **Approval rule**:
 A condition an admin switches on that makes a work order wait for a named person's approval, for example by work type, estimated cost or site. None are on by default.
+
+### Notifications and comments
+
+**Notification**:
+A message telling a person that something happened to a record they are involved in. It reaches them in their notification inbox, and by push or email if they chose that. It is not an audit entry.
+_Avoid_: Alert (for the record itself), ping
+
+**Notification inbox**:
+The list of a person's notifications on web and phone. It keeps every notification, whatever the person chose for push and email.
+
+**Quiet hours**:
+Hours when a person gets no pushes. Held pushes wait in the notification inbox. For a person in a crew, any time when none of their crews at that site is on shift counts as quiet hours too.
+
+**Event**:
+Something that happens to a record that notifications, webhooks and automation rules can respond to, such as a work order being assigned or a part falling below its minimum.
+_Avoid_: Trigger (that word is for PMs and condition triggers)
+
+**Comment**:
+A note a person adds to a record's discussion. It is only ever added, never changes the record, and is never deleted; its author can edit it for a short time or withdraw it.
+_Avoid_: Note (close-out has its own note), chat, message (except a message to the requester)
+
+**Mention**:
+Naming a person or crew in a comment so that they are notified.
+
+**Message to the requester**:
+A comment on a request that a Planner marks for the requester. It shows on the request's status page. Every other comment is internal.
+
+### Labour and other cost
+
+**Labour rate**:
+What one hour of a person's work costs at a site, set by an Admin and applying from a chosen date.
+
+**Time category**:
+The kind of time logged, such as Normal, Overtime or Travel, each with a multiplier on the labour rate.
+
+**Labour cost**:
+Time worked multiplied by the labour rate and multiplier in force when the work was done. Later rate changes never rewrite it.
+
+**Other cost**:
+A one-off cost on a work order for money spent outside Hum, such as equipment hire. It is neither a part, a service nor labour.
+_Avoid_: Additional cost, expense
+
+### Automation
+
+**Automation rule**:
+A standing instruction at a site: when an event happens and the rule's conditions match, Hum takes the rule's actions. A rule fills gaps and notifies; it never changes stock, orders or statuses, and never overwrites what a person set. It is not AI. A condition trigger is one kind of automation rule.
+_Avoid_: Workflow
+
+### Launch 2 terms
+
+**Custom field**:
+A field a company adds to work orders, requests, parts, locations, vendors, purchase orders or PMs. Asset types have their own fields; these are not called custom fields.
+
+**Work order link**:
+A link between two work orders at a site: duplicate of, blocks or blocked by, or related to. A follow-up is its own kind of link.
+
+**Extra scan code**:
+A barcode or NFC tag already on an asset, location or part that opens its record when scanned, beside Hum's QR label.
