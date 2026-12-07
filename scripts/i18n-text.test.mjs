@@ -251,6 +251,37 @@ test("an ignore comment above a statement covers the whole table", () => {
   assert.deepEqual(texts(code, "a.ts"), ["Still counted"]);
 });
 
+test("dynamic input types and spreads follow JSX prop order", () => {
+  const code = `
+    const a = <input type={\`sub\${ending}\`} value="Try again" />;
+    const b = <input type="text" {...props} value="Send request" />;
+    const c = <input {...props} type="text" value="typed value" />;
+    const d = <input type={\`reset\`} value="Start over" />;
+  `;
+  assert.deepEqual(texts(code), ["Try again", "Send request", "Start over"]);
+});
+
+test("only actual comments with a reason can suppress text", () => {
+  const code = `
+    // i18n-ignore-file: no file-wide suppression
+    const a = <p>Visible heading</p>;
+    // i18n-ignore:
+    const b = <p>Visible body</p>;
+    const c = <p title="Visible title // i18n-ignore: fake">Visible label</p>;
+    const d = <p><b />// i18n-ignore: visible child</p>;
+    const e = <p>{\`Visible template /* i18n-ignore: fake */\`}</p>;
+    const f = <p>{/* i18n-ignore: protocol token */}<Label text="Internal token" /></p>;
+  `;
+  assert.deepEqual(texts(code), [
+    "Visible heading",
+    "Visible body",
+    "Visible title // i18n-ignore: fake",
+    "Visible label",
+    "// i18n-ignore: visible child",
+    "Visible template /* i18n-ignore: fake */",
+  ]);
+});
+
 test("detail props, template slots, unreadable input types count; only an i18n-ignore: comment ignores", () => {
   const code = `
     const a = <DocumentRow detail="No documents yet" />;

@@ -1,4 +1,4 @@
-// i18n-ignore-file: development sample (dev preview data, or the design tokens page at /tokens), not product copy
+import { t } from "@hum/i18n/web";
 import {
   type ButtonState,
   type ButtonVariant,
@@ -23,18 +23,18 @@ export function pageForPath(pathname: string): Page {
 }
 
 export const sampleText: Readonly<Record<TypeRole, string>> = {
-  "title-page": "WO-1042 Replace drive belt on Line 3",
-  "title-section": "Drive Motor M-304",
-  "row-title": "Parts kitted",
-  body: "Lock out the isolator, then check belt tension at both pulleys.",
-  meta: "BIN C-14 · LEAD TIME 2D",
-  pill: "Ready",
-  telemetry: "00:42:18 · 68.4 °C · AST-0304",
+  "title-page": t("web.tokens-sample.sampleText.title-page"),
+  "title-section": t("web.tokens-sample.sampleText.title-section"),
+  "row-title": t("web.tokens-sample.sampleText.row-title"),
+  body: t("web.tokens-sample.sampleText.body"),
+  meta: t("web.tokens-sample.sampleText.meta"),
+  pill: t("web.tokens-sample.sampleText.pill"),
+  telemetry: t("web.tokens-sample.sampleText.telemetry"),
 };
 
 export const buttonLabels: Readonly<Record<ButtonVariant, string>> = {
-  primary: "Mark met",
-  secondary: "Dismiss",
+  primary: t("web.tokens-sample.buttonLabels.primary"),
+  secondary: t("web.tokens-sample.buttonLabels.secondary"),
 };
 
 export interface Sample {
