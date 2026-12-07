@@ -4,25 +4,24 @@ import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import {
-  type Action,
   type CloseOut,
-  can,
+  type CloseOutView,
+  closeOutView,
   DEFAULT_CLOSE_OUT_RULES,
   defaultCloseOutSetting,
   emptyCloseOut,
   type Role,
   timeSheet,
-  type WorkOrder,
 } from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import {
   addPart,
-  closeOutAccessOf,
   closeOutGapsOf,
   closeOutLayoutOf,
   closeOutPanelOf,
+  closeOutRoleOf,
   confirmForProblemOf,
   draftChanges,
   draftOf,
@@ -41,11 +40,9 @@ import {
   summaryRowsOf,
   timeRowsOf,
   toggleNoParts,
-  waitingForOf,
 } from "../src/work-orders/close-out-model.ts";
 import { closeOutCopy } from "../src/work-orders/copy.ts";
 import {
-  closeOutEditorOf,
   closeOutListsKnown,
   closeOutShown,
   completeWithCloseOut,
@@ -75,24 +72,24 @@ const people = [
 const corrective = DEFAULT_CLOSE_OUT_RULES.corrective;
 const preventive = DEFAULT_CLOSE_OUT_RULES.preventive;
 
-const mayOf = (roles: readonly Role[]) => (action: Action) =>
-  roles.some((r) => can(r, action));
-
-const workOrder = (status: WorkOrder["status"] = "in_progress"): WorkOrder =>
-  ({
-    id: ORDER,
-    site_id: SITE,
-    code: "WO-1039",
-    asset_id: null,
-    location_id: ROOM,
-    title: "Replace inlet filter",
-    work_type: "corrective",
-    status,
-    priority: 2,
-    lead_id: DANA,
-    assignee_ids: [MARCO],
-    crew_id: null,
-  }) as unknown as WorkOrder;
+const viewOf = (
+  viewer: { id: string; roles: Role[] },
+  input: Partial<Parameters<typeof closeOutView>[0]> = {},
+): CloseOutView =>
+  closeOutView({
+    status: "in_progress",
+    workType: "corrective",
+    plan: { lead_id: DANA, assignee_ids: [MARCO], crew_id: null },
+    crews: [],
+    viewer,
+    people,
+    timePersonIds: [],
+    setting: defaultCloseOutSetting,
+    closeOut: null,
+    workedMs: 0,
+    ...input,
+  });
+const marco = { id: MARCO, roles: ["Technician"] as Role[] };
 
 const filledCloseOut = (extra: Partial<CloseOut> = {}): CloseOut => ({
   ...emptyCloseOut(ORDER, SITE),
@@ -105,16 +102,21 @@ const filledCloseOut = (extra: Partial<CloseOut> = {}): CloseOut => ({
 
 describe("the close-out sheet's fields (P1, P4, P7, P9)", () => {
   it("shows failure fields and Parts used for Corrective, checklist and note only for Preventive", () => {
-    assert.deepEqual(closeOutLayoutOf(corrective), {
+    assert.deepEqual(closeOutLayoutOf(viewOf(marco)), {
       failure: true,
       parts: "required",
       checklist: false,
+      note: false,
     });
-    assert.deepEqual(closeOutLayoutOf(preventive), {
-      failure: false,
-      parts: null,
-      checklist: true,
-    });
+    assert.deepEqual(
+      closeOutLayoutOf(viewOf(marco, { workType: "preventive" })),
+      { failure: false, parts: null, checklist: true, note: true },
+    );
+    assert.equal(
+      closeOutLayoutOf(viewOf(marco, { workType: "improvement" })).note,
+      true,
+      "Improvement is like Preventive plus an optional note",
+    );
   });
 
   it("counts the required picks filled, an Other without words never counting", () => {
@@ -244,7 +246,7 @@ describe("the close-out sheet's fields (P1, P4, P7, P9)", () => {
       null,
       "taking the last part off leaves it not given",
     );
-    const layout = closeOutLayoutOf(corrective);
+    const layout = closeOutLayoutOf(viewOf(marco));
     assert.equal(partsTrailOf(draftOf(null), layout), "Required");
     assert.equal(
       partsTrailOf(addPart(draftOf(null), "Gasket", false), layout),
@@ -307,40 +309,24 @@ describe("the close-out sheet's fields (P1, P4, P7, P9)", () => {
 });
 
 describe("who edits and who confirms (P12)", () => {
-  it("lets whoever may Complete edit, and a Planner, Supervisor, Manager or Admin who can't confirm for them", () => {
-    const order = workOrder();
-    const as = (id: string, roles: Role[]) =>
-      closeOutAccessOf(order, { id, roles }, mayOf(roles), []);
-    assert.deepEqual(as(MARCO, ["Technician"]), {
+  it("lets whoever may Complete edit, and a Planner, Supervisor, Manager or Admin who can't confirm for the lead", () => {
+    assert.deepEqual(closeOutRoleOf(viewOf(marco)), {
       edit: true,
-      confirmFor: false,
+      confirmFor: null,
     });
-    assert.deepEqual(as(SAM, ["Manager"]), { edit: false, confirmFor: true });
-    assert.deepEqual(as(SAM, ["Planner"]), { edit: false, confirmFor: true });
-    assert.deepEqual(as(SAM, ["Technician"]), {
+    const outsider = { id: SAM, roles: ["Manager"] as Role[] };
+    assert.deepEqual(closeOutRoleOf(viewOf(outsider)), {
       edit: false,
-      confirmFor: false,
+      confirmFor: { id: DANA, name: "Dana Reyes", first: "Dana" },
     });
     assert.deepEqual(
-      closeOutAccessOf(
-        workOrder("closed"),
-        { id: MARCO, roles: ["Technician"] },
-        mayOf(["Technician"]),
-        [],
-      ),
-      { edit: false, confirmFor: false },
+      closeOutRoleOf(viewOf({ id: SAM, roles: ["Technician"] })),
+      { edit: false, confirmFor: null },
     );
-  });
-
-  it("waits for whoever typed it, else the lead, never the viewer", () => {
-    const order = workOrder();
-    assert.deepEqual(waitingForOf(order, MARCO, SAM, people), {
-      id: MARCO,
-      name: "Marco Vélez",
-      first: "Marco",
+    assert.deepEqual(closeOutRoleOf(viewOf(marco, { status: "closed" })), {
+      edit: false,
+      confirmFor: null,
     });
-    assert.equal(waitingForOf(order, null, SAM, people)?.id, DANA);
-    assert.equal(waitingForOf(order, DANA, DANA, people)?.id, MARCO);
   });
 
   it("shows the waiting block with Confirm for to someone who can't edit, and Continue to its editor", () => {
@@ -348,28 +334,30 @@ describe("who edits and who confirms (P12)", () => {
       status: "in_progress" as const,
       closeOut: filledCloseOut(),
       rule: corrective,
-      who: waitingForOf(workOrder(), MARCO, SAM, people),
       sync: "synced" as const,
       completedAt: null,
       late: false,
       timeZone: TZ,
     };
+    const planner = { id: SAM, roles: ["Planner"] as Role[] };
     const waiting = closeOutPanelOf({
       ...base,
-      access: { edit: false, confirmFor: true },
+      role: closeOutRoleOf(viewOf(planner, { closeOut: filledCloseOut() })),
     });
     assert.equal(waiting.kind, "waiting");
-    assert.ok(waiting.kind === "waiting" && waiting.confirmFor);
+    assert.equal(
+      waiting.kind === "waiting" && waiting.confirmFor?.name,
+      "Dana Reyes",
+    );
     assert.deepEqual(
-      closeOutPanelOf({ ...base, access: { edit: true, confirmFor: false } })
-        .kind,
+      closeOutPanelOf({ ...base, role: closeOutRoleOf(viewOf(marco)) }).kind,
       "draft",
     );
     assert.deepEqual(
       closeOutPanelOf({
         ...base,
         closeOut: null,
-        access: { edit: false, confirmFor: true },
+        role: closeOutRoleOf(viewOf(planner)),
       }),
       { kind: "none" },
     );
@@ -400,8 +388,7 @@ describe("the record after Complete (P8, P13)", () => {
         confirmed_at: "2026-12-10T15:12:00.000Z",
       }),
       rule: corrective,
-      access: { edit: true, confirmFor: false },
-      who: null,
+      role: { edit: true, confirmFor: null },
       sync: "saved_on_device",
       completedAt: "2026-12-10T15:12:00.000Z",
       late: false,
@@ -426,8 +413,7 @@ describe("the record after Complete (P8, P13)", () => {
       status: "closed",
       closeOut: filledCloseOut(),
       rule: corrective,
-      access: { edit: false, confirmFor: false },
-      who: null,
+      role: { edit: false, confirmFor: null },
       sync: "synced",
       completedAt: null,
       late: true,
@@ -636,14 +622,13 @@ describe("Complete from the sheet on the phone, with no signal (#162)", () => {
     assert.equal(closeOutListsKnown(phone([], false), SITE), false);
   });
 
-  it("names who last typed it, and sees a late confirm after Close in review", () => {
+  it("sees a late confirm after Close in review", () => {
     const store = phone([
       row("work_order_closeout", {
         id: ORDER,
         site_id: SITE,
         ...typed,
         note: null,
-        updated_by: MARCO,
       }),
       row("sync_conflict", {
         id: "c0f1c700-0000-4000-8000-000000000001",
@@ -654,7 +639,6 @@ describe("Complete from the sheet on the phone, with no signal (#162)", () => {
         record_id: ORDER,
       }),
     ]);
-    assert.equal(closeOutEditorOf(store, ORDER), MARCO);
     assert.equal(lateCloseOutShown(store, ORDER), true);
     assert.equal(lateCloseOutShown(phone(), ORDER), false);
   });

@@ -503,7 +503,6 @@ export const closeOutCopy = {
   partLine: (name: string, quantity: number) => `${name} × ${quantity}`,
   savedNotConfirmed: "Close-out saved · not confirmed yet",
   continueCloseOut: "Continue close out",
-  theTechnician: "the technician",
   waitingFor: (name: string) => `Waiting for ${name} to confirm`,
   cantCloseYet: "Can’t be Closed yet",
   lockNote: (first: string) =>

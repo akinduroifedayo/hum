@@ -1,5 +1,4 @@
 import {
-  type Action,
   type CloseOut,
   type CloseOutChanges,
   type CloseOutField,
@@ -7,9 +6,9 @@ import {
   type CloseOutRule,
   type CloseOutSetting,
   type CloseOutValueField,
+  type CloseOutView,
   type ConfirmReason,
   confirmReasonLabels,
-  isLocked,
   isWorkType,
   MAX_CLOSE_OUT_NOTE_LENGTH,
   MAX_CONFIRM_NOTE_LENGTH,
@@ -17,19 +16,14 @@ import {
   MAX_PART_NAME_LENGTH,
   MAX_PART_QUANTITY,
   MAX_PARTS,
-  mayWorkOn,
   OTHER_KEY,
   type PickList,
   type PickOption,
   type PickValue,
   pickLists,
   pickOptions,
-  type Role,
-  type SiteCrew,
-  type SitePerson,
   siteClock,
   type TimeSheet,
-  type WorkOrder,
   type WorkOrderStatus,
   type WorkType,
   workTypeLabels,
@@ -110,24 +104,27 @@ export function draftChanges(
   return out;
 }
 
-/** Which parts of the sheet a work type's rule shows (WO rules 10, 11). */
+/** Which parts of the sheet show, from the shared close-out view (WO rules 10, 11). */
 export interface CloseOutLayout {
-  /** Problem, Cause and Remedy: shown when the rule requires any of them. */
+  /** Problem, Cause and Remedy: failure work, or a value already there. */
   failure: boolean;
   parts: "required" | "optional" | null;
   checklist: boolean;
+  /** The optional note: routine work, or a note already there. */
+  note: boolean;
 }
 
-export function closeOutLayoutOf(rule: CloseOutRule): CloseOutLayout {
-  const failure = pickLists.some((f) => rule.required.includes(f));
+export function closeOutLayoutOf(
+  view: Pick<CloseOutView, "rows">,
+): CloseOutLayout {
+  const row = (field: CloseOutView["rows"][number]["field"]) =>
+    view.rows.find((r) => r.field === field);
+  const parts = row("parts");
   return {
-    failure,
-    parts: rule.required.includes("parts")
-      ? "required"
-      : failure
-        ? "optional"
-        : null,
-    checklist: rule.required.includes("checklist"),
+    failure: row("problem") !== undefined,
+    parts: parts ? (parts.required ? "required" : "optional") : null,
+    checklist: row("checklist") !== undefined,
+    note: row("note") !== undefined,
   };
 }
 
@@ -378,28 +375,6 @@ export function timeRowsOf(
   };
 }
 
-/**
- * Who may do what with a close-out (product lead, #162): editing is for
- * whoever may Complete the work (WO rule 8); a Planner, Supervisor, Manager
- * or Admin who can't edit may confirm in the technician's place (Q8), never
- * edit. Nothing changes once Closed or Cancelled.
- */
-export function closeOutAccessOf(
-  order: WorkOrder,
-  viewer: { id: string; roles: readonly Role[] },
-  may: (action: Action) => boolean,
-  crews: readonly Pick<SiteCrew, "id" | "member_ids">[],
-): { edit: boolean; confirmFor: boolean } {
-  if (isLocked(order.status)) return { edit: false, confirmFor: false };
-  const edit =
-    may("startAndCompleteWork") &&
-    mayWorkOn(order, viewer.id, crews, viewer.roles);
-  return {
-    edit,
-    confirmFor: !edit && may("confirmCloseOutForTechnician"),
-  };
-}
-
 export interface WaitingFor {
   id: string;
   name: string;
@@ -409,21 +384,23 @@ export interface WaitingFor {
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 
 /**
- * The technician a confirm waits for: whoever last typed the close-out,
- * else the work's lead, else its first other technician. Never the viewer.
+ * Who may do what, read from the shared view (product lead, #162): editing
+ * is for whoever may Complete the work (WO rule 8); a Planner, Supervisor,
+ * Manager or Admin who can't edit may confirm in the technician's place
+ * (Q8), never edit. Nothing changes once Closed or Cancelled.
  */
-export function waitingForOf(
-  order: Pick<WorkOrder, "lead_id" | "assignee_ids">,
-  editorId: string | null,
-  viewerId: string,
-  people: readonly Pick<SitePerson, "id" | "name">[],
-): WaitingFor | null {
-  const id = [editorId, order.lead_id, ...order.assignee_ids].find(
-    (p): p is string => typeof p === "string" && p !== viewerId,
-  );
-  if (!id) return null;
-  const name = people.find((p) => p.id === id)?.name ?? words.theTechnician;
-  return { id, name, first: firstName(name) };
+export function closeOutRoleOf(view: Pick<CloseOutView, "mode">): {
+  edit: boolean;
+  confirmFor: WaitingFor | null;
+} {
+  const { mode } = view;
+  return {
+    edit: mode.kind === "edit",
+    confirmFor:
+      mode.kind === "waiting_for"
+        ? { ...mode.technician, first: firstName(mode.technician.name) }
+        : null,
+  };
 }
 
 export interface SummaryRow {
@@ -476,8 +453,8 @@ export type CloseOutPanel =
   | {
       kind: "waiting";
       rows: SummaryRow[];
-      who: WaitingFor | null;
-      confirmFor: boolean;
+      /** Set when the viewer may confirm in their place (Q8). */
+      confirmFor: WaitingFor | null;
     };
 
 /** The close-out block on the work order page. */
@@ -485,15 +462,14 @@ export function closeOutPanelOf(input: {
   status: WorkOrderStatus;
   closeOut: CloseOut | null;
   rule: CloseOutRule;
-  access: { edit: boolean; confirmFor: boolean };
-  who: WaitingFor | null;
+  role: { edit: boolean; confirmFor: WaitingFor | null };
   sync: SyncState;
   /** When the move to Complete was made on this phone, if it was. */
   completedAt: string | null;
   late: boolean;
   timeZone: string;
 }): CloseOutPanel {
-  const { status, closeOut, rule, access } = input;
+  const { status, closeOut, rule, role } = input;
   const done = status === "complete" || status === "closed";
   if (status === "cancelled") return { kind: "none" };
   if (!hasValues(closeOut))
@@ -505,14 +481,9 @@ export function closeOutPanelOf(input: {
     status !== "closed" &&
     closeOut.confirmed_at === null &&
     rule.required.some((f) => f !== "time" && f !== "checklist");
-  if (waits && !access.edit)
-    return {
-      kind: "waiting",
-      rows,
-      who: input.who,
-      confirmFor: access.confirmFor && input.who !== null,
-    };
-  if (!done) return access.edit ? { kind: "draft", rows } : { kind: "none" };
+  if (waits && !role.edit)
+    return { kind: "waiting", rows, confirmFor: role.confirmFor };
+  if (!done) return role.edit ? { kind: "draft", rows } : { kind: "none" };
   const offline =
     status === "complete" &&
     (input.sync === "saved_on_device" || input.sync === "queued");

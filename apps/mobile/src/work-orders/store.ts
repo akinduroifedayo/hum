@@ -896,15 +896,6 @@ export function closeOutListsKnown(
   );
 }
 
-/** Who last typed the close-out, as Hum stamped it; null when unsent or unknown. */
-export function closeOutEditorOf(
-  store: DeviceStore,
-  workOrderId: string,
-): string | null {
-  const by = store.record(CLOSE_OUT_TABLE, workOrderId)?.data.updated_by;
-  return typeof by === "string" && !by.includes(":") ? by : null;
-}
-
 /**
  * A close-out edit or confirm that reached Hum after Close or Cancel (WO
  * rule 18): its late receipt on this phone, or the open review entry pulled
