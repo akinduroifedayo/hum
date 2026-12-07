@@ -1,0 +1,71 @@
+{
+  "number": 431,
+  "commits": [
+    {
+      "oid": "1f47f2068edfaf6f24adbbf6efb59e3d533e8429",
+      "committedDate": "2026-12-07T16:06:54Z"
+    },
+    {
+      "oid": "da4088147e8900e38de09279aec3d49f37d8adae",
+      "committedDate": "2026-12-07T16:06:54Z"
+    },
+    {
+      "oid": "dceafcccf6dbbe3d8d21ffaf6aa6a98cc61bf57b",
+      "committedDate": "2026-12-07T16:06:54Z"
+    },
+    {
+      "oid": "c682b5f6d332a1ef9f27fe9d422fca3a6e7c9853",
+      "committedDate": "2026-12-07T16:06:54Z"
+    },
+    {
+      "oid": "e738289cc369ffaf42093fa88cbb96518757d973",
+      "committedDate": "2026-12-07T16:06:54Z"
+    },
+    {
+      "oid": "2c075ec12f50ed947026845556e12b5333d008f9",
+      "committedDate": "2026-12-07T16:06:54Z"
+    },
+    {
+      "oid": "71d9a5cea39c98dab78141d3956902824174b21f",
+      "committedDate": "2026-12-07T16:06:54Z"
+    },
+    {
+      "oid": "d93c6db9bae6c202c0e59621ebf12cd44c431e7e",
+      "committedDate": "2026-12-07T16:22:21Z"
+    }
+  ],
+  "comments": [
+    {
+      "createdAt": "2026-12-07T16:07:28Z",
+      "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"commit_sha\":\"71d9a5cea39c98dab78141d3956902824174b21f\",\"has_any_findings\":true,\"has_unresolved_findings\":true,\"status\":\"failed\"},\"security_review\":{\"commit_sha\":null,\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":null}} -->\n\n<details>\n<summary><strong>Codex Review Summary</strong>: ❌ Failed</sum"
+    },
+    {
+      "createdAt": "2026-12-07T16:07:30Z",
+      "body": "You have reached your Codex usage limits for code reviews. You can see your limits in the [Codex usage dashboard](https://chatgpt.com/codex/cloud/settings/usage).\nTo continue using code reviews, you can upgrade your account or add credits to your account and enable them for code reviews in your [settings](https://chatgpt.com/settings/code-review)."
+    },
+    {
+      "createdAt": "2026-12-07T16:19:51Z",
+      "body": "**FAIL** · `71d9a5cea39c98dab78141d3956902824174b21f`\n\n1. **PASS** · Preventive WO-0003 and Inspection WO-0005 stayed In progress. Priya saw “Add one in Checklist.” Dana saw “Ask a planner to add one.” Both saw the correct work-type name. Both roles got HTTP 409 `work_order_closeout_no_checklist` via the API. With time also missing, that code came first. After adding a step, the API returned `work"
+    },
+    {
+      "createdAt": "2026-12-07T16:24:30Z",
+      "body": "**Design: PASS WITH NOTES** · `d93c6db` · from the PR-body captures (Planner at desktop and 390, non-planner at desktop). Design verdicts don't block merge.\n\n- The copy is exact for both roles: the Planner gets `… Add one in Checklist.` + `Go to Checklist`, everyone else gets `… Ask a planner to add one.` with no link. The work type is named.\n- `Go to Checklist` leaving close-out, then scrolling t"
+    },
+    {
+      "createdAt": "2026-12-07T16:28:02Z",
+      "body": "**PASS** · `d93c6db9bae6c202c0e59621ebf12cd44c431e7e`\n\n1. **PASS** · With Preventive Checklist on, Planner Priya tried to complete WO-0003 with no steps and saw “Preventive work needs a checklist first. Add one in Checklist.” and “Go to Checklist.” Evidence `web/01-planner-block.txt` and `.png`.\n2. **PASS** · At 390 × 844, “Go to Checklist” exited close-out, moved the Checklist heading from below "
+    },
+    {
+      "createdAt": "2026-12-07T16:41:05Z",
+      "body": "**Gate PASS** · `d93c6db9bae6c202c0e59621ebf12cd44c431e7e`\n\n`pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm build && pnpm test` against PostgreSQL 16, exit 0. Tests: tokens 77, db 171, session 454, sync 106, labels 19, server 554, web 677, mobile 688, all passing, 0 `not ok`. Proofs: all PASS. Main has moved by #426 since; that diff shares no file with this PR, so per AGENTS"
+    },
+    {
+      "createdAt": "2026-12-07T16:47:49Z",
+      "body": "**verify-sync-model PASS** · `d93c6db9bae6c202c0e59621ebf12cd44c431e7e`\n\nRules: phones 430,696 states, access 12,272,200, clash 4,747,522, media 396, all pass. `--mutants`: 20/20 caught. `--witnesses`: 12/12 reached. All exit 0. `--touches origin/main` listed `apps/server/src/work-orders.ts` (a new refusal code beside the existing close-out ones). The model abstracts close-out readiness, so it nee"
+    },
+    {
+      "createdAt": "2026-12-07T16:57:27Z",
+      "body": "**Post-merge gate PASS** on main `d27bafad4b60ea25b86fbc7487c1c459c9cb3e8e`: `pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm build && pnpm test` against PostgreSQL 16, exit 0, no failing test."
+    }
+  ]
+}
