@@ -1138,8 +1138,6 @@ export const mobile = {
     "Couldn’t load document.",
   "mobile.documents.WorkOrderDocuments.RowScreen.accessibilityLabel":
     "Loading document",
-  "mobile.documents.WorkOrderDocuments.RowScreen.status.text":
-    "v{number} waiting for approval",
   "mobile.documents.model.documentCopy.documents": "Documents",
   "mobile.documents.model.documentCopy.technical": "Technical documents",
   "mobile.documents.model.documentCopy.add": "Add technical document",
@@ -1220,10 +1218,6 @@ export const mobile = {
     "You no longer have permission to change this version.",
   "mobile.documents.work-order-documents.useVersionProblem.2":
     "Couldn’t change the version. Check your connection and try again.",
-  "mobile.documents.work-order-documents.approveProblem":
-    "You no longer have permission to approve this version.",
-  "mobile.documents.work-order-documents.approveProblem.2":
-    "Couldn’t approve. Check your connection and try again.",
   "mobile.documents.work-order-documents.keepProblem":
     "You no longer have permission to change Keep on phones.",
   "mobile.documents.work-order-documents.keepProblem.2":
@@ -3418,4 +3412,15 @@ export const mobile = {
     "Hum’s voice proposal changed. Review the current proposal and try again.",
   "mobile.work-orders.copy.closeOutCopy.ai.refusalOff":
     "AI drafting is off at this site.",
+  "mobile.documents.approveRefused":
+    "You can't approve this version now. Hum's answer changed; ask an admin if that's wrong.",
+  "mobile.documents.approveMismatch":
+    "What's on screen doesn't match Hum's file. Open it again, then approve.",
+  "mobile.documents.approveNeedsPdf":
+    "Upload this procedure as a PDF or image to approve it.",
+  "mobile.documents.approveFailed": "Couldn't approve this version. Try again.",
+  "mobile.documents.WorkOrderDocuments.RowScreen.status.text":
+    "v{number} waiting for approval",
+  "mobile.documents.reviewVersion": "Review v{number}",
+  "mobile.documents.DocumentViewer.pdfPage": "PDF page",
 } as const satisfies Catalog;
