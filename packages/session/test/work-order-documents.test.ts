@@ -274,6 +274,7 @@ describe("safety procedures on the work order (Doc rule 6)", () => {
     assert.deepEqual(row?.state.kind === "issued" && row.state.waiting, {
       version_id: "lo-v3",
       number: 3,
+      mime_type: "application/pdf",
       approve: true,
     });
     assert.deepEqual(row?.status, [
@@ -281,6 +282,26 @@ describe("safety procedures on the work order (Doc rule 6)", () => {
       "Issued with work order",
       "v3 waiting for approval",
     ]);
+  });
+
+  it("gives the waiting version's own file type, whatever the issued one's is", () => {
+    const record = lockout();
+    const docx = {
+      ...file("lo-v3", 3),
+      file_name: "lo-v3.docx",
+      mime_type:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    };
+    const row = workOrderDocumentsView(
+      input({
+        instructions: [
+          { ...record, versions: [...record.versions.slice(0, 2), docx] },
+        ],
+      }),
+      SUPERVISOR,
+    ).instructions[0];
+    assert.equal(row?.open.mime_type, "application/pdf");
+    assert.equal(row?.state.waiting?.mime_type, docx.mime_type);
   });
 
   it("shows approvers a procedure with no approved version muted, with Approve", () => {
@@ -298,7 +319,12 @@ describe("safety procedures on the work order (Doc rule 6)", () => {
     ).instructions[0];
     assert.deepEqual(row?.state, {
       kind: "unapproved",
-      waiting: { version_id: "d-v2", number: 2, approve: true },
+      waiting: {
+        version_id: "d-v2",
+        number: 2,
+        mime_type: "application/pdf",
+        approve: true,
+      },
     });
     assert.equal(row?.open.id, "d-v2");
     assert.deepEqual(row?.status, [
@@ -315,6 +341,7 @@ describe("safety procedures on the work order (Doc rule 6)", () => {
     assert.deepEqual(row?.state.kind === "issued" && row.state.waiting, {
       version_id: "lo-v3",
       number: 3,
+      mime_type: "application/pdf",
       approve: false,
     });
     assert.deepEqual(row?.use_newest, { version_id: "lo-v2", number: 2 });
