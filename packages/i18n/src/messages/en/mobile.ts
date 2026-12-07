@@ -883,6 +883,8 @@ export const mobile = {
   "mobile.audit.ui.WasNow.was": "Hum",
   "mobile.audit.ui.WasNow.decision": "confirmed as read",
   "mobile.audit.ui.WasNow.decision.2": "typed, not read",
+  "mobile.audit.ui.WasNow.edited": "edited",
+  "mobile.audit.ui.WasNow.cleared": "cleared",
   "mobile.audit.ui.Chip.label": "Clear {label}",
   "mobile.audit.ui.EntryScreen": "Also added",
   "mobile.auth.copy.changes": "1 change",
