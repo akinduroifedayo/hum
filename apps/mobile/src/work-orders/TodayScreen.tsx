@@ -8,7 +8,7 @@ import {
   workOrderStatusLabels,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { StoppedSignal } from "../assets/DowntimePanel";
 import { PrimaryButton, TextButton } from "../auth/ui";
@@ -23,6 +23,7 @@ import {
 } from "./hold-model.ts";
 import { workOrderPill } from "./media.ts";
 import { codeOf, placeOf, unbroken } from "./model.ts";
+import { promptTodayStart, todayStartChanged } from "./TodayStart";
 import type { TodayRow } from "./today.ts";
 import { type PhoneWorkOrders, StatusChip } from "./WorkOrdersScreen";
 
@@ -60,36 +61,35 @@ export function TodayScreen({
     () => source.read(now),
     [source, now],
   );
-  const toDo = useMemo(
-    () => sections.up_next.filter((row) => row.order.status !== "on_hold"),
-    [sections.up_next],
-  );
-  const shiftKey = shift ? `${shift.day}/${shift.shift.id}` : today;
-  const [order, setOrder] = useState(() => ({
-    shiftKey,
-    ids: toDo.map((row) => row.order.id),
-  }));
-  const requested = useRef(refreshCount);
-  useEffect(() => {
-    if (refreshCount <= requested.current) return;
-    requested.current = refreshCount;
-    setOrder({ shiftKey, ids: toDo.map((row) => row.order.id) });
-  }, [refreshCount, shiftKey, toDo]);
-  useEffect(() => {
-    if (order.shiftKey !== shiftKey)
-      setOrder({ shiftKey, ids: toDo.map((row) => row.order.id) });
-  }, [order.shiftKey, shiftKey, toDo]);
-
-  const ranks = new Map(order.ids.map((id, rank) => [id, rank]));
-  const ordered = [...toDo].sort(
-    (a, b) =>
-      Number(b.carried_from !== null) - Number(a.carried_from !== null) ||
-      (ranks.get(a.order.id) ?? Infinity) - (ranks.get(b.order.id) ?? Infinity),
-  );
-  const held = [
+  const toDo = sections.up_next.filter((row) => row.order.status !== "on_hold");
+  const heldRows = [
     ...sections.up_next.filter((row) => row.order.status === "on_hold"),
     ...sections.carried_over,
   ];
+  const shiftKey = shift ? `${shift.day}/${shift.shift.id}` : today;
+  const snapshotKey = `${shiftKey}/${refreshCount}/${source.lastSyncedAt !== null}`;
+  const takeSnapshot = () => ({
+    key: snapshotKey,
+    ids: [...toDo, ...heldRows, ...sections.active].map((row) => row.order.id),
+  });
+  const [snapshot, setSnapshot] = useState(takeSnapshot);
+  const order = snapshot.key === snapshotKey ? snapshot : takeSnapshot();
+  if (snapshot !== order) setSnapshot(order);
+
+  const byId = new Map(toDo.map((row) => [row.order.id, row]));
+  const ordered = order.ids.flatMap((id) => {
+    const row = byId.get(id);
+    return row ? [row] : [];
+  });
+  const visible = new Set(order.ids);
+  const held = heldRows.filter((row) => visible.has(row.order.id));
+  const [startError, setStartError] = useState(false);
+  const start = (id: string) => {
+    promptTodayStart(source, id, data.timeZone, status.connection, (result) => {
+      setStartError(!result.ok);
+      if (result.ok) setNow(new Date());
+    });
+  };
   const next = sections.active.length === 0 ? ordered[0] : undefined;
   const upcoming = next ? ordered.slice(1) : ordered;
   const count = sections.active.length + ordered.length + held.length;
@@ -153,6 +153,15 @@ export function TodayScreen({
           <TextButton label="Try again" onPress={onRetrySync} align="start" />
         </View>
       ) : null}
+      {startError ? (
+        <HumText
+          type="body"
+          color={colors.redlineText}
+          accessibilityLiveRegion="assertive"
+        >
+          {todayStartChanged}
+        </HumText>
+      ) : null}
       {featuredActive ? (
         <TodayGroup title="In progress">
           <TodayCard
@@ -160,6 +169,7 @@ export function TodayScreen({
             data={data}
             featured
             onOpen={onOpen}
+            onStart={start}
           />
           {sections.active
             .filter((row) => row !== featuredActive)
@@ -183,7 +193,13 @@ export function TodayScreen({
             .filter(Boolean)
             .join(" · ")}
         >
-          <TodayCard row={next} data={data} featured onOpen={onOpen} />
+          <TodayCard
+            row={next}
+            data={data}
+            featured
+            onOpen={onOpen}
+            onStart={start}
+          />
         </TodayGroup>
       ) : null}
       {held.length > 0 ? (
@@ -301,11 +317,13 @@ function TodayCard({
   data,
   featured = false,
   onOpen,
+  onStart,
 }: {
   row: TodayRow;
   data: PhoneWorkOrders;
   featured?: boolean;
   onOpen: (id: string, action?: "hold") => void;
+  onStart?: (id: string) => void;
 }) {
   const { colors, fontScale, platform } = useShell();
   const { order, timer } = row;
@@ -363,7 +381,7 @@ function TodayCard({
       data.may,
       data.schedule.crews,
     );
-  const start = featured && row.start;
+  const start = featured && onStart && row.start;
   const open = () => onOpen(order.id);
   const accessibilityLabel = [
     code,
@@ -473,7 +491,7 @@ function TodayCard({
             <View style={styles.flex}>
               <PrimaryButton
                 label={start === "start_work" ? "Start work" : "Start my timer"}
-                onPress={open}
+                onPress={() => onStart(order.id)}
               />
             </View>
           ) : null}

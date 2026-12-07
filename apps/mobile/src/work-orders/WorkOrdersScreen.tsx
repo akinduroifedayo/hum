@@ -181,7 +181,7 @@ import type {
   WorkOrderNode,
   WorkOrderResult,
 } from "./store.ts";
-
+import { promptTodayStart, todayStartChanged } from "./TodayStart";
 import type { StartResult, TodayList } from "./today.ts";
 
 export interface WorkAssetRef {
@@ -652,9 +652,6 @@ function WorkOrderPage({
         .flat()
         .find((row) => row.order.id === order.id)
     : undefined;
-  const runningElsewhere = todayList?.sections.active.find(
-    (row) => row.order.id !== order.id && row.timer.state === "running",
-  );
   const rows = moveRows(order.status, data.may, waiting, works);
   const mayPlan = data.may("planWorkOrders");
   const plan = planViewOf(order, data.schedule, mayPlan);
@@ -795,61 +792,21 @@ function WorkOrderPage({
   };
 
   const handleTodayStart = () => {
-    const start = data.today?.start;
-    if (!start || !todayRow?.start) return;
-    const apply = (checks?: readonly ReadinessCheckName[]) => {
-      const result = start(order.id, checks);
-      if (!result.ok) {
-        setStartError(
-          "Couldn't start this work order. Check its current status and readiness.",
-        );
-        return;
-      }
-      setStartError(null);
-      setNowIso(new Date().toISOString());
-      setStep({ kind: "page" });
-      AccessibilityInfo.announceForAccessibility(
-        result.paused.length
-          ? "Your previous timer paused. Your timer is running here."
-          : "Your timer is running.",
-      );
-    };
-    const warning =
-      todayRow.start === "start_work" ? startAlertOf(order, code) : null;
-    if (!warning && !runningElsewhere) {
-      apply();
-      return;
-    }
-    const switching = runningElsewhere
-      ? `Starting this pauses your timer on ${codeOf(runningElsewhere.order)}. That work order stays In progress.`
-      : "";
-    const syncedAt = data.today?.lastSyncedAt;
-    const saved =
-      status.connection === "offline" && warning
-        ? syncedAt
-          ? `Based on what this phone saved at ${siteClock(new Date(syncedAt), data.timeZone)}.`
-          : "Based on what this phone saved."
-        : "";
-    const checks =
-      todayRow.readiness.kind === "warn" ? todayRow.readiness.unmet : undefined;
-    Alert.alert(
-      warning?.title ?? "Your timer runs on one work order at a time",
-      [warning?.body, saved, warning?.kind !== "held" ? switching : ""]
-        .filter(Boolean)
-        .join("\n\n"),
-      warning?.kind === "held"
-        ? [{ text: words.ok, style: "cancel" }]
-        : [
-            { text: words.dontStart, style: "cancel" },
-            {
-              text: warning
-                ? words.startAnyway
-                : todayRow.start === "start_work"
-                  ? "Start work"
-                  : "Start my timer",
-              onPress: () => apply(checks),
-            },
-          ],
+    if (!data.today) return;
+    promptTodayStart(
+      data.today,
+      order.id,
+      data.timeZone,
+      status.connection,
+      (result) => {
+        if (!result.ok) {
+          setStartError(todayStartChanged);
+          return;
+        }
+        setStartError(null);
+        setNowIso(new Date().toISOString());
+        setStep({ kind: "page" });
+      },
     );
   };
 
