@@ -487,6 +487,39 @@ describe("proposal editor keyboard (#390)", () => {
     midHide.stop();
   });
 
+  it("keeps a reopened keyboard's dock when the earlier hide ends late", () => {
+    const keyboard = fakeKeyboard();
+    const editor = editorNow(keyboard);
+    keyboard.show(capture.keyboardTop);
+    keyboard.emit("keyboardWillChangeFrame", capture.window);
+    keyboard.emit("keyboardWillHide", null);
+    assert.equal(editor.padding(), 0);
+    keyboard.emit("keyboardWillChangeFrame", capture.keyboardTop);
+    keyboard.emit("keyboardWillShow", capture.keyboardTop);
+    assert.equal(editor.barBottom(), capture.keyboardTop);
+    const moves = editor.animated.length;
+    keyboard.emit("keyboardDidHide", null);
+    assert.equal(editor.barBottom(), capture.keyboardTop, "the old hide ended");
+    keyboard.emit("keyboardDidShow", capture.keyboardTop);
+    assert.equal(editor.barBottom(), capture.keyboardTop);
+    assert.equal(editor.animated.length, moves, "and moved nothing");
+    keyboard.hide();
+    assert.equal(editor.padding(), 0);
+    editor.stop();
+
+    // Opened mid-dismissal, then focused before that dismissal ended.
+    keyboard.show(capture.keyboardTop);
+    keyboard.emit("keyboardWillHide", null);
+    const midHide = editorNow(keyboard);
+    assert.equal(midHide.padding(), 328, "metrics still say shown");
+    keyboard.emit("keyboardWillShow", resized.keyboardTop);
+    keyboard.emit("keyboardDidHide", null);
+    keyboard.emit("keyboardDidShow", resized.keyboardTop);
+    assert.equal(midHide.barBottom(), resized.keyboardTop);
+    midHide.stop();
+    assert.equal(keyboard.listening(), 0);
+  });
+
   it("leaves a cross-fade keyboard and no keyboard unpadded", () => {
     assert.equal(formSheetKeyboardInset(capture.window, 0), 0);
     assert.equal(formSheetKeyboardInset(capture.window, null), 0);

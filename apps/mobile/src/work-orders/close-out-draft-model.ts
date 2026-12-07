@@ -292,27 +292,36 @@ type KeyboardSource = {
   ): { remove(): void };
 };
 
-// Did-hide also clears stale metrics for an editor opened mid-dismissal.
+// Did-hide only clears the stale metrics of an editor opened mid-dismissal.
+// After a will-show or will-hide it can be an earlier hide ending late, under
+// a keyboard that is coming back, so it moves nothing.
 export function followKeyboardTop(
   keyboard: KeyboardSource,
   onMove: (top: number | null, event: KeyboardEvent | null) => void,
 ): () => void {
   let top = keyboard.metrics()?.screenY ?? null;
+  let metricsOnly = true;
   onMove(top, null);
   const move = (next: number | null, event: KeyboardEvent) => {
     if (next === top) return;
     top = next;
     onMove(next, event);
   };
+  const turn = (next: number | null, event: KeyboardEvent) => {
+    metricsOnly = false;
+    move(next, event);
+  };
   const subscriptions = [
     keyboard.addListener("keyboardWillShow", (e) =>
-      move(e.endCoordinates.screenY, e),
+      turn(e.endCoordinates.screenY, e),
     ),
     keyboard.addListener("keyboardWillChangeFrame", (e) => {
       if (top !== null) move(e.endCoordinates.screenY, e);
     }),
-    keyboard.addListener("keyboardWillHide", (e) => move(null, e)),
-    keyboard.addListener("keyboardDidHide", (e) => move(null, e)),
+    keyboard.addListener("keyboardWillHide", (e) => turn(null, e)),
+    keyboard.addListener("keyboardDidHide", (e) => {
+      if (metricsOnly) move(null, e);
+    }),
   ];
   return () => {
     for (const subscription of subscriptions) subscription.remove();
