@@ -1,4 +1,5 @@
 import { updateRecord, withActor } from "@hum/db";
+import { recordText } from "@hum/i18n/session";
 import {
   parseReviewRow,
   UNDO_GRACE_MS,
@@ -189,7 +190,7 @@ const REFUSAL_RECORD_SQL = `CASE ch.table_name
     SELECT jsonb_build_object('code', a.code, 'name', a.name, 'field_versions', a.field_versions)
     FROM asset a WHERE a.id = ch.record_id AND a.site_id = ch.site_id)
   WHEN 'location' THEN (
-    SELECT jsonb_build_object('code', l.code, 'name', l.name, 'field_versions', l.field_versions)
+    SELECT jsonb_build_object('code', l.code, 'name', l.name, 'name_message_key', l.name_message_key, 'field_versions', l.field_versions)
     FROM location l WHERE l.id = ch.record_id AND l.site_id = ch.site_id)
   WHEN 'work_order_closeout' THEN (
     SELECT jsonb_build_object('code', w.code, 'name', w.title,
@@ -346,7 +347,10 @@ export function createConflictsService({
           row,
           record: record && {
             code: typeof record.code === "string" ? record.code : null,
-            name: typeof record.name === "string" ? record.name : null,
+            name: recordText(
+              record.name_message_key,
+              typeof record.name === "string" ? record.name : null,
+            ),
             value: record[field] ?? null,
             field_version: Number(
               (record.field_versions as Record<string, number> | undefined)?.[
@@ -362,7 +366,10 @@ export function createConflictsService({
             record && (row.table_name !== "request" || row.detail === true)
               ? {
                   code: typeof record.code === "string" ? record.code : null,
-                  name: typeof record.name === "string" ? record.name : null,
+                  name: recordText(
+                    record.name_message_key,
+                    typeof record.name === "string" ? record.name : null,
+                  ),
                   state: typeof record.state === "string" ? record.state : null,
                   location_id:
                     typeof record.location_id === "string"
@@ -385,7 +392,10 @@ export function createConflictsService({
           row: r.row,
           record: r.record && {
             code: typeof r.record.code === "string" ? r.record.code : null,
-            name: typeof r.record.name === "string" ? r.record.name : null,
+            name: recordText(
+              r.record.name_message_key,
+              typeof r.record.name === "string" ? r.record.name : null,
+            ),
           },
           change_id: r.change_id,
           fields: r.fields,

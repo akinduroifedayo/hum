@@ -390,6 +390,11 @@ describe("assets made before #70 move to an Unplaced assets location", () => {
           });
         const west = await site("West Plant", "W1");
         const quiet = await site("Quiet Plant", "Q1");
+        const east = await site("East Plant", "E1");
+        await createRecord<Asset>(tx, "asset", {
+          site_id: east.id,
+          name: "Old dryer",
+        });
         const decoy = await createRecord<Location>(tx, "location", {
           site_id: west.id,
           name: "Unplaced assets",
@@ -401,33 +406,111 @@ describe("assets made before #70 move to an Unplaced assets location", () => {
         await updateRecord(tx, "asset", retired.id, { state: "retired" });
         const removed = await asset("Old fan");
         await removeRecord(tx, "asset", removed.id);
-        return { west, quiet, decoy, ids: [live.id, retired.id, removed.id] };
+        return {
+          west,
+          quiet,
+          east,
+          decoy,
+          ids: [live.id, retired.id, removed.id],
+        };
       });
       const rowsBefore = await old.query<Asset>(
-        "SELECT * FROM asset ORDER BY code",
+        "SELECT * FROM asset WHERE site_id=$1 ORDER BY code",
+        [before.west.id],
       );
 
-      assert.equal((await migrate(old))[0], "0010_assets.sql");
+      for (const file of fs.readdirSync(migrationsDir))
+        if (file >= "0010" && file < "0049")
+          fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
+      assert.equal((await migrate(old, dir))[0], "0010_assets.sql");
+      const renamedBeforeUpgrade = (
+        await old.query<Location>("SELECT * FROM location WHERE site_id=$1", [
+          before.east.id,
+        ])
+      ).rows[0];
+      assert.ok(renamedBeforeUpgrade);
+      await withActor(old, PLANNER, async (tx) => {
+        await updateRecord(tx, "location", renamedBeforeUpgrade.id, {
+          name: "Unplaced assets",
+        });
+        await updateRecord(tx, "location", renamedBeforeUpgrade.id, {
+          name: "Relocate later",
+        });
+        await updateRecord(tx, "location", renamedBeforeUpgrade.id, {
+          name: "Unplaced assets",
+        });
+      });
+      await migrate(old);
+      assert.equal(
+        (
+          await old.query("SELECT name_message_key FROM location WHERE id=$1", [
+            renamedBeforeUpgrade.id,
+          ])
+        ).rows[0]?.name_message_key,
+        null,
+      );
+      assert.equal(
+        (
+          await old.query("SELECT id FROM location WHERE site_id=$1", [
+            before.quiet.id,
+          ])
+        ).rowCount,
+        0,
+      );
 
-      const places = await old.query<Location & { by: string }>(
+      const places = await old.query<
+        Location & { by: string; name_message_key: string | null }
+      >(
         `SELECT l.*, a.created_by AS by FROM location l
          JOIN audit_entry a ON a.record_id = l.id AND a.action = 'create'
-         WHERE l.name = 'Unplaced assets' AND l.id <> $1`,
-        [before.decoy.id],
+         WHERE l.name = 'Unplaced assets' AND l.id <> $1 AND l.site_id=$2`,
+        [before.decoy.id, before.west.id],
       );
       assert.equal(
         places.rows.length,
         1,
         "one location, only where assets were",
       );
-      const unplaced = places.rows[0] as Location & { by: string };
+      const unplaced = places.rows[0] as Location & {
+        by: string;
+        name_message_key: string | null;
+      };
       assert.equal(unplaced.site_id, before.west.id);
       assert.equal(unplaced.parent_id, null);
       assert.equal(unplaced.by, "system:migration");
+      assert.equal(unplaced.name_message_key, "session.records.unplacedAssets");
+      const history = await old.query(
+        `SELECT hum_legacy_unplaced_key(after_value) AS key FROM audit_entry
+         WHERE table_name = 'location' AND record_id = $1 ORDER BY id`,
+        [renamedBeforeUpgrade.id],
+      );
+      assert.deepEqual(
+        history.rows.map((entry) => entry.key),
+        ["session.records.unplacedAssets", null, null, null],
+      );
+      const lookalike = await old.query(
+        "SELECT name_message_key FROM location WHERE id = $1",
+        [before.decoy.id],
+      );
+      assert.equal(lookalike.rows[0]?.name_message_key, null);
+      await withActor(old, PLANNER, async (tx) => {
+        await updateRecord(tx, "location", unplaced.id, {
+          name: "Awaiting placement",
+        });
+        await updateRecord(tx, "location", unplaced.id, {
+          name: "Unplaced assets",
+        });
+      });
+      const renamed = await old.query(
+        "SELECT name_message_key FROM location WHERE id = $1",
+        [unplaced.id],
+      );
+      assert.equal(renamed.rows[0]?.name_message_key, null);
       assert.equal(unplaced.code, "LOC-0002");
 
       const rowsAfter = await old.query<Asset>(
-        "SELECT * FROM asset ORDER BY code",
+        "SELECT * FROM asset WHERE site_id=$1 ORDER BY code",
+        [before.west.id],
       );
       assert.equal(rowsAfter.rows.length, 3, "nothing deleted");
       for (const [i, row] of rowsAfter.rows.entries()) {

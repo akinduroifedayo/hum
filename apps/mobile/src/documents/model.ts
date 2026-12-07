@@ -87,6 +87,7 @@ export type UploadTarget =
       kind: "new";
       owner: Pick<DocumentOwner, "kind" | "id">;
       title: string;
+      title_preset?: "nameplate_photo";
       safety?: boolean;
     }
   | { kind: "version"; documentId: string };

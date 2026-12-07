@@ -1,3 +1,4 @@
+import { recordText } from "@hum/i18n/session";
 import {
   type LabelLookup,
   type LabelRecord,
@@ -54,7 +55,7 @@ function saved(ref: LabelRef, row: LocalRecord | undefined): Found | null {
     record: {
       kind: ref.kind,
       id: ref.id,
-      name: row.data.name,
+      name: recordText(row.data.name_message_key, row.data.name),
       code: typeof row.data.code === "string" ? row.data.code : null,
     },
   };

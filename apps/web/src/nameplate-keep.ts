@@ -1,11 +1,8 @@
-import { t } from "@hum/i18n/web";
+import { nameplateUploadTarget } from "@hum/session";
 import type { DocumentsApi } from "./documents-api.ts";
 import { prepareFile, uploadFile } from "./documents-model.ts";
 
 /** Nameplate photo kept as an asset image (Doc rule 3, #172 + #178). */
-export const NAMEPLATE_DOCUMENT_TITLE = t(
-  "web.nameplate-keep.NAMEPLATE_DOCUMENT_TITLE",
-);
 export const NAMEPLATE_FILE_NAME = "nameplate.jpg";
 export const NAMEPLATE_MIME_TYPE = "image/jpeg";
 
@@ -50,11 +47,7 @@ export async function attachNameplatePhoto(
     );
     const result = await uploadFile(
       prepared,
-      documentsApi.uploadTo({
-        kind: "new",
-        owner: { kind: "asset", id: assetId },
-        title: NAMEPLATE_DOCUMENT_TITLE,
-      }),
+      documentsApi.uploadTo(nameplateUploadTarget(assetId)),
     );
     return result.ok ? "saved" : "failed";
   } catch {

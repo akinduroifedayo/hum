@@ -257,7 +257,7 @@ function viewEpoch(
 ): string {
   const hex = createHash("sha256")
     .update(
-      `${epoch}:conflicts-v2:members-v1:record-keys-v1:${visibility}${handlesFlags ? ":flags-all" : ""}`,
+      `${epoch}:conflicts-v2:members-v1:record-keys-v2:${visibility}${handlesFlags ? ":flags-all" : ""}`,
     )
     .digest("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
