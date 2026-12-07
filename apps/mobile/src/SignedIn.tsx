@@ -149,18 +149,26 @@ import { attachFile, readPart } from "./work-orders/media-files.ts";
 import { emptySchedule } from "./work-orders/model.ts";
 import {
   changeReadiness,
+  closeOutListsKnown,
+  closeOutSettingOf,
+  closeOutShown,
+  completeWithCloseOut,
+  confirmCloseOutFor,
   createWorkOrder,
   crewsOf,
   discardRefusal,
   editWorkOrder,
   eventsOf,
   holdReasonsOf,
+  lateCloseOutShown,
   logTime,
   moveWorkOrder,
   overridePriority,
+  partSuggestionsOf,
   planWorkOrder,
   putOnHold,
   resumeWork,
+  saveCloseOut,
   shiftsOf,
   sitePeopleOf,
   subTypesOf,
@@ -1260,6 +1268,29 @@ export function SignedIn({
                     headers: { authorization: `Bearer ${token}` },
                   }
                 : null,
+          },
+          closeOut: {
+            shown: (id) => closeOutShown(opened, id),
+            setting: closeOutSettingOf(opened, currentSite(session).id),
+            listsKnown: closeOutListsKnown(opened, currentSite(session).id),
+            siteCode: currentSite(session).code,
+            suggestions: (typed) =>
+              partSuggestionsOf(opened, currentSite(session).id, typed),
+            lateOf: (id) => lateCloseOutShown(opened, id),
+            save: (order, changes) =>
+              written(saveCloseOut(opened, order, changes)),
+            complete: (order, changes, nowIso) =>
+              written(
+                completeWithCloseOut(
+                  opened,
+                  order,
+                  changes,
+                  workOrderData.holds,
+                  nowIso,
+                ),
+              ),
+            confirmFor: (id, input) =>
+              written(confirmCloseOutFor(opened, id, input)),
           },
           revision,
         }

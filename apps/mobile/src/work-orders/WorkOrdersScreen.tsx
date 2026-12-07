@@ -123,7 +123,15 @@ import {
 } from "../shell/ui";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { Attachments, type PhoneMedia } from "./Attachments";
-import { workOrderCopy as words } from "./copy.ts";
+import {
+  CloseOutBlock,
+  CloseOutSheet,
+  ConfirmForScreen,
+  closeOutViewFor,
+  type PhoneCloseOut,
+} from "./CloseOutSheet";
+import type { WaitingFor } from "./close-out-model.ts";
+import { closeOutCopy, workOrderCopy as words } from "./copy.ts";
 import {
   ManualTimeSheet,
   PhoneHoldPanel,
@@ -289,6 +297,8 @@ export interface PhoneWorkOrders {
   audit: AuditAccess | null;
   /** Photos and recordings (#160); absent where the phone can't keep them. */
   media?: PhoneMedia;
+  /** Close-out by hand (#162): Complete goes through its sheet. */
+  closeOut?: PhoneCloseOut;
   revision: number;
 }
 
@@ -675,7 +685,9 @@ type Step =
   | { kind: "plan"; schedule?: "schedule" | "back" }
   | { kind: "hold" }
   | { kind: "manualTime" }
-  | { kind: "activity" };
+  | { kind: "activity" }
+  | { kind: "closeOut" }
+  | { kind: "confirmFor"; who: WaitingFor };
 
 function WorkOrderPage({
   data,
@@ -822,6 +834,17 @@ function WorkOrderPage({
     data.schedule.crews,
     data.timeZone,
   );
+  const closeOutData = data.closeOut;
+  const closing = closeOutData
+    ? closeOutViewFor({
+        closeOut: closeOutData,
+        order,
+        viewer: { id: data.personId, roles: data.roles },
+        people: data.schedule.people,
+        crews: data.schedule.crews,
+        sheet,
+      })
+    : null;
   const timersWarning = phoneTimersWarning(
     sheet,
     holdViewer,
@@ -980,6 +1003,11 @@ function WorkOrderPage({
       handleTodayStart();
       return;
     }
+    // WO rule 11: Complete goes through the close-out sheet (#162).
+    if (row.kind === "complete" && closing) {
+      setStep({ kind: "closeOut" });
+      return;
+    }
     if (row.kind === "close") {
       setStep({ kind: "page" });
       Alert.alert(words.closeTitle(code), words.closeBody, [
@@ -1066,7 +1094,8 @@ function WorkOrderPage({
           step.kind === "priority" ||
           step.kind === "checks" ||
           step.kind === "setBack" ||
-          step.kind === "plan"
+          step.kind === "plan" ||
+          step.kind === "confirmFor"
             ? "no-hide-descendants"
             : "auto"
         }
@@ -1192,6 +1221,17 @@ function WorkOrderPage({
                 events={events}
                 timeZone={data.timeZone}
               />
+              {data.closeOut && closing ? (
+                <CloseOutBlock
+                  closeOut={data.closeOut}
+                  order={order}
+                  {...closing}
+                  events={events}
+                  timeZone={data.timeZone}
+                  onContinue={() => setStep({ kind: "closeOut" })}
+                  onConfirmFor={(who) => setStep({ kind: "confirmFor", who })}
+                />
+              ) : null}
               {large && pinned === "start" ? (
                 <View>
                   <HumText type="body" color={colors.textSecondary}>
@@ -1444,6 +1484,49 @@ function WorkOrderPage({
           error={holdError}
           onSubmit={submitHold}
           onClose={back}
+        />
+      ) : null}
+      {step.kind === "closeOut" && data.closeOut && closing ? (
+        <CloseOutSheet
+          closeOut={data.closeOut}
+          order={order}
+          {...closing}
+          sheet={sheet}
+          personId={data.personId}
+          siteName={data.siteName}
+          timeZone={data.timeZone}
+          online={status.connection === "online"}
+          asset={
+            asset
+              ? { name: asset.name, downtime: asset.downtime ?? null }
+              : null
+          }
+          media={data.media}
+          onCompleted={() => {
+            setStep({ kind: "page" });
+            setNowIso(new Date().toISOString());
+            onMessage(closeOutCopy.completed(code));
+          }}
+          onClose={back}
+        />
+      ) : null}
+      {step.kind === "confirmFor" && closeOutData ? (
+        <ConfirmForScreen
+          who={step.who}
+          me={data.personName}
+          onSubmit={(reason, note) => {
+            const result = closeOutData.confirmFor(order.id, {
+              for: step.who.id,
+              reason,
+              note,
+            });
+            if (result.ok) {
+              setStep({ kind: "page" });
+              onMessage(closeOutCopy.confirmedFor(step.who.name));
+            }
+            return result;
+          }}
+          onCancel={back}
         />
       ) : null}
       {step.kind === "manualTime" ? (

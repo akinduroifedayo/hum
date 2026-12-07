@@ -66,11 +66,17 @@ export function Attachments({
   media,
   order,
   onReveal,
+  heading = true,
+  tileHeight = 50,
 }: {
   media: PhoneMedia;
   order: WorkOrderNode;
   /** Brings a refusal or failure into view when it appears (its y and height in this section). */
   onReveal?: (y: number, height: number) => void;
+  /** The close-out sheet's capture row has no section title (#162 P1). */
+  heading?: boolean;
+  /** `50pt` on the page, `56pt` in the close-out sheet. */
+  tileHeight?: number;
 }) {
   const { colors } = useShell();
   const view = attachmentsOf(
@@ -165,13 +171,15 @@ export function Attachments({
       : undefined;
   return (
     <View style={styles.group}>
-      <HumText
-        type="body"
-        color={colors.textSecondary}
-        accessibilityRole="header"
-      >
-        {words.photosAndRecordings}
-      </HumText>
+      {heading ? (
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          accessibilityRole="header"
+        >
+          {words.photosAndRecordings}
+        </HumText>
+      ) : null}
       {view.capture ? (
         <View style={styles.tiles}>
           <Press
@@ -183,6 +191,7 @@ export function Attachments({
             style={[
               styles.tile,
               {
+                minHeight: tileHeight,
                 backgroundColor: colors.surface,
                 borderColor: colors.hairlineStrong,
               },
@@ -201,6 +210,7 @@ export function Attachments({
             style={[
               styles.tile,
               {
+                minHeight: tileHeight,
                 backgroundColor: colors.surface,
                 borderColor: recording ? colors.redline : colors.hairlineStrong,
               },
@@ -488,7 +498,6 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: "row", gap: spacing.sm },
   tile: {
     flex: 1,
-    minHeight: 50,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

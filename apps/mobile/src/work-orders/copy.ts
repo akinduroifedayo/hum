@@ -381,3 +381,151 @@ export const workOrderCopy = {
   markedBy: (name: string, role: string, time: string) =>
     `Marked missing by ${name}, ${role} · ${time}`,
 } as const;
+
+/** Close-out by hand on the phone (#162; DESIGN.md v4 boards P1 to P13). */
+export const closeOutCopy = {
+  title: "Close out",
+  cancel: "Cancel",
+  back: "Back",
+  done: "Done",
+  metaLine: (type: string, asset: string | null, priority: number | null) =>
+    [type, asset, priority === null ? null : `Priority ${priority}`]
+      .filter((part): part is string => part !== null)
+      .join(" · "),
+  aiOff: (site: string) =>
+    `AI drafting is off at ${site}. A voice note is kept as an attachment, with no transcript and no draft.`,
+  noConnection: "No connection.",
+  noLists: (site: string) =>
+    ` This phone hasn’t saved ${site}’s lists yet, so type each one. Hum keeps it as Other, in your words.`,
+  gettingLists: (site: string) =>
+    `Getting ${site}’s lists. Photo and voice note already work.`,
+  whatHappened: "What happened",
+  requiredCount: (filled: number, of: number) => `${filled} of ${of} required`,
+  required: "Required",
+  optional: "Optional",
+  other: "Other",
+  keptAsOther: "kept as Other",
+  chooseFromList: "Choose from the site list",
+  typePlaceholder: {
+    problem: "Type what you found",
+    cause: "Type the cause",
+    remedy: "Type what you did",
+  },
+  fieldName: {
+    problem: "Problem",
+    cause: "Cause",
+    remedy: "Remedy",
+    time: "Time",
+    parts: "Parts used",
+    checklist: "Checklist",
+  },
+  listIntro: (site: string, types: string) =>
+    `${site}’s list for ${types} work. An admin edits it in work settings.`,
+  otherPlaceholder: "Say it in your own words",
+  partsUsed: "Parts used",
+  partCount: (n: number) => (n === 1 ? "1 part" : `${n} parts`),
+  addPart: "Add a part",
+  partNamePlaceholder: "Type the part name",
+  addThisPart: "Add",
+  noPartsUsed: "No parts used",
+  typedBefore: (siteCode: string) =>
+    `Typed at ${siteCode} before · kept as typed`,
+  suggestion: (name: string) => `Use ${name}, typed here before`,
+  fewer: (name: string) => `One fewer ${name}`,
+  removePart: (name: string) => `Remove ${name}`,
+  more: (name: string) => `One more ${name}`,
+  quantityOf: (name: string, n: number) => `${name}, quantity ${n}`,
+  time: "Time",
+  fromTimer: "From your timer · not editable here",
+  myTime: "My time worked",
+  noneLogged: "None logged",
+  downtimeOn: (asset: string) => `Downtime on ${asset}`,
+  noneRecorded: "None recorded",
+  stillStopped: "still stopped",
+  checklist: "Checklist",
+  checklistRequired: (type: string) => `Required for ${type}`,
+  noChecklist: "No checklist on this work order",
+  noChecklistSub: "Nothing to tick off here.",
+  note: "Note",
+  notePlaceholder: "Anything the next person should know",
+  routineNote: (type: string) =>
+    `${type} work needs the checklist and your time. No failure fields.`,
+  closesItself: (site: string) =>
+    ` At ${site} it closes itself once Hum has it; an admin set this in work settings.`,
+  slide: "Slide to complete",
+  completeButton: "Complete with a button",
+  completeA11y: (code: string) => `Complete ${code}`,
+  slideHint: "Slide right, or double-tap, to complete.",
+  confirmTitle: (code: string) => `Complete ${code}?`,
+  confirmBody:
+    "Hum saves your close-out as confirmed by you and marks it Complete. It works with no signal.",
+  confirmAct: "Complete",
+  completed: (code: string) => `${code} marked Complete.`,
+  completeFailed: "Couldn’t mark it Complete. Try again.",
+  gapsTitle: (n: number) =>
+    `${n} ${n === 1 ? "field" : "fields"} needed to complete`,
+  gapsBody: (type: string, list: string) => `${type} work needs ${list}.`,
+  goTo: (field: string) => `Go to ${field}`,
+  gapWord: {
+    problem: "a problem",
+    cause: "a cause",
+    remedy: "a remedy",
+    time: "time worked",
+    parts: "the parts used",
+    checklist: "the checklist",
+  },
+  fieldError: {
+    problem:
+      "Add a problem. Pick one, or choose Other and say it in your own words.",
+    cause:
+      "Add a cause. Pick one, or choose Other and say it in your own words.",
+    remedy:
+      "Add a remedy. Pick one, or choose Other and say it in your own words.",
+    time: "No time logged yet. Start your timer or add time on the work order.",
+    parts: "Add a part, or choose No parts used.",
+    checklist: "Finish the checklist.",
+  },
+  otherBlank: "Say it in your own words, or pick from the list.",
+  tooLong: (max: number) =>
+    `Keep it under ${max.toLocaleString("en-US")} characters.`,
+  entryUnknown: "That choice is no longer on the site’s list. Pick again.",
+  partNameBlank: "Name the part.",
+  quantity: "Use a quantity above 0.",
+  tooManyParts: (max: number) => `Up to ${max} parts.`,
+  savedOnDevice: (time: string) => `Saved on device · ${time}`,
+  madeOffline: (closesItself: boolean) =>
+    `Made offline. It uploads when the phone reconnects. ${
+      closesItself
+        ? "Hum closes it once it has it."
+        : "A supervisor reviews and closes it after."
+    }`,
+  parts: "Parts",
+  partLine: (name: string, quantity: number) => `${name} × ${quantity}`,
+  savedNotConfirmed: "Close-out saved · not confirmed yet",
+  continueCloseOut: "Continue close out",
+  waitingFor: (name: string) => `Waiting for ${name} to confirm`,
+  cantCloseYet: "Can’t be Closed yet",
+  lockNote: (first: string) =>
+    `You can confirm for ${first}, but not change a field. Only someone who may complete this work order can edit it.`,
+  lockNoteNoConfirm:
+    "Only someone who may complete this work order can edit or confirm it.",
+  confirmFor: (first: string) => `Confirm for ${first}…`,
+  confirmForLine: (first: string) =>
+    `Only when ${first} can’t · your name and reason are recorded`,
+  confirmForTitle: (name: string) => `Confirm for ${name}`,
+  confirmForIntro: (first: string) =>
+    `Only when ${first} can’t confirm. Your name and the reason are recorded.`,
+  whyCant: (first: string) => `Why ${first} can’t`,
+  chooseWhy: (first: string) => `Choose why ${first} can’t confirm.`,
+  reason: "Reason",
+  reasonHelp: (first: string) =>
+    `Required with Other. Type why ${first} can’t confirm.`,
+  recordedAs: (me: string, name: string, why: string | null) =>
+    `Recorded as “Confirmed by ${me} for ${name}${why ? ` · ${why}` : ""}” in Activity and the audit trail.`,
+  confirmForAct: (first: string) => `Confirm for ${first}`,
+  confirmedFor: (name: string) => `Confirmed for ${name}.`,
+  confirmChanged:
+    "The close-out changed since you opened it. Read it again, then confirm.",
+  lateTitle: "Confirmed after it was closed",
+  lateBody: "Kept as recorded and sent to the supervisor review queue.",
+} as const;
