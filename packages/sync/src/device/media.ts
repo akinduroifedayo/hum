@@ -108,6 +108,7 @@ export async function uploadMedia(
         return false;
     } catch (err) {
       if (signal?.aborted || !(err instanceof TransportError)) throw err;
+      if (err.status !== undefined) store.heardFromHum();
       if (err.status === 410)
         store.mediaEnded(file.media_id, "gone", "media_gone");
       else if (err.error && FAILED.has(err.error))
