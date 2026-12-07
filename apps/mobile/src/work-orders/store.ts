@@ -528,7 +528,8 @@ export function timeEntriesOf(
 /**
  * A work order's time sheet as the phone shows it: pulled and queued time,
  * with every hold as shown (`workOrdersOf().holds`), so a queued hold stops
- * the timers that ran when it began.
+ * the timers that ran when it began, and a queued Complete stops the timers
+ * running when it was made, as Hum will (#383).
  */
 export function timeSheetOf(
   store: DeviceStore,
@@ -536,10 +537,19 @@ export function timeSheetOf(
   holds: readonly WorkOrderHold[],
   now: string,
 ): TimeSheet {
+  const completions = store
+    .commandsShown(TABLE)
+    .filter(
+      (c) =>
+        c.record_id === workOrderId &&
+        parseWorkOrderMove(c.fields)?.kind === "complete",
+    )
+    .map((c) => c.made_at);
   return timeSheet(
     timeEntriesOf(store, workOrderId),
     holds.filter((h) => h.work_order_id === workOrderId),
     now,
+    completions,
   );
 }
 
