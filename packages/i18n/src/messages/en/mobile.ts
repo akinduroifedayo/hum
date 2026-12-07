@@ -2916,8 +2916,8 @@ export const mobile = {
   "mobile.work-orders.copy.closeOutCopy.slideHint":
     "Slide right, or double-tap, to complete.",
   "mobile.work-orders.copy.closeOutCopy.confirmTitle": "Complete {code}?",
-  "mobile.work-orders.copy.closeOutCopy.confirmBody":
-    "Hum saves your close-out as confirmed by you and marks it Complete. It works with no signal.",
+  "mobile.work-orders.copy.closeOutCopy.completeDialogBody":
+    "Hum saves your entries and marks this work order Complete. It works with no signal.",
   "mobile.work-orders.copy.closeOutCopy.confirmAct": "Complete",
   "mobile.work-orders.copy.closeOutCopy.completed": "{code} marked Complete.",
   "mobile.work-orders.copy.closeOutCopy.completeFailed":
