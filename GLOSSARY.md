@@ -481,7 +481,7 @@ _Avoid_: Workflow
 A field a company adds to work orders, requests, parts, locations, vendors, purchase orders or PMs. Asset types have their own fields; these are not called custom fields.
 
 **Work order link**:
-A link between two work orders at a site: duplicate of, blocks or blocked by, or related to. A follow-up is its own kind of link.
+A link between two work orders at a site: duplicate of, holds up or waits on, or related to. A follow-up is its own kind of link.
 
 **Extra scan code**:
 A barcode or NFC tag already on an asset, location or part that opens its record when scanned, beside Hum's QR label.
