@@ -64,7 +64,20 @@ function ToastCard({
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const paused = workArea && (hovered || focused);
+  const card = useRef<HTMLDivElement>(null);
   const remainingWorkAreaMs = useRef(workAreaMs);
+  useEffect(() => {
+    const element = card.current;
+    if (!workArea || !element) return;
+    const enter = () => setHovered(true);
+    const leave = () => setHovered(false);
+    element.addEventListener("mouseenter", enter);
+    element.addEventListener("mouseleave", leave);
+    return () => {
+      element.removeEventListener("mouseenter", enter);
+      element.removeEventListener("mouseleave", leave);
+    };
+  }, [workArea]);
   useEffect(() => {
     if (paused) return;
     const startedAt = performance.now();
@@ -85,22 +98,7 @@ function ToastCard({
   }, [message.action, onDone, paused, workArea]);
 
   return (
-    <div
-      className="shell-toast"
-      data-theme="dark"
-      role={workArea ? "group" : undefined}
-      onMouseEnter={workArea ? () => setHovered(true) : undefined}
-      onMouseLeave={workArea ? () => setHovered(false) : undefined}
-      onFocus={workArea ? () => setFocused(true) : undefined}
-      onBlur={
-        workArea
-          ? (event) => {
-              if (!event.currentTarget.contains(event.relatedTarget))
-                setFocused(false);
-            }
-          : undefined
-      }
-    >
+    <div ref={card} className="shell-toast" data-theme="dark">
       {message.done ? <Icon id="check-circle" size={16} /> : null}
       <span className="shell-toast-text">{message.text}</span>
       {message.action ? (
@@ -108,6 +106,8 @@ function ToastCard({
           <button
             type="button"
             className="shell-toast-action"
+            onFocus={workArea ? () => setFocused(true) : undefined}
+            onBlur={workArea ? () => setFocused(false) : undefined}
             onClick={() => {
               message.action?.run();
               onDone();
@@ -119,6 +119,8 @@ function ToastCard({
             type="button"
             className="shell-toast-dismiss is-close"
             aria-label={copy.dismiss}
+            onFocus={workArea ? () => setFocused(true) : undefined}
+            onBlur={workArea ? () => setFocused(false) : undefined}
             onClick={onDone}
           >
             <Icon id="close" size={iconSize.compact} />

@@ -71,6 +71,7 @@ import {
   uploadCardOf,
   type Viewer,
 } from "../media-model.ts";
+import { BreakInPill } from "../planner/BreakIn.tsx";
 import { PlannerWeekPage } from "../planner/PlannerWeekPage.tsx";
 import { readinessCopy } from "../readiness-copy.ts";
 import {
@@ -218,15 +219,25 @@ export function WorkOrdersPage({
   const pinned = usePinnedActions();
   const noRead = noReadOf(session);
   const reads = noRead === null;
-  const works = useWorkOrders({ api, siteId: site.id, online, active: reads });
+  const [board, setBoard] = useState<Board>("work_orders");
+  const works = useWorkOrders({
+    api,
+    siteId: site.id,
+    online,
+    active: reads,
+    refreshProjection: board === "work_orders",
+  });
   const { list, details, loadDetail, reload } = works;
   const view = list.kind === "loading" ? null : list.view;
   const orders = view?.work_orders ?? [];
+  const breakIn = useMemo(
+    () => new Set(view?.break_in_work_order_ids),
+    [view?.break_in_work_order_ids],
+  );
   const subTypes = view?.sub_types ?? [];
   const may = useCallback((a: Action) => mayHere(session, a), [session]);
   // Hidden, not greyed, for anyone who doesn't triage (`147`).
   const triages = triage !== undefined && may("triageRequests");
-  const [board, setBoard] = useState<Board>("work_orders");
   const plan = useMemo<PlanContext>(
     () => ({
       shifts: view?.shifts ?? [],
@@ -820,6 +831,7 @@ export function WorkOrdersPage({
           siteName={site.name}
           list={list}
           rows={listed.rows}
+          breakIn={breakIn}
           counts={listed}
           shown={shown}
           query={query}
@@ -848,6 +860,7 @@ export function WorkOrdersPage({
       boardSwitch={boardSwitch(null)}
       siteName={site.name}
       rows={queue.rows}
+      breakIn={breakIn}
       counts={queue}
       shown={shown}
       query={query}
@@ -1228,6 +1241,7 @@ export function WorkOrdersPage({
           {detail && order ? (
             <WorkOrderSheet
               detail={detail}
+              breakIn={breakIn.has(order.id)}
               source={orders.find((other) => other.id === order.follow_up_of)}
               followUps={orders.filter(
                 (other) => other.follow_up_of === order.id,
@@ -1477,6 +1491,7 @@ function WorkOrderList({
   siteName,
   list,
   rows,
+  breakIn,
   counts,
   shown,
   query,
@@ -1499,6 +1514,7 @@ function WorkOrderList({
   siteName: string;
   list: ReturnType<typeof useWorkOrders>["list"];
   rows: readonly WorkOrder[];
+  breakIn: ReadonlySet<string>;
   counts: {
     total: number;
     open: number;
@@ -1696,6 +1712,7 @@ function WorkOrderList({
                         <span className="wo-row-title">{w.title}</span>
                         <span className="wo-row-meta">{placeText(w)}</span>
                         {isStopped(w) ? <StoppedSignal /> : null}
+                        {breakIn.has(w.id) ? <BreakInPill /> : null}
                       </button>
                       <ReviewBadge table="work_order" id={w.id} />
                     </td>
@@ -1740,6 +1757,7 @@ function WorkOrderList({
                     <span className="wo-narrow-line">
                       <span className="wo-code">{rowCodes(w)}</span>
                       {isStopped(w) ? <StoppedSignal /> : null}
+                      {breakIn.has(w.id) ? <BreakInPill /> : null}
                       <span aria-hidden="true">·</span>
                       {needsDayAndShift(w) ? (
                         <NeedsSchedule />
@@ -1773,6 +1791,7 @@ function Queue({
   boardSwitch,
   siteName,
   rows,
+  breakIn,
   counts,
   shown,
   query,
@@ -1789,6 +1808,7 @@ function Queue({
   plan: PlanContext;
   siteName: string;
   rows: readonly WorkOrder[];
+  breakIn: ReadonlySet<string>;
   counts: { total: number; open: number; closed: number };
   shown: WorkOrderView;
   query: string;
@@ -1840,6 +1860,7 @@ function Queue({
                 <StatusPill status={w.status} />
               </span>
               <span className="wo-card-title">{w.title}</span>
+              {breakIn.has(w.id) ? <BreakInPill /> : null}
               <span className="wo-card-meta">
                 {[
                   placeCode(w),
@@ -1873,6 +1894,7 @@ function Queue({
 
 function WorkOrderSheet({
   detail,
+  breakIn,
   source,
   followUps,
   downtime,
@@ -1915,6 +1937,7 @@ function WorkOrderSheet({
   planner: boolean;
   onAssign?: () => void;
   detail: WorkOrderDetail;
+  breakIn: boolean;
   source?: WorkOrder;
   followUps: readonly WorkOrder[];
   downtime: ReactNode;
@@ -1961,6 +1984,7 @@ function WorkOrderSheet({
         <p className="wo-meta">
           <span className="hum-tag-id">{codeOf(order)}</span>
           <span>{workTypeLine(order, subTypes)}</span>
+          {breakIn ? <BreakInPill /> : null}
           {mark("work_type")}
           {mark("sub_type_id")}
           <span className="wo-priority-chip">{header.chip}</span>

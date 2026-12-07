@@ -102,8 +102,12 @@ export interface PutOnHoldInput {
   note: string | null;
 }
 
+export type SiteWorkOrdersView = WorkOrdersView & {
+  break_in_work_order_ids?: string[];
+};
+
 export interface WorkOrdersApi {
-  list(siteId: string): Promise<WorkOrdersResult<WorkOrdersView>>;
+  list(siteId: string): Promise<WorkOrdersResult<SiteWorkOrdersView>>;
   detail(id: string): Promise<WorkOrdersResult<WorkOrderDetail>>;
   create(
     siteId: string,
@@ -351,6 +355,21 @@ function parseSiteHoldReasonsView(body: unknown): SiteHoldReasonsView | null {
   return { ...base, used };
 }
 
+function parseSiteWorkOrdersView(body: unknown): SiteWorkOrdersView | null {
+  const view = parseWorkOrdersView(body);
+  if (!view) return null;
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("break_in_work_order_ids" in body)
+  )
+    return view;
+  const ids: unknown = body.break_in_work_order_ids;
+  if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string"))
+    return null;
+  return { ...view, break_in_work_order_ids: ids };
+}
+
 export function createWorkOrdersApi(
   fetchImpl: api.Fetch = api.humFetch,
 ): WorkOrdersApi {
@@ -379,9 +398,9 @@ export function createWorkOrdersApi(
   return {
     list: (siteId) =>
       call(
-        `/api/sites/${encodeURIComponent(siteId)}/work-orders`,
+        `/api/sites/${encodeURIComponent(siteId)}/work-orders?break_in=1`,
         { method: "GET" },
-        parsed(parseWorkOrdersView),
+        parsed(parseSiteWorkOrdersView),
       ),
     detail: (id) => call(orderPath(id), { method: "GET" }, detail),
     create: (siteId, body) =>

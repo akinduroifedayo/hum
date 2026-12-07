@@ -43,8 +43,8 @@ import { siteTimeZoneName } from "../site-fields.ts";
 import { createWeekApi, type WeekApi } from "../week-api.ts";
 import { weekCopy } from "../week-copy.ts";
 import {
-  breakInTileIds,
   breakInTileName as breakInName,
+  breakInTileIds,
   lockPreviewOf,
   moveNeedsReason,
   placesOutsideBaseline,
@@ -321,6 +321,7 @@ export function PlannerWeekPage({
         : await weekApi.unlock(siteId, weekStart, reason);
     if (res.ok) {
       weekLock.show(res.value);
+      onReload();
       return true;
     }
     if (res.error.error === "role_refused") onRefused();
