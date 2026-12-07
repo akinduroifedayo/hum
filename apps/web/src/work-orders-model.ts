@@ -1,6 +1,7 @@
 import {
   type Action,
   allowedMoves,
+  type ChecklistFollowUp,
   type CriticalityAnswers,
   type CriticalityLevel,
   currentSite,
@@ -346,7 +347,7 @@ function statusLabel(status: WorkOrderStatus): string | undefined {
 }
 
 export type WorkOrderDialog =
-  | { kind: "new"; source?: WorkOrder }
+  | { kind: "new"; source?: WorkOrder; stepFollowUp?: ChecklistFollowUp }
   | { kind: "start"; id: string }
   | { kind: "readinessChoose"; id: string }
   | { kind: "readinessSetBack"; id: string; check: ReadinessCheckName }
@@ -510,6 +511,7 @@ export function refusalReloads(failure: WorkOrdersFailure): boolean {
     failure.error === "work_order_readiness_not_assigned" ||
     failure.error === "role_refused" ||
     failure.error === "work_order_not_assigned" ||
+    failure.error === "work_order_closeout_incomplete" ||
     failure.error === "work_order_closeout_changed" ||
     failure.error === "work_order_person_invalid" ||
     failure.error === "work_order_crew_invalid" ||

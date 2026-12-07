@@ -14,6 +14,7 @@ import {
   type MediaKind,
   mainPhotoPath,
   mayHere,
+  mayRecordChecklist,
   mayRecordDowntimeOn,
   moveFrom,
   NEEDS_DAY_AND_SHIFT,
@@ -55,6 +56,11 @@ import {
   type RecordActivityState,
   useRecordActivity,
 } from "../audit/RecordActivity.tsx";
+import {
+  checklistBlock,
+  stateOf as checklistStateOf,
+  stepAnchor,
+} from "../checklist-model.ts";
 import {
   closeOutRole,
   closeOutTimeRows,
@@ -130,6 +136,7 @@ import {
   type WorkOrderView,
 } from "../work-orders-model.ts";
 import { AssetDowntimePanel, StoppedSignal } from "./AssetDowntime.tsx";
+import { ChecklistSection } from "./ChecklistSection.tsx";
 import {
   CloseOutEditor,
   type CloseOutSettingState,
@@ -141,6 +148,7 @@ import {
   PutOnHoldDialog,
   TimeWorkedStrip,
 } from "./HoldPanel.tsx";
+import { useChecklist } from "./useChecklist.ts";
 import { useWorkOrders } from "./useWorkOrders.ts";
 import {
   MoreMenu,
@@ -247,6 +255,14 @@ export function WorkOrdersPage({
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<Priority[]>([]);
   const [selected, setSelected] = useState<string | null>(opening);
+  const checklist = useChecklist(api, reads ? selected : null, online);
+  const checklistState =
+    checklist.load.kind === "loaded"
+      ? checklistStateOf(checklist.load.record)
+      : null;
+  const [missingChecklistFor, setMissingChecklistFor] = useState<string | null>(
+    null,
+  );
   const [dialog, setDialog] = useState<WorkOrderDialog | null>(null);
   const [popover, setPopover] = useState(false);
   const [more, setMore] = useState(false);
@@ -318,6 +334,7 @@ export function WorkOrdersPage({
     setManualTimeOpen(false);
     setTimeError(null);
     setClosingOut(null);
+    setMissingChecklistFor(null);
     if (selected !== null) loadDetail(selected);
   }, [selected, loadDetail]);
 
@@ -432,8 +449,9 @@ export function WorkOrdersPage({
   const refused = useCallback(() => {
     reload();
     if (selected !== null) loadDetail(selected);
+    checklist.reload();
     onRefused();
-  }, [reload, loadDetail, selected, onRefused]);
+  }, [reload, loadDetail, selected, checklist.reload, onRefused]);
 
   const pick = async (option: MoveOption) => {
     if (!order) return;
@@ -450,6 +468,7 @@ export function WorkOrdersPage({
       setMoveProblem(null);
       setClosingOut(order.id);
       void loadCloseOutSetting();
+      checklist.reload();
       return;
     }
     // WO rule 24: starting a Not ready work order asks first, and an unmet
@@ -460,6 +479,18 @@ export function WorkOrdersPage({
     ) {
       openDialog({ kind: "start", id: order.id });
       return;
+    }
+    if (option.kind === "close") {
+      const block = checklistBlock(checklistState);
+      if (block) {
+        setPopover(false);
+        setMissingChecklistFor(order.id);
+        setMoveProblem(block.title);
+        requestAnimationFrame(() =>
+          document.getElementById(stepAnchor(block.stepId))?.focus(),
+        );
+        return;
+      }
     }
     if (option.asks) {
       openDialog({
@@ -910,6 +941,7 @@ export function WorkOrdersPage({
           works,
           notify,
           onRefused: refused,
+          checklist: checklistState,
         }
       : null;
   const closeOut =
@@ -918,7 +950,13 @@ export function WorkOrdersPage({
         key={order.id}
         {...closeOutShared}
         onCancel={() => setClosingOut(null)}
-        onCompleted={() => setClosingOut(null)}
+        onCompleted={() => {
+          setClosingOut(null);
+          setMissingChecklistFor(null);
+          checklist.reload();
+        }}
+        checklistReady={checklist.load.kind === "loaded"}
+        onChecklistBlocked={() => setMissingChecklistFor(order.id)}
         onRetryLists={() => void loadCloseOutSetting()}
         onTryAgain={() => {
           void loadCloseOutSetting();
@@ -1226,6 +1264,35 @@ export function WorkOrdersPage({
           {detail && order ? (
             <WorkOrderSheet
               detail={detail}
+              checklist={
+                <ChecklistSection
+                  key={order.id}
+                  order={order}
+                  api={api}
+                  siteId={site.id}
+                  siteName={site.name}
+                  timeZone={site.time_zone}
+                  online={online}
+                  checklist={checklist}
+                  orders={orders.filter(
+                    (other) => other.follow_up_of === order.id,
+                  )}
+                  missingShown={missingChecklistFor === order.id}
+                  readOnly={closing}
+                  assetCode={selectedAsset?.code ?? null}
+                  maySaveTemplate={may("buildChecklists")}
+                  mayRaise={
+                    order.status !== "cancelled" &&
+                    (mayCreate ||
+                      mayRecordChecklist(order, personId, plan.crews, roles))
+                  }
+                  onOpenOrder={open}
+                  onFollowUp={(stepFollowUp) =>
+                    openDialog({ kind: "new", source: order, stepFollowUp })
+                  }
+                  notify={notify}
+                />
+              }
               source={orders.find((other) => other.id === order.follow_up_of)}
               followUps={orders.filter(
                 (other) => other.follow_up_of === order.id,
@@ -1871,6 +1938,7 @@ function Queue({
 
 function WorkOrderSheet({
   detail,
+  checklist,
   source,
   followUps,
   downtime,
@@ -1905,9 +1973,10 @@ function WorkOrderSheet({
   closing,
   closeOut,
 }: {
-  /** The close-out is open: the sheet shows it alone under the title (W1). */
+  /** Close-out and its checklist stay in the sheet while the other sections tuck away. */
   closing: boolean;
   closeOut: ReactNode;
+  checklist: ReactNode;
   plan: PlanContext;
   /** The person plans work here (they see controls, not the planner note). */
   planner: boolean;
@@ -2007,6 +2076,11 @@ function WorkOrderSheet({
             />
           ) : null}
           {closeOut}
+        </>
+      )}
+      {checklist}
+      {closing ? null : (
+        <>
           <Readiness
             order={order}
             may={mayForOrder(order, may, viewer, plan.crews)}

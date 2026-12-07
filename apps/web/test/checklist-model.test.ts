@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import {
+  type ChecklistStep,
+  DEFAULT_PICK_LISTS,
+  followUpFor,
+} from "@hum/session";
+import {
+  checklistSections,
+  checklistSummary,
+  checkStepDraft,
+  draftOfStep,
+  parseChecklistRecord,
+  resultOfDraft,
+  stateOf,
+} from "../src/checklist-model.ts";
+import { checkCloseOut, draftOfCloseOut } from "../src/close-out-model.ts";
+import { createWorkOrdersApi } from "../src/work-orders-api.ts";
+
+const id = "00000000-0000-4000-8000-000000001039";
+const at = "2026-12-07T16:52:00.000Z";
+const step: ChecklistStep = {
+  id: "bearing",
+  site_id: "site",
+  work_order_id: id,
+  position: 1,
+  from_template_id: null,
+  version: 1,
+  section: "Checks",
+  kind: "reading",
+  title: "Measure fan vibration",
+  required: true,
+  reading_min: 2,
+  reading_max: 11,
+  reading_unit: "mm/s",
+};
+
+const result = {
+  id: "reading",
+  site_id: step.site_id,
+  work_order_id: id,
+  step_id: step.id,
+  value: { kind: "reading", reading: 12.4 },
+  recorded_at: at,
+  recorded_by: "tech",
+  recorded_by_name: "Dana Reyes",
+  made_offline: false,
+  sync_seq: 1,
+};
+
+const signoff = {
+  id: "signed",
+  site_id: step.site_id,
+  work_order_id: id,
+  signed_at: at,
+  signed_by: "tech",
+  signed_by_name: "Dana Reyes",
+  made_offline: false,
+  sync_seq: 2,
+};
+
+const body = {
+  work_order_id: id,
+  steps: [step],
+  results: [],
+  signoff: null,
+  late_results: [],
+  may: { build: false, record: true, sign: true },
+};
+
+it("adapts add-only REST results, permissions and sign-off to the checklist view", () => {
+  const record = parseChecklistRecord({
+    ...body,
+    results: [
+      result,
+      {
+        ...result,
+        id: "duplicate",
+        value: { kind: "reading", reading: 5 },
+        sync_seq: 3,
+      },
+    ],
+    signoff,
+    late_results: [
+      {
+        review_id: "review",
+        step_id: step.id,
+        person_id: "tech",
+        value: { kind: "reading", reading: 4 },
+        late_reason: "signed_off",
+        late_at: at,
+        status: "open",
+        resolution: null,
+      },
+    ],
+  });
+  assert.ok(record);
+  assert.deepEqual(record.may, { build: false, record: true });
+  assert.equal(record.results[0]?.recorded_by, "tech");
+  assert.equal(record.signoff?.signed_by, "tech");
+  assert.deepEqual(record.late[0]?.value, { kind: "reading", reading: 4 });
+  const state = stateOf(record);
+  assert.equal(state.started, true);
+  assert.equal(state.required_left, 0);
+  assert.match(
+    checklistSummary(state, "America/Chicago").signedOff ?? "",
+    /Signed off by Dana Reyes · .*10:52/,
+  );
+  const [section] = checklistSections(state, {
+    timeZone: "America/Chicago",
+    followUps: [],
+    missingShown: true,
+  });
+  const row = section?.steps[0];
+  assert.equal(row?.result?.detail, "12.4 mm/s · 1.4 over the 11.0 limit");
+  assert.equal(row?.afterSignoff?.label, "Recorded after sign-off");
+  assert.equal(row?.missing, false);
+
+  const recorded = state.sections[0]?.steps[0];
+  assert.ok(recorded);
+  const followUp = followUpFor(
+    { id, code: "WO-1039", asset_id: "asset", location_id: "place" },
+    "AC-02",
+    recorded,
+  );
+  assert.equal(followUp?.line, "Prefilled with AC-02, WO-1039 and step 1");
+  assert.equal(followUp?.work_type, "corrective");
+  assert.equal(followUp?.follow_up_step_id, step.id);
+});
+
+it("blocks Corrective Complete on a blank required step even without a site checklist requirement", () => {
+  const record = parseChecklistRecord(body);
+  assert.ok(record);
+  const check = (checklist: typeof record) =>
+    checkCloseOut({
+      draft: draftOfCloseOut(null, () => "draft"),
+      rule: { required: [], close_automatically: false },
+      lists: DEFAULT_PICK_LISTS.corrective,
+      workedMs: 0,
+      workType: "corrective",
+      checklist: stateOf(checklist),
+    });
+  assert.equal(check(record).summary, null);
+  assert.equal(check(record).checklist?.goTo, "Go to step 1");
+  assert.equal(check(record).checklist?.stepId, step.id);
+  const recorded = parseChecklistRecord({ ...body, results: [result] });
+  assert.ok(recorded);
+  assert.equal(check(recorded).checklist, null);
+  assert.equal(parseChecklistRecord({ ...body, steps: [{}] }), null);
+});
+
+it("keeps an invalid range beside its limit and accepts a valid reading outside it", () => {
+  const draft = { ...draftOfStep(step), max: "1" };
+  const check = checkStepDraft(draft);
+  assert.ok(!check.ok);
+  assert.equal(check.field, "reading_max");
+  assert.equal(resultOfDraft(step, "0x0b"), null);
+  assert.equal(resultOfDraft(step, "1000000000001"), null);
+  assert.deepEqual(resultOfDraft(step, "12.4"), {
+    step_id: step.id,
+    reading: 12.4,
+  });
+});
+
+it("sends a stable client result ID and parses the checklist returned by the write", async () => {
+  const api = createWorkOrdersApi(async (path, init) => {
+    assert.equal(path, `/api/work-orders/${id}/checklist/results`);
+    assert.equal(init?.method, "POST");
+    assert.deepEqual(JSON.parse(String(init?.body)), {
+      id: result.id,
+      step_id: step.id,
+      reading: 12.4,
+    });
+    return Response.json({ ...body, results: [result] });
+  });
+  const response = await api.recordChecklistResult(id, {
+    id: result.id,
+    step_id: step.id,
+    reading: 12.4,
+  });
+  assert.ok(response.ok);
+  assert.equal(stateOf(response.value).done, 1);
+});

@@ -384,6 +384,33 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M12 11v5.5M12 7.75h.01" />
     </>
   ),
+  checklist: (
+    <>
+      <path d="M10 6.5h10M10 12h10M10 17.5h10" />
+      <path d="M3.5 6.5l1.5 1.5 2.5-3M3.5 12l1.5 1.5 2.5-3" />
+      <path d="M4 17.5h2.5" />
+    </>
+  ),
+  reading: (
+    <>
+      <path d="M4 17.5a8 8 0 1 1 16 0" />
+      <path d="M12 17.5l4-5.5" />
+      <path d="M3 20.5h18" />
+    </>
+  ),
+  note: (
+    <>
+      <path d="M5.5 3.5h9l4 4v12a1 1 0 0 1-1 1h-12a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Z" />
+      <path d="M14 3.5v4.5h4.5M8 12.5h8M8 16.5h5" />
+    </>
+  ),
+  "work-order": (
+    <>
+      <rect x="5" y="4" width="14" height="17" rx="2" />
+      <path d="M9 2.75h6v2.5H9z" />
+      <path d="M8.5 10.5h7M8.5 14h7M8.5 17.5h4" />
+    </>
+  ),
 };
 
 export function Icon({ id, size = 18 }: { id: IconId; size?: number }) {

@@ -1,0 +1,564 @@
+import {
+  type ChecklistResult,
+  type ChecklistResultInput,
+  type ChecklistSignoff,
+  type ChecklistState,
+  type ChecklistStep,
+  type ChecklistStepFields,
+  type ChecklistStepKind,
+  type ChecklistTemplate,
+  checklistCountLine,
+  checklistResultOf,
+  checklistSignoffOf,
+  checklistState,
+  checklistStepKindLabels,
+  checklistStepOf,
+  checklistStepProblem,
+  checklistTemplateOf,
+  type LateChecklistResult,
+  lateChecklistResultOf,
+  limitsLine,
+  normaliseStepFields,
+  outsideLimitsLine,
+  RECORDED_AFTER_SIGNOFF,
+  readingLine,
+  resultValueFor,
+  type StepState,
+  signedOffLine,
+  siteClock,
+  type WorkOrder,
+} from "@hum/session";
+import { checklistCopy as words } from "./checklist-copy.ts";
+import type { IconId } from "./shell-model.ts";
+import type { WorkOrdersFailure } from "./work-orders-api.ts";
+
+// A work order's checklist on the web (#171; WO rule 22): what the sheet
+// reads from Hum, the Planner's one-step editor, the rows everyone sees and
+// what close-out waits for. Status, counts and wording come from
+// `checklistState` and its helpers in `@hum/session`; nothing here judges a
+// result on its own.
+
+/** `GET /api/work-orders/:id/checklist`, read the way the session reads rows. */
+export interface ChecklistRecord {
+  steps: ChecklistStep[];
+  results: ChecklistResult[];
+  signoff: ChecklistSignoff | null;
+  late: LateChecklistResult[];
+  /** What the person asking may do now (Hum's answer, not guessed here). */
+  may: { build: boolean; record: boolean; sign: boolean };
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+function listOf<T>(
+  value: unknown,
+  read: (row: unknown) => T | null,
+): T[] | null {
+  if (!Array.isArray(value)) return null;
+  const list: T[] = [];
+  for (const row of value) {
+    const item = read(row);
+    if (item === null) return null;
+    list.push(item);
+  }
+  return list;
+}
+
+function readResult(row: unknown): ChecklistResult | null {
+  if (
+    !isObject(row) ||
+    !isObject(row.value) ||
+    typeof row.recorded_by !== "string"
+  )
+    return null;
+  // REST supplies the result value and actor that the server parsed from the database row.
+  const result = checklistResultOf({
+    ...row,
+    ...row.value,
+    created_by: row.recorded_by,
+  });
+  return result?.value.kind === row.value.kind ? result : null;
+}
+
+export function parseChecklistRecord(body: unknown): ChecklistRecord | null {
+  if (!isObject(body) || !isObject(body.may)) return null;
+  const { build, record, sign } = body.may;
+  if (
+    typeof build !== "boolean" ||
+    typeof record !== "boolean" ||
+    typeof sign !== "boolean"
+  )
+    return null;
+  const steps = listOf(body.steps, checklistStepOf);
+  const results = listOf(body.results, readResult);
+  const late = listOf(body.late_results, (row) => {
+    if (!isObject(row)) return null;
+    const parsed = lateChecklistResultOf(row);
+    if (parsed && isObject(row.value) && parsed.value?.kind !== row.value.kind)
+      return null;
+    return parsed;
+  });
+  const signoff = isObject(body.signoff)
+    ? checklistSignoffOf({
+        ...body.signoff,
+        created_by: body.signoff.signed_by,
+      })
+    : null;
+  if (!steps || !results || !late || (body.signoff !== null && !signoff))
+    return null;
+  return { steps, results, signoff, late, may: { build, record, sign } };
+}
+
+export function parseTemplates(body: unknown): ChecklistTemplate[] | null {
+  return isObject(body) ? listOf(body.templates, checklistTemplateOf) : null;
+}
+
+export function parseTemplate(body: unknown): ChecklistTemplate | null {
+  return isObject(body) ? checklistTemplateOf(body.template) : null;
+}
+
+export function stateOf(record: ChecklistRecord): ChecklistState {
+  return checklistState({
+    steps: record.steps,
+    results: record.results,
+    signoff: record.signoff,
+    late: record.late,
+  });
+}
+
+/** Templates a Planner can apply: live ones, by name. */
+export function offeredTemplates(
+  templates: readonly ChecklistTemplate[],
+): ChecklistTemplate[] {
+  return templates
+    .filter((t) => t.retired_at === null)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// The one-step editor (148-04–08). Limits stay text until Save step.
+
+export interface StepDraft {
+  section: string;
+  kind: ChecklistStepKind;
+  title: string;
+  required: boolean;
+  min: string;
+  max: string;
+  unit: string;
+}
+
+export type StepDraftField =
+  | "section"
+  | "title"
+  | "reading_min"
+  | "reading_max"
+  | "reading_unit";
+
+/** A step's draft, or a new step's under the section it is added to. */
+export function draftOfStep(
+  step: ChecklistStepFields | null,
+  section = "",
+): StepDraft {
+  if (!step)
+    return {
+      section,
+      kind: "pass_fail",
+      title: "",
+      required: false,
+      min: "",
+      max: "",
+      unit: "",
+    };
+  return {
+    section: step.section,
+    kind: step.kind,
+    title: step.title,
+    required: step.required,
+    min: step.reading_min === null ? "" : String(step.reading_min),
+    max: step.reading_max === null ? "" : String(step.reading_max),
+    unit: step.reading_unit ?? "",
+  };
+}
+
+const numberOf = (text: string): number | null | "bad" => {
+  const t = text.trim();
+  if (t === "") return null;
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(t)) return "bad";
+  const n = Number(t);
+  return Number.isFinite(n) ? n : "bad";
+};
+
+export function resultOfDraft(
+  step: ChecklistStep,
+  draft: string,
+): ChecklistResultInput | null {
+  const reading = step.kind === "reading" ? numberOf(draft) : null;
+  const value = resultValueFor(step, {
+    ...(typeof reading === "number" ? { reading } : {}),
+    ...(step.kind === "note" ? { note: draft } : {}),
+  });
+  if (value?.kind === "reading")
+    return { step_id: step.id, reading: value.reading };
+  if (value?.kind === "note") return { step_id: step.id, note: value.note };
+  return null;
+}
+
+export type StepDraftCheck =
+  | { ok: true; fields: ChecklistStepFields }
+  | { ok: false; field: StepDraftField; message: string };
+
+/**
+ * The fields a draft stands for, or the one problem to show beside its
+ * field. Limits and unit only count on a Reading, so changing the type
+ * never leaves a hidden value behind.
+ */
+export function checkStepDraft(draft: StepDraft): StepDraftCheck {
+  const reading = draft.kind === "reading";
+  const min = reading ? numberOf(draft.min) : null;
+  const max = reading ? numberOf(draft.max) : null;
+  if (min === "bad")
+    return { ok: false, field: "reading_min", message: words.notNumber };
+  if (max === "bad")
+    return { ok: false, field: "reading_max", message: words.notNumber };
+  const fields = normaliseStepFields({
+    section: draft.section,
+    kind: draft.kind,
+    title: draft.title,
+    required: draft.required,
+    reading_min: min,
+    reading_max: max,
+    reading_unit: reading ? draft.unit : null,
+  });
+  const found = checklistStepProblem(fields);
+  if (!found) return { ok: true, fields };
+  return { ok: false, field: found.field, message: problemText(found) };
+}
+
+function problemText({
+  field,
+  problem,
+}: NonNullable<ReturnType<typeof checklistStepProblem>>): string {
+  if (problem === "limits_reversed") return words.limitsReversed;
+  if (problem === "out_of_range") return words.outOfRange;
+  if (field === "title")
+    return problem === "blank" ? words.titleBlank : words.titleLong;
+  if (field === "section") return words.sectionLong;
+  if (field === "reading_unit") return words.unitLong;
+  return words.notNumber;
+}
+
+/** Only what changed on an existing step, for one PATCH; empty is nothing to save. */
+export function stepChanges(
+  step: ChecklistStepFields,
+  fields: ChecklistStepFields,
+): Partial<ChecklistStepFields> {
+  const out: Partial<ChecklistStepFields> = {};
+  for (const key of Object.keys(fields) as (keyof ChecklistStepFields)[])
+    if (step[key] !== fields[key])
+      (out as Record<string, unknown>)[key] = fields[key];
+  return out;
+}
+
+/** Section names already used, for the editor's suggestions. */
+export function sectionNames(steps: readonly ChecklistStep[]): string[] {
+  return [...new Set(steps.map((s) => s.section).filter((s) => s !== ""))];
+}
+
+/**
+ * Where a step added to an earlier section belongs: after that section's
+ * last step, so numbers run in the order people read (null when it is
+ * already there). Only before the first result, when order may change.
+ */
+export function orderAfterAdd(
+  steps: readonly ChecklistStep[],
+  added: ChecklistStep,
+): string[] | null {
+  const ordered = [...steps]
+    .filter((s) => s.id !== added.id)
+    .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+  const lastOfSection = ordered.findLastIndex(
+    (s) => s.section === added.section,
+  );
+  if (lastOfSection < 0 || lastOfSection === ordered.length - 1) return null;
+  const ids = ordered.map((s) => s.id);
+  ids.splice(lastOfSection + 1, 0, added.id);
+  return ids;
+}
+
+// The rows (Quiet Flow states, #171).
+
+export const kindIcons: Record<ChecklistStepKind, IconId> = {
+  pass_fail: "checklist",
+  reading: "reading",
+  note: "note",
+};
+
+export type ResultTone = "clear" | "redline" | "amber" | "plain";
+
+/** A result in words and an icon, never colour alone. */
+export interface ResultLine {
+  icon: IconId;
+  tone: ResultTone;
+  label: string;
+  detail: string | null;
+}
+
+export interface FollowUpRow {
+  id: string;
+  /** `WO-1057 · Replace drive bearing`, or `Code given when it uploads`. */
+  label: string;
+  status: WorkOrder["status"];
+}
+
+export interface StepRow {
+  id: string;
+  number: number;
+  title: string;
+  kindIcon: IconId;
+  kindLabel: string;
+  required: boolean;
+  /** `Limits 2.0–11.0 mm/s`, on a reading with limits. */
+  limits: string | null;
+  result: ResultLine | null;
+  /** Who recorded the counted result and when, in the site's time. */
+  by: string | null;
+  /** Required, blank, and someone tried Complete: circle-bang + Required. */
+  missing: boolean;
+  afterSignoff: ResultLine | null;
+  followUps: FollowUpRow[];
+}
+
+export interface SectionView {
+  key: string;
+  /** Its heading; null for steps under none. */
+  heading: string | null;
+  count: string;
+  steps: StepRow[];
+}
+
+export function resultLine(state: StepState): ResultLine | null {
+  const value = state.counted?.value;
+  if (!value) return null;
+  switch (state.status) {
+    case "pass":
+      return {
+        icon: "status-complete",
+        tone: "clear",
+        label: words.pass,
+        detail: null,
+      };
+    case "fail":
+      return {
+        icon: "alert",
+        tone: "redline",
+        label: words.fail,
+        detail: null,
+      };
+    case "outside_limits":
+      return value.kind === "reading"
+        ? {
+            icon: "warning",
+            tone: "amber",
+            label: words.outsideLimits,
+            detail: outsideLimitsLine(state.step, value.reading),
+          }
+        : null;
+    case "in_limits":
+      return value.kind === "reading"
+        ? {
+            icon: "status-complete",
+            tone: "clear",
+            label: words.withinLimits,
+            detail: readingLine(state.step, value.reading),
+          }
+        : null;
+    case "noted":
+      return value.kind === "note"
+        ? {
+            icon: "note",
+            tone: "plain",
+            label: words.noted,
+            detail: value.note,
+          }
+        : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * The checklist as sections of rows. `followUps` are the site's work
+ * orders; a row lists those raised from its step. `missingShown` marks
+ * blank required steps once someone tried Complete.
+ */
+export function checklistSections(
+  state: ChecklistState,
+  {
+    timeZone,
+    followUps,
+    missingShown,
+  }: {
+    timeZone: string;
+    followUps: readonly Pick<
+      WorkOrder,
+      "id" | "code" | "title" | "status" | "follow_up_step_id"
+    >[];
+    missingShown: boolean;
+  },
+): SectionView[] {
+  return state.sections.map((section, i) => ({
+    key: `${i}-${section.name}`,
+    heading: section.name === "" ? null : section.name,
+    count: checklistCountLine(section),
+    steps: section.steps.map((s) => ({
+      id: s.step.id,
+      number: s.number,
+      title: s.step.title,
+      kindIcon: kindIcons[s.step.kind],
+      kindLabel: checklistStepKindLabels[s.step.kind],
+      required: s.step.required,
+      limits: s.step.kind === "reading" ? limitsLine(s.step) : null,
+      result: resultLine(s),
+      by: s.counted
+        ? words.by(
+            s.counted.recorded_by_name,
+            siteClock(s.counted.recorded_at, timeZone),
+          )
+        : null,
+      missing: missingShown && s.missing,
+      afterSignoff: s.after_signoff
+        ? {
+            icon: "history",
+            tone: "plain",
+            label: RECORDED_AFTER_SIGNOFF,
+            detail: null,
+          }
+        : null,
+      followUps: followUps
+        .filter((w) => w.follow_up_step_id === s.step.id)
+        .map((w) => ({
+          id: w.id,
+          label:
+            w.code === null
+              ? words.followUpUploading
+              : `${w.code} · ${w.title}`,
+          status: w.status,
+        })),
+    })),
+  }));
+}
+
+/** The summary under the heading: counts, then who signed it off and when. */
+export function checklistSummary(
+  state: ChecklistState,
+  timeZone: string,
+): { count: string; signedOff: string | null } {
+  return {
+    count: checklistCountLine(state),
+    signedOff: state.signoff
+      ? `${signedOffLine(state.signoff)} · ${siteClock(state.signoff.signed_at, timeZone)}`
+      : null,
+  };
+}
+
+// What close-out waits for (DESIGN "Close-out and follow-up").
+
+export interface ChecklistBlock {
+  left: number;
+  stepId: string;
+  number: number;
+  title: string;
+  body: string;
+  goTo: string;
+}
+
+/** The exact count of blank required steps and the first of them, or null when Complete may go ahead. */
+export function checklistBlock(
+  state: ChecklistState | null,
+): ChecklistBlock | null {
+  if (!state || state.first_missing_step_id === null) return null;
+  const first = state.sections
+    .flatMap((s) => s.steps)
+    .find((s) => s.step.id === state.first_missing_step_id);
+  if (!first) return null;
+  return {
+    left: state.required_left,
+    stepId: first.step.id,
+    number: first.number,
+    title: words.blockTitle(state.required_left),
+    body: words.blockBody,
+    goTo: words.goToStep(first.number),
+  };
+}
+
+/** The close-out's checklist row: the count line, or that there is none. */
+export function closeOutChecklistLine(state: ChecklistState | null): string {
+  return state && state.total > 0 ? checklistCountLine(state) : words.emptyRead;
+}
+
+/** The DOM id a step's row carries, for "Go to step 4". */
+export function stepAnchor(stepId: string): string {
+  return `checklist-step-${stepId}`;
+}
+
+// Hum's refusals of a Planner's change.
+
+const REFUSALS = Object.keys(words.refused) as (keyof typeof words.refused)[];
+
+/** A field problem Hum named, to show beside its field; null for anything else. */
+export function refusedField(
+  failure: WorkOrdersFailure,
+): { field: StepDraftField | "name"; message: string } | null {
+  if (failure.error !== "invalid") return null;
+  const { field, problem } = failure;
+  if (field === "name")
+    return {
+      field,
+      message:
+        problem === "too_long"
+          ? words.templateNameLong
+          : words.templateNameBlank,
+    };
+  if (
+    field === "section" ||
+    field === "title" ||
+    field === "reading_min" ||
+    field === "reading_max" ||
+    field === "reading_unit"
+  ) {
+    const known =
+      problem === "blank" ||
+      problem === "too_long" ||
+      problem === "out_of_range" ||
+      problem === "limits_reversed" ||
+      problem === "reading_only";
+    return {
+      field,
+      message: known ? problemText({ field, problem }) : words.notNumber,
+    };
+  }
+  return null;
+}
+
+/** A checklist refusal's words, or null when it isn't one. */
+export function checklistRefusal(failure: WorkOrdersFailure): string | null {
+  const found = REFUSALS.find((r) => r === failure.error);
+  return found ? words.refused[found] : null;
+}
+
+/** Whether the checklist should be read again after this refusal. */
+export function refusalRereads(failure: WorkOrdersFailure): boolean {
+  return (
+    failure.error === "checklist_frozen" ||
+    failure.error === "checklist_signed_off" ||
+    failure.error === "checklist_signer_required" ||
+    failure.error === "checklist_incomplete" ||
+    failure.error === "checklist_step_removed" ||
+    failure.error === "work_order_not_assigned" ||
+    failure.error === "checklist_order_changed" ||
+    failure.error === "not_found" ||
+    failure.error === "role_refused" ||
+    failure.error === "work_order_locked"
+  );
+}

@@ -1,5 +1,6 @@
 import {
   type AssetDowntime,
+  type ChecklistFollowUp,
   type CriticalityAnswers,
   draftChanges,
   draftOf,
@@ -151,11 +152,12 @@ export function WorkOrderDialogs({
         {...shared}
         order={null}
         source={dialog.source}
+        stepFollowUp={dialog.stepFollowUp}
         subTypes={subTypes}
         assets={assets}
         places={places}
         setting={setting}
-        mayOverride={mayOverride}
+        mayOverride={mayOverride && !dialog.stepFollowUp}
         onCreated={onCreated}
       />
     );
@@ -258,6 +260,7 @@ function useSend(shared: Shared, order: WorkOrder | null) {
 function FormDialog({
   order,
   source,
+  stepFollowUp,
   subTypes,
   assets,
   places,
@@ -268,6 +271,7 @@ function FormDialog({
 }: Shared & {
   order: WorkOrder | null;
   source?: WorkOrder;
+  stepFollowUp?: ChecklistFollowUp;
   subTypes: readonly WorkSubType[];
   assets: readonly WorkAsset[];
   places: readonly WorkPlace[];
@@ -276,17 +280,23 @@ function FormDialog({
   onCreated: (id: string) => void;
 }) {
   const editing = order !== null;
-  const [form, setForm] = useState<WorkOrderForm>(() =>
-    order
-      ? draftOf(order)
-      : emptyDraft(
-          source && {
-            on: source.asset_id ? "asset" : "location",
-            asset_id: source.asset_id,
-            location_id: source.location_id,
-          },
-        ),
-  );
+  const [form, setForm] = useState<WorkOrderForm>(() => {
+    if (order) return draftOf(order);
+    const draft = emptyDraft(
+      source && {
+        on: source.asset_id ? "asset" : "location",
+        asset_id: source.asset_id,
+        location_id: source.location_id,
+      },
+    );
+    if (!stepFollowUp) return draft;
+    return {
+      ...draft,
+      work_type: stepFollowUp.work_type,
+      title: stepFollowUp.title,
+      description: stepFollowUp.description,
+    };
+  });
   const [tried, setTried] = useState(false);
   const [id] = useState(() => crypto.randomUUID());
   const urgencyName = useId();
@@ -321,6 +331,9 @@ function FormDialog({
           shared.works.create({
             ...createInput(form, id, given),
             ...(source ? { follow_up_of: source.id } : {}),
+            ...(stepFollowUp
+              ? { follow_up_step_id: stepFollowUp.follow_up_step_id }
+              : {}),
           }),
         (made) => words.createdToast(codeOf(made)),
       ).then((made) => {
@@ -350,7 +363,9 @@ function FormDialog({
       onSubmit={onSubmit}
       body={
         <>
-          {editing ? null : (
+          {editing ? null : stepFollowUp && source ? (
+            <p className="at-help">{stepFollowUp.line}</p>
+          ) : (
             <>
               <fieldset className="wo-fieldset">
                 <legend className="at-label">{words.workIsOn}</legend>
@@ -441,7 +456,7 @@ function FormDialog({
                   {...control}
                   className="hum-input"
                   value={form.work_type}
-                  disabled={busy}
+                  disabled={busy || !!stepFollowUp}
                   onChange={(e) =>
                     setForm((was) =>
                       withWorkType(was, e.target.value as WorkType, subTypes),
