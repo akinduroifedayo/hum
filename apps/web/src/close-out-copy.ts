@@ -113,6 +113,7 @@ export const closeOutCopy = {
     `Confirmed by ${by} for ${forName} · ${reason}${note ? `: ${note}` : ""}`,
   confirmAllFor: (first: string) => `Confirm for ${first}`,
   confirming: "Confirming…",
+  confirmNeedsConnection: "Needs a connection.",
   confirmedToast: (name: string) => `Close-out confirmed for ${name}.`,
   confirmedBy: (name: string, at: string) => `Confirmed by ${name} · ${at}`,
   notConfirmed: "Not confirmed yet",

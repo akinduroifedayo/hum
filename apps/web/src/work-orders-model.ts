@@ -58,6 +58,7 @@ import {
   workingRunsAround,
   workOrderLists,
 } from "@hum/session";
+import { closeOutRefusal } from "./close-out-model.ts";
 import { mediaCopy } from "./media-copy.ts";
 import { readinessCopy } from "./readiness-copy.ts";
 import type { CreateWorkOrder, WorkOrdersFailure } from "./work-orders-api.ts";
@@ -492,7 +493,8 @@ export function refusalText(
               ? words.hoursProblem
               : words.problemLong;
     default:
-      return words.refused.other;
+      // Close-out refusals (#162) on Complete, Close and confirming.
+      return closeOutRefusal(failure) ?? words.refused.other;
   }
 }
 
@@ -508,6 +510,7 @@ export function refusalReloads(failure: WorkOrdersFailure): boolean {
     failure.error === "work_order_readiness_not_assigned" ||
     failure.error === "role_refused" ||
     failure.error === "work_order_not_assigned" ||
+    failure.error === "work_order_closeout_changed" ||
     failure.error === "work_order_person_invalid" ||
     failure.error === "work_order_crew_invalid" ||
     failure.error === "work_order_shift_invalid" ||
