@@ -1,0 +1,52 @@
+// Icons drawn from their files in brand/icons (#175), shaped like the
+// glyphs in icons.tsx. test/brand-icons.test.ts fails when one differs from
+// its file.
+export const brandGlyphs = {
+  "break-in": {
+    strokeWidth: 1.75,
+    shapes: [
+      { d: "M10 4h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5" },
+      { d: "M4 4l9 9" },
+      { d: "M13 7v6H7" },
+    ],
+  },
+  site: {
+    strokeWidth: 1.75,
+    shapes: [
+      { d: "M3 20.5V11l5 3v-3l5 3V4h5.5v16.5Z" },
+      { d: "M2.5 20.5h19M7 17.5h2M11.5 17.5h2" },
+    ],
+  },
+  crew: {
+    strokeWidth: 1.75,
+    shapes: [
+      { circle: [9, 8, 3] },
+      { d: "M3.5 20a5.5 5.5 0 0 1 11 0" },
+      { circle: [17, 9, 2.5] },
+      { d: "M16 14.6a4.6 4.6 0 0 1 4.5 4.6" },
+    ],
+  },
+  "planner-week": {
+    strokeWidth: 1.75,
+    shapes: [
+      { rect: [3, 5, 18, 16, 2] },
+      { d: "M3 9.5h18M8 3v4M16 3v4M9 9.5V21M15 9.5V21" },
+    ],
+  },
+  "work-order": {
+    strokeWidth: 1.75,
+    shapes: [
+      { rect: [5, 4, 14, 17, 2] },
+      { d: "M9 2.75h6v2.5H9z" },
+      { d: "M8.5 10.5h7M8.5 14h7M8.5 17.5h4" },
+    ],
+  },
+  // A static spinner: Draft week's preparing row never loops it.
+  sync: {
+    strokeWidth: 1.75,
+    shapes: [
+      { d: "M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1" },
+      { d: "M17.8 3.5v3.6h-3.6M6.2 20.5v-3.6h3.6" },
+    ],
+  },
+} as const;

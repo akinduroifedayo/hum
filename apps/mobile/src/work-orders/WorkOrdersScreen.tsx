@@ -212,6 +212,9 @@ import type {
 } from "./store.ts";
 import { promptTodayStart, todayStartChanged } from "./TodayStart";
 import type { StartResult, TodayList } from "./today.ts";
+import { BreakInPill } from "./WeekParts";
+import type { WeekApi } from "./week-api.ts";
+import type { WeekAnswer, WeekLockView, WeekRows } from "./week-lock.ts";
 
 export interface WorkAssetRef {
   id: string;
@@ -287,7 +290,12 @@ export interface PhoneWorkOrders {
   personId: string;
   roles: readonly Role[];
   /** A Planner's assignment and schedule, queued with or without signal. */
-  plan: (id: string, changes: PlanChanges, status?: string) => PlanResult;
+  plan: (
+    id: string,
+    changes: PlanChanges,
+    status?: string,
+    reason?: string,
+  ) => PlanResult;
   discard: (order: WorkOrderNode) => void;
   review: (
     table: string,
@@ -299,6 +307,17 @@ export interface PhoneWorkOrders {
   media?: PhoneMedia;
   /** Close-out by hand (#162): Complete goes through its sheet. */
   closeOut?: PhoneCloseOut;
+  /** Locked weeks and Draft week (#175): the synced week rows, and the online-only calls. */
+  week?: {
+    breakIn?: ReadonlySet<string>;
+    read: (
+      weekStart: string,
+      answer: WeekAnswer | null,
+    ) => { rows: WeekRows; view: WeekLockView };
+    api: WeekApi | null;
+    /** After a call Hum answered: sync, so the phone pulls what changed. */
+    refresh: () => void;
+  };
   revision: number;
 }
 
@@ -539,6 +558,7 @@ export function WorkOrdersList({
       ) : (
         <Group>
           {rows.map((w) => {
+            const breakIn = data.week?.breakIn?.has(w.id);
             const stopped =
               data.assets.find((asset) => asset.id === w.asset_id)?.downtime
                 ?.restarted_at === null;
@@ -550,6 +570,7 @@ export function WorkOrdersList({
                   w.title,
                   workOrderStatusLabels[w.status],
                   stopped ? "Asset stopped" : null,
+                  breakIn ? "Break-in work" : null,
                 ]
                   .filter(Boolean)
                   .join(", ")}
@@ -577,6 +598,7 @@ export function WorkOrdersList({
                 </View>
                 <View style={large ? styles.rowEndStacked : styles.rowEnd}>
                   <StatusChip status={w.status} />
+                  {breakIn ? <BreakInPill /> : null}
                   <SyncTag order={w} />
                 </View>
               </Press>
@@ -1162,6 +1184,7 @@ function WorkOrderPage({
                   >
                     {typeLine}
                   </HumText>
+                  {data.week?.breakIn?.has(order.id) ? <BreakInPill /> : null}
                   <SyncTag order={order} />
                 </View>
                 <RecordTitle text={order.title} />
