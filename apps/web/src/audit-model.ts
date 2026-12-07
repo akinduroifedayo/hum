@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import { mayHere, type Session } from "@hum/session";
 import {
   type AuditEntryView,
@@ -730,7 +731,10 @@ export type EmptyState =
 const listWords = (items: readonly string[]) =>
   items.length <= 1
     ? (items[0] ?? "")
-    : `${items.slice(0, -1).join(", ")} or ${items.at(-1)}`;
+    : t("web.audit-model.listWords", {
+        join: items.slice(0, -1).join(", "),
+        at: String(items.at(-1)),
+      });
 
 export function emptyState(
   filters: TrailFilters,
@@ -859,16 +863,30 @@ export function exportStrip(
 // Record Activity (Foundation rule 13, "Busy records").
 
 const recordKinds: Partial<Record<string, readonly string[]>> = {
-  asset: ["Field edits", "State and moves", "Flags", "Documents", "Conflicts"],
-  location: [
-    "Field edits",
-    "State and moves",
-    "Flags",
-    "Documents",
-    "Conflicts",
+  asset: [
+    t("web.audit-model.recordKinds.asset"),
+    t("web.audit-model.recordKinds.asset.2"),
+    t("web.audit-model.recordKinds.asset.3"),
+    t("web.audit-model.recordKinds.asset.4"),
+    t("web.audit-model.recordKinds.asset.5"),
   ],
-  asset_type: ["Fields", "Defaults and drawing", "Archive", "Documents"],
-  person: ["Roles and access", "Details"],
+  location: [
+    t("web.audit-model.recordKinds.location"),
+    t("web.audit-model.recordKinds.location.2"),
+    t("web.audit-model.recordKinds.location.3"),
+    t("web.audit-model.recordKinds.location.4"),
+    t("web.audit-model.recordKinds.location.5"),
+  ],
+  asset_type: [
+    t("web.audit-model.recordKinds.asset_type"),
+    t("web.audit-model.recordKinds.asset_type.2"),
+    t("web.audit-model.recordKinds.asset_type.3"),
+    t("web.audit-model.recordKinds.asset_type.4"),
+  ],
+  person: [
+    t("web.audit-model.recordKinds.person"),
+    t("web.audit-model.recordKinds.person.2"),
+  ],
 };
 
 /** Every kind for the record type, always shown, even at 0. */

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   AI_FEATURES,
   AI_MODE_LABELS,
@@ -527,7 +528,7 @@ function Overview({
               <span>
                 {summary.provider}
                 {summary.provider !== aiCopy.noProvider
-                  ? ` · ${view?.mode === "on" ? "Hum-managed" : summary.mode}`
+                  ? ` · ${view?.mode === "on" ? t("web.ai.AiSettingsPage.Overview") : summary.mode}`
                   : ""}
               </span>
             ) : (

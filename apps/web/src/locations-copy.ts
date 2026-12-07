@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import { LOCATION_NAME_MESSAGES, type LocationNameProblem } from "@hum/session";
 import { authCopy } from "./auth-copy.ts";
 import { sitesCopy } from "./sites-copy.ts";
@@ -5,114 +6,153 @@ import { sitesCopy } from "./sites-copy.ts";
 const number = (n: number) => n.toLocaleString("en-US");
 
 const locations = (n: number) =>
-  `${number(n)} ${n === 1 ? "location" : "locations"}`;
+  `${number(n)} ${n === 1 ? t("web.locations-copy.locations") : t("web.locations-copy.locations.2")}`;
 
-const checkNetwork = "Check Wi-Fi or the network, then try again.";
+const checkNetwork = t("web.locations-copy.checkNetwork");
 
 export const locationsCopy = {
-  tree: "Tree",
-  openTree: "Open the location tree",
-  closeTree: "Close the location tree",
-  treeLabel: (site: string) => `Locations at ${site}`,
-  findLabel: "Find a location",
-  findPlaceholder: "Find location or code",
-  searching: (site: string) => `Searching all of ${site}`,
-  noResults: (query: string) => `No results for “${query}”`,
-  noResultsHint: "Search finds location names and codes, like LOC-0213.",
-  resetSearch: "Reset search",
+  tree: t("web.locations-copy.locationsCopy.tree"),
+  openTree: t("web.locations-copy.locationsCopy.openTree"),
+  closeTree: t("web.locations-copy.locationsCopy.closeTree"),
+  treeLabel: (site: string) =>
+    t("web.locations-copy.locationsCopy.treeLabel", { site }),
+  findLabel: t("web.locations-copy.locationsCopy.findLabel"),
+  findPlaceholder: t("web.locations-copy.locationsCopy.findPlaceholder"),
+  searching: (site: string) =>
+    t("web.locations-copy.locationsCopy.searching", { site }),
+  noResults: (query: string) =>
+    t("web.locations-copy.locationsCopy.noResults", { query }),
+  noResultsHint: t("web.locations-copy.locationsCopy.noResultsHint"),
+  resetSearch: t("web.locations-copy.locationsCopy.resetSearch"),
   moreMatches: (shown: number, all: number) =>
-    `Showing ${shown} of ${all} matches. Keep typing to narrow it.`,
+    t("web.locations-copy.locationsCopy.moreMatches", { shown, all }),
   locationCount: locations,
   number,
-  expand: (name: string) => `Open ${name}`,
-  collapse: (name: string) => `Close ${name}`,
+  expand: (name: string) =>
+    t("web.locations-copy.locationsCopy.expand", { name }),
+  collapse: (name: string) =>
+    t("web.locations-copy.locationsCopy.collapse", { name }),
 
-  breadcrumb: "Breadcrumb",
+  breadcrumb: t("web.locations-copy.locationsCopy.breadcrumb"),
   fullPath: (names: readonly string[]) => names.join(" › "),
-  location: "Location",
-  site: "Site",
+  location: t("web.locations-copy.locationsCopy.location"),
+  site: t("web.locations-copy.locationsCopy.site"),
   inside: (direct: number, all: number) =>
     direct === all
-      ? `${locations(direct)} directly inside`
-      : `${locations(direct)} directly inside · ${number(all)} in all`,
-  columns: { code: "Code", name: "Name", inside: "Inside" },
-  rowActions: (name: string) => `Actions for ${name}`,
-  nothingInside: (name: string) => `No locations inside ${name} yet.`,
+      ? t("web.locations-copy.locationsCopy.inside", {
+          locations: locations(direct),
+        })
+      : t("web.locations-copy.locationsCopy.inside.2", {
+          locations: locations(direct),
+          number: number(all),
+        }),
+  columns: {
+    code: t("web.locations-copy.locationsCopy.columns.code"),
+    name: t("web.locations-copy.locationsCopy.columns.name"),
+    inside: t("web.locations-copy.locationsCopy.columns.inside"),
+  },
+  rowActions: (name: string) =>
+    t("web.locations-copy.locationsCopy.rowActions", { name }),
+  nothingInside: (name: string) =>
+    t("web.locations-copy.locationsCopy.nothingInside", { name }),
 
-  emptyTitle: "No locations yet",
-  emptyBody:
-    "Add the places in this site first, like areas and lines. Locations nest to any depth.",
+  emptyTitle: t("web.locations-copy.locationsCopy.emptyTitle"),
+  emptyBody: t("web.locations-copy.locationsCopy.emptyBody"),
   emptyBodyReadOnly: (site: string) =>
-    `No locations have been added to ${site} yet.`,
+    t("web.locations-copy.locationsCopy.emptyBodyReadOnly", { site }),
 
-  addLocation: "Add location",
-  addInside: (name: string) => `Add location inside ${name}`,
-  rename: "Rename",
-  renameKey: "F2",
-  move: "Move to another location…",
+  addLocation: t("web.locations-copy.locationsCopy.addLocation"),
+  addInside: (name: string) =>
+    t("web.locations-copy.locationsCopy.addInside", { name }),
+  rename: t("web.locations-copy.locationsCopy.rename"),
+  renameKey: t("web.locations-copy.locationsCopy.renameKey"),
+  move: t("web.locations-copy.locationsCopy.move"),
 
-  newLocationName: "New location name",
+  newLocationName: t("web.locations-copy.locationsCopy.newLocationName"),
   addHelp: (name: string) =>
-    `New location inside ${name}. Hum assigns a code when you add the location.`,
-  keysHelpAdd: "Enter to add, Esc to cancel.",
-  adding: "Adding…",
-  locationName: (code: string) => `Name of ${code}`,
-  renameHelp: (code: string) => `Code ${code} stays the same.`,
-  keysHelpRename: "Enter to save, Esc to cancel.",
-  saveName: "Save name",
-  saving: "Saving…",
-  cancel: "Cancel",
+    t("web.locations-copy.locationsCopy.addHelp", { name }),
+  keysHelpAdd: t("web.locations-copy.locationsCopy.keysHelpAdd"),
+  adding: t("web.locations-copy.locationsCopy.adding"),
+  locationName: (code: string) =>
+    t("web.locations-copy.locationsCopy.locationName", { code }),
+  renameHelp: (code: string) =>
+    t("web.locations-copy.locationsCopy.renameHelp", { code }),
+  keysHelpRename: t("web.locations-copy.locationsCopy.keysHelpRename"),
+  saveName: t("web.locations-copy.locationsCopy.saveName"),
+  saving: t("web.locations-copy.locationsCopy.saving"),
+  cancel: t("web.locations-copy.locationsCopy.cancel"),
 
-  moveTitle: (name: string) => `Move ${name}`,
+  moveTitle: (name: string) =>
+    t("web.locations-copy.locationsCopy.moveTitle", { name }),
   moveIntro: (name: string, below: number) =>
     below === 0
-      ? `Choose where ${name} goes.`
-      : `Choose where ${name} goes. Its ${locations(below)} move with it.`,
-  findMoveTarget: "Find a location",
-  moveTargets: "Places to move to",
-  nowHere: "Now here",
-  cannotMoveIntoItself: "Can’t move into itself",
-  insideItself: (name: string) => `Inside ${name}`,
-  afterMove: "After the move",
-  historyStays: (name: string) => `History stays with ${name}.`,
-  moveHere: "Move here",
-  moveTo: (name: string) => `Move to ${name}`,
-  moving: "Moving…",
-  noMoveMatches: (query: string) => `No locations match “${query}”`,
+      ? t("web.locations-copy.locationsCopy.moveIntro", { name })
+      : t("web.locations-copy.locationsCopy.moveIntro.2", {
+          name,
+          locations: locations(below),
+        }),
+  findMoveTarget: t("web.locations-copy.locationsCopy.findMoveTarget"),
+  moveTargets: t("web.locations-copy.locationsCopy.moveTargets"),
+  nowHere: t("web.locations-copy.locationsCopy.nowHere"),
+  cannotMoveIntoItself: t(
+    "web.locations-copy.locationsCopy.cannotMoveIntoItself",
+  ),
+  insideItself: (name: string) =>
+    t("web.locations-copy.locationsCopy.insideItself", { name }),
+  afterMove: t("web.locations-copy.locationsCopy.afterMove"),
+  historyStays: (name: string) =>
+    t("web.locations-copy.locationsCopy.historyStays", { name }),
+  moveHere: t("web.locations-copy.locationsCopy.moveHere"),
+  moveTo: (name: string) =>
+    t("web.locations-copy.locationsCopy.moveTo", { name }),
+  moving: t("web.locations-copy.locationsCopy.moving"),
+  noMoveMatches: (query: string) =>
+    t("web.locations-copy.locationsCopy.noMoveMatches", { query }),
 
-  details: "Details",
-  detailsLabel: "Location details",
+  details: t("web.locations-copy.locationsCopy.details"),
+  detailsLabel: t("web.locations-copy.locationsCopy.detailsLabel"),
   rows: {
-    code: "Code",
-    inside: "Inside",
-    directlyInside: "Locations directly inside",
-    inAll: "Locations in all",
+    code: t("web.locations-copy.locationsCopy.rows.code"),
+    inside: t("web.locations-copy.locationsCopy.rows.inside"),
+    directlyInside: t("web.locations-copy.locationsCopy.rows.directlyInside"),
+    inAll: t("web.locations-copy.locationsCopy.rows.inAll"),
   },
-  fullPathHeading: "Full path",
+  fullPathHeading: t("web.locations-copy.locationsCopy.fullPathHeading"),
 
-  loading: "Loading locations",
-  loadFailedTitle: "Locations didn’t load",
-  loadNoConnection: `Locations need a connection to load. ${checkNetwork}`,
+  loading: t("web.locations-copy.locationsCopy.loading"),
+  loadFailedTitle: t("web.locations-copy.locationsCopy.loadFailedTitle"),
+  loadNoConnection: t("web.locations-copy.locationsCopy.loadNoConnection", {
+    checkNetwork,
+  }),
   serverErrorTitle: authCopy.serverErrorTitle,
   serverErrorBody: authCopy.serverErrorBody,
-  tryAgain: "Try again",
+  tryAgain: t("web.locations-copy.locationsCopy.tryAgain"),
 
   offlineTitle: authCopy.noConnection,
-  offlineBody: `Adding, renaming and moving need a connection. Nothing is saved on this computer. ${checkNetwork}`,
-  noConnection: "No connection.",
-  addOffline: `Adding a location needs a connection. What you typed stays here. ${checkNetwork}`,
-  renameOffline: `Renaming needs a connection. What you typed stays here. ${checkNetwork}`,
-  moveOffline: `Moving needs a connection. ${checkNetwork}`,
+  offlineBody: t("web.locations-copy.locationsCopy.offlineBody", {
+    checkNetwork,
+  }),
+  noConnection: t("web.locations-copy.locationsCopy.noConnection"),
+  addOffline: t("web.locations-copy.locationsCopy.addOffline", {
+    checkNetwork,
+  }),
+  renameOffline: t("web.locations-copy.locationsCopy.renameOffline", {
+    checkNetwork,
+  }),
+  moveOffline: t("web.locations-copy.locationsCopy.moveOffline", {
+    checkNetwork,
+  }),
 
   refusedTitle: sitesCopy.refusedTitle,
   refusedBody: (site: string) =>
-    sitesCopy.refusedBody(site, "add, rename or move locations"),
+    sitesCopy.refusedBody(
+      site,
+      t("web.locations-copy.locationsCopy.refusedBody"),
+    ),
   cycle: (name: string) =>
-    `${name} can’t move there: that place is inside ${name} now. Nothing was changed.`,
-  parentGone:
-    "That place was changed by someone else. Nothing was changed. The tree now shows the latest.",
-  locationGone:
-    "That location was changed by someone else. Nothing was changed. The tree now shows the latest.",
+    t("web.locations-copy.locationsCopy.cycle", { name, name2: name }),
+  parentGone: t("web.locations-copy.locationsCopy.parentGone"),
+  locationGone: t("web.locations-copy.locationsCopy.locationGone"),
   ok: sitesCopy.ok,
 } as const;
 

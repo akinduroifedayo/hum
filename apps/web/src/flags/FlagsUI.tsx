@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type AssetFlagsView,
   type AssetRow,
@@ -1572,10 +1573,14 @@ function AddDialog({
             {nameplateFields.map((field) => {
               const key = field === "installed_on" ? null : field;
               const label = {
-                make: "Make",
-                model: "Model",
-                serial_number: "Serial number",
-                installed_on: "Installed",
+                make: t("web.flags.FlagsUI.AddDialog.body.label.make"),
+                model: t("web.flags.FlagsUI.AddDialog.body.label.model"),
+                serial_number: t(
+                  "web.flags.FlagsUI.AddDialog.body.label.serial_number",
+                ),
+                installed_on: t(
+                  "web.flags.FlagsUI.AddDialog.body.label.installed_on",
+                ),
               }[field];
               return (
                 <Row
@@ -1608,8 +1613,18 @@ function AddDialog({
               const options =
                 field.kind === "boolean"
                   ? [
-                      { id: "true", label: "Yes" },
-                      { id: "false", label: "No" },
+                      {
+                        id: "true",
+                        label: t(
+                          "web.flags.FlagsUI.AddDialog.body.options.label",
+                        ),
+                      },
+                      {
+                        id: "false",
+                        label: t(
+                          "web.flags.FlagsUI.AddDialog.body.options.label.2",
+                        ),
+                      },
                     ]
                   : field.options?.filter((choice) => !choice.removed);
               const value = plate.draft.fields[field.id] ?? "";

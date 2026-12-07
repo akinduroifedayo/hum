@@ -180,6 +180,7 @@ function usePinnedActions(): boolean {
   );
 }
 
+import { t } from "@hum/i18n/web";
 import { StatusPill } from "./WorkOrderStatusPill.tsx";
 export interface WorkOrdersPageProps {
   session: Session;
@@ -2215,7 +2216,7 @@ function WorkOrderSheet({
             <dl className="wo-plan-rows">
               {downtime ? (
                 <div className="wo-plan-wide">
-                  <dt>Asset downtime</dt>
+                  <dt>{t("web.work-orders.WorkOrdersPage.WorkOrderSheet")}</dt>
                   <dd>{downtime}</dd>
                 </div>
               ) : null}

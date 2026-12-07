@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type AssetRow,
   type AssetWorkView,
@@ -90,7 +91,9 @@ export function AssetWork({
       {asset.downtime || mayRecord || options.length > 1 ? (
         <section className="asset-section">
           <h2 className="hum-type-title-section">
-            {stopped ? "Downtime now" : "Asset downtime"}
+            {stopped
+              ? t("web.work-orders.AssetWork.AssetWork")
+              : t("web.work-orders.AssetWork.AssetWork.2")}
           </h2>
           <AssetDowntimePanel
             asset={asset}
@@ -109,7 +112,7 @@ export function AssetWork({
           online &&
           options.length > 1 ? (
             <div className="asset-downtime-actions">
-              <p>Choose the work order for this downtime.</p>
+              <p>{t("web.work-orders.AssetWork.AssetWork.3")}</p>
               {options.map((order) => (
                 <button
                   key={order.id}

@@ -29,8 +29,14 @@ export const SURFACES = [
   { dir: "packages/labels/src", surface: "server" },
 ];
 
-// Generated icon outlines, not words.
-const SKIP_FILES = new Set(["packages/session/src/asset-type-icons.ts"]);
+const SKIP_FILES = new Set([
+  // Invented record data for the development role preview.
+  "apps/web/src/asset-types/preview-api.ts",
+  "apps/web/src/locations/preview-api.ts",
+  "apps/web/src/locations/preview-assets-api.ts",
+  // Generated icon outlines.
+  "packages/session/src/asset-type-icons.ts",
+]);
 
 // JSX props that carry words. Any other prop (className, href, kind, ...) is
 // code, so its string is left alone.

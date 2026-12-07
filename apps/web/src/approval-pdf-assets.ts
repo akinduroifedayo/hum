@@ -14,6 +14,7 @@ export const DECODER_FILES = [
 ] as const;
 
 /** The decoders' folder in the build, named for the pdf.js version they belong to. */
+// i18n-ignore: build asset path
 export const decodersFolder = (version: string) => `assets/pdfjs-${version}/`;
 
 /** What a build's files lack for approving a PDF, said so the fix is clear, or null. */
@@ -25,6 +26,7 @@ export function approvalAssetsProblem(
     (name) => `${decodersFolder(version)}${name}`,
   ).filter((file) => !files.includes(file));
   if (missing.length > 0)
+    // i18n-ignore: Vite build diagnostic
     return `The build lacks pdf.js decoders (${missing.join(", ")}). The approvalPdfAssets plugin in vite.config.ts copies them from pdfjs-dist/wasm.`;
   const mjs = files.filter(
     (file) =>
@@ -33,8 +35,10 @@ export function approvalAssetsProblem(
         /(^|\/)pdf\.worker[^/]*$/.test(file)),
   );
   if (mjs.length > 0)
+    // i18n-ignore: Vite build diagnostic
     return `The approval viewer shipped module assets with the wrong extension: ${mjs.join(", ")}.`;
   if (!files.some((file) => /(^|\/)pdf\.worker[^/]*\.js$/.test(file)))
+    // i18n-ignore: Vite build diagnostic
     return "The build lacks the approval viewer's bundled pdf.js worker (.js).";
   return null;
 }

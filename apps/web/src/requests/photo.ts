@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type DraftPhoto,
   PHOTO_PART_BYTES,
@@ -44,7 +45,7 @@ export async function preparePhoto(
   const bytes = new Uint8Array(await jpeg.arrayBuffer());
   return {
     id,
-    name: file.name || "Photo",
+    name: file.name || t("web.requests.photo.preparePhoto.name"),
     file: new Blob([bytes], { type: "image/jpeg" }),
     byte_size: bytes.length,
     part_size: PHOTO_PART_BYTES,

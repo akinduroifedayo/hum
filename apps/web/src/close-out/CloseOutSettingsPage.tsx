@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type CloseOutSetting,
   currentSite,
@@ -556,13 +557,17 @@ export function CloseOutSettingsPage({
               <SheetNote
                 tone="neutral"
                 icon="wifi-off"
-                title="No connection"
+                title={t(
+                  "web.close-out.CloseOutSettingsPage.CloseOutSettingsPage.title",
+                )}
                 body={words.offlineNote}
               />
             ) : null}
 
             {load.kind === "loading" ? (
-              <p className="wo-muted">Loading…</p>
+              <p className="wo-muted">
+                {t("web.close-out.CloseOutSettingsPage.CloseOutSettingsPage")}
+              </p>
             ) : load.kind === "failed" || !loaded || !typeDraft ? (
               <div className="wo-empty">
                 <h2 className="hum-type-title-section">
