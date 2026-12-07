@@ -13,8 +13,11 @@ import {
   isSettingDirty,
   listCountLine,
   MAX_CHOICES,
+  movePick,
   renamePick,
   requiredRows,
+  resetRules,
+  rulesAreDefault,
   setCloseAutomatically,
   settingDraftError,
   settingFailureMessage,
@@ -142,6 +145,88 @@ describe("close-out settings draft", () => {
     const problems = saved.lists.breakdown.problem;
     assert.equal(problems.find((e) => e.key === "noise")?.retired_by, "admin");
     assert.equal(problems.at(-1)?.key, "e-new");
+  });
+
+  it("moves a live choice past retired ones and keeps the order on save", () => {
+    const keys = (d: ReturnType<typeof draftOfSetting>) =>
+      d.corrective.lists.cause.map((r) => r.key);
+    const start = draftOfSetting(setting);
+    const [first, second, third] = keys(start);
+    assert.ok(first && second && third);
+    const down = movePick(start, "corrective", "cause", first, 1);
+    assert.deepEqual(keys(down).slice(0, 3), [second, first, third]);
+    const up = movePick(down, "corrective", "cause", first, -1);
+    assert.deepEqual(keys(up), keys(start));
+
+    const withRetired = toggleRetired(start, "corrective", "cause", second);
+    const skipped = movePick(withRetired, "corrective", "cause", first, 1);
+    assert.deepEqual(keys(skipped).slice(0, 3), [third, second, first]);
+    assert.equal(
+      skipped.corrective.lists.cause.find((r) => r.key === second)?.retired,
+      true,
+    );
+    assert.deepEqual(
+      toSettingInput(0, skipped)
+        .lists.corrective.cause.slice(0, 3)
+        .map((e) => e.key),
+      [third, second, first],
+    );
+  });
+
+  it("leaves the draft alone when a choice is already at an end", () => {
+    const draft = draftOfSetting(setting);
+    const rows = draft.corrective.lists.cause;
+    const first = rows[0]?.id ?? "";
+    const last = rows.at(-1)?.id ?? "";
+    assert.equal(movePick(draft, "corrective", "cause", first, -1), draft);
+    assert.equal(movePick(draft, "corrective", "cause", last, 1), draft);
+    // A retired last row still counts as the end for the live one above it.
+    const retiredLast = toggleRetired(draft, "corrective", "cause", last);
+    const beforeLast = rows.at(-2)?.id ?? "";
+    assert.equal(
+      movePick(retiredLast, "corrective", "cause", beforeLast, 1),
+      retiredLast,
+    );
+  });
+
+  it("tells Hum's default rules from changed ones and resets only the rules", () => {
+    const draft = draftOfSetting(setting);
+    assert.equal(rulesAreDefault(draft, "corrective"), true);
+    const fewer = toggleRequired(draft, "corrective", "parts");
+    assert.equal(rulesAreDefault(fewer, "corrective"), false);
+    assert.equal(rulesAreDefault(fewer, "preventive"), true);
+    const auto = setCloseAutomatically(draft, "preventive", true);
+    assert.equal(rulesAreDefault(auto, "preventive"), false);
+
+    const edited = renamePick(fewer, "corrective", "cause", "wear", "Worn");
+    const reset = resetRules(
+      setCloseAutomatically(edited, "corrective", true),
+      "corrective",
+    );
+    assert.equal(rulesAreDefault(reset, "corrective"), true);
+    assert.equal(
+      isSettingDirty(setting, resetRules(fewer, "corrective")),
+      false,
+    );
+    assert.equal(
+      reset.corrective.lists.cause.find((r) => r.key === "wear")?.name,
+      "Worn",
+    );
+  });
+
+  it("words Close automatically as #384 decided", () => {
+    assert.equal(
+      closeOutSettingsCopy.closeAutomaticallyHelp,
+      "Closes once it’s Complete, its close-out is ready and no file is still uploading. Off: a supervisor reviews and closes it.",
+    );
+    assert.equal(
+      closeOutSettingsCopy.closeAutomaticallyLater,
+      "Applies from now on. Work already Complete closes once a later confirmation or file change leaves it ready with no file still uploading. Or close it by hand.",
+    );
+    assert.doesNotMatch(
+      JSON.stringify(closeOutSettingsCopy),
+      /Closed as soon as/,
+    );
   });
 
   it("words save refusals", () => {

@@ -592,7 +592,6 @@ export function confirmForCommand(
 export interface CloseOutSummaryRow {
   label: string;
   value: string;
-  required: boolean;
 }
 
 export function closeOutSummary(
@@ -605,7 +604,6 @@ export function closeOutSummary(
       rows.push({
         label: closeOutFieldLabels[which],
         value: closeOut?.[which]?.text ?? words.notGiven,
-        required: layout.required[which],
       });
     const parts = closeOut?.parts_used ?? null;
     rows.push({
@@ -616,11 +614,9 @@ export function closeOutSummary(
           : parts.length === 0
             ? words.noPartsUsed
             : parts.map((p) => words.partLine(p.name, p.quantity)).join(", "),
-      required: layout.required.parts,
     });
   }
-  if (closeOut?.note)
-    rows.push({ label: words.note, value: closeOut.note, required: false });
+  if (closeOut?.note) rows.push({ label: words.note, value: closeOut.note });
   return rows;
 }
 
