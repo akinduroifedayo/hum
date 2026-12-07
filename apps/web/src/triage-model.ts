@@ -3,6 +3,7 @@ import {
   type CriticalityAnswers,
   isLocked,
   MAX_TRIAGE_REASON_LENGTH,
+  type MainPhoto,
   type Priority,
   type PrioritySetting,
   type SiteRequest,
@@ -30,6 +31,8 @@ export interface TriageAsset {
   code: string | null;
   location_id: string;
   criticality: CriticalityAnswers | null;
+  asset_type_id?: string | null;
+  main_photo?: MainPhoto | null;
 }
 
 export interface TriagePlace {

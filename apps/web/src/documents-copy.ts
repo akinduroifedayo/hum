@@ -22,6 +22,7 @@ export const words = {
   tryAgain: "Try again",
   download: "Download",
   open: (title: string) => `Open ${title}`,
+  openShort: "Open",
   downloadTitle: (title: string) => `Download ${title}`,
   needsUpdate: "Needs update",
   close: "Close",

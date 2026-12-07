@@ -19,6 +19,7 @@ import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { InfoRow, Section, WideButton } from "../asset-types/ui";
+import { AssetPicture } from "../assets/picture";
 import { timeText } from "../audit/model.ts";
 import { newDeviceId } from "../auth/device-id.ts";
 import { RowPill } from "../locations/LocationRow";
@@ -44,6 +45,9 @@ export interface PhoneRequests extends TriageContext {
   suggestions: Readonly<Record<string, RequestSuggestion | undefined>>;
   orders: readonly TriageOrder[];
   placeOf: (request: SiteRequest) => string;
+  pictureOf?: (
+    request: SiteRequest,
+  ) => Omit<Parameters<typeof AssetPicture>[0], "slot"> | null;
   timeZone: string;
   /** Saves the decision on this phone; it goes to Hum when the phone syncs. */
   decide: (requestId: string, decision: TriageDecision) => void;
@@ -126,6 +130,7 @@ function RequestRowView({
   const pill = queued
     ? { ...stateTag(queuedState(queued.state)), reason: null }
     : null;
+  const picture = requests.pictureOf?.(request) ?? null;
   return (
     <Press
       label={[
@@ -144,6 +149,7 @@ function RequestRowView({
         { paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin },
       ]}
     >
+      {picture ? <AssetPicture {...picture} slot="row" /> : null}
       <View style={styles.fill}>
         <HumText type="meta" mono color={colors.textMuted}>
           {requests.placeOf(request)}
@@ -164,7 +170,11 @@ function RequestRowView({
           </HumText>
         ) : null}
       </View>
-      {pill ? <RowPill pill={pill} /> : null}
+      {pill ? (
+        <RowPill pill={pill} />
+      ) : (
+        <Icon name="chevron-right" size={16} color={colors.textMuted} />
+      )}
     </Press>
   );
 }
@@ -252,9 +262,11 @@ export function RequestSheet({
     setPanel(next);
   };
 
+  const picture = requests.pictureOf?.(request) ?? null;
   return (
     <View style={styles.sheet}>
       <View style={styles.heading}>
+        {picture ? <AssetPicture {...picture} slot="work" openable /> : null}
         <HumText type="meta" mono color={colors.textMuted}>
           {requests.placeOf(request)}
         </HumText>
@@ -431,7 +443,7 @@ export function RequestSheet({
                     .join(" · ")}
                   trailing={
                     w.id === target ? (
-                      <Icon name="check" size={16} color={colors.focus} />
+                      <Icon name="check" size={16} color={colors.textPrimary} />
                     ) : undefined
                   }
                   onPress={() => setTarget(w.id)}
@@ -469,7 +481,7 @@ export function RequestSheet({
                 )}
               </HumText>
               {includeRelated ? (
-                <Icon name="check" size={16} color={colors.focus} />
+                <Icon name="check" size={16} color={colors.textPrimary} />
               ) : null}
             </Press>
           ) : null}
@@ -520,7 +532,7 @@ export function RequestSheet({
                     reason.trim() === "" ? s : `${reason.trimEnd()} ${s}`,
                   )
                 }
-                style={[styles.chip, { borderColor: colors.hairline }]}
+                style={[styles.chip, { borderColor: colors.hairlineStrong }]}
               >
                 <HumText type="body" color={colors.textPrimary}>
                   {s}
@@ -573,7 +585,7 @@ const styles = StyleSheet.create({
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   chip: {
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: spacing.md,
     justifyContent: "center",
     borderWidth: StyleSheet.hairlineWidth,

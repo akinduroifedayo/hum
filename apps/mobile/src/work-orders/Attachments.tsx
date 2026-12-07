@@ -182,7 +182,10 @@ export function Attachments({
             }}
             style={[
               styles.tile,
-              { backgroundColor: colors.surface, borderColor: colors.hairline },
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.hairlineStrong,
+              },
             ]}
           >
             <Icon name="camera" size={22} color={colors.textPrimary} />
@@ -199,7 +202,7 @@ export function Attachments({
               styles.tile,
               {
                 backgroundColor: colors.surface,
-                borderColor: recording ? colors.redline : colors.hairline,
+                borderColor: recording ? colors.redline : colors.hairlineStrong,
               },
             ]}
           >
@@ -322,7 +325,7 @@ export function Attachments({
                     <Icon
                       name={now ? "pause" : "play"}
                       size={20}
-                      color={colors.focus}
+                      color={colors.textPrimary}
                     />
                   </Press>
                 ) : (
@@ -476,6 +479,8 @@ function PhotoCamera({
   );
 }
 
+const photoTileSize = 76;
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   centred: { alignItems: "center", justifyContent: "center" },
@@ -495,11 +500,11 @@ const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: radius.pill },
   thumbs: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   thumbSlot: { gap: spacing.unit, alignItems: "flex-start" },
-  missingUnderThumb: { width: 88 },
+  missingUnderThumb: { width: photoTileSize },
   thumb: {
-    width: 88,
-    height: 88,
-    borderRadius: radius.md,
+    width: photoTileSize,
+    height: photoTileSize,
+    borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },

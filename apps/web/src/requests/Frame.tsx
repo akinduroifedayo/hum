@@ -19,7 +19,9 @@ export function Frame({
     <div className={`req-page${wide ? " is-wide" : ""}`}>
       <header className="req-head">
         <span className="req-brand">
-          <Icon id="brand" size={18} />
+          <span className="dock-brand" aria-hidden="true">
+            <Icon id="brand" size={18} />
+          </span>
           {words.hum}
         </span>
         {site ? (
@@ -86,7 +88,7 @@ export function PlaceCard({
     <div className="req-place">
       {place.kind === "location" ? (
         <span className="req-place-tile" aria-hidden="true">
-          <Icon id="pin" size={28} />
+          <Icon id="pin" size={32} />
         </span>
       ) : (
         <AssetPicture
@@ -104,7 +106,7 @@ export function PlaceCard({
       )}
       <div className="req-place-text">
         <span className="req-place-name">{place.name}</span>
-        <span className="req-place-code">{place.code}</span>
+        <span className="hum-tag-id req-place-code">{place.code}</span>
         {place.path.length > 0 ? (
           <span className="req-place-path" title={place.path.join(" › ")}>
             {shownPath(place.path)}

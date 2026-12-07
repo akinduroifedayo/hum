@@ -225,7 +225,10 @@ function Row({
         <span className="doc-meta hum-type-telemetry">{meta}</span>
       </span>
       {needsUpdate(row) ? (
-        <span className="doc-badge">{words.needsUpdate}</span>
+        <span className="doc-badge">
+          <Icon id="warning" size={14} />
+          {words.needsUpdate}
+        </span>
       ) : null}
     </>
   );
@@ -241,13 +244,13 @@ function Row({
         {body}
         {action === "open" ? (
           <span className="doc-trail" aria-hidden="true">
-            <Icon id="chevron-right" size={16} />
+            <span className="doc-trail-button">{words.openShort}</span>
           </span>
         ) : null}
       </button>
       {action === "download" ? (
         <a
-          className="doc-trail doc-download"
+          className="hum-btn hum-btn--secondary doc-download"
           href={contentPath(row.newest.id, true)}
           download={row.newest.file_name}
           aria-label={words.downloadTitle(row.title)}

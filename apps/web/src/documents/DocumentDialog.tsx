@@ -86,7 +86,7 @@ export function DocumentDialog({
         else close();
       }}
     >
-      <header className="doc-page-head">
+      <header className="doc-page-head" data-theme="dark">
         <div className="doc-page-title">
           <h2 id={titleId} className="hum-type-title-section">
             {detail?.title ?? words.documents}
@@ -157,7 +157,7 @@ export function DocumentDialog({
         </div>
       </header>
       <div className="doc-page-body">
-        <div className="doc-viewer-lane">
+        <div className="doc-viewer-lane" data-theme="dark">
           {failed && !detail ? (
             <Retry text={words.viewerFailed} onRetry={() => void load()} />
           ) : file ? (
@@ -415,7 +415,10 @@ function Notes({ detail }: { detail: DocumentDetail }) {
       aria-label={words.needsUpdate}
     >
       <p className="doc-note-head">
-        <span className="doc-badge">{words.needsUpdate}</span>
+        <span className="doc-badge">
+          <Icon id="warning" size={14} />
+          {words.needsUpdate}
+        </span>
         <span>{words.notesTitle(detail.notes.length)}</span>
       </p>
       <ul className="doc-notes">

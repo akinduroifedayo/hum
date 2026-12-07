@@ -1281,6 +1281,21 @@ export function SignedIn({
               ""
             );
           },
+          pictureOf: (request) => {
+            const asset = request.asset_id
+              ? assetNodes.find((a) => a.id === request.asset_id)
+              : undefined;
+            return asset
+              ? {
+                  assetId: asset.id,
+                  name: asset.name,
+                  mainPhoto: asset.main_photo,
+                  type:
+                    (types ?? []).find((t) => t.id === asset.asset_type_id) ??
+                    null,
+                }
+              : null;
+          },
           timeZone: currentSite(session).time_zone,
           setting: workOrderData.setting,
           criticalityOf: (assetId) =>

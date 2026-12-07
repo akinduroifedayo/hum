@@ -741,6 +741,7 @@ export function WorkOrdersPage({
           orders={orders}
           setting={view?.priority_setting ?? null}
           assets={assets}
+          assetTypes={assetTypes}
           places={places}
           online={online}
           layout={layout}
@@ -2105,7 +2106,10 @@ function Attachments({
 
 function MissingPill({ item }: { item: MediaItem }) {
   return item.missing ? (
-    <span className="wo-pill is-slate">{mediaCopy.missing}</span>
+    <span className="wo-pill is-slate">
+      <Icon id={item.kind === "photo" ? "image-off" : "mic-off"} size={14} />
+      {mediaCopy.missing}
+    </span>
   ) : null;
 }
 
@@ -2145,7 +2149,6 @@ function Recording({
   return (
     <li className="wo-recording">
       <div className="wo-recording-head">
-        {item.missing ? <Icon id="mic-off" size={16} /> : null}
         <span className="wo-recording-name">{mediaCopy.recording}</span>
         {item.length ? <span className="wo-mono">{item.length}</span> : null}
         <MissingPill item={item} />

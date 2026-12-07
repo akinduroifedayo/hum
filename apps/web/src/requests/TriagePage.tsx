@@ -1,5 +1,6 @@
 import {
   bySuggestedUrgency,
+  mainPhotoPath,
   nextRequest,
   type PrioritySetting,
   type RequestSuggestion,
@@ -29,6 +30,7 @@ import {
   useState,
 } from "react";
 import { Row } from "../asset-types/TypeDialogs.tsx";
+import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import type { Layout } from "../shell-model.ts";
 import type { TriageApi, TriageResult } from "../triage-api.ts";
@@ -59,6 +61,7 @@ import {
 } from "../triage-model.ts";
 import { mediaContentPath } from "../work-orders-api.ts";
 import { codeOf } from "../work-orders-model.ts";
+import { RequestStatePill } from "./StatePill.tsx";
 import { useSuggestions } from "./useSuggestions.ts";
 import { useTriage } from "./useTriage.ts";
 
@@ -121,6 +124,7 @@ export interface TriagePageProps {
   orders: readonly WorkOrder[];
   setting: PrioritySetting | null;
   assets: readonly TriageAsset[];
+  assetTypes?: ReadonlyMap<string, { drawing: string | null }>;
   places: readonly TriagePlace[];
   online: boolean;
   layout: Layout;
@@ -141,6 +145,7 @@ export function TriagePage({
   orders,
   setting,
   assets,
+  assetTypes,
   places,
   online,
   layout,
@@ -319,14 +324,25 @@ export function TriagePage({
           />
         </label>
         {likelyCount ? (
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary triage-filter"
-            aria-pressed={likelyOnly}
-            onClick={() => setLikelyOnly(!likelyOnly)}
-          >
-            {words.likelyFilter(likelyCount)}
-          </button>
+          <fieldset className="triage-chips">
+            <legend className="sr-only">{words.filtersLabel}</legend>
+            <button
+              type="button"
+              className="triage-chip"
+              aria-pressed={!likelyOnly}
+              onClick={() => setLikelyOnly(false)}
+            >
+              {words.allFilter(waiting.length)}
+            </button>
+            <button
+              type="button"
+              className="triage-chip"
+              aria-pressed={likelyOnly}
+              onClick={() => setLikelyOnly(true)}
+            >
+              {words.likelyFilter(likelyCount)}
+            </button>
+          </fieldset>
         ) : null}
       </div>
       <ul className="wo-queue" aria-label={words.queueLabel(siteName)}>
@@ -519,6 +535,13 @@ export function TriagePage({
               asset={
                 current.asset_id ? assetById.get(current.asset_id) : undefined
               }
+              assetType={
+                assetTypes?.get(
+                  (current.asset_id
+                    ? assetById.get(current.asset_id)?.asset_type_id
+                    : null) ?? "",
+                ) ?? null
+              }
               place={placeLine(current, assetById, placeById)}
               placeShort={placeName(current, assetById, placeById)}
               orders={orders}
@@ -622,6 +645,7 @@ function RequestSheet({
   suggestion,
   related,
   asset,
+  assetType,
   place,
   placeShort,
   orders,
@@ -639,6 +663,7 @@ function RequestSheet({
   suggestion?: RequestSuggestion | null;
   related?: SiteRequest;
   asset: TriageAsset | undefined;
+  assetType: { drawing: string | null } | null;
   place: string;
   placeShort: string;
   orders: readonly WorkOrder[];
@@ -747,9 +772,10 @@ function RequestSheet({
     <article className="wo-page">
       <div className="wo-title-block">
         <p className="wo-meta">
-          <span className="wo-pill is-slate">
-            {words.states[request.state]}
-          </span>
+          <RequestStatePill
+            state={request.state}
+            label={words.states[request.state]}
+          />
           <span>
             {words.waitingSince(
               siteDayTime(request.created_at, timeZone),
@@ -757,7 +783,21 @@ function RequestSheet({
             )}
           </span>
         </p>
-        <h1 className="wo-title">{place}</h1>
+        <div className="triage-title-row">
+          {asset ? (
+            <AssetPicture
+              src={
+                asset.main_photo
+                  ? mainPhotoPath(asset.id, asset.main_photo)
+                  : null
+              }
+              name={asset.name}
+              type={assetType}
+              slot="work"
+            />
+          ) : null}
+          <h1 className="wo-title">{place}</h1>
+        </div>
         <p className="at-help">
           {request.created_by ? words.fromPerson : words.fromLabel}
         </p>
@@ -849,6 +889,7 @@ function RequestSheet({
             aria-keyshortcuts="A"
             onClick={() => onPanel("approve")}
           >
+            <Icon id="status-approved" size={16} />
             {words.approve}
           </button>
           <button
@@ -858,6 +899,7 @@ function RequestSheet({
             aria-keyshortcuts="M"
             onClick={() => onPanel("merge")}
           >
+            <Icon id="link" size={16} />
             {words.merge}
           </button>
           <button
@@ -867,6 +909,7 @@ function RequestSheet({
             aria-keyshortcuts="R"
             onClick={() => onPanel("reject")}
           >
+            <Icon id="close" size={16} />
             {words.reject}
           </button>
         </div>
@@ -1101,7 +1144,10 @@ function RequestSheet({
           </fieldset>
           {reason.trim() ? (
             <section className="wo-note" aria-label={words.preview}>
-              <span className="wo-pill is-slate">{words.states.rejected}</span>
+              <RequestStatePill
+                state="rejected"
+                label={words.states.rejected}
+              />
               <p>{reason.trim()}</p>
             </section>
           ) : null}
@@ -1109,7 +1155,7 @@ function RequestSheet({
             {cancel}
             <button
               type="submit"
-              className="hum-btn is-destructive"
+              className="hum-btn hum-btn--primary"
               disabled={busy || !online}
               aria-busy={busy ? true : undefined}
             >

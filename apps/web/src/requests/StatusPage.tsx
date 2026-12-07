@@ -9,7 +9,9 @@ import { photoUrl, type RequestsApi } from "../requests-api.ts";
 import { requestsCopy as words } from "../requests-copy.ts";
 import { shownLink, stampText, timeline } from "../requests-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { Frame, Guard, PlaceCard } from "./Frame.tsx";
+import { RequestStatePill } from "./StatePill.tsx";
 
 type Load =
   | { kind: "loading" }
@@ -113,9 +115,10 @@ function Status({ status, token }: { status: RequestStatus; token: string }) {
         </div>
       </aside>
       <section className="req-card" aria-labelledby="req-status-title">
-        <span className={`req-state is-${decision.state}`}>
-          {words.states[decision.state]}
-        </span>
+        <RequestStatePill
+          state={decision.state}
+          label={words.states[decision.state]}
+        />
         <h1 id="req-status-title" className="req-title">
           {words.headline[decision.state]}
         </h1>
@@ -135,9 +138,7 @@ function Status({ status, token }: { status: RequestStatus; token: string }) {
         ) : decision.state === "approved" || decision.state === "merged" ? (
           <div className="req-work">
             <span className="req-label">{words.workStatus}</span>
-            <span className="req-work-status">
-              {words.workStatusLabel(decision.work_order_status)}
-            </span>
+            <StatusPill status={decision.work_order_status} />
           </div>
         ) : null}
 

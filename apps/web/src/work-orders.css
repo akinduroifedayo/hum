@@ -750,7 +750,7 @@
 }
 .wo-photos {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(88px, 140px));
   gap: var(--space-md);
   margin: 0 0 var(--space-lg);
   padding: 0;
@@ -758,14 +758,18 @@
 }
 .wo-photo {
   display: grid;
+  align-content: start;
   gap: 4px;
+  min-width: 0;
 }
 .wo-photo-tile {
   display: grid;
   place-items: center;
-  aspect-ratio: 4 / 3;
+  width: 88px;
+  height: 88px;
+  box-sizing: border-box;
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--bg-elevated);
   color: var(--text-muted);
   overflow: hidden;
@@ -1458,16 +1462,69 @@ td.wo-muted {
 }
 
 .triage-ai {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border-radius: var(--radius-status);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--signal-focus) 40%, transparent);
   color: var(--signal-focus);
-  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-  border-radius: 12px;
-  padding: 1px 6px;
-  font-size: 0.75rem;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
   white-space: nowrap;
 }
 
-.triage-filter[aria-pressed="true"] {
-  outline: 1px solid var(--focus-ring);
+.triage-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.triage-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 var(--space-md);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--bg-sheet);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--type-meta-size);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.triage-chip[aria-pressed="true"] {
+  background: var(--text-primary);
+  box-shadow: none;
+  color: var(--bg-sheet);
+}
+@media (hover: hover) and (pointer: fine) {
+  .triage-chip:hover:not([aria-pressed="true"]) {
+    background: var(--bg-tray);
+  }
+}
+.triage-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.shell.is-narrow .triage-chip {
+  min-height: 44px;
+}
+
+.triage-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
 }
 
 /* #158: Hold panel, per-person time strip, Put on hold dialog, Admin hold reasons */
