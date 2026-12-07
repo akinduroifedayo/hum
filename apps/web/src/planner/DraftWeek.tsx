@@ -6,6 +6,7 @@ import {
   weekDaysOf,
 } from "@hum/session";
 import { useEffect, useReducer, useRef } from "react";
+import { plannerWeekCopy } from "../planner-week-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { WeekApi } from "../week-api.ts";
 import { weekCopy as words } from "../week-copy.ts";
@@ -182,15 +183,21 @@ export function DraftWeekRow({
   return null;
 }
 
+type DraftPerson = { id: string; name: string };
+
 function PlacementEditor({
   editor,
   state,
   ctx,
+  people,
+  workers,
   dispatch,
 }: {
   editor: DraftEditor;
   state: Extract<DraftState, { kind: "open" }>;
   ctx: WeekDraftContext;
+  people: readonly DraftPerson[];
+  workers: readonly DraftPerson[];
   dispatch: (action: DraftAction) => void;
 }) {
   const choices = shiftCrewChoices(ctx.shifts, ctx.crews);
@@ -198,6 +205,10 @@ function PlacementEditor({
   const set = (change: Partial<DraftEditor>) =>
     dispatch({ type: "edit", editor: { ...editor, ...change } });
   const id = `wk-edit-${editor.workOrderId}`;
+  const currentLead =
+    editor.leadId && !workers.some((worker) => worker.id === editor.leadId)
+      ? people.find((person) => person.id === editor.leadId)
+      : null;
   return (
     <div className="wk-editor">
       <label className="hum-field">
@@ -233,6 +244,35 @@ function PlacementEditor({
             </option>
           ))}
         </select>
+      </label>
+      <label className="hum-field">
+        <span className="hum-field-label">{plannerWeekCopy.leadLabel}</span>
+        <select
+          className="hum-input"
+          value={editor.leadId ?? ""}
+          onChange={(e) => set({ leadId: e.target.value || null })}
+        >
+          <option value="">{plannerWeekCopy.noLead}</option>
+          {currentLead ? (
+            <option value={currentLead.id}>{currentLead.name}</option>
+          ) : null}
+          {workers.map((worker) => (
+            <option key={worker.id} value={worker.id}>
+              {worker.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="hum-field">
+        <span className="hum-field-label">
+          {plannerWeekCopy.startTimeLabel}
+        </span>
+        <input
+          type="time"
+          className="hum-input"
+          value={editor.startTime ?? ""}
+          onChange={(e) => set({ startTime: e.target.value || null })}
+        />
       </label>
       {preview?.ok ? (
         <div className="wk-editor-preview" id={`${id}-preview`}>
@@ -305,11 +345,15 @@ function PlacementRow({
   view,
   state,
   ctx,
+  people,
+  workers,
   dispatch,
 }: {
   view: DraftRowView;
   state: Extract<DraftState, { kind: "open" }>;
   ctx: WeekDraftContext;
+  people: readonly DraftPerson[];
+  workers: readonly DraftPerson[];
   dispatch: (action: DraftAction) => void;
 }) {
   const { row } = view;
@@ -344,6 +388,8 @@ function PlacementRow({
           editor={state.editor}
           state={state}
           ctx={ctx}
+          people={people}
+          workers={workers}
           dispatch={dispatch}
         />
       ) : (
@@ -360,6 +406,8 @@ function PlacementRow({
                   day: row.day,
                   shiftId: row.shift_id,
                   crewId: row.crew_id,
+                  leadId: row.lead_id,
+                  startTime: row.start_time,
                 },
               })
             }
@@ -388,6 +436,7 @@ export function DraftWeekSheet({
   state,
   ctx,
   people,
+  workers,
   dispatch,
   onConfirm,
 }: {
@@ -396,7 +445,8 @@ export function DraftWeekSheet({
     shifts: readonly SiteShift[];
     crews: readonly SiteCrew[];
   };
-  people: readonly { id: string; name: string }[];
+  people: readonly DraftPerson[];
+  workers: readonly DraftPerson[];
   dispatch: (action: DraftAction) => void;
   onConfirm: () => void;
 }) {
@@ -488,6 +538,8 @@ export function DraftWeekSheet({
               view={view}
               state={state}
               ctx={ctx}
+              people={people}
+              workers={workers}
               dispatch={dispatch}
             />
           ))}

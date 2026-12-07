@@ -32,6 +32,8 @@ export interface DraftEditor {
   day: string;
   shiftId: string;
   crewId: string | null;
+  leadId: string | null;
+  startTime: string | null;
 }
 
 export type DraftState =
@@ -91,7 +93,11 @@ export function draftReducer(
         ...action.ctx,
         placements: action.placements,
       });
-      if (proposal.rows.length === 0) return { kind: "nothing" };
+      if (
+        proposal.rows.length === 0 &&
+        !proposal.leftInBacklog.some((order) => order.status === "planned")
+      )
+        return { kind: "nothing" };
       return {
         kind: "open",
         proposal,
@@ -120,7 +126,7 @@ export function draftReducer(
         proposal: editDraftPlacement(
           state.proposal,
           editor.workOrderId,
-          { day: editor.day, shiftId: editor.shiftId, crewId: editor.crewId },
+          editor,
           action.ctx,
         ),
         edited: true,
@@ -185,6 +191,8 @@ export function confirmRequest(
       day: row.day,
       shift_id: row.shift_id,
       crew_id: row.crew_id,
+      lead_id: row.lead_id,
+      scheduled_start_time: row.start_time,
     })),
   };
 }
@@ -225,7 +233,7 @@ export function draftSheetOf(
   const rows = proposal.rows.map((row): DraftRowView => {
     const shift = ctx.shifts.find((s) => s.id === row.shift_id);
     const crew = ctx.crews.find((c) => c.id === row.crew_id);
-    const lead = people.find((p) => p.id === row.order.lead_id);
+    const lead = people.find((p) => p.id === row.lead_id);
     const unmet = unmetChecks(row.order.readiness);
     return {
       row,
@@ -233,6 +241,7 @@ export function draftSheetOf(
         shortDay(row.day),
         shift?.name,
         crew?.name,
+        row.start_time,
         lead ? words.lead(lead.name) : undefined,
       ]
         .filter((part): part is string => Boolean(part))

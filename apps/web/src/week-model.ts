@@ -5,13 +5,16 @@ import {
   formatHours,
   isoWeekday,
   isoWeekNumber,
+  type NumberedBaseline,
   type SiteCrew,
   type SiteShift,
+  shownAt,
   siteClock,
   siteToday,
   WEEKDAY_SHORT,
-  type WeekScheduleChange,
+  type WeekHistoryItem,
   type WorkOrder,
+  weekTimeline,
 } from "@hum/session";
 import type { WeekView } from "./week-api.ts";
 import { weekCopy as words } from "./week-copy.ts";
@@ -176,11 +179,7 @@ export interface WeekBand {
  * The locked band, or null before the first lock. The percentage is whole
  * and rounded down, so `100%` means every baseline work order is done.
  */
-export function weekBandOf(
-  view: WeekView,
-  orders: readonly WorkOrder[],
-  timeZone: string,
-): WeekBand | null {
+export function weekBandOf(view: WeekView, timeZone: string): WeekBand | null {
   const { week, report } = view;
   if (!week) return null;
   const total = report?.baselineCount ?? 0;
@@ -195,36 +194,41 @@ export function weekBandOf(
             Math.floor((done / total) * 100),
           ),
         };
-  const ids = breakInIds(view);
-  const hours = orders
-    .filter((o) => ids.has(o.id))
-    .reduce((sum, o) => sum + (o.estimated_hours ?? 0), 0);
+  const worked = report?.breakInWorkedCount ?? 0;
+  const hours = (report?.breakInWorkedMs ?? 0) / 3_600_000;
   return {
     compliance,
     breakIn:
-      ids.size === 0
+      worked === 0
         ? { value: "0", zero: true }
-        : { value: `${ids.size} · ${formatHours(hours)} h`, zero: false },
+        : { value: `${worked} · ${formatHours(hours)} h`, zero: false },
     baseline: baselineLine(view, timeZone),
   };
 }
 
-function baselineLine({ week }: WeekView, timeZone: string): string {
+function baselineLine({ week, baselines }: WeekView, timeZone: string): string {
   if (!week) return "";
+  const number = baselines[0]?.number ?? 1;
   if (!week.locked && week.unlocked_at && week.unlocked_by_name)
-    return words.unlockedBy(
-      siteMoment(week.unlocked_at, timeZone),
-      week.unlocked_by_name,
-    );
-  return words.lockedBy(
+    return [
+      words.baselineNumber(number),
+      words.unlockedBy(
+        siteMoment(week.unlocked_at, timeZone),
+        week.unlocked_by_name,
+      ),
+    ].join(" · ");
+  const locked = words.lockedBy(
     siteMoment(week.locked_at, timeZone),
     week.locked_by_name,
   );
+  return number > 1 ? `${words.baselineNumber(number)} · ${locked}` : locked;
 }
 
-/** Work orders Hum counts as Break-in work this week. */
-export function breakInIds(view: WeekView | null): ReadonlySet<string> {
-  return new Set(view?.report?.breakIn.map((b) => b.work_order_id) ?? []);
+/** Work orders with a Break-in marker on the locked planner grid. */
+export function breakInTileIds(view: WeekView | null): ReadonlySet<string> {
+  return new Set(
+    view?.week?.locked ? view.report?.breakIn.map((b) => b.work_order_id) : [],
+  );
 }
 
 /** A Break-in tile's accessible name: `WO-1093, Clear infeed jam, 3 h, break-in work`. */
@@ -276,26 +280,36 @@ export function placeText(
     .join(" · ");
 }
 
-export interface ScheduleChangeRow {
+export type ScheduleChangeRow = {
   id: string;
-  /** `break-in` for work added from the backlog, `history` for a move. */
-  icon: "break-in" | "history";
-  code: string;
-  title: string;
-  /** `Tue 8 · Day shift · Crew A → Thu 10 · Day shift · Crew B`. */
-  move: string;
   by: string;
   reason: string | null;
-  breakIn: boolean;
-}
+} & (
+  | { icon: "lock"; title: string }
+  | {
+      icon: "break-in" | "history";
+      code: string;
+      title: string;
+      /** `Tue 8 · Day shift · Crew A → Thu 10 · Day shift · Crew B`. */
+      move: string;
+      breakIn: boolean;
+    }
+);
 
 export interface ScheduleChangesView {
   count: number;
-  weekNumber: number;
-  baseline: { meta: string; unlockReason: string | null } | null;
-  /** Newest first. */
-  since: ScheduleChangeRow[];
-  before: ScheduleChangeRow[];
+  baselines: {
+    number: number;
+    current: boolean;
+    meta: string;
+    unlockReason: string | null;
+    /** Newest first. */
+    rows: ScheduleChangeRow[];
+  }[];
+}
+
+export function scheduleChangesCount(view: WeekView | null): number {
+  return view ? view.changes.length + view.events.length : 0;
 }
 
 export function scheduleChangesOf(
@@ -303,14 +317,35 @@ export function scheduleChangesOf(
   ctx: PlanContext,
   timeZone: string,
 ): ScheduleChangesView {
-  const { week, baseline, report } = view;
-  const breakIn = breakInIds(view);
-  const planned = new Set(baseline?.entries.map((e) => e.work_order_id));
-  const rowOf = (c: WeekScheduleChange): ScheduleChangeRow => {
+  const timeline = weekTimeline({
+    baselines: view.baselines.map(({ baseline }) => baseline),
+    events: view.events,
+    changes: view.changes,
+  });
+  const rowOf = (
+    item: WeekHistoryItem,
+    { baseline, report }: NumberedBaseline,
+  ): ScheduleChangeRow => {
+    if (item.kind === "event") {
+      const { event } = item;
+      return {
+        id: event.id,
+        icon: "lock",
+        title: event.kind === "locked" ? words.locked : words.unlocked,
+        by: words.byAt(
+          event.actor_name,
+          siteMoment(event.created_at, timeZone),
+        ),
+        reason: event.reason,
+      };
+    }
+    const { change: c } = item;
     const order = ctx.orders.find((o) => o.id === c.work_order_id);
-    const entry = baseline?.entries.find(
-      (e) => e.work_order_id === c.work_order_id,
-    );
+    const entry =
+      baseline.entries.find((e) => e.work_order_id === c.work_order_id) ??
+      view.baselines
+        .flatMap((b) => b.baseline.entries)
+        .find((e) => e.work_order_id === c.work_order_id);
     const from = placeText(
       { day: c.from_day, shiftId: c.from_shift_id, crewId: c.from_crew_id },
       ctx.shifts,
@@ -321,54 +356,59 @@ export function scheduleChangesOf(
       ctx.shifts,
       ctx.crews,
     );
+    const added =
+      inWeek(ctx.weekStart, c.to_day) &&
+      !inWeek(ctx.weekStart, c.from_day) &&
+      !baseline.entries.some((e) => e.work_order_id === c.work_order_id);
     return {
       id: c.id,
-      icon:
-        c.from_day === null && !planned.has(c.work_order_id)
-          ? "break-in"
-          : "history",
+      icon: added ? "break-in" : "history",
       code: order?.code ?? entry?.code ?? "",
       title: order?.title ?? entry?.title ?? "",
       move: `${from} → ${to}`,
-      by: words.byAt(
-        c.actor_name,
-        siteMoment(c.made_at ?? c.created_at, timeZone),
-      ),
+      by: words.byAt(c.actor_name, siteMoment(shownAt(c), timeZone)),
       reason: c.reason,
-      breakIn: breakIn.has(c.work_order_id),
+      breakIn:
+        added ||
+        report.breakIn.some((b) => b.work_order_id === c.work_order_id),
     };
   };
-  const since = baseline
-    ? view.changes.filter((c) => c.created_at >= baseline.created_at)
-    : view.changes;
-  const before = baseline
-    ? view.changes.filter((c) => c.created_at < baseline.created_at)
-    : [];
-  const meta = week
-    ? [
+
+  return {
+    count: scheduleChangesCount(view),
+    baselines: view.baselines.map((item, index) => {
+      const { baseline, number, report } = item;
+      const unlock = view.events.find(
+        (e) => e.baseline_id === baseline.id && e.kind === "unlocked",
+      );
+      const meta = [
         words.lockedBy(
-          siteMoment(week.locked_at, timeZone),
-          week.locked_by_name,
+          siteMoment(baseline.created_at, timeZone),
+          baseline.locked_by_name,
         ),
-        ...(!week.locked && week.unlocked_at && week.unlocked_by_name
+        ...(unlock
           ? [
               words.unlockedBy(
-                siteMoment(week.unlocked_at, timeZone),
-                week.unlocked_by_name,
+                siteMoment(unlock.created_at, timeZone),
+                unlock.actor_name,
               ),
             ]
           : []),
-        words.complete(report?.completedCount ?? 0, report?.baselineCount ?? 0),
-      ].join(" · ")
-    : null;
-  return {
-    count: view.changes.length,
-    weekNumber: isoWeekNumber(ctx.weekStart),
-    baseline:
-      week && meta
-        ? { meta, unlockReason: week.locked ? null : week.unlock_reason }
-        : null,
-    since: since.map(rowOf),
-    before: before.map(rowOf),
+        words.complete(report.completedCount, report.baselineCount),
+      ].join(" · ");
+      return {
+        number,
+        current: index === 0,
+        meta,
+        unlockReason: unlock?.reason ?? null,
+        rows: timeline
+          .filter((entry) =>
+            entry.kind === "event"
+              ? entry.event.baseline_id === baseline.id
+              : entry.baseline === number,
+          )
+          .map((entry) => rowOf(entry, item)),
+      };
+    }),
   };
 }
