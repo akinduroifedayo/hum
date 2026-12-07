@@ -52,6 +52,7 @@ const WHY_LATE: Record<LateReason, string> = {
   access_ended: copy.afterAccessEnded,
   closed: copy.afterClosed,
   cancelled: copy.afterCancelled,
+  signed_off: copy.afterSignedOff,
 };
 
 export function whyLate(reason: LateReason): string {

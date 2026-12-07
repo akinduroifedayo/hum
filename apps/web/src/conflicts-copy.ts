@@ -141,6 +141,7 @@ export const conflictsCopy = {
   afterAccessEnded: "After access ended",
   afterClosed: "After it was Closed",
   afterCancelled: "After it was Cancelled",
+  afterSignedOff: "Recorded after sign-off",
   workOrders: "Work orders",
   rowWhy: (why: string, name: string) => `${why} · ${name}`,
   lateTitleRetired: (noun: string) => `Arrived after this ${noun} was Retired`,

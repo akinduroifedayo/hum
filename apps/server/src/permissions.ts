@@ -51,6 +51,8 @@ const holdMove = {
   why: "from Approved or Planned the planner's row, from Scheduled or In progress the Start/Complete row with WO rule 8 (#158)",
 } as const;
 
+const buildChecklists = { kind: "action", action: "buildChecklists" } as const;
+
 const flag = { kind: "action", action: "flagEquipment" } as const;
 const handleFlag = { kind: "action", action: "handleEquipmentFlag" } as const;
 
@@ -155,8 +157,9 @@ export const ROUTE_RULES = {
     action: "triageRequests",
   },
   "POST /api/sites/:siteId/work-orders": {
-    kind: "action",
-    action: "planWorkOrders",
+    kind: "anyOf",
+    actions: ["planWorkOrders", "startAndCompleteWork"],
+    why: "a Planner raises any; someone on the work raises a follow-up from a checklist step (WO rule 22, #171, `workOrderCreateAction`)",
   },
   // Any reader asks; only a Planner at a site with week drafts on hears yes (#175).
   "GET /api/sites/:siteId/weeks/:weekStart/draft": read,
@@ -240,6 +243,26 @@ export const ROUTE_RULES = {
   "POST /api/work-orders/:id/close-out/confirm-for": {
     kind: "action",
     action: "confirmCloseOutForTechnician",
+  },
+  // Checklists (#171; WO rule 22): a Planner builds the steps and the
+  // site's templates; results and the sign-off are the Start/Complete row
+  // with WO rule 8 (`applyChecklistResult`, `applyChecklistSignoff`).
+  "GET /api/work-orders/:id/checklist": read,
+  "POST /api/work-orders/:id/checklist/steps": buildChecklists,
+  "PATCH /api/work-orders/:id/checklist/steps/:stepId": buildChecklists,
+  "POST /api/work-orders/:id/checklist/steps/:stepId/remove": buildChecklists,
+  "PUT /api/work-orders/:id/checklist/order": buildChecklists,
+  "POST /api/work-orders/:id/checklist/template": buildChecklists,
+  "POST /api/work-orders/:id/checklist/apply-template": buildChecklists,
+  "GET /api/sites/:siteId/checklist-templates": read,
+  "PATCH /api/checklist-templates/:id": buildChecklists,
+  "POST /api/work-orders/:id/checklist/results": {
+    kind: "action",
+    action: "startAndCompleteWork",
+  },
+  "POST /api/work-orders/:id/checklist/sign-off": {
+    kind: "action",
+    action: "startAndCompleteWork",
   },
   "GET /api/sites/:siteId/close-out-settings": read,
   "PUT /api/sites/:siteId/close-out-settings": {

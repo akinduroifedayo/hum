@@ -204,6 +204,8 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'equipment_flag' THEN 'Flags'
   WHEN 'work_order' THEN 'Work orders' WHEN 'media' THEN 'Work orders'
   WHEN 'work_order_time' THEN 'Work orders' WHEN 'work_order_closeout' THEN 'Work orders'
+  WHEN 'checklist_step' THEN 'Work orders' WHEN 'checklist_result' THEN 'Work orders'
+  WHEN 'checklist_signoff' THEN 'Work orders' WHEN 'checklist_template' THEN 'Work orders'
   WHEN 'asset_downtime' THEN 'Assets'
   WHEN 'request' THEN 'Work orders' WHEN 'planner_week' THEN 'Work orders'
   WHEN 'document' THEN 'Documents' WHEN 'document_version' THEN 'Documents'
@@ -213,7 +215,8 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
 /** The Activity kind of an entry; `changed` is its changed columns. */
 const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
-  WHEN e.table_name IN ('work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request') THEN 'Work'
+  WHEN e.table_name IN ('work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
+                        'checklist_step', 'checklist_result', 'checklist_signoff') THEN 'Work'
   WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN 'Documents'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
@@ -348,7 +351,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN 'person'
            WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
-           WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout') THEN 'work_order'
+           WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout',
+                                 'checklist_step', 'checklist_result', 'checklist_signoff') THEN 'work_order'
            WHEN e.table_name = 'asset_downtime' THEN 'asset'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
@@ -372,7 +376,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
              THEN e.after_value ->> 'person_id'
            WHEN e.table_name IN ${SITE_SETTING_SQL}
              THEN e.after_value ->> 'site_id'
-           WHEN e.table_name IN ('media', 'work_order_time') THEN e.after_value ->> 'work_order_id'
+           WHEN e.table_name IN ('media', 'work_order_time', 'checklist_step', 'checklist_result',
+                                 'checklist_signoff') THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name = 'asset_downtime' THEN e.after_value ->> 'asset_id'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN e.after_value ->> 'work_order_id'
@@ -395,6 +400,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                 ELSE ${editsSiteDocuments}::boolean END)
       AND ((e.site_id = ${site}::uuid
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
+                                 'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
                                  'asset_downtime', 'document', 'document_version', 'document_note')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state'))
@@ -706,6 +712,8 @@ async function readNames(
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM work_sub_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_shift WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_crew WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, NULL, title, NULL, NULL FROM checklist_step WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM checklist_template WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT m.id::text, w.code, w.title, NULL, NULL
        FROM media m JOIN work_order w ON w.id = m.work_order_id
        WHERE m.id = ANY ($1::uuid[]) AND m.site_id = $2
@@ -1415,6 +1423,26 @@ function actionOf(row: Row, viewer: Viewer): string {
           ? `Close-out confirmed for ${after.confirmed_for_name}`
           : "Close-out confirmed";
       return "Close-out edited";
+    case "checklist_step":
+      if (row.action === "create")
+        return after.from_template_id
+          ? "Checklist step added from a template"
+          : "Checklist step added";
+      if (row.action === "remove") return "Checklist step removed";
+      if (changed.size === 1 && changed.has("position"))
+        return "Checklist steps reordered";
+      return "Checklist step edited";
+    case "checklist_result":
+      return "Checklist result recorded";
+    case "checklist_signoff":
+      return "Checklist signed off";
+    case "checklist_template":
+      if (row.action === "create") return "Checklist template saved";
+      if (changed.has("retired_at"))
+        return after.retired_at
+          ? "Checklist template retired"
+          : "Checklist template brought back";
+      return "Checklist template edited";
     case "work_order_time": {
       const onHold = row.while_on_hold ? " · logged while on hold" : "";
       if (after.kind === "start") return `Timer started${onHold}`;

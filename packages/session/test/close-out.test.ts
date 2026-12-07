@@ -158,6 +158,7 @@ describe("required close-out per work type (WO rule 11)", () => {
       missing: [],
       unconfirmed: false,
       ready: true,
+      checklist: { required_left: 0, first_missing_step_id: null },
     });
   });
 

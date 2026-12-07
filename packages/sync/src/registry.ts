@@ -41,7 +41,13 @@ interface WritableTable extends TableBase {
    * "membership": any member may write (test registries).
    */
   needs: Needs;
-  creates?: Action;
+  /** Who may create, when not `needs`: a row, or a list any one of which is enough. */
+  creates?: Action | readonly [Action, ...Action[]];
+  /**
+   * An add-only table (#171): rows are only ever inserted, with no version
+   * columns, so pull gives each `version` 1 and a receipt names version 1.
+   */
+  addOnly?: true;
   /**
    * With op `command`: each command kind a device may send, and the role
    * table row it needs (instead of `needs`).
@@ -177,9 +183,12 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
       "status",
       "urgency",
       "follow_up_of",
+      // A follow-up raised from a checklist step (#171), which a person on
+      // the work may raise too; `checkWorkOrderCreate` judges which.
+      "follow_up_step_id",
     ],
     needs: "editWorkOrders",
-    creates: "planWorkOrders",
+    creates: ["planWorkOrders", "startAndCompleteWork"],
     commands: workOrderCommandAction,
   },
   // A site's priority table and targets, so a phone's preview matches Hum's.
@@ -232,6 +241,41 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     writable: ["problem", "cause", "remedy", "parts_used", "note"],
     needs: "startAndCompleteWork",
     commands: closeOutCommandAction,
+  },
+  // A work order's checklist steps (#171): built by a Planner on the web,
+  // pulled so a phone runs the checklist with no signal.
+  {
+    table: "checklist_step",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+  },
+  // Each result on a step (#171, WO rule 22): only ever added, never a clash;
+  // the first to reach Hum counts and both stay. Judged by
+  // `applyChecklistResult`; one after the sign-off waits in the review queue.
+  {
+    table: "checklist_result",
+    scope: "site_id",
+    ops: ["create"],
+    writable: [
+      "work_order_id",
+      "step_id",
+      "outcome",
+      "reading",
+      "note",
+      "recorded_at",
+    ],
+    needs: "startAndCompleteWork",
+    addOnly: true,
+  },
+  // The checklist's one sign-off (#171), by the person who completed it.
+  {
+    table: "checklist_signoff",
+    scope: "site_id",
+    ops: ["create"],
+    writable: ["work_order_id", "signed_at"],
+    needs: "startAndCompleteWork",
+    addOnly: true,
   },
   // A site's close-out fields per work type and its lists (#162), so a
   // phone checks and offers them offline. Admins change them on the web only.

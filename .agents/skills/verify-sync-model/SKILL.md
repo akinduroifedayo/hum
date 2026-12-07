@@ -97,9 +97,9 @@ Sync commit: `1dd52fca8358dd8a1e840f3ab1489d588801a4c8`. `HumSync.tla` was last 
 | `AppRestarts`, `YouSignIn` | `DeviceStore.open` (`requeueInterruptedUploads`; `sending` is in memory); `SignedIn.tsx` reopens the store per token |
 | `HumSignsOutPush` | `pushOne` in `apps/server/src/sync.ts`: person row `FOR SHARE`, session row, `AccessEnded` |
 | `HumReplaysReceipt` | `pushOne`: `lockChange`, `storedChange` |
-| `HumAppliesEdit`, `HumRefusesEdit` | `decide` (role check before `lateness`), `apply` |
+| `HumAppliesEdit`, `HumRefusesEdit` | `decide` (role check before `lateness`), `apply`; an add-only checklist result or sign-off (#171) is one insert under its client id in `checklistEntry` (`applyChecklistResult`/`applyChecklistSignoff` in `apps/server/src/checklists.ts`), the same receipt as any create; a work order create also runs `workOrderCreateAction` as its author |
 | `HumDiscardsRefusal` | `discard` and `waitingRefusal` in `sync.ts` (no role check); the author's own refusals in `list` (`apps/server/src/conflicts.ts`) and `inboxOf` (`apps/mobile/src/inbox/model.ts`, `discardOnly`) for any role |
-| `HumQueuesLateEntry` | `lateness`, `queuedBeforeAccessEnded`, `routeToReview`; `choiceIsLate`, `routeLateChoice` |
+| `HumQueuesLateEntry` | `lateness` (including a checklist result after the sign-off, `signed_off`), `queuedBeforeAccessEnded`, `routeToReview`; `choiceIsLate`, `routeLateChoice` |
 | `HumSettlesClash`, `HumRefusesSettledFirst` | `conflictCommand` (`sync_conflict` `FOR UPDATE`), `settle`, `settleWith` |
 | `ReviewerAccepts`, `ReviewerRejects`, `ReviewerUndoes` | `review`, `undoReview` |
 | `HumFinalizesAccept`, `HumReopensEntry`, `HumFinalizesReject` | `finalize`, `applyDecision`, `applyAsAuthor`, `settleAsAuthor`, `reopenForLateEntry` |
@@ -118,7 +118,7 @@ Sync commit: `1dd52fca8358dd8a1e840f3ab1489d588801a4c8`. `HumSync.tla` was last 
 
 ## Scope
 
-Verified: the rules above, for every order of the listed steps, within each slice's bounds. A run of `clash` at 3 pushes reached 28 million distinct states, and `full` 31 million, with no rule broken before they stopped. Neither finished. Left out, so a pass says nothing about them: the Undo of a clash choice and Undo holds, corrected resends, a discard lost or sent again (the model applies it as one step on Hum) and discards of choices, `seen` field versions, field-level clash creation, the asset Retired and work order Closed or Cancelled late reasons, pulls by cursor and site redownloads, more than one record per change, the header pill (`liveStatus`; the model checks each change's own state), role rules on choices, and colliding change ids (they are random UUIDs). For files: one file per work order, Reopen, retention purges and Admin deletes. Liveness is not checked: the rules are safety rules.
+Verified: the rules above, for every order of the listed steps, within each slice's bounds. A run of `clash` at 3 pushes reached 28 million distinct states, and `full` 31 million, with no rule broken before they stopped. Neither finished. Left out, so a pass says nothing about them: the Undo of a clash choice and Undo holds, corrected resends, a discard lost or sent again (the model applies it as one step on Hum) and discards of choices, `seen` field versions, field-level clash creation, the asset Retired, work order Closed or Cancelled and checklist signed-off late reasons, first-result-wins between two add-only checklist results (both are kept; `sync-hostile-checklists.test.ts` covers it), pulls by cursor and site redownloads, more than one record per change, the header pill (`liveStatus`; the model checks each change's own state), role rules on choices, and colliding change ids (they are random UUIDs). For files: one file per work order, Reopen, retention purges and Admin deletes. Liveness is not checked: the rules are safety rules.
 
 Known behavior the rules allow: a change saved after a restore, before the phone's first pull, still carries the old access stamp and goes to the review queue.
 

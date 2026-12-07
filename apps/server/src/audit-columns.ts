@@ -1,6 +1,7 @@
 import {
   AI_MODE_LABELS,
   assetTypeDrawings,
+  checklistStepKindLabels,
   commandFields,
   confirmReasonLabels,
   criticalityOf,
@@ -705,6 +706,7 @@ export const AUDIT_COLUMNS = {
       access_ended: "After access ended",
       closed: "After it was Closed",
       cancelled: "After it was Cancelled",
+      signed_off: "After the checklist was signed off",
     }),
     reject_reason: literal("Reason"),
     /** Read by `notedFields` in `audit.ts`, never as its own field. */
@@ -805,6 +807,67 @@ export const AUDIT_COLUMNS = {
     confirm_reason: oneOf("Why they couldn't", confirmReasonLabels),
     confirm_note: literal("Reason"),
   },
+  // Checklists (#171): steps a Planner builds, results and the sign-off
+  // a phone adds, and the site's templates.
+  checklist_step: {
+    ...RECORD,
+    ...hidden("site_id", "work_order_id", "position"),
+    section: literal("Section"),
+    kind: oneOf("Step type", checklistStepKindLabels),
+    title: literal("Step"),
+    required: yesNo("Required"),
+    reading_min: count("Lowest"),
+    reading_max: count("Highest"),
+    reading_unit: literal("Unit"),
+    from_template_id: reference("From template"),
+  },
+  checklist_result: {
+    ...hidden(
+      "id",
+      "site_id",
+      "work_order_id",
+      "recorded_by_name",
+      "made_offline",
+      "sync_seq",
+      "sync_txid",
+      "created_at",
+      "created_by",
+    ),
+    step_id: reference("Step"),
+    outcome: oneOf("Result", { pass: "Pass", fail: "Fail" }),
+    reading: count("Reading"),
+    note: literal("Note"),
+    recorded_at: siteTime("Recorded"),
+  },
+  checklist_signoff: {
+    ...hidden(
+      "id",
+      "site_id",
+      "work_order_id",
+      "signed_by_name",
+      "made_offline",
+      "sync_seq",
+      "sync_txid",
+      "created_at",
+      "created_by",
+    ),
+    signed_at: siteTime("Signed off"),
+  },
+  checklist_template: {
+    ...RECORD,
+    ...hidden("site_id", "source_work_order_id", "retired_by"),
+    name: literal("Template"),
+    steps: {
+      name: "Steps",
+      show: (v) =>
+        Array.isArray(v)
+          ? v.length === 1
+            ? "1 step"
+            : `${v.length} steps`
+          : UNSHOWN,
+    },
+    retired_at: siteTime("Retired"),
+  },
   work_order_time: {
     ...RECORD,
     ...hidden("site_id", "work_order_id", "hold_id"),
@@ -862,6 +925,7 @@ export const AUDIT_COLUMNS = {
   work_order: {
     ...RECORD,
     follow_up_of: reference("Follow-up of"),
+    follow_up_step_id: reference("Raised from step"),
     ...hidden("site_id", "status_since", "priority_overridden", "target_from"),
     code: literal("Code"),
     asset_id: reference("Asset"),
