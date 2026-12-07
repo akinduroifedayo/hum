@@ -27,6 +27,7 @@ function servedRoutes(): string[] {
       media: unused,
       documents: unused,
       requestSuggestions: unused,
+      weekDrafts: unused,
     },
   });
   return [

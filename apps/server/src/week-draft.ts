@@ -1,0 +1,283 @@
+import { withActor } from "@hum/db";
+import {
+  buildPlannerWeek,
+  isDay,
+  type Proposal,
+  placementProblem,
+  previewPlacement,
+  proposeWeekDraft,
+  weekDaysOf,
+  weekDraftOf,
+  weekDraftPayload,
+} from "@hum/session";
+import type { Pool } from "pg";
+import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
+import type { AiGateway } from "./ai.ts";
+import { crewsOf, shiftsOf } from "./schedule.ts";
+import {
+  applyWorkOrderCommand,
+  applyWorkOrderUpdate,
+  refusal,
+  workOrdersAt,
+} from "./work-orders.ts";
+
+const feature = "week_drafts";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** One placement the Planner confirms, with the version of the work order they saw. */
+export interface ConfirmPlacement {
+  work_order_id: string;
+  version: number;
+  day: string;
+  shift_id: string;
+  crew_id: string | null;
+}
+
+export interface DraftRowRefusal {
+  work_order_id: string;
+  reason: string;
+}
+
+type Refused = { error: "not_found" } | { error: "role_refused" };
+
+/** What a database refusal means for one row of the draft. */
+const REFUSAL_WORDS: Partial<Record<string, string>> = {
+  work_order_status_changed: "No longer Planned",
+  work_order_locked: "No longer Planned",
+  work_order_shift_off: "The shift is off that day",
+  work_order_shift_invalid: "Pick a shift that works on this day.",
+  work_order_crew_invalid: "Pick a crew on this shift",
+  work_order_needs_schedule: "Needs a day and shift",
+  work_order_schedule_incomplete: "Needs a day and shift",
+};
+
+class DraftRefused extends Error {
+  row: DraftRowRefusal;
+  constructor(row: DraftRowRefusal) {
+    super(row.reason);
+    this.row = row;
+  }
+}
+
+/** The confirm body: every placement well formed and each work order once. */
+export function readDraftConfirm(body: unknown): ConfirmPlacement[] | null {
+  if (typeof body !== "object" || body === null || Array.isArray(body))
+    return null;
+  const { placements } = body as Record<string, unknown>;
+  if (!Array.isArray(placements)) return null;
+  const out: ConfirmPlacement[] = [];
+  for (const row of placements) {
+    if (typeof row !== "object" || row === null) return null;
+    const { work_order_id, version, day, shift_id, crew_id } = row as Record<
+      string,
+      unknown
+    >;
+    if (
+      typeof work_order_id !== "string" ||
+      !UUID.test(work_order_id) ||
+      !Number.isInteger(version) ||
+      (version as number) < 0 ||
+      !isDay(day) ||
+      typeof shift_id !== "string" ||
+      !UUID.test(shift_id) ||
+      (crew_id !== null && (typeof crew_id !== "string" || !UUID.test(crew_id)))
+    )
+      return null;
+    out.push({
+      work_order_id: work_order_id.toLowerCase(),
+      version: version as number,
+      day,
+      shift_id: shift_id.toLowerCase(),
+      crew_id: crew_id === null ? null : crew_id.toLowerCase(),
+    });
+  }
+  const ids = new Set(out.map((p) => p.work_order_id));
+  return ids.size === out.length ? out : null;
+}
+
+export type WeekDraftsService = ReturnType<typeof createWeekDrafts>;
+
+export function createWeekDrafts({
+  pool,
+  gateway,
+}: {
+  pool: Pool;
+  gateway: AiGateway;
+}) {
+  /** Whether the person may plan at the site, or why they can't see it. */
+  async function planner(
+    person: string,
+    site: string,
+  ): Promise<{ plans: boolean } | { error: "not_found" }> {
+    const visible = await pool.query(
+      `SELECT 1 FROM site s WHERE s.id = $2 AND ${siteVisibleTo("$1")}`,
+      [person, site],
+    );
+    if (!visible.rowCount) return { error: "not_found" };
+    const held = await rolesAt(pool, person, site);
+    if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+    return { plans: mayDo(held, "planWorkOrders") };
+  }
+
+  return {
+    /** Draft week is offered only to a Planner while the site's AI and the feature are on. */
+    async available(
+      person: string,
+      site: string,
+    ): Promise<{ available: boolean } | Refused> {
+      const who = await planner(person, site);
+      if ("error" in who) return who;
+      return {
+        available: who.plans && (await gateway.ready(site, feature)),
+      };
+    },
+
+    /** A proposal from the provider; nothing is stored. */
+    async draft(
+      person: string,
+      site: string,
+      weekStart: string,
+    ): Promise<
+      | { proposal: Proposal }
+      | { proposal: null; reason: "ai_off" | "unavailable" }
+      | Refused
+    > {
+      const who = await planner(person, site);
+      if ("error" in who) return who;
+      if (!who.plans) return { error: "role_refused" };
+      if (!(await gateway.ready(site, feature)))
+        return { proposal: null, reason: "ai_off" };
+      const ctx = {
+        weekStart,
+        orders: await workOrdersAt(pool, site),
+        shifts: await shiftsOf(pool, site),
+        crews: await crewsOf(pool, site),
+      };
+      const answer = await gateway.send(site, feature, {
+        ...weekDraftPayload(ctx),
+      });
+      if (!answer.sent)
+        return {
+          proposal: null,
+          reason:
+            answer.reason === "site_off" ||
+            answer.reason === "feature_off" ||
+            answer.reason === "site_missing"
+              ? "ai_off"
+              : "unavailable",
+        };
+      const placements =
+        answer.status >= 200 && answer.status < 300
+          ? weekDraftOf(answer.body)
+          : null;
+      if (!placements) return { proposal: null, reason: "unavailable" };
+      return { proposal: proposeWeekDraft({ ...ctx, placements }) };
+    },
+
+    /**
+     * Schedules every placement as the Planner, or none: each is checked
+     * against the work order, shift and crew now, then saved and moved to
+     * Scheduled through the same path as the work order routes.
+     */
+    async confirm(
+      person: string,
+      site: string,
+      weekStart: string,
+      placements: readonly ConfirmPlacement[],
+    ): Promise<
+      | { scheduled: number; left_in_backlog: number }
+      | { error: "draft_invalid"; rows: DraftRowRefusal[] }
+      | Refused
+    > {
+      const who = await planner(person, site);
+      if ("error" in who) return who;
+      if (!who.plans) return { error: "role_refused" };
+      const days = new Set(weekDaysOf(weekStart));
+      try {
+        return await withActor(pool, person, async (tx) => {
+          await tx.client.query(
+            `SELECT 1 FROM work_order WHERE site_id = $1 AND id = ANY($2::uuid[])
+             ORDER BY id FOR NO KEY UPDATE`,
+            [site, placements.map((p) => p.work_order_id)],
+          );
+          const orders = await workOrdersAt(tx.client, site);
+          const shifts = await shiftsOf(tx.client, site);
+          const crews = await crewsOf(tx.client, site);
+          const rows = placements.flatMap((p): DraftRowRefusal[] => {
+            const order = orders.find((o) => o.id === p.work_order_id);
+            const reason = !order
+              ? "Not found at this site"
+              : order.version !== p.version
+                ? "Changed since the draft"
+                : !days.has(p.day)
+                  ? "Not in this week"
+                  : placementProblem(
+                      { order, crew_id: p.crew_id },
+                      previewPlacement({
+                        order,
+                        day: p.day,
+                        shiftId: p.shift_id,
+                        crewId: p.crew_id,
+                        shifts,
+                        crews,
+                        orders,
+                      }),
+                      crews,
+                    );
+            return reason ? [{ work_order_id: p.work_order_id, reason }] : [];
+          });
+          if (rows.length > 0) return { error: "draft_invalid" as const, rows };
+
+          for (const p of placements) {
+            const refuse = (code: string): never => {
+              throw new DraftRefused({
+                work_order_id: p.work_order_id,
+                reason: REFUSAL_WORDS[code] ?? "Hum refused this placement",
+              });
+            };
+            try {
+              const saved = await applyWorkOrderUpdate(
+                tx,
+                person,
+                p.work_order_id,
+                {
+                  crew_id: p.crew_id,
+                  scheduled_day: p.day,
+                  scheduled_shift_id: p.shift_id,
+                },
+              );
+              if ("error" in saved) refuse(saved.error);
+              const moved = await applyWorkOrderCommand(
+                tx,
+                person,
+                p.work_order_id,
+                { kind: "schedule", from: "planned" },
+                site,
+              );
+              if ("error" in moved) refuse(moved.error);
+            } catch (err) {
+              const refused = refusal(err);
+              if (refused) refuse(refused.error);
+              throw err;
+            }
+          }
+          const week = buildPlannerWeek({
+            weekStart,
+            orders: await workOrdersAt(tx.client, site),
+            shifts,
+            crews,
+          });
+          return {
+            scheduled: placements.length,
+            left_in_backlog: week.backlogAll.length,
+          };
+        });
+      } catch (err) {
+        if (err instanceof DraftRefused)
+          return { error: "draft_invalid", rows: [err.row] };
+        throw err;
+      }
+    },
+  };
+}

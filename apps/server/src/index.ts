@@ -33,6 +33,7 @@ import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSitesService } from "./sites.ts";
 import { createSyncService } from "./sync.ts";
+import { createWeekDrafts } from "./week-draft.ts";
 import { createWorkOrdersService } from "./work-orders.ts";
 
 const port = Number(process.env.PORT ?? 4000);
@@ -124,6 +125,10 @@ const services = databaseUrl
       documents: createDocumentsService({ pool }),
       requests: createRequestsService({ pool, media }),
       requestSuggestions: createRequestSuggestions({
+        pool,
+        gateway: createAiGateway({ pool, config: aiConfig }),
+      }),
+      weekDrafts: createWeekDrafts({
         pool,
         gateway: createAiGateway({ pool, config: aiConfig }),
       }),
