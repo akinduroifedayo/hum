@@ -167,7 +167,7 @@ export function AssetRowView({
               onOpen();
             }}
           >
-            {row.name}
+            <span>{row.name}</span>
           </button>
           {childrenBelow > 0 ? (
             <small className="asset-child-meta">
