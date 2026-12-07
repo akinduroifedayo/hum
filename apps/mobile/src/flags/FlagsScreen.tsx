@@ -1949,13 +1949,14 @@ function AttachForm({
     if (origin.added_new && origin.asset_id)
       origins.set(origin.asset_id, origin);
   }
-  const row = (a: FlagAssetRef, location?: string) => {
+  const row = (a: FlagAssetRef, path?: string) => {
     const origin = origins.get(a.id);
     const type = types?.find((t) => t.id === a.asset_type_id);
+    const selected = chosen === a.id;
     const title = [a.code, a.name].filter(Boolean).join(" ");
     const detail = [
       type?.name,
-      location,
+      path,
       origin?.handled_at &&
         words.attachedAssetOrigin(
           origin.raised_by_name,
@@ -1968,9 +1969,13 @@ function AttachForm({
       <Press
         key={a.id}
         label={detail ? `${title}, ${detail}` : title}
-        state={{ selected: chosen === a.id }}
+        state={{ selected }}
         onPress={() => setChosen(a.id)}
-        style={styles.row}
+        style={[
+          styles.row,
+          styles.attachSelection,
+          { borderColor: selected ? colors.textPrimary : "transparent" },
+        ]}
       >
         <View style={styles.fill}>
           <HumText type="body-large" color={colors.textPrimary}>
@@ -1982,7 +1987,7 @@ function AttachForm({
             </HumText>
           ) : null}
         </View>
-        {chosen === a.id ? (
+        {selected ? (
           <Icon name="check" size={16} color={colors.textPrimary} />
         ) : null}
       </Press>
@@ -2009,7 +2014,7 @@ function AttachForm({
       {query.trim() !== "" && elsewhere.length > 0 ? (
         <Group title={words.attachElsewhere(data.siteName, elsewhere.length)}>
           {elsewhere.map((a) =>
-            row(a, data.places.find((p) => p.id === a.location_id)?.name),
+            row(a, data.places.find((p) => p.id === a.location_id)?.path),
           )}
         </Group>
       ) : null}
@@ -2125,6 +2130,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
+  attachSelection: { borderRadius: radius.md, borderWidth: 2 },
   rowAssetLink: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
   pill: {
     flexDirection: "row",
