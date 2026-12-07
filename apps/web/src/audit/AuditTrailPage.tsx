@@ -1,4 +1,10 @@
-import { auditEntryTitle, currentSite, type Session } from "@hum/session";
+import {
+  auditEntryTitle,
+  auditKindName,
+  auditSourceName,
+  currentSite,
+  type Session,
+} from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import {
   type ReactNode,
@@ -255,7 +261,7 @@ function WhoCell({ entry }: { entry: AuditEntryView }) {
     return (
       <span className="audit-who">
         <SourceGlyph source={entry.source} />
-        <span>{entry.source}</span>
+        <span>{auditSourceName(entry.source)}</span>
         {entry.source === "Hum" ? null : (
           <span className="audit-muted"> · {entry.actorName}</span>
         )}
@@ -691,7 +697,9 @@ export function AuditTrailPage({
             </ChipMenu>
             <ChipMenu
               label={
-                filters.kind ? `${words.change}: ${filters.kind}` : words.change
+                filters.kind
+                  ? `${words.change}: ${auditKindName(filters.kind)}`
+                  : words.change
               }
               active={filters.kind !== null}
               onClear={() => set({ kind: null })}
@@ -709,7 +717,7 @@ export function AuditTrailPage({
                   {auditKinds.map((kind) => (
                     <MenuOption
                       key={kind}
-                      label={kind}
+                      label={auditKindName(kind)}
                       count={state.activityCounts[kind]}
                       checked={filters.kind === kind}
                       onPick={() => {
@@ -722,7 +730,7 @@ export function AuditTrailPage({
               )}
             </ChipMenu>
             <ChipMenu
-              label={words.sourceChip(filters.sources)}
+              label={words.sourceChip(filters.sources.map(auditSourceName))}
               active={filters.sources.length > 0}
               onClear={() => set({ sources: [] })}
             >
@@ -751,7 +759,9 @@ export function AuditTrailPage({
                         ) : null}
                       </span>
                       <SourceGlyph source={source} />
-                      <span className="audit-menu-label">{source}</span>
+                      <span className="audit-menu-label">
+                        {auditSourceName(source)}
+                      </span>
                       {state.activityCounts[source] === undefined ? null : (
                         <span className="audit-menu-count">
                           {state.activityCounts[source].toLocaleString("en-US")}

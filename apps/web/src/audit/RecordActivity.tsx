@@ -1,4 +1,4 @@
-import type { Session } from "@hum/session";
+import { auditActivityName, type Session } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import {
   createContext,
@@ -191,13 +191,13 @@ function KindMenu({ activity }: { activity: RecordActivityState }) {
   const all = activity.total;
   const label = (k: string | null) => {
     const n = k === null ? all : (state.activityCounts[k] ?? 0);
-    const name = k ?? words.all;
+    const name = k === null ? words.all : auditActivityName(k);
     return n === null ? name : `${name} ${n.toLocaleString("en-US")}`;
   };
   return (
     <label className="audit-chip audit-kind-chip">
       <span className="audit-chip-text" aria-hidden="true">
-        {words.kindChip(kind)}
+        {words.kindChip(kind === null ? null : auditActivityName(kind))}
       </span>
       <select
         aria-label={words.kind}

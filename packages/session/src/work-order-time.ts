@@ -1,3 +1,4 @@
+import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import { type Action, can, type Role } from "./roles.ts";
@@ -23,18 +24,20 @@ export interface HoldReasons {
   version: number;
 }
 
-export const DEFAULT_HOLD_REASONS: readonly HoldReason[] = [
-  ["parts", t("session.work-order-time.DEFAULT_HOLD_REASONS")],
-  ["machine_access", t("session.work-order-time.DEFAULT_HOLD_REASONS.2")],
-  ["vendor", t("session.work-order-time.DEFAULT_HOLD_REASONS.3")],
-  ["approval", t("session.work-order-time.DEFAULT_HOLD_REASONS.4")],
-  ["information", t("session.work-order-time.DEFAULT_HOLD_REASONS.5")],
-].map(([key, name]) => ({
-  key: key as string,
-  name: name as string,
-  retired_at: null,
-  retired_by: null,
-}));
+export const DEFAULT_HOLD_REASONS: readonly HoldReason[] = perLanguage(() =>
+  [
+    ["parts", t("session.work-order-time.DEFAULT_HOLD_REASONS")],
+    ["machine_access", t("session.work-order-time.DEFAULT_HOLD_REASONS.2")],
+    ["vendor", t("session.work-order-time.DEFAULT_HOLD_REASONS.3")],
+    ["approval", t("session.work-order-time.DEFAULT_HOLD_REASONS.4")],
+    ["information", t("session.work-order-time.DEFAULT_HOLD_REASONS.5")],
+  ].map(([key, name]) => ({
+    key: key as string,
+    name: name as string,
+    retired_at: null,
+    retired_by: null,
+  })),
+);
 
 export const defaultHoldReasons: HoldReasons = {
   reasons: [...DEFAULT_HOLD_REASONS],

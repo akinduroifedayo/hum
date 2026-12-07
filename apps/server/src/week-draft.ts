@@ -1,4 +1,6 @@
 import { withActor } from "@hum/db";
+import { perLanguage } from "@hum/i18n";
+import { t } from "@hum/i18n/server";
 import {
   buildPlannerWeek,
   isClock,
@@ -46,23 +48,35 @@ export interface DraftRowRefusal {
 
 type Refused = { error: "not_found" } | { error: "role_refused" };
 
-const LEAD_WORDS = {
-  notWorker: "Pick a lead who can work at this site",
-  twice: "The lead is already one of the others",
-};
+const LEAD_WORDS = perLanguage(() => ({
+  notWorker: t("server.week-draft.LEAD_WORDS.notWorker"),
+  twice: t("server.week-draft.LEAD_WORDS.twice"),
+}));
 
 /** What a database refusal means for one row of the draft. */
-const REFUSAL_WORDS: Partial<Record<string, string>> = {
-  work_order_status_changed: "No longer Planned",
-  work_order_locked: "No longer Planned",
-  work_order_shift_off: "The shift is off that day",
-  work_order_shift_invalid: "Pick a shift that works on this day.",
-  work_order_crew_invalid: "Pick a crew on this shift",
-  work_order_needs_schedule: "Needs a day and shift",
-  work_order_schedule_incomplete: "Needs a day and shift",
+const REFUSAL_WORDS: Partial<Record<string, string>> = perLanguage(() => ({
+  work_order_status_changed: t(
+    "server.week-draft.REFUSAL_WORDS.work_order_status_changed",
+  ),
+  work_order_locked: t("server.week-draft.REFUSAL_WORDS.work_order_locked"),
+  work_order_shift_off: t(
+    "server.week-draft.REFUSAL_WORDS.work_order_shift_off",
+  ),
+  work_order_shift_invalid: t(
+    "server.week-draft.REFUSAL_WORDS.work_order_shift_invalid",
+  ),
+  work_order_crew_invalid: t(
+    "server.week-draft.REFUSAL_WORDS.work_order_crew_invalid",
+  ),
+  work_order_needs_schedule: t(
+    "server.week-draft.REFUSAL_WORDS.work_order_needs_schedule",
+  ),
+  work_order_schedule_incomplete: t(
+    "server.week-draft.REFUSAL_WORDS.work_order_schedule_incomplete",
+  ),
   work_order_person_invalid: LEAD_WORDS.notWorker,
   work_order_lead_twice: LEAD_WORDS.twice,
-};
+}));
 
 const uuidOrNull = (v: unknown) =>
   v === null || (typeof v === "string" && UUID.test(v));
@@ -260,11 +274,13 @@ export function createWeekDrafts({
           const rows = placements.flatMap((p): DraftRowRefusal[] => {
             const order = orders.find((o) => o.id === p.work_order_id);
             const reason = !order
-              ? "Not found at this site"
+              ? t("server.week-draft.createWeekDrafts.confirm.rows.reason")
               : order.version !== p.version
-                ? "Changed since the draft"
+                ? t("server.week-draft.createWeekDrafts.confirm.rows.reason.2")
                 : !days.has(p.day)
-                  ? "Not in this week"
+                  ? t(
+                      "server.week-draft.createWeekDrafts.confirm.rows.reason.3",
+                    )
                   : (placementProblem(
                       { order, crew_id: p.crew_id },
                       previewPlacement({
@@ -286,7 +302,9 @@ export function createWeekDrafts({
             const refuse = (code: string): never => {
               throw new DraftRefused({
                 work_order_id: p.work_order_id,
-                reason: REFUSAL_WORDS[code] ?? "Hum refused this placement",
+                reason:
+                  REFUSAL_WORDS[code] ??
+                  t("server.week-draft.createWeekDrafts.confirm.refuse.reason"),
               });
             };
             try {

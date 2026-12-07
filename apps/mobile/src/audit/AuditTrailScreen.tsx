@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/mobile";
+import { auditKindName, auditSourceName } from "@hum/session";
 import { nativeTextStyle, radius, spacing } from "@hum/tokens";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -262,7 +263,7 @@ export function AuditTrailScreen({
         onPress={() => setPicking("record")}
       />
       <Chip
-        label={picked.kind ?? filterCopy.change}
+        label={picked.kind ? auditKindName(picked.kind) : filterCopy.change}
         chosen={picked.kind !== null}
         menu
         onClear={
@@ -516,7 +517,7 @@ export function AuditTrailScreen({
             { id: "", label: filterCopy.allChanges },
             ...auditKinds.map((k) => ({
               id: k,
-              label: k,
+              label: auditKindName(k),
               detail: countText(trail?.activityCounts[k]),
             })),
           ]}
@@ -549,9 +550,14 @@ export function AuditTrailScreen({
             },
             ...auditSources.map((s) => ({
               id: s,
-              label: s,
+              label: auditSourceName(s),
               detail: countText(trail?.activityCounts[s]),
-              leading: <Check on={picked.sources.includes(s)} label={s} />,
+              leading: (
+                <Check
+                  on={picked.sources.includes(s)}
+                  label={auditSourceName(s)}
+                />
+              ),
             })),
           ]}
           onPick={(id) =>

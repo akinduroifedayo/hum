@@ -1,3 +1,4 @@
+import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import {
   base64Chars,
@@ -31,7 +32,7 @@ export interface AiSends {
 export const AI_FEATURES: Record<
   AiFeature,
   { label: string; sends: readonly AiSends[] }
-> = {
+> = perLanguage(() => ({
   structured_close_out: {
     label: t("session.ai.AI_FEATURES.structured_close_out.label"),
     // The provider answers with the transcript (#165): Hum sends none.
@@ -159,7 +160,7 @@ export const AI_FEATURES: Record<
       },
     ],
   },
-};
+}));
 
 export function isAiFeature(value: unknown): value is AiFeature {
   return (aiFeatures as readonly unknown[]).includes(value);
@@ -173,13 +174,13 @@ export type AiMode = (typeof aiModes)[number];
 /** The modes that route to a site's own choice of destination. */
 export type AiSetupMode = "own_key" | "own_agent" | "local";
 
-export const AI_MODE_LABELS: Record<AiMode, string> = {
+export const AI_MODE_LABELS: Record<AiMode, string> = perLanguage(() => ({
   on: t("session.ai.AI_MODE_LABELS.on"),
   own_key: t("session.ai.AI_MODE_LABELS.own_key"),
   own_agent: t("session.ai.AI_MODE_LABELS.own_agent"),
   local: t("session.ai.AI_MODE_LABELS.local"),
   off: t("session.ai.AI_MODE_LABELS.off"),
-};
+}));
 
 export function isAiMode(value: unknown): value is AiMode {
   return (aiModes as readonly unknown[]).includes(value);

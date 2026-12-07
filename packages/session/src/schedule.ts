@@ -1,3 +1,4 @@
+import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import { isRole, type Role } from "./roles.ts";
@@ -105,7 +106,7 @@ export function siteToday(now: Date, timeZone: string): string {
   }).format(now);
 }
 
-export const WEEKDAY_SHORT = [
+export const WEEKDAY_SHORT = perLanguage(() => [
   t("session.schedule.WEEKDAY_SHORT"),
   t("session.schedule.WEEKDAY_SHORT.2"),
   t("session.schedule.WEEKDAY_SHORT.3"),
@@ -113,8 +114,8 @@ export const WEEKDAY_SHORT = [
   t("session.schedule.WEEKDAY_SHORT.5"),
   t("session.schedule.WEEKDAY_SHORT.6"),
   t("session.schedule.WEEKDAY_SHORT.7"),
-];
-const MONTH_SHORT = [
+]);
+const MONTH_SHORT = perLanguage(() => [
   t("session.schedule.MONTH_SHORT"),
   t("session.schedule.MONTH_SHORT.2"),
   t("session.schedule.MONTH_SHORT.3"),
@@ -127,7 +128,7 @@ const MONTH_SHORT = [
   t("session.schedule.MONTH_SHORT.10"),
   t("session.schedule.MONTH_SHORT.11"),
   t("session.schedule.MONTH_SHORT.12"),
-];
+]);
 
 /** `Thu 3 Dec`. */
 export function dayLabel(day: string): string {

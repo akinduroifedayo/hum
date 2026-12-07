@@ -599,6 +599,7 @@ describe("adding an asset from a nameplate reading (#178)", () => {
           name: "Serial number",
           before: null,
           after: "SP40-0193",
+          format: "code",
           nameplate: "confirmed",
         },
         {

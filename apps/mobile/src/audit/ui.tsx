@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import {
   auditDisplayFields,
   auditEntryTitle,
+  auditSourceName,
   humMarkTiles,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
@@ -1269,8 +1270,8 @@ export function EntryScreen({
                   style={styles.shrink}
                 >
                   {entry.source === "Hum"
-                    ? entry.source
-                    : [entry.source, entry.actorName]
+                    ? auditSourceName(entry.source)
+                    : [auditSourceName(entry.source), entry.actorName]
                         .filter(Boolean)
                         .join(" · ")}
                 </HumText>

@@ -1,4 +1,8 @@
-import { auditDisplayFields, auditEntryTitle } from "@hum/session";
+import {
+  auditDisplayFields,
+  auditEntryTitle,
+  auditSourceName,
+} from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import { useEffect, useRef } from "react";
 import type { AuditEntryView } from "../audit-api.ts";
@@ -103,7 +107,9 @@ export function EntryRail({
             <div className="audit-rail-person">
               <SourceTile source={entry.source} />
               <div>
-                <p className="audit-rail-strong">{entry.source}</p>
+                <p className="audit-rail-strong">
+                  {auditSourceName(entry.source)}
+                </p>
                 {entry.source === "Hum" ? null : (
                   <p className="audit-rail-sub">{entry.actorName}</p>
                 )}

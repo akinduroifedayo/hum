@@ -6,6 +6,7 @@ import {
   type PersonWithLink,
   type RoleEdit,
   roleEditChange,
+  roleName,
   siteClock,
 } from "@hum/session";
 import {
@@ -709,7 +710,11 @@ function Current({
         <SectionTitle title={personScreen.companyRole} />
         <Card>
           <CompanyRow
-            title={detail.company_role ?? personScreen.none}
+            title={
+              detail.company_role
+                ? roleName(detail.company_role)
+                : personScreen.none
+            }
             role={
               detail.company_role
                 ? personScreen.companyApplies

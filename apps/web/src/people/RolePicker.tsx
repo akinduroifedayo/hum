@@ -2,6 +2,7 @@ import {
   ADD_FORM_ROLES,
   ROLE_SUMMARIES,
   type Role,
+  roleName,
   type Site,
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
@@ -80,7 +81,7 @@ export function RolePicker({
               onChange={() => onPick(role)}
             />
             <span>
-              <span className="add-role-name">{role}</span>
+              <span className="add-role-name">{roleName(role)}</span>
               <span className="add-role-summary">{ROLE_SUMMARIES[role]}</span>
             </span>
           </label>

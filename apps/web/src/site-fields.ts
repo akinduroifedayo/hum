@@ -63,7 +63,7 @@ export function timeZoneOptions(
     const generic = zoneName(id, locale, "longGeneric", at);
     const offset = zoneName(id, locale, "longOffset", at).replace(
       /^GMT/,
-      "UTC",
+      t("web.site-fields.timeZoneOptions.options.detail"),
     );
     return {
       id,

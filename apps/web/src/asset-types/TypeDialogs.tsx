@@ -10,6 +10,7 @@ import {
   criticalityAnchors,
   criticalityLabels,
   criticalityQuestions,
+  drawingName,
   type FieldKind,
   fieldKindLabels,
   fieldKinds,
@@ -390,7 +391,7 @@ function DrawingPicker({
           <label
             key={d.id}
             className={`at-drawing${value === d.id ? " is-chosen" : ""}`}
-            title={d.name}
+            title={drawingName(d.id) ?? d.name}
           >
             <input
               type="radio"
@@ -399,7 +400,9 @@ function DrawingPicker({
               onChange={() => onChange(d.id)}
             />
             <Drawing id={d.id} size={24} />
-            <span className="at-drawing-name">{d.name}</span>
+            <span className="at-drawing-name">
+              {drawingName(d.id) ?? d.name}
+            </span>
           </label>
         ))}
       </div>

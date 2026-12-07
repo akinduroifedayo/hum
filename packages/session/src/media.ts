@@ -1,3 +1,4 @@
+import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import { type Action, can, isRole, type Role } from "./roles.ts";
@@ -49,16 +50,18 @@ export const siteLanguages = [
 ] as const;
 export type SiteLanguage = (typeof siteLanguages)[number];
 
-export const siteLanguageLabels: Record<SiteLanguage, string> = {
-  en: t("session.media.siteLanguageLabels.en"),
-  es: t("session.media.siteLanguageLabels.es"),
-  fr: t("session.media.siteLanguageLabels.fr"),
-  de: t("session.media.siteLanguageLabels.de"),
-  pt: t("session.media.siteLanguageLabels.pt"),
-  it: t("session.media.siteLanguageLabels.it"),
-  nl: t("session.media.siteLanguageLabels.nl"),
-  pl: t("session.media.siteLanguageLabels.pl"),
-};
+export const siteLanguageLabels: Record<SiteLanguage, string> = perLanguage(
+  () => ({
+    en: t("session.media.siteLanguageLabels.en"),
+    es: t("session.media.siteLanguageLabels.es"),
+    fr: t("session.media.siteLanguageLabels.fr"),
+    de: t("session.media.siteLanguageLabels.de"),
+    pt: t("session.media.siteLanguageLabels.pt"),
+    it: t("session.media.siteLanguageLabels.it"),
+    nl: t("session.media.siteLanguageLabels.nl"),
+    pl: t("session.media.siteLanguageLabels.pl"),
+  }),
+);
 
 export const DEFAULT_SITE_LANGUAGE: SiteLanguage = "en";
 

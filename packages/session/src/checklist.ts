@@ -1,3 +1,4 @@
+import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import type { LateReason, ReviewResolution } from "./review.ts";
@@ -16,11 +17,12 @@ import { mayWorkOn, type SiteCrew, type WorkOrderPlan } from "./schedule.ts";
 export const checklistStepKinds = ["pass_fail", "reading", "note"] as const;
 export type ChecklistStepKind = (typeof checklistStepKinds)[number];
 
-export const checklistStepKindLabels: Record<ChecklistStepKind, string> = {
-  pass_fail: t("session.checklist.checklistStepKindLabels.pass_fail"),
-  reading: t("session.checklist.checklistStepKindLabels.reading"),
-  note: t("session.checklist.checklistStepKindLabels.note"),
-};
+export const checklistStepKindLabels: Record<ChecklistStepKind, string> =
+  perLanguage(() => ({
+    pass_fail: t("session.checklist.checklistStepKindLabels.pass_fail"),
+    reading: t("session.checklist.checklistStepKindLabels.reading"),
+    note: t("session.checklist.checklistStepKindLabels.note"),
+  }));
 
 export const MAX_CHECKLIST_TITLE = 200;
 export const MAX_CHECKLIST_SECTION = 120;
