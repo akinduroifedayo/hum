@@ -55,6 +55,7 @@ import {
   uploadCardOf,
   type Viewer,
 } from "../media-model.ts";
+import { PlannerWeekPage } from "../planner/PlannerWeekPage.tsx";
 import { readinessCopy } from "../readiness-copy.ts";
 import {
   mayChooseChecks,
@@ -396,15 +397,45 @@ export function WorkOrdersPage({
       </main>
     );
 
-  const boardSwitch = (waiting: number | null) =>
-    triages ? (
-      <BoardSwitch
-        board={board}
-        requests={waiting}
-        workOrders={orders.filter((w) => !isLocked(w.status)).length}
-        onBoard={setBoard}
-      />
-    ) : null;
+  const boardSwitch = (waiting: number | null) => (
+    <BoardSwitch
+      board={board}
+      requests={waiting}
+      workOrders={orders.filter((w) => !isLocked(w.status)).length}
+      showRequests={triages}
+      onBoard={setBoard}
+    />
+  );
+
+  if (board === "week")
+    return (
+      <>
+        <PlannerWeekPage
+          siteName={site.name}
+          timeZone={site.time_zone}
+          list={list}
+          assets={assets}
+          places={places}
+          online={online}
+          layout={layout}
+          canSchedule={may("planWorkOrders")}
+          boardSwitch={boardSwitch(null)}
+          onReload={reload}
+          onOpenOrder={(id) => {
+            setBoard("work_orders");
+            const target = orders.find((w) => w.id === id);
+            setShown(target && isLocked(target.status) ? "closed" : "open");
+            setSelected(id);
+          }}
+          onCrews={onCrews}
+          onUpdateOrder={works.update}
+          onMoveOrder={works.move}
+          notify={notify}
+          onRefused={onRefused}
+        />
+        {dialogs}
+      </>
+    );
 
   if (triage && triages && board === "requests")
     return (
