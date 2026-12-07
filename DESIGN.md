@@ -543,7 +543,8 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 - **`8px` (`--radius-md`):** Primary/secondary buttons, `38px`/`34px` Interlock Bar, Planner shift cards, AI diff panel, text inputs.
 - **`5px` (`--radius-tag`):** the Asset-tag ID chip.
 - **`6px` (`--radius-sm`):** Inline chips (`Clear →`, `NOW`, `⌘K` keycaps).
-- **`9999px` (`--radius-pill`):** Status pills, `Queued · N` pill, mobile floating tab bar, `56×56pt` `+` FAB, `5px` readiness pips.
+- **`6px` status pills:** status, readiness and hold-reason pills are `22px` tall with radius `6px` (the approved WO-1039 board governs; #296 kit).
+- **`9999px` (`--radius-pill`):** `Queued · N` pill, mobile floating tab bar, `56×56pt` `+` FAB, `5px` readiness pips.
 - **`1px` Hairlines:** Separate procedure steps, close-out PCR fields, and right-rail sections with `1px solid var(--border-hairline)`—never boxed cards inside bordered cards.
 
 ---
@@ -711,6 +712,19 @@ Feature sections below were written for Quiet Flow and touched by #299. Read the
 - “Porcelain ground” → the Quiet Flow canvas; “top bar”, “floating nav plate” → the left sidebar.
 - “Barlow `20`” on anything but a page title → Geist `15px / 600` web, `17pt / 600` phone.
 - “Obsidian Dock” → the labelled left sidebar.
+- “Signed-out shell: the `56px` obsidian dock, empty except the mark” (#49) → the labelled sidebar with only the Hum mark: no items, site code or avatar.
+- “Primary buttons in #151 and #152: obsidian / cobalt-600” → the Hum accents primary (Marigold light, Porcelain dark, `#1A1033` label), like every other filled primary.
+- “Destructive” → `#D92D20` fill with a white label in light and dark; hover `#C4251A`, press `#B42318`.
+
+### Rollout kit (#296)
+
+Every #296 batch and every new board copies its shell and components from the kit `Shell + components kit · Quiet Flow + Hum (copy from here)`. Don't redraw them. It lives in OpenBot `Shared/Hum/design/296-rollout/kit/` (HTML source + light and dark PNGs; Paper copy to follow), and the batch references sit beside it (`b3-work-orders/` to `b7-admin/`). The kit supersedes the Enamel `Shell kit (copy from here)`. Calls the kit settles:
+- Hold-reason chips are neutral (icon + words) everywhere except the hold panel and the On hold row, where they turn amber.
+- Read-only fields use `--bg-elevated` with a hairline and `--text-secondary`, one step lighter than editable fields in both themes (#257).
+- Toasts are compact: `44px` minimum height, `10px` radius, the message beside one outlined action. On narrow web and phones they run full width with `16px` insets, and the message wraps beside a Dismiss that is always visible, never clipped (#295).
+- One sync state per screen: the sync pill shows the most urgent state (Needs review > No connection > Uploading > Queued > Saved on device > Synced); never two sync indicators at once (#257).
+- Counts at 0 (Needs review, Inbox) are neutral, never red (#257).
+- First-time values in Activity show `Now` only; there is no `Was Empty` line (#257).
 
 ### References (Mobbin, checked 2026-12-06; nothing copied)
 
