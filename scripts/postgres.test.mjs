@@ -10,8 +10,13 @@ const child = `
   setInterval(() => {}, 1000);
 `;
 
+// With DATABASE_URL set (CI), tests never start a throwaway cluster.
+const skip = process.env.DATABASE_URL ? "DATABASE_URL is set" : false;
+
 for (const signal of ["SIGTERM", "SIGINT"]) {
-  test(`a test process stopped by ${signal} stops its throwaway cluster`, async () => {
+  test(`a test process stopped by ${signal} stops its throwaway cluster`, {
+    skip,
+  }, async () => {
     const proc = spawn(process.execPath, ["--input-type=module", "-e", child], {
       stdio: ["ignore", "pipe", "inherit"],
     });
@@ -23,6 +28,10 @@ for (const signal of ["SIGTERM", "SIGINT"]) {
     const [, gotSignal] = await once(proc, "exit");
     assert.equal(gotSignal, signal);
     const after = spawnSync("lsof", ["-ti", `tcp:${port}`, "-sTCP:LISTEN"]);
-    assert.equal(String(after.stdout).trim(), "", "no cluster left on the port");
+    assert.equal(
+      String(after.stdout).trim(),
+      "",
+      "no cluster left on the port",
+    );
   });
 }
