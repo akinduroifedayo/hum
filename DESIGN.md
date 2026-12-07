@@ -696,6 +696,7 @@ Why: Ife sent the first #158 boards back on 2026-12-06 ("some of these are still
   - **Work order status** (`brand/icons/work-order-status/` unless noted): `Requested` → `request` (`brand/icons/request.svg`), `Approved` → `approved`, `Planned` → `planner-week` (`brand/icons/planner-week.svg`), `Scheduled` → `scheduled`, `In progress` → `in-progress`, `On hold` → `hold`, `Complete` → `complete`, `Closed` → `closed`, `Cancelled` → `lock` (`brand/icons/lock.svg`).
   - **Hold reasons** (`brand/icons/hold-reasons/` unless noted): `Waiting for parts` → `part` (`brand/icons/part.svg`), `Waiting for machine access` → `machine-access`, `Waiting for vendor` → `vendor`, `Waiting for approval` → `approval`, `Waiting for information` → `information`. Each reason in the site list stores an `icon_key`; an admin adding a reason picks from the set, `hold` first. A renamed reason keeps its icon; a reason locked by a policy keeps its icon.
   - **Time:** `timer` (`brand/icons/timer.svg`) marks a running timer and each person's time.
+  - **Week:** `break-in` (`brand/icons/break-in.svg`, an arrow into the week) marks Break-in work in a Locked week, in redline (#175). The week lock uses `lock`, and Schedule changes uses `history`.
   - The reason icon is `--signal-amber` only inside the hold panel and the `On hold` row; everywhere else icons are `currentColor` ink or `--text-secondary`.
 - **A category leads with its icon.** Rows of statuses, reasons, documents and checks start with the icon in a fixed `20px` slot so icons form one vertical lane; assets lead with the equipment tile (*Asset-tag ID chip, equipment icon tile, Hum mark*). Free text (notes, names) needs no icon. No recess tiles or plates: the icon sits on the row.
 - **Operational durations use tabular readouts.** In the work order, use JetBrains Mono (the *Tabular Telemetry Rule*'s one mono face) with aligned figures: hold duration in the hold sheet and worked durations in the per-person strip. Keep the labels and meanings separate. Readouts never animate. A running clock ticks once a minute and stays out of live regions.
@@ -824,9 +825,9 @@ Boards: Paper R9 page sheets `105` (icons) and `106` (states, light and dark); b
    - Recessed `10px`-radius inline card (`#F8F9FB` / `#1C222D`, `1px` hairline) with verbatim transcript quote and tap-editable proposal rows (`+ Problem`, `+ Cause`, `+ Remedy`, `+ Follow-up work order`, `+ Part`). **Voice recording playback visibility (AI rule 9):** the play/pause button and interactive waveform scrubber (`0:11 / 0:18`, speaker attribution) render **only for the speaker and for Supervisors, Managers, and Admins at that site**; all other roles see the **transcript only** (no audio player).
    - Footer explicitly states `AI proposal from voice · Nothing saved until you confirm` with `Dismiss` and secondary `Create draft` / `Confirm` (v4: AI actions are standard secondaries; the footer label is the AI marker). Zero floating sparkles; with AI off, standard inline PCR inputs replace the panel.
 4. **SIG-04 · Calibrated Crew Capacity & Week Lock Instrument (`Planner's Week`):**
-   - Top bar: week navigator (`< Wk 49 · Dec 7–13 >`, spanning every working day of the site's shift pattern — 7 days where the site runs weekends or rotating shifts), physical **`Unlocked | Locked`** week toggle (`Lock Wk N` / `Unlock`), separate `Draft week` AI proposal trigger (a **Draft week** is an AI-proposed schedule for the planner to edit and accept — never the label for an unlocked week), live `Break-in` badge (**shown only when the week is Locked** per Work Order rule 17), and `Backlog N` drawer trigger.
+   - Top bar: week navigator (`< Wk 49 · Dec 7–13 >`, spanning every working day of the site's shift pattern — 7 days where the site runs weekends or rotating shifts), `Lock week…` / `Unlock week…` buttons and a `Locked` pill (not an instant toggle; see *Draft week and locked week: build spec (#175)*), separate `Draft week` AI proposal trigger (a **Draft week** is an AI-proposed schedule for the planner to edit and accept — never the label for an unlocked week), live `Break-in` badge (**shown only when the week is Locked** per Work Order rule 17), and `Backlog N` drawer trigger.
    - Overloaded crews reveal a `40px` inline Cobalt-tinted AI leveling proposal strip (`Dismiss` / `Apply move`) paired with a dashed Cobalt ghost card (`↳ AI PROPOSAL`) in the target day/crew slot.
-   - Sticky left column labels rows by **Crew within Shift** (per Work Order rule 16, e.g. `Crew A · Mechanical · Day shift`, `Crew B · Mechanical · Swing shift`, `Crew C · Elec / I&C · Day shift`) with capacity load meters (`86%`, `108%`), a `100%` vertical calibration pin, and a **crimson diagonal-hatched overflow zone**. Schedule tiles are 2-line cards (`WO-1042` + 4-pip readiness bar; concise title + mono hours) with `BREAK-IN` (crimson tint, **Locked week only**), `2 PMs · GROUPED` (cobalt tint, separate work orders underneath), and `Not ready` / move-candidate (amber tint) variants.
+   - Sticky left column labels rows by **Crew within Shift** (per Work Order rule 16, e.g. `Crew A · Mechanical · Day shift`, `Crew B · Mechanical · Swing shift`, `Crew C · Elec / I&C · Day shift`) with capacity load meters (`86%`, `108%`), a `100%` vertical calibration pin, and a **crimson diagonal-hatched overflow zone**. Schedule tiles are 2-line cards (`WO-1042` + 4-pip readiness bar; concise title + mono hours) with `Break-in` (the `break-in` icon + word in redline, no tint; **Locked week only**), `2 PMs · GROUPED` (cobalt tint, separate work orders underneath), and `Not ready` / move-candidate (amber tint) variants.
 5. **SIG-05 · 5-State Sync & Glove-Safe Floor Controls:**
    - Exact 5 agreed sync states across Web Status Bar & Mobile Header (aligned with engineering's accepted sync architecture): **`Saved on device`** (amber dot/pill — saved locally on phone), **`Queued`** (`Queued · 2`, amber pill — waiting in local outbox until online), **`Uploading`** (cobalt pulse; static in Reduce Motion — syncing edits/media chunks), **`Synced`** (`Synced · 2s`, emerald dot — confirmed in sync with server), and **`Needs review`** (`1 needs review`, crimson pill — field conflict awaiting human decision in Conflict Inbox).
    - **Phone screens and sheets:** The shell pill belongs in the pinned bar of a signed-in destination, including the Audit entry detail, Conflict Inbox item, work order detail and Scan with the camera off. When camera access is off, use the scanner bar above the permission recovery content. A sheet keeps its own task controls even when it fills the display. Edit code, Site form, Person added and Move picker use sheet bars without a shell pill. The flag photo camera is a capture task and uses its capture controls without a shell pill.
@@ -1709,6 +1710,147 @@ Round 1 review source. Made in Paper with the Design System and Mobbin Best Prac
 **State coverage and review checks (150-36–50, 58, 61–62, 64, 66).** Empty week and empty Backlog are separate; filters can return no matches with `Reset search`. First online load shows geometry-matched skeletons, static under Reduce Motion. Failed load shows `Try again`; a saved phone week stays visible on failed refresh and provides the same action inline on iOS or in the Android Snackbar. If web loses its connection after a successful load, keep the last loaded week visible and read-only, show its last-load time and `Try again`, and show `Offline` in the footer. Hide write actions. Before the first successful load, show the connection error and retry action. The phone drawings cover `Saved on device`, `Queued`, `Uploading`, `Synced` and `Needs review`, one sync state at a time. A device-saved schedule change is marked pending until confirmed by the server. Preserve the editor inputs if the connection drops and keep the authoritative locked baseline separate from pending placements. A conflicting placement opens Conflict Inbox with `Device`, `Server`, actor, time and resolution choices. An online role refusal returns to the allowed view with `Your roles changed`; a refused device edit follows WO rule 21. The phone agenda shows every crew on shift in web grid order, with shift hours, capacity, and its work orders. Long work order titles wrap on the agenda and clamp to two lines in the backlog with the full title on open. At 200% native font scale, capacity and metadata wrap below the title, controls stack or switch to a labeled date picker, and the scrollable sheet clears the safe area. Overload, readiness, locked and sync states carry readable text or icons in both themes.
 
 **Product reference captures (150-68).** MaintainX Workload supplies the crew/date capacity reading order and explicit non-working slots. UpKeep Schedule Risks shows how to name conflicts before a change. Limble Scheduling Suggestions shows asset grouping and the value of opening a proposal independently. Hum keeps its own shift-based schedule, status steps and explicit confirmation. [MaintainX Workload](https://help.getmaintainx.com/schedule-work-in-the-workload-view) · [UpKeep Scheduler](https://help.onupkeep.com/en/articles/11612702-how-to-use-the-scheduler-in-upkeep) · [Limble Resource Planning](https://help.limblecmms.com/en/articles/12082843-how-to-use-resource-planning).
+
+### Draft week and locked week: build spec (#175)
+
+Build spec for [#175](https://github.com/akinduroifedayo/hum/issues/175), within *Draft week*, *Locked week* and the product lead decisions above. Boards: [Paper · Hum — M2 Enamel plate › #175 · Draft week + lock](https://app.paper.design/file/01M95ZMQ5YTRF2PPV2RE42ADH1/p-8-0), exports in `Shared/hum/design/m2-enamel/175-draft-week-lock/` (D1–D6, L1, L2, L4, L5, icon proposal). The boards are web `1440` light and show **content only**. Take the shell from the built app (the boards' sidebar is a placeholder). Where a board and this text differ, this text wins. It differs from the boards in three places:
+- Break-in carries its icon everywhere (the boards show the word only, drawn before the icon was approved).
+- The compliance band has no tray fill.
+- There is no lock strip line under the band (*Say it once*: the pill, the band and the lock dialog already say it).
+
+**Break-in icon.** `brand/icons/break-in.svg`, an arrow into the week: a frame open at the top left, with an arrow coming in from outside. Ife approved option B on 2026-12-06, via the product lead on #175. Size:
+- `14px` in the chip;
+- `16px` as the tile marker;
+- `20px` in the band and in Schedule changes rows.
+
+It uses redline everywhere, and is ink or `--text-secondary` only when the count is zero. `Break-in` is never the dashed neutral `Unplanned` chip (#145). The two are separate facts: a planner tile shows only Break-in, and record and list rows keep `Unplanned` where the work type says so.
+
+**Who sees what.** Only the Planner sees `Draft week`, `Lock week…`, `Unlock week…` and the reason fields. The read-only Manager and the `Viewer` see the Locked pill, the band and `Schedule changes`, with no action buttons (never disabled ones). `Lock week…`, `Unlock week…` and `Draft week` need a connection, so offline they are hidden on every platform. Instead, one muted line reads `Locking and Draft week need a connection` in the week options (phone), or it sits under the web offline footer state.
+
+**Web header, right side.** All header buttons are secondary. The header has no Marigold: the dialogs carry the view's one primary.
+
+| Week state | Order |
+|---|---|
+| Unlocked, never locked | week navigator · `Draft week` (secondary with the `Proposal` marker) · `Lock week…` (`lock` icon) · `Backlog N` |
+| Locked | week navigator · `Locked` pill (neutral, `lock` icon) · `Backlog N` · `Schedule changes · N` (`history` icon) · `Unlock week…` |
+| Unlocked after a lock | week navigator · `Draft week` · `Lock week…` · `Backlog N` · `Schedule changes · N` |
+
+Lock is a button that opens a dialog, not an instant `Unlocked | Locked` toggle: lock needs a preview, and unlock needs a reason. This replaces the "physical toggle" wording in the older planner description. `Draft week` is hidden while the week is Locked (a draft placed into a locked week would be all break-in), when AI is off, and for any role other than the Planner.
+
+**Lock confirmation (L1).** Web: a `440px` modal dialog. Phone: a sheet (iOS medium detent; Android modal bottom sheet).
+- Title: `Lock week 50?`.
+- Rows, each leading with its icon in the `20px` lane:
+  - `site` Dallas Plant 02;
+  - `planner-week` `Mon 7 – Sun 13 Dec · site time, Chicago`;
+  - `work-order` `17 work orders in the baseline`;
+  - `crew` `4 crews · 129 / 192 h`;
+  - `history` `4 left in the backlog`.
+- Body: `Hum measures schedule compliance and break-in work against this baseline. You can still move work; each move asks for a reason.` Then, muted: `Locking needs a connection. Work done offline is never made late by a lock.`
+- Actions: `Cancel` and `Lock week`, which is the primary.
+- States:
+  - Loading: `Locking…`, disabled, and the dialog stays open.
+  - Failure: an inline line, `Couldn't lock the week. Nothing changed.`, with `Try again`.
+  - Empty baseline: the row reads `No work orders in the baseline`, and the note reads `Compliance shows no percentage until the baseline has work.` Locking is still allowed.
+
+**Locked band (L2).** It sits between the header and the grid as one row on the sheet. Three readouts are split by `1px` vertical hairlines, with a hairline bottom edge and **no fill**. Each label is Geist `13px` `--text-secondary`; each value is JetBrains Mono `20px` (tabular, `word-spacing: -0.22em`), followed by a Geist `13px` qualifier.
+1. `Schedule compliance`: `12 / 17` `baseline work orders complete · 71%`. The percentage is a whole number, rounded down, so `100%` means all done. With an empty baseline it reads `No work in the baseline`, with no ratio and no percentage.
+2. `Break-in work` with the `20px` icon in redline: `1 · 3 h` `done outside the baseline`. Zero reads `0` in ink, with the icon in `--text-secondary` and no red.
+3. `Baseline`: `Locked Fri 4 Dec 14:20 by Priya Nair`.
+   - After a relock: `Baseline 2 · Locked Sat 5 Dec 10:02 by Priya Nair`.
+   - Unlocked after a lock: `Baseline 1 · Unlocked Sat 5 Dec 09:10 by Priya Nair`. The band stays, because reporting continues against the last baseline.
+
+A filter (`All crews`, `All shifts`) never changes the band. It always counts the whole site week.
+
+States:
+- Loading: a static skeleton the size of the three readouts.
+- Failure: `Couldn't load the week's reports` with `Try again`. The grid is unaffected.
+- `Unlocked`, never locked: no band.
+
+**Break-in on tiles and lists.**
+- Planner tile: after the title, one line with the `16px` icon and `Break-in` in `redlineText`, with no pill and no tint on the tile.
+- A narrow tile that shows only hours keeps the icon alone.
+- The accessible name ends `…, break-in work` (`WO-1093, Clear infeed jam, 3 h, break-in work`).
+- Lists (Schedule changes, the work order meta line, search): the standard redline status pill, the same as `Needs review`: `14px` icon + `Break-in`, `--radius-status`, `redlineBg` fill, `redlineText`.
+
+**Moving work in a locked week.**
+- Drag, `Choose shift` and `Place…` open the normal placement sheet. That sheet gains a required `Reason for the change` text field above its actions, with the helper `The baseline stays as it was.`
+- An empty reason shows `Add a reason for the change.` on save. Never disable the button.
+- Placing work that isn't in the baseline shows the preview line `Not in the baseline · counts as break-in work when it's done this week`, with the icon.
+- A drop never commits without the sheet. The `Choose shift` sheet itself is out of scope here, and its separate fix-forward stays as it is. Only the reason field and the preview line are added.
+
+**Schedule changes (L5).** Web: a `440px` right side sheet with a scrim. Phone: a pushed screen titled `Schedule changes`.
+- Title: `Schedule changes · N`. Subtitle: `Week 50 · Dallas Plant 02 · site time, Chicago`.
+- `Baselines`, current first:
+  - `Baseline 2 · Current`, with the meta line `Locked Sat 5 Dec 10:02 by Priya Nair · 4 / 18 complete`;
+  - `Baseline 1`, with the meta line `Locked Fri 4 Dec 14:20 by Priya Nair · Unlocked Sat 5 Dec 09:10 by Priya Nair · 3 / 17 complete`, then the unlock reason in quotes on its own line.
+- `Changes since baseline 2`, newest first. Each row leads with a `20px` icon: `history` for a move, `break-in` for added work, `lock` for a lock or unlock event. Then:
+  - the tag chip and the title (wraps to 2 lines);
+  - the line `Tue 8 · Day shift · Crew A → Thu 10 · Day shift · Crew B`, or `→ Backlog`, or `Backlog →`;
+  - `Priya Nair · Sat 5 Dec 11:40`;
+  - `Reason: …` (wraps in full);
+  - a `Break-in` pill when it applies.
+- Earlier baselines' changes are collapsed: `Changes during baseline 1 · 5`.
+- A device-saved change shows its own sync pill (`Saved on device` / `Queued` / `Uploading`) and the note `Waiting for the server`. It never counts in the band until the server confirms it.
+- States:
+  - Empty: `No changes since the lock.`
+  - Loading: 3 static skeleton rows.
+  - Failure: `Couldn't load schedule changes.` with `Try again`.
+
+**Unlock with a reason (L4).** Use the same container as the lock dialog.
+- Title: `Unlock week 50?`.
+- Body: `The baseline from Fri 4 Dec 14:20 and its history stay. Hum keeps reporting against it until you lock again.`
+- A required `Reason` text area. An empty submit shows `Add a reason to unlock.` inline.
+- Actions: `Keep locked` and `Unlock week` (primary).
+- Loading and failure follow the lock dialog.
+- On phone, the keyboard expands the sheet to the large detent, with the actions pinned above the keyboard.
+
+**Draft week (D1–D6).**
+- **Preparing (D1):** a hairline Proposal row under the header reads `Proposal · Hum is drafting week 50…`, with a static spinner icon (no loop) and `You can keep planning by hand.`, plus `Stop drafting`. The button reads `Drafting…`, disabled.
+- **Nothing to draft:** the row reads `Nothing to draft · no Planned work orders are waiting`, with `Dismiss`.
+- **Proposal (D2):** web: a `440px` right side sheet with a scrim. Phone: a full-height sheet (iOS large detent; Android full-screen dialog).
+  - Title: `Draft week`, with the `Proposal` marker.
+  - The line `Nothing is scheduled until you confirm. Hum checks each placement again when you confirm.`
+  - A mono summary: `9 placements · 41 h`.
+  - `Placements · 9` rows: tag chip, title (clamps to 2 lines, full title in the accessible name), `Mon 7 · Day shift · Crew A · Lead Dana Reyes`, mono hours, and the amber `Not ready · <check>` pill only when a check is unmet, with a trailing `Edit placement`.
+  - `Left in the backlog · 2`: each row has its reason with an icon (`crew` `No crew with free hours`, the readiness icon `Not ready · Permit or lockout`).
+  - Pinned footer: `Cancel` and `Confirm Draft week`, the standard secondary button with the Proposal marker (AI actions never take Marigold).
+- **Edit placement (D3):** the row expands in place. On phone the editor pushes inside the sheet.
+  - Fields: `Day`, `Shift and crew`, `Lead`, `Start time (optional)`.
+  - Preview: `Crew B · Thu 10 · 6 / 12 h → 12 / 12 h`, plus any unmet readiness, and `Changes the Proposal only`.
+  - Actions: `Cancel` and `Update Proposal`. An off-shift target shows the inline reason and the available shifts, as in the placement sheet.
+- **Invalid rows on confirm:** nothing is scheduled. The sheet stays open, with a summary line at the top: `2 placements changed since Hum drafted. Fix them or leave them in the backlog, then confirm again.` Focus moves to that line. Each affected row:
+  - moves to the top;
+  - gets a redline line with the circle-bang icon (Deutan Rule: circle-bang = redline) and the reason (`Crew A is off shift on Thu 10`, `WO-1057 is now On hold`, `You can no longer schedule at this site`);
+  - offers `Edit placement` and `Leave in backlog`.
+
+  Valid rows are untouched, and `Confirm Draft week` stays enabled.
+- **Result (D4):** close the sheet, place the tiles, and show a toast.
+  - The toast reads `Draft week confirmed · 9 work orders scheduled · 2 stay in the backlog`, with the action `Open backlog`.
+  - On web it sits bottom-left of the work area, above the status bar, lasts `8 s` and pauses on hover or focus.
+  - On iOS it sits above the tab bar. On Android it is a Snackbar.
+  - It is announced politely to screen readers. The backlog count updates.
+- **Failure (D5):** the Proposal row shows a redline `Draft failed` pill (icon + word), `Nothing changed on the week, and planning by hand still works.`, `Try again` and `Dismiss`.
+- **Cancel:** discards the draft. If the planner edited a placement, first ask `Discard your edits to this draft?` (`Keep editing` / `Discard`).
+- **AI off (D6):** no button and no Proposal row.
+
+**Phone (iOS and Android).**
+- The week header's meta line gains `· Locked`, with the `lock` icon.
+- A week options menu (iOS pull-down, Android overflow) holds `Draft week`, `Lock week…` / `Unlock week…` and `Schedule changes · N`.
+- The band becomes one inset group at the top of the agenda. It has three rows, with the label on the left and the mono value on the right. Tapping `Break-in work` or `Baseline` opens Schedule changes.
+- At `200%` font scale, values wrap below their labels, sheets scroll, and pinned actions clear the safe area and the keyboard.
+- Offline, moves still save on the device, with their reason, and show as pending.
+
+**Responsive web.**
+- `≥1280px`: as drawn.
+- `768–1279px`: the band wraps to two rows (compliance and Break-in, then Baseline). `Draft week`, `Lock week…` / `Unlock week…` and `Schedule changes` collapse into a `Week options` menu beside `Backlog N`.
+- `<768px` or `200%` zoom: the band uses the phone rows, and sheets and dialogs go full width.
+
+**Dark and motion.**
+- Dark uses the token pairs: redline `#F87171` on `#3A1518`, and the Porcelain primary in dialogs.
+- Sheets slide in over `240ms` `--ease-out`. Under Reduce Motion they fade instead.
+- Readouts never animate.
+
+**Done when.** On web `1440` and `390`, iPhone and Pixel, light and dark, these states show as specified: unlocked, the lock dialog (including an empty baseline), locked with the band, a locked move with a reason, a Break-in tile and pill, Schedule changes with two baselines, the unlock reason, the Draft week preparing / Proposal / edit / invalid rows / toast / failure / AI off, the Manager and Viewer read-only, offline, and `200%`. These are checked at the M2 milestone review.
 
 ### Crews & Shifts, Plan Block and Scheduling (#157)
 
