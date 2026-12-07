@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findText, isWords } from "./i18n-text.mjs";
+import { findText, isWords, lowerBaseline } from "./i18n-text.mjs";
 
 const texts = (code, file = "screen.tsx") =>
   findText(file, code).map((item) => item.text);
@@ -61,6 +61,8 @@ test("isWords tells words from codes", () => {
     "No time logged yet.",
     "logged while on hold",
     "Back to {} · timer stays stopped",
+    "{} was {}",
+    "(you)",
   ])
     assert.equal(isWords(words), true, words);
   for (const code of [
@@ -73,6 +75,47 @@ test("isWords tells words from codes", () => {
     "#fff",
     "a1b2",
     "  ",
+    "{}-error",
+    "is-{}",
+    "{}px",
+    "{}/exports",
+    "bytes=0-0",
+    "image/jpeg,image/png",
+    "[tabindex]:not([disabled])",
   ])
     assert.equal(isWords(code), false, code);
+});
+
+test("anything with letters counts where text is shown", () => {
+  assert.deepEqual(
+    texts(
+      `const a = <><button aria-label="SEARCH">{"filters"}</button><Toast label={done ? "OK" : "Undo"} /></>;`,
+    ),
+    ["SEARCH", "filters", "OK", "Undo"],
+  );
+  assert.deepEqual(
+    texts(`const columns = [{ id: "id", title: "ID" }];`, "a.ts"),
+    ["ID"],
+  );
+  assert.deepEqual(
+    texts(
+      `export const mediaCopy = { photo: "photo", joiner: " and ", state: "in_progress", tooMany: (n: number) => \`\${n} photos\` };`,
+      "apps/web/src/media-copy.ts",
+    ),
+    ["photo", "and", "{} photos"],
+  );
+});
+
+test("--update only lowers the baseline", () => {
+  const found = new Map([
+    ["a.ts", [1, 2]],
+    ["b.ts", [1]],
+  ]);
+  assert.deepEqual(lowerBaseline({ "a.ts": 3, "b.ts": 1 }, found), {
+    counts: { "a.ts": 2, "b.ts": 1 },
+    raised: [],
+  });
+  assert.equal(lowerBaseline({ "a.ts": 1, "b.ts": 1 }, found).raised.length, 1);
+  assert.equal(lowerBaseline({ "a.ts": 2 }, found).raised.length, 1);
+  assert.deepEqual(lowerBaseline(undefined, found).raised, []);
 });

@@ -7,14 +7,17 @@
 //
 //   node scripts/i18n-text.mjs           check (what pnpm lint runs)
 //   node scripts/i18n-text.mjs --list    print every finding
-//   node scripts/i18n-text.mjs --update  rewrite the baseline to today's counts
+//   node scripts/i18n-text.mjs --update  lower the baseline to today's counts (never raises one)
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+export const ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+);
 const BASELINE = path.join(ROOT, "scripts/i18n-text-baseline.json");
 
 // Where people's words come from, and the translator each one imports.
@@ -39,39 +42,54 @@ const TEXT_PROP =
 
 // Object keys whose string values are code even when they look like words.
 const CODE_KEY =
-  /^(className|style|fontFamily|key|id|testID|nativeID|type|kind|tone|variant|size|icon|href|src|path|route|url|method|mime|mimeType|accept|d|viewBox|fill|stroke|transform|role|mode|table|op|field|scope|sql|query|format|encoding|lang|locale|align|textAlign|direction|position|display|justifyContent|alignItems|flexDirection|overflow|cursor|easing|pointerEvents|keyboardType|returnKeyType|textContentType|autoCapitalize|autoComplete|inputMode|enterKeyHint)$/;
+  /^(className|style|fontFamily|key|id|testID|nativeID|type|kind|tone|variant|size|icon|href|src|path|route|url|method|mime|mimeType|accept|d|viewBox|fill|stroke|transform|role|mode|table|op|field|scope|sql|query|format|encoding|lang|locale|align|textAlign|direction|position|display|justifyContent|alignItems|flexDirection|overflow|cursor|easing|pointerEvents|day|month|year|weekday|hour|minute|second|era|timeZone|timeZoneName|hourCycle|dateStyle|timeStyle|numberingSystem|currency|currencyDisplay|unitDisplay|notation|keyboardType|returnKeyType|textContentType|autoCapitalize|autoComplete|inputMode|enterKeyHint)$/;
 
 // Calls whose string arguments are code: lookups, comparisons, DOM and I/O.
 const CODE_CALL =
-  /^(t|require|fetch|humFetch|querySelector|querySelectorAll|getElementById|addEventListener|removeEventListener|setAttribute|getAttribute|removeAttribute|matchMedia|startsWith|endsWith|includes|indexOf|lastIndexOf|split|join|replace|replaceAll|padStart|padEnd|localeCompare|toLocaleString|toLocaleDateString|toLocaleTimeString|DateTimeFormat|NumberFormat|RelativeTimeFormat|PluralRules|Collator|RegExp|URL|URLSearchParams|Date|get|set|has|delete|getItem|setItem|removeItem|assert|equal|deepEqual|strictEqual|match|ok|throws|rejects|query|execute|exec|prepare|run|all|cookie|header|setHeader|emit|on|off|once)$/;
+  /^(t|require|fetch|humFetch|querySelector|querySelectorAll|getElementById|addEventListener|removeEventListener|setAttribute|getAttribute|removeAttribute|matchMedia|startsWith|endsWith|includes|indexOf|lastIndexOf|split|join|replace|replaceAll|padStart|padEnd|localeCompare|toLocaleString|toLocaleDateString|toLocaleTimeString|DateTimeFormat|NumberFormat|ListFormat|DisplayNames|Segmenter|RelativeTimeFormat|PluralRules|Collator|RegExp|URL|URLSearchParams|Date|get|set|has|delete|getItem|setItem|removeItem|assert|equal|deepEqual|strictEqual|match|ok|throws|rejects|query|execute|exec|prepare|run|all|cookie|header|setHeader|emit|on|off|once)$/;
 
 const CODE_TEXT = [
   /^(https?:|mailto:|tel:|data:|\/|\.\.?\/|#)/,
   /var\(|calc\(|rgba?\(|hsla?\(|url\(|\d(px|rem|em|ms|vh|vw|deg|fr)\b|\d%/,
+  /^\s*(SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER|DROP|BEGIN|COMMIT|ROLLBACK|SET|LOCK)\b/,
+  /\b(FROM|WHERE|JOIN|RETURNING|VALUES)\b/,
+  /[?&][\w-]+=/,
+  /^bytes=/,
+  /^[\w.+-]+\/[\w.+*-]+(,|$)/,
+  /:not\(|\[[\w-]+(=|\])/,
+];
+
+// Single tokens that read as code (a key, an identifier, a constant) where
+// nothing says the string is shown.
+const CODE_TOKEN = [
   /^[A-Za-z0-9]+([-_.:/@][A-Za-z0-9]+)+$/,
   /^[a-z][A-Za-z0-9]*$/,
   /^[A-Z0-9_]+$/,
-  /^\s*(SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER|DROP|BEGIN|COMMIT|ROLLBACK|SET|LOCK)\b/,
-  /\b(FROM|WHERE|JOIN|RETURNING|VALUES)\b/,
 ];
 
+// Copy modules hold only words a person reads (web `*-copy.ts`, phone `copy.ts`).
+const COPY_FILE = /(^|\/|-)copy\.tsx?$/;
+
 // True when `text` reads as words for a person rather than a code, a class
-// list, CSS, SQL or a path.
-export function isWords(text) {
+// list, CSS, SQL or a path. In a place that shows text (a text prop, a JSX
+// child, a label or title field, a copy module) any letters count except a
+// lower-case code like `in_progress`.
+export function isWords(text, shown = false) {
   const value = text.trim();
   if (!/[A-Za-z]{2,}/.test(value)) return false;
-  if (CODE_TEXT.some((pattern) => pattern.test(value))) return false;
-  const tokens = value.split(/\s+/);
+  const shape = value.replace(/\{\}/g, "x1");
+  if (CODE_TEXT.some((pattern) => pattern.test(shape))) return false;
+  if (shown) return !/^[a-z0-9]+([-_.:/@][a-z0-9]+)+$/.test(shape);
+  if (CODE_TOKEN.some((pattern) => pattern.test(shape))) return false;
+  const tokens = shape.split(/\s+/);
+  const words = tokens.filter((token) => token !== "x1");
   if (
-    tokens.every((token) => /^[a-z0-9\-_:.]+$/.test(token)) &&
-    tokens.some((token) => /[-_:\d.]/.test(token))
+    words.every((token) => /^[a-z0-9\-_:.]+$/.test(token)) &&
+    words.some((token) => /[-_:\d.]/.test(token))
   )
     return false;
-  return (
-    /[A-Za-z]{2,}\s+\S*[A-Za-z]/.test(value) ||
-    /^[A-Z][a-z]/.test(value) ||
-    /[A-Za-z][.?!:…]$/.test(value)
-  );
+  if (tokens.length > 1) return true;
+  return /^[A-Z][a-z]/.test(value) || /[^\w\-.:/@$]/.test(value);
 }
 
 function stringOf(node) {
@@ -169,7 +187,38 @@ function isCodePlace(node) {
   return false;
 }
 
+// Whether the string at `node` lands where a person reads it: a text prop, a
+// JSX child, a field named like a label, or anywhere in a copy module. A
+// conditional or fallback passes its place through.
+function isShownPlace(source, node) {
+  if (COPY_FILE.test(source.fileName)) return true;
+  let at = node;
+  while (
+    ts.isParenthesizedExpression(at.parent) ||
+    (ts.isConditionalExpression(at.parent) && at.parent.condition !== at) ||
+    (ts.isBinaryExpression(at.parent) &&
+      [
+        ts.SyntaxKind.QuestionQuestionToken,
+        ts.SyntaxKind.BarBarToken,
+        ts.SyntaxKind.AmpersandAmpersandToken,
+      ].includes(at.parent.operatorToken.kind))
+  )
+    at = at.parent;
+  const parent = at.parent;
+  if (ts.isJsxAttribute(parent)) return TEXT_PROP.test(parent.name.getText());
+  if (ts.isJsxExpression(parent)) {
+    if (ts.isJsxAttribute(parent.parent))
+      return TEXT_PROP.test(parent.parent.name.getText());
+    return ts.isJsxElement(parent.parent) || ts.isJsxFragment(parent.parent);
+  }
+  if (ts.isPropertyAssignment(parent) && parent.initializer === at)
+    return TEXT_PROP.test(propName(parent.name));
+  return false;
+}
+
 function ignored(source, node) {
+  if (/^(\s*\/\/[^\n]*\n)*\s*\/\/ i18n-ignore-file:/.test(source.text))
+    return true;
   const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
   const lines = source.text.split("\n");
   return [line, line - 1].some(
@@ -177,32 +226,34 @@ function ignored(source, node) {
   );
 }
 
-// Every place in one file where words are written into code.
-export function findText(fileName, text) {
+export function parse(fileName, text) {
   const kind = fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  const source = ts.createSourceFile(
+  return ts.createSourceFile(
     fileName,
     text,
     ts.ScriptTarget.Latest,
     true,
     kind,
   );
+}
+
+// Every node in one parsed file that writes words into code, outermost first.
+export function textNodes(source) {
   const found = [];
-  const add = (node, words) => {
-    if (ignored(source, node)) return;
-    const { line, character } = source.getLineAndCharacterOfPosition(
-      node.getStart(source),
-    );
-    found.push({ line: line + 1, column: character + 1, text: words.trim() });
-  };
   const visit = (node) => {
     if (ts.isJsxText(node)) {
-      if (/[A-Za-z]{2,}/.test(node.text)) add(node, node.text);
+      if (/[A-Za-z]{2,}/.test(node.text) && !ignored(source, node))
+        found.push({ node, text: node.text });
       return;
     }
     const words = stringOf(node);
     if (words !== undefined) {
-      if (isWords(words) && !isCodePlace(node)) add(node, words);
+      if (
+        isWords(words, isShownPlace(source, node)) &&
+        !isCodePlace(node) &&
+        !ignored(source, node)
+      )
+        found.push({ node, text: words });
       if (!ts.isTemplateExpression(node)) return;
     }
     ts.forEachChild(node, visit);
@@ -211,7 +262,18 @@ export function findText(fileName, text) {
   return found;
 }
 
-function sourceFiles() {
+// Every place in one file where words are written into code.
+export function findText(fileName, text) {
+  const source = parse(fileName, text);
+  return textNodes(source).map(({ node, text: words }) => {
+    const { line, character } = source.getLineAndCharacterOfPosition(
+      node.getStart(source),
+    );
+    return { line: line + 1, column: character + 1, text: words.trim() };
+  });
+}
+
+export function sourceFiles() {
   const files = [];
   const walk = (dir) => {
     for (const entry of fs.readdirSync(path.join(ROOT, dir), {
@@ -249,12 +311,33 @@ function scan() {
   return result;
 }
 
+// The new baseline from today's findings, which may only lower a count. With
+// no baseline yet (`before` undefined) it starts from today's counts.
+export function lowerBaseline(before, found) {
+  const counts = Object.fromEntries(
+    [...found].map(([file, list]) => [file, list.length]),
+  );
+  const raised =
+    before === undefined
+      ? []
+      : Object.entries(counts)
+          .filter(([file, count]) => count > (before[file] ?? 0))
+          .map(
+            ([file, count]) =>
+              `${file}: ${count} found, ${before[file] ?? 0} allowed. --update only lowers counts: move the text into a catalog first.`,
+          );
+  return { counts, raised };
+}
+
 function main(argv) {
   const found = scan();
   if (argv.includes("--update")) {
-    const counts = Object.fromEntries(
-      [...found].map(([file, list]) => [file, list.length]),
-    );
+    const before = fs.existsSync(BASELINE)
+      ? JSON.parse(fs.readFileSync(BASELINE, "utf8"))
+      : undefined;
+    const { counts, raised } = lowerBaseline(before, found);
+    for (const line of raised) console.error(line);
+    if (raised.length > 0) return 1;
     fs.writeFileSync(BASELINE, `${JSON.stringify(counts, null, 2)}\n`);
     console.log(
       `i18n-text: baseline holds ${Object.keys(counts).length} files`,
