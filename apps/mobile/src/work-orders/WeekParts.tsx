@@ -1,0 +1,589 @@
+import { radius, shadows, spacing } from "@hum/tokens";
+import type { ReactNode } from "react";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
+import { PrimaryButton, TextButton } from "../auth/ui";
+import { useBottomInset } from "../shell/frame";
+import { Icon, type IconName } from "../shell/icons";
+import { largeTextScale } from "../shell/layout.ts";
+import { HumText, Press, useShell } from "../shell/ui";
+import { draftCopy, preparingLine } from "./draft-week.ts";
+import { type WeekBand, weekCopy } from "./week-lock.ts";
+
+/** `Break-in` in a list: the redline status pill, 14px icon and word. */
+export function BreakInPill() {
+  const { colors } = useShell();
+  return (
+    <View style={[styles.pill, { backgroundColor: colors.redlineBg }]}>
+      <Icon name="break-in" size={14} color={colors.redlineText} />
+      {/* A status pill keeps its one word at every size. */}
+      <HumText
+        type="meta"
+        color={colors.redlineText}
+        lines={{ normal: 1, large: 1 }}
+      >
+        {weekCopy.breakInWord}
+      </HumText>
+    </View>
+  );
+}
+
+/** A planner tile's Break-in line: the 16px icon and word, no pill, no tint. */
+export function BreakInMarker({ iconOnly = false }: { iconOnly?: boolean }) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.marker}>
+      <Icon name="break-in" size={16} color={colors.redline} />
+      {iconOnly ? null : (
+        <HumText type="meta" color={colors.redlineText}>
+          {weekCopy.breakInWord}
+        </HumText>
+      )}
+    </View>
+  );
+}
+
+/** A Proposal marker: the AI mark is the label, never a colour. */
+export function ProposalMarker() {
+  const { colors } = useShell();
+  return (
+    <View
+      style={[
+        styles.marker,
+        styles.proposal,
+        { borderColor: colors.hairlineStrong },
+      ]}
+    >
+      {/* The marker is a label chip: it keeps its one word. */}
+      <HumText
+        type="meta"
+        mono
+        color={colors.textSecondary}
+        lines={{ normal: 1, large: 1 }}
+      >
+        {draftCopy.marker}
+      </HumText>
+    </View>
+  );
+}
+
+/**
+ * The locked band as one inset group at the top of the agenda: three rows,
+ * label left and mono value right, the value below its label at large
+ * text. Break-in work and Baseline open Schedule changes. A filter never
+ * changes it, and it never animates.
+ */
+export function WeekBandGroup({
+  band,
+  onOpenChanges,
+}: {
+  /** Null while the baseline is still on its way to the phone. */
+  band: WeekBand | null;
+  onOpenChanges: () => void;
+}) {
+  const { colors, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
+  const group = [
+    styles.group,
+    { backgroundColor: colors.surface, borderColor: colors.hairline },
+  ];
+  if (!band)
+    return (
+      <View style={group} accessibilityLabel="Loading the week’s reports">
+        {[0, 1, 2].map((i) => (
+          <View
+            key={i}
+            style={[
+              styles.bandRow,
+              i > 0 && {
+                borderTopColor: colors.hairline,
+                borderTopWidth: StyleSheet.hairlineWidth,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.skeleton,
+                { backgroundColor: colors.surfaceSubtle, width: "40%" },
+              ]}
+            />
+            <View
+              style={[
+                styles.skeleton,
+                { backgroundColor: colors.surfaceSubtle, width: "25%" },
+              ]}
+            />
+          </View>
+        ))}
+      </View>
+    );
+
+  const row = (
+    label: string,
+    value: ReactNode,
+    qualifier: string | null,
+    icon: ReactNode,
+    first: boolean,
+  ) => (
+    <View
+      style={[
+        styles.bandRow,
+        large && styles.bandRowLarge,
+        !first && {
+          borderTopColor: colors.hairline,
+          borderTopWidth: StyleSheet.hairlineWidth,
+        },
+      ]}
+    >
+      <View style={styles.bandLabel}>
+        {icon}
+        <HumText type="body" color={colors.textSecondary}>
+          {label}
+        </HumText>
+      </View>
+      <View style={large ? undefined : styles.bandValue}>
+        {value}
+        {qualifier ? (
+          <HumText
+            type="meta"
+            color={colors.textSecondary}
+            style={large ? undefined : styles.end}
+          >
+            {qualifier}
+          </HumText>
+        ) : null}
+      </View>
+    </View>
+  );
+
+  const { compliance, breakIn } = band;
+  return (
+    <View style={group}>
+      <View
+        accessible
+        accessibilityLabel={
+          compliance.kind === "ratio"
+            ? `${weekCopy.compliance}, ${compliance.value}, ${compliance.qualifier}`
+            : `${weekCopy.compliance}, ${compliance.value}`
+        }
+      >
+        {row(
+          weekCopy.compliance,
+          compliance.kind === "ratio" ? (
+            <HumText
+              type="title-section"
+              mono
+              color={colors.textPrimary}
+              style={large ? undefined : styles.end}
+            >
+              {compliance.value}
+            </HumText>
+          ) : (
+            <HumText
+              type="body"
+              color={colors.textPrimary}
+              style={large ? undefined : styles.end}
+            >
+              {compliance.value}
+            </HumText>
+          ),
+          compliance.kind === "ratio" ? compliance.qualifier : null,
+          null,
+          true,
+        )}
+      </View>
+      <Press
+        label={`${weekCopy.breakIn}, ${breakIn.value}, ${breakIn.qualifier}`}
+        hint={`Opens ${weekCopy.changes}`}
+        onPress={onOpenChanges}
+      >
+        {row(
+          weekCopy.breakIn,
+          <HumText
+            type="title-section"
+            mono
+            color={colors.textPrimary}
+            style={large ? undefined : styles.end}
+          >
+            {breakIn.value}
+          </HumText>,
+          breakIn.qualifier,
+          <Icon
+            name="break-in"
+            size={20}
+            color={breakIn.zero ? colors.textSecondary : colors.redline}
+          />,
+          false,
+        )}
+      </Press>
+      <Press
+        label={`${weekCopy.baseline}, ${band.baseline}`}
+        hint={`Opens ${weekCopy.changes}`}
+        onPress={onOpenChanges}
+      >
+        {row(
+          weekCopy.baseline,
+          <HumText
+            type="body"
+            color={colors.textPrimary}
+            style={large ? undefined : styles.end}
+          >
+            {band.baseline}
+          </HumText>,
+          null,
+          null,
+          false,
+        )}
+      </Press>
+    </View>
+  );
+}
+
+export type ProposalRowState = "preparing" | "nothing" | "failed";
+
+/** The hairline Proposal row under the week header (D1, nothing to draft, D5). */
+export function ProposalRow({
+  state,
+  weekStart,
+  onStop,
+  onRetry,
+  onDismiss,
+}: {
+  state: ProposalRowState;
+  weekStart: string;
+  onStop: () => void;
+  onRetry: () => void;
+  onDismiss: () => void;
+}) {
+  const { colors } = useShell();
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      style={[styles.proposalRow, { borderColor: colors.hairline }]}
+    >
+      {state === "preparing" ? (
+        <>
+          <View style={styles.marker}>
+            <Icon name="sync" size={16} color={colors.textSecondary} />
+            <HumText type="body" color={colors.textPrimary} style={styles.fill}>
+              {preparingLine(weekStart)}
+            </HumText>
+          </View>
+          <HumText type="meta" color={colors.textSecondary}>
+            {draftCopy.keepPlanning}
+          </HumText>
+          <View style={styles.actions}>
+            <TextButton label={draftCopy.stop} onPress={onStop} align="start" />
+          </View>
+        </>
+      ) : state === "nothing" ? (
+        <>
+          <HumText type="body" color={colors.textPrimary}>
+            {draftCopy.nothing}
+          </HumText>
+          <View style={styles.actions}>
+            <TextButton
+              label={draftCopy.dismiss}
+              onPress={onDismiss}
+              align="start"
+            />
+          </View>
+        </>
+      ) : (
+        <>
+          <View style={[styles.pill, { backgroundColor: colors.redlineBg }]}>
+            <Icon name="alert" size={14} color={colors.redlineText} />
+            {/* A status pill keeps its words on one line. */}
+            <HumText
+              type="meta"
+              color={colors.redlineText}
+              lines={{ normal: 1, large: 1 }}
+            >
+              {draftCopy.failedPill}
+            </HumText>
+          </View>
+          <HumText type="body" color={colors.textPrimary}>
+            {draftCopy.failedBody}
+          </HumText>
+          <View style={styles.actions}>
+            <TextButton
+              label={draftCopy.tryAgain}
+              onPress={onRetry}
+              align="start"
+            />
+            <TextButton
+              label={draftCopy.dismiss}
+              onPress={onDismiss}
+              align="start"
+            />
+          </View>
+        </>
+      )}
+    </View>
+  );
+}
+
+/**
+ * The lock and unlock dialogs' container: a sheet from the bottom (the
+ * medium detent on iOS, a modal bottom sheet on Android) that the keyboard
+ * pushes up with its actions pinned above it. It scrolls at large text.
+ */
+export function WeekDialog({
+  title,
+  primary,
+  secondary,
+  busy,
+  onClose,
+  children,
+}: {
+  title: string;
+  primary: { label: string; busyLabel: string; onPress: () => void };
+  secondary: string;
+  busy: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const { colors, scheme, reduceMotion } = useShell();
+  const bottomInset = useBottomInset();
+  return (
+    <Modal
+      visible
+      transparent
+      animationType={reduceMotion ? "fade" : "slide"}
+      onRequestClose={busy ? () => {} : onClose}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={[styles.backdrop, { backgroundColor: shadows[scheme].scrim }]}
+      >
+        <View
+          accessibilityViewIsModal
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              paddingBottom: bottomInset + spacing.md,
+            },
+          ]}
+        >
+          <HumText
+            type="title-section"
+            color={colors.textPrimary}
+            accessibilityRole="header"
+          >
+            {title}
+          </HumText>
+          <ScrollView
+            style={styles.cardScroll}
+            contentContainerStyle={styles.cardContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            {children}
+          </ScrollView>
+          <View style={styles.cardActions}>
+            <PrimaryButton
+              label={primary.label}
+              loadingLabel={primary.busyLabel}
+              loading={busy}
+              onPress={primary.onPress}
+            />
+            {busy ? null : <TextButton label={secondary} onPress={onClose} />}
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+/** A failed lock or unlock: nothing changed, with Try again. */
+export function DialogFailure({
+  text,
+  onRetry,
+}: {
+  text: string;
+  onRetry: () => void;
+}) {
+  const { colors } = useShell();
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      style={[styles.failure, { backgroundColor: colors.redlineBg }]}
+    >
+      <Icon name="alert" size={16} color={colors.redlineText} />
+      <HumText type="body" color={colors.redlineText} style={styles.fill}>
+        {text}
+      </HumText>
+      <TextButton label={weekCopy.tryAgain} onPress={onRetry} />
+    </View>
+  );
+}
+
+export interface WeekOption {
+  id: "draft" | "lock" | "unlock" | "changes";
+  label: string;
+  icon: IconName;
+  disabled?: boolean;
+}
+
+/** Android's week options: a Material bottom sheet (iOS shows its native sheet). */
+export function WeekOptionsSheet({
+  options,
+  note,
+  onPick,
+  onClose,
+}: {
+  options: readonly WeekOption[];
+  note: string | null;
+  onPick: (id: WeekOption["id"]) => void;
+  onClose: () => void;
+}) {
+  const { colors, scheme, reduceMotion } = useShell();
+  const bottomInset = useBottomInset();
+  return (
+    <Modal
+      visible
+      transparent
+      animationType={reduceMotion ? "fade" : "slide"}
+      onRequestClose={onClose}
+    >
+      <View
+        style={[styles.backdrop, { backgroundColor: shadows[scheme].scrim }]}
+      >
+        <Press label="Close week options" onPress={onClose} style={styles.fill}>
+          <View />
+        </Press>
+        <View
+          accessibilityViewIsModal
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              paddingBottom: bottomInset + spacing.md,
+            },
+          ]}
+        >
+          <HumText
+            type="title-section"
+            color={colors.textPrimary}
+            accessibilityRole="header"
+          >
+            {weekCopy.options}
+          </HumText>
+          {options.map((o) => (
+            <Press
+              key={o.id}
+              label={o.label}
+              state={{ disabled: o.disabled }}
+              onPress={o.disabled ? undefined : () => onPick(o.id)}
+              style={styles.option}
+            >
+              <Icon
+                name={o.icon}
+                size={20}
+                color={o.disabled ? colors.textMuted : colors.textPrimary}
+              />
+              <HumText
+                type="body"
+                color={o.disabled ? colors.textMuted : colors.textPrimary}
+                style={styles.fill}
+              >
+                {o.label}
+              </HumText>
+            </Press>
+          ))}
+          {note ? (
+            <HumText type="meta" color={colors.textMuted}>
+              {note}
+            </HumText>
+          ) : null}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  end: { textAlign: "right" },
+  pill: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.status,
+  },
+  marker: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
+  proposal: {
+    alignSelf: "flex-start",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.xs,
+    paddingHorizontal: 6,
+  },
+  group: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.lg,
+    overflow: "hidden",
+  },
+  bandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    minHeight: 48,
+  },
+  bandRowLarge: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: spacing.unit,
+  },
+  bandLabel: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    flexShrink: 1,
+  },
+  bandValue: { alignItems: "flex-end", flexShrink: 1 },
+  skeleton: { height: 14, borderRadius: radius.xs },
+  proposalRow: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: spacing.sm,
+    gap: spacing.unit,
+  },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.lg },
+  backdrop: { flex: 1, justifyContent: "flex-end" },
+  card: {
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    maxHeight: "92%",
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    gap: spacing.sm,
+  },
+  cardScroll: { flexGrow: 0 },
+  cardContent: { gap: spacing.md, paddingBottom: spacing.sm },
+  cardActions: { gap: spacing.unit },
+  failure: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+  },
+  option: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minHeight: 48,
+  },
+});
