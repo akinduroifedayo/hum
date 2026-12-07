@@ -399,6 +399,72 @@ describe("AI close-out drafts in the database (#165)", () => {
     });
   });
 
+  it("holds Close while the draft is drafting or ready, whatever the work type requires, and Complete as before", async () => {
+    // The site, whose setting the test above saved, now requires nothing.
+    const rules = JSON.stringify(
+      Object.fromEntries(
+        [
+          "breakdown",
+          "corrective",
+          "preventive",
+          "inspection",
+          "safety",
+          "improvement",
+        ].map((t) => [t, { required: [], close_automatically: false }]),
+      ),
+    );
+    await as("system:migration", async (tx) => {
+      const row = await tx.client.query<{ id: string }>(
+        "SELECT id FROM site_closeout_setting WHERE site_id = $1",
+        [site.id],
+      );
+      assert.ok(row.rows[0], "the site's close-out setting");
+      await updateRecord(tx, "site_closeout_setting", row.rows[0].id, {
+        rules,
+      });
+    });
+    const refusal = async (orderId: string) =>
+      (
+        await as(dana, (tx) =>
+          tx.client.query<{ complete: string | null; close: string | null }>(
+            `SELECT hum_closeout_complete_refusal(w) AS complete, hum_closeout_refusal(w) AS close
+             FROM work_order w WHERE id = $1`,
+            [orderId],
+          ),
+        )
+      ).rows[0];
+    const free = { complete: null, close: null };
+    const held = { complete: null, close: "work_order_closeout_unconfirmed" };
+
+    const confirmed = await newOrder();
+    assert.deepEqual(await refusal(confirmed.id), free);
+    await draft(confirmed.id, await recording(confirmed.id));
+    assert.deepEqual(await refusal(confirmed.id), held, "drafting");
+    await ready(confirmed.id);
+    assert.deepEqual(await refusal(confirmed.id), held, "ready");
+    await as(dana, (tx) =>
+      updateRecord(tx, "closeout_draft", confirmed.id, { state: "confirmed" }),
+    );
+    assert.deepEqual(await refusal(confirmed.id), free, "confirmed");
+
+    const failed = await newOrder();
+    await draft(failed.id, await recording(failed.id));
+    await ai((tx) =>
+      updateRecord(tx, "closeout_draft", failed.id, {
+        state: "failed",
+        failed_reason: "malformed",
+      }),
+    );
+    assert.deepEqual(await refusal(failed.id), free, "failed");
+
+    const dismissed = await newOrder();
+    await draft(dismissed.id, await recording(dismissed.id));
+    await as(dana, (tx) =>
+      updateRecord(tx, "closeout_draft", dismissed.id, { state: "dismissed" }),
+    );
+    assert.deepEqual(await refusal(dismissed.id), free, "dismissed");
+  });
+
   it("holds Complete again once someone dismisses the draft", async () => {
     const order = await newOrder();
     await draft(order.id, await recording(order.id));

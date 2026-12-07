@@ -535,12 +535,15 @@ async function dismissDraft(
     { siteId: order.site_id, madeAt },
   );
   await updateRecord(tx, "closeout_draft", workOrderId, { state: "dismissed" });
+  // The draft no longer holds Close (WO rule 10).
+  await closeIfAutomatic(tx, workOrderId);
   return { closeout };
 }
 
 /**
  * What a work order still needs before Complete or Close, judged on
- * everything Hum holds now (WO rules 10, 11 and 22).
+ * everything Hum holds now (WO rules 10, 11 and 22), its AI draft included:
+ * while that is drafting or ready, Close waits (#165).
  */
 export async function closeOutStateOf(
   db: Db,
@@ -560,6 +563,7 @@ export async function closeOutStateOf(
     workedMs: sheet.worked_ms,
     checklist: checklistGate(await checklistStateOf(db, workOrderId)),
     draftPending,
+    draftState: (await readDraft(db, workOrderId))?.state ?? null,
   });
 }
 
@@ -626,10 +630,11 @@ async function setContext(tx: ActorTx, values: readonly string[]) {
 /**
  * Closes a Complete work order whose type closes automatically at its site
  * (WO rule 10) once nothing else holds Close: the close-out gate (every
- * required field, and the confirm when a typed one is required) and no file
- * still on its way (WO rule 20). Every write that can make Complete work
- * closable calls it in the same transaction: the move to Complete, a
- * close-out confirm, a file verified, marked Missing or deleted. It locks
+ * required field, the confirm when a typed one is required, and no AI draft
+ * drafting or ready) and no file still on its way (WO rule 20). Every write
+ * that can make Complete work closable calls it in the same transaction: the
+ * move to Complete, a close-out confirm, a draft confirmed, dismissed or
+ * failed, a file verified, marked Missing or deleted. It locks
  * the work order, then closes it as `system:auto-close` with the reason
  * "Closed automatically" through the normal record path, so every trigger,
  * gate and audit entry applies, and puts the caller's actor and audit

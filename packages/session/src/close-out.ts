@@ -1,4 +1,5 @@
 import type { ChecklistGate } from "./checklist.ts";
+import type { DraftState } from "./close-out-draft.ts";
 import { isObject } from "./parse.ts";
 import { type Action, can, type Role } from "./roles.ts";
 import { mayWorkOn, type SiteCrew, type WorkOrderPlan } from "./schedule.ts";
@@ -642,11 +643,15 @@ export interface CloseOutNeeds {
 
 /**
  * What Close (by hand or automatically) waits for at the top level, and what
- * Complete waits for in `complete`. They differ only while an AI draft is
- * pending (#165, WO rules 10 and 11): Complete then goes ahead without the
- * typed fields and the confirm, and Close still waits for both.
+ * Complete waits for in `complete`. They differ only around an AI draft
+ * (#165, WO rules 10 and 11): while one is pending Complete goes ahead
+ * without the typed fields and the confirm, and Close still waits for both;
+ * while one is open (drafting or ready) Close waits for it to be confirmed
+ * or dismissed whatever the work type requires.
  */
 export interface CloseOutState extends CloseOutNeeds {
+  /** An AI draft is drafting or ready (`draftHoldsClose`): Close is unconfirmed until someone decides it. */
+  draftOpen: boolean;
   /** What Complete waits for: Close's needs, less what a pending AI draft will fill. */
   complete: CloseOutNeeds & {
     /** The phone can't tell whether Hum drafts here: Complete goes, and Hum decides when the move arrives. */
@@ -694,7 +699,10 @@ export function checklistGap(
  * (`draftPending`, #165), Complete waits for none of the typed fields and
  * no confirm; time and the checklist still hold it, and Close waits for
  * everything. A draft not known to be pending or not (null) lets Complete
- * go and says Hum decides.
+ * go and says Hum decides. While the work order's draft (`draftState`) is
+ * drafting or ready, Close (by hand or automatically) is unconfirmed
+ * whatever the work type requires, so a work type that requires only time
+ * worked still waits for the draft to be confirmed or dismissed.
  */
 export function closeOutMissing({
   closeOut,
@@ -702,12 +710,15 @@ export function closeOutMissing({
   workedMs,
   checklist = NO_CHECKLIST,
   draftPending = false,
+  draftState = null,
 }: {
   closeOut: CloseOutValues | null;
   rule: CloseOutRule;
   workedMs: number;
   checklist?: ChecklistGate | null;
   draftPending?: boolean | null;
+  /** The work order's AI draft as it stands, or null for none. */
+  draftState?: DraftState | null;
 }): CloseOutState {
   const gap = checklistGap(rule, checklist);
   const filled: Record<CloseOutField, boolean> = {
@@ -725,25 +736,31 @@ export function closeOutMissing({
     closeOut !== null &&
     "confirmed_at" in closeOut &&
     (closeOut as CloseOut).confirmed_at !== null;
-  const unconfirmed =
+  const typedUnconfirmed =
     rule.required.some((f) => TYPED.includes(f)) && !confirmed;
+  const draftOpen = draftHoldsClose(draftState);
+  const unconfirmed = typedUnconfirmed || draftOpen;
   const ready = missing.length === 0 && !unconfirmed;
   const drafted = draftPending !== false;
   const completeMissing = drafted
     ? missing.filter((f) => !TYPED.includes(f))
     : missing;
   const completeReady =
-    completeMissing.length === 0 && (drafted || !unconfirmed);
+    completeMissing.length === 0 && (drafted || !typedUnconfirmed);
   return {
     missing,
     unconfirmed,
     ready,
     complete: {
       missing: completeMissing,
-      unconfirmed: drafted ? false : unconfirmed,
+      unconfirmed: drafted ? false : typedUnconfirmed,
       ready: completeReady,
-      humDecides: draftPending === null && completeReady && !ready,
+      humDecides:
+        draftPending === null &&
+        completeReady &&
+        (missing.length > 0 || typedUnconfirmed),
     },
+    draftOpen,
     draftPending,
     checklist,
     checklistGap: gap,
@@ -751,6 +768,14 @@ export function closeOutMissing({
 }
 
 const NO_CHECKLIST: ChecklistGate = { attached: false };
+
+/**
+ * Whether a work order's AI draft holds Close (#165, WO rules 10 and 11):
+ * while Hum is drafting or the draft waits for a decision. A failed,
+ * dismissed or confirmed draft, or none, holds nothing.
+ */
+export const draftHoldsClose = (state: DraftState | null | undefined) =>
+  state === "drafting" || state === "ready";
 
 // What Hum's AI drafted from a recording (#165, AI rules 4 and 6): the four
 // typed fields and a follow-up, never time worked. `close-out-draft.ts`

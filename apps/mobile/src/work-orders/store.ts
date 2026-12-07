@@ -1078,9 +1078,11 @@ export function dismissCloseOutDraft(
  * required fields, the time people logged, a confirm, a result on every
  * required checklist step, queued ones included (WO rule 22), and a
  * checklist when the work type requires one (#400). A queued confirm counts
- * while the close-out is still what it saw. Steps come with the site's pull,
- * so before it (or while the site downloads again) the phone can't tell no
- * checklist from one it hasn't got: it holds nothing for that and Hum judges.
+ * while the close-out is still what it saw. An AI draft drafting or ready,
+ * queued decisions included, holds Close (#165). Steps come with the site's
+ * pull, so before it (or while the site downloads again) the phone can't
+ * tell no checklist from one it hasn't got: it holds nothing for that and
+ * Hum judges.
  */
 export function closeOutStateOf(
   store: DeviceStore,
@@ -1089,6 +1091,7 @@ export function closeOutStateOf(
   now: string,
 ): CloseOutState {
   const shown = closeOutShown(store, order.id);
+  const draft = closeOutDraftShown(store, order.id);
   const checklist = checklistOf(store, order);
   const editSeq = pendingCloseOutEditSeq(store, order.id);
   const queued =
@@ -1122,8 +1125,9 @@ export function closeOutStateOf(
     draftPending: draftPendingFor({
       drafting: store.closeOutDrafting(order.site_id),
       recording: hasLiveRecording(store, order.id),
-      draft: closeOutDraftShown(store, order.id),
+      draft,
     }),
+    draftState: draft?.state ?? null,
   });
 }
 

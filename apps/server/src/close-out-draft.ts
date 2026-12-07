@@ -21,6 +21,7 @@ import pg, { type Pool, type PoolClient } from "pg";
 import type { AiGateway } from "./ai.ts";
 import {
   type CloseOutDrafting,
+  closeIfAutomatic,
   closeOutValuesFor,
   lockForDraft,
   readCloseOutSetting,
@@ -255,7 +256,11 @@ export function createCloseOutDrafts({
     }
   }
 
-  /** Keeps the answer for the draft it was sent for, unless someone decided it or Hum sent it again since. */
+  /**
+   * Keeps the answer for the draft it was sent for, unless someone decided
+   * it or Hum sent it again since. A failed draft no longer holds Close, so
+   * Complete work of a type that closes automatically may close (WO rule 10).
+   */
   async function finish(
     job: Job,
     result:
@@ -269,6 +274,11 @@ export function createCloseOutDrafts({
   ): Promise<void> {
     try {
       await withActor(pool, DRAFT_ACTOR, async (tx) => {
+        // The work order before its draft, as every other writer locks them.
+        await tx.client.query(
+          "SELECT 1 FROM work_order WHERE id = $1 FOR NO KEY UPDATE",
+          [job.workOrderId],
+        );
         const current = await tx.client.query<{
           state: string;
           version: number;
@@ -286,6 +296,8 @@ export function createCloseOutDrafts({
             ? { ...result, proposal: JSON.stringify(result.proposal) }
             : result,
         );
+        if (result.state === "failed")
+          await closeIfAutomatic(tx, job.workOrderId);
       });
     } catch (err) {
       if (err instanceof pg.DatabaseError && err.code === "P0001") return;

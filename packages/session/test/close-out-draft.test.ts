@@ -115,6 +115,65 @@ describe("what Complete and Close wait for with an AI draft", () => {
     assert.equal(state.complete.humDecides, true);
   });
 
+  it("holds Close while the draft is drafting or ready, even when only time worked is required, and Complete as before", () => {
+    const timeOnly = { required: ["time" as const], close_automatically: true };
+    for (const draftState of ["drafting", "ready"] as const) {
+      const state = closeOutMissing({
+        closeOut: null,
+        rule: timeOnly,
+        workedMs: hour,
+        draftPending: true,
+        draftState,
+      });
+      assert.deepEqual(state.missing, [], draftState);
+      assert.equal(state.draftOpen, true, draftState);
+      assert.equal(state.unconfirmed, true, draftState);
+      assert.equal(state.ready, false, draftState);
+      assert.deepEqual(
+        state.complete,
+        { missing: [], unconfirmed: false, ready: true, humDecides: false },
+        draftState,
+      );
+    }
+    for (const draftState of [
+      "failed",
+      "dismissed",
+      "confirmed",
+      null,
+    ] as const) {
+      const state = closeOutMissing({
+        closeOut: null,
+        rule: timeOnly,
+        workedMs: hour,
+        draftState,
+      });
+      assert.equal(state.draftOpen, false, String(draftState));
+      assert.equal(state.ready, true, String(draftState));
+    }
+  });
+
+  it("holds Close for a ready draft even with the typed fields filled and confirmed, and Complete as before when none is pending", () => {
+    const state = closeOutMissing({
+      closeOut: {
+        ...proposal,
+        note: null,
+        confirmed_at: "2026-12-07T11:30:00.000Z",
+      } as unknown as CloseOutValues,
+      rule,
+      workedMs: hour,
+      draftState: "ready",
+    });
+    assert.deepEqual(state.missing, []);
+    assert.equal(state.unconfirmed, true);
+    assert.equal(state.ready, false);
+    assert.deepEqual(state.complete, {
+      missing: [],
+      unconfirmed: false,
+      ready: true,
+      humDecides: false,
+    });
+  });
+
   it("is pending only with a live recording, drafting on and no dismissed draft", () => {
     assert.equal(
       draftPendingFor({ drafting: true, recording: true, draft: null }),

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
+import { DEFAULT_CLOSE_OUT_RULES, DEFAULT_PICK_LISTS } from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
@@ -269,5 +270,51 @@ describe("close-out from a note on the phone (#165)", () => {
     assert.equal(closeOutDraftShown(store, ORDER)?.state, "dismissed");
     assert.equal(state(store).draftPending, false);
     assert.equal(state(store).complete.ready, false);
+  });
+
+  // A site where Breakdown requires only time worked: the draft alone holds Close.
+  const timeOnly = row("site_closeout_setting", {
+    id: "5a1e0000-0000-4000-8000-0000000000c5",
+    site_id: SITE,
+    rules: {
+      ...DEFAULT_CLOSE_OUT_RULES,
+      breakdown: { required: ["time"], close_automatically: false },
+    } as unknown as Json,
+    lists: DEFAULT_PICK_LISTS as unknown as Json,
+  });
+
+  it("holds Close while the pulled draft is drafting or ready, whatever the work type requires", () => {
+    for (const open of ["drafting", "ready"]) {
+      const store = phone([SITE], [timeOnly, draft(open)]);
+      recordNote(store);
+      const s = state(store);
+      assert.deepEqual(s.missing, [], open);
+      assert.equal(s.draftOpen, true, open);
+      assert.equal(s.unconfirmed, true, open);
+      assert.equal(s.ready, false, open);
+      assert.equal(s.complete.ready, true, open);
+      const closing = moveWithCloseOut(store, WO, close, holds(store), now());
+      assert.equal(closing.ok, false, open);
+    }
+  });
+
+  it("frees Close once the draft is confirmed, dismissed (queued or pulled) or failed", () => {
+    const confirmed = phone([SITE], [timeOnly, draft("ready")]);
+    recordNote(confirmed);
+    assert.equal(confirmCloseOutDraft(confirmed, WO, {}).ok, true);
+    assert.equal(state(confirmed).ready, true, "confirm queued");
+
+    const dismissed = phone([SITE], [timeOnly, draft("ready")]);
+    recordNote(dismissed);
+    assert.equal(dismissCloseOutDraft(dismissed, ORDER).ok, true);
+    assert.equal(state(dismissed).ready, true, "dismiss queued");
+
+    for (const settled of ["failed", "dismissed", "confirmed"]) {
+      const store = phone([SITE], [timeOnly, draft(settled)]);
+      recordNote(store);
+      const s = state(store);
+      assert.equal(s.draftOpen, false, settled);
+      assert.equal(s.ready, true, settled);
+    }
   });
 });
