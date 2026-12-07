@@ -226,14 +226,6 @@ const glyphs = {
       { d: "M14 3.5v4.5h4.5M8 12.5h8M8 16.5h5" },
     ],
   },
-  "work-order": {
-    strokeWidth: 1.75,
-    shapes: [
-      { rect: [5, 4, 14, 17, 2] },
-      { d: "M9 2.75h6v2.5H9z" },
-      { d: "M8.5 10.5h7M8.5 14h7M8.5 17.5h4" },
-    ],
-  },
   history: {
     strokeWidth: 1.8,
     shapes: [{ d: "M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4h4M12 8v4.5l3 2" }],
