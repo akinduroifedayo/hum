@@ -169,6 +169,11 @@ export const closeOutCopy = {
   late: {
     confirm: t("web.close-out-copy.closeOutCopy.late.confirm"),
     confirm_for: t("web.close-out-copy.closeOutCopy.late.confirm_for"),
+    confirm_draft: t("web.close-out-copy.closeOutCopy.late.confirm_draft"),
+    confirm_draft_for: t(
+      "web.close-out-copy.closeOutCopy.late.confirm_draft_for",
+    ),
+    dismiss_draft: t("web.close-out-copy.closeOutCopy.late.dismiss_draft"),
     edit: t("web.close-out-copy.closeOutCopy.late.edit"),
   },
   lateWhen: (reason: string) =>

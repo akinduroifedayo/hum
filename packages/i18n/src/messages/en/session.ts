@@ -3,17 +3,6 @@ import type { Catalog } from "../../index.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
-  "session.ai.AI_FEATURES.structured_close_out.label": "Structured close-out",
-  "session.ai.AI_FEATURES.structured_close_out.sends.label": "the recording",
-  "session.ai.AI_FEATURES.structured_close_out.sends.label.2":
-    "spoken note transcript",
-  "session.ai.AI_FEATURES.structured_close_out.sends.label.3":
-    "selected close-out photo",
-  "session.ai.AI_FEATURES.structured_close_out.sends.label.4": "work type",
-  "session.ai.AI_FEATURES.structured_close_out.sends.label.5":
-    "asset name and type",
-  "session.ai.AI_FEATURES.structured_close_out.sends.label.6":
-    "problem, cause and remedy lists",
   "session.ai.AI_FEATURES.ask_hum.label": "Ask Hum",
   "session.ai.AI_FEATURES.ask_hum.sends.label": "the question asked",
   "session.ai.AI_FEATURES.ask_hum.sends.label.2":
@@ -571,4 +560,34 @@ export const session = {
   "session.work-orders.workTypeLabels.inspection": "Inspection",
   "session.work-orders.workTypeLabels.safety": "Safety",
   "session.work-orders.workTypeLabels.improvement": "Improvement",
+  "session.ai.AI_FEATURES.structured_close_out.label": "Structured close-out",
+  "session.ai.AI_FEATURES.structured_close_out.sends.label": "the recording",
+  "session.ai.AI_FEATURES.structured_close_out.sends.label.2":
+    "selected close-out photo",
+  "session.ai.AI_FEATURES.structured_close_out.sends.label.3": "work type",
+  "session.ai.AI_FEATURES.structured_close_out.sends.label.4":
+    "asset name and type",
+  "session.ai.AI_FEATURES.structured_close_out.sends.label.5":
+    "problem, cause and remedy lists",
+  "session.ai.AI_FEATURES.structured_close_out.sends.label.6":
+    "the site's language",
+  "session.ai.AI_FEATURES.structured_close_out.sends.label.7":
+    "close-out fields already typed",
+  "session.close-out-draft.draftProvenance.who": "Unknown person",
+  "session.close-out-draft.draftProvenance.forWhom": " for {decided_for_name}",
+  "session.close-out-draft.draftProvenance":
+    "Drafted by Hum · {decision} by {who}{forWhom}",
+  "session.close-out.proposalFieldLabels.problem": "Problem",
+  "session.close-out.proposalFieldLabels.cause": "Cause",
+  "session.close-out.proposalFieldLabels.remedy": "Remedy",
+  "session.close-out.proposalFieldLabels.parts_used": "Parts used",
+  "session.close-out.proposalFieldLabels.follow_up": "Follow-up",
+  "session.media.siteLanguageLabels.en": "English",
+  "session.media.siteLanguageLabels.es": "Spanish",
+  "session.media.siteLanguageLabels.fr": "French",
+  "session.media.siteLanguageLabels.de": "German",
+  "session.media.siteLanguageLabels.pt": "Portuguese",
+  "session.media.siteLanguageLabels.it": "Italian",
+  "session.media.siteLanguageLabels.nl": "Dutch",
+  "session.media.siteLanguageLabels.pl": "Polish",
 } as const satisfies Catalog;

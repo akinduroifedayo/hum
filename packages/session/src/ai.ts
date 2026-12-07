@@ -1,4 +1,9 @@
 import { t } from "@hum/i18n/session";
+import {
+  base64Chars,
+  MAX_DRAFT_PHOTO_BYTES,
+  MAX_DRAFT_RECORDING_BYTES,
+} from "./close-out-draft.ts";
 import { MAX_NAMEPLATE_PHOTO_CHARS } from "./nameplate.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
 
@@ -29,30 +34,37 @@ export const AI_FEATURES: Record<
 > = {
   structured_close_out: {
     label: t("session.ai.AI_FEATURES.structured_close_out.label"),
+    // The provider answers with the transcript (#165): Hum sends none.
     sends: [
       {
         field: "recording",
         label: t("session.ai.AI_FEATURES.structured_close_out.sends.label"),
-      },
-      {
-        field: "transcript",
-        label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.2"),
+        max_chars: base64Chars(MAX_DRAFT_RECORDING_BYTES),
       },
       {
         field: "photos",
-        label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.3"),
+        label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.2"),
+        max_chars: base64Chars(MAX_DRAFT_PHOTO_BYTES),
       },
       {
         field: "work_type",
-        label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.4"),
+        label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.3"),
       },
       {
         field: "asset",
-        label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.5"),
+        label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.4"),
       },
       {
         field: "pick_lists",
+        label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.5"),
+      },
+      {
+        field: "language",
         label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.6"),
+      },
+      {
+        field: "typed",
+        label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.7"),
       },
     ],
   },

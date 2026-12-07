@@ -32,24 +32,65 @@ export type RecordingKeep = (typeof recordingKeeps)[number];
 export const DEFAULT_RECORDING_KEEP_DAYS = 90;
 export const MAX_RECORDING_KEEP_DAYS = 3650;
 
-/** What a site keeps and accepts: carried on its sync row and the sites API. */
+/**
+ * The languages Hum fills close-out drafts in (AI rule 9, #165): a site
+ * picks one, English by default. A technician may speak any language; the
+ * transcript stays in it.
+ */
+export const siteLanguages = [
+  "en",
+  "es",
+  "fr",
+  "de",
+  "pt",
+  "it",
+  "nl",
+  "pl",
+] as const;
+export type SiteLanguage = (typeof siteLanguages)[number];
+
+export const siteLanguageLabels: Record<SiteLanguage, string> = {
+  en: t("session.media.siteLanguageLabels.en"),
+  es: t("session.media.siteLanguageLabels.es"),
+  fr: t("session.media.siteLanguageLabels.fr"),
+  de: t("session.media.siteLanguageLabels.de"),
+  pt: t("session.media.siteLanguageLabels.pt"),
+  it: t("session.media.siteLanguageLabels.it"),
+  nl: t("session.media.siteLanguageLabels.nl"),
+  pl: t("session.media.siteLanguageLabels.pl"),
+};
+
+export const DEFAULT_SITE_LANGUAGE: SiteLanguage = "en";
+
+export function isSiteLanguage(value: unknown): value is SiteLanguage {
+  return (siteLanguages as readonly unknown[]).includes(value);
+}
+
+/**
+ * What a site keeps and accepts, and the language its close-out drafts are
+ * filled in (AI rule 9's site settings): carried on its sync row and the
+ * sites API.
+ */
 export interface SiteMediaSettings {
   max_file_bytes: number;
   recording_keep: RecordingKeep;
   /** Days a recording is kept when `recording_keep` is `days`. */
   recording_keep_days: number | null;
+  language: SiteLanguage;
 }
 
 export const DEFAULT_SITE_MEDIA: SiteMediaSettings = {
   max_file_bytes: DEFAULT_MAX_FILE_BYTES,
   recording_keep: "days",
   recording_keep_days: DEFAULT_RECORDING_KEEP_DAYS,
+  language: DEFAULT_SITE_LANGUAGE,
 };
 
 export const SITE_MEDIA_FIELDS = [
   "max_file_bytes",
   "recording_keep",
   "recording_keep_days",
+  "language",
 ] as const;
 export type SiteMediaField = (typeof SITE_MEDIA_FIELDS)[number];
 
@@ -74,10 +115,17 @@ export function siteMediaOf(row: unknown): SiteMediaSettings {
       "recording_keep_days" in row
         ? count(row.recording_keep_days)
         : DEFAULT_RECORDING_KEEP_DAYS,
+    language: isSiteLanguage(row.language)
+      ? row.language
+      : DEFAULT_SITE_LANGUAGE,
   };
 }
 
-export type SiteMediaProblem = "bad_size" | "bad_keep" | "bad_days";
+export type SiteMediaProblem =
+  | "bad_size"
+  | "bad_keep"
+  | "bad_days"
+  | "bad_language";
 
 /** Reads the media settings a site edit sends, or the first malformed one. */
 export function siteMediaChangesOf(
@@ -108,6 +156,11 @@ export function siteMediaChangesOf(
     )
       return { field: "recording_keep_days", problem: "bad_days" };
     out.recording_keep_days = n;
+  }
+  if ("language" in body) {
+    if (!isSiteLanguage(body.language))
+      return { field: "language", problem: "bad_language" };
+    out.language = body.language;
   }
   return out;
 }

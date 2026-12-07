@@ -1,5 +1,6 @@
 import { t } from "@hum/i18n/session";
 import type { ChecklistGate } from "./checklist.ts";
+import type { DraftState } from "./close-out-draft.ts";
 import { isObject } from "./parse.ts";
 import { type Action, can, type Role } from "./roles.ts";
 import { mayWorkOn, type SiteCrew, type WorkOrderPlan } from "./schedule.ts";
@@ -579,7 +580,14 @@ export interface LateCloseOut {
   resolution: "accepted" | "noted" | "rejected" | null;
 }
 
-const lateKinds = ["edit", "confirm", "confirm_for"] as const;
+const lateKinds = [
+  "edit",
+  "confirm",
+  "confirm_for",
+  "confirm_draft",
+  "confirm_draft_for",
+  "dismiss_draft",
+] as const satisfies readonly LateCloseOut["kind"][];
 
 export function lateCloseOutOf(row: unknown): LateCloseOut | null {
   if (!isObject(row)) return null;
@@ -637,12 +645,33 @@ export function emptyCloseOut(workOrderId: string, siteId: string): CloseOut {
 
 // What Complete and Close wait for.
 
-export interface CloseOutState {
+/** What one move waits for: required fields not filled, and the confirm. */
+export interface CloseOutNeeds {
   /** Required fields not filled, in the order people see them. */
   missing: CloseOutField[];
   /** A typed field is required and no one has confirmed the close-out. */
   unconfirmed: boolean;
   ready: boolean;
+}
+
+/**
+ * What Close (by hand or automatically) waits for at the top level, and what
+ * Complete waits for in `complete`. They differ only around an AI draft
+ * (#165, WO rules 10 and 11): while one is pending Complete goes ahead
+ * without the typed fields and the confirm, and Close still waits for both;
+ * while one is open (drafting or ready) Close waits for it to be confirmed
+ * or dismissed whatever the work type requires.
+ */
+export interface CloseOutState extends CloseOutNeeds {
+  /** An AI draft is drafting or ready (`draftHoldsClose`): Close is unconfirmed until someone decides it. */
+  draftOpen: boolean;
+  /** What Complete waits for: Close's needs, less what a pending AI draft will fill. */
+  complete: CloseOutNeeds & {
+    /** The phone can't tell whether Hum drafts here: Complete goes, and Hum decides when the move arrives. */
+    humDecides: boolean;
+  };
+  /** An AI draft is on its way (`draftPendingFor`), none is, or it isn't known here (null). */
+  draftPending: boolean | null;
   /** The checklist as given: whether one is attached, its blank required steps and the first, for "Complete" to link to; null when it isn't known here. */
   checklist: ChecklistGate | null;
   /** Which checklist gap holds Complete, so a screen picks its words without working it out again. */
@@ -679,18 +708,30 @@ export function checklistGap(
  * a result whatever the work type's fields, and, when the work type
  * requires Checklist, at least one checklist attached (`checklistGate` from
  * `checklistState`; none given is a work order with no checklist, null is
- * one not known here, which only Hum judges).
+ * one not known here, which only Hum judges). While an AI draft is pending
+ * (`draftPending`, #165), Complete waits for none of the typed fields and
+ * no confirm; time and the checklist still hold it, and Close waits for
+ * everything. A draft not known to be pending or not (null) lets Complete
+ * go and says Hum decides. While the work order's draft (`draftState`) is
+ * drafting or ready, Close (by hand or automatically) is unconfirmed
+ * whatever the work type requires, so a work type that requires only time
+ * worked still waits for the draft to be confirmed or dismissed.
  */
 export function closeOutMissing({
   closeOut,
   rule,
   workedMs,
   checklist = NO_CHECKLIST,
+  draftPending = false,
+  draftState = null,
 }: {
   closeOut: CloseOutValues | null;
   rule: CloseOutRule;
   workedMs: number;
   checklist?: ChecklistGate | null;
+  draftPending?: boolean | null;
+  /** The work order's AI draft as it stands, or null for none. */
+  draftState?: DraftState | null;
 }): CloseOutState {
   const gap = checklistGap(rule, checklist);
   const filled: Record<CloseOutField, boolean> = {
@@ -708,12 +749,32 @@ export function closeOutMissing({
     closeOut !== null &&
     "confirmed_at" in closeOut &&
     (closeOut as CloseOut).confirmed_at !== null;
-  const unconfirmed =
+  const typedUnconfirmed =
     rule.required.some((f) => TYPED.includes(f)) && !confirmed;
+  const draftOpen = draftHoldsClose(draftState);
+  const unconfirmed = typedUnconfirmed || draftOpen;
+  const ready = missing.length === 0 && !unconfirmed;
+  const drafted = draftPending !== false;
+  const completeMissing = drafted
+    ? missing.filter((f) => !TYPED.includes(f))
+    : missing;
+  const completeReady =
+    completeMissing.length === 0 && (drafted || !typedUnconfirmed);
   return {
     missing,
     unconfirmed,
-    ready: missing.length === 0 && !unconfirmed,
+    ready,
+    complete: {
+      missing: completeMissing,
+      unconfirmed: drafted ? false : typedUnconfirmed,
+      ready: completeReady,
+      humDecides:
+        draftPending === null &&
+        completeReady &&
+        (missing.length > 0 || typedUnconfirmed),
+    },
+    draftOpen,
+    draftPending,
     checklist,
     checklistGap: gap,
   };
@@ -721,7 +782,122 @@ export function closeOutMissing({
 
 const NO_CHECKLIST: ChecklistGate = { attached: false };
 
+/**
+ * Whether a work order's AI draft holds Close (#165, WO rules 10 and 11):
+ * while Hum is drafting or the draft waits for a decision. A failed,
+ * dismissed or confirmed draft, or none, holds nothing.
+ */
+export const draftHoldsClose = (state: DraftState | null | undefined) =>
+  state === "drafting" || state === "ready";
+
+// What Hum's AI drafted from a recording (#165, AI rules 4 and 6): the four
+// typed fields and a follow-up, never time worked. `close-out-draft.ts`
+// holds the draft record; the shapes live here because confirming one is a
+// close-out command.
+
+/** A follow-up Hum proposes: a Corrective work order that starts Approved (WO rules 13, 24). */
+export interface DraftFollowUp {
+  title: string;
+}
+
+export interface DraftProposal {
+  problem: PickValue | null;
+  cause: PickValue | null;
+  remedy: PickValue | null;
+  /** Null: not drafted. Empty: "No parts used". */
+  parts_used: PartUsed[] | null;
+  follow_up: DraftFollowUp | null;
+}
+
+export const proposalFields = [
+  "problem",
+  "cause",
+  "remedy",
+  "parts_used",
+  "follow_up",
+] as const satisfies readonly (keyof DraftProposal)[];
+export type ProposalField = (typeof proposalFields)[number];
+
+export const proposalFieldLabels: Record<ProposalField, string> = {
+  problem: t("session.close-out.proposalFieldLabels.problem"),
+  cause: t("session.close-out.proposalFieldLabels.cause"),
+  remedy: t("session.close-out.proposalFieldLabels.remedy"),
+  parts_used: t("session.close-out.proposalFieldLabels.parts_used"),
+  follow_up: t("session.close-out.proposalFieldLabels.follow_up"),
+};
+
+/**
+ * What the person changed in the proposal before confirming, by field: a
+ * value of their own (edited), or null to leave Hum's value out
+ * (dismissed). A field left out is confirmed as Hum drafted it.
+ */
+export type DraftEdits = Partial<DraftProposal>;
+
+const MAX_FOLLOW_UP_TITLE = 200;
+
+function followUpOf(value: unknown): DraftFollowUp | null | undefined {
+  if (value === null) return null;
+  if (
+    !isObject(value) ||
+    !exactKeys(value, ["title"]) ||
+    !isText(value.title, MAX_FOLLOW_UP_TITLE)
+  )
+    return undefined;
+  return { title: value.title };
+}
+
+/** A proposal as Hum stores it: every field, each well formed, or null. */
+export function parseDraftProposal(value: unknown): DraftProposal | null {
+  if (!isObject(value) || !exactKeys(value, proposalFields)) return null;
+  const edits = parseDraftEdits(value);
+  return edits ? (edits as DraftProposal) : null;
+}
+
+/** Edits a person sends with a confirm: only proposal fields, each well formed. */
+export function parseDraftEdits(value: unknown): DraftEdits | null {
+  if (!isObject(value)) return null;
+  if (
+    Object.keys(value).some(
+      (k) => !(proposalFields as readonly string[]).includes(k),
+    )
+  )
+    return null;
+  const out: DraftEdits = {};
+  for (const which of pickLists)
+    if (which in value) {
+      const pick = pickValueOf(value[which]);
+      if (pick === undefined) return null;
+      out[which] = pick;
+    }
+  if ("parts_used" in value) {
+    const parts = partsOf(value.parts_used);
+    if (parts === undefined) return null;
+    out.parts_used = parts;
+  }
+  if ("follow_up" in value) {
+    const followUp = followUpOf(value.follow_up);
+    if (followUp === undefined) return null;
+    out.follow_up = followUp;
+  }
+  return out;
+}
+
+/** What is wrong with a follow-up title a person typed, or null. */
+export function followUpTitleProblem(title: string): ReasonProblem | null {
+  const typed = title.trim();
+  if (typed === "") return "blank";
+  return chars(typed) > MAX_FOLLOW_UP_TITLE ? "too_long" : null;
+}
+
 // Confirming.
+
+interface DraftConfirm {
+  /** The close-out as the person saw it: typed values win over Hum's. */
+  seen: CloseOutValues;
+  /** Hum's proposal as the person saw it; a newer draft refuses the confirm. */
+  proposal: DraftProposal;
+  edits: DraftEdits;
+}
 
 export type CloseOutCommand =
   | { kind: "confirm"; seen: CloseOutValues }
@@ -732,17 +908,45 @@ export type CloseOutCommand =
       for: string;
       reason: ConfirmReason;
       note: string | null;
-    };
+    }
+  /** Confirm Hum's draft (#165): fills only empty fields, then confirms. */
+  | ({ kind: "confirm_draft" } & DraftConfirm)
+  | ({
+      kind: "confirm_draft_for";
+      for: string;
+      reason: ConfirmReason;
+      note: string | null;
+    } & DraftConfirm)
+  /** "Dismiss and type instead": the recording and photos stay. */
+  | { kind: "dismiss_draft" };
+
+/** Commands that confirm in a technician's place (Q8), with why. */
+export type ConfirmForCommand = Extract<
+  CloseOutCommand,
+  { kind: "confirm_for" | "confirm_draft_for" }
+>;
+
+export const isConfirmFor = (
+  command: CloseOutCommand,
+): command is ConfirmForCommand =>
+  command.kind === "confirm_for" || command.kind === "confirm_draft_for";
 
 /**
- * The role table row each confirm needs: the technician's own is the
+ * The role table row each command needs: the technician's own is the
  * Start/Complete row (WO rule 8 checked by its authority); in someone's
- * place is Q8's row.
+ * place is Q8's row. Dismissing a draft is either: the technician types
+ * instead, or the one confirming in their place does (AI rule 2).
  */
 export const closeOutCommandAction = {
   confirm: "startAndCompleteWork",
   confirm_for: "confirmCloseOutForTechnician",
-} as const satisfies Record<CloseOutCommand["kind"], Action>;
+  confirm_draft: "startAndCompleteWork",
+  confirm_draft_for: "confirmCloseOutForTechnician",
+  dismiss_draft: ["startAndCompleteWork", "confirmCloseOutForTechnician"],
+} as const satisfies Record<
+  CloseOutCommand["kind"],
+  Action | readonly [Action, ...Action[]]
+>;
 
 function valuesOf(value: unknown): CloseOutValues | null {
   if (
@@ -754,19 +958,9 @@ function valuesOf(value: unknown): CloseOutValues | null {
   return parsed ? (parsed as CloseOutValues) : null;
 }
 
-export function parseCloseOutCommand(value: unknown): CloseOutCommand | null {
-  if (!isObject(value)) return null;
-  const seen = valuesOf(value.seen);
-  if (!seen) return null;
-  if (value.kind === "confirm")
-    return exactKeys(value, ["kind", "seen"])
-      ? { kind: "confirm", seen }
-      : null;
-  if (
-    value.kind !== "confirm_for" ||
-    !exactKeys(value, ["kind", "seen", "for", "reason", "note"])
-  )
-    return null;
+function standInOf(
+  value: Record<string, unknown>,
+): Pick<ConfirmForCommand, "for" | "reason" | "note"> | null {
   const person = id(value.for);
   const reason = confirmReasons.find((r) => r === value.reason);
   const note = value.note;
@@ -776,12 +970,45 @@ export function parseCloseOutCommand(value: unknown): CloseOutCommand | null {
     (note !== null && !isText(note, MAX_CONFIRM_NOTE_LENGTH))
   )
     return null;
-  return { kind: "confirm_for", seen, for: person, reason, note };
+  return { for: person, reason, note };
+}
+
+const STAND_IN = ["for", "reason", "note"];
+const DRAFT_CONFIRM = ["kind", "seen", "proposal", "edits"];
+
+export function parseCloseOutCommand(value: unknown): CloseOutCommand | null {
+  if (!isObject(value)) return null;
+  if (value.kind === "dismiss_draft")
+    return exactKeys(value, ["kind"]) ? { kind: "dismiss_draft" } : null;
+  const seen = valuesOf(value.seen);
+  if (!seen) return null;
+  if (value.kind === "confirm")
+    return exactKeys(value, ["kind", "seen"])
+      ? { kind: "confirm", seen }
+      : null;
+  if (value.kind === "confirm_for") {
+    if (!exactKeys(value, ["kind", "seen", ...STAND_IN])) return null;
+    const standIn = standInOf(value);
+    return standIn && { kind: "confirm_for", seen, ...standIn };
+  }
+  const drafted = value.kind === "confirm_draft";
+  if (
+    (!drafted && value.kind !== "confirm_draft_for") ||
+    !exactKeys(value, drafted ? DRAFT_CONFIRM : [...DRAFT_CONFIRM, ...STAND_IN])
+  )
+    return null;
+  const proposal = parseDraftProposal(value.proposal);
+  const edits = parseDraftEdits(value.edits);
+  if (!proposal || !edits) return null;
+  const confirm = { seen, proposal, edits };
+  if (drafted) return { kind: "confirm_draft", ...confirm };
+  const standIn = standInOf(value);
+  return standIn && { kind: "confirm_draft_for", ...confirm, ...standIn };
 }
 
 /** Other needs the reason in words (DESIGN #145, `145-34`). */
 export function confirmProblem(command: CloseOutCommand): ReasonProblem | null {
-  if (command.kind !== "confirm_for") return null;
+  if (!isConfirmFor(command)) return null;
   const note = command.note?.trim() ?? "";
   if (command.reason === "other" && note === "") return "blank";
   return chars(note) > MAX_CONFIRM_NOTE_LENGTH ? "too_long" : null;
