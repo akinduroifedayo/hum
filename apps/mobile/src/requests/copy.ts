@@ -41,6 +41,9 @@ export const requestsCopy = {
         }),
   suggestion: t("mobile.requests.copy.requestsCopy.suggestion"),
   suggestionHelp: t("mobile.requests.copy.requestsCopy.suggestionHelp"),
+  ai: t("mobile.requests.copy.requestsCopy.ai"),
+  aiValue: (value: string) =>
+    t("mobile.requests.copy.requestsCopy.aiValue", { value }),
   aiUrgency: (urgency: string) =>
     t("mobile.requests.copy.requestsCopy.aiUrgency", { urgency }),
   likely: (code: string) =>

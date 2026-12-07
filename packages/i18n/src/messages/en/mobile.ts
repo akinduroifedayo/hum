@@ -2853,8 +2853,6 @@ export const mobile = {
   "mobile.work-orders.copy.closeOutCopy.back": "Back",
   "mobile.work-orders.copy.closeOutCopy.done": "Done",
   "mobile.work-orders.copy.closeOutCopy.metaLine": "Priority {priority}",
-  "mobile.work-orders.copy.closeOutCopy.aiOff":
-    "AI drafting is off at {site}. A voice note is kept as an attachment, with no transcript and no draft.",
   "mobile.work-orders.copy.closeOutCopy.noConnection": "No connection.",
   "mobile.work-orders.copy.closeOutCopy.noLists":
     " This phone hasn’t saved {site}’s lists yet, so type each one. Hum keeps it as Other, in your words.",
@@ -3338,4 +3336,104 @@ export const mobile = {
   "mobile.shell.DevGroup.healthLine.3": "Reachable",
   "mobile.shell.DevGroup.healthLine.4": "Unreachable",
   "mobile.shell.DevGroup.healthLine.5": "Server: Reachable · Database: {value}",
+  "mobile.SignedIn.SignedIn.workOrders.closeOut.retryDraft.response.headers.authorization":
+    "Bearer {token}",
+  "mobile.requests.copy.requestsCopy.ai": "AI",
+  "mobile.requests.copy.requestsCopy.aiValue": "AI · {value}",
+  "mobile.work-orders.CloseOutSheet.CloseOutAiProposal.label": "AI",
+  "mobile.work-orders.copy.closeOutCopy.aiOff":
+    "AI drafting is off at {site}. Your voice note is kept as an attachment, with no transcript and no draft. The keyboard’s own dictation still works for typed entries.",
+  "mobile.work-orders.copy.closeOutCopy.voice.holdToTalk": "Hold to talk",
+  "mobile.work-orders.copy.closeOutCopy.voice.tapToTalk": "Tap to talk",
+  "mobile.work-orders.copy.closeOutCopy.voice.hint":
+    "Problem, cause, fix, parts. Any language.",
+  "mobile.work-orders.copy.closeOutCopy.voice.release": "Release to stop",
+  "mobile.work-orders.copy.closeOutCopy.voice.tapToStop": "Tap to stop",
+  "mobile.work-orders.copy.closeOutCopy.voice.recording": "Recording",
+  "mobile.work-orders.copy.closeOutCopy.voice.saving": "Saving voice note…",
+  "mobile.work-orders.copy.closeOutCopy.voice.toggle":
+    "Tap to start and stop recording",
+  "mobile.work-orders.copy.closeOutCopy.voice.on": "On",
+  "mobile.work-orders.copy.closeOutCopy.voice.off": "Off",
+  "mobile.work-orders.copy.closeOutCopy.voice.preferenceFailed":
+    "Couldn’t save this recording preference. Try again.",
+  "mobile.work-orders.copy.closeOutCopy.ai.proposal":
+    "Proposal from voice · Fields aren’t saved until you confirm",
+  "mobile.work-orders.copy.closeOutCopy.ai.confirm": "Confirm all",
+  "mobile.work-orders.copy.closeOutCopy.ai.confirmAllFor":
+    "Confirm all for {first}",
+  "mobile.work-orders.copy.closeOutCopy.ai.confirmTyped": "Confirm close-out",
+  "mobile.work-orders.copy.closeOutCopy.ai.dismiss": "Dismiss and type instead",
+  "mobile.work-orders.copy.closeOutCopy.ai.dismissHelp":
+    "Dismissing keeps the recording and photos.",
+  "mobile.work-orders.copy.closeOutCopy.ai.showOriginal": "Show original",
+  "mobile.work-orders.copy.closeOutCopy.ai.hideOriginal": "Hide original",
+  "mobile.work-orders.copy.closeOutCopy.ai.spoken":
+    "Spoken in {spoken} · fields in {fields}",
+  "mobile.work-orders.copy.closeOutCopy.ai.followUp":
+    "New work order: {title} · Goes to the planner’s queue",
+  "mobile.work-orders.copy.closeOutCopy.ai.leftOut": "Left out",
+  "mobile.work-orders.copy.closeOutCopy.ai.edited": "Edited",
+  "mobile.work-orders.copy.closeOutCopy.ai.drafting":
+    "Drafting from your {length} note…",
+  "mobile.work-orders.copy.closeOutCopy.ai.drafting.2":
+    "Drafting from your note…",
+  "mobile.work-orders.copy.closeOutCopy.ai.failed":
+    "Hum couldn't draft from your note. Type the fields, or try again.",
+  "mobile.work-orders.copy.closeOutCopy.ai.retry": "Try again",
+  "mobile.work-orders.copy.closeOutCopy.ai.retryFailed":
+    "Couldn’t restart drafting. Try again.",
+  "mobile.work-orders.copy.closeOutCopy.ai.titleBlank":
+    "Enter a follow-up title.",
+  "mobile.work-orders.copy.closeOutCopy.ai.titleLong":
+    "Keep the follow-up title to 200 characters.",
+  "mobile.work-orders.copy.closeOutCopy.ai.leaveOut": "Leave out",
+  "mobile.work-orders.copy.closeOutCopy.ai.leaveOutFollowUp":
+    "Leave out follow-up",
+  "mobile.work-orders.copy.closeOutCopy.ai.restoreFollowUp":
+    "Keep proposed follow-up",
+  "mobile.work-orders.copy.closeOutCopy.ai.standInFollowUp":
+    "Keeping the follow-up when you confirm for someone requires permission to plan work. Leave it out to confirm the other fields.",
+  "mobile.work-orders.copy.closeOutCopy.ai.needsConnection":
+    "Needs a connection.",
+  "mobile.work-orders.copy.closeOutCopy.ai.offline":
+    "You can take photos and record a note offline. Hum drafts from the note after sync.",
+  "mobile.work-orders.copy.closeOutCopy.ai.offline.photo": "photo",
+  "mobile.work-orders.copy.closeOutCopy.ai.offline.photo.2": "photos",
+  "mobile.work-orders.copy.closeOutCopy.ai.offline.note": "note",
+  "mobile.work-orders.copy.closeOutCopy.ai.offline.note.2": "notes",
+  "mobile.work-orders.copy.closeOutCopy.ai.offline.2":
+    "Your {note} and {photo} are saved on this phone. Hum drafts the fields after sync.",
+  "mobile.work-orders.copy.closeOutCopy.ai.offline.3": "is",
+  "mobile.work-orders.copy.closeOutCopy.ai.offline.4": "are",
+  "mobile.work-orders.copy.closeOutCopy.ai.offline.5":
+    "Your {note} {value} saved on this phone. Hum drafts the fields after sync.",
+  "mobile.work-orders.copy.closeOutCopy.ai.offline.6":
+    "Your {photo} {value} saved on this phone. Record a note to let Hum draft the fields after sync.",
+  "mobile.work-orders.copy.closeOutCopy.ai.saved": "Saved on device",
+  "mobile.work-orders.copy.closeOutCopy.ai.afterSyncTitle":
+    "Drafted after sync — waiting for you to confirm",
+  "mobile.work-orders.copy.closeOutCopy.ai.afterSync": "note",
+  "mobile.work-orders.copy.closeOutCopy.ai.afterSync.2": "{length} note",
+  "mobile.work-orders.copy.closeOutCopy.ai.afterSync.3":
+    " Your supervisor sees “waiting for {who} to confirm”.",
+  "mobile.work-orders.copy.closeOutCopy.ai.afterSync.4":
+    "Hum drafted these from your {value} which Hum received and verified on {at}.{value2}",
+  "mobile.work-orders.copy.closeOutCopy.ai.review": "Review close-out",
+  "mobile.work-orders.copy.closeOutCopy.ai.waiting":
+    "Close waits for the close-out.",
+  "mobile.work-orders.copy.closeOutCopy.ai.refused":
+    "Your change wasn’t applied",
+  "mobile.work-orders.copy.closeOutCopy.ai.inbox": "Settle in Conflict Inbox",
+  "mobile.work-orders.copy.closeOutCopy.ai.discard": "Discard",
+  "mobile.work-orders.copy.closeOutCopy.ai.refusalMissing":
+    "This work order no longer has a voice proposal.",
+  "mobile.work-orders.copy.closeOutCopy.ai.refusalDecided":
+    "Someone already decided this voice proposal. Their decision stands.",
+  "mobile.work-orders.copy.closeOutCopy.ai.refusalNotReady":
+    "Hum hasn’t finished drafting. Try again when the proposal is ready.",
+  "mobile.work-orders.copy.closeOutCopy.ai.refusalChanged":
+    "Hum’s voice proposal changed. Review the current proposal and try again.",
+  "mobile.work-orders.copy.closeOutCopy.ai.refusalOff":
+    "AI drafting is off at this site.",
 } as const satisfies Catalog;
