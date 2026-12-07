@@ -29,6 +29,7 @@ import { Icon } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Choice, Input, UrgencyList } from "../work-orders/WorkOrdersScreen";
+import { AiMark } from "./AiMark";
 import { requestsCopy as words } from "./copy.ts";
 import {
   mayTakeBack,
@@ -308,9 +309,7 @@ export function RequestSheet({
           </HumText>
           {suggestion?.urgency ? (
             <>
-              <HumText type="body" color={colors.focus}>
-                {words.aiUrgency(urgencyLabels[suggestion.urgency.value])}
-              </HumText>
+              <AiMark value={urgencyLabels[suggestion.urgency.value]} />
               <HumText type="body" color={colors.textSecondary}>
                 {suggestion.urgency.reason}
               </HumText>
