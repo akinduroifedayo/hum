@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type Action,
   allowedMoves,
@@ -337,15 +338,15 @@ export function mayReopen(
 
 function statusLabel(status: WorkOrderStatus): string | undefined {
   return {
-    requested: "Requested",
-    approved: "Approved",
-    planned: "Planned",
-    scheduled: "Scheduled",
-    in_progress: "In progress",
-    on_hold: "On hold",
-    complete: "Complete",
-    closed: "Closed",
-    cancelled: "Cancelled",
+    requested: t("web.work-orders-model.statusLabel.requested"),
+    approved: t("web.work-orders-model.statusLabel.approved"),
+    planned: t("web.work-orders-model.statusLabel.planned"),
+    scheduled: t("web.work-orders-model.statusLabel.scheduled"),
+    in_progress: t("web.work-orders-model.statusLabel.in_progress"),
+    on_hold: t("web.work-orders-model.statusLabel.on_hold"),
+    complete: t("web.work-orders-model.statusLabel.complete"),
+    closed: t("web.work-orders-model.statusLabel.closed"),
+    cancelled: t("web.work-orders-model.statusLabel.cancelled"),
   }[status];
 }
 
@@ -742,7 +743,9 @@ export function offShiftReason(
   return words.offShift(
     shift.name,
     dayLabel(day),
-    workingRunsAround(shift, day).join(" and "),
+    workingRunsAround(shift, day).join(
+      t("web.work-orders-model.offShiftReason"),
+    ),
   );
 }
 

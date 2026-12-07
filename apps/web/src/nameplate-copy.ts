@@ -1,105 +1,111 @@
+import { t } from "@hum/i18n/web";
 import type { NotReadReason, UnreadableReason } from "@hum/session";
 
-const fields = (n: number) => `${n} ${n === 1 ? "field" : "fields"}`;
+const fields = (n: number) =>
+  `${n} ${n === 1 ? t("web.nameplate-copy.fields") : t("web.nameplate-copy.fields.2")}`;
 
 const notReadBecause: Record<NotReadReason, string> = {
-  glare: "glare covers it",
-  out_of_focus: "it’s out of focus",
-  cut_off: "it’s cut off at the edge of the photo",
-  worn: "it’s worn away",
-  covered: "something covers it",
+  glare: t("web.nameplate-copy.notReadBecause.glare"),
+  out_of_focus: t("web.nameplate-copy.notReadBecause.out_of_focus"),
+  cut_off: t("web.nameplate-copy.notReadBecause.cut_off"),
+  worn: t("web.nameplate-copy.notReadBecause.worn"),
+  covered: t("web.nameplate-copy.notReadBecause.covered"),
 };
 
 const unreadableBecause: Record<
   Exclude<UnreadableReason, "no_plate">,
   string
 > = {
-  out_of_focus: "The plate is out of focus",
-  glare: "Glare covers the plate",
-  cut_off: "The plate is cut off at the edge of the photo",
+  out_of_focus: t("web.nameplate-copy.unreadableBecause.out_of_focus"),
+  glare: t("web.nameplate-copy.unreadableBecause.glare"),
+  cut_off: t("web.nameplate-copy.unreadableBecause.cut_off"),
 };
 
 /** New Asset from Nameplate Photo (DESIGN.md #154, web). */
 export const nameplateCopy = {
-  panel: "Nameplate photo",
-  startTitle: "Start from a nameplate photo",
-  startBody:
-    "Hum reads the make, model, serial number and ratings, and shows where it read each one. You check them before adding the asset.",
-  choosePhoto: "Choose photo",
-  orDrop: "or drop it here",
-  hint: "Best results: the whole plate, straight on, no glare. JPG, PNG or HEIC.",
-  noPhoto:
-    "No photo? Fill in the fields yourself. Everything works without one.",
-  undecodable:
-    "This browser can’t open that photo. Choose a JPG or PNG, or fill in the fields yourself.",
-  photoAlt: "The nameplate photo",
+  panel: t("web.nameplate-copy.nameplateCopy.panel"),
+  startTitle: t("web.nameplate-copy.nameplateCopy.startTitle"),
+  startBody: t("web.nameplate-copy.nameplateCopy.startBody"),
+  choosePhoto: t("web.nameplate-copy.nameplateCopy.choosePhoto"),
+  orDrop: t("web.nameplate-copy.nameplateCopy.orDrop"),
+  hint: t("web.nameplate-copy.nameplateCopy.hint"),
+  noPhoto: t("web.nameplate-copy.nameplateCopy.noPhoto"),
+  undecodable: t("web.nameplate-copy.nameplateCopy.undecodable"),
+  photoAlt: t("web.nameplate-copy.nameplateCopy.photoAlt"),
 
-  reading: "Reading the nameplate…",
-  stopReading: "Stop reading",
-  readingNote:
-    "Hum needs a connection to read the plate. Usually a few seconds. Keep filling in the form: nothing you type is replaced.",
-  readNameplate: "Read the nameplate",
-  readingUnavailable:
-    "This reading is no longer available. Choose the photo again or remove it and add the asset by hand.",
-  stopped: "Hum stopped reading. Nothing was filled in.",
+  reading: t("web.nameplate-copy.nameplateCopy.reading"),
+  stopReading: t("web.nameplate-copy.nameplateCopy.stopReading"),
+  readingNote: t("web.nameplate-copy.nameplateCopy.readingNote"),
+  readNameplate: t("web.nameplate-copy.nameplateCopy.readNameplate"),
+  readingUnavailable: t("web.nameplate-copy.nameplateCopy.readingUnavailable"),
+  stopped: t("web.nameplate-copy.nameplateCopy.stopped"),
 
   bannerTitle: (read: number) =>
-    `Hum read ${fields(read)} from the nameplate photo`,
-  bannerBody:
-    "They’re a proposal, marked AI. Check each against the photo and fix any that’s wrong. Hum adds the asset when you confirm.",
+    t("web.nameplate-copy.nameplateCopy.bannerTitle", { fields: fields(read) }),
+  bannerBody: t("web.nameplate-copy.nameplateCopy.bannerBody"),
   bannerMarked: (marked: number) =>
     marked === 0
-      ? "None are marked AI now. Review the fields before adding the asset."
-      : `${marked} ${marked === 1 ? "is" : "are"} still marked AI. Check each against the photo and fix any that’s wrong. Hum adds the asset when you confirm.`,
-  clear: "Clear what Hum read",
-  clearedTitle: "You cleared what Hum read",
-  clearedBody: "Every field is yours to fill in.",
-  pairing:
-    "Each number on the photo matches a field. Point at a field to see where Hum read it.",
-  retake: "Retake",
-  remove: "Remove",
-  keepPhoto: "Keep this photo on the asset",
-  keepPhotoFailed:
-    "The nameplate photo couldn’t be saved. Add it from Documents.",
-  aiChip: (n: number) => `AI · ${n}`,
-  aiChipLabel: (n: number) => `Read by Hum, mark ${n}`,
-  notReadChip: (n: number) => `Not read · ${n}`,
-  notReadPlaceholder: "Type it from the plate",
+      ? t("web.nameplate-copy.nameplateCopy.bannerMarked")
+      : t("web.nameplate-copy.nameplateCopy.bannerMarked.4", {
+          marked,
+          value:
+            marked === 1
+              ? t("web.nameplate-copy.nameplateCopy.bannerMarked.2")
+              : t("web.nameplate-copy.nameplateCopy.bannerMarked.3"),
+        }),
+  clear: t("web.nameplate-copy.nameplateCopy.clear"),
+  clearedTitle: t("web.nameplate-copy.nameplateCopy.clearedTitle"),
+  clearedBody: t("web.nameplate-copy.nameplateCopy.clearedBody"),
+  pairing: t("web.nameplate-copy.nameplateCopy.pairing"),
+  retake: t("web.nameplate-copy.nameplateCopy.retake"),
+  remove: t("web.nameplate-copy.nameplateCopy.remove"),
+  keepPhoto: t("web.nameplate-copy.nameplateCopy.keepPhoto"),
+  keepPhotoFailed: t("web.nameplate-copy.nameplateCopy.keepPhotoFailed"),
+  aiChip: (n: number) => t("web.nameplate-copy.nameplateCopy.aiChip", { n }),
+  aiChipLabel: (n: number) =>
+    t("web.nameplate-copy.nameplateCopy.aiChipLabel", { n }),
+  notReadChip: (n: number) =>
+    t("web.nameplate-copy.nameplateCopy.notReadChip", { n }),
+  notReadPlaceholder: t("web.nameplate-copy.nameplateCopy.notReadPlaceholder"),
   notReadHelp: (field: string, reason: NotReadReason) =>
-    `Hum couldn’t read the ${field}: ${notReadBecause[reason]}. Type it from the plate, or leave it empty.`,
-  editedHelp: (read: string) => `Edited by you. Hum read ${read}.`,
-  alsoTitle: "Also on the plate · not added",
+    t("web.nameplate-copy.nameplateCopy.notReadHelp", {
+      field,
+      notReadBecause: notReadBecause[reason],
+    }),
+  editedHelp: (read: string) =>
+    t("web.nameplate-copy.nameplateCopy.editedHelp", { read }),
+  alsoTitle: t("web.nameplate-copy.nameplateCopy.alsoTitle"),
   alsoBody: (type: string | null) =>
     type
-      ? `The ${type} type has no fields for these. They stay on the photo.`
-      : "No field holds these. They stay on the photo.",
+      ? t("web.nameplate-copy.nameplateCopy.alsoBody", { type })
+      : t("web.nameplate-copy.nameplateCopy.alsoBody.2"),
 
-  confirm: "Confirm and add asset",
+  confirm: t("web.nameplate-copy.nameplateCopy.confirm"),
   confirmNote: (marked: number) =>
-    `${fields(marked)} marked AI. Confirm and add asset accepts them as you see them, in your name. Edit a field and its AI mark goes.`,
+    t("web.nameplate-copy.nameplateCopy.confirmNote", {
+      fields: fields(marked),
+    }),
 
-  unreadableTitle: "Hum couldn’t read this photo",
+  unreadableTitle: t("web.nameplate-copy.nameplateCopy.unreadableTitle"),
   unreadableBody: (reason: Exclude<UnreadableReason, "no_plate">) =>
-    `${unreadableBecause[reason]}, so nothing was filled in. Hum doesn’t guess. Take it again, or fill in the fields yourself.`,
-  noPlateTitle: "Hum couldn’t find a nameplate in this photo",
-  noPlateBody:
-    "No plate is in view, so nothing was filled in. Hum doesn’t guess. Take it again closer to the plate, or fill in the fields yourself.",
-  tip: "Tip: the whole plate, straight on, no glare, held still.",
-  retakePhoto: "Retake photo",
-  removePhoto: "Remove photo",
-  nothingRead:
-    "Nothing was read from the photo. Every field is yours to fill in.",
-  failedTitle: "Hum couldn’t read the photo just now",
-  failedBody:
-    "Reading didn’t finish, so nothing was filled in. Try again, or fill in the fields from the photo.",
-  readAgain: "Read again",
+    t("web.nameplate-copy.nameplateCopy.unreadableBody", {
+      unreadableBecause: unreadableBecause[reason],
+    }),
+  noPlateTitle: t("web.nameplate-copy.nameplateCopy.noPlateTitle"),
+  noPlateBody: t("web.nameplate-copy.nameplateCopy.noPlateBody"),
+  tip: t("web.nameplate-copy.nameplateCopy.tip"),
+  retakePhoto: t("web.nameplate-copy.nameplateCopy.retakePhoto"),
+  removePhoto: t("web.nameplate-copy.nameplateCopy.removePhoto"),
+  nothingRead: t("web.nameplate-copy.nameplateCopy.nothingRead"),
+  failedTitle: t("web.nameplate-copy.nameplateCopy.failedTitle"),
+  failedBody: t("web.nameplate-copy.nameplateCopy.failedBody"),
+  readAgain: t("web.nameplate-copy.nameplateCopy.readAgain"),
 
-  aiOffTitle: (site: string) => `Hum doesn’t read photos at ${site}`,
-  aiOffBody: "No AI marks, no proposal: everything here is what you typed.",
+  aiOffTitle: (site: string) =>
+    t("web.nameplate-copy.nameplateCopy.aiOffTitle", { site }),
+  aiOffBody: t("web.nameplate-copy.nameplateCopy.aiOffBody"),
 
-  offlineTitle: "No connection, so Hum can’t read it yet",
-  offlineBody:
-    "Reading the plate needs a connection. Your photo stays here. When you’re back online, choose Read the nameplate and check what Hum reads. Or fill in the fields from the photo now.",
-  offlineIntro:
-    "No connection, so Add asset is off. What you type and the photo stay here, and it turns back on when you’re online.",
+  offlineTitle: t("web.nameplate-copy.nameplateCopy.offlineTitle"),
+  offlineBody: t("web.nameplate-copy.nameplateCopy.offlineBody"),
+  offlineIntro: t("web.nameplate-copy.nameplateCopy.offlineIntro"),
 } as const;

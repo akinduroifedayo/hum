@@ -1,157 +1,194 @@
+import { t } from "@hum/i18n/web";
+
 /** Every word the web Conflict Inbox shows (DESIGN.md "Conflict Inbox (#57)"). */
+function lockedStatus(status: "closed" | "cancelled"): string {
+  return status === "closed"
+    ? t("web.conflicts-copy.lockedStatus.closed")
+    : t("web.conflicts-copy.lockedStatus.cancelled");
+}
+
 export const conflictsCopy = {
-  title: "Conflict Inbox",
-  intro:
-    "Values that clashed or weren’t applied. Nothing changes until someone chooses.",
-  needsReview: "Needs review",
-  everyones: "Everyone’s",
-  mine: "Mine",
-  yours: "Needs review · yours",
-  clashed: "Two values clashed",
-  twoValues: "Needs review · 2 values",
-  reviewInInbox: "Review in Conflict Inbox",
-  openClashes: "Open clashes",
-  settledFirstGroup: "Settled first by someone else",
-  settledFirstPill: "Settled first by someone else",
-  of: (n: number, total: number) => `${n} of ${total.toLocaleString("en-GB")}`,
-  previous: "Previous",
-  next: "Next",
-  openRecord: (noun: string) => `Open ${noun}`,
-  changedInTwo: (field: string) => `${field} was changed in two places`,
-  nothingChanges: "Nothing changes until someone chooses.",
-  onPhone: (name: string) => `On ${name}’s phone`,
-  onWeb: (name: string) => `On ${name}’s web browser`,
-  onThisBrowser: "In this browser",
-  device: "Device",
-  server: "Server",
-  alreadyInHum: "Already in Hum",
-  was: (value: string) => `Was ${value}`,
-  wasThen: (value: string, steps: string) => `Was ${value}, then ${steps}`,
-  stepAt: (value: string, at: string) => `${value} at ${at}`,
-  madeOnDevice: (at: string) => `Made ${at} by the device’s clock`,
-  clockAhead: "device clock was ahead, shown as received",
-  reachedHum: (at: string) => `Reached Hum ${at}`,
-  noSignal: "no signal",
-  keepDevice: "Keep device",
-  keepServer: "Keep server",
-  keepThisValue: "Keep this value",
-  inbox: "Inbox",
-  neither: "Neither is right?",
+  title: t("web.conflicts-copy.conflictsCopy.title"),
+  intro: t("web.conflicts-copy.conflictsCopy.intro"),
+  needsReview: t("web.conflicts-copy.conflictsCopy.needsReview"),
+  everyones: t("web.conflicts-copy.conflictsCopy.everyones"),
+  mine: t("web.conflicts-copy.conflictsCopy.mine"),
+  yours: t("web.conflicts-copy.conflictsCopy.yours"),
+  clashed: t("web.conflicts-copy.conflictsCopy.clashed"),
+  twoValues: t("web.conflicts-copy.conflictsCopy.twoValues"),
+  reviewInInbox: t("web.conflicts-copy.conflictsCopy.reviewInInbox"),
+  openClashes: t("web.conflicts-copy.conflictsCopy.openClashes"),
+  settledFirstGroup: t("web.conflicts-copy.conflictsCopy.settledFirstGroup"),
+  settledFirstPill: t("web.conflicts-copy.conflictsCopy.settledFirstPill"),
+  of: (n: number, total: number) =>
+    t("web.conflicts-copy.conflictsCopy.of", {
+      n,
+      toLocaleString: total.toLocaleString("en-GB"),
+    }),
+  previous: t("web.conflicts-copy.conflictsCopy.previous"),
+  next: t("web.conflicts-copy.conflictsCopy.next"),
+  openRecord: (noun: string) =>
+    t("web.conflicts-copy.conflictsCopy.openRecord", { noun }),
+  changedInTwo: (field: string) =>
+    t("web.conflicts-copy.conflictsCopy.changedInTwo", { field }),
+  nothingChanges: t("web.conflicts-copy.conflictsCopy.nothingChanges"),
+  onPhone: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.onPhone", { name }),
+  onWeb: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.onWeb", { name }),
+  onThisBrowser: t("web.conflicts-copy.conflictsCopy.onThisBrowser"),
+  device: t("web.conflicts-copy.conflictsCopy.device"),
+  server: t("web.conflicts-copy.conflictsCopy.server"),
+  alreadyInHum: t("web.conflicts-copy.conflictsCopy.alreadyInHum"),
+  was: (value: string) => t("web.conflicts-copy.conflictsCopy.was", { value }),
+  wasThen: (value: string, steps: string) =>
+    t("web.conflicts-copy.conflictsCopy.wasThen", { value, steps }),
+  stepAt: (value: string, at: string) =>
+    t("web.conflicts-copy.conflictsCopy.stepAt", { value, at }),
+  madeOnDevice: (at: string) =>
+    t("web.conflicts-copy.conflictsCopy.madeOnDevice", { at }),
+  clockAhead: t("web.conflicts-copy.conflictsCopy.clockAhead"),
+  reachedHum: (at: string) =>
+    t("web.conflicts-copy.conflictsCopy.reachedHum", { at }),
+  noSignal: t("web.conflicts-copy.conflictsCopy.noSignal"),
+  keepDevice: t("web.conflicts-copy.conflictsCopy.keepDevice"),
+  keepServer: t("web.conflicts-copy.conflictsCopy.keepServer"),
+  keepThisValue: t("web.conflicts-copy.conflictsCopy.keepThisValue"),
+  inbox: t("web.conflicts-copy.conflictsCopy.inbox"),
+  neither: t("web.conflicts-copy.conflictsCopy.neither"),
   neitherHelp: (field: string) =>
-    `Enter the ${field.toLowerCase()} that should replace both.`,
-  enterCorrected: "Enter corrected value",
-  correctedHelp: "This value replaces both, and both stay in the audit trail.",
-  correctedProblem: "Enter a value Hum can keep.",
-  cancel: "Cancel",
-  saveCorrected: "Save corrected value",
+    t("web.conflicts-copy.conflictsCopy.neitherHelp", {
+      toLowerCase: field.toLowerCase(),
+    }),
+  enterCorrected: t("web.conflicts-copy.conflictsCopy.enterCorrected"),
+  correctedHelp: t("web.conflicts-copy.conflictsCopy.correctedHelp"),
+  correctedProblem: t("web.conflicts-copy.conflictsCopy.correctedProblem"),
+  cancel: t("web.conflicts-copy.conflictsCopy.cancel"),
+  saveCorrected: t("web.conflicts-copy.conflictsCopy.saveCorrected"),
   footer: (a: string, b: string) =>
-    `Your choice, both values and your name go in the audit trail. ${a} and ${b} see what was kept.`,
-  history: (field: string) => `${field} · history`,
-  edited: (field: string) => `Edited ${field}`,
-  madeOffline: "Made offline",
-  noCode: "No code yet",
-  whoCanSettle:
-    "Who can settle this: the person whose device made the change, and a Supervisor, Manager or Admin at this site.",
-  keys: "Keys",
-  keyChoices: "1 · 2 · 3 keep device / keep server / enter",
-  keyMove: "J · K next / previous",
-  keyUndo: "⌘Z undo the last choice",
+    t("web.conflicts-copy.conflictsCopy.footer", { a, b }),
+  history: (field: string) =>
+    t("web.conflicts-copy.conflictsCopy.history", { field }),
+  edited: (field: string) =>
+    t("web.conflicts-copy.conflictsCopy.edited", { field }),
+  madeOffline: t("web.conflicts-copy.conflictsCopy.madeOffline"),
+  noCode: t("web.conflicts-copy.conflictsCopy.noCode"),
+  whoCanSettle: t("web.conflicts-copy.conflictsCopy.whoCanSettle"),
+  keys: t("web.conflicts-copy.conflictsCopy.keys"),
+  keyChoices: t("web.conflicts-copy.conflictsCopy.keyChoices"),
+  keyMove: t("web.conflicts-copy.conflictsCopy.keyMove"),
+  keyUndo: t("web.conflicts-copy.conflictsCopy.keyUndo"),
   settled: (value: string, from: string) =>
-    `Settled · kept ${value} from ${from}`,
-  fromDevice: "the device",
-  fromHum: "Hum",
-  undo: "Undo",
-  settledFirstTitle: (name: string) => `${name} settled this first`,
+    t("web.conflicts-copy.conflictsCopy.settled", { value, from }),
+  fromDevice: t("web.conflicts-copy.conflictsCopy.fromDevice"),
+  fromHum: t("web.conflicts-copy.conflictsCopy.fromHum"),
+  undo: t("web.conflicts-copy.conflictsCopy.undo"),
+  settledFirstTitle: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.settledFirstTitle", { name }),
   settledFirstBody: (choice: string, name: string, value: string) =>
-    `You chose ${choice} in this browser. ${name} chose before your choice reached Hum, so yours wasn’t applied. If ${value} is right, edit the field as normal.`,
-  kept: "Kept",
-  notApplied: "Not applied",
-  notAppliedYours: "Not applied · yours",
-  whatYouEntered: "What you entered",
-  wasntAdded: (record: string) => `This ${record} wasn’t added`,
-  wasntChanged: "Your change wasn’t applied",
-  refusedInvalid: "Hum couldn’t accept what you entered.",
-  refusedPermission: "Your role at this site no longer allows this change.",
-  refusedMissing: "This record is no longer available at this site.",
-  correctAndResend: "Correct and resend",
-  resend: "Send again",
-  choosePlace: "Choose where it goes",
-  discard: "Discard",
-  correctionHelp: "Fix what you entered and send it again.",
-  discardHelp: "Drop your change. Hum keeps what it has.",
-  refusalFooter:
-    "Only you see this item. Your choice and the reason go in the audit trail.",
-  details: "Details",
-  made: "Made",
-  refused: "Refused",
-  why: "Why",
-  byYou: "By you",
-  refusedBy: (at: string) => `Hum · ${at}`,
-  whyRole: "Role doesn’t allow it",
-  whyMissing: "Record no longer here",
-  whyInvalid: "Value not accepted",
-  printedLabel:
-    "If you printed a QR label for this asset, take it off the machine. The label opens nothing.",
-  ok: "OK",
-  edit: (field: string) => `Edit ${field.toLowerCase()}`,
-  bothInTrail: "Both choices are in the audit trail.",
-  emptyTitle: "Nothing to review",
-  emptyBody:
-    "When two values clash, or Hum can’t apply a change, it shows here. Nothing changes until someone chooses.",
-  loadFailedTitle: "Couldn’t load the Conflict Inbox",
-  loadFailedBody: "Your choices so far are saved. Nothing was lost.",
-  tryAgain: "Try again",
+    t("web.conflicts-copy.conflictsCopy.settledFirstBody", {
+      choice,
+      name,
+      value,
+    }),
+  kept: t("web.conflicts-copy.conflictsCopy.kept"),
+  notApplied: t("web.conflicts-copy.conflictsCopy.notApplied"),
+  notAppliedYours: t("web.conflicts-copy.conflictsCopy.notAppliedYours"),
+  whatYouEntered: t("web.conflicts-copy.conflictsCopy.whatYouEntered"),
+  wasntAdded: (record: string) =>
+    t("web.conflicts-copy.conflictsCopy.wasntAdded", { record }),
+  wasntChanged: t("web.conflicts-copy.conflictsCopy.wasntChanged"),
+  refusedInvalid: t("web.conflicts-copy.conflictsCopy.refusedInvalid"),
+  refusedPermission: t("web.conflicts-copy.conflictsCopy.refusedPermission"),
+  refusedMissing: t("web.conflicts-copy.conflictsCopy.refusedMissing"),
+  correctAndResend: t("web.conflicts-copy.conflictsCopy.correctAndResend"),
+  resend: t("web.conflicts-copy.conflictsCopy.resend"),
+  choosePlace: t("web.conflicts-copy.conflictsCopy.choosePlace"),
+  discard: t("web.conflicts-copy.conflictsCopy.discard"),
+  correctionHelp: t("web.conflicts-copy.conflictsCopy.correctionHelp"),
+  discardHelp: t("web.conflicts-copy.conflictsCopy.discardHelp"),
+  refusalFooter: t("web.conflicts-copy.conflictsCopy.refusalFooter"),
+  details: t("web.conflicts-copy.conflictsCopy.details"),
+  made: t("web.conflicts-copy.conflictsCopy.made"),
+  refused: t("web.conflicts-copy.conflictsCopy.refused"),
+  why: t("web.conflicts-copy.conflictsCopy.why"),
+  byYou: t("web.conflicts-copy.conflictsCopy.byYou"),
+  refusedBy: (at: string) =>
+    t("web.conflicts-copy.conflictsCopy.refusedBy", { at }),
+  whyRole: t("web.conflicts-copy.conflictsCopy.whyRole"),
+  whyMissing: t("web.conflicts-copy.conflictsCopy.whyMissing"),
+  whyInvalid: t("web.conflicts-copy.conflictsCopy.whyInvalid"),
+  printedLabel: t("web.conflicts-copy.conflictsCopy.printedLabel"),
+  ok: t("web.conflicts-copy.conflictsCopy.ok"),
+  edit: (field: string) =>
+    t("web.conflicts-copy.conflictsCopy.edit", {
+      toLowerCase: field.toLowerCase(),
+    }),
+  bothInTrail: t("web.conflicts-copy.conflictsCopy.bothInTrail"),
+  emptyTitle: t("web.conflicts-copy.conflictsCopy.emptyTitle"),
+  emptyBody: t("web.conflicts-copy.conflictsCopy.emptyBody"),
+  loadFailedTitle: t("web.conflicts-copy.conflictsCopy.loadFailedTitle"),
+  loadFailedBody: t("web.conflicts-copy.conflictsCopy.loadFailedBody"),
+  tryAgain: t("web.conflicts-copy.conflictsCopy.tryAgain"),
   offline: (at: string) =>
-    `No connection. Showing the inbox as of ${at}. Reconnect to choose; phones keep working offline.`,
-  none: "None",
-  timeUnavailable: "Time unavailable",
-  someone: "Someone",
-  changed:
-    "Changed the value in Hum since you looked. Choose again with what’s there now.",
-  failed: "Hum couldn’t apply that choice.",
-  tooLateToUndo: "Too late to undo: the choice was kept.",
-  recordNeedsReview: (field: string) => `${field} needs review`,
+    t("web.conflicts-copy.conflictsCopy.offline", { at }),
+  none: t("web.conflicts-copy.conflictsCopy.none"),
+  timeUnavailable: t("web.conflicts-copy.conflictsCopy.timeUnavailable"),
+  someone: t("web.conflicts-copy.conflictsCopy.someone"),
+  changed: t("web.conflicts-copy.conflictsCopy.changed"),
+  failed: t("web.conflicts-copy.conflictsCopy.failed"),
+  tooLateToUndo: t("web.conflicts-copy.conflictsCopy.tooLateToUndo"),
+  recordNeedsReview: (field: string) =>
+    t("web.conflicts-copy.conflictsCopy.recordNeedsReview", { field }),
   showFieldActivity: (field: string) =>
-    `${field} needs review, 2 values. Show in Activity`,
-  fieldsNeedReview: (n: number) => `${n} fields need review`,
-  settleInInbox: "Settle in Conflict Inbox",
+    t("web.conflicts-copy.conflictsCopy.showFieldActivity", { field }),
+  fieldsNeedReview: (n: number) =>
+    t("web.conflicts-copy.conflictsCopy.fieldsNeedReview", { n }),
+  settleInInbox: t("web.conflicts-copy.conflictsCopy.settleInInbox"),
   noun: (table: string) =>
     table === "location"
-      ? "location"
+      ? t("web.conflicts-copy.conflictsCopy.noun")
       : table === "asset"
-        ? "asset"
+        ? t("web.conflicts-copy.conflictsCopy.noun.2")
         : table === "work_order"
-          ? "work order"
+          ? t("web.conflicts-copy.conflictsCopy.noun.3")
           : table === "asset_downtime"
-            ? "downtime record"
-            : "record",
-  reviewQueue: "Review queue",
-  lateEntry: "Late entry",
-  lateEntries: "Late entries",
-  whyLate: "Why late",
-  record: "Record",
+            ? t("web.conflicts-copy.conflictsCopy.noun.4")
+            : t("web.conflicts-copy.conflictsCopy.noun.5"),
+  reviewQueue: t("web.conflicts-copy.conflictsCopy.reviewQueue"),
+  lateEntry: t("web.conflicts-copy.conflictsCopy.lateEntry"),
+  lateEntries: t("web.conflicts-copy.conflictsCopy.lateEntries"),
+  whyLate: t("web.conflicts-copy.conflictsCopy.whyLate"),
+  record: t("web.conflicts-copy.conflictsCopy.record"),
   filterChip: (chip: string, picked: string | null) =>
-    `${chip}: ${picked ?? "All"}`,
-  reviewFilters: "Filter late entries",
-  anyReason: "Any reason",
-  anyRecord: "Any record",
-  assets: "Assets",
-  locations: "Locations",
-  afterRetired: "After it was Retired",
-  afterAccessEnded: "After access ended",
-  afterClosed: "After it was Closed",
-  afterCancelled: "After it was Cancelled",
-  afterSignedOff: "Recorded after sign-off",
-  workOrders: "Work orders",
+    `${chip}: ${picked ?? t("web.conflicts-copy.conflictsCopy.filterChip")}`,
+  reviewFilters: t("web.conflicts-copy.conflictsCopy.reviewFilters"),
+  anyReason: t("web.conflicts-copy.conflictsCopy.anyReason"),
+  anyRecord: t("web.conflicts-copy.conflictsCopy.anyRecord"),
+  assets: t("web.conflicts-copy.conflictsCopy.assets"),
+  locations: t("web.conflicts-copy.conflictsCopy.locations"),
+  afterRetired: t("web.conflicts-copy.conflictsCopy.afterRetired"),
+  afterAccessEnded: t("web.conflicts-copy.conflictsCopy.afterAccessEnded"),
+  afterClosed: t("web.conflicts-copy.conflictsCopy.afterClosed"),
+  afterCancelled: t("web.conflicts-copy.conflictsCopy.afterCancelled"),
+  afterSignedOff: t("web.conflicts-copy.conflictsCopy.afterSignedOff"),
+  workOrders: t("web.conflicts-copy.conflictsCopy.workOrders"),
   rowWhy: (why: string, name: string) => `${why} · ${name}`,
-  lateTitleRetired: (noun: string) => `Arrived after this ${noun} was Retired`,
-  lateTitleAccess: (name: string) => `Arrived after ${name}’s access ended`,
-  lateTitleLocked: (status: "Closed" | "Cancelled") =>
-    `Arrived after this work order was ${status}`,
-  workOrderWas: (name: string, status: "Closed" | "Cancelled") =>
-    `${name} was ${status}`,
+  lateTitleRetired: (noun: string) =>
+    t("web.conflicts-copy.conflictsCopy.lateTitleRetired", { noun }),
+  lateTitleAccess: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.lateTitleAccess", { name }),
+  lateTitleLocked: (status: "closed" | "cancelled") =>
+    t("web.conflicts-copy.conflictsCopy.lateTitleLocked", {
+      status: lockedStatus(status),
+    }),
+  workOrderWas: (name: string, status: "closed" | "cancelled") =>
+    t("web.conflicts-copy.conflictsCopy.workOrderWas", {
+      name,
+      status: lockedStatus(status),
+    }),
   lateBody: (name: string, made: string, received: string) =>
-    `${name} made this at ${made} and it reached Hum at ${received}. Nothing changes until someone decides.`,
+    t("web.conflicts-copy.conflictsCopy.lateBody", { name, made, received }),
   lateChoiceBody: (
     name: string,
     value: string,
@@ -159,76 +196,104 @@ export const conflictsCopy = {
     received: string,
     waiting: boolean,
   ) =>
-    `${name} picked ${value} in the Conflict Inbox at ${made}. It reached Hum at ${received}.${waiting ? " Nothing changes until someone decides." : ""}`,
-  newRecord: "New record",
-  wasLabel: "Was",
-  nowLabel: "Now",
-  currentLabel: "Already in Hum",
-  pickedLabel: (name: string) => `${name} picked`,
-  sent: "Sent",
-  whyItsLate: "Why it’s late",
-  keepAsNote: "Keep as note (fields unchanged)",
-  acceptAndReopen: "Accept & reopen",
-  acceptAndAttach: "Accept & attach (status unchanged)",
-  accept: "Accept",
-  reject: "Reject",
-  rejectWithReason: "Reject with reason",
-  reviewIntro:
-    "Late entries wait here for a Supervisor, Manager or Admin. Nothing in them is applied until someone accepts.",
-  lateEntriesExplained:
-    "An entry is late when it reaches Hum after its asset was Retired or after its author’s access ended.",
-  fieldEdited: (field: string) => `${field} edited`,
-  fieldsEdited: (count: number) => `${count} fields edited`,
-  valuePicked: (field: string) => `${field} value picked in a clash`,
-  keepNoteTitle: "Keep as a note",
-  stateRemains: (record: string) => `${record} stays Retired.`,
-  fieldRemains: (field: string, value: string) => `${field} stays ${value}.`,
-  authorNote: (name: string) => `${name}’s note`,
-  editedOnPhone: (name: string) => `${name} edits on a phone`,
-  editedOnWeb: (name: string) => `${name} edits on the web`,
-  editedOnDevice: (name: string) => `${name} edits on a device`,
-  lateNoSignal: "No signal",
-  byRetirer: (actor: string, record: string) => `${actor} retires ${record}`,
-  assetWasRetired: (record: string) => `${record} was Retired`,
-  authorAccessEnded: (name: string) => `${name}’s access ended`,
-  pickedOnPhone: (name: string) => `${name} picks a value on a phone`,
-  pickedOnDevice: (name: string) => `${name} picks a value on a device`,
-  choiceReceived: (name: string) => `${name}’s choice reaches Hum`,
-  editReceived: (name: string) => `${name}’s edit reaches Hum`,
-  editHeld: "Held here. Nothing applied.",
+    t("web.conflicts-copy.conflictsCopy.lateChoiceBody.2", {
+      name,
+      value,
+      made,
+      received,
+      value2: waiting
+        ? t("web.conflicts-copy.conflictsCopy.lateChoiceBody")
+        : "",
+    }),
+  newRecord: t("web.conflicts-copy.conflictsCopy.newRecord"),
+  wasLabel: t("web.conflicts-copy.conflictsCopy.wasLabel"),
+  nowLabel: t("web.conflicts-copy.conflictsCopy.nowLabel"),
+  currentLabel: t("web.conflicts-copy.conflictsCopy.currentLabel"),
+  pickedLabel: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.pickedLabel", { name }),
+  sent: t("web.conflicts-copy.conflictsCopy.sent"),
+  whyItsLate: t("web.conflicts-copy.conflictsCopy.whyItsLate"),
+  keepAsNote: t("web.conflicts-copy.conflictsCopy.keepAsNote"),
+  acceptAndReopen: t("web.conflicts-copy.conflictsCopy.acceptAndReopen"),
+  acceptAndAttach: t("web.conflicts-copy.conflictsCopy.acceptAndAttach"),
+  accept: t("web.conflicts-copy.conflictsCopy.accept"),
+  reject: t("web.conflicts-copy.conflictsCopy.reject"),
+  rejectWithReason: t("web.conflicts-copy.conflictsCopy.rejectWithReason"),
+  reviewIntro: t("web.conflicts-copy.conflictsCopy.reviewIntro"),
+  lateEntriesExplained: t(
+    "web.conflicts-copy.conflictsCopy.lateEntriesExplained",
+  ),
+  fieldEdited: (field: string) =>
+    t("web.conflicts-copy.conflictsCopy.fieldEdited", { field }),
+  fieldsEdited: (count: number) =>
+    t("web.conflicts-copy.conflictsCopy.fieldsEdited", { countText: count }),
+  valuePicked: (field: string) =>
+    t("web.conflicts-copy.conflictsCopy.valuePicked", { field }),
+  keepNoteTitle: t("web.conflicts-copy.conflictsCopy.keepNoteTitle"),
+  stateRemains: (record: string) =>
+    t("web.conflicts-copy.conflictsCopy.stateRemains", { record }),
+  fieldRemains: (field: string, value: string) =>
+    t("web.conflicts-copy.conflictsCopy.fieldRemains", { field, value }),
+  authorNote: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.authorNote", { name }),
+  editedOnPhone: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.editedOnPhone", { name }),
+  editedOnWeb: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.editedOnWeb", { name }),
+  editedOnDevice: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.editedOnDevice", { name }),
+  lateNoSignal: t("web.conflicts-copy.conflictsCopy.lateNoSignal"),
+  byRetirer: (actor: string, record: string) =>
+    t("web.conflicts-copy.conflictsCopy.byRetirer", { actor, record }),
+  assetWasRetired: (record: string) =>
+    t("web.conflicts-copy.conflictsCopy.assetWasRetired", { record }),
+  authorAccessEnded: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.authorAccessEnded", { name }),
+  pickedOnPhone: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.pickedOnPhone", { name }),
+  pickedOnDevice: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.pickedOnDevice", { name }),
+  choiceReceived: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.choiceReceived", { name }),
+  editReceived: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.editReceived", { name }),
+  editHeld: t("web.conflicts-copy.conflictsCopy.editHeld"),
   reasonCount: (count: number, max: number) => `${count} / ${max}`,
   noteHelp: (name: string) =>
-    `${name}’s edit is kept on the asset as a note, with their name and time.`,
+    t("web.conflicts-copy.conflictsCopy.noteHelp", { name }),
   acceptHelp: (name: string) =>
-    `Hum applies it as ${name}’s change, with the usual checks.`,
+    t("web.conflicts-copy.conflictsCopy.acceptHelp", { name }),
   acceptChoiceHelp: (name: string, field: string, value: string) =>
-    `Hum keeps ${value} for ${field} and settles the clash as ${name}’s choice.`,
-  rejectChoiceEffect: "An open clash stays in Needs review.",
+    t("web.conflicts-copy.conflictsCopy.acceptChoiceHelp", {
+      value,
+      field,
+      name,
+    }),
+  rejectChoiceEffect: t("web.conflicts-copy.conflictsCopy.rejectChoiceEffect"),
   rejectHelp: (name: string, noun: string) =>
-    `${name} sees your reason on the ${noun} and in the Inbox. The entry stays in the audit trail.`,
+    t("web.conflicts-copy.conflictsCopy.rejectHelp", { name, noun }),
   rejectChoiceTitle: (name: string, record: string) =>
-    `Reject ${name}’s choice for ${record}?`,
+    t("web.conflicts-copy.conflictsCopy.rejectChoiceTitle", { name, record }),
   rejectTitle: (name: string, record: string) =>
-    `Reject ${name}’s edit to ${record}?`,
-  rejectReason: "Reason",
-  rejectReasonHint: (name: string) => `· required, ${name} sees this`,
-  rejectEntry: "Reject entry",
-  rejectProblem: "Enter a reason to reject this entry.",
-  rejectTooLong: "Keep the reason to 500 characters.",
+    t("web.conflicts-copy.conflictsCopy.rejectTitle", { name, record }),
+  rejectReason: t("web.conflicts-copy.conflictsCopy.rejectReason"),
+  rejectReasonHint: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.rejectReasonHint", { name }),
+  rejectEntry: t("web.conflicts-copy.conflictsCopy.rejectEntry"),
+  rejectProblem: t("web.conflicts-copy.conflictsCopy.rejectProblem"),
+  rejectTooLong: t("web.conflicts-copy.conflictsCopy.rejectTooLong"),
   reviewFooter: (name: string) =>
-    `Your decision and your name go in the audit trail. ${name} sees what you decided.`,
-  reviewEmptyTitle: "Nothing in the review queue",
-  reviewEmptyBody:
-    "When an offline entry reaches Hum late, it waits here for a Supervisor, Manager or Admin.",
-  reviewChanged:
-    "The record changed since you looked. Check what it holds now, then decide.",
+    t("web.conflicts-copy.conflictsCopy.reviewFooter", { name }),
+  reviewEmptyTitle: t("web.conflicts-copy.conflictsCopy.reviewEmptyTitle"),
+  reviewEmptyBody: t("web.conflicts-copy.conflictsCopy.reviewEmptyBody"),
+  reviewChanged: t("web.conflicts-copy.conflictsCopy.reviewChanged"),
   authorNotAllowed: (name: string) =>
-    `${name}’s roles at this site no longer allow this change. Reject it with a reason instead.`,
-  reviewFailed: "Hum couldn’t apply that decision.",
-  lateWaiting: "A late entry is waiting in the review queue",
+    t("web.conflicts-copy.conflictsCopy.authorNotAllowed", { name }),
+  reviewFailed: t("web.conflicts-copy.conflictsCopy.reviewFailed"),
+  lateWaiting: t("web.conflicts-copy.conflictsCopy.lateWaiting"),
   lateWaitingMany: (n: number) =>
-    `${n} late entries are waiting in the review queue`,
-  openInReviewQueue: "Open in review queue",
+    t("web.conflicts-copy.conflictsCopy.lateWaitingMany", { n }),
+  openInReviewQueue: t("web.conflicts-copy.conflictsCopy.openInReviewQueue"),
   yourLateRejected: (name: string, reason: string) =>
-    `${name} rejected your late entry: ${reason}`,
+    t("web.conflicts-copy.conflictsCopy.yourLateRejected", { name, reason }),
 } as const;

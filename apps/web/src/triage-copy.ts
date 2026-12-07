@@ -1,146 +1,157 @@
+import { t } from "@hum/i18n/web";
 import type { Priority, RequestState } from "@hum/session";
 
 /** Every word the web's triage workbench shows (DESIGN.md "Request Triage (#147)"). */
 export const triageCopy = {
-  requests: "Requests",
-  workOrders: "Work orders",
-  switchLabel: "Requests or work orders",
-  queueLabel: (site: string) => `Requests waiting at ${site}`,
-  openQueue: "Open the request queue",
-  closeQueue: "Close the request queue",
-  queueButton: (n: number) => `Requests ${n}`,
-  search: "Find a request",
-  searchLabel: "Find a request by place or words",
-  waiting: (n: number) => `${n} waiting`,
-  oldestFirst: "Oldest first",
-  footer: (n: number) => `Oldest first · ${n} waiting`,
-  suggestedFooter: (n: number) => `By urgency, then oldest · ${n} waiting`,
-  likelyDuplicate: (code: string) => `Likely ${code}`,
-  allFilter: (n: number) => `All ${n}`,
-  filtersLabel: "Show requests",
-  likelyFilter: (n: number) => `Likely duplicate ${n}`,
-  suggestion: "Hum’s suggestion",
-  suggestionHelp: "Nothing changes until you decide.",
-  why: (reason: string) => `Why: ${reason}`,
-  requestSource: "Request text",
-  humsMatch: "AI · Hum’s match",
-  beforeToday: "Before today",
-  today: "Today",
-  oldest: (age: string) => `oldest ${age}`,
+  requests: t("web.triage-copy.triageCopy.requests"),
+  workOrders: t("web.triage-copy.triageCopy.workOrders"),
+  switchLabel: t("web.triage-copy.triageCopy.switchLabel"),
+  queueLabel: (site: string) =>
+    t("web.triage-copy.triageCopy.queueLabel", { site }),
+  openQueue: t("web.triage-copy.triageCopy.openQueue"),
+  closeQueue: t("web.triage-copy.triageCopy.closeQueue"),
+  queueButton: (n: number) =>
+    t("web.triage-copy.triageCopy.queueButton", { n }),
+  search: t("web.triage-copy.triageCopy.search"),
+  searchLabel: t("web.triage-copy.triageCopy.searchLabel"),
+  waiting: (n: number) => t("web.triage-copy.triageCopy.waiting", { n }),
+  oldestFirst: t("web.triage-copy.triageCopy.oldestFirst"),
+  footer: (n: number) => t("web.triage-copy.triageCopy.footer", { n }),
+  suggestedFooter: (n: number) =>
+    t("web.triage-copy.triageCopy.suggestedFooter", { n }),
+  likelyDuplicate: (code: string) =>
+    t("web.triage-copy.triageCopy.likelyDuplicate", { code }),
+  allFilter: (n: number) => t("web.triage-copy.triageCopy.allFilter", { n }),
+  filtersLabel: t("web.triage-copy.triageCopy.filtersLabel"),
+  likelyFilter: (n: number) =>
+    t("web.triage-copy.triageCopy.likelyFilter", { n }),
+  suggestion: t("web.triage-copy.triageCopy.suggestion"),
+  suggestionHelp: t("web.triage-copy.triageCopy.suggestionHelp"),
+  why: (reason: string) => t("web.triage-copy.triageCopy.why", { reason }),
+  requestSource: t("web.triage-copy.triageCopy.requestSource"),
+  humsMatch: t("web.triage-copy.triageCopy.humsMatch"),
+  beforeToday: t("web.triage-copy.triageCopy.beforeToday"),
+  today: t("web.triage-copy.triageCopy.today"),
+  oldest: (age: string) => t("web.triage-copy.triageCopy.oldest", { age }),
   photos: (n: number) =>
-    n === 0 ? "No photo" : n === 1 ? "1 photo" : `${n} photos`,
-  openWork: (code: string) => `Open work ${code}`,
-  emptyTitle: "No requests waiting",
-  emptyBody: "New ones show up here within seconds of being sent.",
-  decidedToday: (n: number) => `Decided today ${n}`,
+    n === 0
+      ? t("web.triage-copy.triageCopy.photos")
+      : n === 1
+        ? t("web.triage-copy.triageCopy.photos.2")
+        : t("web.triage-copy.triageCopy.photos.3", { n }),
+  openWork: (code: string) =>
+    t("web.triage-copy.triageCopy.openWork", { code }),
+  emptyTitle: t("web.triage-copy.triageCopy.emptyTitle"),
+  emptyBody: t("web.triage-copy.triageCopy.emptyBody"),
+  decidedToday: (n: number) =>
+    t("web.triage-copy.triageCopy.decidedToday", { n }),
   decidedLine: (a: number, m: number, r: number) =>
-    `Approved ${a} · Merged ${m} · Rejected ${r}`,
-  noMatches: (q: string) => `No waiting requests match “${q}”.`,
-  loading: "Loading requests",
-  loadFailedTitle: "Requests didn’t load",
-  loadFailedBody: "Hum couldn’t reach the request list. Your filters are kept.",
-  stillFailing: "Still not loading. Check the status bar, or tell your admin.",
-  tryAgain: "Try again",
-  lastUpdated: (at: string) => `Last updated ${at}`,
+    t("web.triage-copy.triageCopy.decidedLine", { a, m, r }),
+  noMatches: (q: string) => t("web.triage-copy.triageCopy.noMatches", { q }),
+  loading: t("web.triage-copy.triageCopy.loading"),
+  loadFailedTitle: t("web.triage-copy.triageCopy.loadFailedTitle"),
+  loadFailedBody: t("web.triage-copy.triageCopy.loadFailedBody"),
+  stillFailing: t("web.triage-copy.triageCopy.stillFailing"),
+  tryAgain: t("web.triage-copy.triageCopy.tryAgain"),
+  lastUpdated: (at: string) =>
+    t("web.triage-copy.triageCopy.lastUpdated", { at }),
 
   states: {
-    sent: "Sent",
-    approved: "Approved",
-    merged: "Merged",
-    rejected: "Rejected",
+    sent: t("web.triage-copy.triageCopy.states.sent"),
+    approved: t("web.triage-copy.triageCopy.states.approved"),
+    merged: t("web.triage-copy.triageCopy.states.merged"),
+    rejected: t("web.triage-copy.triageCopy.states.rejected"),
   } satisfies Record<RequestState, string>,
   waitingSince: (at: string, ago: string) =>
-    `Waiting for triage · sent ${at}, ${ago}`,
-  fromLabel: "From the QR label, no account",
-  fromPerson: "From the QR label, signed in",
-  requesterSees:
-    "The requester sees the request’s state, and the work order’s status, on their link. Nothing is sent to them.",
-  photo: (n: number) => `Photo ${n}`,
-  openPhoto: (n: number) => `Open photo ${n}`,
-  photoWaiting: "Photo still uploading",
+    t("web.triage-copy.triageCopy.waitingSince", { at, ago }),
+  fromLabel: t("web.triage-copy.triageCopy.fromLabel"),
+  fromPerson: t("web.triage-copy.triageCopy.fromPerson"),
+  requesterSees: t("web.triage-copy.triageCopy.requesterSees"),
+  photo: (n: number) => t("web.triage-copy.triageCopy.photo", { n }),
+  openPhoto: (n: number) => t("web.triage-copy.triageCopy.openPhoto", { n }),
+  photoWaiting: t("web.triage-copy.triageCopy.photoWaiting"),
 
-  approve: "Approve into work order",
-  merge: "Merge…",
-  reject: "Reject…",
-  keyHint: (key: string) => `Key ${key}`,
-  cancel: "Cancel",
+  approve: t("web.triage-copy.triageCopy.approve"),
+  merge: t("web.triage-copy.triageCopy.merge"),
+  reject: t("web.triage-copy.triageCopy.reject"),
+  keyHint: (key: string) => t("web.triage-copy.triageCopy.keyHint", { key }),
+  cancel: t("web.triage-copy.triageCopy.cancel"),
 
-  approveTitle: "Approve into a work order",
-  title: "Title",
-  titleHelp:
-    "From the request’s words. The full request stays on the work order.",
-  workType: "Work type",
-  urgency: "Urgency",
-  urgencyRequired: "Pick an urgency to approve.",
+  approveTitle: t("web.triage-copy.triageCopy.approveTitle"),
+  title: t("web.triage-copy.triageCopy.title"),
+  titleHelp: t("web.triage-copy.triageCopy.titleHelp"),
+  workType: t("web.triage-copy.triageCopy.workType"),
+  urgency: t("web.triage-copy.triageCopy.urgency"),
+  urgencyRequired: t("web.triage-copy.triageCopy.urgencyRequired"),
   priorityLine: (p: Priority, level: string, urgency: string) =>
-    `Priority ${p} · Crit ${level} with ${urgency} urgency.`,
+    t("web.triage-copy.triageCopy.priorityLine", { p, level, urgency }),
   finishLine: (within: string, by: string) =>
-    `Finish within ${within}, by ${by}.`,
+    t("web.triage-copy.triageCopy.finishLine", { within, by }),
   openWorkNote: (asset: string, code: string, status: string, p: Priority) =>
-    `${asset} already has open work, ${code} (${status}, Priority ${p}). Approving makes a second work order on it. If it is the same problem, merge instead.`,
-  startsApproved:
-    "The new work order starts Approved. Nothing is saved until you approve.",
-  approveAndCreate: "Approve and create work order",
-  titleBlank: "Give the work order a title.",
-  titleTooLong: "Keep the title to 200 characters.",
+    t("web.triage-copy.triageCopy.openWorkNote", { asset, code, status, p }),
+  startsApproved: t("web.triage-copy.triageCopy.startsApproved"),
+  approveAndCreate: t("web.triage-copy.triageCopy.approveAndCreate"),
+  titleBlank: t("web.triage-copy.triageCopy.titleBlank"),
+  titleTooLong: t("web.triage-copy.triageCopy.titleTooLong"),
 
-  mergeTitle: "Merge into a work order",
-  mergeSearch: "Find an open work order",
-  mergeSearchLabel: "Find an open work order by code or title",
-  onThisAsset: "Open work on this asset",
-  otherOpen: "Other open work",
-  noOpenWork: "No open work orders match.",
+  mergeTitle: t("web.triage-copy.triageCopy.mergeTitle"),
+  mergeSearch: t("web.triage-copy.triageCopy.mergeSearch"),
+  mergeSearchLabel: t("web.triage-copy.triageCopy.mergeSearchLabel"),
+  onThisAsset: t("web.triage-copy.triageCopy.onThisAsset"),
+  otherOpen: t("web.triage-copy.triageCopy.otherOpen"),
+  noOpenWork: t("web.triage-copy.triageCopy.noOpenWork"),
   mergeNote: (code: string, p: Priority) =>
-    `${code} keeps Priority ${p}. Merging doesn’t change its priority or schedule.`,
-  mergeInto: (code: string) => `Merge into ${code}`,
-  mergePair: (code: string) => `Merge 2 requests into ${code}`,
-  mergeRelated: (at: string) => `Also merge the ${at} request`,
-  relatedUnavailable:
-    "The related request is no longer waiting. You can still merge this request.",
-  pickTarget: "Pick the work order to merge into.",
+    t("web.triage-copy.triageCopy.mergeNote", { code, p }),
+  mergeInto: (code: string) =>
+    t("web.triage-copy.triageCopy.mergeInto", { code }),
+  mergePair: (code: string) =>
+    t("web.triage-copy.triageCopy.mergePair", { code }),
+  mergeRelated: (at: string) =>
+    t("web.triage-copy.triageCopy.mergeRelated", { at }),
+  relatedUnavailable: t("web.triage-copy.triageCopy.relatedUnavailable"),
+  pickTarget: t("web.triage-copy.triageCopy.pickTarget"),
 
-  rejectTitle: "Reject the request",
-  reasonLabel: "Reason the requester sees",
-  reasonBlank: "Write a reason to reject. The requester sees it on their link.",
-  reasonTooLong: "Keep the reason to 500 characters.",
-  starters: "Starters",
-  preview: "What the requester sees",
-  rejectRequest: "Reject request",
+  rejectTitle: t("web.triage-copy.triageCopy.rejectTitle"),
+  reasonLabel: t("web.triage-copy.triageCopy.reasonLabel"),
+  reasonBlank: t("web.triage-copy.triageCopy.reasonBlank"),
+  reasonTooLong: t("web.triage-copy.triageCopy.reasonTooLong"),
+  starters: t("web.triage-copy.triageCopy.starters"),
+  preview: t("web.triage-copy.triageCopy.preview"),
+  rejectRequest: t("web.triage-copy.triageCopy.rejectRequest"),
 
   approved: (code: string, place: string, p: Priority) =>
-    `Approved. ${code} made from the ${place} request, Priority ${p}.`,
+    t("web.triage-copy.triageCopy.approved", { code, place, p }),
   merged: (place: string, code: string) =>
-    `Merged. The ${place} request is now on ${code}.`,
+    t("web.triage-copy.triageCopy.merged", { place, code }),
   rejected: (place: string) =>
-    `Rejected. The ${place} request shows your reason on its link.`,
-  openOrder: (code: string) => `Open ${code}`,
+    t("web.triage-copy.triageCopy.rejected", { place }),
+  openOrder: (code: string) =>
+    t("web.triage-copy.triageCopy.openOrder", { code }),
 
   decidedFirst: (who: string, what: string, at: string) =>
-    `${who} ${what} at ${at}.`,
+    t("web.triage-copy.triageCopy.decidedFirst", { who, what, at }),
   decidedWhat: {
-    approved: (code: string) => `approved this request into ${code}`,
-    merged: (code: string) => `merged this request into ${code}`,
-    rejected: () => "rejected this request",
+    approved: (code: string) =>
+      t("web.triage-copy.triageCopy.decidedWhat.approved", { code }),
+    merged: (code: string) =>
+      t("web.triage-copy.triageCopy.decidedWhat.merged", { code }),
+    rejected: () => t("web.triage-copy.triageCopy.decidedWhat.rejected"),
   },
-  decidedNote:
-    "First decision to reach Hum stands. Nothing you started was saved.",
-  nextRequest: "Next request",
+  decidedNote: t("web.triage-copy.triageCopy.decidedNote"),
+  nextRequest: t("web.triage-copy.triageCopy.nextRequest"),
 
-  noConnection:
-    "No connection. Your reason stays in the box; decide when Hum is back. Nothing is saved or sent from this browser.",
-  roleChanged: "Your roles changed. Only a Planner triages requests.",
-  gone: "This request isn’t at this site any more.",
-  locked: (code: string) =>
-    `${code} is Closed or Cancelled. Pick an open work order.`,
-  retired:
-    "The asset is Retired, so it can’t take new work. Reject or merge instead.",
-  failed: "Hum couldn’t save that. Try again.",
+  noConnection: t("web.triage-copy.triageCopy.noConnection"),
+  roleChanged: t("web.triage-copy.triageCopy.roleChanged"),
+  gone: t("web.triage-copy.triageCopy.gone"),
+  locked: (code: string) => t("web.triage-copy.triageCopy.locked", { code }),
+  retired: t("web.triage-copy.triageCopy.retired"),
+  failed: t("web.triage-copy.triageCopy.failed"),
 
-  railAsset: "Asset",
-  railPlace: "Place",
-  railOpenWork: "Open work on this asset",
-  railWaiting: "Waiting requests on this asset",
-  railHistory: "Work history · 90 days",
-  railNone: "None",
-  railLabel: "Request context",
+  railAsset: t("web.triage-copy.triageCopy.railAsset"),
+  railPlace: t("web.triage-copy.triageCopy.railPlace"),
+  railOpenWork: t("web.triage-copy.triageCopy.railOpenWork"),
+  railWaiting: t("web.triage-copy.triageCopy.railWaiting"),
+  railHistory: t("web.triage-copy.triageCopy.railHistory"),
+  railNone: t("web.triage-copy.triageCopy.railNone"),
+  railLabel: t("web.triage-copy.triageCopy.railLabel"),
 } as const;

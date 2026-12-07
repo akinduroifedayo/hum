@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import type { LabelRef } from "@hum/session";
 import { labelsCopy as words } from "../labels-copy.ts";
 
@@ -42,7 +43,7 @@ export function SelectAllLabels({
     <input
       type="checkbox"
       className="lbl-choice lbl-select-all"
-      aria-label="Select all labels in contents"
+      aria-label={t("web.labels.LabelChoice.SelectAllLabels.aria-label")}
       checked={records.length > 0 && selected === records.length}
       disabled={records.length === 0}
       ref={(input) => {

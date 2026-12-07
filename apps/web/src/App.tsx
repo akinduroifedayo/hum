@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import { useCallback, useEffect, useState } from "react";
 import { fetchHealth, type HealthState, summarizeHealth } from "./health.ts";
 
@@ -22,11 +23,11 @@ export function App() {
         padding: "0 1rem",
       }}
     >
-      <h1>Hum</h1>
+      <h1>{t("web.App.App")}</h1>
       <dl>
-        <dt>Server</dt>
+        <dt>{t("web.App.App.2")}</dt>
         <dd>{summary.server}</dd>
-        <dt>Database</dt>
+        <dt>{t("web.App.App.3")}</dt>
         <dd>{summary.database}</dd>
       </dl>
       <p>{summary.message}</p>
@@ -35,7 +36,7 @@ export function App() {
         onClick={check}
         disabled={state.status === "checking"}
       >
-        Re-check
+        {t("web.App.App.4")}
       </button>
     </main>
   );

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   approvePreview,
   type CriticalityAnswers,
@@ -79,11 +80,11 @@ export function ago(from: string, now: Date): string {
     0,
     Math.floor((now.getTime() - Date.parse(from)) / 60_000),
   );
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 1) return t("web.triage-model.ago");
+  if (minutes < 60) return t("web.triage-model.ago.2", { minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 48) return `${hours} h ago`;
-  return `${Math.floor(hours / 24)} d ago`;
+  if (hours < 48) return t("web.triage-model.ago.3", { hours });
+  return t("web.triage-model.ago.4", { floor: Math.floor(hours / 24) });
 }
 
 /** `22 h`: the age of the oldest request in a group. */
@@ -255,7 +256,8 @@ export function decidedFirstText(
   timeZone: string,
 ): string {
   const { request, work_order } = result;
-  const who = request.decided_by_name ?? "Someone";
+  const who =
+    request.decided_by_name ?? t("web.triage-model.decidedFirstText.who");
   const at = request.decided_at ? siteClock(request.decided_at, timeZone) : "";
   const code = work_order?.code ?? "";
   const what =
@@ -280,7 +282,7 @@ export function failureText(failure: TriageFailure): string | null {
       return words.gone;
     case "request_work_order_locked":
     case "request_work_order_missing":
-      return words.locked("That work order");
+      return words.locked(t("web.triage-model.failureText"));
     case "related_request_unavailable":
       return words.relatedUnavailable;
     case "work_order_asset_retired":

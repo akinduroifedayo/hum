@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type AssetDowntime,
   type ChecklistFollowUp,
@@ -1800,10 +1801,10 @@ export function StatusPopover({
         >
           <span className="wo-popover-label">
             <Icon id="hold" size={14} />
-            Put on hold…
+            {t("web.work-orders.WorkOrderDialogs.StatusPopover")}
           </span>
           <span className="wo-popover-effect">
-            Choose why. Time on hold is counted apart from time worked.
+            {t("web.work-orders.WorkOrderDialogs.StatusPopover.2")}
           </span>
         </button>
       ) : null}

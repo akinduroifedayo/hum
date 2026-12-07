@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type BacklogReadinessFilter,
   buildPlannerWeek,
@@ -660,7 +661,10 @@ export function PlannerWeekPage({
           {words.backlogTitle}
         </h2>
         <span className="pw-backlog-meta">
-          {week.backlogAll.length} · {formatHours(week.backlogHours)} h
+          {t("web.planner.PlannerWeekPage.PlannerWeekPage.backlogPanel", {
+            length: week.backlogAll.length,
+            formatHours: formatHours(week.backlogHours),
+          })}
         </span>
         {compact ? (
           <button
@@ -674,7 +678,9 @@ export function PlannerWeekPage({
         ) : null}
       </div>
       <fieldset className="pw-backlog-tabs">
-        <legend className="sr-only">Backlog filter</legend>
+        <legend className="sr-only">
+          {t("web.planner.PlannerWeekPage.PlannerWeekPage.backlogPanel.2")}
+        </legend>
         {(
           [
             ["all", words.backlogFilterAll],
@@ -744,7 +750,12 @@ export function PlannerWeekPage({
                     {codeOf(card.order)}
                   </span>
                 </span>
-                <span className="pw-hours">{formatHours(card.hours)} h</span>
+                <span className="pw-hours">
+                  {t(
+                    "web.planner.PlannerWeekPage.PlannerWeekPage.backlogPanel.3",
+                    { formatHours: formatHours(card.hours) },
+                  )}
+                </span>
               </div>
               <button
                 type="button"
@@ -985,7 +996,9 @@ export function PlannerWeekPage({
       {!compact ? (
         <section
           className="pw-summary-strip"
-          aria-label="Week capacity summary"
+          aria-label={t(
+            "web.planner.PlannerWeekPage.PlannerWeekPage.aria-label",
+          )}
         >
           <div className="pw-summary-total">
             <span className="pw-ratio-hero">
@@ -1058,9 +1071,16 @@ export function PlannerWeekPage({
         </div>
       ) : compact ? (
         /* Narrow web (<768px) day agenda */
-        <section className="pw-agenda" aria-label="Day agenda">
+        <section
+          className="pw-agenda"
+          aria-label={t(
+            "web.planner.PlannerWeekPage.PlannerWeekPage.aria-label.2",
+          )}
+        >
           <fieldset className="pw-day-strip">
-            <legend className="sr-only">Days of week</legend>
+            <legend className="sr-only">
+              {t("web.planner.PlannerWeekPage.PlannerWeekPage")}
+            </legend>
             {week.days.map((d) => (
               <button
                 key={d.day}
@@ -1136,7 +1156,9 @@ export function PlannerWeekPage({
                           {tile.assetCode ?? tile.assetName}
                         </span>
                         <span className="pw-hours">
-                          {formatHours(tile.hours)} h
+                          {t("web.planner.PlannerWeekPage.PlannerWeekPage.2", {
+                            formatHours: formatHours(tile.hours),
+                          })}
                         </span>
                       </div>
                       <span className="pw-tile-title">{tile.assetName}</span>
@@ -1161,7 +1183,9 @@ export function PlannerWeekPage({
                           {codeOf(tile.order)}
                         </span>
                         <span className="pw-hours">
-                          {formatHours(tile.hours)} h
+                          {t("web.planner.PlannerWeekPage.PlannerWeekPage.2", {
+                            formatHours: formatHours(tile.hours),
+                          })}
                         </span>
                       </div>
                       <span className="pw-tile-title">{tile.order.title}</span>
@@ -1196,8 +1220,11 @@ export function PlannerWeekPage({
             aria-expanded={backlogSheetOpen}
             onClick={() => setBacklogSheetOpen(true)}
           >
-            {words.backlogTitle} · {week.backlogAll.length} ·{" "}
-            {formatHours(week.backlogHours)} h
+            {t("web.planner.PlannerWeekPage.PlannerWeekPage.3", {
+              backlogTitle: words.backlogTitle,
+              length: week.backlogAll.length,
+              formatHours: formatHours(week.backlogHours),
+            })}
           </button>
 
           {backlogSheetOpen ? (
@@ -1341,7 +1368,14 @@ export function PlannerWeekPage({
                                           {tile.assetCode ?? tile.assetName}
                                         </span>
                                         <span className="pw-hours">
-                                          {formatHours(tile.hours)} h
+                                          {t(
+                                            "web.planner.PlannerWeekPage.PlannerWeekPage.2",
+                                            {
+                                              formatHours: formatHours(
+                                                tile.hours,
+                                              ),
+                                            },
+                                          )}
                                         </span>
                                       </div>
                                       <span className="pw-tile-title">
@@ -1374,7 +1408,14 @@ export function PlannerWeekPage({
                                           {codeOf(tile.order)}
                                         </span>
                                         <span className="pw-hours">
-                                          {formatHours(tile.hours)} h
+                                          {t(
+                                            "web.planner.PlannerWeekPage.PlannerWeekPage.2",
+                                            {
+                                              formatHours: formatHours(
+                                                tile.hours,
+                                              ),
+                                            },
+                                          )}
                                         </span>
                                       </div>
                                       <span className="pw-tile-title">
@@ -1738,8 +1779,10 @@ export function PlannerWeekPage({
                   <div className="pw-card-top">
                     <span className="hum-tag-id pw-code">{codeOf(wo)}</span>
                     <span className="pw-hours">
-                      {formatHours(wo.estimated_hours ?? 0)} h ·{" "}
-                      {workOrderStatusLabels[wo.status]}
+                      {t("web.planner.PlannerWeekPage.PlannerWeekPage.4", {
+                        formatHours: formatHours(wo.estimated_hours ?? 0),
+                        workOrderStatusLabels: workOrderStatusLabels[wo.status],
+                      })}
                     </span>
                   </div>
                   <span className="pw-tile-title">{wo.title}</span>

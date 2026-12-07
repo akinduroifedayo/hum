@@ -1,276 +1,351 @@
+import { t } from "@hum/i18n/web";
 import type { NameplateField } from "@hum/session";
 import { assetChildrenDescription } from "@hum/session";
 
 export const assetsCopy = {
-  tree: "Tree",
-  list: "List",
-  view: "Assets view",
-  find: "Find location, asset or code",
-  searchHint:
-    "Search finds location and asset names and codes, like LOC-0213 or AST-0304.",
-  treeLabel: (site: string) => `Locations and assets at ${site}`,
+  tree: t("web.assets-copy.assetsCopy.tree"),
+  list: t("web.assets-copy.assetsCopy.list"),
+  view: t("web.assets-copy.assetsCopy.view"),
+  find: t("web.assets-copy.assetsCopy.find"),
+  searchHint: t("web.assets-copy.assetsCopy.searchHint"),
+  treeLabel: (site: string) =>
+    t("web.assets-copy.assetsCopy.treeLabel", { site }),
   count: (n: number) =>
-    `${n.toLocaleString("en-US")} ${n === 1 ? "asset" : "assets"}`,
+    `${n.toLocaleString("en-US")} ${n === 1 ? t("web.assets-copy.assetsCopy.count") : t("web.assets-copy.assetsCopy.count.2")}`,
   childCount: (n: number) =>
-    `${n.toLocaleString("en-US")} child ${n === 1 ? "asset" : "assets"}`,
+    t("web.assets-copy.assetsCopy.childCount.3", {
+      toLocaleString: n.toLocaleString("en-US"),
+      value:
+        n === 1
+          ? t("web.assets-copy.assetsCopy.childCount")
+          : t("web.assets-copy.assetsCopy.childCount.2"),
+    }),
   inside: (direct: number, all: number) =>
     direct === all
-      ? `${direct.toLocaleString("en-US")} ${direct === 1 ? "asset" : "assets"}`
-      : `${direct.toLocaleString("en-US")} ${direct === 1 ? "asset" : "assets"} directly inside · ${all.toLocaleString("en-US")} in all`,
-  inAll: "Assets in all",
-  childAssets: "Child assets",
-  noAssets: "No assets yet",
-  noChildAssets: "No child assets yet.",
-  newAsset: "New asset",
-  addAsset: "Add asset",
-  newAssetIn: (name: string) => `New asset in ${name}`,
-  addChild: "Add child asset",
-  addChildTo: (name: string) => `Add child asset to ${name}`,
-  edit: "Edit",
-  editName: (name: string) => `Edit ${name}`,
-  created: (name: string) => `${name} added.`,
-  updated: (name: string) => `${name} saved.`,
-  emptyTitle: "No locations or assets yet",
-  emptyBody: "Add a location to start organising the assets in this site.",
-  noneInside: (name: string) => `Nothing inside ${name} yet.`,
-  formLocationFirst: "Add a location to this site before adding an asset.",
-  place: "Location",
-  parent: "Parent asset",
-  optionalParent: "Parent asset (optional)",
-  parentHelp: "Choose one to add this as a child asset.",
-  findParent: "Find a parent asset by name or code",
-  noParentMatches: "No parent assets match.",
-  locationPath: "Location path",
-  assetPath: "Asset path",
-  noParent: "None",
-  noType: "No type",
-  type: "Asset type",
-  state: "Asset state",
-  typeColumn: "Type",
-  rowActions: "Row actions",
-  detailsLabel: "Asset details",
-  stateColumn: "State",
-  added: "Added",
-  basics: "Basics",
-  name: "Name",
-  code: "Code",
-  nameplate: "Nameplate",
-  typeFields: (type: string) => `${type} fields`,
-  fromType: (type: string) => `From the ${type} asset type`,
-  typeHelp: "The type brings the fields below.",
-  placeHelp: "The asset stays in this location when you save.",
-  codeGiven: "Assigned when you add the asset",
-  required: "required",
-  removed: "Removed",
-  removedFields: "Removed fields",
-  removedChoice: "Removed choice",
-  notSet: "Not set",
-  yes: "Yes",
-  no: "No",
-  chooseLocation: "Choose a location.",
-  enterName: "Give the asset a name so people can find it.",
-  tooLong: "Use 200 characters or fewer.",
-  badDate: "Enter a real date.",
-  typeUnavailable: "This asset type didn’t load. Try again.",
-  chooseAnotherType: "That asset type changed. Choose an available asset type.",
-  save: "Save changes",
-  saving: "Saving…",
-  adding: "Adding…",
-  cancel: "Cancel",
-  retry: "Try again",
-  photoFailed: "Main photo didn’t load",
-  offline: "No connection",
-  offlineBody:
-    "Adding and editing assets need a connection. Nothing is saved on this computer.",
-  offlineDraft:
-    "Adding and editing assets need a connection. What you typed stays here. Check Wi-Fi or the network, then try again.",
-  writeFailed: "The asset couldn’t be saved. Try again.",
-  writeRefused: "Your role at this site can’t add or edit assets.",
-  assetGone: "This asset is no longer available. Choose another record.",
-  parentGone: "This parent asset is no longer available for new child assets.",
-  placeGone: "This location is no longer available. Choose another location.",
-  retired: "This asset is retired and read-only.",
-  loadList: "Loading assets",
-  loadDetail: "Loading asset details",
-  listFailed: "Assets didn’t load",
-  detailFailed: "Asset details didn’t load",
-  problems: "Check these fields before saving",
-  prev: "Previous",
-  next: "Next",
+      ? `${direct.toLocaleString("en-US")} ${direct === 1 ? t("web.assets-copy.assetsCopy.inside") : t("web.assets-copy.assetsCopy.inside.2")}`
+      : t("web.assets-copy.assetsCopy.inside.3", {
+          toLocaleString: direct.toLocaleString("en-US"),
+          value:
+            direct === 1
+              ? t("web.assets-copy.assetsCopy.inside")
+              : t("web.assets-copy.assetsCopy.inside.2"),
+          toLocaleString2: all.toLocaleString("en-US"),
+        }),
+  inAll: t("web.assets-copy.assetsCopy.inAll"),
+  childAssets: t("web.assets-copy.assetsCopy.childAssets"),
+  noAssets: t("web.assets-copy.assetsCopy.noAssets"),
+  noChildAssets: t("web.assets-copy.assetsCopy.noChildAssets"),
+  newAsset: t("web.assets-copy.assetsCopy.newAsset"),
+  addAsset: t("web.assets-copy.assetsCopy.addAsset"),
+  newAssetIn: (name: string) =>
+    t("web.assets-copy.assetsCopy.newAssetIn", { name }),
+  addChild: t("web.assets-copy.assetsCopy.addChild"),
+  addChildTo: (name: string) =>
+    t("web.assets-copy.assetsCopy.addChildTo", { name }),
+  edit: t("web.assets-copy.assetsCopy.edit"),
+  editName: (name: string) =>
+    t("web.assets-copy.assetsCopy.editName", { name }),
+  created: (name: string) => t("web.assets-copy.assetsCopy.created", { name }),
+  updated: (name: string) => t("web.assets-copy.assetsCopy.updated", { name }),
+  emptyTitle: t("web.assets-copy.assetsCopy.emptyTitle"),
+  emptyBody: t("web.assets-copy.assetsCopy.emptyBody"),
+  noneInside: (name: string) =>
+    t("web.assets-copy.assetsCopy.noneInside", { name }),
+  formLocationFirst: t("web.assets-copy.assetsCopy.formLocationFirst"),
+  place: t("web.assets-copy.assetsCopy.place"),
+  parent: t("web.assets-copy.assetsCopy.parent"),
+  optionalParent: t("web.assets-copy.assetsCopy.optionalParent"),
+  parentHelp: t("web.assets-copy.assetsCopy.parentHelp"),
+  findParent: t("web.assets-copy.assetsCopy.findParent"),
+  noParentMatches: t("web.assets-copy.assetsCopy.noParentMatches"),
+  locationPath: t("web.assets-copy.assetsCopy.locationPath"),
+  assetPath: t("web.assets-copy.assetsCopy.assetPath"),
+  noParent: t("web.assets-copy.assetsCopy.noParent"),
+  noType: t("web.assets-copy.assetsCopy.noType"),
+  type: t("web.assets-copy.assetsCopy.type"),
+  state: t("web.assets-copy.assetsCopy.state"),
+  typeColumn: t("web.assets-copy.assetsCopy.typeColumn"),
+  rowActions: t("web.assets-copy.assetsCopy.rowActions"),
+  detailsLabel: t("web.assets-copy.assetsCopy.detailsLabel"),
+  stateColumn: t("web.assets-copy.assetsCopy.stateColumn"),
+  added: t("web.assets-copy.assetsCopy.added"),
+  basics: t("web.assets-copy.assetsCopy.basics"),
+  name: t("web.assets-copy.assetsCopy.name"),
+  code: t("web.assets-copy.assetsCopy.code"),
+  nameplate: t("web.assets-copy.assetsCopy.nameplate"),
+  typeFields: (type: string) =>
+    t("web.assets-copy.assetsCopy.typeFields", { type }),
+  fromType: (type: string) =>
+    t("web.assets-copy.assetsCopy.fromType", { type }),
+  typeHelp: t("web.assets-copy.assetsCopy.typeHelp"),
+  placeHelp: t("web.assets-copy.assetsCopy.placeHelp"),
+  codeGiven: t("web.assets-copy.assetsCopy.codeGiven"),
+  required: t("web.assets-copy.assetsCopy.required"),
+  removed: t("web.assets-copy.assetsCopy.removed"),
+  removedFields: t("web.assets-copy.assetsCopy.removedFields"),
+  removedChoice: t("web.assets-copy.assetsCopy.removedChoice"),
+  notSet: t("web.assets-copy.assetsCopy.notSet"),
+  yes: t("web.assets-copy.assetsCopy.yes"),
+  no: t("web.assets-copy.assetsCopy.no"),
+  chooseLocation: t("web.assets-copy.assetsCopy.chooseLocation"),
+  enterName: t("web.assets-copy.assetsCopy.enterName"),
+  tooLong: t("web.assets-copy.assetsCopy.tooLong"),
+  badDate: t("web.assets-copy.assetsCopy.badDate"),
+  typeUnavailable: t("web.assets-copy.assetsCopy.typeUnavailable"),
+  chooseAnotherType: t("web.assets-copy.assetsCopy.chooseAnotherType"),
+  save: t("web.assets-copy.assetsCopy.save"),
+  saving: t("web.assets-copy.assetsCopy.saving"),
+  adding: t("web.assets-copy.assetsCopy.adding"),
+  cancel: t("web.assets-copy.assetsCopy.cancel"),
+  retry: t("web.assets-copy.assetsCopy.retry"),
+  photoFailed: t("web.assets-copy.assetsCopy.photoFailed"),
+  offline: t("web.assets-copy.assetsCopy.offline"),
+  offlineBody: t("web.assets-copy.assetsCopy.offlineBody"),
+  offlineDraft: t("web.assets-copy.assetsCopy.offlineDraft"),
+  writeFailed: t("web.assets-copy.assetsCopy.writeFailed"),
+  writeRefused: t("web.assets-copy.assetsCopy.writeRefused"),
+  assetGone: t("web.assets-copy.assetsCopy.assetGone"),
+  parentGone: t("web.assets-copy.assetsCopy.parentGone"),
+  placeGone: t("web.assets-copy.assetsCopy.placeGone"),
+  retired: t("web.assets-copy.assetsCopy.retired"),
+  loadList: t("web.assets-copy.assetsCopy.loadList"),
+  loadDetail: t("web.assets-copy.assetsCopy.loadDetail"),
+  listFailed: t("web.assets-copy.assetsCopy.listFailed"),
+  detailFailed: t("web.assets-copy.assetsCopy.detailFailed"),
+  problems: t("web.assets-copy.assetsCopy.problems"),
+  prev: t("web.assets-copy.assetsCopy.prev"),
+  next: t("web.assets-copy.assetsCopy.next"),
   page: (first: number, last: number, total: number) =>
-    `${first}–${last} of ${total.toLocaleString("en-US")}`,
+    t("web.assets-copy.assetsCopy.page", {
+      first,
+      last,
+      toLocaleString: total.toLocaleString("en-US"),
+    }),
 } as const;
 
 /** Asset states, moves, retiring and restoring (#71, DESIGN.md #53). */
 export const lifecycleCopy = {
-  more: "More actions",
-  changeState: "Change state",
-  move: "Move",
-  retire: "Retire",
-  restore: "Restore",
-  change: "Change",
-  now: "Now",
-  queued: "Queued",
+  more: t("web.assets-copy.lifecycleCopy.more"),
+  changeState: t("web.assets-copy.lifecycleCopy.changeState"),
+  move: t("web.assets-copy.lifecycleCopy.move"),
+  retire: t("web.assets-copy.lifecycleCopy.retire"),
+  restore: t("web.assets-copy.lifecycleCopy.restore"),
+  change: t("web.assets-copy.lifecycleCopy.change"),
+  now: t("web.assets-copy.lifecycleCopy.now"),
+  queued: t("web.assets-copy.lifecycleCopy.queued"),
   stateHelp: {
-    in_service: "Working and in use.",
-    out_of_service:
-      "Broken down or taken out of use for now. Its PMs pause until it’s back in service.",
-    in_storage: "Kept for later and not in use. Its PMs pause too.",
+    in_service: t("web.assets-copy.lifecycleCopy.stateHelp.in_service"),
+    out_of_service: t("web.assets-copy.lifecycleCopy.stateHelp.out_of_service"),
+    in_storage: t("web.assets-copy.lifecycleCopy.stateHelp.in_storage"),
   },
-  reason: "Reason",
-  reasonOptional: "Reason (optional)",
-  reasonHelp:
-    "For In service, Out of service and In storage. Retiring always asks for a reason.",
-  retireRow: "Retire…",
-  retireRowHelp:
-    "Left use for good. Opens the retire confirm: you give a reason and choose what happens to any child assets.",
-  retireOnlyManagers: "Only a Manager or Admin can retire an asset.",
-  stateNote:
-    "Asset state is separate from condition. Condition comes from readings.",
-  saveState: "Save state",
-  stateSaved: (name: string, state: string) => `${name} is now ${state}.`,
-  moveTitle: (name: string) => `Move ${name}`,
-  findPlace: "Find a location or asset",
-  hereNow: "Here now",
-  noPlaces: "No locations or assets match.",
-  from: "From",
-  to: "To",
+  reason: t("web.assets-copy.lifecycleCopy.reason"),
+  reasonOptional: t("web.assets-copy.lifecycleCopy.reasonOptional"),
+  reasonHelp: t("web.assets-copy.lifecycleCopy.reasonHelp"),
+  retireRow: t("web.assets-copy.lifecycleCopy.retireRow"),
+  retireRowHelp: t("web.assets-copy.lifecycleCopy.retireRowHelp"),
+  retireOnlyManagers: t("web.assets-copy.lifecycleCopy.retireOnlyManagers"),
+  stateNote: t("web.assets-copy.lifecycleCopy.stateNote"),
+  saveState: t("web.assets-copy.lifecycleCopy.saveState"),
+  stateSaved: (name: string, state: string) =>
+    t("web.assets-copy.lifecycleCopy.stateSaved", { name, state }),
+  moveTitle: (name: string) =>
+    t("web.assets-copy.lifecycleCopy.moveTitle", { name }),
+  findPlace: t("web.assets-copy.lifecycleCopy.findPlace"),
+  hereNow: t("web.assets-copy.lifecycleCopy.hereNow"),
+  noPlaces: t("web.assets-copy.lifecycleCopy.noPlaces"),
+  from: t("web.assets-copy.lifecycleCopy.from"),
+  to: t("web.assets-copy.lifecycleCopy.to"),
   moveHistory: (name: string, from: string, to: string) =>
-    `History stays with ${name}. ${from} and ${to} both show the move.`,
+    t("web.assets-copy.lifecycleCopy.moveHistory", { name, from, to }),
   moveChildren: (direct: number, total: number) =>
-    `Its ${assetChildrenDescription(direct, total)} ${total === 1 ? "moves" : "move"} with it.`,
-  moveHere: "Move here",
-  moved: (name: string, place: string) => `${name} moved to ${place}.`,
-  retireTitle: (name: string) => `Retire ${name}?`,
+    t("web.assets-copy.lifecycleCopy.moveChildren.3", {
+      assetChildrenDescription: assetChildrenDescription(direct, total),
+      value:
+        total === 1
+          ? t("web.assets-copy.lifecycleCopy.moveChildren")
+          : t("web.assets-copy.lifecycleCopy.moveChildren.2"),
+    }),
+  moveHere: t("web.assets-copy.lifecycleCopy.moveHere"),
+  moved: (name: string, place: string) =>
+    t("web.assets-copy.lifecycleCopy.moved", { name, place }),
+  retireTitle: (name: string) =>
+    t("web.assets-copy.lifecycleCopy.retireTitle", { name }),
   retireIntro: (name: string) =>
-    `${name} leaves use for good. Its record becomes read-only and stays in Hum with its history and audit trail. Nothing is deleted.`,
-  itsChildren: (n: number) => `Its ${n} child ${n === 1 ? "asset" : "assets"}`,
-  childrenChoice: "What happens to them",
-  moveUp: (place: string) => `Move them up to ${place}`,
+    t("web.assets-copy.lifecycleCopy.retireIntro", { name }),
+  itsChildren: (n: number) =>
+    t("web.assets-copy.lifecycleCopy.itsChildren.3", {
+      n,
+      value:
+        n === 1
+          ? t("web.assets-copy.lifecycleCopy.itsChildren")
+          : t("web.assets-copy.lifecycleCopy.itsChildren.2"),
+    }),
+  childrenChoice: t("web.assets-copy.lifecycleCopy.childrenChoice"),
+  moveUp: (place: string) =>
+    t("web.assets-copy.lifecycleCopy.moveUp", { place }),
   moveUpHelp: (place: string) =>
-    `They stay in use, directly in ${place}. Each keeps its history.`,
-  defaultTag: "Default",
-  retireToo: "Retire these too",
+    t("web.assets-copy.lifecycleCopy.moveUpHelp", { place }),
+  defaultTag: t("web.assets-copy.lifecycleCopy.defaultTag"),
+  retireToo: t("web.assets-copy.lifecycleCopy.retireToo"),
   retireTooHelp: (name: string, direct: number, total: number) =>
     total > direct
-      ? `All ${total + 1} become read-only. That includes ${name}, its ${assetChildrenDescription(direct, total)}.`
-      : `All ${total + 1} become read-only, with the same reason.`,
-  lateEntries:
-    "Readings or work saved offline that arrive after this go to the review queue, not onto the asset.",
-  keepInUse: "Keep in use",
-  retireAsset: "Retire asset",
-  retired: (name: string) => `${name} retired.`,
-  restoreTitle: (name: string) => `Restore ${name}?`,
+      ? t("web.assets-copy.lifecycleCopy.retireTooHelp", {
+          value: total + 1,
+          name,
+          assetChildrenDescription: assetChildrenDescription(direct, total),
+        })
+      : t("web.assets-copy.lifecycleCopy.retireTooHelp.2", {
+          value: total + 1,
+        }),
+  lateEntries: t("web.assets-copy.lifecycleCopy.lateEntries"),
+  keepInUse: t("web.assets-copy.lifecycleCopy.keepInUse"),
+  retireAsset: t("web.assets-copy.lifecycleCopy.retireAsset"),
+  retired: (name: string) =>
+    t("web.assets-copy.lifecycleCopy.retired", { name }),
+  restoreTitle: (name: string) =>
+    t("web.assets-copy.lifecycleCopy.restoreTitle", { name }),
   restoreIntro: (name: string) =>
-    `${name} comes back as In storage, so nothing restarts by itself. Any PMs that ended stay ended and must be set up again.`,
-  restoreTo: "Restore to",
-  restoreToHelp: "A restored asset always comes back In storage.",
-  restoreNote: "Goes in Activity and the audit trail.",
-  restoreAsset: "Restore asset",
-  restored: (name: string) => `${name} restored to In storage.`,
+    t("web.assets-copy.lifecycleCopy.restoreIntro", { name }),
+  restoreTo: t("web.assets-copy.lifecycleCopy.restoreTo"),
+  restoreToHelp: t("web.assets-copy.lifecycleCopy.restoreToHelp"),
+  restoreNote: t("web.assets-copy.lifecycleCopy.restoreNote"),
+  restoreAsset: t("web.assets-copy.lifecycleCopy.restoreAsset"),
+  restored: (name: string) =>
+    t("web.assets-copy.lifecycleCopy.restored", { name }),
   restoreParentFirst: (parent: string) =>
-    `Restore ${parent} first. A child asset comes back only under a parent asset that is in use.`,
-  openParent: (parent: string) => `Open ${parent}`,
-  retiredOn: (day: string, who: string) => `Retired on ${day} by ${who}`,
-  retiredBefore: "This asset is retired and read-only.",
+    t("web.assets-copy.lifecycleCopy.restoreParentFirst", { parent }),
+  openParent: (parent: string) =>
+    t("web.assets-copy.lifecycleCopy.openParent", { parent }),
+  retiredOn: (day: string, who: string) =>
+    t("web.assets-copy.lifecycleCopy.retiredOn", { day, who }),
+  retiredBefore: t("web.assets-copy.lifecycleCopy.retiredBefore"),
   arrived: (
     from: string,
     when: { today: boolean; day: string; time: string },
     who: string,
   ) =>
-    `Moved here from ${from} ${when.today ? "today" : `on ${when.day}`} at ${when.time} by ${who}. Its history came with it.`,
-  seeActivity: "See in Activity",
-  movedFrom: (from: string, when: string) => `Moved from ${from} · ${when}`,
-  movedOut: "Moved out",
-  lastMove: "Last move",
-  movedOutNote:
-    "Moved-out assets show here for 7 days. Their history went with them, and the move stays in Activity.",
-  showsUntil: (day: string) => `Shows until ${day}`,
-  details: "Details",
-  activity: "Activity",
-  activityCount: (n: number) => `Activity · ${n.toLocaleString("en-US")}`,
-  railTabs: "Details or activity",
-  noActivity: "No state changes or moves yet.",
-  activityFailed: "Activity didn’t load.",
-  activityLoading: "Loading activity",
-  today: "Today",
-  retry: "Try again",
-  cancel: "Cancel",
-  saving: "Saving…",
-  noConnection:
-    "No connection. Nothing changed. Try again when you’re back online.",
-  refused:
-    "Your role no longer allows this. The page now shows what you may do.",
-  stateChanged:
-    "Someone changed its state first. The page now shows its state.",
-  movedFirst: "Someone moved it first. The page now shows where it is.",
-  childrenChanged:
-    "Its child assets changed while this was open. Check the list and try again.",
-  retiredFirst: "It was retired first, so it’s read-only now.",
-  restoredFirst: "It was restored first.",
-  parentRetired:
-    "Its parent asset is retired. Restore the parent asset first, then this one.",
-  intoRetired: "That parent asset is retired. Choose another place.",
-  cycle: "An asset can’t go inside itself or one of its child assets.",
-  placeGone: "That place is no longer available. Choose another.",
-  reasonBlank: "Give a reason so people know why.",
-  reasonLong: "Use 500 characters or fewer.",
-  failed: "The change couldn’t be saved. Try again.",
+    t("web.assets-copy.lifecycleCopy.arrived.3", {
+      from,
+      value: when.today
+        ? t("web.assets-copy.lifecycleCopy.arrived")
+        : t("web.assets-copy.lifecycleCopy.arrived.2", { day: when.day }),
+      time: when.time,
+      who,
+    }),
+  seeActivity: t("web.assets-copy.lifecycleCopy.seeActivity"),
+  movedFrom: (from: string, when: string) =>
+    t("web.assets-copy.lifecycleCopy.movedFrom", { from, when }),
+  movedOut: t("web.assets-copy.lifecycleCopy.movedOut"),
+  lastMove: t("web.assets-copy.lifecycleCopy.lastMove"),
+  movedOutNote: t("web.assets-copy.lifecycleCopy.movedOutNote"),
+  showsUntil: (day: string) =>
+    t("web.assets-copy.lifecycleCopy.showsUntil", { day }),
+  details: t("web.assets-copy.lifecycleCopy.details"),
+  activity: t("web.assets-copy.lifecycleCopy.activity"),
+  activityCount: (n: number) =>
+    t("web.assets-copy.lifecycleCopy.activityCount", {
+      toLocaleString: n.toLocaleString("en-US"),
+    }),
+  railTabs: t("web.assets-copy.lifecycleCopy.railTabs"),
+  noActivity: t("web.assets-copy.lifecycleCopy.noActivity"),
+  activityFailed: t("web.assets-copy.lifecycleCopy.activityFailed"),
+  activityLoading: t("web.assets-copy.lifecycleCopy.activityLoading"),
+  today: t("web.assets-copy.lifecycleCopy.today"),
+  retry: t("web.assets-copy.lifecycleCopy.retry"),
+  cancel: t("web.assets-copy.lifecycleCopy.cancel"),
+  saving: t("web.assets-copy.lifecycleCopy.saving"),
+  noConnection: t("web.assets-copy.lifecycleCopy.noConnection"),
+  refused: t("web.assets-copy.lifecycleCopy.refused"),
+  stateChanged: t("web.assets-copy.lifecycleCopy.stateChanged"),
+  movedFirst: t("web.assets-copy.lifecycleCopy.movedFirst"),
+  childrenChanged: t("web.assets-copy.lifecycleCopy.childrenChanged"),
+  retiredFirst: t("web.assets-copy.lifecycleCopy.retiredFirst"),
+  restoredFirst: t("web.assets-copy.lifecycleCopy.restoredFirst"),
+  parentRetired: t("web.assets-copy.lifecycleCopy.parentRetired"),
+  intoRetired: t("web.assets-copy.lifecycleCopy.intoRetired"),
+  cycle: t("web.assets-copy.lifecycleCopy.cycle"),
+  placeGone: t("web.assets-copy.lifecycleCopy.placeGone"),
+  reasonBlank: t("web.assets-copy.lifecycleCopy.reasonBlank"),
+  reasonLong: t("web.assets-copy.lifecycleCopy.reasonLong"),
+  failed: t("web.assets-copy.lifecycleCopy.failed"),
 } as const;
 
 export const criticalityCopy = {
-  criticality: "Criticality",
-  column: "Criticality",
-  crit: (level: string) => `Crit ${level}`,
-  critLabel: (level: string) => `Criticality ${level}`,
-  notScored: "Not scored",
+  criticality: t("web.assets-copy.criticalityCopy.criticality"),
+  column: t("web.assets-copy.criticalityCopy.column"),
+  crit: (level: string) => t("web.assets-copy.criticalityCopy.crit", { level }),
+  critLabel: (level: string) =>
+    t("web.assets-copy.criticalityCopy.critLabel", { level }),
+  notScored: t("web.assets-copy.criticalityCopy.notScored"),
   setsLevel: (question: string, answer: number) =>
-    `${question} ${answer} sets the level`,
-  score: "Score",
-  scoreCriticality: "Score criticality",
-  scoreTitle: (name: string) => `Score criticality · ${name}`,
-  unscoredTitle: "Criticality not scored",
+    t("web.assets-copy.criticalityCopy.setsLevel", { question, answer }),
+  score: t("web.assets-copy.criticalityCopy.score"),
+  scoreCriticality: t("web.assets-copy.criticalityCopy.scoreCriticality"),
+  scoreTitle: (name: string) =>
+    t("web.assets-copy.criticalityCopy.scoreTitle", { name }),
+  unscoredTitle: t("web.assets-copy.criticalityCopy.unscoredTitle"),
   unscoredBody: (name: string) =>
-    `Nothing is blocked. Until someone answers the four questions, Hum treats ${name} as C when it sets priority.`,
-  levelTitle: (level: string) => `Criticality ${level}`,
-  intro:
-    "Answer four questions, each from 1 to 5. The highest single answer sets the level.",
+    t("web.assets-copy.criticalityCopy.unscoredBody", { name }),
+  levelTitle: (level: string) =>
+    t("web.assets-copy.criticalityCopy.levelTitle", { level }),
+  intro: t("web.assets-copy.criticalityCopy.intro"),
   fromParent: (name: string, parent: string) =>
-    `${name} is a child asset of ${parent}, so its answers start from ${parent}’s answers. Change any that differ.`,
+    t("web.assets-copy.criticalityCopy.fromParent", {
+      name,
+      parent,
+      parent2: parent,
+    }),
   fromType: (name: string, type: string) =>
-    `${name} has no parent asset, so its answers start from the ${type} type’s defaults.`,
-  tagType: (type: string) => `${type} default`,
-  tagParent: (parent: string) => `From ${parent}`,
-  tagChanged: (name: string) => `Changed by ${name}`,
-  fromTypeDefaults: (type: string) => `${type} type defaults`,
+    t("web.assets-copy.criticalityCopy.fromType", { name, type }),
+  tagType: (type: string) =>
+    t("web.assets-copy.criticalityCopy.tagType", { type }),
+  tagParent: (parent: string) =>
+    t("web.assets-copy.criticalityCopy.tagParent", { parent }),
+  tagChanged: (name: string) =>
+    t("web.assets-copy.criticalityCopy.tagChanged", { name }),
+  fromTypeDefaults: (type: string) =>
+    t("web.assets-copy.criticalityCopy.fromTypeDefaults", { type }),
   changedCount: (count: number, name: string, day?: string) =>
-    `${count} ${count === 1 ? "answer" : "answers"} changed by ${name}${day ? `, ${day}` : ""}`,
+    t("web.assets-copy.criticalityCopy.changedCount.3", {
+      countText: count,
+      value:
+        count === 1
+          ? t("web.assets-copy.criticalityCopy.changedCount")
+          : t("web.assets-copy.criticalityCopy.changedCount.2"),
+      name,
+      value2: day ? `, ${day}` : "",
+    }),
   changedQuestions: (name: string, questions: string, day?: string) =>
-    `${name} changed ${questions}${day ? ` on ${day}` : ""}.`,
-  foot: "Changes go in the audit trail.",
-  save: "Save criticality",
-  saved: (name: string, level: string) => `${name} is now Crit ${level}.`,
-  scoredFirst:
-    "Someone scored it first. Close and reopen to see the latest answers.",
+    t("web.assets-copy.criticalityCopy.changedQuestions.2", {
+      name,
+      questions,
+      value: day
+        ? t("web.assets-copy.criticalityCopy.changedQuestions", { day })
+        : "",
+    }),
+  foot: t("web.assets-copy.criticalityCopy.foot"),
+  save: t("web.assets-copy.criticalityCopy.save"),
+  saved: (name: string, level: string) =>
+    t("web.assets-copy.criticalityCopy.saved", { name, level }),
+  scoredFirst: t("web.assets-copy.criticalityCopy.scoredFirst"),
   previewFromType: (type: string) =>
-    `Starts from the ${type} type’s default answers. Score it after adding to change any.`,
+    t("web.assets-copy.criticalityCopy.previewFromType", { type }),
   previewFromParent: (parent: string) =>
-    `Starts from ${parent}’s answers, because it’s a child asset. Score it after adding to change any.`,
-  previewNone:
-    "Starts Not scored: no parent asset and no type defaults. Hum treats it as C until someone scores it.",
+    t("web.assets-copy.criticalityCopy.previewFromParent", { parent }),
+  previewNone: t("web.assets-copy.criticalityCopy.previewNone"),
 } as const;
 
 export const mainPhotoCopy = {
-  choose: "Choose main photo",
-  change: "Change main photo",
-  title: "Main photo",
-  loading: "Loading photos…",
-  loadFailed: "The photos didn’t load.",
-  retry: "Try again",
-  readOnly: "You can see this asset’s picture, but not change it.",
-  none: "No photos yet. Upload one, or add a photo to a work order on this asset.",
-  current: "Now",
-  version: (n: number) => `Version ${n}`,
+  choose: t("web.assets-copy.mainPhotoCopy.choose"),
+  change: t("web.assets-copy.mainPhotoCopy.change"),
+  title: t("web.assets-copy.mainPhotoCopy.title"),
+  loading: t("web.assets-copy.mainPhotoCopy.loading"),
+  loadFailed: t("web.assets-copy.mainPhotoCopy.loadFailed"),
+  retry: t("web.assets-copy.mainPhotoCopy.retry"),
+  readOnly: t("web.assets-copy.mainPhotoCopy.readOnly"),
+  none: t("web.assets-copy.mainPhotoCopy.none"),
+  current: t("web.assets-copy.mainPhotoCopy.current"),
+  version: (n: number) => t("web.assets-copy.mainPhotoCopy.version", { n }),
   verified: (iso: string, timeZone: string) =>
     new Intl.DateTimeFormat("en-GB", {
       day: "numeric",
@@ -278,27 +353,31 @@ export const mainPhotoCopy = {
       year: "numeric",
       timeZone,
     }).format(new Date(iso)),
-  upload: "Upload a photo",
-  uploading: (percent: number) => `Uploading… ${percent}%`,
-  uploadHelp: "Kept with this asset’s documents. JPEG, PNG, WebP or GIF.",
-  note: "Everyone sees it wherever this asset shows. The change goes in Activity.",
-  use: "Use this photo",
-  saving: "Saving…",
-  clear: "Clear main photo",
-  cancel: "Cancel",
-  chosen: (name: string) => `Main photo set for ${name}.`,
+  upload: t("web.assets-copy.mainPhotoCopy.upload"),
+  uploading: (percent: number) =>
+    t("web.assets-copy.mainPhotoCopy.uploading", { percent }),
+  uploadHelp: t("web.assets-copy.mainPhotoCopy.uploadHelp"),
+  note: t("web.assets-copy.mainPhotoCopy.note"),
+  use: t("web.assets-copy.mainPhotoCopy.use"),
+  saving: t("web.assets-copy.mainPhotoCopy.saving"),
+  clear: t("web.assets-copy.mainPhotoCopy.clear"),
+  cancel: t("web.assets-copy.mainPhotoCopy.cancel"),
+  chosen: (name: string) => t("web.assets-copy.mainPhotoCopy.chosen", { name }),
   cleared: (name: string, hasType: boolean) =>
-    `Main photo cleared for ${name}.${hasType ? " It shows its type’s icon." : ""}`,
-  unavailable: "That photo isn’t available any more. Choose another.",
-  noConnection: "No connection. Try again when you’re back online.",
-  saveFailed: "The main photo couldn’t be saved. Try again.",
-  uploadFailed: "The photo couldn’t be uploaded. Try again.",
-  tooLarge: "That photo is larger than this site allows.",
+    t("web.assets-copy.mainPhotoCopy.cleared.2", {
+      name,
+      value: hasType ? t("web.assets-copy.mainPhotoCopy.cleared") : "",
+    }),
+  unavailable: t("web.assets-copy.mainPhotoCopy.unavailable"),
+  noConnection: t("web.assets-copy.mainPhotoCopy.noConnection"),
+  saveFailed: t("web.assets-copy.mainPhotoCopy.saveFailed"),
+  uploadFailed: t("web.assets-copy.mainPhotoCopy.uploadFailed"),
+  tooLarge: t("web.assets-copy.mainPhotoCopy.tooLarge"),
 } as const;
 
 export const nameplateLabels: Record<NameplateField, string> = {
-  make: "Make",
-  model: "Model",
-  serial_number: "Serial number",
-  installed_on: "Installed",
+  make: t("web.assets-copy.nameplateLabels.make"),
+  model: t("web.assets-copy.nameplateLabels.model"),
+  serial_number: t("web.assets-copy.nameplateLabels.serial_number"),
+  installed_on: t("web.assets-copy.nameplateLabels.installed_on"),
 };

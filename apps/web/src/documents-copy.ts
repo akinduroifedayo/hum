@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type DocumentFile,
   type DocumentSource,
@@ -9,84 +10,104 @@ import {
 
 /** Words for technical documents on the web (#172, DESIGN.md "Documents & Work Instructions"). */
 export const words = {
-  documents: "Documents",
-  documentsCount: (n: number) => `Documents · ${n}`,
-  technical: "Technical documents",
-  technicalCount: (n: number) => `Technical documents · ${n}`,
-  empty: "No technical documents yet",
-  add: "Add technical document",
-  loading: "Loading documents",
-  onlineOnly: "Online only",
-  refreshFailed: "Couldn't refresh documents. Showing the last list.",
-  loadFailed: "Couldn't load documents.",
-  tryAgain: "Try again",
-  download: "Download",
-  open: (title: string) => `Open ${title}`,
-  openShort: "Open",
-  downloadTitle: (title: string) => `Download ${title}`,
-  needsUpdate: "Needs update",
-  close: "Close",
-  moreActions: "More document actions",
-  versionHistory: "Version history",
-  newest: "Newest",
-  archived: "Archived",
-  archivedNote:
-    "This document is archived. It is out of everyday views, and its versions still open from history.",
-  version: (n: number) => `v${n}`,
-  openVersion: (n: number) => `Open v${n}`,
+  documents: t("web.documents-copy.words.documents"),
+  documentsCount: (n: number) =>
+    t("web.documents-copy.words.documentsCount", { n }),
+  technical: t("web.documents-copy.words.technical"),
+  technicalCount: (n: number) =>
+    t("web.documents-copy.words.technicalCount", { n }),
+  empty: t("web.documents-copy.words.empty"),
+  add: t("web.documents-copy.words.add"),
+  loading: t("web.documents-copy.words.loading"),
+  onlineOnly: t("web.documents-copy.words.onlineOnly"),
+  refreshFailed: t("web.documents-copy.words.refreshFailed"),
+  loadFailed: t("web.documents-copy.words.loadFailed"),
+  tryAgain: t("web.documents-copy.words.tryAgain"),
+  download: t("web.documents-copy.words.download"),
+  open: (title: string) => t("web.documents-copy.words.open", { title }),
+  openShort: t("web.documents-copy.words.openShort"),
+  downloadTitle: (title: string) =>
+    t("web.documents-copy.words.downloadTitle", { title }),
+  needsUpdate: t("web.documents-copy.words.needsUpdate"),
+  close: t("web.documents-copy.words.close"),
+  moreActions: t("web.documents-copy.words.moreActions"),
+  versionHistory: t("web.documents-copy.words.versionHistory"),
+  newest: t("web.documents-copy.words.newest"),
+  archived: t("web.documents-copy.words.archived"),
+  archivedNote: t("web.documents-copy.words.archivedNote"),
+  version: (n: number) => t("web.documents-copy.words.version", { n }),
+  openVersion: (n: number) => t("web.documents-copy.words.openVersion", { n }),
   versionBy: (file: DocumentFile, date: string) =>
-    `${file.created_by_name || "Someone"} · ${date}`,
-  uploadNewVersion: "Upload new version",
-  archive: "Archive document",
-  archiveTitle: "Archive this document?",
+    `${file.created_by_name || t("web.documents-copy.words.versionBy")} · ${date}`,
+  uploadNewVersion: t("web.documents-copy.words.uploadNewVersion"),
+  archive: t("web.documents-copy.words.archive"),
+  archiveTitle: t("web.documents-copy.words.archiveTitle"),
   archiveBody: (title: string) =>
-    `${title} leaves everyday views. Nothing is deleted: every version stays in its history and the audit trail.`,
-  cancel: "Cancel",
-  archiveFailed: "Couldn't archive the document. Try again.",
-  fit: "Fit",
-  zoomIn: "Zoom in",
-  zoomOut: "Zoom out",
+    t("web.documents-copy.words.archiveBody", { title }),
+  cancel: t("web.documents-copy.words.cancel"),
+  archiveFailed: t("web.documents-copy.words.archiveFailed"),
+  fit: t("web.documents-copy.words.fit"),
+  zoomIn: t("web.documents-copy.words.zoomIn"),
+  zoomOut: t("web.documents-copy.words.zoomOut"),
   zoomLevel: (percent: number) => `${percent}%`,
-  viewerLoading: "Loading file",
-  viewerFailed: "Couldn't open this file.",
-  downloadOnly: "This file type opens outside Hum.",
-  notesTitle: (n: number) => (n === 1 ? "1 open note" : `${n} open notes`),
+  viewerLoading: t("web.documents-copy.words.viewerLoading"),
+  viewerFailed: t("web.documents-copy.words.viewerFailed"),
+  downloadOnly: t("web.documents-copy.words.downloadOnly"),
+  notesTitle: (n: number) =>
+    n === 1
+      ? t("web.documents-copy.words.notesTitle")
+      : t("web.documents-copy.words.notesTitle.2", { n }),
   noteAgainst: (version: number, name: string) =>
-    `On v${version} · ${name || "Someone"}`,
-  notesSettle: "Uploading a new version settles these notes.",
-  markNeedsUpdate: "Mark Needs update",
-  noteLabel: "What needs to change",
-  noteHelp: "People who can change this document see your note.",
-  sendNote: "Send note",
-  noteSent: "Note sent. People who can change this document will see it.",
-  noteFailed: "Couldn't send the note. Try again.",
-  chooseFile: "Choose file",
-  changeFile: "Change file",
-  titleLabel: "Title",
+    t("web.documents-copy.words.noteAgainst.2", {
+      version,
+      value: name || t("web.documents-copy.words.noteAgainst"),
+    }),
+  notesSettle: t("web.documents-copy.words.notesSettle"),
+  markNeedsUpdate: t("web.documents-copy.words.markNeedsUpdate"),
+  noteLabel: t("web.documents-copy.words.noteLabel"),
+  noteHelp: t("web.documents-copy.words.noteHelp"),
+  sendNote: t("web.documents-copy.words.sendNote"),
+  noteSent: t("web.documents-copy.words.noteSent"),
+  noteFailed: t("web.documents-copy.words.noteFailed"),
+  chooseFile: t("web.documents-copy.words.chooseFile"),
+  changeFile: t("web.documents-copy.words.changeFile"),
+  titleLabel: t("web.documents-copy.words.titleLabel"),
   siteLimit: (bytes: number) =>
-    `Files up to ${fileSizeText(bytes)} on this site.`,
+    t("web.documents-copy.words.siteLimit", {
+      fileSizeText: fileSizeText(bytes),
+    }),
   tooLarge: (bytes: number) =>
-    `File is too large. This site accepts files up to ${fileSizeText(bytes)}.`,
-  upload: "Upload",
-  uploading: (percent: number) => `Uploading · ${percent}%`,
-  uploadFailed:
-    "Upload stopped. Your file and title are kept. Try again to send the rest.",
-  noConnection: "No connection. Your file and title are kept.",
-  added: (title: string) => `${title} added`,
-  newVersionAdded: (n: number) => `v${n} uploaded. It is now the newest.`,
-  archivedToast: (title: string) => `${title} archived`,
+    t("web.documents-copy.words.tooLarge", {
+      fileSizeText: fileSizeText(bytes),
+    }),
+  upload: t("web.documents-copy.words.upload"),
+  uploading: (percent: number) =>
+    t("web.documents-copy.words.uploading", { percent }),
+  uploadFailed: t("web.documents-copy.words.uploadFailed"),
+  noConnection: t("web.documents-copy.words.noConnection"),
+  added: (title: string) => t("web.documents-copy.words.added", { title }),
+  newVersionAdded: (n: number) =>
+    t("web.documents-copy.words.newVersionAdded", { n }),
+  archivedToast: (title: string) =>
+    t("web.documents-copy.words.archivedToast", { title }),
   sources: {
-    asset: "This asset",
-    parent: "Parent assets",
-    asset_type: "Asset type",
-    location: "Location",
+    asset: t("web.documents-copy.words.sources.asset"),
+    parent: t("web.documents-copy.words.sources.parent"),
+    asset_type: t("web.documents-copy.words.sources.asset_type"),
+    location: t("web.documents-copy.words.sources.location"),
   } satisfies Record<DocumentSource, string>,
   problems: {
     required: (field: "title" | "note") =>
-      field === "title" ? "Enter a title." : "Enter a note.",
+      field === "title"
+        ? t("web.documents-copy.words.problems.required")
+        : t("web.documents-copy.words.problems.required.2"),
     too_long: (field: "title" | "note") =>
       field === "title"
-        ? `Use ${MAX_DOCUMENT_TITLE} characters or fewer.`
-        : `Use ${MAX_DOCUMENT_NOTE} characters or fewer.`,
+        ? t("web.documents-copy.words.problems.too_long", {
+            MAX_DOCUMENT_TITLE,
+          })
+        : t("web.documents-copy.words.problems.too_long.2", {
+            MAX_DOCUMENT_NOTE,
+          }),
   } satisfies Record<DocumentTextProblem, (field: "title" | "note") => string>,
 };
