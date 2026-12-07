@@ -281,6 +281,14 @@ describe("labels copy", () => {
         lines.push(
           labelsCopy.selected({ records: 3, locations: 1, assets: 2 }),
         );
+      else if (v === labelsCopy.requestsLine)
+        lines.push(
+          v({ kind: "loading" }),
+          v({ kind: "failed" }),
+          v({ kind: "loaded", paused: true, signInRequired: false }),
+          v({ kind: "loaded", paused: false, signInRequired: true }),
+          v({ kind: "loaded", paused: false, signInRequired: false }),
+        );
       else if (typeof v === "function")
         lines.push((v as (...a: unknown[]) => string)(2, 1));
       else if (v && typeof v === "object") Object.values(v).forEach(walk);
