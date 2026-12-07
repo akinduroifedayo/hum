@@ -82,6 +82,7 @@ test("isWords tells words from codes", () => {
     "bytes=0-0",
     "image/jpeg,image/png",
     "[tabindex]:not([disabled])",
+    "var image=document.querySelector('img');true;",
   ])
     assert.equal(isWords(code), false, code);
 });
@@ -133,5 +134,22 @@ test("text props, button values, copy fields and joiners count", () => {
       "apps/web/src/assets-copy.ts",
     ),
     ["Asset type", "ID", "and"],
+  );
+});
+
+test("in a shown place only links and code-shaped tokens are not words", () => {
+  assert.deepEqual(
+    texts(
+      `const a = <><input type={"submit"} value="Send request" /><button aria-label="X">X</button><p title="100% complete">SELECT A SITE</p><a title="https://hum.example">x</a></>;`,
+    ),
+    ["Send request", "X", "X", "100% complete", "SELECT A SITE", "x"],
+  );
+  assert.deepEqual(texts(`const list = parts.join(" and ");`, "a.ts"), ["and"]);
+  assert.deepEqual(
+    texts(
+      `export const c = { label: "A", state: "in_progress", key: "scanTitle" };`,
+      "apps/web/src/c-copy.ts",
+    ),
+    ["A"],
   );
 });

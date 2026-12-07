@@ -55,6 +55,7 @@ const CODE_TEXT = [
   /\b(FROM|WHERE|JOIN|RETURNING|VALUES|UNION)\b/,
   /[?&][\w-]+=/,
   /^bytes=/,
+  /\b(document|window)\.\w|\bfunction\s*\(|\b(var|let|const)\s+\w+\s*=/,
   /^[\w.+-]+\/[\w.+*-]+(,|$)/,
   /:not\(|\[[\w-]+(=|\])/,
 ];
@@ -67,6 +68,14 @@ const CODE_TOKEN = [
   /^[A-Z0-9_]+$/,
 ];
 
+// Where text is shown, only a link, a path or a code-shaped token
+// (`in_progress`, `scanTitle`) is not words.
+const SHOWN_CODE = [
+  /^(https?:|mailto:|tel:|data:|\/|\.\.?\/)/,
+  /^[a-z0-9]+([-_.:/@][a-z0-9]+)+$/,
+  /^[a-z]+[A-Z][A-Za-z0-9]*$/,
+];
+
 // Modules that hold only words a person reads: web `*-copy.ts`, phone
 // `copy.ts`, and the audit trail's column labels.
 const COPY_FILE = /(^|\/|-)copy\.tsx?$/;
@@ -77,10 +86,14 @@ const COPY_FILE = /(^|\/|-)copy\.tsx?$/;
 // lower-case code like `in_progress`.
 export function isWords(text, shown = false) {
   const value = text.trim();
-  if (!/[A-Za-z]{2,}/.test(value)) return false;
   const shape = value.replace(/\{\}/g, "x1");
+  if (shown)
+    return (
+      /[A-Za-z]/.test(value) &&
+      !SHOWN_CODE.some((pattern) => pattern.test(shape))
+    );
+  if (!/[A-Za-z]{2,}/.test(value)) return false;
   if (CODE_TEXT.some((pattern) => pattern.test(shape))) return false;
-  if (shown) return !/^[a-z0-9]+([-_.:/@][a-z0-9]+)+$/.test(shape);
   if (CODE_TOKEN.some((pattern) => pattern.test(shape))) return false;
   const tokens = shape.split(/\s+/);
   const words = tokens.filter((token) => token !== "x1");
@@ -213,6 +226,12 @@ function isCodePlace(node) {
   return false;
 }
 
+function literalIn(initializer) {
+  return ts.isJsxExpression(initializer) && initializer.expression
+    ? initializer.expression
+    : initializer;
+}
+
 // A prop that shows words, including the `value` of a button-like <input>.
 function isTextAttribute(attribute) {
   const name = attribute.name.getText();
@@ -223,8 +242,9 @@ function isTextAttribute(attribute) {
   );
   return (
     type?.initializer !== undefined &&
-    ts.isStringLiteral(type.initializer) &&
-    ["submit", "button", "reset"].includes(type.initializer.text)
+    ["submit", "button", "reset"].includes(
+      stringOf(literalIn(type.initializer)) ?? "",
+    )
   );
 }
 
@@ -253,6 +273,8 @@ function isShownPlace(source, node) {
   }
   if (ts.isPropertyAssignment(parent) && parent.initializer === at)
     return TEXT_PROP.test(propName(parent.name));
+  if (ts.isCallExpression(parent) && calleeName(parent) === "join")
+    return /[a-z]/.test(stringOf(at) ?? "");
   return false;
 }
 
@@ -282,7 +304,7 @@ export function textNodes(source) {
   const found = [];
   const visit = (node) => {
     if (ts.isJsxText(node)) {
-      if (/[A-Za-z]{2,}/.test(node.text) && !ignored(source, node))
+      if (/[A-Za-z]/.test(node.text) && !ignored(source, node))
         found.push({ node, text: node.text });
       return;
     }
