@@ -420,8 +420,6 @@ export const workOrderCopy = {
   inviteGuestHelp: t("mobile.work-orders.copy.workOrderCopy.inviteGuestHelp"),
   guestName: t("mobile.work-orders.copy.workOrderCopy.guestName"),
   guestEmail: t("mobile.work-orders.copy.workOrderCopy.guestEmail"),
-  guestEndsOn: t("mobile.work-orders.copy.workOrderCopy.guestEndsOn"),
-  guestEndsOnHelp: t("mobile.work-orders.copy.workOrderCopy.guestEndsOnHelp"),
   sendGuestInvite: t("mobile.work-orders.copy.workOrderCopy.sendGuestInvite"),
   shareGuestInvite: t("mobile.work-orders.copy.workOrderCopy.shareGuestInvite"),
   guestInviteShared: t(

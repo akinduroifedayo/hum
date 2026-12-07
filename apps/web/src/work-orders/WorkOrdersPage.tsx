@@ -1034,7 +1034,7 @@ export function WorkOrdersPage({
           void loadCloseOutSetting();
           checklist.reload();
         }}
-        role={confirmation.role}
+        draftRole={confirmation.role}
         mayKeepFollowUp={may("planWorkOrders")}
         speakerId={confirmation.speakerId}
         mayConfirmOwn={

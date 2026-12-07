@@ -249,9 +249,10 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
         name: string;
         time_zone: string;
         currency: string;
-      }>("SELECT id, code, name, time_zone, currency FROM site WHERE id = $1", [
-        person.guest_site_id,
-      ]);
+      }>(
+        "SELECT id, code, name, time_zone, currency FROM site WHERE id = $1 AND deleted_at IS NULL",
+        [person.guest_site_id],
+      );
       return {
         person: { id: person.id, name: person.name, email: person.email },
         organisation: {

@@ -17,6 +17,7 @@
     "@hum/session": "workspace:*",
     "@hum/sync": "workspace:*",
     "@hum/tokens": "workspace:*",
+    "@react-native-community/datetimepicker": "9.2.1",
     "expo": "~58.1.1",
     "expo-asset": "~58.0.21",
     "expo-audio": "~58.0.12",

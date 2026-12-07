@@ -151,7 +151,12 @@ describe("people list", () => {
   });
 
   it("finds contractor guests with the Guests filter, their role text empty (#152)", () => {
-    const kai = row({ id: "kai", name: "Kai Brandt", roles: [], login: "guest" });
+    const kai = row({
+      id: "kai",
+      name: "Kai Brandt",
+      roles: [],
+      login: "guest",
+    });
     assert.deepEqual(
       filterPeople([...people, kai], { ...NO_FILTER, role: "guest" }).map(
         (p) => p.id,
@@ -159,9 +164,10 @@ describe("people list", () => {
       ["kai"],
     );
     assert.ok(
-      !filterPeople([...people, kai], { ...NO_FILTER, role: "Technician" }).some(
-        (p) => p.id === "kai",
-      ),
+      !filterPeople([...people, kai], {
+        ...NO_FILTER,
+        role: "Technician",
+      }).some((p) => p.id === "kai"),
     );
     assert.equal(rowMeta(kai), "");
   });

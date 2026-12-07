@@ -683,7 +683,9 @@ export function PersonPage({
           <p className="person-email">{person.email}</p>
         </div>
         {person.guest ? (
-          <span className="access-pill guest-pill">{peopleCopy.guestBadge}</span>
+          <span className="access-pill guest-pill">
+            {peopleCopy.guestBadge}
+          </span>
         ) : null}
         <AccessPill access={person.access} />
       </header>
@@ -808,21 +810,21 @@ export function PersonPage({
       ) : null}
 
       {person.guest ? null : (
-      <RolesSection
-        person={person}
-        openSiteId={site.id}
-        online={online}
-        editing={page.editing}
-        busy={busy === "roles"}
-        onEdit={(edit) =>
-          dispatch({
-            type: page.editing ? "edit_changed" : "edit_opened",
-            edit,
-          })
-        }
-        onSave={saveRoles}
-        onCancel={() => dispatch({ type: "edit_closed" })}
-      />
+        <RolesSection
+          person={person}
+          openSiteId={site.id}
+          online={online}
+          editing={page.editing}
+          busy={busy === "roles"}
+          onEdit={(edit) =>
+            dispatch({
+              type: page.editing ? "edit_changed" : "edit_opened",
+              edit,
+            })
+          }
+          onSave={saveRoles}
+          onCancel={() => dispatch({ type: "edit_closed" })}
+        />
       )}
 
       {person.access === "active" && !compact && !person.guest ? (

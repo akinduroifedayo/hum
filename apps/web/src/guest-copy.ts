@@ -26,6 +26,7 @@ export const guestCopy = {
   noPhotos: t("web.guest-copy.guestCopy.noPhotos"),
   addPhoto: t("web.guest-copy.guestCopy.addPhoto"),
   photoAdded: t("web.guest-copy.guestCopy.photoAdded"),
+  retryPhoto: t("web.guest-copy.guestCopy.retryPhoto"),
   photoUnreadable: t("web.guest-copy.guestCopy.photoUnreadable"),
   photoTooLarge: t("web.guest-copy.guestCopy.photoTooLarge"),
   refused: t("web.guest-copy.guestCopy.refused"),

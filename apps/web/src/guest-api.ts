@@ -165,7 +165,13 @@ export function createGuestsApi(
         photo.part_size,
         received,
       ))
-        if (!(await putPart(photo.id, index, partOf(bytes, index, photo.part_size))))
+        if (
+          !(await putPart(
+            photo.id,
+            index,
+            partOf(bytes, index, photo.part_size),
+          ))
+        )
           return { ok: false, error: { error: "no_connection" } };
       return { ok: true };
     },

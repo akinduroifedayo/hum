@@ -175,8 +175,11 @@ async function toComplete(woId: string): Promise<void> {
     ["complete", "in_progress"],
   ])
     assert.equal(
-      (await call(as("Dana"), "POST", `/api/work-orders/${woId}/${kind}`, { from }))
-        .status,
+      (
+        await call(as("Dana"), "POST", `/api/work-orders/${woId}/${kind}`, {
+          from,
+        })
+      ).status,
       200,
     );
 }

@@ -24,7 +24,7 @@ export interface PeopleApi {
   issueLink(id: string): Promise<PeopleAnswer<PersonWithLink>>;
   endAccess(id: string): Promise<PeopleAnswer<PersonDetail>>;
   unlock(id: string): Promise<PeopleAnswer<PersonDetail>>;
-  restore(id: string): Promise<PeopleAnswer<PersonWithLink>>;
+  restore(id: string, endsOn?: string): Promise<PeopleAnswer<PersonWithLink>>;
   /** One role assignment: the company role, or every role at one site. */
   changeRoles(
     id: string,
@@ -62,7 +62,12 @@ export function peopleApi(
       post(person(id, "/end-access"), (body) => parsePersonDetail(body)),
     unlock: (id) =>
       post(person(id, "/unlock"), (body) => parsePersonDetail(body)),
-    restore: (id) => post(person(id, "/restore"), parsePersonWithLink),
+    restore: (id, endsOn) =>
+      post(
+        person(id, "/restore"),
+        parsePersonWithLink,
+        endsOn ? { ends_on: endsOn } : {},
+      ),
     changeRoles: (id, change) =>
       call(
         person(id, "/roles"),

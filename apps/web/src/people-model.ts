@@ -56,8 +56,7 @@ export function filterPeople(
       (filter.role === "all" ||
         (filter.role === "guest"
           ? p.login === "guest"
-          : p.roles.includes(filter.role) ||
-            p.company_role === filter.role)) &&
+          : p.roles.includes(filter.role) || p.company_role === filter.role)) &&
       (filter.access === "all" || p.access === filter.access),
   );
 }

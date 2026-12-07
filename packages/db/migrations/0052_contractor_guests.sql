@@ -51,6 +51,7 @@ CREATE FUNCTION hum_site_guest(site uuid, who text) RETURNS boolean
 LANGUAGE sql STABLE AS $$
   SELECT EXISTS (
     SELECT 1 FROM site_guest g
+    JOIN site s ON s.id = g.site_id AND s.deleted_at IS NULL
     JOIN person p ON p.id = g.person_id
     JOIN login l ON l.person_id = p.id AND l.kind = 'guest' AND l.deleted_at IS NULL
     WHERE g.site_id = site AND g.person_id::text = who AND g.deleted_at IS NULL

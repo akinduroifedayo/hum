@@ -1139,6 +1139,7 @@ export const web = {
   "web.guest-copy.guestCopy.noPhotos": "No floor photos yet",
   "web.guest-copy.guestCopy.addPhoto": "Add photo",
   "web.guest-copy.guestCopy.photoAdded": "Photo uploaded and verified",
+  "web.guest-copy.guestCopy.retryPhoto": "Retry photo upload",
   "web.guest-copy.guestCopy.photoUnreadable":
     "That file isn’t a photo Hum can read. Choose a JPEG, PNG or HEIC.",
   "web.guest-copy.guestCopy.photoTooLarge":

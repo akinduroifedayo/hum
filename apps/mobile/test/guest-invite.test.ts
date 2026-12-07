@@ -20,10 +20,20 @@ const KAI = {
 
 describe("inviting a guest from the phone", () => {
   it("checks the form before anything is sent", () => {
-    const ok = { name: "Kai Brandt", email: "kai@northside.example", ends_on: "2026-12-31" };
+    const ok = {
+      name: "Kai Brandt",
+      email: "kai@northside.example",
+      ends_on: "2026-12-31",
+    };
     assert.equal(guestFormProblem(ok, "2026-12-07"), null);
-    assert.equal(guestFormProblem({ ...ok, name: "" }, "2026-12-07"), "Type their name.");
-    assert.match(guestFormProblem({ ...ok, ends_on: "31/12" }, "2026-12-07") ?? "", /YYYY-MM-DD/);
+    assert.equal(
+      guestFormProblem({ ...ok, name: "" }, "2026-12-07"),
+      "Type their name.",
+    );
+    assert.match(
+      guestFormProblem({ ...ok, ends_on: "31/12" }, "2026-12-07") ?? "",
+      /YYYY-MM-DD/,
+    );
     assert.equal(
       guestFormProblem({ ...ok, ends_on: "2026-12-06" }, "2026-12-07"),
       "Choose today or a later day.",
@@ -35,7 +45,11 @@ describe("inviting a guest from the phone", () => {
       kind: "ok",
       value: {
         guest: KAI,
-        link: { kind: "invite", token: "7Q4M-XK2P-91RD-3FZA", expires_at: "2026-12-14T00:00:00Z" },
+        link: {
+          kind: "invite",
+          token: "7Q4M-XK2P-91RD-3FZA",
+          expires_at: "2026-12-14T00:00:00Z",
+        },
       },
     });
     assert.deepEqual(
@@ -52,7 +66,10 @@ describe("inviting a guest from the phone", () => {
       error: { error: "email_taken" },
     });
     assert.equal(staff.kind, "problem");
-    assert.match(guestInviteOutcome(SERVER, { kind: "unreachable" }).note, /connection/);
+    assert.match(
+      guestInviteOutcome(SERVER, { kind: "unreachable" }).note,
+      /connection/,
+    );
   });
 
   it("posts the invite to the site's guests with the person's token", async () => {
@@ -60,7 +77,9 @@ describe("inviting a guest from the phone", () => {
     const invite = inviteGuestApi(SERVER, "secret-token", {
       fetch: async (url, init) => {
         sent = { url: String(url), init: init ?? {} };
-        return new Response(JSON.stringify({ error: "not_allowed" }), { status: 403 });
+        return new Response(JSON.stringify({ error: "not_allowed" }), {
+          status: 403,
+        });
       },
     });
     const answer = await invite("site-1", {
@@ -68,7 +87,10 @@ describe("inviting a guest from the phone", () => {
       email: "kai@northside.example",
       ends_on: "2026-12-31",
     });
-    assert.deepEqual(answer, { kind: "refused", error: { error: "not_allowed" } });
+    assert.deepEqual(answer, {
+      kind: "refused",
+      error: { error: "not_allowed" },
+    });
     const call = sent as { url: string; init: RequestInit } | null;
     assert.equal(call?.url, `${SERVER}/api/sites/site-1/guests`);
     assert.equal(call?.init.method, "POST");

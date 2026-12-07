@@ -113,6 +113,7 @@ import { WorkOrderDocumentsEntry } from "../documents/WorkOrderDocuments";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import type { PhoneScan } from "../labels/lookup.ts";
 import { RowPill } from "../locations/LocationRow";
+import { GuestEndDate } from "../people/GuestEndDate";
 import { useBack } from "../shell/back-handler.ts";
 import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset, useSafeWidth, useTopInset } from "../shell/frame";
@@ -4017,9 +4018,8 @@ function GuestInvitePanel({
             value={form.email}
             onChange={(email) => setForm({ ...form, email })}
           />
-          <Input
-            label={words.guestEndsOn}
-            help={words.guestEndsOnHelp}
+          <GuestEndDate
+            today={invite.today}
             value={form.ends_on}
             onChange={(ends_on) => setForm({ ...form, ends_on })}
           />

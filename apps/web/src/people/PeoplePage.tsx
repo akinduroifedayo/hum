@@ -107,7 +107,9 @@ function PersonListRow({
           <span className="person-row-meta">{rowMeta(row)}</span>
         </span>
         {row.login === "guest" ? (
-          <span className="access-pill guest-pill">{peopleCopy.guestBadge}</span>
+          <span className="access-pill guest-pill">
+            {peopleCopy.guestBadge}
+          </span>
         ) : null}
         {row.access === "invited" ? (
           <span className="access-pill">{peopleCopy.accessStates.invited}</span>

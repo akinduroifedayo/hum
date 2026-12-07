@@ -1958,6 +1958,9 @@ export const mobile = {
   "mobile.people.copy.addPerson.taken.open": "Open {first}’s page",
   "mobile.people.copy.linkStep.addedTitle": "Person added",
   "mobile.people.copy.linkStep.done": "Done",
+  "mobile.people.guestEndDate.label": "Access ends after",
+  "mobile.people.guestEndDate.chooseDate": "Choose an end date",
+  "mobile.people.guestEndDate.useDate": "Use this date",
   "mobile.people.copy.linkStep.close": "Close",
   "mobile.people.copy.linkStep.added": "{name} is added",
   "mobile.people.copy.linkStep.restored": "{name}’s access is restored",
@@ -2794,13 +2797,12 @@ export const mobile = {
     "They see only the work orders assigned to them, until the end date you choose.",
   "mobile.work-orders.copy.workOrderCopy.guestName": "Name",
   "mobile.work-orders.copy.workOrderCopy.guestEmail": "Email",
-  "mobile.work-orders.copy.workOrderCopy.guestEndsOn":
-    "Access ends after (YYYY-MM-DD)",
   "mobile.work-orders.copy.workOrderCopy.guestEndsOnHelp":
     "Or when their last assigned work order is closed, whichever comes first.",
   "mobile.work-orders.copy.workOrderCopy.sendGuestInvite": "Invite guest",
   "mobile.work-orders.copy.workOrderCopy.shareGuestInvite": "Share invite link",
-  "mobile.work-orders.copy.workOrderCopy.guestInviteShared": "Invite link shared",
+  "mobile.work-orders.copy.workOrderCopy.guestInviteShared":
+    "Invite link shared",
   "mobile.work-orders.copy.workOrderCopy.guestInvited":
     "{name} is invited and ticked. Share the link so they can set a password.",
   "mobile.work-orders.copy.workOrderCopy.guestAlready":

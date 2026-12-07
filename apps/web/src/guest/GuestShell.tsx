@@ -1,8 +1,8 @@
 import {
-  currentSite,
-  dayWithYear,
   type CloseOutChanges,
   type CloseOutCommand,
+  currentSite,
+  dayWithYear,
   type GuestWorkRow,
   type Session,
   type WorkOrderDetail,
@@ -26,6 +26,7 @@ import {
   guestToday,
 } from "../guest-model.ts";
 import { preparePhoto } from "../requests/photo.ts";
+import type { DraftPhoto } from "../requests-model.ts";
 import { GuestDock, type GuestPage } from "../shell/Dock.tsx";
 import { useLayout, useNav } from "../shell/Shell.tsx";
 import { StatusBar } from "../shell/StatusBar.tsx";
@@ -77,6 +78,9 @@ export function GuestShell({
 }) {
   const [page, setPage] = useState<GuestPage>("today");
   const [open, setOpen] = useState<string | null>(null);
+  const [pendingPhotos, setPendingPhotos] = useState(
+    new Map<string, DraftPhoto>(),
+  );
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastId = useRef(0);
   const layout = useLayout();
@@ -125,6 +129,15 @@ export function GuestShell({
           ) : open ? (
             <Work
               id={open}
+              pendingPhoto={pendingPhotos.get(open)}
+              onPendingPhoto={(id, photo) => {
+                setPendingPhotos((previous) => {
+                  const next = new Map(previous);
+                  if (photo) next.set(id, photo);
+                  else next.delete(id);
+                  return next;
+                });
+              }}
               session={session}
               personId={personId}
               guests={guests}
@@ -154,7 +167,11 @@ function Retry({
   return (
     <div className="guest-note">
       <p>{offline ? guestCopy.reconnect : guestCopy.loadFailed}</p>
-      <button type="button" className="hum-btn hum-btn--secondary" onClick={onRetry}>
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        onClick={onRetry}
+      >
         {guestCopy.retry}
       </button>
     </div>
@@ -199,7 +216,11 @@ function Today({
       <>
         {title}
         {access}
-        <ul className="guest-list" aria-busy="true" aria-label={guestCopy.loading}>
+        <ul
+          className="guest-list"
+          aria-busy="true"
+          aria-label={guestCopy.loading}
+        >
           {[0, 1, 2].map((i) => (
             <li key={i} className="guest-row is-skeleton" />
           ))}
@@ -258,6 +279,8 @@ function Today({
 
 function Work({
   id,
+  pendingPhoto,
+  onPendingPhoto,
   session,
   personId,
   guests,
@@ -267,6 +290,8 @@ function Work({
   onBack,
 }: {
   id: string;
+  pendingPhoto?: DraftPhoto;
+  onPendingPhoto: (id: string, photo?: DraftPhoto) => void;
   session: GuestSession;
   personId: string;
   guests: GuestsApi;
@@ -299,9 +324,7 @@ function Work({
     setSetting({ kind: "loading" });
     const got = await guests.closeOutSetting(id);
     setSetting(
-      got.ok
-        ? { kind: "loaded", setting: got.value }
-        : { kind: "failed" },
+      got.ok ? { kind: "loaded", setting: got.value } : { kind: "failed" },
     );
   }, [guests, id]);
   useEffect(() => {
@@ -350,16 +373,12 @@ function Work({
           : guestCopy.refused,
       );
   };
-  const addPhoto = async (file: File) => {
-    if (!online) return notify(guestCopy.reconnect);
+  const uploadPhoto = async (photo: DraftPhoto) => {
     setBusy(true);
-    const photo = await preparePhoto(file, crypto.randomUUID());
-    if (!photo) {
-      setBusy(false);
-      return notify(guestCopy.photoUnreadable);
-    }
+    onPendingPhoto(order.id, photo);
     const sent = await guests.addPhoto(site.id, order.id, photo);
     setBusy(false);
+    if (sent.ok || sent.error.error === "refused") onPendingPhoto(order.id);
     if (sent.ok) notify(guestCopy.photoAdded, true);
     else
       notify(
@@ -370,6 +389,17 @@ function Work({
           : guestCopy.reconnect,
       );
     void load();
+  };
+  const addPhoto = async (file: File) => {
+    if (!online || busy) return;
+    setBusy(true);
+    const photo = await preparePhoto(file, crypto.randomUUID());
+    if (photo) {
+      await uploadPhoto(photo);
+    } else {
+      setBusy(false);
+      notify(guestCopy.photoUnreadable);
+    }
   };
   const label = (action: GuestAction) =>
     action.kind === "timer"
@@ -397,7 +427,10 @@ function Work({
     online,
     works: {
       // Part names typed on other work stay with the site's staff (#176).
-      partSuggestions: async () => ({ ok: true as const, value: [] as string[] }),
+      partSuggestions: async () => ({
+        ok: true as const,
+        value: [] as string[],
+      }),
       editCloseOut: (id: string, changes: CloseOutChanges) =>
         works.editCloseOut(id, changes),
       confirmCloseOut: (id: string, command: CloseOutCommand) =>
@@ -424,7 +457,10 @@ function Work({
       saveForLater={order.status === "in_progress"}
       mayDecideDraft
       checklistReady
-      onCancel={() => setTyping(false)}
+      onCancel={() => {
+        setTyping(false);
+        setSaves((count) => count + 1);
+      }}
       onCompleted={afterSave}
       onChecklistBlocked={() => undefined}
       onRetryLists={() => void loadSetting()}
@@ -440,7 +476,7 @@ function Work({
     <CloseOutSummary
       key={`${order.id}-${saves}`}
       {...shared}
-      role="edit"
+      draftRole="edit"
       mayConfirmOwn
       mayKeepFollowUp={false}
       candidates={[]}
@@ -520,9 +556,12 @@ function Work({
               type="button"
               className="hum-btn hum-btn--secondary"
               disabled={!online || busy}
-              onClick={() => photoInput.current?.click()}
+              onClick={() => {
+                if (pendingPhoto) void uploadPhoto(pendingPhoto);
+                else photoInput.current?.click();
+              }}
             >
-              {guestCopy.addPhoto}
+              {pendingPhoto ? guestCopy.retryPhoto : guestCopy.addPhoto}
             </button>
           </>
         ) : null}

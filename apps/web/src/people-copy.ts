@@ -82,8 +82,7 @@ export const peopleCopy = {
   lockedBadge: t("web.people-copy.peopleCopy.lockedBadge"),
   guestBadge: t("web.people-copy.peopleCopy.guestBadge"),
   guests: t("web.people-copy.peopleCopy.guests"),
-  guestAt: (site: string) =>
-    t("web.people-copy.peopleCopy.guestAt", { site }),
+  guestAt: (site: string) => t("web.people-copy.peopleCopy.guestAt", { site }),
   guestEndsOn: (day: string) =>
     t("web.people-copy.peopleCopy.guestEndsOn", { day }),
   guestEndedTitle: (day: string) =>

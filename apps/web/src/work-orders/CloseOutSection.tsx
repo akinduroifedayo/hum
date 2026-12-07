@@ -90,7 +90,11 @@ interface Shared {
   online: boolean;
   works: Pick<
     WorkOrders,
-    "partSuggestions" | "editCloseOut" | "confirmCloseOut" | "move" | "retryDraft"
+    | "partSuggestions"
+    | "editCloseOut"
+    | "confirmCloseOut"
+    | "move"
+    | "retryDraft"
   >;
   notify: (text: string, done?: boolean) => void;
   onRefused: () => void;
@@ -803,7 +807,7 @@ function TimeRows({
  * sent to the supervisor review queue (WO rule 18).
  */
 export function CloseOutSummary({
-  role,
+  draftRole,
   mayConfirmOwn,
   mayKeepFollowUp,
   speakerId,
@@ -814,7 +818,7 @@ export function CloseOutSummary({
 }: Shared & {
   /** Opens the close-out for typing (#165: after Dismiss and type instead). */
   onTypeInstead: () => void;
-  role: CloseOutRole;
+  draftRole: CloseOutRole;
   /** The technician on a Complete work order whose close-out lost its confirm. */
   mayConfirmOwn: boolean;
   mayKeepFollowUp: boolean;
@@ -872,7 +876,7 @@ export function CloseOutSummary({
   const [omittedFollowUp, setOmittedFollowUp] = useState<string | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLHeadingElement>(null);
-  const technician = role === "edit" && !isLocked(order.status);
+  const technician = draftRole === "edit" && !isLocked(order.status);
   const proposal = isLocked(order.status)
     ? null
     : proposalView({
@@ -1028,7 +1032,7 @@ export function CloseOutSummary({
           onConfirmAll={() => void confirmAll()}
           onDismiss={() => void dismiss()}
           onRetry={
-            technician || role === "confirm_for"
+            technician || draftRole === "confirm_for"
               ? () => void retry()
               : undefined
           }
@@ -1058,7 +1062,7 @@ export function CloseOutSummary({
       ) : waiting ? (
         <p className="co-line">
           <Icon id="clock" size={16} />
-          {waitingForConfirmation(role, speaker?.name ?? candidate?.name)}
+          {waitingForConfirmation(draftRole, speaker?.name ?? candidate?.name)}
         </p>
       ) : null}
       {waiting && pending && order.status === "complete" ? (
@@ -1075,7 +1079,7 @@ export function CloseOutSummary({
       ))}
 
       {waiting &&
-      role === "confirm_for" &&
+      draftRole === "confirm_for" &&
       person &&
       !panel &&
       (!pending || proposal?.kind === "ready") ? (
@@ -1095,7 +1099,7 @@ export function CloseOutSummary({
         </div>
       ) : null}
 
-      {waiting && role === "confirm_for" && person && panel ? (
+      {waiting && draftRole === "confirm_for" && person && panel ? (
         <div className="co-panel">
           <h3
             ref={panelRef}
