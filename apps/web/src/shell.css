@@ -33,7 +33,7 @@
 }
 .shell.is-narrow {
   --dock-width: 0px;
-  --bar-row: calc(var(--narrow-bar-height) + env(safe-area-inset-bottom));
+  --bar-row: calc(var(--narrow-bar-height) + 1px + env(safe-area-inset-bottom));
   --status-height: var(--bar-row);
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) var(--bar-row);
@@ -215,14 +215,10 @@
 .shell-bar {
   grid-row: 3;
   display: flex;
-  height: 60px;
   box-sizing: border-box;
-  margin: var(--space-sm) var(--space-md)
-    calc(var(--space-sm) + env(safe-area-inset-bottom));
-  padding: var(--space-unit);
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--bg-sheet) 92%, transparent);
-  box-shadow: var(--shadow-float);
+  padding-block-end: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-sheet);
 }
 .bar-more {
   display: flex;

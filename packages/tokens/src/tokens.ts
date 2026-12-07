@@ -325,6 +325,7 @@ export const nativeType: Readonly<
 export const radius = {
   xs: 4,
   tag: 5,
+  status: 6,
   sm: 6,
   md: 8,
   lg: 10,
@@ -358,7 +359,7 @@ export const controlHeight = {
 export const enamelLayout = {
   web: {
     sidebar: 76,
-    narrowBar: 76,
+    narrowBar: 52,
     statusBar: 30,
     row: 48,
     listPlate: 280,
