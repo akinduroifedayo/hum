@@ -1,6 +1,6 @@
-import { type RequestSuggestion, requestSuggestionOf } from "@hum/session";
+import type { RequestSuggestion } from "@hum/session";
 import { useEffect, useMemo, useState } from "react";
-import { apiCaller } from "../auth/api.ts";
+import { requestSuggestionsApi } from "./api.ts";
 import type { RequestsInbox } from "./model.ts";
 
 export function useSuggestions(
@@ -11,7 +11,7 @@ export function useSuggestions(
   online: boolean,
 ) {
   const mayRead = inbox !== null;
-  const call = useMemo(() => apiCaller(server, () => null), [server]);
+  const call = useMemo(() => requestSuggestionsApi(server), [server]);
   const context = useMemo(
     () => ({ call, token, siteId }),
     [call, token, siteId],
@@ -41,19 +41,7 @@ export function useSuggestions(
         if (!id) return;
         let answer = cache.get(id);
         if (!answer) {
-          answer = call(
-            `/api/sites/${encodeURIComponent(siteId)}/requests/${encodeURIComponent(id)}/suggestion`,
-            { method: "POST", secret: true, token },
-            (body) => {
-              if (
-                typeof body !== "object" ||
-                body === null ||
-                !("suggestion" in body)
-              )
-                return null;
-              return requestSuggestionOf(body.suggestion);
-            },
-          ).then((result) => {
+          answer = call(token, siteId, id).then((result) => {
             if (result.kind === "ok") return result.value;
             cache.delete(id);
             return null;
