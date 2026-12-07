@@ -1886,6 +1886,11 @@ function WorkOrderList({
                     <StatusPill status={w.status} />
                     <span className="wo-narrow-line">
                       <span className="wo-code">{rowCodes(w)}</span>
+                      {w.unplanned ? (
+                        <span className="wo-unplanned">
+                          {t("web.workOrders.unplanned")}
+                        </span>
+                      ) : null}
                       {isStopped(w) ? <StoppedSignal /> : null}
                       {breakIn.has(w.id) ? <BreakInPill /> : null}
                       <span aria-hidden="true">·</span>
