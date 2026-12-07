@@ -87,6 +87,26 @@ export async function ensureDevPostgres() {
   );
 }
 
+/** Stops of the throwaway clusters this process started and has not stopped. */
+const ephemeral = new Set();
+let signalsHooked = false;
+
+/**
+ * Postgres daemonizes, so a test process stopped by a signal would leave
+ * its clusters running and holding shared memory, which the next initdb
+ * then can't get. Stop them first, then die of the same signal.
+ */
+function stopEphemeralOnSignal() {
+  if (signalsHooked) return;
+  signalsHooked = true;
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    process.once(signal, () => {
+      for (const stop of ephemeral) stop();
+      process.kill(process.pid, signal);
+    });
+  }
+}
+
 /**
  * Throwaway cluster in a temp dir on a free port, removed on stop.
  * @returns {Promise<RunningPostgres>}
@@ -106,11 +126,14 @@ export async function startEphemeralPostgres() {
   const stop = () => {
     if (stopped) return;
     stopped = true;
+    ephemeral.delete(stop);
     process.removeListener("exit", stop);
     stopCluster(binDir, dataDir, "immediate");
     fs.rmSync(rootDir, { recursive: true, force: true });
   };
   process.once("exit", stop);
+  stopEphemeralOnSignal();
+  ephemeral.add(stop);
 
   try {
     initCluster(binDir, dataDir, "postgres");
