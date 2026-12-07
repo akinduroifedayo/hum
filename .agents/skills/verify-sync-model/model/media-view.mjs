@@ -3,7 +3,11 @@ export const title = "A work order's file and the Missing mark (WO rule 20)";
 
 export const state = (v) => {
   const order =
-    v.status === "closed" ? "Closed" : v.status === "complete" ? "Complete" : "Open";
+    v.status === "closed"
+      ? "Closed"
+      : v.status === "complete"
+        ? "Complete"
+        : "Open";
   const auto = v.autoClose ? " (closes automatically)" : "";
   if (v.held === 2) return `${order}${auto}, file attached`;
   if (v.missing) return `${order}${auto}, file marked Missing`;
