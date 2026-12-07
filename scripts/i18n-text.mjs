@@ -249,11 +249,11 @@ function isCodePlace(literal) {
       ts.isNewExpression(parent.parent.parent))
   )
     return true;
+  const inputText = inputValueShown(shownRoot(literal));
+  if (inputText !== undefined) return !inputText;
   if (ts.isJsxAttribute(parent)) return !isTextAttribute(parent);
   if (ts.isJsxExpression(parent) && ts.isJsxAttribute(parent.parent))
     return !isTextAttribute(parent.parent);
-  const input = spreadInputForValue(parent);
-  if (input) return !inputMayShowValue(input);
   return false;
 }
 
@@ -263,56 +263,109 @@ function literalIn(initializer) {
     : initializer;
 }
 
-// A prop that shows words, including the `value` of a button-like <input>.
-function isTextAttribute(attribute) {
-  const name = attribute.name.getText();
-  return (
-    TEXT_PROP.test(name) ||
-    (name === "value" && inputMayShowValue(attribute.parent))
-  );
+const inputValues = new WeakMap();
+
+// The last prop that provides a key wins. Undefined means no key, and null
+// means a spread whose properties aren't visible to this file's scanner.
+function effectiveProps(properties, key, candidates) {
+  let values = [undefined];
+  for (const prop of properties) {
+    let next;
+    if (ts.isJsxSpreadAttribute(prop) || ts.isSpreadAssignment(prop)) {
+      next = spreadProps(prop.expression, key, candidates);
+    } else if (prop.name && propName(prop.name) === key) {
+      candidates?.add(prop);
+      next = [prop];
+    } else {
+      continue;
+    }
+    values = [
+      ...new Set(
+        next.flatMap((value) => (value === undefined ? values : [value])),
+      ),
+    ];
+  }
+  return values;
 }
 
-function spreadInputForValue(property) {
+function spreadProps(expression, key, candidates) {
+  const spread = innermost(expression);
+  if (ts.isObjectLiteralExpression(spread))
+    return effectiveProps(spread.properties, key, candidates);
+  if (ts.isConditionalExpression(spread))
+    return [
+      ...spreadProps(spread.whenTrue, key, candidates),
+      ...spreadProps(spread.whenFalse, key, candidates),
+    ];
+  if (ts.isBinaryExpression(spread)) {
+    switch (spread.operatorToken.kind) {
+      case ts.SyntaxKind.BarBarToken:
+      case ts.SyntaxKind.QuestionQuestionToken:
+        return [
+          ...spreadProps(spread.left, key, candidates),
+          ...spreadProps(spread.right, key, candidates),
+        ];
+      case ts.SyntaxKind.AmpersandAmpersandToken:
+        return [undefined, ...spreadProps(spread.right, key, candidates)];
+    }
+  }
+  return [null, undefined];
+}
+
+function mayBeButton(type) {
+  if (type === undefined) return false;
+  if (type === null) return true;
+  const initializer = type.initializer;
+  if (!initializer) return !ts.isJsxAttribute(type);
+  const value = innermost(literalIn(initializer));
+  if (!ts.isStringLiteral(value) && !ts.isNoSubstitutionTemplateLiteral(value))
+    return true;
+  const text =
+    ts.isJsxAttribute(type) && value === initializer
+      ? value.text.replace(/&#(x[0-9a-f]+|[0-9]+);/gi, (entity, digits) => {
+          const hex = digits[0].toLowerCase() === "x";
+          const code = Number.parseInt(
+            hex ? digits.slice(1) : digits,
+            hex ? 16 : 10,
+          );
+          return code < 128 ? String.fromCharCode(code) : entity;
+        })
+      : value.text;
+  return ["submit", "button", "reset"].includes(text.toLowerCase());
+}
+
+function isTextAttribute(attribute) {
+  return TEXT_PROP.test(propName(attribute.name));
+}
+
+function inputValueShown(node) {
+  const initializer = ts.isJsxExpression(node.parent) ? node.parent : node;
+  const parent = initializer.parent;
   if (
-    !ts.isPropertyAssignment(property) ||
-    propName(property.name) !== "value" ||
-    !ts.isObjectLiteralExpression(property.parent)
+    (!ts.isJsxAttribute(parent) && !ts.isPropertyAssignment(parent)) ||
+    propName(parent.name) !== "value" ||
+    parent.initializer !== initializer
   )
     return undefined;
-  const spread = outermost(property.parent).parent;
-  return ts.isJsxSpreadAttribute(spread) &&
-    spread.parent.parent.tagName?.getText() === "input"
-    ? spread.parent
-    : undefined;
-}
-
-function inputMayShowValue(attributes) {
-  if (attributes.parent.tagName?.getText() !== "input") return false;
-  // JSX applies props in order. A later spread may override an explicit type.
-  const properties = attributes.properties;
-  for (let index = properties.length - 1; index >= 0; index--) {
-    const prop = properties[index];
-    if (ts.isJsxSpreadAttribute(prop)) return true;
-    if (prop.name.getText() !== "type") continue;
-    const value = prop.initializer && literalIn(prop.initializer);
-    if (!value) return false;
-    if (
-      !ts.isStringLiteral(value) &&
-      !ts.isNoSubstitutionTemplateLiteral(value)
-    )
-      return true;
-    // JSX attribute literals can encode the type with character references.
-    if (value === prop.initializer && value.text.includes("&")) return true;
-    return ["submit", "button", "reset"].includes(value.text.toLowerCase());
+  let attributes = parent.parent;
+  while (attributes && !ts.isJsxAttributes(attributes))
+    attributes = attributes.parent;
+  if (attributes?.parent.tagName?.getText() !== "input") return undefined;
+  if (!inputValues.has(attributes)) {
+    const candidates = new Set();
+    const values = effectiveProps(attributes.properties, "value", candidates);
+    const button = effectiveProps(attributes.properties, "type").some(
+      mayBeButton,
+    );
+    const shown = new Set(button ? values : []);
+    inputValues.set(attributes, { candidates, shown });
   }
-  return false;
+  const { candidates, shown } = inputValues.get(attributes);
+  return candidates.has(parent) ? shown.has(parent) : undefined;
 }
 
-// Whether the string at `node` lands where a person reads it: a text prop, a
-// JSX child, a field named like a label, or anywhere in a copy module. A
-// conditional or fallback passes its place through.
-function isShownPlace(source, node) {
-  if (COPY_FILE.test(source.fileName)) return true;
+// A conditional or fallback passes the shown place through to its values.
+function shownRoot(node) {
   let at = node;
   while (
     isWrapper(at.parent) ||
@@ -331,6 +384,15 @@ function isShownPlace(source, node) {
       ].includes(at.parent.operatorToken.kind))
   )
     at = at.parent;
+  return at;
+}
+
+// Whether the literal lands where a person reads it.
+function isShownPlace(source, node) {
+  const at = shownRoot(node);
+  const inputText = inputValueShown(at);
+  if (inputText !== undefined) return inputText;
+  if (COPY_FILE.test(source.fileName)) return true;
   const parent = at.parent;
   if (ts.isJsxAttribute(parent)) return isTextAttribute(parent);
   if (ts.isJsxExpression(parent)) {
@@ -340,13 +402,8 @@ function isShownPlace(source, node) {
   if (
     (ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)) &&
     parent.initializer === at
-  ) {
-    const input = spreadInputForValue(parent);
-    return (
-      TEXT_PROP.test(propName(parent.name)) ||
-      (input !== undefined && inputMayShowValue(input))
-    );
-  }
+  )
+    return TEXT_PROP.test(propName(parent.name));
   if (ts.isCallExpression(parent) && calleeName(parent) === "join")
     return /\p{L}/u.test(stringOf(node) ?? "");
   return false;
