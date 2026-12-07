@@ -182,6 +182,14 @@ import {
   todayOf,
 } from "./work-orders/today.ts";
 import type { PhoneWorkOrders } from "./work-orders/WorkOrdersScreen";
+import { weekApi } from "./work-orders/week-api.ts";
+import {
+  pendingMovesOf,
+  reportInputsOf,
+  weekLockOf,
+  weekRowsOf,
+  withAnswer,
+} from "./work-orders/week-lock.ts";
 
 const next = <T,>(items: readonly T[], item: T) =>
   items[(items.indexOf(item) + 1) % items.length] as T;
@@ -553,6 +561,11 @@ export function SignedIn({
     siteId,
     requestsData,
     connection === "online" && !networkDown,
+  );
+  // Locked weeks and Draft week (#175) are online only and never queue.
+  const weekCalls = useMemo(
+    () => (siteId ? weekApi(server, token, siteId) : null),
+    [server, token, siteId],
   );
   const subTypes = useMemo(() => {
     void revision;
@@ -1291,6 +1304,27 @@ export function SignedIn({
               ),
             confirmFor: (id, input) =>
               written(confirmCloseOutFor(opened, id, input)),
+          },
+          week: {
+            read: (weekStart, answer) => {
+              const pulled = weekRowsOf(opened, currentSite(session).id);
+              const rows = answer ? withAnswer(pulled, answer) : pulled;
+              return {
+                rows,
+                view: weekLockOf({
+                  weekStart,
+                  timeZone: currentSite(session).time_zone,
+                  rows,
+                  orders: workOrderData.orders,
+                  pending: pendingMovesOf(opened),
+                  ...reportInputsOf(opened),
+                  shifts: schedule.shifts,
+                  crews: schedule.crews,
+                }),
+              };
+            },
+            api: connection === "online" && !networkDown ? weekCalls : null,
+            refresh: onLocalWrite,
           },
           revision,
         }
