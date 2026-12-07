@@ -30,6 +30,7 @@ import { Segments } from "../asset-types/ui";
 import type { AuditAccess } from "../audit/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
+import { PinnedBarScope } from "../shell/pinned-bar";
 import { Icon } from "../shell/icons";
 import { fabSize, largeTextScale } from "../shell/layout.ts";
 import type { Connection } from "../shell/sync.ts";
@@ -250,137 +251,146 @@ export function PeopleScreen({
         backLabel={peopleScreen.back}
         onBack={onClose}
       />
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          styles.body,
-          ios && styles.iosBody,
-          {
-            paddingBottom:
-              bottomInset + (mayAdd ? spacing["3xl"] * 3 : spacing["3xl"]),
-          },
-        ]}
+      <PinnedBarScope
+        bar={
+          mayAdd && ios ? (
+            <PinnedPrimary
+              label={peopleScreen.addPerson}
+              icon="plus"
+              background={background}
+              onPress={() => push({ kind: "add" })}
+            />
+          ) : null
+        }
       >
-        {ios ? (
-          <View style={styles.titleBlock}>
-            <HumText
-              type="large-title"
-              color={colors.textPrimary}
-              accessibilityRole="header"
-              maxScale={peopleStyle.native.largeTitleMaxScale}
-            >
-              {peopleScreen.title}
-            </HumText>
-            {large ? null : (
-              <HumText type="body" color={colors.textSecondary}>
-                {site.name}
-              </HumText>
-            )}
-          </View>
-        ) : null}
-        {banner ? (
-          <View style={ios ? null : styles.inset}>{banner}</View>
-        ) : null}
-        <View style={ios ? null : styles.inset}>
-          <Segments
-            choices={[
+        {(clearance) => (
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[
+              styles.body,
+              ios && styles.iosBody,
               {
-                value: "people",
-                label: list
-                  ? `${roleMatrixCopy.people} · ${list.view.people.length}`
-                  : roleMatrixCopy.people,
+                paddingBottom:
+                  clearance ??
+                  bottomInset + (mayAdd ? spacing["3xl"] * 3 : spacing["3xl"]),
               },
-              { value: "roles", label: roleMatrixCopy.roles },
             ]}
-            value={tab}
-            onChange={setTab}
-            label={peopleScreen.title}
-          />
-        </View>
-        {tab === "roles" ? (
-          <View style={ios ? null : styles.inset}>
-            <RolesMatrix />
-          </View>
-        ) : (
-          <>
-            {list || (!notice && reach === "asking") ? (
-              <View style={ios ? null : styles.inset}>
-                <Filter value={query} onChange={setQuery} />
+          >
+            {ios ? (
+              <View style={styles.titleBlock}>
+                <HumText
+                  type="large-title"
+                  color={colors.textPrimary}
+                  accessibilityRole="header"
+                  maxScale={peopleStyle.native.largeTitleMaxScale}
+                >
+                  {peopleScreen.title}
+                </HumText>
+                {large ? null : (
+                  <HumText type="body" color={colors.textSecondary}>
+                    {site.name}
+                  </HumText>
+                )}
               </View>
             ) : null}
-            {ios || large ? null : (
-              <HumText
-                type="meta"
-                color={colors.textSecondary}
-                accessibilityRole="header"
-                style={[styles.inset, styles.medium]}
-              >
-                {site.name}
-              </HumText>
-            )}
-            {list ? (
-              rows.length > 0 ? (
-                <View
-                  style={
-                    ios
-                      ? [
-                          styles.group,
-                          {
-                            backgroundColor: colors.surface,
-                            borderColor:
-                              scheme === "dark"
-                                ? colors.hairline
-                                : "transparent",
-                          },
-                        ]
-                      : null
-                  }
-                >
-                  {rows.map((row, i) => (
-                    <Fragment key={row.id}>
-                      {i > 0 && ios ? (
-                        <View
-                          style={[
-                            styles.divider,
-                            { backgroundColor: colors.hairline },
-                          ]}
-                        />
-                      ) : null}
-                      <Row
-                        row={row}
-                        timeZone={site.time_zone}
-                        onPress={
-                          mayOpenPerson(row.id, live, memory)
-                            ? () => push({ kind: "person", id: row.id, row })
-                            : undefined
-                        }
-                      />
-                    </Fragment>
-                  ))}
-                </View>
-              ) : (
-                <HumText
-                  type="body"
-                  color={colors.textSecondary}
-                  style={styles.inset}
-                >
-                  {peopleScreen.noMatch(query.trim())}
-                </HumText>
-              )
-            ) : reach === "asking" ? (
-              <Skeleton />
+            {banner ? (
+              <View style={ios ? null : styles.inset}>{banner}</View>
             ) : null}
-          </>
+            <View style={ios ? null : styles.inset}>
+              <Segments
+                choices={[
+                  {
+                    value: "people",
+                    label: list
+                      ? `${roleMatrixCopy.people} · ${list.view.people.length}`
+                      : roleMatrixCopy.people,
+                  },
+                  { value: "roles", label: roleMatrixCopy.roles },
+                ]}
+                value={tab}
+                onChange={setTab}
+                label={peopleScreen.title}
+              />
+            </View>
+            {tab === "roles" ? (
+              <View style={ios ? null : styles.inset}>
+                <RolesMatrix />
+              </View>
+            ) : (
+              <>
+                {list || (!notice && reach === "asking") ? (
+                  <View style={ios ? null : styles.inset}>
+                    <Filter value={query} onChange={setQuery} />
+                  </View>
+                ) : null}
+                {ios || large ? null : (
+                  <HumText
+                    type="meta"
+                    color={colors.textSecondary}
+                    accessibilityRole="header"
+                    style={[styles.inset, styles.medium]}
+                  >
+                    {site.name}
+                  </HumText>
+                )}
+                {list ? (
+                  rows.length > 0 ? (
+                    <View
+                      style={
+                        ios
+                          ? [
+                              styles.group,
+                              {
+                                backgroundColor: colors.surface,
+                                borderColor:
+                                  scheme === "dark"
+                                    ? colors.hairline
+                                    : "transparent",
+                              },
+                            ]
+                          : null
+                      }
+                    >
+                      {rows.map((row, i) => (
+                        <Fragment key={row.id}>
+                          {i > 0 && ios ? (
+                            <View
+                              style={[
+                                styles.divider,
+                                { backgroundColor: colors.hairline },
+                              ]}
+                            />
+                          ) : null}
+                          <Row
+                            row={row}
+                            timeZone={site.time_zone}
+                            onPress={
+                              mayOpenPerson(row.id, live, memory)
+                                ? () =>
+                                    push({ kind: "person", id: row.id, row })
+                                : undefined
+                            }
+                          />
+                        </Fragment>
+                      ))}
+                    </View>
+                  ) : (
+                    <HumText
+                      type="body"
+                      color={colors.textSecondary}
+                      style={styles.inset}
+                    >
+                      {peopleScreen.noMatch(query.trim())}
+                    </HumText>
+                  )
+                ) : reach === "asking" ? (
+                  <Skeleton />
+                ) : null}
+              </>
+            )}
+          </ScrollView>
         )}
-      </ScrollView>
-      {mayAdd && ios ? (
-        <PinnedPrimary
-          label={peopleScreen.addPerson}
-          icon="plus"
-          bottom={bottomInset + spacing.sm}
-          onPress={() => push({ kind: "add" })}
-        />
-      ) : null}
+      </PinnedBarScope>
       {mayAdd && !ios ? (
         <View style={[styles.fabSlot, { bottom: bottomInset + spacing.lg }]}>
           <AddFab onPress={() => push({ kind: "add" })} />

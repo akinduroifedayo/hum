@@ -2,7 +2,7 @@ import type { PersonWithLink } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { useBottomInset } from "../shell/frame";
+import { PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { linkStep, personScreen } from "./copy.ts";
@@ -29,7 +29,6 @@ export function PersonAdded({
   onDone: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const bottomInset = useBottomInset();
   const ios = platform === "ios";
   const [shared, setShared] = useState(false);
   const { person, link } = result;
@@ -66,86 +65,102 @@ export function PersonAdded({
           ) : null
         }
       />
-      <ScrollView contentContainerStyle={styles.body}>
-        <View style={styles.hero}>
-          <Avatar
-            initials={person.initials}
-            access={person.access}
-            variant="added"
-            onCanvas
+      <PinnedBarScope
+        bar={
+          <PinnedPrimary
+            label={shared ? linkStep.shared : words.share}
+            icon={shared ? "check" : "share"}
+            background={background}
+            onPress={() =>
+              shareLink(url, linkStep.shareTitle(organisation)).then(setShared)
+            }
+            below={
+              via === "added" && onAddAnother ? (
+                <QuietButton
+                  label={linkStep.addAnother}
+                  onPress={onAddAnother}
+                />
+              ) : null
+            }
           />
-          <HumText
-            type="title-page"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-            style={[styles.centre, ios ? styles.strong : styles.regular]}
-          >
-            {via === "added"
-              ? linkStep.added(person.name)
-              : linkStep.restored(person.name)}
-          </HumText>
-          <HumText
-            type="body"
-            color={colors.textSecondary}
-            style={styles.centre}
-          >
-            {placeLine(person)}
-          </HumText>
-          {person.access === "invited" && link.kind === "invite" ? (
-            <Badge label={linkStep.invited} />
-          ) : null}
-        </View>
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: colors.surface,
-              borderColor: scheme === "dark" ? colors.hairline : "transparent",
-            },
-          ]}
-        >
-          <HumText
-            type="body-large"
-            color={colors.textPrimary}
-            style={styles.strong}
-          >
-            {words.card(first)}
-          </HumText>
-          <HumText type="body" color={colors.textSecondary}>
-            {words.body(first)}
-          </HumText>
-          <View
-            style={[
-              styles.link,
-              {
-                backgroundColor:
-                  scheme === "dark" ? colors.canvas : colors.surfaceSubtle,
-                borderColor: colors.hairline,
-              },
+        }
+      >
+        {(clearance) => (
+          <ScrollView
+            contentContainerStyle={[
+              styles.body,
+              clearance === null ? null : { paddingBottom: clearance },
             ]}
           >
-            <HumText type="body" mono selectable color={colors.textPrimary}>
-              {url}
-            </HumText>
-          </View>
-          <HumText type="meta" color={colors.textMuted}>
-            {words.help}
-          </HumText>
-        </View>
-      </ScrollView>
-      <PinnedPrimary
-        label={shared ? linkStep.shared : words.share}
-        icon={shared ? "check" : "share"}
-        bottom={bottomInset + spacing.sm}
-        onPress={() =>
-          shareLink(url, linkStep.shareTitle(organisation)).then(setShared)
-        }
-        below={
-          via === "added" && onAddAnother ? (
-            <QuietButton label={linkStep.addAnother} onPress={onAddAnother} />
-          ) : null
-        }
-      />
+            <View style={styles.hero}>
+              <Avatar
+                initials={person.initials}
+                access={person.access}
+                variant="added"
+                onCanvas
+              />
+              <HumText
+                type="title-page"
+                color={colors.textPrimary}
+                accessibilityRole="header"
+                style={[styles.centre, ios ? styles.strong : styles.regular]}
+              >
+                {via === "added"
+                  ? linkStep.added(person.name)
+                  : linkStep.restored(person.name)}
+              </HumText>
+              <HumText
+                type="body"
+                color={colors.textSecondary}
+                style={styles.centre}
+              >
+                {placeLine(person)}
+              </HumText>
+              {person.access === "invited" && link.kind === "invite" ? (
+                <Badge label={linkStep.invited} />
+              ) : null}
+            </View>
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor:
+                    scheme === "dark" ? colors.hairline : "transparent",
+                },
+              ]}
+            >
+              <HumText
+                type="body-large"
+                color={colors.textPrimary}
+                style={styles.strong}
+              >
+                {words.card(first)}
+              </HumText>
+              <HumText type="body" color={colors.textSecondary}>
+                {words.body(first)}
+              </HumText>
+              <View
+                style={[
+                  styles.link,
+                  {
+                    backgroundColor:
+                      scheme === "dark" ? colors.canvas : colors.surfaceSubtle,
+                    borderColor: colors.hairline,
+                  },
+                ]}
+              >
+                <HumText type="body" mono selectable color={colors.textPrimary}>
+                  {url}
+                </HumText>
+              </View>
+              <HumText type="meta" color={colors.textMuted}>
+                {words.help}
+              </HumText>
+            </View>
+          </ScrollView>
+        )}
+      </PinnedBarScope>
     </View>
   );
 }

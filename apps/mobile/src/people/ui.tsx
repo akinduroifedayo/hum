@@ -10,6 +10,7 @@ import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { ActivityIndicator, Share, StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
+import { PinnedActionBar } from "../shell/pinned-bar";
 import { codeTile, HumText, Press, useShell } from "../shell/ui";
 import { BarIcon, ScreenBar } from "../sites/ui";
 import type { Chip } from "./model.ts";
@@ -363,13 +364,16 @@ export function ActionRow({
   );
 }
 
-/** The one pinned bottom button of a sheet or page, with its helper line above. */
+/**
+ * The one pinned bottom button of a sheet or page, with its helper line
+ * above, as a pinned action bar: put it in a PinnedBarScope's `bar`.
+ */
 export function PinnedPrimary({
   helper,
   label,
   icon,
   busy = false,
-  bottom,
+  background,
   onPress,
   below,
 }: {
@@ -377,19 +381,15 @@ export function PinnedPrimary({
   label: string;
   icon?: IconName;
   busy?: boolean;
-  bottom: number;
+  /** The page's ground when it isn't the canvas. */
+  background?: string;
   onPress: () => void;
   below?: ReactNode;
 }) {
   const { colors, platform } = useShell();
   const ios = platform === "ios";
   return (
-    <View
-      style={[
-        styles.pinned,
-        { paddingBottom: bottom, borderTopColor: colors.hairline },
-      ]}
-    >
+    <PinnedActionBar background={background}>
       {helper ? (
         <HumText type="body" color={colors.textSecondary} style={styles.centre}>
           {helper}
@@ -428,7 +428,7 @@ export function PinnedPrimary({
         </HumText>
       </Press>
       {below}
-    </View>
+    </PinnedActionBar>
   );
 }
 
@@ -521,12 +521,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
-  },
-  pinned: {
-    gap: spacing.sm,
-    paddingTop: spacing.md,
-    paddingHorizontal: spacing.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
   },
   primary: {
     flexDirection: "row",
