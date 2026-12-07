@@ -6,6 +6,8 @@ import {
   workOrderStatusLabels,
 } from "@hum/session";
 
+const NEEDS_CHECKLIST = "This work type needs a checklist.";
+
 export type RefusalReasonText =
   | "cancelled"
   | "closed"
@@ -29,7 +31,8 @@ export type RefusalReasonText =
   | "leadTwice"
   | "notAssigned"
   | "stepRemoved"
-  | "signedOff";
+  | "signedOff"
+  | "noChecklist";
 
 export const workOrderCopy = {
   workOrders: "Work orders",
@@ -134,6 +137,7 @@ export const workOrderCopy = {
       "It’s assigned to other people. Its lead, others, crew or a supervisor start and complete it.",
     stepRemoved: "That step was taken off the checklist.",
     signedOff: "The checklist was already signed off.",
+    noChecklist: NEEDS_CHECKLIST,
   } satisfies Record<RefusalReasonText, string>,
 
   // Readiness (#159): beside the status, never a status, never "Blocked".
@@ -448,6 +452,8 @@ export const closeOutCopy = {
   stillStopped: "still stopped",
   checklist: "Checklist",
   noChecklist: "No checklist on this work order",
+  /** The work type requires Checklist and the work order has none (#400). */
+  needsChecklist: NEEDS_CHECKLIST,
   note: "Note",
   notePlaceholder: "Anything the next person should know",
   routineNote: (type: string) =>

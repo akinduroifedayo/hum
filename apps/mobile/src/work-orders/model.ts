@@ -175,6 +175,8 @@ export function refusalWhy<
     return "readinessNotAssigned";
   if (refusal.detail === "checklist_step_removed") return "stepRemoved";
   if (refusal.detail === "checklist_signed_off") return "signedOff";
+  if (refusal.detail === "work_order_closeout_no_checklist")
+    return "noChecklist";
   const plan = PLAN_REFUSALS[refusal.detail ?? ""];
   if (plan) return plan;
   return "invalid";

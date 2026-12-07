@@ -850,9 +850,12 @@ export function confirmCloseOutFor(
 
 /**
  * What the work order still needs before Complete, as the phone shows it:
- * required fields, the time people logged, a confirm, and a result on every
- * required checklist step, queued ones included (WO rule 22). A queued
- * confirm counts while the close-out is still what it saw.
+ * required fields, the time people logged, a confirm, a result on every
+ * required checklist step, queued ones included (WO rule 22), and a
+ * checklist when the work type requires one (#400). A queued confirm counts
+ * while the close-out is still what it saw. Steps come with the site's pull,
+ * so before it (or while the site downloads again) the phone can't tell no
+ * checklist from one it hasn't got: it holds nothing for that and Hum judges.
  */
 export function closeOutStateOf(
   store: DeviceStore,
@@ -861,6 +864,7 @@ export function closeOutStateOf(
   now: string,
 ): CloseOutState {
   const shown = closeOutShown(store, order.id);
+  const checklist = checklistOf(store, order);
   const editSeq = pendingCloseOutEditSeq(store, order.id);
   const queued =
     shown !== null &&
@@ -886,7 +890,7 @@ export function closeOutStateOf(
       order.work_type,
     ),
     workedMs: timeSheetOf(store, order.id, holds, now).worked_ms,
-    checklist: checklistGate(checklistOf(store, order).state),
+    checklist: checklist.known ? checklistGate(checklist.state) : null,
   });
 }
 
