@@ -32,6 +32,7 @@ import {
   weekScheduleChangeOf,
   weekStartOf,
   workOrderEventOf,
+  workOrderHoldOf,
   workOrderOf,
   workOrderTimeOf,
 } from "@hum/session";
@@ -106,7 +107,6 @@ export interface WeekLockView {
   state: WeekLockState;
   report: WeekReport | null;
   breakIn: ReadonlySet<string>;
-  breakInHours: number;
   baselines: BaselineRow[];
   /** Newest first: pending moves, then the current baseline's changes. */
   changes: ChangeRow[];
@@ -236,19 +236,21 @@ export function pendingMovesOf(
 
 export type ConfirmedWeekOrder = Pick<
   WorkOrder,
-  | "id"
-  | "scheduled_day"
-  | "scheduled_shift_id"
-  | "crew_id"
-  | "status"
-  | "estimated_hours"
+  "id" | "scheduled_day" | "scheduled_shift_id" | "crew_id" | "status"
 >;
 
-/** The site's pulled work orders, status events, and time for the reports. */
+type ConfirmedReportInputs = Pick<
+  WeekReportInput,
+  "events" | "times" | "holds"
+> & {
+  confirmedOrders: readonly ConfirmedWeekOrder[];
+};
+
+/** The site's pulled work orders, status events, holds and time for the reports. */
 export function reportInputsOf(
   store: DeviceStore,
   siteId: string,
-): Pick<WeekLockInput, "confirmedOrders" | "events" | "times"> {
+): ConfirmedReportInputs {
   const read = (table: string) =>
     store.confirmedRecords(table).filter((r) => r.site_id === siteId);
   return {
@@ -258,19 +260,20 @@ export function reportInputsOf(
     events: read("work_order_event")
       .map((r) => workOrderEventOf(rowOf(r)))
       .filter((e) => e !== null),
+    holds: read("work_order_hold")
+      .map((r) => workOrderHoldOf(rowOf(r)))
+      .filter((h) => h !== null),
     times: read("work_order_time")
       .map((r) => workOrderTimeOf(rowOf(r)))
       .filter((t) => t !== null),
   };
 }
 
-export interface WeekLockInput
-  extends Pick<WeekReportInput, "events" | "times"> {
+export interface WeekLockInput extends ConfirmedReportInputs {
   weekStart: string;
   timeZone: string;
   rows: WeekRows;
   orders: readonly WorkOrder[];
-  confirmedOrders: readonly ConfirmedWeekOrder[];
   pending: ReadonlyMap<string, PendingMove>;
   answer: WeekAnswer | null;
   shifts: readonly SiteShift[];
@@ -281,11 +284,7 @@ export interface WeekLockInput
 export function breakInOrdersOf(
   rows: WeekRows,
   timeZone: string,
-  {
-    confirmedOrders,
-    events,
-    times,
-  }: Pick<WeekLockInput, "confirmedOrders" | "events" | "times">,
+  { confirmedOrders, events, times, holds }: ConfirmedReportInputs,
 ): ReadonlySet<string> {
   const baselines = new Map(rows.baselines.map((b) => [b.id, b]));
   const ids = new Set<string>();
@@ -298,6 +297,7 @@ export function breakInOrdersOf(
       orders: confirmedOrders,
       events,
       times,
+      holds,
     });
     for (const item of report?.breakIn ?? []) ids.add(item.work_order_id);
   }
@@ -339,6 +339,7 @@ export function weekLockOf(input: WeekLockInput): WeekLockView {
       orders: confirmedOrders,
       events: input.events,
       times: input.times,
+      holds: input.holds,
     },
   });
   const current = history.baselines.find(
@@ -362,11 +363,6 @@ export function weekLockOf(input: WeekLockInput): WeekLockView {
   );
   const byId = new Map(orders.map((o) => [o.id, o]));
   const confirmedById = new Map(confirmedOrders.map((o) => [o.id, o]));
-  const breakInHours = (report?.breakIn ?? []).reduce(
-    (sum, item) =>
-      sum + (confirmedById.get(item.work_order_id)?.estimated_hours ?? 0),
-    0,
-  );
 
   const baselines = history.baselines.map((b): BaselineRow => {
     const isCurrent = b === current;
@@ -478,7 +474,6 @@ export function weekLockOf(input: WeekLockInput): WeekLockView {
     state,
     report,
     breakIn,
-    breakInHours,
     baselines,
     changes,
     earlier,
@@ -503,7 +498,8 @@ export function weekBandOf(
 ): WeekBand | null {
   const { state, report } = view;
   if (state.kind === "never" || !report) return null;
-  const count = report.breakInCount;
+  const count = report.breakInWorkedCount;
+  const hours = report.breakInWorkedMs / (60 * 60_000);
   const lock = state.baseline
     ? `Locked ${siteMoment(state.baseline.created_at, timeZone)} by ${state.baseline.locked_by_name}`
     : "";
@@ -525,8 +521,7 @@ export function weekBandOf(
             qualifier: `baseline work orders complete · ${percent(report.completedCount, report.baselineCount)}%`,
           },
     breakIn: {
-      value:
-        count === 0 ? "0" : `${count} · ${formatHours(view.breakInHours)} h`,
+      value: count === 0 ? "0" : `${count} · ${formatHours(hours)} h`,
       qualifier: weekCopy.outsideBaseline,
       zero: count === 0,
     },

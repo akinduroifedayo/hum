@@ -91,6 +91,8 @@ function parseReport(value: unknown): WeekReport {
     !(value.compliance === null || typeof value.compliance === "number") ||
     typeof value.complianceText !== "string" ||
     typeof value.breakInCount !== "number" ||
+    typeof value.breakInWorkedCount !== "number" ||
+    typeof value.breakInWorkedMs !== "number" ||
     !Array.isArray(value.breakIn)
   )
     throw new Error("not a week report");
@@ -109,6 +111,8 @@ function parseReport(value: unknown): WeekReport {
     compliance: value.compliance,
     complianceText: value.complianceText,
     breakInCount: value.breakInCount,
+    breakInWorkedCount: value.breakInWorkedCount,
+    breakInWorkedMs: value.breakInWorkedMs,
     breakIn,
   };
 }
