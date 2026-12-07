@@ -1614,12 +1614,14 @@ function PickListScreen({
 export function ConfirmForScreen({
   who,
   me,
+  confirmsDraft = false,
   onSubmit,
   onCancel,
   over = "page",
 }: {
   who: WaitingFor;
   me: string;
+  confirmsDraft?: boolean;
   onSubmit: (
     reason: ConfirmReason,
     note: string | null,
@@ -1737,7 +1739,11 @@ export function ConfirmForScreen({
           style={[styles.footer, { paddingBottom: bottomInset + spacing.md }]}
         >
           <PrimaryButton
-            label={words.confirmForAct(who.first)}
+            label={
+              confirmsDraft
+                ? words.ai.confirmAllFor(who.first)
+                : words.confirmForAct(who.first)
+            }
             onPress={submit}
           />
           <TextButton label={words.cancel} tone="neutral" onPress={onCancel} />
@@ -1851,6 +1857,7 @@ export function CloseOutBlock({
         <WaitingBlock
           panel={panel}
           complete={(order.status as WorkOrderStatus) === "complete"}
+          showPerson={!draftOpen}
           onConfirmFor={draftOpen ? undefined : onConfirmFor}
         />
       )}
@@ -1861,10 +1868,12 @@ export function CloseOutBlock({
 function WaitingBlock({
   panel,
   complete,
+  showPerson,
   onConfirmFor,
 }: {
   panel: Extract<CloseOutPanel, { kind: "waiting" }>;
   complete: boolean;
+  showPerson: boolean;
   onConfirmFor?: (who: WaitingFor) => void;
 }) {
   const { colors } = useShell();
@@ -1876,7 +1885,7 @@ function WaitingBlock({
           {words.cantCloseYet}
         </HumText>
       ) : null}
-      {who ? (
+      {who && showPerson ? (
         <HumText
           type="body-large"
           color={colors.textPrimary}
@@ -2091,7 +2100,7 @@ export function CloseOutAiProposal({
         },
       ]}
     >
-      {waitingLine && proposal.kind !== "failed" ? (
+      {waitingLine && proposal.kind === "ready" ? (
         <HumText type="body" color={colors.textPrimary}>
           {waitingLine}
         </HumText>

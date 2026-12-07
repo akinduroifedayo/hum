@@ -1767,6 +1767,7 @@ function WorkOrderPage({
         <ConfirmForScreen
           who={step.who}
           me={data.personName}
+          confirmsDraft={step.draft !== undefined}
           onSubmit={(reason, note) => {
             const input = { for: step.who.id, reason, note };
             const result = step.draft

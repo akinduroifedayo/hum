@@ -416,6 +416,7 @@ export const closeOutCopy = {
   ai: {
     proposal: "Proposal from voice · Fields aren’t saved until you confirm",
     confirm: "Confirm all",
+    confirmAllFor: (first: string) => `Confirm all for ${first}`,
     confirmTyped: "Confirm close-out",
     dismiss: "Dismiss and type instead",
     dismissHelp: "Dismissing keeps the recording and photos.",
