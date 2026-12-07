@@ -768,7 +768,7 @@ Every #296 batch and every new board copies its shell and components from the ki
 | **First run** | `scene-onboard-on-plate-*.svg`, same anatomy, `500ms` tempo allowed |
 | **Loading** | Static skeleton (`--bg-tray` bars `12px`, radius `6px`) on first online load only; long waits over `2s` use the long-wait loader. Never a spinner on a blank page |
 | **Error** | On the sheet: redline pill `Load failed` (icon + word), what failed (section title), what is safe and what Hum kept (`body`), `Try again` secondary with the sync icon. Phones: inline plate under the header (iOS) or actionable Snackbar (Android), as today |
-| **Offline** | Tray-tinted note under the header: amber cloud-off icon + `No connection`, what this device saved and when, which actions come back on reconnect; `Queued · N` pill. Write actions hidden, not greyed. One sync state per screen |
+| **Offline** | Tray-tinted note under the header: amber no-connection icon (the app's one offline glyph: `no-connection` on the phone, `wifi-off` on the web) + `No connection`, what this device saved and when, which actions come back on reconnect; `Queued · N` pill. Write actions hidden, not greyed. One sync state per screen |
 | **Long text** | Clamp 3 lines only where hover, focus or opening shows the full text; names, actions, safety text and reasons always wrap (`overflow-wrap: anywhere`). Deep paths middle-truncate (unchanged) |
 | **200% text / AX sizes** | Everything scales; rows reflow; side-by-side buttons stack full width and grow to `72pt`; pills wrap to their own line and keep icon + word; the tab bar grows taller and its labels cap at `1.3×` with the Large Content Viewer (same as #263 bar items); the record header's asset picture drops below the title |
 
