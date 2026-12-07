@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { describe, it } from "node:test";
 import type {
   DocumentPowers,
@@ -7,9 +9,12 @@ import type {
   WorkOrderDocumentsView,
 } from "@hum/session";
 import {
+  approveProblem,
+  approvesOnScreen,
   availabilityOf,
   workOrderDocumentsCopy as copy,
   findRow,
+  listToRead,
   mayAddInstruction,
   type ReadingRow,
   readingList,
@@ -19,9 +24,68 @@ import {
   useVersionProblem,
   viewerShows,
 } from "../src/documents/work-order-documents.ts";
+import { pdfs } from "./pdfs.ts";
 
 // The phone's Instructions and documents on a work order (#173). Sample:
 // Dallas Plant 02, WO-0002 on Pump P-101.
+
+const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+const { createCanvas } = createRequire(
+  import.meta.resolve("pdfjs-dist/package.json"),
+)("@napi-rs/canvas");
+const viewerScript =
+  /<script type="module">\n([\s\S]*?)<\/script>\s*<\/html>/.exec(
+    readFileSync(
+      new URL("../scripts/document-viewer.html", import.meta.url),
+      "utf8",
+    ),
+  )?.[1];
+
+type ViewerMessage = { page?: number; pages?: number; error?: boolean };
+
+/**
+ * Runs the phone viewer's own script on a PDF with real pdf.js and a real
+ * canvas, the way the WebView does, and answers the first thing it tells the
+ * app.
+ */
+function viewerSays(
+  bytes: Uint8Array,
+  name: "approve.html" | "preview.html",
+): Promise<ViewerMessage> {
+  assert.ok(viewerScript);
+  return new Promise((resolve) => {
+    const canvas = Object.assign(createCanvas(1, 1), { style: {} });
+    class Request {
+      response: ArrayBufferLike | null = null;
+      onload = () => {};
+      open() {}
+      send() {
+        this.response = bytes.slice().buffer;
+        queueMicrotask(() => this.onload());
+      }
+    }
+    new Function(
+      "window",
+      "document",
+      "location",
+      "devicePixelRatio",
+      "XMLHttpRequest",
+      "globalThis",
+      viewerScript,
+    )(
+      {
+        ReactNativeWebView: {
+          postMessage: (data: string) => resolve(JSON.parse(data)),
+        },
+      },
+      { querySelector: () => canvas, documentElement: { clientWidth: 390 } },
+      { pathname: `/cache/hum-document/${name}` },
+      2,
+      Request,
+      { pdfjsLib: pdfjs },
+    );
+  });
+}
 
 const file = (id: string, number: number): InstructionFile => ({
   id,
@@ -247,88 +311,199 @@ describe("actions by role and connection", () => {
       assert.ok(row);
       return rowActions(row, list, { ...online, viewing: "loto-v3", ...over });
     };
-    const shows = (state: {
-      reachable: boolean;
-      loaded: boolean;
-      error: boolean;
-    }) => viewerShows(state);
+    const loading = { reachable: true, loaded: false, error: false };
+    const drawn = { reachable: true, loaded: true, error: false };
+    const stopped = { reachable: true, loaded: false, error: true };
 
     it("1. loading or a slow network: hidden until the file renders", () => {
-      const shown = shows({ reachable: true, loaded: false, error: false });
-      assert.equal(on({ shown }).approve, null);
+      assert.equal(on({ shown: viewerShows(loading) }).approve, null);
     });
 
     it("2. failed to open: hidden; Try again that renders shows it", () => {
+      assert.equal(on({ shown: viewerShows(stopped) }).approve, null);
+      assert.equal(on({ shown: viewerShows(loading) }).approve, null);
       assert.equal(
-        on({ shown: shows({ reachable: true, loaded: false, error: true }) })
-          .approve,
-        null,
-      );
-      assert.equal(
-        on({ shown: shows({ reachable: true, loaded: true, error: false }) })
-          .approve?.version_id,
+        on({ shown: viewerShows(drawn) }).approve?.version_id,
         "loto-v3",
       );
     });
 
-    it("3. a damaged or truncated PDF: pdf.js never reports pages, so it isn't shown", () => {
-      assert.equal(
-        on({ shown: shows({ reachable: true, loaded: false, error: true }) })
-          .approve,
-        null,
+    it("3a. a PDF cut short inside its body: the approver's viewer reports no pages, so hidden", async () => {
+      assert.deepEqual(await viewerSays(pdfs.cutInBody, "approve.html"), {
+        error: true,
+      });
+      assert.deepEqual(await viewerSays(pdfs.cutInLaterSave, "approve.html"), {
+        error: true,
+      });
+      assert.deepEqual(
+        await viewerSays(pdfs.cutInLaterSave, "preview.html"),
+        { page: 1, pages: 1 },
+        "someone only reading still gets what pdf.js can show",
       );
     });
 
-    it("4. a PDF or image that rendered: shown", () => {
-      assert.equal(on({}).approve?.number, 3);
+    it("3a'. a PDF missing only its last %%EOF line reads whole: shown", async () => {
+      assert.deepEqual(await viewerSays(pdfs.withoutEofLine, "approve.html"), {
+        page: 1,
+        pages: 1,
+      });
+    });
+
+    it("3b. a PDF with %PDF- and %%EOF but a broken body: the approver's viewer reports no pages, so hidden", async () => {
+      for (const damaged of [
+        pdfs.brokenBody,
+        pdfs.pageWithError,
+        pdfs.pictureThatFails,
+      ])
+        assert.deepEqual(await viewerSays(damaged, "approve.html"), {
+          error: true,
+        });
+      assert.deepEqual(
+        await viewerSays(pdfs.pageWithError, "preview.html"),
+        { page: 1, pages: 1 },
+        "someone only reading still gets what pdf.js can show",
+      );
+    });
+
+    it("4. a PDF or image that rendered: shown", async () => {
+      assert.deepEqual(await viewerSays(pdfs.whole, "approve.html"), {
+        page: 1,
+        pages: 1,
+      });
+      assert.equal(on({ shown: viewerShows(drawn) }).approve?.number, 3);
       assert.equal(on({}).needsPdf, false);
     });
 
-    it("5. a type Hum can't preview: no Approve, asks for a PDF; a download doesn't count", () => {
+    it("4b. an image that fails to decode: hidden", () => {
+      assert.equal(on({ shown: viewerShows(stopped) }).approve, null);
+    });
+
+    it("5. a type Hum can't preview: no Approve, asks for a PDF or image; the share sheet never counts", () => {
       const actions = on({ previewable: false, shown: false });
       assert.equal(actions.approve, null);
       assert.equal(actions.needsPdf, true);
+      assert.equal(on({ previewable: false, shown: true }).approve, null);
       assert.equal(
         copy.approveNeedsPdf,
-        "Upload this procedure as a PDF to approve it.",
+        "Upload this procedure as a PDF or image to approve it.",
       );
     });
 
-    it("6. another version opened from history: hidden, and no needs-PDF line", () => {
-      const actions = on({ viewing: "loto-v2" });
-      assert.equal(actions.approve, null);
-      assert.equal(actions.needsPdf, false);
+    it("6. another version opened from history: hidden; back on vN, hidden until it renders again", () => {
+      const other = on({ viewing: "loto-v2" });
+      assert.equal(other.approve, null);
+      assert.equal(other.needsPdf, false);
+      assert.equal(on({ shown: viewerShows(loading) }).approve, null);
+      assert.equal(on({ shown: viewerShows(drawn) }).approve?.number, 3);
     });
 
-    it("7. back on vN before it renders again: hidden", () => {
+    it("7. a version no longer on screen can't unlock Approve: only the version on screen, shown, counts", () => {
+      assert.ok(row);
+      assert.equal(approvesOnScreen(row, "loto-v2"), false);
+      assert.equal(on({ viewing: "loto-v2", shown: true }).approve, null);
       assert.equal(on({ shown: false }).approve, null);
     });
 
-    it("8. offline, or a saved copy read with no signal: hidden", () => {
+    it("8. offline, before or after render, or a saved copy read with no signal: hidden", () => {
+      assert.equal(on({ online: false, shown: false }).approve, null);
       assert.equal(on({ online: false }).approve, null);
       assert.equal(
-        shows({ reachable: false, loaded: true, error: false }),
+        viewerShows({ reachable: false, loaded: true, error: false }),
         false,
       );
-    });
-
-    it("9. no approve offered by Hum (role, or nothing waiting): hidden", () => {
-      assert.ok(row?.waiting);
-      const notOffered = {
-        ...row,
-        waiting: { ...row.waiting, approve: false },
-      };
+      const saved = readingList(view, null);
+      assert.ok(saved.instructions[0]);
       assert.equal(
-        rowActions(notOffered, list, { ...online, viewing: "loto-v3" }).approve,
-        null,
-      );
-      assert.equal(
-        rowActions({ ...row, waiting: null }, list, {
+        rowActions(saved.instructions[0], saved, {
           ...online,
           viewing: "loto-v3",
         }).approve,
         null,
       );
+    });
+
+    it("9. a newer version waiting: Approve is for the newest waiting version Hum's answer names, and for no other", () => {
+      assert.deepEqual(on({}).approve, {
+        version_id: "loto-v3",
+        number: 3,
+        approve: true,
+      });
+      const newer = readingList(
+        {
+          ...view,
+          instructions: [
+            issuedRow({
+              state: {
+                kind: "issued",
+                issued: file("loto-v3", 3),
+                waiting: { version_id: "loto-v4", number: 4, approve: true },
+              },
+              open: file("loto-v3", 3),
+            }),
+          ],
+        },
+        { powers: powers({ approve: true }), max_file_bytes: 100 },
+      );
+      const after = newer.instructions[0];
+      assert.ok(after);
+      const viewingV3 = { ...online, viewing: "loto-v3" };
+      assert.equal(rowActions(after, newer, viewingV3).approve, null);
+      assert.equal(after.waiting?.version_id, "loto-v4");
+    });
+
+    describe("10. what Hum's answer offers", () => {
+      const supervisor = { ...view, powers: powers({ approve: true }) };
+      const answer = { ...supervisor, max_file_bytes: 100 };
+      const viewingV3 = { ...online, viewing: "loto-v3" };
+      const approveIn = (read: ReturnType<typeof listToRead>) => {
+        const shown = read?.instructions[0];
+        assert.ok(read && shown);
+        return rowActions(shown, read, viewingV3).approve;
+      };
+
+      it("a role not offered approval, or nothing waiting: hidden", () => {
+        assert.ok(row?.waiting);
+        const notOffered = {
+          ...row,
+          waiting: { ...row.waiting, approve: false },
+        };
+        assert.equal(rowActions(notOffered, list, viewingV3).approve, null);
+        assert.equal(
+          rowActions({ ...row, waiting: null }, list, viewingV3).approve,
+          null,
+        );
+      });
+
+      it("a refused approval loads the list again: Approve stays only if Hum still offers it", () => {
+        const current = { online: true, failed: false, saved: null };
+        assert.equal(approveIn(listToRead({ ...current, answer }))?.number, 3);
+        const roleLost = {
+          ...answer,
+          instructions: [
+            issuedRow({
+              state: {
+                kind: "issued",
+                issued: file("loto-v2", 2),
+                waiting: { version_id: "loto-v3", number: 3, approve: false },
+              },
+            }),
+          ],
+          powers: powers(),
+        };
+        assert.equal(
+          approveIn(listToRead({ ...current, answer: roleLost })),
+          null,
+        );
+        assert.equal(
+          approveIn(listToRead({ ...current, failed: true, answer })),
+          null,
+          "a refresh that failed leaves the last answer to read, not to act on",
+        );
+        assert.equal(
+          approveProblem({ kind: "refused", error: { error: "not_allowed" } }),
+          "You no longer have permission to approve this version.",
+        );
+      });
     });
   });
 

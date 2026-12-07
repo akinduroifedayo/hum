@@ -44,14 +44,15 @@ import {
 } from "./ui";
 import {
   approveProblem,
+  approvesOnScreen,
   availabilityOf,
   workOrderDocumentsCopy as copy,
   findRow,
   keepProblem,
+  listToRead,
   mayAddInstruction,
   type ReadingList,
   type ReadingRow,
-  readingList,
   rowActions,
   statusIcon,
   technicalGroupTitle,
@@ -126,14 +127,7 @@ export function WorkOrderDocumentsEntry({
 
   if (!access || !api) return null;
 
-  const list: ReadingList | null =
-    online && answer && !failed
-      ? readingList(answer, answer)
-      : saved
-        ? readingList(saved, null)
-        : answer
-          ? readingList(answer, answer)
-          : null;
+  const list = listToRead({ online, failed, answer, saved });
 
   const back = () => {
     if (!busy) setRoutes((old) => old.slice(0, -1));
@@ -526,7 +520,7 @@ function RowScreen({
   keepAllowed: boolean;
   onBusy: (busy: boolean) => void;
   onAnswer: (answer: WorkOrderDocuments) => void;
-  onRefresh: () => void;
+  onRefresh: () => Promise<void>;
   onOpenVersion: (version: string) => void;
   onReplace: () => void;
   onArchived: () => void;
@@ -591,7 +585,10 @@ function RowScreen({
       if (answer.kind === "ok") {
         onAnswer(answer.value);
         onApproved();
-      } else setProblem(approveProblem(answer));
+      } else {
+        await onRefresh();
+        setProblem(approveProblem(answer));
+      }
     });
   }
 
@@ -614,7 +611,7 @@ function RowScreen({
               if (answer.kind === "ok") onAnswer(answer.value);
               else {
                 setProblem(useVersionProblem(answer, code));
-                onRefresh();
+                void onRefresh();
               }
             }),
         },
@@ -628,7 +625,7 @@ function RowScreen({
       const answer = await api.keepOnPhones(row.id, next);
       if (answer.kind === "ok") {
         setKeep(answer.value.keep_on_phones);
-        onRefresh();
+        void onRefresh();
       } else {
         setKeep(!next);
         setProblem(keepProblem(answer));
@@ -743,6 +740,7 @@ function RowScreen({
         online={online}
         file={file}
         local={localFileFor(file.id)}
+        approving={approvesOnScreen(row, file.id)}
         onShown={onShown}
       />
       {actions.needsPdf ? (

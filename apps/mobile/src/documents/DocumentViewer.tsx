@@ -46,6 +46,7 @@ export function DocumentViewer({
   file,
   online,
   local = null,
+  approving = false,
   onShown,
 }: {
   api: DocumentsApi;
@@ -53,6 +54,8 @@ export function DocumentViewer({
   online: boolean;
   /** This version's whole copy on the phone, opened with no signal. */
   local?: string | null;
+  /** Opened by the person who may approve it: a PDF opens only when pdf.js reads the page on screen whole. */
+  approving?: boolean;
   /** True once the file is rendered on screen, false while it isn't. */
   onShown?: (shown: boolean) => void;
 }) {
@@ -101,7 +104,10 @@ export function DocumentViewer({
       if (view === "pdf") {
         const asset = await Asset.fromModule(pdfAsset).downloadAsync();
         if (!asset.localUri) throw new Error("PDF renderer unavailable");
-        const html = new File(directory, "preview.html");
+        const html = new File(
+          directory,
+          approving ? "approve.html" : "preview.html",
+        );
         new File(asset.localUri).copy(html);
         uri = html.uri;
       } else if (view === "image") {
@@ -138,6 +144,7 @@ export function DocumentViewer({
     };
   }, [
     api,
+    approving,
     attempt,
     colors.surfaceSubtle,
     file.byte_size,

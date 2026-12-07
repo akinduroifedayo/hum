@@ -9,6 +9,7 @@ import {
   type InstructionRow,
   type VersionRef,
   type WaitingVersion,
+  type WorkOrderDocuments,
   type WorkOrderDocumentsView,
 } from "@hum/session";
 import type { Answer } from "../auth/api.ts";
@@ -36,7 +37,7 @@ export const workOrderDocumentsCopy = {
   deviceFull: "Not enough space on this phone to keep this file.",
   connection: "Connection needed",
   approve: (number: number) => `Approve v${number}`,
-  approveNeedsPdf: "Upload this procedure as a PDF to approve it.",
+  approveNeedsPdf: "Upload this procedure as a PDF or image to approve it.",
   use: (number: number) => `Use v${number}`,
   useTitle: (number: number, code: string) => `Use v${number} on ${code}?`,
   useBody: (code: string, from: number, to: number) =>
@@ -148,6 +149,25 @@ export function readingList(
   };
 }
 
+/**
+ * The list a work order's screens read: Hum's current answer, else what the
+ * phone saved, else the last answer. Only the current answer carries powers:
+ * after a refresh that failed, nothing acts on what Hum said before.
+ */
+export function listToRead(source: {
+  online: boolean;
+  failed: boolean;
+  answer: WorkOrderDocuments | null;
+  saved: WorkOrderDocumentsView | null;
+}): ReadingList | null {
+  const { answer, saved } = source;
+  if (source.online && answer && !source.failed)
+    return readingList(answer, answer);
+  if (saved) return readingList(saved, null);
+  if (!answer) return null;
+  return { ...readingList(answer, answer), powers: null, maxFileBytes: null };
+}
+
 /** DESIGN.md "Work order states (#173)": every status word keeps its glyph. */
 export function statusIcon(
   word: string,
@@ -214,14 +234,20 @@ const NONE: RowActions = {
   archive: false,
 };
 
+/** The version on screen is the waiting one Hum lets this person approve. */
+export function approvesOnScreen(row: ReadingRow, viewing: string): boolean {
+  return row.waiting?.approve === true && row.waiting.version_id === viewing;
+}
+
 /**
  * The actions a row's screen offers. Each needs a connection and Hum's own
  * answer, so offline or from the saved copy there are none (hidden, never
- * greyed). Approve shows only on the waiting version itself, only when
- * Hum can preview it (PDF or image; `previewable`), and only once its file
- * has rendered (`shown`), so the approver has read the file being
- * approved. A waiting version Hum can't preview asks for a PDF instead. `keepAllowed` is the person's
- * Keep on phones power for the document's owner.
+ * greyed). Approve shows only on the waiting version itself, only when Hum
+ * can preview it (PDF or image; `previewable`), and only once its file has
+ * rendered (`shown`), so the approver has read the file being approved. A
+ * waiting version Hum can't preview asks for a PDF or image instead.
+ * `keepAllowed` is the person's Keep on phones power for the document's
+ * owner.
  */
 export function rowActions(
   row: ReadingRow,
@@ -244,8 +270,7 @@ export function rowActions(
           : null,
     };
   const edit = list.powers.edit && !row.archived;
-  const approvable =
-    row.waiting?.approve === true && row.waiting.version_id === context.viewing;
+  const approvable = approvesOnScreen(row, context.viewing);
   return {
     approve:
       approvable && context.previewable && context.shown ? row.waiting : null,

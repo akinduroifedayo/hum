@@ -13,15 +13,50 @@
 <script type="module">
   const message = (data) => window.ReactNativeWebView.postMessage(JSON.stringify(data));
   const canvas = document.querySelector("canvas");
+  // pdf.js is built to show what it can of a damaged file, which is right for
+  // reading and wrong for approving: the approver's copy shows a PDF only
+  // when pdf.js reads the page on screen whole.
+  const readingOnly = location.pathname.endsWith("/preview.html");
   let pdf;
+  let stopping;
   let page = 1;
   let zoom = 1;
   let rendering = false;
+  // A PDF ends with a startxref that points at a cross-reference section. A
+  // file cut inside its body has lost it, and pdf.js would still piece
+  // together whatever pages survive.
+  function endsWhole(bytes) {
+    const text = (part) => new TextDecoder("latin1").decode(part);
+    const tail = text(bytes.subarray(-2048));
+    const pointer = /^startxref\s+(\d+)/.exec(tail.slice(Math.max(0, tail.lastIndexOf("startxref"))));
+    if (!pointer) return false;
+    const at = Number(pointer[1]);
+    return /^\s*(xref|\d+\s+\d+\s+obj)/.test(text(bytes.subarray(at, at + 64)));
+  }
+  // Told to stop at errors, pdf.js ends a page's operator list at the first
+  // one without failing, so that list comes out shorter than the one it
+  // builds when it skips them. A picture that didn't decode arrives as
+  // nothing, in both.
+  async function readWhole(current) {
+    const { OPS } = globalThis.pdfjsLib;
+    const [list, stopped] = await Promise.all([
+      current.getOperatorList(),
+      (await stopping.getPage(page)).getOperatorList(),
+    ]);
+    if (stopped.fnArray.length !== list.fnArray.length) throw new Error("pdf.js skipped part of the page");
+    for (const [index, fn] of list.fnArray.entries()) {
+      if (fn !== OPS.paintImageXObject && fn !== OPS.paintImageXObjectRepeat) continue;
+      const id = list.argsArray[index][0];
+      const held = id.startsWith("g_") ? current.commonObjs : current.objs;
+      if (!(await new Promise((resolve) => held.get(id, resolve)))) throw new Error("A picture on the page didn't decode");
+    }
+  }
   async function draw() {
     if (!pdf || rendering) return;
     rendering = true;
     try {
       const current = await pdf.getPage(page);
+      if (!readingOnly) await readWhole(current);
       const fit = document.documentElement.clientWidth / current.getViewport({ scale: 1 }).width;
       const scale = fit * zoom;
       const density = Math.min(devicePixelRatio || 1, 2);
@@ -55,11 +90,14 @@
   request.onerror = () => message({ error: true });
   request.onload = async () => {
     try {
-      pdf = await globalThis.pdfjsLib.getDocument({
-        data: new Uint8Array(request.response),
-        isEvalSupported: false,
-        useWasm: false,
-      }).promise;
+      const data = new Uint8Array(request.response);
+      const open = (bytes, stopAtErrors) =>
+        globalThis.pdfjsLib.getDocument({ data: bytes, useWasm: false, stopAtErrors }).promise;
+      if (!readingOnly) {
+        if (!endsWhole(data)) throw new Error("The PDF ends early");
+        stopping = await open(data.slice(), true);
+      }
+      pdf = await open(data, false);
       await draw();
     } catch {
       message({ error: true });
