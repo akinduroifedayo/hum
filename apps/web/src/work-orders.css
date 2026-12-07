@@ -156,6 +156,10 @@
   text-align: left;
   cursor: pointer;
 }
+.wo-row-open > .wk-pill,
+.wo-card > .wk-pill {
+  justify-self: start;
+}
 .wo-row-title {
   font-weight: 600;
 }
