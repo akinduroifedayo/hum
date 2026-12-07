@@ -77,6 +77,7 @@ import {
 import { deviceId as loadDeviceId } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
 import { DocumentsAccess } from "./documents/DocumentsEntry";
+import { documentKeeper } from "./documents/document-shelf.ts";
 import { assetFlagsOf, flagPhotoSource } from "./flags/api.ts";
 import type { PhoneFlags } from "./flags/FlagsScreen";
 import {
@@ -312,6 +313,12 @@ export function SignedIn({
       token,
       send: credentialFetch(server, devBuild),
     });
+    const keptDocuments = documentKeeper({
+      server,
+      personId,
+      token,
+      send: credentialFetch(server, devBuild),
+    });
     const started = syncLane({
       store: opened,
       transport: httpTransport({
@@ -332,7 +339,10 @@ export function SignedIn({
         callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
         // Roles changed elsewhere reach this phone with its next sync (#67).
         ask();
-        if (live) keepPictures();
+        if (live) {
+          keepPictures();
+          keptDocuments.refresh();
+        }
       },
       onLost: lost,
     });
@@ -393,6 +403,7 @@ export function SignedIn({
       live = false;
       // Audit answers live only as long as this person's session here (#74).
       auditMemory.clear();
+      keptDocuments.stop();
       recentChoices.current.clear();
       started.retire();
       foreground.remove();
