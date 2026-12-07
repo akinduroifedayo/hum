@@ -5,7 +5,9 @@ import {
 } from "@hum/session";
 import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
+import { ChipMenu, MenuOption } from "../audit/AuditTrailPage.tsx";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
+import { AssetStatePill } from "../locations/AssetStatePill.tsx";
 import {
   acceptLabel,
   acceptsAsNote,
@@ -15,6 +17,8 @@ import {
   whyLate,
 } from "../review-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import type { IconId } from "../shell-model.ts";
+import { LateChip, NoCode, SheetHead } from "./SheetParts.tsx";
 
 function clock(iso: string | null, timeZone: string): string {
   const time = new Date(iso ?? "");
@@ -24,6 +28,68 @@ function clock(iso: string | null, timeZone: string): string {
     hour: "2-digit",
     minute: "2-digit",
   }).format(time);
+}
+
+function recordIcon(table: string): IconId {
+  return table === "location" ? "pin" : table === "work_order" ? "doc" : "cube";
+}
+
+const WHY_CHOICES: ReadonlyArray<[WhyLateFilter, string]> = [
+  ["any", copy.anyReason],
+  ["retired", copy.afterRetired],
+  ["access_ended", copy.afterAccessEnded],
+  ["closed", copy.afterClosed],
+  ["cancelled", copy.afterCancelled],
+];
+
+const RECORD_CHOICES: ReadonlyArray<[RecordFilter, string]> = [
+  ["any", copy.anyRecord],
+  ["asset", copy.assets],
+  ["location", copy.locations],
+  ["work_order", copy.workOrders],
+];
+
+/**
+ * One filter as the audit trail's chip and menu. The first choice is `any`:
+ * the chip reads `All` until something else is picked, and `×` goes back to it.
+ */
+function FilterChip<T extends string>({
+  name,
+  value,
+  choices,
+  onPick,
+}: {
+  name: string;
+  value: T;
+  choices: ReadonlyArray<[T, string]>;
+  onPick: (value: T) => void;
+}) {
+  const all = choices[0]?.[0];
+  const picked =
+    value === all ? null : (choices.find(([v]) => v === value)?.[1] ?? null);
+  return (
+    <ChipMenu
+      label={copy.filterChip(name, picked)}
+      active={picked !== null}
+      onClear={() => {
+        if (all !== undefined) onPick(all);
+      }}
+    >
+      {(close) =>
+        choices.map(([v, label]) => (
+          <MenuOption
+            key={v}
+            label={label}
+            checked={value === v}
+            onPick={() => {
+              onPick(v);
+              close();
+            }}
+          />
+        ))
+      }
+    </ChipMenu>
+  );
 }
 
 function recordName(item: ReviewItem): string {
@@ -52,35 +118,21 @@ export function ReviewRows({
 }) {
   return (
     <div className="inbox-rows-wrap">
-      <div className="review-filters">
-        <label className="hum-field">
-          <span>{copy.whyLate}</span>
-          <select
-            className="hum-input"
-            value={why}
-            onChange={(e) => onWhy(e.target.value as WhyLateFilter)}
-          >
-            <option value="any">{copy.anyReason}</option>
-            <option value="retired">{copy.afterRetired}</option>
-            <option value="access_ended">{copy.afterAccessEnded}</option>
-            <option value="closed">{copy.afterClosed}</option>
-            <option value="cancelled">{copy.afterCancelled}</option>
-          </select>
-        </label>
-        <label className="hum-field">
-          <span>{copy.record}</span>
-          <select
-            className="hum-input"
-            value={record}
-            onChange={(e) => onRecord(e.target.value as RecordFilter)}
-          >
-            <option value="any">{copy.anyRecord}</option>
-            <option value="asset">{copy.assets}</option>
-            <option value="location">{copy.locations}</option>
-            <option value="work_order">{copy.workOrders}</option>
-          </select>
-        </label>
-      </div>
+      <fieldset className="review-filters">
+        <legend className="sr-only">{copy.reviewFilters}</legend>
+        <FilterChip
+          name={copy.whyLate}
+          value={why}
+          choices={WHY_CHOICES}
+          onPick={onWhy}
+        />
+        <FilterChip
+          name={copy.record}
+          value={record}
+          choices={RECORD_CHOICES}
+          onPick={onRecord}
+        />
+      </fieldset>
       {items.length > 0 ? (
         <>
           <p className="inbox-group">
@@ -96,19 +148,23 @@ export function ReviewRows({
                   type="button"
                   className={`inbox-row${item.entry.id === selected ? " is-selected" : ""}`}
                   aria-current={item.entry.id === selected ? "true" : undefined}
+                  data-row-id={item.entry.id}
                   onClick={() => onSelect(item.entry.id)}
                 >
-                  <Icon
-                    id={item.entry.table_name === "location" ? "pin" : "cube"}
-                    size={16}
-                  />
-                  <span className="inbox-row-text">
+                  <span className="inbox-row-line">
+                    <Icon id={recordIcon(item.entry.table_name)} size={16} />
                     {item.record?.code ? (
-                      <span className="inbox-code">{item.record.code}</span>
-                    ) : null}
+                      <span className="hum-tag-id is-tray">
+                        {item.record.code}
+                      </span>
+                    ) : (
+                      <NoCode table={item.entry.table_name} />
+                    )}
+                  </span>
+                  <span className="inbox-row-text">
                     <span className="inbox-name">{recordName(item)}</span>
                     <span className="inbox-meta">{edited(item)}</span>
-                    <span className="late-chip">{copy.lateEntry}</span>
+                    <LateChip />
                     <span className="inbox-who">
                       {copy.rowWhy(
                         whyLate(item.entry.late_reason),
@@ -219,6 +275,7 @@ export function ReviewSheet({
   timeZone,
   path,
   online,
+  headless = false,
   show,
   onMove,
   onAccept,
@@ -230,6 +287,8 @@ export function ReviewSheet({
   timeZone: string;
   path?: string;
   online: boolean;
+  /** A compact pushed detail: the page draws the `‹ Inbox` header instead. */
+  headless?: boolean;
   show: (value: unknown) => string;
   onMove: (step: number) => void;
   onAccept: () => void;
@@ -310,54 +369,40 @@ export function ReviewSheet({
     typeof entry.fields.reason === "string" ? entry.fields.reason : null;
   return (
     <article className="inbox-sheet-body" aria-labelledby={`late-${entry.id}`}>
-      <header className="inbox-sheet-head">
-        <div className="review-breadcrumb">
-          {copy.reviewQueue} <span aria-hidden="true">›</span>{" "}
-          <strong>{record}</strong>
-        </div>
-        <span className="inbox-position">
-          {copy.of(position.at, position.total)}
-        </span>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={() => onMove(-1)}
-        >
-          {copy.previous}
-        </button>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={() => onMove(1)}
-        >
-          {copy.next}
-        </button>
-      </header>
+      {headless ? null : (
+        <SheetHead
+          crumbs={[copy.reviewQueue, item.record?.code ?? record]}
+          position={position}
+          onMove={onMove}
+        />
+      )}
       <div className="inbox-record">
-        <Icon id={entry.table_name === "location" ? "pin" : "cube"} size={20} />
+        <span className="inbox-record-tile" aria-hidden="true">
+          <Icon id={recordIcon(entry.table_name)} size={22} />
+        </span>
         <span className="inbox-record-text">
-          {item.record?.code ? (
-            <span className="inbox-code">{item.record.code}</span>
-          ) : null}
-          <span className="review-record-name">
+          <span className="inbox-record-name review-record-name">
+            {item.record?.code ? (
+              <span className="hum-tag-id">{item.record.code}</span>
+            ) : null}
             <span className="inbox-name">{record}</span>
             {item.record?.state === "retired" ? (
-              <span className="review-retired">{copy.retired}</span>
+              <AssetStatePill state="retired" />
             ) : null}
           </span>
           {path ? <span className="inbox-meta">{path}</span> : null}
+          {item.record && entry.table_name !== "request" ? (
+            <button
+              type="button"
+              className="inbox-link"
+              onClick={() => onOpenRecord(entry.table_name, entry.record_id)}
+            >
+              {copy.openRecord(copy.noun(entry.table_name))}
+            </button>
+          ) : null}
         </span>
-        {item.record && entry.table_name !== "request" ? (
-          <button
-            type="button"
-            className="inbox-link"
-            onClick={() => onOpenRecord(entry.table_name, entry.record_id)}
-          >
-            {copy.openRecord(copy.noun(entry.table_name))}
-          </button>
-        ) : null}
       </div>
-      <span className="late-chip">{copy.lateEntry}</span>
+      <LateChip />
       <h2 id={`late-${entry.id}`} className="inbox-sheet-title">
         {entry.late_reason === "retired"
           ? copy.lateTitleRetired(copy.noun(entry.table_name))
@@ -397,12 +442,14 @@ export function ReviewSheet({
               className="review-wasnow-field"
             >
               <strong>{row.field}</strong>
-              <div className="review-wasnow-row">
-                <span>{showCurrent ? copy.currentLabel : copy.wasLabel}</span>
-                <span className={mono ? "review-value-mono" : undefined}>
-                  {was === undefined ? copy.newRecord : show(was)}
-                </span>
-              </div>
+              {!showCurrent && (was === null || was === "") ? null : (
+                <div className="review-wasnow-row">
+                  <span>{showCurrent ? copy.currentLabel : copy.wasLabel}</span>
+                  <span className={mono ? "review-value-mono" : undefined}>
+                    {was === undefined ? copy.newRecord : show(was)}
+                  </span>
+                </div>
+              )}
               <div className="review-wasnow-row">
                 <span>
                   {entry.op === "choice"
@@ -424,7 +471,7 @@ export function ReviewSheet({
       </section>
       {online ? (
         <div className="review-decisions">
-          <section className="inbox-card review-decision review-decision-primary">
+          <section className="inbox-card review-decision">
             <div>
               <h3>{note ? copy.keepNoteTitle : copy.accept}</h3>
               <p>

@@ -643,7 +643,7 @@ describe("nameplate audit field rows (#178)", () => {
         },
         {
           label: "Serial number · typed, not read",
-          beforeLabel: "Was",
+          beforeLabel: null,
           afterLabel: "Now",
           also: false,
         },
@@ -670,5 +670,19 @@ describe("nameplate audit field rows (#178)", () => {
     );
     assert.equal(clash[0]?.beforeLabel, "Already in Hum");
     assert.equal(clash[0]?.afterLabel, "Entered");
+  });
+
+  it("shows a first value as Now only, never Was Empty (#257)", () => {
+    const [first, cleared, clash] = [
+      ...auditFieldRows([
+        { name: "Serial number", before: null, after: "96500712" },
+        { name: "Note", before: "Leaks", after: null },
+      ]),
+      ...auditFieldRows([{ name: "Make", before: "", after: "Acme" }], true),
+    ];
+    assert.equal(first?.beforeLabel, null);
+    assert.equal(first?.afterLabel, "Now");
+    assert.equal(cleared?.beforeLabel, "Was");
+    assert.equal(clash?.beforeLabel, "Already in Hum");
   });
 });

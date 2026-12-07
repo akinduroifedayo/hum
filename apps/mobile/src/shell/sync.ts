@@ -74,11 +74,12 @@ export function syncPill(state: SyncState): SyncPill {
           );
     case "needs-review": {
       const verb = state.count === 1 ? "needs" : "need";
+      const count = state.count.toLocaleString("en-US");
       return pill(
-        `${state.count} ${verb} review`,
+        `${count} ${verb} review`,
         "Needs review",
         "redline",
-        `${state.count} record${state.count === 1 ? "" : "s"} ${verb} review`,
+        `${count} record${state.count === 1 ? "" : "s"} ${verb} review`,
       );
     }
   }

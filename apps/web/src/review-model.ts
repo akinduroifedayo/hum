@@ -19,7 +19,7 @@ export interface ReviewItem {
 }
 
 export type WhyLateFilter = "any" | LateReason;
-export type RecordFilter = "any" | "asset" | "location";
+export type RecordFilter = "any" | "asset" | "location" | "work_order";
 
 export interface ReviewQueue {
   items: ReviewItem[];

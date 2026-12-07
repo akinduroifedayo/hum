@@ -180,6 +180,20 @@ export function InlineChange({ entry }: { entry: AuditEntryView }) {
   if (!field) return <span>{words.noChangeValues}</span>;
   const before = valueText(field.before);
   const after = valueText(field.after);
+  if (!entry.clash && before.empty && !after.empty)
+    return (
+      <span className="audit-inline">
+        <span className="audit-inline-line">
+          <span className="sr-only">{words.now} </span>
+          <span
+            className={`audit-inline-now${auditMonoValue(field.name, after.text) ? " is-mono" : ""}`}
+          >
+            {after.text}
+          </span>
+        </span>
+        {more ? <span className="audit-inline-more">{more}</span> : null}
+      </span>
+    );
   return (
     <span className="audit-inline">
       <span className="audit-inline-line">
@@ -214,6 +228,54 @@ export function InlineChange({ entry }: { entry: AuditEntryView }) {
   );
 }
 
+/**
+ * The narrow list's Was and Now (below 768px): the row's first field
+ * stacked, a first value as Now alone, then `+N more fields`. Long values
+ * clamp; the entry's rail shows them in full.
+ */
+export function StackedChange({ entry }: { entry: AuditEntryView }) {
+  if (entry.ai?.summary)
+    return <p className="audit-stacked-more is-mono">{entry.ai.summary}</p>;
+  const { field, more } = changeSummary({
+    ...entry,
+    fields: [...auditDisplayFields(entry)],
+  });
+  const row = field ? auditFieldRows([field], entry.clash)[0] : undefined;
+  if (!row) return null;
+  const value = (text: string | null, strong: boolean) => {
+    const shown = valueText(text);
+    return shown.empty ? (
+      <span className="audit-empty">{words.empty}</span>
+    ) : (
+      <span
+        className={`audit-value is-clamped${auditMonoValue(row.field.name, shown.text) ? " is-mono" : ""}${strong ? " is-now" : ""}`}
+      >
+        {shown.text}
+      </span>
+    );
+  };
+  return (
+    <div className={`audit-stacked${entry.clash ? " is-clash" : ""}`}>
+      {entry.clash || row.field.nameplate !== undefined ? (
+        <p className="audit-field-label">{row.label}</p>
+      ) : null}
+      <dl>
+        {row.beforeLabel !== null ? (
+          <div>
+            <dt>{row.beforeLabel}</dt>
+            <dd>{value(row.field.before, entry.clash === true)}</dd>
+          </div>
+        ) : null}
+        <div>
+          <dt>{row.afterLabel}</dt>
+          <dd>{value(row.field.after, true)}</dd>
+        </div>
+      </dl>
+      {more ? <p className="audit-stacked-more">{more}</p> : null}
+    </div>
+  );
+}
+
 const activityIcon: Record<string, IconId> = {
   "Field edits": "pencil",
   Fields: "pencil",
@@ -226,18 +288,31 @@ const activityIcon: Record<string, IconId> = {
   Archive: "archive",
 };
 
-/** `<Name>, <Role> · <time>`, or `Sensor feed · <name> · 08:05` for an automatic source. */
-export function metaLine(
-  entry: AuditEntryView,
-  timeZone: string,
-  now: Date,
-): string {
-  const when = shortWhen(shownTime(entry), timeZone, now);
+export function whoText(entry: AuditEntryView): string {
   return isPerson(entry)
-    ? `${whoLine(entry)} · ${when}`
+    ? whoLine(entry)
     : entry.source === "Hum"
-      ? `Hum · ${when}`
-      : `${entry.source} · ${entry.actorName} · ${when}`;
+      ? "Hum"
+      : `${entry.source} · ${entry.actorName}`;
+}
+
+export function MetaLine({
+  entry,
+  timeZone,
+  now,
+}: {
+  entry: AuditEntryView;
+  timeZone: string;
+  now: Date;
+}) {
+  return (
+    <>
+      {whoText(entry)} ·{" "}
+      <span className="audit-time">
+        {shortWhen(shownTime(entry), timeZone, now)}
+      </span>
+    </>
+  );
 }
 
 /** The record Activity entry: tray circle, title, marks, meta line, reason, Was/Now. */
@@ -269,7 +344,7 @@ export function ActivityEntry({
         <Marks entry={entry} />
         <p className="audit-activity-meta">
           <SourceGlyph source={entry.source} size={12} />
-          {metaLine(entry, timeZone, now)}
+          <MetaLine entry={entry} timeZone={timeZone} now={now} />
         </p>
         {entry.ai?.line ? (
           <p className="audit-reason">{entry.ai.line}</p>

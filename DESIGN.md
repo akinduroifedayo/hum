@@ -732,6 +732,7 @@ Every #296 batch and every new board copies its shell and components from the ki
 - Filters are one control everywhere: `36px` filter chips with an icon and `Label: value` (Flags, Review queue, Audit trail), never a bordered native select beside a chip (#296 B4, B6).
 - A selected row in a picker or list carries an ink border (`1.5–2px`, `--text-primary`) and a check, never Marigold or Porcelain: those only fill the one primary (*The Marigold Rule*; #296 B4).
 - First-time values in Activity show `Now` only; there is no `Was Empty` line (#257).
+- Audit trail below 768px uses day groups and list entries (B6-03). Each shows a 15px/600 change title, a trailing mono time, the person and role, the record kind, and stacked Was/Now values. Open the entry for all fields. On web, `Export CSV` is the view's primary until the export has its own action.
 
 ### References (Mobbin, checked 2026-12-06; nothing copied)
 
@@ -1333,22 +1334,23 @@ Where a person settles what sync could not: two values that clashed on one field
 - **Two kinds of item, one list:**
   - **Two values clashed:** both values stand side by side. Nothing changes in Hum until someone chooses. Hum keeps showing the server value in the meantime.
   - **Not applied:** Hum refused a change. The device keeps what the person entered and shows the reason in one plain sentence. Only its author sees it and acts on it, Admin included (Foundation rule 14); Supervisors see refusals in the audit trail, never in the inbox.
-- **Queue tray (web, 300px at 1440, 280px at 1024):**
+- **Queue tray (wide web, 300px at 1440):**
   - Title `Conflict Inbox` (20/600) + one line `Values that clashed or weren't applied. Nothing changes until someone chooses.`
   - Supervisor, Manager, Admin: segmented control `Needs review N` | `Review queue N` (count in crimson / muted mono), then chips `Everyone's N` and `Mine N`. `Everyone's` lists clashes only; `Not applied · yours` appears only under `Mine`.
   - Everyone else: no segmented control and no chips; the list is titled `Needs review · yours` (`57-09`).
   - Groups: `Two values clashed` and `Not applied · yours`, each with a mono count.
   - Row: 16px kind icon (cube for an asset, flag for a flag), mono code, name 13/600 (one line, `…`), field + what happened 12/400, `<device or person> vs <person> · time` 11/400, crimson 7px dot. Selected row uses the standard selection ring.
+- **Compact web, below 1280px (B6-01, B6-02):** the Inbox list fills its screen. Open a row to push its detail, with `‹ Inbox` and the `1 of N` pager in place of the breadcrumb. Back restores the list and focuses the last row. Choice shortcuts act only in the detail.
 - **Work sheet, two values clashed (`57-01`):**
   - Header: breadcrumb, mono `1 of 7`, previous/next buttons. Record tile, mono code, name, site path, `Open asset` link.
   - Crimson `Needs review` pill, title `<Field> was changed in two places` (20/600), then who, where and when in plain words, ending `Nothing changes until someone chooses.`
-  - Two value cards of **equal weight**, side by side: `On <Name>'s phone` · mono `Device` tag, and `Already in Hum` · mono `Server` tag. Value at 22px (JetBrains Mono for codes, serials and numbers with units; Geist 17/600 for words and paths, which wrap and never truncate). Meta line with time and `no signal` when it applies. `Was <value>` row under a hairline. Secondary button under each value: `Keep device` `1`, `Keep server` `2`.
+  - Two value cards of **equal weight**, side by side: `On <Name>'s phone` · mono `Device` tag, and `Already in Hum` · mono `Server` tag. Value at 22px (JetBrains Mono for codes, serials and numbers with units; Geist 17/600 for words and paths, which wrap and never truncate). Meta line with time and `no signal` when it applies. `Was <value>` row under a hairline. Each card has a full-width secondary `Keep this value` button with a check icon. `1` keeps the phone's value and `2` keeps the value already in Hum. Accessible names identify the side.
   - Third row: `Neither is right?` + one helper line for the field + secondary `Enter corrected value` `3`. It opens inline under the cards with the field's own control (text field, state list, location tree), help `This value replaces both, and both stay in the audit trail.`, `Cancel` and primary `Save corrected value`; `Esc` cancels (`57-04`).
   - Footer: lock icon + `Your choice, both values and your name go in the audit trail. <Name> and <Name> see what was kept.`
   - Rail: `<Field> · history` (the #56 Activity entry layout, with mono `old → new`), `Who can settle this` in one sentence, and `Keys` (`1 · 2 · 3` keep device / server / enter, `J · K` next / previous, `⌘Z` undo the last choice).
   - Before and after are never red and green, and neither card is preferred: no primary button, no "recommended" badge.
 - **Every conflict type (`57-13`):** text, choice/state, location, number with unit, changed then changed back (the server card's `Was` reads `7.5 kW, then 75 kW at 09:40`), one person on two devices (card labels name the device: `On this tablet`, `on a phone`), flag note. Same layout for all; only the value cell changes.
-- **Work sheet, not applied (`57-09`):** crimson `Needs review` pill, title in plain words (`This asset wasn't added`), the reason, then `What you entered` as label/value rows, then the choices as two equal cards, each with a helper line and its button:
+- **Work sheet, not applied (`57-09`):** crimson `Needs review` pill, title in plain words (`This asset wasn't added`), the reason, then `What you entered` as label/value rows, then each choice as a helper line beside its button. The Details rail shows Made, Refused and Why using the data Hum has:
   - Value not valid: `Correct and resend` (primary) or `Discard`.
   - Field you may not change, record gone: `Discard` only.
   - **Refused offline create (Foundation rules 3 and 9):** `Flag it instead` (primary) or `Discard`, plus the amber printed-label note. `Flag it instead` opens a sheet filled from what was entered (`What's wrong`, `Where`, the photo), the label note again, `Send flag` and `Cancel` (`57-18`). After sending, the item leaves the list with a Snackbar `Flag sent for <name>. It left Needs review.` + `Undo` (`57-23`).

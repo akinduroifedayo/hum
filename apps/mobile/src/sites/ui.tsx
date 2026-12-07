@@ -306,7 +306,7 @@ export function Banner({
             { minHeight: touchTarget[platform].size },
           ]}
         >
-          <HumText type="body" color={colors.focus} style={styles.strong}>
+          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
             {action.label}
           </HumText>
         </Press>

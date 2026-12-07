@@ -363,7 +363,7 @@ function TabItems({
                     maxScale={tabLabelMaxScale[platform]}
                     color={colors.textOnFill}
                   >
-                    {badges[tab.id]}
+                    {badges[tab.id]?.toLocaleString("en-US")}
                   </HumText>
                 </View>
               ) : null}
@@ -620,7 +620,11 @@ function FlagEntries({
   const waiting = flags.flags.filter((f) => f.status === "waiting").length;
   const entry = (label: string, list: "handle" | "yours", count?: number) => (
     <Press
-      label={count === undefined ? label : `${label}, ${count}`}
+      label={
+        count === undefined
+          ? label
+          : `${label}, ${count.toLocaleString("en-US")}`
+      }
       onPress={() => onOpen({ kind: "list", list })}
       style={[styles.flagEntry, { borderColor: colors.hairline }]}
     >
@@ -630,7 +634,7 @@ function FlagEntries({
       </HumText>
       {count === undefined ? null : (
         <HumText type="body" mono color={colors.textSecondary}>
-          {String(count)}
+          {count.toLocaleString("en-US")}
         </HumText>
       )}
       <Icon name="chevron-right" size={16} color={colors.textMuted} />

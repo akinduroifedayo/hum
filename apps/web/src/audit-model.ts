@@ -519,6 +519,14 @@ export interface AuditFieldRow {
   also: boolean;
 }
 
+/**
+ * A field set for the first time has nothing before it: it shows Now only,
+ * never a `Was Empty` line (#257). A clash keeps both sides.
+ */
+export function firstValue(field: AuditField): boolean {
+  return valueText(field.before).empty;
+}
+
 /** Shapes each Was/Now field, including nameplate AI labels (`· confirmed as read`, `Hum`/`Now`, `Also added`). */
 export function auditFieldRows(
   fields: readonly AuditField[],
@@ -554,7 +562,7 @@ export function auditFieldRows(
         return {
           field,
           label: `${field.name} · ${words.typedNotRead}`,
-          beforeLabel: words.was,
+          beforeLabel: firstValue(field) ? null : words.was,
           afterLabel: words.now,
           also: false,
         };
@@ -570,7 +578,11 @@ export function auditFieldRows(
         return {
           field,
           label: field.name,
-          beforeLabel: clash ? words.alreadyInHum : words.was,
+          beforeLabel: clash
+            ? words.alreadyInHum
+            : firstValue(field)
+              ? null
+              : words.was,
           afterLabel: clash ? words.entered : words.now,
           also: false,
         };
@@ -603,21 +615,34 @@ export function isLongValue(value: string | null): boolean {
 
 // Records.
 
+/**
+ * Each record kind's icon, the one its place in Hum uses: Assets, Work
+ * orders, Manage › Sites (a site, its crews and shifts, the organisation),
+ * People, Asset types. A crew's or shift's entry is on its site.
+ */
+const recordIcons: Record<AuditTable, IconId> = {
+  asset: "motor",
+  location: "pin",
+  asset_type: "cube",
+  site: "building",
+  person: "person",
+  equipment_flag: "flag",
+  work_order: "doc",
+  organisation: "building",
+};
+
+/** Entries the server names by their own table: a work order's files, time and close-out, and label prints. */
+const otherIcons: Record<string, IconId> = {
+  media: "doc",
+  work_order_time: "doc",
+  work_order_closeout: "doc",
+  label_print: "printer",
+};
+
 export function recordIcon(table: string): IconId {
-  switch (table) {
-    case "asset":
-      return "cube";
-    case "location":
-      return "pin";
-    case "asset_type":
-      return "table";
-    case "person":
-      return "person";
-    case "equipment_flag":
-      return "flag";
-    default:
-      return "building";
-  }
+  return isAuditTable(table)
+    ? recordIcons[table]
+    : (otherIcons[table] ?? "history");
 }
 
 export function isAuditTable(value: string): value is AuditTable {

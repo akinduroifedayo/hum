@@ -11,7 +11,7 @@ export const trail = {
   subtitle: (site: string) =>
     `Every change at ${site}: who, when, and the value before and after. Entries are kept for good and can’t be edited.`,
   entries: (n: number) => plural(n, "entry", "entries"),
-  asOf: (time: string) => ` · as of ${time}`,
+  asOf: (time: string) => `· as of ${time}`,
   matches: (n: number) => plural(n, "match", "matches"),
   search: "Find by code or name",
   clearSearch: "Clear search",

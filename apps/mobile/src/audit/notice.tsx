@@ -67,7 +67,7 @@ export function ExportNotice({
           onPress={onDownload}
           style={[styles.action, { minHeight: size }]}
         >
-          <HumText type="body" color={ink.focus} style={styles.strong}>
+          <HumText type="body" color={ink.textPrimary} style={styles.strong}>
             {exporting.readyAction}
           </HumText>
         </Press>

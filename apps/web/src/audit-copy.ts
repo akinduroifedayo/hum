@@ -131,6 +131,8 @@ export const auditCopy = {
       "AI decision",
       "Reason",
     ].join(", "),
+  zoneNote: (site: string, zone: string) =>
+    `Times are ${site} time, ${zone}. Nobody can edit or delete an entry.`,
   timeZoneNote: (zone: string) =>
     `Times are in ${zone}, the site’s time zone. Each row adds UTC.`,
   cancel: "Cancel",

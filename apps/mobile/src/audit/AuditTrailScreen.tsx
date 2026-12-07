@@ -204,10 +204,11 @@ export function AuditTrailScreen({
   }
 
   const count = t
-    ? `${narrowed ? words.matches(t.total) : words.entries(t.total)}${
-        offline ? words.asOf(clockText(t.loadedAt, zone)) : ""
-      }`
+    ? narrowed
+      ? words.matches(t.total)
+      : words.entries(t.total)
     : null;
+  const asOf = t && offline ? words.asOf(clockText(t.loadedAt, zone)) : null;
   const showExport =
     mayExport &&
     !offline &&
@@ -302,16 +303,32 @@ export function AuditTrailScreen({
         {words.subtitle(access.siteName)}
       </HumText>
       {count ? (
-        <HumText
-          type="body"
-          mono
-          color={colors.textPrimary}
-          lines={{ normal: 1, large: "wrap" }}
+        <View
+          accessible
+          accessibilityLabel={[count, asOf].filter(Boolean).join(" ")}
           accessibilityLiveRegion="polite"
-          style={[styles.margin, styles.strong]}
+          style={[styles.margin, styles.countLine]}
         >
-          {count}
-        </HumText>
+          <HumText
+            type="body"
+            mono
+            color={colors.textPrimary}
+            lines={{ normal: 1, large: "wrap" }}
+            style={styles.strong}
+          >
+            {count}
+          </HumText>
+          {asOf ? (
+            <HumText
+              type="body"
+              mono
+              color={colors.textSecondary}
+              lines={{ normal: 1, large: "wrap" }}
+            >
+              {asOf}
+            </HumText>
+          ) : null}
+        </View>
       ) : null}
       {offline && t ? (
         <Banner
@@ -571,12 +588,12 @@ function Check({ on, label }: { on: boolean; label: string }) {
       style={[
         styles.check,
         {
-          borderColor: on ? colors.focus : colors.hairlineStrong,
-          backgroundColor: on ? colors.focus : "transparent",
+          borderColor: on ? colors.textPrimary : colors.hairlineStrong,
+          backgroundColor: on ? colors.textPrimary : "transparent",
         },
       ]}
     >
-      {on ? <Icon name="check" size={14} color={colors.textOnFill} /> : null}
+      {on ? <Icon name="check" size={14} color={colors.surface} /> : null}
     </View>
   );
 }
@@ -959,6 +976,7 @@ const styles = StyleSheet.create({
   strong: { fontWeight: "600" },
   margin: { marginHorizontal: spacing.lg },
   header: { gap: spacing.sm, paddingBottom: spacing.sm },
+  countLine: { flexDirection: "row", flexWrap: "wrap", columnGap: 6 },
   chips: {
     flexDirection: "row",
     gap: spacing.sm,

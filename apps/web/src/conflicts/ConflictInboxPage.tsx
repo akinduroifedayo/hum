@@ -1,4 +1,5 @@
 import {
+  auditMonoValue,
   type ConflictDetail,
   conflictFieldLabel,
   correctedValue,
@@ -13,11 +14,12 @@ import {
   type FocusEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import type { InboxChange } from "../conflicts-api.ts";
+import type { InboxChange, InboxRefusal } from "../conflicts-api.ts";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import {
   answerSettled,
@@ -26,6 +28,8 @@ import {
   holdSettled,
   type InboxItem,
   inboxKey,
+  inboxKeyOn,
+  inboxScreen,
   madeAt,
   okChange,
   parentChoices,
@@ -34,6 +38,7 @@ import {
   refusalName,
   refusalReason,
   refusalText,
+  refusalWhy,
   type Scope,
   type Settled,
   settleChange,
@@ -57,6 +62,7 @@ import { Icon } from "../shell/Icon.tsx";
 import type { Layout } from "../shell-model.ts";
 import { RefusalSheet } from "./RefusalSheet.tsx";
 import { ReviewRows, ReviewSheet, ReviewTimeline } from "./ReviewQueue.tsx";
+import { NeedsReviewPill, NoCode, SheetHead } from "./SheetParts.tsx";
 import type { Conflicts } from "./useConflicts.ts";
 import { useDecisionUndo } from "./useDecisionUndo.ts";
 
@@ -96,6 +102,14 @@ function shown(
  * The web Conflict Inbox (#76, DESIGN.md "Conflict Inbox (#57)"): queue
  * tray, work sheet and rail. Choices go through sync push, as on phones.
  * Supervisors, Managers and Admins switch to the Review queue (#77).
+ *
+ * Compact web (below 1280px) shows the list as its own screen and pushes
+ * one item's detail over it (`inboxScreen`), like the phone Inbox. The
+ * page stays mounted across both, so the segment, chips, filters and
+ * selection are the same state the list left; `‹ Inbox` puts back the
+ * list's scroll and focuses the row of the item last shown. Leaving
+ * compact drops the push, and a detail with nothing left to show falls
+ * back to the list.
  */
 export function ConflictInboxPage({
   conflicts,
@@ -159,8 +173,65 @@ export function ConflictInboxPage({
   const reviewItem =
     reviewIndex >= 0 ? review.items[reviewIndex] : review.items[0];
 
+  // Compact web: the list is one screen and an item's detail is pushed.
+  const compact = layout === "compact";
+  const [pushed, setPushed] = useState(false);
+  const hasDetail =
+    load.kind === "loaded" && (reviewing ? !!reviewItem : !!item);
+  const screen = inboxScreen(layout, pushed, hasDetail);
+  const mainRef = useRef<HTMLElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const listScroll = useRef(0);
+  const push = () => {
+    if (!compact) return;
+    listScroll.current = mainRef.current?.scrollTop ?? 0;
+    setPushed(true);
+  };
+  /** Focuses a list row by item id, else the list's title; never scrolls the page past it. */
+  const focusRow = (id: string | undefined) => {
+    const main = mainRef.current;
+    const row = id
+      ? main?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"]`)
+      : null;
+    (row ?? main?.querySelector<HTMLElement>(".inbox-title"))?.focus({
+      preventScroll: true,
+    });
+    row?.scrollIntoView({ block: "nearest" });
+  };
+  // Leaving compact, or nothing left to show, drops the push for good, so a
+  // later item never opens by itself.
+  useEffect(() => {
+    if (pushed && (!compact || (load.kind !== "loading" && !hasDetail)))
+      setPushed(false);
+  }, [pushed, compact, load.kind, hasDetail]);
+  // Pushing starts the detail at its top on `‹ Inbox`; going back puts the
+  // list's scroll back and focuses the row of the item last shown.
+  const screenWas = useRef(screen);
+  useLayoutEffect(() => {
+    const was = screenWas.current;
+    screenWas.current = screen;
+    const main = mainRef.current;
+    if (!main || was === screen) return;
+    if (screen === "detail") {
+      main.scrollTop = 0;
+      backRef.current?.focus();
+    } else if (screen === "list" && was === "detail") {
+      main.scrollTop = listScroll.current;
+      focusRow(reviewing ? reviewItem?.entry.id : item?.id);
+    }
+  });
+  // J and K on the list move the selection; focus follows it to its row.
+  const followSelection = useRef(false);
+  useEffect(() => {
+    if (!followSelection.current) return;
+    followSelection.current = false;
+    focusRow(reviewing ? reviewItem?.entry.id : item?.id);
+  });
+
   useEffect(() => {
     if (opening === null) return;
+    // A record's `Settle in Conflict Inbox` asked for this one: show it.
+    if (compact) setPushed(true);
     if (view?.review.some((r) => r.entry.id === opening)) {
       setMode("review_queue");
       setReviewSelected(opening);
@@ -175,7 +246,7 @@ export function ConflictInboxPage({
     );
     setSelected(opening);
     onOpened();
-  }, [opening, onOpened, view]);
+  }, [opening, onOpened, view, compact]);
 
   // The settled row's Undo runs 10 seconds, paused while hover or focus
   // holds it. Hum keeps the same time on its clock: every hold and release
@@ -397,12 +468,15 @@ export function ConflictInboxPage({
 
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyRef.current = (e: KeyboardEvent) => {
-    const key = inboxKey({
-      key: e.key,
-      metaKey: e.metaKey,
-      ctrlKey: e.ctrlKey,
-      target: e.target instanceof HTMLElement ? e.target : null,
-    });
+    const key = inboxKeyOn(
+      screen,
+      inboxKey({
+        key: e.key,
+        metaKey: e.metaKey,
+        ctrlKey: e.ctrlKey,
+        target: e.target instanceof HTMLElement ? e.target : null,
+      }),
+    );
     if (!key) return;
     if (key === "undo") {
       if (!undoable && !decided) return;
@@ -411,8 +485,14 @@ export function ConflictInboxPage({
       return;
     }
     e.preventDefault();
-    if (key === "next") return move(1);
-    if (key === "previous") return move(-1);
+    if (key === "next" || key === "previous") {
+      // With two or more rows the selection always moves, so the flag is
+      // used on the very next render.
+      followSelection.current =
+        screen === "list" &&
+        (reviewing ? review.items.length : items.length) > 1;
+      return move(key === "next" ? 1 : -1);
+    }
     if (reviewing || item?.kind !== "clash" || !online) return;
     if (key === "keep_device") void choose(item, "device");
     if (key === "keep_server") void choose(item, "server");
@@ -427,32 +507,35 @@ export function ConflictInboxPage({
   const tray = (
     <div className="inbox-tray">
       <div className="tray-head inbox-tray-head">
-        <h1 className="inbox-title">{copy.title}</h1>
+        <h1 className="inbox-title" tabIndex={-1}>
+          {copy.title}
+        </h1>
         <p className="inbox-intro">
           {reviewing ? copy.reviewIntro : copy.intro}
         </p>
         {view?.sees_all ? (
           <fieldset className="inbox-segments">
             <legend className="sr-only">{copy.title}</legend>
-            {(["needs_review", "review_queue"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={mode === m}
-                className={`inbox-segment${mode === m ? " is-on" : ""}`}
-                onClick={() => setMode(m)}
-              >
-                {m === "needs_review" ? copy.needsReview : copy.reviewQueue}
-                <span
-                  className={`inbox-count${m === "needs_review" ? " is-alert" : ""}`}
+            {(["needs_review", "review_queue"] as const).map((m) => {
+              const count =
+                m === "needs_review" ? (queue?.needsReview ?? 0) : review.total;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={mode === m}
+                  className={`inbox-segment${mode === m ? " is-on" : ""}`}
+                  onClick={() => setMode(m)}
                 >
-                  {(m === "needs_review"
-                    ? (queue?.needsReview ?? 0)
-                    : review.total
-                  ).toLocaleString("en-GB")}
-                </span>
-              </button>
-            ))}
+                  {m === "needs_review" ? copy.needsReview : copy.reviewQueue}
+                  <span
+                    className={`inbox-count${m === "needs_review" && count > 0 ? " is-alert" : ""}`}
+                  >
+                    {count.toLocaleString("en-GB")}
+                  </span>
+                </button>
+              );
+            })}
           </fieldset>
         ) : null}
         {reviewing ? null : view?.sees_all ? (
@@ -505,7 +588,7 @@ export function ConflictInboxPage({
           ) : null}
           <ReviewRows
             items={review.items}
-            selected={reviewItem?.entry.id ?? null}
+            selected={compact ? reviewSelected : (reviewItem?.entry.id ?? null)}
             why={why}
             record={recordFilter}
             onWhy={(w) => {
@@ -516,18 +599,23 @@ export function ConflictInboxPage({
               setRecordFilter(r);
               setReviewSelected(null);
             }}
-            onSelect={setReviewSelected}
+            onSelect={(id) => {
+              setReviewSelected(id);
+              push();
+            }}
           />
         </>
       ) : (
         <InboxRows
           items={items}
-          selected={item?.id ?? null}
+          // Compact marks only a row someone opened; wide marks what the sheet shows.
+          selected={compact ? selected : (item?.id ?? null)}
           settled={undoable}
           timeZone={timeZone}
           onSelect={(id) => {
             setSelected(id);
             setCorrecting(false);
+            push();
           }}
           onUndo={undo}
           onHold={holdUndoTime}
@@ -574,6 +662,7 @@ export function ConflictInboxPage({
           timeZone={timeZone}
           path={reviewPath}
           online={online && !busy}
+          headless={compact}
           show={show}
           onMove={move}
           onAccept={() => void decide(reviewItem, { kind: "accept" })}
@@ -582,21 +671,25 @@ export function ConflictInboxPage({
         />
       ) : load.kind === "loaded" ? (
         <div className="inbox-empty">
-          <span className="inbox-empty-tile" aria-hidden="true">
-            <Icon id="check" size={22} />
-          </span>
-          <h2>{copy.reviewEmptyTitle}</h2>
+          <h2>
+            {copy.reviewEmptyTitle}
+            <span className="inbox-zero">0</span>
+          </h2>
           <p>{copy.reviewEmptyBody}</p>
         </div>
-      ) : null
+      ) : (
+        <SheetSkeleton />
+      )
     ) : load.kind === "loaded" && items.length === 0 ? (
       <div className="inbox-empty">
-        <span className="inbox-empty-tile" aria-hidden="true">
-          <Icon id="check" size={22} />
-        </span>
-        <h2>{copy.emptyTitle}</h2>
+        <h2>
+          {copy.emptyTitle}
+          <span className="inbox-zero">0</span>
+        </h2>
         <p>{copy.emptyBody}</p>
       </div>
+    ) : load.kind === "loading" ? (
+      <SheetSkeleton />
     ) : item?.kind === "clash" ? (
       <ClashSheet
         key={item.id}
@@ -607,6 +700,7 @@ export function ConflictInboxPage({
         locationTree={locationTree}
         siteName={siteName}
         online={online && !busy}
+        headless={compact}
         correcting={correcting}
         setCorrecting={setCorrecting}
         show={show}
@@ -622,6 +716,7 @@ export function ConflictInboxPage({
         locationTree={locationTree}
         siteName={siteName}
         online={online && !busy}
+        headless={compact}
         show={show}
         onAction={(change) => void actOnRefusal(change)}
         onOpenRecord={onOpenRecord}
@@ -655,7 +750,25 @@ export function ConflictInboxPage({
       >
         <History conflict={item.conflict} timeZone={timeZone} show={show} />
       </aside>
+    ) : !reviewing && item && item.kind === "not_applied" ? (
+      <aside className="shell-rail inbox-rail" aria-label={copy.details}>
+        <RefusalDetails refusal={item.refusal} timeZone={timeZone} />
+      </aside>
     ) : null;
+
+  // Compact detail: `‹ Inbox` and the pager stand where the breadcrumb was.
+  const position = reviewing
+    ? { at: Math.max(0, reviewIndex) + 1, total: review.items.length }
+    : { at: Math.max(0, index) + 1, total: items.length };
+  const pushedHead = (
+    <div className="inbox-pushed-head">
+      <SheetHead
+        back={{ onBack: () => setPushed(false), ref: backRef }}
+        position={position}
+        onMove={move}
+      />
+    </div>
+  );
 
   return (
     <>
@@ -664,15 +777,35 @@ export function ConflictInboxPage({
           {tray}
         </aside>
       ) : null}
-      <main className="shell-sheet inbox-sheet">
+      <main
+        ref={mainRef}
+        className={`shell-sheet inbox-sheet${screen === "split" ? "" : ` is-${screen}`}`}
+      >
         {!online && load.kind === "loaded" ? (
           <p className="inbox-offline" role="status">
-            {copy.offline(clock(new Date(load.at).toISOString(), timeZone))}
+            <Icon id="wifi-off" size={16} />
+            <span>
+              {copy.offline(clock(new Date(load.at).toISOString(), timeZone))}
+            </span>
           </p>
         ) : null}
-        {layout === "compact" ? tray : null}
-        <div className="inbox-work">{sheet}</div>
-        {layout === "compact" ? rail : null}
+        {screen === "list" ? (
+          <>
+            {tray}
+            {/* Empty or failed: the list says so under its title. */}
+            {load.kind === "loading" || hasDetail ? null : (
+              <div className="inbox-work">{sheet}</div>
+            )}
+          </>
+        ) : screen === "detail" ? (
+          <>
+            {pushedHead}
+            <div className="inbox-work">{sheet}</div>
+            {rail}
+          </>
+        ) : (
+          <div className="inbox-work">{sheet}</div>
+        )}
       </main>
       {layout === "wide"
         ? (rail ?? <aside className="shell-rail inbox-rail" />)
@@ -743,6 +876,15 @@ function holdHandlers(onHold: (hold: Hold, on: boolean) => void) {
   };
 }
 
+function isBlank(value: unknown): boolean {
+  return (
+    value === null ||
+    value === undefined ||
+    value === "" ||
+    (Array.isArray(value) && value.length === 0)
+  );
+}
+
 /** `On Pia’s phone` inside a sentence: only its first word drops the capital. */
 function inSentence(label: string): string {
   return label.charAt(0).toLowerCase() + label.slice(1);
@@ -795,11 +937,22 @@ function InboxRows({
           type="button"
           className={`inbox-row${i.id === selected ? " is-selected" : ""}`}
           aria-current={i.id === selected ? "true" : undefined}
+          data-row-id={i.id}
           onClick={() => onSelect(i.id)}
         >
-          <Icon id={table === "location" ? "pin" : "cube"} size={16} />
+          <span className="inbox-row-line">
+            <Icon id={table === "location" ? "pin" : "cube"} size={16} />
+            {code ? (
+              <span className="hum-tag-id is-tray">{code}</span>
+            ) : (
+              <NoCode table={table} />
+            )}
+            <span
+              className={`inbox-dot${i.kind === "settled_first" ? " is-neutral" : ""}`}
+              aria-hidden="true"
+            />
+          </span>
           <span className="inbox-row-text">
-            {code ? <span className="inbox-code">{code}</span> : null}
             <span className="inbox-name">{name}</span>
             <span className="inbox-what">{description}</span>
             {i.kind === "clash" ? (
@@ -810,10 +963,6 @@ function InboxRows({
               <span className="inbox-who">{copy.reachedHum(when)}</span>
             ) : null}
           </span>
-          <span
-            className={`inbox-dot${i.kind === "settled_first" ? " is-neutral" : ""}`}
-            aria-hidden="true"
-          />
         </button>
       </li>
     );
@@ -843,7 +992,9 @@ function InboxRows({
         <>
           <p className="inbox-group">
             {copy.settledFirstGroup}{" "}
-            <span className="inbox-count">{late.length}</span>
+            <span className="inbox-count">
+              {late.length.toLocaleString("en-GB")}
+            </span>
           </p>
           <ul className="inbox-rows">{late.map(row)}</ul>
         </>
@@ -852,7 +1003,9 @@ function InboxRows({
         <>
           <p className="inbox-group">
             {copy.notAppliedYours}{" "}
-            <span className="inbox-count">{refusals.length}</span>
+            <span className="inbox-count">
+              {refusals.length.toLocaleString("en-GB")}
+            </span>
           </p>
           <ul className="inbox-rows">{refusals.map(row)}</ul>
         </>
@@ -869,6 +1022,7 @@ function ClashSheet({
   locationTree,
   siteName,
   online,
+  headless,
   correcting,
   setCorrecting,
   show,
@@ -883,6 +1037,8 @@ function ClashSheet({
   locationTree: LocationTree;
   siteName: string;
   online: boolean;
+  /** A compact pushed detail: the page draws the `‹ Inbox` header instead. */
+  headless: boolean;
   correcting: boolean;
   setCorrecting: (on: boolean) => void;
   show: (v: unknown) => string;
@@ -926,42 +1082,38 @@ function ClashSheet({
   const deviceName = deviceLabel(c, deviceId);
   return (
     <article className="inbox-sheet-body" aria-labelledby={`clash-${c.id}`}>
-      <header className="inbox-sheet-head">
-        <span className="inbox-position">
-          {copy.of(position.at, position.total)}
-        </span>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={() => onMove(-1)}
-        >
-          {copy.previous}
-        </button>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={() => onMove(1)}
-        >
-          {copy.next}
-        </button>
-      </header>
+      {headless ? null : (
+        <SheetHead
+          crumbs={[
+            copy.title,
+            copy.clashed,
+            item.record.code ?? item.record.name,
+          ]}
+          position={position}
+          onMove={onMove}
+        />
+      )}
       <div className="inbox-record">
-        <Icon id={c.table_name === "location" ? "pin" : "cube"} size={20} />
-        <span className="inbox-record-text">
-          {item.record.code ? (
-            <span className="inbox-code">{item.record.code}</span>
-          ) : null}
-          <span className="inbox-name">{item.record.name}</span>
+        <span className="inbox-record-tile" aria-hidden="true">
+          <Icon id={c.table_name === "location" ? "pin" : "cube"} size={22} />
         </span>
-        <button
-          type="button"
-          className="inbox-link"
-          onClick={() => onOpenRecord(c.table_name, c.record_id)}
-        >
-          {copy.openRecord(copy.noun(c.table_name))}
-        </button>
+        <span className="inbox-record-text">
+          <span className="inbox-record-name">
+            {item.record.code ? (
+              <span className="hum-tag-id">{item.record.code}</span>
+            ) : null}
+            <span className="inbox-name">{item.record.name}</span>
+          </span>
+          <button
+            type="button"
+            className="inbox-link"
+            onClick={() => onOpenRecord(c.table_name, c.record_id)}
+          >
+            {copy.openRecord(copy.noun(c.table_name))}
+          </button>
+        </span>
       </div>
-      <span className="inbox-pill">{copy.needsReview}</span>
+      <NeedsReviewPill />
       <h2 id={`clash-${c.id}`} className="inbox-sheet-title">
         {copy.changedInTwo(field)}
       </h2>
@@ -974,7 +1126,7 @@ function ClashSheet({
             <span>{deviceName}</span>
             <span className="inbox-tag">{copy.device}</span>
           </p>
-          <p className="inbox-value">{show(c.client_value)}</p>
+          <ShownValue field={field} text={show(c.client_value)} />
           <p className="inbox-meta">
             {copy.madeOnDevice(at(made.at))}
             {c.client_made_offline ? ` · ${copy.noSignal}` : ""}
@@ -985,13 +1137,11 @@ function ClashSheet({
           </p>
           <p className="inbox-was">{copy.was(show(c.base_value))}</p>
           {online ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={() => onChoose("device")}
-            >
-              {copy.keepDevice} <kbd>1</kbd>
-            </button>
+            <KeepButton
+              card={deviceName}
+              hint="1"
+              onKeep={() => onChoose("device")}
+            />
           ) : null}
         </section>
         <section className="inbox-card">
@@ -999,19 +1149,17 @@ function ClashSheet({
             <span>{copy.alreadyInHum}</span>
             <span className="inbox-tag">{copy.server}</span>
           </p>
-          <p className="inbox-value">{show(item.record.value)}</p>
+          <ShownValue field={field} text={show(item.record.value)} />
           {last ? (
             <p className="inbox-meta">{`${last.name ?? copy.someone} · ${at(last.at)}`}</p>
           ) : null}
           <p className="inbox-was">{serverWas}</p>
           {online ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={() => onChoose("server")}
-            >
-              {copy.keepServer} <kbd>2</kbd>
-            </button>
+            <KeepButton
+              card={copy.alreadyInHum}
+              hint="2"
+              onKeep={() => onChoose("server")}
+            />
           ) : null}
         </section>
       </div>
@@ -1100,6 +1248,66 @@ function ClashSheet({
   );
 }
 
+/**
+ * A value card's full-width `Keep this value`, its key beside the label.
+ * The card's own label finishes the button's name, so the two read apart.
+ */
+function KeepButton({
+  card,
+  hint,
+  onKeep,
+}: {
+  card: string;
+  hint: string;
+  onKeep: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="hum-btn hum-btn--secondary inbox-keep"
+      onClick={onKeep}
+    >
+      <Icon id="check" size={16} />
+      {copy.keepThisValue}
+      <span className="sr-only">, {card}</span>
+      <kbd>{hint}</kbd>
+    </button>
+  );
+}
+
+/** A value card's value: mono for codes, serials and numbers with units. */
+function ShownValue({
+  field,
+  text,
+  struck = false,
+}: {
+  field: string;
+  text: string;
+  struck?: boolean;
+}) {
+  return (
+    <p
+      className={`inbox-value${auditMonoValue(field, text) ? " is-mono" : ""}${struck ? " is-struck" : ""}`}
+    >
+      {text}
+    </p>
+  );
+}
+
+function SheetSkeleton() {
+  return (
+    <div className="inbox-sheet-body inbox-skeleton" aria-hidden="true">
+      <span className="inbox-skel is-pill" />
+      <span className="inbox-skel is-title" />
+      <span className="inbox-skel" />
+      <div className="inbox-cards">
+        <span className="inbox-card is-skeleton" />
+        <span className="inbox-card is-skeleton" />
+      </div>
+    </div>
+  );
+}
+
 function LateSheet({
   item,
   timeZone,
@@ -1130,7 +1338,10 @@ function LateSheet({
         : show(c.server_value);
   return (
     <article className="inbox-sheet-body">
-      <span className="inbox-pill is-neutral">{copy.settledFirstPill}</span>
+      <span className="inbox-pill is-neutral">
+        <Icon id="info" size={14} />
+        {copy.settledFirstPill}
+      </span>
       <h2 className="inbox-sheet-title">{copy.settledFirstTitle(name)}</h2>
       <p className="inbox-who-line">
         {copy.settledFirstBody(choice, name, value)}
@@ -1140,7 +1351,7 @@ function LateSheet({
           <p className="inbox-card-head">
             <span>{copy.kept}</span>
           </p>
-          <p className="inbox-value">{show(c.resolved_value)}</p>
+          <ShownValue field={field} text={show(c.resolved_value)} />
           <p className="inbox-meta">
             {[
               name,
@@ -1156,7 +1367,7 @@ function LateSheet({
             <span>{copy.notApplied}</span>
             <span className="inbox-tag">{choice}</span>
           </p>
-          <p className="inbox-value is-struck">{value}</p>
+          <ShownValue field={field} text={value} struck />
           <p className="inbox-meta">{clock(item.made_at, timeZone)}</p>
         </section>
       </div>
@@ -1177,6 +1388,39 @@ function LateSheet({
   );
 }
 
+/**
+ * A refused change's Details rail: only what Hum keeps for it. Only its
+ * author sees the item, so `Made` is them; Hum refuses a change as it
+ * arrives, so `Refused` is when it reached Hum.
+ */
+function RefusalDetails({
+  refusal,
+  timeZone,
+}: {
+  refusal: InboxRefusal;
+  timeZone: string;
+}) {
+  return (
+    <div className="inbox-rail-body">
+      <h3 className="inbox-rail-title">{copy.details}</h3>
+      <dl className="inbox-kv is-rail">
+        <div>
+          <dt>{copy.made}</dt>
+          <dd>{copy.byYou}</dd>
+        </div>
+        <div>
+          <dt>{copy.refused}</dt>
+          <dd>{copy.refusedBy(clock(refusal.received_at, timeZone))}</dd>
+        </div>
+        <div>
+          <dt>{copy.why}</dt>
+          <dd>{refusalWhy(refusal)}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
 function History({
   conflict: c,
   timeZone,
@@ -1187,20 +1431,61 @@ function History({
   show: (v: unknown) => string;
 }) {
   const field = conflictFieldLabel(c.table_name, c.field);
+  const made = madeAt(c.client_made_at, c.client_received_at);
+  const steps = [
+    ...c.server_steps.map((s, at) => ({
+      key: `server-${s.at}`,
+      who: s.name ?? copy.someone,
+      at: s.at,
+      was: at === 0 ? c.base_value : c.server_steps[at - 1]?.value,
+      now: s.value,
+      offline: false,
+    })),
+    {
+      key: "device",
+      who: c.client_name ?? copy.someone,
+      at: made.at,
+      was: c.base_value,
+      now: c.client_value,
+      offline: c.client_made_offline,
+    },
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return (
     <div className="inbox-rail-body">
       <h3 className="inbox-rail-title">{copy.history(field)}</h3>
       <ol className="inbox-history">
-        {c.server_steps.map((s) => (
-          <li key={s.at}>
-            <span className="inbox-meta">{`${s.name ?? copy.someone} · ${clock(s.at, timeZone)}`}</span>
-            <span className="inbox-mono">{show(s.value)}</span>
+        {steps.map((s) => (
+          <li key={s.key}>
+            <span className="inbox-history-dot" aria-hidden="true" />
+            <span className="inbox-history-body">
+              <strong>{copy.edited(field)}</strong>
+              <span className="inbox-meta">
+                {s.who}
+                {s.offline ? (
+                  <span className="audit-mark">
+                    <Icon id="phone" size={10} />
+                    {copy.madeOffline}
+                  </span>
+                ) : null}
+              </span>
+              <span className="inbox-history-values">
+                {isBlank(s.was) ? null : (
+                  <span>
+                    <span>{copy.wasLabel}</span>
+                    <span className="inbox-mono">{show(s.was)}</span>
+                  </span>
+                )}
+                <span>
+                  <span>{copy.nowLabel}</span>
+                  <strong className="inbox-mono">{show(s.now)}</strong>
+                </span>
+              </span>
+            </span>
+            <time className="inbox-history-time" dateTime={s.at}>
+              {clock(s.at, timeZone)}
+            </time>
           </li>
         ))}
-        <li>
-          <span className="inbox-meta">{`${c.client_name ?? copy.someone} · ${clock(c.client_received_at, timeZone)}`}</span>
-          <span className="inbox-mono">{`${show(c.base_value)} → ${show(c.client_value)}`}</span>
-        </li>
       </ol>
       <p className="inbox-meta">{copy.whoCanSettle}</p>
       <h3 className="inbox-rail-title">{copy.keys}</h3>
