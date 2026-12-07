@@ -23,6 +23,7 @@ import {
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import { heldList, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
+import { closeIfAutomatic } from "./close-out.ts";
 
 /** The actor that clears recordings the site no longer keeps (AI rule 9). */
 export const RETENTION_ACTOR = "system:retention";
@@ -76,6 +77,7 @@ export interface MediaService {
 interface MediaRow {
   id: string;
   site_id: string;
+  work_order_id: string | null;
   kind: MediaKind;
   mime_type: string;
   byte_size: string;
@@ -109,7 +111,7 @@ async function visible(
   lock = "",
 ): Promise<{ row: MediaRow; roles: ReturnType<typeof heldList> } | null> {
   const found = await db.query<MediaRow>(
-    `SELECT m.id, m.site_id, m.kind, m.mime_type, m.byte_size, m.part_size,
+    `SELECT m.id, m.site_id, m.work_order_id, m.kind, m.mime_type, m.byte_size, m.part_size,
             m.part_count, m.digest, m.verified_at, m.purged_at, m.deleted_at,
             m.missing_at, m.missing_by, m.missing_reason, m.created_by
      FROM media m JOIN site s ON s.id = m.site_id
@@ -143,6 +145,27 @@ async function clearBytes(tx: ActorTx, id: string): Promise<void> {
     "UPDATE media_part SET data = NULL WHERE media_id = $1 AND data IS NOT NULL",
     [id],
   );
+}
+
+/**
+ * Locks the file's work order, after the file, before a change that may
+ * close it: taken up front, never raised from the share lock the file's
+ * rules take, so two files on one work order can't deadlock.
+ */
+async function lockOrderOf(tx: ActorTx, row: MediaRow): Promise<void> {
+  if (row.work_order_id)
+    await tx.client.query(
+      "SELECT 1 FROM work_order WHERE id = $1 FOR NO KEY UPDATE",
+      [row.work_order_id],
+    );
+}
+
+/**
+ * A file that stops holding Close (verified, marked Missing or deleted) may
+ * leave its Complete work order free to close automatically (WO rule 10).
+ */
+async function closeWhenFree(tx: ActorTx, row: MediaRow): Promise<void> {
+  if (row.work_order_id) await closeIfAutomatic(tx, row.work_order_id);
 }
 
 export function createMediaService({
@@ -206,6 +229,7 @@ export function createMediaService({
           const parts = await partsOf(tx.client, row);
           if (row.verified_at || parts.received.length < row.part_count)
             return parts;
+          await lockOrderOf(tx, row);
           // A file marked Missing attaches all the same, and its mark clears.
           const verified = await updateRecord<
             RecordFields & { verified_at: Date }
@@ -219,6 +243,7 @@ export function createMediaService({
               missing_reason: null,
             }),
           });
+          await closeWhenFree(tx, row);
           return { ...parts, verified_at: verified.verified_at.toISOString() };
         });
       } catch (err) {
@@ -294,10 +319,12 @@ export function createMediaService({
               await setAuditContext(tx, {
                 role: { role, company: !held.site.includes(role) },
               });
+            await lockOrderOf(tx, row);
             await updateRecord(tx, "media", id, {
               missing_at: new Date(),
               missing_reason: why,
             });
+            await closeWhenFree(tx, row);
           }
           const now = await tx.client.query(
             "SELECT * FROM media WHERE id = $1",
@@ -326,6 +353,7 @@ export function createMediaService({
         await setAuditContext(tx, {
           role: { role: "Admin", company: !held.site.includes("Admin") },
         });
+        await lockOrderOf(tx, row);
         await clearBytes(tx, id);
         await removeRecord(
           tx,
@@ -335,6 +363,7 @@ export function createMediaService({
             ? {}
             : { purged_at: new Date(), purge_reason: "deleted" },
         );
+        await closeWhenFree(tx, row);
         return { ok: true } as const;
       });
     },

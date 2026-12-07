@@ -47,7 +47,7 @@ stateDiagram-v2
 
 ## A work order's file and the Missing mark
 
-One file on a work order (WO rule 20), drawn from `HumMedia.cfg` and `media-view.mjs`. Lost parts and answers, a lost phone, access ending and signing in again leave the state unchanged and are not drawn. There is no arrow from "Open, file uploading" to Closed, and a late arrival never changes Open or Closed.
+One file on a work order (WO rule 20), drawn from `HumMedia.cfg` and `media-view.mjs`. Lost parts and answers, a lost phone, access ending and signing in again leave the state unchanged and are not drawn. No Close leaves a file uploading. A late arrival never reopens Closed work; it closes Complete work only when the work type closes automatically (WO rule 10).
 
 ```mermaid
 ---
@@ -55,15 +55,40 @@ title: "A work order's file and the Missing mark (WO rule 20)"
 ---
 stateDiagram-v2
   s0: Open, file uploading
-  s1: Open, file marked Missing
-  s2: Closed, file marked Missing
-  s3: Open, file attached
-  s4: Closed, file attached
+  s1: Open (closes automatically), file uploading
+  s2: Complete, file uploading
+  s3: Complete (closes automatically), file uploading
+  s4: Open, file marked Missing
+  s5: Open (closes automatically), file marked Missing
+  s6: Closed (closes automatically), file marked Missing
+  s7: Complete, file marked Missing
+  s8: Closed, file marked Missing
+  s9: Open, file attached
+  s10: Open (closes automatically), file attached
+  s11: Closed (closes automatically), file attached
+  s12: Complete, file attached
+  s13: Closed, file attached
   [*] --> s0
-  s0 --> s1: a Supervisor marks it Missing, with a reason
-  s1 --> s2: a Supervisor closes the work order
-  s0 --> s3: the last part arrives and Hum verifies it
-  s1 --> s3: the last part arrives and Hum verifies it
-  s3 --> s4: a Supervisor closes the work order
-  s2 --> s4: the last part arrives and Hum verifies it
+  [*] --> s1
+  s0 --> s2: the technician marks it Complete
+  s0 --> s4: a Supervisor marks it Missing, with a reason
+  s1 --> s3: the technician marks it Complete
+  s1 --> s5: a Supervisor marks it Missing, with a reason
+  s2 --> s7: a Supervisor marks it Missing, with a reason
+  s3 --> s6: a Supervisor marks it Missing, with a reason
+  s4 --> s7: the technician marks it Complete
+  s5 --> s6: the technician marks it Complete
+  s7 --> s8: a Supervisor closes the work order
+  s0 --> s9: the last part arrives and Hum verifies it
+  s1 --> s10: the last part arrives and Hum verifies it
+  s2 --> s12: the last part arrives and Hum verifies it
+  s3 --> s11: the last part arrives and Hum verifies it
+  s4 --> s9: the last part arrives and Hum verifies it
+  s5 --> s10: the last part arrives and Hum verifies it
+  s9 --> s12: the technician marks it Complete
+  s10 --> s11: the technician marks it Complete
+  s6 --> s11: the last part arrives and Hum verifies it
+  s7 --> s12: the last part arrives and Hum verifies it
+  s12 --> s13: a Supervisor closes the work order
+  s8 --> s13: the last part arrives and Hum verifies it
 ```

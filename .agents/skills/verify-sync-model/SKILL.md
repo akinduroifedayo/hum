@@ -5,7 +5,7 @@ description: "Model-check Hum's offline sync with TLA+ (TLC): each change applie
 
 # Verify the sync model
 
-`model/HumSync.tla` is a TLA+ model of Hum's offline sync: phones that queue changes and push them over a network that drops requests and answers, Hum's `pushOne` transactions, an Admin ending and restoring access or changing roles, and a Supervisor deciding late entries. `model/HumMedia.tla` models one work order file: resumable part uploads, a phone lost for good, the Missing mark, Close and a late arrival (WO rule 20). TLC checks every order of those steps within the bounds below. Paths are relative to this skill's folder unless they start with `apps/` or `packages/`.
+`model/HumSync.tla` is a TLA+ model of Hum's offline sync: phones that queue changes and push them over a network that drops requests and answers, Hum's `pushOne` transactions, an Admin ending and restoring access or changing roles, and a Supervisor deciding late entries. `model/HumMedia.tla` models one work order file: resumable part uploads, a phone lost for good, the Missing mark, Complete, Close (by a Supervisor, or by Hum when the work type closes automatically, WO rule 10) and a late arrival (WO rule 20). TLC checks every order of those steps within the bounds below. Paths are relative to this skill's folder unless they start with `apps/` or `packages/`.
 
 ## When a change needs it
 
@@ -32,7 +32,7 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | `phones` | edits e1 on phone d1, e2 on phone d2 | saves, the 4-second Saved timer, batches, lost requests and answers, timeouts, app restarts, replays | 3 pushes, access and roles still |
 | `access` | edit e1 and clash choice k1 on d1 | the above, plus access ends once and is restored, roles change, sign-in again, review accept, reject, Undo, finalize, the author discards a refused edit | 3 pushes |
 | `clash` | choice k1 on d1, choice k2 on d2, one clash | the above with two phones choosing | 2 pushes |
-| `media` (`HumMedia.tla`) | one file in 2 parts on one work order | parts sent, stored, lost and resumed, the phone lost for good, access ends and returns, Missing mark by a lead or a technician, Close, late arrival | none needed (138 states) |
+| `media` (`HumMedia.tla`) | one file in 2 parts on one work order | parts sent, stored, lost and resumed, the phone lost for good, access ends and returns, Missing mark by a lead or a technician, Complete, Close by a Supervisor or automatically, late arrival | none needed (396 states) |
 
 ## The rules
 
@@ -49,13 +49,13 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | `RefusalDiscardable` | The author of a refused edit may discard it while they still have access, whatever their role now (#259). | `viewer_hides_refusal` |
 | `DiscardWritesNothing` | A discard writes nothing into the record. | `discard_applies_edit` |
 | `StatusOnlyForward` | Saved on device, Queued, Uploading, Synced, never back; Uploading to Queued only when a try gets no answer (#263). | `uploading_before_answer` |
-| `NoCloseWhileUploading` (media) | Close waits until every file is verified or marked Missing. | `close_while_uploading` |
+| `NoCloseWhileUploading` (media) | Close, a Supervisor's or Hum's automatic one, waits until every file is verified or marked Missing. | `close_while_uploading`, `auto_close_while_uploading` |
 | `OnlyLeadsMark` (media) | Only a Supervisor, Manager or Admin marks a file Missing. | `any_role_marks` |
 | `FileKept` (media) | The Missing mark deletes nothing. | `mark_deletes` |
 | `MarkAudited` (media) | The mark is on exactly when the audit trail shows more marks than clears. | `mark_unaudited` |
 | `ArrivalClearsMark` (media) | A file that arrives clears its Missing mark. | `keep_mark` |
 | `LateFileAttaches` (media) | A file that arrives after Close attaches. | `refuse_late_file` |
-| `ArrivalKeepsStatus` (media) | A file's arrival never changes the work order's status. | `reopen_on_arrival` |
+| `ArrivalKeepsStatus` (media) | A file's arrival never reopens the work order; it changes the status only to close Complete work whose type closes automatically. | `reopen_on_arrival` |
 | `EndedUploadsNoPart` (media) | Hum stores no part from a session whose access ended. | `media_no_access_check` |
 
 `OneChoiceSettles` catches `no_clash_lock` first; `SettledChoiceStays` guards the same code. Removing only the receipt check in `pushOne` breaks no rule: the `sync_change` primary key rolls the second copy back (`HumRollsBackDuplicate`), so `no_dedupe_or_key` removes both.
@@ -112,6 +112,7 @@ Sync commit: `1dd52fca8358dd8a1e840f3ab1489d588801a4c8`. `HumSync.tla` was last 
 | --- | --- |
 | `PhoneSendsPart`, `PhoneGetsAnswer`, `PhoneGetsNoAnswer` | the phone uploader (`apps/mobile/src/work-orders/media.ts`), which resumes from the parts Hum holds |
 | `HumStoresPart`, `HumVerifiesFile` | `PUT /api/media/:id/parts/:index` in `apps/server/src/media.ts` (idempotent; the last part checks the digest, stamps `verified_at`, and clears any Missing mark in the same audited update); late creates on Closed work orders attach (`0022_media_missing.sql`) |
+| `TechCompletes` | the move to Complete in `applyWorkOrderCommand` (`apps/server/src/work-orders.ts`), then `closeIfAutomatic` (`apps/server/src/close-out.ts`, #162) in the same transaction; `HumVerifiesFile` and `SomeoneMarksMissing` end with it too |
 | `SupervisorCloses` | `applyWorkOrderCommand`'s Close gate (`apps/server/src/work-orders.ts`) and the `hum_b_work_order_media_gate` trigger (`0022_media_missing.sql`), waiting only for live files neither verified nor Missing |
 | `SomeoneMarksMissing` | `POST /api/media/:id/missing` (`markMissing` in `apps/server/src/media.ts`, `mayMarkMediaMissing` in `apps/server/src/permissions.ts`) and `hum_media_rules` (`packages/db/migrations/0022_media_missing.sql`) |
 

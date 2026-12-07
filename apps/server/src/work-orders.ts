@@ -84,10 +84,13 @@ import {
 } from "./access.ts";
 import { createDowntimeService } from "./asset-downtime.ts";
 import {
+  AUTO_CLOSE_ACTOR,
   applyCloseOutCommand,
   applyCloseOutEdit,
   type CloseOutError,
+  closeIfAutomatic,
   closeOutStateOf,
+  mediaUploading,
   partSuggestionsAt,
   readCloseOut,
   readCloseOutSetting,
@@ -359,16 +362,6 @@ async function readableSite(
   return mayDo(held, "readSiteRecords") ? held : null;
 }
 
-/** WO rule 20: a live photo or recording on it that Hum hasn't verified and no one marked Missing. */
-async function mediaUploading(db: Db, id: string): Promise<boolean> {
-  const res = await db.query(
-    `SELECT 1 FROM media WHERE work_order_id = $1 AND deleted_at IS NULL
-       AND purged_at IS NULL AND verified_at IS NULL AND missing_at IS NULL LIMIT 1`,
-    [id],
-  );
-  return (res.rowCount ?? 0) > 0;
-}
-
 async function setReason(tx: ActorTx, reason: string): Promise<void> {
   await tx.client.query("SELECT set_config('hum.reason', $1, true)", [reason]);
 }
@@ -503,6 +496,15 @@ export async function applyWorkOrderCommand(
     const problem = moveReasonProblem(move.reason);
     if (problem) return { error: "invalid", field: "reason", problem };
   }
+  // A close that finds Hum closed it automatically already wants what is
+  // (WO rule 10): a phone that queued Complete then Close gets no refusal.
+  if (
+    move.kind === "close" &&
+    move.from === "complete" &&
+    current.status === "closed" &&
+    (await closedAutomatically(tx.client, id))
+  )
+    return { row: await readRow(tx.client, id) };
   if (current.status !== move.from)
     return {
       error: isLocked(current.status)
@@ -567,7 +569,21 @@ export async function applyWorkOrderCommand(
     ...(move.from === "scheduled" && step.to === "planned" ? unscheduled : {}),
   });
   await setReason(tx, "");
+  // WO rule 10: a type set to close automatically closes now if nothing holds it.
+  if (step.to === "complete") await closeIfAutomatic(tx, id);
   return { row: await readRow(tx.client, id) };
+}
+
+/** Whether its last status change was Hum closing it automatically. */
+async function closedAutomatically(db: Db, id: string): Promise<boolean> {
+  const res = await db.query<{ kind: string; created_by: string }>(
+    `SELECT kind, created_by FROM work_order_event
+     WHERE work_order_id = $1 AND kind <> 'priority_changed'
+     ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [id],
+  );
+  const last = res.rows[0];
+  return last?.kind === "closed" && last.created_by === AUTO_CLOSE_ACTOR;
 }
 
 /**
