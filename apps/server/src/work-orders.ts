@@ -250,7 +250,7 @@ const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.status, w.status_since, w.urgency, w.priority, w.priority_overridden,
   w.target_from, w.finish_by, w.lead_id, w.assignee_ids, w.crew_id,
   w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id, w.scheduled_start_time,
-  w.readiness, w.follow_up_of, w.follow_up_step_id, w.created_by, w.created_at, w.version, w.field_versions`;
+  w.readiness, w.unplanned, w.follow_up_of, w.follow_up_step_id, w.created_by, w.created_at, w.version, w.field_versions`;
 
 const EVENT_COLUMNS = `e.id, e.site_id, e.work_order_id, e.kind, e.from_status,
   e.to_status, e.from_priority, e.to_priority, e.reason, e.reason_message_key, e.role, e.company_role,

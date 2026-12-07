@@ -1,8 +1,9 @@
-import type { NameplateInput } from "@hum/session";
+import type { NameplateInput, OnTheSpotWork } from "@hum/session";
 import { type MediaMissing, mediaMissingOf } from "@hum/session";
 import {
   type Change,
   type Json,
+  type OnTheSpotStart,
   type Op,
   type PullResponse,
   type Receipt,
@@ -528,6 +529,24 @@ export class DeviceStore {
     return { change_id: changeId, record_id: recordId };
   }
 
+  createAndStart(
+    siteId: string,
+    fields: Omit<OnTheSpotWork, "machine_stopped">,
+    start: OnTheSpotStart,
+  ): string {
+    const id = this.newId();
+    this.enqueue(
+      "create",
+      "work_order",
+      id,
+      siteId,
+      fields,
+      {},
+      { on_the_spot: start },
+    );
+    return id;
+  }
+
   /**
    * Changes fields of a record on the device. Stored before this returns.
    * `reason` goes with a move of a work order's placement, for a locked
@@ -661,6 +680,7 @@ export class DeviceStore {
           {},
           {
             resends: changeId,
+            on_the_spot: change.on_the_spot,
             nameplate:
               receipt?.outcome === "refused" &&
               receipt.detail === "nameplate_read_not_found"
@@ -995,6 +1015,19 @@ export class DeviceStore {
     return this.db.all<OutboxRow>(`${OUTBOX} ORDER BY seq`).map(toEntry);
   }
 
+  /** Keep projecting a start's timer and downtime until the site finishes pulling all of that write. */
+  onTheSpotStarts(): (Change & { on_the_spot: OnTheSpotStart })[] {
+    return this.db
+      .all<OutboxRow>(`${OUTBOX} WHERE outbox.table_name = 'work_order'
+      AND json_type(change, '$.on_the_spot') = 'object'
+      AND (outbox.state <> 'sent' OR json_extract(receipt, '$.outcome') = 'applied')
+      ORDER BY seq`)
+      .map(
+        (row) =>
+          JSON.parse(row.change) as Change & { on_the_spot: OnTheSpotStart },
+      );
+  }
+
   pendingCount(state?: Exclude<OutboxState, "sent">): number {
     return (
       this.db.get<{ n: number }>(
@@ -1230,7 +1263,13 @@ export class DeviceStore {
         if (into === "redownload_record" && !page.more)
           this.finishRedownload(page.site_id);
       }
-      this.dropChangesThePulledCopyShows();
+      this.dropChangesThePulledCopyShows(
+        new Set(
+          response.pages
+            .filter((page) => !page.more)
+            .map((page) => page.site_id),
+        ),
+      );
     });
   }
 
@@ -1257,12 +1296,19 @@ export class DeviceStore {
     );
   }
 
-  private dropChangesThePulledCopyShows(): void {
+  private dropChangesThePulledCopyShows(
+    completeSites: ReadonlySet<string>,
+  ): void {
     const recordsWithAShownChange = new Set<string>();
     for (const entry of this.outbox()) {
       const key = JSON.stringify([entry.change.table, entry.change.record_id]);
       if (shownAsEntered(entry)) recordsWithAShownChange.add(key);
-      else if (!recordsWithAShownChange.has(key) && this.serverCopyHolds(entry))
+      else if (
+        (!entry.change.on_the_spot ||
+          completeSites.has(entry.change.site_id)) &&
+        !recordsWithAShownChange.has(key) &&
+        this.serverCopyHolds(entry)
+      )
         this.db.run("DELETE FROM outbox WHERE seq = ?", [entry.seq]);
     }
   }
@@ -1344,8 +1390,9 @@ export class DeviceStore {
     {
       resends,
       nameplate,
+      on_the_spot,
       reason,
-    }: Pick<Change, "resends" | "nameplate" | "reason"> = {},
+    }: Pick<Change, "resends" | "nameplate" | "on_the_spot" | "reason"> = {},
   ): string {
     const change: Change = {
       change_id: this.newId(),
@@ -1359,6 +1406,7 @@ export class DeviceStore {
       ...(this.isOffline ? { made_offline: this.isOffline() } : {}),
       ...(resends ? { resends } : {}),
       ...(nameplate ? { nameplate } : {}),
+      ...(on_the_spot ? { on_the_spot } : {}),
       ...(reason === undefined ? {} : { reason }),
       ...this.access(),
     };

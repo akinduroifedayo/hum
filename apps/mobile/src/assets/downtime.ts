@@ -26,6 +26,28 @@ export function downtimeByAsset(
     });
     if (parsed) rows.set(record.id, parsed);
   }
+  for (const change of store.onTheSpotStarts()) {
+    const asset = change.fields.asset_id;
+    if (
+      change.site_id !== siteId ||
+      !change.on_the_spot?.machine_stopped ||
+      typeof asset !== "string" ||
+      rows.has(change.record_id) ||
+      [...rows.values()].some(
+        (row) => row.asset_id === asset && row.restarted_at === null,
+      )
+    )
+      continue;
+    rows.set(change.record_id, {
+      id: change.record_id,
+      site_id: siteId,
+      asset_id: asset,
+      work_order_id: change.record_id,
+      stopped_at: change.made_at,
+      restarted_at: null,
+      version: 0,
+    });
+  }
   for (const pending of store.commandsShown(table)) {
     const existing = rows.get(pending.record_id);
     const command = existing && parseDowntimeCommand(pending.fields);
@@ -65,5 +87,10 @@ export function changeAssetDowntime(
   id: string,
   input: DowntimeCommand,
 ) {
-  store.command(table, id, { ...input });
+  const pending = store
+    .onTheSpotStarts()
+    .find(
+      (change) => change.record_id === id && change.on_the_spot.machine_stopped,
+    );
+  store.command(table, id, { ...input }, pending?.site_id);
 }

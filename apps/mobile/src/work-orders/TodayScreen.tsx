@@ -31,9 +31,14 @@ import {
 } from "./hold-model.ts";
 import { workOrderPill } from "./media.ts";
 import { codeOf, placeOf, unbroken } from "./model.ts";
+import { OnTheSpotSheet } from "./OnTheSpotSheet";
 import { promptTodayStart, todayStartChanged } from "./TodayStart";
 import type { TodayRow } from "./today.ts";
-import { type PhoneWorkOrders, StatusChip } from "./WorkOrdersScreen";
+import {
+  type PhoneWorkOrders,
+  StatusChip,
+  UnplannedPill,
+} from "./WorkOrdersScreen";
 
 export function TodayScreen({
   data,
@@ -42,6 +47,10 @@ export function TodayScreen({
   onAll,
   onRetrySync,
   refreshCount,
+  starting,
+  onStartOnSpot,
+  onCloseOnSpot,
+  showOnSpotLink,
 }: {
   data: PhoneWorkOrders;
   source: NonNullable<PhoneWorkOrders["today"]>;
@@ -49,6 +58,10 @@ export function TodayScreen({
   onAll?: () => void;
   onRetrySync: () => void;
   refreshCount: number;
+  starting: boolean;
+  onStartOnSpot: () => void;
+  onCloseOnSpot: () => void;
+  showOnSpotLink: boolean;
 }) {
   const { colors } = useShell();
   const status = useShellStatus();
@@ -170,6 +183,24 @@ export function TodayScreen({
             align="start"
           />
         </View>
+      ) : null}
+      {source.onTheSpot && showOnSpotLink && count > 0 ? (
+        <TextButton
+          label={t("mobile.onTheSpot.titleBreakdown")}
+          align="start"
+          onPress={onStartOnSpot}
+        />
+      ) : null}
+      {starting && source.onTheSpot ? (
+        <OnTheSpotSheet
+          data={data}
+          source={source.onTheSpot}
+          offline={offline}
+          running={sections.active
+            .filter((row) => row.timer.state === "running")
+            .map((row) => row.order.code ?? row.order.title)}
+          onClose={onCloseOnSpot}
+        />
       ) : null}
       {startError ? (
         <HumText
@@ -313,6 +344,13 @@ export function TodayScreen({
                 })
               : t("mobile.work-orders.TodayScreen.TodayScreen.7")}
           </HumText>
+          {source.onTheSpot ? (
+            <TextButton
+              label={t("mobile.onTheSpot.titleBreakdown")}
+              onPress={onStartOnSpot}
+              align="start"
+            />
+          ) : null}
         </View>
       ) : null}
       {onAll ? (
@@ -474,7 +512,9 @@ function TodayCard({
         >
           <View style={[styles.metaRow, large && styles.stackMeta]}>
             <View style={styles.badges}>
-              <RecordTag code={code} />
+              {order.code || !order.unplanned ? (
+                <RecordTag code={code} />
+              ) : null}
               {active || hold ? <StatusChip status={order.status} /> : null}
             </View>
             {order.scheduled_start_time && !featured ? (
@@ -527,11 +567,7 @@ function TodayCard({
             </HumText>
           ) : null}
           {stopped ? <StoppedSignal /> : null}
-          {active && order.scheduled_day === null ? (
-            <HumText type="meta" color={colors.textSecondary}>
-              {t("mobile.work-orders.TodayScreen.TodayCard")}
-            </HumText>
-          ) : null}
+          {order.unplanned ? <UnplannedPill /> : null}
           {timerLine ? (
             <HumText type="meta" mono color={colors.textSecondary}>
               {timerLine}

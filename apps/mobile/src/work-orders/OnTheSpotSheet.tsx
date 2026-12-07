@@ -1,0 +1,322 @@
+import { t } from "@hum/i18n/mobile";
+import {
+  type OnTheSpotWork,
+  titleProblem,
+  type Urgency,
+  urgencies,
+  urgencyLabels,
+  urgencyLines,
+  workTypeLabels,
+} from "@hum/session";
+import { radius, spacing } from "@hum/tokens";
+import { useRef, useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  View,
+} from "react-native";
+import { Segments } from "../asset-types/ui";
+import { PrimaryButton, TextButton } from "../auth/ui";
+import { ScanScreen } from "../labels/ScanScreen";
+import { useBack } from "../shell/back-handler.ts";
+import { useTopInset } from "../shell/frame";
+import { Icon } from "../shell/icons";
+import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
+import { HumText, Press, useShell } from "../shell/ui";
+import { workOrderCopy as words } from "./copy.ts";
+import { Choice, Input, type PhoneWorkOrders } from "./WorkOrdersScreen";
+
+export function OnTheSpotSheet({
+  data,
+  source,
+  offline,
+  running,
+  onClose,
+}: {
+  data: PhoneWorkOrders;
+  source: NonNullable<NonNullable<PhoneWorkOrders["today"]>["onTheSpot"]>;
+  offline: boolean;
+  running: string[];
+  onClose: () => void;
+}) {
+  const { colors, platform } = useShell();
+  const top = useTopInset();
+  const [type, setType] = useState<OnTheSpotWork["work_type"]>("breakdown");
+  const [assetId, setAsset] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [urgency, setUrgency] = useState<Urgency | null>(null);
+  const [stopped, setStopped] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState(false);
+  const [tried, setTried] = useState(false);
+  const submitted = useRef(false);
+  useBack(onClose);
+  const assets = data.assets.filter((a) => a.state !== "retired");
+  const asset = assets.find((a) => a.id === assetId);
+  const alreadyStopped = asset?.downtime?.restarted_at === null;
+  const choose = (id: string | null) => {
+    setAsset(id);
+    setStopped(false);
+    setScanError(false);
+  };
+  const save = () => {
+    setTried(true);
+    if (!asset || !urgency || titleProblem(title) || submitted.current) return;
+    submitted.current = true;
+    const result = source.start({
+      asset_id: asset.id,
+      location_id: asset.location_id,
+      title,
+      urgency,
+      work_type: type,
+      machine_stopped: stopped || alreadyStopped,
+    });
+    if (result.ok) onClose();
+    else {
+      submitted.current = false;
+      setScanError(true);
+    }
+  };
+  return (
+    <Modal
+      animationType="slide"
+      presentationStyle={platform === "ios" ? "formSheet" : "fullScreen"}
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView
+        behavior={platform === "ios" ? "padding" : undefined}
+        style={[
+          styles.fill,
+          {
+            backgroundColor: colors.canvas,
+            paddingTop: platform === "ios" ? spacing.md : top,
+          },
+        ]}
+      >
+        <View style={[styles.header, { borderColor: colors.hairline }]}>
+          <View style={styles.fill}>
+            <HumText
+              accessibilityRole="header"
+              type="title-section"
+              color={colors.textPrimary}
+            >
+              {type === "breakdown"
+                ? t("mobile.onTheSpot.titleBreakdown")
+                : t("mobile.onTheSpot.titleSafety")}
+            </HumText>
+            <HumText type="body" color={colors.textSecondary}>
+              {t("mobile.onTheSpot.subtitle")}
+            </HumText>
+          </View>
+          <TextButton label={words.cancel} onPress={onClose} />
+        </View>
+        <PinnedBarScope
+          style={styles.fill}
+          bar={
+            <PinnedActionBar>
+              <PrimaryButton
+                gloved
+                label={t("mobile.onTheSpot.start")}
+                onPress={save}
+              />
+            </PinnedActionBar>
+          }
+        >
+          {(clearance) => (
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={[
+                styles.body,
+                { paddingBottom: (clearance ?? 0) + spacing.lg },
+              ]}
+            >
+              <Segments
+                stackLarge
+                label={words.workType}
+                value={type}
+                onChange={setType}
+                choices={[
+                  { value: "breakdown", label: workTypeLabels.breakdown },
+                  { value: "safety", label: workTypeLabels.safety },
+                ]}
+              />
+              <View style={styles.row}>
+                <View style={styles.fill}>
+                  <Choice
+                    label={words.asset}
+                    placeholder={words.chooseAsset}
+                    value={assetId}
+                    onChange={choose}
+                    options={assets.map((a) => ({
+                      value: a.id,
+                      label: a.name,
+                      sub: [
+                        a.code,
+                        data.places.find((p) => p.id === a.location_id)?.name,
+                      ]
+                        .filter(Boolean)
+                        .join(" · "),
+                    }))}
+                    error={
+                      scanError
+                        ? t("mobile.onTheSpot.scanMiss")
+                        : tried && !asset
+                          ? words.pickAsset
+                          : null
+                    }
+                  />
+                </View>
+                <Press
+                  label={t("mobile.labels.copy.labelCopy.scan")}
+                  onPress={() => setScanning(true)}
+                  style={[styles.scan, { backgroundColor: colors.surface }]}
+                >
+                  <Icon name="scan" size={22} color={colors.textPrimary} />
+                </Press>
+              </View>
+              <Input
+                label={t("mobile.onTheSpot.problem")}
+                multiline
+                value={title}
+                onChange={setTitle}
+                error={
+                  tried && titleProblem(title)
+                    ? t("mobile.onTheSpot.titleLength")
+                    : null
+                }
+              />
+              <View
+                style={[styles.toggle, { backgroundColor: colors.surface }]}
+              >
+                <HumText type="body-large" color={colors.textPrimary}>
+                  {t("mobile.onTheSpot.stopped")}
+                </HumText>
+                <Switch
+                  accessibilityLabel={t("mobile.onTheSpot.stopped")}
+                  disabled={alreadyStopped}
+                  value={alreadyStopped || stopped}
+                  onValueChange={setStopped}
+                />
+              </View>
+              <Choice
+                label={words.urgency}
+                placeholder={t("mobile.onTheSpot.urgency")}
+                value={urgency}
+                onChange={setUrgency}
+                options={urgencies.map((value) => ({
+                  value,
+                  label: urgencyLabels[value],
+                  sub: urgencyLines[value],
+                }))}
+                error={tried && !urgency ? t("mobile.onTheSpot.urgency") : null}
+              />
+              {running.length ? (
+                <HumText type="body" color={colors.textSecondary}>
+                  {t("mobile.onTheSpot.switch", { work: running.join(", ") })}
+                </HumText>
+              ) : null}
+              {offline ? (
+                <View
+                  style={[styles.note, { backgroundColor: colors.amberBg }]}
+                >
+                  <Icon
+                    name="no-connection"
+                    size={18}
+                    color={colors.amberText}
+                  />
+                  <HumText
+                    style={styles.fill}
+                    type="body"
+                    color={colors.textPrimary}
+                  >
+                    {t("mobile.onTheSpot.offline")}
+                  </HumText>
+                </View>
+              ) : null}
+            </ScrollView>
+          )}
+        </PinnedBarScope>
+      </KeyboardAvoidingView>
+      {scanning ? (
+        <ScanScreen
+          siteName={data.siteName}
+          opening={null}
+          onClearOpening={() => {}}
+          resolve={async (text) => {
+            const result = source.scan(text);
+            return result.outcome === "ask_server"
+              ? { outcome: "offline_miss" }
+              : result;
+          }}
+          matches={(q) =>
+            assets
+              .filter(
+                (a) =>
+                  q.trim() &&
+                  [a.code, a.name].some((s) =>
+                    s?.toLowerCase().includes(q.trim().toLowerCase()),
+                  ),
+              )
+              .map((a) => ({
+                site_id: source.siteId,
+                record: { kind: "asset", id: a.id, name: a.name, code: a.code },
+              }))
+          }
+          decide={(found) => ({ outcome: "open", record: found.record })}
+          nameOfSite={() => data.siteName}
+          onOpen={(record) => {
+            setScanning(false);
+            if (
+              record.kind === "asset" &&
+              assets.some((a) => a.id === record.id)
+            )
+              choose(record.id);
+            else setScanError(true);
+          }}
+          onSwitch={() => {
+            setScanning(false);
+            setScanError(true);
+          }}
+          onClose={() => setScanning(false)}
+        />
+      ) : null}
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  body: { padding: spacing.lg, gap: spacing.lg },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: spacing.lg,
+    gap: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  row: { flexDirection: "row", alignItems: "flex-end", gap: spacing.sm },
+  scan: {
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radius.sm,
+  },
+  toggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: spacing.md,
+    borderRadius: radius.sm,
+  },
+  note: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.sm,
+  },
+});

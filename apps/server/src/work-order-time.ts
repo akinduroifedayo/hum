@@ -30,6 +30,7 @@ import {
   workOrderPlanOf,
   workOrderTimeOf,
 } from "@hum/session";
+import type { OnTheSpotStart } from "@hum/sync";
 import type { Pool, PoolClient } from "pg";
 import {
   actAs,
@@ -400,6 +401,56 @@ export async function stopTimersForComplete(
       });
     }
   }
+}
+
+/** Close this technician’s prior intervals at the start they sent. A later start on
+ * another device bounds this one, even if that later interval has already ended. */
+export async function switchTimersForStart(
+  tx: ActorTx,
+  site: string,
+  person: string,
+  at: string,
+  timerSnapshot: OnTheSpotStart["timer_snapshot"],
+): Promise<string | null> {
+  // Two phones can start work for the same technician before either has pulled the other.
+  await tx.client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('work-timer:' || $1::text, 0))",
+    [person],
+  );
+  const candidates = await tx.client.query<{ id: string }>(
+    `SELECT w.id FROM work_order w WHERE w.site_id = $1 AND w.status NOT IN ('complete', 'closed', 'cancelled')
+       AND EXISTS (SELECT 1 FROM work_order_time t WHERE t.work_order_id = w.id AND t.person_id = $2 AND t.kind = 'start')
+       ORDER BY w.id FOR NO KEY UPDATE`,
+    [site, person],
+  );
+  const next = await tx.client.query<{ at: Date | null }>(
+    "SELECT min(started_at) AS at FROM work_order_time WHERE site_id=$1 AND person_id=$2 AND kind='start' AND started_at > $3",
+    [site, person, at],
+  );
+  const switchedAt = next.rows[0]?.at?.toISOString() ?? null;
+  for (const { id: previous } of candidates.rows) {
+    const sheet = timeSheet(
+      await timeOf(tx.client, previous),
+      await holdsOf(tx.client, previous),
+      at,
+    );
+    const since = sheet.people.find((p) => p.person_id === person)?.running;
+    if (!since || since > at) continue;
+    const seen = timerSnapshot.find(
+      (p) => p.work_order_id === previous && p.since === since,
+    );
+    // This person's existing interval must end even if the job has since been reassigned.
+    await createRecord(tx, "work_order_time", {
+      ...(seen && { id: seen.stop_id }),
+      site_id: site,
+      work_order_id: previous,
+      person_id: person,
+      kind: "stop",
+      ended_at: at,
+      stop_reason: "switched",
+    });
+  }
+  return switchedAt;
 }
 
 /** When the work order last moved into Complete, by the device's clock when earlier. */

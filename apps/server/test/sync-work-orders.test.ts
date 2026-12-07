@@ -368,3 +368,206 @@ test("an edit that arrives after Cancel is attached as a note when accepted; the
   );
   assert.equal(resolution.rows[0]?.resolution, "noted");
 });
+
+test("on-the-spot Breakdown and Safety create and start once; the planner sees the creator, device time and unplanned work", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const phone = await s.h.device(s.tech, "on-the-spot");
+  await phone.engine.syncUntilDrained();
+  const fields = {
+    title: "Motor rattles",
+    asset_id: s.motor.id,
+    location_id: s.line.id,
+    work_type: "breakdown",
+    urgency: "high",
+  } as const;
+  const start = {
+    person_id: s.tech,
+    machine_stopped: true,
+    timer_snapshot: [],
+  };
+  const first = phone.store.createAndStart(s.site.id, fields, start);
+  const [sent] = phone.store.outbox().map((e) => e.change);
+  assert.ok(sent);
+  await phone.engine.syncUntilDrained();
+  assert.equal(
+    (await phone.transport.push({ changes: [sent] })).receipts[0]?.replayed,
+    true,
+  );
+  const order = phone.store.record("work_order", first)?.data;
+  assert.equal(order?.status, "in_progress");
+  assert.equal(order.unplanned, true);
+  assert.equal(order.lead_id, s.tech);
+  assert.equal(
+    Date.parse(String(order.status_since)),
+    Date.parse(sent.made_at),
+  );
+  assert.equal(order.code, "WO-0001");
+  await s.web("planner", "PATCH", `/api/work-orders/${first}`, {
+    lead_id: s.planner,
+  });
+  const second = phone.store.createAndStart(
+    s.site.id,
+    { ...fields, work_type: "safety" },
+    {
+      ...start,
+      timer_snapshot: [
+        {
+          work_order_id: first,
+          since: sent.made_at,
+          stop_id: crypto.randomUUID(),
+        },
+      ],
+    },
+  );
+  await phone.engine.syncUntilDrained();
+  const detail = await s.web("planner", "GET", `/api/work-orders/${second}`);
+  assert.equal(detail.work_order.status, "in_progress");
+  assert.equal((detail.work_order as { unplanned?: boolean }).unplanned, true);
+  assert.equal(
+    await count(
+      s.h.pool,
+      "SELECT count(*) AS n FROM asset_downtime WHERE asset_id=$1",
+      [s.motor.id],
+    ),
+    1,
+  );
+  assert.equal(
+    await count(
+      s.h.pool,
+      "SELECT count(*) AS n FROM work_order_time WHERE work_order_id=$1 AND person_id=$2",
+      [first, s.tech],
+    ),
+    2,
+  );
+  assert.equal(
+    await count(
+      s.h.pool,
+      "SELECT count(*) AS n FROM work_order_time WHERE work_order_id=$1 AND person_id=$2",
+      [second, s.tech],
+    ),
+    1,
+  );
+  const other = await s.h.device(s.tech, "offline-spare");
+  const earlier = {
+    ...sent,
+    record_id: crypto.randomUUID(),
+    change_id: crypto.randomUUID(),
+    made_at: new Date(Date.parse(sent.made_at) - 60_000).toISOString(),
+    made_offline: true,
+    on_the_spot: { ...start, machine_stopped: false },
+  };
+  assert.equal(
+    (await other.transport.push({ changes: [earlier] })).receipts[0]?.outcome,
+    "applied",
+  );
+  assert.equal(
+    await count(
+      s.h.pool,
+      "SELECT count(*) AS n FROM work_order_time WHERE work_order_id=$1 AND stop_reason='switched'",
+      [earlier.record_id],
+    ),
+    1,
+  );
+  assert.equal(
+    await count(
+      s.h.pool,
+      "SELECT count(*) AS n FROM work_order_time WHERE work_order_id=$1 AND kind='stop'",
+      [second],
+    ),
+    0,
+  );
+  const kept = await s.h.pool.query<{ ended_at: Date }>(
+    "SELECT ended_at FROM work_order_time WHERE work_order_id=$1 AND kind='stop'",
+    [earlier.record_id],
+  );
+  assert.equal(kept.rows[0]?.ended_at.toISOString(), sent.made_at);
+  assert.equal(
+    await count(
+      s.h.pool,
+      "SELECT count(*) AS n FROM work_order_event WHERE work_order_id=$1 AND made_offline AND kind='created' AND role='Technician'",
+      [earlier.record_id],
+    ),
+    1,
+  );
+  // A collision in a derived row must roll back the work order and preceding timer switches.
+  const {
+    rows: [existingTime],
+  } = await s.h.pool.query<{ id: string }>(
+    "SELECT id FROM work_order_time WHERE work_order_id=$1 AND kind='stop'",
+    [first],
+  );
+  assert.ok(existingTime);
+  const failed = {
+    ...sent,
+    change_id: crypto.randomUUID(),
+    record_id: existingTime.id,
+    made_at: new Date().toISOString(),
+  };
+  assert.equal(
+    (await phone.transport.push({ changes: [failed] })).receipts[0]?.outcome,
+    "refused",
+  );
+  assert.equal(
+    await count(s.h.pool, "SELECT count(*) AS n FROM work_order WHERE id=$1", [
+      failed.record_id,
+    ]),
+    0,
+  );
+  assert.equal(
+    await count(
+      s.h.pool,
+      "SELECT count(*) AS n FROM work_order_time WHERE work_order_id=$1 AND kind='stop'",
+      [second],
+    ),
+    0,
+  );
+  const forged = async (change: typeof sent, token = phone.transport) =>
+    (
+      await token.push({
+        changes: [
+          {
+            ...change,
+            record_id: crypto.randomUUID(),
+            change_id: crypto.randomUUID(),
+          },
+        ],
+      })
+    ).receipts[0]?.outcome;
+  const rejected: Record<string, Json>[] = [
+    { lead_id: s.planner },
+    { work_type: "corrective" },
+    { status: "in_progress" },
+    { title: null },
+    { asset_id: null },
+    { location_id: null },
+  ];
+  for (const patch of rejected) {
+    assert.equal(
+      await forged({ ...sent, fields: { ...fields, ...patch } }),
+      "refused",
+    );
+  }
+  const planner = await s.h.device(s.planner, "planner");
+  assert.equal(
+    await forged(
+      { ...sent, on_the_spot: { ...start, person_id: s.planner } },
+      planner.transport,
+    ),
+    "refused",
+  );
+  const ordinary = planner.store.create(
+    "work_order",
+    s.site.id,
+    s.fields(),
+  ).record_id;
+  await planner.engine.syncUntilDrained();
+  assert.equal(
+    planner.store.record("work_order", ordinary)?.data.unplanned,
+    false,
+  );
+  assert.equal(
+    planner.store.record("work_order", ordinary)?.data.status,
+    "approved",
+  );
+});

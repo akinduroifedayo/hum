@@ -24,6 +24,34 @@ describe("protocol parsing at the server boundary", () => {
     assert.deepEqual(changes[0]?.fields, { name: "North Plant" });
   });
 
+  it("accepts on-the-spot metadata only on a work order create with valid timer snapshots", () => {
+    const start = {
+      person_id: change.site_id,
+      machine_stopped: false,
+      timer_snapshot: [],
+    };
+    const create = {
+      ...change,
+      table: "work_order",
+      op: "create",
+      on_the_spot: start,
+    };
+    assert.deepEqual(
+      parsePushRequest({ changes: [create] }).changes[0]?.on_the_spot,
+      start,
+    );
+    for (const bad of [
+      { ...create, op: "update" },
+      { ...create, table: "asset" },
+      {
+        ...create,
+        on_the_spot: { ...start, timer_snapshot: [{ since: "bad" }] },
+      },
+    ]) {
+      assert.throws(() => parsePushRequest({ changes: [bad] }), ProtocolError);
+    }
+  });
+
   it("keeps a change's reason as sent", () => {
     const { changes } = parsePushRequest({
       changes: [{ ...change, reason: " Breakdown on line 3 " }],

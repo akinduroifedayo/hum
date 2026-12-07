@@ -3,6 +3,18 @@ import type { Catalog } from "../../index.ts";
 // English words for the mobile surface, keyed "mobile.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const mobile = {
+  "mobile.onTheSpot.titleBreakdown": "Start a Breakdown now",
+  "mobile.onTheSpot.titleSafety": "Start Safety work now",
+  "mobile.onTheSpot.subtitle": "Skips triage. Flagged Unplanned.",
+  "mobile.onTheSpot.problem": "What’s wrong?",
+  "mobile.onTheSpot.stopped": "Machine is stopped",
+  "mobile.onTheSpot.offline":
+    "No connection. It starts on this phone now. Code given when it uploads; the planner sees it then.",
+  "mobile.onTheSpot.start": "Create and start",
+  "mobile.onTheSpot.urgency": "Choose urgency",
+  "mobile.onTheSpot.titleLength": "Describe the problem in 1–200 characters.",
+  "mobile.onTheSpot.scanMiss": "Choose an active asset saved at this site.",
+  "mobile.onTheSpot.switch": "Starting this pauses your timer on {work}.",
   "mobile.SignedIn.SignedIn.content.sheetFooter.syncState": "Live",
   "mobile.asset-types.copy.plural": "{one}s",
   "mobile.asset-types.copy.typesScreen.title": "Asset types",

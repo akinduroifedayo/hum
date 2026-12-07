@@ -36,6 +36,7 @@ import {
   parseTimeEntryInput,
   parseTriageDecision,
   parseWorkOrderMove,
+  titleProblem,
 } from "@hum/session";
 import {
   type Change,
@@ -43,6 +44,7 @@ import {
   CursorRefused,
   type Json,
   needsFor,
+  type OnTheSpotStart,
   type PullPage,
   type PullRequest,
   type PullResponse,
@@ -101,7 +103,7 @@ import {
 } from "./nameplate.ts";
 import { applyTriageDecision, type TriageCommandError } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
-import { applyTimeEntry } from "./work-order-time.ts";
+import { applyTimeEntry, switchTimersForStart } from "./work-order-time.ts";
 import {
   applyWorkOrderCommand,
   applyWorkOrderOrPriority,
@@ -722,6 +724,114 @@ export function createSyncService({
     };
   }
 
+  async function createAndStart(
+    tx: ActorTx,
+    who: Identity,
+    change: Change,
+    start: OnTheSpotStart,
+  ): Promise<Receipt> {
+    const { site_id: site, record_id: id, fields } = change;
+    const held = await rolesAt(tx.client, who.person_id, site);
+    if (!held.site.includes("Technician") || start.person_id !== who.person_id)
+      return refuse(change, "not_allowed");
+    const allowed = [
+      "title",
+      "asset_id",
+      "location_id",
+      "work_type",
+      "urgency",
+    ];
+    const extra = Object.keys(fields).find((key) => !allowed.includes(key));
+    if (extra) return refuse(change, "field_not_writable", extra);
+    if (fields.work_type !== "breakdown" && fields.work_type !== "safety")
+      return refuse(change, "invalid", "work_order_start_status");
+    if (typeof fields.asset_id !== "string" || !UUID_TEXT.test(fields.asset_id))
+      return refuse(change, "invalid", "work_order_asset_missing");
+
+    if (typeof fields.title !== "string" || titleProblem(fields.title))
+      return refuse(change, "invalid", "title_invalid");
+    if (
+      typeof fields.location_id !== "string" ||
+      !UUID_TEXT.test(fields.location_id)
+    )
+      return refuse(change, "invalid", "work_order_location_missing");
+    const madeAt = deviceTime(change.made_at);
+    const at = new Date(
+      Math.min(madeAt?.getTime() ?? Date.now(), Date.now()),
+    ).toISOString();
+    await setAuditContext(tx, { role: { role: "Technician", company: false } });
+    const switchedAt = await switchTimersForStart(
+      tx,
+      site,
+      who.person_id,
+      at,
+      start.timer_snapshot,
+    );
+    // Concurrent reports of the same stopped machine share its open interval.
+    await tx.client.query(
+      "SELECT id FROM asset WHERE id = $1 AND site_id = $2 FOR UPDATE",
+      [fields.asset_id, site],
+    );
+    const given = await workOrderGiven(tx, change);
+    if (!given) return refuse(change, "invalid", "urgency_invalid");
+    const order = await createRecord(tx, "work_order", {
+      ...fields,
+      ...given,
+      id,
+      site_id: site,
+      status: "in_progress",
+      unplanned: true,
+      lead_id: who.person_id,
+    });
+    const timer = await applyTimeEntry(
+      tx,
+      who.person_id,
+      id,
+      { id, kind: "start", at },
+      { siteId: site, madeAt },
+    );
+    if ("error" in timer) return commandRefusal(change, timer);
+    if (switchedAt) {
+      const stop = await applyTimeEntry(
+        tx,
+        who.person_id,
+        id,
+        { kind: "stop", at: switchedAt, reason: "switched" },
+        { siteId: site, madeAt },
+      );
+      if ("error" in stop) return commandRefusal(change, stop);
+    }
+    if (start.machine_stopped) {
+      const open = await tx.client.query(
+        "SELECT 1 FROM asset_downtime WHERE asset_id = $1 AND restarted_at IS NULL AND deleted_at IS NULL",
+        [fields.asset_id],
+      );
+      if (!open.rowCount) {
+        const stop = await insertAssetDowntime(
+          tx,
+          who.person_id,
+          site,
+          id,
+          {
+            asset_id: fields.asset_id,
+            work_order_id: id,
+            stopped_at: at,
+            restarted_at: null,
+          },
+          madeAt,
+        );
+        if ("error" in stop) return commandRefusal(change, stop);
+      }
+    }
+    return {
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: order.version,
+      field_versions: order.field_versions,
+      conflicts: [],
+    };
+  }
+
   async function apply(
     tx: ActorTx,
     who: Identity,
@@ -729,6 +839,12 @@ export function createSyncService({
     change: Change,
     { late = false }: { late?: boolean } = {},
   ): Promise<Receipt> {
+    if (
+      change.on_the_spot &&
+      change.op === "create" &&
+      entry.table === "work_order"
+    )
+      return createAndStart(tx, who, change, change.on_the_spot);
     if (change.op === "create" && entry.table === "work_order_time")
       return timeEntry(tx, who, change, late);
     if (change.op === "create" && CHECKLIST_TABLES.includes(entry.table))
@@ -2267,6 +2383,8 @@ export function createSyncService({
     await tx.client.query("SAVEPOINT apply_change");
     try {
       const receipt = await apply(tx, who, entry, change);
+      if (change.on_the_spot && receipt.outcome === "refused")
+        await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
       await tx.client.query("RELEASE SAVEPOINT apply_change");
       return receipt;
     } catch (err) {

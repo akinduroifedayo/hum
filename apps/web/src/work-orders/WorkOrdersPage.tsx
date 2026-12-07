@@ -243,6 +243,7 @@ export function WorkOrdersPage({
     online,
     active: reads,
     refreshProjection: board === "work_orders",
+    watchQueue: board === "work_orders" && mayHere(session, "planWorkOrders"),
   });
   const { list, details, loadDetail, reload } = works;
   const view = list.kind === "loading" ? null : list.view;
@@ -1835,6 +1836,11 @@ function WorkOrderList({
                       >
                         <span className="wo-row-title">{w.title}</span>
                         <span className="wo-row-meta">{placeText(w)}</span>
+                        {w.unplanned ? (
+                          <span className="wo-unplanned">
+                            {t("web.workOrders.unplanned")}
+                          </span>
+                        ) : null}
                         {isStopped(w) ? <StoppedSignal /> : null}
                         {breakIn.has(w.id) ? <BreakInPill /> : null}
                       </button>
@@ -1980,6 +1986,11 @@ function Queue({
             >
               <span className="wo-card-line">
                 <span className="hum-tag-id">{codeOf(w)}</span>
+                {w.unplanned ? (
+                  <span className="wo-unplanned">
+                    {t("web.workOrders.unplanned")}
+                  </span>
+                ) : null}
                 {isStopped(w) ? <StoppedSignal /> : null}
                 <StatusPill status={w.status} />
               </span>
@@ -2097,6 +2108,9 @@ function WorkOrderSheet({
 }) {
   const order = detail.work_order;
   const header = priorityHeader(order, timeZone);
+  const creator =
+    order.unplanned &&
+    detail.events.find((e) => e.kind === "created")?.actor_name;
   const block = planBlock(order, plan);
   const mark = (field: string) => (
     <FieldMark
@@ -2112,6 +2126,11 @@ function WorkOrderSheet({
         <p className="wo-meta">
           <span className="hum-tag-id">{codeOf(order)}</span>
           <span>{workTypeLine(order, subTypes)}</span>
+          {order.unplanned ? (
+            <span className="wo-unplanned">
+              {t("web.workOrders.unplanned")}
+            </span>
+          ) : null}
           {breakIn ? <BreakInPill /> : null}
           {mark("work_type")}
           {mark("sub_type_id")}
@@ -2119,6 +2138,13 @@ function WorkOrderSheet({
           <span>{header.finish}</span>
         </p>
         <h1 className="wo-title">{order.title}</h1>
+        {creator ? (
+          <p className="wo-row-meta">
+            {t("web.workOrders.startedBy", {
+              name: creator,
+            })}
+          </p>
+        ) : null}
         {mark("title")}
         {assetPlate}
         {source ? (

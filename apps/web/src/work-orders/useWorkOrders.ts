@@ -109,6 +109,7 @@ export function useWorkOrders({
   online,
   active,
   refreshProjection,
+  watchQueue,
 }: {
   api: WorkOrdersApi;
   siteId: string;
@@ -116,36 +117,75 @@ export function useWorkOrders({
   active: boolean;
   /** The Planner refreshes its list once at the end of a placement. */
   refreshProjection: boolean;
+  watchQueue: boolean;
 }): WorkOrders {
   const [list, setList] = useState<ListState>({ kind: "loading" });
   const [details, setDetails] = useState<Record<string, DetailState>>({});
   const site = useRef(siteId);
   const listRequest = useRef(0);
+  const pendingList = useRef(0);
+  const writeVersion = useRef(0);
+  const pendingWrites = useRef(new Map<string, number>());
   site.current = siteId;
 
-  const reload = useCallback(() => {
-    const asked = siteId;
-    const request = ++listRequest.current;
-    void api.list(asked).then((result) => {
-      if (site.current !== asked || listRequest.current !== request) return;
-      const now = new Date().toISOString();
-      setList((was) =>
-        result.ok
-          ? { kind: "loaded", view: result.value, at: now }
-          : {
-              kind: "failed",
-              failure: result.error,
-              view: was.kind === "loading" ? null : was.view,
-              at: was.kind === "loading" ? null : was.at,
-            },
-      );
-    });
-  }, [api, siteId]);
+  const loadList = useCallback(
+    (background: boolean) => {
+      const asked = siteId;
+      const revision = writeVersion.current;
+      const request = ++listRequest.current;
+      pendingList.current = request;
+      void api
+        .list(asked)
+        .then((result) => {
+          if (
+            site.current !== asked ||
+            listRequest.current !== request ||
+            (background && revision !== writeVersion.current)
+          )
+            return;
+          const now = new Date().toISOString();
+          setList((was) =>
+            result.ok
+              ? { kind: "loaded", view: result.value, at: now }
+              : {
+                  kind: "failed",
+                  failure: result.error,
+                  view: was.kind === "loading" ? null : was.view,
+                  at: was.kind === "loading" ? null : was.at,
+                },
+          );
+        })
+        .finally(() => {
+          if (pendingList.current === request) pendingList.current = 0;
+        });
+    },
+    [api, siteId],
+  );
+
+  const reload = useCallback(() => loadList(false), [loadList]);
 
   useEffect(() => {
     void online;
     if (active) reload();
   }, [active, online, reload]);
+
+  useEffect(() => {
+    if (!active || !online || !watchQueue) return;
+    const refresh = () => {
+      if (
+        !document.hidden &&
+        !pendingList.current &&
+        !pendingWrites.current.get(siteId)
+      )
+        loadList(true);
+    };
+    const timer = window.setInterval(refresh, 2000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [active, online, watchQueue, loadList, siteId]);
 
   const settle = useCallback(
     (id: string, result: WorkOrdersResult<WorkOrderDetail>, asked: string) => {
@@ -183,7 +223,16 @@ export function useWorkOrders({
       changesBreakIn = false,
     ) => {
       const asked = siteId;
-      const result = await call;
+      ++writeVersion.current;
+      pendingWrites.current.set(
+        asked,
+        (pendingWrites.current.get(asked) ?? 0) + 1,
+      );
+      const result = await call.finally(() => {
+        const left = (pendingWrites.current.get(asked) ?? 1) - 1;
+        if (left) pendingWrites.current.set(asked, left);
+        else pendingWrites.current.delete(asked);
+      });
       if (result.ok) {
         settle(result.value.work_order.id, result, asked);
         if (changesBreakIn && refreshProjection && site.current === asked)

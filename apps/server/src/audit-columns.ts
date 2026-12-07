@@ -1460,6 +1460,7 @@ export const AUDIT_COLUMNS = perLanguage(
       },
       work_order: {
         ...RECORD,
+        unplanned: yesNo(t("server.audit-columns.workOrder.unplanned")),
         follow_up_of: reference(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.follow_up_of"),
         ),

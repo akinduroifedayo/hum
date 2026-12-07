@@ -874,6 +874,7 @@ function Frame({
   /** Whether the Assets list has scrolled from its top (the Android flag FAB condenses). */
   const [listScrolled, setListScrolled] = useState(false);
   const [tip, setTip] = useState<"waiting" | "showing" | "done">("waiting");
+  const [startingAtSite, setStartingAtSite] = useState<string | null>(null);
   const [workOrderOpenIn, setWorkOrderOpenIn] = useState<{
     open: WorkOrderOpen;
     siteId: string;
@@ -935,37 +936,44 @@ function Frame({
           onPress: () => setWorkOrderOpen({ kind: "new" }),
           icon: "plus" as const,
         }
-      : tab === "assets" &&
-          mayEdit &&
-          assets.query === null &&
-          assets.asset?.state !== "retired" &&
-          (!assets.asset || assets.level !== null)
+      : tab === "today" && todaySource?.onTheSpot
         ? {
-            label: assets.addLabel,
-            onPress: assets.add,
+            label: t("mobile.onTheSpot.titleBreakdown"),
+            onPress: () => setStartingAtSite(site.id),
             icon: "plus" as const,
           }
         : tab === "assets" &&
-            flags?.mayFlag &&
-            primaryAction("assets", held) === "flag" &&
-            assets.query === null
+            mayEdit &&
+            assets.query === null &&
+            assets.asset?.state !== "retired" &&
+            (!assets.asset || assets.level !== null)
           ? {
-              label: assets.asset
-                ? flagCopy.flagNotInHum
-                : flagCopy.flagEquipment,
-              onPress: () =>
-                setFlagsOpen({
-                  kind: "raise",
-                  start: {
-                    location_id: assets.asset?.location_id ?? assets.level,
-                    near_asset_id: assets.asset?.id ?? null,
-                    name: "",
-                  },
-                }),
-              icon: "flag" as const,
+              label: assets.addLabel,
+              onPress: assets.add,
+              icon: "plus" as const,
             }
-          : null;
-  const centreBar = flags ? !hasPrimarySlot(held) : !hasAddButton(held);
+          : tab === "assets" &&
+              flags?.mayFlag &&
+              primaryAction("assets", held) === "flag" &&
+              assets.query === null
+            ? {
+                label: assets.asset
+                  ? flagCopy.flagNotInHum
+                  : flagCopy.flagEquipment,
+                onPress: () =>
+                  setFlagsOpen({
+                    kind: "raise",
+                    start: {
+                      location_id: assets.asset?.location_id ?? assets.level,
+                      near_asset_id: assets.asset?.id ?? null,
+                      name: "",
+                    },
+                  }),
+                icon: "flag" as const,
+              }
+            : null;
+  const centreBar =
+    !add && (flags ? !hasPrimarySlot(held) : !hasAddButton(held));
   const ios = platform === "ios";
   const dark = scheme === "dark";
   const pageColor = ios || dark ? colors.canvas : colors.surfaceElevated;
@@ -1259,6 +1267,10 @@ function Frame({
                     <TodayScreen
                       data={workOrders}
                       source={todaySource}
+                      starting={startingAtSite === site.id}
+                      onStartOnSpot={() => setStartingAtSite(site.id)}
+                      onCloseOnSpot={() => setStartingAtSite(null)}
+                      showOnSpotLink={mayAdd("today", held)}
                       onOpen={(id, action) =>
                         setWorkOrderOpen({
                           kind: "page",

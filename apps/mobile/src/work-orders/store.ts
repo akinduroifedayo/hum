@@ -88,7 +88,7 @@ import {
   workOrderTimeOf,
   workSubTypeOf,
 } from "@hum/session";
-import type { Json, RefusalReason } from "@hum/sync";
+import type { Change, Json, RefusalReason } from "@hum/sync";
 import type { DeviceStore, SyncState } from "@hum/sync/device";
 import { newDeviceId } from "../auth/device-id.ts";
 import { checklistOf } from "./checklist.ts";
@@ -144,15 +144,17 @@ export function workOrdersOf(
   holds: WorkOrderHold[];
 } {
   const setting = prioritySettingOf(store, siteId);
-  const made = new Map<string, string>();
+  const made = new Map<string, Change>();
   for (const { change } of store.outbox())
     if (change.table === TABLE && change.op === "create")
-      made.set(change.record_id, change.made_at);
+      made.set(change.record_id, change);
   const nodes: WorkOrderNode[] = [];
   const pending: WorkOrderEvent[] = [];
   for (const { record, sync, refusal, media } of store.recordsWithSync(TABLE)) {
     if (record.site_id !== siteId) continue;
-    const at = made.get(record.id) ?? new Date(0).toISOString();
+    const create = made.get(record.id);
+    const at = create?.made_at ?? new Date(0).toISOString();
+    const start = create?.on_the_spot;
     const urgency = record.data.urgency;
     const given =
       record.version === 0 && isUrgency(urgency)
@@ -168,7 +170,8 @@ export function workOrdersOf(
     const unsent =
       record.version === 0
         ? {
-            status: "approved",
+            status: start ? "in_progress" : "approved",
+            ...(start ? { unplanned: true, lead_id: actor.id } : {}),
             status_since: at,
             created_by: actor.id,
             created_at: at,
@@ -192,7 +195,7 @@ export function workOrdersOf(
         work_order_id: order.id,
         kind: "created",
         from_status: null,
-        to_status: "approved",
+        to_status: order.status,
         from_priority: null,
         to_priority: order.priority,
         reason: null,
@@ -200,7 +203,7 @@ export function workOrdersOf(
         company_role: actor.role === null ? null : false,
         actor_name: actor.name,
         made_at: at,
-        made_offline: true,
+        made_offline: create?.made_offline ?? true,
         created_at: at,
       });
     nodes.push({
@@ -536,7 +539,7 @@ export function timeEntriesOf(
   for (const { change } of store.outbox())
     if (change.table === TIME_TABLE && change.op === "create")
       made.set(change.record_id, change.made_at);
-  return store
+  const rows = store
     .records(TIME_TABLE)
     .filter((r) => r.data.work_order_id === workOrderId)
     .map((r) =>
@@ -550,6 +553,31 @@ export function timeEntriesOf(
       }),
     )
     .filter((t): t is WorkOrderTime => t !== null);
+  const known = new Set(rows.map((r) => r.id));
+  for (const change of store.onTheSpotStarts()) {
+    const start = change.on_the_spot;
+    const id =
+      change.record_id === workOrderId
+        ? change.record_id
+        : start.timer_snapshot.find((p) => p.work_order_id === workOrderId)
+            ?.stop_id;
+    if (!id || known.has(id)) continue;
+    const starting = change.record_id === workOrderId;
+    rows.push({
+      id,
+      site_id: change.site_id,
+      work_order_id: workOrderId,
+      person_id: start.person_id,
+      kind: starting ? "start" : "stop",
+      started_at: starting ? change.made_at : null,
+      ended_at: starting ? null : change.made_at,
+      hold_id: null,
+      stop_reason: starting ? null : "switched",
+      created_at: change.made_at,
+      created_by: start.person_id,
+    });
+  }
+  return rows;
 }
 
 /**

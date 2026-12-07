@@ -7,6 +7,7 @@ import { type Role, siteToday } from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { downtimeByAsset } from "../src/assets/downtime.ts";
 import {
   logTime,
   moveWorkOrder,
@@ -15,6 +16,7 @@ import {
   workOrdersOf,
 } from "../src/work-orders/store.ts";
 import {
+  createAndStartFromToday,
   startFromToday,
   type TodayInput,
   type TodayRow,
@@ -585,4 +587,90 @@ describe("the product lead's calls on today's list (#161)", () => {
       ["WO-1048", "WO-1064"],
     );
   });
+});
+
+it("creates Breakdown and Safety offline, starts my timer and keeps my other work in progress under one change", () => {
+  for (const work_type of ["breakdown", "safety"] as const) {
+    const store = phone();
+    const device = input({ assets: [{ id: GRIPPER, criticality: null }] });
+    const work = {
+      work_type,
+      asset_id: GRIPPER,
+      location_id: LINE,
+      title: "Air leak",
+      urgency: "high" as const,
+      machine_stopped: work_type === "breakdown",
+    };
+    assert.deepEqual(
+      createAndStartFromToday(store, { ...device, roles: ["Team lead"] }, work),
+      { ok: false },
+    );
+    const made = createAndStartFromToday(store, device, work);
+    assert.ok(made.ok);
+    assert.equal(store.outbox().length, 1);
+    const directory = dirs.at(-1);
+    assert.ok(directory);
+    const file = path.join(directory, "phone.sqlite");
+    store.close();
+    const restored = DeviceStore.open(nodeSqliteDriver(file));
+    const active = todayOf(restored, { ...device, now: new Date() }).sections
+      .active;
+    const row = active.find((r) => r.order.id === made.id);
+    assert.equal(row?.order.code, null);
+    assert.equal(row.order.status, "in_progress");
+    assert.equal(row.order.unplanned, true);
+    assert.equal(row.order.lead_id, DANA);
+    assert.equal(row.timer.state, "running");
+    // The first pull page can hold the order before its timer and downtime.
+    const [entry] = restored.outbox();
+    assert.ok(entry);
+    restored.applyReceipts([
+      {
+        change_id: entry.change.change_id,
+        outcome: "applied",
+        record_version: 1,
+        field_versions: {},
+        conflicts: [],
+      },
+    ]);
+    restored.applyPull({
+      sites: [SITE],
+      pages: [
+        {
+          site_id: SITE,
+          cursor: "partial",
+          more: true,
+          rows: [
+            order(made.id, "WO-1070", {
+              asset_id: GRIPPER,
+              unplanned: true,
+              status: "in_progress",
+              work_type,
+              lead_id: DANA,
+              scheduled_day: null,
+            }),
+          ],
+        },
+      ],
+    });
+    assert.equal(
+      todayOf(restored, device).sections.active.find(
+        (r) => r.order.id === made.id,
+      )?.timer.state,
+      "running",
+    );
+    assert.equal(
+      downtimeByAsset(restored, SITE).has(GRIPPER),
+      work.machine_stopped,
+    );
+    const other = active.find((r) => r.order.id === SEAL_JAW);
+    assert.equal(other?.timer.state, "stopped");
+    if (other?.timer.state === "stopped")
+      assert.equal(other.timer.reason, "switched");
+    assert.equal(
+      downtimeByAsset(restored, SITE).has(GRIPPER),
+      work.machine_stopped,
+    );
+    restored.close();
+  }
 });
