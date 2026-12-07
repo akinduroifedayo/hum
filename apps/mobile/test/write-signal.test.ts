@@ -4,6 +4,7 @@ import { httpTransport } from "@hum/sync/device";
 import { assetTypesApi } from "../src/asset-types/api.ts";
 import {
   credentialFetch,
+  humReplies,
   humWrites,
   observeWrites,
 } from "../src/auth/server.ts";
@@ -109,5 +110,25 @@ describe("every way the phone writes moves it", () => {
       await moved(() => transport.push({ changes: [] }).catch(() => undefined)),
       1,
     );
+  });
+});
+
+// Any reply from Hum, a read or an error status included, tells the phone
+// store that Hum was reachable, so work made before it isn't marked made
+// offline (#396). No connection tells it nothing.
+describe("the reply signal (auth/server.ts)", () => {
+  it("tells subscribers about every reply, reads and errors included, and nothing with no connection", async () => {
+    let told = 0;
+    const stop = humReplies.subscribe(() => {
+      told += 1;
+    });
+    await observeWrites(answering(200))(SERVER, {});
+    await observeWrites(answering(503))(SERVER, { method: "POST" });
+    await observeWrites(async () => {
+      throw new TypeError("Network request failed");
+    })(SERVER, {}).catch(() => undefined);
+    stop();
+    await observeWrites(answering(200))(SERVER, {});
+    assert.equal(told, 2);
   });
 });

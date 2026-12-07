@@ -152,7 +152,7 @@ describe("made offline (#396)", () => {
     assert.equal((await sent(store)).during, true);
   });
 
-  it("C5: a pull applied after a lost reply keeps earlier work online", async () => {
+  it("C5a: a pull applied before a lost reply ends keeps work made during the try online", async () => {
     const { store } = phone();
     make(store, "first");
     let lose = () => {};
@@ -170,6 +170,21 @@ describe("made offline (#396)", () => {
     lose();
     assert.equal(await pushing, false);
     assert.equal((await sent(store)).during, false);
+  });
+
+  it("C5b: work held behind a try whose reply was lost is offline, even when a pull follows", async () => {
+    const { store } = phone();
+    closeOutShape(store);
+    // The try times out with nothing heard: the save and the work held
+    // behind it had no word from Hum before their first try failed.
+    assert.equal(await new SyncEngine(store, hum("offline")).push(), false);
+    assert.equal(await new SyncEngine(store, hum()).pull(), true);
+    assert.equal(await new SyncEngine(store, hum("offline")).push(), false);
+    assert.deepEqual(await sent(store), {
+      save: true,
+      confirm: true,
+      complete: true,
+    });
   });
 
   it("C6: a pull applied before the first try keeps every change online, the tried one too", async () => {
