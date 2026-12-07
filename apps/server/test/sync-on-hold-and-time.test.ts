@@ -322,6 +322,153 @@ test("a phone's hold, made with no signal, stops every timer on Hum where it beg
   assert.equal(conflicts.rowCount, 0, "no Conflict Inbox, no review queue");
 });
 
+test("a phone's Complete made with no signal stops every timer on Hum where it was made; a stop or start from a phone that hadn't seen it adds no time after it (#383)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  await s.time(s.dana, { kind: "start", started_at: ago(60) });
+  await s.time(s.marco, { kind: "start", started_at: ago(50) });
+  const madeAt = ago(10);
+  const done = await s.send(s.dana, {
+    table: "work_order",
+    record_id: s.order,
+    op: "command",
+    fields: { kind: "complete", from: "in_progress" },
+    made_at: madeAt,
+    made_offline: true,
+  });
+  assert.equal(done.outcome, "applied", JSON.stringify(done));
+  let now = await s.read();
+  assert.equal(now.status, "complete");
+  const completed = now.time.filter((e) => e.stop_reason === "completed");
+  assert.deepEqual(
+    completed.map((e) => [e.person_id, e.ended_at, e.created_by]).sort(),
+    [
+      [s.dana, madeAt, s.dana],
+      [s.marco, madeAt, s.dana],
+    ].sort(),
+  );
+  const audit = await s.h.pool.query<{ made_offline: boolean }>(
+    `SELECT made_offline FROM audit_entry
+     WHERE table_name = 'work_order_time' AND after_value ->> 'stop_reason' = 'completed'`,
+  );
+  assert.deepEqual(
+    audit.rows.map((r) => r.made_offline),
+    [true, true],
+  );
+
+  // Marco's phone hadn't seen it: his stop is kept as entered, adds nothing.
+  const late = await s.time(
+    s.marco,
+    { kind: "stop", ended_at: ago(5), stop_reason: "stopped_by_me" },
+    { made_offline: true },
+  );
+  assert.equal(late.outcome, "applied", JSON.stringify(late));
+  // The Supervisor's offline start from before Complete stops where it did.
+  const start = await s.time(
+    s.supervisor,
+    { kind: "start", started_at: ago(30) },
+    { made_offline: true },
+  );
+  assert.equal(start.outcome, "applied", JSON.stringify(start));
+  now = await s.read();
+  const sheet = timeSheet(now.time, now.holds, new Date().toISOString());
+  const minutes = (person: string) =>
+    Math.round(
+      (sheet.people.find((p) => p.person_id === person)?.total_ms ?? 0) /
+        60_000,
+    );
+  assert.equal(minutes(s.dana), 50);
+  assert.equal(minutes(s.marco), 40, "nothing after Complete");
+  assert.equal(minutes(s.supervisor), 20);
+  for (const p of sheet.people) assert.equal(p.running, null);
+  const own = now.time.find(
+    (e) => e.person_id === s.supervisor && e.kind === "stop",
+  );
+  assert.equal(own?.stop_reason, "completed");
+  assert.equal(own?.ended_at, madeAt);
+  assert.equal(own?.created_by, s.supervisor);
+
+  // A start after Complete is normal work (WO rule 18): it runs.
+  const after = await s.time(
+    s.marco,
+    { kind: "start", started_at: ago(1) },
+    { made_offline: true },
+  );
+  assert.equal(after.outcome, "applied");
+  now = await s.read();
+  assert.notEqual(
+    timeSheet(now.time, now.holds, new Date().toISOString()).people.find(
+      (p) => p.person_id === s.marco,
+    )?.running,
+    null,
+  );
+  const titles = await s.activity();
+  assert.equal(
+    titles.filter((a) => a === "Timer stopped by Complete").length,
+    3,
+    titles.join(", "),
+  );
+  assert.ok(titles.includes("Timer stopped"), titles.join(", "));
+  const conflicts = await s.h.pool.query("SELECT 1 FROM sync_conflict");
+  assert.equal(conflicts.rowCount, 0, "no Conflict Inbox, no review queue");
+});
+
+test("Hum alone writes a Complete's stops: not for someone else's running timer outside a move into Complete, and never on work that isn't Complete (#383)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  await s.time(s.marco, { kind: "start", started_at: ago(30) });
+  const stopFor = (person: string, by: string) =>
+    withActor(s.h.pool, by, (tx) =>
+      createRecord(tx, "work_order_time", {
+        site_id: s.site.id,
+        work_order_id: s.order,
+        person_id: person,
+        kind: "stop",
+        ended_at: ago(1),
+        stop_reason: "completed",
+      }),
+    );
+  await assert.rejects(stopFor(s.marco, s.marco), /work_order_time_invalid/);
+  await s.move(s.dana, "complete");
+  // Complete in an earlier transaction: Dana can't stop Marco's timer now.
+  await assert.rejects(stopFor(s.marco, s.dana), /work_order_time_not_own/);
+  // In the move's own transaction, only for a timer that runs.
+  await s.move(s.supervisor, "in_progress", "Not finished");
+  await assert.rejects(
+    withActor(s.h.pool, s.dana, async (tx) => {
+      await tx.client.query(
+        "UPDATE work_order SET status = 'complete' WHERE id = $1",
+        [s.order],
+      );
+      await createRecord(tx, "work_order_time", {
+        site_id: s.site.id,
+        work_order_id: s.order,
+        person_id: s.ahmed,
+        kind: "stop",
+        ended_at: ago(1),
+        stop_reason: "completed",
+      });
+    }),
+    /work_order_time_not_own/,
+  );
+  await withActor(s.h.pool, s.dana, async (tx) => {
+    await tx.client.query(
+      "UPDATE work_order SET status = 'complete' WHERE id = $1",
+      [s.order],
+    );
+    await createRecord(tx, "work_order_time", {
+      site_id: s.site.id,
+      work_order_id: s.order,
+      person_id: s.marco,
+      kind: "stop",
+      ended_at: ago(1),
+      stop_reason: "completed",
+    });
+  });
+  const now = await s.read();
+  assert.equal(now.time.filter((e) => e.stop_reason === "completed").length, 1);
+});
+
 test("offline time that overlaps a hold is kept exactly as entered and reads as logged while on hold", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());
