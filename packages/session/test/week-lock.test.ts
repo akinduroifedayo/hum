@@ -1,0 +1,295 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  isWeekStart,
+  mayLockWeek,
+  plannerWeekLockOf,
+  unlockReasonOf,
+  type WeekBaseline,
+  type WeekReportInput,
+  weekBaselineOf,
+  weekReport,
+  weekScheduleChangeOf,
+} from "../src/index.ts";
+
+// Locked weeks (#175; WO rule 17). Dallas Plant 02 keeps Chicago time, so
+// Sunday 13 Dec 23:30 there is Monday 05:30 UTC.
+
+const TZ = "America/Chicago";
+const WEEK = "2026-12-07";
+const id = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const SITE = id(900);
+
+function baseline(...orders: number[]): WeekBaseline {
+  return {
+    id: id(800),
+    site_id: SITE,
+    week_start: WEEK,
+    locked_by_name: "Priya Nair",
+    created_by: id(700),
+    created_at: "2026-12-04T15:00:00.000Z",
+    entries: orders.map((n) => ({
+      work_order_id: id(n),
+      code: `WO-${1000 + n}`,
+      title: "Replace drive belt",
+      day: "2026-12-08",
+      shift_id: id(600),
+      crew_id: null,
+      lead_id: null,
+      hours: 2,
+    })),
+  };
+}
+
+const event = (
+  order: number,
+  to_status: string,
+  created_at: string,
+  made_at: string | null = null,
+) =>
+  ({
+    work_order_id: id(order),
+    to_status,
+    made_at,
+    created_at,
+  }) as WeekReportInput["events"][number];
+
+const report = (input: Partial<WeekReportInput>) =>
+  weekReport({
+    weekStart: WEEK,
+    timeZone: TZ,
+    baseline: baseline(),
+    orders: [],
+    events: [],
+    times: [],
+    ...input,
+  });
+
+describe("week report", () => {
+  it("has nothing to report before the first lock", () => {
+    assert.equal(report({ baseline: null }), null);
+  });
+
+  it("counts baseline work completed within the week over the baseline", () => {
+    const r = report({
+      baseline: baseline(1, 2, 3, 4, 5),
+      events: [
+        event(1, "complete", "2026-12-08T18:00:00.000Z"),
+        event(2, "closed", "2026-12-09T18:00:00.000Z"),
+        event(3, "complete", "2026-12-10T18:00:00.000Z"),
+        event(4, "complete", "2026-12-11T18:00:00.000Z"),
+        event(5, "in_progress", "2026-12-11T18:00:00.000Z"),
+        event(6, "complete", "2026-12-11T18:00:00.000Z"),
+      ],
+    });
+    assert.equal(r?.baselineCount, 5);
+    assert.equal(r?.completedCount, 4);
+    assert.equal(r?.compliance, 80);
+    assert.equal(r?.complianceText, "4 of 5 · 80%");
+  });
+
+  it("shows no percentage for an empty baseline", () => {
+    const r = report({ baseline: baseline() });
+    assert.equal(r?.compliance, null);
+    assert.equal(r?.complianceText, "No work in the plan");
+  });
+
+  it("reads the week in the site's time zone: Sunday 23:30 counts, Monday 00:30 doesn't", () => {
+    const sunday = report({
+      baseline: baseline(1),
+      events: [event(1, "complete", "2026-12-14T05:30:00.000Z")],
+    });
+    assert.equal(sunday?.completedCount, 1);
+    const monday = report({
+      baseline: baseline(1),
+      events: [event(1, "complete", "2026-12-14T06:30:00.000Z")],
+    });
+    assert.equal(monday?.completedCount, 0);
+  });
+
+  it("uses the device's time, unless it is later than Hum's receipt", () => {
+    const offline = report({
+      baseline: baseline(1),
+      events: [
+        event(
+          1,
+          "complete",
+          "2026-12-15T12:00:00.000Z",
+          "2026-12-12T12:00:00.000Z",
+        ),
+      ],
+    });
+    assert.equal(offline?.completedCount, 1);
+    const ahead = report({
+      baseline: baseline(1),
+      events: [
+        event(
+          1,
+          "complete",
+          "2026-12-12T12:00:00.000Z",
+          "2026-12-15T12:00:00.000Z",
+        ),
+      ],
+    });
+    assert.equal(ahead?.completedCount, 1);
+  });
+
+  it("counts only the first completion: reopened and completed again in the week is not completed in the week", () => {
+    const r = report({
+      baseline: baseline(1),
+      events: [
+        event(1, "complete", "2026-12-04T12:00:00.000Z"),
+        event(1, "complete", "2026-12-09T12:00:00.000Z"),
+      ],
+    });
+    assert.equal(r?.completedCount, 0);
+  });
+
+  it("finds Break-in work added to the week or started in it, once per work order, Cancelled aside", () => {
+    const order = (n: number, status: string, day: string | null) =>
+      ({
+        id: id(n),
+        status,
+        scheduled_day: day,
+      }) as WeekReportInput["orders"][number];
+    const r = report({
+      baseline: baseline(1),
+      orders: [
+        order(1, "scheduled", "2026-12-08"),
+        order(2, "scheduled", "2026-12-10"),
+        order(3, "in_progress", "2026-12-21"),
+        order(4, "in_progress", null),
+        order(5, "cancelled", "2026-12-09"),
+        order(6, "in_progress", "2026-12-11"),
+        order(7, "scheduled", "2026-12-16"),
+        order(8, "in_progress", null),
+      ],
+      events: [
+        event(1, "in_progress", "2026-12-08T15:00:00.000Z"),
+        event(3, "in_progress", "2026-12-09T15:00:00.000Z"),
+        event(5, "in_progress", "2026-12-09T15:00:00.000Z"),
+        event(6, "in_progress", "2026-12-11T15:00:00.000Z"),
+        event(8, "in_progress", "2026-12-14T15:00:00.000Z"),
+      ],
+      times: [
+        {
+          work_order_id: id(4),
+          kind: "start",
+          started_at: "2026-12-12T15:00:00.000Z",
+          created_at: "2026-12-12T15:00:05.000Z",
+        },
+        {
+          work_order_id: id(7),
+          kind: "manual",
+          started_at: "2026-12-12T15:00:00.000Z",
+          created_at: "2026-12-12T15:00:05.000Z",
+        },
+      ],
+    });
+    assert.deepEqual(r?.breakIn, [
+      { work_order_id: id(2), why: "added" },
+      { work_order_id: id(3), why: "worked" },
+      { work_order_id: id(4), why: "worked" },
+      { work_order_id: id(6), why: "added" },
+    ]);
+    assert.equal(r?.breakInCount, 4);
+  });
+});
+
+describe("week lock", () => {
+  it("is the Planner's alone", () => {
+    assert.equal(mayLockWeek(["Planner"]), true);
+    for (const role of [
+      "Supervisor",
+      "Manager",
+      "Admin",
+      "Technician",
+      "Viewer",
+    ] as const)
+      assert.equal(mayLockWeek([role]), false, role);
+  });
+
+  it("starts a week only on a Monday", () => {
+    assert.equal(isWeekStart("2026-12-07"), true);
+    assert.equal(isWeekStart("2026-12-08"), false);
+    assert.equal(isWeekStart("2026-02-30"), false);
+    assert.equal(isWeekStart("7 Dec"), false);
+  });
+
+  it("takes an unlock reason of 1 to 500 characters, trimmed", () => {
+    assert.equal(unlockReasonOf("  Shutdown moved "), "Shutdown moved");
+    assert.equal(unlockReasonOf("   "), null);
+    assert.equal(unlockReasonOf("x".repeat(500))?.length, 500);
+    assert.equal(unlockReasonOf("x".repeat(501)), null);
+    assert.equal(unlockReasonOf(undefined), null);
+  });
+
+  it("reads a locked or unlocked week, a baseline and a change, and nothing malformed", () => {
+    const locked = {
+      id: id(1),
+      site_id: SITE,
+      week_start: WEEK,
+      locked: true,
+      baseline_id: id(800),
+      locked_at: "2026-12-04T15:00:00Z",
+      locked_by: id(700),
+      locked_by_name: "Priya Nair",
+      unlocked_at: null,
+      unlocked_by: null,
+      unlocked_by_name: null,
+      unlock_reason: null,
+      version: 1,
+    };
+    assert.equal(
+      plannerWeekLockOf(locked)?.locked_at,
+      "2026-12-04T15:00:00.000Z",
+    );
+    assert.equal(plannerWeekLockOf({ ...locked, locked: false }), null);
+    assert.equal(
+      plannerWeekLockOf({
+        ...locked,
+        locked: false,
+        unlocked_at: "2026-12-05T15:00:00Z",
+        unlocked_by: id(700),
+        unlocked_by_name: "Priya Nair",
+        unlock_reason: "Shutdown moved",
+      })?.unlock_reason,
+      "Shutdown moved",
+    );
+    assert.equal(plannerWeekLockOf({ ...locked, week_start: "7 Dec" }), null);
+
+    const stored = {
+      ...baseline(1),
+      entries: [{ ...baseline(1).entries[0], hours: "2.50" }],
+    };
+    assert.equal(weekBaselineOf(stored)?.entries[0]?.hours, 2.5);
+    assert.equal(
+      weekBaselineOf({ ...stored, entries: [{ work_order_id: id(1) }] }),
+      null,
+    );
+
+    const change = {
+      id: id(2),
+      site_id: SITE,
+      week_start: WEEK,
+      work_order_id: id(1),
+      from_day: "2026-12-08",
+      from_shift_id: id(600),
+      from_crew_id: null,
+      from_lead_id: null,
+      to_day: "2026-12-15",
+      to_shift_id: id(600),
+      to_crew_id: null,
+      to_lead_id: null,
+      reason: "Parts late",
+      actor_name: "Priya Nair",
+      made_at: null,
+      made_offline: false,
+      created_by: id(700),
+      created_at: "2026-12-08T15:00:00Z",
+    };
+    assert.equal(weekScheduleChangeOf(change)?.to_day, "2026-12-15");
+    assert.equal(weekScheduleChangeOf({ ...change, from_day: "soon" }), null);
+  });
+});
