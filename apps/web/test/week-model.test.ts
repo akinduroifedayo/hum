@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  breakInTileName,
   lockPreviewOf,
   moveNeedsReason,
   placesOutsideBaseline,
@@ -121,7 +122,10 @@ describe("week header", () => {
 
 describe("site times", () => {
   it("writes a moment and a week in the site's words", () => {
-    assert.equal(siteMoment("2026-12-04T20:20:00.000Z", ZONE), "Fri 4 Dec 14:20");
+    assert.equal(
+      siteMoment("2026-12-04T20:20:00.000Z", ZONE),
+      "Fri 4 Dec 14:20",
+    );
     assert.equal(weekSpanLabel(WEEK), "Mon 7 – Sun 13 Dec");
     assert.equal(weekSpanLabel("2026-12-28"), "Mon 28 Dec – Sun 3 Jan");
   });
@@ -240,6 +244,24 @@ describe("locked band", () => {
       weekBandOf(view({ week: unlocked, report: report(0, 1) }), [], ZONE)
         ?.baseline,
       "Unlocked Sat 5 Dec 09:10 by Priya Nair",
+    );
+  });
+});
+
+describe("Break-in tiles", () => {
+  it("end their accessible name with break-in work", () => {
+    assert.equal(
+      breakInTileName("WO-1093", "Clear infeed jam", 3, null),
+      "WO-1093, Clear infeed jam, 3 h, break-in work",
+    );
+    assert.equal(
+      breakInTileName(
+        "WO-1094",
+        "Swap guard",
+        1.5,
+        "Not ready: Permit or lockout",
+      ),
+      "WO-1094, Swap guard, 1.5 h, Not ready: Permit or lockout, break-in work",
     );
   });
 });
