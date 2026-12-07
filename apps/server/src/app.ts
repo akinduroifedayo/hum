@@ -823,7 +823,7 @@ export function createApp({
     weekDrafts?: WeekDraftsService;
     /** Without it, the nameplate reading routes don't exist. */
     nameplate?: NameplateService;
-    /** Without it, the close-out draft Try again route doesn't exist (#165). */
+    /** Without it, no site drafts close-outs and Try again answers AI off (#165). */
     closeOutDrafts?: CloseOutDraftsService;
   };
 }) {
@@ -1620,16 +1620,18 @@ export function createApp({
           : c.json(result.detail);
       });
 
-    const { closeOutDrafts } = services;
-    if (closeOutDrafts)
-      app.post("/api/work-orders/:id/close-out/draft/retry", async (c) => {
-        const req = await workOrderRequest(c, "id");
-        if ("answer" in req) return req.answer;
-        const tried = await closeOutDrafts.retry(req.personId, req.id);
-        if ("error" in tried) return workOrderError(c, tried);
-        const result = await workOrders.detail(req.personId, req.id);
-        return "error" in result ? workOrderError(c, result) : c.json(result);
-      });
+    // Try again on a draft that failed (#165); with no drafting service no
+    // site drafts.
+    app.post("/api/work-orders/:id/close-out/draft/retry", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const tried = services.closeOutDrafts
+        ? await services.closeOutDrafts.retry(req.personId, req.id)
+        : ({ error: "work_order_closeout_draft_ai_off" } as const);
+      if ("error" in tried) return workOrderError(c, tried);
+      const result = await workOrders.detail(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
 
     // Checklists (#171; WO rule 22). A Planner builds the steps and the
     // site's templates; results and the sign-off come from phones through
