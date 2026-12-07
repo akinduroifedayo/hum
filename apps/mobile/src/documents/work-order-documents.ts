@@ -12,6 +12,7 @@ import {
   type WorkOrderDocumentsView,
 } from "@hum/session";
 import type { Answer } from "../auth/api.ts";
+import { groupTitles } from "./model.ts";
 import type { PhoneCopy } from "./phone-copies.ts";
 
 /**
@@ -36,8 +37,9 @@ export const workOrderDocumentsCopy = {
   approve: (number: number) => `Approve v${number}`,
   use: (number: number) => `Use v${number}`,
   useTitle: (number: number, code: string) => `Use v${number} on ${code}?`,
-  useBody: (from: number, to: number) =>
-    `People on this work order will open v${to} instead of v${from}. Hum checks that work hasn't started.`,
+  useBody: (code: string, from: number, to: number) =>
+    `People on ${code} will open v${to} instead of v${from}. If work starts first, it keeps v${from}.`,
+  keepVersion: (number: number) => `Keep v${number}`,
   issuedWith: (number: number) => `Issued with work order · v${number}`,
   waitingVersion: (number: number) => `Version ${number}`,
   keepOnPhones: "Keep on phones",
@@ -47,7 +49,7 @@ export const workOrderDocumentsCopy = {
     "Someone changed this work order since you opened it. Close and try again.",
   offlineLead: "No connection.",
   offlineBody:
-    "Showing what this phone saved. Approving, Use, Keep on phones and adding instructions come back when you reconnect.",
+    "Showing what this phone saved. You can approve, switch versions, keep files on phones and add instructions when you're back online.",
   loadError: "Couldn’t load documents. Check your connection and try again.",
   refreshError: "Couldn’t refresh documents. Showing what this phone saved.",
 };
@@ -280,4 +282,25 @@ export function keepProblem(answer: Refused): string {
   return answer.kind === "refused" && answer.error.error === "not_allowed"
     ? "You no longer have permission to change Keep on phones."
     : "Couldn’t change Keep on phones. Check your connection and try again.";
+}
+
+/**
+ * A technical section's title: the asset's own, or the one record it comes
+ * from by name ("From location Hall B"), else the source's general name when
+ * several records share it (design lead, #426).
+ */
+export function technicalGroupTitle(group: {
+  source: DocumentSource;
+  rows: ReadingRow[];
+}): string {
+  const names = [
+    ...new Set(
+      group.rows.flatMap((row) => (row.owner ? [row.owner.name] : [])),
+    ),
+  ];
+  const name = names.length === 1 ? names[0] : null;
+  if (group.source === "asset" || !name) return groupTitles[group.source];
+  if (group.source === "parent") return `From ${name}`;
+  if (group.source === "asset_type") return `From asset type ${name}`;
+  return `From location ${name}`;
 }

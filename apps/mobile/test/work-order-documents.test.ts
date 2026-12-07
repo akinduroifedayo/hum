@@ -11,9 +11,11 @@ import {
   workOrderDocumentsCopy as copy,
   findRow,
   mayAddInstruction,
+  type ReadingRow,
   readingList,
   rowActions,
   statusIcon,
+  technicalGroupTitle,
   useVersionProblem,
 } from "../src/documents/work-order-documents.ts";
 
@@ -335,5 +337,53 @@ describe("Use vN refused", () => {
       useVersionProblem({ kind: "unreachable" }, "WO-0002"),
       /Try again/i,
     );
+  });
+});
+
+describe("technical section titles", () => {
+  const owned = (name: string) =>
+    ({ owner: { kind: "asset", id: name, name } }) as ReadingRow;
+
+  it("names the one record a section comes from", () => {
+    assert.equal(
+      technicalGroupTitle({ source: "parent", rows: [owned("Line 3 drive")] }),
+      "From Line 3 drive",
+    );
+    assert.equal(
+      technicalGroupTitle({ source: "asset_type", rows: [owned("Motor")] }),
+      "From asset type Motor",
+    );
+    assert.equal(
+      technicalGroupTitle({
+        source: "location",
+        rows: [owned("Hall B"), owned("Hall B")],
+      }),
+      "From location Hall B",
+    );
+  });
+
+  it("keeps the general name for the asset's own and for several parents", () => {
+    assert.equal(
+      technicalGroupTitle({ source: "asset", rows: [owned("Pump")] }),
+      "On this asset",
+    );
+    assert.equal(
+      technicalGroupTitle({
+        source: "parent",
+        rows: [owned("Line 3 drive"), owned("Line 3")],
+      }),
+      "Parent assets",
+    );
+  });
+});
+
+describe("Use vN confirmation", () => {
+  it("says who opens which version and what happens if work starts first", () => {
+    assert.equal(
+      copy.useBody("WO-0002", 2, 3),
+      "People on WO-0002 will open v3 instead of v2. If work starts first, it keeps v2.",
+    );
+    assert.equal(copy.keepVersion(2), "Keep v2");
+    assert.equal(copy.use(3), "Use v3");
   });
 });

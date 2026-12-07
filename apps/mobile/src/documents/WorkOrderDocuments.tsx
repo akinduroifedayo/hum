@@ -25,7 +25,7 @@ import type { DocumentsApi } from "./api.ts";
 import { UploadDocumentForm } from "./DocumentForms";
 import { useDocumentsAccess } from "./DocumentsEntry";
 import { DocumentViewer } from "./DocumentViewer";
-import { documentCopy, fileIcon, groupTitles } from "./model.ts";
+import { documentCopy, fileIcon } from "./model.ts";
 import {
   localFileFor,
   offlineWorkOrderDocuments,
@@ -53,6 +53,7 @@ import {
   readingList,
   rowActions,
   statusIcon,
+  technicalGroupTitle,
   useVersionProblem,
 } from "./work-order-documents.ts";
 
@@ -402,7 +403,7 @@ function ReadingListScreen({
       {list?.groups.map((group) => (
         <Section
           key={group.source}
-          title={`${copy.technical} · ${groupTitles[group.source]}`}
+          title={`${copy.technical} · ${technicalGroupTitle(group)}`}
           count={group.rows.length}
         >
           {group.rows.map((row) => (
@@ -574,9 +575,9 @@ function RowScreen({
     if (!issued) return;
     Alert.alert(
       copy.useTitle(target.number, code),
-      copy.useBody(issued.number, target.number),
+      copy.useBody(code, issued.number, target.number),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: copy.keepVersion(issued.number), style: "cancel" },
         {
           text: copy.use(target.number),
           onPress: () =>
