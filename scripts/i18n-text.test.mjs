@@ -257,8 +257,20 @@ test("dynamic input types and spreads follow JSX prop order", () => {
     const b = <input type="text" {...props} value="Send request" />;
     const c = <input {...props} type="text" value="typed value" />;
     const d = <input type={\`reset\`} value="Start over" />;
+    const e = <input type="submit" {...{ value: "send" }} />;
+    const f = <input {...{ type: "submit", value: "go" }} />;
+    const g = <input {...{ value: "typed value" }} type="text" />;
+    const h = <input type="s&#117;bmit" value="Send form" />;
   `;
-  assert.deepEqual(texts(code), ["Try again", "Send request", "Start over"]);
+  assert.deepEqual(texts(code), [
+    "Try again",
+    "Send request",
+    "Start over",
+    "send",
+    "go",
+    "Send form",
+  ]);
+  assert.deepEqual(texts('class Card { #label = "ready"; }'), ["ready"]);
 });
 
 test("only actual comments with a reason can suppress text", () => {
@@ -271,6 +283,8 @@ test("only actual comments with a reason can suppress text", () => {
     const d = <p><b />// i18n-ignore: visible child</p>;
     const e = <p>{\`Visible template /* i18n-ignore: fake */\`}</p>;
     const f = <p>{/* i18n-ignore: protocol token */}<Label text="Internal token" /></p>;
+    /* i18n-ignore: ordinary block comment */
+    const g = <p>Visible after block comment</p>;
   `;
   assert.deepEqual(texts(code), [
     "Visible heading",
@@ -279,6 +293,7 @@ test("only actual comments with a reason can suppress text", () => {
     "Visible label",
     "// i18n-ignore: visible child",
     "Visible template /* i18n-ignore: fake */",
+    "Visible after block comment",
   ]);
 });
 

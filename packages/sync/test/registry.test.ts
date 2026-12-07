@@ -129,6 +129,10 @@ describe("sync registry", () => {
     assert.deepEqual(closeOut.commands, {
       confirm: "startAndCompleteWork",
       confirm_for: "confirmCloseOutForTechnician",
+      // Hum's AI draft (#165): confirmed or dismissed only by whole commands.
+      confirm_draft: "startAndCompleteWork",
+      confirm_draft_for: "confirmCloseOutForTechnician",
+      dismiss_draft: ["startAndCompleteWork", "confirmCloseOutForTechnician"],
     });
     for (const owned of [
       "site_id",
@@ -138,6 +142,15 @@ describe("sync registry", () => {
       "confirm_reason",
     ])
       assert.ok(!closeOut.writable.includes(owned), owned);
+  });
+
+  it("an AI close-out draft and its ledger only pull: Hum drafts, people decide by close-out command (#165)", () => {
+    for (const table of ["closeout_draft", "closeout_ai_field"]) {
+      const entry = SYNC_REGISTRY.find((t) => t.table === table);
+      assert.ok(entry, table);
+      assert.deepEqual(entry.ops, [], table);
+      assert.deepEqual(entry.writable, [], table);
+    }
   });
 
   it("a request changes on devices only by a Planner's whole triage command, and its secrets never ride a pull (#167, #168)", () => {

@@ -168,13 +168,23 @@ async function closeWhenFree(tx: ActorTx, row: MediaRow): Promise<void> {
   if (row.work_order_id) await closeIfAutomatic(tx, row.work_order_id);
 }
 
+/** Close-out drafting (#165), told of each recording Hum verifies. */
+export interface RecordingDrafts {
+  /** In the verify transaction, before anything there may close the work order. */
+  claim(tx: ActorTx, mediaId: string): Promise<void>;
+  /** Once that transaction has committed. It must not throw. */
+  recordingVerified(mediaId: string): Promise<void>;
+}
+
 export function createMediaService({
   pool,
   now = () => new Date(),
+  drafts,
 }: {
   pool: Pool;
   /** The server's clock, for retention. */
   now?: () => Date;
+  drafts?: RecordingDrafts;
 }): MediaService {
   return {
     async parts(personId, id) {
@@ -186,8 +196,9 @@ export function createMediaService({
     },
 
     async putPart(personId, id, index, bytes, sha256) {
+      let recordingVerified = false;
       try {
-        return await withActor(pool, personId, async (tx) => {
+        const answer = await withActor(pool, personId, async (tx) => {
           // One part at a time per file, so the last one always sees the rest.
           const found = await visible(
             tx.client,
@@ -243,9 +254,14 @@ export function createMediaService({
               missing_reason: null,
             }),
           });
+          recordingVerified = row.kind === "recording";
+          // Its draft is there before anything may close the work order.
+          if (recordingVerified) await drafts?.claim(tx, id);
           await closeWhenFree(tx, row);
           return { ...parts, verified_at: verified.verified_at.toISOString() };
         });
+        if (recordingVerified) void drafts?.recordingVerified(id);
+        return answer;
       } catch (err) {
         const refused = refusal(err);
         if (refused) return refused;
@@ -370,12 +386,16 @@ export function createMediaService({
 
     async sweep() {
       return withActor(pool, RETENTION_ACTOR, async (tx) => {
+        // "Until the draft is confirmed" counts from the confirmed time of
+        // the draft made from this recording (#165), set once and never
+        // cleared, never the close-out's, which any later edit clears.
         const due = await tx.client.query<{ id: string }>(
           `SELECT m.id FROM media m JOIN site s ON s.id = m.site_id
+           LEFT JOIN closeout_draft d ON d.source_media_id = m.id
            WHERE m.kind = 'recording' AND m.verified_at IS NOT NULL
              AND m.purged_at IS NULL AND m.deleted_at IS NULL
              AND hum_recording_purge_at(s.recording_keep, s.recording_keep_days,
-                                        m.created_at, NULL) <= $1
+                                        m.created_at, d.confirmed_at) <= $1
            ORDER BY m.created_at LIMIT ${SWEEP_BATCH}
            FOR UPDATE OF m SKIP LOCKED`,
           [now()],

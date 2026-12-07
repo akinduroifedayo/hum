@@ -479,9 +479,10 @@ export interface AiGateway {
   /**
    * Whether `feature` would be sent at the site now: AI on with a destination
    * ready and the feature on. Off, unavailable and feature off are all false.
-   * It doesn't call the provider.
+   * It doesn't call the provider. Inside a transaction, pass its client so
+   * the check doesn't take a second connection from the pool.
    */
-  ready(siteId: string, feature: AiFeature): Promise<boolean>;
+  ready(siteId: string, feature: AiFeature, db?: Db): Promise<boolean>;
   send(
     siteId: string,
     feature: AiFeature,
@@ -499,13 +500,13 @@ export function createAiGateway({
   fetch?: typeof fetch;
 }): AiGateway {
   return {
-    async ready(siteId, feature) {
-      const site = await pool.query(
+    async ready(siteId, feature, db = pool) {
+      const site = await db.query(
         "SELECT 1 FROM site WHERE id = $1 AND deleted_at IS NULL",
         [siteId],
       );
       if (site.rowCount === 0) return false;
-      const row = await readRow(pool, siteId);
+      const row = await readRow(db, siteId);
       return (
         policyFor(config, siteId, row).kind === "ready" &&
         featuresOf(row)[feature]

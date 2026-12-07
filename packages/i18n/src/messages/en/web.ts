@@ -1480,6 +1480,10 @@ export const web = {
   "web.close-out-copy.closeOutCopy.notGiven": "Not given",
   "web.close-out-copy.closeOutCopy.late.confirm": "Confirmed",
   "web.close-out-copy.closeOutCopy.late.confirm_for": "Confirmed for someone",
+  "web.close-out-copy.closeOutCopy.late.confirm_draft": "AI draft confirmed",
+  "web.close-out-copy.closeOutCopy.late.confirm_draft_for":
+    "AI draft confirmed for someone",
+  "web.close-out-copy.closeOutCopy.late.dismiss_draft": "AI draft dismissed",
   "web.close-out-copy.closeOutCopy.late.edit": "Changed",
   "web.close-out-copy.closeOutCopy.lateWhen": "after it was cancelled",
   "web.close-out-copy.closeOutCopy.lateWhen.2": "after their access ended",

@@ -52,6 +52,11 @@ const holdMove = {
 } as const;
 
 const buildChecklists = { kind: "action", action: "buildChecklists" } as const;
+const draftDecider = {
+  kind: "anyOf",
+  actions: ["startAndCompleteWork", "confirmCloseOutForTechnician"],
+  why: "the technician on the work, or a stand-in who may confirm in their place (Q8)",
+} as const;
 
 const flag = { kind: "action", action: "flagEquipment" } as const;
 const handleFlag = { kind: "action", action: "handleEquipmentFlag" } as const;
@@ -244,6 +249,18 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "confirmCloseOutForTechnician",
   },
+  // Hum's AI draft (#165, AI rule 2): the same rows as confirming it; the
+  // technician or a Q8 stand-in dismisses it or asks Hum to try again.
+  "POST /api/work-orders/:id/close-out/draft/confirm": {
+    kind: "action",
+    action: "startAndCompleteWork",
+  },
+  "POST /api/work-orders/:id/close-out/draft/confirm-for": {
+    kind: "action",
+    action: "confirmCloseOutForTechnician",
+  },
+  "POST /api/work-orders/:id/close-out/draft/dismiss": draftDecider,
+  "POST /api/work-orders/:id/close-out/draft/retry": draftDecider,
   // Checklists (#171; WO rule 22): a Planner builds the steps and the
   // site's templates; results and the sign-off are the Start/Complete row
   // with WO rule 8 (`applyChecklistResult`, `applyChecklistSignoff`).
