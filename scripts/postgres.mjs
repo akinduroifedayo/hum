@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -111,6 +111,16 @@ export async function startEphemeralPostgres() {
     fs.rmSync(rootDir, { recursive: true, force: true });
   };
   process.once("exit", stop);
+  spawn(
+    process.execPath,
+    [
+      path.join(repoRoot, "scripts", "postgres-watchdog.mjs"),
+      String(process.pid),
+      binDir,
+      rootDir,
+    ],
+    { detached: true, stdio: "ignore" },
+  ).unref();
 
   try {
     initCluster(binDir, dataDir, "postgres");
