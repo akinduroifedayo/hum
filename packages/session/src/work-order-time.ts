@@ -594,10 +594,13 @@ type Mark =
       reason: StopReason;
     };
 
-// A hold can generate a stop with the same effective and creation times
-// as a delayed start. At that tie it must follow the start it closes.
+// A hold or Complete stop follows a start with the same timestamps.
 const markOrder = (mark: Mark): number =>
-  mark.kind === "start" ? 1 : mark.hold === null ? 0 : 2;
+  mark.kind === "start"
+    ? 1
+    : mark.hold !== null || mark.reason === "completed"
+      ? 2
+      : 0;
 
 /**
  * Each person's time and the time on hold. A person's starts and stops pair

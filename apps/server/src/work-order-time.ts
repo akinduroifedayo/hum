@@ -319,9 +319,9 @@ export async function applyHoldCommand(
 }
 
 /**
- * Complete stops every timer still running on the work order (#383), each
+ * Complete stops every timer running at the effective time of the move, each
  * with a `completed` stop written by the person completing, at the move's
- * device time (never later than Hum's now, never before the timer started).
+ * device time (never later than Hum's now).
  * Called by `applyWorkOrderCommand` under the work order's row lock, after
  * the move into Complete, so a repeat finds nothing running.
  */
@@ -339,13 +339,19 @@ export async function stopTimersForComplete(
     at,
   );
   for (const person of sheet.people) {
-    if (person.running === null) continue;
+    const spansComplete = person.intervals.some(
+      (interval) =>
+        !interval.manual &&
+        interval.started_at <= at &&
+        (interval.ended_at === null || interval.ended_at > at),
+    );
+    if (!spansComplete) continue;
     await createRecord(tx, "work_order_time", {
       site_id: siteId,
       work_order_id: workOrderId,
       person_id: person.person_id,
       kind: "stop",
-      ended_at: [person.running, at].sort()[1],
+      ended_at: at,
       stop_reason: "completed",
     });
   }
@@ -485,10 +491,16 @@ export async function applyTimeEntry(
   // A phone that hadn't seen Complete stop its timer: kept as entered, and
   // it adds no time after Complete (#383).
   const afterCompleteStop =
-    options.offline === true && last?.stop_reason === "completed";
+    options.offline === true &&
+    mine?.intervals.findLast(
+      (interval) => !interval.manual && interval.started_at <= at,
+    )?.stop_reason === "completed";
   if (!mine?.running && !afterHoldStop && !afterCompleteStop)
     return { error: "work_order_timer_not_running" };
-  const ended = mine?.running && at < mine.running ? mine.running : at;
+  const ended =
+    !afterCompleteStop && mine?.running && at < mine.running
+      ? mine.running
+      : at;
   const made = await createRecord<RecordFields & Record<string, unknown>>(
     tx,
     "work_order_time",

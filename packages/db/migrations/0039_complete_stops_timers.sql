@@ -72,7 +72,10 @@ BEGIN
              SELECT 1 FROM work_order_time t
              LEFT JOIN work_order_hold th ON th.id = t.hold_id
              WHERE t.work_order_id = s.work_order_id AND t.person_id = s.person_id
-               AND t.kind = 'stop' AND t.ended_at >= s.started_at
+               AND t.kind = 'stop' AND t.ended_at <= NEW.ended_at
+               AND (t.ended_at > s.started_at OR (
+                 t.ended_at = s.started_at AND t.created_at > s.created_at
+               ))
                AND th.end_kind IS DISTINCT FROM 'undone'
            )
        )) THEN

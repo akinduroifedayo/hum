@@ -413,6 +413,48 @@ test("a phone's Complete made with no signal stops every timer on Hum where it w
   assert.equal(conflicts.rowCount, 0, "no Conflict Inbox, no review queue");
 });
 
+test("a delayed Complete caps an already synced timer and an old stop leaves a newer timer running (#383)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const restartedAt = ago(30);
+  const completedAt = ago(10);
+  const newerStart = ago(2);
+  const oldStop = ago(3);
+  const offline = { made_offline: true };
+  const time = async (fields: Record<string, Json>) => {
+    const receipt = await s.time(s.marco, fields, offline);
+    assert.equal(receipt.outcome, "applied", JSON.stringify(receipt));
+  };
+  await time({ kind: "start", started_at: ago(40) });
+  await time({ kind: "stop", ended_at: restartedAt });
+  await time({ kind: "start", started_at: restartedAt });
+  await time({ kind: "stop", ended_at: ago(5) });
+  const done = await s.send(s.dana, {
+    table: "work_order",
+    record_id: s.order,
+    op: "command",
+    fields: { kind: "complete", from: "in_progress" },
+    made_at: completedAt,
+    ...offline,
+  });
+  assert.equal(done.outcome, "applied", JSON.stringify(done));
+  await time({ kind: "start", started_at: newerStart });
+  await time({ kind: "stop", ended_at: oldStop });
+
+  const state = await s.read();
+  const sheet = timeSheet(state.time, state.holds, new Date().toISOString());
+  const person = sheet.people.find((p) => p.person_id === s.marco);
+  assert.equal(person?.running, newerStart);
+  assert.deepEqual(
+    person?.intervals.map((i) => [i.ended_at, i.stop_reason]),
+    [
+      [restartedAt, "stopped_by_me"],
+      [completedAt, "completed"],
+      [null, null],
+    ],
+  );
+});
+
 test("Hum alone writes a Complete's stops: not for someone else's running timer outside a move into Complete, and never on work that isn't Complete (#383)", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());
