@@ -74,6 +74,10 @@ export interface VersionRef {
 
 /** A safety procedure's version newer than the one it shows, waiting for approval. */
 export interface WaitingVersion extends VersionRef {
+  /**
+   * Its MIME type. Older phone answers and saved views can omit this field.
+   */
+  mime_type?: string;
   /** The viewer may approve it now. */
   approve: boolean;
 }

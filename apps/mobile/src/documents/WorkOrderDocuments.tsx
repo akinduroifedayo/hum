@@ -53,11 +53,20 @@ import {
   mayAddInstruction,
   type ReadingList,
   type ReadingRow,
+  type RenderedCopy,
+  type RowActions,
   rowActions,
+  runDocumentAction,
   statusIcon,
   technicalGroupTitle,
   useVersionProblem,
+  waitingEntry,
 } from "./work-order-documents.ts";
+
+type ApprovalProblem = ReturnType<typeof approveProblem> & {
+  versionId: string;
+  uri: string;
+};
 
 type Route =
   | { kind: "list" }
@@ -100,6 +109,9 @@ export function WorkOrderDocumentsEntry({
   const [loading, setLoading] = useState(false);
   const [routes, setRoutes] = useState<Route[]>([]);
   const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<
+    (ApprovalProblem & { route: Route }) | null
+  >(null);
   const request = useRef(0);
   const online = access?.online ?? false;
   const api = access?.api;
@@ -130,9 +142,15 @@ export function WorkOrderDocumentsEntry({
   const list = listToRead({ online, failed, answer, saved });
 
   const back = () => {
-    if (!busy) setRoutes((old) => old.slice(0, -1));
+    if (!busy) {
+      setRefusal(null);
+      setRoutes((old) => old.slice(0, -1));
+    }
   };
-  const push = (next: Route) => setRoutes((old) => [...old, next]);
+  const push = (next: Route) => {
+    setRefusal(null);
+    setRoutes((old) => [...old, next]);
+  };
   const row = list && route && "id" in route ? findRow(list, route.id) : null;
 
   function onSaved(id: string) {
@@ -164,7 +182,13 @@ export function WorkOrderDocumentsEntry({
           failed={failed}
           code={code}
           canAdd={mayAddInstruction(list, online, status)}
-          onOpen={(id) => push({ kind: "document", id })}
+          onOpen={(id, version) =>
+            push(
+              version
+                ? { kind: "document", id, version }
+                : { kind: "document", id },
+            )
+          }
           onAdd={() => push({ kind: "add" })}
           onRetry={refresh}
         />
@@ -186,14 +210,19 @@ export function WorkOrderDocumentsEntry({
       ) : (
         <DocumentProblem text={documentCopy.connection} offline />
       );
+    const problem = refusal?.route === route ? refusal : null;
     if (!row || !list)
-      return <DocumentProblem text={documentCopy.connection} offline />;
+      return problem ? (
+        <DocumentProblem text={problem.text} />
+      ) : (
+        <DocumentProblem text={documentCopy.connection} offline />
+      );
     if (route.kind === "replace")
       return rowActions(row, list, {
         online,
         viewing: row.open.id,
         previewable: false,
-        shown: false,
+        shown: null,
         keepAllowed: false,
       }).replace && list.maxFileBytes !== null ? (
         <UploadDocumentForm
@@ -225,6 +254,10 @@ export function WorkOrderDocumentsEntry({
           onBusy={setBusy}
           onAnswer={setAnswer}
           onRefresh={refresh}
+          refusal={problem}
+          onRefusal={(result) =>
+            setRefusal(result ? { ...result, route } : null)
+          }
           onOpenVersion={(version) =>
             push({ kind: "document", id: row.id, version })
           }
@@ -339,7 +372,7 @@ function ReadingListScreen({
   failed: boolean;
   code: string;
   canAdd: boolean;
-  onOpen: (id: string) => void;
+  onOpen: (id: string, version?: string) => void;
   onAdd: () => void;
   onRetry: () => void;
 }) {
@@ -383,7 +416,7 @@ function ReadingListScreen({
                 key={row.id}
                 row={row}
                 online={online}
-                onPress={() => onOpen(row.id)}
+                onPress={(version) => onOpen(row.id, version)}
               />
             ))
           ) : (
@@ -453,9 +486,10 @@ function ReadingRowView({
 }: {
   row: ReadingRow;
   online: boolean;
-  onPress: () => void;
+  onPress: (version?: string) => void;
 }) {
   const availability = availabilityOf(usePhoneCopy(row.open.id), online);
+  const entry = waitingEntry(row, online);
   return (
     <View>
       <DocumentRow
@@ -464,11 +498,20 @@ function ReadingRowView({
         title={row.title}
         detail={row.detail}
         chip={row.safety ? copy.safety : undefined}
-        status={row.status.map((text) => ({ text, icon: statusIcon(text) }))}
+        status={[
+          ...row.status,
+          ...(entry?.kind === "needs_pdf" ? [copy.approveNeedsPdf] : []),
+        ].map((text) => ({ text, icon: statusIcon(text) }))}
         muted={row.muted}
         availability={rowAvailability(availability)}
-        onPress={onPress}
+        onPress={() => onPress()}
       />
+      {entry?.kind === "review" ? (
+        <DocumentAction
+          label={copy.review(entry.version.number)}
+          onPress={() => onPress(entry.version.version_id)}
+        />
+      ) : null}
       {availability?.kind === "failed" ? (
         <RetryLine text={availability.text} />
       ) : null}
@@ -505,6 +548,8 @@ function RowScreen({
   onBusy,
   onAnswer,
   onRefresh,
+  refusal,
+  onRefusal,
   onOpenVersion,
   onReplace,
   onArchived,
@@ -521,6 +566,8 @@ function RowScreen({
   onBusy: (busy: boolean) => void;
   onAnswer: (answer: WorkOrderDocuments) => void;
   onRefresh: () => Promise<void>;
+  refusal: ApprovalProblem | null;
+  onRefusal: (problem: ApprovalProblem | null) => void;
   onOpenVersion: (version: string) => void;
   onReplace: () => void;
   onArchived: () => void;
@@ -531,21 +578,20 @@ function RowScreen({
   const [otherFailed, setOtherFailed] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const pending = useRef(false);
   const [keep, setKeep] = useState(row.keepOnPhones);
   const file = version && version !== row.open.id ? other : row.open;
   const viewing = file?.id ?? row.open.id;
-  const [shownId, setShownId] = useState<string | null>(null);
-  const onShown = useCallback(
-    (shown: boolean) => setShownId(shown ? viewing : null),
-    [viewing],
-  );
+  const [rendered, setRendered] = useState<RenderedCopy | null>(null);
   const actions = rowActions(row, list, {
     online,
     viewing,
     previewable: file ? documentViewOf(file.mime_type) !== "download" : false,
-    shown: shownId === viewing,
+    shown: rendered,
+    refusedUri: refusal?.invalidate ? refusal.uri : null,
     keepAllowed,
   });
+  const waiting = waitingEntry(row, online, viewing);
   const availability = availabilityOf(usePhoneCopy(viewing), online);
 
   useEffect(() => setKeep(row.keepOnPhones), [row.keepOnPhones]);
@@ -567,27 +613,33 @@ function RowScreen({
     };
   }, [api, online, row.id, row.open.id, version]);
 
-  async function run<T>(work: () => Promise<T>) {
-    setWorking(true);
-    onBusy(true);
+  function run(work: () => Promise<void>) {
     setProblem(null);
-    try {
-      return await work();
-    } finally {
-      setWorking(false);
-      onBusy(false);
-    }
+    return runDocumentAction(
+      pending,
+      (busy) => {
+        setWorking(busy);
+        onBusy(busy);
+      },
+      work,
+    );
   }
 
-  function approve(target: { version_id: string; number: number }) {
+  function approve(target: NonNullable<RowActions["approve"]>) {
+    if (!rendered) return;
     void run(async () => {
-      const answer = await api.approve(target.version_id);
+      onRefusal(null);
+      const answer = await api.approve(target.version_id, target.digest);
       if (answer.kind === "ok") {
         onAnswer(answer.value);
         onApproved();
       } else {
-        await onRefresh();
-        setProblem(approveProblem(answer));
+        onRefusal({
+          versionId: target.version_id,
+          uri: rendered.uri,
+          ...approveProblem(answer),
+        });
+        void onRefresh();
       }
     });
   }
@@ -670,6 +722,8 @@ function RowScreen({
     );
 
   const shown = rowAvailability(availability);
+  const approving =
+    online && !!list.powers?.approve && approvesOnScreen(row, file.id);
   return (
     <>
       <DocumentMeta type="telemetry" color={colors.textSecondary}>
@@ -734,16 +788,20 @@ function RowScreen({
         </View>
       ) : null}
       {problem ? <DocumentProblem text={problem} /> : null}
+      {refusal?.versionId === file.id &&
+      (!rendered || refusal.uri === rendered.uri) ? (
+        <DocumentProblem text={refusal.text} />
+      ) : null}
       <DocumentViewer
-        key={file.id}
+        key={`${file.id}:${approving}`}
         api={api}
         online={online}
         file={file}
-        local={localFileFor(file.id)}
-        approving={approvesOnScreen(row, file.id)}
-        onShown={onShown}
+        local={approving ? null : localFileFor(file.id)}
+        approving={approving}
+        onShown={setRendered}
       />
-      {actions.needsPdf ? (
+      {actions.needsPdf || waiting?.kind === "needs_pdf" ? (
         <HumText type="body" color={colors.textSecondary}>
           {copy.approveNeedsPdf}
         </HumText>
@@ -756,17 +814,17 @@ function RowScreen({
           primary
         />
       ) : null}
-      {row.waiting && row.waiting.version_id !== file.id && online ? (
+      {waiting?.kind === "review" ? (
         <DocumentRow
           icon={fileIcon(file)}
-          title={copy.waitingVersion(row.waiting.number)}
+          title={copy.review(waiting.version.number)}
           status={[
             {
-              text: `v${row.waiting.number} waiting for approval`,
+              text: `v${waiting.version.number} waiting for approval`,
               icon: "approval",
             },
           ]}
-          onPress={() => row.waiting && onOpenVersion(row.waiting.version_id)}
+          onPress={() => onOpenVersion(waiting.version.version_id)}
         />
       ) : null}
       {actions.keep !== null ? (
