@@ -1747,7 +1747,7 @@ Lock is a button that opens a dialog, not an instant `Unlocked | Locked` toggle:
   - Empty baseline: the row reads `No work orders in the baseline`, and the note reads `Compliance shows no percentage until the baseline has work.` Locking is still allowed.
 
 **Locked band (L2).** It sits between the header and the grid as one row on the sheet. Three readouts are split by `1px` vertical hairlines, with a hairline bottom edge and **no fill**. Each label is Geist `13px` `--text-secondary`; each value is JetBrains Mono `20px` (tabular, `word-spacing: -0.22em`), followed by a Geist `13px` qualifier.
-1. `Schedule compliance`: `12 / 17` `baseline work orders complete · 71%`. The percentage is a whole number, rounded down, so `100%` means all done. With an empty baseline it reads `No work in the baseline`, with no ratio and no percentage.
+1. `Schedule compliance`: `12 / 17` `baseline work orders complete · 70%`. The percentage is a whole number, rounded down, so `100%` means all done. With an empty baseline it reads `No work in the baseline`, with no ratio and no percentage.
 2. `Break-in work` with the `20px` icon in redline: `1 · 3 h` `done outside the baseline`. Zero reads `0` in ink, with the icon in `--text-secondary` and no red.
 3. `Baseline`: `Locked Fri 4 Dec 14:20 by Priya Nair`.
    - After a relock: `Baseline 2 · Locked Sat 5 Dec 10:02 by Priya Nair`.
