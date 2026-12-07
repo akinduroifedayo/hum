@@ -191,12 +191,12 @@ describe("an open AI draft holds Close (#165)", () => {
 
   it("holds Close while Hum is drafting, and closes automatically when the draft fails", async () => {
     const wo = await f.inProgress("corrective");
+    const sent = f.sent.length;
     f.reply.next = "hold";
     const recording = f.record(wo);
-    while ((await f.draftOf(wo))?.state !== "drafting")
-      await new Promise((r) => setTimeout(r, 20));
-    f.reply.next = { status: 200, body: GOOD_ANSWER };
     try {
+      await f.waitForRequest(sent);
+      assert.equal((await f.draftOf(wo))?.state, "drafting");
       const done = await move("Dana", wo, "complete", "in_progress");
       assert.equal(done.status, 200, JSON.stringify(done.body));
       assert.equal(done.body.work_order?.status, "complete");
@@ -222,6 +222,7 @@ describe("an open AI draft holds Close (#165)", () => {
       assert.equal(await status(wo), "closed");
     } finally {
       // The cut-off answer arrives late and is dropped.
+      f.reply.next = { status: 200, body: GOOD_ANSWER };
       f.release();
       await recording;
     }
@@ -254,8 +255,7 @@ describe("an open AI draft holds Close (#165)", () => {
       // The same part again verifies nothing new and starts no second draft.
       const again = await upload(media, bytes);
       assert.equal(again.status, 200, JSON.stringify(again.body));
-      while (f.sent.length === sent)
-        await new Promise((r) => setTimeout(r, 20));
+      await f.waitForRequest(sent);
     } finally {
       f.reply.next = { status: 200, body: GOOD_ANSWER };
       f.release();
