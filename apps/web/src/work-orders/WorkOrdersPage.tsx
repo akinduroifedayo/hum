@@ -380,8 +380,10 @@ export function WorkOrdersPage({
     setDialog(next);
   };
   const closeDialog = useCallback(() => {
+    const trigger = returnTo.current;
+    returnTo.current = null;
     setDialog(null);
-    returnTo.current?.focus();
+    requestAnimationFrame(() => trigger?.focus());
   }, []);
   const refused = useCallback(() => {
     reload();
