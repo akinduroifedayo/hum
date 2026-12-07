@@ -819,7 +819,11 @@ button.sync-pill {
 .shell.is-narrow .shell-toast-region {
   left: var(--space-lg);
   right: var(--space-lg);
-  bottom: calc(var(--status-height) + var(--space-lg));
+  bottom: calc(
+    var(--status-height) +
+    var(--space-lg) +
+    var(--toast-action-bar-height, 0px)
+  );
   width: auto;
   max-width: none;
   transform: none;

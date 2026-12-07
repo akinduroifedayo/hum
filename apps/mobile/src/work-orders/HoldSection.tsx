@@ -40,7 +40,7 @@ export function PhoneHoldPanel({ panel }: { panel: PhoneHoldPanelView }) {
       style={[
         styles.holdCard,
         {
-          backgroundColor: colors.surfaceElevated,
+          backgroundColor: colors.holdPanelBg,
           borderColor: colors.hairline,
         },
       ]}

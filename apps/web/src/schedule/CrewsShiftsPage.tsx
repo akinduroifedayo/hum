@@ -54,6 +54,7 @@ import {
 } from "../schedule-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { copy, type Layout } from "../shell-model.ts";
+import { siteTimeZoneName } from "../site-fields.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
 
@@ -294,7 +295,9 @@ export function CrewsShiftsPage({
             <h1 className="hum-type-title-page">{words.crewsAndShifts}</h1>
             <p className="hum-type-body">{words.scope(site.name)}</p>
             <p className="sch-zone">
-              {words.timeZone(setup?.time_zone ?? site.time_zone)}
+              {words.timeZone(
+                siteTimeZoneName(setup?.time_zone ?? site.time_zone),
+              )}
             </p>
             {mayEdit ? null : <p className="sch-muted">{words.readOnly}</p>}
           </div>

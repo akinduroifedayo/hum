@@ -677,7 +677,7 @@ function WorkOrderPage({
     order.status === "closed" && mayReopen(order.status, data.may);
   const actions = pageActions(order.status, data.may);
   const code = codeOf(order);
-  const typeLine = ` · ${workTypeLine(order, data.subTypes)}`;
+  const typeLine = workTypeLine(order, data.subTypes);
   const refused = refusedCardOf(
     order,
     events,
@@ -1012,18 +1012,18 @@ function WorkOrderPage({
             <>
               <View style={styles.titleBlock}>
                 <View style={styles.metaRow}>
-                  <HumText type="meta" color={colors.textSecondary}>
-                    <HumText
-                      type="meta"
-                      mono={order.code !== null}
-                      color={
-                        order.code === null
-                          ? colors.textMuted
-                          : colors.textSecondary
-                      }
-                    >
+                  {order.code === null ? (
+                    <HumText type="meta" color={colors.textMuted}>
                       {unbroken(code)}
                     </HumText>
+                  ) : (
+                    <RecordTag code={unbroken(code)} />
+                  )}
+                  <HumText
+                    type="meta"
+                    color={colors.textSecondary}
+                    style={styles.shrink}
+                  >
                     {typeLine}
                   </HumText>
                   <RowPill
@@ -1580,7 +1580,7 @@ function StatusCard({
                       borderWidth: dot.ring,
                       borderColor:
                         s.state === "current"
-                          ? colors.focus
+                          ? colors.textPrimary
                           : colors.hairlineStrong,
                       backgroundColor: dot.filled
                         ? colors.textPrimary
