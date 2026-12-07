@@ -24,7 +24,7 @@ import {
   type WorkOrderPlan,
 } from "@hum/session";
 import type { MediaItem } from "@hum/sync/device";
-import type { NativePlatform } from "@hum/tokens";
+import type { KeyboardEvent, KeyboardMetrics } from "react-native";
 import { closeOutCopy as words } from "./copy.ts";
 
 export type DraftRecording = {
@@ -268,24 +268,53 @@ export function draftRefusal(detail: string | null | undefined): string | null {
 }
 
 /**
- * The proposal editor's `keyboardVerticalOffset` (#390). React Native's
- * KeyboardAvoidingView pads by its frame's bottom less the keyboard's screen
- * top, but measures the frame from the iOS form sheet's top, which sits below
- * the screen's, so it padded short by that gap and the keyboard covered the
- * pinned actions. The compact form sheet ends at the screen's bottom, so the
- * gap is the window's height less the frame's bottom. Android's modal fills
- * the window and keeps none.
+ * The compact iPhone form sheet ends at the window's bottom. Both values
+ * use window coordinates, avoiding the sheet-local layout used by
+ * KeyboardAvoidingView (#390). iOS can report 0 for Prefer Cross-Fade.
  */
-export function formSheetKeyboardOffset({
-  platform,
-  windowHeight,
-  frameBottom,
-}: {
-  platform: NativePlatform;
-  windowHeight: number;
-  /** The KeyboardAvoidingView's `layout.y + layout.height` in the sheet. */
-  frameBottom: number | null;
-}): number {
-  if (platform !== "ios" || frameBottom === null) return 0;
-  return Math.max(windowHeight - frameBottom, 0);
+export function formSheetKeyboardInset(
+  windowHeight: number,
+  keyboardTop: number | null,
+): number {
+  if (keyboardTop === null || keyboardTop <= 0) return 0;
+  return Math.max(windowHeight - keyboardTop, 0);
+}
+
+type KeyboardSource = {
+  metrics(): KeyboardMetrics | null | undefined;
+  addListener(
+    name:
+      | "keyboardWillShow"
+      | "keyboardWillChangeFrame"
+      | "keyboardWillHide"
+      | "keyboardDidHide",
+    listener: (event: KeyboardEvent) => void,
+  ): { remove(): void };
+};
+
+// Did-hide also clears stale metrics for an editor opened mid-dismissal.
+export function followKeyboardTop(
+  keyboard: KeyboardSource,
+  onMove: (top: number | null, event: KeyboardEvent | null) => void,
+): () => void {
+  let top = keyboard.metrics()?.screenY ?? null;
+  onMove(top, null);
+  const move = (next: number | null, event: KeyboardEvent) => {
+    if (next === top) return;
+    top = next;
+    onMove(next, event);
+  };
+  const subscriptions = [
+    keyboard.addListener("keyboardWillShow", (e) =>
+      move(e.endCoordinates.screenY, e),
+    ),
+    keyboard.addListener("keyboardWillChangeFrame", (e) => {
+      if (top !== null) move(e.endCoordinates.screenY, e);
+    }),
+    keyboard.addListener("keyboardWillHide", (e) => move(null, e)),
+    keyboard.addListener("keyboardDidHide", (e) => move(null, e)),
+  ];
+  return () => {
+    for (const subscription of subscriptions) subscription.remove();
+  };
 }

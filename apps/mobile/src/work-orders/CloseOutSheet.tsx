@@ -40,11 +40,13 @@ import {
   workTypeLabels,
 } from "@hum/session";
 import { radius, shadows, spacing } from "@hum/tokens";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
+  LayoutAnimation,
   Modal,
   ScrollView,
   type ScrollViewInstance,
@@ -70,7 +72,8 @@ import {
   type DraftSource,
   draftValue,
   draftWaitingLine,
-  formSheetKeyboardOffset,
+  followKeyboardTop,
+  formSheetKeyboardInset,
   offeredEdits,
   offlineCaptureLine,
   proposalOf,
@@ -2403,6 +2406,45 @@ function ProposalEditor({
   );
 }
 
+// Android uses KeyboardAvoidingView. iOS recomputes the inset on each render.
+function useFormSheetKeyboardInset(ios: boolean): number | null {
+  const { height } = useWindowDimensions();
+  const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!ios) return;
+    return followKeyboardTop(Keyboard, (top, event) => {
+      // KeyboardAvoidingView's animation, so the bar rides with the keyboard.
+      if (event?.duration) {
+        const duration = Math.max(event.duration, 10);
+        LayoutAnimation.configureNext({
+          duration,
+          update: { duration, type: LayoutAnimation.Types[event.easing] },
+        });
+      }
+      setKeyboardTop(top);
+    });
+  }, [ios]);
+  return ios ? formSheetKeyboardInset(height, keyboardTop) : null;
+}
+
+function KeyboardClear({
+  inset,
+  children,
+}: {
+  inset: number | null;
+  children: ReactNode;
+}) {
+  if (inset === null)
+    return (
+      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+        {children}
+      </KeyboardAvoidingView>
+    );
+  return (
+    <View style={[styles.fill, { paddingBottom: inset }]}>{children}</View>
+  );
+}
+
 function ProposalTextEditor({
   field,
   initial,
@@ -2421,8 +2463,7 @@ function ProposalTextEditor({
   onCancel: () => void;
 }) {
   const { colors, platform } = useShell();
-  const { height: windowHeight } = useWindowDimensions();
-  const [frameBottom, setFrameBottom] = useState<number | null>(null);
+  const keyboardInset = useFormSheetKeyboardInset(platform === "ios");
   const [parts, setParts] = useState<CloseOutDraft>(() => ({
     ...draftOf(null),
     parts: Array.isArray(initial)
@@ -2461,18 +2502,7 @@ function ProposalTextEditor({
   };
   return (
     <Layer over="proposal" onClose={onCancel}>
-      <KeyboardAvoidingView
-        behavior="padding"
-        style={styles.fill}
-        keyboardVerticalOffset={formSheetKeyboardOffset({
-          platform,
-          windowHeight,
-          frameBottom,
-        })}
-        onLayout={(e) =>
-          setFrameBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)
-        }
-      >
+      <KeyboardClear inset={keyboardInset}>
         <PinnedBarScope
           bar={
             <PinnedActionBar style={styles.footer}>
@@ -2536,7 +2566,7 @@ function ProposalTextEditor({
             </ScrollView>
           )}
         </PinnedBarScope>
-      </KeyboardAvoidingView>
+      </KeyboardClear>
     </Layer>
   );
 }
