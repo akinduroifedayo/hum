@@ -20,8 +20,9 @@ import {
   lockedMoveOf,
   lockPreviewOf,
   moveReasonMessage,
-  type PendingSync,
+  type PendingMove,
   pendingMovesOf,
+  reportInputsOf,
   unlockBody,
   unlockReason,
   type WeekRows,
@@ -208,9 +209,31 @@ function change(
 const C1 = "5c000000-0000-4000-8000-000000000001";
 const C2 = "5c000000-0000-4000-8000-000000000002";
 const C3 = "5c000000-0000-4000-8000-000000000003";
+const lockEvent = (baseline: typeof baseline1) => ({
+  id:
+    baseline.id === B1
+      ? "5d000000-0000-4000-8000-000000000001"
+      : "5d000000-0000-4000-8000-000000000002",
+  site_id: baseline.site_id,
+  week_start: baseline.week_start,
+  kind: "locked" as const,
+  baseline_id: baseline.id,
+  reason: null,
+  actor_name: baseline.locked_by_name,
+  created_by: baseline.created_by,
+  created_at: baseline.created_at,
+});
+const unlockedEvent = {
+  ...lockEvent(baseline1),
+  id: "5d000000-0000-4000-8000-000000000003",
+  kind: "unlocked" as const,
+  reason: "Line 2 down for retool",
+  created_at: "2026-12-05T15:10:00.000Z",
+};
 const rows: WeekRows = {
   weeks: [relocked],
   baselines: [baseline2, baseline1],
+  events: [lockEvent(baseline2), unlockedEvent, lockEvent(baseline1)],
   changes: [
     change(
       C1,
@@ -270,7 +293,9 @@ const view = (
     timeZone: TZ,
     rows,
     orders,
+    confirmedOrders: orders,
     pending: new Map(),
+    answer: null,
     events,
     times: [],
     shifts,
@@ -280,7 +305,9 @@ const view = (
 
 describe("a locked week on the phone (#175)", () => {
   it("is never locked until the site's week has a lock row", () => {
-    const v = view({ rows: { weeks: [], baselines: [], changes: [] } });
+    const v = view({
+      rows: { weeks: [], baselines: [], changes: [], events: [] },
+    });
     assert.equal(v.state.kind, "never");
     assert.equal(weekBandOf(v, TZ), null, "no band before the first lock");
     assert.equal(v.breakIn.size, 0);
@@ -314,9 +341,10 @@ describe("a locked week on the phone (#175)", () => {
       weeks: [{ ...relocked, baseline_id: B1, version: 1 }],
       baselines: [baseline1],
       changes: [],
+      events: [],
     };
     const band = weekBandOf(
-      view({ rows: first, orders: orders.slice(0, 2) }),
+      view({ rows: first, confirmedOrders: orders.slice(0, 2) }),
       TZ,
     );
     assert.equal(band?.baseline, "Locked Fri 4 Dec 14:20 by Priya Nair");
@@ -337,6 +365,7 @@ describe("a locked week on the phone (#175)", () => {
       weeks: [{ ...relocked, baseline_id: B1 }],
       baselines: [{ ...baseline1, entries: [] }],
       changes: [],
+      events: [],
     };
     assert.deepEqual(weekBandOf(view({ rows: empty }), TZ)?.compliance, {
       kind: "empty",
@@ -359,6 +388,7 @@ describe("a locked week on the phone (#175)", () => {
       ],
       baselines: [baseline1],
       changes: [],
+      events: [unlockedEvent, lockEvent(baseline1)],
     };
     const v = view({ rows: unlocked });
     assert.equal(v.state.kind, "unlocked");
@@ -390,7 +420,10 @@ describe("a locked week on the phone (#175)", () => {
           "Baseline 2 · Current",
           "Locked Sat 5 Dec 10:02 by Priya Nair · 2 / 3 complete",
         ],
-        ["Baseline 1", "Locked Fri 4 Dec 14:20 by Priya Nair · 2 / 2 complete"],
+        [
+          "Baseline 1",
+          "Locked Fri 4 Dec 14:20 by Priya Nair · Unlocked Sat 5 Dec 09:10 by Priya Nair · 2 / 2 complete",
+        ],
       ],
     );
     assert.deepEqual(
@@ -419,52 +452,71 @@ describe("a locked week on the phone (#175)", () => {
           "Crew A short-handed",
           false,
         ],
+        [
+          "lock",
+          null,
+          "Baseline 2",
+          "Priya Nair · Sat 5 Dec 10:02",
+          null,
+          false,
+        ],
       ],
     );
     assert.deepEqual(
       v.earlier.map((g) => [g.number, g.rows.map((r) => r.id)]),
-      [[1, [C1]]],
+      [[1, [unlockedEvent.id, C1, lockEvent(baseline1).id]]],
       "changes during baseline 1 are kept apart",
     );
-    assert.equal(v.changeCount, 3);
+    assert.equal(v.changeCount, 6);
+    assert.equal(v.baselines[1]?.unlockReason, "“Line 2 down for retool”");
   });
 
   it("shows a move still on the device as pending and leaves it out of the band", () => {
-    const pending = new Map<string, PendingSync>([
-      [D, "queued"],
-      [F, "saved_on_device"],
+    const pending = new Map<string, PendingMove>([
+      [D, { sync: "queued", reason: "Crew A short-handed" }],
+      [F, { sync: "saved_on_device", reason: "Leak on filler" }],
     ]);
     const v = view({
       pending,
-      orders: [...orders, order(F, "WO-1006", { scheduled_day: "2026-12-11" })],
+      orders: [
+        ...orders.map((o) =>
+          o.id === D ? { ...o, scheduled_day: "2026-12-10" } : o,
+        ),
+        order(F, "WO-1006", { scheduled_day: "2026-12-11" }),
+      ],
     });
-    assert.equal(weekBandOf(v, TZ)?.breakIn.value, "0");
+    assert.equal(weekBandOf(v, TZ)?.breakIn.value, "1 · 3 h");
+    assert.deepEqual(
+      v.report?.breakIn.map((item) => item.work_order_id),
+      [D],
+    );
     const waiting = v.changes.filter((c) => c.sync !== null);
     assert.deepEqual(
-      waiting.map((c) => [c.code, c.sync, c.line, c.who]),
+      waiting.map((c) => [c.code, c.sync, c.line, c.reason]),
       [
         [
           "WO-1004",
           "queued",
-          "Wed 9 · Day shift · Crew A → Wed 9 · Day shift · Crew A",
-          null,
+          "Wed 9 · Day shift · Crew A → Thu 10 · Day shift · Crew A",
+          "Crew A short-handed",
         ],
         [
           "WO-1006",
           "saved_on_device",
           "Backlog → Fri 11 · Day shift · Crew A",
-          null,
+          "Leak on filler",
         ],
       ],
     );
-    assert.equal(v.changeCount, 5);
+    assert.equal(v.changeCount, 8);
   });
 
   it("puts a lock answer on top of the synced rows until the pull brings a newer one", () => {
     const answer = {
       week: { ...relocked, locked: false, version: 4 },
-      baseline: baseline2,
+      baselines: [],
       changes: [],
+      events: [],
     };
     const merged = withAnswer(rows, answer);
     assert.equal(merged.weeks[0]?.locked, false);
@@ -668,6 +720,9 @@ describe("week rows on the device", () => {
             row("planner_week", json(relocked)),
             row("planner_week_baseline", json(baseline2)),
             row("planner_week_change", json(rows.changes[1])),
+            row("planner_week_event", json(lockEvent(baseline1))),
+            row("planner_week_event", json(unlockedEvent)),
+            row("planner_week_event", json(lockEvent(baseline2))),
             row("work_order", json(order(C, "WO-1003"))),
           ],
         },
@@ -691,7 +746,7 @@ describe("week rows on the device", () => {
     return store;
   }
 
-  it("reads the site's lock, baseline and changes, never another site's", () => {
+  it("reads the site's lock, baseline, moves and lock events", () => {
     const got = weekRowsOf(phone(), SITE);
     assert.deepEqual(
       got.weeks.map((w) => [w.id, w.locked, w.baseline_id]),
@@ -705,13 +760,34 @@ describe("week rows on the device", () => {
       got.changes.map((c) => c.reason),
       ["Crew A short-handed"],
     );
+    assert.deepEqual(got.events.map((e) => e.reason).filter(Boolean), [
+      "Line 2 down for retool",
+    ]);
   });
 
-  it("knows which work orders have a plan change still on the device", () => {
+  it("shows the locally saved move's reason while reporting the last pulled placement", () => {
     const store = phone();
-    assert.equal(pendingMovesOf(store).size, 0);
-    const saved = planWorkOrder(store, C, { scheduled_day: "2026-12-11" });
+    assert.equal(pendingMovesOf(store, SITE).size, 0);
+    const saved = planWorkOrder(
+      store,
+      C,
+      { scheduled_day: "2026-12-11" },
+      undefined,
+      "New work order",
+    );
     assert.equal(saved.ok, true);
-    assert.deepEqual([...pendingMovesOf(store).keys()], [C]);
+    assert.deepEqual(pendingMovesOf(store, SITE).get(C), {
+      sync: "saved_on_device",
+      reason: "New work order",
+    });
+    assert.equal(pendingMovesOf(store, OTHER_SITE).size, 0);
+    assert.equal(
+      store.record("work_order", C)?.data.scheduled_day,
+      "2026-12-11",
+    );
+    assert.equal(
+      reportInputsOf(store, SITE).confirmedOrders[0]?.scheduled_day,
+      "2026-12-08",
+    );
   });
 });

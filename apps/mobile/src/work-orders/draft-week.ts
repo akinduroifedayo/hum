@@ -46,6 +46,8 @@ export interface DraftTarget {
   day: string;
   shiftId: string;
   crewId: string | null;
+  leadId?: string | null;
+  startTime?: string | null;
 }
 
 export type DraftAction =
@@ -183,6 +185,10 @@ export function confirmPlanOf(
       day: r.day,
       shift_id: r.shift_id,
       crew_id: r.crew_id,
+      ...(r.lead_id === r.order.lead_id ? {} : { lead_id: r.lead_id }),
+      ...(r.start_time === r.order.scheduled_start_time
+        ? {}
+        : { scheduled_start_time: r.start_time }),
     })),
   };
 }
@@ -249,6 +255,11 @@ export const draftCopy = {
   openBacklog: "Open backlog",
   day: "Day",
   shiftAndCrew: "Shift and crew",
+  lead: "Lead",
+  noLead: "No lead",
+  startTime: "Start time (optional)",
+  startTimeHelp: "Use 24-hour time in HH:MM.",
+  invalidStartTime: "Enter a time in HH:MM, such as 07:30.",
   noCrew: "No crew with free hours",
   leftByYou: "You left it in the backlog",
 } as const;
@@ -265,9 +276,7 @@ export function draftViewOf(
 ): DraftView {
   const { proposal, flags } = state;
   const rows = proposal.rows.map((row): DraftRowView => {
-    const lead = row.order.lead_id
-      ? ctx.people.find((p) => p.id === row.order.lead_id)
-      : undefined;
+    const lead = ctx.people.find((p) => p.id === row.lead_id);
     const unmet = row.preview.ok ? row.preview.unmetLabels : [];
     return {
       row,
@@ -276,6 +285,7 @@ export function draftViewOf(
         ctx.shifts.find((x) => x.id === row.shift_id)?.name,
         ctx.crews.find((c) => c.id === row.crew_id)?.name,
         lead ? `Lead ${lead.name}` : null,
+        row.start_time,
       ]
         .filter(Boolean)
         .join(" · "),

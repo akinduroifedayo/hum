@@ -184,6 +184,7 @@ import {
 import type { PhoneWorkOrders } from "./work-orders/WorkOrdersScreen";
 import { weekApi } from "./work-orders/week-api.ts";
 import {
+  breakInOrdersOf,
   pendingMovesOf,
   reportInputsOf,
   weekLockOf,
@@ -567,6 +568,22 @@ export function SignedIn({
     () => (siteId ? weekApi(server, token, siteId) : null),
     [server, token, siteId],
   );
+  const weekRecords = useMemo(() => {
+    void revision;
+    const device = store.current;
+    if (!ready || !mayReadRecords || !siteId || !timeZone || !device)
+      return null;
+    const rows = weekRowsOf(device, siteId);
+    const reportInputs =
+      rows.weeks.length > 0 ? reportInputsOf(device, siteId) : null;
+    return {
+      rows,
+      reportInputs,
+      breakIn: reportInputs
+        ? breakInOrdersOf(rows, timeZone, reportInputs)
+        : new Set<string>(),
+    };
+  }, [ready, mayReadRecords, siteId, timeZone, revision]);
   const subTypes = useMemo(() => {
     void revision;
     return ready && store.current ? subTypesOf(store.current) : [];
@@ -1245,8 +1262,8 @@ export function SignedIn({
           schedule,
           personId,
           roles: workRoles,
-          plan: (id, changes, status) =>
-            written(planWorkOrder(opened, id, changes, status)),
+          plan: (id, changes, status, reason) =>
+            written(planWorkOrder(opened, id, changes, status, reason)),
           discard: (order) => {
             if (!order.refusal) return;
             discardRefusal(opened, order.refusal);
@@ -1306,18 +1323,33 @@ export function SignedIn({
               written(confirmCloseOutFor(opened, id, input)),
           },
           week: {
+            breakIn: weekRecords?.breakIn,
             read: (weekStart, answer) => {
-              const pulled = weekRowsOf(opened, currentSite(session).id);
-              const rows = answer ? withAnswer(pulled, answer) : pulled;
+              const site = currentSite(session);
+              const pulled = weekRecords?.rows ?? weekRowsOf(opened, site.id);
+              const captured = answer?.week;
+              const pulledWeek = pulled.weeks.find(
+                (w) => w.week_start === weekStart,
+              );
+              const freshAnswer =
+                captured?.week_start === weekStart &&
+                (!pulledWeek || pulledWeek.version < captured.version)
+                  ? answer
+                  : null;
+              const rows = freshAnswer
+                ? withAnswer(pulled, freshAnswer)
+                : pulled;
               return {
                 rows,
                 view: weekLockOf({
                   weekStart,
-                  timeZone: currentSite(session).time_zone,
+                  timeZone: site.time_zone,
                   rows,
                   orders: workOrderData.orders,
-                  pending: pendingMovesOf(opened),
-                  ...reportInputsOf(opened),
+                  pending: pendingMovesOf(opened, site.id),
+                  answer: freshAnswer,
+                  ...(weekRecords?.reportInputs ??
+                    reportInputsOf(opened, site.id)),
                   shifts: schedule.shifts,
                   crews: schedule.crews,
                 }),

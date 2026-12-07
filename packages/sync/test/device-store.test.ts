@@ -92,6 +92,25 @@ function seededStore(dbPath = tempDbPath()): DeviceStore {
   return store;
 }
 
+it("reads the pulled copy of an edited record and excludes a pulled tombstone", () => {
+  const store = seededStore();
+  try {
+    const removed = siteRow(OTHER_SITE, 2, { name: "Removed" });
+    removed.row.deleted_at = "2026-12-01T00:00:00.000Z";
+    store.applyPull(pullOf([SITE, []], [OTHER_SITE, [removed]]));
+    store.update("site", SITE, { name: "Device edit" });
+    assert.equal(store.record("site", SITE)?.data.name, "Device edit");
+    assert.deepEqual(
+      store
+        .confirmedRecords("site")
+        .map((record) => [record.id, record.data.name]),
+      [[SITE, "North Plant"]],
+    );
+  } finally {
+    store.close();
+  }
+});
+
 function applied(
   change: Change,
   recordVersion: number,

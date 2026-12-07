@@ -1,16 +1,24 @@
-import type { SiteCrew, SitePerson, WeekDraftContext } from "@hum/session";
+import {
+  isClock,
+  liveShifts,
+  type SiteCrew,
+  type SitePerson,
+  siteWorkers,
+  type WeekDraftContext,
+} from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
+  KeyboardAvoidingView,
   Modal,
   ScrollView,
   StyleSheet,
   View,
   type ViewInstance,
 } from "react-native";
-import { PrimaryButton, TextButton } from "../auth/ui";
+import { Field, FieldGroup, PrimaryButton, TextButton } from "../auth/ui";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
@@ -95,7 +103,10 @@ export function DraftWeekSheet({
           : dispatch({ type: "cancel" })
       }
     >
-      <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
+      <KeyboardAvoidingView
+        behavior={platform === "ios" ? "padding" : undefined}
+        style={[styles.fill, { backgroundColor: colors.canvas }]}
+      >
         {editing ? (
           <EditPlacement
             key={editing.order.id}
@@ -105,10 +116,13 @@ export function DraftWeekSheet({
               day: editing.day,
               shiftId: editing.shift_id,
               crewId: editing.crew_id,
+              leadId: editing.lead_id,
+              startTime: editing.start_time,
             }}
             ctx={ctx}
             days={days}
             crews={crews}
+            people={people}
             dispatch={dispatch}
           />
         ) : (
@@ -357,6 +371,7 @@ export function DraftWeekSheet({
               <PrimaryButton
                 tone="secondary"
                 label={draftCopy.confirm}
+                leading={<ProposalMarker />}
                 loadingLabel={draftCopy.confirming}
                 loading={state.confirming}
                 onPress={onConfirm}
@@ -368,7 +383,7 @@ export function DraftWeekSheet({
             </View>
           </>
         )}
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -381,6 +396,7 @@ function EditPlacement({
   ctx,
   days,
   crews,
+  people,
   dispatch,
 }: {
   state: OpenDraft;
@@ -389,11 +405,14 @@ function EditPlacement({
   ctx: WeekDraftContext;
   days: readonly { day: string; label: string; short: string }[];
   crews: readonly SiteCrew[];
+  people: readonly SitePerson[];
   dispatch: (action: DraftAction) => void;
 }) {
   const { colors } = useShell();
   const bottomInset = useBottomInset();
   const [to, setTo] = useState<DraftTarget>(initial);
+  const [start, setStart] = useState(initial.startTime ?? "");
+  const validStart = start.trim() === "" || isClock(start.trim());
   const { preview, lines } = editPreviewOf(state.proposal, id, to, ctx);
   const order = state.proposal.rows.find((r) => r.order.id === id)?.order;
   const choice = (selected: boolean) => [
@@ -460,6 +479,25 @@ function EditPlacement({
           {draftCopy.shiftAndCrew}
         </HumText>
         <View style={styles.choices}>
+          {liveShifts(ctx.shifts).map((shift) => {
+            const label = `${shift.name} · No crew`;
+            const selected = to.shiftId === shift.id && to.crewId === null;
+            return (
+              <Press
+                key={shift.id}
+                label={label}
+                state={{ selected }}
+                onPress={() =>
+                  setTo((t) => ({ ...t, shiftId: shift.id, crewId: null }))
+                }
+                style={choice(selected)}
+              >
+                <HumText type="meta" color={colors.textPrimary}>
+                  {label}
+                </HumText>
+              </Press>
+            );
+          })}
           {crews.map((c) => {
             const shift = ctx.shifts.find((s) => s.id === c.shift_id);
             const label = shift ? `${shift.name} · ${c.name}` : c.name;
@@ -485,6 +523,46 @@ function EditPlacement({
             );
           })}
         </View>
+        <HumText type="meta" color={colors.textSecondary}>
+          {draftCopy.lead}
+        </HumText>
+        <View style={styles.choices}>
+          {[
+            { id: null, name: draftCopy.noLead },
+            ...siteWorkers(people).filter(
+              (p) => !order?.assignee_ids.includes(p.id),
+            ),
+          ].map((person) => {
+            const selected = to.leadId === person.id;
+            return (
+              <Press
+                key={person.id ?? "no-lead"}
+                label={person.name}
+                state={{ selected }}
+                onPress={() => setTo((t) => ({ ...t, leadId: person.id }))}
+                style={choice(selected)}
+              >
+                <HumText type="meta" color={colors.textPrimary}>
+                  {person.name}
+                </HumText>
+              </Press>
+            );
+          })}
+        </View>
+        <FieldGroup>
+          <Field
+            label={draftCopy.startTime}
+            value={start}
+            onChangeText={setStart}
+            placeholder="HH:MM"
+            autoCorrect={false}
+            autoCapitalize="none"
+            help={draftCopy.startTimeHelp}
+            error={validStart ? undefined : draftCopy.invalidStartTime}
+            stacked
+            mono
+          />
+        </FieldGroup>
         <View
           accessibilityLiveRegion="polite"
           style={[
@@ -532,8 +610,15 @@ function EditPlacement({
         <PrimaryButton
           tone="secondary"
           label={draftCopy.update}
-          disabled={!preview?.ok}
-          onPress={() => dispatch({ type: "update", id, to, ctx })}
+          disabled={!preview?.ok || !validStart}
+          onPress={() =>
+            dispatch({
+              type: "update",
+              id,
+              to: { ...to, startTime: start.trim() || null },
+              ctx,
+            })
+          }
         />
         <TextButton
           label={draftCopy.cancel}

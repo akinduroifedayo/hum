@@ -688,6 +688,24 @@ export class DeviceStore {
       .filter((r): r is LocalRecord => r !== undefined);
   }
 
+  /** The last pulled copy, without any device edits or unpulled receipts. */
+  confirmedRecords(table: string): LocalRecord[] {
+    return this.db
+      .all<ServerRecordRow & { id: string }>(
+        "SELECT id, site_id, version, row FROM server_record WHERE table_name = ? ORDER BY id",
+        [table],
+      )
+      .map(({ id, ...server }) =>
+        localRecord(
+          table,
+          id,
+          { ...server, row: JSON.parse(server.row) as ServerRow },
+          [],
+        ),
+      )
+      .filter((r): r is LocalRecord => r !== undefined && !r.data.deleted_at);
+  }
+
   /** A table's device views, with sync state and latest refusal, read in batches. */
   recordsWithSync(table: string): RecordWithSync[] {
     const server = new Map(
