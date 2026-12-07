@@ -182,6 +182,15 @@ import {
   todayOf,
 } from "./work-orders/today.ts";
 import type { PhoneWorkOrders } from "./work-orders/WorkOrdersScreen";
+import { weekApi } from "./work-orders/week-api.ts";
+import {
+  breakInOrdersOf,
+  pendingMovesOf,
+  reportInputsOf,
+  weekLockOf,
+  weekRowsOf,
+  withAnswer,
+} from "./work-orders/week-lock.ts";
 
 const next = <T,>(items: readonly T[], item: T) =>
   items[(items.indexOf(item) + 1) % items.length] as T;
@@ -554,6 +563,27 @@ export function SignedIn({
     requestsData,
     connection === "online" && !networkDown,
   );
+  // Locked weeks and Draft week (#175) are online only and never queue.
+  const weekCalls = useMemo(
+    () => (siteId ? weekApi(server, token, siteId) : null),
+    [server, token, siteId],
+  );
+  const weekRecords = useMemo(() => {
+    void revision;
+    const device = store.current;
+    if (!ready || !mayReadRecords || !siteId || !timeZone || !device)
+      return null;
+    const rows = weekRowsOf(device, siteId);
+    const reportInputs =
+      rows.weeks.length > 0 ? reportInputsOf(device, siteId) : null;
+    return {
+      rows,
+      reportInputs,
+      breakIn: reportInputs
+        ? breakInOrdersOf(rows, timeZone, reportInputs)
+        : new Set<string>(),
+    };
+  }, [ready, mayReadRecords, siteId, timeZone, revision]);
   const subTypes = useMemo(() => {
     void revision;
     return ready && store.current ? subTypesOf(store.current) : [];
@@ -1232,8 +1262,8 @@ export function SignedIn({
           schedule,
           personId,
           roles: workRoles,
-          plan: (id, changes, status) =>
-            written(planWorkOrder(opened, id, changes, status)),
+          plan: (id, changes, status, reason) =>
+            written(planWorkOrder(opened, id, changes, status, reason)),
           discard: (order) => {
             if (!order.refusal) return;
             discardRefusal(opened, order.refusal);
@@ -1291,6 +1321,42 @@ export function SignedIn({
               ),
             confirmFor: (id, input) =>
               written(confirmCloseOutFor(opened, id, input)),
+          },
+          week: {
+            breakIn: weekRecords?.breakIn,
+            read: (weekStart, answer) => {
+              const site = currentSite(session);
+              const pulled = weekRecords?.rows ?? weekRowsOf(opened, site.id);
+              const captured = answer?.week;
+              const pulledWeek = pulled.weeks.find(
+                (w) => w.week_start === weekStart,
+              );
+              const freshAnswer =
+                captured?.week_start === weekStart &&
+                (!pulledWeek || pulledWeek.version < captured.version)
+                  ? answer
+                  : null;
+              const rows = freshAnswer
+                ? withAnswer(pulled, freshAnswer)
+                : pulled;
+              return {
+                rows,
+                view: weekLockOf({
+                  weekStart,
+                  timeZone: site.time_zone,
+                  rows,
+                  orders: workOrderData.orders,
+                  pending: pendingMovesOf(opened, site.id),
+                  answer: freshAnswer,
+                  ...(weekRecords?.reportInputs ??
+                    reportInputsOf(opened, site.id)),
+                  shifts: schedule.shifts,
+                  crews: schedule.crews,
+                }),
+              };
+            },
+            api: connection === "online" && !networkDown ? weekCalls : null,
+            refresh: onLocalWrite,
           },
           revision,
         }
