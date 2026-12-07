@@ -55,13 +55,12 @@
   background: var(--bg-tray);
   overflow-wrap: anywhere;
 }
+/* A provider in use is no signal: the neutral banner says it in words. */
 .ai-banner.is-ready {
-  background: var(--signal-focus-bg);
-}
-.ai-banner.is-ready strong {
-  color: var(--signal-focus);
+  border: 1px solid var(--border-hairline);
 }
 .ai-banner.is-unavailable {
+  border: 1px solid var(--interlock-blocked-border);
   background: var(--signal-amber-bg);
 }
 .ai-banner.is-unavailable strong {
@@ -230,7 +229,8 @@
   width: var(--checkbox-size);
   height: var(--checkbox-size);
   margin: 0;
-  accent-color: var(--btn-primary-bg);
+  /* Neutral selection; Marigold only fills the one primary. */
+  accent-color: var(--text-primary);
 }
 .ai-radio:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -275,9 +275,11 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--signal-focus);
+  color: var(--text-primary);
   font: inherit;
   font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
   cursor: pointer;
 }
 .ai-text-button:focus-visible {

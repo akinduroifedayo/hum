@@ -676,7 +676,8 @@ function MessageCard({
         bg: colors.surface,
         text: colors.textPrimary,
         body: colors.textSecondary,
-        action: colors.focus,
+        // An ink action, as every inline action; Android keeps the M3 snackbar's.
+        action: colors.textPrimary,
       }
     : {
         bg: dark ? snack.surfaceSubtle : snack.surfaceElevated,

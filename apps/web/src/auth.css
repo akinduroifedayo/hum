@@ -67,6 +67,10 @@
   display: grid;
   gap: var(--space-sm);
 }
+.auth-head .hum-type-title-page {
+  font: 600 20px / 26px var(--font-sans);
+  letter-spacing: var(--type-title-section-tracking);
+}
 .auth-help {
   color: var(--text-secondary);
 }
@@ -287,8 +291,9 @@
   cursor: pointer;
 }
 .auth-label-row .auth-link {
-  color: var(--text-secondary);
+  color: var(--text-primary);
   font-size: 12px;
+  font-weight: 500;
   line-height: 17px;
 }
 @media (hover: hover) and (pointer: fine) {
@@ -366,8 +371,10 @@
 .auth-sheet.is-invite {
   max-width: var(--auth-link-max);
 }
+/* Read-only, one step lighter than an editable field in both themes. */
 .auth-input.is-locked {
-  background: var(--bg-tray);
+  border-color: var(--border-hairline);
+  background: var(--bg-elevated);
   color: var(--text-secondary);
 }
 .auth-lock {

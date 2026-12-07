@@ -7,6 +7,7 @@ import {
   inputLineHeight,
   look,
   noteBorder,
+  revealDelta,
 } from "../src/auth/look.ts";
 import { touchTarget } from "../src/shell/layout.ts";
 
@@ -62,5 +63,17 @@ describe("auth screen look", () => {
 
   it("centres Android's eye 12dp in from the outline, in its 48dp target", () => {
     assert.equal((touchTarget.android.size - look.android.eyeIcon) / 2, 12);
+  });
+
+  it("scrolls a focused field clear of the pinned primary, never past its top", () => {
+    const view = { top: 100, height: 300 };
+    // In view with its margin: no scroll.
+    assert.equal(revealDelta(view, { top: 300, height: 56 }, 16), 0);
+    // Password under the pinned bar while the keyboard is up: up into view.
+    assert.equal(revealDelta(view, { top: 380, height: 52 }, 16), 48);
+    // Scrolled past: back down to it.
+    assert.equal(revealDelta(view, { top: 90, height: 52 }, 16), -26);
+    // Taller than the view: its top stays in view.
+    assert.equal(revealDelta(view, { top: 150, height: 400 }, 16), 34);
   });
 });

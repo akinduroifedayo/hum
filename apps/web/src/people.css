@@ -112,9 +112,11 @@
   text-align: left;
   cursor: pointer;
 }
+/* Neutral selection, as every tray row: the sheet lifts it, no signal colour. */
 .person-row[aria-current="true"] {
   background: var(--bg-sheet);
-  border-color: var(--signal-focus);
+  border-color: var(--border-hairline);
+  box-shadow: var(--shadow-sheet);
 }
 .person-row:focus-visible {
   outline: var(--focus-width) solid var(--focus-ring);
@@ -978,4 +980,9 @@
 
 .people-role-matrix td.is-allowed {
   color: var(--signal-clear-text);
+}
+/* May: the green check icon; may not: the muted dash (DESIGN.md "Role matrix cell"). */
+.people-role-matrix td .can-do-mark {
+  display: inline-grid;
+  vertical-align: middle;
 }

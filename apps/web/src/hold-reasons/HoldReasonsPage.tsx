@@ -351,7 +351,7 @@ export function HoldReasonsPage({
               <p className="wo-muted">{words.loadFailedBody}</p>
               <button
                 type="button"
-                className="hum-btn hum-btn--primary"
+                className="hum-btn hum-btn--secondary"
                 onClick={fetchList}
               >
                 {words.retry}

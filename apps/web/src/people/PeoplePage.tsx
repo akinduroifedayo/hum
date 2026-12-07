@@ -614,7 +614,7 @@ export function PeoplePage({
   else if (shown?.kind === "person")
     body = (
       <PersonPage
-        key={shown.id}
+        key={`person:${shown.id}`}
         id={shown.id}
         issued={shown.issued}
         api={api}
@@ -744,7 +744,7 @@ export function PeoplePage({
           {body}
           {compact && personShown ? (
             <ActivityPanel
-              key={personShown.id}
+              key={`activity:${personShown.id}`}
               table="person"
               recordId={personShown.id}
               label={personShown.name}

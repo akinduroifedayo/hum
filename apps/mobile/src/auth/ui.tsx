@@ -15,18 +15,25 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
+  useCallback,
   useContext,
+  useEffect,
+  useRef,
   useState,
 } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   TextInput,
   type TextInputInstance,
   type TextInputProps,
   View,
+  type ViewInstance,
 } from "react-native";
 import { buttonLook, segmentedLook } from "../primitives.ts";
 import { Screen, useBottomInset } from "../shell/frame";
@@ -41,12 +48,41 @@ import {
   inputLineHeight,
   look,
   noteBorder,
+  revealDelta,
 } from "./look.ts";
 
 const FormBusy = createContext(false);
 const useFormLook = () => formLook(useContext(FormBusy));
 
 export const BusyForm = FormBusy.Provider;
+
+/** The focused field, and its iOS group, that the form keeps in view. */
+type Focused = { field: ViewInstance; group: ViewInstance | null };
+const RevealField = createContext<(field: Focused, on: boolean) => void>(
+  () => {},
+);
+/** iOS: the inset group a field sits in, shown whole when it fits. */
+const GroupView = createContext<RefObject<ViewInstance | null> | null>(null);
+
+/** Whether the keyboard is up: iOS as it starts to rise, Android once it has. */
+function useKeyboardShown(ios: boolean): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(
+      ios ? "keyboardWillShow" : "keyboardDidShow",
+      () => setShown(true),
+    );
+    const hide = Keyboard.addListener(
+      ios ? "keyboardWillHide" : "keyboardDidHide",
+      () => setShown(false),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [ios]);
+  return shown;
+}
 
 /** Below the status bar: room for a native navigation bar above the mark tile. */
 const markTop = spacing["3xl"] + spacing.xl;
@@ -179,8 +215,8 @@ export function TextButton({
     >
       <HumText
         type="body"
-        color={tone === "neutral" ? colors.textMuted : colors.focus}
-        style={tone === "neutral" ? undefined : styles.strong}
+        color={tone === "neutral" ? colors.textMuted : colors.textPrimary}
+        style={tone === "neutral" ? undefined : styles.medium}
       >
         {label}
       </HumText>
@@ -209,7 +245,7 @@ export function AuthFrame({
   /** A request is running: the form dims and takes no press. */
   busy?: boolean;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, fontScale, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
   const background = useBackground();
   const size = look[platform];
@@ -219,70 +255,130 @@ export function AuthFrame({
     useContext(TextScaleOverride) ?? 1,
     largeTextScale,
   );
+  // With the keyboard up the bar keeps only the primary, so the form keeps
+  // the room; the footnote scrolls with the form, as at large text.
+  const keyboard = useKeyboardShown(platform === "ios");
+  const footnoteScrolls = large || keyboard;
+  const viewport = useRef<ViewInstance>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const focused = useRef<Focused | null>(null);
+  // A focused input must stay above the pinned bar when the keyboard resizes the form.
+  const reveal = useCallback(() => {
+    const target = focused.current;
+    const frame = viewport.current;
+    if (!target || !frame) return;
+    frame.measureInWindow((_x, top, _w, height) => {
+      const fit = (y: number, h: number) => {
+        if (focused.current?.field !== target.field) return;
+        const delta = revealDelta(
+          { top, height },
+          { top: y, height: h },
+          spacing.lg,
+        );
+        if (delta !== 0)
+          scroll.current?.scrollTo({
+            y: Math.max(0, offset.current + delta),
+            animated: !reduceMotion,
+          });
+      };
+      const field = () =>
+        target.field.measureInWindow((_fx, y, _fw, h) => fit(y, h));
+      if (!target.group) return field();
+      target.group.measureInWindow((_gx, y, _gw, h) =>
+        h + 2 * spacing.lg <= height ? fit(y, h) : field(),
+      );
+    });
+  }, [reduceMotion]);
+  const onFocusChange = useCallback(
+    (field: Focused, on: boolean) => {
+      if (on) focused.current = field;
+      else if (focused.current?.field === field.field) focused.current = null;
+      if (on) reveal();
+    },
+    [reveal],
+  );
   return (
     <FormBusy.Provider value={busy}>
-      <Screen style={[styles.fill, { backgroundColor: background }]}>
-        <KeyboardAvoidingView behavior="padding" style={styles.fill}>
-          <ScrollView
-            style={styles.fill}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={[
-              styles.scroll,
-              {
-                paddingTop: showMark ? markTop : size.headerTop,
-                paddingHorizontal: size.margin,
-              },
-            ]}
-          >
-            {header ? (
-              <View style={{ marginBottom: size.afterHeader }}>{header}</View>
-            ) : null}
-            {showMark ? <Mark /> : null}
+      <RevealField.Provider value={onFocusChange}>
+        <Screen style={[styles.fill, { backgroundColor: background }]}>
+          <KeyboardAvoidingView behavior="padding" style={styles.fill}>
             <View
-              style={[styles.titleBlock, { marginBottom: size.afterTitle }]}
+              ref={viewport}
+              collapsable={false}
+              style={styles.fill}
+              onLayout={reveal}
             >
-              <HumText
-                type="large-title"
-                color={colors.textPrimary}
-                accessibilityRole="header"
-                maxScale={largeTextScale}
-                style={{
-                  fontSize: size.title * titleScale,
-                  lineHeight: size.titleLine * titleScale,
-                  fontWeight: size.titleWeight,
+              <ScrollView
+                ref={scroll}
+                style={styles.fill}
+                keyboardShouldPersistTaps="handled"
+                scrollEventThrottle={16}
+                onScroll={(e) => {
+                  offset.current = e.nativeEvent.contentOffset.y;
                 }}
+                contentContainerStyle={[
+                  styles.scroll,
+                  {
+                    paddingTop: showMark ? markTop : size.headerTop,
+                    paddingHorizontal: size.margin,
+                  },
+                ]}
               >
-                {title}
-              </HumText>
-              {help ? (
-                <HumText
-                  type={platform === "ios" ? "body" : "body-large"}
-                  color={colors.textSecondary}
+                {header ? (
+                  <View style={{ marginBottom: size.afterHeader }}>
+                    {header}
+                  </View>
+                ) : null}
+                {showMark ? <Mark /> : null}
+                <View
+                  style={[styles.titleBlock, { marginBottom: size.afterTitle }]}
                 >
-                  {help}
-                </HumText>
-              ) : null}
+                  <HumText
+                    type="large-title"
+                    color={colors.textPrimary}
+                    accessibilityRole="header"
+                    maxScale={largeTextScale}
+                    style={{
+                      fontSize: size.title * titleScale,
+                      lineHeight: size.titleLine * titleScale,
+                      fontWeight: size.titleWeight,
+                    }}
+                  >
+                    {title}
+                  </HumText>
+                  {help ? (
+                    <HumText
+                      type={platform === "ios" ? "body" : "body-large"}
+                      color={colors.textSecondary}
+                    >
+                      {help}
+                    </HumText>
+                  ) : null}
+                </View>
+                {children}
+                {footnoteScrolls ? footnote : null}
+              </ScrollView>
             </View>
-            {children}
-            {large ? footnote : null}
-          </ScrollView>
-          <View
-            style={[
-              styles.bar,
-              {
-                paddingHorizontal: size.margin,
-                paddingBottom: bottomInset + spacing.sm,
-                backgroundColor: background,
-                borderTopColor: colors.hairline,
-              },
-            ]}
-          >
-            {primary}
-            {below}
-            {large ? null : footnote}
-          </View>
-        </KeyboardAvoidingView>
-      </Screen>
+            <View
+              style={[
+                styles.bar,
+                {
+                  paddingHorizontal: size.margin,
+                  // The keyboard covers the home indicator, so its inset goes.
+                  paddingBottom: (keyboard ? 0 : bottomInset) + spacing.sm,
+                  backgroundColor: background,
+                  borderTopColor: colors.hairline,
+                },
+              ]}
+            >
+              {primary}
+              {below}
+              {footnoteScrolls ? null : footnote}
+            </View>
+          </KeyboardAvoidingView>
+        </Screen>
+      </RevealField.Provider>
     </FormBusy.Provider>
   );
 }
@@ -448,6 +544,7 @@ export function FieldGroup({
   aside?: ReactNode;
 }) {
   const { colors, platform, scheme } = useShell();
+  const wrap = useRef<ViewInstance>(null);
   const rows = Children.toArray(children).filter(isValidElement);
   if (platform === "android")
     return <View style={styles.androidFields}>{rows}</View>;
@@ -456,44 +553,46 @@ export function FieldGroup({
     .filter((m) => m.error || m.help);
   const invalid = messages.some((m) => m.error);
   return (
-    <View style={styles.groupWrap}>
-      <View
-        style={[
-          styles.group,
-          {
-            backgroundColor: colors.surface,
-            borderColor: invalid
-              ? colors.redline
-              : scheme === "dark"
-                ? colors.hairline
-                : "transparent",
-            borderWidth: invalid ? 1 : StyleSheet.hairlineWidth,
-          },
-        ]}
-      >
-        {rows.map((row, i) => (
-          <Fragment key={row.key ?? i}>
-            {i > 0 ? (
-              <View
-                style={[styles.divider, { backgroundColor: colors.hairline }]}
-              />
-            ) : null}
-            {row}
-          </Fragment>
-        ))}
-      </View>
-      {messages.length > 0 || aside ? (
-        <View style={styles.groupFoot}>
-          <View style={styles.groupMessages}>
-            {messages.map((m, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: messages follow their fields' order
-              <Message key={i} error={m.error} help={m.help} />
-            ))}
-          </View>
-          {aside ? <View style={styles.aside}>{aside}</View> : null}
+    <GroupView.Provider value={wrap}>
+      <View ref={wrap} collapsable={false} style={styles.groupWrap}>
+        <View
+          style={[
+            styles.group,
+            {
+              backgroundColor: colors.surface,
+              borderColor: invalid
+                ? colors.redline
+                : scheme === "dark"
+                  ? colors.hairline
+                  : "transparent",
+              borderWidth: invalid ? 1 : StyleSheet.hairlineWidth,
+            },
+          ]}
+        >
+          {rows.map((row, i) => (
+            <Fragment key={row.key ?? i}>
+              {i > 0 ? (
+                <View
+                  style={[styles.divider, { backgroundColor: colors.hairline }]}
+                />
+              ) : null}
+              {row}
+            </Fragment>
+          ))}
         </View>
-      ) : null}
-    </View>
+        {messages.length > 0 || aside ? (
+          <View style={styles.groupFoot}>
+            <View style={styles.groupMessages}>
+              {messages.map((m, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: messages follow their fields' order
+                <Message key={i} error={m.error} help={m.help} />
+              ))}
+            </View>
+            {aside ? <View style={styles.aside}>{aside}</View> : null}
+          </View>
+        ) : null}
+      </View>
+    </GroupView.Provider>
   );
 }
 
@@ -535,6 +634,9 @@ export function Field({
   const [focused, setFocused] = useState(false);
   const red = Boolean(error) || Boolean(invalid);
   const form = useFormLook();
+  const row = useRef<ViewInstance>(null);
+  const group = useContext(GroupView);
+  const reveal = useContext(RevealField);
   const wrap = fieldWraps({
     platform,
     fontScale,
@@ -554,10 +656,13 @@ export function Field({
     selectionColor: colors.focus,
     onFocus: (e: Parameters<NonNullable<TextInputProps["onFocus"]>>[0]) => {
       setFocused(true);
+      if (row.current)
+        reveal({ field: row.current, group: group?.current ?? null }, true);
       input.onFocus?.(e);
     },
     onBlur: (e: Parameters<NonNullable<TextInputProps["onBlur"]>>[0]) => {
       setFocused(false);
+      if (row.current) reveal({ field: row.current, group: null }, false);
       input.onBlur?.(e);
     },
   };
@@ -566,6 +671,8 @@ export function Field({
     const stack = stacked || fontScale >= largeTextScale;
     return (
       <View
+        ref={row}
+        collapsable={false}
         style={[
           styles.iosRow,
           stack && styles.iosRowStacked,
@@ -610,7 +717,7 @@ export function Field({
       ? colors.focus
       : colors.hairlineStrong;
   return (
-    <View style={{ opacity: form.opacity }}>
+    <View ref={row} collapsable={false} style={{ opacity: form.opacity }}>
       {staticLabel ? <StaticFieldLabel label={label} /> : null}
       <View
         style={[
@@ -946,7 +1053,7 @@ export function ServerRow({
   const form = useFormLook();
   const press = form.pressable ? onChange : undefined;
   const change = (
-    <HumText type="body" color={colors.focus} style={styles.strong}>
+    <HumText type="body" color={colors.textPrimary} style={styles.medium}>
       {serverCopy.change}
     </HumText>
   );
