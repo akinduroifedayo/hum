@@ -558,14 +558,14 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 
 One panel carries the current hold. Use a hairline and `12px` radius on web, with Porcelain (`#F4F2ED`) in light and elevated slate (`#1C222D`) in dark. On phone use the inset group from the approved reference.
 
-1. Lead with the amber `On hold` pill (hold icon and word). Right-align the labelled hold duration as a Geist Mono readout (`19 h 32 min`, or `0 min` when just held).
+1. Lead with the amber `On hold` pill (hold icon and word). Right-align the labelled hold duration as a JetBrains Mono readout (`19 h 32 min`, or `0 min` when just held).
 2. Put the reason icon, reason, who and when on one line when space permits. Let metadata wrap with the reason at large text sizes or narrow widths.
 3. Inset the supplier or technician note on the reason's text lane. Wrap it in full. Omit the inset when there is no note.
 4. After a hairline, show the unmet readiness line with its icon, text and check count when known. Web retains the neutral stage track beneath it and the separate **Readiness checks** section below time worked.
 
 Place `Resume work` outside the sheet, in the phone's pinned bar or the web detail header. Put the consequence next to the action: `Back to In progress · both timers stay stopped`. It stays legible at text zoom and wraps with the action group when space is tight. Resume returns the order to `In progress` and leaves every timer stopped. Starting a timer is a separate action after Resume. After resuming, show the current status and the person's stopped timer, retain the existing Activity audit trail, announce the change and move focus to the new action.
 
-**Time worked** uses the approved per-person strip (C). Put `Timers stopped` beside the worked total while held, then one read-only row per technician with their full name, `(you)` for the viewer and a trailing duration. Use aligned, tabular Geist Mono digits for the worked total and durations. Held time remains in the hold sheet and is counted separately. Where any row becomes interactive, give it a `48pt` minimum hit target (`48dp` Android). Keep the hold presentation separate from historical Activity events.
+**Time worked** uses the approved per-person strip (C). Put `Timers stopped` beside the worked total while held, then one read-only row per technician with their full name, `(you)` for the viewer and a trailing duration. Use aligned, tabular JetBrains Mono digits for the worked total and durations. Held time remains in the hold sheet and is counted separately. Where any row becomes interactive, give it a `48pt` minimum hit target (`48dp` Android). Keep the hold presentation separate from historical Activity events.
 
 ### Approved work order reference screens (WO-1039)
 
@@ -681,7 +681,7 @@ Why: Ife sent the first #158 boards back on 2026-12-06 ("some of these are still
   - **Time:** `timer` (`brand/icons/timer.svg`) marks a running timer and each person's time.
   - The reason icon is `--signal-amber` only inside the hold panel and the `On hold` row; everywhere else icons are `currentColor` ink or `--text-secondary`.
 - **A category leads with its icon.** Rows of statuses, reasons, documents and checks start with the icon in a fixed `20px` slot so icons form one vertical lane; assets lead with the equipment tile (*Asset-tag ID chip, equipment icon tile, Hum mark*). Free text (notes, names) needs no icon. No recess tiles or plates: the icon sits on the row.
-- **Operational durations use tabular readouts.** In the work order, use Geist Mono with aligned figures: hold duration in the hold sheet and worked durations in the per-person strip. Keep the labels and meanings separate. Readouts never animate. A running clock ticks once a minute and stays out of live regions.
+- **Operational durations use tabular readouts.** In the work order, use JetBrains Mono (the *Tabular Telemetry Rule*'s one mono face) with aligned figures: hold duration in the hold sheet and worked durations in the per-person strip. Keep the labels and meanings separate. Readouts never animate. A running clock ticks once a minute and stays out of live regions.
 - **On hold everywhere, in one form.** Wherever a work order appears while held, it shows the amber `On hold` pill with the `hold` icon, then the reason (its icon and words), then who and when or the age, in that order: tray and list rows, the phone Today `On hold · N` row, the record's hold panel, planner tiles and the backlog, asset `Open work` rows, Conflict Inbox and search results. A surface too narrow for all three keeps pill + reason icon and puts the rest in the accessible name (`WO-1039, on hold, waiting for parts, since Tue 13:40`). The record shows the hold once, in the hold panel (*Hold panel*); Activity keeps its history.
 
 ### What this supersedes from #299 (Enamel plate)
@@ -711,6 +711,8 @@ Feature sections below were written for Quiet Flow and touched by #299. Read the
 - “Porcelain ground” → the Quiet Flow canvas; “top bar”, “floating nav plate” → the left sidebar.
 - “Barlow `20`” on anything but a page title → Geist `15px / 600` web, `17pt / 600` phone.
 - “Obsidian Dock” → the labelled left sidebar.
+- “SF Pro”, “Roboto” or “system sans” as an app text face on phones → Geist, the native body font on iOS and Android (WO-1039). Only the OS status bar stays the system face, because the OS draws it.
+- “Geist Mono” anywhere → JetBrains Mono. Hum uses one mono face (*Tabular Telemetry Rule*).
 - “Signed-out shell: the `56px` obsidian dock, empty except the mark” (#49) → the labelled sidebar with only the Hum mark: no items, site code or avatar.
 - “Primary buttons in #151 and #152: obsidian / cobalt-600” → the Hum accents primary (Marigold light, Porcelain dark, `#1A1033` label), like every other filled primary.
 - “Destructive” → `#D92D20` fill with a white label in light and dark; hover `#C4251A`, press `#B42318`.
@@ -718,6 +720,7 @@ Feature sections below were written for Quiet Flow and touched by #299. Read the
 ### Rollout kit (#296)
 
 Every #296 batch and every new board copies its shell and components from the kit `Shell + components kit · Quiet Flow + Hum (copy from here)`. Don't redraw them. It lives in OpenBot `Shared/Hum/design/296-rollout/kit/` (HTML source + light and dark PNGs; Paper copy to follow), and the batch references sit beside it (`b3-work-orders/` to `b7-admin/`; the #298 picture states on every surface, light and dark, are `b4-assets/b4-00-asset-picture` and `b4-00b-asset-picture-lists`, which replace R9 boards 105/106 for the new finish). The kit supersedes the Enamel `Shell kit (copy from here)`. Calls the kit settles:
+- In dark, `--bg-dock`, `--bg-tray` and `--bg-ground` are all `#0B0D11`, so the sidebar's right edge and the status bar's top edge (and the narrow-web top bar's bottom edge) carry `--border-hairline` (`rgba(255,255,255,0.08)`), as on the WO-1039 dark board. Light needs no edge.
 - Status, readiness and hold-reason pills are `22px` tall with radius `6px`: the approved WO-1039 board governs where *Shapes* lists status pills under `9999px`. `--radius-pill` itself is unchanged and still serves the `Queued · N` pill, the floating tab bar, the FAB and the pips.
 - Hold-reason chips are neutral (icon + words) everywhere except the hold panel and the On hold row, where they turn amber.
 - Read-only fields use `--bg-elevated` with a hairline and `--text-secondary`, one step lighter than editable fields in both themes (#257).
