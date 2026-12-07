@@ -134,7 +134,7 @@ describe("the reply signal (auth/server.ts)", () => {
     assert.equal(told, 2);
   });
 
-  it("ignores replies from another server, even one whose address starts the same", async () => {
+  it("ignores replies from another server, even one whose address starts the same or sits under it", async () => {
     let told = 0;
     const stop = humReplies.subscribe(SERVER, () => {
       told += 1;
@@ -144,6 +144,8 @@ describe("the reply signal (auth/server.ts)", () => {
       {},
     );
     await observeWrites(answering(200))(`${SERVER}.evil.example/api`, {});
+    // Another Hum on the same host under a path: its API isn't `${SERVER}/api/`.
+    await observeWrites(answering(200))(`${SERVER}/old-hum/api/session`, {});
     stop();
     assert.equal(told, 0);
   });
