@@ -282,6 +282,16 @@ export async function setUpDrafts(options: { ai?: boolean } = {}) {
     site,
     reply,
     sent,
+    waitForRequest: async (before: number) => {
+      const deadline = performance.now() + 10_000;
+      while (sent.length === before) {
+        assert.ok(
+          performance.now() < deadline,
+          "provider did not receive the draft request",
+        );
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    },
     release: () => release(),
     id,
     token,
