@@ -704,6 +704,7 @@ export function WorkOrdersPage({
     return (
       <>
         <PlannerWeekPage
+          siteId={site.id}
           siteName={site.name}
           timeZone={site.time_zone}
           list={list}
@@ -712,6 +713,7 @@ export function WorkOrdersPage({
           online={online}
           layout={layout}
           canSchedule={may("planWorkOrders")}
+          canLock={may("lockWeek")}
           boardSwitch={boardSwitch(null)}
           onReload={reload}
           onOpenOrder={(id) => {
