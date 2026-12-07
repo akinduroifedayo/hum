@@ -438,13 +438,6 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M14 3.5v4.5h4.5M8 12.5h8M8 16.5h5" />
     </>
   ),
-  "work-order": (
-    <>
-      <rect x="5" y="4" width="14" height="17" rx="2" />
-      <path d="M9 2.75h6v2.5H9z" />
-      <path d="M8.5 10.5h7M8.5 14h7M8.5 17.5h4" />
-    </>
-  ),
 };
 
 export function Icon({ id, size = 18 }: { id: IconId; size?: number }) {
