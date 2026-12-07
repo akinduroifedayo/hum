@@ -100,6 +100,7 @@ import {
   type ScheduleService,
   shiftsOf,
 } from "./schedule.ts";
+import { createWeekLockService, type WeekLockService } from "./week-lock.ts";
 import {
   applyHoldCommand,
   applyTimeEntry,
@@ -110,7 +111,7 @@ import {
   timeOf,
 } from "./work-order-time.ts";
 
-export interface WorkOrdersService extends ScheduleService {
+export interface WorkOrdersService extends ScheduleService, WeekLockService {
   downtime: ReturnType<typeof createDowntimeService>;
   list(
     personId: string,
@@ -125,10 +126,11 @@ export interface WorkOrdersService extends ScheduleService {
     siteId: string,
     input: WorkOrderInput,
   ): Promise<{ detail: WorkOrderDetail; created: boolean } | WorkOrderError>;
+  /** A `reason` goes with a plan change that a locked week records (#175). */
   update(
     personId: string,
     id: string,
-    changes: WorkOrderChanges & PlanChanges,
+    changes: WorkOrderChanges & PlanChanges & { reason?: string },
   ): Promise<WorkOrderDetail | WorkOrderError>;
   command(
     personId: string,
@@ -764,6 +766,7 @@ export async function applyWorkOrderUpdate(
   personId: string,
   id: string,
   changes: WorkOrderChanges & PlanChanges,
+  reason?: string,
 ): Promise<{ row: WorkOrderRow } | WorkOrderError> {
   const problem = workOrderFieldsProblem(changes);
   if (problem) return { error: "invalid", ...problem };
@@ -807,6 +810,7 @@ export async function applyWorkOrderUpdate(
   if ("assignee_ids" in next)
     next.assignee_ids = JSON.stringify(next.assignee_ids);
   await actAs(tx, held, edits ? "editWorkOrders" : "planWorkOrders");
+  if (reason) await setReason(tx, reason);
   await updateRecord(tx, "work_order", id, next);
   return { row: await readRow(tx.client, id) };
 }
@@ -916,6 +920,7 @@ export function createWorkOrdersService({
 
   return {
     ...createScheduleService({ pool }),
+    ...createWeekLockService({ pool }),
     downtime: createDowntimeService(pool),
 
     async list(personId, siteId) {
@@ -1034,9 +1039,15 @@ export function createWorkOrdersService({
       }
     },
 
-    async update(personId, id, changes) {
+    async update(personId, id, { reason, ...changes }) {
       return write(personId, async (tx) => {
-        const updated = await applyWorkOrderUpdate(tx, personId, id, changes);
+        const updated = await applyWorkOrderUpdate(
+          tx,
+          personId,
+          id,
+          changes,
+          reason,
+        );
         return "error" in updated ? updated : readDetail(tx.client, id);
       });
     },
@@ -1304,42 +1315,48 @@ export function readNewWorkOrder(
 
 export function readWorkOrderChanges(
   body: unknown,
-): (WorkOrderChanges & PlanChanges) | WorkOrderError {
+): (WorkOrderChanges & PlanChanges & { reason?: string }) | WorkOrderError {
   const keys: readonly string[] = [...editableWorkOrderFields, ...planFields];
+  if (!isObject(body)) return { error: "bad_request" };
+  const { reason, ...fields } = body;
   if (
-    !isObject(body) ||
-    Object.keys(body).length === 0 ||
-    Object.keys(body).some((k) => !keys.includes(k))
+    Object.keys(fields).length === 0 ||
+    Object.keys(fields).some((k) => !keys.includes(k))
   )
     return { error: "bad_request" };
-  const plan = readPlanChanges(body);
+  const plan = readPlanChanges(fields);
   if (!plan) return { error: "bad_request" };
-  const out: WorkOrderChanges & PlanChanges = { ...plan };
-  if ("title" in body) {
-    if (!isText(body.title)) return { error: "bad_request" };
-    out.title = body.title;
-  }
-  if ("work_type" in body) {
-    if (!isWorkType(body.work_type)) return { error: "bad_request" };
-    out.work_type = body.work_type;
-  }
-  if ("sub_type_id" in body) {
-    if (!optionalId(body.sub_type_id) || body.sub_type_id === undefined)
+  const out: WorkOrderChanges & PlanChanges & { reason?: string } = { ...plan };
+  if (reason !== undefined) {
+    if (typeof reason !== "string" || moveReasonProblem(reason))
       return { error: "bad_request" };
-    out.sub_type_id = lower(body.sub_type_id);
+    out.reason = reason.trim();
   }
-  if ("description" in body) {
-    if (body.description !== null && !isText(body.description))
+  if ("title" in fields) {
+    if (!isText(fields.title)) return { error: "bad_request" };
+    out.title = fields.title;
+  }
+  if ("work_type" in fields) {
+    if (!isWorkType(fields.work_type)) return { error: "bad_request" };
+    out.work_type = fields.work_type;
+  }
+  if ("sub_type_id" in fields) {
+    if (!optionalId(fields.sub_type_id) || fields.sub_type_id === undefined)
       return { error: "bad_request" };
-    out.description = body.description;
+    out.sub_type_id = lower(fields.sub_type_id);
   }
-  if ("estimated_hours" in body) {
+  if ("description" in fields) {
+    if (fields.description !== null && !isText(fields.description))
+      return { error: "bad_request" };
+    out.description = fields.description;
+  }
+  if ("estimated_hours" in fields) {
     if (
-      body.estimated_hours !== null &&
-      typeof body.estimated_hours !== "number"
+      fields.estimated_hours !== null &&
+      typeof fields.estimated_hours !== "number"
     )
       return { error: "bad_request" };
-    out.estimated_hours = body.estimated_hours;
+    out.estimated_hours = fields.estimated_hours;
   }
   return out;
 }

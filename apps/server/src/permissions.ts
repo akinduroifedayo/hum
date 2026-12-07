@@ -270,6 +270,15 @@ export const ROUTE_RULES = {
     action: "editSites",
   },
   "GET /api/sites/:siteId/schedule-setup": read,
+  "GET /api/sites/:siteId/weeks/:weekStart": read,
+  "POST /api/sites/:siteId/weeks/:weekStart/lock": {
+    kind: "action",
+    action: "lockWeek",
+  },
+  "POST /api/sites/:siteId/weeks/:weekStart/unlock": {
+    kind: "action",
+    action: "lockWeek",
+  },
   "POST /api/sites/:siteId/shifts": {
     kind: "action",
     action: "editCrewsAndShifts",

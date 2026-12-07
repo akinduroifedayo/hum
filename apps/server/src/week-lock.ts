@@ -1,0 +1,246 @@
+import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
+import {
+  type PlannerWeekLock,
+  plannerWeekLockOf,
+  type WeekBaseline,
+  type WeekReport,
+  type WeekReportInput,
+  type WeekScheduleChange,
+  weekBaselineOf,
+  weekReport,
+  weekScheduleChangeOf,
+  workOrderEventOf,
+  workOrderTimeOf,
+} from "@hum/session";
+import type { Pool, PoolClient } from "pg";
+import {
+  actAs,
+  type HeldRoles,
+  mayDo,
+  rolesAt,
+  siteVisibleTo,
+} from "./access.ts";
+
+/**
+ * Locked weeks (#175; WO rules 17 and 18). Everyone who reads the site's
+ * records reads a week; only the Planner locks and unlocks it, online only.
+ * Locking keeps a new baseline; plan changes stay allowed and the database
+ * records each one that touches a locked week.
+ */
+export interface WeekView {
+  week: PlannerWeekLock | null;
+  baseline: WeekBaseline | null;
+  /** Newest first. */
+  changes: WeekScheduleChange[];
+  report: WeekReport | null;
+}
+
+export type WeekLockError = {
+  error: "not_found" | "role_refused" | "bad_request" | "reason_required";
+};
+
+export interface WeekLockService {
+  week(
+    personId: string,
+    siteId: string,
+    weekStart: string,
+  ): Promise<WeekView | WeekLockError>;
+  lockWeek(
+    personId: string,
+    siteId: string,
+    weekStart: string,
+  ): Promise<WeekView | WeekLockError>;
+  unlockWeek(
+    personId: string,
+    siteId: string,
+    weekStart: string,
+    reason: string,
+  ): Promise<WeekView | WeekLockError>;
+}
+
+type Db = Pool | PoolClient;
+
+async function siteRoles(
+  db: Db,
+  personId: string,
+  siteId: string,
+): Promise<HeldRoles | null> {
+  const res = await db.query(
+    `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+    [personId, siteId],
+  );
+  if (res.rowCount === 0) return null;
+  const held = await rolesAt(db, personId, siteId);
+  return mayDo(held, "readSiteRecords") ? held : null;
+}
+
+const WEEK_COLUMNS = "w.*, w.week_start::text AS week_start";
+
+/**
+ * The week, its latest baseline, its changes and its report. The report
+ * reads every work order that could count: the baseline's, those scheduled
+ * in the week, and those moved into a status or started near it.
+ */
+async function readWeek(
+  db: Db,
+  siteId: string,
+  weekStart: string,
+): Promise<WeekView> {
+  const week = plannerWeekLockOf(
+    (
+      await db.query(
+        `SELECT ${WEEK_COLUMNS} FROM planner_week w
+         WHERE w.site_id = $1 AND w.week_start = $2`,
+        [siteId, weekStart],
+      )
+    ).rows[0],
+  );
+  const baseline = week
+    ? weekBaselineOf(
+        (
+          await db.query(
+            `SELECT b.*, b.week_start::text AS week_start
+             FROM planner_week_baseline b WHERE b.id = $1`,
+            [week.baseline_id],
+          )
+        ).rows[0],
+      )
+    : null;
+  const changes = (
+    await db.query(
+      `SELECT c.*, c.week_start::text AS week_start, c.from_day::text AS from_day,
+              c.to_day::text AS to_day
+       FROM planner_week_change c WHERE c.site_id = $1 AND c.week_start = $2
+       ORDER BY c.created_at DESC, c.sync_seq DESC`,
+      [siteId, weekStart],
+    )
+  ).rows
+    .map(weekScheduleChangeOf)
+    .filter((c): c is WeekScheduleChange => c !== null);
+  if (!baseline) return { week, baseline, changes, report: null };
+
+  // Two days either side of the week cover every time zone; weekReport
+  // keeps only the site's own seven days.
+  const planned = baseline.entries.map((e) => e.work_order_id);
+  const events = await db.query(
+    `SELECT e.* FROM work_order_event e
+     WHERE e.site_id = $1
+       AND ((e.work_order_id = ANY ($3::uuid[]) AND e.to_status IN ('complete', 'closed'))
+         OR (e.to_status = 'in_progress'
+             AND least(coalesce(e.made_at, e.created_at), e.created_at)
+                 BETWEEN $2::date - 2 AND $2::date + 9))`,
+    [siteId, weekStart, planned],
+  );
+  const times = await db.query(
+    `SELECT t.* FROM work_order_time t
+     WHERE t.site_id = $1 AND t.kind = 'start'
+       AND least(t.started_at, t.created_at) BETWEEN $2::date - 2 AND $2::date + 9`,
+    [siteId, weekStart],
+  );
+  const site = await db.query<{ time_zone: string }>(
+    "SELECT time_zone FROM site WHERE id = $1",
+    [siteId],
+  );
+  const moved = [
+    ...events.rows.map((e) => e.work_order_id as string),
+    ...times.rows.map((t) => t.work_order_id as string),
+  ];
+  const orders = await db.query<{
+    id: string;
+    status: string;
+    scheduled_day: string | null;
+  }>(
+    `SELECT w.id, w.status, w.scheduled_day::text AS scheduled_day
+     FROM work_order w
+     WHERE w.site_id = $1
+       AND (w.scheduled_day BETWEEN $2::date AND $2::date + 6 OR w.id = ANY ($3::uuid[]))`,
+    [siteId, weekStart, [...planned, ...moved]],
+  );
+  const report = weekReport({
+    weekStart,
+    timeZone: site.rows[0]?.time_zone ?? "UTC",
+    baseline,
+    orders: orders.rows as WeekReportInput["orders"],
+    events: events.rows.map(workOrderEventOf).filter((e) => e !== null),
+    times: times.rows.map(workOrderTimeOf).filter((t) => t !== null),
+  });
+  return { week, baseline, changes, report };
+}
+
+export function createWeekLockService({
+  pool,
+}: {
+  pool: Pool;
+}): WeekLockService {
+  /**
+   * A lock or unlock: the Planner's alone, under the week's lock, which
+   * every plan change in the week also takes (shared). `fn` reads the week
+   * row locked and writes only what changes.
+   */
+  async function write(
+    personId: string,
+    siteId: string,
+    weekStart: string,
+    fn: (tx: ActorTx, week: PlannerWeekLock | null) => Promise<void>,
+  ): Promise<WeekView | WeekLockError> {
+    const held = await siteRoles(pool, personId, siteId);
+    if (!held) return { error: "not_found" };
+    if (!mayDo(held, "lockWeek")) return { error: "role_refused" };
+    return withActor(pool, personId, async (tx) => {
+      await actAs(tx, held, "lockWeek");
+      await tx.client.query(
+        "SELECT pg_advisory_xact_lock(hum_planner_week_key($1, $2))",
+        [siteId, weekStart],
+      );
+      const found = await tx.client.query(
+        `SELECT ${WEEK_COLUMNS} FROM planner_week w
+         WHERE w.site_id = $1 AND w.week_start = $2 FOR UPDATE`,
+        [siteId, weekStart],
+      );
+      await fn(tx, plannerWeekLockOf(found.rows[0]));
+      return readWeek(tx.client, siteId, weekStart);
+    });
+  }
+
+  return {
+    async week(personId, siteId, weekStart) {
+      if (!(await siteRoles(pool, personId, siteId)))
+        return { error: "not_found" };
+      return readWeek(pool, siteId, weekStart);
+    },
+
+    lockWeek(personId, siteId, weekStart) {
+      return write(personId, siteId, weekStart, async (tx, week) => {
+        if (week?.locked) return;
+        const baseline = await tx.client.query<{ id: string }>(
+          `INSERT INTO planner_week_baseline (site_id, week_start)
+           VALUES ($1, $2) RETURNING id`,
+          [siteId, weekStart],
+        );
+        const baselineId = baseline.rows[0]?.id;
+        if (week)
+          await updateRecord(tx, "planner_week", week.id, {
+            locked: true,
+            baseline_id: baselineId,
+          });
+        else
+          await createRecord(tx, "planner_week", {
+            site_id: siteId,
+            week_start: weekStart,
+            locked: true,
+            baseline_id: baselineId,
+          });
+      });
+    },
+
+    unlockWeek(personId, siteId, weekStart, reason) {
+      return write(personId, siteId, weekStart, async (tx, week) => {
+        if (!week?.locked) return;
+        await updateRecord(tx, "planner_week", week.id, {
+          locked: false,
+          unlock_reason: reason,
+        });
+      });
+    },
+  };
+}
