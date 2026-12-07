@@ -29,9 +29,18 @@ export type Translate<C extends Catalog> = <K extends keyof C & string>(
 ) => string;
 
 let current: Locale = "en";
+let source: () => Locale = () => current;
 
 export function currentLocale(): Locale {
-  return current;
+  return source();
+}
+
+// Where every translator reads the language from. The server installs one
+// that reads the language of the request being served (`./server.ts`), so a
+// render keeps its reader's language across awaits; anywhere else it is the
+// language `setLocale` chose.
+export function setLocaleSource(read: () => Locale | undefined): void {
+  source = () => read() ?? current;
 }
 
 // Set once per app load, before the first screen renders. Changing language
@@ -40,9 +49,9 @@ export function setLocale(locale: Locale): void {
   current = locale;
 }
 
-// Renders in another language and puts the previous one back: the server uses
-// it to build an email, PDF or label for its reader. `render` must be
-// synchronous, so no other request runs while the language is switched.
+// Renders in another language and puts the previous one back, for a test or a
+// client. `render` must be synchronous; the server uses `forReader` from
+// `./server.ts`, which also holds the language across awaits.
 export function inLocale<T>(locale: Locale, render: () => T): T {
   const before = current;
   current = locale;
@@ -61,9 +70,34 @@ export function createTranslator<C extends Catalog>(english: C): Translate<C> {
       typeof message === "string"
         ? message
         : pluralForm(message, params?.count);
-    const words = current === "pseudo" ? pseudo(template) : template;
+    const words = currentLocale() === "pseudo" ? pseudo(template) : template;
     return params === undefined ? words : fill(words, params);
   }) as Translate<C>;
+}
+
+// A module-level table of words, built again for each language it is read
+// in, so it follows the reader's language on the server (`forReader`) as a
+// t() call inside a function does. Reads, `in`, keys and iteration behave as
+// on the table itself. Build it from t() calls only: `build` runs once per
+// language.
+export function perLanguage<T extends object>(build: () => T): T {
+  const built = new Map<Locale, T>();
+  const table = (): T => {
+    const locale = currentLocale();
+    let found = built.get(locale);
+    if (found === undefined) {
+      found = build();
+      built.set(locale, found);
+    }
+    return found;
+  };
+  return new Proxy(table(), {
+    get: (_, key) => Reflect.get(table(), key),
+    has: (_, key) => Reflect.has(table(), key),
+    ownKeys: () => Reflect.ownKeys(table()),
+    getOwnPropertyDescriptor: (_, key) =>
+      Reflect.getOwnPropertyDescriptor(table(), key),
+  });
 }
 
 function pluralForm(

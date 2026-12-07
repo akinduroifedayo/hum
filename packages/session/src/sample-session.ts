@@ -1,3 +1,5 @@
+import { perLanguage } from "@hum/i18n";
+import { t } from "@hum/i18n/session";
 import { type Action, can, level, type Role, roles } from "./roles.ts";
 
 export interface Person {
@@ -25,20 +27,23 @@ export interface Session {
   companyRole: Role | null;
 }
 
-export const sampleSession: Session = {
-  person: { name: "Dana Reyes", initials: "DR" },
+export const sampleSession: Session = perLanguage(() => ({
+  person: {
+    name: t("session.sample-session.sampleSession.person.name"),
+    initials: "DR",
+  },
   sites: [
     {
       id: "00000000-0000-4000-8000-000000000d02",
       code: "D02",
-      name: "Dallas Plant 02",
+      name: t("session.sample-session.sampleSession.sites.name"),
       time_zone: "America/Chicago",
       currency: "USD",
     },
     {
       id: "00000000-0000-4000-8000-000000000701",
       code: "T01",
-      name: "Tulsa Plant 01",
+      name: t("session.sample-session.sampleSession.sites.name.2"),
       time_zone: "America/Chicago",
       currency: "USD",
     },
@@ -46,7 +51,7 @@ export const sampleSession: Session = {
   rolesAt: { D02: ["Supervisor"], T01: ["Supervisor"] },
   currentSiteCode: "D02",
   companyRole: null,
-};
+}));
 
 export function currentSite(session: Session): Site {
   const site = session.sites.find((s) => s.code === session.currentSiteCode);

@@ -4,7 +4,7 @@ import {
   type AssetTypeDetail,
   type AssetTypeErrorCode,
   type AssetTypeField,
-  assetTypeDrawings,
+  drawingName as drawingLabel,
   type SessionView,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
@@ -369,7 +369,7 @@ export function TypeScreen({
 
   const crit = critSummary(type.defaults);
   const drawingName =
-    assetTypeDrawings.find((d) => d.id === type.drawing)?.name ?? null;
+    type.drawing === null ? null : (drawingLabel(type.drawing) ?? null);
   const archivedEntry = detail?.activity.find((a) => a.action === "archive");
   const total = type.totalCount;
   const activityCount = detail?.activity.length;

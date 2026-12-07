@@ -129,6 +129,9 @@ importers:
       '@hum/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@hum/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@hum/labels':
         specifier: workspace:*
         version: link:../../packages/labels
@@ -243,6 +246,9 @@ importers:
 
   packages/labels:
     dependencies:
+      '@hum/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@hum/session':
         specifier: workspace:*
         version: link:../session
@@ -265,6 +271,9 @@ importers:
 
   packages/session:
     dependencies:
+      '@hum/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@hum/tokens':
         specifier: workspace:*
         version: link:../tokens

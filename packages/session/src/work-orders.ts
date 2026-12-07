@@ -1,3 +1,5 @@
+import { perLanguage } from "@hum/i18n";
+import { t } from "@hum/i18n/session";
 import type { ChecklistStepField, ChecklistStepProblem } from "./checklist.ts";
 import {
   type CloseOut,
@@ -76,14 +78,14 @@ export const workTypes = [
 ] as const;
 export type WorkType = (typeof workTypes)[number];
 
-export const workTypeLabels: Record<WorkType, string> = {
-  breakdown: "Breakdown",
-  corrective: "Corrective",
-  preventive: "Preventive",
-  inspection: "Inspection",
-  safety: "Safety",
-  improvement: "Improvement",
-};
+export const workTypeLabels: Record<WorkType, string> = perLanguage(() => ({
+  breakdown: t("session.work-orders.workTypeLabels.breakdown"),
+  corrective: t("session.work-orders.workTypeLabels.corrective"),
+  preventive: t("session.work-orders.workTypeLabels.preventive"),
+  inspection: t("session.work-orders.workTypeLabels.inspection"),
+  safety: t("session.work-orders.workTypeLabels.safety"),
+  improvement: t("session.work-orders.workTypeLabels.improvement"),
+}));
 
 export function isWorkType(value: unknown): value is WorkType {
   return (workTypes as readonly unknown[]).includes(value);

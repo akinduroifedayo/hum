@@ -7,6 +7,7 @@ import {
   type PeopleView,
   type PersonDetail,
   type PersonRow,
+  roleName,
   type SessionView,
   signInLockedUntil,
 } from "@hum/session";
@@ -144,7 +145,7 @@ export function endingRoles(
       ? [`${detail.company_role} · ${peopleScreen.everySite}`]
       : []),
     ...detail.sites.flatMap((site) =>
-      site.roles.map((role) => `${role} · ${site.name}`),
+      site.roles.map((role) => `${roleName(role)} · ${site.name}`),
     ),
   ];
 }

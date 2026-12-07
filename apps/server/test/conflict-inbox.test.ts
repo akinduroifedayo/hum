@@ -615,7 +615,12 @@ describe("Conflict Inbox on the server (#76)", () => {
       (entry) => entry.action === "Two values clashed",
     );
     assert.deepEqual(serialClash?.fields, [
-      { name: "Serial number", before: originalSerial, after: enteredSerial },
+      {
+        name: "Serial number",
+        before: originalSerial,
+        after: enteredSerial,
+        format: "code",
+      },
     ]);
 
     const valued = await asset("Dosing Pump");

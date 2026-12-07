@@ -1,5 +1,11 @@
 import { t } from "@hum/i18n/mobile";
-import { siteDay, whenParts } from "@hum/session";
+import {
+  auditActivityName,
+  auditSourceName,
+  roleName,
+  siteDay,
+  whenParts,
+} from "@hum/session";
 import { timeZoneLabel } from "../auth/first-run.ts";
 import { entry as entryCopy, filters as filterCopy, trail } from "./copy.ts";
 import {
@@ -234,7 +240,9 @@ export function shownAt(e: AuditEntryView): string {
 /** `Manager (company)` for a company-level role, never a role the person holds now. */
 export function roleText(e: AuditEntryView): string | null {
   if (!e.actorRole) return null;
-  return e.companyRole ? entryCopy.company(e.actorRole) : e.actorRole;
+  return e.companyRole
+    ? entryCopy.company(roleName(e.actorRole))
+    : roleName(e.actorRole);
 }
 
 /** `08:05` today, `2 Dec · 08:05` before, in the site's time zone. */
@@ -267,7 +275,7 @@ export function entryMeta(
 export function entryWho(e: AuditEntryView): string {
   if (e.source === "Hum") return t("mobile.audit.model.entryWho");
   if (e.source !== "Person")
-    return [e.source, e.actorName].filter(Boolean).join(" · ");
+    return [auditSourceName(e.source), e.actorName].filter(Boolean).join(" · ");
   const role = roleText(e);
   return role ? `${e.actorName}, ${role}` : e.actorName;
 }
@@ -342,10 +350,14 @@ export function kindChips(
   counts: Record<string, number>,
   all: number,
 ): KindChip[] {
-  const kinds: readonly string[] = auditActivityKinds[table];
+  const kinds = auditActivityKinds[table];
   return [
     { value: null, label: t("mobile.audit.model.kindChips.label"), count: all },
-    ...kinds.map((k) => ({ value: k, label: k, count: counts[k] ?? 0 })),
+    ...kinds.map((k) => ({
+      value: k,
+      label: auditActivityName(k),
+      count: counts[k] ?? 0,
+    })),
   ];
 }
 

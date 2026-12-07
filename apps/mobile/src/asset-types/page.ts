@@ -3,13 +3,13 @@ import {
   type AssetType,
   type AssetTypeActivity,
   type AssetTypeField,
-  assetTypeDrawings,
   type CriticalityAnswers,
   type CriticalityLevel,
   type CriticalityQuestion,
   criticalityLabels,
   criticalityLevel,
   criticalitySetBy,
+  drawingName,
   fieldKindLabels,
   isFieldKind,
 } from "@hum/session";
@@ -167,7 +167,7 @@ const critText = (value: unknown) => {
 const text = (value: unknown) => (typeof value === "string" ? value : null);
 
 const drawingText = (value: unknown): string =>
-  assetTypeDrawings.find((d) => d.id === value)?.name ??
+  (typeof value === "string" ? drawingName(value) : undefined) ??
   t("mobile.asset-types.page.drawingText");
 
 /** What changed on one field between two stored copies of it. */

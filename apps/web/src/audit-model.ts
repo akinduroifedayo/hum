@@ -1,5 +1,5 @@
 import { t } from "@hum/i18n/web";
-import { mayHere, type Session } from "@hum/session";
+import { mayHere, roleName, type Session } from "@hum/session";
 import {
   type AuditEntryView,
   type AuditExport,
@@ -488,8 +488,8 @@ export function dayGroups(
 export function roleText(entry: AuditEntryView): string | null {
   if (!entry.actorRole) return null;
   return entry.companyRole
-    ? words.companyRole(entry.actorRole)
-    : entry.actorRole;
+    ? words.companyRole(roleName(entry.actorRole))
+    : roleName(entry.actorRole);
 }
 
 /** `Dana Reyes, Planner`, the Activity meta line's person. */

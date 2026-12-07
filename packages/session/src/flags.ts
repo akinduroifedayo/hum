@@ -1,3 +1,5 @@
+import { perLanguage } from "@hum/i18n";
+import { t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import { type Action, isRole, type Role } from "./roles.ts";
 
@@ -15,11 +17,11 @@ import { type Action, isRole, type Role } from "./roles.ts";
 export const flagStatuses = ["waiting", "added", "dismissed"] as const;
 export type FlagStatus = (typeof flagStatuses)[number];
 
-export const flagStatusLabels: Record<FlagStatus, string> = {
-  waiting: "Waiting",
-  added: "Added",
-  dismissed: "Dismissed",
-};
+export const flagStatusLabels: Record<FlagStatus, string> = perLanguage(() => ({
+  waiting: t("session.flags.flagStatusLabels.waiting"),
+  added: t("session.flags.flagStatusLabels.added"),
+  dismissed: t("session.flags.flagStatusLabels.dismissed"),
+}));
 
 export const MAX_FLAG_NAME_LENGTH = 200;
 export const MAX_FLAG_NOTE_LENGTH = 2000;

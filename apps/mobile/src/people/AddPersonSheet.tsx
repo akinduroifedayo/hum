@@ -4,6 +4,7 @@ import {
   type PersonWithLink,
   ROLE_SUMMARIES,
   type Role,
+  roleName,
   type TakenPerson,
 } from "@hum/session";
 import {
@@ -428,8 +429,8 @@ export function RoleList({
         const on = chosen.includes(role);
         return (
           <Press
-            key={role}
-            label={`${role}, ${ROLE_SUMMARIES[role]}`}
+            key={roleName(role)}
+            label={`${roleName(role)}, ${ROLE_SUMMARIES[role]}`}
             role={single ? "radio" : "checkbox"}
             state={
               single && platform === "ios" ? { selected: on } : { checked: on }
@@ -444,7 +445,7 @@ export function RoleList({
                 color={colors.textPrimary}
                 style={on ? styles.strong : undefined}
               >
-                {role}
+                {roleName(role)}
               </HumText>
               <HumText type="body" color={colors.textSecondary}>
                 {ROLE_SUMMARIES[role]}

@@ -3,6 +3,7 @@ import {
   auditDisplayFields,
   auditEntryTitle,
   auditMonoValue,
+  auditSourceName,
   humMarkTiles,
 } from "@hum/session";
 import { useState } from "react";
@@ -298,7 +299,7 @@ export function whoText(entry: AuditEntryView): string {
     ? whoLine(entry)
     : entry.source === "Hum"
       ? t("web.audit.AuditEntry.whoText")
-      : `${entry.source} · ${entry.actorName}`;
+      : `${auditSourceName(entry.source)} · ${entry.actorName}`;
 }
 
 export function MetaLine({

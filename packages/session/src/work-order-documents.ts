@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import {
   type DocumentChain,
   type DocumentFile,
@@ -161,12 +162,19 @@ function instructionRow(
       : null;
 
   const status: string[] = [];
-  if (record.safety) status.push("Safety procedure");
-  if (state.kind === "issued") status.push("Issued with work order");
+  if (record.safety)
+    status.push(t("session.work-order-documents.instructionRow"));
+  if (state.kind === "issued")
+    status.push(t("session.work-order-documents.instructionRow.2"));
   if (state.kind === "unapproved")
-    status.push("Waiting for approval · not shown on field work");
-  else if (waiting) status.push(`v${waiting.number} waiting for approval`);
-  if (!live) status.push("Archived");
+    status.push(t("session.work-order-documents.instructionRow.3"));
+  else if (waiting)
+    status.push(
+      t("session.work-order-documents.instructionRow.waiting", {
+        number: waiting.number,
+      }),
+    );
+  if (!live) status.push(t("session.work-order-documents.instructionRow.4"));
 
   return {
     id: record.id,

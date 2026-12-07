@@ -1,3 +1,5 @@
+import { perLanguage } from "@hum/i18n";
+import { t } from "@hum/i18n/session";
 import { emailProblem, type SetupProblem } from "./auth.ts";
 import { bool, isObject, role, SessionViewError, str } from "./parse.ts";
 import { isRole, type Role, roles } from "./roles.ts";
@@ -24,17 +26,17 @@ export function personAccess(person: {
 }
 
 /** Each built-in role in one line, as the add form shows it. */
-export const ROLE_SUMMARIES: Record<Role, string> = {
-  Requester: "Asks for work; only at sites that require sign-in",
-  Viewer: "Reads everything at the site and changes nothing",
-  Technician: "Does the work and records the close-out",
-  "Team lead": "A technician who also runs a crew",
-  Planner: "Turns requests and PMs into a week that holds",
-  Storekeeper: "Runs the storeroom: keeps parts in stock and picks kits",
-  Supervisor: "Reviews finished work, closes it and works the review queue",
-  Manager: "Runs maintenance: backlog, compliance, downtime and cost",
-  Admin: "Sets up sites, people and roles",
-};
+export const ROLE_SUMMARIES: Record<Role, string> = perLanguage(() => ({
+  Requester: t("session.people.ROLE_SUMMARIES.Requester"),
+  Viewer: t("session.people.ROLE_SUMMARIES.Viewer"),
+  Technician: t("session.people.ROLE_SUMMARIES.Technician"),
+  "Team lead": t("session.people.ROLE_SUMMARIES.Team_lead"),
+  Planner: t("session.people.ROLE_SUMMARIES.Planner"),
+  Storekeeper: t("session.people.ROLE_SUMMARIES.Storekeeper"),
+  Supervisor: t("session.people.ROLE_SUMMARIES.Supervisor"),
+  Manager: t("session.people.ROLE_SUMMARIES.Manager"),
+  Admin: t("session.people.ROLE_SUMMARIES.Admin"),
+}));
 
 /**
  * The roles a person can be given, in the spec's order. Requester is only for

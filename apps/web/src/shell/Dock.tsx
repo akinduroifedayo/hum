@@ -1,4 +1,10 @@
-import { currentRole, currentSite, mayHere, type Session } from "@hum/session";
+import {
+  currentRole,
+  currentSite,
+  mayHere,
+  roleName,
+  type Session,
+} from "@hum/session";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -391,7 +397,7 @@ export function Dock({
         placement={placement}
         name={person.name}
         email={email}
-        line={copy.roleAtSite(role, site.name)}
+        line={copy.roleAtSite(roleName(role), site.name)}
         onSignOut={() => {
           setMenuOpen(false);
           onSignOut();

@@ -1,72 +1,93 @@
+import { perLanguage } from "@hum/i18n";
+import { t } from "@hum/i18n/session";
 import { type Action, level } from "./roles.ts";
 
-export const roleMatrixCopy = {
-  people: "People",
-  roles: "Roles",
-  title: "What each role may do",
-  description: "Roles are given per site. Read means everything at that site.",
-  action: "Action",
-  own: "Own requests",
-  allowed: "Allowed",
-  denied: "Not allowed",
-} as const;
+export const roleMatrixCopy = perLanguage(
+  () =>
+    ({
+      people: t("session.role-matrix.roleMatrixCopy.people"),
+      roles: t("session.role-matrix.roleMatrixCopy.roles"),
+      title: t("session.role-matrix.roleMatrixCopy.title"),
+      description: t("session.role-matrix.roleMatrixCopy.description"),
+      action: t("session.role-matrix.roleMatrixCopy.action"),
+      own: t("session.role-matrix.roleMatrixCopy.own"),
+      allowed: t("session.role-matrix.roleMatrixCopy.allowed"),
+      denied: t("session.role-matrix.roleMatrixCopy.denied"),
+    }) as const,
+);
 
-export const roleMatrixGroups = [
-  { name: "Records", actions: ["readSiteRecords"] },
-  {
-    name: "Assets and locations",
-    actions: [
-      "editAssetsAndLocations",
-      "flagEquipment",
-      "handleEquipmentFlag",
-      "moveAsset",
-      "retireAsset",
-      "scoreCriticality",
-      "editAssetTypes",
-      "printQrLabels",
-    ],
-  },
-  { name: "Audit trail", actions: ["seeAuditTrail", "exportAuditTrail"] },
-  { name: "Conflicts", actions: ["settleOwnConflict", "settleAnyConflict"] },
-  {
-    name: "People and sites",
-    actions: ["managePeople", "inviteContractorGuest", "editSites"],
-  },
-  {
-    name: "Documents and work instructions",
-    actions: [
-      "editDocuments",
-      "markDocumentNeedsUpdate",
-      "approveSafetyProcedure",
-    ],
-  },
-  {
-    name: "Work orders and requests",
-    actions: [
-      "planWorkOrders",
-      "lockWeek",
-      "editWorkOrders",
-      "startAndCompleteWork",
-      "editCrewsAndShifts",
-      "closeWorkOrders",
-      "moveBackOrCancelWorkOrders",
-      "overridePriority",
-      "recordAssetDowntime",
-      "correctAssetDowntime",
-      "chooseReadinessChecks",
-      "markMachineOrToolsCheck",
-      "markPermitOrLockoutCheck",
-      "markPartsKittedCheck",
-      "triageRequests",
-      "buildChecklists",
-      "confirmCloseOutForTechnician",
-    ],
-  },
-] as const satisfies readonly { name: string; actions: readonly Action[] }[];
+export const roleMatrixGroups = perLanguage(
+  () =>
+    [
+      {
+        name: t("session.role-matrix.roleMatrixGroups.name"),
+        actions: ["readSiteRecords"],
+      },
+      {
+        name: t("session.role-matrix.roleMatrixGroups.name.2"),
+        actions: [
+          "editAssetsAndLocations",
+          "flagEquipment",
+          "handleEquipmentFlag",
+          "moveAsset",
+          "retireAsset",
+          "scoreCriticality",
+          "editAssetTypes",
+          "printQrLabels",
+        ],
+      },
+      {
+        name: t("session.role-matrix.roleMatrixGroups.name.3"),
+        actions: ["seeAuditTrail", "exportAuditTrail"],
+      },
+      {
+        name: t("session.role-matrix.roleMatrixGroups.name.4"),
+        actions: ["settleOwnConflict", "settleAnyConflict"],
+      },
+      {
+        name: t("session.role-matrix.roleMatrixGroups.name.5"),
+        actions: ["managePeople", "inviteContractorGuest", "editSites"],
+      },
+      {
+        name: t("session.role-matrix.roleMatrixGroups.name.6"),
+        actions: [
+          "editDocuments",
+          "markDocumentNeedsUpdate",
+          "approveSafetyProcedure",
+        ],
+      },
+      {
+        name: t("session.role-matrix.roleMatrixGroups.name.7"),
+        actions: [
+          "planWorkOrders",
+          "lockWeek",
+          "editWorkOrders",
+          "startAndCompleteWork",
+          "editCrewsAndShifts",
+          "closeWorkOrders",
+          "moveBackOrCancelWorkOrders",
+          "overridePriority",
+          "recordAssetDowntime",
+          "correctAssetDowntime",
+          "chooseReadinessChecks",
+          "markMachineOrToolsCheck",
+          "markPermitOrLockoutCheck",
+          "markPartsKittedCheck",
+          "triageRequests",
+          "buildChecklists",
+          "confirmCloseOutForTechnician",
+        ],
+      },
+    ] as const satisfies readonly {
+      name: string;
+      actions: readonly Action[];
+    }[],
+);
 
 export function roleMatrixQualifier(action: Action): string | null {
-  if (level(action) === "company") return "Company level only";
+  if (level(action) === "company")
+    return t("session.role-matrix.roleMatrixQualifier");
   if (action === "editSites")
-    return "Creating a site requires company-level Admin";
+    return t("session.role-matrix.roleMatrixQualifier.2");
   return null;
 }

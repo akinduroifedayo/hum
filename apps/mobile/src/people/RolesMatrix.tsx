@@ -4,6 +4,7 @@ import {
   type Role,
   roleMatrixGroups,
   roleMatrixQualifier,
+  roleName,
   roles,
   roleMatrixCopy as words,
 } from "@hum/session";
@@ -93,7 +94,7 @@ export function RolesMatrix() {
               <View
                 key={action}
                 accessible
-                accessibilityLabel={`${role}. ${[text, qualifier, answer].filter(Boolean).join(". ")}`}
+                accessibilityLabel={`${roleName(role)}. ${[text, qualifier, answer].filter(Boolean).join(". ")}`}
                 style={[styles.row, { borderBottomColor: colors.hairline }]}
               >
                 <View style={styles.action}>

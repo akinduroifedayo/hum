@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import { can, type Role } from "./roles.ts";
 import { addDays, isDay, siteToday } from "./schedule.ts";
@@ -383,7 +384,7 @@ function recordedWorkInWeek(
   return worked;
 }
 
-export const NO_WORK_IN_PLAN = "No work in the plan";
+export const NO_WORK_IN_PLAN = t("session.week-lock.NO_WORK_IN_PLAN");
 
 /**
  * Schedule compliance and Break-in work for a week, against its latest
@@ -467,7 +468,11 @@ export function weekReport({
     complianceText:
       compliance === null
         ? NO_WORK_IN_PLAN
-        : `${completedCount} of ${baselineCount} · ${compliance}%`,
+        : t("session.week-lock.weekReport.complianceText", {
+            completedCount,
+            baselineCount,
+            compliance,
+          }),
     breakIn,
     breakInCount: breakIn.length,
     breakInWorkedCount,

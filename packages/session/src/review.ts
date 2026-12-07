@@ -1,3 +1,5 @@
+import { perLanguage } from "@hum/i18n";
+import { t } from "@hum/i18n/session";
 import { parseDowntimeCommand } from "./asset-downtime.ts";
 import { checklistValueOf } from "./checklist.ts";
 import { conflictFieldLabel } from "./conflicts.ts";
@@ -252,7 +254,9 @@ export function isNoteEffect(
   return effect === "keep_as_note" || effect === "attach_as_note";
 }
 
-export const LATE_ENTRY_REOPEN_REASON = "Late offline entry";
+export const LATE_ENTRY_REOPEN_REASON = t(
+  "session.review.LATE_ENTRY_REOPEN_REASON",
+);
 
 export function lateEntriesOf<T extends ReviewMarker>(
   rows: Iterable<T>,
@@ -282,12 +286,12 @@ const COMMAND_FIELDS: Record<string, Array<[string, string]>> = {
   score: [["criticality", "to"]],
 };
 
-const COMMAND_LABELS: Record<string, string> = {
-  state: "State",
-  location_id: "Location",
-  parent_id: "Parent asset",
-  criticality: "Criticality",
-};
+const COMMAND_LABELS: Record<string, string> = perLanguage(() => ({
+  state: t("session.review.COMMAND_LABELS.state"),
+  location_id: t("session.review.COMMAND_LABELS.location_id"),
+  parent_id: t("session.review.COMMAND_LABELS.parent_id"),
+  criticality: t("session.review.COMMAND_LABELS.criticality"),
+}));
 
 function commandValue(fields: Record<string, unknown>, path: string): unknown {
   if (path === "retired" || path === "in_storage") return path;
@@ -328,12 +332,15 @@ export function commandFields(
   );
 }
 
-const REQUEST_STATES = {
-  sent: "Sent",
-  approved: "Approved",
-  merged: "Merged",
-  rejected: "Rejected",
-} as const;
+const REQUEST_STATES = perLanguage(
+  () =>
+    ({
+      sent: t("session.review.REQUEST_STATES.sent"),
+      approved: t("session.review.REQUEST_STATES.approved"),
+      merged: t("session.review.REQUEST_STATES.merged"),
+      rejected: t("session.review.REQUEST_STATES.rejected"),
+    }) as const,
+);
 
 const TRIAGE_STATES = {
   approve: "approved",
@@ -348,15 +355,27 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
     const now =
       value?.kind === "pass_fail"
         ? value.outcome === "pass"
-          ? "Pass"
-          : "Fail"
+          ? t("session.review.wasNowOf.now")
+          : t("session.review.wasNowOf.now.2")
         : value?.kind === "reading"
           ? String(value.reading)
           : (value?.note ?? null);
-    return [{ field: "Checklist result", was: null, now }];
+    return [
+      {
+        field: t("session.review.wasNowOf.field.checklistResult"),
+        was: null,
+        now,
+      },
+    ];
   }
   if (entry.table_name === "checklist_signoff")
-    return [{ field: "Checklist", was: null, now: "Signed off" }];
+    return [
+      {
+        field: t("session.review.wasNowOf.field.checklist"),
+        was: null,
+        now: t("session.review.wasNowOf.now.3"),
+      },
+    ];
   if (entry.table_name === "asset_downtime") {
     const command =
       entry.op === "command" ? parseDowntimeCommand(entry.fields) : null;
@@ -364,9 +383,9 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
       ? { ...command }
       : entry.fields;
     const labels = [
-      ["stopped_at", "Stopped"],
-      ["restarted_at", "Restarted"],
-      ["reason", "Why it was corrected"],
+      ["stopped_at", t("session.review.wasNowOf.labels")],
+      ["restarted_at", t("session.review.wasNowOf.labels.2")],
+      ["reason", t("session.review.wasNowOf.labels.3")],
     ] as const;
     return labels.flatMap(([key, field]) =>
       key in fields
@@ -379,24 +398,33 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
     if (!decision) return [];
     const rows: WasNow[] = [
       {
-        field: "Request state",
+        field: t("session.review.wasNowOf.field.requestState"),
         was: isRequestState(was?.state) ? REQUEST_STATES[was.state] : null,
         now: REQUEST_STATES[TRIAGE_STATES[decision.kind]],
       },
     ];
     if (decision.kind === "approve")
-      rows.push({ field: "Title", was: null, now: decision.title });
+      rows.push({
+        field: t("session.review.wasNowOf.field.title"),
+        was: null,
+        now: decision.title,
+      });
     if (decision.kind === "reject")
-      rows.push({ field: "Reason", was: null, now: decision.reason });
+      rows.push({
+        field: t("session.review.wasNowOf.field.reason"),
+        was: null,
+        now: decision.reason,
+      });
     return rows;
   }
   if (entry.op === "command" && entry.table_name === "work_order") {
     const change = parsePriorityChange(entry.fields);
     if (change) {
-      const priority = (p: unknown) => (isPriority(p) ? `Priority ${p}` : null);
+      const priority = (p: unknown) =>
+        isPriority(p) ? t("session.review.wasNowOf.priority", { p }) : null;
       return [
         {
-          field: "Priority",
+          field: t("session.review.wasNowOf.field.priority"),
           was: priority(was?.priority),
           now: priority(change.to),
         },
@@ -410,10 +438,11 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
       const now =
         readiness.kind === "readiness_mark"
           ? readiness.met
-            ? "Met"
-            : "Not met"
+            ? t("session.review.wasNowOf.now.4")
+            : t("session.review.wasNowOf.now.5")
           : readiness.applies
-            ? ((was && readinessStateWords(was)) ?? "Not met")
+            ? ((was && readinessStateWords(was)) ??
+              t("session.review.wasNowOf.now.5"))
             : readinessStateWords(undefined);
       return [
         {
@@ -428,7 +457,13 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
       typeof status === "string" && status in workOrderStatusLabels
         ? workOrderStatusLabels[status as keyof typeof workOrderStatusLabels]
         : null;
-    return [{ field: "Status", was: label(was?.status), now: label(to) }];
+    return [
+      {
+        field: t("session.review.wasNowOf.field.status"),
+        was: label(was?.status),
+        now: label(to),
+      },
+    ];
   }
   if (entry.op === "command")
     return Object.entries(

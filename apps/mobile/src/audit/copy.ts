@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/mobile";
+import { auditSourceName } from "@hum/session";
 import type { AuditKind, AuditSource } from "./types.ts";
 
 const grouped = (n: number) => n.toLocaleString("en-US");
@@ -75,7 +76,7 @@ export const filters = {
     picked.length === 0
       ? t("mobile.audit.copy.filters.sources")
       : picked.length <= 2
-        ? picked.join(", ")
+        ? picked.map(auditSourceName).join(", ")
         : t("mobile.audit.copy.filters.sources.2", { length: picked.length }),
   ranges: {
     any: t("mobile.audit.copy.filters.ranges.any"),
