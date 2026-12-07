@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import { dirname } from "node:path";
 import { describe, it } from "node:test";
 import {
   type DocumentSummary,
@@ -11,6 +14,12 @@ import {
 } from "@hum/session";
 import { openForApproval } from "../src/approval-pdf.ts";
 import {
+  approvalAssetsProblem,
+  decodersFolder,
+} from "../src/approval-pdf-assets.ts";
+import {
+  createDocumentsApi,
+  fetchApprovalFile,
   parseDocumentError,
   parseWorkOrderDocuments,
 } from "../src/documents-api.ts";
@@ -18,8 +27,10 @@ import { words } from "../src/documents-copy.ts";
 import { type ListState, nextListState } from "../src/documents-model.ts";
 import {
   approvalOf,
+  approvalRefusal,
   approveOffer,
   instructionRowView,
+  postApprovalOnce,
   sectionActions,
   showsKeepOnPhones,
   technicalChips,
@@ -102,6 +113,8 @@ describe("instruction rows (DESIGN.md Work order states #173)", () => {
       open: { version_id: "v3", number: 3 },
       needsPdf: false,
     });
+    assert.ok(view.waiting?.open);
+    assert.equal(words.reviewVersion(view.waiting.open.number), "Review v3");
   });
 
   it("the Planner sees the waiting line with nothing to open, and Use vN only for an approved newer version", () => {
@@ -135,7 +148,7 @@ describe("instruction rows (DESIGN.md Work order states #173)", () => {
     assert.deepEqual(labels(view), [["Safety procedure", null]]);
     assert.deepEqual(view.waiting, {
       text: "Waiting for approval · not shown on field work",
-      open: { version_id: "v1", number: 1 },
+      open: null,
       needsPdf: false,
     });
     assert.equal(rowFor("Technician", draft), undefined);
@@ -329,6 +342,36 @@ describe("parsing the work order's documents", () => {
 });
 
 const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+const wasmUrl =
+  dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")) +
+  "/wasm/";
+const { createCanvas } = createRequire(
+  import.meta.resolve("pdfjs-dist/package.json"),
+)("@napi-rs/canvas");
+
+async function drawFirstPage(bytes: Uint8Array) {
+  const worker = pdfjs.PDFWorker.create({});
+  try {
+    const doc = await openForApproval(pdfjs, bytes, { wasmUrl, worker });
+    try {
+      const page = await doc.getPage(1);
+      const viewport = page.getViewport({ scale: 1 });
+      const canvas = createCanvas(viewport.width, viewport.height);
+      await page.render({ canvas, viewport }).promise;
+      const pixels: Uint8ClampedArray = canvas
+        .getContext("2d")
+        .getImageData(0, 0, viewport.width, viewport.height).data;
+      return pixels.some(
+        (red, index) =>
+          index % 4 === 0 && red < 100 && pixels[index + 3] === 255,
+      );
+    } finally {
+      await doc.loadingTask.destroy();
+    }
+  } finally {
+    worker.destroy();
+  }
+}
 
 describe("when Approve vN may appear (the matrix, web)", () => {
   const pdf = (id: string) => ({ id, mime_type: "application/pdf" });
@@ -343,9 +386,13 @@ describe("when Approve vN may appear (the matrix, web)", () => {
     kind: "opening",
     versionId,
   });
-  const rendered = (versionId: string): ViewerReport => ({
+  const rendered = (
+    versionId: string,
+    digest = "b".repeat(64),
+  ): ViewerReport => ({
     kind: "rendered",
     versionId,
+    digest,
   });
   const failed = (versionId: string): ViewerReport => ({
     kind: "failed",
@@ -361,7 +408,7 @@ describe("when Approve vN may appear (the matrix, web)", () => {
       ...over,
     }).kind;
   const reads = async (bytes: Uint8Array) => {
-    const opened = await openForApproval(pdfjs, bytes);
+    const opened = await openForApproval(pdfjs, bytes, { wasmUrl });
     const pages = opened.numPages;
     await opened.loadingTask.destroy();
     return pages;
@@ -375,6 +422,11 @@ describe("when Approve vN may appear (the matrix, web)", () => {
   it("2. failed to load: hidden; Try again that renders shows it", () => {
     const stopped = viewing(opening("v2"), failed("v2"));
     assert.equal(offer({ viewing: stopped }), "none");
+    assert.equal(
+      offer({ viewing: viewingAfter(stopped, rendered("v2")) }),
+      "none",
+      "a late canvas report after failure must wait for Try again",
+    );
     const retrying = viewingAfter(stopped, opening("v2"));
     assert.equal(offer({ viewing: retrying }), "none");
     assert.equal(
@@ -385,6 +437,7 @@ describe("when Approve vN may appear (the matrix, web)", () => {
 
   it("3a. a PDF cut short inside its body doesn't open, so hidden", async () => {
     await assert.rejects(reads(pdfs.cutInBody));
+    await assert.rejects(reads(pdfs.cutEarlyInLaterSave));
     await assert.rejects(
       reads(pdfs.cutInLaterSave),
       "pdf.js alone would open the whole file that came before the cut",
@@ -417,6 +470,24 @@ describe("when Approve vN may appear (the matrix, web)", () => {
     assert.equal(offer({ onScreen: png("v2") }), "approve");
   });
 
+  it("3c. damage on a later page prevents approval before scrolling", async () => {
+    for (const damaged of [
+      pdfs.cutInLaterPage,
+      pdfs.laterPageWithError,
+      pdfs.laterPageWithPictureThatFails,
+    ])
+      await assert.rejects(reads(damaged));
+    assert.equal(await reads(pdfs.twoPages), 2);
+  });
+
+  it("3d. the JBIG2 and JPEG 2000 pictures decode for approval", async () => {
+    for (const scanned of [pdfs.jbig2Picture, pdfs.jpxPicture])
+      assert.ok(
+        await drawFirstPage(scanned),
+        "the scanner's dark quadrant was drawn",
+      );
+  });
+
   it("4b. an image that fails to decode: hidden", () => {
     const stopped = viewing(opening("v2"), failed("v2"));
     assert.equal(offer({ onScreen: png("v2"), viewing: stopped }), "none");
@@ -436,6 +507,19 @@ describe("when Approve vN may appear (the matrix, web)", () => {
     assert.ok(draft);
     assert.deepEqual(instructionRowView(draft, true).waiting, {
       text: "Waiting for approval · not shown on field work",
+      open: null,
+      needsPdf: true,
+    });
+    const issued = rowFor(
+      "Supervisor",
+      lockout(
+        [file("v1", 1, true), { ...file("v2", 2), mime_type: DOCX }],
+        "v1",
+      ),
+    );
+    assert.ok(issued);
+    assert.deepEqual(instructionRowView(issued, true).waiting, {
+      text: "v2 waiting for approval",
       open: null,
       needsPdf: true,
     });
@@ -492,7 +576,7 @@ describe("when Approve vN may appear (the matrix, web)", () => {
         online: true,
         newest: 3,
       }),
-      { kind: "approve", newer: 3 },
+      { kind: "approve", newer: 3, digest: "b".repeat(64) },
     );
     assert.equal(
       words.approveNewer(3, 2),
@@ -501,6 +585,28 @@ describe("when Approve vN may appear (the matrix, web)", () => {
   });
 
   describe("10. what Hum's answer offers", () => {
+    it("distinguishes a withdrawn offer, an unapprovable file and a retryable failure", () => {
+      for (const error of [
+        "not_allowed",
+        "document_version_not_waiting",
+      ] as const)
+        assert.deepEqual(approvalRefusal({ error }), {
+          text: "You can't approve this version now. Hum's answer changed; ask an admin if that's wrong.",
+          invalidate: true,
+        });
+      assert.deepEqual(approvalRefusal({ error: "document_not_approvable" }), {
+        text: words.approveNeedsPdf,
+        invalidate: true,
+      });
+      for (const failure of [
+        { error: "no_connection" },
+        { error: "server_error", status: 503 },
+      ] as const)
+        assert.deepEqual(approvalRefusal(failure), {
+          text: "Couldn't approve this version. Try again.",
+          invalidate: false,
+        });
+    });
     const answer = (role: Role, record: InstructionRecord): Documents => ({
       ...workOrderDocumentsView(
         { issued_fixed: false, instructions: [record], chain, technical: [] },
@@ -563,5 +669,125 @@ describe("when Approve vN may appear (the matrix, web)", () => {
         "Couldn't approve this version. Try again.",
       );
     });
+  });
+});
+
+describe("approval submission", () => {
+  it("posts the digest of the exact rendered parts and withdraws Approve on mismatch until a fresh viewing renders", async () => {
+    const bytes = pdfs.jpxPicture;
+    const partSize = 256;
+    const parts = [];
+    for (let at = 0; at < bytes.length; at += partSize)
+      parts.push(
+        createHash("sha256")
+          .update(bytes.subarray(at, at + partSize))
+          .digest(),
+      );
+    const expected = createHash("sha256")
+      .update(Buffer.concat(parts))
+      .digest("hex");
+    const fetched = await fetchApprovalFile(
+      "/api/document-versions/v2/content",
+      bytes.length,
+      partSize,
+      new AbortController().signal,
+      async () => new Response(bytes),
+    );
+    assert.ok(await drawFirstPage(fetched.bytes));
+    const digest = fetched.digest;
+    const onScreen = {
+      id: "v2",
+      mime_type: "application/pdf",
+      digest: "a".repeat(64),
+    };
+    const approve = { versionId: "v2", number: 2, current: true };
+    const offer = (viewing: Viewing) =>
+      approveOffer({ approve, onScreen, viewing, online: true, newest: 3 });
+    const opening = { kind: "opening", versionId: "v2" } as const;
+    const drawn = { kind: "rendered", versionId: "v2", digest } as const;
+    const viewing = viewingAfter(opening, drawn);
+    const action = offer(viewing);
+    assert.ok(action.kind === "approve");
+    const api = createDocumentsApi(async (url, init) => {
+      assert.equal(url, "/api/document-versions/v2/approve");
+      assert.deepEqual(JSON.parse(String(init?.body)), { digest: expected });
+      assert.notEqual(
+        expected,
+        onScreen.digest,
+        "the metadata describes Hum's other copy",
+      );
+      return Response.json(
+        { error: "document_digest_mismatch" },
+        { status: 409 },
+      );
+    });
+    const result = await api.approve(approve.versionId, action.digest);
+    assert.ok(!result.ok);
+    assert.deepEqual(approvalRefusal(result.error), {
+      text: "What's on screen doesn't match Hum's file. Open it again, then approve.",
+      invalidate: true,
+    });
+    const refused = viewingAfter(viewing, { kind: "refused", versionId: "v2" });
+    assert.equal(
+      offer(viewingAfter(refused, drawn)).kind,
+      "none",
+      "a repaint of the rejected copy",
+    );
+    const reopened = viewingAfter(refused, opening);
+    assert.equal(offer(reopened).kind, "none");
+    assert.equal(offer(viewingAfter(reopened, drawn)).kind, "approve");
+  });
+
+  it("11. a second click while the POST is pending sends nothing and the control stays busy", async () => {
+    const posting = { current: false };
+    let release = () => {};
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const busy: boolean[] = [];
+    let calls = 0;
+    const click = () =>
+      postApprovalOnce(
+        posting,
+        (value) => busy.push(value),
+        async () => {
+          calls++;
+          await pending;
+        },
+      );
+    const first = click();
+    await click();
+    assert.deepEqual(busy, [true]);
+    assert.equal(calls, 1);
+    release();
+    await first;
+    assert.deepEqual(busy, [true, false]);
+  });
+
+  it("12. the build requires a JavaScript worker and all its same-origin decoders", () => {
+    const worker = "assets/pdf.worker.min-invented.js";
+    const decoders = [
+      "jbig2.wasm",
+      "openjpeg.wasm",
+      "jbig2_nowasm_fallback.js",
+      "openjpeg_nowasm_fallback.js",
+      "qcms_bg.wasm",
+    ].map((name) => decodersFolder(pdfjs.version) + name);
+    const assets = [worker, ...decoders];
+    assert.equal(approvalAssetsProblem(assets, pdfjs.version), null);
+    for (const file of assets)
+      assert.ok(
+        approvalAssetsProblem(
+          assets.filter((f) => f !== file),
+          pdfjs.version,
+        ),
+        file,
+      );
+    assert.ok(
+      approvalAssetsProblem(
+        [...assets, "assets/pdf.worker-old.mjs"],
+        pdfjs.version,
+      ),
+    );
   });
 });

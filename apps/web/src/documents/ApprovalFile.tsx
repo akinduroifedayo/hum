@@ -1,30 +1,10 @@
 import type { DocumentFile } from "@hum/session";
-import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
+import type { PDFDocumentProxy, PDFWorker, RenderTask } from "pdfjs-dist";
 import { useEffect, useRef, useState } from "react";
-import { humFetch } from "../api-call.ts";
 import { openForApproval } from "../approval-pdf.ts";
+import { decodersFolder } from "../approval-pdf-assets.ts";
+import { fetchApprovalFile } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
-
-async function pdfJs() {
-  const [pdfjs, worker] = await Promise.all([
-    import("pdfjs-dist/legacy/build/pdf.mjs"),
-    import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"),
-  ]);
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  return pdfjs;
-}
-
-async function wholeFile(
-  src: string,
-  byteSize: number,
-  signal: AbortSignal,
-): Promise<Blob> {
-  const response = await humFetch(src, { signal });
-  if (!response.ok) throw new Error("The file didn't arrive");
-  const blob = await response.blob();
-  if (blob.size !== byteSize) throw new Error("The file arrived incomplete");
-  return blob;
-}
 
 /**
  * A safety procedure's image for the person approving it. A browser shows
@@ -41,20 +21,28 @@ export function ApprovalImage({
   file: DocumentFile;
   src: string;
   zoom: number | "fit";
-  onDrawn: () => void;
+  onDrawn: (digest: string) => void;
   onFailed: () => void;
 }) {
-  const [decoded, setDecoded] = useState<string | null>(null);
+  const [decoded, setDecoded] = useState<{
+    url: string;
+    digest: string;
+  } | null>(null);
 
   useEffect(() => {
     const request = new AbortController();
     let url: string | null = null;
     const open = async () => {
-      const blob = await wholeFile(src, file.byte_size, request.signal);
+      const { blob, digest } = await fetchApprovalFile(
+        src,
+        file.byte_size,
+        file.part_size,
+        request.signal,
+      );
       (await createImageBitmap(blob)).close();
       if (request.signal.aborted) return;
       url = URL.createObjectURL(blob);
-      setDecoded(url);
+      setDecoded({ url, digest });
     };
     open().catch(() => {
       if (!request.signal.aborted) onFailed();
@@ -63,16 +51,16 @@ export function ApprovalImage({
       request.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [src, file.byte_size, onFailed]);
+  }, [src, file.byte_size, file.part_size, onFailed]);
 
   if (!decoded) return null;
   return (
     <img
       className={zoom === "fit" ? "doc-image doc-image--fit" : "doc-image"}
       style={zoom === "fit" ? undefined : { width: `${zoom}%` }}
-      src={decoded}
+      src={decoded.url}
       alt={file.file_name}
-      onLoad={onDrawn}
+      onLoad={() => onDrawn(decoded.digest)}
       onError={onFailed}
     />
   );
@@ -103,21 +91,39 @@ export function ApprovalPdf({
   file: DocumentFile;
   src: string;
   zoom: number | "fit";
-  onDrawn: () => void;
+  onDrawn: (digest: string) => void;
   onFailed: () => void;
 }) {
   const [opened, setOpened] = useState<{
     pdf: PDFDocumentProxy;
     sizes: PageSize[];
+    digest: string;
   } | null>(null);
 
   useEffect(() => {
     const request = new AbortController();
     let held: PDFDocumentProxy | null = null;
+    let port: Worker | null = null;
+    let worker: PDFWorker | null = null;
     const open = async () => {
-      const blob = await wholeFile(src, file.byte_size, request.signal);
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      const pdf = await openForApproval(await pdfJs(), bytes);
+      const [{ bytes, digest }, pdfjs] = await Promise.all([
+        fetchApprovalFile(src, file.byte_size, file.part_size, request.signal),
+        import("pdfjs-dist/legacy/build/pdf.mjs"),
+      ]);
+      if (request.signal.aborted) return;
+      port = new Worker(
+        new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url),
+        { type: "module" },
+      );
+      port.onerror = port.onmessageerror = () => {
+        if (!request.signal.aborted) onFailed();
+      };
+      worker = pdfjs.PDFWorker.create({ port });
+      const wasmUrl = new URL(
+        import.meta.env.BASE_URL + decodersFolder(pdfjs.version),
+        document.baseURI,
+      ).href;
+      const pdf = await openForApproval(pdfjs, bytes, { worker, wasmUrl });
       held = pdf;
       if (request.signal.aborted) return void pdf.loadingTask.destroy();
       const sizes: PageSize[] = [];
@@ -126,16 +132,21 @@ export function ApprovalPdf({
         const { width, height } = page.getViewport({ scale: 1 });
         sizes.push({ width, height });
       }
-      if (!request.signal.aborted) setOpened({ pdf, sizes });
+      if (!request.signal.aborted) setOpened({ pdf, sizes, digest });
     };
     open().catch(() => {
       if (!request.signal.aborted) onFailed();
     });
     return () => {
       request.abort();
-      void held?.loadingTask.destroy();
+      const stopWorker = () => {
+        worker?.destroy();
+        port?.terminate();
+      };
+      if (held) void held.loadingTask.destroy().finally(stopWorker);
+      else stopWorker();
     };
-  }, [src, file.byte_size, onFailed]);
+  }, [src, file.byte_size, file.part_size, onFailed]);
 
   if (!opened) return null;
   return (
@@ -151,6 +162,7 @@ export function ApprovalPdf({
           size={size}
           label={words.pageOf(index + 1, opened.sizes.length)}
           onDrawn={index === 0 ? onDrawn : null}
+          digest={opened.digest}
           onFailed={onFailed}
         />
       ))}
@@ -163,6 +175,7 @@ function Page({
   number,
   size,
   label,
+  digest,
   onDrawn,
   onFailed,
 }: {
@@ -170,7 +183,8 @@ function Page({
   number: number;
   size: PageSize;
   label: string;
-  onDrawn: (() => void) | null;
+  digest: string;
+  onDrawn: ((digest: string) => void) | null;
   onFailed: () => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -201,7 +215,7 @@ function Page({
       canvas.height = viewport.height;
       task = page.render({ canvas, viewport });
       await task.promise;
-      if (live) onDrawn?.();
+      if (live) onDrawn?.(digest);
     };
     draw().catch(() => {
       if (live) onFailed();
@@ -212,7 +226,7 @@ function Page({
       canvas.width = 0;
       canvas.height = 0;
     };
-  }, [onScreen, pdf, number, size.width, onDrawn, onFailed]);
+  }, [onScreen, pdf, number, size.width, digest, onDrawn, onFailed]);
 
   return (
     <canvas

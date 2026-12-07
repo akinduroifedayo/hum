@@ -33,6 +33,7 @@ export const words = {
     "This document is archived. It is out of everyday views, and its versions still open from history.",
   version: (n: number) => `v${n}`,
   openVersion: (n: number) => `Open v${n}`,
+  reviewVersion: (n: number) => `Review v${n}`,
   versionBy: (file: DocumentFile, date: string) =>
     `${file.created_by_name || "Someone"} · ${date}`,
   uploadNewVersion: "Upload new version",
@@ -90,6 +91,10 @@ export const words = {
   approveBody: (n: number) =>
     `Check v${n} before approving. Field work sees only approved versions.`,
   approveFailed: "Couldn't approve this version. Try again.",
+  approveNotOffered:
+    "You can't approve this version now. Hum's answer changed; ask an admin if that's wrong.",
+  approveMismatch:
+    "What's on screen doesn't match Hum's file. Open it again, then approve.",
   approveNeedsPdf: "Upload this procedure as a PDF or image to approve it.",
   approveNewer: (newer: number, n: number) =>
     `v${newer} is newer. This approves v${n} only.`,

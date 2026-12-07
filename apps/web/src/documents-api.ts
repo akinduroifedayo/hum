@@ -24,10 +24,27 @@ import {
   type WorkOrderDocuments,
 } from "@hum/session";
 import * as api from "./api-call.ts";
-import type { UploadPorts } from "./documents-model.ts";
+import { hashFile, type UploadPorts } from "./documents-model.ts";
 
 export type DocumentsFailure = api.Failure<DocumentError>;
 export type DocumentsResult<T> = api.Result<T, DocumentError>;
+
+/** One retrieval supplies both the preview and the digest posted with Approve. */
+export async function fetchApprovalFile(
+  src: string,
+  byteSize: number,
+  partSize: number,
+  signal: AbortSignal,
+  fetchImpl: api.Fetch = api.humFetch,
+) {
+  const response = await fetchImpl(src, { signal, cache: "no-store" });
+  if (!response.ok) throw new Error("The file didn't arrive");
+  const blob = await response.blob();
+  if (blob.size !== byteSize) throw new Error("The file arrived incomplete");
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const { digest } = await hashFile(bytes, partSize);
+  return { blob, bytes, digest };
+}
 
 export interface DocumentsApi {
   forAsset(assetId: string): Promise<DocumentsResult<AssetDocuments>>;
@@ -54,7 +71,11 @@ export interface DocumentsApi {
     id: string,
     input: { version_id: string; note: string },
   ): Promise<DocumentsResult<DocumentDetail>>;
-  approve(versionId: string): Promise<DocumentsResult<WorkOrderDocuments>>;
+  /** `digest`: the media digest of the file the approver's viewer fetched and drew. */
+  approve(
+    versionId: string,
+    digest: string,
+  ): Promise<DocumentsResult<WorkOrderDocuments>>;
   /** Use vN: `seen` is the issued version the Planner saw. */
   useVersion(
     workOrderId: string,
@@ -167,7 +188,11 @@ function refOf(value: unknown): VersionRef {
 
 function waitingOf(value: unknown): WaitingVersion {
   const v = object(value);
-  return { ...refOf(v), approve: flag(v.approve) };
+  return {
+    ...refOf(v),
+    mime_type: text(v.mime_type),
+    approve: flag(v.approve),
+  };
 }
 
 function stateOf(value: unknown): InstructionState {
@@ -431,10 +456,10 @@ export function createDocumentsApi(
         { method: "POST", body: input },
         parseDocumentDetail,
       ),
-    approve: (versionId) =>
+    approve: (versionId, digest) =>
       call(
         `/api/document-versions/${id(versionId)}/approve`,
-        { method: "POST" },
+        { method: "POST", body: { digest } },
         parseWorkOrderDocuments,
       ),
     useVersion: (workOrderId, documentId, input) =>

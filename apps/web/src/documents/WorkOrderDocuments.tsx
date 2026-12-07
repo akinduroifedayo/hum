@@ -114,11 +114,11 @@ export function WorkOrderDocuments({
   };
 
   const approval = open ? approvalOf(state, open.id) : null;
-  const approve = async (versionId: string, number: number) => {
-    const result = await api.approve(versionId);
+  const approve = async (versionId: string, number: number, digest: string) => {
+    const result = await api.approve(versionId, digest);
     if (!result.ok) {
-      await refresh();
-      return words.approveFailed;
+      void refresh();
+      return result.error;
     }
     dispatch({ kind: "loaded", value: result.value });
     notify(words.approvedToast(number), true);
@@ -235,7 +235,8 @@ export function WorkOrderDocuments({
             ? {
                 approve: {
                   ...approval,
-                  onApprove: () => approve(approval.versionId, approval.number),
+                  onApprove: (digest: string) =>
+                    approve(approval.versionId, approval.number, digest),
                 },
               }
             : {})}
@@ -334,7 +335,7 @@ function Instruction({
               className="hum-btn hum-btn--secondary doc-subline-action"
               onClick={() => onOpen(toRead)}
             >
-              {words.openVersion(toRead.number)}
+              {words.reviewVersion(toRead.number)}
             </button>
           ) : null}
           {waiting.needsPdf ? <span>{words.approveNeedsPdf}</span> : null}

@@ -44,6 +44,22 @@ export function partRanges(size: number, partSize: number): PartRange[] {
   }));
 }
 
+/**
+ * The digest Hum keeps for a file whose parts are `partSize` long: the
+ * SHA-256 of the parts' raw SHA-256s, in order (the media upload contract).
+ */
+export async function hashFile(bytes: Uint8Array, partSize: number) {
+  const parts: PreparedFile["parts"] = [];
+  const hashes = new Uint8Array(partCountOf(bytes.length, partSize) * 32);
+  for (const range of partRanges(bytes.length, partSize)) {
+    const part = bytes.subarray(range.start, range.end);
+    const hash = await sha256(part);
+    parts.push({ bytes: part, sha256: hexOf(hash) });
+    hashes.set(hash, range.index * 32);
+  }
+  return { digest: hexOf(await sha256(hashes)), parts };
+}
+
 /** A picked file, read and hashed once, ready to describe and upload. */
 export interface PreparedFile {
   meta: DocumentFileInput;
@@ -60,14 +76,7 @@ export async function prepareFile(
   versionId: string,
   partSize = MEDIA_PART_BYTES,
 ): Promise<PreparedFile> {
-  const parts: PreparedFile["parts"] = [];
-  const hashes = new Uint8Array(partCountOf(file.size, partSize) * 32);
-  for (const range of partRanges(file.size, partSize)) {
-    const bytes = file.bytes.subarray(range.start, range.end);
-    const hash = await sha256(bytes);
-    hashes.set(hash, range.index * 32);
-    parts.push({ bytes, sha256: hexOf(hash) });
-  }
+  const { parts, digest } = await hashFile(file.bytes, partSize);
   return {
     meta: {
       version_id: versionId,
@@ -76,7 +85,7 @@ export async function prepareFile(
       byte_size: file.size,
       part_size: partSize,
       part_count: parts.length,
-      digest: hexOf(await sha256(hashes)),
+      digest,
     },
     parts,
   };

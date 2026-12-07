@@ -64,8 +64,8 @@ export function instructionRowView(
   const waiting = row.state.waiting;
   const offered = online && waiting?.approve === true;
   const unreadable =
-    row.state.kind === "unapproved" &&
-    documentViewOf(row.open.mime_type) === "download";
+    waiting?.mime_type !== undefined &&
+    documentViewOf(waiting.mime_type) === "download";
   return {
     muted: row.state.kind === "unapproved",
     chips,
@@ -76,10 +76,10 @@ export function instructionRowView(
               ? words.notShownOnFieldWork
               : words.waitingForApproval(waiting.number),
           open:
-            offered && !unreadable
+            offered && !unreadable && waiting.version_id !== row.open.id
               ? { version_id: waiting.version_id, number: waiting.number }
               : null,
-          needsPdf: offered && unreadable,
+          needsPdf: online && unreadable,
         }
       : null,
     summary:
@@ -117,12 +117,11 @@ export function sectionActions(
 
 /** What a viewer says about the version it holds: opening (mounted, trying again), drawn on screen, or not. */
 export type ViewerReport =
-  | { kind: "opening"; versionId: string }
-  | { kind: "rendered"; versionId: string }
-  | { kind: "failed"; versionId: string };
+  | { kind: "opening" | "failed" | "refused"; versionId: string }
+  | { kind: "rendered"; versionId: string; digest: string };
 
 /** The version on screen and whether its file has rendered in this viewing. */
-export type Viewing = { versionId: string; rendered: boolean } | null;
+export type Viewing = ViewerReport | null;
 
 /**
  * Opening a version starts its viewing again, not yet rendered. Only that
@@ -130,10 +129,14 @@ export type Viewing = { versionId: string; rendered: boolean } | null;
  * version no longer on screen is ignored.
  */
 export function viewingAfter(viewing: Viewing, report: ViewerReport): Viewing {
-  if (report.kind === "opening")
-    return { versionId: report.versionId, rendered: false };
-  if (viewing?.versionId !== report.versionId) return viewing;
-  return { versionId: report.versionId, rendered: report.kind === "rendered" };
+  if (report.kind === "opening") return report;
+  if (
+    viewing?.versionId !== report.versionId ||
+    viewing.kind === "refused" ||
+    viewing.kind === "failed"
+  )
+    return viewing;
+  return report;
 }
 
 /** The version Hum's answer lets this person approve. `current` is false while that answer loads again or after a refresh failed. */
@@ -162,7 +165,7 @@ export function approvalOf(
 export type ApproveOffer =
   | { kind: "none" }
   | { kind: "needs_pdf" }
-  | { kind: "approve"; newer: number | null };
+  | { kind: "approve"; newer: number | null; digest: string };
 
 /**
  * Approve vN appears only online, while Hum's current answer offers it to
@@ -184,15 +187,48 @@ export function approveOffer(input: {
     return { kind: "none" };
   if (documentViewOf(onScreen.mime_type) === "download")
     return { kind: "needs_pdf" };
-  if (viewing?.versionId !== onScreen.id || !viewing.rendered)
+  if (viewing?.versionId !== onScreen.id || viewing.kind !== "rendered")
     return { kind: "none" };
   return {
     kind: "approve",
+    digest: viewing.digest,
     newer:
       input.newest !== null && input.newest > approve.number
         ? input.newest
         : null,
   };
+}
+
+export function approvalRefusal(failure: DocumentsFailure) {
+  switch (failure.error) {
+    case "not_allowed":
+    case "document_version_not_waiting":
+    case "document_approval_role_refused":
+    case "document_archived":
+      return { text: words.approveNotOffered, invalidate: true };
+    case "document_digest_mismatch":
+      return { text: words.approveMismatch, invalidate: true };
+    case "document_not_approvable":
+      return { text: words.approveNeedsPdf, invalidate: true };
+    default:
+      return { text: words.approveFailed, invalidate: false };
+  }
+}
+
+export async function postApprovalOnce(
+  posting: { current: boolean },
+  setBusy: (busy: boolean) => void,
+  submit: () => Promise<void>,
+) {
+  if (posting.current) return;
+  posting.current = true;
+  setBusy(true);
+  try {
+    await submit();
+  } finally {
+    posting.current = false;
+    setBusy(false);
+  }
 }
 
 export function showsKeepOnPhones(

@@ -16,13 +16,15 @@ import {
   useState,
 } from "react";
 import { humFetch } from "../api-call.ts";
-import type { DocumentsApi } from "../documents-api.ts";
+import type { DocumentsApi, DocumentsFailure } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
 import { contentPath, showsNewestTag } from "../documents-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
   type Approval,
+  approvalRefusal,
   approveOffer,
+  postApprovalOnce,
   showsKeepOnPhones,
   type ViewerReport,
   viewingAfter,
@@ -65,7 +67,9 @@ export function DocumentDialog({
    * that version's rendered file; `onApprove` answers the problem to show,
    * or null once approved.
    */
-  approve?: Approval & { onApprove: () => Promise<string | null> };
+  approve?: Approval & {
+    onApprove: (digest: string) => Promise<DocumentsFailure | null>;
+  };
   notify: (text: string, done?: boolean) => void;
   /** `changed`: the list behind should load again. */
   onClose: (changed: boolean) => void;
@@ -74,7 +78,7 @@ export function DocumentDialog({
   const titleId = useId();
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
   const [failed, setFailed] = useState(false);
-  const [picked, setPicked] = useState<string | null>(version ?? null);
+  const [picked, setPicked] = useState({ id: version ?? null, opening: 0 });
   const [kept, setKept] = useState(keep);
   const [panel, setPanel] = useState<Panel>(null);
   const [uploading, setUploading] = useState(false);
@@ -110,7 +114,8 @@ export function DocumentDialog({
 
   const close = () => onClose(changed.current);
   const newest = detail?.versions[0] ?? null;
-  const file = detail?.versions.find((v) => v.id === picked) ?? newest ?? null;
+  const file =
+    detail?.versions.find((v) => v.id === picked.id) ?? newest ?? null;
   const archived = detail?.archived_at != null;
   const powers = detail?.powers;
   const offer = approveOffer({
@@ -122,16 +127,15 @@ export function DocumentDialog({
   });
   const reading = file !== null && approve?.versionId === file.id;
   const refused = refusal?.versionId === file?.id ? refusal?.text : undefined;
-  const approveShown = async (shown: NonNullable<typeof approve>) => {
-    if (posting.current) return;
-    posting.current = true;
-    setApproving(true);
-    setRefusal(null);
-    const text = await shown.onApprove();
-    posting.current = false;
-    setApproving(false);
-    setRefusal(text ? { versionId: shown.versionId, text } : null);
-  };
+  const approveShown = (shown: NonNullable<typeof approve>, digest: string) =>
+    postApprovalOnce(posting, setApproving, async () => {
+      setRefusal(null);
+      const failure = await shown.onApprove(digest);
+      if (!failure) return;
+      const { text, invalidate } = approvalRefusal(failure);
+      if (invalidate) report({ kind: "refused", versionId: shown.versionId });
+      setRefusal({ versionId: shown.versionId, text });
+    });
   const newestTag = detail
     ? showsNewestTag(detail.versions, issuedVersionId)
     : false;
@@ -282,7 +286,7 @@ export function DocumentDialog({
             <Retry text={words.viewerFailed} onRetry={() => void load()} />
           ) : file ? (
             <Viewer
-              key={`${file.id}:${reading}`}
+              key={`${file.id}:${reading}:${picked.opening}`}
               file={file}
               reading={reading}
               report={report}
@@ -301,18 +305,19 @@ export function DocumentDialog({
             {offer.kind === "needs_pdf" ? (
               <p className="doc-muted">{words.approveNeedsPdf}</p>
             ) : null}
+            {refused ? (
+              <p className="doc-approval-error" role="alert">
+                <Icon id="alert" size={16} />
+                {refused}
+              </p>
+            ) : null}
             {offer.kind === "approve" && approve ? (
               <ApproveVersion
                 number={approve.number}
                 newer={offer.newer}
                 busy={approving}
-                problem={refused ?? null}
-                onApprove={() => void approveShown(approve)}
+                onApprove={() => void approveShown(approve, offer.digest)}
               />
-            ) : refused ? (
-              <p className="hum-field-error" role="alert">
-                {refused}
-              </p>
             ) : null}
             {kept !== undefined && showsKeepOnPhones(detail, online) ? (
               <KeepOnPhones
@@ -332,7 +337,13 @@ export function DocumentDialog({
                 detail={detail}
                 shown={file?.id ?? null}
                 issued={issuedVersionId}
-                onPick={(v) => setPicked(v.id)}
+                onPick={(v) => {
+                  setRefusal(null);
+                  setPicked(({ opening }) => ({
+                    id: v.id,
+                    opening: opening + 1,
+                  }));
+                }}
               />
             ) : null}
             {panel === "note" && newest ? (
@@ -394,7 +405,7 @@ export function DocumentDialog({
             setUploading(false);
             if (!title) return;
             changed.current = true;
-            setPicked(null);
+            setPicked(({ opening }) => ({ id: null, opening: opening + 1 }));
             const result = await api.detail(documentId);
             if (result.ok) {
               setDetail(result.value);
@@ -453,10 +464,13 @@ function Viewer({
   const src = retryCount
     ? `${contentPath(file.id)}?try=${retryCount}`
     : contentPath(file.id);
-  const drawn = useCallback(() => {
-    setLoaded(true);
-    report({ kind: "rendered", versionId: file.id });
-  }, [file.id, report]);
+  const drawn = useCallback(
+    (digest: string) => {
+      setLoaded(true);
+      report({ kind: "rendered", versionId: file.id, digest });
+    },
+    [file.id, report],
+  );
   const fail = useCallback(() => {
     setFailed(true);
     report({ kind: "failed", versionId: file.id });
@@ -602,7 +616,7 @@ function Viewer({
                 style={zoom === "fit" ? undefined : { width: `${zoom}%` }}
                 src={src}
                 alt={file.file_name}
-                onLoad={drawn}
+                onLoad={() => setLoaded(true)}
                 onError={fail}
               />
             )}
@@ -806,13 +820,11 @@ function ApproveVersion({
   number,
   newer,
   busy,
-  problem,
   onApprove,
 }: {
   number: number;
   newer: number | null;
   busy: boolean;
-  problem: string | null;
   onApprove: () => void;
 }) {
   return (
@@ -822,12 +834,12 @@ function ApproveVersion({
       {newer !== null ? (
         <p className="doc-muted">{words.approveNewer(newer, number)}</p>
       ) : null}
-      {problem ? <p className="hum-field-error">{problem}</p> : null}
       <div className="doc-dialog-actions">
         <button
           type="button"
           className="hum-btn"
           disabled={busy}
+          aria-busy={busy}
           onClick={onApprove}
         >
           <Icon id="approval" size={16} />

@@ -95,7 +95,6 @@
 
 .doc-row-main[aria-current="true"] {
   background: var(--bg-tray);
-  box-shadow: inset 2px 0 0 var(--text-primary);
 }
 
 .doc-icon {
@@ -549,6 +548,18 @@
   gap: var(--space-sm);
 }
 
+.doc-approval-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin: 0;
+  color: var(--signal-redline-text);
+}
+
+.doc-approval-error svg {
+  flex-shrink: 0;
+}
+
 .doc-version {
   flex: 0 0 36px;
   font-size: var(--helper-size);
@@ -671,6 +682,7 @@
     padding-block-start: calc(var(--space-md) + env(safe-area-inset-top));
   }
   .doc-page-title {
+    box-sizing: border-box;
     flex: 1 0 100%;
     min-width: 0;
     padding-inline-end: calc(44px + var(--space-md));

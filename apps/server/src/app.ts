@@ -125,6 +125,7 @@ import { type ChecklistError, readTemplateChanges } from "./checklists.ts";
 import type { ConflictsService } from "./conflicts.ts";
 import {
   type DocumentsService,
+  readApprovalDigest,
   readDocumentFile,
   readDocumentNote,
   readKeepOnPhones,
@@ -2220,7 +2221,16 @@ export function createApp({
     app.post("/api/document-versions/:id/approve", async (c) => {
       const req = await documentRequest(c);
       if ("answer" in req) return req.answer;
-      return answer(c, await documents.approve(req.personId, req.id));
+      const result = await documents.approve(
+        req.personId,
+        req.id,
+        readApprovalDigest(await readBody(c)),
+      );
+      // An upload's mismatch is a body Hum can't take (422); here the
+      // version stands and the approver's copy is what differs.
+      return "error" in result && result.error === "document_digest_mismatch"
+        ? c.json(result, 409)
+        : answer(c, result);
     });
 
     app.post("/api/documents", async (c) => {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import type { DocumentSummary, OwnerDocuments } from "@hum/session";
+import { endsWhole } from "../src/approval-pdf.ts";
 import {
   parseAssetDocuments,
   parseDocumentDetail,
@@ -26,10 +27,24 @@ import {
   type UploadPorts,
   uploadFile,
 } from "../src/documents-model.ts";
+import { pdfs } from "./pdfs.ts";
 
 function sha256Raw(bytes: Uint8Array): Buffer {
   return createHash("sha256").update(bytes).digest();
 }
+
+describe("a PDF ready to approve", () => {
+  it("ends at its last complete save, including a missing EOF line, and rejects an unfinished later save", () => {
+    assert.ok(endsWhole(pdfs.whole));
+    assert.ok(endsWhole(pdfs.withoutEofLine));
+    for (const cut of [
+      pdfs.cutInBody,
+      pdfs.cutInLaterSave,
+      pdfs.cutEarlyInLaterSave,
+    ])
+      assert.equal(endsWhole(cut), false);
+  });
+});
 
 function expectedDigest(parts: Uint8Array[]): string {
   const joined = Buffer.concat(parts.map(sha256Raw));
