@@ -58,7 +58,6 @@ export interface PlannerWeekPageProps {
   onUpdateOrder: (
     id: string,
     changes: {
-      version: number;
       lead_id?: string | null;
       assignee_ids?: string[];
       crew_id?: string | null;
@@ -373,7 +372,6 @@ export function PlannerWeekPage({
     setPlacementError(null);
 
     const updated = await onUpdateOrder(placementOrder.id, {
-      version: placementOrder.version,
       lead_id: placement.leadId || null,
       crew_id: placement.crewId || null,
       scheduled_day: placement.day,
