@@ -800,6 +800,12 @@ function contextOf(
   };
 }
 
+function auditFieldFormat(column: string): Pick<AuditField, "format"> {
+  return column === "code" || column === "serial_number"
+    ? { format: "code" }
+    : {};
+}
+
 /** The clashed field with what was already in Hum and what was entered, as the record reads them. */
 function clashField(row: Row, context: ShowContext): AuditField {
   const table = String(row.after_value.table_name);
@@ -811,6 +817,7 @@ function clashField(row: Row, context: ShowContext): AuditField {
     name: label !== field ? label : t("server.audit.clashField.name"),
     before: show("server_value"),
     after: show("client_value"),
+    ...auditFieldFormat(field),
   };
 }
 
@@ -840,6 +847,7 @@ function notedFields(
           value === null
             ? t("server.audit.notedFields.after")
             : showValue(table, column, value, context),
+        ...auditFieldFormat(column),
       },
     ];
   });
@@ -915,6 +923,7 @@ function nameplateFields(
       before: changed ? shown(f.key, f.read) : null,
       after: shown(f.key, now(f.key)),
       nameplate: f.decision,
+      ...auditFieldFormat(f.key),
     });
   }
   const read = new Set(ledger.map((f) => named(f.key)));
@@ -1070,7 +1079,7 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
       key === "priority"
         ? auditDisplayWords.priorityGiven
         : column.name;
-    fields.push({ name, before, after });
+    fields.push({ name, before, after, ...auditFieldFormat(key) });
   }
   const ledger = nameplateOf(row);
   return ledger ? nameplateFields(row, ledger, fields, context) : fields;

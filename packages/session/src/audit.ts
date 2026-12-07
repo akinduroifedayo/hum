@@ -113,6 +113,7 @@ export interface AuditField {
   name: string;
   before: string | null;
   after: string | null;
+  format?: "code";
   nameplate?: AuditNameplateMark;
 }
 
@@ -197,6 +198,7 @@ export function auditDisplayFields(
     name: field.name,
     before: auditValueText(field.name, field.before),
     after: auditValueText(field.name, field.after),
+    ...(field.format ? { format: field.format } : {}),
     ...(field.nameplate ? { nameplate: field.nameplate } : {}),
   }));
 }

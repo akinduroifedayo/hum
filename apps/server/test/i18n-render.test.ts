@@ -117,6 +117,10 @@ describe("server output in a test language (#417)", () => {
         return (await res.json()) as AuditPage;
       });
       assert.ok(page.entries.length >= 2);
+      const code = page.entries
+        .flatMap((entry) => entry.fields)
+        .find((field) => field.name === pseudo("Code"));
+      assert.equal(code?.format, "code");
       // kind, source and activityKind are codes; screens show them through
       // the session code-word lookups, which the clients' catalogs cover.
       const words = page.entries.flatMap((e) => [
