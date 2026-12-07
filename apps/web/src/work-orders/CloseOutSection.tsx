@@ -199,10 +199,15 @@ export function CloseOutEditor({
     row?.scrollIntoView({ block: "center" });
     row?.focus({ preventScroll: true });
   };
+  // The Checklist section is read-only while closing out, so leave close-out
+  // first; the planner can then add a step (#400).
   const goToChecklist = () => {
-    const section = document.getElementById(checklistAnchor(order.id));
-    section?.scrollIntoView({ block: "start" });
-    section?.focus({ preventScroll: true });
+    onCancel();
+    requestAnimationFrame(() => {
+      const section = document.getElementById(checklistAnchor(order.id));
+      section?.scrollIntoView({ block: "start" });
+      section?.focus({ preventScroll: true });
+    });
   };
 
   const fail = (failure: WorkOrdersFailure) => {
