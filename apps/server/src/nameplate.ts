@@ -10,6 +10,7 @@ import {
   type FieldKind,
   fieldValueOf,
   MAX_NAMEPLATE_PHOTO_CHARS,
+  MAX_NAMEPLATE_PROOF_CHARS,
   type NameplateBox,
   type NameplateError,
   type NameplateKey,
@@ -55,8 +56,6 @@ interface ReadingProof {
   siteId: string;
   result: NameplateResult;
 }
-
-export const MAX_NAMEPLATE_PROOF_CHARS = 1_500_000;
 
 export function createNameplateProofs(key: Buffer = randomBytes(32)) {
   const sign = (body: string) =>

@@ -1,16 +1,21 @@
 import {
   type AssetType,
+  draftValue,
+  fillEmpty,
   formatAssetValue,
   type NameplateBox,
   type NameplateInput,
   type NameplateKey,
   type NameplateReading,
   type NameplateResult,
-  type NameplateTextKey,
   type NotReadReason,
   nameplateFieldId,
   type UnreadableReason,
+  withNameplateDraftValue,
 } from "@hum/session";
+
+export { draftValue, fillEmpty } from "@hum/session";
+
 import type { AssetDraft } from "./assets-model.ts";
 
 /**
@@ -80,46 +85,6 @@ export function openNameplateForm(draft: AssetDraft): NameplateForm {
   return { draft, panel: { kind: "empty", undecodable: false } };
 }
 
-export function draftValue(draft: AssetDraft, key: NameplateKey): string {
-  const id = nameplateFieldId(key);
-  if (id !== null) return draft.fields[id] ?? "";
-  if (key === "asset_type") return draft.typeId;
-  return draft.nameplate[key as NameplateTextKey];
-}
-
-function withValue(
-  draft: AssetDraft,
-  key: NameplateKey,
-  value: string,
-): AssetDraft {
-  const id = nameplateFieldId(key);
-  if (id !== null)
-    return { ...draft, fields: { ...draft.fields, [id]: value } };
-  if (key === "asset_type") return { ...draft, typeId: value };
-  return { ...draft, nameplate: { ...draft.nameplate, [key]: value } };
-}
-
-/** Fills each field Hum read that is still empty, in the reading's order (the type first). */
-export function fillEmpty(
-  draft: AssetDraft,
-  result: ReadResult,
-  typeOf: (id: string) => AssetType | undefined,
-): { draft: AssetDraft; filled: Partial<Record<NameplateKey, string>> } {
-  let next = draft;
-  const filled: Partial<Record<NameplateKey, string>> = {};
-  for (const field of [...result.fields].sort((a, b) => a.n - b.n)) {
-    if (draftValue(next, field.key).trim() !== "") continue;
-    const text = String(field.value);
-    const id = nameplateFieldId(field.key);
-    if (field.key === "asset_type" && !typeOf(text)) continue;
-    if (id !== null && !typeOf(next.typeId)?.fields.some((f) => f.id === id))
-      continue;
-    next = withValue(next, field.key, text);
-    filled[field.key] = text;
-  }
-  return { draft: next, filled };
-}
-
 /** Empties each field still holding what Hum filled. */
 function withoutMarked(form: NameplateForm): AssetDraft {
   const read = readOf(form);
@@ -129,12 +94,12 @@ function withoutMarked(form: NameplateForm): AssetDraft {
     [NameplateKey, string]
   >)
     if (key !== "asset_type" && draftValue(next, key) === text)
-      next = withValue(next, key, "");
+      next = withNameplateDraftValue(next, key, "");
   if (
     next.typeId === read.filled.asset_type &&
     !Object.values(next.fields).some((value) => value.trim() !== "")
   )
-    return withValue(next, "asset_type", "");
+    return withNameplateDraftValue(next, "asset_type", "");
   return next;
 }
 

@@ -62,7 +62,13 @@ import {
   type DowntimeError,
   insertAssetDowntime,
 } from "./asset-downtime.ts";
-import { type AssetCommandError, applyAssetCommand } from "./assets.ts";
+import {
+  type AssetCommandError,
+  applyAssetCommand,
+  assetCreateValues,
+  insertAsset,
+  readNewAsset,
+} from "./assets.ts";
 import type { Identity } from "./auth.ts";
 import {
   conflictVisibility,
@@ -72,6 +78,10 @@ import {
   undoWindow,
 } from "./conflicts.ts";
 import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
+import {
+  type createNameplateProofs,
+  processNameplateProofs,
+} from "./nameplate.ts";
 import { applyTriageDecision, type TriageCommandError } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
 import { applyTimeEntry } from "./work-order-time.ts";
@@ -287,6 +297,26 @@ function flagRefusal(change: Change, result: FlagCommandError): Receipt {
     default:
       return refuse(change, "invalid", result.error);
   }
+}
+
+async function createReviewedAsset(
+  tx: ActorTx,
+  personId: string,
+  change: Change,
+  proofs: ReturnType<typeof createNameplateProofs>,
+) {
+  const input = readNewAsset(change.fields);
+  if ("error" in input) return input;
+  const stored = assetCreateValues(change.site_id, input);
+  if ("error" in stored) return stored;
+  return insertAsset(
+    tx,
+    personId,
+    change.record_id,
+    stored,
+    proofs,
+    change.nameplate,
+  );
 }
 
 /** A device's fields as pg sends them: a list as JSON (jsonb), never a Postgres array. */
@@ -505,8 +535,10 @@ export function createSyncService({
   pageSize = 500,
   photoPageLimit = PHOTO_PAGE_LIMIT,
   now = Date.now,
+  proofs = processNameplateProofs,
 }: {
   pool: Pool;
+  proofs?: ReturnType<typeof createNameplateProofs>;
   registry?: readonly SyncedTable[];
   pageSize?: number;
   /** The most flag photos one pull carries, across every site's page. */
@@ -643,12 +675,15 @@ export function createSyncService({
       const given =
         entry.table === "work_order" ? await workOrderGiven(tx, change) : {};
       if (given === null) return refuse(change, "invalid", "urgency_invalid");
-      const created = await createRecord(tx, entry.table, {
-        ...forDb(change.fields),
-        ...given,
-        id: change.record_id,
-        ...(entry.scope === "site_id" ? { site_id: change.site_id } : {}),
-      });
+      const created = change.nameplate
+        ? await createReviewedAsset(tx, who.person_id, change, proofs)
+        : await createRecord(tx, entry.table, {
+            ...forDb(change.fields),
+            ...given,
+            id: change.record_id,
+            ...(entry.scope === "site_id" ? { site_id: change.site_id } : {}),
+          });
+      if ("error" in created) return refuse(change, "invalid", created.error);
       return {
         change_id: change.change_id,
         outcome: "applied",

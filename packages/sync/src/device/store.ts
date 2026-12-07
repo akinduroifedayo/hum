@@ -1,3 +1,4 @@
+import type { NameplateInput } from "@hum/session";
 import { type MediaMissing, mediaMissingOf } from "@hum/session";
 import type {
   Change,
@@ -496,6 +497,7 @@ export class DeviceStore {
     table: string,
     siteId: string,
     fields: Record<string, Json>,
+    nameplate?: NameplateInput,
   ): { change_id: string; record_id: string } {
     const recordId = this.newId();
     const changeId = this.enqueue(
@@ -505,6 +507,8 @@ export class DeviceStore {
       siteId,
       fields,
       {},
+      undefined,
+      nameplate,
     );
     return { change_id: changeId, record_id: recordId };
   }
@@ -606,7 +610,7 @@ export class DeviceStore {
    */
   resend(changeId: string, fields: Record<string, Json>): string {
     return this.db.transaction(() => {
-      const { change } = this.refusedEntry(changeId);
+      const { change, receipt } = this.refusedEntry(changeId);
       const resent = { ...change.fields, ...fields };
       if (change.op === "create")
         return this.enqueue(
@@ -617,6 +621,10 @@ export class DeviceStore {
           resent,
           {},
           changeId,
+          receipt?.outcome === "refused" &&
+            receipt.detail === "nameplate_read_not_found"
+            ? undefined
+            : change.nameplate,
         );
       if (change.op !== "update")
         throw new Error(`a refused ${change.op} can't be resent`);
@@ -1235,6 +1243,7 @@ export class DeviceStore {
     fields: Record<string, Json>,
     base: Record<string, number>,
     resends?: string,
+    nameplate?: NameplateInput,
   ): string {
     const change: Change = {
       change_id: this.newId(),
@@ -1247,6 +1256,7 @@ export class DeviceStore {
       made_at: new Date().toISOString(),
       ...(this.isOffline ? { made_offline: this.isOffline() } : {}),
       ...(resends ? { resends } : {}),
+      ...(nameplate ? { nameplate } : {}),
       ...this.access(),
     };
     this.db.run(

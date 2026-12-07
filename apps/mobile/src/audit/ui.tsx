@@ -1,6 +1,13 @@
 import { auditDisplayFields, auditEntryTitle } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Alert,
   Modal,
@@ -211,7 +218,7 @@ export function WasNow({
   showWas = true,
   clash = false,
 }: {
-  field: Pick<AuditField, "name" | "before" | "after">;
+  field: AuditField;
   /** The field's name over the block, when an entry changed several. */
   label?: boolean;
   full?: boolean;
@@ -222,26 +229,43 @@ export function WasNow({
   const large = clash || fontScale >= largeTextScale;
   const rowStyle = large ? styles.stacked : styles.wasRow;
   const labelWidth = { width: large ? undefined : fontScale > 1.3 ? 36 : 32 };
-  const was = clash ? entryCopy.alreadyInHum : entryCopy.was;
+  const mark = field.nameplate;
+  const showBefore = showWas && mark !== "confirmed" && mark !== "also";
+  const was = clash
+    ? entryCopy.alreadyInHum
+    : mark === "edited" || mark === "cleared"
+      ? "Hum"
+      : entryCopy.was;
   const now = clash ? entryCopy.entered : entryCopy.now;
+  const decision =
+    mark === "confirmed"
+      ? "confirmed as read"
+      : mark === "edited"
+        ? "edited"
+        : mark === "cleared"
+          ? "cleared"
+          : mark === "typed"
+            ? "typed, not read"
+            : null;
+  const fieldLabel = decision ? `${field.name} · ${decision}` : field.name;
   return (
     <View
       accessible
       accessibilityLabel={[
-        label || clash ? field.name : null,
-        showWas ? `${was} ${field.before ?? entryCopy.empty}` : null,
+        label || clash || mark ? fieldLabel : null,
+        showBefore ? `${was} ${field.before ?? entryCopy.empty}` : null,
         `${now} ${field.after ?? entryCopy.empty}`,
       ]
         .filter(Boolean)
         .join(", ")}
       style={styles.wasNow}
     >
-      {label || clash ? (
+      {label || clash || mark ? (
         <HumText type="meta" color={colors.textSecondary} style={styles.strong}>
-          {field.name}
+          {fieldLabel}
         </HumText>
       ) : null}
-      {showWas ? (
+      {showBefore ? (
         <View style={rowStyle}>
           <HumText type="meta" color={colors.textMuted} style={labelWidth}>
             {was}
@@ -362,6 +386,7 @@ export function EntryRow({
         entry.companyWide ? entryCopy.companyWide : null,
         showRecord ? record : null,
         meta,
+        entry.ai?.line,
         ...fields.map(
           (f) =>
             `${f.name}: ${entry.clash ? entryCopy.alreadyInHum : entryCopy.was} ${f.before ?? entryCopy.empty}, ${entry.clash ? entryCopy.entered : entryCopy.now} ${f.after ?? entryCopy.empty}`,
@@ -408,6 +433,11 @@ export function EntryRow({
         >
           {meta}
         </HumText>
+        {entry.ai ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {entry.ai.line}
+          </HumText>
+        ) : null}
         {shown.map((field) => (
           <WasNow
             key={field.name}
@@ -1226,10 +1256,23 @@ export function EntryScreen({
               </HumText>
             ) : null}
           </DetailBlock>
+          {entry.ai ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {entry.ai.line}
+            </HumText>
+          ) : null}
           {auditDisplayFields(entry).length > 0 ? (
             <View style={styles.detailBlock}>
-              {auditDisplayFields(entry).map((f) => (
-                <WasNow key={f.name} field={f} label full clash={entry.clash} />
+              {auditDisplayFields(entry).map((f, i, fields) => (
+                <Fragment key={f.name}>
+                  {f.nameplate === "also" &&
+                  fields[i - 1]?.nameplate !== "also" ? (
+                    <HumText type="meta" color={colors.textSecondary}>
+                      Also added
+                    </HumText>
+                  ) : null}
+                  <WasNow field={f} label full clash={entry.clash} />
+                </Fragment>
               ))}
             </View>
           ) : null}
