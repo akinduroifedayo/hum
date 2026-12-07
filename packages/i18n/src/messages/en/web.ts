@@ -3985,6 +3985,36 @@ export const web = {
   "web.work-orders-copy.workOrdersCopy.otherTechnicians": "Other technicians",
   "web.work-orders-copy.workOrdersCopy.noWorkers":
     "No one at this site starts work yet.",
+  "web.work-orders-copy.workOrdersCopy.contractors": "Contractors",
+  "web.work-orders-copy.workOrdersCopy.noContractors":
+    "No contractor guests at this site yet.",
+  "web.work-orders-copy.workOrdersCopy.guestBadge": "Guest",
+  "web.work-orders-copy.workOrdersCopy.inviteGuest":
+    "Invite a contractor as a guest",
+  "web.work-orders-copy.workOrdersCopy.inviteGuestHelp":
+    "They see only the work orders assigned to them, until the end date you choose.",
+  "web.work-orders-copy.workOrdersCopy.guestName": "Name",
+  "web.work-orders-copy.workOrdersCopy.guestEmail": "Email",
+  "web.work-orders-copy.workOrdersCopy.guestEndsOn": "Access ends after",
+  "web.work-orders-copy.workOrdersCopy.guestEndsOnHelp":
+    "Or when their last assigned work order is closed, whichever comes first.",
+  "web.work-orders-copy.workOrdersCopy.sendGuestInvite": "Invite guest",
+  "web.work-orders-copy.workOrdersCopy.cancelGuestInvite": "Cancel",
+  "web.work-orders-copy.workOrdersCopy.copyInviteLink": "Copy invite link",
+  "web.work-orders-copy.workOrdersCopy.guestInvited":
+    "{name} is invited and ticked below. Send them the link to set a password.",
+  "web.work-orders-copy.workOrdersCopy.guestAlready":
+    "{name} is already a guest here and is now ticked below.",
+  "web.work-orders-copy.workOrdersCopy.guestEmailTaken":
+    "Someone in Hum already has this email. An Admin can find them in People & roles.",
+  "web.work-orders-copy.workOrdersCopy.guestNameBlank": "Type their name.",
+  "web.work-orders-copy.workOrdersCopy.guestEmailBad":
+    "Type an email like name@company.com.",
+  "web.work-orders-copy.workOrdersCopy.guestDateBlank": "Choose an end date.",
+  "web.work-orders-copy.workOrdersCopy.guestDatePassed":
+    "Choose today or a later day.",
+  "web.work-orders-copy.workOrdersCopy.guestInviteRefused":
+    "Hum didn’t take the invite. Check the connection and try again.",
   "web.work-orders-copy.workOrdersCopy.crew": "Crew",
   "web.work-orders-copy.workOrdersCopy.noCrew": "No crew",
   "web.work-orders-copy.workOrdersCopy.day": "Day",

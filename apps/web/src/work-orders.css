@@ -2175,3 +2175,33 @@ td.wo-muted {
 .wo-card-meta .wo-unplanned {
   margin-inline-end: var(--space-sm);
 }
+/* Contractors in Assign people, and inviting one as a guest (#152, #176). */
+.wo-plan-guest {
+  padding: 0 var(--space-unit);
+  border: var(--hairline-width) solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+}
+.wo-guest-invite {
+  display: grid;
+  gap: var(--space-sm);
+}
+.wo-guest-invite-link {
+  justify-self: start;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--signal-focus);
+  font: inherit;
+  font-weight: 600;
+}
+.wo-guest-invite-link::before {
+  content: "+ ";
+}
+.wo-guest-invite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}

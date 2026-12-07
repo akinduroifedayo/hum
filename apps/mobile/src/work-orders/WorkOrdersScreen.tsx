@@ -175,6 +175,7 @@ import {
   changePriorityOf,
   closeWaitsNote,
   codeOf,
+  contractorChoices,
   crewChoices,
   crewNote,
   dayChoices,
@@ -2948,9 +2949,12 @@ function PlanScreen({
     people,
     order.lead_id ? [order.lead_id] : [],
   );
-  const otherWorkers = workerChoices(people, order.assignee_ids).filter(
-    (p) => p.id !== form.lead_id,
-  );
+  const otherWorkers = [
+    ...workerChoices(people, order.assignee_ids).filter(
+      (p) => p.id !== form.lead_id,
+    ),
+    ...contractorChoices(people, order.assignee_ids),
+  ];
   const shiftOptions = shiftOptionsFor(
     shifts,
     form.day,
@@ -3069,6 +3073,11 @@ function PlanScreen({
                     style={styles.fill}
                   >
                     {p.name}
+                    {p.guest ? (
+                      <HumText type="body" color={colors.textMuted}>
+                        {` · ${words.guestBadge}`}
+                      </HumText>
+                    ) : null}
                     {p.gone && p.name !== words.noLongerHere ? (
                       <HumText type="body" color={colors.textMuted}>
                         {` · ${words.noLongerHere}`}

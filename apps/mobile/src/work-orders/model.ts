@@ -45,6 +45,7 @@ import {
   shownAt,
   siteClock,
   siteDayTime,
+  siteGuestsToAssign,
   siteStepTime,
   siteWorkers,
   stepperOf,
@@ -897,7 +898,12 @@ export function workerChoices(
 ): (SitePerson & { gone: boolean })[] {
   const workers = siteWorkers(people);
   const kept = [...new Set(keep)]
-    .filter((id) => !workers.some((w) => w.id === id))
+    .filter(
+      (id) =>
+        !workers.some((w) => w.id === id) &&
+        // Guests are listed as contractors (#176).
+        !people.some((p) => p.id === id && p.guest),
+    )
     .map((id) => ({
       ...(people.find((p) => p.id === id) ?? {
         id,
@@ -908,6 +914,19 @@ export function workerChoices(
       gone: true,
     }));
   return [...workers.map((p) => ({ ...p, gone: false })), ...kept];
+}
+
+/**
+ * Contractor guests to tick as other people on the work (#176): those whose
+ * access stands, and any already on it, those marked gone. Never a lead.
+ */
+export function contractorChoices(
+  people: readonly SitePerson[],
+  keep: readonly string[],
+): (SitePerson & { gone: boolean })[] {
+  return siteGuestsToAssign(people)
+    .concat(people.filter((p) => p.guest && !p.active && keep.includes(p.id)))
+    .map((p) => ({ ...p, gone: !p.active }));
 }
 
 export function crewChoices(

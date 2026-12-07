@@ -67,6 +67,7 @@ import {
   newPriority,
   overrideOf,
   type PriorityCard,
+  planContractors,
   planErrors,
   planFacts,
   planPeople,
@@ -82,6 +83,7 @@ import {
   type WorkOrderForm,
   withLead,
 } from "../work-orders-model.ts";
+import { GuestInvite, type InviteGuest } from "./GuestInvite.tsx";
 import type { WorkOrders } from "./useWorkOrders.ts";
 
 export interface WorkPlace {
@@ -108,6 +110,10 @@ export interface PlanContext {
   shifts: readonly SiteShift[];
   crews: readonly SiteCrew[];
   people: readonly SitePerson[];
+  /** Inviting a contractor guest here (#176), for those who may; else absent. */
+  inviteGuest?: InviteGuest;
+  /** The site's today, the earliest guest end date. */
+  today?: string;
 }
 
 interface Shared {
@@ -1462,6 +1468,15 @@ function PlanDialog({
     lead_id: null,
     assignee_ids: order.assignee_ids,
   }).filter((p) => p.id !== plan.lead_id);
+  // Guests invited in this dialog join the list until the site reloads (#176).
+  const [invited, setInvited] = useState<SitePerson[]>([]);
+  const contractors = planContractors(
+    [
+      ...context.people,
+      ...invited.filter((g) => !context.people.some((p) => p.id === g.id)),
+    ],
+    { assignee_ids: [...order.assignee_ids, ...plan.assignee_ids] },
+  );
   const crews = context.crews.filter(
     (c) => c.archived_at === null || c.id === order.crew_id,
   );
@@ -1601,6 +1616,52 @@ function PlanDialog({
                 <Icon id="alert" size={14} />
                 {shown.assignees}
               </p>
+            ) : null}
+          </fieldset>
+          <fieldset className="wo-plan-people">
+            <legend className="at-label">{words.contractors}</legend>
+            {contractors.length === 0 ? (
+              <p className="at-help">{words.noContractors}</p>
+            ) : (
+              contractors.map((p) => (
+                <label key={p.id} className="wo-plan-person">
+                  <input
+                    type="checkbox"
+                    checked={plan.assignee_ids.includes(p.id)}
+                    disabled={busy}
+                    onChange={() => setPlan(toggleAssignee(plan, p.id))}
+                  />
+                  {p.name}
+                  <span className="wo-plan-guest">{words.guestBadge}</span>
+                  {p.gone ? (
+                    <span className="wo-plan-gone">{words.noLongerHere}</span>
+                  ) : null}
+                </label>
+              ))
+            )}
+            {context.inviteGuest && context.today ? (
+              <GuestInvite
+                invite={context.inviteGuest}
+                today={context.today}
+                busy={busy}
+                onInvited={(guest) => {
+                  setInvited((was) => [
+                    ...was,
+                    {
+                      id: guest.id,
+                      name: guest.name,
+                      roles: [],
+                      active: true,
+                      guest: true,
+                    },
+                  ]);
+                  setPlan((was) =>
+                    was.assignee_ids.includes(guest.id)
+                      ? was
+                      : toggleAssignee(was, guest.id),
+                  );
+                }}
+              />
             ) : null}
           </fieldset>
           <Row label={words.crew} error={shown.crew ?? null} errorIcon>

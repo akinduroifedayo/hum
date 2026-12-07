@@ -2777,6 +2777,7 @@ export const mobile = {
     "This crew was archived. Pick another.",
   "mobile.work-orders.copy.workOrderCopy.noLongerHere":
     "No longer at this site",
+  "mobile.work-orders.copy.workOrderCopy.guestBadge": "Guest",
   "mobile.work-orders.copy.workOrderCopy.withNoLongerHere":
     "{name} (No longer at this site)",
   "mobile.work-orders.copy.workOrderCopy.noShiftThatDay":

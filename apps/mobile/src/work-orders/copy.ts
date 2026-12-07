@@ -414,6 +414,7 @@ export const workOrderCopy = {
   shiftArchived: t("mobile.work-orders.copy.workOrderCopy.shiftArchived"),
   crewArchived: t("mobile.work-orders.copy.workOrderCopy.crewArchived"),
   noLongerHere: t("mobile.work-orders.copy.workOrderCopy.noLongerHere"),
+  guestBadge: t("mobile.work-orders.copy.workOrderCopy.guestBadge"),
   withNoLongerHere: (name: string) =>
     t("mobile.work-orders.copy.workOrderCopy.withNoLongerHere", { name }),
   noShiftThatDay: (day: string) =>

@@ -284,6 +284,28 @@ describe("inviting a contractor guest (#176, PR #215)", () => {
     });
     assert.deepEqual(staffEmail.body, { error: "email_taken" });
 
+    // Staff see the guest among the site's people, with no roles, to assign.
+    const setup = await call(
+      as("Dana"),
+      "GET",
+      `/api/sites/${site.id}/schedule-setup`,
+    );
+    assert.deepEqual(
+      setup.body.people.find((p: Answer) => p.name === "Kai Brandt"),
+      {
+        id: invited.body.guest.id,
+        name: "Kai Brandt",
+        roles: [],
+        active: true,
+        guest: true,
+      },
+    );
+    const staffPull = await pull(as("Dana"));
+    const guestRow = staffPull.body.pages
+      .find((p: Answer) => p.site_id === site.id)
+      .rows.find((r: Answer) => r.table === "site_guest").row;
+    assert.equal(guestRow.person_name, "Kai Brandt");
+    assert.equal(guestRow.email, undefined);
     const listed = await call(as("Planner"), "GET", path);
     assert.deepEqual(
       listed.body.guests.map((g: Answer) => g.name),
