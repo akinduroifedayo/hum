@@ -24,11 +24,12 @@ describe("bar and toolbar labels at every text size (#263)", () => {
     );
     assert.deepEqual(iosPoints, {
       pill: 15,
-      siteChip: 15,
+      siteChip: 16,
       scanTitle: 17,
       scanSite: 13,
       scanTool: 15,
     });
+    assert.equal(barMaxScale("ios", "siteChip"), 1);
     for (const label of Object.keys(barLabels))
       assert.equal(
         barMaxScale("android", label as keyof typeof barLabels),

@@ -54,11 +54,6 @@ describe("the sync pill at every text size (#263)", () => {
     assert.match(parts, /accessibilityLabel=\{p\.spokenLabel\}/);
   });
 
-  it("gives the iOS site-chip a valid scale cap at the base telemetry size", () => {
-    assert.equal(barMaxScale("ios", "siteChip"), 1);
-    assert.equal(barMaxScale("android", "siteChip"), 1.3);
-  });
-
   it("grows its label to 15pt mono on iOS and 1.3× on Android, then holds", () => {
     assert.equal(barMaxScale("ios", "pill"), 15 / nativeType.ios.meta.size);
     assert.equal(barMaxScale("android", "pill"), 1.3);
