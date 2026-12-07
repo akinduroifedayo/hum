@@ -1,5 +1,5 @@
 import type { LabelRecord, LabelScanOutcome } from "@hum/session";
-import { primitives, radius, spacing } from "@hum/tokens";
+import { humTheme, primitives, radius, spacing } from "@hum/tokens";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { ImpactFeedbackStyle, impactAsync } from "expo-haptics";
 import { useEffect, useRef, useState } from "react";
@@ -181,7 +181,7 @@ export function ScanScreen({
     );
 
   const ink = primitives.white;
-  const background = primitives["night-1000"];
+  const background = humTheme.dark.dock;
   const reticle =
     step.kind !== "result" || step.outcome.outcome === "unknown"
       ? ink
@@ -311,7 +311,7 @@ function ScannerBar({
         styles.top,
         {
           paddingTop: topInset + spacing.sm,
-          backgroundColor: primitives["night-1000"],
+          backgroundColor: humTheme.dark.dock,
         },
       ]}
     >

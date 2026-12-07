@@ -46,8 +46,8 @@ describe("phone core buttons", () => {
       "default",
       normal,
     );
-    assert.equal(sec.backgroundColor, "#2C2638");
-    assert.equal(sec.borderColor, "rgba(238, 228, 255, 0.26)");
+    assert.equal(sec.backgroundColor, "#1C222D");
+    assert.equal(sec.borderColor, "rgba(255, 255, 255, 0.16)");
   });
 
   it("labels Primary in Violet night and AI Confirm in white, both schemes", () => {

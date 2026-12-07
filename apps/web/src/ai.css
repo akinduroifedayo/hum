@@ -188,7 +188,7 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--text-on-hero);
+  background: var(--text-on-fill);
   box-shadow: var(--shadow-sheet);
   transition: transform var(--duration-press) var(--ease-out);
 }

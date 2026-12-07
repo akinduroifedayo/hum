@@ -982,7 +982,7 @@ function EndAccessBody({
         >
           <HumText
             type="body-large"
-            color={scheme === "dark" ? colors.dock : colors.textOnHero}
+            color={scheme === "dark" ? colors.dock : colors.textOnFill}
             style={styles.sheetButtonLabel}
           >
             {endAccess.confirm}

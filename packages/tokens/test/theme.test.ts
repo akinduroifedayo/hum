@@ -30,48 +30,47 @@ describe("humTheme", () => {
 });
 
 describe("nativeTextStyle", () => {
-  it("gives iOS and Android the same brand scale DESIGN.md names", () => {
+  const barlow = "Barlow Semi Condensed";
+  const expected = {
+    ios: {
+      "large-title": [38, "700", barlow],
+      "title-page": [28, "700", barlow],
+      "title-section": [17, "600", "Geist"],
+      "row-title": [16, "600", "Geist"],
+      body: [15, "400", "Geist"],
+      meta: [13, "500", "Geist"],
+      pill: [13, "600", "Geist"],
+    },
+    android: {
+      "large-title": [36, "700", barlow],
+      "title-page": [26, "700", barlow],
+      "title-section": [16, "600", "Geist"],
+      "row-title": [16, "600", "Geist"],
+      body: [15, "400", "Geist"],
+      meta: [12, "500", "Geist"],
+      pill: [12, "600", "Geist"],
+    },
+  } as const;
+
+  it("uses DESIGN.md's sizes per platform, Barlow on titles only", () => {
     for (const platform of ["ios", "android"] as const) {
-      assert.deepEqual(nativeTextStyle(platform, "title-page"), {
-        fontSize: 25,
-        fontWeight: "700",
-        fontFamily: "Barlow Semi Condensed",
-      });
-      assert.deepEqual(nativeTextStyle(platform, "title-section"), {
-        fontSize: 20,
-        fontWeight: "700",
-        fontFamily: "Barlow Semi Condensed",
-      });
-      assert.deepEqual(nativeTextStyle(platform, "row-title"), {
-        fontSize: 16,
-        fontWeight: "600",
-        fontFamily: "Geist",
-      });
-      assert.deepEqual(nativeTextStyle(platform, "body"), {
-        fontSize: 16,
-        fontWeight: "400",
-        fontFamily: "Geist",
-      });
-      assert.deepEqual(nativeTextStyle(platform, "meta"), {
-        fontSize: 13,
-        fontWeight: "500",
-        fontFamily: "Geist",
-      });
-      assert.deepEqual(nativeTextStyle(platform, "pill"), {
-        fontSize: 16,
-        fontWeight: "600",
-        fontFamily: "Geist",
-      });
+      for (const [role, [fontSize, fontWeight, fontFamily]] of Object.entries(
+        expected[platform],
+      )) {
+        assert.deepEqual(
+          nativeTextStyle(platform, role as keyof (typeof expected)["ios"]),
+          { fontSize, fontWeight, fontFamily },
+          `${platform} ${role}`,
+        );
+      }
     }
   });
 
-  it("gives root screens a large title", () => {
-    assert.deepEqual(nativeTextStyle("ios", "large-title"), {
-      fontSize: 39,
-      fontWeight: "700",
-      fontFamily: "Barlow Semi Condensed",
-    });
-    assert.equal(nativeTextStyle("android", "large-title").fontSize, 39);
+  it("keeps the Field Text Floor: body 15 and meta 12 or more", () => {
+    for (const platform of ["ios", "android"] as const) {
+      assert.ok(nativeTextStyle(platform, "body").fontSize >= 15, platform);
+      assert.ok(nativeTextStyle(platform, "meta").fontSize >= 12, platform);
+    }
   });
 
   it("renders telemetry in mono with tabular figures", () => {
