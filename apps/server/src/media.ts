@@ -380,12 +380,16 @@ export function createMediaService({
 
     async sweep() {
       return withActor(pool, RETENTION_ACTOR, async (tx) => {
+        // "Until the draft is confirmed" counts from the confirmed time of
+        // the draft made from this recording (#165), set once and never
+        // cleared, never the close-out's, which any later edit clears.
         const due = await tx.client.query<{ id: string }>(
           `SELECT m.id FROM media m JOIN site s ON s.id = m.site_id
+           LEFT JOIN closeout_draft d ON d.source_media_id = m.id
            WHERE m.kind = 'recording' AND m.verified_at IS NOT NULL
              AND m.purged_at IS NULL AND m.deleted_at IS NULL
              AND hum_recording_purge_at(s.recording_keep, s.recording_keep_days,
-                                        m.created_at, NULL) <= $1
+                                        m.created_at, d.confirmed_at) <= $1
            ORDER BY m.created_at LIMIT ${SWEEP_BATCH}
            FOR UPDATE OF m SKIP LOCKED`,
           [now()],

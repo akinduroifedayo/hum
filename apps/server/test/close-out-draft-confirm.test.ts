@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { createRecord, withActor } from "@hum/db";
+import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   type CloseOutValues,
   DEFAULT_CLOSE_OUT_RULES,
   DEFAULT_PICK_LISTS,
   type DraftProposal,
 } from "@hum/session";
+import { createMediaService } from "../src/media.ts";
 import { type DraftFixture, setUpDrafts } from "./close-out-draft-fixture.ts";
 
 // Confirming, editing and dismissing Hum's close-out draft, and what
@@ -305,5 +306,39 @@ describe("confirming Hum's close-out draft (#165)", () => {
     assert.ok(
       entries.some((e) => e.action === "Work order closed automatically"),
     );
+  });
+
+  it("clears a recording kept until the draft is confirmed from the draft's own confirmed time, which a later edit never clears", async () => {
+    await withActor(f.h.pool, f.h.admin, (tx) =>
+      updateRecord(tx, "site", f.site.id, {
+        recording_keep: "until_confirmed",
+      }),
+    );
+    const wo = await f.inProgress();
+    const note = await f.record(wo);
+    const sweep = () => createMediaService({ pool: f.h.appPool }).sweep();
+    const purged = async () =>
+      (
+        await f.h.pool.query<{
+          purge_reason: string | null;
+          updated_by: string;
+        }>("SELECT purge_reason, updated_by FROM media WHERE id = $1", [note])
+      ).rows[0];
+    await sweep();
+    assert.equal((await purged())?.purge_reason, null, "kept until confirmed");
+    const done = await confirm("Dana", wo, { edits: { follow_up: null } });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    // An edit after clears the close-out's confirm, never the draft's.
+    await f.call("Dana", "PATCH", `/api/work-orders/${wo}/close-out`, {
+      note: "Tested at 6 bar",
+    });
+    const detail = (await f.call("Dana", "GET", `/api/work-orders/${wo}`)).body;
+    assert.equal(detail.closeout?.confirmed_at, null);
+    assert.ok(detail.closeout_draft?.confirmed_at);
+    await sweep();
+    assert.deepEqual(await purged(), {
+      purge_reason: "retention",
+      updated_by: "system:retention",
+    });
   });
 });
