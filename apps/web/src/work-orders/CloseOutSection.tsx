@@ -241,29 +241,29 @@ export function CloseOutEditor({
       <div key={which} className="co-field">
         <label htmlFor={id} className={`co-label${error ? " is-invalid" : ""}`}>
           {label}
-          {layout.required[which] ? (
-            <span className="co-required"> · {words.required}</span>
-          ) : null}
         </label>
         {lists ? (
-          <select
-            id={id}
-            className="hum-input co-select"
-            value={current?.key ?? ""}
-            disabled={busy}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId(which) : undefined}
-            onChange={(e) =>
-              edit(choosePick(draft, which, e.target.value, lists[which]))
-            }
-          >
-            <option value="">{words.choose}</option>
-            {pickChoices(lists[which], current).map((o) => (
-              <option key={o.key} value={o.key}>
-                {o.name}
-              </option>
-            ))}
-          </select>
+          <div className="auth-input-wrap auth-chevron">
+            <select
+              id={id}
+              className="hum-input auth-input has-trailing co-select"
+              value={current?.key ?? ""}
+              disabled={busy}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? errorId(which) : undefined}
+              onChange={(e) =>
+                edit(choosePick(draft, which, e.target.value, lists[which]))
+              }
+            >
+              <option value="">{words.choose}</option>
+              {pickChoices(lists[which], current).map((o) => (
+                <option key={o.key} value={o.key}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+            <Icon id="chevron-down" size={14} />
+          </div>
         ) : (
           <span className="skeleton co-skeleton" aria-hidden="true" />
         )}
@@ -404,9 +404,6 @@ export function CloseOutEditor({
           >
             <legend className={`co-label${partsError ? " is-invalid" : ""}`}>
               {closeOutFieldLabels.parts}
-              {layout.required.parts ? (
-                <span className="co-required"> · {words.required}</span>
-              ) : null}
               <span className="co-help">{words.partsHelp(siteCode)}</span>
             </legend>
             {draft.parts.map((part, i) => (
@@ -720,12 +717,7 @@ export function CloseOutSummary({
         <dl className="co-read">
           {rows.map((row) => (
             <div key={row.label}>
-              <dt>
-                {row.label}
-                {row.required ? (
-                  <span className="co-required"> · {words.required}</span>
-                ) : null}
-              </dt>
+              <dt>{row.label}</dt>
               <dd className={row.value === words.notGiven ? "co-muted" : ""}>
                 {row.value}
               </dd>
@@ -788,19 +780,22 @@ export function CloseOutSummary({
               <label htmlFor={`${base}-for`} className="co-label">
                 {words.confirmingFor}
               </label>
-              <select
-                id={`${base}-for`}
-                className="hum-input co-select"
-                value={person.id}
-                disabled={busy}
-                onChange={(e) => setForId(e.target.value)}
-              >
-                {candidates.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="auth-input-wrap auth-chevron">
+                <select
+                  id={`${base}-for`}
+                  className="hum-input auth-input has-trailing co-select"
+                  value={person.id}
+                  disabled={busy}
+                  onChange={(e) => setForId(e.target.value)}
+                >
+                  {candidates.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <Icon id="chevron-down" size={14} />
+              </div>
             </div>
           ) : null}
           <fieldset className="co-reasons">

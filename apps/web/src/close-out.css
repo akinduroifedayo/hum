@@ -306,14 +306,13 @@
   align-items: center;
   gap: var(--space-sm) var(--space-md);
 }
-/* #145-34's panel: the tray fill with a hairline top, no coloured edge. */
+/* P12's panel: hairline rows above and below, like the sheet's other rows. */
 .co-panel {
   display: grid;
   gap: var(--space-md);
-  padding: var(--space-lg);
+  padding-block: var(--space-lg);
   border-top: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-tray);
+  border-bottom: 1px solid var(--border-hairline);
 }
 .co-panel-title {
   margin: 0;
