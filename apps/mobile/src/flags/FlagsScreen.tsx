@@ -63,7 +63,7 @@ import {
   useTopInset,
 } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
-import { screenMargin } from "../shell/layout.ts";
+import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { flagProblemText, flagCopy as words } from "./copy.ts";
@@ -209,7 +209,7 @@ export function FlagsScreen({
   onOpenAsset: (id: string) => void;
   onClose: () => void;
 }) {
-  const { colors, platform } = useShell();
+  const { colors, platform, fontScale } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const [history, setHistory] = useState<Step[]>(() => initial(open));
@@ -240,6 +240,7 @@ export function FlagsScreen({
               : "";
 
   let body: ReactNode = null;
+  let pinned: ReactNode = null;
   switch (page?.kind) {
     case "list":
       body = (
@@ -270,12 +271,38 @@ export function FlagsScreen({
               },
             })
           }
-          onAdd={() => go({ kind: "add", id: flag.id })}
           onOpenAsset={onOpenAsset}
-          onAttach={() => go({ kind: "attach", id: flag.id })}
-          onDismiss={() => go({ kind: "dismiss", id: flag.id })}
         />
       ) : null;
+      pinned =
+        flag && data.mayHandle && mayHandleFlag(flag) && !flag.refusal ? (
+          <>
+            <PrimaryButton
+              label={words.addFromFlag}
+              onPress={() => go({ kind: "add", id: flag.id })}
+            />
+            <View
+              style={fontScale >= largeTextScale ? styles.stack : styles.inline}
+            >
+              <View
+                style={fontScale >= largeTextScale ? undefined : styles.fill}
+              >
+                <TextButton
+                  label={words.attach}
+                  onPress={() => go({ kind: "attach", id: flag.id })}
+                />
+              </View>
+              <View
+                style={fontScale >= largeTextScale ? undefined : styles.fill}
+              >
+                <TextButton
+                  label={words.dismissWithReason}
+                  onPress={() => go({ kind: "dismiss", id: flag.id })}
+                />
+              </View>
+            </View>
+          </>
+        ) : null;
       break;
     }
     case "add": {
@@ -336,28 +363,48 @@ export function FlagsScreen({
             <Icon
               name={history.length > 1 ? "chevron-left" : "close"}
               size={22}
-              color={colors.focus}
+              color={colors.textPrimary}
             />
           </Press>
           <HumText
             type="body-large"
             color={colors.textPrimary}
-            style={styles.navTitle}
+            style={[
+              styles.navTitle,
+              platform === "ios" && styles.navTitleCentred,
+            ]}
             accessibilityRole="header"
           >
             {title}
           </HumText>
+          {platform === "ios" ? <View style={styles.navButton} /> : null}
         </View>
         <ScrollView
           style={styles.fill}
           contentContainerStyle={[
             styles.body,
-            { paddingBottom: bottomInset + spacing["3xl"] },
+            {
+              paddingBottom: pinned ? spacing.lg : bottomInset + spacing["3xl"],
+            },
           ]}
           keyboardShouldPersistTaps="handled"
         >
           {body}
         </ScrollView>
+        {pinned ? (
+          <View
+            style={[
+              styles.pinned,
+              {
+                paddingBottom: bottomInset + spacing.md,
+                borderTopColor: colors.hairline,
+                backgroundColor: colors.canvas,
+              },
+            ]}
+          >
+            {pinned}
+          </View>
+        ) : null}
         {formSheet}
       </View>
     </Modal>
@@ -580,10 +627,10 @@ function AddedAssetLink({
       onPress={() => onOpen(asset.id)}
       style={[styles.link, inList && styles.rowAssetLink]}
     >
-      <HumText type="body-large" color={colors.focus} style={styles.fill}>
+      <HumText type="body-large" color={colors.textPrimary} style={styles.fill}>
         {label}
       </HumText>
-      <Icon name="chevron-right" size={14} color={colors.focus} />
+      <Icon name="chevron-right" size={14} color={colors.textPrimary} />
     </Press>
   );
 }
@@ -592,18 +639,12 @@ function FlagDetail({
   data,
   flag,
   onEdit,
-  onAdd,
-  onAttach,
-  onDismiss,
   onOpenAsset,
 }: {
   data: PhoneFlags;
   flag: FlagNode;
   onEdit: () => void;
-  onAdd: () => void;
   onOpenAsset: (id: string) => void;
-  onAttach: () => void;
-  onDismiss: () => void;
 }) {
   const { colors } = useShell();
   const place = data.places.find((p) => p.id === flag.location_id);
@@ -752,7 +793,9 @@ function FlagDetail({
             value={[near.code, near.name].filter(Boolean).join(" ")}
           />
         ) : null}
-        {mine ? photoPreview : null}
+        {mine && photoPreview ? (
+          <View style={styles.sentPhoto}>{photoPreview}</View>
+        ) : null}
         {flag.note ? <Fact label={words.noteDetail} value={flag.note} /> : null}
       </Group>
       {flag.status === "dismissed" ? (
@@ -760,18 +803,11 @@ function FlagDetail({
           {words.kept}
         </HumText>
       ) : null}
-      {data.mayHandle && mayHandleFlag(flag) && !refusal ? (
-        <View style={styles.stack}>
-          <PrimaryButton label={words.addFromFlag} onPress={onAdd} />
-          <TextButton label={words.attach} onPress={onAttach} />
-          <TextButton label={words.dismissWithReason} onPress={onDismiss} />
-        </View>
-      ) : null}
       {mayChangeFlag(flag, data.personId) ? (
         <Group title={words.changeHint}>
           <Press label={words.editFlag} onPress={onEdit} style={styles.row}>
-            <Icon name="pencil" size={18} color={colors.focus} />
-            <HumText type="body-large" color={colors.focus}>
+            <Icon name="pencil" size={18} color={colors.textPrimary} />
+            <HumText type="body-large" color={colors.textPrimary}>
               {words.editFlag}
             </HumText>
           </Press>
@@ -780,8 +816,8 @@ function FlagDetail({
             onPress={withdraw}
             style={styles.row}
           >
-            <Icon name="history" size={18} color={colors.focus} />
-            <HumText type="body-large" color={colors.focus}>
+            <Icon name="history" size={18} color={colors.textPrimary} />
+            <HumText type="body-large" color={colors.textPrimary}>
               {words.withdrawFlag}
             </HumText>
           </Press>
@@ -865,7 +901,7 @@ function Input({
             borderColor: error
               ? colors.redline
               : highlighted
-                ? colors.focus
+                ? colors.textPrimary
                 : colors.hairline,
           },
         ]}
@@ -966,7 +1002,7 @@ function Choice<T extends string | null>({
                   ) : null}
                 </View>
                 {o.value === value ? (
-                  <Icon name="check" size={16} color={colors.focus} />
+                  <Icon name="check" size={16} color={colors.textPrimary} />
                 ) : null}
               </Press>
             )),
@@ -1461,7 +1497,7 @@ function FlagLocationPicker({
             >
               <PlaceDetails place={place} siteName={siteName} />
               {place.id === selected ? (
-                <Icon name="check" size={18} color={colors.focus} />
+                <Icon name="check" size={18} color={colors.textPrimary} />
               ) : null}
             </Press>
           )}
@@ -1696,7 +1732,7 @@ function AddForm({
           }
           value={typeId}
           options={[
-            { value: null, label: assetCopy.none },
+            { value: null, label: assetCopy.noType },
             ...flagAddTypes(types).map((t) => ({
               value: t.id as string | null,
               label: t.name,
@@ -1922,7 +1958,7 @@ function AttachForm({
         ) : null}
       </View>
       {chosen === a.id ? (
-        <Icon name="check" size={16} color={colors.focus} />
+        <Icon name="check" size={16} color={colors.textPrimary} />
       ) : null}
     </Press>
   );
@@ -1933,16 +1969,18 @@ function AttachForm({
         value={query}
         onChange={setQuery}
       />
-      <Group
-        title={words.attachHere(
-          place?.name ?? "",
-          flag.raised_by_name,
-          here.length,
-        )}
-      >
-        {here.map((a) => row(a))}
-      </Group>
-      {query.trim() !== "" ? (
+      {here.length > 0 || query.trim() === "" ? (
+        <Group
+          title={words.attachHere(
+            place?.name ?? "",
+            flag.raised_by_name,
+            here.length,
+          )}
+        >
+          {here.map((a) => row(a))}
+        </Group>
+      ) : null}
+      {query.trim() !== "" && elsewhere.length > 0 ? (
         <Group title={words.attachElsewhere(data.siteName, elsewhere.length)}>
           {elsewhere.map((a) =>
             row(a, data.places.find((p) => p.id === a.location_id)?.name),
@@ -2025,6 +2063,13 @@ const styles = StyleSheet.create({
   },
   navButton: { minWidth: 44, minHeight: 44, justifyContent: "center" },
   navTitle: { flex: 1 },
+  navTitleCentred: { textAlign: "center" },
+  pinned: {
+    gap: spacing.sm,
+    paddingHorizontal: screenMargin,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   body: { padding: screenMargin, gap: spacing.lg },
   stack: { gap: spacing.md },
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
@@ -2067,6 +2112,7 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
   },
   photo: { width: "100%", height: 200, borderRadius: radius.md },
+  sentPhoto: { paddingHorizontal: spacing.md },
   thumb: { width: 72, height: 54, borderRadius: radius.sm },
   field: { gap: spacing.unit },
   input: {

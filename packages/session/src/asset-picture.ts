@@ -1,4 +1,6 @@
 import { assetTypeDrawings } from "./asset-type-drawings.ts";
+import { type AssetTypeIconShape, assetTypeIcons } from "./asset-type-icons.ts";
+import { bool, isObject, SessionViewError, str } from "./parse.ts";
 
 /**
  * An asset's picture (#298, Asset types rule 4): its main photo, else its
@@ -7,6 +9,12 @@ import { assetTypeDrawings } from "./asset-type-drawings.ts";
  */
 
 export const mainPhotoKinds = ["media", "document_version"] as const;
+export const mainPhotoMimeTypes = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+] as const;
 export type MainPhotoKind = (typeof mainPhotoKinds)[number];
 
 /**
@@ -42,15 +50,19 @@ export function mainPhotoOf(value: unknown): MainPhoto | null {
 
 /** What the public request page may show: never which file the photo is. */
 export type PublicAssetPicture =
-  | { kind: "photo" }
+  | { kind: "photo"; fallback?: { drawing: string | null } }
   | { kind: "icon"; drawing: string | null }
   | { kind: "none" };
 
 /** A public form's picture as sent; anything else reads as none. */
 export function publicAssetPictureOf(value: unknown): PublicAssetPicture {
   if (typeof value !== "object" || value === null) return { kind: "none" };
-  const { kind, drawing } = value as Record<string, unknown>;
-  if (kind === "photo") return { kind: "photo" };
+  const { kind, drawing, fallback } = value as Record<string, unknown>;
+  if (kind === "photo")
+    return isObject(fallback) &&
+      (typeof fallback.drawing === "string" || fallback.drawing === null)
+      ? { kind: "photo", fallback: { drawing: fallback.drawing } }
+      : { kind: "photo" };
   if (kind === "icon" && (drawing === null || typeof drawing === "string"))
     return { kind: "icon", drawing };
   return { kind: "none" };
@@ -85,6 +97,16 @@ export function assetTypeIconFile(drawing: string | null): string {
     .replace(/^-|-$/g, "")}.svg`;
 }
 
+export function assetTypeIconShapes(
+  drawing: string | null,
+): readonly AssetTypeIconShape[] {
+  return (
+    assetTypeIcons[assetTypeIconFile(drawing)] ??
+    assetTypeIcons[GENERIC_ASSET_ICON_FILE] ??
+    []
+  );
+}
+
 /** A photo the asset's editors may pick, as `GET /api/assets/:id/photos` lists it. */
 export interface AssetPhotoChoice {
   photo: MainPhoto;
@@ -104,6 +126,32 @@ export interface AssetPhotos {
   photos: AssetPhotoChoice[];
   /** Whether this person may set, change or clear the main photo now. */
   may_edit: boolean;
+}
+
+/** Reads `GET /api/assets/:id/photos`, or throws SessionViewError. */
+export function parseAssetPhotos(body: unknown): AssetPhotos {
+  if (!isObject(body) || !Array.isArray(body.photos))
+    throw new SessionViewError("photos is not a list");
+  return {
+    main_photo: mainPhotoOf(body.main_photo),
+    may_edit: bool(body.may_edit, "may_edit"),
+    photos: body.photos.map((row, i) => {
+      const path = `photos[${i}]`;
+      const photo = isObject(row) ? mainPhotoOf(row.photo) : null;
+      if (!isObject(row) || !photo)
+        throw new SessionViewError(`${path} is not a photo`);
+      const number = row.number;
+      if (number !== null && !Number.isSafeInteger(number))
+        throw new SessionViewError(`${path}.number is not a number`);
+      return {
+        photo,
+        title: str(row.title, `${path}.title`),
+        code: row.code === null ? null : str(row.code, `${path}.code`),
+        number: number as number | null,
+        added_at: str(row.added_at, `${path}.added_at`),
+      };
+    }),
+  };
 }
 
 /** The route that serves an asset's current main photo to its readers. */

@@ -28,7 +28,7 @@ import { DocumentsEntry } from "../documents/DocumentsEntry";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { largeTextScale } from "../shell/layout.ts";
+import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import type { TypesSite } from "./AssetTypesScreen";
@@ -375,7 +375,7 @@ export function TypeScreen({
   const activityCount = detail?.activity.length;
 
   const nameplate = (
-    <View style={styles.nameplate}>
+    <View style={[styles.nameplate, ios ? null : styles.androidInset]}>
       {!ios ? (
         <HumText type="body" color={colors.textSecondary}>
           {typePage.back}
@@ -493,8 +493,17 @@ export function TypeScreen({
           onPress={() => setOverlay({ kind: "add-field" })}
           style={styles.addRow}
         >
-          <Icon name="plus" size={20} strokeWidth={2} color={colors.focus} />
-          <HumText type="body-large" color={colors.focus} style={styles.bold}>
+          <Icon
+            name="plus"
+            size={20}
+            strokeWidth={2}
+            color={colors.textPrimary}
+          />
+          <HumText
+            type="body-large"
+            color={colors.textPrimary}
+            style={styles.bold}
+          >
             {typePage.addField}
           </HumText>
         </Press>
@@ -975,7 +984,7 @@ export function MoreButton({ onPress }: { onPress: () => void }) {
       <Icon
         name={ios ? "more-horizontal" : "more-vertical"}
         size={ios ? 20 : 24}
-        color={ios ? colors.focus : colors.textPrimary}
+        color={colors.textPrimary}
       />
     </Press>
   );
@@ -1004,13 +1013,8 @@ export function LevelBanner({
         },
       ]}
     >
-      <View
-        style={[
-          styles.levelTile,
-          { backgroundColor: dark ? colors.focus : colors.dock },
-        ]}
-      >
-        <HumText type="title-page" color={colors.textOnFill} maxScale={1.5}>
+      <View style={[styles.levelTile, { backgroundColor: colors.textPrimary }]}>
+        <HumText type="title-page" color={colors.canvas} maxScale={1.5}>
           {level}
         </HumText>
       </View>
@@ -1050,6 +1054,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     paddingBottom: spacing.sm,
   },
+  androidInset: { paddingHorizontal: screenMargin },
   nameLine: {
     flexDirection: "row",
     flexWrap: "wrap",

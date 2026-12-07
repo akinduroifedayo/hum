@@ -1,17 +1,15 @@
 :root {
-  --tree-selected-bg: var(--bg-sheet);
-  --tree-ring: color-mix(in srgb, var(--signal-focus) 35%, transparent);
-  --tree-guide-hot: color-mix(in srgb, var(--signal-focus) 30%, transparent);
+  --tree-selected-bg: var(--bg-tray);
+  --tree-ring: var(--border-strong);
+  --tree-guide-hot: var(--border-hairline);
   --tree-hover: color-mix(in srgb, var(--text-primary) 5%, transparent);
 }
 [data-theme="dark"] {
   --tree-selected-bg: var(--bg-elevated);
-  --tree-ring: color-mix(in srgb, var(--signal-focus) 45%, transparent);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --tree-selected-bg: var(--bg-elevated);
-    --tree-ring: color-mix(in srgb, var(--signal-focus) 45%, transparent);
   }
 }
 
@@ -72,7 +70,7 @@
   box-shadow: inset 0 0 0 1px var(--tree-ring);
 }
 .loc-tree:focus-visible .loc-row.is-selected {
-  box-shadow: inset 0 0 0 2px var(--signal-focus);
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
 }
 .loc-row.is-skeleton {
   cursor: default;
@@ -663,7 +661,7 @@ button.loc-crumb {
   white-space: nowrap;
 }
 .loc-move-row.is-chosen {
-  background: var(--signal-focus-bg);
+  background: var(--bg-elevated);
   box-shadow: inset 0 0 0 1px var(--tree-ring);
   font-weight: 600;
 }
@@ -793,8 +791,8 @@ button.loc-crumb {
   color: var(--text-primary);
 }
 .loc-row.is-selected > .shell-icon {
-  color: var(--signal-focus);
+  color: var(--text-primary);
 }
 .loc-move-row.is-chosen .shell-icon {
-  color: var(--signal-focus);
+  color: var(--text-primary);
 }

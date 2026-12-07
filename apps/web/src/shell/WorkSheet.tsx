@@ -4,6 +4,7 @@ import {
   assetsCopy as assetWords,
   lifecycleCopy as lifecycleWords,
 } from "../assets-copy.ts";
+import { anyPicture } from "../assets-model.ts";
 import { FieldMark } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { flagsCopy as flagWords } from "../flags-copy.ts";
@@ -20,6 +21,7 @@ import {
   tablePageSize,
 } from "../locations/AssetPage.tsx";
 import { DraftForm } from "../locations/DraftForm.tsx";
+import type { MainPhotoAccess } from "../locations/MainPhotoDialog.tsx";
 import type { Assets } from "../locations/useAssets.ts";
 import type { Locations } from "../locations/useLocations.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
@@ -105,6 +107,7 @@ export function WorkSheet({
   assetWork,
   assetDocuments,
   locationDocuments,
+  mainPhoto,
 }: {
   siteName: string;
   siteCode: string;
@@ -137,6 +140,7 @@ export function WorkSheet({
   assetWork?: (asset: AssetRow) => ReactNode;
   assetDocuments?: (asset: AssetRow) => ReactNode;
   locationDocuments?: (locationId: string) => ReactNode;
+  mainPhoto?: MainPhotoAccess;
 }) {
   const { state, dispatch, editable, startAdd } = locations;
   const { load, selected, edit, notice } = state;
@@ -489,6 +493,8 @@ export function WorkSheet({
             labelSelection={labels?.selection}
             documents={assetDocuments?.(asset)}
             work={assetWork?.(asset)}
+            mainPhoto={mainPhoto}
+            notify={notify}
           />
         ) : load.kind === "loading" ? (
           <SheetSkeleton />
@@ -604,6 +610,7 @@ function Contents({
   const kids = tree.children(selected);
   const direct = kids.length;
   const roots = selected === null ? [] : assets.tree.roots(selected);
+  const assetLane = anyPicture(roots, assets.assetTypes);
   const count = direct + roots.length;
   const [page, setPage] = useState(0);
   const currentPage = Math.min(
@@ -737,6 +744,7 @@ function Contents({
               <AssetRowView
                 key={asset.id}
                 row={asset}
+                lane={assetLane}
                 type={assets.assetTypes.get(asset.asset_type_id ?? "")}
                 childrenBelow={assets.tree.children(asset.id).length}
                 onOpen={() => onOpenAsset(asset)}

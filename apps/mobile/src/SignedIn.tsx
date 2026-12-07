@@ -35,6 +35,7 @@ import { phoneTypesCache } from "./asset-types/storage.ts";
 import { assetRefusal } from "./assets/copy.ts";
 import { changeAssetDowntime, saveAssetDowntime } from "./assets/downtime.ts";
 import { nameplateApi } from "./assets/nameplate-api.ts";
+import { PictureAccess } from "./assets/picture";
 import { pictureKeeper } from "./assets/picture-shelf.ts";
 import {
   assetEventsOf,
@@ -1167,6 +1168,7 @@ export function SignedIn({
           subTypes,
           eventsOf: (id) => eventsOf(opened, id, workOrderData.pending),
           assets: assetNodes,
+          assetTypes: types ?? [],
           places: nodes.map((node) => ({
             id: node.id,
             name: node.name,
@@ -1609,7 +1611,15 @@ export function SignedIn({
       online={connection === "online"}
       session={shown}
     >
-      {content}
+      <PictureAccess
+        server={server}
+        token={token}
+        personId={personId}
+        online={connection === "online"}
+        onChanged={() => lane.current?.sync()}
+      >
+        {content}
+      </PictureAccess>
     </DocumentsAccess>
   );
 }

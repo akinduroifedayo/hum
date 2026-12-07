@@ -11,6 +11,7 @@ import {
   emptyDraft,
   type HoldReason,
   isLocked,
+  type MainPhoto,
   mayMarkCheckOn,
   mayRecordDowntimeOn,
   mayWorkOn,
@@ -91,6 +92,7 @@ import {
   type DowntimeActions,
   StoppedSignal,
 } from "../assets/DowntimePanel";
+import { AssetPicture } from "../assets/picture";
 import {
   ActivityPanel,
   type AuditAccess,
@@ -212,6 +214,8 @@ export interface WorkAssetRef {
   state: string;
   criticality: CriticalityAnswers | null;
   downtime?: AssetDowntime | null;
+  asset_type_id?: string | null;
+  main_photo?: MainPhoto | null;
 }
 
 export interface PhoneWorkOrders {
@@ -224,6 +228,7 @@ export interface PhoneWorkOrders {
   subTypes: readonly WorkSubType[];
   eventsOf: (id: string) => WorkOrderEvent[];
   assets: readonly WorkAssetRef[];
+  assetTypes: readonly { id: string; drawing: string | null }[];
   places: readonly {
     id: string;
     name: string;
@@ -1131,11 +1136,17 @@ function WorkOrderPage({
                   <SyncTag order={order} />
                 </View>
                 <RecordTitle text={order.title} />
-                <HumText type="body" color={colors.textSecondary}>
-                  {unbroken(
-                    `${placeIn(data, order)} · ${priorityMeta(order, data.timeZone)}`,
-                  )}
-                </HumText>
+                <WorkAssetPlate data={data} assetId={order.asset_id}>
+                  <HumText
+                    type="body"
+                    color={colors.textSecondary}
+                    style={styles.shrink}
+                  >
+                    {unbroken(
+                      `${placeIn(data, order)} · ${priorityMeta(order, data.timeZone)}`,
+                    )}
+                  </HumText>
+                </WorkAssetPlate>
                 {source ? (
                   <TextButton
                     align="start"
@@ -3109,6 +3120,32 @@ export function PhoneWorkOrderDowntime({
   );
 }
 
+function WorkAssetPlate({
+  data,
+  assetId,
+  children,
+}: {
+  data: PhoneWorkOrders;
+  assetId: string | null;
+  children: ReactNode;
+}) {
+  const asset = assetId ? data.assets.find((a) => a.id === assetId) : null;
+  if (!asset) return children;
+  return (
+    <View style={styles.assetPlate}>
+      <AssetPicture
+        assetId={asset.id}
+        name={asset.name}
+        mainPhoto={asset.main_photo}
+        type={data.assetTypes.find((t) => t.id === asset.asset_type_id) ?? null}
+        slot="work"
+        openable
+      />
+      {children}
+    </View>
+  );
+}
+
 export function PhoneAssetDowntime({
   data,
   assetId,
@@ -3549,6 +3586,7 @@ export function Choice<T extends string | null>({
 }
 
 const styles = StyleSheet.create({
+  assetPlate: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
   stack: { gap: spacing.md },

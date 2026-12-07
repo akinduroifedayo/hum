@@ -97,7 +97,9 @@ function Choice({
           {help}
         </HumText>
       </View>
-      {chosen ? <Icon name="check" size={18} color={colors.focus} /> : null}
+      {chosen ? (
+        <Icon name="check" size={18} color={colors.textPrimary} />
+      ) : null}
     </Press>
   );
 }
@@ -331,7 +333,7 @@ export function MoveSheet({
                   </View>
                   {target.here ? <Tag label={words.hereNow} /> : null}
                   {choice?.id === target.id ? (
-                    <Icon name="check" size={18} color={colors.focus} />
+                    <Icon name="check" size={18} color={colors.textPrimary} />
                   ) : null}
                 </Press>
               ))
@@ -494,7 +496,7 @@ export function RestoreSheet({
               onPress={() => onOpenParent(parent.id)}
               style={styles.textAction}
             >
-              <HumText type="body" color={colors.focus}>
+              <HumText type="body" color={colors.textPrimary}>
                 {words.openParent(parent.name)}
               </HumText>
             </Press>
@@ -567,8 +569,8 @@ export function RetiredBanner({
             onPress={onRestore}
             style={styles.restoreRow}
           >
-            <Icon name="history" size={18} color={colors.focus} />
-            <HumText type="body-large" color={colors.focus}>
+            <Icon name="history" size={18} color={colors.textPrimary} />
+            <HumText type="body-large" color={colors.textPrimary}>
               {words.restoreRow}
             </HumText>
           </Press>

@@ -194,3 +194,8 @@ export function printProblem(error: Failure<LabelError>): PrintProblem {
 
 /** What opening `/q/<token>` signed in comes to, from the server's lookup. */
 export const webLabelOutcome = labelLookupOutcome;
+
+export type QrRequests =
+  | { kind: "loading" }
+  | { kind: "failed" }
+  | { kind: "loaded"; paused: boolean; signInRequired: boolean };

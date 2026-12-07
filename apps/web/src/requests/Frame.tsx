@@ -1,5 +1,6 @@
 import type { RequestPlace } from "@hum/session";
 import type { ReactNode } from "react";
+import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { requestsCopy as words } from "../requests-copy.ts";
 import { shownPath } from "../requests-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -73,13 +74,34 @@ export function Guard({
   );
 }
 
-/** The asset or location the label belongs to: name, code, path. */
-export function PlaceCard({ place }: { place: RequestPlace }) {
+export function PlaceCard({
+  place,
+  photoSrc = null,
+}: {
+  place: RequestPlace;
+  photoSrc?: string | null;
+}) {
+  const picture = place.picture ?? { kind: "none" };
   return (
     <div className="req-place">
-      <span className="req-place-tile" aria-hidden="true">
-        <Icon id={place.kind === "asset" ? "cad-motor" : "pin"} size={28} />
-      </span>
+      {place.kind === "location" ? (
+        <span className="req-place-tile" aria-hidden="true">
+          <Icon id="pin" size={28} />
+        </span>
+      ) : (
+        <AssetPicture
+          src={picture.kind === "photo" ? photoSrc : null}
+          name={place.name}
+          type={
+            picture.kind === "icon"
+              ? { drawing: picture.drawing }
+              : picture.kind === "photo"
+                ? (picture.fallback ?? null)
+                : null
+          }
+          slot="plate"
+        />
+      )}
       <div className="req-place-text">
         <span className="req-place-name">{place.name}</span>
         <span className="req-place-code">{place.code}</span>

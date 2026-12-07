@@ -114,12 +114,11 @@ export function FormPage({
   return (
     <Frame site={info.site} wide>
       <aside className="req-context">
-        <span className="req-drawing" aria-hidden="true">
-          <Icon
-            id={info.place.kind === "asset" ? "cad-motor" : "pin"}
-            size={96}
-          />
-        </span>
+        {info.place.kind === "location" ? (
+          <span className="req-drawing" aria-hidden="true">
+            <Icon id="pin" size={96} />
+          </span>
+        ) : null}
         <ol className="req-steps">
           {words.steps.map((step) => (
             <li key={step}>{step}</li>
@@ -128,6 +127,7 @@ export function FormPage({
       </aside>
       <DraftForm
         info={info}
+        token={token}
         form={form}
         now={now}
         onText={(text) => update({ type: "text_changed", text })}
@@ -141,6 +141,7 @@ export function FormPage({
 
 function DraftForm({
   info,
+  token,
   form,
   now,
   onText,
@@ -149,6 +150,7 @@ function DraftForm({
   onSend,
 }: {
   info: RequestForm;
+  token: string;
   form: Exclude<FormState, { kind: "sent" }>;
   now: number;
   onText: (text: string) => void;
@@ -179,7 +181,10 @@ function DraftForm({
       }}
     >
       <h1 className="req-title">{words.title}</h1>
-      <PlaceCard place={info.place} />
+      <PlaceCard
+        place={info.place}
+        photoSrc={`/api/public/labels/${encodeURIComponent(token)}/photo`}
+      />
 
       <fieldset className="req-section" disabled={sending}>
         <div className="req-label-row">

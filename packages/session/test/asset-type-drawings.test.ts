@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import {
-  assetTypeDrawingPath,
-  assetTypeDrawings,
-  fallbackAssetTypeDrawing,
-} from "../src/asset-type-drawings.ts";
+import { assetTypeDrawings } from "../src/asset-type-drawings.ts";
 
-test("the approved library has one distinct drawing for every starter type", () => {
+test("the drawing keys are the starter library's rows", () => {
   const spec = readFileSync(
     new URL("../../../specs/starter-asset-types.md", import.meta.url),
     "utf8",
@@ -21,7 +17,4 @@ test("the approved library has one distinct drawing for every starter type", () 
     assetTypeDrawings.map(({ id, name }) => ({ id, name })),
     types,
   );
-  const paths = types.map(({ id }) => assetTypeDrawingPath(id ?? null));
-  assert.equal(new Set([...paths, fallbackAssetTypeDrawing]).size, 35);
-  assert.equal(assetTypeDrawingPath(null), fallbackAssetTypeDrawing);
 });

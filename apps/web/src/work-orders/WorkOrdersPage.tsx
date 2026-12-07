@@ -12,6 +12,7 @@ import {
   isLocked,
   latestEvent,
   type MediaKind,
+  mainPhotoPath,
   mayHere,
   mayRecordDowntimeOn,
   moveFrom,
@@ -56,6 +57,7 @@ import {
 } from "../audit/RecordActivity.tsx";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
+import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { mediaCopy } from "../media-copy.ts";
 import {
   closeWaits,
@@ -165,6 +167,7 @@ export interface WorkOrdersPageProps {
   /** Triage (#168): shown only to a person who triages requests here. */
   triage?: TriageApi;
   assets: readonly WorkAsset[];
+  assetTypes: ReadonlyMap<string, { drawing: string | null }>;
   places: readonly WorkPlace[];
   online: boolean;
   layout: Layout;
@@ -186,6 +189,7 @@ export function WorkOrdersPage({
   api,
   triage,
   assets,
+  assetTypes,
   places,
   online,
   layout,
@@ -1131,6 +1135,30 @@ export function WorkOrdersPage({
               subTypes={subTypes}
               timeZone={site.time_zone}
               placeText={placeText(order)}
+              assetPlate={
+                asset ? (
+                  <div className="wo-asset-plate">
+                    <AssetPicture
+                      src={
+                        asset.main_photo
+                          ? mainPhotoPath(asset.id, asset.main_photo)
+                          : null
+                      }
+                      name={asset.name}
+                      type={assetTypes.get(asset.asset_type_id ?? "") ?? null}
+                      slot="work"
+                    />
+                    <div>
+                      <p className="wo-asset-plate-name">{asset.name}</p>
+                      <p className="wo-asset-plate-meta">
+                        {[asset.code, placeById.get(asset.location_id)?.name]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    </div>
+                  </div>
+                ) : null
+              }
               plan={plan}
               onAssign={
                 planning && online
@@ -1727,6 +1755,7 @@ function WorkOrderSheet({
   subTypes,
   timeZone,
   placeText,
+  assetPlate,
   plan,
   planner,
   onAssign,
@@ -1763,6 +1792,7 @@ function WorkOrderSheet({
   subTypes: readonly WorkSubType[];
   timeZone: string;
   placeText: string;
+  assetPlate: ReactNode;
   viewer: Viewer;
   may: (action: Action) => boolean;
   online: boolean;
@@ -1807,6 +1837,7 @@ function WorkOrderSheet({
         </p>
         <h1 className="wo-title">{order.title}</h1>
         {mark("title")}
+        {assetPlate}
         {source ? (
           <div className="wo-follow-up-source">
             <button

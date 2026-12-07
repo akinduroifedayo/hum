@@ -31,7 +31,12 @@ import {
 } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { assetsCopy } from "../assets-copy.ts";
-import { assetWrite, openAssetDraft } from "../assets-model.ts";
+import {
+  anyPicture,
+  assetWrite,
+  openAssetDraft,
+  photoSrc,
+} from "../assets-model.ts";
 import { flagPhotoUrl, type RaiseFlag } from "../flags-api.ts";
 import { flagErrorText, flagsCopy as words } from "../flags-copy.ts";
 import {
@@ -42,6 +47,7 @@ import {
   selectedFlag,
   shownFlags,
 } from "../flags-model.ts";
+import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { NameplatePanel } from "../locations/NameplatePanel.tsx";
 import { nameplateCopy as plateWords } from "../nameplate-copy.ts";
 import {
@@ -1105,11 +1111,15 @@ function AttachDialog({
         origins.set(origin.asset_id, origin);
     }
   }
-  const types = new Map(site.catalog?.map((type) => [type.id, type.name]));
+  const types = new Map(site.catalog?.map((type) => [type.id, type]));
+  const lane = anyPicture([...here, ...elsewhere], types);
   const radio = (a: AssetRow, path?: string) => {
     const origin = origins.get(a.id);
+    const type = types.get(a.asset_type_id ?? "");
     const detail = [
-      a.asset_type_id && types.get(a.asset_type_id),
+      a.code,
+      type?.name,
+      path,
       origin?.handled_at &&
         words.attachedAssetOrigin(
           origin.raised_by_name,
@@ -1120,19 +1130,28 @@ function AttachDialog({
       .join(" · ");
     return (
       <li key={a.id}>
-        <label className="flg-choice">
+        <label
+          className={`flg-choice flg-attach-choice${chosen === a.id ? " is-chosen" : ""}`}
+        >
           <input
             type="radio"
             name="flag-attach"
             checked={chosen === a.id}
             onChange={() => setChosen(a.id)}
           />
-          <span className="flg-mono">{a.code}</span>
+          <AssetPicture
+            src={photoSrc(a)}
+            name={a.name}
+            type={type ?? null}
+            slot="row"
+            lane={lane}
+            openable={false}
+          />
           <span className="flg-choice-name">
-            <span>{a.name}</span>
+            <span className="flg-attach-name">{a.name}</span>
             {detail ? <span className="flg-muted">{detail}</span> : null}
           </span>
-          {path ? <span className="flg-muted">{path}</span> : null}
+          {chosen === a.id ? <Icon id="check" size={18} /> : null}
         </label>
       </li>
     );
@@ -1171,15 +1190,19 @@ function AttachDialog({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <h3 className="flg-group">
-            {words.attachHere(
-              place?.name ?? "",
-              flag.raised_by_name,
-              here.length,
-            )}
-          </h3>
-          <ul className="flg-choices">{here.map((a) => radio(a))}</ul>
-          {query.trim() !== "" ? (
+          {here.length > 0 ? (
+            <>
+              <h3 className="flg-group">
+                {words.attachHere(
+                  place?.name ?? "",
+                  flag.raised_by_name,
+                  here.length,
+                )}
+              </h3>
+              <ul className="flg-choices">{here.map((a) => radio(a))}</ul>
+            </>
+          ) : null}
+          {query.trim() !== "" && elsewhere.length > 0 ? (
             <>
               <h3 className="flg-group">
                 {words.attachElsewhere(site.siteName, elsewhere.length)}

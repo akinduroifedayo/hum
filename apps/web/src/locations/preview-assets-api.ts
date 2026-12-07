@@ -341,5 +341,14 @@ export function createPreviewAssetsApi(
     async readNameplate() {
       return { ok: false, error: { error: "ai_off" } };
     },
+    async photos(id) {
+      await seed();
+      const asset = assets.get(id);
+      if (!asset) return { ok: false, error: { error: "not_found" } };
+      return {
+        ok: true,
+        value: { main_photo: null, photos: [], may_edit: asset.may_edit },
+      };
+    },
   };
 }

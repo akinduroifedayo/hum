@@ -128,14 +128,16 @@ export function PrintScreen({
                     styles.chip,
                     {
                       minHeight: target,
-                      borderColor: on ? colors.focus : colors.hairline,
-                      backgroundColor: on ? colors.focusBg : colors.surface,
+                      borderColor: on ? colors.textPrimary : colors.hairline,
+                      backgroundColor: on
+                        ? colors.surfaceElevated
+                        : colors.surface,
                     },
                   ]}
                 >
                   <HumText
                     type="body"
-                    color={on ? colors.focus : colors.textPrimary}
+                    color={on ? colors.textPrimary : colors.textPrimary}
                   >
                     {words.sizes[size]}
                   </HumText>
@@ -158,7 +160,7 @@ export function PrintScreen({
                       minHeight: target,
                       borderColor:
                         options.stock === stock
-                          ? colors.focus
+                          ? colors.textPrimary
                           : colors.hairline,
                     },
                   ]}
@@ -180,7 +182,7 @@ export function PrintScreen({
                   {
                     minHeight: target,
                     borderColor: options.cut_guides
-                      ? colors.focus
+                      ? colors.textPrimary
                       : colors.hairline,
                   },
                 ]}
@@ -219,7 +221,7 @@ export function PrintScreen({
             onPress={() => setFinding(finding === null ? "" : null)}
             style={[styles.step, { minHeight: target }]}
           >
-            <HumText type="body" color={colors.focus}>
+            <HumText type="body" color={colors.textPrimary}>
               {finding === null ? words.addMore : words.doneChoosing}
             </HumText>
           </Press>
@@ -319,7 +321,7 @@ export function PrintScreen({
               { minHeight: target, opacity: mayPrint ? 1 : 0.45 },
             ]}
           >
-            <HumText type="body" color={colors.focus}>
+            <HumText type="body" color={colors.textPrimary}>
               {words.share}
             </HumText>
           </Press>

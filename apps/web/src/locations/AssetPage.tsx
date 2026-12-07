@@ -13,13 +13,14 @@ import {
 } from "@hum/session";
 import { type ReactNode, useState } from "react";
 import { whenText } from "../asset-lifecycle-model.ts";
-import { Drawing } from "../asset-types/Drawing.tsx";
 import {
   criticalityCopy,
   lifecycleCopy,
+  mainPhotoCopy,
   nameplateLabels,
   assetsCopy as words,
 } from "../assets-copy.ts";
+import { anyPicture, photoSrc } from "../assets-model.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
@@ -40,6 +41,8 @@ import {
   RetiredBanner,
 } from "./AssetActivity.tsx";
 import { stateIcon } from "./AssetDialogs.tsx";
+import { AssetPicture, type PhotoStatus } from "./AssetPicture.tsx";
+import { type MainPhotoAccess, MainPhotoDialog } from "./MainPhotoDialog.tsx";
 import type { Assets } from "./useAssets.ts";
 
 const dateText = (value: string, timeZone = "UTC") =>
@@ -117,6 +120,7 @@ export function TablePager({
 export function AssetRowView({
   row,
   type,
+  lane,
   childrenBelow,
   onOpen,
   menuCell = false,
@@ -124,6 +128,7 @@ export function AssetRowView({
 }: {
   row: AssetRow;
   type?: AssetType;
+  lane: boolean;
   childrenBelow: number;
   onOpen: () => void;
   menuCell?: boolean;
@@ -144,27 +149,31 @@ export function AssetRowView({
       ) : null}
       <td className="loc-col-code loc-code">{row.code}</td>
       <td className="loc-col-name">
-        <button
-          type="button"
-          className="loc-open asset-row-open"
-          title={row.name}
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpen();
-          }}
-        >
-          <Drawing
-            className="asset-row-drawing"
-            size={24}
-            id={type?.drawing ?? null}
+        <div className="asset-row-open">
+          <AssetPicture
+            src={photoSrc(row)}
+            name={row.name}
+            type={type ?? null}
+            slot="row"
+            lane={lane}
           />
-          <span>{row.name}</span>
+          <button
+            type="button"
+            className="loc-open"
+            title={row.name}
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpen();
+            }}
+          >
+            {row.name}
+          </button>
           {childrenBelow > 0 ? (
             <small className="asset-child-meta">
               {words.childCount(childrenBelow)}
             </small>
           ) : null}
-        </button>
+        </div>
       </td>
       <td className="asset-col-type">
         {type?.name ?? (row.asset_type_id ? "—" : words.noType)}
@@ -225,19 +234,27 @@ export function AssetPage({
   labelSelection,
   documents,
   work,
+  mainPhoto,
+  notify,
 }: {
   asset: AssetRow;
   assets: Assets;
   labelSelection?: LabelSelection;
   documents?: ReactNode;
   work?: ReactNode;
+  mainPhoto?: MainPhotoAccess;
+  notify: (text: string, done?: boolean) => void;
 }) {
   const [page, setPage] = useState(0);
+  const [picking, setPicking] = useState(false);
+  const [photo, setPhoto] = useState<PhotoStatus>("loading");
+  const [attempt, setAttempt] = useState(0);
   const detail = assets.activeDetail;
   const row = detail?.ok ? detail.value : asset;
   const type = assets.assetTypes.get(row.asset_type_id ?? "");
   const children = assets.tree.children(row.id);
   const childTotal = children.length;
+  const childLane = anyPicture(children, assets.assetTypes);
   const currentPage = Math.min(
     page,
     Math.max(0, Math.ceil(children.length / tablePageSize) - 1),
@@ -259,10 +276,14 @@ export function AssetPage({
         className={`asset-title${row.state === "retired" ? " is-retired" : ""}`}
       >
         <div className="asset-title-line">
-          <Drawing
-            size={48}
-            id={type?.drawing ?? null}
+          <AssetPicture
+            src={photoSrc(row)}
+            name={row.name}
+            type={type ?? null}
+            slot="header"
             muted={row.state === "retired"}
+            attempt={attempt}
+            onStatus={setPhoto}
           />
           <div>
             <h1 className="hum-type-title-page loc-name">{row.name}</h1>
@@ -273,8 +294,44 @@ export function AssetPage({
               {type ? <> · {type.name}</> : null}
               {childTotal > 0 ? <> · {words.childCount(childTotal)}</> : null}
             </p>
+            {row.main_photo && photo === "failed" ? (
+              <p className="asset-meta asset-photo-failed" role="status">
+                <Icon id="image" size={14} />
+                {words.photoFailed} ·{" "}
+                <button
+                  type="button"
+                  className="asset-inline-action"
+                  onClick={() => setAttempt((n) => n + 1)}
+                >
+                  {words.retry}
+                </button>
+              </p>
+            ) : null}
+            {mainPhoto && assets.mayEdit && row.state !== "retired" ? (
+              <button
+                type="button"
+                className="asset-inline-action asset-photo-pick"
+                onClick={() => setPicking(true)}
+              >
+                {row.main_photo ? mainPhotoCopy.change : mainPhotoCopy.choose}
+              </button>
+            ) : null}
           </div>
         </div>
+        {picking && mainPhoto ? (
+          <MainPhotoDialog
+            asset={row}
+            timeZone={assets.timeZone}
+            access={mainPhoto}
+            onClose={() => setPicking(false)}
+            onChanged={(text) => {
+              setAttempt(0);
+              assets.reload();
+              assets.reloadDetail();
+              notify(text, true);
+            }}
+          />
+        ) : null}
         <ul className="at-chips asset-chips">
           <li>
             <State state={row.state} />
@@ -434,6 +491,7 @@ export function AssetPage({
                   <AssetRowView
                     key={child.id}
                     row={child}
+                    lane={childLane}
                     labelSelection={labelSelection}
                     type={assets.assetTypes.get(child.asset_type_id ?? "")}
                     childrenBelow={assets.tree.children(child.id).length}

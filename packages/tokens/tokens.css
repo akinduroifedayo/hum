@@ -212,6 +212,7 @@
   --duration-drawer-edge: 350ms;
   --duration-drawer-float: 200ms;
   --duration-fade: 200ms;
+  --asset-picture-fade: 150ms;
   --press-scale: 0.97;
   color-scheme: light;
 }

@@ -521,7 +521,12 @@ export function parseAssetError(body: unknown): AssetError | null {
 export function assetFromRecord(record: {
   id: string;
   data: Record<string, unknown>;
-}): TreeAsset & Nameplate & AssetCriticality & { field_values: AssetValues } {
+}): TreeAsset &
+  Nameplate &
+  AssetCriticality & {
+    field_values: AssetValues;
+    main_photo: MainPhoto | null;
+  } {
   const d = record.data;
   const text = (v: unknown) => (typeof v === "string" ? v : null);
   return {
@@ -540,6 +545,7 @@ export function assetFromRecord(record: {
     criticality: criticalityOf(d.criticality),
     criticality_source: criticalitySourceOf(d.criticality_source),
     criticality_by: criticalityByOf(d.criticality_by),
+    main_photo: mainPhotoOf(d.main_photo),
   };
 }
 

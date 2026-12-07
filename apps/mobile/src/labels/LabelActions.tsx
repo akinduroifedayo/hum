@@ -45,8 +45,12 @@ export function LabelActions({
         },
       ]}
     >
-      <Icon name={icon} color={colors.focus} />
-      <HumText type="body" color={colors.focus} style={scan && styles.shrink}>
+      <Icon name={icon} color={colors.textPrimary} />
+      <HumText
+        type="body"
+        color={colors.textPrimary}
+        style={scan && styles.shrink}
+      >
         {label}
       </HumText>
     </Press>
@@ -88,7 +92,7 @@ export function OpenedLabel({
       </HumText>
       <View style={styles.row}>
         <Press label={words.scanNext} onPress={labels.scan}>
-          <HumText type="meta" color={colors.focus}>
+          <HumText type="meta" color={colors.textPrimary}>
             {words.scanNext}
           </HumText>
         </Press>
