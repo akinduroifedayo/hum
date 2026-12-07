@@ -4,6 +4,7 @@ import {
   type CloseOutSettingInput,
   closeOutFieldLabels,
   closeOutFields,
+  DEFAULT_CLOSE_OUT_RULES,
   MAX_PICK_NAME_LENGTH,
   OTHER_LABEL,
   type PickList,
@@ -140,6 +141,28 @@ export function setCloseAutomatically(
   return withType(draft, type, (t) => ({ ...t, close_automatically: on }));
 }
 
+/** The type's required fields and Close automatically are Hum's default. */
+export function rulesAreDefault(draft: SettingDraft, type: WorkType): boolean {
+  const hum = DEFAULT_CLOSE_OUT_RULES[type];
+  const t = draft[type];
+  return (
+    t.close_automatically === hum.close_automatically &&
+    closeOutFields.every(
+      (f) => t.required.includes(f) === hum.required.includes(f),
+    )
+  );
+}
+
+/** Puts the type's required fields and Close automatically back; lists stay. */
+export function resetRules(draft: SettingDraft, type: WorkType): SettingDraft {
+  const hum = DEFAULT_CLOSE_OUT_RULES[type];
+  return withType(draft, type, (t) => ({
+    ...t,
+    required: closeOutFields.filter((f) => hum.required.includes(f)),
+    close_automatically: hum.close_automatically,
+  }));
+}
+
 const liveCount = (rows: readonly PickRowDraft[]) =>
   rows.filter((r) => !r.retired).length;
 
@@ -195,6 +218,30 @@ export function toggleRetired(
   if (row.retired && !hasRoom(rows)) return draft;
   return withList(draft, type, which, (all) =>
     all.map((r) => (r.id === id ? { ...r, retired: !r.retired } : r)),
+  );
+}
+
+/**
+ * Swap a live choice with the nearest live one above or below it; retired
+ * choices keep their places in the saved order.
+ */
+export function movePick(
+  draft: SettingDraft,
+  type: WorkType,
+  which: PickList,
+  id: string,
+  delta: -1 | 1,
+): SettingDraft {
+  const rows = draft[type].lists[which];
+  const from = rows.findIndex((r) => r.id === id && !r.retired);
+  if (from < 0) return draft;
+  let to = from + delta;
+  while (rows[to]?.retired) to += delta;
+  const target = rows[to];
+  const row = rows[from];
+  if (!target || !row) return draft;
+  return withList(draft, type, which, (all) =>
+    all.map((r, i) => (i === from ? target : i === to ? row : r)),
   );
 }
 

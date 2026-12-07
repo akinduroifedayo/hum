@@ -13,6 +13,10 @@ export const closeOutSettingsCopy = {
   closeAutomatically: "Close automatically",
   closeAutomaticallyHelp:
     "Closed as soon as it’s Complete with its close-out confirmed. Off: a supervisor reviews and closes it.",
+  humDefault: "Hum default",
+  changed: "Changed",
+  reset: "Reset",
+  resetLabel: (type: string) => `Reset ${type} to Hum’s default`,
   listHeading: {
     problem: "Problem list",
     cause: "Cause list",
@@ -35,6 +39,8 @@ export const closeOutSettingsCopy = {
   add: "Add",
   listFull: (max: number) =>
     `A list holds ${max} choices, Other included. Retire one to add another.`,
+  moveUp: (name: string) => `Move ${name} up`,
+  moveDown: (name: string) => `Move ${name} down`,
   rename: "Rename",
   renameLabel: (name: string) => `Rename ${name}`,
   saveName: "Keep",

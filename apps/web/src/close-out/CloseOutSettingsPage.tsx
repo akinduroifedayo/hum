@@ -28,9 +28,12 @@ import {
   isSettingDirty,
   listCountLine,
   MAX_CHOICES,
+  movePick,
   type PickRowDraft,
   renamePick,
   requiredRows,
+  resetRules,
+  rulesAreDefault,
   type SettingDraft,
   setCloseAutomatically,
   settingDraftError,
@@ -320,7 +323,7 @@ export function CloseOutSettingsPage({
     const room = hasRoom(rows);
     const addId = `${baseId}-${which}-add`;
     const headingId = `${baseId}-${which}-heading`;
-    const row = (r: PickRowDraft) => {
+    const row = (r: PickRowDraft, index: number) => {
       if (renaming?.which === which && renaming.id === r.id)
         return (
           <li key={r.id} className="wo-hold-settings-row is-renaming">
@@ -376,6 +379,36 @@ export function CloseOutSettingsPage({
               >
                 {words.rename}
               </button>
+            )}
+            {r.retired ? null : (
+              <>
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  aria-label={words.moveUp(r.name)}
+                  disabled={index <= 0 || renaming !== null || busy}
+                  onClick={() =>
+                    loaded &&
+                    update(movePick(loaded.draft, type, which, r.id, -1))
+                  }
+                >
+                  <Icon id="arrow-up" size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  aria-label={words.moveDown(r.name)}
+                  disabled={
+                    index >= liveRows.length - 1 || renaming !== null || busy
+                  }
+                  onClick={() =>
+                    loaded &&
+                    update(movePick(loaded.draft, type, which, r.id, 1))
+                  }
+                >
+                  <Icon id="arrow-down" size={14} />
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -565,12 +598,30 @@ export function CloseOutSettingsPage({
                   className="cos-group"
                   aria-labelledby={`${baseId}-required`}
                 >
-                  <h2
-                    id={`${baseId}-required`}
-                    className="hum-type-title-section cos-heading"
-                  >
-                    {words.requiredHeading}
-                  </h2>
+                  <div className="cos-list-head">
+                    <h2
+                      id={`${baseId}-required`}
+                      className="hum-type-title-section cos-heading"
+                    >
+                      {words.requiredHeading}
+                    </h2>
+                    {rulesAreDefault(loaded.draft, type) ? (
+                      <span className="wo-muted">{words.humDefault}</span>
+                    ) : (
+                      <span className="wo-muted">
+                        {words.changed}{" "}
+                        <button
+                          type="button"
+                          className="ai-text-button"
+                          aria-label={words.resetLabel(workTypeLabels[type])}
+                          disabled={busy || renaming !== null}
+                          onClick={() => update(resetRules(loaded.draft, type))}
+                        >
+                          {words.reset}
+                        </button>
+                      </span>
+                    )}
+                  </div>
                   <p className="wo-muted">{words.requiredHelp}</p>
                   <fieldset className="cos-checks">
                     <legend className="sr-only">{words.requiredHeading}</legend>
