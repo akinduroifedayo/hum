@@ -820,6 +820,55 @@ export const AUDIT_COLUMNS = {
     confirm_reason: oneOf("Why they couldn't", confirmReasonLabels),
     confirm_note: literal("Reason"),
   },
+  // AI close-out drafts (#165). The draft shows only when a person
+  // dismisses it; each decision on a drafted field is worded by
+  // `aiDraftFields` in `audit.ts`, with the person who decided as the actor.
+  closeout_draft: {
+    ...RECORD,
+    ...hidden(
+      "site_id",
+      "source_media_id",
+      "source_digest",
+      "language",
+      "transcript",
+      "spoken_language",
+      "proposal",
+      "failed_reason",
+      "attempts",
+      "decided_by",
+      "decided_by_name",
+      "decided_at",
+      "confirmed_at",
+    ),
+    state: oneOf("AI draft", {
+      drafting: "Drafting",
+      ready: "Waiting for a confirm",
+      failed: "Couldn't draft",
+      dismissed: "Dismissed",
+      confirmed: "Confirmed",
+    }),
+  },
+  closeout_ai_field: {
+    ...hidden(
+      "id",
+      "site_id",
+      "work_order_id",
+      "field",
+      "decision",
+      "decided_by_name",
+      "decided_for_name",
+      "follow_up_id",
+      "created_at",
+      "created_by",
+      "sync_seq",
+      "sync_txid",
+    ),
+    ai_value: composed("Hum’s draft"),
+    saved_value: composed("Saved"),
+    decided_for: person("Confirmed for"),
+    confirm_reason: oneOf("Why they couldn't", confirmReasonLabels),
+    confirm_note: literal("Reason"),
+  },
   // Checklists (#171): steps a Planner builds, results and the sign-off
   // a phone adds, and the site's templates.
   checklist_step: {

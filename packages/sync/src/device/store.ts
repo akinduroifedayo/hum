@@ -1163,6 +1163,11 @@ export class DeviceStore {
           "INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('access', ?)",
           [String(response.access)],
         );
+      if (response.close_out_drafting !== undefined)
+        this.db.run(
+          "INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('close_out_drafting', ?)",
+          [JSON.stringify(response.close_out_drafting)],
+        );
       this.dropSitesNoLongerMember(response.sites);
       const redownloading = new Set(
         this.db
@@ -1345,6 +1350,20 @@ export class DeviceStore {
       [change.change_id, table, recordId, JSON.stringify(change)],
     );
     return change.change_id;
+  }
+
+  /**
+   * Whether the site drafted close-outs at the last pull (#165), or null
+   * before a pull from a Hum that says so: the phone can't tell, so Hum
+   * decides.
+   */
+  closeOutDrafting(siteId: string): boolean | null {
+    const row = this.db.get<{ value: string }>(
+      "SELECT value FROM sync_meta WHERE key = 'close_out_drafting'",
+    );
+    if (!row) return null;
+    const sites: unknown = JSON.parse(row.value);
+    return Array.isArray(sites) && sites.includes(siteId);
   }
 
   private access(): { access?: number } {

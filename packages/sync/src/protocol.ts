@@ -161,6 +161,13 @@ export interface PullResponse {
   pages: PullPage[];
   /** The person's access generation: the device stamps it on each change it makes (`Change.access`). */
   access?: number;
+  /**
+   * Which of `sites` draft close-outs from a recording now (#165): AI on
+   * and Structured close-out on. The phone lets Complete go without the
+   * typed fields there while a draft is pending; Hum decides again when the
+   * move arrives.
+   */
+  close_out_drafting?: string[];
 }
 
 export const MAX_CHANGES_PER_PUSH = 500;

@@ -18,6 +18,9 @@ import {
   closeOutValuesOf,
   confirmProblem,
   defaultCloseOutSetting,
+  draftConfirmation,
+  draftPendingFor,
+  isConfirmFor,
   isLocked,
   mayWorkOn,
   normaliseCloseOutChanges,
@@ -40,8 +43,10 @@ import {
   siteVisibleTo,
 } from "./access.ts";
 import { checklistStateOf } from "./checklists.ts";
+import { readDraft } from "./close-out-draft.ts";
 import { crewsOf } from "./schedule.ts";
 import { holdsOf, timeOf } from "./work-order-time.ts";
+import { insertWorkOrder } from "./work-orders.ts";
 
 // Close-out by hand (#162; WO rules 10, 11 and 23). One authority each for
 // the API and sync, under the work order's row lock: `checkCloseOutEdit`
@@ -55,7 +60,14 @@ export type CloseOutError = WorkOrderError | { error: "wrong_site" };
 
 type Locked = Pick<
   WorkOrder,
-  "site_id" | "status" | "work_type" | "lead_id" | "assignee_ids" | "crew_id"
+  | "site_id"
+  | "status"
+  | "work_type"
+  | "lead_id"
+  | "assignee_ids"
+  | "crew_id"
+  | "asset_id"
+  | "location_id"
 >;
 
 async function lockOrder(
@@ -65,7 +77,8 @@ async function lockOrder(
   siteId: string | undefined,
 ): Promise<{ order: Locked; held: HeldRoles } | CloseOutError> {
   const found = await tx.client.query<Locked>(
-    `SELECT w.site_id, w.status, w.work_type, w.lead_id, w.assignee_ids, w.crew_id
+    `SELECT w.site_id, w.status, w.work_type, w.lead_id, w.assignee_ids, w.crew_id,
+            w.asset_id, w.location_id
      FROM work_order w JOIN site s ON s.id = w.site_id
      WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
@@ -322,7 +335,11 @@ export async function lockForDraft(
  * Confirming a close-out (WO rule 11): by the technician (the Start/Complete
  * row with WO rule 8), or in their place by a Planner, Supervisor, Manager
  * or Admin with why (Q8). It confirms only the close-out the person saw; a
- * stale one is refused, never merged.
+ * stale one is refused, never merged. Confirming Hum's draft (#165) also
+ * writes each offered value, or the person's edit, into fields still empty
+ * (typed values win) in the same entry as the confirm, keeps a ledger row
+ * per drafted field (AI rule 6), and makes a kept follow-up. Dismissing it
+ * leaves the close-out as it is.
  */
 export async function applyCloseOutCommand(
   tx: ActorTx,
@@ -340,9 +357,9 @@ export async function applyCloseOutCommand(
   const problem = confirmProblem(command);
   if (problem) return { error: "invalid", field: "note", problem };
   if (isLocked(order.status)) return { error: "work_order_locked" };
-  if (command.kind !== "confirm" && command.kind !== "confirm_for")
-    return { error: "bad_request" };
-  if (command.kind === "confirm") {
+  if (command.kind === "dismiss_draft")
+    return dismissDraft(tx, personId, workOrderId, locked, madeAt);
+  if (command.kind === "confirm" || command.kind === "confirm_draft") {
     if (!(await worksOn(tx, order, held, personId)))
       return { error: "work_order_not_assigned" };
   } else if (
@@ -354,16 +371,25 @@ export async function applyCloseOutCommand(
   if (!seenMatches(command.seen, current))
     return { error: "work_order_closeout_changed" };
 
+  const drafted =
+    command.kind === "confirm_draft" || command.kind === "confirm_draft_for"
+      ? await draftDecision(tx, personId, workOrderId, order, held, command)
+      : null;
+  if (drafted && "error" in drafted) return drafted;
+  if (drafted && "repeat" in drafted) return { closeout: current as CloseOut };
+
   await actAs(tx, held, action, { siteId: order.site_id, madeAt });
+  const standIn = isConfirmFor(command)
+    ? {
+        confirmed_for: command.for,
+        confirm_reason: command.reason,
+        confirm_note: command.note?.trim() ? command.note.trim() : null,
+      }
+    : { confirmed_for: null, confirm_reason: null, confirm_note: null };
   const confirm = {
+    ...(drafted ? forDb(drafted.values) : {}),
     confirmed_at: new Date(),
-    ...(command.kind === "confirm_for"
-      ? {
-          confirmed_for: command.for,
-          confirm_reason: command.reason,
-          confirm_note: command.note?.trim() ? command.note.trim() : null,
-        }
-      : { confirmed_for: null, confirm_reason: null, confirm_note: null }),
+    ...standIn,
   };
   if (current)
     await updateRecord(tx, "work_order_closeout", workOrderId, confirm);
@@ -373,8 +399,143 @@ export async function applyCloseOutCommand(
       site_id: order.site_id,
       ...confirm,
     });
+  if (drafted) {
+    await updateRecord(tx, "closeout_draft", workOrderId, {
+      state: "confirmed",
+    });
+    const followUp = drafted.followUp
+      ? await insertWorkOrder(
+          tx,
+          personId,
+          order.site_id,
+          {
+            asset_id: order.asset_id,
+            location_id: order.location_id,
+            follow_up_of: workOrderId,
+            title: drafted.followUp.title,
+            work_type: "corrective",
+            sub_type_id: null,
+            description: null,
+            estimated_hours: null,
+            urgency: "normal",
+          },
+          madeAt,
+        )
+      : null;
+    for (const entry of drafted.ledger)
+      await tx.client.query(
+        `INSERT INTO closeout_ai_field (site_id, work_order_id, field, decision, ai_value,
+           saved_value, decided_for, confirm_reason, confirm_note, follow_up_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [
+          order.site_id,
+          workOrderId,
+          entry.field,
+          entry.decision,
+          JSON.stringify(entry.ai_value),
+          entry.saved_value === null ? null : JSON.stringify(entry.saved_value),
+          standIn.confirmed_for,
+          standIn.confirm_reason,
+          standIn.confirm_note,
+          entry.field === "follow_up" && entry.decision !== "dismissed"
+            ? (followUp?.id ?? null)
+            : null,
+        ],
+      );
+  }
   await closeIfAutomatic(tx, workOrderId);
   return { closeout: (await readCloseOut(tx.client, workOrderId)) as CloseOut };
+}
+
+const sameJson = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * What confirming the work order's draft writes, judged on the draft as it
+ * is now, locked: it must be ready and the one the person saw. A repeat by
+ * the person who confirmed it answers the current state. A kept follow-up
+ * needs someone who could raise it by hand (AI rule 2): the technician on
+ * the work, or a stand-in who plans work.
+ */
+async function draftDecision(
+  tx: ActorTx,
+  personId: string,
+  workOrderId: string,
+  order: Locked,
+  held: HeldRoles,
+  command: Extract<
+    CloseOutCommand,
+    { kind: "confirm_draft" | "confirm_draft_for" }
+  >,
+): Promise<
+  | { repeat: true }
+  | Exclude<ReturnType<typeof draftConfirmation>, { problem: unknown }>
+  | CloseOutError
+> {
+  await tx.client.query(
+    "SELECT 1 FROM closeout_draft WHERE id = $1 FOR UPDATE",
+    [workOrderId],
+  );
+  const draft = await readDraft(tx.client, workOrderId);
+  if (!draft) return { error: "work_order_closeout_draft_missing" };
+  if (draft.state === "confirmed" && draft.decided_by === personId)
+    return { repeat: true };
+  if (draft.state === "confirmed" || draft.state === "dismissed")
+    return { error: "work_order_closeout_draft_decided" };
+  if (draft.state !== "ready" || !draft.proposal)
+    return { error: "work_order_closeout_draft_not_ready" };
+  if (!sameJson(command.proposal, draft.proposal))
+    return { error: "work_order_closeout_draft_changed" };
+  const { lists } = await readCloseOutSetting(tx.client, order.site_id);
+  const decided = draftConfirmation(
+    draft.proposal,
+    closeOutValuesOf(await readCloseOut(tx.client, workOrderId)),
+    command.edits,
+    lists[order.work_type],
+  );
+  if ("problem" in decided)
+    return decided.problem === "entry_unknown"
+      ? { error: "work_order_closeout_entry_invalid" }
+      : { error: "invalid", field: decided.field, problem: decided.problem };
+  if (
+    decided.followUp &&
+    command.kind === "confirm_draft_for" &&
+    !mayDo(held, "planWorkOrders")
+  )
+    return { error: "role_refused" };
+  return decided;
+}
+
+/** "Dismiss and type instead" (#165): the draft is set aside; the close-out, the recording and photos stay. */
+async function dismissDraft(
+  tx: ActorTx,
+  personId: string,
+  workOrderId: string,
+  { order, held }: { order: Locked; held: HeldRoles },
+  madeAt: Date | null,
+): Promise<{ closeout: CloseOut } | CloseOutError> {
+  const technician = await worksOn(tx, order, held, personId);
+  if (!technician && !mayDo(held, "confirmCloseOutForTechnician"))
+    return { error: "work_order_not_assigned" };
+  await tx.client.query(
+    "SELECT 1 FROM closeout_draft WHERE id = $1 FOR UPDATE",
+    [workOrderId],
+  );
+  const draft = await readDraft(tx.client, workOrderId);
+  const closeout = (await readCloseOut(tx.client, workOrderId)) as CloseOut;
+  if (!draft) return { error: "work_order_closeout_draft_missing" };
+  if (draft.state === "dismissed" && draft.decided_by === personId)
+    return { closeout };
+  if (draft.state === "dismissed" || draft.state === "confirmed")
+    return { error: "work_order_closeout_draft_decided" };
+  await actAs(
+    tx,
+    held,
+    technician ? "startAndCompleteWork" : "confirmCloseOutForTechnician",
+    { siteId: order.site_id, madeAt },
+  );
+  await updateRecord(tx, "closeout_draft", workOrderId, { state: "dismissed" });
+  return { closeout };
 }
 
 /**
@@ -385,6 +546,7 @@ export async function closeOutStateOf(
   db: Db,
   workOrderId: string,
   order: Pick<WorkOrder, "site_id" | "work_type">,
+  draftPending = false,
 ): Promise<CloseOutState> {
   const setting = await readCloseOutSetting(db, order.site_id);
   const sheet = timeSheet(
@@ -397,7 +559,33 @@ export async function closeOutStateOf(
     rule: closeOutRuleFor(setting, order.work_type),
     workedMs: sheet.worked_ms,
     checklist: checklistGate(await checklistStateOf(db, workOrderId)),
+    draftPending,
   });
+}
+
+/**
+ * Whether an AI draft is pending on the work order (#165): a live
+ * recording on it, the site drafting close-outs now and no dismissed draft.
+ * While it is, Complete waits for no typed field (`closeOutMissing`).
+ */
+export async function draftPendingOn(
+  db: Db,
+  workOrderId: string,
+  siteId: string,
+  drafting: CloseOutDrafting,
+): Promise<boolean> {
+  const recording = await db.query(
+    `SELECT 1 FROM media WHERE work_order_id = $1 AND kind = 'recording'
+       AND deleted_at IS NULL AND purged_at IS NULL AND missing_at IS NULL LIMIT 1`,
+    [workOrderId],
+  );
+  return (
+    draftPendingFor({
+      recording: (recording.rowCount ?? 0) > 0,
+      draft: await readDraft(db, workOrderId),
+      drafting: (recording.rowCount ?? 0) > 0 && (await drafting(siteId)),
+    }) === true
+  );
 }
 
 /** The actor that closes work of a type set to close automatically (WO rule 10). */

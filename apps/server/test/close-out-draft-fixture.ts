@@ -192,6 +192,12 @@ export async function setUpDrafts(options: { ai?: boolean } = {}) {
       from: "scheduled",
     });
     assert.equal(started.status, 200, JSON.stringify(started.body));
+    const logged = await call("Dana", "POST", `/api/work-orders/${wo}/time`, {
+      kind: "manual",
+      started_at: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+      ended_at: new Date(Date.now() - 3_600_000).toISOString(),
+    });
+    assert.equal(logged.status, 201, JSON.stringify(logged.body));
     return wo;
   };
 

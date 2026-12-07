@@ -123,7 +123,11 @@ const nameplateProofs = aiConfig.secretKey
 const services = databaseUrl
   ? {
       auth,
-      sync: createSyncService({ pool, proofs: nameplateProofs }),
+      sync: createSyncService({
+        pool,
+        proofs: nameplateProofs,
+        drafting: closeOutDrafts.drafting,
+      }),
       sites: createSitesService({ pool }),
       locations: createLocationsService({ pool }),
       assetTypes: createAssetTypesService({ pool }),
@@ -132,7 +136,10 @@ const services = databaseUrl
       conflicts: createConflictsService({ pool }),
       ai: createAiService({ pool, config: aiConfig }),
       flags: createFlagsService({ pool }),
-      workOrders: createWorkOrdersService({ pool }),
+      workOrders: createWorkOrdersService({
+        pool,
+        drafting: closeOutDrafts.drafting,
+      }),
       media,
       documents: createDocumentsService({ pool }),
       requests: createRequestsService({ pool, media }),

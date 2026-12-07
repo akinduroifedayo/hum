@@ -92,10 +92,13 @@ import {
   AUTO_CLOSE_ACTOR,
   applyCloseOutCommand,
   applyCloseOutEdit,
+  type CloseOutDrafting,
   type CloseOutError,
   closeIfAutomatic,
   closeOutStateOf,
+  draftPendingOn,
   mediaUploading,
+  NO_DRAFTING,
   partSuggestionsAt,
   readCloseOut,
   readCloseOutSetting,
@@ -496,6 +499,7 @@ export async function applyWorkOrderCommand(
   siteId?: string,
   madeAt: Date | null = null,
   now: () => number = Date.now,
+  drafting: CloseOutDrafting = NO_DRAFTING,
 ): Promise<{ row: WorkOrderRow } | WorkOrderCommandError> {
   const found = await tx.client.query<{
     site_id: string;
@@ -555,17 +559,21 @@ export async function applyWorkOrderCommand(
     return { error: "work_order_needs_schedule" };
   if (step.to === "closed" && (await mediaUploading(tx.client, id)))
     return { error: "work_order_media_uploading" };
-  // WO rules 10 and 11: Complete and Close wait for the close-out.
+  // WO rules 10 and 11: Complete and Close wait for the close-out. While an
+  // AI draft is pending (#165), Complete waits for no typed field.
+  const draftPending =
+    step.to === "complete" &&
+    (await draftPendingOn(tx.client, id, current.site_id, drafting));
   if (step.to === "complete" || step.to === "closed") {
-    const closeOut = await closeOutStateOf(tx.client, id, current);
+    const state = await closeOutStateOf(tx.client, id, current, draftPending);
+    const needs = step.to === "complete" ? state.complete : state;
     // The checklist the work type requires comes first (#400): the
     // technician can't attach one.
-    if (closeOut.checklistGap === "none")
+    if (state.checklistGap === "none")
       return { error: "work_order_closeout_no_checklist" };
-    if (closeOut.missing.length > 0)
+    if (needs.missing.length > 0)
       return { error: "work_order_closeout_incomplete" };
-    if (closeOut.unconfirmed)
-      return { error: "work_order_closeout_unconfirmed" };
+    if (needs.unconfirmed) return { error: "work_order_closeout_unconfirmed" };
   }
   if (
     (move.kind === "start" || move.kind === "complete") &&
@@ -598,11 +606,14 @@ export async function applyWorkOrderCommand(
     await updateRecord(tx, "work_order_hold", open.rows[0].id, {
       end_kind: "cancelled",
     });
+  // The database's Complete gate takes Hum's word that the site drafts (#165).
+  if (draftPending) await setDraftPending(tx, id);
   // Back to Planned takes it off its day and shift (#144), in the same entry.
   await updateRecord(tx, "work_order", id, {
     status: step.to,
     ...(move.from === "scheduled" && step.to === "planned" ? unscheduled : {}),
   });
+  if (draftPending) await setDraftPending(tx, "");
   await setReason(tx, "");
   if (step.to === "complete") {
     // #383: Complete stops every running timer, as the person completing.
@@ -611,6 +622,13 @@ export async function applyWorkOrderCommand(
     await closeIfAutomatic(tx, id);
   }
   return { row: await readRow(tx.client, id) };
+}
+
+async function setDraftPending(tx: ActorTx, id: string): Promise<void> {
+  await tx.client.query(
+    "SELECT set_config('hum.closeout_draft_pending', $1, true)",
+    [id],
+  );
 }
 
 /** Whether its last status change was Hum closing it automatically. */
@@ -716,6 +734,7 @@ export async function applyWorkOrderOrPriority(
   siteId?: string,
   madeAt: Date | null = null,
   now: () => number = Date.now,
+  drafting: CloseOutDrafting = NO_DRAFTING,
 ): Promise<{ row: WorkOrderRow } | WorkOrderCommandError> {
   if (command.kind === "readiness_applies" || command.kind === "readiness_mark")
     return applyReadinessCommand(tx, personId, id, command, siteId, madeAt);
@@ -737,7 +756,16 @@ export async function applyWorkOrderOrPriority(
     );
     return "error" in done ? done : { row: await readRow(tx.client, id) };
   }
-  return applyWorkOrderCommand(tx, personId, id, command, siteId, madeAt, now);
+  return applyWorkOrderCommand(
+    tx,
+    personId,
+    id,
+    command,
+    siteId,
+    madeAt,
+    now,
+    drafting,
+  );
 }
 
 /**
@@ -887,10 +915,13 @@ export async function workOrdersAt(
 export function createWorkOrdersService({
   pool,
   now = Date.now,
+  drafting = NO_DRAFTING,
 }: {
   pool: Pool;
   /** The server's clock, for the Undo time of putting on hold. */
   now?: () => number;
+  /** Whether a site drafts close-outs, for the Complete gate (#165). */
+  drafting?: CloseOutDrafting;
 }): WorkOrdersService {
   async function write<T>(
     personId: string,
@@ -1144,6 +1175,7 @@ export function createWorkOrdersService({
           undefined,
           null,
           now,
+          drafting,
         );
         return "error" in applied ? applied : readDetail(tx.client, id);
       });

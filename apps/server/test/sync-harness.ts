@@ -101,7 +101,13 @@ export function services(
   return {
     closeOutDrafts,
     auth,
-    sync: createSyncService({ pool, registry, pageSize, now }),
+    sync: createSyncService({
+      pool,
+      registry,
+      pageSize,
+      now,
+      drafting: closeOutDrafts.drafting,
+    }),
     sites: createSitesService({ pool }),
     locations: createLocationsService({ pool }),
     assets: createAssetsService({ pool }),
@@ -110,7 +116,11 @@ export function services(
     people: createPeopleService({ pool, auth }),
     labels: createLabelsService({ pool, fonts: nodeLabelFonts }),
     flags: createFlagsService({ pool }),
-    workOrders: createWorkOrdersService({ pool, now }),
+    workOrders: createWorkOrdersService({
+      pool,
+      now,
+      drafting: closeOutDrafts.drafting,
+    }),
     media,
     documents: createDocumentsService({ pool }),
     requests: createRequestsService({ pool, media }),
