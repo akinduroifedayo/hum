@@ -44,6 +44,12 @@ export interface DraftPlacement {
   crew_id: string | null;
   /** Why the AI placed it there; cleared once the Planner moves it. */
   reason: string | null;
+  /**
+   * The Planner's lead and start time; absent keeps the work order's. The
+   * AI never sets them: it sees no people.
+   */
+  lead_id?: string | null;
+  start_time?: string | null;
 }
 
 export interface DraftRow {
@@ -52,6 +58,9 @@ export interface DraftRow {
   shift_id: string;
   crew_id: string | null;
   reason: string | null;
+  /** The accountable Lead and optional `HH:MM` start the confirm saves. */
+  lead_id: string | null;
+  start_time: string | null;
   preview: PlacementPreview;
   warnings: string[];
   valid: boolean;
@@ -250,6 +259,11 @@ export function proposeWeekDraft({
         shift_id: p.shift_id,
         crew_id: p.crew_id,
         reason: p.reason,
+        lead_id: p.lead_id === undefined ? order.lead_id : p.lead_id,
+        start_time:
+          p.start_time === undefined
+            ? order.scheduled_start_time
+            : p.start_time,
         preview,
         warnings: warningsOf(preview),
         valid: problem === null,
@@ -287,19 +301,29 @@ export function proposeWeekDraft({
 /**
  * The proposal with one work order moved to `to` (or added from the
  * backlog), or taken out with `to` null, every preview worked out again.
+ * A lead or start time `to` leaves out stays as the row had it.
  */
 export function editDraftPlacement(
   proposal: Proposal,
   workOrderId: string,
-  to: { day: string; shiftId: string; crewId: string | null } | null,
+  to: {
+    day: string;
+    shiftId: string;
+    crewId: string | null;
+    leadId?: string | null;
+    startTime?: string | null;
+  } | null,
   ctx: WeekDraftContext,
 ): Proposal {
+  const was = proposal.rows.find((row) => row.order.id === workOrderId);
   const moved: DraftPlacement | null = to && {
     work_order_id: workOrderId,
     day: to.day,
     shift_id: to.shiftId,
     crew_id: to.crewId,
     reason: null,
+    lead_id: to.leadId === undefined ? was?.lead_id : to.leadId,
+    start_time: to.startTime === undefined ? was?.start_time : to.startTime,
   };
   const placements = proposal.rows.flatMap((row): DraftPlacement[] => {
     if (row.order.id === workOrderId) return moved ? [moved] : [];
@@ -310,12 +334,13 @@ export function editDraftPlacement(
         shift_id: row.shift_id,
         crew_id: row.crew_id,
         reason: row.reason,
+        lead_id: row.lead_id,
+        start_time: row.start_time,
       },
     ];
   });
-  const isNew = !proposal.rows.some((row) => row.order.id === workOrderId);
   return proposeWeekDraft({
     ...ctx,
-    placements: moved && isNew ? [...placements, moved] : placements,
+    placements: moved && !was ? [...placements, moved] : placements,
   });
 }

@@ -1,11 +1,13 @@
 import { withActor } from "@hum/db";
 import {
   buildPlannerWeek,
+  isClock,
   isDay,
   type Proposal,
   placementProblem,
   previewPlacement,
   proposeWeekDraft,
+  type WorkOrder,
   weekDaysOf,
   weekDraftOf,
   weekDraftPayload,
@@ -32,6 +34,9 @@ export interface ConfirmPlacement {
   day: string;
   shift_id: string;
   crew_id: string | null;
+  /** The accountable Lead and `HH:MM` start; absent keeps the work order's. */
+  lead_id?: string | null;
+  scheduled_start_time?: string | null;
 }
 
 export interface DraftRowRefusal {
@@ -40,6 +45,11 @@ export interface DraftRowRefusal {
 }
 
 type Refused = { error: "not_found" } | { error: "role_refused" };
+
+const LEAD_WORDS = {
+  notWorker: "Pick a lead who can work at this site",
+  twice: "The lead is already one of the others",
+};
 
 /** What a database refusal means for one row of the draft. */
 const REFUSAL_WORDS: Partial<Record<string, string>> = {
@@ -50,7 +60,27 @@ const REFUSAL_WORDS: Partial<Record<string, string>> = {
   work_order_crew_invalid: "Pick a crew on this shift",
   work_order_needs_schedule: "Needs a day and shift",
   work_order_schedule_incomplete: "Needs a day and shift",
+  work_order_person_invalid: LEAD_WORDS.notWorker,
+  work_order_lead_twice: LEAD_WORDS.twice,
 };
+
+const uuidOrNull = (v: unknown) =>
+  v === null || (typeof v === "string" && UUID.test(v));
+
+/**
+ * Why a new lead can't take the work order, by the plan trigger's rules
+ * (`hum_work_order_plan_rules`): not one of the others, and a worker at the
+ * site (`workers`, from `hum_site_worker`). A lead kept as it was is fine.
+ */
+function leadProblem(
+  lead: string | null | undefined,
+  order: WorkOrder,
+  workers: ReadonlySet<string>,
+): string | null {
+  if (!lead || lead === order.lead_id) return null;
+  if (order.assignee_ids.includes(lead)) return LEAD_WORDS.twice;
+  return workers.has(lead) ? null : LEAD_WORDS.notWorker;
+}
 
 class DraftRefused extends Error {
   row: DraftRowRefusal;
@@ -69,10 +99,15 @@ export function readDraftConfirm(body: unknown): ConfirmPlacement[] | null {
   const out: ConfirmPlacement[] = [];
   for (const row of placements) {
     if (typeof row !== "object" || row === null) return null;
-    const { work_order_id, version, day, shift_id, crew_id } = row as Record<
-      string,
-      unknown
-    >;
+    const {
+      work_order_id,
+      version,
+      day,
+      shift_id,
+      crew_id,
+      lead_id,
+      scheduled_start_time,
+    } = row as Record<string, unknown>;
     if (
       typeof work_order_id !== "string" ||
       !UUID.test(work_order_id) ||
@@ -81,15 +116,24 @@ export function readDraftConfirm(body: unknown): ConfirmPlacement[] | null {
       !isDay(day) ||
       typeof shift_id !== "string" ||
       !UUID.test(shift_id) ||
-      (crew_id !== null && (typeof crew_id !== "string" || !UUID.test(crew_id)))
+      !uuidOrNull(crew_id) ||
+      (lead_id !== undefined && !uuidOrNull(lead_id)) ||
+      (scheduled_start_time !== undefined &&
+        scheduled_start_time !== null &&
+        !isClock(scheduled_start_time))
     )
       return null;
+    const lower = (v: unknown) => (v as string | null)?.toLowerCase() ?? null;
     out.push({
       work_order_id: work_order_id.toLowerCase(),
       version: version as number,
       day,
       shift_id: shift_id.toLowerCase(),
-      crew_id: crew_id === null ? null : crew_id.toLowerCase(),
+      crew_id: lower(crew_id),
+      ...(lead_id === undefined ? {} : { lead_id: lower(lead_id) }),
+      ...(scheduled_start_time === undefined
+        ? {}
+        : { scheduled_start_time: scheduled_start_time as string | null }),
     });
   }
   const ids = new Set(out.map((p) => p.work_order_id));
@@ -204,6 +248,15 @@ export function createWeekDrafts({
           const orders = await workOrdersAt(tx.client, site);
           const shifts = await shiftsOf(tx.client, site);
           const crews = await crewsOf(tx.client, site);
+          const workers = new Set(
+            (
+              await tx.client.query<{ id: string }>(
+                `SELECT who AS id FROM unnest($2::text[]) who
+                 WHERE hum_site_worker($1, who)`,
+                [site, placements.flatMap((p) => p.lead_id ?? [])],
+              )
+            ).rows.map((r) => r.id),
+          );
           const rows = placements.flatMap((p): DraftRowRefusal[] => {
             const order = orders.find((o) => o.id === p.work_order_id);
             const reason = !order
@@ -212,7 +265,7 @@ export function createWeekDrafts({
                 ? "Changed since the draft"
                 : !days.has(p.day)
                   ? "Not in this week"
-                  : placementProblem(
+                  : (placementProblem(
                       { order, crew_id: p.crew_id },
                       previewPlacement({
                         order,
@@ -224,7 +277,7 @@ export function createWeekDrafts({
                         orders,
                       }),
                       crews,
-                    );
+                    ) ?? leadProblem(p.lead_id, order, workers));
             return reason ? [{ work_order_id: p.work_order_id, reason }] : [];
           });
           if (rows.length > 0) return { error: "draft_invalid" as const, rows };
@@ -245,6 +298,10 @@ export function createWeekDrafts({
                   crew_id: p.crew_id,
                   scheduled_day: p.day,
                   scheduled_shift_id: p.shift_id,
+                  ...(p.lead_id === undefined ? {} : { lead_id: p.lead_id }),
+                  ...(p.scheduled_start_time === undefined
+                    ? {}
+                    : { scheduled_start_time: p.scheduled_start_time }),
                 },
               );
               if ("error" in saved) refuse(saved.error);

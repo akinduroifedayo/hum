@@ -76,6 +76,22 @@ export interface WeekScheduleChange {
   created_at: string;
 }
 
+/** A lock or an unlock of a week (`planner_week_event`). Never changes. */
+export interface WeekLockEvent {
+  id: string;
+  site_id: string;
+  week_start: string;
+  kind: "locked" | "unlocked";
+  /** The baseline the lock made, or the one the unlock kept. */
+  baseline_id: string;
+  /** The unlock's reason; null for a lock. */
+  reason: string | null;
+  actor_name: string;
+  created_by: string;
+  /** When the week was locked or unlocked. */
+  created_at: string;
+}
+
 export const MAX_UNLOCK_REASON_LENGTH = 500;
 
 export function mayLockWeek(roles: readonly Role[]): boolean {
@@ -230,6 +246,32 @@ export function weekScheduleChangeOf(row: unknown): WeekScheduleChange | null {
   };
 }
 
+export function weekLockEventOf(row: unknown): WeekLockEvent | null {
+  if (!isObject(row)) return null;
+  const fields = {
+    id: id(row.id),
+    site_id: id(row.site_id),
+    week_start: day(row.week_start),
+    baseline_id: id(row.baseline_id),
+    actor_name: text(row.actor_name),
+    created_by: text(row.created_by),
+    created_at: time(row.created_at),
+  };
+  const reason = optional(row.reason, text);
+  if (
+    Object.values(fields).some((v) => v === null) ||
+    (row.kind !== "locked" && row.kind !== "unlocked") ||
+    reason === undefined ||
+    (reason === null) !== (row.kind === "locked")
+  )
+    return null;
+  return {
+    ...(fields as { [K in keyof typeof fields]: string }),
+    kind: row.kind,
+    reason,
+  };
+}
+
 export type BreakInWhy = "added" | "worked";
 
 export interface WeekReport {
@@ -339,5 +381,87 @@ export function weekReport({
         : `${completedCount} of ${baselineCount} · ${compliance}%`,
     breakIn,
     breakInCount: breakIn.length,
+  };
+}
+
+/** A baseline of the week with its place in lock order and its report. */
+export interface NumberedBaseline {
+  /** 1 for the week's first lock, counting up with each relock. */
+  number: number;
+  baseline: WeekBaseline;
+  report: WeekReport;
+}
+
+/** A change or a lock event, with the number of the baseline in force then. */
+export type WeekHistoryItem = { baseline: number } & (
+  | { kind: "change"; change: WeekScheduleChange }
+  | { kind: "event"; event: WeekLockEvent }
+);
+
+export interface WeekHistory {
+  /** Newest first: the first is the current baseline. */
+  baselines: NumberedBaseline[];
+  /** Changes and lock events, newest first. */
+  items: WeekHistoryItem[];
+}
+
+export interface WeekTimelineInput {
+  baselines: readonly WeekBaseline[];
+  events: readonly WeekLockEvent[];
+  changes: readonly WeekScheduleChange[];
+}
+
+const inLockOrder = (baselines: readonly WeekBaseline[]) =>
+  [...baselines].sort((a, b) => a.created_at.localeCompare(b.created_at));
+
+/**
+ * The week's changes and lock events, newest first, each under the baseline
+ * in force when it happened: the last one made by then. A lock's event is
+ * under the baseline it made, and an unlock's under the one it kept.
+ */
+export function weekTimeline({
+  baselines,
+  events,
+  changes,
+}: WeekTimelineInput): WeekHistoryItem[] {
+  const made = inLockOrder(baselines).map((b) => b.created_at);
+  const under = (at: string) => made.findLastIndex((m) => m <= at) + 1;
+  const at = (item: WeekHistoryItem) =>
+    item.kind === "change" ? item.change.created_at : item.event.created_at;
+  const items: WeekHistoryItem[] = [
+    ...changes.map((change) => ({
+      kind: "change" as const,
+      baseline: under(change.created_at),
+      change,
+    })),
+    ...events.map((event) => ({
+      kind: "event" as const,
+      baseline: under(event.created_at),
+      event,
+    })),
+  ];
+  return items.sort((a, b) => at(b).localeCompare(at(a)));
+}
+
+/**
+ * Every baseline of a week, numbered in lock order and newest first, each
+ * with its own report (`weekReport` against that baseline), and the week's
+ * timeline (`weekTimeline`).
+ */
+export function weekHistory({
+  report,
+  ...timeline
+}: WeekTimelineInput & {
+  report: Omit<WeekReportInput, "baseline">;
+}): WeekHistory {
+  return {
+    baselines: inLockOrder(timeline.baselines)
+      .map((baseline, i) => ({
+        number: i + 1,
+        baseline,
+        report: weekReport({ ...report, baseline }) as WeekReport,
+      }))
+      .reverse(),
+    items: weekTimeline(timeline),
   };
 }

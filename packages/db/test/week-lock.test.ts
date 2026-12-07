@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { after, before, describe, it } from "node:test";
-import type pg from "pg";
+import pg from "pg";
+import { migrate, migrationsDir } from "../src/migrate.ts";
 import {
   type ActorTx,
   createRecord,
@@ -10,16 +14,29 @@ import {
   updateRecord,
   withActor,
 } from "../src/records.ts";
-import { freshDatabase } from "../src/testing.ts";
+import { dropDatabase, freshDatabase } from "../src/testing.ts";
 
 // Locked weeks (#175; WO rules 17 and 18). Sample: Northfield Foods.
 
 const PLANNER = "person:priya-planner";
+const SUPERVISOR = "person:sam-supervisor";
+const EVENTS_MIGRATION = "0039_week_events.sql";
 
 interface Week extends RecordFields {
   locked: boolean;
   baseline_id: string;
+  locked_at: Date;
+  unlocked_at: Date | null;
   unlock_reason: string | null;
+}
+
+interface WeekEvent {
+  kind: string;
+  baseline_id: string;
+  reason: string | null;
+  actor_name: string;
+  created_at: Date;
+  created_by: string;
 }
 
 interface Change {
@@ -98,6 +115,23 @@ async function lock(tx: ActorTx, siteId: string, weekStart: string) {
         locked: true,
         baseline_id: id,
       });
+}
+
+function unlock(tx: ActorTx, week: Week, reason: string) {
+  return updateRecord<Week>(tx, "planner_week", week.id, {
+    locked: false,
+    unlock_reason: reason,
+  });
+}
+
+async function eventsOf(db: pg.Pool, siteId: string): Promise<WeekEvent[]> {
+  return (
+    await db.query<WeekEvent>(
+      `SELECT kind, baseline_id, reason, actor_name, created_at, created_by
+       FROM planner_week_event WHERE site_id = $1 ORDER BY created_at`,
+      [siteId],
+    )
+  ).rows;
 }
 
 async function moveTo(
@@ -300,5 +334,167 @@ describe("locked weeks in the database (#175)", () => {
       updateRecord(tx, "work_order", pump.id, { title: "Reseal pump P-12A" }),
     );
     assert.equal((await changes(pump.id)).length, 3);
+  });
+});
+
+describe("lock and unlock events in the database (#175)", () => {
+  let pool: pg.Pool;
+  let close = async () => {};
+
+  before(async () => {
+    ({ pool, close } = await freshDatabase());
+  });
+  after(() => close());
+
+  it("keeps each lock and unlock with its reason, who and when, through a relock, and never changes one", async () => {
+    const { site } = await withActor(pool, PLANNER, (tx) =>
+      place(tx, "Tulsa Plant 04"),
+    );
+    const first = await withActor(pool, PLANNER, (tx) =>
+      lock(tx, site, "2026-12-07"),
+    );
+    await assert.rejects(
+      withActor(pool, SUPERVISOR, (tx) =>
+        updateRecord(tx, "planner_week", first.id, { locked: false }),
+      ),
+      /planner_week_unlock/,
+    );
+    const unlocked = await withActor(pool, SUPERVISOR, (tx) =>
+      unlock(tx, first, "Shutdown moved"),
+    );
+    const second = await withActor(pool, PLANNER, (tx) =>
+      lock(tx, site, "2026-12-07"),
+    );
+    assert.equal(second.unlock_reason, null);
+
+    const events = await eventsOf(pool, site);
+    assert.deepEqual(
+      events.map((e) => [e.kind, e.baseline_id, e.reason, e.actor_name]),
+      [
+        ["locked", first.baseline_id, null, PLANNER],
+        ["unlocked", first.baseline_id, "Shutdown moved", SUPERVISOR],
+        ["locked", second.baseline_id, null, PLANNER],
+      ],
+    );
+    assert.deepEqual(
+      events.map((e) => e.created_at.getTime()),
+      [first.locked_at, unlocked.unlocked_at, second.locked_at].map((d) =>
+        d?.getTime(),
+      ),
+    );
+    assert.deepEqual(
+      events.map((e) => e.created_by),
+      [PLANNER, SUPERVISOR, PLANNER],
+    );
+
+    await assert.rejects(
+      withActor(pool, PLANNER, (tx) =>
+        tx.client.query(
+          "UPDATE planner_week_event SET reason = 'Edited' WHERE site_id = $1",
+          [site],
+        ),
+      ),
+    );
+    await assert.rejects(
+      withActor(pool, PLANNER, (tx) =>
+        tx.client.query("DELETE FROM planner_week_event WHERE site_id = $1", [
+          site,
+        ]),
+      ),
+    );
+    assert.deepEqual(await eventsOf(pool, site), events);
+  });
+
+  it("0039 gives weeks locked before it one lock per baseline and the unlock of a week unlocked now", async () => {
+    const url = new URL(pool.options.connectionString as string);
+    const name = `${url.pathname.slice(1)}_events`;
+    await pool.query(`CREATE DATABASE ${name}`);
+    url.pathname = `/${name}`;
+    const old = new pg.Pool({ connectionString: url.toString() });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-migrations-"));
+    try {
+      for (const file of fs.readdirSync(migrationsDir))
+        if (file.endsWith(".sql") && file < EVENTS_MIGRATION)
+          fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
+      await migrate(old, dir);
+      const { site } = await withActor(old, PLANNER, (tx) =>
+        place(tx, "Older Plant"),
+      );
+      const first = await withActor(old, PLANNER, (tx) =>
+        lock(tx, site, "2026-12-07"),
+      );
+      await withActor(old, SUPERVISOR, (tx) =>
+        unlock(tx, first, "Overwritten by the relock"),
+      );
+      const second = await withActor(old, PLANNER, (tx) =>
+        lock(tx, site, "2026-12-07"),
+      );
+      const now = await withActor(old, SUPERVISOR, (tx) =>
+        unlock(tx, second, "Shutdown moved"),
+      );
+      const kept = await withActor(old, PLANNER, (tx) =>
+        lock(tx, site, "2026-12-14"),
+      );
+      const made = (
+        await old.query<{ id: string; created_at: Date }>(
+          "SELECT id, created_at FROM planner_week_baseline WHERE site_id = $1",
+          [site],
+        )
+      ).rows;
+      const madeAt = (id: string) =>
+        made.find((b) => b.id === id)?.created_at.getTime();
+
+      const applied = await migrate(old);
+      assert.equal(applied[0], EVENTS_MIGRATION);
+      const events = await eventsOf(old, site);
+      assert.deepEqual(
+        events.map((e) => [
+          e.kind,
+          e.baseline_id,
+          e.reason,
+          e.actor_name,
+          e.created_at.getTime(),
+          e.created_by,
+        ]),
+        [
+          [
+            "locked",
+            first.baseline_id,
+            null,
+            PLANNER,
+            madeAt(first.baseline_id),
+            "system:migration",
+          ],
+          [
+            "locked",
+            second.baseline_id,
+            null,
+            PLANNER,
+            madeAt(second.baseline_id),
+            "system:migration",
+          ],
+          [
+            "unlocked",
+            second.baseline_id,
+            "Shutdown moved",
+            SUPERVISOR,
+            now.unlocked_at?.getTime(),
+            "system:migration",
+          ],
+          [
+            "locked",
+            kept.baseline_id,
+            null,
+            PLANNER,
+            madeAt(kept.baseline_id),
+            "system:migration",
+          ],
+        ],
+      );
+    } finally {
+      await old.end();
+      fs.rmSync(dir, { recursive: true, force: true });
+      await dropDatabase(pool, name);
+    }
   });
 });
