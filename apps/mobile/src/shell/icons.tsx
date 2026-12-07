@@ -1,5 +1,6 @@
 import { View } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
+import { brandGlyphs } from "./brand-icons.ts";
 
 type Shape = (
   | { d: string }
@@ -401,6 +402,7 @@ const glyphs = {
     strokeWidth: 1.75,
     shapes: [{ circle: [12, 12, 8.5] }, { d: "M12 11v5.5M12 7.75h.01" }],
   },
+  ...brandGlyphs,
 } satisfies Record<string, Glyph>;
 
 export type IconName = keyof typeof glyphs;
