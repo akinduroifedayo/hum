@@ -35,11 +35,11 @@ const SKIP_FILES = new Set(["packages/session/src/asset-type-icons.ts"]);
 // JSX props that carry words. Any other prop (className, href, kind, ...) is
 // code, so its string is left alone.
 const TEXT_PROP =
-  /^(children|text|alt|title|placeholder|label|aria-label|aria-description|aria-valuetext|aria-roledescription|accessibilityLabel|accessibilityHint|accessibilityValue|hint|tooltip|caption|description|heading|subtitle|message|summary|help|prompt|body)$|(Label|Title|Text|Placeholder|Hint|Message|Description|Heading|Caption|Summary|Subtitle|Body|Help|Empty|Cta|Confirm|Prompt)$/;
+  /^(children|text|alt|title|placeholder|label|aria-label|aria-description|aria-valuetext|aria-roledescription|accessibilityLabel|accessibilityHint|accessibilityValue|hint|tooltip|caption|description|heading|subtitle|message|summary|help|prompt|body|detail)$|(Label|Title|Text|Placeholder|Hint|Message|Description|Heading|Caption|Summary|Subtitle|Body|Help|Empty|Cta|Confirm|Prompt|Detail)$/;
 
 // Object keys whose string values are code even when they look like words.
 const CODE_KEY =
-  /^(className|style|fontFamily|key|id|testID|nativeID|type|kind|tone|variant|size|icon|href|src|path|route|url|method|mime|mimeType|accept|d|viewBox|fill|stroke|transform|role|mode|table|op|field|scope|sql|query|why|roles|allowed|ownOnly|format|encoding|lang|locale|align|textAlign|direction|position|display|justifyContent|alignItems|flexDirection|overflow|cursor|easing|pointerEvents|day|month|year|weekday|hour|minute|second|era|timeZone|timeZoneName|hourCycle|dateStyle|timeStyle|numberingSystem|currency|currencyDisplay|unitDisplay|notation|keyboardType|returnKeyType|textContentType|autoCapitalize|autoComplete|inputMode|enterKeyHint)$/;
+  /^(className|style|fontFamily|key|id|testID|nativeID|type|kind|tone|variant|size|icon|href|src|path|route|url|method|mime|mimeType|accept|d|viewBox|fill|stroke|transform|role|mode|table|op|field|scope|sql|query|specRule|specNote|why|roles|allowed|ownOnly|format|encoding|lang|locale|align|textAlign|direction|position|display|justifyContent|alignItems|flexDirection|overflow|cursor|easing|pointerEvents|day|month|year|weekday|hour|minute|second|era|timeZone|timeZoneName|hourCycle|dateStyle|timeStyle|numberingSystem|currency|currencyDisplay|unitDisplay|notation|keyboardType|returnKeyType|textContentType|autoCapitalize|autoComplete|inputMode|enterKeyHint)$/;
 
 // Calls whose string arguments are code: lookups, comparisons, DOM and I/O.
 const CODE_CALL =
@@ -277,12 +277,12 @@ function isTextAttribute(attribute) {
   const type = attribute.parent.properties.find(
     (other) => ts.isJsxAttribute(other) && other.name.getText() === "type",
   );
-  return (
-    type?.initializer !== undefined &&
-    ["submit", "button", "reset"].includes(
-      (stringOf(literalIn(type.initializer)) ?? "").toLowerCase(),
-    )
-  );
+  // A type Hum can't read here (an expression or a spread) may be a button.
+  if (!type)
+    return attribute.parent.properties.some(ts.isJsxSpreadAttribute);
+  const literal = type.initializer && stringOf(literalIn(type.initializer));
+  if (literal === undefined) return true;
+  return ["submit", "button", "reset"].includes(literal.toLowerCase());
 }
 
 // Whether the string at `node` lands where a person reads it: a text prop, a
@@ -295,6 +295,8 @@ function isShownPlace(source, node) {
     isWrapper(at.parent) ||
     ts.isArrayLiteralExpression(at.parent) ||
     ts.isSpreadElement(at.parent) ||
+    ts.isTemplateSpan(at.parent) ||
+    ts.isTemplateExpression(at.parent) ||
     (ts.isBinaryExpression(at.parent) &&
       at.parent.operatorToken.kind === ts.SyntaxKind.PlusToken) ||
     (ts.isConditionalExpression(at.parent) && at.parent.condition !== at) ||
@@ -322,14 +324,22 @@ function isShownPlace(source, node) {
   return false;
 }
 
+// An `i18n-ignore` comment covers its own line, the line below, and a whole
+// statement or property that starts on the line below (a table of codes).
 function ignored(source, node) {
   if (/^(\s*\/\/[^\n]*\n)*\s*\/\/ i18n-ignore-file:/.test(source.text))
     return true;
-  const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
   const lines = source.text.split("\n");
-  return [line, line - 1].some(
-    (at) => at >= 0 && lines[at]?.includes("i18n-ignore"),
-  );
+  const marked = (at) => at >= 0 && /\/\/ i18n-ignore:/.test(lines[at] ?? "");
+  const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+  if (marked(line) || marked(line - 1)) return true;
+  for (let at = node.parent; at && !ts.isSourceFile(at); at = at.parent) {
+    const start = at.getStart(source);
+    const where = source.getLineAndCharacterOfPosition(start);
+    const leading = lines[where.line].slice(0, where.character);
+    if (leading.trim() === "" && marked(where.line - 1)) return true;
+  }
+  return false;
 }
 
 export function parse(fileName, text) {

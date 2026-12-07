@@ -232,3 +232,50 @@ test("body props, spreads, concatenation and any-case input types count; SQL and
   `;
   assert.deepEqual(texts(code, "a.ts"), ["Close-out", "Sign-in"]);
 });
+
+test("an ignore comment above a statement covers the whole table", () => {
+  const code = `
+    // i18n-ignore: role codes stored in records; roleName() shows them
+    export const roles = [
+      "Requester",
+      "Team lead",
+    ] as const;
+    export const labels = {
+      // i18n-ignore: spec cross-reference
+      rule: [
+        "WO rule 4",
+      ],
+      title: "Still counted",
+    };
+  `;
+  assert.deepEqual(texts(code, "a.ts"), ["Still counted"]);
+});
+
+test("detail props, template slots, unreadable input types count; only an i18n-ignore: comment ignores", () => {
+  const code = `
+    const a = <DocumentRow detail="No documents yet" />;
+    const b = <Row detail={\`\${n} \${n === 1 ? "document" : "documents"}\`} />;
+    const c = <span>{[\`\${ok ? "retry" : ""}\`]}</span>;
+    const d = <Note body={\`\${x ?? "later"}\`} />;
+    const e = parts.join(\`\${last ? "and" : ""}\`);
+    m.set("k", { label: \`\${done ? "ready" : ""}\` });
+    const f = <input type={kind} value="Go on" />;
+    const g = <input {...rest} value="Send it" />;
+    const h = <input value="typed text" />;
+    const i = sql\`\${x ? "asc" : ""}\`;
+    // See i18n-ignore documentation
+    const j = <p>Brand new words</p>;
+  `;
+  assert.deepEqual(texts(code, "a.tsx"), [
+    "No documents yet",
+    "document",
+    "documents",
+    "retry",
+    "later",
+    "and",
+    "ready",
+    "Go on",
+    "Send it",
+    "Brand new words",
+  ]);
+});
