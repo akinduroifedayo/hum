@@ -111,6 +111,8 @@ export type Receipt = (
   | {
       change_id: string;
       outcome: "applied" | "merged" | "conflict";
+      /** The existing asset stop shared by an on-the-spot create or restarted through its provisional ID. */
+      downtime_id?: string;
       record_version: number;
       field_versions: Record<string, number>;
       conflicts: ConflictRef[];

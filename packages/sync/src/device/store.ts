@@ -1016,16 +1016,21 @@ export class DeviceStore {
   }
 
   /** Keep projecting a start's timer and downtime until the site finishes pulling all of that write. */
-  onTheSpotStarts(): (Change & { on_the_spot: OnTheSpotStart })[] {
+  onTheSpotStarts(): (Change & {
+    on_the_spot: OnTheSpotStart;
+    shared_downtime_id: string | null;
+  })[] {
     return this.db
-      .all<OutboxRow>(`${OUTBOX} WHERE outbox.table_name = 'work_order'
-      AND json_type(change, '$.on_the_spot') = 'object'
-      AND (outbox.state <> 'sent' OR json_extract(receipt, '$.outcome') = 'applied')
-      ORDER BY seq`)
-      .map(
-        (row) =>
-          JSON.parse(row.change) as Change & { on_the_spot: OnTheSpotStart },
-      );
+      .all<{ change: string; shared_downtime_id: string | null }>(
+        `SELECT change, json_extract(receipt,'$.downtime_id') AS shared_downtime_id FROM outbox
+       WHERE table_name = 'work_order' AND json_type(change, '$.on_the_spot') = 'object'
+       AND (state <> 'sent' OR json_extract(receipt, '$.outcome') = 'applied')
+       ORDER BY seq`,
+      )
+      .map((row) => ({
+        ...(JSON.parse(row.change) as Change & { on_the_spot: OnTheSpotStart }),
+        shared_downtime_id: row.shared_downtime_id,
+      }));
   }
 
   pendingCount(state?: Exclude<OutboxState, "sent">): number {
@@ -1173,6 +1178,17 @@ export class DeviceStore {
           "UPDATE outbox SET state = 'sent', receipt = ? WHERE seq = ?",
           [JSON.stringify(receipt), entry.seq],
         );
+        if (
+          receipt.outcome === "applied" &&
+          receipt.downtime_id &&
+          entry.change.table === "asset_downtime" &&
+          entry.change.fields.kind === "downtime_restart"
+        ) {
+          this.db.run(
+            "UPDATE outbox SET record_id = ?, change = json_set(change, '$.record_id', ?) WHERE seq = ?",
+            [receipt.downtime_id, receipt.downtime_id, entry.seq],
+          );
+        }
         this.rebaseLaterEdits(entry, receipt);
         this.dropSettledRefusal(entry.change, receipt);
       }

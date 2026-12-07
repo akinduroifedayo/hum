@@ -4062,7 +4062,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderStyle: "dashed",
     borderRadius: radius.sm,
-    paddingHorizontal: spacing.unit,
+    paddingHorizontal: spacing.sm,
   },
   assetPlate: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   fill: { flex: 1 },

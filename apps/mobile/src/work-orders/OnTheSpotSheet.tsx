@@ -51,6 +51,7 @@ export function OnTheSpotSheet({
   const [stopped, setStopped] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [tried, setTried] = useState(false);
   const submitted = useRef(false);
   useBack(onClose);
@@ -64,6 +65,7 @@ export function OnTheSpotSheet({
   };
   const save = () => {
     setTried(true);
+    setSaveFailed(false);
     if (!asset || !urgency || titleProblem(title) || submitted.current) return;
     submitted.current = true;
     const result = source.start({
@@ -77,7 +79,7 @@ export function OnTheSpotSheet({
     if (result.ok) onClose();
     else {
       submitted.current = false;
-      setScanError(true);
+      setSaveFailed(true);
     }
   };
   return (
@@ -117,9 +119,21 @@ export function OnTheSpotSheet({
           style={styles.fill}
           bar={
             <PinnedActionBar>
+              {saveFailed ? (
+                <HumText
+                  type="body"
+                  color={colors.redlineText}
+                  accessibilityLiveRegion="assertive"
+                >
+                  {t("mobile.onTheSpot.saveFailed")}
+                </HumText>
+              ) : null}
               <PrimaryButton
                 gloved
                 label={t("mobile.onTheSpot.start")}
+                leading={
+                  <Icon name="play" color={colors.ctaPrimaryFg} size={18} />
+                }
                 onPress={save}
               />
             </PinnedActionBar>
@@ -211,7 +225,11 @@ export function OnTheSpotSheet({
                   label: urgencyLabels[value],
                   sub: urgencyLines[value],
                 }))}
-                error={tried && !urgency ? t("mobile.onTheSpot.urgency") : null}
+                error={
+                  tried && !urgency
+                    ? t("mobile.onTheSpot.urgencyRequired")
+                    : null
+                }
               />
               {running.length ? (
                 <HumText type="body" color={colors.textSecondary}>

@@ -169,11 +169,13 @@ export async function holdsOf(
 export async function timeOf(
   db: Db,
   workOrderId: string,
+  person?: string,
 ): Promise<WorkOrderTime[]> {
   const res = await db.query(
     `SELECT * FROM work_order_time WHERE work_order_id = $1
+     ${person ? "AND person_id = $2" : ""}
      ORDER BY coalesce(started_at, ended_at), created_at, id`,
-    [workOrderId],
+    person ? [workOrderId, person] : [workOrderId],
   );
   return res.rows
     .map(workOrderTimeOf)
@@ -403,8 +405,7 @@ export async function stopTimersForComplete(
   }
 }
 
-/** Close this technician’s prior intervals at the start they sent. A later start on
- * another device bounds this one, even if that later interval has already ended. */
+/** A late start keeps time up to the next recorded start, or zero if that time is already logged. */
 export async function switchTimersForStart(
   tx: ActorTx,
   site: string,
@@ -417,25 +418,46 @@ export async function switchTimersForStart(
     "SELECT pg_advisory_xact_lock(hashtextextended('work-timer:' || $1::text, 0))",
     [person],
   );
-  const candidates = await tx.client.query<{ id: string }>(
-    `SELECT w.id FROM work_order w WHERE w.site_id = $1 AND w.status NOT IN ('complete', 'closed', 'cancelled')
-       AND EXISTS (SELECT 1 FROM work_order_time t WHERE t.work_order_id = w.id AND t.person_id = $2 AND t.kind = 'start')
-       ORDER BY w.id FOR NO KEY UPDATE`,
-    [site, person],
+  const candidates = await tx.client.query<{
+    id: string;
+    status: WorkOrder["status"];
+  }>(
+    `SELECT w.id, w.status FROM work_order w WHERE w.id IN (
+       SELECT t.work_order_id FROM work_order_time t
+       LEFT JOIN work_order_hold h ON h.id = t.hold_id
+       WHERE t.site_id = $1 AND t.person_id = $2 AND t.kind IN ('start', 'stop')
+         AND h.end_kind IS DISTINCT FROM 'undone'
+       GROUP BY t.work_order_id
+       HAVING min(t.started_at) <= $3 AND (
+         max(t.ended_at) > $3 OR max(t.started_at) >= coalesce(max(t.ended_at), '-infinity')))
+     ORDER BY w.id FOR NO KEY UPDATE`,
+    [site, person, at],
   );
   const next = await tx.client.query<{ at: Date | null }>(
     "SELECT min(started_at) AS at FROM work_order_time WHERE site_id=$1 AND person_id=$2 AND kind='start' AND started_at > $3",
     [site, person, at],
   );
-  const switchedAt = next.rows[0]?.at?.toISOString() ?? null;
-  for (const { id: previous } of candidates.rows) {
+  let switchedAt = next.rows[0]?.at?.toISOString() ?? null;
+  for (const { id: previous, status } of candidates.rows) {
     const sheet = timeSheet(
-      await timeOf(tx.client, previous),
+      await timeOf(tx.client, previous, person),
       await holdsOf(tx.client, previous),
       at,
     );
-    const since = sheet.people.find((p) => p.person_id === person)?.running;
-    if (!since || since > at) continue;
+    const mine = sheet.people[0];
+    if (
+      mine?.intervals.some(
+        (interval) =>
+          !interval.manual &&
+          interval.started_at <= at &&
+          interval.ended_at !== null &&
+          at < interval.ended_at,
+      )
+    )
+      switchedAt = at;
+    const since = mine?.running;
+    if (!since || since > at || status === "complete" || isLocked(status))
+      continue;
     const seen = timerSnapshot.find(
       (p) => p.work_order_id === previous && p.since === since,
     );

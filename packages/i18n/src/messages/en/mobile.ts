@@ -12,6 +12,8 @@ export const mobile = {
     "No connection. It starts on this phone now. Code given when it uploads; the planner sees it then.",
   "mobile.onTheSpot.start": "Create and start",
   "mobile.onTheSpot.urgency": "Choose urgency",
+  "mobile.onTheSpot.urgencyRequired": "Choose an urgency.",
+  "mobile.onTheSpot.saveFailed": "Couldn’t start this work order. Try again.",
   "mobile.onTheSpot.titleLength": "Describe the problem in 1–200 characters.",
   "mobile.onTheSpot.scanMiss": "Choose an active asset saved at this site.",
   "mobile.onTheSpot.switch": "Starting this pauses your timer on {work}.",

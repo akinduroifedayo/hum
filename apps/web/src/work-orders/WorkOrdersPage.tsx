@@ -1986,17 +1986,17 @@ function Queue({
             >
               <span className="wo-card-line">
                 <span className="hum-tag-id">{codeOf(w)}</span>
-                {w.unplanned ? (
-                  <span className="wo-unplanned">
-                    {t("web.workOrders.unplanned")}
-                  </span>
-                ) : null}
                 {isStopped(w) ? <StoppedSignal /> : null}
                 <StatusPill status={w.status} />
               </span>
               <span className="wo-card-title">{w.title}</span>
               {breakIn.has(w.id) ? <BreakInPill /> : null}
               <span className="wo-card-meta">
+                {w.unplanned ? (
+                  <span className="wo-unplanned">
+                    {t("web.workOrders.unplanned")}
+                  </span>
+                ) : null}
                 {[
                   placeCode(w),
                   words.priority(w.priority),

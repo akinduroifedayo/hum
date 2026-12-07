@@ -427,7 +427,9 @@ interface RecordCommand {
     madeAt: Date | null,
     now: () => number,
   ): Promise<
-    | { row: Pick<RecordFields, "version" | "field_versions"> }
+    | {
+        row: Pick<RecordFields, "version" | "field_versions"> & { id?: string };
+      }
     | AssetCommandError
     | DowntimeError
     | WorkOrderCommandError
@@ -801,12 +803,14 @@ export function createSyncService({
       );
       if ("error" in stop) return commandRefusal(change, stop);
     }
+    let sharedStop: string | undefined;
     if (start.machine_stopped) {
-      const open = await tx.client.query(
-        "SELECT 1 FROM asset_downtime WHERE asset_id = $1 AND restarted_at IS NULL AND deleted_at IS NULL",
+      const open = await tx.client.query<{ id: string }>(
+        "SELECT id FROM asset_downtime WHERE asset_id = $1 AND restarted_at IS NULL AND deleted_at IS NULL",
         [fields.asset_id],
       );
-      if (!open.rowCount) {
+      sharedStop = open.rows[0]?.id;
+      if (!sharedStop) {
         const stop = await insertAssetDowntime(
           tx,
           who.person_id,
@@ -826,6 +830,7 @@ export function createSyncService({
     return {
       change_id: change.change_id,
       outcome: "applied",
+      ...(sharedStop && { downtime_id: sharedStop }),
       record_version: order.version,
       field_versions: order.field_versions,
       conflicts: [],
@@ -1175,6 +1180,10 @@ export function createSyncService({
       return {
         change_id: change.change_id,
         outcome: "applied",
+        ...(entry.table === "asset_downtime" &&
+          parsed.kind === "downtime_restart" &&
+          result.row.id &&
+          result.row.id !== change.record_id && { downtime_id: result.row.id }),
         record_version: result.row.version,
         field_versions: result.row.field_versions,
         conflicts: [],
