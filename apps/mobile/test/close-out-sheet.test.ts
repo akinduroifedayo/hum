@@ -648,6 +648,52 @@ describe("Complete from the sheet on the phone, with no signal (#162)", () => {
     ]);
   });
 
+  it("keeps made_offline false for work done while Hum answered, when an earlier reply is lost (#396)", async () => {
+    const store = phone([], true, () => false);
+    logTime(store, WO, MARCO, {
+      kind: "manual",
+      started_at: at("08:00"),
+      ended_at: at("09:40"),
+    });
+    let loseReply = () => {};
+    const replyLost: Transport = {
+      push: () =>
+        new Promise((_, reject) => {
+          loseReply = () => reject(new TransportError("reply lost"));
+        }),
+      pull: async () => ({
+        sites: [SITE],
+        pages: [{ site_id: SITE, cursor: "c2", more: false, rows: [] }],
+      }),
+    };
+    const engine = new SyncEngine(store, replyLost);
+    const pushing = engine.push();
+    assert.ok(completeWithCloseOut(store, WO, typed, holds(store), now()).ok);
+    assert.equal(await engine.pull(), true);
+    loseReply();
+    assert.equal(await pushing, false);
+
+    const sent: boolean[] = [];
+    const back: Transport = {
+      async push({ changes }) {
+        for (const c of changes)
+          if (c.table !== "work_order_time") sent.push(c.made_offline === true);
+        return {
+          receipts: changes.map((c) => ({
+            change_id: c.change_id,
+            outcome: "applied" as const,
+            record_version: 1,
+            field_versions: {},
+            conflicts: [],
+          })),
+        };
+      },
+      pull: () => Promise.reject(new TransportError("not needed")),
+    };
+    assert.equal(await new SyncEngine(store, back).push(), true);
+    assert.deepEqual(sent, [false, false, false]);
+  });
+
   it("keeps made_offline false when the first upload try reaches Hum", async () => {
     const store = phone([], true, () => false);
     logTime(store, WO, MARCO, {
