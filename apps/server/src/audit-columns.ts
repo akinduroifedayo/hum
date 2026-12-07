@@ -14,6 +14,7 @@ import {
   isDay,
   isFieldKind,
   isPriority,
+  isWeekStart,
   mainPhotoOf,
   readinessCheckLabels,
   readinessOf,
@@ -23,6 +24,7 @@ import {
   siteDayTime,
   urgencyLabels,
   WEEKDAY_SHORT,
+  weekRangeLabel,
   workOrderStatusLabels,
   workTypeLabels,
 } from "@hum/session";
@@ -622,6 +624,21 @@ export const AUDIT_COLUMNS = {
     },
     effective_on: calendarDay("Takes effect"),
     archived_at: siteTime("Archived"),
+  },
+  /** Lock and unlock are worded in `audit.ts`: the week, and the reason to unlock (#175). */
+  planner_week: {
+    ...RECORD,
+    ...hidden("site_id", "baseline_id", "locked_by_name", "unlocked_by_name"),
+    week_start: {
+      name: "Week",
+      show: (v) => (isWeekStart(v) ? weekRangeLabel(v) : UNSHOWN),
+    },
+    locked: yesNo("Locked"),
+    locked_at: siteTime("Locked at"),
+    locked_by: person("Locked by"),
+    unlocked_at: siteTime("Unlocked at"),
+    unlocked_by: person("Unlocked by"),
+    unlock_reason: literal("Why it was unlocked"),
   },
   site_crew: {
     ...RECORD,

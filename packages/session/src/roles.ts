@@ -119,6 +119,13 @@ export const permissions = {
     specRule: "WO rule 4",
     specNote: "technicians still create on-the-spot work",
   },
+  lockWeek: {
+    specLabel: "Lock or unlock the week, with a reason to unlock",
+    allowed: ["Planner"],
+    specRule: "WO rule 17",
+    specNote:
+      "only the Planner, per DESIGN.md's product lead decision on the week lock",
+  },
   editWorkOrders: {
     specLabel:
       "Edit a work order's title, work type, sub-type, description and estimate",
