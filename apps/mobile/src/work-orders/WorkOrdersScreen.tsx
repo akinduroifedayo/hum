@@ -290,7 +290,12 @@ export interface PhoneWorkOrders {
   personId: string;
   roles: readonly Role[];
   /** A Planner's assignment and schedule, queued with or without signal. */
-  plan: (id: string, changes: PlanChanges, status?: string) => PlanResult;
+  plan: (
+    id: string,
+    changes: PlanChanges,
+    status?: string,
+    reason?: string,
+  ) => PlanResult;
   discard: (order: WorkOrderNode) => void;
   review: (
     table: string,
