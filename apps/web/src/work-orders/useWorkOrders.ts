@@ -48,7 +48,7 @@ export interface WorkOrders {
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
   update: (
     id: string,
-    changes: WorkOrderChanges & PlanChanges,
+    changes: WorkOrderChanges & PlanChanges & { reason?: string },
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
   move: (
     id: string,
