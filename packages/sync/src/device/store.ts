@@ -1052,12 +1052,22 @@ export class DeviceStore {
     });
   }
 
-  /** Ends a try: rows still Uploading go back to Queued. */
+  /**
+   * Ends a try: rows still Uploading go back to Queued. A try that found no
+   * connection marks its first-try changes made offline, and the changes
+   * never tried yet (held behind it on their record, #396) with them.
+   */
   markQueued(
     changeIds: string[],
     reason: "retry" | "offline-on-first-attempt" = "retry",
   ): void {
     this.db.transaction(() => {
+      if (reason === "offline-on-first-attempt")
+        this.db.run(
+          `UPDATE outbox SET change = json_set(change, '$.made_offline', json('true'))
+           WHERE attempts = 0 AND state <> 'sent'
+             AND json_type(change, '$.made_offline') = 'false'`,
+        );
       for (const id of changeIds) {
         this.sending.delete(id);
         this.db.run(
