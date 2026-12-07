@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type DocumentError,
   type DocumentFile,
@@ -6,9 +7,11 @@ import {
   type DocumentSource,
   documentFileLine,
   documentProvenance,
+  documentViewOf,
   type InstructionRow,
   type VersionRef,
   type WaitingVersion,
+  type WorkOrderDocuments,
   type WorkOrderDocumentsView,
 } from "@hum/session";
 import type { Answer } from "../auth/api.ts";
@@ -36,13 +39,17 @@ export const workOrderDocumentsCopy = {
   deviceFull: "Not enough space on this phone to keep this file.",
   connection: "Connection needed",
   approve: (number: number) => `Approve v${number}`,
+  approveNeedsPdf: "Upload this procedure as a PDF or image to approve it.",
+  approveRefused: t("mobile.documents.approveRefused"),
+  approveMismatch: t("mobile.documents.approveMismatch"),
+  approveFailed: "Couldn't approve this version. Try again.",
+  review: (number: number) => `Review v${number}`,
   use: (number: number) => `Use v${number}`,
   useTitle: (number: number, code: string) => `Use v${number} on ${code}?`,
   useBody: (code: string, from: number, to: number) =>
     `People on ${code} will open v${to} instead of v${from}. If work starts first, it keeps v${from}.`,
   keepVersion: (number: number) => `Keep v${number}`,
   issuedWith: (number: number) => `Issued with work order · v${number}`,
-  waitingVersion: (number: number) => `Version ${number}`,
   keepOnPhones: "Keep on phones",
   started: (code: string, number: number) =>
     `Work started on ${code}, so it keeps v${number}.`,
@@ -147,6 +154,25 @@ export function readingList(
   };
 }
 
+/**
+ * The list a work order's screens read: Hum's current answer, else what the
+ * phone saved, else the last answer. Only the current answer carries powers:
+ * after a refresh that failed, nothing acts on what Hum said before.
+ */
+export function listToRead(source: {
+  online: boolean;
+  failed: boolean;
+  answer: WorkOrderDocuments | null;
+  saved: WorkOrderDocumentsView | null;
+}): ReadingList | null {
+  const { answer, saved } = source;
+  if (source.online && answer && !source.failed)
+    return readingList(answer, answer);
+  if (saved) return readingList(saved, null);
+  if (!answer) return null;
+  return { ...readingList(answer, answer), powers: null, maxFileBytes: null };
+}
+
 /** DESIGN.md "Work order states (#173)": every status word keeps its glyph. */
 export function statusIcon(
   word: string,
@@ -193,8 +219,18 @@ export function availabilityOf(
   }
 }
 
+/** One file in the viewer’s per-opening directory. */
+export interface RenderedCopy {
+  versionId: string;
+  uri: string;
+  digest: string;
+}
+
 export interface RowActions {
-  approve: VersionRef | null;
+  /** The version to approve, with the digest of the file rendered on screen. */
+  approve: (VersionRef & { digest: string }) | null;
+  /** The waiting version is a type Hum can't preview, so it can't be approved here. */
+  needsPdf: boolean;
   use: VersionRef | null;
   /** The switch's value, or null when it isn't shown. */
   keep: boolean | null;
@@ -202,25 +238,58 @@ export interface RowActions {
   archive: boolean;
 }
 
+/** Keeps a pending work-order document action disabled through its answer. */
+export async function runDocumentAction(
+  working: { current: boolean },
+  setBusy: (busy: boolean) => void,
+  submit: () => Promise<void>,
+) {
+  if (working.current) return;
+  working.current = true;
+  setBusy(true);
+  try {
+    await submit();
+  } finally {
+    working.current = false;
+    setBusy(false);
+  }
+}
+
 const NONE: RowActions = {
   approve: null,
+  needsPdf: false,
   use: null,
   keep: null,
   replace: false,
   archive: false,
 };
 
+/** The version on screen is the waiting one Hum lets this person approve. */
+export function approvesOnScreen(row: ReadingRow, viewing: string): boolean {
+  return row.waiting?.approve === true && row.waiting.version_id === viewing;
+}
+
 /**
  * The actions a row's screen offers. Each needs a connection and Hum's own
  * answer, so offline or from the saved copy there are none (hidden, never
- * greyed). Approve shows only on the waiting version itself, so the
- * approver has the file in front of them. `keepAllowed` is the person's
- * Keep on phones power for the document's owner.
+ * greyed). Approve shows only on the waiting version itself, only when Hum
+ * can preview it (PDF or image; `previewable`), and only once its file has
+ * rendered (`shown`, the copy and its digest). Hum checks that
+ * digest against the stored version. A waiting version Hum can't preview asks for a PDF or image
+ * instead. `keepAllowed` is the person's Keep on phones power for the
+ * document's owner.
  */
 export function rowActions(
   row: ReadingRow,
   list: ReadingList,
-  context: { online: boolean; viewing: string; keepAllowed: boolean },
+  context: {
+    online: boolean;
+    viewing: string;
+    previewable: boolean;
+    shown: RenderedCopy | null;
+    refusedUri?: string | null;
+    keepAllowed: boolean;
+  },
 ): RowActions {
   if (!context.online || !list.powers) return NONE;
   if (row.kind === "technical")
@@ -232,16 +301,59 @@ export function rowActions(
           : null,
     };
   const edit = list.powers.edit && !row.archived;
+  const waiting = approvesOnScreen(row, context.viewing) ? row.waiting : null;
   return {
     approve:
-      row.waiting?.approve && row.waiting.version_id === context.viewing
-        ? row.waiting
+      waiting &&
+      context.previewable &&
+      context.shown?.versionId === context.viewing &&
+      context.shown.uri !== context.refusedUri
+        ? {
+            version_id: waiting.version_id,
+            number: waiting.number,
+            digest: context.shown.digest,
+          }
         : null,
+    needsPdf: waiting !== null && !context.previewable,
     use: row.useNewest && row.issued ? row.useNewest : null,
     keep: null,
     replace: edit,
     archive: edit,
   };
+}
+
+/** How a row leads to its waiting version: `Review vN`, or the line asking for a PDF or image. */
+export type WaitingEntry =
+  | { kind: "review"; version: VersionRef }
+  | { kind: "needs_pdf" }
+  | null;
+
+/**
+ * The way in to a row's waiting version, online. A waiting version that
+ * isn't a PDF or image can't be approved, so its approver gets the line
+ * asking for one and nothing to review. Otherwise `Review vN` shows only
+ * when the waiting version isn't the one already open (`viewing`; on the
+ * list, the version the row opens). Hum's answer names the waiting file's
+ * type; without it only a row that opens the waiting version knows it.
+ */
+export function waitingEntry(
+  row: ReadingRow,
+  online: boolean,
+  viewing = row.open.id,
+): WaitingEntry {
+  const waiting = row.waiting;
+  if (!waiting || !online) return null;
+  const type =
+    waiting.mime_type ??
+    (waiting.version_id === row.open.id ? row.open.mime_type : null);
+  if (type !== null && documentViewOf(type) === "download")
+    return { kind: "needs_pdf" };
+  return !waiting.approve || waiting.version_id === viewing
+    ? null
+    : {
+        kind: "review",
+        version: { version_id: waiting.version_id, number: waiting.number },
+      };
 }
 
 /** Add work instruction: editors, online, on work that isn't Closed or Cancelled. */
@@ -272,12 +384,27 @@ export function useVersionProblem(answer: Refused, code: string): string {
   return "Couldn’t change the version. Check your connection and try again.";
 }
 
-export function approveProblem(answer: Refused): string {
-  return answer.kind === "refused" &&
-    (answer.error.error === "not_allowed" ||
-      answer.error.error === "document_approval_role_refused")
-    ? "You no longer have permission to approve this version."
-    : "Couldn’t approve. Check your connection and try again.";
+/**
+ * The inline line after Approve vN fails. Hum no longer offering the
+ * approval, a copy on this phone that isn't Hum's file, and a file type
+ * that can't be approved each say so; anything else asks to try again.
+ */
+export function approveProblem(answer: Refused) {
+  if (answer.kind !== "refused")
+    return { text: copy.approveFailed, invalidate: false };
+  switch (answer.error.error) {
+    case "not_allowed":
+    case "document_approval_role_refused":
+    case "document_version_not_waiting":
+    case "document_archived":
+      return { text: copy.approveRefused, invalidate: true };
+    case "document_digest_mismatch":
+      return { text: copy.approveMismatch, invalidate: true };
+    case "document_not_approvable":
+      return { text: copy.approveNeedsPdf, invalidate: true };
+    default:
+      return { text: copy.approveFailed, invalidate: false };
+  }
 }
 
 export function keepProblem(answer: Refused): string {
@@ -305,4 +432,18 @@ export function technicalGroupTitle(group: {
   if (group.source === "parent") return `From ${name}`;
   if (group.source === "asset_type") return `From asset type ${name}`;
   return `From location ${name}`;
+}
+
+/**
+ * The copy the viewer has drawn:
+ * reachable, rendered, no error. Null until then, and for a copy nobody
+ * hashed (only the approver's is). A download doesn't count.
+ */
+export function shownCopy(state: {
+  reachable: boolean;
+  loaded: boolean;
+  error: boolean;
+  copy: RenderedCopy | null;
+}): RenderedCopy | null {
+  return state.reachable && state.loaded && !state.error ? state.copy : null;
 }

@@ -26,6 +26,9 @@ importers:
       '@expo-google-fonts/geist':
         specifier: 0.4.2
         version: 0.4.2
+      '@hum/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@hum/labels':
         specifier: workspace:*
         version: link:../../packages/labels
