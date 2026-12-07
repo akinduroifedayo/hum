@@ -64,6 +64,7 @@ import {
 } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
+import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { flagProblemText, flagCopy as words } from "./copy.ts";
@@ -370,32 +371,22 @@ export function FlagsScreen({
           </HumText>
           {platform === "ios" ? <View style={styles.navButton} /> : null}
         </View>
-        <ScrollView
-          style={styles.fill}
-          contentContainerStyle={[
-            styles.body,
-            {
-              paddingBottom: pinned ? spacing.lg : bottomInset + spacing["3xl"],
-            },
-          ]}
-          keyboardShouldPersistTaps="handled"
+        <PinnedBarScope
+          bar={pinned ? <PinnedActionBar>{pinned}</PinnedActionBar> : null}
         >
-          {body}
-        </ScrollView>
-        {pinned ? (
-          <View
-            style={[
-              styles.pinned,
-              {
-                paddingBottom: bottomInset + spacing.md,
-                borderTopColor: colors.hairline,
-                backgroundColor: colors.canvas,
-              },
-            ]}
-          >
-            {pinned}
-          </View>
-        ) : null}
+          {(clearance) => (
+            <ScrollView
+              style={styles.fill}
+              contentContainerStyle={[
+                styles.body,
+                { paddingBottom: clearance ?? bottomInset + spacing["3xl"] },
+              ]}
+              keyboardShouldPersistTaps="handled"
+            >
+              {body}
+            </ScrollView>
+          )}
+        </PinnedBarScope>
         {formSheet}
       </View>
     </Modal>
@@ -1118,8 +1109,8 @@ function FlagForm({
   onDone: (saved: FlagSaved) => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const bottomInset = useBottomInset();
   const ios = platform === "ios";
+  const ground = ios && scheme === "dark" ? colors.surface : colors.canvas;
   const [name, setName] = useState(editing?.name ?? start.name);
   const [location, setLocation] = useState(
     editing?.location_id ?? start.location_id ?? data.places[0]?.id ?? "",
@@ -1379,13 +1370,7 @@ function FlagForm({
       <KeyboardAvoidingView
         accessibilityViewIsModal
         behavior={ios ? "padding" : undefined}
-        style={[
-          styles.fill,
-          {
-            backgroundColor:
-              ios && scheme === "dark" ? colors.surface : colors.canvas,
-          },
-        ]}
+        style={[styles.fill, { backgroundColor: ground }]}
       >
         <ScreenBar
           kind="sheet"
@@ -1398,24 +1383,29 @@ function FlagForm({
             )
           }
         />
-        <ScrollView
-          style={styles.fill}
-          contentContainerStyle={styles.body}
-          keyboardShouldPersistTaps="handled"
+        <PinnedBarScope
+          bar={
+            <PinnedActionBar background={ground}>
+              <PrimaryButton
+                label={editing ? words.saveChanges : words.submit}
+                onPress={save}
+              />
+            </PinnedActionBar>
+          }
         >
-          {fields}
-        </ScrollView>
-        <View
-          style={[
-            styles.footer,
-            { paddingBottom: Math.max(bottomInset, spacing.md) },
-          ]}
-        >
-          <PrimaryButton
-            label={editing ? words.saveChanges : words.submit}
-            onPress={save}
-          />
-        </View>
+          {(clearance) => (
+            <ScrollView
+              style={styles.fill}
+              contentContainerStyle={[
+                styles.body,
+                clearance === null ? null : { paddingBottom: clearance },
+              ]}
+              keyboardShouldPersistTaps="handled"
+            >
+              {fields}
+            </ScrollView>
+          )}
+        </PinnedBarScope>
         {overlays}
       </KeyboardAvoidingView>
     </Modal>
@@ -1467,8 +1457,8 @@ function FlagLocationPicker({
   onChoose: (id: string) => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const bottomInset = useBottomInset();
   const ios = platform === "ios";
+  const ground = ios && scheme === "dark" ? colors.surface : colors.canvas;
   const [selected, setSelected] = useState(location);
   const picked = places.find((place) => place.id === selected);
   return (
@@ -1479,13 +1469,7 @@ function FlagLocationPicker({
     >
       <View
         accessibilityViewIsModal
-        style={[
-          styles.fill,
-          {
-            backgroundColor:
-              ios && scheme === "dark" ? colors.surface : colors.canvas,
-          },
-        ]}
+        style={[styles.fill, { backgroundColor: ground }]}
       >
         <ScreenBar
           kind="sheet"
@@ -1498,41 +1482,46 @@ function FlagLocationPicker({
             )
           }
         />
-        <FlatList
-          style={styles.fill}
-          contentContainerStyle={styles.pickerList}
-          data={places}
-          keyExtractor={(place) => place.id}
-          ItemSeparatorComponent={InsetDivider}
-          renderItem={({ item: place }) => (
-            <Press
-              label={placeLabel(place, siteName)}
-              role="radio"
-              state={{ checked: place.id === selected }}
-              onPress={() => setSelected(place.id)}
-              style={[styles.row, { backgroundColor: colors.surface }]}
-            >
-              <PlaceDetails place={place} siteName={siteName} />
-              {place.id === selected ? (
-                <Icon name="check" size={18} color={colors.textPrimary} />
-              ) : null}
-            </Press>
-          )}
-        />
-        <View
-          style={[
-            styles.footer,
-            { paddingBottom: Math.max(bottomInset, spacing.md) },
-          ]}
+        <PinnedBarScope
+          bar={
+            <PinnedActionBar background={ground}>
+              <PrimaryButton
+                label={words.useLocation(picked?.name)}
+                disabled={!picked}
+                onPress={() => {
+                  if (picked) onChoose(picked.id);
+                }}
+              />
+            </PinnedActionBar>
+          }
         >
-          <PrimaryButton
-            label={words.useLocation(picked?.name)}
-            disabled={!picked}
-            onPress={() => {
-              if (picked) onChoose(picked.id);
-            }}
-          />
-        </View>
+          {(clearance) => (
+            <FlatList
+              style={styles.fill}
+              contentContainerStyle={[
+                styles.pickerList,
+                clearance === null ? null : { paddingBottom: clearance },
+              ]}
+              data={places}
+              keyExtractor={(place) => place.id}
+              ItemSeparatorComponent={InsetDivider}
+              renderItem={({ item: place }) => (
+                <Press
+                  label={placeLabel(place, siteName)}
+                  role="radio"
+                  state={{ checked: place.id === selected }}
+                  onPress={() => setSelected(place.id)}
+                  style={[styles.row, { backgroundColor: colors.surface }]}
+                >
+                  <PlaceDetails place={place} siteName={siteName} />
+                  {place.id === selected ? (
+                    <Icon name="check" size={18} color={colors.textPrimary} />
+                  ) : null}
+                </Press>
+              )}
+            />
+          )}
+        </PinnedBarScope>
       </View>
     </Modal>
   );
@@ -2128,12 +2117,6 @@ const styles = StyleSheet.create({
   footerActionText: { fontWeight: "500", textAlign: "center" },
   navTitle: { flex: 1 },
   navTitleCentred: { textAlign: "center" },
-  pinned: {
-    gap: spacing.sm,
-    paddingHorizontal: screenMargin,
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
   body: { padding: screenMargin, gap: spacing.lg },
   stack: { gap: spacing.md },
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
@@ -2190,6 +2173,5 @@ const styles = StyleSheet.create({
     fontSize: 17,
   },
   multiline: { minHeight: 88, textAlignVertical: "top" },
-  footer: { paddingHorizontal: screenMargin, paddingTop: spacing.md },
   pickerList: { paddingHorizontal: screenMargin, paddingVertical: spacing.sm },
 });
