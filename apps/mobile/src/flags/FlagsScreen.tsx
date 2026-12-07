@@ -2013,9 +2013,15 @@ function AttachForm({
       ) : null}
       {query.trim() !== "" && elsewhere.length > 0 ? (
         <Group title={words.attachElsewhere(data.siteName, elsewhere.length)}>
-          {elsewhere.map((a) =>
-            row(a, data.places.find((p) => p.id === a.location_id)?.path),
-          )}
+          {elsewhere.map((a) => {
+            const place = data.places.find((p) => p.id === a.location_id);
+            return row(
+              a,
+              place
+                ? [place.path, place.name].filter(Boolean).join(" › ")
+                : undefined,
+            );
+          })}
         </Group>
       ) : null}
       {here.length + elsewhere.length === 0 ? (
