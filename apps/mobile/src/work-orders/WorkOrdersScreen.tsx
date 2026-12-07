@@ -99,7 +99,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, screenMargin, sheetLayout } from "../shell/layout.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { Attachments, type PhoneMedia } from "./Attachments";
 import { workOrderCopy as words } from "./copy.ts";
@@ -181,6 +181,8 @@ import type {
   WorkOrderNode,
   WorkOrderResult,
 } from "./store.ts";
+import { promptTodayStart, todayStartChanged } from "./TodayStart";
+import type { StartResult, TodayList } from "./today.ts";
 
 export interface WorkAssetRef {
   id: string;
@@ -194,6 +196,11 @@ export interface WorkAssetRef {
 }
 
 export interface PhoneWorkOrders {
+  today: {
+    read: (now: Date) => TodayList;
+    start: (id: string, checks?: readonly ReadinessCheckName[]) => StartResult;
+    lastSyncedAt: number | null;
+  } | null;
   orders: readonly WorkOrderNode[];
   subTypes: readonly WorkSubType[];
   eventsOf: (id: string) => WorkOrderEvent[];
@@ -262,14 +269,14 @@ export interface PhoneWorkOrders {
 }
 
 export type WorkOrderOpen =
-  | { kind: "page"; id: string }
+  | { kind: "page"; id: string; fromToday?: true; action?: "hold" }
   | { kind: "new"; source?: WorkOrderNode }
   | { kind: "week" };
 
 const placeIn = (data: PhoneWorkOrders, w: WorkOrderNode) =>
   placeOf(w, data.assets, data.places);
 
-function StatusChip({ status }: { status: WorkOrderStatus }) {
+export function StatusChip({ status }: { status: WorkOrderStatus }) {
   const { colors } = useShell();
   const cobalt = status === "in_progress";
   const amber = status === "on_hold";
@@ -533,6 +540,8 @@ export function WorkOrderScreens({
       key={order.id}
       data={data}
       order={order}
+      fromToday={open.fromToday}
+      openHold={open.action === "hold"}
       onOpen={onOpen}
       onClose={onClose}
       onMessage={onMessage}
@@ -559,6 +568,8 @@ type Step =
 function WorkOrderPage({
   data,
   order,
+  fromToday,
+  openHold,
   onOpen,
   onClose,
   onMessage,
@@ -566,6 +577,8 @@ function WorkOrderPage({
 }: {
   data: PhoneWorkOrders;
   order: WorkOrderNode;
+  fromToday?: true;
+  openHold: boolean;
   onOpen: (open: WorkOrderOpen) => void;
   onClose: () => void;
   onMessage: (text: string) => void;
@@ -573,11 +586,13 @@ function WorkOrderPage({
 }) {
   const { colors, platform, fontScale, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
+  const status = useShellStatus();
   const ios = platform === "ios";
   const stackedFooter = fontScale >= largeTextScale;
-  const [step, setStep] = useState<Step>({ kind: "page" });
+  const [step, setStep] = useState<Step>({ kind: openHold ? "hold" : "page" });
   const [nowIso, setNowIso] = useState(() => new Date().toISOString());
   const [holdError, setHoldError] = useState<string | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
   const [startGuarded, setStartGuarded] = useState(false);
   const [undoBanner, setUndoBanner] = useState<{
     text: string;
@@ -631,6 +646,12 @@ function WorkOrderPage({
     data.schedule.crews,
     data.roles,
   );
+  const todayList = data.today?.read(new Date(nowIso));
+  const todayRow = todayList
+    ? Object.values(todayList.sections)
+        .flat()
+        .find((row) => row.order.id === order.id)
+    : undefined;
   const rows = moveRows(order.status, data.may, waiting, works);
   const mayPlan = data.may("planWorkOrders");
   const plan = planViewOf(order, data.schedule, mayPlan);
@@ -770,7 +791,30 @@ function WorkOrderPage({
     onMessage(`${code} hold undone. Timers restored.`);
   };
 
+  const handleTodayStart = () => {
+    if (!data.today) return;
+    promptTodayStart(
+      data.today,
+      order.id,
+      data.timeZone,
+      status.connection,
+      (result) => {
+        if (!result.ok) {
+          setStartError(todayStartChanged);
+          return;
+        }
+        setStartError(null);
+        setNowIso(new Date().toISOString());
+        setStep({ kind: "page" });
+      },
+    );
+  };
+
   const handleTimer = (kind: "start" | "stop") => {
+    if (kind === "start" && todayRow?.start === "start_timer") {
+      handleTodayStart();
+      return;
+    }
     const at = new Date().toISOString();
     const res = data.logTime(
       order,
@@ -820,6 +864,10 @@ function WorkOrderPage({
       setStep({ kind: "more" });
   };
   const pick = (row: MoveRow) => {
+    if (row.kind === "start" && todayRow?.start === "start_work") {
+      handleTodayStart();
+      return;
+    }
     if (row.kind === "close") {
       setStep({ kind: "page" });
       Alert.alert(words.closeTitle(code), words.closeBody, [
@@ -1016,6 +1064,7 @@ function WorkOrderPage({
                   onDismiss={() => setUndoBanner(null)}
                 />
               ) : null}
+              {startError ? <FieldError>{startError}</FieldError> : null}
               {holdPanel ? <PhoneHoldPanel panel={holdPanel} /> : null}
               <StatusCard
                 order={order}
@@ -1175,6 +1224,17 @@ function WorkOrderPage({
                   }
                 />
               </View>
+            ) : fromToday && todayRow?.start === "start_work" ? (
+              <View style={stackedFooter ? undefined : styles.fill}>
+                <PrimaryButton label="Start work" onPress={handleTodayStart} />
+                <HumText type="meta" color={colors.textSecondary}>
+                  {`Moves ${code} to In progress and starts your timer. Each person logs their own time.`}
+                </HumText>
+                <TextButton
+                  label={words.changeStatus}
+                  onPress={() => setStep({ kind: "sheet" })}
+                />
+              </View>
             ) : rows.length > 0 || closeNote || canHold ? (
               <View style={stackedFooter ? undefined : styles.fill}>
                 <PrimaryButton
@@ -1204,7 +1264,7 @@ function WorkOrderPage({
           onClose={back}
         />
       ) : null}
-      {step.kind === "hold" ? (
+      {step.kind === "hold" && canHold ? (
         <PutOnHoldSheet
           order={order}
           siteName={data.siteName}

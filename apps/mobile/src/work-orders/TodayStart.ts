@@ -1,0 +1,80 @@
+import { siteClock } from "@hum/session";
+import { AccessibilityInfo, Alert } from "react-native";
+import type { Connection } from "../shell/sync.ts";
+import { workOrderCopy as words } from "./copy.ts";
+import { codeOf } from "./model.ts";
+import { startAlertOf } from "./readiness.ts";
+import type { StartResult } from "./today.ts";
+import type { PhoneWorkOrders } from "./WorkOrdersScreen";
+
+export const todayStartChanged =
+  "Couldn't start this work order. Check its current status and readiness.";
+
+export function promptTodayStart(
+  source: NonNullable<PhoneWorkOrders["today"]>,
+  id: string,
+  timeZone: string,
+  connection: Connection,
+  onResult: (result: StartResult) => void,
+): void {
+  const { sections } = source.read(new Date());
+  const row = Object.values(sections)
+    .flat()
+    .find(({ order }) => order.id === id);
+  if (!row?.start) {
+    onResult({ ok: false, problem: "not_startable" });
+    return;
+  }
+  const runningElsewhere = sections.active.find(
+    (other) => other.order.id !== id && other.timer.state === "running",
+  );
+  const warning =
+    row.start === "start_work"
+      ? startAlertOf(row.order, codeOf(row.order))
+      : null;
+  const apply = () => {
+    const result = source.start(
+      id,
+      row.readiness.kind === "warn" ? row.readiness.unmet : undefined,
+    );
+    if (result.ok) {
+      AccessibilityInfo.announceForAccessibility(
+        result.paused.length
+          ? "Your previous timer paused. Your timer is running here."
+          : "Your timer is running.",
+      );
+    }
+    onResult(result);
+  };
+  if (!warning && !runningElsewhere) {
+    apply();
+    return;
+  }
+  const switching =
+    runningElsewhere && warning?.kind !== "held"
+      ? `Starting this pauses your timer on ${codeOf(runningElsewhere.order)}. That work order stays In progress.`
+      : null;
+  const saved =
+    warning && connection === "offline"
+      ? source.lastSyncedAt
+        ? `Based on what this phone saved at ${siteClock(new Date(source.lastSyncedAt), timeZone)}.`
+        : "Based on what this phone saved."
+      : null;
+  Alert.alert(
+    warning?.title ?? "Your timer runs on one work order at a time",
+    [warning?.body, saved, switching].filter(Boolean).join("\n\n"),
+    warning?.kind === "held"
+      ? [{ text: words.ok, style: "cancel" }]
+      : [
+          { text: words.dontStart, style: "cancel" },
+          {
+            text: warning
+              ? words.startAnyway
+              : row.start === "start_work"
+                ? "Start work"
+                : "Start my timer",
+            onPress: apply,
+          },
+        ],
+  );
+}
