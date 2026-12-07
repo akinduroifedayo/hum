@@ -638,7 +638,7 @@ At the bottom of record pages on phones: canvas at `88%` with `16px` background 
 
 Values in *Hum accents*. The tag chip replaces every bare mono ID on rows, trays, planner tiles and record meta lines; the full secondary code (`AST-0187`) stays bare mono in meta. The equipment tile sits leading in rows and beside the asset name in record headers (never beside a work order title). The Hum mark is always the real mark in white on the violet tile (sidebar, phone nav bar on root screens), never a letter tile.
 
-**Hum mark: files and sizes.** Use the files in `brand/logo/` as they are. Never redraw the mark, use the old four-bar waveform icon (`Icon id="brand"`, mobile `waveform`) or add a wordmark in the app. The tile is `--brand-violet` (`#3D2594` light, `#4A30AE` dark) and the mark is white in both themes. Below `20px` use the pixel-snapped `hum-mark-16-*` file at exactly `16px`; at `20px` and above use `hum-mark-*`. Keep the mark's own aspect ratio (it is taller than wide) and centre it in the tile. Accessible name: `Hum`; on a link to home, `Hum, home`.
+**Hum mark: files and sizes.** Use the files in `brand/logo/` as they are. Never redraw the mark, use the old four-bar waveform icon (`Icon id="brand"`, mobile `waveform`) or add a wordmark in the app. The tile is `--brand-violet` (`#3D2594` light, `#4A30AE` dark) and the mark is white in both themes. Use the pixel-snapped `hum-mark-16-*` file only when the mark is exactly `16px`; at every other size (including the `18pt/dp` root nav bar mark) use `hum-mark-*`. Keep the mark's own aspect ratio (it is taller than wide) and centre it in the tile. Accessible name: `Hum`; on a link to home, `Hum, home`.
 
 | Where | Tile | Mark | File |
 | --- | --- | --- | --- |
@@ -647,7 +647,7 @@ Values in *Hum accents*. The tag chip replaces every bare mono ID on rows, trays
 | Android root top app bar (leading) | `28dp`, radius `8dp` | `18dp` high | `hum-mark-white.svg` |
 | iOS sign-in, forgot password, first run | `44pt`, radius `12pt` | `28pt` high | `hum-mark-white.svg` |
 | Android sign-in, forgot password, first run | `48dp`, radius `12dp` | `30dp` high | `hum-mark-white.svg` |
-| Narrow web signed-out top bar (`52px`) | `32px`, radius `9px` | `20px` high | `hum-mark-white.svg` |
+| Narrow web top bar (`<768px`), signed in and signed out (`52px`) | `32px`, radius `9px` | `20px` high | `hum-mark-white.svg` |
 | Audit `Hum` source, table cell | none: monochrome, in the `20px` icon lane | `16px` | `hum-mark-16-*` path, filled `currentColor` (`--text-secondary`) |
 | Audit `Hum` source tile, entry panel and phones | the neutral source tile, like other sources (no violet) | `16px` | `hum-mark-16-*` path, filled `currentColor` |
 
