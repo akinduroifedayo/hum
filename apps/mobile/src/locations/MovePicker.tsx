@@ -2,9 +2,9 @@ import { radius, spacing } from "@hum/tokens";
 import { Fragment, useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { PrimaryButton, useBackground } from "../auth/ui";
-import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
+import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { movePicker, refusalText } from "./copy.ts";
@@ -42,7 +42,6 @@ export function MovePicker({
   onComplete: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
-  const bottomInset = useBottomInset();
   const background = useBackground();
   const ios = platform === "ios";
   const now = moveStart(tree, moving);
@@ -137,65 +136,71 @@ export function MovePicker({
             </HumText>
           </HumText>
         </View>
-        <ScrollView style={styles.fill}>
-          <View accessibilityRole="radiogroup">
-            {level.rows.map((row, i) => (
-              <Fragment key={row.target ?? "top"}>
-                {i > 0 ? (
-                  <View
-                    style={[styles.line, { backgroundColor: colors.hairline }]}
-                  />
-                ) : null}
-                <Choice
-                  row={row}
-                  selected={picked !== null && picked.target === row.target}
-                  onPick={() => setPicked({ target: row.target })}
-                  onOpen={() => row.target && setBrowse(row.target)}
-                />
-              </Fragment>
-            ))}
-          </View>
-        </ScrollView>
-        <View
-          style={[
-            styles.footer,
-            {
-              paddingBottom: bottomInset + spacing.md,
-              borderColor: colors.hairline,
-              backgroundColor: background,
-            },
-          ]}
-        >
-          {path ? (
-            <View accessible style={styles.preview}>
-              <HumText type="meta" color={colors.textSecondary}>
-                {movePicker.newPath}
-              </HumText>
-              <HumText type="body" color={colors.textPrimary}>
-                {path.slice(0, -1).map((p) => `${p}${SEPARATOR}`)}
-                <HumText
-                  type="body"
-                  color={colors.textPrimary}
-                  style={styles.strong}
-                >
-                  {path.at(-1)}
+        <PinnedBarScope
+          bar={
+            <PinnedActionBar background={background} style={styles.footer}>
+              {path ? (
+                <View accessible style={styles.preview}>
+                  <HumText type="meta" color={colors.textSecondary}>
+                    {movePicker.newPath}
+                  </HumText>
+                  <HumText type="body" color={colors.textPrimary}>
+                    {path.slice(0, -1).map((p) => `${p}${SEPARATOR}`)}
+                    <HumText
+                      type="body"
+                      color={colors.textPrimary}
+                      style={styles.strong}
+                    >
+                      {path.at(-1)}
+                    </HumText>
+                  </HumText>
+                </View>
+              ) : (
+                <HumText type="body" color={colors.textSecondary}>
+                  {movePicker.choose(name)}
                 </HumText>
+              )}
+              <HumText type="meta" color={colors.textSecondary}>
+                {movePicker.history(name)}
               </HumText>
-            </View>
-          ) : (
-            <HumText type="body" color={colors.textSecondary}>
-              {movePicker.choose(name)}
-            </HumText>
+              <PrimaryButton
+                label={movePicker.moveHere}
+                disabled={!changes}
+                onPress={move}
+              />
+            </PinnedActionBar>
+          }
+        >
+          {(clearance) => (
+            <ScrollView
+              style={styles.fill}
+              contentContainerStyle={
+                clearance === null ? null : { paddingBottom: clearance }
+              }
+            >
+              <View accessibilityRole="radiogroup">
+                {level.rows.map((row, i) => (
+                  <Fragment key={row.target ?? "top"}>
+                    {i > 0 ? (
+                      <View
+                        style={[
+                          styles.line,
+                          { backgroundColor: colors.hairline },
+                        ]}
+                      />
+                    ) : null}
+                    <Choice
+                      row={row}
+                      selected={picked !== null && picked.target === row.target}
+                      onPick={() => setPicked({ target: row.target })}
+                      onOpen={() => row.target && setBrowse(row.target)}
+                    />
+                  </Fragment>
+                ))}
+              </View>
+            </ScrollView>
           )}
-          <HumText type="meta" color={colors.textSecondary}>
-            {movePicker.history(name)}
-          </HumText>
-          <PrimaryButton
-            label={movePicker.moveHere}
-            disabled={!changes}
-            onPress={move}
-          />
-        </View>
+        </PinnedBarScope>
       </View>
     </Modal>
   );
@@ -368,11 +373,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  footer: {
-    gap: spacing.sm,
-    paddingTop: spacing.md,
-    paddingHorizontal: screenMargin + spacing.unit,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
+  footer: { paddingHorizontal: spacing.unit },
   preview: { gap: 2 },
 });

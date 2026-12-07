@@ -36,6 +36,7 @@ import {
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
 import { Banner, Snackbar } from "../sites/ui";
 import type { PeopleAnswer, PeopleApi } from "./api.ts";
@@ -313,97 +314,104 @@ export function PersonScreen({
         backLabel={personScreen.back}
         onBack={onBack}
       />
-      <ScrollView
-        onScroll={audit?.maySee ? activity.onScroll : undefined}
-        scrollEventThrottle={100}
-        contentContainerStyle={[
-          styles.body,
-          { paddingBottom: bottomInset + spacing["3xl"] },
-        ]}
+      <PinnedBarScope
+        bar={
+          mayRestore ? (
+            <PinnedPrimary
+              helper={personScreen.ended.restoreHelp(first)}
+              label={personScreen.ended.restore}
+              busy={working === "restore"}
+              background={background}
+              onPress={restore}
+            />
+          ) : null
+        }
       >
-        {shown ? (
-          <View style={styles.header}>
-            <Avatar
-              initials={shown.initials}
-              access={shown.access}
-              variant="detail"
-              onCanvas
-            />
-            <View style={styles.fill}>
-              <HumText
-                type="title-page"
-                color={colors.textPrimary}
-                accessibilityRole="header"
-                style={ios ? styles.strong : styles.regular}
-              >
-                {shown.name}
-              </HumText>
-              <HumText type="body" color={colors.textSecondary}>
-                {shown.email}
-              </HumText>
-            </View>
-            {shown.access === "invited" ? (
-              <Badge label={peopleScreen.invited} />
-            ) : shown.access === "active" && !ios ? (
-              <Badge label={personScreen.active} />
+        {(clearance) => (
+          <ScrollView
+            onScroll={audit?.maySee ? activity.onScroll : undefined}
+            scrollEventThrottle={100}
+            contentContainerStyle={[
+              styles.body,
+              { paddingBottom: clearance ?? bottomInset + spacing["3xl"] },
+            ]}
+          >
+            {shown ? (
+              <View style={styles.header}>
+                <Avatar
+                  initials={shown.initials}
+                  access={shown.access}
+                  variant="detail"
+                  onCanvas
+                />
+                <View style={styles.fill}>
+                  <HumText
+                    type="title-page"
+                    color={colors.textPrimary}
+                    accessibilityRole="header"
+                    style={ios ? styles.strong : styles.regular}
+                  >
+                    {shown.name}
+                  </HumText>
+                  <HumText type="body" color={colors.textSecondary}>
+                    {shown.email}
+                  </HumText>
+                </View>
+                {shown.access === "invited" ? (
+                  <Badge label={peopleScreen.invited} />
+                ) : shown.access === "active" && !ios ? (
+                  <Badge label={personScreen.active} />
+                ) : null}
+              </View>
             ) : null}
-          </View>
-        ) : null}
-        {lock ? (
-          <LockCard
-            first={first}
-            lockedTime={siteClock(lock.until, site.time_zone)}
-            mayAct={shown?.may_act ?? false}
-            mayUnlock={lock.mayUnlock}
-            busy={working === "unlock"}
-            onUnlock={unlock}
-          />
-        ) : null}
-        {live ? null : (
-          <Banner
-            icon="no-connection"
-            lead={noConnection.title}
-            body={lock ? personScreen.locked.offline : noConnection.body}
-            inset
-            stacked
-          />
+            {lock ? (
+              <LockCard
+                first={first}
+                lockedTime={siteClock(lock.until, site.time_zone)}
+                mayAct={shown?.may_act ?? false}
+                mayUnlock={lock.mayUnlock}
+                busy={working === "unlock"}
+                onUnlock={unlock}
+              />
+            ) : null}
+            {live ? null : (
+              <Banner
+                icon="no-connection"
+                lead={noConnection.title}
+                body={lock ? personScreen.locked.offline : noConnection.body}
+                inset
+                stacked
+              />
+            )}
+            {detail && ended ? (
+              <Ended detail={detail} siteId={site.id} />
+            ) : detail ? (
+              <Current
+                detail={detail}
+                siteId={site.id}
+                live={live}
+                working={working}
+                shared={shared}
+                onShare={share}
+                onEnd={end}
+                onEdit={openEdit}
+              />
+            ) : null}
+            {audit?.maySee && shown ? (
+              <View style={[styles.section, styles.bleed]}>
+                <View style={styles.activityTitle}>
+                  <SectionTitle title={activityTabLabel(activity)} />
+                </View>
+                <ActivityPanel
+                  activity={activity}
+                  access={audit}
+                  name={shown.name}
+                />
+              </View>
+            ) : null}
+          </ScrollView>
         )}
-        {detail && ended ? (
-          <Ended detail={detail} siteId={site.id} />
-        ) : detail ? (
-          <Current
-            detail={detail}
-            siteId={site.id}
-            live={live}
-            working={working}
-            shared={shared}
-            onShare={share}
-            onEnd={end}
-            onEdit={openEdit}
-          />
-        ) : null}
-        {audit?.maySee && shown ? (
-          <View style={[styles.section, styles.bleed]}>
-            <View style={styles.activityTitle}>
-              <SectionTitle title={activityTabLabel(activity)} />
-            </View>
-            <ActivityPanel
-              activity={activity}
-              access={audit}
-              name={shown.name}
-            />
-          </View>
-        ) : null}
-      </ScrollView>
-      {mayRestore ? (
-        <PinnedPrimary
-          helper={personScreen.ended.restoreHelp(first)}
-          label={personScreen.ended.restore}
-          busy={working === "restore"}
-          bottom={bottomInset + spacing.sm}
-          onPress={restore}
-        />
-      ) : null}
+      </PinnedBarScope>
       {notice ? (
         <Snackbar text={notice} bottom={bottomInset + spacing.lg} />
       ) : null}

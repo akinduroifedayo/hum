@@ -59,6 +59,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
+import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { Attachments, type PhoneMedia } from "./Attachments";
 import type { ChecklistOnPhone } from "./checklist.ts";
@@ -463,409 +464,443 @@ export function CloseOutSheet({
           picking && !ios ? "no-hide-descendants" : "auto"
         }
       >
-        <ScrollView
-          ref={scroll}
-          style={styles.fill}
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={styles.header}>
-            <Press label={words.cancel} onPress={cancel} style={styles.cancel}>
-              <HumText type="body-large" color={colors.textPrimary}>
-                {words.cancel}
-              </HumText>
-            </Press>
-            <View style={styles.titleRow}>
-              <HumText
-                type="title-page"
-                color={colors.textPrimary}
-                accessibilityRole="header"
-              >
-                {words.title}
-              </HumText>
-              <RecordTag code={code} />
-            </View>
-            <HumText type="body" color={colors.textSecondary}>
-              {words.metaLine(
-                typeLabel(order.work_type),
-                asset?.name ?? null,
-                order.priority,
-              )}
-            </HumText>
-          </View>
-
-          {tried && (requiredSteps > 0 || checklistUnknown || noChecklist) ? (
-            <View
-              style={[
-                styles.summary,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.redline,
-                },
-              ]}
-              accessibilityLiveRegion="polite"
-            >
-              <HumText type="body" color={colors.redlineText}>
-                {checklistUnknown
-                  ? checklistCopy.unavailableTitle
-                  : noChecklist
-                    ? needsChecklist
-                    : checklistCopy.stepsLeft(requiredSteps)}
-              </HumText>
-              {onGoToChecklist && !noChecklist ? (
-                <TextButton
+        <PinnedBarScope
+          bar={
+            order.status === "complete" ? (
+              <PinnedActionBar style={styles.footer}>
+                <PrimaryButton
                   label={
-                    firstStep
-                      ? checklistCopy.goToStep(firstStep.number)
-                      : checklistCopy.title
+                    !view.state.draftOpen && view.state.unconfirmed
+                      ? words.ai.confirmTyped
+                      : words.done
                   }
-                  align="start"
-                  onPress={goToChecklist}
+                  disabled={voiceBusy.current}
+                  onPress={() => {
+                    if (!keepTyped()) return;
+                    const state = closeOut.state(
+                      order,
+                      new Date().toISOString(),
+                    );
+                    if (!state.draftOpen && state.unconfirmed) {
+                      if (state.missing.length > 0) {
+                        setTried(true);
+                        const found = gapsFromMissing(state.missing);
+                        setHubGaps(found);
+                        const first = gapSummaryOf(found, order.work_type);
+                        if (first) toTop(`${first.title}. ${first.body}`);
+                        else setError(words.completeFailed);
+                        return;
+                      }
+                      if (!closeOut.confirmTyped(order.id).ok) {
+                        setError(words.confirmChanged);
+                        return;
+                      }
+                    }
+                    onClose();
+                  }}
                 />
-              ) : null}
-            </View>
-          ) : null}
-          {summary ? (
-            <View
-              accessibilityLiveRegion="polite"
-              style={[
-                styles.summary,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.redline,
-                },
+              </PinnedActionBar>
+            ) : (
+              <CompleteBar
+                code={code}
+                disabled={
+                  voiceBusy.current ||
+                  (lists === "loading" && view.state.draftPending === false)
+                }
+                onComplete={attempt}
+                onButton={button}
+              />
+            )
+          }
+        >
+          {(clearance) => (
+            <ScrollView
+              ref={scroll}
+              style={styles.fill}
+              contentContainerStyle={[
+                styles.content,
+                clearance === null ? null : { paddingBottom: clearance },
               ]}
+              keyboardShouldPersistTaps="handled"
             >
-              <Icon name="alert" size={22} color={colors.redlineText} />
-              <View style={styles.fill}>
-                <HumText
-                  type="body-large"
-                  color={colors.redlineText}
-                  style={styles.strong}
-                >
-                  {summary.title}
-                </HumText>
-                <HumText type="body" color={colors.textPrimary}>
-                  {summary.body}
-                </HumText>
+              <View style={styles.header}>
                 <Press
-                  label={summary.goTo}
-                  onPress={() => goTo(summary.first)}
-                  style={styles.link}
+                  label={words.cancel}
+                  onPress={cancel}
+                  style={styles.cancel}
                 >
-                  <HumText
-                    type="body"
-                    color={colors.textPrimary}
-                    style={styles.underline}
-                  >
-                    {summary.goTo}
+                  <HumText type="body-large" color={colors.textPrimary}>
+                    {words.cancel}
                   </HumText>
                 </Press>
-              </View>
-            </View>
-          ) : null}
-
-          {media ? (
-            <Attachments
-              media={media}
-              order={order}
-              heading={false}
-              voice={closeOut.aiEnabled === true ? closeOut.voice : undefined}
-              onVoiceBusy={voiceStatus}
-            />
-          ) : null}
-
-          {closeOut.aiEnabled === true &&
-          !online &&
-          aiDraft === null &&
-          media ? (
-            <InfoLine icon="no-connection">
-              <HumText type="body" color={colors.textSecondary}>
-                {offlineCaptureLine(media.itemsOf(order.id))}
-              </HumText>
-            </InfoLine>
-          ) : null}
-          {draftChanged ? <FieldError text={words.ai.refusalChanged} /> : null}
-          {aiDraft ? (
-            <CloseOutAiProposal
-              key={`${aiDraft.source_digest}:${aiDraft.attempts}`}
-              closeOut={closeOut}
-              order={order}
-              draft={aiDraft}
-              values={values}
-              source={source}
-              siteName={siteName}
-              timeZone={timeZone}
-              online={online}
-              mayDecide={mayDecideDraft}
-              onConfirmFor={onConfirmForDraft}
-              waitingFor={draftWaitingFor}
-              mayKeepFollowUp={mayKeepFollowUp}
-              beforeDecision={keepTyped}
-              onDraftChanged={() => setDraftChanged(true)}
-              onDecided={() => {
-                setDraftChanged(false);
-                const shown = closeOut.shown(order.id);
-                setBase(shown);
-                setDraft(draftOf(shown));
-                setHubGaps([]);
-              }}
-            />
-          ) : null}
-
-          {lists === "typed" ? (
-            <InfoLine icon="no-connection">
-              <HumText type="body" color={colors.textPrimary}>
-                <HumText
-                  type="body"
-                  color={colors.textPrimary}
-                  style={styles.strong}
-                >
-                  {words.noConnection}
-                </HumText>
-                {words.noLists(siteName)}
-              </HumText>
-            </InfoLine>
-          ) : closeOut.aiEnabled === false ? (
-            <InfoLine icon="info">
-              <HumText type="body" color={colors.textSecondary}>
-                {words.aiOff(siteName)}
-              </HumText>
-            </InfoLine>
-          ) : !layout.failure ? (
-            <InfoLine icon="info">
-              <HumText type="body" color={colors.textSecondary}>
-                {words.routineNote(typeLabel(order.work_type))}
-                {rule.close_automatically ? words.closesItself(siteName) : ""}
-              </HumText>
-            </InfoLine>
-          ) : null}
-
-          {layout.failure ? (
-            <View onLayout={(e) => place("group")(e.nativeEvent.layout.y)}>
-              <SectionHead
-                title={words.whatHappened}
-                trail={
-                  lists === "loading" || count.of === 0
-                    ? null
-                    : words.requiredCount(count.filled, count.of)
-                }
-              />
-              {lists === "loading" ? (
-                <>
-                  <Skeleton />
-                  <InfoLine icon="clock">
-                    <HumText type="body" color={colors.textSecondary}>
-                      {words.gettingLists(siteName)}
-                    </HumText>
-                  </InfoLine>
-                </>
-              ) : (
-                <View onLayout={(e) => place("box")(e.nativeEvent.layout.y)}>
-                  <Box>
-                    {(["problem", "cause", "remedy"] as const).map(
-                      (field, i) => (
-                        <View
-                          key={field}
-                          onLayout={(e) => place(field)(e.nativeEvent.layout.y)}
-                        >
-                          <PickRow
-                            field={field}
-                            pick={draft[field]}
-                            required={rule.required.includes(field)}
-                            typed={lists === "typed"}
-                            gap={gapOf(field)}
-                            refusal={
-                              saveError?.field === field ? saveError.text : null
-                            }
-                            first={i === 0}
-                            onOpen={() => setPicking(field)}
-                            onType={(text) =>
-                              change({
-                                ...draft,
-                                [field]:
-                                  text === "" ? null : { key: OTHER_KEY, text },
-                              })
-                            }
-                          />
-                        </View>
-                      ),
-                    )}
-                  </Box>
+                <View style={styles.titleRow}>
+                  <HumText
+                    type="title-page"
+                    color={colors.textPrimary}
+                    accessibilityRole="header"
+                  >
+                    {words.title}
+                  </HumText>
+                  <RecordTag code={code} />
                 </View>
-              )}
-            </View>
-          ) : null}
+                <HumText type="body" color={colors.textSecondary}>
+                  {words.metaLine(
+                    typeLabel(order.work_type),
+                    asset?.name ?? null,
+                    order.priority,
+                  )}
+                </HumText>
+              </View>
 
-          {layout.checklist ||
-          checklistUnknown ||
-          (checklistState?.total ?? 0) > 0 ? (
-            <View>
-              <SectionHead
-                title={words.checklist}
-                trail={
-                  requiredSteps > 0
-                    ? checklistCopy.stepsLeft(requiredSteps)
-                    : null
-                }
-              />
-              <Box>
-                <View style={styles.row}>
-                  <Icon
-                    name={
-                      tried && (requiredSteps > 0 || noChecklist)
-                        ? "alert"
-                        : "checklist"
-                    }
-                    size={20}
-                    color={
-                      tried && (requiredSteps > 0 || noChecklist)
-                        ? colors.redlineText
-                        : colors.textSecondary
-                    }
-                  />
+              {tried &&
+              (requiredSteps > 0 || checklistUnknown || noChecklist) ? (
+                <View
+                  style={[
+                    styles.summary,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.redline,
+                    },
+                  ]}
+                  accessibilityLiveRegion="polite"
+                >
+                  <HumText type="body" color={colors.redlineText}>
+                    {checklistUnknown
+                      ? checklistCopy.unavailableTitle
+                      : noChecklist
+                        ? needsChecklist
+                        : checklistCopy.stepsLeft(requiredSteps)}
+                  </HumText>
+                  {onGoToChecklist && !noChecklist ? (
+                    <TextButton
+                      label={
+                        firstStep
+                          ? checklistCopy.goToStep(firstStep.number)
+                          : checklistCopy.title
+                      }
+                      align="start"
+                      onPress={goToChecklist}
+                    />
+                  ) : null}
+                </View>
+              ) : null}
+              {summary ? (
+                <View
+                  accessibilityLiveRegion="polite"
+                  style={[
+                    styles.summary,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.redline,
+                    },
+                  ]}
+                >
+                  <Icon name="alert" size={22} color={colors.redlineText} />
                   <View style={styles.fill}>
-                    <HumText type="body" color={colors.textPrimary}>
-                      {checklistUnknown
-                        ? checklistCopy.unavailableTitle
-                        : checklistState?.total
-                          ? checklistCountLine(checklistState)
-                          : words.noChecklist}
+                    <HumText
+                      type="body-large"
+                      color={colors.redlineText}
+                      style={styles.strong}
+                    >
+                      {summary.title}
                     </HumText>
-                    {onGoToChecklist &&
-                    (checklistUnknown || checklistState?.total) ? (
-                      <TextButton
-                        label={
-                          firstStep
-                            ? checklistCopy.goToStep(firstStep.number)
-                            : checklistCopy.title
-                        }
-                        align="start"
-                        onPress={goToChecklist}
-                      />
-                    ) : null}
+                    <HumText type="body" color={colors.textPrimary}>
+                      {summary.body}
+                    </HumText>
+                    <Press
+                      label={summary.goTo}
+                      onPress={() => goTo(summary.first)}
+                      style={styles.link}
+                    >
+                      <HumText
+                        type="body"
+                        color={colors.textPrimary}
+                        style={styles.underline}
+                      >
+                        {summary.goTo}
+                      </HumText>
+                    </Press>
                   </View>
                 </View>
-              </Box>
-            </View>
-          ) : null}
-
-          {layout.parts ? (
-            <View onLayout={(e) => place("parts")(e.nativeEvent.layout.y)}>
-              <PartsSection
-                draft={draft}
-                trail={partsTrailOf(draft, layout)}
-                gap={gapOf("parts")}
-                refusal={
-                  saveError?.field === "parts_used" ? saveError.text : null
-                }
-                siteCode={closeOut.siteCode}
-                suggestions={closeOut.suggestions}
-                large={large}
-                onChange={change}
-              />
-            </View>
-          ) : null}
-
-          {layout.note || draft.note !== "" ? (
-            <View>
-              <SectionHead title={words.note} trail={words.optional} />
-              <TextInput
-                value={draft.note}
-                onChangeText={(note) => change({ ...draft, note })}
-                multiline
-                placeholder={words.notePlaceholder}
-                placeholderTextColor={colors.textMuted}
-                accessibilityLabel={words.note}
-                style={[
-                  styles.noteInput,
-                  {
-                    color: colors.textPrimary,
-                    backgroundColor: colors.surface,
-                    borderColor: colors.hairlineStrong,
-                  },
-                ]}
-              />
-              {saveError?.field === "note" ? (
-                <FieldError text={saveError.text} />
               ) : null}
-            </View>
-          ) : null}
 
-          <View onLayout={(e) => place("time")(e.nativeEvent.layout.y)}>
-            <SectionHead
-              title={words.time}
-              trail={words.fromTimer}
-              tone={gapOf("time") ? "error" : "normal"}
-            />
-            {gapOf("time") ? (
-              <FieldError text={gapText({ field: "time", reason: "empty" })} />
-            ) : null}
-            <Box>
-              <TimeRow
-                icon="timer"
-                label={words.myTime}
-                value={time.mine}
-                none={words.noneLogged}
-                large={large}
-                first
-              />
-              {asset ? (
-                <TimeRow
-                  icon="pause"
-                  label={words.downtimeOn(asset.name)}
-                  value={time.downtime}
-                  none={words.noneRecorded}
-                  large={large}
+              {media ? (
+                <Attachments
+                  media={media}
+                  order={order}
+                  heading={false}
+                  voice={
+                    closeOut.aiEnabled === true ? closeOut.voice : undefined
+                  }
+                  onVoiceBusy={voiceStatus}
                 />
               ) : null}
-            </Box>
-          </View>
 
-          {error ? <FieldError text={error} /> : null}
-        </ScrollView>
-        {order.status === "complete" ? (
-          <View style={styles.footer}>
-            <PrimaryButton
-              label={
-                !view.state.draftOpen && view.state.unconfirmed
-                  ? words.ai.confirmTyped
-                  : words.done
-              }
-              disabled={voiceBusy.current}
-              onPress={() => {
-                if (!keepTyped()) return;
-                const state = closeOut.state(order, new Date().toISOString());
-                if (!state.draftOpen && state.unconfirmed) {
-                  if (state.missing.length > 0) {
-                    setTried(true);
-                    const found = gapsFromMissing(state.missing);
-                    setHubGaps(found);
-                    const first = gapSummaryOf(found, order.work_type);
-                    if (first) toTop(`${first.title}. ${first.body}`);
-                    else setError(words.completeFailed);
-                    return;
-                  }
-                  if (!closeOut.confirmTyped(order.id).ok) {
-                    setError(words.confirmChanged);
-                    return;
-                  }
-                }
-                onClose();
-              }}
-            />
-          </View>
-        ) : (
-          <CompleteBar
-            code={code}
-            disabled={
-              voiceBusy.current ||
-              (lists === "loading" && view.state.draftPending === false)
-            }
-            onComplete={attempt}
-            onButton={button}
-          />
-        )}
+              {closeOut.aiEnabled === true &&
+              !online &&
+              aiDraft === null &&
+              media ? (
+                <InfoLine icon="no-connection">
+                  <HumText type="body" color={colors.textSecondary}>
+                    {offlineCaptureLine(media.itemsOf(order.id))}
+                  </HumText>
+                </InfoLine>
+              ) : null}
+              {draftChanged ? (
+                <FieldError text={words.ai.refusalChanged} />
+              ) : null}
+              {aiDraft ? (
+                <CloseOutAiProposal
+                  key={`${aiDraft.source_digest}:${aiDraft.attempts}`}
+                  closeOut={closeOut}
+                  order={order}
+                  draft={aiDraft}
+                  values={values}
+                  source={source}
+                  siteName={siteName}
+                  timeZone={timeZone}
+                  online={online}
+                  mayDecide={mayDecideDraft}
+                  onConfirmFor={onConfirmForDraft}
+                  waitingFor={draftWaitingFor}
+                  mayKeepFollowUp={mayKeepFollowUp}
+                  beforeDecision={keepTyped}
+                  onDraftChanged={() => setDraftChanged(true)}
+                  onDecided={() => {
+                    setDraftChanged(false);
+                    const shown = closeOut.shown(order.id);
+                    setBase(shown);
+                    setDraft(draftOf(shown));
+                    setHubGaps([]);
+                  }}
+                />
+              ) : null}
+
+              {lists === "typed" ? (
+                <InfoLine icon="no-connection">
+                  <HumText type="body" color={colors.textPrimary}>
+                    <HumText
+                      type="body"
+                      color={colors.textPrimary}
+                      style={styles.strong}
+                    >
+                      {words.noConnection}
+                    </HumText>
+                    {words.noLists(siteName)}
+                  </HumText>
+                </InfoLine>
+              ) : closeOut.aiEnabled === false ? (
+                <InfoLine icon="info">
+                  <HumText type="body" color={colors.textSecondary}>
+                    {words.aiOff(siteName)}
+                  </HumText>
+                </InfoLine>
+              ) : !layout.failure ? (
+                <InfoLine icon="info">
+                  <HumText type="body" color={colors.textSecondary}>
+                    {words.routineNote(typeLabel(order.work_type))}
+                    {rule.close_automatically
+                      ? words.closesItself(siteName)
+                      : ""}
+                  </HumText>
+                </InfoLine>
+              ) : null}
+
+              {layout.failure ? (
+                <View onLayout={(e) => place("group")(e.nativeEvent.layout.y)}>
+                  <SectionHead
+                    title={words.whatHappened}
+                    trail={
+                      lists === "loading" || count.of === 0
+                        ? null
+                        : words.requiredCount(count.filled, count.of)
+                    }
+                  />
+                  {lists === "loading" ? (
+                    <>
+                      <Skeleton />
+                      <InfoLine icon="clock">
+                        <HumText type="body" color={colors.textSecondary}>
+                          {words.gettingLists(siteName)}
+                        </HumText>
+                      </InfoLine>
+                    </>
+                  ) : (
+                    <View
+                      onLayout={(e) => place("box")(e.nativeEvent.layout.y)}
+                    >
+                      <Box>
+                        {(["problem", "cause", "remedy"] as const).map(
+                          (field, i) => (
+                            <View
+                              key={field}
+                              onLayout={(e) =>
+                                place(field)(e.nativeEvent.layout.y)
+                              }
+                            >
+                              <PickRow
+                                field={field}
+                                pick={draft[field]}
+                                required={rule.required.includes(field)}
+                                typed={lists === "typed"}
+                                gap={gapOf(field)}
+                                refusal={
+                                  saveError?.field === field
+                                    ? saveError.text
+                                    : null
+                                }
+                                first={i === 0}
+                                onOpen={() => setPicking(field)}
+                                onType={(text) =>
+                                  change({
+                                    ...draft,
+                                    [field]:
+                                      text === ""
+                                        ? null
+                                        : { key: OTHER_KEY, text },
+                                  })
+                                }
+                              />
+                            </View>
+                          ),
+                        )}
+                      </Box>
+                    </View>
+                  )}
+                </View>
+              ) : null}
+
+              {layout.checklist ||
+              checklistUnknown ||
+              (checklistState?.total ?? 0) > 0 ? (
+                <View>
+                  <SectionHead
+                    title={words.checklist}
+                    trail={
+                      requiredSteps > 0
+                        ? checklistCopy.stepsLeft(requiredSteps)
+                        : null
+                    }
+                  />
+                  <Box>
+                    <View style={styles.row}>
+                      <Icon
+                        name={
+                          tried && (requiredSteps > 0 || noChecklist)
+                            ? "alert"
+                            : "checklist"
+                        }
+                        size={20}
+                        color={
+                          tried && (requiredSteps > 0 || noChecklist)
+                            ? colors.redlineText
+                            : colors.textSecondary
+                        }
+                      />
+                      <View style={styles.fill}>
+                        <HumText type="body" color={colors.textPrimary}>
+                          {checklistUnknown
+                            ? checklistCopy.unavailableTitle
+                            : checklistState?.total
+                              ? checklistCountLine(checklistState)
+                              : words.noChecklist}
+                        </HumText>
+                        {onGoToChecklist &&
+                        (checklistUnknown || checklistState?.total) ? (
+                          <TextButton
+                            label={
+                              firstStep
+                                ? checklistCopy.goToStep(firstStep.number)
+                                : checklistCopy.title
+                            }
+                            align="start"
+                            onPress={goToChecklist}
+                          />
+                        ) : null}
+                      </View>
+                    </View>
+                  </Box>
+                </View>
+              ) : null}
+
+              {layout.parts ? (
+                <View onLayout={(e) => place("parts")(e.nativeEvent.layout.y)}>
+                  <PartsSection
+                    draft={draft}
+                    trail={partsTrailOf(draft, layout)}
+                    gap={gapOf("parts")}
+                    refusal={
+                      saveError?.field === "parts_used" ? saveError.text : null
+                    }
+                    siteCode={closeOut.siteCode}
+                    suggestions={closeOut.suggestions}
+                    large={large}
+                    onChange={change}
+                  />
+                </View>
+              ) : null}
+
+              {layout.note || draft.note !== "" ? (
+                <View>
+                  <SectionHead title={words.note} trail={words.optional} />
+                  <TextInput
+                    value={draft.note}
+                    onChangeText={(note) => change({ ...draft, note })}
+                    multiline
+                    placeholder={words.notePlaceholder}
+                    placeholderTextColor={colors.textMuted}
+                    accessibilityLabel={words.note}
+                    style={[
+                      styles.noteInput,
+                      {
+                        color: colors.textPrimary,
+                        backgroundColor: colors.surface,
+                        borderColor: colors.hairlineStrong,
+                      },
+                    ]}
+                  />
+                  {saveError?.field === "note" ? (
+                    <FieldError text={saveError.text} />
+                  ) : null}
+                </View>
+              ) : null}
+
+              <View onLayout={(e) => place("time")(e.nativeEvent.layout.y)}>
+                <SectionHead
+                  title={words.time}
+                  trail={words.fromTimer}
+                  tone={gapOf("time") ? "error" : "normal"}
+                />
+                {gapOf("time") ? (
+                  <FieldError
+                    text={gapText({ field: "time", reason: "empty" })}
+                  />
+                ) : null}
+                <Box>
+                  <TimeRow
+                    icon="timer"
+                    label={words.myTime}
+                    value={time.mine}
+                    none={words.noneLogged}
+                    large={large}
+                    first
+                  />
+                  {asset ? (
+                    <TimeRow
+                      icon="pause"
+                      label={words.downtimeOn(asset.name)}
+                      value={time.downtime}
+                      none={words.noneRecorded}
+                      large={large}
+                    />
+                  ) : null}
+                </Box>
+              </View>
+
+              {error ? <FieldError text={error} /> : null}
+            </ScrollView>
+          )}
+        </PinnedBarScope>
       </View>
       {picking ? (
         <PickListScreen
@@ -1631,7 +1666,6 @@ export function ConfirmForScreen({
   onCancel: () => void;
 }) {
   const { colors } = useShell();
-  const bottomInset = useBottomInset();
   const [reason, setReason] = useState<ConfirmReason | null>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -1655,100 +1689,112 @@ export function ConfirmForScreen({
   return (
     <Layer over={over} onClose={onCancel}>
       <KeyboardAvoidingView behavior="padding" style={styles.fill}>
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
+        <PinnedBarScope
+          bar={
+            <PinnedActionBar style={styles.footer}>
+              <PrimaryButton
+                label={
+                  confirmsDraft
+                    ? words.ai.confirmAllFor(who.first)
+                    : words.confirmForAct(who.first)
+                }
+                onPress={submit}
+              />
+              <TextButton
+                label={words.cancel}
+                tone="neutral"
+                onPress={onCancel}
+              />
+            </PinnedActionBar>
+          }
         >
-          <View style={styles.header}>
-            <HumText
-              type="title-page"
-              color={colors.textPrimary}
-              accessibilityRole="header"
+          {(clearance) => (
+            <ScrollView
+              contentContainerStyle={[
+                styles.content,
+                clearance === null ? null : { paddingBottom: clearance },
+              ]}
+              keyboardShouldPersistTaps="handled"
             >
-              {words.confirmForTitle(who.name)}
-            </HumText>
-            <HumText type="body" color={colors.textSecondary}>
-              {words.confirmForIntro(who.first)}
-            </HumText>
-          </View>
-          <View style={styles.section}>
-            <SectionHead title={words.whyCant(who.first)} trail={null} />
-            <Box>
-              {confirmReasons.map((r, i) => (
-                <Press
-                  key={r}
-                  label={confirmReasonLabels[r]}
-                  role="radio"
-                  state={{ checked: reason === r }}
-                  onPress={() => {
-                    setReason(r);
+              <View style={styles.header}>
+                <HumText
+                  type="title-page"
+                  color={colors.textPrimary}
+                  accessibilityRole="header"
+                >
+                  {words.confirmForTitle(who.name)}
+                </HumText>
+                <HumText type="body" color={colors.textSecondary}>
+                  {words.confirmForIntro(who.first)}
+                </HumText>
+              </View>
+              <View style={styles.section}>
+                <SectionHead title={words.whyCant(who.first)} trail={null} />
+                <Box>
+                  {confirmReasons.map((r, i) => (
+                    <Press
+                      key={r}
+                      label={confirmReasonLabels[r]}
+                      role="radio"
+                      state={{ checked: reason === r }}
+                      onPress={() => {
+                        setReason(r);
+                        setError(null);
+                      }}
+                      style={[
+                        styles.row,
+                        i > 0 && {
+                          borderTopWidth: StyleSheet.hairlineWidth,
+                          borderTopColor: colors.hairline,
+                        },
+                      ]}
+                    >
+                      <Radio on={reason === r} />
+                      <HumText
+                        type="body-large"
+                        color={colors.textPrimary}
+                        style={styles.fill}
+                      >
+                        {confirmReasonLabels[r]}
+                      </HumText>
+                    </Press>
+                  ))}
+                </Box>
+              </View>
+              <View style={styles.section}>
+                <SectionHead
+                  title={words.reason}
+                  trail={reason === "other" ? words.required : words.optional}
+                />
+                <TextInput
+                  value={note}
+                  onChangeText={(next) => {
+                    setNote(next);
                     setError(null);
                   }}
+                  multiline
+                  accessibilityLabel={words.reason}
+                  accessibilityHint={words.reasonHelp(who.first)}
                   style={[
-                    styles.row,
-                    i > 0 && {
-                      borderTopWidth: StyleSheet.hairlineWidth,
-                      borderTopColor: colors.hairline,
+                    styles.noteInput,
+                    {
+                      color: colors.textPrimary,
+                      backgroundColor: colors.surface,
+                      borderColor: colors.hairlineStrong,
                     },
                   ]}
-                >
-                  <Radio on={reason === r} />
-                  <HumText
-                    type="body-large"
-                    color={colors.textPrimary}
-                    style={styles.fill}
-                  >
-                    {confirmReasonLabels[r]}
-                  </HumText>
-                </Press>
-              ))}
-            </Box>
-          </View>
-          <View style={styles.section}>
-            <SectionHead
-              title={words.reason}
-              trail={reason === "other" ? words.required : words.optional}
-            />
-            <TextInput
-              value={note}
-              onChangeText={(next) => {
-                setNote(next);
-                setError(null);
-              }}
-              multiline
-              accessibilityLabel={words.reason}
-              accessibilityHint={words.reasonHelp(who.first)}
-              style={[
-                styles.noteInput,
-                {
-                  color: colors.textPrimary,
-                  backgroundColor: colors.surface,
-                  borderColor: colors.hairlineStrong,
-                },
-              ]}
-            />
-            <HumText type="meta" color={colors.textSecondary}>
-              {words.reasonHelp(who.first)}
-            </HumText>
-          </View>
-          <HumText type="body" color={colors.textSecondary}>
-            {recordedLineOf(me, who.name, reason, note)}
-          </HumText>
-          {error ? <FieldError text={error} /> : null}
-        </ScrollView>
-        <View
-          style={[styles.footer, { paddingBottom: bottomInset + spacing.md }]}
-        >
-          <PrimaryButton
-            label={
-              confirmsDraft
-                ? words.ai.confirmAllFor(who.first)
-                : words.confirmForAct(who.first)
-            }
-            onPress={submit}
-          />
-          <TextButton label={words.cancel} tone="neutral" onPress={onCancel} />
-        </View>
+                />
+                <HumText type="meta" color={colors.textSecondary}>
+                  {words.reasonHelp(who.first)}
+                </HumText>
+              </View>
+              <HumText type="body" color={colors.textSecondary}>
+                {recordedLineOf(me, who.name, reason, note)}
+              </HumText>
+              {error ? <FieldError text={error} /> : null}
+            </ScrollView>
+          )}
+        </PinnedBarScope>
       </KeyboardAvoidingView>
     </Layer>
   );
@@ -2374,7 +2420,6 @@ function ProposalTextEditor({
   onCancel: () => void;
 }) {
   const { colors } = useShell();
-  const bottomInset = useBottomInset();
   const [parts, setParts] = useState<CloseOutDraft>(() => ({
     ...draftOf(null),
     parts: Array.isArray(initial)
@@ -2414,54 +2459,69 @@ function ProposalTextEditor({
   return (
     <Layer over="proposal" onClose={onCancel}>
       <KeyboardAvoidingView behavior="padding" style={styles.fill}>
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-        >
-          {field === "parts_used" ? (
-            <PartsSection
-              draft={parts}
-              trail={words.optional}
-              gap={null}
-              refusal={null}
-              siteCode={closeOut.siteCode}
-              suggestions={closeOut.suggestions}
-              large={large}
-              onChange={(next) => {
-                setParts(next);
-                setError(null);
-              }}
-            />
-          ) : (
-            <>
-              <SectionHead title={proposalFieldLabels[field]} trail={null} />
-              <TextInput
-                accessibilityLabel={proposalFieldLabels[field]}
-                style={[
-                  styles.noteInput,
-                  {
-                    color: colors.textPrimary,
-                    borderColor: colors.hairlineStrong,
-                  },
-                ]}
-                value={title}
-                onChangeText={setTitle}
+        <PinnedBarScope
+          bar={
+            <PinnedActionBar style={styles.footer}>
+              <PrimaryButton label={words.done} onPress={done} />
+              <TextButton
+                label={words.ai.leaveOut}
+                tone="neutral"
+                onPress={() => onSave(null)}
               />
-            </>
-          )}
-          {error ? <FieldError text={error} /> : null}
-        </ScrollView>
-        <View
-          style={[styles.footer, { paddingBottom: bottomInset + spacing.md }]}
+              <TextButton
+                label={words.cancel}
+                tone="neutral"
+                onPress={onCancel}
+              />
+            </PinnedActionBar>
+          }
         >
-          <PrimaryButton label={words.done} onPress={done} />
-          <TextButton
-            label={words.ai.leaveOut}
-            tone="neutral"
-            onPress={() => onSave(null)}
-          />
-          <TextButton label={words.cancel} tone="neutral" onPress={onCancel} />
-        </View>
+          {(clearance) => (
+            <ScrollView
+              contentContainerStyle={[
+                styles.content,
+                clearance === null ? null : { paddingBottom: clearance },
+              ]}
+              keyboardShouldPersistTaps="handled"
+            >
+              {field === "parts_used" ? (
+                <PartsSection
+                  draft={parts}
+                  trail={words.optional}
+                  gap={null}
+                  refusal={null}
+                  siteCode={closeOut.siteCode}
+                  suggestions={closeOut.suggestions}
+                  large={large}
+                  onChange={(next) => {
+                    setParts(next);
+                    setError(null);
+                  }}
+                />
+              ) : (
+                <>
+                  <SectionHead
+                    title={proposalFieldLabels[field]}
+                    trail={null}
+                  />
+                  <TextInput
+                    accessibilityLabel={proposalFieldLabels[field]}
+                    style={[
+                      styles.noteInput,
+                      {
+                        color: colors.textPrimary,
+                        borderColor: colors.hairlineStrong,
+                      },
+                    ]}
+                    value={title}
+                    onChangeText={setTitle}
+                  />
+                </>
+              )}
+              {error ? <FieldError text={error} /> : null}
+            </ScrollView>
+          )}
+        </PinnedBarScope>
       </KeyboardAvoidingView>
     </Layer>
   );
@@ -2630,11 +2690,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.lg,
     gap: spacing.sm,
   },
-  footer: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    gap: spacing.unit,
-  },
+  footer: { gap: spacing.unit },
   block: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.sheet,
