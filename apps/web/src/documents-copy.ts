@@ -19,7 +19,6 @@ export const words = {
   empty: t("web.documents-copy.words.empty"),
   add: t("web.documents-copy.words.add"),
   loading: t("web.documents-copy.words.loading"),
-  onlineOnly: t("web.documents-copy.words.onlineOnly"),
   refreshFailed: t("web.documents-copy.words.refreshFailed"),
   loadFailed: t("web.documents-copy.words.loadFailed"),
   tryAgain: t("web.documents-copy.words.tryAgain"),
@@ -37,6 +36,8 @@ export const words = {
   archivedNote: t("web.documents-copy.words.archivedNote"),
   version: (n: number) => t("web.documents-copy.words.version", { n }),
   openVersion: (n: number) => t("web.documents-copy.words.openVersion", { n }),
+  reviewVersion: (n: number) =>
+    t("web.documents-copy.words.reviewVersion", { n }),
   versionBy: (file: DocumentFile, date: string) =>
     `${file.created_by_name || t("web.documents-copy.words.versionBy")} · ${date}`,
   uploadNewVersion: t("web.documents-copy.words.uploadNewVersion"),
@@ -50,6 +51,8 @@ export const words = {
   zoomIn: t("web.documents-copy.words.zoomIn"),
   zoomOut: t("web.documents-copy.words.zoomOut"),
   zoomLevel: (percent: number) => `${percent}%`,
+  pageOf: (page: number, pages: number) =>
+    t("web.documents-copy.words.pageOf", { page, pages }),
   viewerLoading: t("web.documents-copy.words.viewerLoading"),
   viewerFailed: t("web.documents-copy.words.viewerFailed"),
   downloadOnly: t("web.documents-copy.words.downloadOnly"),
@@ -90,12 +93,66 @@ export const words = {
     t("web.documents-copy.words.newVersionAdded", { n }),
   archivedToast: (title: string) =>
     t("web.documents-copy.words.archivedToast", { title }),
+  instructionsAndDocuments: t(
+    "web.documents-copy.words.instructionsAndDocuments",
+  ),
+  instructions: t("web.documents-copy.words.instructions"),
+  instructionsCount: (n: number) =>
+    t("web.documents-copy.words.instructionsCount", { n }),
+  emptyInstructions: t("web.documents-copy.words.emptyInstructions"),
+  addInstruction: t("web.documents-copy.words.addInstruction"),
+  safetyProcedure: t("web.documents-copy.words.safetyProcedure"),
+  safetyHelp: t("web.documents-copy.words.safetyHelp"),
+  issuedWithWorkOrder: t("web.documents-copy.words.issuedWithWorkOrder"),
+  waitingForApproval: (n: number) =>
+    t("web.documents-copy.words.waitingForApproval", { n }),
+  notShownOnFieldWork: t("web.documents-copy.words.notShownOnFieldWork"),
+  approve: (n: number) => t("web.documents-copy.words.approve", { n }),
+  approveBody: (n: number) => t("web.documents-copy.words.approveBody", { n }),
+  approveFailed: t("web.documents-copy.words.approveFailed"),
+  approveNotOffered: t("web.documents-copy.words.approveNotOffered"),
+  approveMismatch: t("web.documents-copy.words.approveMismatch"),
+  approveNeedsPdf: t("web.documents-copy.words.approveNeedsPdf"),
+  approveNewer: (newer: number, n: number) =>
+    t("web.documents-copy.words.approveNewer", { newer, n }),
+  approvedToast: (n: number) =>
+    t("web.documents-copy.words.approvedToast", { n }),
+  versionSummary: (issued: number, newest: number | null) =>
+    newest === null
+      ? t("web.documents-copy.words.versionSummary", { issued })
+      : t("web.documents-copy.words.versionSummary.2", { issued, newest }),
+  use: (n: number) => t("web.documents-copy.words.use", { n }),
+  useTitle: (code: string, n: number) =>
+    t("web.documents-copy.words.useTitle", { n, code }),
+  useBody: (code: string, from: number, to: number) =>
+    t("web.documents-copy.words.useBody", { code, to, from, from2: from }),
+  keepVersion: (n: number) => t("web.documents-copy.words.keepVersion", { n }),
+  usedToast: (code: string, n: number) =>
+    t("web.documents-copy.words.usedToast", { code, n }),
+  workStarted: (code: string, n: number) =>
+    t("web.documents-copy.words.workStarted", { code, n }),
+  useFailed: t("web.documents-copy.words.useFailed"),
+  keepOnPhones: t("web.documents-copy.words.keepOnPhones"),
+  keepHelp: t("web.documents-copy.words.keepHelp"),
+  keepFailed: t("web.documents-copy.words.keepFailed"),
+  offlineNote: t("web.documents-copy.words.offlineNote"),
   sources: {
     asset: t("web.documents-copy.words.sources.asset"),
     parent: t("web.documents-copy.words.sources.parent"),
     asset_type: t("web.documents-copy.words.sources.asset_type"),
     location: t("web.documents-copy.words.sources.location"),
   } satisfies Record<DocumentSource, string>,
+  sourceNamed: {
+    parent: (name: string) =>
+      t("web.documents-copy.words.sourceNamed.parent", { name }),
+    asset_type: (name: string) =>
+      t("web.documents-copy.words.sourceNamed.asset_type", { name }),
+    location: (name: string) =>
+      t("web.documents-copy.words.sourceNamed.location", { name }),
+  } satisfies Record<
+    Exclude<DocumentSource, "asset">,
+    (name: string) => string
+  >,
   problems: {
     required: (field: "title" | "note") =>
       field === "title"

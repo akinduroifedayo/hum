@@ -75,6 +75,10 @@ export interface VersionRef {
 
 /** A safety procedure's version newer than the one it shows, waiting for approval. */
 export interface WaitingVersion extends VersionRef {
+  /**
+   * Its MIME type. Older phone answers and saved views can omit this field.
+   */
+  mime_type?: string;
   /** The viewer may approve it now. */
   approve: boolean;
 }
@@ -134,7 +138,11 @@ function instructionRow(
   const usable = (v: InstructionFile) => !record.safety || v.approval !== null;
   const waiting: WaitingVersion | null =
     record.safety && manages && newest.approval === null
-      ? { ...ref(newest), approve: viewer.approve && live }
+      ? {
+          ...ref(newest),
+          mime_type: newest.mime_type,
+          approve: viewer.approve && live,
+        }
       : null;
 
   let state: InstructionState;

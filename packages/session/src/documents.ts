@@ -365,6 +365,8 @@ export const DOCUMENT_REFUSALS = [
   "document_version_unapproved",
   "document_approval_role_refused",
   "document_approval_needs_person",
+  "document_version_not_waiting",
+  "document_not_approvable",
 ] as const;
 export type DocumentRefusal = (typeof DOCUMENT_REFUSALS)[number];
 

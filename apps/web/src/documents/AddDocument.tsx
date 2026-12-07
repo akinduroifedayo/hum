@@ -22,18 +22,25 @@ type Phase =
   | { kind: "failed"; message: string };
 
 /**
- * Add technical document (149-66) or upload a new version: pick a file,
- * see the site's cap, and upload with progress. A failed upload keeps the
- * file and title and sends only what is missing on Try again.
+ * Add technical document (149-66), Add work instruction (#173, with its
+ * Safety procedure mark) or upload a new version: pick a file, see the
+ * site's cap, and upload with progress. A failed upload keeps the file and
+ * title and sends only what is missing on Try again.
  */
 export function AddDocument({
   ports,
   maxBytes,
   version,
+  instruction = false,
+  online,
   onClose,
 }: {
-  ports: (title: string) => UploadPorts<DocumentsFailure>;
+  ports: (title: string, safety: boolean) => UploadPorts<DocumentsFailure>;
   maxBytes: number;
+  /** Offline the upload is hidden, never greyed, and what was picked stays. */
+  online: boolean;
+  /** A work order's instruction: its own heading and the Safety procedure mark. */
+  instruction?: boolean;
   /** A new version of this document: no title field. */
   version?: { title: string };
   /** The title added, or null when cancelled. */
@@ -47,11 +54,13 @@ export function AddDocument({
   const [title, setTitle] = useState(version?.title ?? "");
   const [titleEdited, setTitleEdited] = useState(false);
   const [titleProblem, setTitleProblem] = useState<string | null>(null);
+  const [safety, setSafety] = useState(false);
   const [cap, setCap] = useState(maxBytes);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const prepared = useRef<{
     file: File;
     title: string;
+    safety: boolean;
     value: PreparedFile;
   } | null>(null);
 
@@ -88,13 +97,15 @@ export function AddDocument({
     const uploadTitle = title.trim();
     if (
       prepared.current?.file !== file ||
-      prepared.current.title !== uploadTitle
+      prepared.current.title !== uploadTitle ||
+      prepared.current.safety !== safety
     ) {
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
         prepared.current = {
           file,
           title: uploadTitle,
+          safety,
           value: await prepareFile(
             { name: file.name, type: file.type, size: file.size, bytes },
             crypto.randomUUID(),
@@ -106,7 +117,7 @@ export function AddDocument({
     }
     const result = await uploadFile(
       prepared.current.value,
-      ports(uploadTitle),
+      ports(uploadTitle, safety),
       (sent) =>
         setPhase({ kind: "sending", percent: percentOf(sent, file.size) }),
     );
@@ -141,11 +152,15 @@ export function AddDocument({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          if (online) void submit();
         }}
       >
         <h2 id={titleId} className="hum-type-title-section">
-          {version ? words.uploadNewVersion : words.add}
+          {version
+            ? words.uploadNewVersion
+            : instruction
+              ? words.addInstruction
+              : words.add}
         </h2>
         {version ? <p className="doc-muted">{version.title}</p> : null}
         <div className="doc-file">
@@ -206,6 +221,23 @@ export function AddDocument({
                 {titleProblem}
               </p>
             ) : null}
+            {instruction ? (
+              <>
+                <label className="wo-check">
+                  <input
+                    type="checkbox"
+                    checked={safety}
+                    disabled={sending}
+                    aria-describedby={`${fieldId}-safety`}
+                    onChange={(e) => setSafety(e.target.checked)}
+                  />
+                  {words.safetyProcedure}
+                </label>
+                <p id={`${fieldId}-safety`} className="doc-muted">
+                  {words.safetyHelp}
+                </p>
+              </>
+            ) : null}
           </>
         )}
         {phase.kind === "sending" ? (
@@ -216,11 +248,16 @@ export function AddDocument({
             </span>
           </div>
         ) : null}
-        {phase.kind === "failed" ? (
+        {phase.kind === "failed" && online ? (
           <p className="hum-field-error" role="alert">
             {phase.message}
           </p>
         ) : null}
+        {online || sending ? null : (
+          <p className="doc-muted" role="status">
+            {words.noConnection}
+          </p>
+        )}
         <div className="doc-dialog-actions">
           <button
             type="button"
@@ -230,13 +267,15 @@ export function AddDocument({
           >
             {words.cancel}
           </button>
-          <button
-            type="submit"
-            className="hum-btn"
-            disabled={!file || tooLarge || sending}
-          >
-            {phase.kind === "failed" ? words.tryAgain : words.upload}
-          </button>
+          {online || sending ? (
+            <button
+              type="submit"
+              className="hum-btn"
+              disabled={!file || tooLarge || sending}
+            >
+              {phase.kind === "failed" ? words.tryAgain : words.upload}
+            </button>
+          ) : null}
         </div>
       </form>
     </dialog>
