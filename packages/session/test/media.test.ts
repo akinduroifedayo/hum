@@ -189,6 +189,7 @@ describe("site media settings (Doc rule 9, AI rule 9)", () => {
         max_file_bytes: 5242880,
         recording_keep: "forever",
         recording_keep_days: null,
+        language: "en",
       },
     );
   });
