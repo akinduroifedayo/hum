@@ -310,6 +310,55 @@ const glyphs = {
       { rect: [13.5, 5, 3.5, 14, 1], fill: true },
     ],
   },
+  hold: {
+    strokeWidth: 1.75,
+    shapes: [{ rect: [6, 5, 4, 14, 1.5] }, { rect: [14, 5, 4, 14, 1.5] }],
+  },
+  timer: {
+    strokeWidth: 1.75,
+    shapes: [
+      { circle: [12, 13.5, 7.5] },
+      { d: "M12 13.5V9.75M10 2.75h4M18.25 6.75l1.25-1.25" },
+    ],
+  },
+  part: {
+    strokeWidth: 1.75,
+    shapes: [
+      { d: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9Z" },
+      { circle: [12, 12, 3] },
+    ],
+  },
+  "machine-access": {
+    strokeWidth: 1.75,
+    shapes: [
+      { rect: [2.75, 5, 10, 14, 2] },
+      { circle: [7.75, 12, 2.5] },
+      { rect: [15.25, 12, 6, 5, 1] },
+      { d: "M16.75 12v-1.6a1.5 1.5 0 0 1 3 0V12" },
+    ],
+  },
+  vendor: {
+    strokeWidth: 1.75,
+    shapes: [
+      { rect: [2.5, 6, 11, 9.75, 1.5] },
+      { d: "M13.5 9.5h3.75l3.25 3.6v2.65h-7" },
+      { circle: [7, 17.75, 1.75] },
+      { circle: [17, 17.75, 1.75] },
+    ],
+  },
+  approval: {
+    strokeWidth: 1.75,
+    shapes: [
+      {
+        d: "M9.75 10.75V8a2.25 2.25 0 1 1 4.5 0v2.75l.75 2.75h4a1 1 0 0 1 1 1V17H3.5v-2.5a1 1 0 0 1 1-1h4.5Z",
+      },
+      { d: "M5 20.25h14" },
+    ],
+  },
+  information: {
+    strokeWidth: 1.75,
+    shapes: [{ circle: [12, 12, 8.5] }, { d: "M12 11v5.5M12 7.75h.01" }],
+  },
 } satisfies Record<string, Glyph>;
 
 export type IconName = keyof typeof glyphs;

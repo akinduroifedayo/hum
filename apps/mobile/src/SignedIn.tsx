@@ -152,12 +152,18 @@ import {
   discardRefusal,
   editWorkOrder,
   eventsOf,
+  holdReasonsOf,
+  logTime,
   moveWorkOrder,
   overridePriority,
   planWorkOrder,
+  putOnHold,
+  resumeWork,
   shiftsOf,
   sitePeopleOf,
   subTypesOf,
+  timeSheetOf,
+  undoHold,
   workOrdersOf,
 } from "./work-orders/store.ts";
 import type { PhoneWorkOrders } from "./work-orders/WorkOrdersScreen";
@@ -502,7 +508,7 @@ export function SignedIn({
     void revision;
     return ready && mayReadRecords && siteId && store.current
       ? workOrdersOf(store.current, siteId, flagActor, assetNodes)
-      : { orders: [], pending: [], setting: defaultPrioritySetting };
+      : { orders: [], pending: [], setting: defaultPrioritySetting, holds: [] };
   }, [ready, mayReadRecords, siteId, revision, flagActor, assetNodes]);
   const heldKey = held.join();
   const timeZone = session ? currentSite(session).time_zone : null;
@@ -1140,6 +1146,25 @@ export function SignedIn({
             written(overridePriority(opened, id, change)),
           readiness: (id, command) =>
             written(changeReadiness(opened, id, command)),
+          holds: workOrderData.holds,
+          holdReasons: holdReasonsOf(opened, currentSite(session).id).reasons,
+          timeSheetOf: (id, nowIso) =>
+            timeSheetOf(opened, id, workOrderData.holds, nowIso),
+          putOnHold: (order, reasonKey, note) =>
+            written(putOnHold(opened, order, reasonKey, note)),
+          resumeWork: (workOrderId, holdId) => {
+            const changeId = resumeWork(opened, workOrderId, holdId);
+            onLocalWrite();
+            return changeId;
+          },
+          undoHold: (hold) => {
+            const outcome = undoHold(opened, hold);
+            if (outcome !== "refused") onLocalWrite();
+            return outcome;
+          },
+          logTime: (order, entry) =>
+            written(logTime(opened, order, personId, entry)),
+          personName: session.person.name,
           downtime: {
             record: (input) => {
               saveAssetDowntime(opened, currentSite(session).id, input);

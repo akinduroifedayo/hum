@@ -9,6 +9,7 @@ import {
   draftOverride,
   draftProblems,
   emptyDraft,
+  type HoldReason,
   isLocked,
   mayMarkCheckOn,
   mayRecordDowntimeOn,
@@ -17,6 +18,7 @@ import {
   moveNeedsDayAndShift,
   NEEDS_DAY_AND_SHIFT,
   type NewWorkOrder,
+  type PersonStopReason,
   type PlanChanges,
   type Priority,
   type PriorityChange,
@@ -31,6 +33,7 @@ import {
   siteClock,
   siteToday,
   subTypesFor,
+  type TimeSheet,
   type Urgency,
   unmetChecks,
   urgencies,
@@ -39,6 +42,7 @@ import {
   type WorkOrderChanges,
   type WorkOrderDraft,
   type WorkOrderEvent,
+  type WorkOrderHold,
   type WorkOrderMove,
   type WorkOrderStatus,
   type WorkSubType,
@@ -56,6 +60,7 @@ import {
   isValidElement,
   type ReactNode,
   type RefObject,
+  useEffect,
   useRef,
   useState,
 } from "react";
@@ -98,6 +103,24 @@ import { HumText, Press, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { Attachments, type PhoneMedia } from "./Attachments";
 import { workOrderCopy as words } from "./copy.ts";
+import {
+  ManualTimeSheet,
+  PhoneHoldPanel,
+  PhoneHoldUndoBar,
+  PhoneTimeStrip,
+  PutOnHoldSheet,
+} from "./HoldSection";
+import {
+  livePhoneHoldReasons,
+  mayPhoneHold,
+  PHONE_HOLD_GUARD_MS,
+  PHONE_RESUME_GUARD_MS,
+  PHONE_UNDO_WINDOW_MS,
+  phoneHoldPanelOf,
+  phoneHoldToastText,
+  phoneTimersWarning,
+  phoneTimeStripOf,
+} from "./hold-model.ts";
 import { mediaWaiting, workOrderPill } from "./media.ts";
 import {
   activityNote,
@@ -150,8 +173,10 @@ import {
   startAlertOf,
 } from "./readiness.ts";
 import type {
+  HoldResult,
   MoveResult,
   PlanResult,
+  TimeResult,
   WorkOrderNode,
   WorkOrderResult,
 } from "./store.ts";
@@ -192,6 +217,29 @@ export interface PhoneWorkOrders {
   overridePriority: (id: string, change: PriorityChange) => WorkOrderResult;
   /** A readiness change (#159), queued like any work order command. */
   readiness: (id: string, command: ReadinessCommand) => WorkOrderResult;
+  /** #158: holds, site hold reasons, time sheet, and offline-first hold/time mutations. */
+  holds: readonly WorkOrderHold[];
+  holdReasons: readonly HoldReason[];
+  timeSheetOf: (workOrderId: string, nowIso: string) => TimeSheet;
+  putOnHold: (
+    order: { id: string; site_id: string; status: string },
+    reasonKey: string,
+    note: string | null,
+  ) => HoldResult;
+  resumeWork: (workOrderId: string, holdId: string) => string;
+  undoHold: (hold: {
+    change_id: string;
+    work_order_id: string;
+    hold_id: string;
+  }) => "withdrawn" | "queued" | "refused";
+  logTime: (
+    order: { id: string; site_id: string },
+    entry:
+      | { kind: "start"; at: string }
+      | { kind: "stop"; at: string; reason?: PersonStopReason }
+      | { kind: "manual"; started_at: string; ended_at: string },
+  ) => TimeResult;
+  personName: string;
   downtime: DowntimeActions;
   /** The site's shifts, crews and people as last pulled (#157). */
   schedule: PhoneSchedule;
@@ -222,6 +270,7 @@ const placeIn = (data: PhoneWorkOrders, w: WorkOrderNode) =>
 function StatusChip({ status }: { status: WorkOrderStatus }) {
   const { colors } = useShell();
   const cobalt = status === "in_progress";
+  const amber = status === "on_hold";
   const lock = status === "cancelled" || status === "closed";
   return (
     <View
@@ -229,17 +278,23 @@ function StatusChip({ status }: { status: WorkOrderStatus }) {
         styles.pill,
         cobalt
           ? { backgroundColor: colors.focusBg, borderColor: "transparent" }
-          : { borderColor: colors.hairlineStrong },
+          : amber
+            ? { backgroundColor: colors.amberBg, borderColor: "transparent" }
+            : { borderColor: colors.hairlineStrong },
       ]}
     >
-      {status === "complete" ? (
+      {amber ? (
+        <Icon name="hold" size={12} color={colors.amberText} />
+      ) : status === "complete" ? (
         <Icon name="check" size={12} color={colors.textPrimary} />
       ) : lock ? (
         <Icon name="lock" size={12} color={colors.textSecondary} />
       ) : null}
       <HumText
         type="meta"
-        color={cobalt ? colors.focus : colors.textPrimary}
+        color={
+          cobalt ? colors.focus : amber ? colors.amberText : colors.textPrimary
+        }
         style={styles.strong}
       >
         {workOrderStatusLabels[status]}
@@ -466,6 +521,8 @@ type Step =
   | { kind: "setBack"; check: ReadinessCheckName }
   /** `schedule`: a move to Scheduled that picks its day and shift first (WO rule 7). */
   | { kind: "plan"; schedule?: "schedule" | "back" }
+  | { kind: "hold" }
+  | { kind: "manualTime" }
   | { kind: "activity" };
 
 function WorkOrderPage({
@@ -488,6 +545,36 @@ function WorkOrderPage({
   const ios = platform === "ios";
   const stackedFooter = fontScale >= largeTextScale;
   const [step, setStep] = useState<Step>({ kind: "page" });
+  const [nowIso, setNowIso] = useState(() => new Date().toISOString());
+  const [holdError, setHoldError] = useState<string | null>(null);
+  const [startGuarded, setStartGuarded] = useState(false);
+  const [undoBanner, setUndoBanner] = useState<{
+    text: string;
+    hold_id: string;
+    change_id: string;
+    work_order_id: string;
+  } | null>(null);
+  const guardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const id = setInterval(() => setNowIso(new Date().toISOString()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  useEffect(
+    () => () => {
+      if (guardTimer.current) clearTimeout(guardTimer.current);
+      if (undoTimer.current) clearTimeout(undoTimer.current);
+    },
+    [],
+  );
+  const armGuard = (ms: number) => {
+    if (guardTimer.current) clearTimeout(guardTimer.current);
+    setStartGuarded(true);
+    guardTimer.current = setTimeout(() => {
+      setStartGuarded(false);
+      guardTimer.current = null;
+    }, ms);
+  };
   const scroll = useRef<ScrollViewInstance>(null);
   const view = useRef({ height: 0, offset: 0, attachments: 0 });
   /** Scrolls a message in the attachments section fully clear of the pinned bar. */
@@ -538,6 +625,148 @@ function WorkOrderPage({
     "work_order",
     order.version > 0 ? order.id : "",
   );
+
+  const orderHolds = data.holds.filter((h) => h.work_order_id === order.id);
+  const sheet = data.timeSheetOf(order.id, nowIso);
+  const holdViewer = {
+    id: data.personId,
+    name: data.personName,
+    roles: data.roles,
+  };
+  const canHold = mayPhoneHold(
+    order,
+    holdViewer,
+    data.may,
+    data.schedule.crews,
+  );
+  const holdPanel = phoneHoldPanelOf(
+    order,
+    orderHolds,
+    sheet,
+    holdViewer,
+    data.may,
+    data.schedule.crews,
+    data.timeZone,
+    nowIso,
+  );
+  const timeStrip = phoneTimeStripOf(
+    order,
+    orderHolds,
+    sheet,
+    holdViewer,
+    data.schedule.people,
+    data.schedule.crews,
+    data.timeZone,
+  );
+  const timersWarning = phoneTimersWarning(
+    sheet,
+    holdViewer,
+    data.schedule.people,
+    data.timeZone,
+    nowIso,
+  );
+
+  const submitHold = (reasonKey: string, note: string | null) => {
+    const stoppedBefore = timersWarning;
+    const result = data.putOnHold(order, reasonKey, note);
+    if (!result.ok) {
+      setHoldError(
+        result.problem === "reason_not_offered"
+          ? "That hold reason is no longer offered at this site."
+          : "Couldn't put this work order on hold. Try again.",
+      );
+      return;
+    }
+    const nowAt = new Date().toISOString();
+    setNowIso(nowAt);
+    setHoldError(null);
+    setStep({ kind: "page" });
+    armGuard(PHONE_HOLD_GUARD_MS);
+    const reasonName =
+      data.holdReasons.find((r) => r.key === reasonKey)?.name ?? reasonKey;
+    const text = phoneHoldToastText(
+      reasonName,
+      stoppedBefore.count,
+      siteClock(nowAt, data.timeZone),
+    );
+    AccessibilityInfo.announceForAccessibility(
+      stoppedBefore.includesViewer
+        ? "On hold. Your timer stopped."
+        : "Work order put on hold.",
+    );
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    setUndoBanner({
+      text,
+      hold_id: result.hold_id,
+      change_id: result.change_id,
+      work_order_id: order.id,
+    });
+    undoTimer.current = setTimeout(() => {
+      setUndoBanner(null);
+      undoTimer.current = null;
+    }, PHONE_UNDO_WINDOW_MS);
+  };
+
+  const handleResume = () => {
+    if (!holdPanel) return;
+    data.resumeWork(order.id, holdPanel.holdId);
+    setNowIso(new Date().toISOString());
+    setUndoBanner(null);
+    armGuard(PHONE_RESUME_GUARD_MS);
+    AccessibilityInfo.announceForAccessibility(
+      `Resumed. ${workOrderStatusLabels[holdPanel.fromStatus]}. Timers stay stopped until each person starts their own.`,
+    );
+    onMessage(
+      `${code} resumed · back to ${workOrderStatusLabels[holdPanel.fromStatus]}.`,
+    );
+  };
+
+  const handleUndoHold = () => {
+    if (!undoBanner) return;
+    const outcome = data.undoHold(undoBanner);
+    setUndoBanner(null);
+    if (undoTimer.current) {
+      clearTimeout(undoTimer.current);
+      undoTimer.current = null;
+    }
+    setNowIso(new Date().toISOString());
+    if (outcome === "refused") {
+      onMessage(
+        "Hold couldn't be undone because something changed since. Use Resume work instead.",
+      );
+      return;
+    }
+    onMessage(`${code} hold undone. Timers restored.`);
+  };
+
+  const handleTimer = (kind: "start" | "stop") => {
+    const at = new Date().toISOString();
+    const res = data.logTime(
+      order,
+      kind === "start"
+        ? { kind: "start", at }
+        : { kind: "stop", at, reason: "stopped_by_me" },
+    );
+    if (res.ok) {
+      setNowIso(at);
+      AccessibilityInfo.announceForAccessibility(
+        kind === "start" ? "Your timer is running." : "Your timer stopped.",
+      );
+    }
+  };
+
+  const handleManualTime = (
+    started_at: string,
+    ended_at: string,
+    duration: string,
+  ) => {
+    const res = data.logTime(order, { kind: "manual", started_at, ended_at });
+    if (res.ok) {
+      setNowIso(new Date().toISOString());
+      setStep({ kind: "page" });
+      onMessage(`Added ${duration} to your time worked.`);
+    }
+  };
 
   const queue = (move: WorkOrderMove, done: string) => {
     const result = data.move(order.id, move);
@@ -749,10 +978,25 @@ function WorkOrderPage({
                 late={data.late("work_order", order.id)}
                 onSettle={onSettle}
               />
+              {undoBanner ? (
+                <PhoneHoldUndoBar
+                  text={undoBanner.text}
+                  onUndo={handleUndoHold}
+                  onDismiss={() => setUndoBanner(null)}
+                />
+              ) : null}
+              {holdPanel ? <PhoneHoldPanel panel={holdPanel} /> : null}
               <StatusCard
                 order={order}
                 events={events}
                 timeZone={data.timeZone}
+              />
+              <PhoneTimeStrip
+                strip={timeStrip}
+                startGuarded={startGuarded}
+                onStartTimer={() => handleTimer("start")}
+                onStopTimer={() => handleTimer("stop")}
+                onAddTime={() => setStep({ kind: "manualTime" })}
               />
               <ReadinessGroup
                 data={data}
@@ -857,7 +1101,37 @@ function WorkOrderPage({
                 onPress={() => setStep({ kind: "activity" })}
               />
             ) : null}
-            {reopenable ? (
+            {holdPanel?.canResume ? (
+              <View style={stackedFooter ? undefined : styles.fill}>
+                <Press
+                  label={`Resume work. ${holdPanel.resumeConsequence}`}
+                  onPress={handleResume}
+                  style={{
+                    minHeight: 56,
+                    borderRadius: 12,
+                    backgroundColor: colors.ctaPrimaryBg,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    paddingHorizontal: spacing.md,
+                  }}
+                >
+                  <HumText
+                    type="body-large"
+                    color={colors.ctaPrimaryFg}
+                    style={styles.strong}
+                  >
+                    Resume work
+                  </HumText>
+                </Press>
+                <HumText
+                  type="meta"
+                  color={colors.textSecondary}
+                  style={{ marginTop: 4, textAlign: "center" }}
+                >
+                  {holdPanel.resumeConsequence}
+                </HumText>
+              </View>
+            ) : reopenable ? (
               <View style={stackedFooter ? undefined : styles.fill}>
                 <PrimaryButton
                   label={words.reopenAction}
@@ -870,7 +1144,7 @@ function WorkOrderPage({
                   }
                 />
               </View>
-            ) : rows.length > 0 || closeNote ? (
+            ) : rows.length > 0 || closeNote || canHold ? (
               <View style={stackedFooter ? undefined : styles.fill}>
                 <PrimaryButton
                   label={words.changeStatus}
@@ -888,6 +1162,32 @@ function WorkOrderPage({
           note={closeNote}
           timeZone={data.timeZone}
           onPick={pick}
+          onPutOnHold={
+            canHold
+              ? () => {
+                  setHoldError(null);
+                  setStep({ kind: "hold" });
+                }
+              : undefined
+          }
+          onClose={back}
+        />
+      ) : null}
+      {step.kind === "hold" ? (
+        <PutOnHoldSheet
+          order={order}
+          siteName={data.siteName}
+          reasons={livePhoneHoldReasons(data.holdReasons)}
+          timersWarning={timersWarning.text}
+          error={holdError}
+          onSubmit={submitHold}
+          onClose={back}
+        />
+      ) : null}
+      {step.kind === "manualTime" ? (
+        <ManualTimeSheet
+          order={order}
+          onSubmit={handleManualTime}
           onClose={back}
         />
       ) : null}
@@ -1407,6 +1707,7 @@ function MoveSheet({
   note,
   timeZone,
   onPick,
+  onPutOnHold,
   onClose,
 }: {
   order: WorkOrderNode;
@@ -1415,6 +1716,7 @@ function MoveSheet({
   note: string | null;
   timeZone: string;
   onPick: (row: MoveRow) => void;
+  onPutOnHold?: () => void;
   onClose: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
@@ -1505,6 +1807,27 @@ function MoveSheet({
                 )}
               </Press>
             ))}
+            {onPutOnHold ? (
+              <Press
+                label="Put on hold. Choose why. Time on hold is counted apart from time worked."
+                onPress={onPutOnHold}
+                style={styles.row}
+              >
+                <View style={styles.fill}>
+                  <HumText
+                    type="body-large"
+                    color={colors.textPrimary}
+                    style={styles.strong}
+                  >
+                    Put on hold…
+                  </HumText>
+                  <HumText type="body" color={colors.textSecondary}>
+                    Choose why. Time on hold is counted apart from time worked.
+                  </HumText>
+                </View>
+                <Icon name="hold" size={16} color={colors.amberText} />
+              </Press>
+            ) : null}
           </Group>
           {note ? (
             <HumText type="body" color={colors.textSecondary}>

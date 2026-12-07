@@ -1,0 +1,186 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  type Action,
+  can,
+  type Role,
+  timeSheet,
+  type WorkOrder,
+  type WorkOrderHold,
+  type WorkOrderTime,
+} from "@hum/session";
+import {
+  formatPhoneDuration,
+  mayPhoneHold,
+  mayPhoneLogTime,
+  mayPhoneResume,
+  parsePhoneManualTime,
+  phoneHoldPanelOf,
+  phoneHoldReasonIcon,
+  phoneHoldToastText,
+  phoneTimersWarning,
+  phoneTimeStripOf,
+} from "../src/work-orders/hold-model.ts";
+
+const SITE = "00000000-0000-4000-8000-000000000001";
+const WO = "00000000-0000-4000-8000-000000000010";
+const DANA = "00000000-0000-4000-8000-000000000101";
+const MARCO = "00000000-0000-4000-8000-000000000102";
+const HOLD = "00000000-0000-4000-8000-000000000201";
+
+const mayOf = (roles: readonly Role[]) => (action: Action) =>
+  roles.some((r) => can(r, action));
+
+const people = [
+  { id: DANA, name: "Dana Reyes" },
+  { id: MARCO, name: "Marco Vélez" },
+];
+
+const order: WorkOrder = {
+  id: WO,
+  site_id: SITE,
+  code: "WO-1039",
+  asset_id: null,
+  location_id: "00000000-0000-4000-8000-000000000002",
+  title: "Replace worn suction valve",
+  work_type: "corrective",
+  sub_type_id: null,
+  description: null,
+  estimated_hours: 3,
+  status: "on_hold",
+  status_since: "2026-12-06T10:00:00.000Z",
+  urgency: "normal",
+  priority: 2,
+  priority_overridden: false,
+  target_from: "2026-12-05T08:00:00.000Z",
+  finish_by: "2026-12-06T08:00:00.000Z",
+  lead_id: DANA,
+  assignee_ids: [MARCO],
+  crew_id: null,
+  scheduled_day: "2026-12-06",
+  scheduled_shift_id: null,
+  scheduled_start_time: null,
+  readiness: [],
+  follow_up_of: null,
+  created_by: DANA,
+  created_at: "2026-12-05T08:00:00.000Z",
+  version: 2,
+};
+
+const hold: WorkOrderHold = {
+  id: HOLD,
+  site_id: SITE,
+  work_order_id: WO,
+  reason_key: "parts",
+  reason: "Waiting for parts",
+  note: "Supplier ETA 14:00",
+  from_status: "in_progress",
+  started_at: "2026-12-06T10:00:00.000Z",
+  held_by_name: "Dana Reyes",
+  ended_at: null,
+  end_kind: null,
+  ended_by: null,
+  ended_by_name: null,
+  created_by: DANA,
+  created_at: "2026-12-06T10:00:00.000Z",
+  version: 1,
+  pending: true,
+};
+
+const entries: WorkOrderTime[] = [
+  {
+    id: "00000000-0000-4000-8000-000000000301",
+    site_id: SITE,
+    work_order_id: WO,
+    person_id: DANA,
+    kind: "start",
+    started_at: "2026-12-06T08:00:00.000Z",
+    ended_at: null,
+    hold_id: null,
+    stop_reason: null,
+    created_by: DANA,
+    created_at: "2026-12-06T08:00:00.000Z",
+  },
+];
+
+describe("mobile hold-model", () => {
+  it("builds phone hold panel and separate time strip with pending offline hold", () => {
+    const now = "2026-12-06T11:15:00.000Z";
+    const sheet = timeSheet(entries, [hold], now);
+    const viewer = {
+      id: DANA,
+      name: "Dana Reyes",
+      roles: ["Technician"] as Role[],
+    };
+
+    const panel = phoneHoldPanelOf(
+      order,
+      [hold],
+      sheet,
+      viewer,
+      mayOf(viewer.roles),
+      [],
+      "UTC",
+      now,
+    );
+    assert.ok(panel);
+    assert.equal(panel.icon, "part");
+    assert.equal(panel.duration, "1 h 15 min");
+    assert.equal(panel.pending, true);
+    assert.equal(panel.canResume, true);
+    assert.equal(
+      panel.resumeConsequence,
+      "Back to In progress · timer stays stopped",
+    );
+
+    const strip = phoneTimeStripOf(
+      order,
+      [hold],
+      sheet,
+      viewer,
+      people,
+      [],
+      "UTC",
+    );
+    assert.equal(strip.workedText, "2 h");
+    assert.equal(strip.heldText, "1 h 15 min");
+    assert.equal(strip.timersStopped, true);
+    assert.equal(strip.myTimer.canStart, false);
+    assert.ok(strip.myTimer.stoppedByHoldLine?.includes("Waiting for parts"));
+  });
+
+  it("checks phone permissions, timer stop warnings, toast copy, and manual duration", () => {
+    const inProgress = { ...order, status: "in_progress" as const };
+    const dana = { id: DANA, roles: ["Technician"] as Role[] };
+    assert.equal(mayPhoneHold(inProgress, dana, mayOf(dana.roles), []), true);
+    assert.equal(
+      mayPhoneResume(order, hold, dana, mayOf(dana.roles), []),
+      true,
+    );
+    assert.equal(mayPhoneLogTime(inProgress, dana, []), true);
+
+    const runningSheet = timeSheet(entries, [], "2026-12-06T09:05:00.000Z");
+    const warn = phoneTimersWarning(
+      runningSheet,
+      { id: DANA, name: "Dana Reyes" },
+      people,
+      "UTC",
+      "2026-12-06T09:05:00.000Z",
+    );
+    assert.equal(warn.count, 1);
+    assert.equal(warn.text, "Your timer stops at 09:05.");
+    assert.equal(
+      phoneHoldToastText("Waiting for parts", 2, "13:12"),
+      "On hold · Waiting for parts. 2 timers stopped at 13:12.",
+    );
+
+    assert.equal(phoneHoldReasonIcon("vendor"), "vendor");
+    assert.equal(formatPhoneDuration(45 * 60_000), "45 min");
+    const manual = parsePhoneManualTime("0", "45", "2026-12-06T12:00:00.000Z");
+    assert.equal(manual?.duration, "45 min");
+    assert.equal(
+      parsePhoneManualTime("0", "0", "2026-12-06T12:00:00.000Z"),
+      null,
+    );
+  });
+});
