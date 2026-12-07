@@ -59,6 +59,7 @@ export interface AiSettingsPageProps {
     onAudit?: () => void;
     onPriority?: () => void;
     onHoldReasons?: () => void;
+    onCloseOut?: () => void;
     onRequestLinks?: () => void;
     onCrews?: () => void;
   };
@@ -245,6 +246,7 @@ export function AiSettingsPage({
       onAudit={navigate(nav.onAudit)}
       onPriority={navigate(nav.onPriority)}
       onHoldReasons={navigate(nav.onHoldReasons)}
+      onCloseOut={navigate(nav.onCloseOut)}
       onRequestLinks={navigate(nav.onRequestLinks)}
       onCrews={navigate(nav.onCrews)}
       onClose={compact ? closeDrawer : undefined}
@@ -414,7 +416,7 @@ export function AiSettingsPage({
   );
 }
 
-function AiSwitch({
+export function AiSwitch({
   id,
   label,
   describedBy,

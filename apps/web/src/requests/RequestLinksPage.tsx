@@ -69,6 +69,7 @@ export interface RequestLinksPageProps {
     onAi?: () => void;
     onPriority?: () => void;
     onHoldReasons?: () => void;
+    onCloseOut?: () => void;
     onCrews?: () => void;
   };
   onSignedOut: () => void;
@@ -229,6 +230,7 @@ export function RequestLinksPage({
       onAi={guarded(nav.onAi)}
       onPriority={guarded(nav.onPriority)}
       onHoldReasons={guarded(nav.onHoldReasons)}
+      onCloseOut={guarded(nav.onCloseOut)}
       onCrews={guarded(nav.onCrews)}
       onClose={compact ? closeDrawer : undefined}
     />

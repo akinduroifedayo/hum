@@ -44,6 +44,7 @@ export interface HoldReasonsPageProps {
     onAudit?: () => void;
     onAi?: () => void;
     onPriority?: () => void;
+    onCloseOut?: () => void;
     onRequestLinks?: () => void;
     onCrews?: () => void;
   };
@@ -282,6 +283,7 @@ export function HoldReasonsPage({
       onAudit={navigate(nav.onAudit)}
       onAi={navigate(nav.onAi)}
       onPriority={navigate(nav.onPriority)}
+      onCloseOut={navigate(nav.onCloseOut)}
       onRequestLinks={navigate(nav.onRequestLinks)}
       onCrews={navigate(nav.onCrews)}
       onClose={compact ? closeDrawer : undefined}

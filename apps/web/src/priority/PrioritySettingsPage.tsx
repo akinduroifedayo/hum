@@ -57,6 +57,7 @@ export interface PrioritySettingsPageProps {
     onAudit?: () => void;
     onAi?: () => void;
     onHoldReasons?: () => void;
+    onCloseOut?: () => void;
     onRequestLinks?: () => void;
     onCrews?: () => void;
   };
@@ -254,6 +255,7 @@ export function PrioritySettingsPage({
       onAudit={navigate(nav.onAudit)}
       onAi={navigate(nav.onAi)}
       onHoldReasons={navigate(nav.onHoldReasons)}
+      onCloseOut={navigate(nav.onCloseOut)}
       onRequestLinks={navigate(nav.onRequestLinks)}
       onCrews={navigate(nav.onCrews)}
       onClose={compact ? closeDrawer : undefined}
