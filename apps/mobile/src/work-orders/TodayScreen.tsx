@@ -1,0 +1,572 @@
+import {
+  dayLabel,
+  openHold,
+  readinessCheckLabels,
+  shiftHoursLabel,
+  siteClock,
+  siteDayTime,
+  workOrderStatusLabels,
+} from "@hum/session";
+import { radius, spacing } from "@hum/tokens";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { AppState, StyleSheet, View } from "react-native";
+import { StoppedSignal } from "../assets/DowntimePanel";
+import { PrimaryButton, TextButton } from "../auth/ui";
+import { RowPill } from "../locations/LocationRow";
+import { Icon } from "../shell/icons";
+import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
+import {
+  formatPhoneDuration,
+  mayPhoneHold,
+  phoneHoldReasonIcon,
+} from "./hold-model.ts";
+import { workOrderPill } from "./media.ts";
+import { codeOf, placeOf, unbroken } from "./model.ts";
+import type { TodayRow } from "./today.ts";
+import { type PhoneWorkOrders, StatusChip } from "./WorkOrdersScreen";
+
+export function TodayScreen({
+  data,
+  source,
+  onOpen,
+  onAll,
+  onRetrySync,
+  refreshCount,
+}: {
+  data: PhoneWorkOrders;
+  source: NonNullable<PhoneWorkOrders["today"]>;
+  onOpen: (id: string, action?: "hold") => void;
+  onAll?: () => void;
+  onRetrySync: () => void;
+  refreshCount: number;
+}) {
+  const { colors } = useShell();
+  const status = useShellStatus();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const update = () => setNow(new Date());
+    const timer = setInterval(update, 15_000);
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") update();
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, []);
+
+  const { sections, today, shift } = useMemo(
+    () => source.read(now),
+    [source, now],
+  );
+  const toDo = useMemo(
+    () => sections.up_next.filter((row) => row.order.status !== "on_hold"),
+    [sections.up_next],
+  );
+  const shiftKey = shift ? `${shift.day}/${shift.shift.id}` : today;
+  const [order, setOrder] = useState(() => ({
+    shiftKey,
+    ids: toDo.map((row) => row.order.id),
+  }));
+  const requested = useRef(refreshCount);
+  useEffect(() => {
+    if (refreshCount <= requested.current) return;
+    requested.current = refreshCount;
+    setOrder({ shiftKey, ids: toDo.map((row) => row.order.id) });
+  }, [refreshCount, shiftKey, toDo]);
+  useEffect(() => {
+    if (order.shiftKey !== shiftKey)
+      setOrder({ shiftKey, ids: toDo.map((row) => row.order.id) });
+  }, [order.shiftKey, shiftKey, toDo]);
+
+  const ranks = new Map(order.ids.map((id, rank) => [id, rank]));
+  const ordered = [...toDo].sort(
+    (a, b) =>
+      Number(b.carried_from !== null) - Number(a.carried_from !== null) ||
+      (ranks.get(a.order.id) ?? Infinity) - (ranks.get(b.order.id) ?? Infinity),
+  );
+  const held = [
+    ...sections.up_next.filter((row) => row.order.status === "on_hold"),
+    ...sections.carried_over,
+  ];
+  const next = sections.active.length === 0 ? ordered[0] : undefined;
+  const upcoming = next ? ordered.slice(1) : ordered;
+  const count = sections.active.length + ordered.length + held.length;
+  const loading =
+    count === 0 &&
+    sections.done.length === 0 &&
+    source.lastSyncedAt === null &&
+    status.connection === "online" &&
+    !status.syncError;
+  const featuredActive =
+    sections.active.find((row) => row.timer.state === "running") ??
+    sections.active[0];
+  const hours = [...sections.active, ...ordered, ...held].reduce(
+    (sum, row) => sum + (row.order.estimated_hours ?? 0),
+    0,
+  );
+  const summary = [
+    dayLabel(shift?.day ?? today),
+    shift?.shift.name,
+    shift?.crew.name,
+    count > 0
+      ? `${count} ${count === 1 ? "job" : "jobs"}${hours > 0 ? `, ${Number(hours.toFixed(1))} h` : ""}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const offline = status.connection === "offline";
+  const savedAt =
+    source.lastSyncedAt === null
+      ? null
+      : siteClock(new Date(source.lastSyncedAt), data.timeZone);
+  return (
+    <View style={styles.stack}>
+      <View style={styles.title}>
+        <HumText
+          type="large-title"
+          color={colors.textPrimary}
+          accessibilityRole="header"
+        >
+          Today
+        </HumText>
+        <HumText type="body" color={colors.textSecondary}>
+          {summary}
+        </HumText>
+      </View>
+      {offline || status.syncError ? (
+        <View style={[styles.offline, { borderColor: colors.hairline }]}>
+          <View style={styles.notice}>
+            <Icon name="no-connection" color={colors.textSecondary} size={18} />
+            <HumText
+              type="body"
+              color={colors.textSecondary}
+              style={styles.flex}
+              accessibilityLiveRegion="polite"
+            >
+              {offline
+                ? `Couldn't refresh. Showing what this phone saved${savedAt ? ` at ${savedAt}` : ""}. Starting work and logging time still work.`
+                : "Couldn't refresh. Showing what this phone saved."}
+            </HumText>
+          </View>
+          <TextButton label="Try again" onPress={onRetrySync} align="start" />
+        </View>
+      ) : null}
+      {featuredActive ? (
+        <TodayGroup title="In progress">
+          <TodayCard
+            row={featuredActive}
+            data={data}
+            featured
+            onOpen={onOpen}
+          />
+          {sections.active
+            .filter((row) => row !== featuredActive)
+            .map((row) => (
+              <TodayCard
+                key={row.order.id}
+                row={row}
+                data={data}
+                onOpen={onOpen}
+              />
+            ))}
+        </TodayGroup>
+      ) : null}
+      {next ? (
+        <TodayGroup
+          title={[
+            "Next",
+            `Priority ${next.order.priority}`,
+            next.order.scheduled_start_time,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        >
+          <TodayCard row={next} data={data} featured onOpen={onOpen} />
+        </TodayGroup>
+      ) : null}
+      {held.length > 0 ? (
+        <TodayGroup title={`On hold · ${held.length}`}>
+          {held.map((row) => (
+            <TodayCard
+              key={row.order.id}
+              row={row}
+              data={data}
+              onOpen={onOpen}
+            />
+          ))}
+        </TodayGroup>
+      ) : null}
+      {upcoming.length > 0 ? (
+        <TodayGroup title={`Up next · ${upcoming.length} · by priority`}>
+          {upcoming.map((row) => (
+            <TodayCard
+              key={row.order.id}
+              row={row}
+              data={data}
+              onOpen={onOpen}
+            />
+          ))}
+        </TodayGroup>
+      ) : null}
+      {sections.done.length > 0 ? (
+        <TodayGroup title={`Done today · ${sections.done.length}`}>
+          {sections.done.map((row) => (
+            <TodayCard
+              key={row.order.id}
+              row={row}
+              data={data}
+              onOpen={onOpen}
+            />
+          ))}
+        </TodayGroup>
+      ) : null}
+      {loading ? (
+        <View
+          accessible
+          accessibilityLabel="Loading today’s work"
+          accessibilityState={{ busy: true }}
+          style={styles.stack}
+        >
+          {[124, 72, 72].map((height, i) => (
+            <View
+              key={height + i}
+              style={[
+                styles.group,
+                {
+                  height,
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.hairline,
+                },
+              ]}
+            />
+          ))}
+        </View>
+      ) : count === 0 && sections.done.length === 0 ? (
+        <View style={styles.title}>
+          <HumText
+            type="body-large"
+            style={styles.strong}
+            color={colors.textPrimary}
+          >
+            Nothing on your list today
+          </HumText>
+          <HumText type="body" color={colors.textSecondary}>
+            {shift
+              ? `Work assigned to you, or to ${shift.crew.name} on ${shift.shift.name} (${shiftHoursLabel(shift.shift)}), shows here.`
+              : "Work assigned to you shows here."}
+          </HumText>
+        </View>
+      ) : null}
+      {onAll ? (
+        <TextButton label="All work orders" onPress={onAll} align="start" />
+      ) : null}
+    </View>
+  );
+}
+
+function TodayGroup({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.section}>
+      <HumText
+        type="meta"
+        color={colors.textSecondary}
+        accessibilityRole="header"
+        style={styles.groupTitle}
+      >
+        {title}
+      </HumText>
+      <View
+        style={[
+          styles.group,
+          { backgroundColor: colors.surface, borderColor: colors.hairline },
+        ]}
+      >
+        {children}
+      </View>
+    </View>
+  );
+}
+
+function TodayCard({
+  row,
+  data,
+  featured = false,
+  onOpen,
+}: {
+  row: TodayRow;
+  data: PhoneWorkOrders;
+  featured?: boolean;
+  onOpen: (id: string, action?: "hold") => void;
+}) {
+  const { colors, fontScale, platform } = useShell();
+  const { order, timer } = row;
+  const active = row.section === "active";
+  const large = fontScale >= largeTextScale;
+  const code = unbroken(codeOf(order));
+  const title = unbroken(order.title);
+  const asset = data.assets.find((a) => a.id === order.asset_id);
+  const stopped = asset?.downtime?.restarted_at === null;
+  const place = placeOf(order, data.assets, data.places);
+  const hold =
+    order.status === "on_hold"
+      ? openHold(data.holds.filter((h) => h.work_order_id === order.id))
+      : null;
+  const holdText = hold
+    ? `${hold.reason} · ${hold.held_by_name} · ${siteDayTime(hold.started_at, data.timeZone)}`
+    : null;
+  const firstUnmet =
+    row.readiness.kind === "ready" ? undefined : row.readiness.unmet[0];
+  const unmet =
+    firstUnmet && row.section !== "done"
+      ? `Not ready · ${readinessCheckLabels[firstUnmet]}`
+      : null;
+  const carried = row.carried_from
+    ? `Scheduled ${dayLabel(row.carried_from)}`
+    : null;
+  const duration =
+    order.estimated_hours === null ? null : `${order.estimated_hours} h`;
+  const meta = featured
+    ? place
+    : [place, `Priority ${order.priority}`, duration]
+        .filter(Boolean)
+        .join(" · ");
+  const timerLine = active
+    ? [
+        timer.state === "stopped" && timer.reason === "switched"
+          ? "Your timer paused"
+          : timer.state === "running"
+            ? "My time worked · Timer running"
+            : "My time worked",
+        formatPhoneDuration(row.my_time_ms),
+      ].join(" · ")
+    : null;
+  const sync =
+    workOrderPill(row.sync, order.media) ??
+    (row.section === "done"
+      ? { label: "Synced", tone: "clear" as const, reason: null }
+      : null);
+  const canHold =
+    active &&
+    featured &&
+    mayPhoneHold(
+      order,
+      { id: data.personId, roles: data.roles },
+      data.may,
+      data.schedule.crews,
+    );
+  const start = featured && row.start;
+  const open = () => onOpen(order.id);
+  const accessibilityLabel = [
+    code,
+    title,
+    workOrderStatusLabels[order.status],
+    meta,
+    order.scheduled_start_time,
+    carried,
+    holdText,
+    unmet,
+    stopped ? "Asset stopped" : null,
+    timerLine,
+    sync?.label,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return (
+    <View
+      style={[
+        styles.card,
+        featured && styles.featured,
+        { borderColor: colors.hairline },
+      ]}
+    >
+      <Press label={accessibilityLabel} onPress={open} style={styles.cardMain}>
+        <View style={[styles.metaRow, large && styles.stackMeta]}>
+          <View style={styles.badges}>
+            <HumText
+              type="meta"
+              mono
+              color={colors.textPrimary}
+              style={[styles.code, { borderColor: colors.hairlineStrong }]}
+            >
+              {code}
+            </HumText>
+            {active || hold ? <StatusChip status={order.status} /> : null}
+          </View>
+          {order.scheduled_start_time && !featured ? (
+            <HumText type="meta" mono color={colors.textSecondary}>
+              {order.scheduled_start_time}
+            </HumText>
+          ) : duration && featured ? (
+            <HumText type="meta" mono color={colors.textSecondary}>
+              {duration}
+            </HumText>
+          ) : null}
+        </View>
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          style={[styles.strong, featured && styles.featuredTitle]}
+          lines={featured ? undefined : { normal: 2, large: "wrap" }}
+        >
+          {title}
+        </HumText>
+        {meta ? (
+          <HumText type="meta" color={colors.textSecondary}>
+            {meta}
+          </HumText>
+        ) : null}
+        {holdText && hold ? (
+          <View style={styles.notice}>
+            <Icon
+              name={phoneHoldReasonIcon(hold.reason_key)}
+              size={16}
+              color={colors.amberText}
+            />
+            <HumText
+              type="meta"
+              color={colors.textSecondary}
+              style={styles.flex}
+            >
+              {holdText}
+            </HumText>
+          </View>
+        ) : null}
+        {carried ? (
+          <HumText type="meta" color={colors.textSecondary}>
+            {carried}
+          </HumText>
+        ) : null}
+        {unmet ? (
+          <HumText type="meta" color={colors.amberText}>
+            {unmet}
+          </HumText>
+        ) : null}
+        {stopped ? <StoppedSignal /> : null}
+        {active && order.scheduled_day === null ? (
+          <HumText type="meta" color={colors.textSecondary}>
+            Unplanned
+          </HumText>
+        ) : null}
+        {timerLine ? (
+          <HumText type="meta" mono color={colors.textSecondary}>
+            {timerLine}
+          </HumText>
+        ) : null}
+        {sync ? (
+          <View style={styles.sync}>
+            <RowPill pill={sync} />
+          </View>
+        ) : null}
+      </Press>
+      {start || canHold ? (
+        <View style={[styles.actions, large && styles.actionsStacked]}>
+          {start ? (
+            <View style={styles.flex}>
+              <PrimaryButton
+                label={start === "start_work" ? "Start work" : "Start my timer"}
+                onPress={open}
+              />
+            </View>
+          ) : null}
+          <Press
+            label={canHold ? "Put on hold" : "More"}
+            onPress={canHold ? () => onOpen(order.id, "hold") : open}
+            style={[
+              styles.secondary,
+              {
+                borderColor: colors.hairlineStrong,
+                minHeight: touchTarget[platform].size,
+              },
+            ]}
+          >
+            {canHold ? (
+              <HumText type="body" color={colors.textPrimary}>
+                Put on hold…
+              </HumText>
+            ) : (
+              <Icon
+                name="more-horizontal"
+                size={20}
+                color={colors.textPrimary}
+              />
+            )}
+          </Press>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  stack: { gap: spacing.lg },
+  title: { gap: spacing.unit },
+  offline: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: spacing.md,
+  },
+  notice: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
+  section: { gap: spacing.unit },
+  groupTitle: {
+    paddingHorizontal: spacing.unit,
+    fontWeight: "600",
+    textTransform: "uppercase",
+  },
+  group: {
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  card: {
+    paddingHorizontal: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  featured: { paddingHorizontal: spacing.lg },
+  cardMain: { paddingVertical: spacing.md, gap: spacing.unit },
+  metaRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  stackMeta: { flexDirection: "column", alignItems: "flex-start" },
+  badges: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.unit,
+  },
+  code: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.unit,
+  },
+  strong: { fontWeight: "600" },
+  featuredTitle: { fontSize: 20 },
+  sync: { alignSelf: "flex-start" },
+  flex: { flex: 1 },
+  actions: {
+    flexDirection: "row-reverse",
+    gap: spacing.sm,
+    paddingBottom: spacing.md,
+  },
+  actionsStacked: { flexDirection: "column" },
+  secondary: {
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: 48,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+});

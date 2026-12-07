@@ -54,6 +54,7 @@ function wo(over: Partial<TodayOrder> = {}): TodayOrder {
     crew_id: null,
     scheduled_day: TODAY,
     scheduled_shift_id: DAY_SHIFT,
+    scheduled_start_time: null,
     ...over,
   };
 }
@@ -296,6 +297,20 @@ describe("the order of today's list (#161, story 10)", () => {
     assert.deepEqual(
       lists.up_next.map((w) => w.id),
       [p1, p2, p3a, p3b, queued, p3late].map((w) => w.id),
+    );
+  });
+
+  it("breaks priority ties by scheduled start and leaves untimed jobs last", () => {
+    const laterHighPriority = wo({
+      priority: 2,
+      scheduled_start_time: "15:00",
+    });
+    const earlier = wo({ priority: 3, scheduled_start_time: "09:00" });
+    const later = wo({ priority: 3, scheduled_start_time: "13:00" });
+    const untimed = wo({ priority: 3, finish_by: "2026-12-03T12:00:00.000Z" });
+    assert.deepEqual(
+      todayLists([later, untimed, earlier, laterHighPriority], ctx).up_next,
+      [laterHighPriority, earlier, later, untimed],
     );
   });
 

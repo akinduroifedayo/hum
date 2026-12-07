@@ -13,6 +13,7 @@ import {
   AccessibilityInfo,
   Animated,
   Easing,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -20,6 +21,7 @@ import {
 } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import type { RecordPick } from "../audit/model.ts";
+import { TextButton } from "../auth/ui";
 import { AssetFlags, type AssetFlagsSource } from "../flags/AssetFlags";
 import { flagCopy } from "../flags/copy.ts";
 import {
@@ -38,6 +40,7 @@ import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import { cancelReasonOf, noWorkOrdersOf } from "../work-orders/model.ts";
 import { assetWorkOf } from "../work-orders/store.ts";
+import { TodayScreen } from "../work-orders/TodayScreen";
 import {
   AssetWorkSection,
   NoWorkOrders,
@@ -824,6 +827,9 @@ function Frame({
   const topInset = useTopInset();
   const safeBottom = useBottomInset();
   const [tab, setTab] = useState<TabId>(defaultTab);
+  const [allWorkSite, setAllWorkSite] = useState<string | null>(null);
+  const [todayRefreshCount, setTodayRefreshCount] = useState(0);
+  const [refreshingSince, setRefreshingSince] = useState<number | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [later, setLater] = useState<Later | null>(
     openingMessage ? { text: openingMessage } : null,
@@ -861,6 +867,33 @@ function Frame({
   } | null>(null);
 
   const site = currentSite(session);
+  const todaySource =
+    tab === "today" && allWorkSite !== site.id ? workOrders?.today : null;
+  const refreshing =
+    refreshingSince !== null &&
+    status.connection === "online" &&
+    (workOrders?.today?.lastSyncedAt ?? 0) <= refreshingSince &&
+    !status.syncError;
+  const lastTodaySync = workOrders?.today?.lastSyncedAt;
+  useEffect(() => {
+    if (
+      refreshingSince !== null &&
+      lastTodaySync &&
+      lastTodaySync > refreshingSince
+    ) {
+      setTodayRefreshCount((count) => count + 1);
+      setRefreshingSince(null);
+    }
+  }, [refreshingSince, lastTodaySync]);
+  useEffect(() => {
+    if (!refreshing || refreshingSince === null) return;
+    const timer = setTimeout(() => setRefreshingSince(null), 12_000);
+    return () => clearTimeout(timer);
+  }, [refreshing, refreshingSince]);
+  const refreshToday = () => {
+    if (status.connection === "online") setRefreshingSince(Date.now());
+    onRetrySync();
+  };
   const assets = useAssets(locations, site);
   const workOrderOpen =
     workOrderOpenIn !== null && workOrderOpenIn.siteId === site.id
@@ -1018,7 +1051,7 @@ function Frame({
     : tabById("inbox").label;
   useBack(() => setInboxId(null), inboxDetail);
 
-  const error = shownSyncError(status, dismissedError);
+  const error = todaySource ? null : shownSyncError(status, dismissedError);
 
   const bottomInset = ios
     ? Math.max(safeBottom - spacing.sm, spacing.lg)
@@ -1177,6 +1210,14 @@ function Frame({
           </View>
           <ScrollView
             key={inboxDetail ? inboxId : site.id}
+            refreshControl={
+              todaySource ? (
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={refreshToday}
+                />
+              ) : undefined
+            }
             style={[styles.fill, { marginBottom: scrollEndInset }]}
             contentContainerStyle={[
               styles.body,
@@ -1186,18 +1227,45 @@ function Frame({
               },
             ]}
           >
-            {inboxDetail ? null : (
+            {inboxDetail || todaySource ? null : (
               <View style={styles.scrolledTitle}>
                 <HeaderTitle {...headerProps} />
               </View>
             )}
             {tab === "today" ? (
               workOrders ? (
-                <WorkOrdersList
-                  data={workOrders}
-                  onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
-                  onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
-                />
+                todaySource ? (
+                  <TodayScreen
+                    data={workOrders}
+                    source={todaySource}
+                    onOpen={(id, action) =>
+                      setWorkOrderOpen({
+                        kind: "page",
+                        id,
+                        fromToday: true,
+                        ...(action ? { action } : {}),
+                      })
+                    }
+                    onAll={() => setAllWorkSite(site.id)}
+                    onRetrySync={refreshToday}
+                    refreshCount={todayRefreshCount}
+                  />
+                ) : (
+                  <>
+                    {workOrders.today ? (
+                      <TextButton
+                        label="Back to Today"
+                        align="start"
+                        onPress={() => setAllWorkSite(null)}
+                      />
+                    ) : null}
+                    <WorkOrdersList
+                      data={workOrders}
+                      onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
+                      onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
+                    />
+                  </>
+                )
               ) : noRead ? (
                 <NoWorkOrders icon="today" {...noRead} />
               ) : null

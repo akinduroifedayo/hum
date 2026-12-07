@@ -166,6 +166,11 @@ import {
   undoHold,
   workOrdersOf,
 } from "./work-orders/store.ts";
+import {
+  startFromToday,
+  type TodayInput,
+  todayOf,
+} from "./work-orders/today.ts";
 import type { PhoneWorkOrders } from "./work-orders/WorkOrdersScreen";
 
 const next = <T,>(items: readonly T[], item: T) =>
@@ -1116,9 +1121,39 @@ export function SignedIn({
     ).max_file_bytes,
     time_zone: currentSite(session).time_zone,
   });
+  const workRoles: Role[] = [
+    ...(shown.rolesAt[shown.currentSiteCode] ?? []),
+    ...(shown.companyRole ? [shown.companyRole] : []),
+  ];
+  const todayInput = (now: Date): TodayInput => ({
+    siteId: currentSite(shown).id,
+    actor: { ...flagActor, role: currentRole(shown) },
+    roles: workRoles,
+    assets: assetNodes,
+    timeZone: currentSite(shown).time_zone,
+    now,
+  });
   const workOrders: PhoneWorkOrders | undefined =
     opened && mayReadRecords
       ? {
+          today:
+            workRoles.some(
+              (role) => role === "Technician" || role === "Team lead",
+            ) && mayHere(shown, "startAndCompleteWork")
+              ? {
+                  read: (now) => todayOf(opened, todayInput(now)),
+                  start: (id, checks) =>
+                    written(
+                      startFromToday(
+                        opened,
+                        todayInput(new Date()),
+                        id,
+                        checks,
+                      ),
+                    ),
+                  lastSyncedAt: profile.syncedAt,
+                }
+              : null,
           orders: workOrderData.orders,
           subTypes,
           eventsOf: (id) => eventsOf(opened, id, workOrderData.pending),
@@ -1177,10 +1212,7 @@ export function SignedIn({
           },
           schedule,
           personId,
-          roles: [
-            ...(shown.rolesAt[shown.currentSiteCode] ?? []),
-            ...(shown.companyRole ? [shown.companyRole] : []),
-          ],
+          roles: workRoles,
           plan: (id, changes, status) =>
             written(planWorkOrder(opened, id, changes, status)),
           discard: (order) => {
