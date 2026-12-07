@@ -122,6 +122,7 @@ import {
 import type { AuditService } from "./audit.ts";
 import type { AuthService, Identity } from "./auth.ts";
 import { type ChecklistError, readTemplateChanges } from "./checklists.ts";
+import type { CloseOutDraftsService } from "./close-out-draft.ts";
 import type { ConflictsService } from "./conflicts.ts";
 import {
   type DocumentsService,
@@ -822,6 +823,8 @@ export function createApp({
     weekDrafts?: WeekDraftsService;
     /** Without it, the nameplate reading routes don't exist. */
     nameplate?: NameplateService;
+    /** Without it, no site drafts close-outs and Try again answers AI off (#165). */
+    closeOutDrafts?: CloseOutDraftsService;
   };
 }) {
   const app = new Hono();
@@ -1590,9 +1593,14 @@ export function createApp({
         : c.json(result.detail);
     });
 
+    // An AI draft (#165): confirmed, confirmed in someone's place or
+    // dismissed through the same authority as a confirm.
     for (const [path, kind] of [
       ["confirm", "confirm"],
       ["confirm-for", "confirm_for"],
+      ["draft/confirm", "confirm_draft"],
+      ["draft/confirm-for", "confirm_draft_for"],
+      ["draft/dismiss", "dismiss_draft"],
     ] as const)
       app.post(`/api/work-orders/:id/close-out/${path}`, async (c) => {
         const req = await workOrderRequest(c, "id");
@@ -1611,6 +1619,19 @@ export function createApp({
           ? workOrderError(c, result)
           : c.json(result.detail);
       });
+
+    // Try again on a draft that failed (#165); with no drafting service no
+    // site drafts.
+    app.post("/api/work-orders/:id/close-out/draft/retry", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const tried = services.closeOutDrafts
+        ? await services.closeOutDrafts.retry(req.personId, req.id)
+        : ({ error: "work_order_closeout_draft_ai_off" } as const);
+      if ("error" in tried) return workOrderError(c, tried);
+      const result = await workOrders.detail(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
 
     // Checklists (#171; WO rule 22). A Planner builds the steps and the
     // site's templates; results and the sign-off come from phones through

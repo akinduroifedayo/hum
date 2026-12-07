@@ -136,6 +136,9 @@ export const closeOutCopy = {
   late: {
     confirm: "Confirmed",
     confirm_for: "Confirmed for someone",
+    confirm_draft: "AI draft confirmed",
+    confirm_draft_for: "AI draft confirmed for someone",
+    dismiss_draft: "AI draft dismissed",
     edit: "Changed",
   },
   lateWhen: (reason: string) =>

@@ -1,3 +1,8 @@
+import {
+  base64Chars,
+  MAX_DRAFT_PHOTO_BYTES,
+  MAX_DRAFT_RECORDING_BYTES,
+} from "./close-out-draft.ts";
 import { MAX_NAMEPLATE_PHOTO_CHARS } from "./nameplate.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
 
@@ -28,13 +33,23 @@ export const AI_FEATURES: Record<
 > = {
   structured_close_out: {
     label: "Structured close-out",
+    // The provider answers with the transcript (#165): Hum sends none.
     sends: [
-      { field: "recording", label: "the recording" },
-      { field: "transcript", label: "spoken note transcript" },
-      { field: "photos", label: "selected close-out photo" },
+      {
+        field: "recording",
+        label: "the recording",
+        max_chars: base64Chars(MAX_DRAFT_RECORDING_BYTES),
+      },
+      {
+        field: "photos",
+        label: "selected close-out photo",
+        max_chars: base64Chars(MAX_DRAFT_PHOTO_BYTES),
+      },
       { field: "work_type", label: "work type" },
       { field: "asset", label: "asset name and type" },
       { field: "pick_lists", label: "problem, cause and remedy lists" },
+      { field: "language", label: "the site's language" },
+      { field: "typed", label: "close-out fields already typed" },
     ],
   },
   ask_hum: {
