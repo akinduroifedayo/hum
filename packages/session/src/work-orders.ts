@@ -238,6 +238,7 @@ export const WORK_ORDER_REFUSALS = [
   "checklist_signed_off",
   "checklist_empty",
   "checklist_incomplete",
+  "checklist_signer_required",
   "checklist_order_changed",
   "checklist_template_kept",
   "checklist_template_retired",

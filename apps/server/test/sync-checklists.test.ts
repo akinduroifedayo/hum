@@ -320,8 +320,13 @@ test("a result that reaches Hum after the sign-off waits in the review queue, an
   const s = await setUp();
   t.after(() => s.h.close());
   const [guard, vib] = s.steps;
-  await s.result(s.dana, guard, { outcome: "pass" });
+  await s.result(s.marco, guard, { outcome: "pass" });
   await s.result(s.dana, vib, { reading: 6.1 });
+  const early = await s.signOff(s.marco);
+  assert.equal(
+    early.outcome === "refused" && early.detail,
+    "checklist_signer_required",
+  );
   const signed = await s.signOff(s.dana);
   assert.equal(signed.outcome, "applied", JSON.stringify(signed));
 

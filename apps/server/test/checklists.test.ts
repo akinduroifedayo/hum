@@ -203,10 +203,14 @@ test("only a Planner builds the checklist; everyone on the site reads it", async
     `/api/work-orders/${wo}/checklist`,
   );
   assert.equal(viewer.status, 200);
-  assert.deepEqual(viewer.body.may, { build: false, record: false });
+  assert.deepEqual(viewer.body.may, {
+    build: false,
+    record: false,
+    sign: false,
+  });
   assert.equal(viewer.body.state?.total, 1);
   const dana = await s.call("Dana", "GET", `/api/work-orders/${wo}/checklist`);
-  assert.deepEqual(dana.body.may, { build: false, record: true });
+  assert.deepEqual(dana.body.may, { build: false, record: true, sign: false });
 });
 
 test("steps change freely before the first result and freeze after it; new steps still go on the end", async (t) => {
@@ -370,6 +374,10 @@ test("the sign-off waits for every required step, comes once, stamps who signed,
     "work_order_not_assigned",
   );
   await s.record("Dana", wo, guard, { outcome: "pass" });
+  assert.equal(
+    (await s.signOff("Marco", wo)).body.error,
+    "checklist_signer_required",
+  );
   const signed = await s.signOff("Dana", wo);
   assert.equal(signed.status, 201, JSON.stringify(signed.body));
   assert.equal(signed.body.signoff?.signed_by_name, "Dana Reyes");
@@ -392,7 +400,17 @@ test("sign-off freezes steps and leaves the checklist available as a template", 
     required: false,
   });
   const [guard] = s.stepIds(added.body) as [string];
-  assert.equal((await s.signOff("Dana", wo)).status, 201);
+  assert.equal(
+    (await s.signOff("Dana", wo)).body.error,
+    "checklist_incomplete",
+  );
+  await s.record("Dana", wo, guard, { outcome: "pass" });
+  await s.record("Marco", wo, guard, { outcome: "fail" });
+  assert.equal(
+    (await s.signOff("Dana", wo)).body.error,
+    "checklist_signer_required",
+  );
+  assert.equal((await s.signOff("Marco", wo)).status, 201);
 
   const path = `/api/work-orders/${wo}/checklist`;
   const saved = await s.call("Planner", "POST", `${path}/template`, {

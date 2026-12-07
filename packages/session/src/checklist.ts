@@ -624,9 +624,7 @@ export function arrivalOrder(
       return a.sync_seq - b.sync_seq;
     if (a.sync_seq !== null) return -1;
     if (b.sync_seq !== null) return 1;
-    return (
-      a.recorded_at.localeCompare(b.recorded_at) || a.id.localeCompare(b.id)
-    );
+    return 0;
   });
 }
 
@@ -733,6 +731,7 @@ export interface ChecklistState extends ChecklistCounts {
   /** A result is recorded: existing steps stay as they are; steps can still be added. */
   started: boolean;
   signoff: ChecklistSignoff | null;
+  signer_id: string | null;
 }
 
 /** Whether a result reached Hum, or will, after the sign-off did. */
@@ -814,6 +813,19 @@ export function checklistState({
     Object.assign(section, countsOf(section.steps));
   const all = sections.flatMap((s) => s.steps);
   const counts = countsOf(all);
+  const required = new Set(
+    all.filter(({ step }) => step.required).map(({ step }) => step.id),
+  );
+  let signer =
+    required.size === 0 ? (arrived.at(-1)?.recorded_by ?? null) : null;
+  if (required.size > 0 && counts.required_left === 0) {
+    for (const result of arrived) {
+      if (required.delete(result.step_id) && required.size === 0) {
+        signer = result.recorded_by;
+        break;
+      }
+    }
+  }
   return {
     ...counts,
     sections,
@@ -821,6 +833,7 @@ export function checklistState({
     done_for_complete: counts.required_left === 0,
     started: results.length > 0,
     signoff,
+    signer_id: signer,
   };
 }
 
@@ -845,9 +858,9 @@ export function checklistGate(state: ChecklistState): ChecklistGate {
   };
 }
 
-/** Whether the person may sign off now: steps there, none required left, not signed yet. */
-export function maySignOff(state: ChecklistState): boolean {
-  return state.total > 0 && state.required_left === 0 && state.signoff === null;
+/** Whether the result that completed the checklist belongs to this person. */
+export function maySignOff(state: ChecklistState, personId: string): boolean {
+  return state.signoff === null && state.signer_id === personId;
 }
 
 // Words.

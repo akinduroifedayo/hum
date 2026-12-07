@@ -21,6 +21,7 @@ import {
   checklistStepOf,
   checklistStepProblem,
   checklistTemplateOf,
+  isAssignedTo,
   isLocked,
   isWorkOrderRefusal,
   type LateChecklistResult,
@@ -73,7 +74,7 @@ export interface ChecklistView {
   late_results: LateChecklistResult[];
   state: ChecklistState;
   /** What the person asking may do here now. */
-  may: { build: boolean; record: boolean };
+  may: { build: boolean; record: boolean; sign: boolean };
 }
 
 type Locked = Pick<
@@ -210,17 +211,26 @@ async function view(
   const results = await resultsOf(tx.client, id);
   const signoff = await signoffOf(tx.client, id);
   const late = await lateResultsOf(tx.client, id);
+  const state = checklistState({ steps, results, signoff, late });
+  const plan = workOrderPlanOf(order);
+  const crews = await crewsOf(tx.client, order.site_id);
+  const roles = heldList(held);
+  const mayRecord =
+    !isLocked(order.status) && mayRecordChecklist(plan, personId, crews, roles);
   return {
     work_order_id: id,
     steps,
     results,
     signoff,
     late_results: late,
-    state: checklistState({ steps, results, signoff, late }),
+    state,
     may: {
-      build: mayBuildChecklist(heldList(held)) && !isLocked(order.status),
-      record:
-        !isLocked(order.status) && (await records(tx, order, held, personId)),
+      build: mayBuildChecklist(roles) && !isLocked(order.status),
+      record: mayRecord,
+      sign:
+        mayRecord &&
+        maySignOff(state, personId) &&
+        isAssignedTo(plan, personId, crews),
     },
   };
 }
@@ -678,11 +688,20 @@ export async function applyChecklistSignoff(
       ? { signoff: signed }
       : { error: "checklist_signed_off" };
   if (isLocked(order.status)) return { error: "work_order_locked" };
-  if (!(await records(tx, order, held, personId)))
+  if (
+    !isAssignedTo(
+      workOrderPlanOf(order),
+      personId,
+      await crewsOf(tx.client, order.site_id),
+    )
+  )
     return { error: "work_order_not_assigned" };
   const state = await checklistStateOf(tx.client, input.work_order_id);
   if (state.total === 0) return { error: "checklist_empty" };
-  if (!maySignOff(state)) return { error: "checklist_incomplete" };
+  if (state.required_left > 0 || state.signer_id === null)
+    return { error: "checklist_incomplete" };
+  if (!maySignOff(state, personId))
+    return { error: "checklist_signer_required" };
   await actAs(tx, held, "startAndCompleteWork", {
     siteId: order.site_id,
     madeAt: options.madeAt ?? null,

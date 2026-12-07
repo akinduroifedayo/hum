@@ -222,6 +222,7 @@ CREATE FUNCTION hum_checklist_signoff_rules() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
   w work_order%ROWTYPE;
+  signer text;
 BEGIN
   SELECT * INTO w FROM work_order WHERE id = NEW.work_order_id FOR NO KEY UPDATE;
   IF NOT FOUND OR w.site_id <> NEW.site_id THEN
@@ -239,6 +240,29 @@ BEGIN
   END IF;
   IF hum_checklist_blank_required(NEW.work_order_id) THEN
     RAISE EXCEPTION 'checklist_incomplete';
+  END IF;
+  IF EXISTS (SELECT 1 FROM checklist_step s
+             WHERE s.work_order_id = NEW.work_order_id
+               AND s.deleted_at IS NULL AND s.required) THEN
+    SELECT first_result.created_by INTO signer
+    FROM checklist_step s
+    CROSS JOIN LATERAL (
+      SELECT r.created_by, r.sync_seq FROM checklist_result r
+      WHERE r.step_id = s.id ORDER BY r.sync_seq LIMIT 1
+    ) first_result
+    WHERE s.work_order_id = NEW.work_order_id
+      AND s.deleted_at IS NULL AND s.required
+    ORDER BY first_result.sync_seq DESC LIMIT 1;
+  ELSE
+    SELECT r.created_by INTO signer FROM checklist_result r
+    WHERE r.work_order_id = NEW.work_order_id
+    ORDER BY r.sync_seq DESC LIMIT 1;
+  END IF;
+  IF signer IS NULL THEN
+    RAISE EXCEPTION 'checklist_incomplete';
+  END IF;
+  IF signer IS DISTINCT FROM hum_current_actor() THEN
+    RAISE EXCEPTION 'checklist_signer_required';
   END IF;
   NEW.signed_at := least(coalesce(NEW.signed_at, clock_timestamp()), clock_timestamp());
   NEW.signed_by_name := hum_actor_name(hum_current_actor());

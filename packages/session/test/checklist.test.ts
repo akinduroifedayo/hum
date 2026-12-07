@@ -255,15 +255,19 @@ describe("a checklist's state", () => {
   it("an empty checklist holds nothing back and can't be signed off", () => {
     const state = checklistState({ steps: [], results: [] });
     assert.equal(state.done_for_complete, true);
-    assert.equal(maySignOff(state), false);
+    assert.equal(maySignOff(state, "dana"), false);
     const guard = step();
     assert.equal(
-      maySignOff(checklistState({ steps: [guard], results: [] })),
+      maySignOff(checklistState({ steps: [guard], results: [] }), "dana"),
       false,
     );
     assert.equal(
       maySignOff(
-        checklistState({ steps: [guard], results: [result(guard, fail)] }),
+        checklistState({
+          steps: [guard],
+          results: [result(guard, fail, { recorded_by: "dana" })],
+        }),
+        "dana",
       ),
       true,
     );
