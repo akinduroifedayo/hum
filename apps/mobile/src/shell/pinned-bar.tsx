@@ -156,7 +156,7 @@ export function PinnedActionBar({
             pointerEvents="none"
             intensity={pinnedBar.blurIntensity}
             tint={scheme === "dark" ? "dark" : "light"}
-            blurMethod="dimezisBlurViewSdk31Plus"
+            blurMethod="dimezisBlurView"
             blurTarget={target ?? undefined}
             style={StyleSheet.absoluteFill}
           />

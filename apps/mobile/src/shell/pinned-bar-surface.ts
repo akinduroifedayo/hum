@@ -12,9 +12,8 @@ export const pinnedBar = {
   paddingHorizontal: 16,
   canvasOpacity: 0.88,
   /**
-   * expo-blur's intensity. Android blurs at intensity / blurReductionFactor
-   * (4), a 16px radius; iOS reads the same number, which the factor exists to
-   * match.
+   * Android divides intensity by the default blurReductionFactor (4) for a
+   * radius of 16. iOS uses the same value as a fraction of its system blur.
    */
   blurIntensity: 64,
 } as const;
