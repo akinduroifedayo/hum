@@ -258,4 +258,38 @@ describe("close-out on the phone, with no signal (#162)", () => {
     ]);
     assert.deepEqual(partSuggestionsOf(store, SITE, "air"), ["Air hose 6 mm"]);
   });
+
+  it("editing a pulled confirmed close-out offline clears its confirm until re-confirmed", () => {
+    const complete = { kind: "complete", from: "in_progress" } as const;
+    const now = () => new Date().toISOString();
+    const store = phone([
+      order(ORDER, "WO-1048"),
+      row("work_order_closeout", {
+        id: ORDER,
+        site_id: SITE,
+        ...filled,
+        confirmed_at: "2026-12-01T08:05:00Z",
+        confirmed_by: DANA,
+        confirmed_by_name: "Dana Reyes",
+      }),
+    ]);
+    logTime(store, WO, DANA, {
+      kind: "manual",
+      started_at: at("08:00"),
+      ended_at: at("09:00"),
+    });
+    assert.equal(state(store).ready, true);
+    saveCloseOut(store, WO, { note: "Updated after pull" });
+    assert.equal(closeOutShown(store, ORDER)?.confirmed_at, null);
+    assert.equal(state(store).ready, false);
+    assert.equal(state(store).unconfirmed, true);
+    const blocked = moveWithCloseOut(store, WO, complete, holds(store), now());
+    assert.equal(blocked.ok, false);
+    confirmCloseOut(store, ORDER);
+    assert.equal(state(store).ready, true);
+    assert.deepEqual(
+      moveWithCloseOut(store, WO, complete, holds(store), now()),
+      { ok: true, id: ORDER },
+    );
+  });
 });

@@ -673,20 +673,55 @@ export function closeOutSettingOf(
   );
 }
 
+function pendingCloseOutEditSeq(
+  store: DeviceStore,
+  workOrderId: string,
+): number {
+  let latest = -1;
+  for (const entry of store.outbox()) {
+    if (
+      entry.change.table !== CLOSE_OUT_TABLE ||
+      entry.change.record_id !== workOrderId ||
+      (entry.change.op !== "create" && entry.change.op !== "update")
+    )
+      continue;
+    if (
+      entry.receipt?.outcome === "refused" ||
+      entry.receipt?.outcome === "late"
+    )
+      continue;
+    if (entry.state !== "sent" || entry.awaitingCopy) latest = entry.seq;
+  }
+  return latest;
+}
+
 /** A work order's close-out as the phone shows it, unsent edits included. */
 export function closeOutShown(
   store: DeviceStore,
   workOrderId: string,
 ): CloseOut | null {
   const r = store.record(CLOSE_OUT_TABLE, workOrderId);
-  return r
-    ? closeOutOf({
-        ...r.data,
-        id: r.id,
-        site_id: r.site_id,
-        version: r.version,
-      })
-    : null;
+  if (!r) return null;
+  const shown = closeOutOf({
+    ...r.data,
+    id: r.id,
+    site_id: r.site_id,
+    version: r.version,
+  });
+  // Any edit to a close-out clears its confirmation on Hum (#162).
+  if (shown && pendingCloseOutEditSeq(store, workOrderId) >= 0) {
+    return {
+      ...shown,
+      confirmed_at: null,
+      confirmed_by: null,
+      confirmed_by_name: null,
+      confirmed_for: null,
+      confirmed_for_name: null,
+      confirm_reason: null,
+      confirm_note: null,
+    };
+  }
+  return shown;
 }
 
 export type CloseOutResult =
@@ -796,11 +831,19 @@ export function closeOutStateOf(
   now: string,
 ): CloseOutState {
   const shown = closeOutShown(store, order.id);
+  const editSeq = pendingCloseOutEditSeq(store, order.id);
   const queued =
     shown !== null &&
-    store.commandsShown(CLOSE_OUT_TABLE).some((c) => {
-      if (c.record_id !== order.id) return false;
-      const command = parseCloseOutCommand(c.fields);
+    store.outbox().some((entry) => {
+      if (
+        entry.change.table !== CLOSE_OUT_TABLE ||
+        entry.change.record_id !== order.id ||
+        entry.change.op !== "command"
+      )
+        return false;
+      if (entry.state === "sent" && !entry.awaitingCopy) return false;
+      if (entry.seq <= editSeq) return false;
+      const command = parseCloseOutCommand(entry.change.fields);
       return command !== null && seenMatches(command.seen, valuesOf(shown));
     });
   return closeOutMissing({

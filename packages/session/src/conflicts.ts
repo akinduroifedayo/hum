@@ -267,6 +267,13 @@ const FIELD_LABELS: Record<string, Record<string, string>> = {
     scheduled_shift_id: "Shift",
     scheduled_start_time: "Start time",
   },
+  work_order_closeout: {
+    problem: "Problem",
+    cause: "Cause",
+    remedy: "Remedy",
+    parts_used: "Parts used",
+    note: "Note",
+  },
 };
 
 export function conflictFieldLabel(table: string, field: string): string {

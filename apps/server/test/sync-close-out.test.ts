@@ -269,6 +269,44 @@ test("two phones that both start the close-out clash by field, never overwrite",
     inbox.rows.map((r) => r.field),
     ["cause"],
   );
+  // The Conflict Inbox returns the work order's close-out record, and the
+  // work order's Activity labels the clashed field as Cause (#162).
+  const supToken = (await s.h.signIn(s.supervisor)).token;
+  const conflictsRes = await s.h.app.request(
+    `http://hum.test/api/sites/${s.site.id}/conflicts`,
+    { headers: s.h.bearer(supToken) },
+  );
+  assert.equal(conflictsRes.status, 200);
+  const conflictsBody = (await conflictsRes.json()) as {
+    open: Array<{
+      row: { table_name: string; record_id: string; field: string };
+      record: { code?: string; field_version?: number } | null;
+    }>;
+  };
+  const clash = conflictsBody.open.find(
+    (c) =>
+      c.row.table_name === "work_order_closeout" && c.row.record_id === s.order,
+  );
+  assert.ok(clash?.record, "expected non-null record for close-out clash");
+  assert.match(clash.record.code ?? "", /^WO-/);
+  assert.equal(clash.record.field_version, now.field_versions.cause);
+
+  const actRes = await s.h.app.request(
+    `http://hum.test/api/sites/${s.site.id}/records/work_order/${s.order}/activity`,
+    { headers: s.h.bearer(supToken) },
+  );
+  assert.equal(actRes.status, 200);
+  const actBody = (await actRes.json()) as {
+    entries: Array<{
+      action: string;
+      fields: Array<{ name: string }>;
+    }>;
+  };
+  const clashEntry = actBody.entries.find(
+    (e) => e.action === "Two values clashed",
+  );
+  assert.ok(clashEntry, "expected close-out clash on work order Activity");
+  assert.equal(clashEntry.fields[0]?.name, "Cause");
 });
 
 test("someone not on the work order, a pick the site's list doesn't have, and a hand-set confirmer are refused and kept for review", async (t) => {
@@ -405,11 +443,31 @@ test("a confirm made offline that arrives after Close is kept as late and goes t
     [["confirm", "closed", "open", s.dana]],
   );
 
+  // The web Review Queue gets the close-out's real version and work order info (#162).
+  const supToken = (await s.h.signIn(s.supervisor)).token;
+  const inboxRes = await s.h.app.request(
+    `http://hum.test/api/sites/${s.site.id}/conflicts`,
+    { headers: s.h.bearer(supToken) },
+  );
+  assert.equal(inboxRes.status, 200);
+  const inbox = (await inboxRes.json()) as {
+    review: Array<{
+      row: { id: string; table_name: string };
+      record: { code?: string; version?: number } | null;
+    }>;
+  };
+  const entry = inbox.review.find(
+    (r) => r.row.id === shown.late_closeout[0]?.review_id,
+  );
+  assert.ok(entry?.record, "expected non-null record for late close-out");
+  assert.equal(entry.record.version, (await s.row()).version);
+  assert.match(entry.record.code ?? "", /^WO-/);
+
   const decided = await s.send(s.supervisor, {
     table: "sync_conflict",
     record_id: shown.late_closeout[0]?.review_id as string,
     op: "command",
-    fields: { kind: "accept", seen: (await s.row()).version },
+    fields: { kind: "accept", seen: entry.record.version ?? -1 },
   });
   assert.equal(decided.outcome, "applied", JSON.stringify(decided));
   await s.pastUndo();

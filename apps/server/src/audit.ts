@@ -351,11 +351,20 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).kind
-           WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'table_name'
-           WHEN e.table_name = 'sync_change' THEN coalesce(
-             (SELECT x.table_name FROM sync_conflict x
-              WHERE e.after_value ->> 'table_name' = 'sync_conflict' AND x.id = e.record_id),
-             e.after_value ->> 'table_name')
+           WHEN e.table_name = 'sync_conflict' THEN
+             CASE e.after_value ->> 'table_name'
+               WHEN 'work_order_closeout' THEN 'work_order'
+               ELSE e.after_value ->> 'table_name' END
+           WHEN e.table_name = 'sync_change' THEN
+             CASE coalesce(
+               (SELECT x.table_name FROM sync_conflict x
+                WHERE e.after_value ->> 'table_name' = 'sync_conflict' AND x.id = e.record_id),
+               e.after_value ->> 'table_name')
+               WHEN 'work_order_closeout' THEN 'work_order'
+               ELSE coalesce(
+                 (SELECT x.table_name FROM sync_conflict x
+                  WHERE e.after_value ->> 'table_name' = 'sync_conflict' AND x.id = e.record_id),
+                 e.after_value ->> 'table_name') END
            ELSE e.table_name END AS subject_table,
       CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
              THEN e.after_value ->> 'person_id'

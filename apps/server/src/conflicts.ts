@@ -165,6 +165,12 @@ const RECORD_SQL = `CASE c.table_name
   WHEN 'work_order' THEN (
     SELECT to_jsonb(w) || jsonb_build_object('name', w.title, 'state', w.status)
     FROM work_order w WHERE w.id = c.record_id AND w.site_id = c.site_id)
+  WHEN 'work_order_closeout' THEN (
+    SELECT coalesce(to_jsonb(co), jsonb_build_object('version', 0, 'field_versions', '{}'::jsonb))
+      || jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title, 'state', w.status)
+    FROM work_order w
+    LEFT JOIN work_order_closeout co ON co.id = w.id AND co.site_id = w.site_id
+    WHERE w.id = c.record_id AND w.site_id = c.site_id)
   WHEN 'work_order_time' THEN (
     SELECT jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title,
                               'state', w.status, 'version', 0,
@@ -185,6 +191,12 @@ const REFUSAL_RECORD_SQL = `CASE ch.table_name
   WHEN 'location' THEN (
     SELECT jsonb_build_object('code', l.code, 'name', l.name, 'field_versions', l.field_versions)
     FROM location l WHERE l.id = ch.record_id AND l.site_id = ch.site_id)
+  WHEN 'work_order_closeout' THEN (
+    SELECT jsonb_build_object('code', w.code, 'name', w.title,
+                              'field_versions', coalesce(co.field_versions, '{}'::jsonb))
+    FROM work_order w
+    LEFT JOIN work_order_closeout co ON co.id = w.id AND co.site_id = w.site_id
+    WHERE w.id = ch.record_id AND w.site_id = ch.site_id)
 END`;
 
 /**
