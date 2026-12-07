@@ -33,9 +33,9 @@ import {
   useRecordActivity,
 } from "../audit/ui";
 import { useBottomInset, useTopInset } from "../shell/frame";
-import { PinnedBarScope } from "../shell/pinned-bar";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
 import { Banner, Snackbar } from "../sites/ui";
 import type { PeopleAnswer, PeopleApi } from "./api.ts";

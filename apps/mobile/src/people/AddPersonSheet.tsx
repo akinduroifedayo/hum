@@ -33,8 +33,8 @@ import {
   useBackground,
 } from "../auth/ui";
 import { SheetInsets, useBottomInset } from "../shell/frame";
-import { PinnedBarScope } from "../shell/pinned-bar";
 import { Icon } from "../shell/icons";
+import { PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { addRequest, newAddForm, reduceAddForm } from "./add-form.ts";
