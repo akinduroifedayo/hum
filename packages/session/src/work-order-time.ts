@@ -594,10 +594,13 @@ type Mark =
       reason: StopReason;
     };
 
-// A hold can generate a stop with the same effective and creation times
-// as a delayed start. At that tie it must follow the start it closes.
+// A hold or Complete stop follows a start with the same timestamps.
 const markOrder = (mark: Mark): number =>
-  mark.kind === "start" ? 1 : mark.hold === null ? 0 : 2;
+  mark.kind === "start"
+    ? 1
+    : mark.hold !== null || mark.reason === "completed"
+      ? 2
+      : 0;
 
 /**
  * Each person's time and the time on hold. A person's starts and stops pair
@@ -606,11 +609,17 @@ const markOrder = (mark: Mark): number =>
  * nothing, so its timers run on with no gap. A person's own stop after a
  * hold already stopped them came from a phone that hadn't seen the hold: it
  * stands as entered and the stretch reads as logged while on hold.
+ *
+ * Complete stops every running timer (#383): Hum writes a `completed` stop
+ * for each, and `completions` are the times of Complete moves still queued
+ * on a phone, each ending the timers running then as Hum will. A stop that
+ * reaches a timer Complete already stopped adds no time.
  */
 export function timeSheet(
   entries: readonly WorkOrderTime[],
   holds: readonly WorkOrderHold[],
   now: string,
+  completions: readonly string[] = [],
 ): TimeSheet {
   const counted = holds.filter((h) => h.end_kind !== "undone");
   const undone = new Set(
@@ -655,6 +664,14 @@ export function timeSheet(
             hold: h.id,
             reason: "hold",
           });
+      for (const at of completions)
+        marks.push({
+          at: ms(at),
+          createdAt: ms(at),
+          kind: "stop",
+          hold: null,
+          reason: "completed",
+        });
       marks.sort(
         (a, b) =>
           a.at - b.at ||
@@ -687,6 +704,7 @@ export function timeSheet(
         const last = timers.at(-1);
         if (
           m.hold === null &&
+          m.reason !== "completed" &&
           last?.hold &&
           last.to !== null &&
           m.at > last.to

@@ -115,6 +115,7 @@ import {
   holdsOf,
   readHoldReasons,
   saveHoldReasons,
+  stopTimersForComplete,
   timeOf,
 } from "./work-order-time.ts";
 
@@ -476,6 +477,7 @@ export async function applyWorkOrderCommand(
   move: WorkOrderMove,
   siteId?: string,
   madeAt: Date | null = null,
+  now: () => number = Date.now,
 ): Promise<{ row: WorkOrderRow } | WorkOrderCommandError> {
   const found = await tx.client.query<{
     site_id: string;
@@ -580,8 +582,12 @@ export async function applyWorkOrderCommand(
     ...(move.from === "scheduled" && step.to === "planned" ? unscheduled : {}),
   });
   await setReason(tx, "");
-  // WO rule 10: a type set to close automatically closes now if nothing holds it.
-  if (step.to === "complete") await closeIfAutomatic(tx, id);
+  if (step.to === "complete") {
+    // #383: Complete stops every running timer, as the person completing.
+    await stopTimersForComplete(tx, current.site_id, id, madeAt, now);
+    // WO rule 10: a type set to close automatically closes now if nothing holds it.
+    await closeIfAutomatic(tx, id);
+  }
   return { row: await readRow(tx.client, id) };
 }
 
@@ -709,7 +715,7 @@ export async function applyWorkOrderOrPriority(
     );
     return "error" in done ? done : { row: await readRow(tx.client, id) };
   }
-  return applyWorkOrderCommand(tx, personId, id, command, siteId, madeAt);
+  return applyWorkOrderCommand(tx, personId, id, command, siteId, madeAt, now);
 }
 
 /**
