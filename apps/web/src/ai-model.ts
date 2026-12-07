@@ -11,7 +11,14 @@ import {
   aiFeatureSends,
   aiFeatures,
   aiModes,
+  DEFAULT_RECORDING_KEEP_DAYS,
   isAiSetupMode,
+  MAX_RECORDING_KEEP_DAYS,
+  type RecordingKeep,
+  type SiteLanguage,
+  type SiteMediaSettings,
+  siteLanguageLabels,
+  siteLanguages,
 } from "@hum/session";
 import { aiCopy } from "./ai-copy.ts";
 import type { Failure } from "./api-call.ts";
@@ -358,4 +365,73 @@ export function setupRequest(
       ...(secret ? { secret } : {}),
     },
   };
+}
+
+// Recording retention and site language (#165, AI rule 9).
+
+/** What the Admin is editing: days as typed, so a bad value stays on screen. */
+export interface RecordingDraft {
+  keep: RecordingKeep;
+  days: string;
+  language: SiteLanguage;
+}
+
+export function recordingDraftOf(saved: SiteMediaSettings): RecordingDraft {
+  return {
+    keep: saved.recording_keep,
+    days: String(saved.recording_keep_days ?? DEFAULT_RECORDING_KEEP_DAYS),
+    language: saved.language,
+  };
+}
+
+export type RecordingChanges = Partial<
+  Pick<SiteMediaSettings, "recording_keep" | "recording_keep_days" | "language">
+>;
+
+/**
+ * The fields that changed, ready for `PATCH /api/sites/:id`, or the days'
+ * error. Days are sent only with "For a set time"; the other choices keep
+ * the saved days for next time.
+ */
+export function recordingChanges(
+  draft: RecordingDraft,
+  saved: SiteMediaSettings,
+): { ok: true; changes: RecordingChanges } | { ok: false; days: string } {
+  const changes: RecordingChanges = {};
+  if (draft.keep !== saved.recording_keep) changes.recording_keep = draft.keep;
+  if (draft.keep === "days") {
+    const typed = draft.days.trim();
+    const n = /^\d+$/.test(typed) ? Number(typed) : Number.NaN;
+    if (!(n >= 1 && n <= MAX_RECORDING_KEEP_DAYS))
+      return { ok: false, days: aiCopy.daysProblem(MAX_RECORDING_KEEP_DAYS) };
+    if (n !== saved.recording_keep_days) changes.recording_keep_days = n;
+  }
+  if (draft.language !== saved.language) changes.language = draft.language;
+  return { ok: true, changes };
+}
+
+/** Each language in its own name, the English one after where they differ, by English name. */
+export function languageOptions(): { value: SiteLanguage; label: string }[] {
+  return [...siteLanguages]
+    .sort((a, b) => siteLanguageLabels[a].localeCompare(siteLanguageLabels[b]))
+    .map((value) => ({ value, label: languageLabel(value) }));
+}
+
+/** Each site language in its own words (#165, design lead). */
+const nativeNames: Record<SiteLanguage, string> = {
+  en: "English",
+  es: "Español",
+  fr: "Français",
+  de: "Deutsch",
+  pt: "Português",
+  it: "Italiano",
+  nl: "Nederlands",
+  pl: "Polski",
+};
+
+/** `Español (Spanish)`; `English` alone. */
+export function languageLabel(language: SiteLanguage): string {
+  const english = siteLanguageLabels[language];
+  const native = nativeNames[language];
+  return native === english ? english : `${native} (${english})`;
 }

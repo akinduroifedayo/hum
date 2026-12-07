@@ -127,4 +127,26 @@ export const aiCopy = {
       `Hum couldn’t reach ${p}. Ask your server operator to check it, then try again.`,
   } satisfies Record<AiSetupMode, (provider: string) => string>,
   back: "Back to AI",
+
+  // Recordings and language (#165, AI rule 9). Shown with AI on or off:
+  // voice notes are kept under the retention rule either way.
+  recordings: "Recordings and language",
+  retention: "Recording retention",
+  retentionDetail:
+    "Voice notes on work orders. The transcript stays on the record.",
+  keep: {
+    days: "For a set time",
+    forever: "Keep recordings",
+    until_confirmed: "Delete once the draft is confirmed",
+  },
+  days: "Days kept",
+  daysHelp: (max: number) => `1 to ${max} days`,
+  daysProblem: (max: number) => `Enter whole days from 1 to ${max}.`,
+  language: "Site language",
+  languageHelp:
+    "Hum drafts close-out fields in this language. People can speak in any language; the original transcript is kept.",
+  saveRecordings: "Save",
+  saving: "Saving…",
+  recordingsSaved: (site: string) => `Recording settings saved for ${site}.`,
+  recordingsFailed: "Couldn’t load recording settings.",
 } as const;

@@ -1021,6 +1021,7 @@ export function Shell({
               session={session}
               organisation={sites.organisation}
               api={ai.api}
+              sitesApi={sites.api}
               online={sites.online}
               layout={layout}
               notify={notify}
