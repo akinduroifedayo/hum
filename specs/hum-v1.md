@@ -522,7 +522,7 @@ Added on 2026-12-07 (Atlas gap, decision 12). The defaults are the product lead'
    | My work is due today, or overdue | The lead: inbox, with one push at the start of their shift |
    | An approval is waiting for me | The approver: push and inbox |
    | A change of mine needs review, or my conflict is waiting | Its author: inbox |
-   | A new entry in the review queue | Supervisors: inbox |
+   | A new entry in the review queue | Supervisors: inbox (the Conflicts and review count) |
    | Equipment is flagged, or my flag is handled | People who may handle flags; the person who raised it: inbox |
    | I'm mentioned, or someone comments on work I'm on | That person: push and inbox |
    | A safety procedure is waiting for approval, or a document is marked "Needs update" | The people who approve or change it: inbox |
@@ -530,7 +530,7 @@ Added on 2026-12-07 (Atlas gap, decision 12). The defaults are the product lead'
    | PM work orders are created (milestone 3) | Planners: one daily summary |
    | An automation rule's "notify" action | Whoever the rule names |
 
-4. **Each person chooses.** For each event a person turns push and email on or off; the inbox keeps every notification. Queue items (a new request waiting for triage; a change of mine that needs review or my conflict waiting) show at the top of the inbox as counts under *Waiting for you*, not as notification rows, and leave the count once settled. An Admin sets the site's defaults.
+4. **Each person chooses.** For each event a person turns push and email on or off; the inbox keeps every notification. Queue items (a new request waiting for triage; a change of mine that needs review or my conflict waiting; a new entry in the review queue) show at the top of the inbox as counts under *Waiting for you*, not as notification rows, and leave the count once settled. An Admin sets the site's defaults.
 5. **Quiet hours and shifts.** A person in a crew gets no pushes when none of their crews at that site is on shift; a person in no crew has no shift-based quiet hours. Anyone can also set quiet hours. Held pushes wait in the inbox. A person can opt in to Priority 1 and on-the-spot Safety notifications at any hour (for example while on call).
 6. **Never twice, never your own.** One notification per event per person, however many roles or crews put them in it. The first event on a record pushes at once; further events on it for the same person within 2 minutes join that notification in the inbox, with no new push. Reading it on one device marks it read on all. Nobody is told about their own action.
 7. **Only what you may read.** Hum checks, when it sends, that the person can read the record now. A person whose access has ended gets nothing.
