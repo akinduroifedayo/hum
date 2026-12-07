@@ -274,14 +274,22 @@ function isTextAttribute(attribute) {
     attribute.parent.parent.tagName?.getText() !== "input"
   )
     return false;
-  const type = attribute.parent.properties.find(
-    (other) => ts.isJsxAttribute(other) && other.name.getText() === "type",
-  );
-  // A type Hum can't read here (an expression or a spread) may be a button.
-  if (!type) return attribute.parent.properties.some(ts.isJsxSpreadAttribute);
-  const literal = type.initializer && stringOf(literalIn(type.initializer));
-  if (literal === undefined) return true;
-  return ["submit", "button", "reset"].includes(literal.toLowerCase());
+  // JSX applies props in order. A later spread may override an explicit type.
+  const properties = attribute.parent.properties;
+  for (let index = properties.length - 1; index >= 0; index--) {
+    const prop = properties[index];
+    if (ts.isJsxSpreadAttribute(prop)) return true;
+    if (prop.name.getText() !== "type") continue;
+    const value = prop.initializer && literalIn(prop.initializer);
+    if (!value) return false;
+    if (
+      !ts.isStringLiteral(value) &&
+      !ts.isNoSubstitutionTemplateLiteral(value)
+    )
+      return true;
+    return ["submit", "button", "reset"].includes(value.text.toLowerCase());
+  }
+  return false;
 }
 
 // Whether the string at `node` lands where a person reads it: a text prop, a
@@ -323,21 +331,49 @@ function isShownPlace(source, node) {
   return false;
 }
 
-// An `i18n-ignore` comment covers its own line, the line below, and a whole
-// statement or property that starts on the line below (a table of codes).
-function ignored(source, node) {
-  if (/^(\s*\/\/[^\n]*\n)*\s*\/\/ i18n-ignore-file:/.test(source.text))
-    return true;
-  const lines = source.text.split("\n");
-  const marked = (at) =>
-    at >= 0 && /(\/\/|\/\*) i18n-ignore:/.test(lines[at] ?? "");
+function ignoreCommentLines(source) {
+  const lines = new Set();
+  if (!source.text.includes("i18n-ignore:")) return lines;
+  const visit = (node) => {
+    if (ts.isJsxText(node)) return;
+    const children = node.getChildren(source);
+    if (children.length) {
+      for (const child of children) visit(child);
+      return;
+    }
+    // Read token trivia, so markers inside strings, templates and JSX text
+    // cannot turn into suppression comments.
+    const start = node.getFullStart();
+    const trivia = source.text.slice(start, node.getStart(source));
+    for (const match of trivia.matchAll(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g)) {
+      const body = match[0].startsWith("//")
+        ? match[0].slice(2)
+        : match[0].slice(2, -2);
+      if (/^\s*i18n-ignore:\s*\S/.test(body)) {
+        lines.add(
+          source.getLineAndCharacterOfPosition(start + match.index).line,
+        );
+      }
+    }
+  };
+  visit(source);
+  return lines;
+}
+
+// An ignore comment covers its own line, the next line and a statement or
+// property starting there.
+function ignored(source, node, marked) {
+  if (!marked.size) return false;
   const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
-  if (marked(line) || marked(line - 1)) return true;
+  if (marked.has(line) || marked.has(line - 1)) return true;
   for (let at = node.parent; at && !ts.isSourceFile(at); at = at.parent) {
     const start = at.getStart(source);
     const where = source.getLineAndCharacterOfPosition(start);
-    const leading = lines[where.line].slice(0, where.character);
-    if (leading.trim() === "" && marked(where.line - 1)) return true;
+    if (
+      marked.has(where.line - 1) &&
+      source.text.slice(start - where.character, start).trim() === ""
+    )
+      return true;
   }
   return false;
 }
@@ -356,9 +392,10 @@ export function parse(fileName, text) {
 // Every node in one parsed file that writes words into code, outermost first.
 export function textNodes(source) {
   const found = [];
+  const marked = ignoreCommentLines(source);
   const visit = (node) => {
     if (ts.isJsxText(node)) {
-      if (/\p{L}/u.test(node.text) && !ignored(source, node))
+      if (/\p{L}/u.test(node.text) && !ignored(source, node, marked))
         found.push({ node, text: node.text });
       return;
     }
@@ -367,7 +404,7 @@ export function textNodes(source) {
       if (
         isWords(words, isShownPlace(source, node)) &&
         !isCodePlace(node) &&
-        !ignored(source, node)
+        !ignored(source, node, marked)
       )
         found.push({ node, text: words });
       if (!ts.isTemplateExpression(node)) return;
