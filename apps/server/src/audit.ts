@@ -36,12 +36,14 @@ import {
   nameplateFieldId,
   nameplateWasRead,
   type PickEntry,
+  type ProposalField,
   parseCloseOutSetting,
   parseHoldReasons,
   parseNameplateLedger,
   parsePrioritySetting,
   pickLists,
   priorities,
+  proposalFieldLabels,
   readinessCheckLabels,
   readinessChecks,
   readinessOf,
@@ -206,6 +208,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'work_order_time' THEN 'Work orders' WHEN 'work_order_closeout' THEN 'Work orders'
   WHEN 'checklist_step' THEN 'Work orders' WHEN 'checklist_result' THEN 'Work orders'
   WHEN 'checklist_signoff' THEN 'Work orders' WHEN 'checklist_template' THEN 'Work orders'
+  WHEN 'closeout_draft' THEN 'Work orders' WHEN 'closeout_ai_field' THEN 'Work orders'
   WHEN 'asset_downtime' THEN 'Assets'
   WHEN 'request' THEN 'Work orders' WHEN 'planner_week' THEN 'Work orders'
   WHEN 'document' THEN 'Documents' WHEN 'document_version' THEN 'Documents'
@@ -216,7 +219,8 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
 const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
-                        'checklist_step', 'checklist_result', 'checklist_signoff') THEN 'Work'
+                        'checklist_step', 'checklist_result', 'checklist_signoff',
+                        'closeout_draft', 'closeout_ai_field') THEN 'Work'
   WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN 'Documents'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
@@ -354,7 +358,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
              THEN 'person'
            WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
            WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout',
-                                 'checklist_step', 'checklist_result', 'checklist_signoff') THEN 'work_order'
+                                 'checklist_step', 'checklist_result', 'checklist_signoff',
+                                 'closeout_draft', 'closeout_ai_field') THEN 'work_order'
            WHEN e.table_name = 'asset_downtime' THEN 'asset'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
@@ -379,7 +384,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ${SITE_SETTING_SQL}
              THEN e.after_value ->> 'site_id'
            WHEN e.table_name IN ('media', 'work_order_time', 'checklist_step', 'checklist_result',
-                                 'checklist_signoff') THEN e.after_value ->> 'work_order_id'
+                                 'checklist_signoff', 'closeout_ai_field') THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name = 'asset_downtime' THEN e.after_value ->> 'asset_id'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN e.after_value ->> 'work_order_id'
@@ -403,9 +408,15 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       AND ((e.site_id = ${site}::uuid
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
-                                 'asset_downtime', 'document', 'document_version', 'document_note')
+                                 'asset_downtime', 'document', 'document_version', 'document_note',
+                                 'closeout_ai_field')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
-                AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state'))
+                AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
+            -- An AI draft shows only when a person dismisses it (#165): its
+            -- confirm is the ledger's entries, and Hum's drafting isn't a decision.
+            OR (e.site_id = ${site}::uuid AND e.table_name = 'closeout_draft' AND e.action = 'update'
+                AND e.after_value ->> 'state' = 'dismissed'
+                AND e.before_value ->> 'state' IS DISTINCT FROM 'dismissed'))
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person',
                                                    'document', 'document_version', 'document_note'))
@@ -948,6 +959,7 @@ function fieldsOf(
     ];
   }
   if (row.table_name === "equipment_flag") return flagFields(row, show);
+  if (row.table_name === "closeout_ai_field") return aiDraftFields(row, show);
   if (row.table_name === "media") return mediaFields(row, show);
   if (DOCUMENT_TABLES.includes(row.table_name))
     return documentFields(row, show);
@@ -1027,6 +1039,54 @@ function fieldsOf(
 }
 
 type Show = (column: string, value: unknown) => string | null;
+
+/** A drafted value in words: a close-out field as the close-out shows it, a follow-up as the work order it makes. */
+function draftValueWords(field: string, value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (field === "follow_up") {
+    const title = (value as { title?: unknown }).title;
+    return typeof title === "string" ? `New work order: ${title}` : null;
+  }
+  return showValue("work_order_closeout", field, value, {
+    names: new Map(),
+    timeZone: "UTC",
+    entry: {},
+    actor: { id: "", name: "" },
+  });
+}
+
+/**
+ * One decision on a drafted field (AI rule 6, #165): the field with Hum's
+ * draft before and the saved value after when edited or left out, the
+ * saved value alone when confirmed, and for whom and why in someone's place.
+ */
+function aiDraftFields(row: Row, show: Show): AuditField[] {
+  const after = row.after_value;
+  const field = String(after.field);
+  const name = proposalFieldLabels[field as ProposalField] ?? NOT_AVAILABLE;
+  const decision = after.decision;
+  const fields: AuditField[] = [
+    {
+      name,
+      before:
+        decision === "confirmed"
+          ? null
+          : draftValueWords(field, after.ai_value),
+      after:
+        decision === "dismissed"
+          ? "Not used"
+          : draftValueWords(field, after.saved_value),
+    },
+  ];
+  for (const column of ["decided_for", "confirm_reason", "confirm_note"])
+    if (after[column] !== null && after[column] !== undefined)
+      fields.push({
+        name: columnName(row.table_name, column),
+        before: null,
+        after: show(column, after[column]),
+      });
+  return fields;
+}
 
 /** Each readiness check a change touched (#159): its state before and after, and the note given. */
 function readinessFields(was: unknown, now: unknown): AuditField[] {
@@ -1459,6 +1519,20 @@ function actionOf(row: Row, viewer: Viewer): string {
       return "Checklist result recorded";
     case "checklist_signoff":
       return "Checklist signed off";
+    // AI rule 6 (#165): who decided, never Hum.
+    case "closeout_draft":
+      return "AI draft dismissed";
+    case "closeout_ai_field": {
+      const field = proposalFieldLabels[after.field as ProposalField];
+      const decision = after.decision as string;
+      const forWhom =
+        typeof after.decided_for_name === "string"
+          ? ` for ${after.decided_for_name}`
+          : "";
+      return field && ["confirmed", "edited", "dismissed"].includes(decision)
+        ? `AI draft ${decision} · ${field}${forWhom}`
+        : "AI draft decided";
+    }
     case "checklist_template":
       if (row.action === "create") return "Checklist template saved";
       if (changed.has("retired_at"))

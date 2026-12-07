@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { createRecord, withActor } from "@hum/db";
+import { createRecord, removeRecord, withActor } from "@hum/db";
 import type { ChecklistState } from "@hum/session";
 import type { Change, Json, Receipt, SyncedRow } from "@hum/sync";
 import { FaultInjectingTransport } from "@hum/sync/testing";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import {
+  closeOutRuleAt,
   count,
   noCloseOutRequired,
   readyToSchedule,
@@ -419,6 +420,38 @@ test("a sign-off that reaches Hum after Close goes to the review queue; acceptin
   assert.equal(
     await count(s.h.pool, "SELECT count(*) AS n FROM checklist_signoff"),
     1,
+  );
+});
+
+test("a Complete from a phone on work with no checklist is refused when the work type's Checklist box is on (#400)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  await closeOutRuleAt(s.h.pool, s.site.id, "inspection", {
+    required: ["checklist"],
+    close_automatically: false,
+  });
+  await withActor(s.h.pool, s.planner, async (tx) => {
+    for (const step of s.steps) await removeRecord(tx, "checklist_step", step);
+  });
+  const refused = await s.move(s.dana, "complete", "in_progress");
+  assert.equal(refused.outcome, "refused", JSON.stringify(refused));
+  assert.equal(
+    refused.outcome === "refused" && refused.detail,
+    "work_order_closeout_no_checklist",
+  );
+  await withActor(s.h.pool, s.planner, (tx) =>
+    createRecord(tx, "checklist_step", {
+      site_id: s.site.id,
+      work_order_id: s.order,
+      position: 4,
+      kind: "note",
+      title: "Anything else",
+      required: false,
+    }),
+  );
+  assert.equal(
+    (await s.move(s.dana, "complete", "in_progress")).outcome,
+    "applied",
   );
 });
 

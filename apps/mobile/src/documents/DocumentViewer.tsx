@@ -44,10 +44,13 @@ export function DocumentViewer({
   api,
   file,
   online,
+  local = null,
 }: {
   api: DocumentsApi;
   file: DocumentFile;
   online: boolean;
+  /** This version's whole copy on the phone, opened with no signal. */
+  local?: string | null;
 }) {
   const { colors, platform } = useShell();
   const view = documentViewOf(file.mime_type);
@@ -65,23 +68,27 @@ export function DocumentViewer({
   const [downloadError, setDownloadError] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
+  const reachable = online || local !== null;
+
   useEffect(() => {
-    if (!online || view === "download") return;
+    if (!reachable || view === "download") return;
     const abort = new AbortController();
     const directory = folder();
-    const source = api.content(file.id);
+    const source = local === null ? api.content(file.id) : null;
     setPreview(null);
     setPages(null);
     setError(false);
     setLoaded(false);
 
     async function open() {
-      if (!source) throw new Error("Connection needed");
+      if (!source && local === null) throw new Error("Connection needed");
       directory.create();
       const suffix = file.mime_type.split("/")[1];
       const filename = view === "image" ? `source.${suffix}` : "source.pdf";
       const data = new File(directory, filename);
-      await fetchFile(source, data, file.byte_size, abort.signal);
+      if (local !== null) new File(local).copy(data);
+      else if (source)
+        await fetchFile(source, data, file.byte_size, abort.signal);
       let uri = data.uri;
       if (view === "pdf") {
         const asset = await Asset.fromModule(pdfAsset).downloadAsync();
@@ -128,24 +135,25 @@ export function DocumentViewer({
     file.byte_size,
     file.id,
     file.mime_type,
-    online,
+    local,
+    reachable,
     view,
   ]);
 
   useEffect(() => {
-    if (!online || view === "download" || loaded || error) return;
+    if (!reachable || view === "download" || loaded || error) return;
     const timer = setTimeout(() => setError(true), 45_000);
     return () => clearTimeout(timer);
-  }, [attempt, error, loaded, online, view]);
+  }, [attempt, error, loaded, reachable, view]);
 
   async function download() {
-    if (sharing || !online) return;
+    if (sharing || !reachable) return;
     setSharing(true);
     setDownloadError(false);
     const directory = folder();
     try {
-      const source = api.content(file.id);
-      if (!source || !(await Sharing.isAvailableAsync()))
+      const source = local === null ? api.content(file.id) : null;
+      if ((!source && local === null) || !(await Sharing.isAvailableAsync()))
         throw new Error("Download unavailable");
       const name = file.file_name
         .replace(/[\\/:*?"<>|]/g, "_")
@@ -155,7 +163,8 @@ export function DocumentViewer({
         .replace(/^\.+$/, "document");
       directory.create();
       const output = new File(directory, name);
-      await fetchFile(source, output, file.byte_size);
+      if (local !== null) new File(local).copy(output);
+      else if (source) await fetchFile(source, output, file.byte_size);
       await Sharing.shareAsync(output.uri, {
         mimeType: file.mime_type,
         dialogTitle: copy.download,
@@ -184,10 +193,10 @@ export function DocumentViewer({
     <DocumentAction
       label={sharing ? "Downloading…" : copy.download}
       onPress={download}
-      disabled={!online || sharing}
+      disabled={!reachable || sharing}
     />
   );
-  if (!online) return <DocumentProblem text={copy.connection} offline />;
+  if (!reachable) return <DocumentProblem text={copy.connection} offline />;
   return (
     <View style={documentStyles.stack}>
       <View style={documentStyles.actions}>

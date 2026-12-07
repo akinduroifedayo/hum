@@ -535,7 +535,12 @@ export function WorkOrdersPage({
       );
       return;
     }
-    setMoveProblem(refusalText(result.error, codeOf(order), null));
+    setMoveProblem(
+      refusalText(result.error, codeOf(order), null, {
+        workType: order.work_type,
+        mayAuthor: may("buildChecklists"),
+      }),
+    );
     if (refusalReloads(result.error)) refused();
   };
 
@@ -756,6 +761,7 @@ export function WorkOrdersPage({
       places={places}
       setting={view?.priority_setting ?? null}
       mayOverride={may("overridePriority")}
+      mayBuildChecklists={may("buildChecklists")}
       timeZone={site.time_zone}
       plan={plan}
       works={works}
@@ -962,6 +968,7 @@ export function WorkOrdersPage({
           notify,
           onRefused: refused,
           checklist: checklistState,
+          mayBuildChecklists: may("buildChecklists"),
         }
       : null;
   const closeOut =

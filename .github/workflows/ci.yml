@@ -35,8 +35,6 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm build
-      - run: pnpm test
+      # The same command as the local gate (AGENTS.md › Every PR › 2): install,
+      # lint, typecheck, build and test, with the Markdown-read guard.
+      - run: node scripts/gate.mjs

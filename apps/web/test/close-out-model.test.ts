@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  type ChecklistStep,
   type CloseOut,
+  checklistState,
   DEFAULT_CLOSE_OUT_RULES,
   DEFAULT_PICK_LISTS,
   emptyCloseOut,
@@ -37,6 +39,7 @@ import {
   typeOther,
   valuesOfDraft,
 } from "../src/close-out-model.ts";
+import { refusalText } from "../src/work-orders-model.ts";
 import { assertNoBannedTerms } from "./glossary.ts";
 
 const ORDER = "11111111-1111-4111-8111-111111111111";
@@ -262,6 +265,100 @@ describe("checking before Complete", () => {
       workType: "preventive",
     });
     assert.equal(check.summary, null);
+  });
+
+  it("tells no checklist on Preventive work from one not read yet and from blank required steps (#400)", () => {
+    const guard: ChecklistStep = {
+      id: "66666666-6666-4666-8666-666666666666",
+      site_id: SITE,
+      work_order_id: ORDER,
+      position: 1,
+      from_template_id: null,
+      version: 1,
+      section: "",
+      kind: "pass_fail",
+      title: "Grease points done",
+      required: true,
+      reading_min: null,
+      reading_max: null,
+      reading_unit: null,
+    };
+    const check = (
+      checklist: ReturnType<typeof checklistState> | null,
+      workType: "preventive" | "corrective" = "preventive",
+    ) =>
+      checkCloseOut({
+        draft: draftOfCloseOut(null, newId),
+        rule: DEFAULT_CLOSE_OUT_RULES[workType],
+        lists: DEFAULT_PICK_LISTS[workType],
+        workedMs: HOUR,
+        workType,
+        checklist,
+      });
+    const none = checklistState({ steps: [], results: [] });
+    // Read, and there is none: the work type needs one, with no step to go to.
+    assert.deepEqual(check(none).checklist, {
+      gap: "none",
+      title:
+        "Preventive work needs a checklist first. Ask a planner to add one.",
+      goTo: null,
+    });
+    // Not read yet: nothing claimed here.
+    assert.equal(check(null).checklist, null);
+    // Blank required steps keep their count and Go to step.
+    const blank = check(checklistState({ steps: [guard], results: [] }));
+    assert.equal(blank.checklist?.gap, "blank_required");
+    assert.equal(
+      blank.checklist?.gap === "blank_required" && blank.checklist.goTo,
+      "Go to step 1",
+    );
+    // Without the box, no checklist holds nothing.
+    assert.equal(
+      checkCloseOut({
+        draft: draftOfCloseOut(null, newId),
+        rule: { required: ["time"], close_automatically: false },
+        lists: DEFAULT_PICK_LISTS.preventive,
+        workedMs: HOUR,
+        workType: "preventive",
+        checklist: none,
+      }).checklist,
+      null,
+    );
+  });
+
+  it("tells a planner to add the missing checklist and links to it; everyone else asks a planner (#400)", () => {
+    const none = checklistState({ steps: [], results: [] });
+    const check = (mayBuildChecklists: boolean) =>
+      checkCloseOut({
+        draft: draftOfCloseOut(null, newId),
+        rule: { required: ["checklist"], close_automatically: false },
+        lists: DEFAULT_PICK_LISTS.inspection,
+        workedMs: HOUR,
+        workType: "inspection",
+        checklist: none,
+        mayBuildChecklists,
+      }).checklist;
+    assert.deepEqual(check(true), {
+      gap: "none",
+      title: "Inspection work needs a checklist first. Add one in Checklist.",
+      goTo: "Go to Checklist",
+    });
+    assert.deepEqual(check(false), {
+      gap: "none",
+      title:
+        "Inspection work needs a checklist first. Ask a planner to add one.",
+      goTo: null,
+    });
+    // Hum's refusal reads the same for each.
+    const refused = (mayAuthor: boolean) =>
+      refusalText(
+        { error: "work_order_closeout_no_checklist" },
+        "WO-1052",
+        null,
+        { workType: "inspection", mayAuthor },
+      );
+    assert.equal(refused(true), check(true)?.title);
+    assert.equal(refused(false), check(false)?.title);
   });
 
   it("waits for a confirm only when a typed field is required", () => {

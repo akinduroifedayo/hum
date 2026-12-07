@@ -5,6 +5,12 @@ import {
   type LateCloseOut,
   lateCloseOutOf,
 } from "./close-out.ts";
+import {
+  type CloseOutAiField,
+  type CloseOutDraft,
+  closeOutAiFieldOf,
+  closeOutDraftOf,
+} from "./close-out-draft.ts";
 import { type Media, mediaOf } from "./media.ts";
 import { isObject } from "./parse.ts";
 import { isRole, type Role } from "./roles.ts";
@@ -223,6 +229,7 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_time_kept",
   "work_order_time_not_own",
   // Close-out by hand (#162).
+  "work_order_closeout_no_checklist",
   "work_order_closeout_incomplete",
   "work_order_closeout_unconfirmed",
   "work_order_closeout_changed",
@@ -230,6 +237,15 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_closeout_confirm_for_invalid",
   "work_order_closeout_invalid",
   "work_order_closeout_kept",
+  // AI close-out drafts (#165).
+  "work_order_closeout_draft_missing",
+  "work_order_closeout_draft_not_ready",
+  "work_order_closeout_draft_changed",
+  "work_order_closeout_draft_decided",
+  "work_order_closeout_draft_ai_off",
+  "work_order_closeout_draft_invalid",
+  "work_order_closeout_draft_kept",
+  "work_order_closeout_draft_needs_person",
   // Checklists (#171).
   "checklist_frozen",
   "checklist_step_invalid",
@@ -261,7 +277,8 @@ export type WorkOrderField =
   | "problem"
   | "cause"
   | "remedy"
-  | "parts_used";
+  | "parts_used"
+  | "follow_up";
 export type WorkOrderProblem =
   | ChecklistStepProblem
   | "blank"
@@ -269,7 +286,9 @@ export type WorkOrderProblem =
   | "not_hours"
   | "part_name_blank"
   | "quantity"
-  | "too_many_parts";
+  | "too_many_parts"
+  /** An edit sent with a draft confirm on a field Hum didn't offer (#165). */
+  | "not_offered";
 
 export type WorkOrderError =
   | { error: "not_found" }
@@ -545,6 +564,10 @@ export interface WorkOrderDetail {
   closeout: CloseOut | null;
   /** Close-out edits and confirms that arrived late, until decided (#162). */
   late_closeout: LateCloseOut[];
+  /** Hum's AI draft of the close-out, or null (#165). Hum always sends it. */
+  closeout_draft?: CloseOutDraft | null;
+  /** Every decision on a drafted field, oldest first (AI rule 6). */
+  closeout_ai_fields?: CloseOutAiField[];
 }
 
 export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
@@ -561,7 +584,20 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
       ? null
       : closeOutOf(body.closeout);
   if (body.closeout && !closeout) return null;
-  return order && events && media && holds && time && lateTime && lateCloseOut
+  const draft =
+    body.closeout_draft === undefined || body.closeout_draft === null
+      ? null
+      : closeOutDraftOf(body.closeout_draft);
+  if (body.closeout_draft && !draft) return null;
+  const aiFields = listOf(body.closeout_ai_fields ?? [], closeOutAiFieldOf);
+  return order &&
+    events &&
+    media &&
+    holds &&
+    time &&
+    lateTime &&
+    lateCloseOut &&
+    aiFields
     ? {
         work_order: order,
         events,
@@ -571,6 +607,8 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
         late_time: lateTime,
         closeout,
         late_closeout: lateCloseOut,
+        closeout_draft: draft,
+        closeout_ai_fields: aiFields,
       }
     : null;
 }

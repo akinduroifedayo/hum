@@ -23,6 +23,8 @@ import {
   type PhoneDocuments,
   type VersionRef,
   type WaitingVersion,
+  type WorkOrderDocuments,
+  type WorkOrderDocumentsView,
 } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import {
@@ -248,23 +250,45 @@ function keptFileOf(value: unknown): KeptDocumentFile {
   };
 }
 
+function viewOf(value: unknown): WorkOrderDocumentsView {
+  const v = object(value);
+  return {
+    instructions: list(v.instructions, instructionRowOf),
+    groups: list(v.groups, groupOf),
+  };
+}
+
+/** `GET /api/work-orders/:id/documents`, and the answer of approve and Use vN. */
+export function parseWorkOrderDocuments(body: unknown): WorkOrderDocuments {
+  const v = object(body);
+  return {
+    ...viewOf(v),
+    powers: powersOf(v.powers),
+    max_file_bytes: count(v.max_file_bytes),
+  };
+}
+
 /** `GET /api/phone-documents`; throws on anything else. */
 export function parsePhoneDocuments(body: unknown): PhoneDocuments {
   const v = object(body);
   return {
     work_orders: list(v.work_orders, (w) => {
       const order = object(w);
-      const view = object(order.view);
       return {
         work_order_id: text(order.work_order_id),
         site_id: text(order.site_id),
-        view: {
-          instructions: list(view.instructions, instructionRowOf),
-          groups: list(view.groups, groupOf),
-        },
+        view: viewOf(order.view),
       };
     }),
     keep: list(v.keep, keptFileOf),
+  };
+}
+
+function parseKeepOnPhones(body: unknown) {
+  const v = object(body);
+  return {
+    document_id: text(v.document_id),
+    keep_on_phones: flag(v.keep_on_phones),
   };
 }
 
@@ -302,9 +326,14 @@ export function parseDocumentError(body: unknown): DocumentError | null {
     error === "not_found" ||
     error === "not_allowed" ||
     error === "bad_request" ||
-    error === "version_taken"
+    error === "version_taken" ||
+    error === "work_order_changed"
   )
     return { error };
+  if (error === "work_order_started")
+    return typeof b.issued_number === "number"
+      ? { error, issued_number: b.issued_number }
+      : null;
   if (!isDocumentRefusal(error)) return null;
   return typeof b.max_file_bytes === "number"
     ? { error, max_file_bytes: b.max_file_bytes }
@@ -366,10 +395,43 @@ export function documentsApi(
           method: "POST",
           body:
             target.kind === "new"
-              ? { owner: target.owner, title: target.title, file }
+              ? {
+                  owner: target.owner,
+                  title: target.title,
+                  file,
+                  ...(target.safety ? { safety: true } : {}),
+                }
               : file,
         },
         parseUpload,
+      ),
+    workOrder: (workOrder: string) =>
+      call(
+        `/api/work-orders/${id(workOrder)}/documents`,
+        { ...auth, method: "GET" },
+        parseWorkOrderDocuments,
+      ),
+    approve: (version: string) =>
+      call(
+        `/api/document-versions/${id(version)}/approve`,
+        { ...auth, method: "POST", body: {} },
+        parseWorkOrderDocuments,
+      ),
+    useVersion: (
+      workOrder: string,
+      document: string,
+      input: { version_id: string; seen: string },
+    ) =>
+      call(
+        `/api/work-orders/${id(workOrder)}/documents/${id(document)}/use`,
+        { ...auth, method: "POST", body: input },
+        parseWorkOrderDocuments,
+      ),
+    keepOnPhones: (document: string, keep: boolean) =>
+      call(
+        `/api/documents/${id(document)}/keep-on-phones`,
+        { ...auth, method: "PUT", body: { keep } },
+        parseKeepOnPhones,
       ),
     parts: (version: string) =>
       call(partsPath(version), { ...auth, method: "GET" }, parseParts),

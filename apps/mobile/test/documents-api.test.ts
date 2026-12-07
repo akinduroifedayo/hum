@@ -116,3 +116,102 @@ test("a changed server limit is returned to the draft", async () => {
     error: { error: "file_too_large", max_file_bytes: 500 },
   });
 });
+
+test("work order documents, approve, Use vN and Keep on phones reach their routes", async () => {
+  const calls: Array<[string, string | undefined, unknown]> = [];
+  const view = {
+    instructions: [],
+    groups: [],
+    max_file_bytes: 1000,
+    powers: {
+      open: true,
+      edit: true,
+      note: true,
+      approve: true,
+      use_version: true,
+      keep_on_phones: true,
+    },
+  };
+  const api = documentsApi("https://hum.example.test", "fixture-token", {
+    fetch: async (url, init) => {
+      calls.push([
+        url.replace("https://hum.example.test", ""),
+        init.method,
+        init.body === undefined ? undefined : JSON.parse(String(init.body)),
+      ]);
+      return url.endsWith("/keep-on-phones")
+        ? Response.json({ document_id: "doc", keep_on_phones: true })
+        : Response.json(view);
+    },
+  });
+  assert.equal((await api.workOrder("wo")).kind, "ok");
+  assert.equal((await api.approve("v3")).kind, "ok");
+  assert.equal(
+    (await api.useVersion("wo", "doc", { version_id: "v3", seen: "v2" })).kind,
+    "ok",
+  );
+  assert.deepEqual(await api.keepOnPhones("doc", true), {
+    kind: "ok",
+    value: { document_id: "doc", keep_on_phones: true },
+  });
+  assert.deepEqual(calls, [
+    ["/api/work-orders/wo/documents", "GET", undefined],
+    ["/api/document-versions/v3/approve", "POST", {}],
+    [
+      "/api/work-orders/wo/documents/doc/use",
+      "POST",
+      { version_id: "v3", seen: "v2" },
+    ],
+    ["/api/documents/doc/keep-on-phones", "PUT", { keep: true }],
+  ]);
+});
+
+test("Use vN refusals keep the issued number and the clash", async () => {
+  const answers = [
+    { error: "work_order_started", issued_number: 2 },
+    { error: "work_order_changed" },
+  ];
+  const api = documentsApi("https://hum.example.test", "fixture-token", {
+    fetch: async () => Response.json(answers.shift(), { status: 409 }),
+  });
+  const input = { version_id: "v3", seen: "v2" };
+  assert.deepEqual(await api.useVersion("wo", "doc", input), {
+    kind: "refused",
+    error: { error: "work_order_started", issued_number: 2 },
+  });
+  assert.deepEqual(await api.useVersion("wo", "doc", input), {
+    kind: "refused",
+    error: { error: "work_order_changed" },
+  });
+});
+
+test("a new work instruction sends safety only when marked", async () => {
+  const bodies: unknown[] = [];
+  const api = documentsApi("https://hum.example.test", "fixture-token", {
+    fetch: async (_url, init) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return Response.json({
+        document_id: "doc",
+        version_id: "v1",
+        part_size: 1048576,
+        part_count: 1,
+      });
+    },
+  });
+  const file = {
+    version_id: "v1",
+    file_name: "lockout.pdf",
+    mime_type: "application/pdf",
+    byte_size: 10,
+    part_size: 1048576,
+    part_count: 1,
+    digest: "a".repeat(64),
+  };
+  const owner = { kind: "work_order", id: "wo" } as const;
+  await api.start({ kind: "new", owner, title: "Lockout", safety: true }, file);
+  await api.start({ kind: "new", owner, title: "Steps" }, file);
+  assert.deepEqual(bodies, [
+    { owner, title: "Lockout", file, safety: true },
+    { owner, title: "Steps", file },
+  ]);
+});

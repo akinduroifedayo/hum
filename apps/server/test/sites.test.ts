@@ -343,6 +343,37 @@ describe("sites API (Sites rule 10, Foundation rules 6 and 7)", () => {
     assert.equal((await readAuditTrail(h.pool, "site", home.id)).length, 1);
   });
 
+  it("an Admin sets the language close-out drafts fill in, audited; anything off the list is refused (#165)", async () => {
+    const site = await create({
+      ...TULSA,
+      name: "Language Plant",
+      code: "LG1",
+    });
+    assert.equal(site.media.language, "en");
+    const bad = await call("PATCH", `/api/sites/${site.id}`, ada, {
+      language: "klingon",
+    });
+    assert.equal(bad.status, 400);
+    assert.deepEqual(await bad.json(), {
+      error: "invalid_setting",
+      field: "language",
+      problem: "bad_language",
+    });
+    const res = await call("PATCH", `/api/sites/${site.id}`, ada, {
+      language: "es",
+    });
+    assert.equal(res.status, 200);
+    assert.equal(parseSiteDetails(await res.json()).media.language, "es");
+    const audit = await readAuditTrail(h.pool, "site", site.id);
+    assert.deepEqual(
+      audit.map((e) => [e.action, e.after_value.language, e.created_by]),
+      [
+        ["create", "en", h.admin],
+        ["update", "es", h.admin],
+      ],
+    );
+  });
+
   describe("a person with no company role", () => {
     let ben: Record<string, string>;
     let benSiteId: string;
@@ -383,6 +414,10 @@ describe("sites API (Sites rule 10, Foundation rules 6 and 7)", () => {
       });
       assert.equal(own.status, 403);
       assert.deepEqual(await own.json(), { error: "not_allowed" });
+      const language = await call("PATCH", `/api/sites/${benSiteId}`, ben, {
+        language: "es",
+      });
+      assert.equal(language.status, 403);
       for (const id of [home.id, randomUUID(), "not-a-site"]) {
         const res = await call("PATCH", `/api/sites/${id}`, ben, {
           time_zone: "Mars/Olympus",

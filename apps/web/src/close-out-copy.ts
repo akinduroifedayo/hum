@@ -26,6 +26,15 @@ export const closeOutCopy = {
   noPartsUsed: "No parts used",
   checklist: "Checklist",
   noChecklist: "No checklist on this work order",
+  /**
+   * The work type requires Checklist and the work order has none (#400): a
+   * Planner can add one, everyone else asks; also Hum's refusal.
+   */
+  needsChecklist: (type: string, mayAuthor: boolean) =>
+    mayAuthor
+      ? `${type} work needs a checklist first. Add one in Checklist.`
+      : `${type} work needs a checklist first. Ask a planner to add one.`,
+  goToChecklist: "Go to Checklist",
   note: "Note",
   notePlaceholder: "Anything the next person should know",
   myTime: "My time worked",
@@ -127,6 +136,9 @@ export const closeOutCopy = {
   late: {
     confirm: "Confirmed",
     confirm_for: "Confirmed for someone",
+    confirm_draft: "AI draft confirmed",
+    confirm_draft_for: "AI draft confirmed for someone",
+    dismiss_draft: "AI draft dismissed",
     edit: "Changed",
   },
   lateWhen: (reason: string) =>

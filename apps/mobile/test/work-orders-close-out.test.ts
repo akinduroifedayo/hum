@@ -6,6 +6,8 @@ import { after, describe, it } from "node:test";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { closeOutCopy } from "../src/work-orders/copy.ts";
+import { refusalWhy, whyText } from "../src/work-orders/model.ts";
 import {
   closeOutSettingOf,
   closeOutShown,
@@ -185,7 +187,16 @@ describe("close-out on the phone, with no signal (#162)", () => {
       missing: [],
       unconfirmed: true,
       ready: false,
-      checklist: { required_left: 0, first_missing_step_id: null },
+      complete: {
+        missing: [],
+        unconfirmed: true,
+        ready: false,
+        humDecides: false,
+      },
+      draftOpen: false,
+      draftPending: false,
+      checklist: { attached: false },
+      checklistGap: null,
     });
     const confirmed = confirmCloseOut(store, ORDER);
     assert.equal(confirmed.ok, true);
@@ -209,6 +220,79 @@ describe("close-out on the phone, with no signal (#162)", () => {
     assert.deepEqual(
       moveWithCloseOut(store, WO, complete, holds(store), now()),
       { ok: true, id: ORDER },
+    );
+  });
+
+  it("holds Preventive Complete for a checklist the work type requires, unless the phone can't know (#400)", () => {
+    const PM = "5a1e0000-0000-4000-8000-000000001052";
+    const base = order(PM, "WO-1052");
+    const routine = {
+      ...base,
+      row: {
+        ...base.row,
+        work_type: "preventive",
+        title: "Monthly lube route, Line 3",
+      },
+    };
+    const pm = { id: PM, site_id: SITE, work_type: "preventive" };
+    const complete = { kind: "complete", from: "in_progress" } as const;
+    const now = () => new Date().toISOString();
+    const timed = (store: DeviceStore) =>
+      logTime(store, pm, DANA, {
+        kind: "manual",
+        started_at: at("08:00"),
+        ended_at: at("09:00"),
+      });
+    const stateOf = (store: DeviceStore) =>
+      closeOutStateOf(store, pm, holds(store), now());
+
+    // Pulled with no steps: no checklist, and Preventive requires one.
+    const bare = phone([routine]);
+    timed(bare);
+    assert.deepEqual(stateOf(bare).missing, ["checklist"]);
+    assert.equal(stateOf(bare).checklistGap, "none");
+    const held = moveWithCloseOut(bare, pm, complete, holds(bare), now());
+    assert.equal(held.ok, false);
+    assert.ok("closeout" in held && held.closeout.checklistGap === "none");
+
+    // While the site downloads again the phone can't tell: Hum decides.
+    bare.startRedownload(SITE);
+    assert.equal(stateOf(bare).checklistGap, null);
+    assert.deepEqual(moveWithCloseOut(bare, pm, complete, holds(bare), now()), {
+      ok: true,
+      id: PM,
+    });
+
+    // An optional step pulled with it is a checklist: ready.
+    const listed = phone([
+      routine,
+      row("checklist_step", {
+        id: "5a1e0000-0000-4000-8000-000000000101",
+        site_id: SITE,
+        work_order_id: PM,
+        position: 1,
+        section: "",
+        title: "Grease points done",
+        kind: "note",
+        required: false,
+      }),
+    ]);
+    timed(listed);
+    assert.equal(stateOf(listed).ready, true);
+    assert.equal(stateOf(listed).checklistGap, null);
+
+    // Hum's refusal of a queued Complete reads the same as the phone's own.
+    const why = refusalWhy(
+      { reason: "invalid", detail: "work_order_closeout_no_checklist" },
+      [],
+    );
+    assert.equal(
+      whyText(why, "preventive"),
+      closeOutCopy.needsChecklist("Preventive"),
+    );
+    assert.equal(
+      whyText(why, "inspection"),
+      "Inspection work needs a checklist first. Ask a planner to add one.",
     );
   });
 
