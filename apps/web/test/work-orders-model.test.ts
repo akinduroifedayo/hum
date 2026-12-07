@@ -19,6 +19,7 @@ import {
   withWorkType,
 } from "@hum/session";
 import { readinessRows } from "../src/readiness-model.ts";
+import { createWorkOrdersApi } from "../src/work-orders-api.ts";
 import { workOrdersCopy } from "../src/work-orders-copy.ts";
 import {
   activityNote,
@@ -115,6 +116,49 @@ function event(over: Partial<WorkOrderEvent>): WorkOrderEvent {
 const as = (role: Role) => (action: Action) => can(role, action);
 
 describe("the list and queue (144-13, 144-36)", () => {
+  it("loads the Break-in markers with the same list used by local search", async () => {
+    const belt = order({ title: "Replace drive belt" });
+    const pump = order({ title: "Reseal pump" });
+    const raw = {
+      work_orders: [belt, pump],
+      sub_types: [],
+      priority_setting: defaultPrioritySetting,
+      break_in_work_order_ids: [belt.id],
+    };
+    const requests: string[] = [];
+    const api = createWorkOrdersApi(async (input) => {
+      requests.push(String(input));
+      return Response.json(raw);
+    });
+    const answer = await api.list(belt.site_id);
+    assert.ok(answer.ok);
+    const markers = new Set(answer.value.break_in_work_order_ids);
+    const found = queueOf(answer.value.work_orders, "open", "belt");
+    assert.deepEqual(
+      found.rows.map((row) => row.id),
+      [belt.id],
+    );
+    assert.ok(markers.has(belt.id));
+    assert.equal(markers.has(pump.id), false);
+    assert.deepEqual(requests, [
+      `/api/sites/${belt.site_id}/work-orders?break_in=1`,
+    ]);
+  });
+
+  it("accepts an older site list that omitted the Break-in projection", async () => {
+    const belt = order({ title: "Replace drive belt" });
+    const api = createWorkOrdersApi(async () =>
+      Response.json({
+        work_orders: [belt],
+        sub_types: [],
+        priority_setting: defaultPrioritySetting,
+      }),
+    );
+    const answer = await api.list(belt.site_id);
+    assert.ok(answer.ok);
+    assert.equal(answer.value.break_in_work_order_ids, undefined);
+  });
+
   it("keeps Closed and Cancelled in their own view, and counts match the views", () => {
     const orders = [
       order({ status: "scheduled", title: "Replace drive belt" }),
