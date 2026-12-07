@@ -2,27 +2,33 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   type DocumentSummary,
+  type WorkOrderDocuments as Documents,
   documentPowers,
   type InstructionFile,
   type InstructionRecord,
   type Role,
   workOrderDocumentsView,
 } from "@hum/session";
+import { openForApproval } from "../src/approval-pdf.ts";
 import {
   parseDocumentError,
   parseWorkOrderDocuments,
 } from "../src/documents-api.ts";
 import { words } from "../src/documents-copy.ts";
+import { type ListState, nextListState } from "../src/documents-model.ts";
 import {
+  approvalOf,
   approveOffer,
   instructionRowView,
   sectionActions,
-  shownAfter,
   showsKeepOnPhones,
   technicalChips,
   useVersionRefusal,
   type ViewerReport,
+  type Viewing,
+  viewingAfter,
 } from "../src/work-order-documents-model.ts";
+import { pdfs } from "./pdfs.ts";
 
 // Invented sample data only.
 const powersOf = (role: Role) => documentPowers("site", [role], null);
@@ -82,7 +88,7 @@ describe("instruction rows (DESIGN.md Work order states #173)", () => {
   const v3 = file("v3", 3);
   const issuedV2 = lockout([v2, v3], "v2");
 
-  it("a Supervisor sees the issued safety row with a quiet waiting line and Approve", () => {
+  it("a Supervisor sees the issued safety row with a quiet waiting line that opens the waiting version", () => {
     const row = rowFor("Supervisor", issuedV2);
     assert.ok(row);
     const view = instructionRowView(row, true);
@@ -93,17 +99,19 @@ describe("instruction rows (DESIGN.md Work order states #173)", () => {
     ]);
     assert.deepEqual(view.waiting, {
       text: "v3 waiting for approval",
-      approve: { version_id: "v3", number: 3 },
+      open: { version_id: "v3", number: 3 },
+      needsPdf: false,
     });
   });
 
-  it("the Planner sees the waiting line without Approve, and Use vN only for an approved newer version", () => {
+  it("the Planner sees the waiting line with nothing to open, and Use vN only for an approved newer version", () => {
     const row = rowFor("Planner", issuedV2);
     assert.ok(row);
     const view = instructionRowView(row, true);
     assert.deepEqual(view.waiting, {
       text: "v3 waiting for approval",
-      approve: null,
+      open: null,
+      needsPdf: false,
     });
     assert.equal(view.summary, null);
 
@@ -127,7 +135,8 @@ describe("instruction rows (DESIGN.md Work order states #173)", () => {
     assert.deepEqual(labels(view), [["Safety procedure", null]]);
     assert.deepEqual(view.waiting, {
       text: "Waiting for approval · not shown on field work",
-      approve: { version_id: "v1", number: 1 },
+      open: { version_id: "v1", number: 1 },
+      needsPdf: false,
     });
     assert.equal(rowFor("Technician", draft), undefined);
   });
@@ -141,12 +150,13 @@ describe("instruction rows (DESIGN.md Work order states #173)", () => {
     assert.equal(view.summary, null);
   });
 
-  it("offline hides Approve and Use vN but keeps the waiting line", () => {
+  it("offline hides the approver's way in and Use vN but keeps the waiting line", () => {
     const supervisor = rowFor("Supervisor", issuedV2);
     assert.ok(supervisor);
     assert.deepEqual(instructionRowView(supervisor, false).waiting, {
       text: "v3 waiting for approval",
-      approve: null,
+      open: null,
+      needsPdf: false,
     });
     const planner = rowFor("Planner", lockout([v2, file("v3", 3, true)], "v2"));
     assert.ok(planner);
@@ -318,89 +328,167 @@ describe("parsing the work order's documents", () => {
   });
 });
 
+const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+
 describe("when Approve vN may appear (the matrix, web)", () => {
   const pdf = (id: string) => ({ id, mime_type: "application/pdf" });
   const png = (id: string) => ({ id, mime_type: "image/png" });
-  const docx = (id: string) => ({
-    id,
-    mime_type:
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  const DOCX =
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const docx = (id: string) => ({ id, mime_type: DOCX });
+  const v2 = { versionId: "v2", number: 2, current: true };
+  const viewing = (...reports: ViewerReport[]) =>
+    reports.reduce<Viewing>(viewingAfter, null);
+  const opening = (versionId: string): ViewerReport => ({
+    kind: "opening",
+    versionId,
   });
-  const v2 = { versionId: "v2", number: 2 };
-  const shown = (...reports: ViewerReport[]) =>
-    reports.reduce<string | null>(shownAfter, null);
+  const rendered = (versionId: string): ViewerReport => ({
+    kind: "rendered",
+    versionId,
+  });
+  const failed = (versionId: string): ViewerReport => ({
+    kind: "failed",
+    versionId,
+  });
   const offer = (over: Partial<Parameters<typeof approveOffer>[0]>) =>
     approveOffer({
       approve: v2,
       onScreen: pdf("v2"),
-      shown: "v2",
+      viewing: viewing(opening("v2"), rendered("v2")),
       online: true,
       newest: 2,
       ...over,
     }).kind;
+  const reads = async (bytes: Uint8Array) => {
+    const opened = await openForApproval(pdfjs, bytes);
+    const pages = opened.numPages;
+    await opened.loadingTask.destroy();
+    return pages;
+  };
 
   it("1. loading or a slow network: hidden until the file renders", () => {
-    assert.equal(
-      offer({ shown: shown({ kind: "opening", versionId: "v2" }) }),
-      "none",
-    );
+    assert.equal(offer({ viewing: null }), "none");
+    assert.equal(offer({ viewing: viewing(opening("v2")) }), "none");
   });
 
   it("2. failed to load: hidden; Try again that renders shows it", () => {
-    const failed = shown(
-      { kind: "opening", versionId: "v2" },
-      { kind: "failed", versionId: "v2" },
+    const stopped = viewing(opening("v2"), failed("v2"));
+    assert.equal(offer({ viewing: stopped }), "none");
+    const retrying = viewingAfter(stopped, opening("v2"));
+    assert.equal(offer({ viewing: retrying }), "none");
+    assert.equal(
+      offer({ viewing: viewingAfter(retrying, rendered("v2")) }),
+      "approve",
     );
-    assert.equal(offer({ shown: failed }), "none");
-    const retried = shown(
-      { kind: "failed", versionId: "v2" },
-      { kind: "opening", versionId: "v2" },
-      { kind: "rendered", versionId: "v2" },
-    );
-    assert.equal(offer({ shown: retried }), "approve");
   });
 
-  it("3. a damaged or truncated PDF: never reported rendered, so hidden", () => {
+  it("3a. a PDF cut short inside its body doesn't open, so hidden", async () => {
+    await assert.rejects(reads(pdfs.cutInBody));
+    await assert.rejects(
+      reads(pdfs.cutInLaterSave),
+      "pdf.js alone would open the whole file that came before the cut",
+    );
     assert.equal(
-      offer({ shown: shown({ kind: "failed", versionId: "v2" }) }),
+      offer({ viewing: viewing(opening("v2"), failed("v2")) }),
       "none",
     );
   });
 
-  it("4. a PDF or image that rendered: shown", () => {
+  it("3a'. a PDF missing only its last %%EOF line reads whole: shown", async () => {
+    assert.equal(await reads(pdfs.withoutEofLine), 1);
+  });
+
+  it("3b. a PDF with %PDF- and %%EOF but a broken body doesn't open, so hidden", async () => {
+    await assert.rejects(reads(pdfs.brokenBody));
+    await assert.rejects(
+      reads(pdfs.pageWithError),
+      "pdf.js would skip the error and draw the rest of the page",
+    );
+    await assert.rejects(
+      reads(pdfs.pictureThatFails),
+      "pdf.js would draw the page without its picture",
+    );
+  });
+
+  it("4. a PDF or image that rendered: shown", async () => {
+    assert.equal(await reads(pdfs.whole), 1);
     assert.equal(offer({}), "approve");
     assert.equal(offer({ onScreen: png("v2") }), "approve");
   });
 
-  it("5. a type Hum can't preview: no Approve, asks for a PDF, download or not", () => {
-    assert.equal(offer({ onScreen: docx("v2"), shown: null }), "needs_pdf");
-    assert.equal(offer({ onScreen: docx("v2"), shown: "v2" }), "needs_pdf");
+  it("4b. an image that fails to decode: hidden", () => {
+    const stopped = viewing(opening("v2"), failed("v2"));
+    assert.equal(offer({ onScreen: png("v2"), viewing: stopped }), "none");
+  });
+
+  it("5. a type Hum can't preview: no Approve and nothing to open, asks for a PDF or image, download or not", () => {
+    assert.equal(offer({ onScreen: docx("v2"), viewing: null }), "needs_pdf");
+    assert.equal(offer({ onScreen: docx("v2") }), "needs_pdf");
+    assert.equal(
+      words.approveNeedsPdf,
+      "Upload this procedure as a PDF or image to approve it.",
+    );
+    const draft = rowFor(
+      "Supervisor",
+      lockout([{ ...file("v1", 1), mime_type: DOCX }], null),
+    );
+    assert.ok(draft);
+    assert.deepEqual(instructionRowView(draft, true).waiting, {
+      text: "Waiting for approval · not shown on field work",
+      open: null,
+      needsPdf: true,
+    });
   });
 
   it("6. another version opened from history: hidden; back on vN, hidden until it renders again", () => {
-    assert.equal(offer({ onScreen: pdf("v1"), shown: "v1" }), "none");
-    const back = shown(
-      { kind: "rendered", versionId: "v2" },
-      { kind: "rendered", versionId: "v1" },
-      { kind: "opening", versionId: "v2" },
+    const onV1 = viewing(
+      opening("v2"),
+      rendered("v2"),
+      opening("v1"),
+      rendered("v1"),
     );
-    assert.equal(offer({ shown: back }), "none");
+    assert.equal(offer({ onScreen: pdf("v1"), viewing: onV1 }), "none");
+    const back = viewingAfter(onV1, opening("v2"));
+    assert.equal(offer({ viewing: back }), "none");
+    assert.equal(
+      offer({ viewing: viewingAfter(back, rendered("v2")) }),
+      "approve",
+    );
   });
 
-  it("7. a late report from a version no longer on screen doesn't count", () => {
-    assert.equal(offer({ onScreen: pdf("v2"), shown: "v1" }), "none");
+  it("7. a late report from a version no longer on screen is ignored", () => {
+    const onV2 = viewing(opening("v1"), opening("v2"), rendered("v2"));
+    assert.equal(
+      offer({ viewing: viewingAfter(onV2, rendered("v1")) }),
+      "approve",
+    );
+    assert.equal(
+      offer({ viewing: viewingAfter(onV2, failed("v1")) }),
+      "approve",
+    );
+    const loading = viewing(opening("v1"), opening("v2"));
+    assert.equal(
+      offer({ viewing: viewingAfter(loading, rendered("v1")) }),
+      "none",
+    );
   });
 
   it("8. offline, before or after the file rendered: hidden", () => {
+    assert.equal(
+      offer({ online: false, viewing: viewing(opening("v2")) }),
+      "none",
+    );
     assert.equal(offer({ online: false }), "none");
+    assert.equal(offer({ online: false, onScreen: docx("v2") }), "none");
   });
 
-  it("9. a newer version arrived: Approve vN stays, with the note naming it", () => {
+  it("9. a newer version arrived: Approve vN stays, bound to vN, with the note naming the newer one", () => {
     assert.deepEqual(
       approveOffer({
         approve: v2,
         onScreen: pdf("v2"),
-        shown: "v2",
+        viewing: viewing(opening("v2"), rendered("v2")),
         online: true,
         newest: 3,
       }),
@@ -412,7 +500,68 @@ describe("when Approve vN may appear (the matrix, web)", () => {
     );
   });
 
-  it("10. no approve offered by Hum (role, or nothing waiting): hidden", () => {
-    assert.equal(offer({ approve: null }), "none");
+  describe("10. what Hum's answer offers", () => {
+    const answer = (role: Role, record: InstructionRecord): Documents => ({
+      ...workOrderDocumentsView(
+        { issued_fixed: false, instructions: [record], chain, technical: [] },
+        powersOf(role),
+      ),
+      powers: powersOf(role),
+      max_file_bytes: 1000,
+    });
+    const waitingV2 = lockout([file("v1", 1, true), file("v2", 2)], "v1");
+    const loaded = (value: Documents): ListState<Documents> => ({
+      kind: "ready",
+      value,
+      refreshing: false,
+    });
+    const supervisor = loaded(answer("Supervisor", waitingV2));
+
+    it("offers the waiting version to a role that approves", () => {
+      assert.deepEqual(approvalOf(supervisor, "lockout"), v2);
+    });
+
+    it("a role not offered approval, or nothing waiting: hidden", () => {
+      assert.equal(offer({ approve: null }), "none");
+      assert.equal(
+        approvalOf(loaded(answer("Planner", waitingV2)), "lockout"),
+        null,
+      );
+      const approved = lockout(
+        [file("v1", 1, true), file("v2", 2, true)],
+        "v1",
+      );
+      assert.equal(
+        approvalOf(loaded(answer("Supervisor", approved)), "lockout"),
+        null,
+      );
+    });
+
+    it("a refused approval hides Approve until Hum answers again, and for good when the role is gone", () => {
+      const asking = nextListState(supervisor, { kind: "refresh" });
+      assert.equal(offer({ approve: approvalOf(asking, "lockout") }), "none");
+      const roleLost = nextListState(asking, {
+        kind: "loaded",
+        value: answer("Planner", waitingV2),
+      });
+      assert.equal(offer({ approve: approvalOf(roleLost, "lockout") }), "none");
+      const unanswered = nextListState(asking, { kind: "failed" });
+      assert.equal(
+        offer({ approve: approvalOf(unanswered, "lockout") }),
+        "none",
+      );
+      const stillOffered = nextListState(asking, {
+        kind: "loaded",
+        value: answer("Supervisor", waitingV2),
+      });
+      assert.equal(
+        offer({ approve: approvalOf(stillOffered, "lockout") }),
+        "approve",
+      );
+      assert.equal(
+        words.approveFailed,
+        "Couldn't approve this version. Try again.",
+      );
+    });
   });
 });

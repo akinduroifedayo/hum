@@ -105,6 +105,7 @@ Hum is an open-source CMMS (maintenance management) for plant maintenance teams,
 - Expo dependency versions follow SDK 58. Move them only as a deliberate SDK upgrade, never one package at a time (steps in `README.md`, "On your own phone, with Expo Go"). `pnpm-workspace.yaml` publicly hoists `@types/react` because React Native libraries import `react` in their type definitions without declaring it; keep it.
 - Ask before adding a new runtime dependency to an app.
 - `sharp` is the one approved image dependency (Ife, 2026-12-07, #349): in `apps/server` only, for asset-picture renditions only. Any other use of it, or another image library anywhere, needs its own approval.
+- `pdfjs-dist` on the web is approved (Ife, 2026-12-07, #173): in `apps/web` only, loaded lazily, only to read and draw a safety procedure's PDF for the person who may approve it (`openForApproval` in `apps/web/src/approval-pdf.ts`, `documents/ApprovalFile.tsx`). Every other PDF opens in the browser's own viewer. Keep its version the phone's. Any other use needs its own approval.
 
 ## How work ships (pstack)
 

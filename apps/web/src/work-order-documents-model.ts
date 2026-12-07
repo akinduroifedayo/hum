@@ -7,9 +7,11 @@ import {
   type InstructionRow,
   managesDocuments,
   type VersionRef,
+  type WorkOrderDocuments,
 } from "@hum/session";
 import type { DocumentsFailure } from "./documents-api.ts";
 import { words } from "./documents-copy.ts";
+import { type ListState, shownList } from "./documents-model.ts";
 import { plannerWeekCopy } from "./planner-week-copy.ts";
 import type { IconId } from "./shell-model.ts";
 
@@ -34,8 +36,17 @@ export interface InstructionRowView {
   /** A safety procedure with no approved version: shown muted, never on field work. */
   muted: boolean;
   chips: RowChip[];
-  /** The quiet approval sub-line, and the version Approve acts on when this person may. */
-  waiting: { text: string; approve: VersionRef | null } | null;
+  /**
+   * The quiet approval sub-line. `open`: the waiting version an approver
+   * opens to read; Approve vN itself shows only beside the rendered file.
+   * `needsPdf`: that version is a type Hum can't preview, so it can't be
+   * approved and there is nothing to open for it.
+   */
+  waiting: {
+    text: string;
+    open: VersionRef | null;
+    needsPdf: boolean;
+  } | null;
   /** The issued and newest versions, shown with the Planner's Use vN. */
   summary: { issued: number; use: VersionRef } | null;
 }
@@ -51,6 +62,10 @@ export function instructionRowView(
   if (row.archived_at !== null)
     chips.push({ label: words.archived, icon: "history" });
   const waiting = row.state.waiting;
+  const offered = online && waiting?.approve === true;
+  const unreadable =
+    row.state.kind === "unapproved" &&
+    documentViewOf(row.open.mime_type) === "download";
   return {
     muted: row.state.kind === "unapproved",
     chips,
@@ -60,10 +75,11 @@ export function instructionRowView(
             row.state.kind === "unapproved"
               ? words.notShownOnFieldWork
               : words.waitingForApproval(waiting.number),
-          approve:
-            online && waiting.approve
+          open:
+            offered && !unreadable
               ? { version_id: waiting.version_id, number: waiting.number }
               : null,
+          needsPdf: offered && unreadable,
         }
       : null,
     summary:
@@ -99,18 +115,48 @@ export function sectionActions(
   };
 }
 
-/** What a viewer says about the file it holds: opening (mounted, retrying), on screen, or not. */
+/** What a viewer says about the version it holds: opening (mounted, trying again), drawn on screen, or not. */
 export type ViewerReport =
   | { kind: "opening"; versionId: string }
   | { kind: "rendered"; versionId: string }
   | { kind: "failed"; versionId: string };
 
-/** The version whose file is rendered on screen now; only a rendered report sets it. */
-export function shownAfter(
-  _shown: string | null,
-  report: ViewerReport,
-): string | null {
-  return report.kind === "rendered" ? report.versionId : null;
+/** The version on screen and whether its file has rendered in this viewing. */
+export type Viewing = { versionId: string; rendered: boolean } | null;
+
+/**
+ * Opening a version starts its viewing again, not yet rendered. Only that
+ * version's own reports change it after that: one that arrives late from a
+ * version no longer on screen is ignored.
+ */
+export function viewingAfter(viewing: Viewing, report: ViewerReport): Viewing {
+  if (report.kind === "opening")
+    return { versionId: report.versionId, rendered: false };
+  if (viewing?.versionId !== report.versionId) return viewing;
+  return { versionId: report.versionId, rendered: report.kind === "rendered" };
+}
+
+/** The version Hum's answer lets this person approve. `current` is false while that answer loads again or after a refresh failed. */
+export interface Approval {
+  versionId: string;
+  number: number;
+  current: boolean;
+}
+
+/** The approval Hum offers on an open document, from the list as it stands. */
+export function approvalOf(
+  state: ListState<WorkOrderDocuments>,
+  documentId: string,
+): Approval | null {
+  const waiting = shownList(state)?.instructions.find(
+    (row) => row.id === documentId,
+  )?.state.waiting;
+  if (!waiting?.approve) return null;
+  return {
+    versionId: waiting.version_id,
+    number: waiting.number,
+    current: state.kind === "ready" && !state.refreshing,
+  };
 }
 
 export type ApproveOffer =
@@ -119,25 +165,27 @@ export type ApproveOffer =
   | { kind: "approve"; newer: number | null };
 
 /**
- * Approve vN appears only online, to someone Hum offers it to, with vN on
- * screen and rendered: the file being approved is the one being read. A
- * safety procedure Hum can't preview (not a PDF or image) can't be
- * approved; it asks for a PDF. `newer` is a later version, if any, so the
- * approver knows this approves vN only.
+ * Approve vN appears only online, while Hum's current answer offers it to
+ * this person, with vN on screen and rendered in this viewing: the file
+ * being approved is the one being read. A safety procedure Hum can't
+ * preview (not a PDF or image) can't be approved; it asks for a PDF or
+ * image. `newer` is a later version, if any, so the approver knows this
+ * approves vN only.
  */
 export function approveOffer(input: {
-  approve: { versionId: string; number: number } | null;
+  approve: Approval | null;
   onScreen: Pick<DocumentFile, "id" | "mime_type"> | null;
-  shown: string | null;
+  viewing: Viewing;
   online: boolean;
   newest: number | null;
 }): ApproveOffer {
-  const { approve, onScreen } = input;
-  if (!approve || !input.online || onScreen?.id !== approve.versionId)
+  const { approve, onScreen, viewing } = input;
+  if (!approve?.current || !input.online || onScreen?.id !== approve.versionId)
     return { kind: "none" };
   if (documentViewOf(onScreen.mime_type) === "download")
     return { kind: "needs_pdf" };
-  if (input.shown !== onScreen.id) return { kind: "none" };
+  if (viewing?.versionId !== onScreen.id || !viewing.rendered)
+    return { kind: "none" };
   return {
     kind: "approve",
     newer:

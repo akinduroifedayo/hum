@@ -443,6 +443,30 @@
   object-fit: contain;
 }
 
+.doc-pages-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-lg);
+}
+
+.doc-pages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  margin: 0 auto;
+}
+
+.doc-pdf-page {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-xs);
+  background: var(--bg-sheet);
+  box-shadow: var(--shadow-sheet);
+}
+
 .doc-download-only {
   flex: 1;
   display: flex;

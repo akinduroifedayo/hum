@@ -17,6 +17,7 @@ import {
 } from "../documents-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
+  approvalOf,
   instructionRowView,
   sectionActions,
   useVersionRefusal,
@@ -34,11 +35,6 @@ type Opened = {
   version?: string;
   issued?: string | null;
   keep?: boolean;
-  approve?: {
-    versionId: string;
-    number: number;
-    onApprove: () => Promise<string | null>;
-  };
 };
 
 type Confirm = {
@@ -52,8 +48,10 @@ type Confirm = {
 
 /**
  * Instructions and documents on a work order (#173): its work instructions
- * first, then its asset's technical documents by source, with Approve vN,
- * Use vN and Add work instruction for the roles that have them, online only.
+ * first, then its asset's technical documents by source, with Use vN and
+ * Add work instruction for the roles that have them, online only. An
+ * approver opens the waiting version from its row; Approve vN is in the
+ * open document, beside the rendered file.
  */
 export function WorkOrderDocuments({
   api,
@@ -115,25 +113,24 @@ export function WorkOrderDocuments({
     void refresh();
   };
 
-  const approveVersion = (version: VersionRef) => ({
-    versionId: version.version_id,
-    number: version.number,
-    onApprove: async () => {
-      const result = await api.approve(version.version_id);
-      if (!result.ok) return words.approveFailed;
-      dispatch({ kind: "loaded", value: result.value });
-      notify(words.approvedToast(version.number), true);
-      setOpen(null);
-      return null;
-    },
-  });
+  const approval = open ? approvalOf(state, open.id) : null;
+  const approve = async (versionId: string, number: number) => {
+    const result = await api.approve(versionId);
+    if (!result.ok) {
+      await refresh();
+      return words.approveFailed;
+    }
+    dispatch({ kind: "loaded", value: result.value });
+    notify(words.approvedToast(number), true);
+    setOpen(null);
+    return null;
+  };
 
-  const openInstruction = (row: InstructionRow, approve?: VersionRef) =>
+  const openInstruction = (row: InstructionRow, version?: VersionRef) =>
     setOpen({
       id: row.id,
-      version: approve?.version_id ?? row.open.id,
+      version: version?.version_id ?? row.open.id,
       issued: row.state.kind === "issued" ? row.state.issued.id : null,
-      ...(approve ? { approve: approveVersion(approve) } : {}),
     });
 
   const openTechnical = (row: DocumentSummary) =>
@@ -186,7 +183,7 @@ export function WorkOrderDocuments({
                     code={code}
                     refused={refused[row.id] ?? null}
                     confirm={confirm?.rowId === row.id ? confirm : null}
-                    onOpen={(approve) => openInstruction(row, approve)}
+                    onOpen={(version) => openInstruction(row, version)}
                     onUse={(to, from, seen) =>
                       setConfirm({
                         rowId: row.id,
@@ -234,7 +231,14 @@ export function WorkOrderDocuments({
           {...(open.version ? { version: open.version } : {})}
           issuedVersionId={open.issued ?? null}
           {...(open.keep === undefined ? {} : { keep: open.keep })}
-          {...(open.approve ? { approve: open.approve } : {})}
+          {...(approval
+            ? {
+                approve: {
+                  ...approval,
+                  onApprove: () => approve(approval.versionId, approval.number),
+                },
+              }
+            : {})}
           notify={notify}
           onClose={(changed) => {
             setOpen(null);
@@ -284,13 +288,13 @@ function Instruction({
   code: string;
   refused: string | null;
   confirm: Confirm | null;
-  onOpen: (approve?: VersionRef) => void;
+  onOpen: (version?: VersionRef) => void;
   onUse: (to: VersionRef, from: number, seen: string) => void;
   onConfirm: (c: Confirm) => void;
   onCancel: (c: Confirm) => void;
 }) {
   const { muted, chips, waiting, summary } = instructionRowView(row, online);
-  const approve = waiting?.approve ?? null;
+  const toRead = waiting?.open ?? null;
   const use = summary?.use ?? null;
   const meta = documentFileLine(row.open);
   const issued = row.state.kind === "issued" ? row.state.issued : null;
@@ -324,15 +328,16 @@ function Instruction({
         <div className="doc-subline">
           <Icon id="approval" size={14} />
           <span>{waiting.text}</span>
-          {approve ? (
+          {toRead ? (
             <button
               type="button"
               className="hum-btn hum-btn--secondary doc-subline-action"
-              onClick={() => onOpen(approve)}
+              onClick={() => onOpen(toRead)}
             >
-              {words.approve(approve.number)}
+              {words.openVersion(toRead.number)}
             </button>
           ) : null}
+          {waiting.needsPdf ? <span>{words.approveNeedsPdf}</span> : null}
         </div>
       ) : null}
       {issued && (use || refused) ? (
