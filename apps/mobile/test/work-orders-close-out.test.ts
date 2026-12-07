@@ -185,6 +185,7 @@ describe("close-out on the phone, with no signal (#162)", () => {
       missing: [],
       unconfirmed: true,
       ready: false,
+      checklist: { required_left: 0, first_missing_step_id: null },
     });
     const confirmed = confirmCloseOut(store, ORDER);
     assert.equal(confirmed.ok, true);
