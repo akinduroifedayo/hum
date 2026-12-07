@@ -12,9 +12,12 @@ import {
   completeFieldGaps,
   draftDecisionOf,
   draftRefusal,
+  draftWaitingLine,
   offeredEdits,
+  offlineCaptureLine,
   proposalOf,
   provenanceOf,
+  standInNeedsFollowUpOmission,
 } from "../src/work-orders/close-out-draft-model.ts";
 import { draftOf, draftOnLatest } from "../src/work-orders/close-out-model.ts";
 import {
@@ -61,6 +64,7 @@ const source = {
   speaker: "dana",
   durationMs: 42_000,
   by: "Dana Reyes",
+  verifiedAt: "2026-12-07T11:30:00.000Z",
   offline: true,
 };
 
@@ -143,19 +147,82 @@ describe("phone proposal from a close-out voice note", () => {
     );
   });
 
-  it("announces the draft after an offline capture and figures the local reconnection time", () => {
+  it("names the recording’s verification date after a retry the following day", () => {
+    const retried = {
+      ...draft,
+      attempts: 2,
+      updated_at: "2026-12-08T14:20:00.000Z",
+    };
     assert.equal(
-      afterSyncLine(draft, source, "UTC"),
-      "Hum drafted these from your 0:42 note when the phone reconnected at 11:30. Your supervisor sees “waiting for Dana to confirm”.",
+      afterSyncLine(retried, source, "America/Chicago"),
+      "Hum drafted these from your 0:42 note which Hum received and verified on 7 Dec 05:30. Your supervisor sees “waiting for Dana to confirm”.",
     );
     assert.equal(
       afterSyncLine(draft, { ...source, offline: false }, "UTC"),
       null,
     );
     assert.equal(
+      afterSyncLine(draft, { ...source, verifiedAt: null }, "UTC"),
+      null,
+    );
+    assert.equal(
       afterSyncLine({ ...draft, state: "drafting" }, source, "UTC"),
       null,
     );
+  });
+
+  it("describes only the media saved and available for sync on this phone", () => {
+    const item = {
+      data: { kind: "photo" },
+      path: "file:///photo",
+      verified: false,
+      refusal: null,
+      missing: null,
+      failure: null,
+    };
+    const note = { ...item, data: { kind: "recording" }, path: "file:///note" };
+    const copy = offlineCaptureLine([]);
+    assert.match(copy, /You can take photos and record a note offline/);
+    assert.equal(
+      offlineCaptureLine([
+        { ...item, path: null },
+        { ...note, verified: true },
+      ]),
+      copy,
+    );
+    assert.equal(
+      offlineCaptureLine([{ ...note, failure: "unreadable" }]),
+      copy,
+    );
+    assert.match(
+      offlineCaptureLine([item]),
+      /^Your photo is saved .* Record a note/,
+    );
+    assert.match(offlineCaptureLine([item, item]), /^Your photos are saved/);
+    assert.match(offlineCaptureLine([note]), /^Your note is saved/);
+    assert.match(
+      offlineCaptureLine([note, item]),
+      /^Your note and photo are saved/,
+    );
+  });
+
+  it("names the speaker for a reader without granting a confirm action", () => {
+    assert.equal(
+      draftWaitingLine(false, source),
+      "Waiting for Dana Reyes to confirm",
+    );
+    assert.equal(draftWaitingLine(true, source), null);
+    assert.equal(draftWaitingLine(false, { ...source, by: null }), null);
+  });
+
+  it("requires an explicit follow-up omission from a stand-in without planning permission", () => {
+    assert.equal(standInNeedsFollowUpOmission(draft.proposal, {}, false), true);
+    assert.equal(
+      standInNeedsFollowUpOmission(draft.proposal, { follow_up: null }, false),
+      false,
+    );
+    assert.equal(standInNeedsFollowUpOmission(draft.proposal, {}, true), false);
+    assert.equal(standInNeedsFollowUpOmission(null, {}, false), false);
   });
 
   it("lets Complete ignore fields covered by a pending draft while Close keeps waiting", () => {

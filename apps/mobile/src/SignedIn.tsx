@@ -1412,9 +1412,12 @@ export function SignedIn({
                 ),
               ),
             confirmTyped: (id) => written(confirmCloseOut(opened, id)),
-            confirmDraft: (order, edits, standIn) =>
-              written(confirmCloseOutDraft(opened, order, edits, standIn)),
-            dismissDraft: (id) => written(dismissCloseOutDraft(opened, id)),
+            confirmDraft: (order, expected, edits, standIn) =>
+              written(
+                confirmCloseOutDraft(opened, order, edits, standIn, expected),
+              ),
+            dismissDraft: (id, expected) =>
+              written(dismissCloseOutDraft(opened, id, expected)),
             draftRefusalOf: (id) => {
               for (const refused of opened
                 .refusedChanges("work_order_closeout", id)
