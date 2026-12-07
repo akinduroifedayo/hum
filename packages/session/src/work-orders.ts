@@ -1,5 +1,5 @@
 import { perLanguage } from "@hum/i18n";
-import { t } from "@hum/i18n/session";
+import { recordText, t } from "@hum/i18n/session";
 import type { ChecklistStepField, ChecklistStepProblem } from "./checklist.ts";
 import {
   type CloseOut,
@@ -491,7 +491,7 @@ export function workOrderEventOf(row: unknown): WorkOrderEvent | null {
     to_status: isWorkOrderStatus(row.to_status) ? row.to_status : null,
     from_priority: isPriority(row.from_priority) ? row.from_priority : null,
     to_priority: isPriority(row.to_priority) ? row.to_priority : null,
-    reason: text(row.reason),
+    reason: recordText(row.reason_message_key, text(row.reason)),
     role: role !== null && isRole(role) ? role : null,
     company_role:
       typeof row.company_role === "boolean" ? row.company_role : null,

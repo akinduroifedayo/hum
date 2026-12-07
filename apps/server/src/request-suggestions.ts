@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { withActor } from "@hum/db";
+import { forReader, t } from "@hum/i18n/server";
 import {
   type RequestSuggestion,
   requestSuggestionOf,
@@ -27,6 +28,13 @@ interface Compare {
 }
 
 const feature = "triage_suggestions";
+const duplicateReasonKeys = {
+  asset: "server.request-suggestions.duplicateReason.asset",
+  location: "server.request-suggestions.duplicateReason.location",
+} as const;
+
+type DuplicateReasonKey =
+  (typeof duplicateReasonKeys)[keyof typeof duplicateReasonKeys];
 
 /** Ignore short words and compare the actual text, within one asset or place. */
 const terms = (text: string) =>
@@ -72,12 +80,17 @@ async function sourceOf(
 }
 
 async function proposalOf(db: Db, site: string, source: SourceRequest) {
-  const result = await db.query<{ proposal: unknown }>(
+  const result = await db.query<{
+    proposal: unknown;
+    duplicate_reason_key: DuplicateReasonKey | null;
+    duplicate_reason_terms: string | null;
+  }>(
     `SELECT jsonb_build_object('id', p.id, 'request_id', p.request_id,
       'request_version', p.request_version,
       'urgency', CASE WHEN p.urgency IS NOT NULL THEN jsonb_build_object('value', p.urgency, 'reason', p.urgency_reason) END,
       'duplicate', CASE WHEN w.id IS NOT NULL THEN jsonb_build_object('work_order_id', w.id, 'reason', p.duplicate_reason) END,
-      'related_request_id', related.id) AS proposal
+      'related_request_id', related.id) AS proposal,
+      p.duplicate_reason_key, p.duplicate_reason_terms
      FROM request_suggestion p
      LEFT JOIN work_order w ON w.id = p.duplicate_work_order_id AND w.site_id = p.site_id
        AND w.status NOT IN ('closed', 'cancelled') AND w.deleted_at IS NULL
@@ -87,7 +100,18 @@ async function proposalOf(db: Db, site: string, source: SourceRequest) {
     [site, source.id, source.version],
   );
   const row = result.rows[0];
-  return row ? { suggestion: requestSuggestionOf(row.proposal) } : null;
+  if (!row) return null;
+  const suggestion = requestSuggestionOf(row.proposal);
+  if (
+    suggestion?.duplicate &&
+    row.duplicate_reason_key !== null &&
+    row.duplicate_reason_terms !== null
+  ) {
+    suggestion.duplicate.reason = t(row.duplicate_reason_key, {
+      shared: row.duplicate_reason_terms,
+    });
+  }
+  return { suggestion };
 }
 
 async function duplicates(db: Db, site: string, source: SourceRequest) {
@@ -110,9 +134,15 @@ async function duplicates(db: Db, site: string, source: SourceRequest) {
      ORDER BY created_at DESC, id LIMIT 30`,
     [...common, source.id],
   );
+  const reasonKey = source.asset_id
+    ? duplicateReasonKeys.asset
+    : duplicateReasonKeys.location;
+  const reasonTerms = duplicate.shared.slice(0, 4).join(", ");
   return {
     work_order_id: duplicate.id,
-    reason: `Same ${source.asset_id ? "asset" : "location"}. Both mention ${duplicate.shared.slice(0, 4).join(", ")}.`,
+    reasonKey,
+    reasonTerms,
+    reason: forReader("en", () => t(reasonKey, { shared: reasonTerms })),
     related_request_id: match(source.description, waiting.rows)?.id ?? null,
   };
 }
@@ -170,8 +200,8 @@ export function createRequestSuggestions({
       const current = await sourceOf(tx.client, site, source.id);
       if (!isDeepStrictEqual(source, current)) return { suggestion: null };
       await tx.client.query(
-        `INSERT INTO request_suggestion (site_id, request_id, request_version, urgency, urgency_reason, duplicate_work_order_id, duplicate_reason, related_request_id)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (request_id, request_version) DO NOTHING`,
+        `INSERT INTO request_suggestion (site_id, request_id, request_version, urgency, urgency_reason, duplicate_work_order_id, duplicate_reason, related_request_id, duplicate_reason_key, duplicate_reason_terms)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (request_id, request_version) DO NOTHING`,
         [
           site,
           source.id,
@@ -181,6 +211,8 @@ export function createRequestSuggestions({
           duplicate?.work_order_id ?? null,
           duplicate?.reason ?? null,
           duplicate?.related_request_id ?? null,
+          duplicate?.reasonKey ?? null,
+          duplicate?.reasonTerms ?? null,
         ],
       );
       return (

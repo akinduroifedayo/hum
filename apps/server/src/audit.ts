@@ -7,6 +7,7 @@ import {
 } from "@hum/db";
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/server";
+import { recordKeyAt, recordText, t as sessionText } from "@hum/i18n/session";
 import {
   AI_FEATURES,
   type AuditEntryView,
@@ -171,6 +172,11 @@ const INTERNAL = [
   "site_id",
   "version",
   "field_versions",
+  "name_keys",
+  "name_message_key",
+  "title_message_key",
+  "pick_message_keys",
+  "reason_message_key",
   "sync_seq",
   "sync_txid",
   "created_at",
@@ -307,6 +313,7 @@ interface Row {
   self_company_role: string | null;
   event_kind: string | null;
   event_reason: string | null;
+  event_reason_key: string | null;
   event_role: string | null;
   event_company_role: boolean | null;
   event_actor_name: string | null;
@@ -475,7 +482,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
        OR (e.site_id IS NULL AND e.table_name IN ${DOCUMENT_TABLES_SQL})) AS company_wide,
       coalesce(a.code, l.code, s.code, w.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
-        ELSE coalesce(a.name, l.name, s.name, t.name, o.name, p.name, f.name, w.title,
+        ELSE coalesce(a.name, hum_location_name(l,${sql.add(sessionText("session.records.unplacedAssets"))}), s.name, t.name, o.name, p.name, f.name, w.title,
                       left(e.after_value ->> 'description', 80)) END AS label
     FROM visible e
     LEFT JOIN asset a ON e.subject_table = 'asset' AND a.id = e.subject_uuid AND a.site_id = ${site}::uuid
@@ -557,14 +564,28 @@ function where(c: Conditions): string {
   return parts.length === 0 ? "TRUE" : parts.join(" AND ");
 }
 
+function auditSnapshot(column: "before_value" | "after_value"): string {
+  const snapshot = `e.${column}`;
+  const through = column === "before_value" ? "e.id - 1" : "e.id";
+  return `CASE
+    WHEN e.table_name = 'location' AND NOT (${snapshot} ? 'name_message_key')
+    THEN ${snapshot} || jsonb_build_object('name_message_key', hum_legacy_unplaced_key(${snapshot}))
+    WHEN e.table_name IN ('site_hold_reasons', 'site_closeout_setting')
+      AND NOT (${snapshot} ? 'name_keys')
+    THEN ${snapshot} || jsonb_build_object('name_keys',
+      hum_historical_name_keys(e.table_name = 'site_hold_reasons', e.site_id, e.created_at, ${through}))
+    ELSE ${snapshot} END AS ${column}`;
+}
+
 const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
-  e.before_value, e.after_value, e.created_at, e.created_by, e.made_at, e.made_offline,
+  ${auditSnapshot("before_value")}, ${auditSnapshot("after_value")},
+  e.created_at, e.created_by, e.made_at, e.made_offline,
   to_char(e.sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS sort_at,
   e.subject_table, e.subject_id, e.changed, e.kind, e.activity,
   e.source_label AS source, e.code, e.label, e.actor_name, e.actor_role,
   e.actor_company_role, e.company_wide, ${WHILE_ON_HOLD_SQL} AS while_on_hold,
   coalesce(ev.kind, wev.kind) AS event_kind,
-  coalesce(ev.reason, wev.reason) AS event_reason,
+  coalesce(ev.reason, wev.reason) AS event_reason, wev.reason_message_key AS event_reason_key,
   coalesce(ev.role, wev.role) AS event_role,
   coalesce(ev.company_role, wev.company_role) AS event_company_role,
   coalesce(ev.actor_name, wev.actor_name) AS event_actor_name,
@@ -574,7 +595,7 @@ const PAGE_COLUMNS = `e.id::text, e.table_name, e.record_id::text, e.action,
           WHERE v.id = (e.after_value ->> 'issued_version_id')::uuid) END AS issued_number`;
 
 const JOIN_WORK_ORDER_EVENT_OF_STATUS_CHANGE = `LEFT JOIN LATERAL (
-       SELECT x.kind, x.reason, x.role, x.company_role, x.actor_name FROM work_order_event x
+       SELECT x.kind, x.reason, x.reason_message_key, x.role, x.company_role, x.actor_name FROM work_order_event x
        WHERE e.table_name = 'work_order' AND x.work_order_id = e.record_id
          AND x.sync_txid = e.sync_txid
          AND CASE WHEN e.action = 'create' THEN x.kind = 'created'
@@ -737,7 +758,7 @@ async function readNames(
     choice: boolean | null;
   }>(
     `SELECT id::text, code, name, NULL::bigint AS ord, NULL::boolean AS choice FROM asset WHERE id = ANY ($1::uuid[]) AND site_id = $2
-     UNION ALL SELECT id::text, code, name, NULL, NULL FROM location WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, code, hum_location_name(location,$4), NULL, NULL FROM location WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM asset_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM person WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM work_sub_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
@@ -748,7 +769,7 @@ async function readNames(
      UNION ALL SELECT m.id::text, w.code, w.title, NULL, NULL
        FROM media m JOIN work_order w ON w.id = m.work_order_id
        WHERE m.id = ANY ($1::uuid[]) AND m.site_id = $2
-     UNION ALL SELECT v.id::text, NULL, d.title || coalesce(', version ' || v.number, ''), NULL, NULL
+     UNION ALL SELECT v.id::text, NULL, (CASE WHEN d.title_message_key IS NOT NULL THEN $5::text ELSE d.title END) || coalesce(', version ' || v.number, ''), NULL, NULL
        FROM document_version v JOIN document d ON d.id = v.document_id
        WHERE v.id = ANY ($1::uuid[]) AND v.site_id = $2
      UNION ALL SELECT f ->> 'id', NULL, f ->> 'name', f.ord, f ->> 'kind' = 'choice'
@@ -759,7 +780,13 @@ async function readNames(
          jsonb_array_elements(CASE WHEN jsonb_typeof(f -> 'options') = 'array'
            THEN f -> 'options' ELSE '[]'::jsonb END) o
        WHERE t.organisation_id = $3 AND o ->> 'id' = ANY ($1::uuid[]::text[])`,
-    [[...ids], viewer.siteId, viewer.organisationId],
+    [
+      [...ids],
+      viewer.siteId,
+      viewer.organisationId,
+      sessionText("session.records.unplacedAssets"),
+      sessionText("session.records.nameplatePhoto"),
+    ],
   );
   return new Map(
     res.rows.map((r) => [
@@ -1070,8 +1097,16 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
     if (!emails && /email/i.test(key)) continue;
     const column = auditColumn(row.table_name, key);
     if (column === null || column === "hidden") continue;
-    const before = show(key, row.before_value?.[key]);
-    const after = show(key, row.after_value[key]);
+    const render = (snapshot: Record<string, unknown> | null) => {
+      const words = show(key, snapshot?.[key]);
+      if (row.table_name === "location" && key === "name")
+        return recordText(snapshot?.name_message_key, words);
+      return row.table_name === "work_order_closeout" && words !== null
+        ? recordText(recordKeyAt(snapshot?.pick_message_keys, key), words)
+        : words;
+    };
+    const before = render(row.before_value);
+    const after = render(row.after_value);
     if (row.action === "create" && after === null) continue;
     const name =
       row.table_name === "work_order" &&
@@ -1281,13 +1316,19 @@ function closeOutSettingFields(row: Row): AuditField[] {
       ? e.name
       : t("server.audit.closeOutSettingFields.state", { name: e.name });
   for (const type of workTypes) {
-    const before = ruleText(was.rules[type]);
-    const after = ruleText(now.rules[type]);
-    if (before !== after)
+    const before = was.rules[type];
+    const after = now.rules[type];
+    if (
+      before.close_automatically !== after.close_automatically ||
+      before.required.length !== after.required.length ||
+      before.required.some((field) => !after.required.includes(field))
+    )
       fields.push({
-        name: `${workTypeLabels[type]} close-out`,
-        before,
-        after,
+        name: t("server.audit.closeOutSettingFields.ruleName", {
+          type: workTypeLabels[type],
+        }),
+        before: ruleText(before),
+        after: ruleText(after),
       });
     for (const which of pickLists) {
       const old = new Map(was.lists[type][which].map((e) => [e.key, e]));
@@ -1295,7 +1336,10 @@ function closeOutSettingFields(row: Row): AuditField[] {
         const prior = old.get(e.key);
         if (!prior || state(prior) !== state(e))
           fields.push({
-            name: `${workTypeLabels[type]} ${closeOutFieldLabels[which].toLowerCase()}`,
+            name: t("server.audit.closeOutSettingFields.pickName", {
+              type: workTypeLabels[type],
+              field: closeOutFieldLabels[which].toLowerCase(),
+            }),
             before: prior ? state(prior) : null,
             after: state(e),
           });
@@ -1308,8 +1352,10 @@ function closeOutSettingFields(row: Row): AuditField[] {
 /** Each hold reason added, renamed, retired or restored, in words (#158). */
 function holdReasonFields(row: Row): AuditField[] {
   const read = (value: Record<string, unknown> | null) =>
-    parseHoldReasons({ reasons: value?.reasons ?? DEFAULT_HOLD_REASONS })
-      ?.reasons ?? [...DEFAULT_HOLD_REASONS];
+    parseHoldReasons({
+      ...value,
+      reasons: value?.reasons ?? DEFAULT_HOLD_REASONS,
+    })?.reasons ?? [...DEFAULT_HOLD_REASONS];
   const was = new Map(read(row.before_value).map((r) => [r.key, r]));
   const fields: AuditField[] = [];
   const state = (r: HoldReason) =>
@@ -1394,7 +1440,10 @@ function documentFields(row: Row, show: Show): AuditField[] {
   const field = (column: string, before: unknown = null): AuditField => ({
     name: columnName(row.table_name, column),
     before: before === null ? null : show(column, before),
-    after: show(column, values[column]),
+    after:
+      column === "title"
+        ? recordText(values.title_message_key, show(column, values[column]))
+        : show(column, values[column]),
   });
   switch (row.table_name) {
     case "document":
@@ -1819,7 +1868,7 @@ function toView(
     offline,
     clockAhead,
     source: row.source,
-    reason: row.event_reason,
+    reason: recordText(row.event_reason_key, row.event_reason),
     ...(ledger
       ? {
           ai: {

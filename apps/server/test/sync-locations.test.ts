@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, type Site, withActor } from "@hum/db";
-import { locationFromRecord } from "@hum/session";
+import { pseudo } from "@hum/i18n";
+import { forReader } from "@hum/i18n/server";
+import {
+  labelToken,
+  locationFromRecord,
+  parseLocationsView,
+} from "@hum/session";
 import type { Change } from "@hum/sync";
 import type { LocalRecord } from "@hum/sync/device";
 import type { Device } from "./sync-harness.ts";
@@ -54,6 +60,69 @@ describe("locations sync from phones (Assets rule 1, Foundation rule 10)", () =>
   const add = (phone: Device, name: string, parent: string | null = null) =>
     phone.store.create("location", site.id, { name, parent_id: parent })
       .record_id;
+
+  it("shows the migration location in the reader language and keeps an offline rename after reconnecting", async () => {
+    const location = await withActor(h.pool, "system:migration", (tx) =>
+      createRecord(tx, "location", {
+        site_id: site.id,
+        name: "Unplaced assets",
+        name_message_key: "session.records.unplacedAssets",
+      }),
+    );
+    const child = await withActor(h.pool, PIA, (tx) =>
+      createRecord(tx, "location", {
+        site_id: site.id,
+        name: "Receiving",
+        parent_id: location.id,
+      }),
+    );
+    const phone = await h.device(PIA, "place-keys");
+    await phone.engine.syncUntilDrained();
+    const read = () => {
+      const row = phone.store
+        .records("location")
+        .find((l) => l.id === location.id);
+      assert.ok(row);
+      return locationFromRecord(row).name;
+    };
+    await forReader("pseudo", async () => {
+      const list = await h.app.request(`/api/sites/${site.id}/locations`, {
+        headers: h.bearer(phone.token),
+      });
+      assert.equal(
+        parseLocationsView(await list.json()).locations.find(
+          (p) => p.id === location.id,
+        )?.name,
+        pseudo("Unplaced assets"),
+      );
+      assert.equal(read(), pseudo("Unplaced assets"));
+      const expected = JSON.stringify(pseudo("Unplaced assets"));
+      for (const path of [
+        `/api/labels/${labelToken({ kind: "location", id: location.id })}`,
+        `/api/locations/${location.id}/documents`,
+        `/api/public/labels/${labelToken({ kind: "location", id: child.id })}`,
+      ]) {
+        const answer = await h.app.request(
+          path,
+          path.startsWith("/api/public/")
+            ? {}
+            : { headers: h.bearer(phone.token) },
+        );
+        assert.equal(answer.status, 200, path);
+        const body = await answer.text();
+        assert.ok(body.includes(expected), `${path}: ${body}`);
+      }
+      phone.store.update("location", location.id, { name: "Unplaced assets" });
+      assert.equal(read(), "Unplaced assets");
+      await phone.engine.syncUntilDrained();
+      assert.equal(read(), "Unplaced assets");
+      const after = await h.pool.query(
+        "SELECT name_message_key FROM location WHERE id = $1",
+        [location.id],
+      );
+      assert.equal(after.rows[0]?.name_message_key, null);
+    });
+  });
 
   it("pulls the company's sites and lets a company Planner create a location without site membership", async () => {
     const unassigned = await h.createSite("Unassigned Plant", []);

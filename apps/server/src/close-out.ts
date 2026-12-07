@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { type ActorTx, createRecord, updateRecord } from "@hum/db";
+import { currentLocale } from "@hum/i18n";
+import { forReader } from "@hum/i18n/server";
+import { englishRecordText } from "@hum/i18n/session";
 import {
   type CloseOut,
   type CloseOutChanges,
@@ -26,12 +29,14 @@ import {
   normaliseCloseOutChanges,
   parseCloseOutSetting,
   partSuggestions,
+  pickLists,
   savedCloseOutSetting,
   seenMatches,
   timeSheet,
   type WorkOrder,
   type WorkOrderError,
   workOrderPlanOf,
+  workTypes,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import {
@@ -45,7 +50,12 @@ import {
 import { checklistStateOf } from "./checklists.ts";
 import { readDraft } from "./close-out-draft.ts";
 import { crewsOf } from "./schedule.ts";
-import { holdsOf, timeOf } from "./work-order-time.ts";
+import {
+  holdsOf,
+  restoreUneditedNames,
+  setEditedStarterNames,
+  timeOf,
+} from "./work-order-time.ts";
 import { insertWorkOrder } from "./work-orders.ts";
 
 // Close-out by hand (#162; WO rules 10, 11 and 23). One authority each for
@@ -99,11 +109,11 @@ export async function readCloseOutSetting(
   siteId: string,
 ): Promise<CloseOutSetting> {
   const res = await db.query(
-    `SELECT rules, lists, version FROM site_closeout_setting
+    `SELECT rules, lists, name_keys, version FROM site_closeout_setting
      WHERE site_id = $1 AND deleted_at IS NULL`,
     [siteId],
   );
-  if (!res.rows[0]) return defaultCloseOutSetting;
+  if (!res.rows[0]) return { ...defaultCloseOutSetting };
   const setting = parseCloseOutSetting(res.rows[0]);
   if (!setting) throw new Error("site_closeout_setting row does not read");
   return setting;
@@ -132,6 +142,23 @@ export async function saveCloseOutSetting(
     newKey: () => `e-${randomUUID().slice(0, 8)}`,
   });
   if ("error" in saved) return saved;
+  if (currentLocale() !== "en") {
+    await forReader("en", async () => {
+      const canonical = await readCloseOutSetting(tx.client, siteId);
+      const edited: string[] = [];
+      for (const type of workTypes) {
+        for (const field of pickLists) {
+          const keys = restoreUneditedNames(
+            saved.lists[type][field],
+            before.lists[type][field],
+            canonical.lists[type][field],
+          );
+          edited.push(...keys.map((key) => `${type}.${field}.${key}`));
+        }
+      }
+      await setEditedStarterNames(tx, edited);
+    });
+  }
   await actAs(tx, held, "editSites");
   const values = {
     rules: JSON.stringify(saved.rules),
@@ -219,8 +246,13 @@ export async function checkCloseOutEdit(
   if (isLocked(order.status)) return { error: "work_order_locked" };
   if (!(await worksOn(tx, order, held, personId)))
     return { error: "work_order_not_assigned" };
-  const { lists } = await readCloseOutSetting(tx.client, order.site_id);
-  const typeLists = lists[order.work_type];
+  const typeLists = await forReader(
+    "en",
+    async () =>
+      (await readCloseOutSetting(tx.client, order.site_id)).lists[
+        order.work_type
+      ],
+  );
   const problem = closeOutChangesProblem(changes, typeLists);
   if (problem)
     return problem.problem === "entry_unknown"
@@ -486,13 +518,16 @@ async function draftDecision(
     return { error: "work_order_closeout_draft_not_ready" };
   if (!sameJson(command.proposal, draft.proposal))
     return { error: "work_order_closeout_draft_changed" };
-  const { lists } = await readCloseOutSetting(tx.client, order.site_id);
-  const decided = draftConfirmation(
-    draft.proposal,
-    closeOutValuesOf(await readCloseOut(tx.client, workOrderId)),
-    command.edits,
-    lists[order.work_type],
-  );
+  const proposal = draft.proposal;
+  const decided = await forReader("en", async () => {
+    const { lists } = await readCloseOutSetting(tx.client, order.site_id);
+    return draftConfirmation(
+      proposal,
+      closeOutValuesOf(await readCloseOut(tx.client, workOrderId)),
+      command.edits,
+      lists[order.work_type],
+    );
+  });
   if ("problem" in decided)
     return decided.problem === "entry_unknown"
       ? { error: "work_order_closeout_entry_invalid" }
@@ -595,7 +630,9 @@ export async function draftPendingOn(
 /** The actor that closes work of a type set to close automatically (WO rule 10). */
 export const AUTO_CLOSE_ACTOR = "system:auto-close";
 /** The reason its Closed event keeps. */
-export const AUTO_CLOSE_REASON = "Closed automatically";
+export const AUTO_CLOSE_REASON = englishRecordText(
+  "session.records.automaticClose",
+);
 
 /** WO rule 20: a live photo or recording on it that Hum hasn't verified and no one marked Missing. */
 export async function mediaUploading(db: Db, id: string): Promise<boolean> {

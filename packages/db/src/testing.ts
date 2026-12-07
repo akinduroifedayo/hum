@@ -15,7 +15,7 @@ import { migrate } from "./migrate.ts";
  * connects as a fresh non-superuser login role with only SELECT, INSERT and
  * UPDATE, the way the app must run: a superuser could bypass the triggers.
  */
-export async function freshDatabase(): Promise<{
+export async function freshDatabase(migrationDirectory?: string): Promise<{
   pool: pg.Pool;
   appPool: pg.Pool;
   close: () => Promise<void>;
@@ -39,7 +39,7 @@ export async function freshDatabase(): Promise<{
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
   const pool = new pg.Pool({ connectionString: url.toString() });
-  await migrate(pool);
+  await migrate(pool, migrationDirectory);
   await ensureAppLogin(url.toString(), appRole, appPassword);
 
   const appUrl = new URL(url);

@@ -675,8 +675,6 @@ export const mobile = {
     "Use 500 characters or fewer.",
   "mobile.assets.copy.commandProblemText.not_allowed":
     "Your role doesn’t allow this.",
-  "mobile.assets.nameplate-keep.keepNameplatePhoto.result.title":
-    "Nameplate photo",
   "mobile.assets.picture.AssetPicture.label": "Main photo of {name}",
   "mobile.assets.picture.AssetPicture.leading.label": "Close",
   "mobile.audit.AuditTrailScreen.AuditTrailScreen.options.leading.label": "all",

@@ -1,3 +1,4 @@
+import { recordText } from "@hum/i18n/session";
 import {
   type AcceptEffect,
   acceptEffect,
@@ -125,7 +126,7 @@ function recordRef(
     code: typeof record.data.code === "string" ? record.data.code : null,
     name:
       typeof record.data.name === "string"
-        ? record.data.name
+        ? recordText(record.data.name_message_key, record.data.name)
         : typeof record.data.title === "string"
           ? record.data.title
           : table === "request" && typeof record.data.description === "string"

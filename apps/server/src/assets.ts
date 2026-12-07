@@ -6,6 +6,7 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
+import { recordText, t as sessionText } from "@hum/i18n/session";
 import {
   type ActivityName,
   ASSET_REFUSALS,
@@ -689,10 +690,11 @@ export function createAssetsService({
         added_at: Date;
         code: string | null;
         title: string;
+        title_message_key: string | null;
         number: number | null;
       }>(
         `SELECT s.kind, s.id::text, s.added_at, w.code,
-                coalesce(w.title, d.title) AS title, v.number
+                coalesce(w.title, d.title) AS title, d.title_message_key, v.number
          FROM hum_asset_photo_sources($1::uuid) s
          LEFT JOIN media m ON s.kind = 'media' AND m.id = s.id
          LEFT JOIN work_order w ON w.id = m.work_order_id
@@ -705,7 +707,7 @@ export function createAssetsService({
         main_photo,
         photos: res.rows.map((r) => ({
           photo: { kind: r.kind, id: r.id },
-          title: r.title,
+          title: recordText(r.title_message_key, r.title),
           code: r.code,
           number: r.number,
           added_at: r.added_at.toISOString(),
@@ -776,8 +778,8 @@ export function createAssetsService({
       const named = await pool.query<ActivityName & { id: string }>(
         `SELECT id::text, name, code FROM asset WHERE id = ANY($1::uuid[]) AND site_id = $2
          UNION ALL
-         SELECT id::text, name, code FROM location WHERE id = ANY($1::uuid[]) AND site_id = $2`,
-        [ids, siteId],
+         SELECT id::text, hum_location_name(location,$3) AS name, code FROM location WHERE id = ANY($1::uuid[]) AND site_id = $2`,
+        [ids, siteId, sessionText("session.records.unplacedAssets")],
       );
       return {
         events,

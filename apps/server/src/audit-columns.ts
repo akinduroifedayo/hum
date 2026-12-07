@@ -580,7 +580,7 @@ export const AUDIT_COLUMNS = perLanguage(
       },
       location: {
         ...RECORD,
-        ...hidden("site_id"),
+        ...hidden("site_id", "name_message_key"),
         parent_id: reference(
           t("server.audit-columns.AUDIT_COLUMNS.location.parent_id"),
         ),
@@ -737,7 +737,7 @@ export const AUDIT_COLUMNS = perLanguage(
       /** Each reason is worded by `holdReasonFields` in `audit.ts` (#158). */
       site_hold_reasons: {
         ...RECORD,
-        ...hidden("site_id"),
+        ...hidden("site_id", "name_keys"),
         reasons: composed(
           t("server.audit-columns.AUDIT_COLUMNS.site_hold_reasons.reasons"),
         ),
@@ -745,7 +745,7 @@ export const AUDIT_COLUMNS = perLanguage(
       /** Each work type's fields and lists are worded by `closeOutSettingFields` in `audit.ts` (#162). */
       site_closeout_setting: {
         ...RECORD,
-        ...hidden("site_id"),
+        ...hidden("site_id", "name_keys"),
         rules: composed(
           t("server.audit-columns.AUDIT_COLUMNS.site_closeout_setting.rules"),
         ),
@@ -1027,6 +1027,7 @@ export const AUDIT_COLUMNS = perLanguage(
       document: {
         ...RECORD,
         ...hidden(
+          "title_message_key",
           "organisation_id",
           "site_id",
           "asset_id",
@@ -1115,7 +1116,12 @@ export const AUDIT_COLUMNS = perLanguage(
       },
       work_order_closeout: {
         ...RECORD,
-        ...hidden("site_id", "confirmed_by_name", "confirmed_for_name"),
+        ...hidden(
+          "site_id",
+          "confirmed_by_name",
+          "confirmed_for_name",
+          "pick_message_keys",
+        ),
         problem: pick(
           t("server.audit-columns.AUDIT_COLUMNS.work_order_closeout.problem"),
         ),

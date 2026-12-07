@@ -6,6 +6,7 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
+import { recordText } from "@hum/i18n/session";
 import {
   codeProblem,
   type LocationChanges,
@@ -48,9 +49,12 @@ export interface LocationsService {
 type Db = Pool | PoolClient;
 
 const COLUMNS =
-  "l.id, l.site_id, l.parent_id, l.name, l.code, l.version, l.updated_at";
+  "l.id, l.site_id, l.parent_id, l.name, l.name_message_key, l.code, l.version, l.updated_at";
 
-type DbRow = Omit<LocationRow, "updated_at"> & { updated_at: Date };
+type DbRow = Omit<LocationRow, "updated_at"> & {
+  updated_at: Date;
+  name_message_key: string | null;
+};
 type Stored = RecordFields & DbRow;
 
 function toRow(row: DbRow): LocationRow {
@@ -58,7 +62,7 @@ function toRow(row: DbRow): LocationRow {
     id: row.id,
     site_id: row.site_id,
     parent_id: row.parent_id,
-    name: row.name,
+    name: recordText(row.name_message_key, row.name),
     code: row.code,
     version: row.version,
     updated_at: row.updated_at.toISOString(),
@@ -216,7 +220,10 @@ export function createLocationsService({
         if (changes.name !== undefined) {
           const problem = locationNameProblem(changes.name);
           if (problem) return { error: "invalid", field: "name", problem };
-          if (changes.name.trim() !== current.name)
+          if (
+            changes.name.trim() !==
+            recordText(current.name_message_key, current.name)
+          )
             next.name = changes.name.trim();
         }
         if (changes.code !== undefined) {

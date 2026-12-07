@@ -308,15 +308,19 @@ test("an edit that arrives after Close goes to the review queue; accepting reope
   const reopen = await s.h.pool.query<{
     kind: string;
     reason: string;
+    reason_message_key: string;
     role: string;
+    legacy_proven: boolean;
   }>(
-    `SELECT kind, reason, role FROM work_order_event
+    `SELECT kind, reason, reason_message_key, role, hum_legacy_late_reopen(e) AS legacy_proven FROM work_order_event e
      WHERE work_order_id = $1 ORDER BY created_at DESC LIMIT 1`,
     [id],
   );
   assert.deepEqual(reopen.rows[0], {
     kind: "reopened",
     reason: LATE_ENTRY_REOPEN_REASON,
+    reason_message_key: "session.review.LATE_ENTRY_REOPEN_REASON",
+    legacy_proven: true,
     role: "Supervisor",
   });
 });

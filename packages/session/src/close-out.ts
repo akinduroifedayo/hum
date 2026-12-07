@@ -1,5 +1,5 @@
 import { perLanguage } from "@hum/i18n";
-import { t } from "@hum/i18n/session";
+import { recordKeyAt, recordText, t } from "@hum/i18n/session";
 import type { ChecklistGate } from "./checklist.ts";
 import type { DraftState } from "./close-out-draft.ts";
 import { isObject } from "./parse.ts";
@@ -162,11 +162,11 @@ const ROUTINE: PickLists = perLanguage(() => ({
  */
 export const DEFAULT_PICK_LISTS: Readonly<Record<WorkType, PickLists>> =
   perLanguage(() => ({
-    breakdown: FAILURE,
-    corrective: FAILURE,
-    preventive: ROUTINE,
-    inspection: ROUTINE,
-    safety: FAILURE,
+    breakdown: { ...FAILURE },
+    corrective: { ...FAILURE },
+    preventive: { ...ROUTINE },
+    inspection: { ...ROUTINE },
+    safety: { ...FAILURE },
     improvement: {
       problem: entries(
         ["slow", t("session.close-out.DEFAULT_PICK_LISTS.improvement.problem")],
@@ -211,11 +211,11 @@ export interface CloseOutSetting {
   version: number;
 }
 
-export const defaultCloseOutSetting: CloseOutSetting = {
+export const defaultCloseOutSetting: CloseOutSetting = perLanguage(() => ({
   rules: { ...DEFAULT_CLOSE_OUT_RULES },
   lists: { ...DEFAULT_PICK_LISTS },
   version: 0,
-};
+}));
 
 /** The entries people may pick now, in the order they see them. */
 export function livePicks(list: readonly PickEntry[]): PickEntry[] {
@@ -325,6 +325,16 @@ export function parseCloseOutSetting(value: unknown): CloseOutSetting | null {
   const rules = byType(value.rules, ruleOf);
   const lists = byType(value.lists, pickListsOf);
   if (!rules || !lists) return null;
+  for (const type of workTypes) {
+    for (const field of pickLists) {
+      for (const entry of lists[type][field]) {
+        entry.name = recordText(
+          recordKeyAt(value.name_keys, `${type}.${field}.${entry.key}`),
+          entry.name,
+        );
+      }
+    }
+  }
   return {
     rules,
     lists,
@@ -554,14 +564,21 @@ export function closeOutOf(row: unknown): CloseOut | null {
   const orderId = id(row.id);
   const site = id(row.site_id);
   if (!orderId || !site) return null;
-  const pick = (v: unknown) => pickValueOf(v) ?? null;
+  const pick = (field: PickList) => {
+    const value = pickValueOf(row[field]);
+    if (!value) return null;
+    return {
+      ...value,
+      text: recordText(recordKeyAt(row.pick_message_keys, field), value.text),
+    };
+  };
   const parts = partsOf(row.parts_used);
   return {
     id: orderId,
     site_id: site,
-    problem: pick(row.problem ?? null),
-    cause: pick(row.cause ?? null),
-    remedy: pick(row.remedy ?? null),
+    problem: pick("problem"),
+    cause: pick("cause"),
+    remedy: pick("remedy"),
     parts_used: parts ?? null,
     note: text(row.note),
     confirmed_at: time(row.confirmed_at),

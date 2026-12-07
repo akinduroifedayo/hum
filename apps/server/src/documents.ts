@@ -8,6 +8,11 @@ import {
   withActor,
 } from "@hum/db";
 import {
+  englishRecordText,
+  recordText,
+  t as sessionText,
+} from "@hum/i18n/session";
+import {
   type Action,
   type AssetDocumentChain,
   type AssetDocuments,
@@ -39,6 +44,7 @@ import {
   MAX_MEDIA_PART_BYTES,
   type MediaParts,
   MIN_MEDIA_PART_BYTES,
+  mainPhotoMimeTypes,
   managesDocuments,
   type OwnerDocuments,
   type PhoneDocuments,
@@ -72,6 +78,7 @@ export interface DocumentContent {
 }
 
 export interface NewDocument {
+  title_preset?: "nameplate_photo";
   owner: { kind: DocumentOwnerKind; id: string };
   title: string;
   /** A safety procedure: only a work order's instruction (Doc rule 1). */
@@ -221,6 +228,9 @@ export function readDocumentFile(body: unknown): DocumentFileInput | null {
   };
 }
 
+const isNameplateImage = (mime: string) =>
+  mainPhotoMimeTypes.some((type) => type === mime);
+
 /**
  * A new document from a request body. The owner decides its kind: a work
  * order's is an instruction and anything else's technical, so a `kind` that
@@ -231,6 +241,7 @@ export function readNewDocument(body: unknown): NewDocument | DocumentError {
   const { kind, id } = body.owner;
   const file = readDocumentFile(body.file);
   const instruction = kind === "work_order";
+  const preset = body.title_preset;
   const safety = body.safety ?? false;
   if (
     !(documentOwnerKinds as readonly unknown[]).includes(kind) ||
@@ -238,6 +249,7 @@ export function readNewDocument(body: unknown): NewDocument | DocumentError {
     !UUID.test(id) ||
     typeof body.title !== "string" ||
     !file ||
+    (preset !== undefined && preset !== "nameplate_photo") ||
     (body.kind !== undefined &&
       body.kind !== (instruction ? "instruction" : "technical")) ||
     typeof safety !== "boolean" ||
@@ -247,6 +259,7 @@ export function readNewDocument(body: unknown): NewDocument | DocumentError {
   return {
     owner: { kind: kind as DocumentOwnerKind, id: id.toLowerCase() },
     title: body.title,
+    ...(preset === "nameplate_photo" ? { title_preset: preset } : {}),
     safety,
     file,
   };
@@ -383,11 +396,13 @@ async function actIn(
 }
 
 interface DocumentRow extends Scope {
+  title_message_key: string | null;
   id: string;
   title: string;
   owner_kind: DocumentOwnerKind;
   owner_id: string;
   owner_name: string;
+  owner_name_key: string | null;
   archived_at: Date | null;
   safety: boolean;
   issued_version_id: string | null;
@@ -399,7 +414,7 @@ const OWNER_SQL = `CASE WHEN d.asset_id IS NOT NULL THEN 'asset'
                        WHEN d.work_order_id IS NOT NULL THEN 'work_order'
                        ELSE 'asset_type' END AS owner_kind,
   coalesce(d.asset_id, d.location_id, d.work_order_id, d.asset_type_id)::text AS owner_id,
-  coalesce(a.name, l.name, w.title, t.name) AS owner_name`;
+  coalesce(a.name, l.name, w.title, t.name) AS owner_name, l.name_message_key AS owner_name_key`;
 
 const OWNER_JOINS = `LEFT JOIN asset a ON a.id = d.asset_id
   LEFT JOIN location l ON l.id = d.location_id
@@ -412,7 +427,7 @@ async function documentRow(
   lock = "",
 ): Promise<DocumentRow | null> {
   const res = await db.query<DocumentRow>(
-    `SELECT d.id, d.organisation_id, d.site_id, d.title, d.archived_at, d.safety,
+    `SELECT d.id, d.organisation_id, d.site_id, d.title,d.title_message_key, d.archived_at, d.safety,
             d.issued_version_id, d.keep_on_phones, ${OWNER_SQL}
      FROM document d ${OWNER_JOINS}
      WHERE d.id = $1 ${lock}`,
@@ -424,7 +439,8 @@ async function documentRow(
 const ownerOf = (row: DocumentRow): DocumentOwner => ({
   kind: row.owner_kind,
   id: row.owner_id,
-  name: row.owner_name,
+  name: recordText(row.owner_name_key, row.owner_name),
+  ...(row.owner_name_key ? { name_message_key: row.owner_name_key } : {}),
 });
 
 interface FileRow {
@@ -485,7 +501,7 @@ async function summaries(
       v_part_size: number;
     }
   >(
-    `SELECT d.id, d.organisation_id, d.site_id, d.title, d.archived_at, d.safety,
+    `SELECT d.id, d.organisation_id, d.site_id, d.title,d.title_message_key, d.archived_at, d.safety,
             d.issued_version_id, d.keep_on_phones, ${OWNER_SQL},
             (SELECT count(*)::int FROM document_note n
              WHERE n.document_id = d.id AND n.settled_at IS NULL) AS open_notes,
@@ -505,7 +521,8 @@ async function summaries(
   );
   return res.rows.map((r) => ({
     id: r.id,
-    title: r.title,
+    title: recordText(r.title_message_key, r.title),
+    ...(r.title_message_key ? { title_message_key: r.title_message_key } : {}),
     owner: ownerOf(r),
     newest: fileOf({
       id: r.v_id,
@@ -558,7 +575,10 @@ async function readDetail(
     : { rows: [] };
   return {
     id: row.id,
-    title: row.title,
+    title: recordText(row.title_message_key, row.title),
+    ...(row.title_message_key
+      ? { title_message_key: row.title_message_key }
+      : {}),
     owner: ownerOf(row),
     archived_at: row.archived_at?.toISOString() ?? null,
     versions: versions.rows.map(fileOf),
@@ -685,6 +705,8 @@ async function lockedUploadReceipt(
       document.owner_kind !== target.owner.kind ||
       document.owner_id !== target.owner.id ||
       document.title !== target.title.trim() ||
+      (document.title_message_key !== null &&
+        target.title_preset === undefined) ||
       document.safety !== target.safety
     )
       return { error: "version_taken" };
@@ -726,7 +748,7 @@ async function ownerScope(
   const sql = {
     asset: `SELECT s.organisation_id, a.site_id, a.name FROM asset a JOIN site s ON s.id = a.site_id
             WHERE a.id = $1 AND a.deleted_at IS NULL AND s.deleted_at IS NULL`,
-    location: `SELECT s.organisation_id, l.site_id, l.name FROM location l JOIN site s ON s.id = l.site_id
+    location: `SELECT s.organisation_id, l.site_id, hum_location_name(l,$2) AS name FROM location l JOIN site s ON s.id = l.site_id
                WHERE l.id = $1 AND l.deleted_at IS NULL AND s.deleted_at IS NULL`,
     asset_type: `SELECT t.organisation_id, NULL::uuid AS site_id, t.name FROM asset_type t
                  WHERE t.id = $1 AND t.deleted_at IS NULL`,
@@ -734,7 +756,12 @@ async function ownerScope(
                  JOIN site s ON s.id = w.site_id
                  WHERE w.id = $1 AND w.deleted_at IS NULL AND s.deleted_at IS NULL`,
   }[kind];
-  const res = await db.query<Scope & { name: string }>(sql, [id]);
+  const res = await db.query<Scope & { name: string }>(
+    sql,
+    kind === "location"
+      ? [id, sessionText("session.records.unplacedAssets")]
+      : [id],
+  );
   return res.rows[0] ?? null;
 }
 
@@ -753,13 +780,13 @@ async function assetChain(
             coalesce((SELECT json_agg(json_build_object('id', up.id, 'name', up.name) ORDER BY up.depth)
                       FROM up), '[]') AS parents,
             CASE WHEN t.id IS NOT NULL THEN json_build_object('id', t.id, 'name', t.name) END AS type,
-            json_build_object('id', l.id, 'name', l.name) AS location,
+            json_build_object('id', l.id, 'name', hum_location_name(l,$2)) AS location,
             s.organisation_id, a.site_id
      FROM asset a JOIN site s ON s.id = a.site_id
      JOIN location l ON l.id = a.location_id
      LEFT JOIN asset_type t ON t.id = a.asset_type_id
      WHERE a.id = $1 AND a.deleted_at IS NULL AND s.deleted_at IS NULL`,
-    [assetId],
+    [assetId, sessionText("session.records.unplacedAssets")],
   );
   return res.rows[0] ?? null;
 }
@@ -888,8 +915,8 @@ async function workOrderInput(
     : null;
   if (!chain) {
     const place = await db.query<{ id: string; name: string }>(
-      "SELECT id, name FROM location WHERE id = $1",
-      [order.location_id],
+      "SELECT id, hum_location_name(location,$2) AS name FROM location WHERE id = $1",
+      [order.location_id, sessionText("session.records.unplacedAssets")],
     );
     chain = {
       asset: null,
@@ -993,6 +1020,14 @@ export function createDocumentsService({
     },
 
     async create(personId, input) {
+      if (
+        input.title_preset &&
+        (input.owner.kind !== "asset" ||
+          !isNameplateImage(input.file.mime_type) ||
+          input.title !== englishRecordText("session.records.nameplatePhoto"))
+      ) {
+        return { error: "bad_request" };
+      }
       const scope = await ownerScope(pool, input.owner.kind, input.owner.id);
       if (!scope) return { error: "not_found" };
       const access = await accessIn(pool, personId, scope);
@@ -1022,6 +1057,9 @@ export function createDocumentsService({
               input.owner.kind === "work_order" ? "instruction" : "technical",
             safety: input.safety,
             title: input.title.trim(),
+            title_message_key: input.title_preset
+              ? "session.records.nameplatePhoto"
+              : null,
           });
           return {
             upload: await insertVersion(tx, scope, document.id, input.file),

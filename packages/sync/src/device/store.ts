@@ -299,6 +299,14 @@ function viewOf(
       Object.assign(data, { id: change.record_id, site_id: change.site_id });
     }
     for (const [f, value] of fields) {
+      // A pending rename replaces the migration-owned location label immediately.
+      if (
+        f === "name" &&
+        change.table === "location" &&
+        data.name_message_key
+      ) {
+        data.name_message_key = null;
+      }
       data[f] = value;
       base[f] = version(f);
     }

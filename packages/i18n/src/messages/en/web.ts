@@ -2613,7 +2613,6 @@ export const web = {
     "Reading the plate needs a connection. Your photo stays here. When you’re back online, choose Read the nameplate and check what Hum reads. Or fill in the fields from the photo now.",
   "web.nameplate-copy.nameplateCopy.offlineIntro":
     "No connection, so Add asset is off. What you type and the photo stay here, and it turns back on when you’re online.",
-  "web.nameplate-keep.NAMEPLATE_DOCUMENT_TITLE": "Nameplate photo",
   "web.people-copy.refusedAction.open": "add people and give roles",
   "web.people-copy.refusedAction.roles": "change this person’s roles",
   "web.people-copy.peopleCopy.peopleAndRoles": "People & roles",

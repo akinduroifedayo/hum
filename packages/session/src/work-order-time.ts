@@ -1,5 +1,5 @@
 import { perLanguage } from "@hum/i18n";
-import { t } from "@hum/i18n/session";
+import { recordKeyAt, recordText, t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import { type Action, can, type Role } from "./roles.ts";
 import { mayWorkOn, type SiteCrew, type WorkOrderPlan } from "./schedule.ts";
@@ -39,10 +39,10 @@ export const DEFAULT_HOLD_REASONS: readonly HoldReason[] = perLanguage(() =>
   })),
 );
 
-export const defaultHoldReasons: HoldReasons = {
+export const defaultHoldReasons: HoldReasons = perLanguage(() => ({
   reasons: [...DEFAULT_HOLD_REASONS],
   version: 0,
-};
+}));
 
 export const MAX_HOLD_REASON_LENGTH = 120;
 export const MAX_HOLD_NOTE_LENGTH = 1000;
@@ -172,7 +172,15 @@ function holdReasonOf(value: unknown): HoldReason | null {
 /** A site's list from its row (or the API), or null when it doesn't read. */
 export function parseHoldReasons(value: unknown): HoldReasons | null {
   if (!isObject(value) || !Array.isArray(value.reasons)) return null;
-  const reasons = value.reasons.map(holdReasonOf);
+  const reasons = value.reasons.map((item) => {
+    const reason = holdReasonOf(item);
+    if (reason)
+      reason.name = recordText(
+        recordKeyAt(value.name_keys, reason.key),
+        reason.name,
+      );
+    return reason;
+  });
   if (reasons.some((r) => r === null)) return null;
   return {
     reasons: reasons as HoldReason[],
@@ -347,7 +355,7 @@ export function workOrderHoldOf(row: unknown): WorkOrderHold | null {
     site_id: site,
     work_order_id: order,
     reason_key: row.reason_key,
-    reason: row.reason,
+    reason: recordText(row.reason_message_key, row.reason),
     note: text(row.note),
     from_status: row.from_status,
     started_at: started,

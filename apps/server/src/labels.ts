@@ -1,4 +1,5 @@
 import { createRecord, withActor } from "@hum/db";
+import { recordText, t as sessionText } from "@hum/i18n/session";
 import type { LabelFonts } from "@hum/labels/pdf";
 import { labelsPdf } from "@hum/labels/pdf";
 import {
@@ -48,8 +49,9 @@ export function createLabelsService({
         site_id: string;
         code: string;
         name: string;
+        name_message_key: string | null;
       }>(
-        `SELECT r.site_id::text, r.code, r.name FROM ${TABLE[ref.kind]} r
+        `SELECT r.site_id::text, r.code, r.name, ${ref.kind === "location" ? "r.name_message_key" : "NULL::text"} AS name_message_key FROM ${TABLE[ref.kind]} r
          JOIN site s ON s.id = r.site_id
          WHERE r.id = $2::uuid AND r.deleted_at IS NULL AND s.deleted_at IS NULL
            AND s.organisation_id = (SELECT organisation_id FROM person WHERE id = $1::uuid)`,
@@ -69,7 +71,12 @@ export function createLabelsService({
       return {
         outcome: "found",
         site_id: row.site_id,
-        record: { kind: ref.kind, id: ref.id, name: row.name, code: row.code },
+        record: {
+          kind: ref.kind,
+          id: ref.id,
+          name: recordText(row.name_message_key, row.name),
+          code: row.code,
+        },
       };
     },
 
@@ -97,9 +104,11 @@ export function createLabelsService({
             code: string;
             name: string;
           }>(
-            `SELECT id::text, code, name FROM ${TABLE[kind]}
+            `SELECT id::text, code, ${kind === "location" ? "hum_location_name(location,$3)" : "name"} AS name FROM ${TABLE[kind]}
              WHERE site_id = $1::uuid AND id = ANY ($2::uuid[]) AND deleted_at IS NULL`,
-            [siteId, ids],
+            kind === "location"
+              ? [siteId, ids, sessionText("session.records.unplacedAssets")]
+              : [siteId, ids],
           );
           for (const row of res.rows)
             live.set(`${kind}:${row.id}`, { kind, ...row });
