@@ -56,10 +56,11 @@ async function readSites(
       max_file_bytes: string;
       recording_keep: string;
       recording_keep_days: number | null;
+      language: string;
     } & SiteRequestSettings
   >(
     `SELECT s.id, s.code, s.name, s.time_zone, s.currency, s.created_at,
-            s.max_file_bytes, s.recording_keep, s.recording_keep_days,
+            s.max_file_bytes, s.recording_keep, s.recording_keep_days, s.language,
             s.request_sign_in_required, s.request_limit_per_code,
             s.request_limit_per_device, s.request_photo_limit,
             creator.name AS creator,
@@ -78,6 +79,7 @@ async function readSites(
     max_file_bytes,
     recording_keep,
     recording_keep_days,
+    language,
     request_sign_in_required,
     request_limit_per_code,
     request_limit_per_device,
@@ -91,6 +93,7 @@ async function readSites(
         max_file_bytes,
         recording_keep,
         recording_keep_days,
+        language,
       }),
       requests: siteRequestsOf({
         request_sign_in_required,

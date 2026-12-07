@@ -23,6 +23,7 @@ import {
   roles,
   siteClock,
   siteDayTime,
+  siteLanguageLabels,
   urgencyLabels,
   WEEKDAY_SHORT,
   weekRangeLabel,
@@ -557,6 +558,7 @@ export const AUDIT_COLUMNS = {
     request_limit_per_code: count("Requests per QR code an hour"),
     request_limit_per_device: count("Requests per device an hour"),
     request_photo_limit: count("Photos per request"),
+    language: oneOf("Close-out draft language", siteLanguageLabels),
   },
   site_ai_setting: {
     ...RECORD,
