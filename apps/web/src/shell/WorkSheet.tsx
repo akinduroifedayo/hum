@@ -1,5 +1,11 @@
 import type { AssetRow, LabelRecord, LocationRow } from "@hum/session";
-import { type ReactNode, type RefObject, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   assetsCopy as assetWords,
   lifecycleCopy as lifecycleWords,
@@ -156,7 +162,14 @@ export function WorkSheet({
   const confirmAi =
     form?.kind === "create" && aiMarks.form === form && aiMarks.marked > 0;
   const saving = form !== null && savingTarget === form;
+  const sheet = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const recordId = asset ? `asset:${asset.id}` : `location:${selected ?? ""}`;
+  useLayoutEffect(() => {
+    void recordId;
+    sheet.current?.scrollTo(0, 0);
+    body.current?.scrollTo(0, 0);
+  }, [recordId]);
   const mayEditAsset =
     assets.editable &&
     assets.activeDetail?.ok &&
@@ -221,7 +234,7 @@ export function WorkSheet({
     load.kind === "loaded" && load.rows.length === 0 && edit.kind !== "adding";
 
   return (
-    <main className="shell-sheet loc-sheet">
+    <main ref={sheet} className="shell-sheet loc-sheet">
       <header className="sheet-head">
         {drawer ? (
           <button
