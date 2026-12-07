@@ -62,38 +62,51 @@ import { codeOf } from "../work-orders-model.ts";
 import { useSuggestions } from "./useSuggestions.ts";
 import { useTriage } from "./useTriage.ts";
 
-export type Board = "requests" | "work_orders";
+export type Board = "requests" | "work_orders" | "week";
 
-/** `Requests N | Work orders M`: shown only to a person who triages (`147`). */
+/** `Requests N | Work orders M | Planner’s week`: Requests only when `showRequests` (`147`, `#174`). */
 export function BoardSwitch({
   board,
   requests,
   workOrders,
+  showRequests = true,
   onBoard,
 }: {
   board: Board;
   requests: number | null;
   workOrders: number | null;
+  showRequests?: boolean;
   onBoard: (board: Board) => void;
 }) {
+  const boards: readonly Board[] = showRequests
+    ? ["requests", "work_orders", "week"]
+    : ["work_orders", "week"];
   return (
     <fieldset className="hum-segmented triage-board">
       <legend className="sr-only">{words.switchLabel}</legend>
-      {(["requests", "work_orders"] as const).map((b) => (
-        <button
-          key={b}
-          type="button"
-          aria-pressed={board === b}
-          onClick={() => onBoard(b)}
-        >
-          {b === "requests" ? words.requests : words.workOrders}
-          {(b === "requests" ? requests : workOrders) === null ? null : (
-            <span className="wo-view-count">
-              {b === "requests" ? requests : workOrders}
-            </span>
-          )}
-        </button>
-      ))}
+      {boards.map((b) => {
+        const count =
+          b === "requests" ? requests : b === "work_orders" ? workOrders : null;
+        const label =
+          b === "requests"
+            ? words.requests
+            : b === "work_orders"
+              ? words.workOrders
+              : "Planner’s week";
+        return (
+          <button
+            key={b}
+            type="button"
+            aria-pressed={board === b}
+            onClick={() => onBoard(b)}
+          >
+            {label}
+            {count === null ? null : (
+              <span className="wo-view-count">{count}</span>
+            )}
+          </button>
+        );
+      })}
     </fieldset>
   );
 }

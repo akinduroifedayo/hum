@@ -164,6 +164,7 @@ import {
   withLead,
   workerChoices,
 } from "./model.ts";
+import { PlannerWeekScreen } from "./PlannerWeekScreen";
 import {
   checkChoicesOf,
   choiceCommandsOf,
@@ -262,7 +263,8 @@ export interface PhoneWorkOrders {
 
 export type WorkOrderOpen =
   | { kind: "page"; id: string }
-  | { kind: "new"; source?: WorkOrderNode };
+  | { kind: "new"; source?: WorkOrderNode }
+  | { kind: "week" };
 
 const placeIn = (data: PhoneWorkOrders, w: WorkOrderNode) =>
   placeOf(w, data.assets, data.places);
@@ -311,9 +313,11 @@ function SyncTag({ order }: { order: WorkOrderNode }) {
 export function WorkOrdersList({
   data,
   onOpen,
+  onOpenWeek,
 }: {
   data: PhoneWorkOrders;
   onOpen: (id: string) => void;
+  onOpenWeek?: () => void;
 }) {
   const { colors, fontScale } = useShell();
   const large = fontScale >= largeTextScale;
@@ -371,6 +375,23 @@ export function WorkOrdersList({
             </HumText>
           </Press>
         ))}
+        {onOpenWeek ? (
+          <Press
+            label="Planner’s week"
+            onPress={onOpenWeek}
+            style={[
+              styles.chip,
+              {
+                borderColor: colors.hairlineStrong,
+                backgroundColor: colors.surface,
+              },
+            ]}
+          >
+            <HumText type="body" color={colors.textPrimary}>
+              Planner’s week
+            </HumText>
+          </Press>
+        ) : null}
       </View>
       {rows.length === 0 ? (
         <NoWorkOrders
@@ -478,6 +499,16 @@ export function WorkOrderScreens({
   onMessage: (text: string) => void;
   onSettle: (itemId: string) => void;
 }) {
+  if (open.kind === "week") {
+    return (
+      <PlannerWeekScreen
+        data={data}
+        onClose={onClose}
+        onOpenOrder={(id) => onOpen({ kind: "page", id })}
+        onMessage={onMessage}
+      />
+    );
+  }
   if (open.kind === "new") {
     const source = open.source;
     return (
