@@ -1516,7 +1516,7 @@ A technician's list for the shift and closing a job at the machine in under 30 s
 - **Motion:** close-out sheet opens `280ms` ease-out from the bottom, closes `200ms` (exit faster than enter); slide spring-back `220ms`; recording dot pulses (static under Reduce Motion); Reduce Motion: no spring, no fill sweep, `150ms` crossfade to Complete.
 - **Settled close-out rules:**
   - **Q11, parts used before the catalogue (WO rule 11):** type each part and its quantity. Suggest parts typed earlier at this site. Keep the entry as typed, including when a suggestion was offered. Keep an explicit `No parts used` choice.
-  - **Q12, Problem, Cause and Remedy (WO rule 23):** pick from the three site-editable lists. Each list ends with `Other`, which asks for a short description. A site Admin edits the lists in work settings.
+  - **Q12, Problem, Cause and Remedy (WO rule 23):** pick from the three site-editable lists. Each list ends with `Other`, which asks for a short description. A site Admin edits the lists in Settings › Close-out rules (#373).
   - **Q8, confirming for someone else (WO rule 11):** variant B is the settled role list. A Planner, Supervisor, Manager or Admin at that site can confirm only when the technician cannot.
 - **Review history:** `145-31` compares the part-entry variants. `145-32` compares free text, lists and code chips. `145-35` compares substitute-confirmation roles. The free-text Problem, Cause and Remedy fields on earlier main boards also show the pre-decision design. Use the settled rules above for implementation.
   - Q10 (checklist sign-off) is not drawn here; it belongs to #148.
@@ -1530,7 +1530,7 @@ A technician's list for the shift and closing a job at the machine in under 30 s
 Scope: [#162](https://github.com/akinduroifedayo/hum/issues/162), WO rules 10, 11, 18 and 23, AI rule 11, and the product lead's four calls on #162 (2026-12-06). Paper: [Hum — Hero WO-1039 › `#162 · Close-out by hand`](https://app.paper.design/file/01M96HMK7CMY7FN7RSHDDE2KW5/p-2-0), artboards `162-P1` to `162-P13` (phone) and `162-W1` to `162-W4` (web 1440). Exports: `Shared/Hum/design/m2-enamel/162-closeout-by-hand/`. The flows and copy of *Technician's Day & Close-out (#145)* still apply. These boards give them the v4 look and the WO-1039 standard, and they win where they differ. They replace the HTML proposal in `app-cleanup/closeout-162/`.
 
 - **Sheet:** #145's capture-first sheet A on the hero's Porcelain `#F4F2ED` ground, with white inset groups and hairline rows. The header is `Cancel`, then `Close out` + the tag chip, then `<type> · <asset> · Priority N`. The capture row is `Photo` + `Voice note` (`56pt` each). Then `What happened` (`Problem`, `Cause`, `Remedy`, each marked `Required` per work type, with a `N of 3 required` count), `Parts used`, and `Time`, which is read-only from the person's own timer ("From your timer · not editable here") with downtime as a mono `08:10 → 09:05`. The pinned bar is the slide (`56pt` track, Marigold / Porcelain thumb) + `Complete with a button`, on the *Phone pinned action bar* canvas as main defines it (`88%` with `16px` blur, opaque under Reduced Transparency, `36px` fade).
-- **Site lists (WO rule 23):** each field opens a stacked sheet with the site's list. The Cause starter list is `Past service life`, `Wear`, `Lubrication`, `Contamination or dirt`, `Misalignment`, `Operator error`, `Design or installation`, then `Other` ("Say it in your own words"). Lists have 8 entries at most. One set covers Breakdown, Corrective and Safety, and a site Admin edits it.
+- **Site lists (WO rule 23):** each field opens a stacked sheet with the site's list. The Cause starter list is `Past service life`, `Wear`, `Lubrication`, `Contamination or dirt`, `Misalignment`, `Operator error`, `Design or installation`, then `Other` ("Say it in your own words"). Lists have 8 entries at most (7 choices + `Other`). Breakdown, Corrective and Safety start from one set. A site Admin edits each work type's lists in *Close-out rules, admin (#373)*.
 - **Default fields by work type (product lead's call):** Safety is like Corrective (problem, cause, remedy, time worked, parts used). Improvement is like Preventive (checklist and time) plus an optional note. Admins change them per work type.
 - **AI off (P1) / typed by choice with AI on (P3):** AI off shows the info note from `145-12`. With AI on, a person who types gets `You chose to type. Your photo stays attached.` + `Hold to talk instead`. Typed parts have a `48pt` quantity stepper and the line `Typed at D02 before · kept as typed` (Q11).
 - **Validation (P4, W3):** #145-14's red summary `2 fields needed to complete` + `Go to Cause`, plus field errors. `No parts used` is an explicit choice.
@@ -1544,6 +1544,44 @@ Scope: [#162](https://github.com/akinduroifedayo/hum/issues/162), WO rules 10, 1
 - **Dark (P10, W2):** OLED `#0B0D11` / `#151921`, Porcelain thumb and `Complete`.
 - **200% (P11):** rows stack, the stepper drops under the part name, time values drop under their labels, and the slide grows to `80pt` with the tap alternative still pinned.
 - **Not drawn, apply existing rules:** Android follows *Technician's Day & Close-out (#145)* (Material 3 modal bottom sheet, tap-to-complete dialog, Snackbar). Web compact 768–1279 follows #145 *Responsive* (the tray becomes a `My day · N` drawer and the rail stacks under the sheet). Web 390 stacks the three selects full width, above the bottom nav. Web loading uses the same static skeleton as P6. Long text wraps as in P5.
+
+### Close-out rules, admin (#373)
+
+Scope: [#373](https://github.com/akinduroifedayo/hum/issues/373), WO rules 10, 11 and 23, Q12. The editor uses the existing setting API (#327: `GET/PUT /api/sites/:siteId/close-out-settings`). Boards: an HTML prototype on the #296 kit, because Paper wasn't running: `Shared/Hum/design/296-rollout/b8-close-out-rules/` (`index.html?theme=light|dark`, exports `b8-01` page, `b8-02` states, `b8-03` narrow, light and dark). **It adds no new pattern.** It's built from the Settings tray row, the roles-matrix checkbox table, the AI-settings switch and the Hold-reasons list.
+
+- **Where:** Manage › Settings, in the site group after `Hold reasons`. The row is `Close-out rules` with the helper `Required fields, closing and pick lists` and the `complete` icon. It has the same permission as the other site settings. A role without it doesn't see the row (no disabled entry). It's web only, like Priority, Hold reasons and AI settings; the phone app gets no screen.
+- **Page:** a Barlow title, then the scope line `Applies to new close-outs at Dallas Plant 02. Work orders already closed keep what was recorded.`, then `Last changed by <name> · <day, time>` with `Open in audit trail` (every save is audited like other settings). The header holds `Discard` + `Save changes`, the view's one primary. Save is dimmed until something changes. One Save sends the whole setting with its `version`.
+- **Required to complete:** a checkbox matrix with work types as rows (Breakdown, Corrective, Preventive, Inspection, Safety, Improvement). The columns are `Problem`, `Cause`, `Remedy`, `Time worked`, `Parts used` and `Checklist` (the API's field order), then `Close automatically` as a switch. The last column reads `Hum default`, or `Changed` + `Reset`, which restores that row to Hum's default. Helper lines:
+  - `A technician can't mark Complete until these are filled. A note is always optional.`
+  - `Close automatically: the work order goes to Closed as soon as it's Complete and its close-out is confirmed. Off: it stays Complete until someone closes it.`
+  
+  The defaults come from the shared rules: Breakdown, Corrective and Safety require the five fields; Preventive, Inspection and Improvement require checklist + time. Close automatically is off for every work type.
+- **Pick lists:** first a `Work type` select, then the segmented control `Problem · N | Cause · N | Remedy · N`, then the Hold-reasons list:
+  - each row has a position number, the name in an input (rename in place), `Move up` / `Move down` icon buttons (disabled at the ends) and `Retire`;
+  - then the locked row `Other · always last` (`lock` icon), with the line `Asks “Say it in your own words”. Can't be renamed, moved or retired.`;
+  - then `Add a <problem|cause|remedy>` with `Add`;
+  - then a collapsed `Retired · N` group, with `Not offered for new close-outs. Past work orders keep them.` and `Restore`.
+  
+  Nothing is ever deleted (the API refuses a removed entry). Each work type has its own lists (the setting stores them per type), and Breakdown, Corrective and Safety start from the same set.
+- **List size:** a list holds **7 choices plus Other** (the existing "8 at most" rule). At 7 live entries, `Add` is dimmed, with the note `A list holds 7 choices plus Other, so close-out stays one short pick. Retire one to add another.` The API doesn't cap the length, so the editor enforces it.
+- **Errors (copy follows Hold reasons):** under the field, with the circle-bang icon. Focus moves to the first error on Save.
+  - Blank name: `Enter a name for every entry.`
+  - Over 120 characters: `Keep each entry under 120 characters.`
+  - Duplicate (`closeout_entry_name_taken`): `Breakdown causes already has “Wear”. Use another name.`
+  - Version conflict (`closeout_setting_changed`, 409): a hairline row (no tint) with the circle-bang icon: `Someone else changed close-out rules while you were editing.` + `Your edits are still here. Reload to see their changes, then make yours again.` + `Reload rules`.
+  - Anything else: `Couldn't save close-out rules. Try again.`
+- **Other states:**
+  - Saving: `Saving…` on the primary, with `Discard` dimmed.
+  - Saved: the toast `Close-out rules saved for Dallas Plant 02.`
+  - Load failed: `Couldn't load close-out rules` / `Hum didn't answer. Try loading them again.` + `Try again`.
+  - Offline: a hairline row, `No connection since HH:MM` + `You're seeing the rules as they were loaded. Changing them needs a connection; the web keeps nothing on this computer.` The checkboxes and switches go read-only (switches add `On` / `Off` in words). `Discard`, `Save`, `Reset`, the list buttons and Add are hidden.
+  - Leaving with unsaved edits: `Discard unsaved changes?` (`Keep editing` / `Discard changes`).
+- **Responsive:**
+  - From `1180px` of work area: the matrix as drawn.
+  - Below that, and on narrow web `390`: one inset group per work type (six checkbox rows + `Close automatically` with `Closed once Complete and confirmed`). Pick-list rows keep the input and move `Move up` / `Move down` / `Retire` into a `⋯` menu. `Discard` + `Save changes` pin to the bottom above the nav.
+  - At `200%`: helper lines wrap, and the matrix uses the stacked groups.
+- **Long text:** entry names wrap inside the input to 2 lines and never cover the trailing buttons. Work type names don't truncate.
+- **Accessibility:** the matrix is a real table. Each checkbox is named `<Field> required for <work type>`, and each switch `Close <work type> work orders automatically`. The move buttons are named `Move <name> up` / `down`.
 
 ### Request by QR & Requester Status (#146)
 
