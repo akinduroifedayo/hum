@@ -3,8 +3,6 @@ import type { Catalog } from "../../index.ts";
 // English words for the mobile surface, keyed "mobile.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const mobile = {
-  "mobile.SignedIn.SignedIn.workOrders.media.content.headers.authorization":
-    "Bearer {token}",
   "mobile.SignedIn.SignedIn.content.sheetFooter.syncState": "Live",
   "mobile.asset-types.copy.plural": "{one}s",
   "mobile.asset-types.copy.typesScreen.title": "Asset types",
@@ -679,14 +677,9 @@ export const mobile = {
     "Your role doesn’t allow this.",
   "mobile.assets.nameplate-keep.keepNameplatePhoto.result.title":
     "Nameplate photo",
-  "mobile.assets.picture.usePhotoSources.online.headers.authorization":
-    "Bearer {token}",
   "mobile.assets.picture.AssetPicture.label": "Main photo of {name}",
   "mobile.assets.picture.AssetPicture.leading.label": "Close",
-  "mobile.assets.pictures.keepPictures.headers.authorization": "Bearer {token}",
   "mobile.audit.AuditTrailScreen.AuditTrailScreen.options.leading.label": "all",
-  "mobile.audit.api.auditApi.fileCall.res.headers.authorization":
-    "Bearer {token}",
   "mobile.audit.copy.trail.title": "Audit trail",
   "mobile.audit.copy.trail.back": "Manage",
   "mobile.audit.copy.trail.subtitle":
@@ -887,14 +880,11 @@ export const mobile = {
   "mobile.audit.model.entryWho": "Hum",
   "mobile.audit.model.kindChips.label": "All",
   "mobile.audit.share-csv.shareAuditCsv.dialogTitle": "Export audit trail",
-  "mobile.audit.ui.monoFields": "Code",
-  "mobile.audit.ui.monoFields.2": "Serial number",
   "mobile.audit.ui.WasNow.was": "Hum",
   "mobile.audit.ui.WasNow.decision": "confirmed as read",
   "mobile.audit.ui.WasNow.decision.2": "typed, not read",
   "mobile.audit.ui.Chip.label": "Clear {label}",
   "mobile.audit.ui.EntryScreen": "Also added",
-  "mobile.auth.api.apiCaller.res.headers.authorization": "Bearer {token}",
   "mobile.auth.copy.changes": "1 change",
   "mobile.auth.copy.changes.2": "{n} changes",
   "mobile.auth.copy.signIn.title": "Hum",
@@ -1150,7 +1140,6 @@ export const mobile = {
     "Loading document",
   "mobile.documents.WorkOrderDocuments.RowScreen.status.text":
     "v{number} waiting for approval",
-  "mobile.documents.api.documentsApi.headers.authorization": "Bearer {token}",
   "mobile.documents.model.documentCopy.documents": "Documents",
   "mobile.documents.model.documentCopy.technical": "Technical documents",
   "mobile.documents.model.documentCopy.add": "Add technical document",
@@ -1174,10 +1163,6 @@ export const mobile = {
   "mobile.documents.model.groupTitles.parent": "Parent assets",
   "mobile.documents.model.groupTitles.asset_type": "Asset type",
   "mobile.documents.model.groupTitles.location": "Location",
-  "mobile.documents.phone-copies.phoneCopies.keep.headers.authorization":
-    "Bearer {token}",
-  "mobile.documents.ui.monoFamily": "JetBrainsMono",
-  "mobile.documents.ui.DocumentMeta.loader": "ExpoFontLoader",
   "mobile.documents.ui.DocumentProblem.label": "Try again",
   "mobile.documents.work-order-documents.workOrderDocumentsCopy.entry":
     "Instructions and documents",
@@ -1262,7 +1247,6 @@ export const mobile = {
   "mobile.flags.FlagsScreen.AddForm.options.label": "Yes",
   "mobile.flags.FlagsScreen.AddForm.options.label.2": "No",
   "mobile.flags.FlagsScreen.AddForm.label": "Confirm and add asset",
-  "mobile.flags.api.flagPhotoSource.headers.authorization": "Bearer {token}",
   "mobile.flags.copy.flagCopy.flagEquipment": "Flag equipment",
   "mobile.flags.copy.flagCopy.flagNotInHum": "Flag equipment that isn’t in Hum",
   "mobile.flags.copy.flagCopy.flagQuery": "Flag “{query}”",
@@ -3336,8 +3320,6 @@ export const mobile = {
   "mobile.shell.DevGroup.healthLine.3": "Reachable",
   "mobile.shell.DevGroup.healthLine.4": "Unreachable",
   "mobile.shell.DevGroup.healthLine.5": "Server: Reachable · Database: {value}",
-  "mobile.SignedIn.SignedIn.workOrders.closeOut.retryDraft.response.headers.authorization":
-    "Bearer {token}",
   "mobile.requests.copy.requestsCopy.ai": "AI",
   "mobile.requests.copy.requestsCopy.aiValue": "AI · {value}",
   "mobile.work-orders.CloseOutSheet.CloseOutAiProposal.label": "AI",

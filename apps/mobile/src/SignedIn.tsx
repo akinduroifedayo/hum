@@ -1342,10 +1342,8 @@ export function SignedIn({
                 ? {
                     uri: `${server}/api/media/${encodeURIComponent(id)}/content`,
                     headers: {
-                      authorization: t(
-                        "mobile.SignedIn.SignedIn.workOrders.media.content.headers.authorization",
-                        { token },
-                      ),
+                      // i18n-ignore: HTTP authorization scheme
+                      authorization: `Bearer ${token}`,
                     },
                   }
                 : null,
@@ -1443,10 +1441,8 @@ export function SignedIn({
                 {
                   method: "POST",
                   headers: {
-                    authorization: t(
-                      "mobile.SignedIn.SignedIn.workOrders.closeOut.retryDraft.response.headers.authorization",
-                      { token },
-                    ),
+                    // i18n-ignore: HTTP authorization scheme
+                    authorization: `Bearer ${token}`,
                     "content-type": "application/json",
                   },
                   body: "{}",

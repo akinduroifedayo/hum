@@ -1,4 +1,3 @@
-import { t } from "@hum/i18n/mobile";
 import { type AssetFlagsView, parseAssetFlagsView } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import { mayCarryCredentials } from "../auth/server.ts";
@@ -37,10 +36,8 @@ export function flagPhotoSource(
   return {
     uri: `${baseUrl}/api/flag-photos/${encodeURIComponent(photoId)}`,
     headers: {
-      authorization: t(
-        "mobile.flags.api.flagPhotoSource.headers.authorization",
-        { token },
-      ),
+      // i18n-ignore: HTTP authorization scheme
+      authorization: `Bearer ${token}`,
     },
   };
 }
