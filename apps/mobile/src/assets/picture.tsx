@@ -2,6 +2,7 @@ import {
   assetTypeIconShapes,
   type MainPhoto,
   mainPhotoPath,
+  pictureRenditionPath,
 } from "@hum/session";
 import { assetPicture } from "@hum/tokens";
 import {
@@ -91,22 +92,38 @@ export function PictureAccess({
   return <Access.Provider value={value}>{children}</Access.Provider>;
 }
 
+type PhotoSource = { uri: string; headers?: Record<string, string> };
+
 /**
- * The kept file of a photo on the person's assigned work, else Hum's
- * protected route with the session while online, else none.
+ * The slot's square (#349) and the photo itself for the viewer: each the
+ * kept file of a photo on the person's assigned work, else Hum's protected
+ * route with the session while online, else none. A slot falls back to a
+ * kept original until its square is downloaded.
  */
-function usePhotoSource(
+function usePhotoSources(
   assetId: string,
   photo: MainPhoto | null,
-): { uri: string; headers?: Record<string, string> } | null {
+  slot: PictureSlot,
+): { square: PhotoSource | null; original: PhotoSource | null } {
   const access = useContext(Access);
-  if (!access || !photo) return null;
-  const kept = keptPictureUri(access.server, access.personId, assetId, photo);
-  if (kept) return { uri: kept };
-  if (!access.online) return null;
+  if (!access || !photo) return { square: null, original: null };
+  const kept = (at: PictureSlot | null) =>
+    keptPictureUri(access.server, access.personId, assetId, photo, at);
+  const keptOriginal = kept(null);
+  const keptSquare = kept(slot) ?? keptOriginal;
+  const online = (path: string) =>
+    access.online
+      ? {
+          uri: `${access.server}${path}`,
+          headers: { authorization: `Bearer ${access.token}` },
+        }
+      : null;
+  const path = mainPhotoPath(assetId, photo);
   return {
-    uri: `${access.server}${mainPhotoPath(assetId, photo)}`,
-    headers: { authorization: `Bearer ${access.token}` },
+    square: keptSquare
+      ? { uri: keptSquare }
+      : online(pictureRenditionPath(path, "native", slot)),
+    original: keptOriginal ? { uri: keptOriginal } : online(path),
   };
 }
 
@@ -139,7 +156,11 @@ export function AssetPicture({
 }) {
   const { colors } = useShell();
   const { size, radius, icon } = assetPicture.native[slot];
-  const source = usePhotoSource(assetId, mainPhoto ?? null);
+  const { square: source, original } = usePhotoSources(
+    assetId,
+    mainPhoto ?? null,
+    slot,
+  );
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [viewing, setViewing] = useState(false);
@@ -232,7 +253,7 @@ export function AssetPicture({
               leading={<BarButton label="Close" onPress={close} />}
             />
             <Image
-              source={source}
+              source={original ?? source}
               resizeMode="contain"
               accessibilityLabel={label}
               style={styles.fullImage}

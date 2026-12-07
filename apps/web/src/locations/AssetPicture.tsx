@@ -1,3 +1,4 @@
+import { pictureRenditionPath } from "@hum/session";
 import { assetPicture } from "@hum/tokens";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { TypeIconSvg } from "../asset-types/Drawing.tsx";
@@ -28,7 +29,8 @@ export function AssetPicture({
   openable?: boolean;
 }) {
   const { size, radius, icon } = assetPicture.web[slot];
-  const photo = src ? (attempt > 0 ? `${src}?try=${attempt}` : src) : null;
+  const square = src ? pictureRenditionPath(src, "web", slot) : null;
+  const photo = square && attempt > 0 ? `${square}&try=${attempt}` : square;
   const [failed, setFailed] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<string | null>(null);
   const report = useRef(onStatus);
@@ -84,10 +86,10 @@ export function AssetPicture({
           }}
         />
       ) : null}
-      {link && photo ? (
+      {link && src ? (
         <a
           className="asset-picture-open"
-          href={photo}
+          href={src}
           target="_blank"
           rel="noopener"
           onClick={(event) => event.stopPropagation()}

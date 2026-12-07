@@ -8,6 +8,7 @@ import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import {
   keepPictures,
+  keptSlots,
   type PictureShelf,
   pictureFileName,
   picturesToKeep,
@@ -74,6 +75,11 @@ const order = (id: string, assetId: string, over: Record<string, Json>) =>
   });
 
 const photo = (id: string) => ({ kind: "media" as const, id });
+type Photo = { kind: "media" | "document_version"; id: string };
+
+/** Every file the phone keeps of one picture: its slots' squares and the photo. */
+const keptFiles = (assetId: string, p: Photo) =>
+  keptSlots.map((slot) => pictureFileName(assetId, p, slot));
 
 function phone(): DeviceStore {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-pictures-"));
@@ -140,7 +146,7 @@ function harness(served: Map<string, Uint8Array> = new Map()) {
   const send = async (url: string, init: RequestInit) => {
     asked.push(url);
     assert.deepEqual(init.headers, { authorization: "Bearer phone-token" });
-    const id = url.split("/").at(-1) ?? "";
+    const id = new URL(url).pathname.split("/").at(-1) ?? "";
     const bytes = served.get(id);
     return bytes
       ? new Response(new Uint8Array(bytes), { status: 200 })
@@ -161,6 +167,20 @@ function harness(served: Map<string, Uint8Array> = new Map()) {
 const bytes = (n: number) => new Uint8Array([n, n + 1, n + 2]);
 
 describe("main photos kept for assigned work (#298)", () => {
+  it("keeps one square per edge the phone's slots load, and the photo for the viewer (#349)", () => {
+    const p = photo(PUMP_PHOTO);
+    assert.equal(
+      pictureFileName(PUMP, p, "header"),
+      pictureFileName(PUMP, p, "card"),
+    );
+    assert.equal(
+      pictureFileName(PUMP, p, "work"),
+      pictureFileName(PUMP, p, "row"),
+    );
+    assert.equal(new Set(keptFiles(PUMP, p)).size, 4);
+    assert.ok(keptFiles(PUMP, p).includes(pictureFileName(PUMP, p)));
+  });
+
   it("keeps the main photos of open work the person leads or their crew holds, and no other", () => {
     assert.deepEqual(picturesToKeep(phone(), DANA), [
       { assetId: PUMP, photo: photo(PUMP_PHOTO) },
@@ -179,24 +199,23 @@ describe("main photos kept for assigned work (#298)", () => {
     );
     await hum.run(store);
     assert.deepEqual(
-      [...hum.files.entries()].sort(),
+      [...hum.files.keys()].sort(),
       [
-        [pictureFileName(PUMP, photo(PUMP_PHOTO)), bytes(1)],
-        [pictureFileName(CONVEYOR, photo(CONVEYOR_PHOTO)), bytes(2)],
+        ...keptFiles(PUMP, photo(PUMP_PHOTO)),
+        ...keptFiles(CONVEYOR, photo(CONVEYOR_PHOTO)),
       ].sort(),
     );
+    const pump = `${SERVER}/api/assets/${PUMP}/main-photo/${PUMP_PHOTO}`;
     assert.deepEqual(
-      hum.asked.sort(),
-      [
-        `${SERVER}/api/assets/${CONVEYOR}/main-photo/${CONVEYOR_PHOTO}`,
-        `${SERVER}/api/assets/${PUMP}/main-photo/${PUMP_PHOTO}`,
-      ].sort(),
+      hum.asked.filter((url) => url.startsWith(pump)),
+      [`${pump}?size=144`, `${pump}?size=128`, `${pump}?size=96`, pump],
     );
+    assert.equal(hum.asked.length, 8);
 
     hum.asked.length = 0;
     await hum.run(store);
     assert.deepEqual(hum.asked, []);
-    assert.equal(hum.files.size, 2);
+    assert.equal(hum.files.size, 8);
   });
 
   it("swaps a changed main photo and drops a cleared one on the next sync", async () => {
@@ -225,14 +244,10 @@ describe("main photos kept for assigned work (#298)", () => {
     });
     await hum.run(store);
     assert.deepEqual(
-      [...hum.files.entries()],
-      [
-        [
-          pictureFileName(PUMP, { kind: "document_version", id: PUMP_PLATE }),
-          bytes(9),
-        ],
-      ],
+      [...hum.files.keys()],
+      keptFiles(PUMP, { kind: "document_version", id: PUMP_PLATE }),
     );
+    for (const kept of hum.files.values()) assert.deepEqual(kept, bytes(9));
   });
 
   it("drops every kept photo of a site the phone no longer holds", async () => {
@@ -244,7 +259,7 @@ describe("main photos kept for assigned work (#298)", () => {
       ]),
     );
     await hum.run(store);
-    assert.equal(hum.files.size, 2);
+    assert.equal(hum.files.size, 8);
     store.applyPull({ sites: [], pages: [] });
     await hum.run(store);
     assert.equal(hum.files.size, 0);
@@ -256,7 +271,7 @@ describe("main photos kept for assigned work (#298)", () => {
     await hum.run(store);
     assert.deepEqual(
       [...hum.files.keys()],
-      [pictureFileName(CONVEYOR, photo(CONVEYOR_PHOTO))],
+      keptFiles(CONVEYOR, photo(CONVEYOR_PHOTO)),
     );
 
     const files = new Map<string, Uint8Array>();

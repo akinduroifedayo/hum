@@ -1,3 +1,4 @@
+import { assetPicture as assetPictureSizes } from "@hum/tokens";
 import { assetTypeDrawings } from "./asset-type-drawings.ts";
 import { type AssetTypeIconShape, assetTypeIcons } from "./asset-type-icons.ts";
 import { bool, isObject, SessionViewError, str } from "./parse.ts";
@@ -157,4 +158,42 @@ export function parseAssetPhotos(body: unknown): AssetPhotos {
 /** The route that serves an asset's current main photo to its readers. */
 export function mainPhotoPath(assetId: string, photo: MainPhoto): string {
   return `/api/assets/${encodeURIComponent(assetId)}/main-photo/${encodeURIComponent(photo.id)}`;
+}
+
+export type PicturePlatform = "web" | "native";
+export type PictureSlotOf<P extends PicturePlatform> =
+  keyof (typeof assetPictureSizes)[P];
+
+/** A rendition's edge in pixels: twice the slot's size (#349). */
+export function pictureEdge<P extends PicturePlatform>(
+  platform: P,
+  slot: PictureSlotOf<P>,
+): number {
+  const slots = assetPictureSizes[platform] as Record<
+    PictureSlotOf<P>,
+    { size: number }
+  >;
+  return slots[slot].size * 2;
+}
+
+/** Every edge the picture routes render: twice each slot size in `assetPicture`. */
+export const pictureEdges: readonly number[] = [
+  ...new Set(
+    (["web", "native"] as const).flatMap((platform) =>
+      Object.values(assetPictureSizes[platform]).map((s) => s.size * 2),
+    ),
+  ),
+].sort((a, b) => a - b);
+
+/**
+ * The centre-cropped square for a slot from a picture route (#349):
+ * `original` is the route that serves the photo itself, signed-in or QR.
+ */
+export function pictureRenditionPath<P extends PicturePlatform>(
+  original: string,
+  platform: P,
+  slot: PictureSlotOf<P>,
+): string {
+  const join = original.includes("?") ? "&" : "?";
+  return `${original}${join}size=${pictureEdge(platform, slot)}`;
 }
