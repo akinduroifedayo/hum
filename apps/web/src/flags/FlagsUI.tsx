@@ -52,6 +52,7 @@ import {
   nameplateInputOf,
   nameplateReducer,
   panelViewOf,
+  readValueText,
 } from "../nameplate-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
@@ -1329,15 +1330,51 @@ function AddDialog({
       }
     }
   };
+  const alsoOnPlate =
+    plate.panel.kind === "photo" &&
+    plate.panel.read.kind === "read" &&
+    !plate.panel.read.cleared
+      ? plate.panel.read.result.also_on_plate
+      : [];
   const marked = marksOf(plate);
   const panel = panelViewOf(plate, { reads, online: site.online });
-  const labelOf = (label: string, key: NameplateKey) => {
+  const fieldCaption = (
+    label: string,
+    key: NameplateKey,
+    fallback?: string,
+  ) => {
     const marker = fieldMarkOf(plate, key);
-    return marker?.kind === "ai" ? `${label} · AI · ${marker.n}` : label;
+    if (marker?.kind === "ai")
+      return {
+        label: `${label} · ${plateWords.aiChip(marker.n)}`,
+        help: fallback,
+      };
+    if (marker?.kind === "not_read")
+      return {
+        label: `${label} · ${plateWords.notReadChip(marker.n)}`,
+        help: plateWords.notReadHelp(label, marker.reason),
+      };
+    if (marker?.kind === "edited")
+      return {
+        label,
+        help: plateWords.editedHelp(
+          readValueText(
+            key,
+            marker.read,
+            type,
+            (id) => types.find((row) => row.id === id)?.name,
+          ),
+        ),
+      };
+    return { label, help: fallback };
   };
   const pairField = (key: NameplateKey) => {
-    const n = fieldMarkOf(plate, key)?.n;
+    const mark = fieldMarkOf(plate, key);
+    const n = mark?.n;
     return {
+      className: `hum-input${mark?.kind === "ai" ? " is-ai" : mark?.kind === "not_read" ? " is-not-read" : ""}`,
+      onMouseEnter: () => setPaired(n ?? null),
+      onMouseLeave: () => setPaired(null),
       onFocus: () => setPaired(n ?? null),
       onBlur: () => setPaired(null),
       ref: (element: HTMLInputElement | HTMLSelectElement | null) => {
@@ -1475,13 +1512,15 @@ function AddDialog({
               )}
             </Row>
             <Row
-              label={labelOf(assetsCopy.type, "asset_type")}
-              help={assetsCopy.typeHelp}
+              {...fieldCaption(
+                assetsCopy.type,
+                "asset_type",
+                assetsCopy.typeHelp,
+              )}
             >
               {(control) => (
                 <select
                   {...control}
-                  className="hum-input"
                   disabled={!site.catalog}
                   value={typeId}
                   {...pairField("asset_type")}
@@ -1515,12 +1554,14 @@ function AddDialog({
                 installed_on: "Installed",
               }[field];
               return (
-                <Row key={field} label={key ? labelOf(label, key) : label}>
+                <Row
+                  key={field}
+                  {...(key ? fieldCaption(label, key) : { label })}
+                >
                   {(control) => (
                     <input
                       {...control}
-                      {...(key ? pairField(key) : {})}
-                      className="hum-input"
+                      {...(key ? pairField(key) : { className: "hum-input" })}
                       type={field === "installed_on" ? "date" : "text"}
                       value={plate.draft.nameplate[field]}
                       onChange={(event) => {
@@ -1559,15 +1600,13 @@ function AddDialog({
               return (
                 <Row
                   key={field.id}
-                  label={labelOf(field.name, key)}
-                  help={field.unit ?? undefined}
+                  {...fieldCaption(field.name, key, field.unit ?? undefined)}
                 >
                   {(control) =>
                     options ? (
                       <select
                         {...control}
                         {...pairField(key)}
-                        className="hum-input"
                         value={value}
                         onChange={(event) => update(event.target.value)}
                       >
@@ -1582,7 +1621,6 @@ function AddDialog({
                       <input
                         {...control}
                         {...pairField(key)}
-                        className="hum-input"
                         type={field.kind === "date" ? "date" : "text"}
                         inputMode={
                           field.kind === "number" ? "decimal" : undefined
@@ -1595,6 +1633,12 @@ function AddDialog({
                 </Row>
               );
             })}
+            {alsoOnPlate.length ? (
+              <div className="plate-card">
+                <p className="plate-card-title">{plateWords.alsoTitle}</p>
+                <p>{alsoOnPlate.join(" · ")}</p>
+              </div>
+            ) : null}
             <Row label={assetsCopy.state}>
               {(control) => (
                 <select

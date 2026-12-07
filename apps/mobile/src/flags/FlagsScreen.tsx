@@ -885,11 +885,15 @@ function Input({
 
 function Choice<T extends string | null>({
   label,
+  help,
+  onInspect,
   value,
   options,
   onChange,
 }: {
   label: string;
+  help?: string;
+  onInspect?: () => void;
   value: T;
   options: readonly { value: T; label: string; sub?: string }[];
   onChange: (value: T) => void;
@@ -904,7 +908,11 @@ function Choice<T extends string | null>({
       </HumText>
       <Press
         label={`${label}: ${chosen?.label ?? ""}`}
-        onPress={() => setOpen(!open)}
+        hint={help}
+        onPress={() => {
+          onInspect?.();
+          setOpen(!open);
+        }}
         style={[
           styles.input,
           styles.inline,
@@ -923,6 +931,11 @@ function Choice<T extends string | null>({
         </View>
         <Icon name="chevron-up-down" size={18} color={colors.textSecondary} />
       </Press>
+      {help ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {help}
+        </HumText>
+      ) : null}
       {open ? (
         <View
           style={[
@@ -1768,6 +1781,8 @@ function AddForm({
           <Choice
             key={field.id}
             label={marker.label}
+            help={marker.help}
+            onInspect={() => setSelected(marker.n)}
             value={value}
             options={[
               { value: "", label: assetCopy.none },
@@ -1782,6 +1797,9 @@ function AddForm({
           <Input
             key={field.id}
             label={marker.label}
+            help={marker.help}
+            highlighted={marker.n !== undefined && marker.n === selected}
+            onFocus={() => setSelected(marker.n)}
             value={value}
             onChange={update}
           />
