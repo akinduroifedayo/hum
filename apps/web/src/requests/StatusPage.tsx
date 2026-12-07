@@ -19,8 +19,6 @@ type Load =
   | { kind: "failed"; offline: boolean }
   | { kind: "loaded"; status: RequestStatus };
 
-const locale = () => navigator.language || "en-US";
-
 /** `/r/<token>`: the requester's own request, its state and the work's status. */
 export function StatusPage({
   api,
@@ -100,7 +98,7 @@ function Status({ status, token }: { status: RequestStatus; token: string }) {
   const { decision, site } = status;
   const zone = site.time_zone;
   const url = requestLink(window.location.origin, token);
-  const stamp = (iso: string) => stampText(iso, locale(), zone);
+  const stamp = (iso: string) => stampText(iso, zone);
   return (
     <Frame site={site.name} wide>
       <aside className="req-context req-status-follow">

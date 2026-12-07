@@ -5,7 +5,6 @@ import { requestsCopy as words } from "../requests-copy.ts";
 import { shownPath } from "../requests-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 
-/** Hum's mark, then the site and `No account needed` once the label names one. */
 export function Frame({
   site,
   wide = false,
@@ -18,11 +17,10 @@ export function Frame({
   return (
     <div className={`req-page${wide ? " is-wide" : ""}`}>
       <header className="req-head">
-        <span className="req-brand">
+        <span className="req-brand" role="img" aria-label={words.hum}>
           <span className="dock-brand" aria-hidden="true">
             <Icon id="brand" size={18} />
           </span>
-          {words.hum}
         </span>
         {site ? (
           <>

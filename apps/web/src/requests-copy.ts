@@ -32,6 +32,7 @@ export const requestsCopy = {
   removePhoto: (name: string) => `Remove ${name}`,
   preparingPhoto: "Getting the photo ready…",
   unreadablePhoto: "Hum couldn’t read that photo. Try another one.",
+  required: "· required",
   whatsWrong: "What’s wrong?",
   whatsWrongHint: "What you see, hear or smell, and when it started.",
   tooLong: (max: number, over: number) =>

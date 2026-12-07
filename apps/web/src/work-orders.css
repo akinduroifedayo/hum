@@ -1271,6 +1271,66 @@
    and rail; these place what has no work order equivalent. */
 .triage-board {
   justify-self: start;
+  max-width: 100%;
+}
+.wo-tray .triage-board {
+  width: 100%;
+  flex-wrap: nowrap;
+}
+.wo-tray .triage-board > button {
+  min-width: 0;
+  gap: 0;
+  padding-inline: var(--space-sm);
+  white-space: nowrap;
+  font-size: 11px;
+}
+.wo-tray .triage-board .wo-view-count {
+  margin-inline-start: var(--space-unit);
+  color: var(--text-secondary);
+}
+.triage-header-actions {
+  margin-inline-start: auto;
+}
+.triage-bar .hum-btn {
+  height: auto;
+  min-height: 50px;
+}
+.triage-card.is-selected {
+  background: var(--bg-tray);
+  box-shadow: none;
+}
+.triage-card-place {
+  min-width: 0;
+  font-size: var(--type-body-size);
+  font-weight: 600;
+}
+.triage-card-time {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.triage-title-text {
+  display: grid;
+  gap: var(--space-unit);
+  min-width: 0;
+}
+.triage-asset-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--type-meta-size);
+}
+.triage-duplicate-note {
+  flex-wrap: wrap;
+}
+.triage-duplicate-copy {
+  flex: 1 1 14rem;
+}
+@media (max-width: 767px) {
+  .triage-panel .hum-btn {
+    min-height: 44px;
+  }
 }
 .wo-list-sheet > .triage-board {
   margin-bottom: var(--space-md);

@@ -38,6 +38,7 @@ export interface TriageAsset {
 export interface TriagePlace {
   id: string;
   name: string;
+  path?: string;
 }
 
 /** `M-304`: what a request is named by, its asset's code, or its place's name. */

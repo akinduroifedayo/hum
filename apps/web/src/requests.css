@@ -373,6 +373,10 @@
   min-height: 44px;
   height: auto;
 }
+.req-send-arrow {
+  display: inline-flex;
+  transform: rotate(90deg);
+}
 .req-page .req-send-button {
   min-height: 50px;
   border-radius: var(--radius-action);
@@ -433,6 +437,9 @@
   background: var(--bg-tray);
 }
 .req-link {
+  display: grid;
+  align-content: center;
+  min-height: 44px;
   max-width: 100%;
   font-family: var(--font-mono);
   font-size: var(--type-body-size);

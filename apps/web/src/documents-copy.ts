@@ -26,6 +26,7 @@ export const words = {
   downloadTitle: (title: string) => `Download ${title}`,
   needsUpdate: "Needs update",
   close: "Close",
+  moreActions: "More document actions",
   versionHistory: "Version history",
   newest: "Newest",
   archived: "Archived",

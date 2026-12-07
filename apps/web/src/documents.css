@@ -338,6 +338,15 @@
   gap: var(--space-sm);
 }
 
+.doc-actions-wide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.doc-more {
+  display: none;
+}
+
 .doc-page-actions a.hum-btn {
   text-decoration: none;
 }
@@ -555,7 +564,7 @@
 }
 
 .doc-archive {
-  color: var(--signal-redline-text);
+  color: var(--text-primary);
   margin-top: auto;
 }
 
@@ -620,4 +629,75 @@
   justify-content: flex-end;
   gap: var(--space-sm);
   margin-top: var(--space-sm);
+}
+
+@media (max-width: 767px) {
+  .doc-page {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    width: 100%;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+  .doc-page-head {
+    position: relative;
+    padding-block-start: calc(var(--space-md) + env(safe-area-inset-top));
+  }
+  .doc-page-title {
+    flex: 1 0 100%;
+    min-width: 0;
+    padding-inline-end: calc(44px + var(--space-md));
+  }
+  .doc-page-actions .hum-btn,
+  .doc-zoom .hum-btn,
+  .doc-dialog-actions .hum-btn,
+  .doc-download-only .hum-btn {
+    min-width: 44px;
+    min-height: 44px;
+    height: auto;
+  }
+  .doc-close {
+    position: absolute;
+    inset-block-start: calc(var(--space-sm) + env(safe-area-inset-top));
+    inset-inline-end: var(--space-lg);
+  }
+  .doc-actions-wide,
+  .doc-side > .doc-archive {
+    display: none;
+  }
+  .doc-more {
+    position: relative;
+    display: block;
+  }
+  .doc-more > summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  .doc-more > summary::-webkit-details-marker {
+    display: none;
+  }
+  .doc-more-actions {
+    position: absolute;
+    z-index: 2;
+    inset-block-start: calc(100% + var(--space-sm));
+    inset-inline-start: 0;
+    display: grid;
+    width: max-content;
+    max-width: min(216px, calc(100vw - 152px));
+    gap: var(--space-unit);
+    padding: var(--space-sm);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    background: var(--bg-sheet);
+    box-shadow: var(--shadow-modal);
+  }
+  .doc-more-actions .hum-btn {
+    justify-content: flex-start;
+    white-space: normal;
+    text-align: start;
+  }
 }

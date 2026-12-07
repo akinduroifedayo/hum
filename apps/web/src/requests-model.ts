@@ -10,6 +10,7 @@ import {
   type RequestSendError,
   type RequestStatus,
   requestTokenFromPath,
+  siteClock,
 } from "@hum/session";
 import type { Failure } from "./api-call.ts";
 
@@ -439,19 +440,15 @@ export function clockTime(
   }).format(new Date(iso));
 }
 
-/** `Dec 4 · 10:41`: a status time in the site's zone. */
-export function stampText(
-  iso: string,
-  locale: string,
-  timeZone: string,
-): string {
-  const at = new Date(iso);
-  const day = new Intl.DateTimeFormat(locale, {
+/** `Sat 5 Dec · 10:41`: a status time in the site's zone. */
+export function stampText(iso: string, timeZone: string): string {
+  const day = new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
     month: "short",
     day: "numeric",
     timeZone,
-  }).format(at);
-  return `${day} · ${clockTime(iso, locale, timeZone)}`;
+  }).format(new Date(iso));
+  return `${day} · ${siteClock(iso, timeZone)}`;
 }
 
 // The status page -------------------------------------------------------------------

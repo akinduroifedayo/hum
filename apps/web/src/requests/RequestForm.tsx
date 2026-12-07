@@ -174,6 +174,7 @@ function DraftForm({
   return (
     <form
       className="req-card"
+      noValidate
       aria-busy={sending}
       onSubmit={(event) => {
         event.preventDefault();
@@ -185,6 +186,29 @@ function DraftForm({
         place={info.place}
         photoSrc={`/api/public/labels/${encodeURIComponent(token)}/photo`}
       />
+
+      <div className="req-section">
+        <label htmlFor={textId} className="req-label">
+          {words.whatsWrong} <span className="req-muted">{words.required}</span>
+        </label>
+        <textarea
+          id={textId}
+          className="hum-input req-text"
+          value={draft.text}
+          required
+          readOnly={sending}
+          rows={4}
+          placeholder={words.whatsWrongHint}
+          aria-invalid={over > 0 || undefined}
+          aria-describedby={over > 0 ? `${textId}-error` : undefined}
+          onChange={(event) => onText(event.target.value)}
+        />
+        {over > 0 ? (
+          <p id={`${textId}-error`} className="hum-field-error" role="alert">
+            {words.tooLong(MAX_REQUEST_TEXT, over)}
+          </p>
+        ) : null}
+      </div>
 
       <fieldset className="req-section" disabled={sending}>
         <div className="req-label-row">
@@ -250,28 +274,6 @@ function DraftForm({
         ) : null}
       </fieldset>
 
-      <div className="req-section">
-        <label htmlFor={textId} className="req-label">
-          {words.whatsWrong}
-        </label>
-        <textarea
-          id={textId}
-          className="hum-input req-text"
-          value={draft.text}
-          readOnly={sending}
-          rows={4}
-          placeholder={words.whatsWrongHint}
-          aria-invalid={over > 0 || undefined}
-          aria-describedby={over > 0 ? `${textId}-error` : undefined}
-          onChange={(event) => onText(event.target.value)}
-        />
-        {over > 0 ? (
-          <p id={`${textId}-error`} className="hum-field-error" role="alert">
-            {words.tooLong(MAX_REQUEST_TEXT, over)}
-          </p>
-        ) : null}
-      </div>
-
       <div className="req-send">
         {failed ? <Problem problem={failed} info={info} /> : null}
         <button
@@ -291,6 +293,11 @@ function DraftForm({
                     failed.kind === "server_error")
                 ? words.tryAgain
                 : words.send}
+          {!sending && !blocked && !failed ? (
+            <span className="req-send-arrow">
+              <Icon id="arrow-up" size={16} />
+            </span>
+          ) : null}
         </button>
         {form.kind === "sending" ? (
           <Progress progress={form.progress} />
