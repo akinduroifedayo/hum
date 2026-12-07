@@ -295,6 +295,7 @@ test("type and value stay paired through inline spread branches", () => {
     const d = <input {...{ ["type" as const]: "button", ["value" as const]: "retry" }} />;
     const e = <input type="text" value="typed" {...(ready ? undefined : null)} />;
     const f = <input type={ready ? "text" : "email"} value="typed" />;
+    const g = <input type="button" {...({ value: t("web.button.send") } ?? { value: "unreachable" })} />;
   `;
   assert.deepEqual(texts(code), ["send", "go", "retry"]);
 });

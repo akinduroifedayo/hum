@@ -317,14 +317,19 @@ function spreadVariants(expression, variants, candidates) {
       ...spreadVariants(spread.whenFalse, variants, candidates),
     ]);
   if (ts.isBinaryExpression(spread)) {
+    const left = innermost(spread.left);
+    const isObject =
+      ts.isObjectLiteralExpression(left) || ts.isArrayLiteralExpression(left);
     switch (spread.operatorToken.kind) {
       case ts.SyntaxKind.BarBarToken:
       case ts.SyntaxKind.QuestionQuestionToken:
+        if (isObject) return spreadVariants(left, variants, candidates);
         return uniqueVariants([
           ...spreadVariants(spread.left, variants, candidates),
           ...spreadVariants(spread.right, variants, candidates),
         ]);
       case ts.SyntaxKind.AmpersandAmpersandToken:
+        if (isObject) return spreadVariants(spread.right, variants, candidates);
         return uniqueVariants([
           ...variants,
           ...spreadVariants(spread.right, variants, candidates),
