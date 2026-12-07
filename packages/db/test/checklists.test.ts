@@ -299,6 +299,10 @@ describe("checklists in the database (#171)", () => {
     assert.equal(signed.signed_by_name, "Dana Reyes");
     assert.equal(signed.created_by, DANA);
     await assert.rejects(signOff(order), /checklist_signed_off/);
+    await assert.rejects(
+      addStep(order, { position: 3, title: "Check the belt" }),
+      /checklist_signed_off/,
+    );
   });
 
   it("holds Complete for a blank required step, whatever the close-out fields; a Fail lets it go", async () => {

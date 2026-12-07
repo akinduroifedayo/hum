@@ -383,6 +383,39 @@ test("the sign-off waits for every required step, comes once, stamps who signed,
   assert.equal(late.body.error, "checklist_signed_off");
 });
 
+test("sign-off freezes steps and leaves the checklist available as a template", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const wo = await s.newOrder();
+  const added = await s.addStep(wo, {
+    title: "Check the guard",
+    required: false,
+  });
+  const [guard] = s.stepIds(added.body) as [string];
+  assert.equal((await s.signOff("Dana", wo)).status, 201);
+
+  const path = `/api/work-orders/${wo}/checklist`;
+  const saved = await s.call("Planner", "POST", `${path}/template`, {
+    name: "Guard inspection",
+  });
+  assert.equal(saved.status, 201);
+  assert.ok(saved.body.template?.id);
+
+  for (const [method, route, body] of [
+    [
+      "POST",
+      "steps",
+      { kind: "pass_fail", title: "Check the belt", required: true },
+    ],
+    ["PATCH", `steps/${guard}`, { title: "Check the belt" }],
+    ["POST", "apply-template", { template_id: saved.body.template.id }],
+  ] as const) {
+    const refused = await s.call("Planner", method, `${path}/${route}`, body);
+    assert.equal(refused.status, 409, route);
+    assert.equal(refused.body.error, "checklist_signed_off", route);
+  }
+});
+
 test("a template copies its steps; changing either after never touches the other", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());

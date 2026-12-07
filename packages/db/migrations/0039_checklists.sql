@@ -8,9 +8,9 @@
 -- "checklist steps" cannot conflict), so they are add-only tables, written
 -- from phones with no signal. Two results for one step both stay; the first
 -- to reach Hum (lowest sync_seq) counts. Once any result exists, the steps
--- already there never change and are never removed; new ones can still be
--- added. A result that reaches Hum after the sign-off waits in the review
--- queue (late reason `signed_off`) and is filed only if accepted.
+-- already there never change and are never removed; new ones can be added
+-- until sign-off. A result that reaches Hum after sign-off waits in the
+-- review queue (late reason `signed_off`) and is filed only if accepted.
 --
 -- Templates are per site and hold their steps as one JSON list: applying one
 -- copies the steps into the work order, so a later edit of the template
@@ -138,7 +138,7 @@ LANGUAGE sql STABLE AS $$
 $$;
 
 -- Every writer of a step. The work order's row lock orders a step change
--- against a first result, so neither crosses the other.
+-- against a first result or sign-off, so neither crosses the other.
 CREATE FUNCTION hum_checklist_step_rules() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -159,6 +159,9 @@ BEGIN
   END IF;
   IF w.status IN ('closed', 'cancelled') THEN
     RAISE EXCEPTION 'work_order_locked';
+  END IF;
+  IF EXISTS (SELECT 1 FROM checklist_signoff o WHERE o.work_order_id = NEW.work_order_id) THEN
+    RAISE EXCEPTION 'checklist_signed_off';
   END IF;
   IF TG_OP = 'UPDATE' THEN
     IF OLD.deleted_at IS NOT NULL THEN

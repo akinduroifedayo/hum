@@ -237,6 +237,7 @@ async function forBuilding(
   if ("error" in locked) return locked;
   if (!mayDo(locked.held, "buildChecklists")) return { error: "role_refused" };
   if (isLocked(locked.order.status)) return { error: "work_order_locked" };
+  if (await signoffOf(tx.client, id)) return { error: "checklist_signed_off" };
   await actAs(tx, locked.held, "buildChecklists", {
     siteId: locked.order.site_id,
     madeAt: null,
