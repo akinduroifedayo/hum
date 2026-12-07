@@ -527,6 +527,11 @@ export function refusalReloads(failure: WorkOrdersFailure): boolean {
     failure.error === "work_order_closeout_no_checklist" ||
     failure.error === "work_order_closeout_incomplete" ||
     failure.error === "work_order_closeout_changed" ||
+    failure.error === "work_order_closeout_draft_missing" ||
+    failure.error === "work_order_closeout_draft_not_ready" ||
+    failure.error === "work_order_closeout_draft_changed" ||
+    failure.error === "work_order_closeout_draft_decided" ||
+    failure.error === "work_order_closeout_draft_ai_off" ||
     failure.error === "work_order_person_invalid" ||
     failure.error === "work_order_crew_invalid" ||
     failure.error === "work_order_shift_invalid" ||

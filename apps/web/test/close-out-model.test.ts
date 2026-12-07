@@ -38,6 +38,7 @@ import {
   toggleNoParts,
   typeOther,
   valuesOfDraft,
+  waitingForConfirmation,
 } from "../src/close-out-model.ts";
 import { refusalText } from "../src/work-orders-model.ts";
 import { assertNoBannedTerms } from "./glossary.ts";
@@ -397,6 +398,21 @@ describe("who types and who confirms", () => {
     );
     assert.equal(closeOutRole({ status: "in_progress" }, no, no), "read");
     assert.equal(closeOutRole({ status: "closed" }, yes, yes), "read");
+  });
+
+  it("addresses the technician and names them for other viewers when known", () => {
+    assert.equal(
+      waitingForConfirmation("edit", "Marco Vélez"),
+      "Waiting for you to confirm",
+    );
+    assert.equal(
+      waitingForConfirmation("confirm_for", "Dana Reyes"),
+      "Waiting for Dana Reyes to confirm",
+    );
+    assert.equal(
+      waitingForConfirmation("read"),
+      "Waiting for the technician to confirm",
+    );
   });
 
   it("offers the lead first, then others on it and anyone who logged time, never the viewer", () => {

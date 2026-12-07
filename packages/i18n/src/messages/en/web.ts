@@ -4345,4 +4345,99 @@ export const web = {
   "web.documents-copy.words.sourceNamed.parent": "From {name}",
   "web.documents-copy.words.sourceNamed.asset_type": "From asset type {name}",
   "web.documents-copy.words.sourceNamed.location": "From location {name}",
+  "web.ai.language.native.de": "Deutsch",
+  "web.ai.language.native.en": "English",
+  "web.ai.language.native.es": "Español",
+  "web.ai.language.native.fr": "Français",
+  "web.ai.language.native.it": "Italiano",
+  "web.ai.language.native.nl": "Nederlands",
+  "web.ai.language.native.pl": "Polski",
+  "web.ai.language.native.pt": "Português",
+  "web.ai.language.option": "{native} ({english})",
+  "web.ai.recordings.days": "Days kept",
+  "web.ai.recordings.daysHelp": "1 to {max} days",
+  "web.ai.recordings.daysProblem": "Enter whole days from 1 to {max}.",
+  "web.ai.recordings.heading": "Recordings and language",
+  "web.ai.recordings.keepForSetTime": "For a set time",
+  "web.ai.recordings.keepForever": "Keep recordings",
+  "web.ai.recordings.keepUntilConfirmed": "Delete once the draft is confirmed",
+  "web.ai.recordings.language": "Site language",
+  "web.ai.recordings.languageHelp":
+    "Hum drafts close-out fields in this language. People can speak in any language; the original transcript is kept.",
+  "web.ai.recordings.loadFailed": "Couldn’t load recording settings.",
+  "web.ai.recordings.retention": "Recording retention",
+  "web.ai.recordings.retentionDetail":
+    "Voice notes on work orders. The transcript stays on the record.",
+  "web.ai.recordings.save": "Save",
+  "web.ai.recordings.saved": "Recording settings saved for {site}.",
+  "web.ai.recordings.saving": "Saving…",
+  "web.closeOut.confirmAllFor": "Confirm all for {first}",
+  "web.closeOut.draft.cancel": "Cancel",
+  "web.closeOut.draft.chipLabel": {
+    one: "Hum filled 1 field",
+    other: "Hum filled {count} fields",
+  },
+  "web.closeOut.draft.closeWaits":
+    "It can’t close until the drafted fields are confirmed.",
+  "web.closeOut.draft.completeLine":
+    "You can complete now. Close waits until the drafted fields are confirmed.",
+  "web.closeOut.draft.confirmAll": "Confirm all",
+  "web.closeOut.draft.confirmedToast": "Hum’s draft confirmed.",
+  "web.closeOut.draft.dismiss": "Dismiss and type instead",
+  "web.closeOut.draft.dismissHelp":
+    "Dismissing keeps the recording and photos.",
+  "web.closeOut.draft.dismissedToast":
+    "Draft dismissed. Type the fields instead.",
+  "web.closeOut.draft.dismissing": "Dismissing…",
+  "web.closeOut.draft.done": "Done",
+  "web.closeOut.draft.draftingOther": "Drafting from the note…",
+  "web.closeOut.draft.draftingOtherLength": "Drafting from the {length} note…",
+  "web.closeOut.draft.draftingOwn": "Drafting from your note…",
+  "web.closeOut.draft.draftingOwnLength": "Drafting from your {length} note…",
+  "web.closeOut.draft.edit": "Edit {label}",
+  "web.closeOut.draft.edited": "Edited",
+  "web.closeOut.draft.error.aiOff":
+    "AI drafting is off at this site. Type the fields instead.",
+  "web.closeOut.draft.error.changed":
+    "Hum’s draft changed while you were looking. Check it again, then confirm.",
+  "web.closeOut.draft.error.decided":
+    "Someone already confirmed or dismissed this draft.",
+  "web.closeOut.draft.error.invalid": "Hum couldn’t read the draft. Try again.",
+  "web.closeOut.draft.error.kept": "Hum keeps every draft. Dismiss it instead.",
+  "web.closeOut.draft.error.missing":
+    "Hum has no draft for this work order. Type the fields instead.",
+  "web.closeOut.draft.error.needsPerson":
+    "Only a person can confirm or dismiss a draft.",
+  "web.closeOut.draft.error.notReady":
+    "Hum is still drafting. Wait for the proposal, or type the fields.",
+  "web.closeOut.draft.failedOther":
+    "Hum couldn’t draft from the note. Type the fields, or try again.",
+  "web.closeOut.draft.failedOwn":
+    "Hum couldn’t draft from your note. Type the fields, or try again.",
+  "web.closeOut.draft.followUp":
+    "New work order: {title} · Goes to the planner’s queue",
+  "web.closeOut.draft.followUpTitle": "Follow-up title",
+  "web.closeOut.draft.heading":
+    "Proposal from voice · Fields aren’t saved until you confirm",
+  "web.closeOut.draft.hideOriginal": "Hide original",
+  "web.closeOut.draft.leaveOut": "Leave out",
+  "web.closeOut.draft.leaveOutFollowUp": "Leave out the follow-up",
+  "web.closeOut.draft.leftOut": "Left out",
+  "web.closeOut.draft.mark": "AI",
+  "web.closeOut.draft.markLabel": "Drafted by Hum, not confirmed yet",
+  "web.closeOut.draft.saveAndConfirm": "Save and confirm",
+  "web.closeOut.draft.savedToast": "Close-out saved and confirmed.",
+  "web.closeOut.draft.saving": "Saving…",
+  "web.closeOut.draft.showOriginal": "Show original",
+  "web.closeOut.draft.spoken": "Spoken in {spoken} · fields in {fields}",
+  "web.closeOut.draft.standInFollowUp":
+    "Only a planner can keep the follow-up. Leave it out to confirm now.",
+  "web.closeOut.draft.titleBlank":
+    "Give the follow-up a title, or leave it out.",
+  "web.closeOut.draft.titleLong": "Keep the title under 200 characters.",
+  "web.closeOut.draft.transcript": "Transcript",
+  "web.closeOut.draft.tryAgain": "Try again",
+  "web.closeOut.draft.trying": "Trying again…",
+  "web.closeOut.draft.typeFields": "Type the fields",
+  "web.closeOut.waitingForYou": "Waiting for you to confirm",
 } as const satisfies Catalog;
