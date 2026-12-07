@@ -16,7 +16,11 @@ import {
   type WorkOrderDetail,
 } from "@hum/session";
 import { useEffect, useId, useRef, useState } from "react";
-import { closeOutChecklistLine, stepAnchor } from "../checklist-model.ts";
+import {
+  checklistAnchor,
+  closeOutChecklistLine,
+  stepAnchor,
+} from "../checklist-model.ts";
 import { closeOutCopy as words } from "../close-out-copy.ts";
 import {
   addPartRow,
@@ -74,6 +78,8 @@ interface Shared {
   onRefused: () => void;
   /** The work order's checklist as read (#171); null when not read yet. */
   checklist: ChecklistState | null;
+  /** The viewer may add a checklist (`buildChecklists`, #400). */
+  mayBuildChecklists: boolean;
 }
 
 const settingOf = (state: CloseOutSettingState) =>
@@ -116,8 +122,13 @@ export function CloseOutEditor({
     notify,
     onRefused,
     checklist,
+    mayBuildChecklists,
   } = shared;
   const order = detail.work_order;
+  const checklistFor = {
+    workType: order.work_type,
+    mayAuthor: mayBuildChecklists,
+  };
   const base = useId();
   const nextRow = useRef(1);
   const newId = () => `${base}-part-${nextRow.current++}`;
@@ -148,6 +159,7 @@ export function CloseOutEditor({
         workedMs,
         workType: order.work_type,
         checklist,
+        mayBuildChecklists,
       })
     : null;
   const errors = showErrors && check ? check.errors : {};
@@ -187,13 +199,18 @@ export function CloseOutEditor({
     row?.scrollIntoView({ block: "center" });
     row?.focus({ preventScroll: true });
   };
+  const goToChecklist = () => {
+    const section = document.getElementById(checklistAnchor(order.id));
+    section?.scrollIntoView({ block: "start" });
+    section?.focus({ preventScroll: true });
+  };
 
   const fail = (failure: WorkOrdersFailure) => {
     setBusy(false);
     if (failure.error === "work_order_closeout_incomplete") {
       onChecklistBlocked();
     }
-    setProblem(refusalText(failure, codeOf(order), null));
+    setProblem(refusalText(failure, codeOf(order), null, checklistFor));
     if (refusalReloads(failure)) onRefused();
   };
 
@@ -361,6 +378,16 @@ export function CloseOutEditor({
                     check.checklist?.gap === "blank_required" &&
                     goToStep(check.checklist.stepId)
                   }
+                >
+                  {check.checklist.goTo}
+                </button>
+              </p>
+            ) : check.checklist.goTo ? (
+              <p>
+                <button
+                  type="button"
+                  className="co-goto"
+                  onClick={goToChecklist}
                 >
                   {check.checklist.goTo}
                 </button>
@@ -675,7 +702,12 @@ export function CloseOutSummary({
 
   const fail = (failure: WorkOrdersFailure) => {
     setBusy(false);
-    setProblem(refusalText(failure, codeOf(order), null));
+    setProblem(
+      refusalText(failure, codeOf(order), null, {
+        workType: order.work_type,
+        mayAuthor: shared.mayBuildChecklists,
+      }),
+    );
     if (refusalReloads(failure)) onRefused();
   };
 

@@ -56,9 +56,12 @@ import {
   type WorkOrderPlan,
   type WorkOrderStatus,
   type WorkOrdersView,
+  type WorkType,
   workingRunsAround,
   workOrderLists,
+  workTypeLabels,
 } from "@hum/session";
+import { closeOutCopy } from "./close-out-copy.ts";
 import { closeOutRefusal } from "./close-out-model.ts";
 import { mediaCopy } from "./media-copy.ts";
 import { readinessCopy } from "./readiness-copy.ts";
@@ -434,6 +437,8 @@ export function refusalText(
   failure: WorkOrdersFailure,
   code: string,
   statusNow: WorkOrderStatus | null,
+  /** The work order's type and whether the viewer may add a checklist, for `work_order_closeout_no_checklist` (#400). */
+  checklistFor?: { workType: WorkType; mayAuthor: boolean },
 ): string {
   switch (failure.error) {
     case "no_connection":
@@ -450,6 +455,13 @@ export function refusalText(
       return words.refused.work_order_locked(code);
     case "work_order_media_uploading":
       return words.refused.work_order_media_uploading;
+    case "work_order_closeout_no_checklist":
+      return checklistFor
+        ? closeOutCopy.needsChecklist(
+            workTypeLabels[checklistFor.workType],
+            checklistFor.mayAuthor,
+          )
+        : words.refused.other;
     case "work_order_permit_not_met":
     case "work_order_readiness_not_applicable":
     case "work_order_readiness_choice_status":

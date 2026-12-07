@@ -220,6 +220,7 @@ export function CloseOutSheet({
       rule,
       checklist?.known ? checklistGate(checklist.state) : null,
     ) === "none";
+  const needsChecklist = words.needsChecklist(typeLabel(order.work_type));
   const goToChecklist = () => {
     keepTyped();
     onGoToChecklist?.(firstStep?.step.id, firstStep?.number, requiredSteps);
@@ -276,7 +277,7 @@ export function CloseOutSheet({
     if (noChecklist) {
       setTried(true);
       keepTyped();
-      toTop(words.needsChecklist);
+      toTop(needsChecklist);
       return false;
     }
     if (checklistUnknown || requiredSteps > 0) {
@@ -314,7 +315,7 @@ export function CloseOutSheet({
       }
       if (result.closeout.checklistGap === "none") {
         setTried(true);
-        toTop(words.needsChecklist);
+        toTop(needsChecklist);
         return false;
       }
       const found = gapsFromMissing(result.closeout.missing);
@@ -408,7 +409,7 @@ export function CloseOutSheet({
                 {checklistUnknown
                   ? checklistCopy.unavailableTitle
                   : noChecklist
-                    ? words.needsChecklist
+                    ? needsChecklist
                     : checklistCopy.stepsLeft(requiredSteps)}
               </HumText>
               {onGoToChecklist && !noChecklist ? (

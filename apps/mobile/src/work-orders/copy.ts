@@ -6,8 +6,6 @@ import {
   workOrderStatusLabels,
 } from "@hum/session";
 
-const NEEDS_CHECKLIST = "This work type needs a checklist.";
-
 export type RefusalReasonText =
   | "cancelled"
   | "closed"
@@ -137,8 +135,8 @@ export const workOrderCopy = {
       "It’s assigned to other people. Its lead, others, crew or a supervisor start and complete it.",
     stepRemoved: "That step was taken off the checklist.",
     signedOff: "The checklist was already signed off.",
-    noChecklist: NEEDS_CHECKLIST,
-  } satisfies Record<RefusalReasonText, string>,
+    // `noChecklist` names the work type: `closeOutCopy.needsChecklist` (#400).
+  } satisfies Record<Exclude<RefusalReasonText, "noChecklist">, string>,
 
   // Readiness (#159): beside the status, never a status, never "Blocked".
   readiness: "Readiness",
@@ -452,8 +450,12 @@ export const closeOutCopy = {
   stillStopped: "still stopped",
   checklist: "Checklist",
   noChecklist: "No checklist on this work order",
-  /** The work type requires Checklist and the work order has none (#400). */
-  needsChecklist: NEEDS_CHECKLIST,
+  /**
+   * The work type requires Checklist and the work order has none (#400).
+   * Phones can't add steps, so this always asks a planner; also Hum's refusal.
+   */
+  needsChecklist: (type: string) =>
+    `${type} work needs a checklist first. Ask a planner to add one.`,
   note: "Note",
   notePlaceholder: "Anything the next person should know",
   routineNote: (type: string) =>

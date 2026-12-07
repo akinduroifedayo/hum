@@ -295,7 +295,12 @@ export interface CloseOutCheck {
  * required steps, which hold Complete for every work type (WO rule 22).
  */
 export type CloseOutChecklistBlock =
-  | { gap: "none"; title: string }
+  | {
+      gap: "none";
+      title: string;
+      /** `Go to Checklist`, for someone who may add one; else null. */
+      goTo: string | null;
+    }
   | ({ gap: "blank_required" } & ChecklistBlock);
 
 const ERROR_ORDER: readonly CloseOutErrorField[] = [
@@ -362,6 +367,7 @@ export function checkCloseOut({
   workedMs,
   workType,
   checklist = null,
+  mayBuildChecklists = false,
 }: {
   draft: CloseOutDraft;
   rule: CloseOutRule;
@@ -370,6 +376,8 @@ export function checkCloseOut({
   workType: WorkType;
   /** The work order's checklist as read (no steps when it has none); null when it isn't read yet, which holds nothing here. */
   checklist?: ChecklistState | null;
+  /** The viewer may add a checklist here (`buildChecklists`). */
+  mayBuildChecklists?: boolean;
 }): CloseOutCheck {
   const values = valuesOfDraft(draft);
   const errors: Partial<Record<CloseOutErrorField, string>> = {};
@@ -408,15 +416,27 @@ export function checkCloseOut({
           goTo: { field: first, label: words.goTo(errorLabel[first]) },
         }
       : null,
-    checklist: checklistBlockFor(checklistGap, checklist),
+    checklist: checklistBlockFor(
+      checklistGap,
+      checklist,
+      workType,
+      mayBuildChecklists,
+    ),
   };
 }
 
 function checklistBlockFor(
   gap: ChecklistGap | null,
   checklist: ChecklistState | null,
+  workType: WorkType,
+  mayAuthor: boolean,
 ): CloseOutChecklistBlock | null {
-  if (gap === "none") return { gap, title: words.needsChecklist };
+  if (gap === "none")
+    return {
+      gap,
+      title: words.needsChecklist(workTypeLabels[workType], mayAuthor),
+      goTo: mayAuthor ? words.goToChecklist : null,
+    };
   const block = gap === "blank_required" ? checklistBlock(checklist) : null;
   return block ? { gap: "blank_required", ...block } : null;
 }

@@ -299,7 +299,9 @@ describe("checking before Complete", () => {
     // Read, and there is none: the work type needs one, with no step to go to.
     assert.deepEqual(check(none).checklist, {
       gap: "none",
-      title: "This work type needs a checklist.",
+      title:
+        "Preventive work needs a checklist first. Ask a planner to add one.",
+      goTo: null,
     });
     // Not read yet: nothing claimed here.
     assert.equal(check(null).checklist, null);
@@ -322,15 +324,41 @@ describe("checking before Complete", () => {
       }).checklist,
       null,
     );
-    // Hum's refusal reads the same.
-    assert.equal(
+  });
+
+  it("tells a planner to add the missing checklist and links to it; everyone else asks a planner (#400)", () => {
+    const none = checklistState({ steps: [], results: [] });
+    const check = (mayBuildChecklists: boolean) =>
+      checkCloseOut({
+        draft: draftOfCloseOut(null, newId),
+        rule: { required: ["checklist"], close_automatically: false },
+        lists: DEFAULT_PICK_LISTS.inspection,
+        workedMs: HOUR,
+        workType: "inspection",
+        checklist: none,
+        mayBuildChecklists,
+      }).checklist;
+    assert.deepEqual(check(true), {
+      gap: "none",
+      title: "Inspection work needs a checklist first. Add one in Checklist.",
+      goTo: "Go to Checklist",
+    });
+    assert.deepEqual(check(false), {
+      gap: "none",
+      title:
+        "Inspection work needs a checklist first. Ask a planner to add one.",
+      goTo: null,
+    });
+    // Hum's refusal reads the same for each.
+    const refused = (mayAuthor: boolean) =>
       refusalText(
         { error: "work_order_closeout_no_checklist" },
         "WO-1052",
         null,
-      ),
-      "This work type needs a checklist.",
-    );
+        { workType: "inspection", mayAuthor },
+      );
+    assert.equal(refused(true), check(true)?.title);
+    assert.equal(refused(false), check(false)?.title);
   });
 
   it("waits for a confirm only when a typed field is required", () => {

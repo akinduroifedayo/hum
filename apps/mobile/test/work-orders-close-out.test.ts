@@ -6,8 +6,8 @@ import { after, describe, it } from "node:test";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
-import { closeOutCopy, workOrderCopy } from "../src/work-orders/copy.ts";
-import { refusalWhy } from "../src/work-orders/model.ts";
+import { closeOutCopy } from "../src/work-orders/copy.ts";
+import { refusalWhy, whyText } from "../src/work-orders/model.ts";
 import {
   closeOutSettingOf,
   closeOutShown,
@@ -278,10 +278,13 @@ describe("close-out on the phone, with no signal (#162)", () => {
       { reason: "invalid", detail: "work_order_closeout_no_checklist" },
       [],
     );
-    assert.equal(workOrderCopy.why[why], closeOutCopy.needsChecklist);
     assert.equal(
-      closeOutCopy.needsChecklist,
-      "This work type needs a checklist.",
+      whyText(why, "preventive"),
+      closeOutCopy.needsChecklist("Preventive"),
+    );
+    assert.equal(
+      whyText(why, "inspection"),
+      "Inspection work needs a checklist first. Ask a planner to add one.",
     );
   });
 
