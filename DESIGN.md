@@ -825,7 +825,7 @@ Boards: Paper R9 page sheets `105` (icons) and `106` (states, light and dark); b
    - Recessed `10px`-radius inline card (`#F8F9FB` / `#1C222D`, `1px` hairline) with verbatim transcript quote and tap-editable proposal rows (`+ Problem`, `+ Cause`, `+ Remedy`, `+ Follow-up work order`, `+ Part`). **Voice recording playback visibility (AI rule 9):** the play/pause button and interactive waveform scrubber (`0:11 / 0:18`, speaker attribution) render **only for the speaker and for Supervisors, Managers, and Admins at that site**; all other roles see the **transcript only** (no audio player).
    - Footer explicitly states `AI proposal from voice · Nothing saved until you confirm` with `Dismiss` and secondary `Create draft` / `Confirm` (v4: AI actions are standard secondaries; the footer label is the AI marker). Zero floating sparkles; with AI off, standard inline PCR inputs replace the panel.
 4. **SIG-04 · Calibrated Crew Capacity & Week Lock Instrument (`Planner's Week`):**
-   - Top bar: week navigator (`< Wk 49 · Dec 7–13 >`, spanning every working day of the site's shift pattern — 7 days where the site runs weekends or rotating shifts), `Lock week…` / `Unlock week…` buttons and a `Locked` pill (not an instant toggle; see *Draft week and locked week: build spec (#175)*), separate `Draft week` AI proposal trigger (a **Draft week** is an AI-proposed schedule for the planner to edit and accept — never the label for an unlocked week), live `Break-in` badge (**shown only when the week is Locked** per Work Order rule 17), and `Backlog N` drawer trigger.
+   - Top bar: week navigator (`< Wk 49 · Dec 7–13 >`, spanning every working day of the site's shift pattern — 7 days where the site runs weekends or rotating shifts), `Lock week…` / `Unlock week…` buttons and a `Locked` pill (not an instant toggle; see *Draft week and locked week: build spec (#175)*), separate `Draft week` AI proposal trigger (a **Draft week** is an AI-proposed schedule for the planner to edit and accept — never the label for an unlocked week), the `Break-in work` readout in the band below the header (see #175), and `Backlog N` drawer trigger.
    - Overloaded crews reveal a `40px` inline Cobalt-tinted AI leveling proposal strip (`Dismiss` / `Apply move`) paired with a dashed Cobalt ghost card (`↳ AI PROPOSAL`) in the target day/crew slot.
    - Sticky left column labels rows by **Crew within Shift** (per Work Order rule 16, e.g. `Crew A · Mechanical · Day shift`, `Crew B · Mechanical · Swing shift`, `Crew C · Elec / I&C · Day shift`) with capacity load meters (`86%`, `108%`), a `100%` vertical calibration pin, and a **crimson diagonal-hatched overflow zone**. Schedule tiles are 2-line cards (`WO-1042` + 4-pip readiness bar; concise title + mono hours) with `Break-in` (the `break-in` icon + word in redline, no tint; **Locked week only**), `2 PMs · GROUPED` (cobalt tint, separate work orders underneath), and `Not ready` / move-candidate (amber tint) variants.
 5. **SIG-05 · 5-State Sync & Glove-Safe Floor Controls:**
@@ -1753,6 +1753,8 @@ Lock is a button that opens a dialog, not an instant `Unlocked | Locked` toggle:
    - After a relock: `Baseline 2 · Locked Sat 5 Dec 10:02 by Priya Nair`.
    - Unlocked after a lock: `Baseline 1 · Unlocked Sat 5 Dec 09:10 by Priya Nair`. The band stays, because reporting continues against the last baseline.
 
+The report counts work performed in the site week outside the baseline and totals its recorded hours. A scheduled-only addition can carry the Break-in marker immediately and enters the report when work is recorded. Use the same rounded-down compliance value on web and phone.
+
 A filter (`All crews`, `All shifts`) never changes the band. It always counts the whole site week.
 
 States:
@@ -1783,7 +1785,7 @@ States:
   - `Priya Nair · Sat 5 Dec 11:40`;
   - `Reason: …` (wraps in full);
   - a `Break-in` pill when it applies.
-- Earlier baselines' changes are collapsed: `Changes during baseline 1 · 5`.
+- Earlier baselines' changes are collapsed: `Changes during baseline 1 · 5`. The history needs each baseline’s lock and unlock details, its own compliance count, and the changes attributed to it.
 - A device-saved change shows its own sync pill (`Saved on device` / `Queued` / `Uploading`) and the note `Waiting for the server`. It never counts in the band until the server confirms it.
 - States:
   - Empty: `No changes since the lock.`
@@ -1812,6 +1814,7 @@ States:
   - Fields: `Day`, `Shift and crew`, `Lead`, `Start time (optional)`.
   - Preview: `Crew B · Thu 10 · 6 / 12 h → 12 / 12 h`, plus any unmet readiness, and `Changes the Proposal only`.
   - Actions: `Cancel` and `Update Proposal`. An off-shift target shows the inline reason and the available shifts, as in the placement sheet.
+- **Confirm Draft week** applies the confirmed Day, Shift and crew, Lead and optional Start time. The proposal and confirm need to carry those fields through.
 - **Invalid rows on confirm:** nothing is scheduled. The sheet stays open, with a summary line at the top: `2 placements changed since Hum drafted. Fix them or leave them in the backlog, then confirm again.` Focus moves to that line. Each affected row:
   - moves to the top;
   - gets a redline line with the circle-bang icon (Deutan Rule: circle-bang = redline) and the reason (`Crew A is off shift on Thu 10`, `WO-1057 is now On hold`, `You can no longer schedule at this site`);
