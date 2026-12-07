@@ -225,9 +225,11 @@ export function NameplatePanel({
               {boxes.map(({ n, box, look }) => {
                 if (!box) return null;
                 const accent =
-                  selected === n || look === "ai"
+                  look === "ai"
                     ? colors.focus
-                    : colors.textSecondary;
+                    : selected === n
+                      ? colors.textPrimary
+                      : colors.textSecondary;
                 return (
                   <Press
                     key={n}

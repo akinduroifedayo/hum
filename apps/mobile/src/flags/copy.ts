@@ -121,6 +121,9 @@ export const flagCopy = {
   attachHere: (location: string, name: string, n: number) =>
     `In ${location}, where ${name} flagged it ${n}`,
   attachElsewhere: (site: string, n: number) => `Elsewhere at ${site} ${n}`,
+  attachedAssetOrigin: (name: string, date: string) =>
+    `Added ${date} from ${name}’s flag`,
+  attachNone: "No assets match.",
   attachNote:
     "Nothing is merged by itself. Both flags stay on the asset’s activity.",
   attachTo: (code: string | null) => `Attach to ${code ?? "this asset"}`,

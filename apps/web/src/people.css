@@ -328,6 +328,9 @@
 .site-role-row .site-tile {
   min-width: var(--site-code-tile);
 }
+.site-role-row .site-tile.is-strong {
+  border-color: var(--border-strong);
+}
 .site-tile.is-company {
   border-style: dashed;
   border-color: var(--border-strong);

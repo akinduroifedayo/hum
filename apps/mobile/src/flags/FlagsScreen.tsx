@@ -84,6 +84,7 @@ export interface FlagAssetRef {
   id: string;
   name: string;
   code: string | null;
+  asset_type_id: string | null;
   location_id: string;
   state: string;
 }
@@ -314,7 +315,9 @@ export function FlagsScreen({
     }
     case "attach": {
       const flag = flagById(page.id);
-      body = flag ? <AttachForm data={data} flag={flag} onDone={back} /> : null;
+      body = flag ? (
+        <AttachForm data={data} flag={flag} types={types} onDone={back} />
+      ) : null;
       break;
     }
     case "dismiss": {
@@ -1922,10 +1925,12 @@ function AddForm({
 function AttachForm({
   data,
   flag,
+  types,
   onDone,
 }: {
   data: PhoneFlags;
   flag: FlagNode;
+  types: readonly AssetType[] | null;
   onDone: () => void;
 }) {
   const { colors } = useShell();
@@ -1939,29 +1944,55 @@ function AttachForm({
     query,
   );
   const picked = data.assets.find((a) => a.id === chosen);
-  const row = (a: FlagAssetRef, sub?: string) => (
-    <Press
-      key={a.id}
-      label={a.name}
-      state={{ selected: chosen === a.id }}
-      onPress={() => setChosen(a.id)}
-      style={styles.row}
-    >
-      <View style={styles.fill}>
-        <HumText type="body-large" color={colors.textPrimary}>
-          {[a.code, a.name].filter(Boolean).join(" ")}
-        </HumText>
-        {sub ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {sub}
+  const origins = new Map<string, FlagNode>();
+  for (const origin of data.flags) {
+    if (origin.added_new && origin.asset_id)
+      origins.set(origin.asset_id, origin);
+  }
+  const row = (a: FlagAssetRef, path?: string) => {
+    const origin = origins.get(a.id);
+    const type = types?.find((t) => t.id === a.asset_type_id);
+    const selected = chosen === a.id;
+    const title = [a.code, a.name].filter(Boolean).join(" ");
+    const detail = [
+      type?.name,
+      path,
+      origin?.handled_at &&
+        words.attachedAssetOrigin(
+          origin.raised_by_name,
+          when(origin.handled_at, data.timeZone),
+        ),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return (
+      <Press
+        key={a.id}
+        label={detail ? `${title}, ${detail}` : title}
+        state={{ selected }}
+        onPress={() => setChosen(a.id)}
+        style={[
+          styles.row,
+          styles.attachSelection,
+          { borderColor: selected ? colors.textPrimary : "transparent" },
+        ]}
+      >
+        <View style={styles.fill}>
+          <HumText type="body-large" color={colors.textPrimary}>
+            {title}
           </HumText>
+          {detail ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {detail}
+            </HumText>
+          ) : null}
+        </View>
+        {selected ? (
+          <Icon name="check" size={16} color={colors.textPrimary} />
         ) : null}
-      </View>
-      {chosen === a.id ? (
-        <Icon name="check" size={16} color={colors.textPrimary} />
-      ) : null}
-    </Press>
-  );
+      </Press>
+    );
+  };
   return (
     <View style={styles.stack}>
       <Input
@@ -1969,7 +2000,7 @@ function AttachForm({
         value={query}
         onChange={setQuery}
       />
-      {here.length > 0 || query.trim() === "" ? (
+      {here.length > 0 ? (
         <Group
           title={words.attachHere(
             place?.name ?? "",
@@ -1983,9 +2014,14 @@ function AttachForm({
       {query.trim() !== "" && elsewhere.length > 0 ? (
         <Group title={words.attachElsewhere(data.siteName, elsewhere.length)}>
           {elsewhere.map((a) =>
-            row(a, data.places.find((p) => p.id === a.location_id)?.name),
+            row(a, data.places.find((p) => p.id === a.location_id)?.path),
           )}
         </Group>
+      ) : null}
+      {here.length + elsewhere.length === 0 ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {words.attachNone}
+        </HumText>
       ) : null}
       <HumText type="body" color={colors.textSecondary}>
         {words.attachNote}
@@ -2094,6 +2130,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
+  attachSelection: { borderRadius: radius.md, borderWidth: 2 },
   rowAssetLink: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
   pill: {
     flexDirection: "row",

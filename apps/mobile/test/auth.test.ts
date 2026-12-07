@@ -843,7 +843,7 @@ describe("watching sync for a lost session", () => {
 });
 
 describe("live shell status", () => {
-  it("shows Queued · N and No connection when opened with no signal", () => {
+  it("shows No connection when opened with pending changes and no signal", () => {
     assert.deepEqual(
       liveStatus({
         pending: 3,
@@ -854,7 +854,7 @@ describe("live shell status", () => {
         now: 99_000,
       }),
       {
-        sync: { kind: "queued", count: 3 },
+        sync: { kind: "no-connection" },
         connection: "offline",
         syncError: null,
       },
@@ -904,7 +904,7 @@ describe("live shell status", () => {
     assert.equal(status(null).syncError, null);
   });
 
-  it("shows Uploading with the lane's connection: No connection only when Hum stopped answering", () => {
+  it("shows Uploading while connected and No connection when the lane is offline", () => {
     const status = (connection: "online" | "offline") =>
       liveStatus({
         pending: 2,
@@ -919,40 +919,51 @@ describe("live shell status", () => {
       connection: "online",
       syncError: null,
     });
-    assert.equal(status("offline").connection, "offline");
+    assert.deepEqual(status("offline"), {
+      sync: { kind: "no-connection" },
+      connection: "offline",
+      syncError: null,
+    });
   });
 
-  it("shows work still on the phone first, then Needs review, and never Synced over a refused change", () => {
-    const sync = (input: {
-      pending: number;
-      saved?: number;
-      uploading?: { done: number; total: number };
-      needsReview?: number;
-    }) =>
+  it("shows the highest-priority state when several apply", () => {
+    const sync = (input: Partial<Parameters<typeof liveStatus>[0]>) =>
       liveStatus({
+        pending: 0,
         uploading: null,
-        connection: "offline",
+        connection: "online",
         syncedAt: 0,
         failureId: null,
         now: 1,
         ...input,
       }).sync;
-    assert.deepEqual(sync({ pending: 3, saved: 1, needsReview: 2 }), {
-      kind: "saved-on-device",
-    });
-    assert.deepEqual(sync({ pending: 3, saved: 0, needsReview: 2 }), {
-      kind: "queued",
-      count: 3,
-    });
+    const uploading = { done: 0, total: 3 };
     assert.deepEqual(
-      sync({ pending: 3, saved: 1, uploading: { done: 0, total: 3 } }),
-      { kind: "uploading", done: 0, total: 3 },
+      sync({
+        pending: 3,
+        saved: 1,
+        uploading,
+        connection: "offline",
+        needsReview: 2,
+      }),
+      { kind: "needs-review", count: 2 },
     );
-    assert.deepEqual(sync({ pending: 0, needsReview: 2 }), {
-      kind: "needs-review",
+    assert.deepEqual(
+      sync({ pending: 3, saved: 1, uploading, connection: "offline" }),
+      { kind: "no-connection" },
+    );
+    assert.deepEqual(sync({ pending: 3, saved: 1, uploading }), {
+      kind: "uploading",
+      ...uploading,
+    });
+    assert.deepEqual(sync({ pending: 3, saved: 1 }), {
+      kind: "queued",
       count: 2,
     });
-    assert.deepEqual(sync({ pending: 0, needsReview: 0 }), {
+    assert.deepEqual(sync({ pending: 1, saved: 1 }), {
+      kind: "saved-on-device",
+    });
+    assert.deepEqual(sync({}), {
       kind: "synced",
       ago: "just-now",
     });

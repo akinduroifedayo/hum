@@ -2014,7 +2014,7 @@ function ChecksScreen({
               {c.label}
             </HumText>
             {ticked.has(c.check) ? (
-              <Icon name="check" size={16} color={colors.focus} />
+              <Icon name="check" size={16} color={colors.textPrimary} />
             ) : null}
           </Press>
         ))}
@@ -2640,7 +2640,7 @@ function PlanScreen({
                     ) : null}
                   </HumText>
                   {on ? (
-                    <Icon name="check" size={18} color={colors.focus} />
+                    <Icon name="check" size={18} color={colors.textPrimary} />
                   ) : null}
                 </Press>
               </View>
@@ -2687,16 +2687,15 @@ function PlanScreen({
                 styles.floorChip,
                 {
                   borderColor:
-                    form.day === d.day ? colors.focus : colors.hairline,
+                    form.day === d.day ? colors.textPrimary : colors.hairline,
                   backgroundColor:
-                    form.day === d.day ? colors.focusBg : colors.surface,
+                    form.day === d.day
+                      ? colors.surfaceElevated
+                      : colors.surface,
                 },
               ]}
             >
-              <HumText
-                type="body"
-                color={form.day === d.day ? colors.focus : colors.textPrimary}
-              >
+              <HumText type="body" color={colors.textPrimary}>
                 {d.label}
               </HumText>
             </Press>
@@ -2794,7 +2793,7 @@ export function UrgencyList({
                 </HumText>
               </View>
               {u === value ? (
-                <Icon name="check" size={16} color={colors.focus} />
+                <Icon name="check" size={16} color={colors.textPrimary} />
               ) : null}
             </Press>
           </View>
@@ -3574,7 +3573,7 @@ export function Choice<T extends string | null>({
                   ) : null}
                 </View>
                 {o.value === value ? (
-                  <Icon name="check" size={16} color={colors.focus} />
+                  <Icon name="check" size={16} color={colors.textPrimary} />
                 ) : null}
               </Press>
             </View>

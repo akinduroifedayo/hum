@@ -1388,6 +1388,11 @@
 .triage-panel {
   grid-template-columns: minmax(0, 1fr);
 }
+@media (max-width: 767px) {
+  .triage-body > .wo-rail-inner > .rail-body {
+    padding-inline: 0;
+  }
+}
 .triage-panel {
   display: grid;
   gap: var(--space-md);
