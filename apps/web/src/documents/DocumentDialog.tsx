@@ -6,13 +6,31 @@ import {
   documentViewOf,
   MAX_DOCUMENT_NOTE,
 } from "@hum/session";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { humFetch } from "../api-call.ts";
-import type { DocumentsApi } from "../documents-api.ts";
+import type { DocumentsApi, DocumentsFailure } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
-import { contentPath } from "../documents-model.ts";
+import { contentPath, showsNewestTag } from "../documents-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import {
+  type Approval,
+  approvalRefusal,
+  approveOffer,
+  postApprovalOnce,
+  showsKeepOnPhones,
+  type ViewerReport,
+  viewingAfter,
+} from "../work-order-documents-model.ts";
 import { AddDocument } from "./AddDocument.tsx";
+import { ApprovalImage, ApprovalPdf } from "./ApprovalFile.tsx";
 
 type Panel = "history" | "note" | "archive" | null;
 
@@ -26,11 +44,32 @@ const ZOOMS = [50, 75, 100, 125, 150, 200, 300] as const;
 export function DocumentDialog({
   api,
   documentId,
+  online,
+  version,
+  issuedVersionId = null,
+  keep,
+  approve,
   notify,
   onClose,
 }: {
   api: DocumentsApi;
   documentId: string;
+  /** Offline, replace, archive and Keep on phones are hidden. */
+  online: boolean;
+  /** The version to open first; the newest when absent. */
+  version?: string;
+  /** The version a work order was issued with, tagged in history. */
+  issuedVersionId?: string | null;
+  /** The list row's Keep on phones state, for the Planner's switch. */
+  keep?: boolean;
+  /**
+   * The version Hum lets this person approve. Approve vN shows only beside
+   * that version's rendered file; `onApprove` answers the problem to show,
+   * or null once approved.
+   */
+  approve?: Approval & {
+    onApprove: (digest: string) => Promise<DocumentsFailure | null>;
+  };
   notify: (text: string, done?: boolean) => void;
   /** `changed`: the list behind should load again. */
   onClose: (changed: boolean) => void;
@@ -39,9 +78,17 @@ export function DocumentDialog({
   const titleId = useId();
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
   const [failed, setFailed] = useState(false);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState({ id: version ?? null, opening: 0 });
+  const [kept, setKept] = useState(keep);
   const [panel, setPanel] = useState<Panel>(null);
   const [uploading, setUploading] = useState(false);
+  const [viewing, report] = useReducer(viewingAfter, null);
+  const [approving, setApproving] = useState(false);
+  const posting = useRef(false);
+  const [refusal, setRefusal] = useState<{
+    versionId: string;
+    text: string;
+  } | null>(null);
   const changed = useRef(false);
 
   const load = useCallback(async () => {
@@ -67,9 +114,31 @@ export function DocumentDialog({
 
   const close = () => onClose(changed.current);
   const newest = detail?.versions[0] ?? null;
-  const file = detail?.versions.find((v) => v.id === picked) ?? newest ?? null;
+  const file =
+    detail?.versions.find((v) => v.id === picked.id) ?? newest ?? null;
   const archived = detail?.archived_at != null;
   const powers = detail?.powers;
+  const offer = approveOffer({
+    approve: approve ?? null,
+    onScreen: file,
+    viewing,
+    online,
+    newest: newest?.number ?? null,
+  });
+  const reading = file !== null && approve?.versionId === file.id;
+  const refused = refusal?.versionId === file?.id ? refusal?.text : undefined;
+  const approveShown = (shown: NonNullable<typeof approve>, digest: string) =>
+    postApprovalOnce(posting, setApproving, async () => {
+      setRefusal(null);
+      const failure = await shown.onApprove(digest);
+      if (!failure) return;
+      const { text, invalidate } = approvalRefusal(failure);
+      if (invalidate) report({ kind: "refused", versionId: shown.versionId });
+      setRefusal({ versionId: shown.versionId, text });
+    });
+  const newestTag = detail
+    ? showsNewestTag(detail.versions, issuedVersionId)
+    : false;
   const update = (next: DocumentDetail) => {
     changed.current = true;
     setDetail(next);
@@ -118,7 +187,7 @@ export function DocumentDialog({
           {words.markNeedsUpdate}
         </button>
       ) : null}
-      {powers?.edit && !archived ? (
+      {online && powers?.edit && !archived ? (
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
@@ -154,8 +223,11 @@ export function DocumentDialog({
           {file ? (
             <p className="doc-meta hum-type-telemetry">
               {documentFileLine(file)}
-              {file.id === newest?.id ? (
+              {newestTag && file.id === newest?.id ? (
                 <span className="doc-tag">{words.newest}</span>
+              ) : null}
+              {file.id === issuedVersionId ? (
+                <span className="doc-tag">{words.issuedWithWorkOrder}</span>
               ) : null}
               {archived ? (
                 <span className="doc-tag doc-tag--muted">{words.archived}</span>
@@ -185,7 +257,7 @@ export function DocumentDialog({
               </summary>
               <div className="doc-more-actions">
                 {documentActions}
-                {powers?.edit && !archived ? (
+                {online && powers?.edit && !archived ? (
                   <button
                     type="button"
                     className="hum-btn hum-btn--secondary"
@@ -213,7 +285,12 @@ export function DocumentDialog({
           {failed && !detail ? (
             <Retry text={words.viewerFailed} onRetry={() => void load()} />
           ) : file ? (
-            <Viewer key={file.id} file={file} />
+            <Viewer
+              key={`${file.id}:${reading}:${picked.opening}`}
+              file={file}
+              reading={reading}
+              report={report}
+            />
           ) : (
             <div className="doc-viewer-skeleton" aria-busy="true">
               <span className="doc-sr">{words.viewerLoading}</span>
@@ -225,12 +302,48 @@ export function DocumentDialog({
             {archived ? (
               <p className="doc-note-box">{words.archivedNote}</p>
             ) : null}
+            {offer.kind === "needs_pdf" ? (
+              <p className="doc-muted">{words.approveNeedsPdf}</p>
+            ) : null}
+            {refused ? (
+              <p className="doc-approval-error" role="alert">
+                <Icon id="alert" size={16} />
+                {refused}
+              </p>
+            ) : null}
+            {offer.kind === "approve" && approve ? (
+              <ApproveVersion
+                number={approve.number}
+                newer={offer.newer}
+                busy={approving}
+                onApprove={() => void approveShown(approve, offer.digest)}
+              />
+            ) : null}
+            {kept !== undefined && showsKeepOnPhones(detail, online) ? (
+              <KeepOnPhones
+                keep={kept}
+                onChange={async (next) => {
+                  const result = await api.keepOnPhones(documentId, next);
+                  if (!result.ok) return words.keepFailed;
+                  changed.current = true;
+                  setKept(result.value);
+                  return null;
+                }}
+              />
+            ) : null}
             {detail.notes.length > 0 ? <Notes detail={detail} /> : null}
             {panel === "history" ? (
               <History
                 detail={detail}
                 shown={file?.id ?? null}
-                onPick={(v) => setPicked(v.id)}
+                issued={issuedVersionId}
+                onPick={(v) => {
+                  setRefusal(null);
+                  setPicked(({ opening }) => ({
+                    id: v.id,
+                    opening: opening + 1,
+                  }));
+                }}
               />
             ) : null}
             {panel === "note" && newest ? (
@@ -254,7 +367,7 @@ export function DocumentDialog({
                 onCancel={() => setPanel(null)}
               />
             ) : null}
-            {powers?.edit && !archived ? (
+            {online && powers?.edit && !archived ? (
               panel === "archive" ? (
                 <ArchiveConfirm
                   title={detail.title}
@@ -286,12 +399,13 @@ export function DocumentDialog({
         <AddDocument
           version={{ title: detail.title }}
           maxBytes={detail.max_file_bytes}
+          online={online}
           ports={() => api.uploadTo({ kind: "version", documentId })}
           onClose={async (title) => {
             setUploading(false);
             if (!title) return;
             changed.current = true;
-            setPicked(null);
+            setPicked(({ opening }) => ({ id: null, opening: opening + 1 }));
             const result = await api.detail(documentId);
             if (result.ok) {
               setDetail(result.value);
@@ -321,18 +435,51 @@ function Retry({ text, onRetry }: { text: string; onRetry: () => void }) {
   );
 }
 
-/** PDFs use the browser's own viewer (page, fit and zoom); images get Fit and zoom here. */
-function Viewer({ file }: { file: DocumentFile }) {
+type Zoom = number | "fit";
+
+/**
+ * PDFs use the browser's own viewer (page, fit and zoom); images get Fit and
+ * zoom here. A file opened by the person who may approve it (`reading`) goes
+ * through `ApprovalFile` instead: the browser's PDF viewer can't tell Hum
+ * whether it showed the file or its own error page, and an image cut short
+ * still loads. `report` hears when this version opens, is drawn on screen,
+ * or fails; the browser's PDF viewer never says drawn.
+ */
+function Viewer({
+  file,
+  reading,
+  report,
+}: {
+  file: DocumentFile;
+  reading: boolean;
+  report: (report: ViewerReport) => void;
+}) {
   const view = documentViewOf(file.mime_type);
+  const framed = view === "pdf" && !reading;
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [pdfReady, setPdfReady] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
-  const [zoom, setZoom] = useState<number | "fit">("fit");
+  const [zoom, setZoom] = useState<Zoom>("fit");
   const src = retryCount
     ? `${contentPath(file.id)}?try=${retryCount}`
     : contentPath(file.id);
+  const drawn = useCallback(
+    (digest: string) => {
+      setLoaded(true);
+      report({ kind: "rendered", versionId: file.id, digest });
+    },
+    [file.id, report],
+  );
+  const fail = useCallback(() => {
+    setFailed(true);
+    report({ kind: "failed", versionId: file.id });
+  }, [file.id, report]);
+  useLayoutEffect(() => {
+    report({ kind: "opening", versionId: file.id });
+  }, [file.id, report]);
   const retry = () => {
+    report({ kind: "opening", versionId: file.id });
     setFailed(false);
     setLoaded(false);
     setPdfReady(false);
@@ -340,7 +487,7 @@ function Viewer({ file }: { file: DocumentFile }) {
   };
 
   useEffect(() => {
-    if (view !== "pdf") return;
+    if (!framed) return;
     const request = new AbortController();
     void humFetch(src, {
       method: "HEAD",
@@ -353,13 +500,13 @@ function Viewer({ file }: { file: DocumentFile }) {
           response.headers.get("content-type") === "application/pdf"
         )
           setPdfReady(true);
-        else setFailed(true);
+        else fail();
       })
       .catch(() => {
-        if (!request.signal.aborted) setFailed(true);
+        if (!request.signal.aborted) fail();
       });
     return () => request.abort();
-  }, [src, view]);
+  }, [src, framed, fail]);
 
   if (view === "download")
     return (
@@ -378,7 +525,7 @@ function Viewer({ file }: { file: DocumentFile }) {
       </div>
     );
 
-  if (view === "pdf")
+  if (framed)
     return (
       <div className="doc-viewer">
         {failed ? <Retry text={words.viewerFailed} onRetry={retry} /> : null}
@@ -391,7 +538,7 @@ function Viewer({ file }: { file: DocumentFile }) {
             title={file.file_name}
             src={`${src}#view=FitH`}
             onLoad={() => setLoaded(true)}
-            onError={() => setFailed(true)}
+            onError={fail}
           />
         ) : null}
       </div>
@@ -435,7 +582,7 @@ function Viewer({ file }: { file: DocumentFile }) {
           +
         </button>
       </div>
-      <div className="doc-image-frame">
+      <div className={view === "pdf" ? "doc-pages-frame" : "doc-image-frame"}>
         {failed ? (
           <Retry text={words.viewerFailed} onRetry={retry} />
         ) : (
@@ -443,16 +590,36 @@ function Viewer({ file }: { file: DocumentFile }) {
             {loaded ? null : (
               <div className="doc-viewer-skeleton" aria-hidden="true" />
             )}
-            <img
-              className={
-                zoom === "fit" ? "doc-image doc-image--fit" : "doc-image"
-              }
-              style={zoom === "fit" ? undefined : { width: `${zoom}%` }}
-              src={src}
-              alt={file.file_name}
-              onLoad={() => setLoaded(true)}
-              onError={() => setFailed(true)}
-            />
+            {view === "pdf" ? (
+              <ApprovalPdf
+                key={retryCount}
+                file={file}
+                src={src}
+                zoom={zoom}
+                onDrawn={drawn}
+                onFailed={fail}
+              />
+            ) : reading ? (
+              <ApprovalImage
+                key={retryCount}
+                file={file}
+                src={src}
+                zoom={zoom}
+                onDrawn={drawn}
+                onFailed={fail}
+              />
+            ) : (
+              <img
+                className={
+                  zoom === "fit" ? "doc-image doc-image--fit" : "doc-image"
+                }
+                style={zoom === "fit" ? undefined : { width: `${zoom}%` }}
+                src={src}
+                alt={file.file_name}
+                onLoad={() => setLoaded(true)}
+                onError={fail}
+              />
+            )}
           </>
         )}
       </div>
@@ -491,10 +658,12 @@ function Notes({ detail }: { detail: DocumentDetail }) {
 function History({
   detail,
   shown,
+  issued,
   onPick,
 }: {
   detail: DocumentDetail;
   shown: string | null;
+  issued: string | null;
   onPick: (file: DocumentFile) => void;
 }) {
   const headingId = useId();
@@ -525,7 +694,12 @@ function History({
                   )}
                 </span>
               </span>
-              {i === 0 ? <span className="doc-tag">{words.newest}</span> : null}
+              {i === 0 && showsNewestTag(detail.versions, issued) ? (
+                <span className="doc-tag">{words.newest}</span>
+              ) : null}
+              {v.id === issued ? (
+                <span className="doc-tag">{words.issuedWithWorkOrder}</span>
+              ) : null}
             </button>
           </li>
         ))}
@@ -639,5 +813,76 @@ function ArchiveConfirm({
         </button>
       </div>
     </section>
+  );
+}
+
+function ApproveVersion({
+  number,
+  newer,
+  busy,
+  onApprove,
+}: {
+  number: number;
+  newer: number | null;
+  busy: boolean;
+  onApprove: () => void;
+}) {
+  return (
+    <section className="doc-confirm" aria-label={words.approve(number)}>
+      <p className="doc-title">{words.waitingForApproval(number)}</p>
+      <p className="doc-muted">{words.approveBody(number)}</p>
+      {newer !== null ? (
+        <p className="doc-muted">{words.approveNewer(newer, number)}</p>
+      ) : null}
+      <div className="doc-dialog-actions">
+        <button
+          type="button"
+          className="hum-btn"
+          disabled={busy}
+          aria-busy={busy}
+          onClick={onApprove}
+        >
+          <Icon id="approval" size={16} />
+          {words.approve(number)}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function KeepOnPhones({
+  keep,
+  onChange,
+}: {
+  keep: boolean;
+  onChange: (keep: boolean) => Promise<string | null>;
+}) {
+  const helpId = useId();
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="doc-keep">
+      <label className="doc-keep-row">
+        <span className="doc-title">{words.keepOnPhones}</span>
+        <input
+          type="checkbox"
+          role="switch"
+          className="ai-switch"
+          aria-checked={keep}
+          aria-describedby={helpId}
+          aria-busy={busy}
+          checked={keep}
+          disabled={busy}
+          onChange={async (e) => {
+            setBusy(true);
+            setProblem(await onChange(e.target.checked));
+            setBusy(false);
+          }}
+        />
+      </label>
+      <p id={helpId} className={problem ? "hum-field-error" : "doc-muted"}>
+        {problem ?? words.keepHelp}
+      </p>
+    </div>
   );
 }
