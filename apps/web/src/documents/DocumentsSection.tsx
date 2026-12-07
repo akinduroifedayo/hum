@@ -19,6 +19,7 @@ import {
   contentPath,
   type DocumentsList,
   documentIconOf,
+  groupTitle,
   type ListEvent,
   type ListState,
   nextListState,
@@ -208,7 +209,7 @@ export function Group({
     <div className="doc-group">
       {group.source ? (
         <Heading id={headingId} className="doc-group-title hum-type-meta">
-          {words.sources[group.source]}
+          {groupTitle({ source: group.source, documents: group.documents })}
           <span className="hum-type-telemetry">
             {" "}
             · {group.documents.length}
@@ -245,7 +246,6 @@ function Row({
   const file = source
     ? documentProvenance(row, source)
     : documentFileLine(row.newest);
-  const meta = `${file} · ${words.onlineOnly}`;
   const body = (
     <>
       <span className="doc-icon">
@@ -256,7 +256,7 @@ function Row({
       </span>
       <span className="doc-text">
         <span className="doc-title">{row.title}</span>
-        <span className="doc-meta hum-type-telemetry">{meta}</span>
+        <span className="doc-meta hum-type-telemetry">{file}</span>
       </span>
       <span className="doc-chips">
         <Chips chips={technicalChips(row)} />
@@ -269,7 +269,7 @@ function Row({
         type="button"
         className="doc-row-main"
         data-document-row={row.id}
-        aria-label={`${words.open(row.title)}, ${meta}`}
+        aria-label={`${words.open(row.title)}, ${file}`}
         onClick={onOpen}
       >
         {body}

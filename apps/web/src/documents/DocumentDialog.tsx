@@ -10,7 +10,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { humFetch } from "../api-call.ts";
 import type { DocumentsApi } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
-import { contentPath } from "../documents-model.ts";
+import { contentPath, showsNewestTag } from "../documents-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { showsKeepOnPhones } from "../work-order-documents-model.ts";
 import { AddDocument } from "./AddDocument.tsx";
@@ -87,6 +87,9 @@ export function DocumentDialog({
   const file = detail?.versions.find((v) => v.id === picked) ?? newest ?? null;
   const archived = detail?.archived_at != null;
   const powers = detail?.powers;
+  const newestTag = detail
+    ? showsNewestTag(detail.versions, issuedVersionId)
+    : false;
   const update = (next: DocumentDetail) => {
     changed.current = true;
     setDetail(next);
@@ -171,7 +174,7 @@ export function DocumentDialog({
           {file ? (
             <p className="doc-meta hum-type-telemetry">
               {documentFileLine(file)}
-              {file.id === newest?.id ? (
+              {newestTag && file.id === newest?.id ? (
                 <span className="doc-tag">{words.newest}</span>
               ) : null}
               {file.id === issuedVersionId ? (
@@ -566,7 +569,9 @@ function History({
                   )}
                 </span>
               </span>
-              {i === 0 ? <span className="doc-tag">{words.newest}</span> : null}
+              {i === 0 && showsNewestTag(detail.versions, issued) ? (
+                <span className="doc-tag">{words.newest}</span>
+              ) : null}
               {v.id === issued ? (
                 <span className="doc-tag">{words.issuedWithWorkOrder}</span>
               ) : null}

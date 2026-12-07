@@ -371,7 +371,7 @@ function Instruction({
               className="hum-btn hum-btn--secondary"
               onClick={() => onCancel(confirm)}
             >
-              {confirm.problem ? words.close : words.cancel}
+              {confirm.problem ? words.close : words.keepVersion(confirm.from)}
             </button>
             {confirm.problem ? null : (
               <button

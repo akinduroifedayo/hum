@@ -8,9 +8,11 @@ import {
   parseDocumentError,
   parseOwnerDocuments,
 } from "../src/documents-api.ts";
+import { words } from "../src/documents-copy.ts";
 import {
   contentPath,
   documentIconOf,
+  groupTitle,
   hexOf,
   isTooLarge,
   nextListState,
@@ -20,6 +22,7 @@ import {
   prepareFile,
   rowActionOf,
   shownList,
+  showsNewestTag,
   type UploadPorts,
   uploadFile,
 } from "../src/documents-model.ts";
@@ -394,5 +397,82 @@ describe("document API parsers", () => {
       max_file_bytes: 104_857_600,
     });
     assert.equal(detail.notes[0]?.note, "Update torque spec");
+  });
+});
+
+describe("source subheads", () => {
+  const fromOwner = (kind: "asset" | "location" | "asset_type", name: string) =>
+    sampleRow({ owner: { kind, id: `${kind}-${name}`, name } });
+
+  it("names the one owner the rows come from, in sentence case", () => {
+    assert.equal(
+      groupTitle({
+        source: "location",
+        documents: [fromOwner("location", "Line 3")],
+      }),
+      "From location Line 3",
+    );
+    assert.equal(
+      groupTitle({
+        source: "asset_type",
+        documents: [fromOwner("asset_type", "Drive motor")],
+      }),
+      "From asset type Drive motor",
+    );
+    assert.equal(
+      groupTitle({
+        source: "parent",
+        documents: [fromOwner("asset", "Line 3 conveyor")],
+      }),
+      "From Line 3 conveyor",
+    );
+    assert.equal(
+      groupTitle({
+        source: "asset",
+        documents: [fromOwner("asset", "Drive Motor M-304")],
+      }),
+      "On this asset",
+    );
+  });
+
+  it("falls back to the source's name when its rows come from more than one owner", () => {
+    assert.equal(
+      groupTitle({
+        source: "parent",
+        documents: [
+          fromOwner("asset", "Line 3 conveyor"),
+          fromOwner("asset", "Line 3"),
+        ],
+      }),
+      "Parent assets",
+    );
+  });
+});
+
+describe("the Newest tag", () => {
+  const v = (id: string, number: number) => ({
+    ...sampleRow().newest,
+    id,
+    number,
+  });
+
+  it("hides when the person sees only the issued version", () => {
+    assert.equal(showsNewestTag([v("v1", 1)], "v1"), false);
+  });
+
+  it("shows when there are versions to tell apart, or none is issued", () => {
+    assert.equal(showsNewestTag([v("v2", 2), v("v1", 1)], "v1"), true);
+    assert.equal(showsNewestTag([v("v1", 1)], null), true);
+  });
+});
+
+describe("Use vN words", () => {
+  it("say who opens what, and what happens if work starts first", () => {
+    assert.equal(
+      words.useBody("WO-0002", 2, 3),
+      "People on WO-0002 will open v3 instead of v2. If work starts first, it keeps v2.",
+    );
+    assert.equal(words.keepVersion(2), "Keep v2");
+    assert.equal(words.use(3), "Use v3");
   });
 });

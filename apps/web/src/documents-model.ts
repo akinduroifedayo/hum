@@ -1,4 +1,5 @@
 import {
+  type DocumentFile,
   type DocumentFileInput,
   type DocumentPowers,
   type DocumentSource,
@@ -10,6 +11,7 @@ import {
   type OwnerDocuments,
   partCountOf,
 } from "@hum/session";
+import { words } from "./documents-copy.ts";
 
 /**
  * Technical documents on the web (#172): the pure parts of picking,
@@ -237,4 +239,24 @@ export function ownerDocumentsList(owner: OwnerDocuments): DocumentsList {
     powers: owner.powers,
     max_file_bytes: owner.max_file_bytes,
   };
+}
+
+/** A source subhead: names the one owner its rows come from, else the source's general name. */
+export function groupTitle(group: {
+  source: DocumentSource;
+  documents: readonly DocumentSummary[];
+}): string {
+  const names = new Set(group.documents.map((row) => row.owner.name));
+  const [name] = names;
+  if (group.source === "asset" || names.size !== 1 || !name)
+    return words.sources[group.source];
+  return words.sourceNamed[group.source](name);
+}
+
+/** "Newest" tells versions apart; someone shown only the issued version has nothing to tell apart. */
+export function showsNewestTag(
+  versions: readonly DocumentFile[],
+  issuedVersionId: string | null,
+): boolean {
+  return !(versions.length === 1 && versions[0]?.id === issuedVersionId);
 }

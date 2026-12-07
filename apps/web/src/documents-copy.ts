@@ -16,7 +16,6 @@ export const words = {
   empty: "No technical documents yet",
   add: "Add technical document",
   loading: "Loading documents",
-  onlineOnly: "Online only",
   refreshFailed: "Couldn't refresh documents. Showing the last list.",
   loadFailed: "Couldn't load documents.",
   tryAgain: "Try again",
@@ -98,7 +97,8 @@ export const words = {
   use: (n: number) => `Use v${n}`,
   useTitle: (code: string, n: number) => `Use v${n} on ${code}?`,
   useBody: (code: string, from: number, to: number) =>
-    `${code} moves from v${from} to v${to}. People on this work open v${to}, and v${from} stays in the history.`,
+    `People on ${code} will open v${to} instead of v${from}. If work starts first, it keeps v${from}.`,
+  keepVersion: (n: number) => `Keep v${n}`,
   usedToast: (code: string, n: number) => `${code} moved to v${n}`,
   workStarted: (code: string, n: number) =>
     `Work started on ${code}, so it keeps v${n}.`,
@@ -110,11 +110,19 @@ export const words = {
   offlineNote:
     "No connection. Adding, approving and changing documents need a connection; the web keeps nothing on this computer.",
   sources: {
-    asset: "This asset",
+    asset: "On this asset",
     parent: "Parent assets",
     asset_type: "Asset type",
     location: "Location",
   } satisfies Record<DocumentSource, string>,
+  sourceNamed: {
+    parent: (name: string) => `From ${name}`,
+    asset_type: (name: string) => `From asset type ${name}`,
+    location: (name: string) => `From location ${name}`,
+  } satisfies Record<
+    Exclude<DocumentSource, "asset">,
+    (name: string) => string
+  >,
   problems: {
     required: (field: "title" | "note") =>
       field === "title" ? "Enter a title." : "Enter a note.",
