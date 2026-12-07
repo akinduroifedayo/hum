@@ -342,10 +342,19 @@ export function AuthApp() {
           }),
         ),
       canCheck: () => navigator.onLine && !document.hidden,
-      onLost: (error) =>
+      onLost: (loss) =>
         dispatch({
           type: "session_reread",
-          result: { ok: false, error: { error } },
+          result: {
+            ok: false,
+            error:
+              typeof loss === "object"
+                ? {
+                    error: "guest_access_ended",
+                    reason: loss.guest_access_ended,
+                  }
+                : { error: loss },
+          },
         }),
       onReachability: (reachable) =>
         setApiReachable(reachable && navigator.onLine),

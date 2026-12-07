@@ -692,6 +692,27 @@ describe("the open site", () => {
     });
     assert.equal(signIn(ended).arrival, "session_ended");
   });
+
+  it("shows a guest whose access ended why, with no work in the signed-out view (#176)", () => {
+    const open = run(initialAuthState(remembered, "s1"), {
+      type: "booted",
+      setup: ok("ready"),
+      session: ok(twoSites),
+      defaults,
+    });
+    const ended = run(open, {
+      type: "session_reread",
+      result: {
+        ok: false,
+        error: { error: "guest_access_ended", reason: "last_work_closed" },
+      },
+    });
+    const screen = signIn(ended);
+    assert.equal(screen.arrival, "guest_ended");
+    const text = signInText(screen, remembered);
+    assert.equal(text.title, "Your guest access ended");
+    assert.match(text.help, /last assigned work order was closed/);
+  });
 });
 
 describe("invite and reset links", () => {

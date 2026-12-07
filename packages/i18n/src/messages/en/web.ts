@@ -1114,6 +1114,13 @@ export const web = {
   "web.auth-copy.authCopy.signedOutHelp":
     "You signed out. Sign in again when you’re ready.",
   "web.auth-copy.authCopy.sessionEndedTitle": "Your session ended",
+  "web.auth-copy.authCopy.guestEndedTitle": "Your guest access ended",
+  "web.auth-copy.authCopy.guestEndedHelp.end_date":
+    "Your end date has passed. Ask the person who invited you if you need more time.",
+  "web.auth-copy.authCopy.guestEndedHelp.last_work_closed":
+    "Your last assigned work order was closed. Ask the person who invited you if there is more work.",
+  "web.auth-copy.authCopy.guestEndedHelp.ended_by_person":
+    "Your access was ended. Ask the person who invited you if you need it again.",
   "web.auth-copy.authCopy.sessionEndedHelp":
     "This device hasn’t connected to Hum for 30 days. Sign in to {organisation} again to carry on.",
   "web.auth-copy.authCopy.notYou": "Not {firstName}?",

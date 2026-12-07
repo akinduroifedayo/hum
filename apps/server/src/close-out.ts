@@ -44,8 +44,8 @@ import {
   type HeldRoles,
   heldList,
   mayDo,
-  rolesAt,
-  siteVisibleTo,
+  rolesOnWorkOrder,
+  workOrderVisibleTo,
 } from "./access.ts";
 import { checklistStateOf } from "./checklists.ts";
 import { readDraft } from "./close-out-draft.ts";
@@ -90,7 +90,7 @@ async function lockOrder(
     `SELECT w.site_id, w.status, w.work_type, w.lead_id, w.assignee_ids, w.crew_id,
             w.asset_id, w.location_id
      FROM work_order w JOIN site s ON s.id = w.site_id
-     WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
+     WHERE w.id = $2::uuid AND ${workOrderVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
     [personId, id],
   );
@@ -98,7 +98,12 @@ async function lockOrder(
   if (!order) return { error: "not_found" };
   if (siteId !== undefined && siteId !== order.site_id)
     return { error: "wrong_site" };
-  const held = await rolesAt(tx.client, personId, order.site_id);
+  // A guest types, confirms and decides the drafted close-out of work
+  // assigned to them; confirming for someone else stays a staff row (#176).
+  const held = await rolesOnWorkOrder(tx.client, personId, {
+    id,
+    site_id: order.site_id,
+  });
   if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
   return { order, held };
 }

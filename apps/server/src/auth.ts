@@ -10,6 +10,7 @@ import {
 } from "@hum/db";
 import {
   type Client,
+  type GuestEndReason,
   normaliseEmail,
   normaliseSite,
   type SessionView,
@@ -21,7 +22,13 @@ import {
   type Units,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import { heldAt, heldList, personRoles, siteVisibleTo } from "./access.ts";
+import {
+  GUEST_ACCESS_ACTOR,
+  heldAt,
+  heldList,
+  personRoles,
+  siteVisibleTo,
+} from "./access.ts";
 import {
   DUMMY_HASH,
   hashPassword,
@@ -48,7 +55,8 @@ export type SignInResult =
 
 export type Authenticated =
   | { ok: true; identity: Identity }
-  | { ok: false; error: "signed_out" | "session_ended" };
+  | { ok: false; error: "signed_out" | "session_ended" }
+  | { ok: false; error: "guest_access_ended"; reason: GuestEndReason };
 
 export interface AuthService {
   /** "new" until an organisation exists. */
@@ -175,6 +183,39 @@ export async function openSession(
   return token;
 }
 
+/**
+ * Ends a guest's access for `reason` when it holds, as Hum (#176). The
+ * database checks the reason again under the person's lock, so a repeat, a
+ * race with a close or a restore changes nothing.
+ */
+export async function endGuestAccess(
+  pool: Pool,
+  personId: string,
+  reason: "end_date" | "last_work_closed",
+): Promise<boolean> {
+  return withActor(pool, GUEST_ACCESS_ACTOR, async (tx) => {
+    const res = await tx.client.query<{ ended: boolean }>(
+      "SELECT hum_end_guest_access($1, $2) AS ended",
+      [personId, reason],
+    );
+    return res.rows[0]?.ended ?? false;
+  });
+}
+
+/** Ends the access of every guest past their end date; the count ended. */
+export async function sweepGuests(pool: Pool): Promise<number> {
+  const due = await pool.query<{ person_id: string }>(
+    `SELECT g.person_id FROM site_guest g JOIN person p ON p.id = g.person_id
+     WHERE p.access_ended_at IS NULL AND p.deleted_at IS NULL
+       AND clock_timestamp() >= hum_guest_ends_at(g)
+     ORDER BY g.person_id`,
+  );
+  let ended = 0;
+  for (const { person_id } of due.rows)
+    if (await endGuestAccess(pool, person_id, "end_date")) ended++;
+  return ended;
+}
+
 export function createAuthService({ pool }: { pool: Pool }): AuthService {
   async function view(personId: string): Promise<SessionView> {
     const res = await pool.query<{
@@ -184,18 +225,45 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       organisation_id: string;
       organisation_name: string;
       organisation_units: Units;
+      guest_site_id: string | null;
+      guest_ends_on: string | null;
     }>(
       `SELECT p.id, p.name, l.email,
               o.id AS organisation_id, o.name AS organisation_name,
-              o.units AS organisation_units
+              o.units AS organisation_units,
+              g.site_id AS guest_site_id, g.ends_on::text AS guest_ends_on
        FROM person p
        JOIN login l ON l.person_id = p.id
        JOIN organisation o ON o.id = p.organisation_id
+       LEFT JOIN site_guest g ON g.person_id = p.id AND l.kind = 'guest'
        WHERE p.id = $1`,
       [personId],
     );
     const person = res.rows[0];
     if (!person) throw new Error(`person ${personId} has no login`);
+    if (person.guest_site_id && person.guest_ends_on) {
+      // A guest's one site, with no roles (#176).
+      const site = await pool.query<{
+        id: string;
+        code: string;
+        name: string;
+        time_zone: string;
+        currency: string;
+      }>("SELECT id, code, name, time_zone, currency FROM site WHERE id = $1", [
+        person.guest_site_id,
+      ]);
+      return {
+        person: { id: person.id, name: person.name, email: person.email },
+        organisation: {
+          id: person.organisation_id,
+          name: person.organisation_name,
+          units: person.organisation_units,
+        },
+        company_role: null,
+        sites: site.rows.map((s) => ({ ...s, roles: [] })),
+        guest: { site_id: person.guest_site_id, ends_on: person.guest_ends_on },
+      };
+    }
     const sites = await pool.query<{
       id: string;
       code: string;
@@ -268,12 +336,21 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       removed: boolean;
       idle: boolean;
       stale: boolean;
+      guest: boolean;
+      guest_expired: boolean;
+      guest_ended_reason: GuestEndReason | null;
     }>(
       `SELECT s.id, s.person_id, s.device_id, s.client, s.ended_reason,
               p.deleted_at IS NOT NULL OR p.access_ended_at IS NOT NULL AS removed,
               s.last_seen_at < clock_timestamp() - $2::interval - $3::interval AS idle,
-              s.last_seen_at < clock_timestamp() - $3::interval AS stale
+              s.last_seen_at < clock_timestamp() - $3::interval AS stale,
+              g.id IS NOT NULL AS guest,
+              coalesce(clock_timestamp() >= hum_guest_ends_at(g), false) AS guest_expired,
+              CASE WHEN p.access_ended_at IS NOT NULL
+                THEN coalesce(g.ended_reason, 'ended_by_person') END AS guest_ended_reason
        FROM auth_session s JOIN person p ON p.id = s.person_id
+       JOIN login l ON l.person_id = p.id
+       LEFT JOIN site_guest g ON g.person_id = p.id AND l.kind = 'guest'
        WHERE s.token_hash = $1`,
       [hashToken(token), IDLE_LIMIT, TOUCH_EVERY],
     );
@@ -438,12 +515,32 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       const organisation = await theOrganisation(pool);
       if (!organisation || email === "")
         return { ok: false, error: "wrong_details" };
+      const guest = await pool.query<{ person_id: string }>(
+        `SELECT l.person_id FROM login l JOIN site_guest g ON g.person_id = l.person_id
+         WHERE l.organisation_id = $1 AND l.email = $2 AND l.kind = 'guest'
+           AND clock_timestamp() >= hum_guest_ends_at(g)`,
+        [organisation.id, email],
+      );
+      if (guest.rows[0])
+        await endGuestAccess(pool, guest.rows[0].person_id, "end_date");
       return tryPassword(organisation.id, email, password, client, device_id);
     },
 
     async authenticate(token, activity = "active") {
       const session = await findSession(token);
       if (!session) return { ok: false, error: "signed_out" };
+      // A guest past their end date is ended here, before the sweep gets
+      // to them, so every route sees the gate at once (#176).
+      if (session.guest && session.guest_expired && !session.removed) {
+        await endGuestAccess(pool, session.person_id, "end_date");
+        return { ok: false, error: "guest_access_ended", reason: "end_date" };
+      }
+      if (session.guest && session.guest_ended_reason)
+        return {
+          ok: false,
+          error: "guest_access_ended",
+          reason: session.guest_ended_reason,
+        };
       if (session.ended_reason)
         return {
           ok: false,

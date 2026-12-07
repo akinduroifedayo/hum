@@ -314,6 +314,10 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     ops: [],
     writable: [],
   },
+  // The site's contractor guests (#176), to assign as another person on the
+  // work: pull adds `person_name` and `active`, never an email. A guest
+  // pulls only their own row.
+  { table: "site_guest", scope: "site_id", ops: [], writable: [] },
   // Who belongs to the site, with their name and roles only (pull adds
   // `person_name` and `active`; never an email), to pick a lead and others.
   {

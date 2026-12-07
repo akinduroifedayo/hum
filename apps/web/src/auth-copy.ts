@@ -11,6 +11,14 @@ export const authCopy = {
   signInHelp: t("web.auth-copy.authCopy.signInHelp"),
   signedOutHelp: t("web.auth-copy.authCopy.signedOutHelp"),
   sessionEndedTitle: t("web.auth-copy.authCopy.sessionEndedTitle"),
+  guestEndedTitle: t("web.auth-copy.authCopy.guestEndedTitle"),
+  guestEndedEndDate: t("web.auth-copy.authCopy.guestEndedHelp.end_date"),
+  guestEndedLastWork: t(
+    "web.auth-copy.authCopy.guestEndedHelp.last_work_closed",
+  ),
+  guestEndedByPerson: t(
+    "web.auth-copy.authCopy.guestEndedHelp.ended_by_person",
+  ),
   sessionEndedHelp: (organisation: string) =>
     t("web.auth-copy.authCopy.sessionEndedHelp", { organisation }),
   notYou: (firstName: string) =>

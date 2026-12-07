@@ -63,6 +63,7 @@ import {
   mayDo,
   personRoles,
   rolesAt,
+  rolesOnWorkOrder,
   siteVisibleTo,
 } from "./access.ts";
 import {
@@ -257,11 +258,18 @@ function viewEpoch(
   visibility: ReturnType<typeof conflictVisibility>,
   handlesFlags: boolean,
 ): string {
-  const hex = createHash("sha256")
-    .update(
-      `${epoch}:conflicts-v2:members-v1:record-keys-v2:${visibility}${handlesFlags ? ":flags-all" : ""}`,
-    )
-    .digest("hex");
+  return epochOf(
+    `${epoch}:conflicts-v2:members-v1:record-keys-v2:${visibility}${handlesFlags ? ":flags-all" : ""}`,
+  );
+}
+
+/** A guest's view (#176): the work orders assigned to them, by id. */
+function guestViewEpoch(epoch: string, assigned: string): string {
+  return epochOf(`${epoch}:guest-v1:${assigned}`);
+}
+
+function epochOf(view: string): string {
+  const hex = createHash("sha256").update(view).digest("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
@@ -549,6 +557,102 @@ type Lateness = { reason: LateReason; at: Date } | null;
 interface Author {
   access_generation: number;
 }
+
+/**
+ * The work order a change acts on, where a guest assigned to it may make the
+ * change (#176): a move, a close-out edit or confirm, their own time, a photo
+ * or recording. Null for every other change, so a guest's grant never
+ * reaches it.
+ */
+function guestWorkOrderOf(change: Change): string | null {
+  const field = (name: string) => {
+    const value = change.fields[name];
+    return typeof value === "string" && UUID_TEXT.test(value) ? value : null;
+  };
+  switch (change.table) {
+    case "work_order":
+      return change.op === "command" ? change.record_id : null;
+    case "work_order_closeout":
+      return change.op === "discard" ? null : change.record_id;
+    case "work_order_time":
+    case "media":
+      return change.op === "create" ? field("work_order_id") : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * The roles a change is judged by: the person's roles at the change's site,
+ * or a guest's grant on the work order it acts on when it is assigned to them.
+ */
+async function rolesForChange(
+  tx: ActorTx,
+  who: Identity,
+  change: Change,
+): Promise<HeldRoles> {
+  const order = guestWorkOrderOf(change);
+  if (order) {
+    const found = await tx.client.query(
+      "SELECT 1 FROM work_order WHERE id = $1 AND site_id = $2",
+      [order, change.site_id],
+    );
+    if (found.rowCount)
+      return rolesOnWorkOrder(tx.client, who.person_id, {
+        id: order,
+        site_id: change.site_id,
+      });
+  }
+  return rolesAt(tx.client, who.person_id, change.site_id);
+}
+
+/**
+ * What a guest's phone pulls (#176), table by table: their site and their
+ * own guest row, the site's close-out lists, and the work orders assigned to
+ * them with what the guest path shows of each. Every other table, and every
+ * other row, stays on the server. `$1` is the site and `$5` the guest.
+ */
+/** A member's or guest's name to show, and whether their access stands; never an email. */
+const PERSON_NAME = `(SELECT jsonb_build_object('person_name', p.name,
+    'active', p.access_ended_at IS NULL AND p.deleted_at IS NULL)
+  FROM person p WHERE p.id::text = x.person_id::text)`;
+const GUEST_ASSIGNED = `(SELECT w.id FROM work_order w
+  WHERE w.site_id = $1 AND w.assignee_ids ? $5::text)`;
+const GUEST_PULL: Readonly<Record<string, { where: string; row?: string }>> = {
+  site: { where: "x.id = $1" },
+  site_guest: {
+    where: "x.site_id = $1 AND x.person_id::text = $5",
+    row: PERSON_NAME,
+  },
+  site_closeout_setting: { where: "x.site_id = $1" },
+  work_order: {
+    where: "x.site_id = $1 AND x.assignee_ids ? $5::text",
+    // No other person on it (guestView in @hum/session).
+    row: `jsonb_build_object('lead_id', NULL, 'crew_id', NULL,
+            'assignee_ids', jsonb_build_array($5::text))`,
+  },
+  asset: {
+    where: `x.site_id = $1 AND x.id IN (SELECT w.asset_id FROM work_order w
+      WHERE w.site_id = $1 AND w.assignee_ids ? $5::text)`,
+    row: "jsonb_build_object('criticality_by', '{}'::jsonb)",
+  },
+  location: {
+    where: `x.site_id = $1 AND x.id IN (SELECT w.location_id FROM work_order w
+      WHERE w.site_id = $1 AND w.assignee_ids ? $5::text)`,
+  },
+  media: { where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}` },
+  work_order_time: {
+    where: `x.site_id = $1 AND x.person_id::text = $5
+      AND x.work_order_id IN ${GUEST_ASSIGNED}`,
+  },
+  work_order_closeout: {
+    where: `x.site_id = $1 AND x.id IN ${GUEST_ASSIGNED}`,
+  },
+  closeout_draft: { where: `x.site_id = $1 AND x.id IN ${GUEST_ASSIGNED}` },
+  closeout_ai_field: {
+    where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}`,
+  },
+};
 
 async function setReason(tx: ActorTx, reason: string): Promise<void> {
   await tx.client.query("SELECT set_config('hum.reason', $1, true)", [reason]);
@@ -1152,7 +1256,7 @@ export function createSyncService({
     const needs =
       parsed && "commands" in entry ? entry.commands?.[parsed.kind] : undefined;
     if (!parsed || !needs) return refuse(change, "invalid", "bad_request");
-    const held = await rolesAt(tx.client, who.person_id, change.site_id);
+    const held = await rolesForChange(tx, who, change);
     if (!mayDo(held, needs)) return refuse(change, "not_allowed");
     const late = await lateness(tx, who, entry, change, author);
     if (late) {
@@ -2349,7 +2453,8 @@ export function createSyncService({
     author: Author,
   ): Promise<Receipt> {
     const visible = await tx.client.query(
-      `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+      `SELECT 1 FROM site s WHERE s.id = $2::uuid
+         AND (${siteVisibleTo("$1")} OR hum_site_guest(s.id, ($1)::text))`,
       [who.person_id, change.site_id],
     );
     if (visible.rows.length === 0) return refuse(change, "not_a_member");
@@ -2372,7 +2477,7 @@ export function createSyncService({
         : command(tx, who, entry, change, author);
     const needs = needsFor(entry, change.op);
     if (needs !== "membership") {
-      const held = await rolesAt(tx.client, who.person_id, change.site_id);
+      const held = await rolesForChange(tx, who, change);
       if (!mayDo(held, needs)) return refuse(change, "not_allowed");
       await actAs(tx, held, needs, {
         siteId: change.site_id,
@@ -2499,11 +2604,9 @@ export function createSyncService({
                 ${
                   t.table === "sync_conflict"
                     ? `hum_conflict_view(x, CASE WHEN ${params.seesDetails} OR x.route = 'review_queue' THEN ${params.person} ELSE '' END, ${params.seesAll})`
-                    : t.table === "site_member"
-                      ? // A name to pick and show, never an email (#157).
-                        `(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")}) || (SELECT jsonb_build_object('person_name', p.name,
-                           'active', p.access_ended_at IS NULL AND p.deleted_at IS NULL)
-                         FROM person p WHERE p.id::text = x.person_id)`
+                    : t.table === "site_member" || t.table === "site_guest"
+                      ? // A name to pick and show, never an email (#157, #176).
+                        `(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")}) || ${PERSON_NAME}`
                       : `${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")})`
                 } AS row
          FROM ${ident(t.table)} x
@@ -2519,6 +2622,70 @@ export function createSyncService({
     // i18n-ignore: SQL keyword
     return `${parts.join("\nUNION ALL\n")}\nORDER BY sync_seq LIMIT $4`;
   })();
+
+  // A guest's page (#176): only GUEST_PULL's tables and rows, as it says.
+  const guestPageSql = (() => {
+    const parts = registry
+      .filter((t) => t.table in GUEST_PULL)
+      .map((t) => {
+        const pick = GUEST_PULL[t.table] as { where: string; row?: string };
+        const base = `(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")})`;
+        const row = `${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}${base}${pick.row ? ` || ${pick.row}` : ""}`;
+        return `SELECT '${t.table}' AS table_name, x.sync_seq, ${row} AS row
+         FROM ${ident(t.table)} x
+         WHERE ${pick.where} AND x.sync_txid >= $2::xid8
+           AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)`;
+      });
+    if (projectsConflicts)
+      parts.push(`SELECT 'sync_refusal_ack' AS table_name, ch.sync_seq,
+        jsonb_build_object('id', hum_refusal_target(ch), 'version', 1, 'field_versions', '{}'::jsonb) AS row
+        FROM sync_change ch
+        WHERE ch.site_id = $1 AND ch.person_id = $5 AND ch.sync_txid >= $2::xid8
+          AND ($3::bigint IS NULL OR ch.sync_seq > $3::bigint)
+          AND hum_refusal_target(ch) IS NOT NULL`);
+    // i18n-ignore: SQL keyword
+    return `${parts.join("\nUNION ALL\n")}\nORDER BY sync_seq LIMIT $4`;
+  })();
+
+  /** A guest's next page of their site. */
+  async function readGuestPage(
+    db: PoolClient,
+    epoch: string,
+    siteId: string,
+    cursor: Cursor,
+    xmin: bigint,
+    guestId: string,
+  ): Promise<PullPage> {
+    const res = await db.query<{
+      table_name: string;
+      sync_seq: string;
+      row: ServerRow;
+    }>(guestPageSql, [
+      siteId,
+      String(cursor.txidFloor),
+      cursor.after,
+      pageSize + 1,
+      guestId,
+    ]);
+    const more = res.rows.length > pageSize;
+    const rows = res.rows.slice(0, pageSize);
+    const nextTxidFloor =
+      cursor.nextTxidFloor === null || xmin < cursor.nextTxidFloor
+        ? xmin
+        : cursor.nextTxidFloor;
+    const last = rows.at(-1)?.sync_seq ?? cursor.after;
+    return {
+      site_id: siteId,
+      cursor: encodeCursor(
+        epoch,
+        more
+          ? { txidFloor: cursor.txidFloor, after: last, nextTxidFloor }
+          : { txidFloor: nextTxidFloor, after: null, nextTxidFloor: null },
+      ),
+      rows: rows.map((r) => ({ table: r.table_name, row: r.row })),
+      more,
+    };
+  }
 
   /**
    * One site's next page. `photos` is how many flag photos this pull may
@@ -2656,6 +2823,60 @@ export function createSyncService({
         );
         const epoch = install.rows[0]?.id;
         if (!epoch) throw new Error("sync_epoch is empty; run the migrations");
+        // A guest pulls only their site and their assigned work (#176).
+        // Any change to which work orders are theirs changes the cursor
+        // epoch, so the phone downloads the site again: work taken off
+        // them leaves the phone, and work given to them arrives whole.
+        const guest = await client.query<{ site_id: string; assigned: string }>(
+          `SELECT g.site_id,
+                  (SELECT coalesce(string_agg(w.id::text, ',' ORDER BY w.id), '')
+                   FROM work_order w
+                   WHERE w.site_id = g.site_id AND w.assignee_ids ? $1::text) AS assigned
+           FROM site_guest g
+           WHERE g.person_id::text = $1 AND hum_site_guest(g.site_id, $1::text)`,
+          [who.person_id],
+        );
+        const guestLogin = await client.query(
+          "SELECT 1 FROM login WHERE person_id = $1 AND kind = 'guest'",
+          [who.person_id],
+        );
+        if (guestLogin.rowCount) {
+          const site = guest.rows[0];
+          const guestEpoch = site ? guestViewEpoch(epoch, site.assigned) : "";
+          const stale = [...cursors]
+            .filter(([id, c]) => id !== site?.site_id || c.epoch !== guestEpoch)
+            .map(([id]) => id);
+          if (stale.length > 0) throw new CursorRefused(stale);
+          const snapshot = await client.query<{ xmin: string }>(
+            "SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS xmin",
+          );
+          const xmin = BigInt(snapshot.rows[0]?.xmin ?? "0");
+          const pages = site
+            ? [
+                await readGuestPage(
+                  client,
+                  guestEpoch,
+                  site.site_id,
+                  cursors.get(site.site_id)?.cursor ?? START,
+                  xmin,
+                  who.person_id,
+                ),
+              ]
+            : [];
+          const access = await client.query<Author>(
+            "SELECT access_generation FROM person WHERE id = $1",
+            [who.person_id],
+          );
+          await client.query("COMMIT");
+          const sites = site ? [site.site_id] : [];
+          const drafts = await Promise.all(sites.map((id) => drafting(id)));
+          return {
+            sites,
+            pages,
+            access: access.rows[0]?.access_generation ?? 0,
+            close_out_drafting: sites.filter((_, i) => drafts[i]),
+          };
+        }
         const roles = await personRoles(client, who.person_id);
         const visibility = (site: string) =>
           conflictVisibility(heldAt(roles, site));

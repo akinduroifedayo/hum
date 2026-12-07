@@ -1,3 +1,9 @@
+import {
+  type GuestAccess,
+  type GuestEndReason,
+  isGuestEndReason,
+  parseGuestAccess,
+} from "./guests.ts";
 import { isObject, role, SessionViewError, str } from "./parse.ts";
 import type { Role } from "./roles.ts";
 import type { Session } from "./sample-session.ts";
@@ -34,6 +40,12 @@ export interface SessionView {
   organisation: { id: string; name: string; units: Units };
   company_role: Role | null;
   sites: SessionSite[];
+  /**
+   * A contractor guest's access (#176): their one site, listed in `sites`
+   * with no roles, and their end date. Absent or null for everyone else,
+   * and in a view a phone saved before guests existed.
+   */
+  guest?: GuestAccess | null;
 }
 
 export interface SignInRequest {
@@ -84,6 +96,8 @@ export type AuthError =
   | { error: "paused" }
   | { error: "signed_out" }
   | { error: "session_ended" }
+  /** 401: a guest's access ended, and why (#176). Carries no record content. */
+  | { error: "guest_access_ended"; reason: GuestEndReason }
   | { error: "already_set_up" }
   | { error: "invalid"; field: SetupField; problem: SetupProblem };
 
@@ -209,6 +223,7 @@ export function parseSessionView(body: unknown): SessionView {
         roles: site.roles.map((r, j) => role(r, `sites[${i}].roles[${j}]`)),
       };
     }),
+    ...(body.guest ? { guest: parseGuestAccess(body.guest) } : {}),
   };
 }
 
@@ -232,6 +247,10 @@ export function parseAuthError(body: unknown): AuthError | null {
     case "session_ended":
     case "already_set_up":
       return { error: body.error };
+    case "guest_access_ended":
+      return isGuestEndReason(body.reason)
+        ? { error: body.error, reason: body.reason }
+        : null;
     case "invalid":
       return typeof body.field === "string" && typeof body.problem === "string"
         ? {
@@ -262,7 +281,11 @@ export function sessionFromView(
   view: SessionView,
   siteCode?: string,
 ): Session | null {
-  const sites = view.sites.filter((s) => s.roles.length > 0);
+  // A guest holds no role at their one site and opens it all the same (#176).
+  const guest = view.guest ?? null;
+  const sites = view.sites.filter((s) =>
+    guest ? s.id === guest.site_id : s.roles.length > 0,
+  );
   const current = sites.find((s) => s.code === siteCode) ?? sites[0];
   if (!current) return null;
   return {
@@ -277,5 +300,6 @@ export function sessionFromView(
     rolesAt: Object.fromEntries(sites.map((s) => [s.code, s.roles])),
     currentSiteCode: current.code,
     companyRole: view.company_role,
+    ...(guest && { guest: { ends_on: guest.ends_on } }),
   };
 }

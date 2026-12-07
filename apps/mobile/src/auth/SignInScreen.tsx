@@ -13,6 +13,7 @@ import { HumText, Press, useShell } from "../shell/ui";
 import { authApi, type PhoneSignIn } from "./api.ts";
 import {
   forgotPassword,
+  guestEnded,
   server as serverCopy,
   sessionEnded,
   signIn,
@@ -182,14 +183,21 @@ export function SignInScreen({
     );
 
   const organisation = profile?.view.organisation.name ?? null;
-  const title = ended ? sessionEnded.title : signIn.title(organisation);
-  const help = ended
-    ? sessionEnded.body(organisation ?? "")
-    : state.notice === "signed-out"
-      ? signIn.signedOut
-      : state.notice === "already-set-up"
-        ? signIn.alreadySetUp
-        : signIn.help;
+  const guest = state.kind === "session-ended" ? state.guest : undefined;
+  const title = guest
+    ? guestEnded.title
+    : ended
+      ? sessionEnded.title
+      : signIn.title(organisation);
+  const help = guest
+    ? guestEnded.reason[guest]
+    : ended
+      ? sessionEnded.body(organisation ?? "")
+      : state.notice === "signed-out"
+        ? signIn.signedOut
+        : state.notice === "already-set-up"
+          ? signIn.alreadySetUp
+          : signIn.help;
   const notYou = profile ? sessionEnded.notYou(firstName(profile)) : "";
   const notYouLead = `${notYou} `;
   const wrong = failure?.kind === "wrong";
@@ -354,7 +362,7 @@ export function SignInScreen({
         )
       }
     >
-      {ended && queued > 0 ? (
+      {ended && !guest && queued > 0 ? (
         <Note
           tone="amber"
           icon="upload"

@@ -603,6 +603,10 @@ export const AUDIT_COLUMNS = perLanguage(
           "failures_cleared_reason",
         ),
         email: literal(t("server.audit-columns.AUDIT_COLUMNS.login.email")),
+        kind: oneOf(t("server.audit-columns.AUDIT_COLUMNS.login.kind"), {
+          staff: t("server.audit-columns.AUDIT_COLUMNS.login.kind.staff"),
+          guest: t("server.audit-columns.AUDIT_COLUMNS.login.kind.guest"),
+        }),
       },
       organisation: {
         ...RECORD,
@@ -751,6 +755,24 @@ export const AUDIT_COLUMNS = perLanguage(
         ),
         lists: composed(
           t("server.audit-columns.AUDIT_COLUMNS.site_closeout_setting.lists"),
+        ),
+      },
+      site_guest: {
+        ...RECORD,
+        ...hidden("site_id", "person_id"),
+        ends_on: calendarDay(
+          t("server.audit-columns.AUDIT_COLUMNS.site_guest.ends_on"),
+        ),
+        ended_reason: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.site_guest.ended_reason"),
+          {
+            end_date: t(
+              "server.audit-columns.AUDIT_COLUMNS.site_guest.ended_reason.end_date",
+            ),
+            last_work_closed: t(
+              "server.audit-columns.AUDIT_COLUMNS.site_guest.ended_reason.last_work_closed",
+            ),
+          },
         ),
       },
       site_member: {

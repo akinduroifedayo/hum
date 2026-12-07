@@ -2,10 +2,56 @@ import { type ActorTx, setAuditContext } from "@hum/db";
 import { type Action, can, isRole, type Role, roles } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 
-/** The roles a person holds at one site, and their company-level role. */
+/**
+ * The roles a person holds at one site, and their company-level role. A
+ * contractor guest holds no role (Assets rule 8); `guest` is set only by
+ * `rolesOnWorkOrder` for a guest assigned to that one work order (#176).
+ */
 export interface HeldRoles {
   company: Role | null;
   site: readonly Role[];
+  guest?: true;
+}
+
+/**
+ * What a guest may do on a work order assigned to them: read it, and the
+ * technician's row (log their time, add photos and recordings, enter the
+ * close-out, start and complete it). Nothing else, and nowhere else.
+ */
+export const GUEST_ACTIONS: readonly Action[] = [
+  "readSiteRecords",
+  "startAndCompleteWork",
+];
+
+/** The actor that ends a guest's access on their end date or last Close. */
+export const GUEST_ACCESS_ACTOR = "system:guest-access";
+
+/** SQL: the work order `w` lists `person` as a guest whose access stands. */
+export function guestAssigned(w: string, person: string): string {
+  return `(${w}.assignee_ids ? (${person})::text AND hum_site_guest(${w}.site_id, (${person})::text))`;
+}
+
+/** SQL: `person` may reach work order `w` at site `s`: as a reader of the site, or as a guest on it. */
+export function workOrderVisibleTo(person: string, w = "w"): string {
+  // i18n-ignore: SQL syntax
+  return `((${siteVisibleTo(person)}) OR ${guestAssigned(w, person)})`;
+}
+
+/**
+ * The roles a person acts with on one work order: their roles at its site,
+ * or for a guest assigned to it whose access stands, the guest's grant.
+ */
+export async function rolesOnWorkOrder(
+  db: Pool | PoolClient,
+  personId: string,
+  order: { id: string; site_id: string },
+): Promise<HeldRoles> {
+  const res = await db.query<{ guest: boolean }>(
+    `SELECT ${guestAssigned("w", "$1")} AS guest FROM work_order w WHERE w.id = $2`,
+    [personId, order.id],
+  );
+  if (res.rows[0]?.guest) return { company: null, site: [], guest: true };
+  return rolesAt(db, personId, order.site_id);
 }
 
 /**
@@ -17,6 +63,8 @@ export interface PersonRoles {
   company: Role | null;
   sites: ReadonlyMap<string, readonly Role[]>;
   ended: boolean;
+  /** A contractor guest's one site (#176); they hold no role there. */
+  guestSite: string | null;
 }
 
 export function siteVisibleTo(person: string): string {
@@ -37,8 +85,10 @@ export async function rolesOf(
     company_role: string | null;
     ended: boolean;
     site_roles: Array<{ site_id: string; roles: string[] }>;
+    guest_site: string | null;
   }>(
     `SELECT p.id, p.company_role, p.access_ended_at IS NOT NULL AS ended,
+            (SELECT g.site_id FROM site_guest g WHERE g.person_id = p.id) AS guest_site,
             coalesce((SELECT json_agg(json_build_object('site_id', m.site_id, 'roles', m.roles))
                       FROM site_member m JOIN site s ON s.id = m.site_id
                       WHERE m.person_id = p.id::text AND m.deleted_at IS NULL
@@ -58,12 +108,18 @@ export async function rolesOf(
           p.site_roles.map((m) => [m.site_id, m.roles.filter(isRole)]),
         ),
         ended: p.ended,
+        guestSite: p.guest_site,
       },
     ]),
   );
 }
 
-const NO_ROLES: PersonRoles = { company: null, sites: new Map(), ended: true };
+const NO_ROLES: PersonRoles = {
+  company: null,
+  sites: new Map(),
+  ended: true,
+  guestSite: null,
+};
 
 export async function personRoles(
   db: Pool | PoolClient,
@@ -104,6 +160,7 @@ export function mayDo(
   action: Action | readonly Action[],
 ): boolean {
   const actions = typeof action === "string" ? [action] : action;
+  if (held.guest) return actions.some((a) => GUEST_ACTIONS.includes(a));
   return heldList(held).some((role) => actions.some((a) => can(role, a)));
 }
 
@@ -159,6 +216,9 @@ export function mayViewPerson(
  * require a company-level Admin. Ending your own access is refused separately.
  */
 export function mayActOn(actor: PersonRoles, target: PersonRoles): boolean {
+  // A guest is acted on by an Admin of their site (#176).
+  if (target.guestSite !== null)
+    return mayManagePeople(heldAt(actor, target.guestSite));
   if (target.company !== null || target.sites.size === 0)
     return mayGiveCompanyRole(heldAt(actor, null));
   return [...target.sites.keys()].every((site) =>

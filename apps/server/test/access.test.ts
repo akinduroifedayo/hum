@@ -59,7 +59,12 @@ function person(
   sites: Record<string, Role[]> = {},
   ended = false,
 ): PersonRoles {
-  return { company, sites: new Map(Object.entries(sites)), ended };
+  return {
+    company,
+    sites: new Map(Object.entries(sites)),
+    ended,
+    guestSite: null,
+  };
 }
 
 describe("people permissions (Foundation rule 10)", () => {
