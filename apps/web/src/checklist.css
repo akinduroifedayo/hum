@@ -1,0 +1,193 @@
+/* Quiet Flow checklist in the work-order sheet. */
+.cl-section {
+  display: grid;
+  gap: var(--space-md);
+  border-top: 1px solid var(--border-hairline);
+  padding-block-start: var(--space-lg);
+  container: checklist / inline-size;
+}
+
+.cl-head,
+.cl-head-actions,
+.cl-group-head,
+.cl-row-actions,
+.cl-kind-options,
+.cl-follow,
+.cl-signoff,
+.cl-detents {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.cl-head,
+.cl-group-head {
+  justify-content: space-between;
+}
+
+.cl-head h2,
+.cl-group-head,
+.cl-line,
+.cl-title,
+.cl-result,
+.cl-follow,
+.cl-meta {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cl-meta,
+.cl-meta-word,
+.cl-num {
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+  line-height: var(--helper-line-height);
+  font-weight: 400;
+}
+
+.cl-group-head {
+  padding-block-end: var(--space-sm);
+}
+
+.cl-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cl-step {
+  display: grid;
+  grid-template-columns: minmax(2ch, auto) 20px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-sm);
+  border-top: 1px solid var(--border-hairline);
+  padding-block: var(--space-md);
+  scroll-margin-block: var(--space-lg);
+}
+
+.cl-step:focus {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.cl-step.is-editing {
+  grid-template-columns: minmax(2ch, auto) minmax(0, 1fr);
+}
+
+.cl-body,
+.cl-editor,
+.cl-panel,
+.cl-entry {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-sm);
+}
+
+.cl-entry button {
+  justify-self: start;
+}
+
+.cl-entry .hum-input {
+  width: 100%;
+}
+
+.cl-entry textarea {
+  height: auto;
+  padding-block: var(--space-sm);
+  resize: vertical;
+}
+
+.cl-kinds,
+.cl-detents {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.cl-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+}
+
+.cl-kind.is-selected {
+  border-color: var(--text-primary);
+}
+
+.cl-limits {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-sm);
+}
+
+.cl-line,
+.cl-result {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+
+.cl-line svg,
+.cl-result svg,
+.cl-follow svg {
+  flex: none;
+  align-self: start;
+}
+
+.cl-title,
+.cl-result-label {
+  font-weight: 600;
+}
+
+.cl-line,
+.cl-result.is-clear {
+  color: var(--signal-clear-text);
+}
+
+.cl-result.is-redline {
+  color: var(--signal-redline-text);
+}
+
+.cl-result.is-amber {
+  color: var(--signal-amber-text);
+}
+
+.cl-result-detail {
+  color: var(--text-primary);
+  white-space: pre-wrap;
+}
+
+.cl-follow-prompt,
+.cl-signoff {
+  border-top: 1px solid var(--border-hairline);
+  padding-block-start: var(--space-sm);
+}
+
+.cl-detents > button {
+  flex: 1 1 0;
+}
+
+.cl-skeleton {
+  min-height: var(--height-input);
+  border-radius: var(--radius-sm);
+}
+
+@container checklist (width < 28rem) {
+  .cl-step {
+    grid-template-columns: minmax(2ch, auto) 20px minmax(0, 1fr);
+  }
+
+  .cl-row-actions {
+    grid-column: 3;
+  }
+
+  .cl-limits {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -21,6 +21,7 @@ import "./planner-week.css";
 import "./week.css";
 import "./schedule.css";
 import "./close-out.css";
+import "./checklist.css";
 import { can, type Role, sampleSession, withRole } from "@hum/session";
 import { StrictMode, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";

@@ -1,4 +1,5 @@
 import {
+  type ChecklistState,
   type CloseOut,
   type CloseOutChanges,
   type CloseOutCommand,
@@ -7,6 +8,7 @@ import {
   type CloseOutValueField,
   type CloseOutValues,
   type ConfirmReason,
+  checklistGate,
   closeOutChangesProblem,
   closeOutFieldLabels,
   closeOutFields,
@@ -34,6 +36,7 @@ import {
   type WorkType,
   workTypeLabels,
 } from "@hum/session";
+import { type ChecklistBlock, checklistBlock } from "./checklist-model.ts";
 import { closeOutCopy as words } from "./close-out-copy.ts";
 import type { IconId } from "./shell-model.ts";
 import { formatDuration } from "./work-order-hold-model.ts";
@@ -282,6 +285,8 @@ export interface CloseOutCheck {
     body: string;
     goTo: { field: CloseOutErrorField; label: string };
   } | null;
+  /** Blank required checklist steps hold Complete for every work type (WO rule 22). */
+  checklist: ChecklistBlock | null;
 }
 
 const ERROR_ORDER: readonly CloseOutErrorField[] = [
@@ -337,7 +342,8 @@ function formatError(
 /**
  * What stands between this draft and Complete: each required field filled
  * (`closeOutMissing`; an explicit "No parts used" counts, time is what
- * people logged) and each value well formed for the site's lists.
+ * people logged), each value well formed for the site's lists, and every
+ * required checklist step with a result (`checklistGate`).
  */
 export function checkCloseOut({
   draft,
@@ -345,12 +351,15 @@ export function checkCloseOut({
   lists,
   workedMs,
   workType,
+  checklist = null,
 }: {
   draft: CloseOutDraft;
   rule: CloseOutRule;
   lists: PickLists;
   workedMs: number;
   workType: WorkType;
+  /** The work order's checklist; null when it has none or it isn't read yet. */
+  checklist?: ChecklistState | null;
 }): CloseOutCheck {
   const values = valuesOfDraft(draft);
   const errors: Partial<Record<CloseOutErrorField, string>> = {};
@@ -363,7 +372,12 @@ export function checkCloseOut({
   const wrongNote = formatError(values, "note", lists);
   if (wrongNote) errors.note = wrongNote;
 
-  const { missing } = closeOutMissing({ closeOut: values, rule, workedMs });
+  const { missing } = closeOutMissing({
+    closeOut: values,
+    rule,
+    workedMs,
+    ...(checklist ? { checklist: checklistGate(checklist) } : {}),
+  });
   const nouns: string[] = [];
   for (const field of missing) {
     if (field === "checklist") continue;
@@ -384,6 +398,7 @@ export function checkCloseOut({
           goTo: { field: first, label: words.goTo(errorLabel[first]) },
         }
       : null,
+    checklist: missing.includes("checklist") ? checklistBlock(checklist) : null,
   };
 }
 

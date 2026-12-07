@@ -1,4 +1,5 @@
 import {
+  type ChecklistState,
   type CloseOutSetting,
   type ConfirmReason,
   closeOutFieldLabels,
@@ -15,6 +16,7 @@ import {
   type WorkOrderDetail,
 } from "@hum/session";
 import { useEffect, useId, useRef, useState } from "react";
+import { closeOutChecklistLine, stepAnchor } from "../checklist-model.ts";
 import { closeOutCopy as words } from "../close-out-copy.ts";
 import {
   addPartRow,
@@ -70,6 +72,8 @@ interface Shared {
   works: WorkOrders;
   notify: (text: string, done?: boolean) => void;
   onRefused: () => void;
+  /** The work order's checklist as read (#171); null when not read yet. */
+  checklist: ChecklistState | null;
 }
 
 const settingOf = (state: CloseOutSettingState) =>
@@ -86,12 +90,17 @@ export function CloseOutEditor({
   onCompleted,
   onRetryLists,
   onTryAgain,
+  onChecklistBlocked,
+  checklistReady,
   ...shared
 }: Shared & {
   onCancel: () => void;
   onCompleted: () => void;
   onRetryLists: () => void;
   onTryAgain: () => void;
+  /** Complete found blank required steps: the checklist marks them (#171). */
+  onChecklistBlocked: () => void;
+  checklistReady: boolean;
 }) {
   const {
     detail,
@@ -106,6 +115,7 @@ export function CloseOutEditor({
     works,
     notify,
     onRefused,
+    checklist,
   } = shared;
   const order = detail.work_order;
   const base = useId();
@@ -137,6 +147,7 @@ export function CloseOutEditor({
         lists,
         workedMs,
         workType: order.work_type,
+        checklist,
       })
     : null;
   const errors = showErrors && check ? check.errors : {};
@@ -171,17 +182,26 @@ export function CloseOutEditor({
   const goTo = (field: CloseOutErrorField) => {
     document.getElementById(fieldId(field))?.focus();
   };
+  const goToStep = (stepId: string) => {
+    const row = document.getElementById(stepAnchor(stepId));
+    row?.scrollIntoView({ block: "center" });
+    row?.focus({ preventScroll: true });
+  };
 
   const fail = (failure: WorkOrdersFailure) => {
     setBusy(false);
+    if (failure.error === "work_order_closeout_incomplete") {
+      onChecklistBlocked();
+    }
     setProblem(refusalText(failure, codeOf(order), null));
     if (refusalReloads(failure)) onRefused();
   };
 
   const complete = async () => {
-    if (!online || busy || !lists || !check) return;
+    if (!online || busy || !lists || !check || !checklistReady) return;
     setShowErrors(true);
-    if (check.summary) {
+    if (check.checklist) onChecklistBlocked();
+    if (check.summary || check.checklist) {
       requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }
@@ -321,6 +341,32 @@ export function CloseOutEditor({
         </div>
       ) : null}
 
+      {showErrors && check?.checklist ? (
+        <div
+          ref={check.summary ? undefined : summaryRef}
+          tabIndex={-1}
+          className="co-summary-error"
+          role="alert"
+        >
+          <Icon id="alert" size={18} />
+          <div>
+            <p className="co-summary-title">{check.checklist.title}</p>
+            <p>
+              {check.checklist.body}{" "}
+              <button
+                type="button"
+                className="co-goto"
+                onClick={() =>
+                  check.checklist && goToStep(check.checklist.stepId)
+                }
+              >
+                {check.checklist.goTo}
+              </button>
+            </p>
+          </div>
+        </div>
+      ) : null}
+
       {showErrors && check?.summary ? (
         <div
           ref={summaryRef}
@@ -448,11 +494,15 @@ export function CloseOutEditor({
         </>
       ) : null}
 
-      {layout.checklist ? (
+      {layout.checklist || (checklist && checklist.total > 0) ? (
         <div className="co-time-row">
-          <Icon id="check-circle" size={16} />
+          <Icon id="checklist" size={16} />
           <span className="co-time-label">{closeOutFieldLabels.checklist}</span>
-          <span className="co-time-value co-muted">{words.noChecklist}</span>
+          <span className="co-time-value co-muted">
+            {checklistReady
+              ? closeOutChecklistLine(checklist)
+              : "See checklist below"}
+          </span>
         </div>
       ) : null}
 
@@ -492,7 +542,7 @@ export function CloseOutEditor({
         <button
           type="button"
           className="hum-btn hum-btn--primary"
-          disabled={!online || busy || !lists}
+          disabled={!online || busy || !lists || !checklistReady}
           aria-busy={busy ? true : undefined}
           onClick={() => void complete()}
         >
