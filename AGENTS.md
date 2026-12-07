@@ -114,7 +114,7 @@ Hum ships by pstack's **Shipping** and **Autopilot-full** playbooks (`poteto-mod
 
 ### Every major feature
 
-A feature ticket that changes what people do on the phone (for example #157 crews and shifts, #158 on hold and time, #161 Today offline) gets an **iPhone Simulator pass on its final PR**, through [verify-hum](.agents/skills/verify-hum/SKILL.md)'s phone steps, before the ticket closes. Earlier PRs in that ticket are verified on web and the API. Pixel runs once per milestone, in the full verify-hum swarm (Ife, 2026-12-06).
+Logic-only PRs (no screen changes) get no iPhone pass: full local gate plus an independent verifier only. Phone-facing tickets no longer get an iPhone Simulator pass on their own final PR; they merge on the full local gate plus an independent verifier. One **batched iPhone Simulator verify-hum session** covers every 3–4 merged phone-facing tickets (or the remainder before the milestone check), started by the product lead or the builder once 3–4 have stacked; failures from a batch land as fix-forward PRs. Pixel runs once per milestone, in the full verify-hum swarm (Ife, 2026-12-06).
 
 ### Every milestone
 
@@ -127,7 +127,7 @@ At each milestone end, before the milestone check:
 ### Machine limits (Ife, 2026-12-06)
 
 One Mac runs every bot. Limits in [MACHINE-LOAD.md](</Users/ifedayoakinduro/OpenBot/Shared/Agent Operations/MACHINE-LOAD.md>):
-- at most 2 build lanes at once;
+- at most 3 build lanes at once (Ife, 2026-12-06): at most 2 doing heavy or medium work (gates, phone sessions, dev servers, installs, verifier runs); the third is code-only and queues through `slot` for anything heavier;
 - at most two heavy jobs on the whole Mac at a time (Ife, 2026-12-06): full gates, or a phone session held from booting the device to shutting it down. Only one phone device runs at a time (`hum-lock` device lock), so the second heavy job is a gate. The memory floor still applies;
 - `SLOT_WHAT="hum#<pr> <step>" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <cmd>` for heavy work and `slot run medium` for installs, dev servers and captures;
 - put Hum builds, dependency trees and scratch work under `/Volumes/Expansion/Development/Build/`, with Xcode DerivedData in `Hum-DerivedData/` there;
