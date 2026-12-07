@@ -27,7 +27,7 @@ describe("schema contract", () => {
     assert.deepEqual(await migrate(pool), []);
   });
 
-  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, and holds, hold reasons and time", async () => {
+  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, and close-outs and their settings", async () => {
     const res = await pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' ORDER BY table_name`,
@@ -61,6 +61,7 @@ describe("schema contract", () => {
         "sign_in_failure",
         "site",
         "site_ai_setting",
+        "site_closeout_setting",
         "site_crew",
         "site_hold_reasons",
         "site_member",
@@ -70,6 +71,7 @@ describe("schema contract", () => {
         "sync_conflict",
         "sync_epoch",
         "work_order",
+        "work_order_closeout",
         "work_order_event",
         "work_order_hold",
         "work_order_time",

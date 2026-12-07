@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import type { Role, WorkOrder, WorkOrderEvent } from "@hum/session";
 import type { Change } from "@hum/sync";
-import { startSyncHarness } from "./sync-harness.ts";
+import { noCloseOutRequired, startSyncHarness } from "./sync-harness.ts";
 
 interface Answer {
   error?: string;
@@ -40,6 +40,7 @@ async function setUp() {
   const people = new Map<Role, string>();
   for (const role of ROLES) people.set(role, await h.person(`${role} Person`));
   const site = await h.createSite("Dallas Plant 02", [], ["Viewer"]);
+  await noCloseOutRequired(h.pool, site.id);
   const line = await withActor(h.pool, h.admin, async (tx) => {
     for (const [role, person] of people)
       await createRecord(tx, "site_member", {

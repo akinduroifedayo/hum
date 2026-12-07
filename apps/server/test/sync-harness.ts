@@ -5,7 +5,7 @@ import path from "node:path";
 import { createRecord, type Site, updateRecord, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
 import { nodeLabelFonts } from "@hum/labels/node-fonts";
-import type { Role } from "@hum/session";
+import { DEFAULT_PICK_LISTS, type Role, workTypes } from "@hum/session";
 import { SYNC_REGISTRY, type SyncedTable } from "@hum/sync";
 import {
   DeviceStore,
@@ -345,4 +345,29 @@ export async function readyToSchedule(
       scheduled_shift_id: shift,
     });
   });
+}
+
+/**
+ * A site whose work types require no close-out (#162), for tests about
+ * something else that move work to Complete or Closed. The close-out's own
+ * tests use the real rules.
+ */
+export async function noCloseOutRequired(
+  pool: pg.Pool,
+  siteId: string,
+): Promise<void> {
+  await withActor(pool, "system:migration", (tx) =>
+    createRecord(tx, "site_closeout_setting", {
+      site_id: siteId,
+      rules: JSON.stringify(
+        Object.fromEntries(
+          workTypes.map((t) => [
+            t,
+            { required: [], close_automatically: false },
+          ]),
+        ),
+      ),
+      lists: JSON.stringify(DEFAULT_PICK_LISTS),
+    }),
+  );
 }

@@ -99,6 +99,31 @@ describe("work order readiness in the database (#159)", () => {
         days_of_week: [1, 2, 3, 4, 5],
         effective_on: "2026-11-30",
       });
+      // WO rule 11 (#162): this suite tests readiness, not close-out.
+      const workTypes = [
+        "breakdown",
+        "corrective",
+        "preventive",
+        "inspection",
+        "safety",
+        "improvement",
+      ];
+      await createRecord(tx, "site_closeout_setting", {
+        site_id: site.id,
+        rules: JSON.stringify(
+          Object.fromEntries(
+            workTypes.map((t) => [
+              t,
+              { required: [], close_automatically: false },
+            ]),
+          ),
+        ),
+        lists: JSON.stringify(
+          Object.fromEntries(
+            workTypes.map((t) => [t, { problem: [], cause: [], remedy: [] }]),
+          ),
+        ),
+      });
       shiftId = shift.id;
       hallId = hall.id;
     });

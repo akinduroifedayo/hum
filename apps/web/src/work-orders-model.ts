@@ -416,6 +416,8 @@ export function shownDetail(
         holds: [],
         time: [],
         late_time: [],
+        closeout: null,
+        late_closeout: [],
       }
     : null;
 }

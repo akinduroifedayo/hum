@@ -12,6 +12,7 @@ import {
   type AuthError,
   assetCommandKinds,
   type Client,
+  type CloseOutSettingError,
   DOCUMENT_REFUSALS,
   type DocumentError,
   type DocumentRefusal,
@@ -44,6 +45,9 @@ import {
   parseAddPersonRequest,
   parseAssetCommand,
   parseAuditFilter,
+  parseCloseOutChanges,
+  parseCloseOutCommand,
+  parseCloseOutSettingInput,
   parseDowntimeCommand,
   parseFlagCommand,
   parseHoldCommand,
@@ -286,6 +290,16 @@ const HOLD_REASONS_STATUS = {
   invalid: 400,
 } as const satisfies Record<
   Exclude<HoldReasonsError["error"], never> | "hold_reasons_changed",
+  ContentfulStatusCode
+>;
+
+const CLOSE_OUT_SETTING_STATUS = {
+  closeout_setting_changed: 409,
+  closeout_entry_kept: 409,
+  closeout_entry_name_taken: 409,
+  invalid: 400,
+} as const satisfies Record<
+  CloseOutSettingError["error"] | "closeout_setting_changed",
   ContentfulStatusCode
 >;
 
@@ -1475,6 +1489,86 @@ export function createApp({
       return "error" in result
         ? workOrderError(c, result)
         : c.json(result, 201);
+    });
+
+    // Close-out by hand (#162; WO rules 10, 11 and 23).
+    app.patch("/api/work-orders/:id/close-out", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const changes = parseCloseOutChanges(await readBody(c));
+      if (!changes) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.editCloseOut(
+        req.personId,
+        req.id,
+        changes,
+      );
+      return "error" in result
+        ? workOrderError(c, result)
+        : c.json(result.detail);
+    });
+
+    for (const [path, kind] of [
+      ["confirm", "confirm"],
+      ["confirm-for", "confirm_for"],
+    ] as const)
+      app.post(`/api/work-orders/:id/close-out/${path}`, async (c) => {
+        const req = await workOrderRequest(c, "id");
+        if ("answer" in req) return req.answer;
+        const body = await readBody(c);
+        const command = parseCloseOutCommand(
+          isObject(body) ? { ...body, kind } : null,
+        );
+        if (!command) return workOrderError(c, { error: "bad_request" });
+        const result = await workOrders.confirmCloseOut(
+          req.personId,
+          req.id,
+          command,
+        );
+        return "error" in result
+          ? workOrderError(c, result)
+          : c.json(result.detail);
+      });
+
+    app.get("/api/sites/:siteId/close-out-settings", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.closeOutSetting(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
+    });
+
+    app.put("/api/sites/:siteId/close-out-settings", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const input = parseCloseOutSettingInput(await readBody(c));
+      if (!input) return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.saveCloseOutSetting(
+        req.personId,
+        req.id,
+        input,
+      );
+      if (!("error" in result)) return c.json(result);
+      return result.error in CLOSE_OUT_SETTING_STATUS
+        ? c.json(
+            result,
+            CLOSE_OUT_SETTING_STATUS[
+              result.error as keyof typeof CLOSE_OUT_SETTING_STATUS
+            ],
+          )
+        : workOrderError(c, result as WorkOrderError);
+    });
+
+    app.get("/api/sites/:siteId/part-suggestions", async (c) => {
+      const req = await workOrderRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const typed = c.req.query("q") ?? "";
+      if (typed.length > 200 || typed.includes("\0"))
+        return workOrderError(c, { error: "bad_request" });
+      const result = await workOrders.partSuggestions(
+        req.personId,
+        req.id,
+        typed,
+      );
+      return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
     app.get("/api/sites/:siteId/hold-reasons", async (c) => {

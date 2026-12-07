@@ -10,6 +10,7 @@ import { FaultInjectingTransport } from "@hum/sync/testing";
 import {
   count,
   type Device,
+  noCloseOutRequired,
   readyToSchedule,
   startSyncHarness,
 } from "./sync-harness.ts";
@@ -66,6 +67,8 @@ test("phones attach photos and recordings offline, then sync through 503s, lost 
   for (const [name] of cast) ids.set(name, await h.person(name));
   const planner = await h.person("Priya Nair");
   const site = await h.createSite("Dallas Plant 02", [], ["Viewer"]);
+  // Not about close-out (#162): its work types require none.
+  await noCloseOutRequired(h.pool, site.id);
   const orders = await withActor(h.pool, h.admin, async (tx) => {
     for (const [name, role] of cast)
       await createRecord(tx, "site_member", {
@@ -378,6 +381,8 @@ test("a phone lost mid-upload: its files are marked Missing so Close goes throug
   const dana = await h.person("Dana Reyes");
   const sam = await h.person("Sam Kim");
   const site = await h.createSite("Dallas Plant 02", [], ["Viewer"]);
+  // Not about close-out (#162): its work types require none.
+  await noCloseOutRequired(h.pool, site.id);
   const order = await withActor(h.pool, h.admin, async (tx) => {
     for (const [person, roles] of [
       [dana, ["Technician"]],

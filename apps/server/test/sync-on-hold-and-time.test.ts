@@ -11,7 +11,11 @@ import {
 } from "@hum/session";
 import type { Change, Json, Receipt } from "@hum/sync";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
-import { readyToSchedule, startSyncHarness } from "./sync-harness.ts";
+import {
+  noCloseOutRequired,
+  readyToSchedule,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 // On hold and each person's time from phones (#158): holds, resumes, undos
 // and time entries sync like other work order changes; time is only ever
@@ -26,6 +30,8 @@ async function setUp() {
   const ahmed = await h.person("Ahmed Siddiqui");
   const planner = await h.person("Priya Nair");
   const site = await h.createSite("Dallas Plant 02", []);
+  // Not about close-out (#162): its work types require none.
+  await noCloseOutRequired(h.pool, site.id);
   const wo = await withActor(h.pool, h.admin, async (tx) => {
     for (const [person, role] of [
       [dana, "Technician"],

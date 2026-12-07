@@ -7,6 +7,7 @@ import { type Change, mediaDigest, type Receipt, sha256 } from "@hum/sync";
 import { createMediaService } from "../src/media.ts";
 import {
   count,
+  noCloseOutRequired,
   readyToSchedule,
   type SyncHarness,
   startSyncHarness,
@@ -80,6 +81,8 @@ const as = (role: Role) => tokens.get(role) ?? "";
 /** A site with one person in each role, a Technician who speaks, and an asset. */
 async function site(name: string) {
   const made = await h.createSite(name, [], ["Viewer"]);
+  // Not about close-out (#162): its work types require none.
+  await noCloseOutRequired(h.pool, made.id);
   const asset = await withActor(h.pool, h.admin, async (tx) => {
     for (const [role, person] of people)
       await createRecord(tx, "site_member", {

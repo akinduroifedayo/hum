@@ -2,6 +2,7 @@ import {
   type Action,
   ATTACH_MEDIA_ACTIONS,
   assetCommandAction,
+  closeOutCommandAction,
   conflictCommandAction,
   downtimeCommandAction,
   flagCommandAction,
@@ -217,6 +218,26 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
       "stop_reason",
     ],
     needs: "startAndCompleteWork",
+  },
+  // A work order's close-out (#162, WO rule 11): typed by field, so two
+  // people's edits clash in the Conflict Inbox (WO rule 19). Its id is the
+  // work order's: the first phone to send it makes it, later ones edit it.
+  // Confirming comes only as a whole command naming what the person saw.
+  {
+    table: "work_order_closeout",
+    scope: "site_id",
+    ops: ["create", "update", "command"],
+    writable: ["problem", "cause", "remedy", "parts_used", "note"],
+    needs: "startAndCompleteWork",
+    commands: closeOutCommandAction,
+  },
+  // A site's close-out fields per work type and its lists (#162), so a
+  // phone checks and offers them offline. Admins change them on the web only.
+  {
+    table: "site_closeout_setting",
+    scope: "site_id",
+    ops: [],
+    writable: [],
   },
   {
     table: "site_shift",

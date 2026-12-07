@@ -492,14 +492,19 @@ export class DeviceStore {
     this.db.close();
   }
 
-  /** Creates a record on the device. It is stored before this returns. */
+  /**
+   * Creates a record on the device. It is stored before this returns. `id`
+   * is for a record whose id is given, such as a work order's close-out
+   * (#162), which shares the work order's.
+   */
   create(
     table: string,
     siteId: string,
     fields: Record<string, Json>,
     nameplate?: NameplateInput,
+    id?: string,
   ): { change_id: string; record_id: string } {
-    const recordId = this.newId();
+    const recordId = id ?? this.newId();
     const changeId = this.enqueue(
       "create",
       table,

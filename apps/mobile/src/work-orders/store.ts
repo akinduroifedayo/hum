@@ -1,6 +1,20 @@
 import {
   applyWorkOrderCommands,
   assetWork,
+  type CloseOut,
+  type CloseOutChanges,
+  type CloseOutProblem,
+  type CloseOutSetting,
+  type CloseOutState,
+  type CloseOutValueField,
+  type CloseOutValues,
+  type ConfirmReason,
+  closeOutChangesProblem,
+  closeOutMissing,
+  closeOutOf,
+  closeOutRuleFor,
+  confirmProblem,
+  defaultCloseOutSetting,
   defaultHoldReasons,
   defaultPrioritySetting,
   finishBy,
@@ -14,18 +28,22 @@ import {
   moveReasonProblem,
   type NewWorkOrder,
   nextStatus,
+  normaliseCloseOutChanges,
   optionalText,
   type PersonStopReason,
   type PlanChanges,
   type PlanProblem,
   type PriorityChange,
   type PrioritySetting,
+  parseCloseOutCommand,
+  parseCloseOutSetting,
   parseHoldCommand,
   parseHoldReasons,
   parsePriorityChange,
   parsePrioritySetting,
   parseReadinessCommand,
   parseWorkOrderMove,
+  partSuggestions,
   planProblem,
   priorityLevel,
   priorityOf,
@@ -35,6 +53,7 @@ import {
   type SiteCrew,
   type SitePerson,
   type SiteShift,
+  seenMatches,
   siteCrewOf,
   sitePersonOf,
   siteShiftOf,
@@ -632,4 +651,246 @@ export function logTime(
     ...fields,
   });
   return { ok: true, id: record_id };
+}
+
+// Close-out by hand (#162; WO rules 11 and 21). The close-out shares the
+// work order's id; typing it, confirming it and Complete all work with no
+// signal, each its own queued change.
+
+const CLOSE_OUT_TABLE = "work_order_closeout";
+
+/** The site's close-out setting as the phone last pulled it, else WO rule 11's. */
+export function closeOutSettingOf(
+  store: DeviceStore,
+  siteId: string,
+): CloseOutSetting {
+  const row = store
+    .records("site_closeout_setting")
+    .find((r) => r.site_id === siteId && !r.data.deleted_at);
+  return (
+    (row && parseCloseOutSetting({ ...row.data, version: row.version })) ??
+    defaultCloseOutSetting
+  );
+}
+
+function pendingCloseOutEditSeq(
+  store: DeviceStore,
+  workOrderId: string,
+): number {
+  let latest = -1;
+  for (const entry of store.outbox()) {
+    if (
+      entry.change.table !== CLOSE_OUT_TABLE ||
+      entry.change.record_id !== workOrderId ||
+      (entry.change.op !== "create" && entry.change.op !== "update")
+    )
+      continue;
+    if (
+      entry.receipt?.outcome === "refused" ||
+      entry.receipt?.outcome === "late"
+    )
+      continue;
+    if (entry.state !== "sent" || entry.awaitingCopy) latest = entry.seq;
+  }
+  return latest;
+}
+
+/** A work order's close-out as the phone shows it, unsent edits included. */
+export function closeOutShown(
+  store: DeviceStore,
+  workOrderId: string,
+): CloseOut | null {
+  const r = store.record(CLOSE_OUT_TABLE, workOrderId);
+  if (!r) return null;
+  const shown = closeOutOf({
+    ...r.data,
+    id: r.id,
+    site_id: r.site_id,
+    version: r.version,
+  });
+  // Any edit to a close-out clears its confirmation on Hum (#162).
+  if (shown && pendingCloseOutEditSeq(store, workOrderId) >= 0) {
+    return {
+      ...shown,
+      confirmed_at: null,
+      confirmed_by: null,
+      confirmed_by_name: null,
+      confirmed_for: null,
+      confirmed_for_name: null,
+      confirm_reason: null,
+      confirm_note: null,
+    };
+  }
+  return shown;
+}
+
+export type CloseOutResult =
+  | { ok: true; change_id: string }
+  | { ok: false; field: CloseOutValueField; problem: CloseOutProblem };
+
+/**
+ * Queues close-out fields typed on the phone: the first save creates the
+ * close-out under the work order's id, later ones edit it. A pick is from
+ * the work type's list on the site, or Other in words.
+ */
+export function saveCloseOut(
+  store: DeviceStore,
+  order: { id: string; site_id: string; work_type: string },
+  changes: CloseOutChanges,
+): CloseOutResult {
+  const lists = closeOutSettingOf(store, order.site_id).lists;
+  const forType =
+    lists[order.work_type as keyof typeof lists] ?? lists.corrective;
+  const problem = closeOutChangesProblem(changes, forType);
+  if (problem) return { ok: false, ...problem };
+  const fields = normaliseCloseOutChanges(changes, forType) as Record<
+    string,
+    Json
+  >;
+  const change_id = store.record(CLOSE_OUT_TABLE, order.id)
+    ? store.update(CLOSE_OUT_TABLE, order.id, fields)
+    : store.create(CLOSE_OUT_TABLE, order.site_id, fields, undefined, order.id)
+        .change_id;
+  return { ok: true, change_id };
+}
+
+const valuesOf = (c: CloseOut): CloseOutValues => ({
+  problem: c.problem,
+  cause: c.cause,
+  remedy: c.remedy,
+  parts_used: c.parts_used,
+  note: c.note,
+});
+
+export type ConfirmResult =
+  | { ok: true; change_id: string }
+  | { ok: false; problem: "nothing_to_confirm" }
+  | { ok: false; field: "note"; problem: ReasonProblem };
+
+function queueConfirm(
+  store: DeviceStore,
+  workOrderId: string,
+  extra: Record<string, Json>,
+): ConfirmResult {
+  const shown = closeOutShown(store, workOrderId);
+  if (!shown) return { ok: false, problem: "nothing_to_confirm" };
+  const change_id = store.command(CLOSE_OUT_TABLE, workOrderId, {
+    ...extra,
+    seen: valuesOf(shown) as unknown as Json,
+  });
+  return { ok: true, change_id };
+}
+
+/**
+ * Queues the technician's confirm of the close-out as the phone shows it.
+ * Hum refuses it if the close-out changed from what they saw.
+ */
+export function confirmCloseOut(
+  store: DeviceStore,
+  workOrderId: string,
+): ConfirmResult {
+  return queueConfirm(store, workOrderId, { kind: "confirm" });
+}
+
+/** Queues confirming in place of a technician who can't (Q8). */
+export function confirmCloseOutFor(
+  store: DeviceStore,
+  workOrderId: string,
+  input: { for: string; reason: ConfirmReason; note: string | null },
+): ConfirmResult {
+  const problem = confirmProblem({
+    kind: "confirm_for",
+    seen: {
+      problem: null,
+      cause: null,
+      remedy: null,
+      parts_used: null,
+      note: null,
+    },
+    ...input,
+  });
+  if (problem) return { ok: false, field: "note", problem };
+  const note = input.note?.trim() ? input.note.trim() : null;
+  return queueConfirm(store, workOrderId, {
+    kind: "confirm_for",
+    for: input.for,
+    reason: input.reason,
+    note,
+  });
+}
+
+/**
+ * What the work order still needs before Complete, as the phone shows it:
+ * required fields, the time people logged, and a confirm. A queued confirm
+ * counts while the close-out is still what it saw.
+ */
+export function closeOutStateOf(
+  store: DeviceStore,
+  order: { id: string; site_id: string; work_type: string },
+  holds: readonly WorkOrderHold[],
+  now: string,
+): CloseOutState {
+  const shown = closeOutShown(store, order.id);
+  const editSeq = pendingCloseOutEditSeq(store, order.id);
+  const queued =
+    shown !== null &&
+    store.outbox().some((entry) => {
+      if (
+        entry.change.table !== CLOSE_OUT_TABLE ||
+        entry.change.record_id !== order.id ||
+        entry.change.op !== "command"
+      )
+        return false;
+      if (entry.state === "sent" && !entry.awaitingCopy) return false;
+      if (entry.seq <= editSeq) return false;
+      const command = parseCloseOutCommand(entry.change.fields);
+      return command !== null && seenMatches(command.seen, valuesOf(shown));
+    });
+  return closeOutMissing({
+    closeOut:
+      shown && queued && shown.confirmed_at === null
+        ? { ...shown, confirmed_at: now }
+        : shown,
+    rule: closeOutRuleFor(
+      closeOutSettingOf(store, order.site_id),
+      order.work_type,
+    ),
+    workedMs: timeSheetOf(store, order.id, holds, now).worked_ms,
+  });
+}
+
+/**
+ * A move with the close-out checked first: Complete and Close are queued
+ * only once the close-out is ready (WO rule 11); other moves go as
+ * `moveWorkOrder`.
+ */
+export function moveWithCloseOut(
+  store: DeviceStore,
+  order: { id: string; site_id: string; work_type: string },
+  move: WorkOrderMove,
+  holds: readonly WorkOrderHold[],
+  now: string,
+): MoveResult | { ok: false; closeout: CloseOutState } {
+  const to = nextStatus(move.from, move.kind)?.to;
+  if (to === "complete" || to === "closed") {
+    const closeout = closeOutStateOf(store, order, holds, now);
+    if (!closeout.ready) return { ok: false, closeout };
+  }
+  return moveWorkOrder(store, order.id, move);
+}
+
+/** Part names typed earlier at the site as the phone has them (Q11). */
+export function partSuggestionsOf(
+  store: DeviceStore,
+  siteId: string,
+  typed: string,
+): string[] {
+  return partSuggestions(
+    store
+      .records(CLOSE_OUT_TABLE)
+      .filter((r) => r.site_id === siteId && !r.data.deleted_at)
+      .map((r) => closeOutOf({ ...r.data, id: r.id, site_id: r.site_id }))
+      .filter((c): c is CloseOut => c !== null),
+    typed,
+  );
 }

@@ -17,6 +17,7 @@ describe("sync registry", () => {
       ["asset_downtime", "recordAssetDowntime"],
       ["work_order", "editWorkOrders"],
       ["work_order_time", "startAndCompleteWork"],
+      ["work_order_closeout", "startAndCompleteWork"],
       [
         "media",
         [
@@ -94,6 +95,7 @@ describe("sync registry", () => {
       "site_member",
       "site_hold_reasons",
       "work_order_hold",
+      "site_closeout_setting",
     ])
       assert.deepEqual(
         SYNC_REGISTRY.find((t) => t.table === table)?.ops,
@@ -108,6 +110,26 @@ describe("sync registry", () => {
     assert.deepEqual(time.ops, ["create"]);
     for (const owned of ["hold_id", "site_id", "created_by"])
       assert.ok(!time.writable.includes(owned), owned);
+  });
+
+  it("a close-out is typed by field and confirmed only by whole commands, never by setting who confirmed (#162)", () => {
+    const closeOut = SYNC_REGISTRY.find(
+      (t) => t.table === "work_order_closeout",
+    );
+    assert.ok(closeOut && "needs" in closeOut);
+    assert.deepEqual(closeOut.ops, ["create", "update", "command"]);
+    assert.deepEqual(closeOut.commands, {
+      confirm: "startAndCompleteWork",
+      confirm_for: "confirmCloseOutForTechnician",
+    });
+    for (const owned of [
+      "site_id",
+      "confirmed_at",
+      "confirmed_by",
+      "confirmed_for",
+      "confirm_reason",
+    ])
+      assert.ok(!closeOut.writable.includes(owned), owned);
   });
 
   it("a request changes on devices only by a Planner's whole triage command, and its secrets never ride a pull (#167, #168)", () => {

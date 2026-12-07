@@ -1,0 +1,930 @@
+import { isObject } from "./parse.ts";
+import type { Action } from "./roles.ts";
+import type { ReasonProblem } from "./work-order-lifecycle.ts";
+import { isWorkType, type WorkType, workTypes } from "./work-orders.ts";
+
+// Close-out by hand (#162; WO rules 10, 11 and 23). What a technician
+// records to mark a work order Complete, the fields each work type requires
+// at a site, and confirming it, by the technician or, when they can't, by a
+// Planner, Supervisor, Manager or Admin in their place (Q8).
+
+/** The fields a site can require, in the order people see them. */
+export const closeOutFields = [
+  "problem",
+  "cause",
+  "remedy",
+  "time",
+  "parts",
+  "checklist",
+] as const;
+export type CloseOutField = (typeof closeOutFields)[number];
+
+export const closeOutFieldLabels: Record<CloseOutField, string> = {
+  problem: "Problem",
+  cause: "Cause",
+  remedy: "Remedy",
+  time: "Time worked",
+  parts: "Parts used",
+  checklist: "Checklist",
+};
+
+/**
+ * Fields a person types, so a person confirms them. Time comes from each
+ * person's own timer and the checklist from its steps: nothing to confirm.
+ */
+const TYPED: readonly CloseOutField[] = ["problem", "cause", "remedy", "parts"];
+
+export function isCloseOutField(value: unknown): value is CloseOutField {
+  return (closeOutFields as readonly unknown[]).includes(value);
+}
+
+export interface CloseOutRule {
+  required: CloseOutField[];
+  /** WO rule 10: Closed once Complete with its close-out confirmed. */
+  close_automatically: boolean;
+}
+
+/**
+ * WO rule 11 for Breakdown, Corrective, Preventive and Inspection. Safety
+ * starts like Corrective and Improvement like Preventive (product lead,
+ * #162). The note is optional on every work type. An Admin changes any of
+ * them per work type at the site.
+ */
+const FIVE: CloseOutField[] = ["problem", "cause", "remedy", "time", "parts"];
+const ROUTINE_FIELDS: CloseOutField[] = ["checklist", "time"];
+
+export const DEFAULT_CLOSE_OUT_RULES: Readonly<Record<WorkType, CloseOutRule>> =
+  {
+    breakdown: { required: [...FIVE], close_automatically: false },
+    corrective: { required: [...FIVE], close_automatically: false },
+    preventive: { required: [...ROUTINE_FIELDS], close_automatically: false },
+    inspection: { required: [...ROUTINE_FIELDS], close_automatically: false },
+    safety: { required: [...FIVE], close_automatically: false },
+    improvement: { required: [...ROUTINE_FIELDS], close_automatically: false },
+  };
+
+// Problem, cause and remedy lists (WO rule 23): per work type, per site,
+// each ending in "Other", which asks for a short description.
+
+export const pickLists = ["problem", "cause", "remedy"] as const;
+export type PickList = (typeof pickLists)[number];
+
+/** Always last on every list, never stored on it. */
+export const OTHER_KEY = "other";
+export const OTHER_LABEL = "Other";
+export const OTHER_HINT = "Say it in your own words";
+
+export interface PickEntry {
+  /** Stays when the name changes. */
+  key: string;
+  name: string;
+  /** Retired: not offered for new close-outs, kept on old ones. Never removed. */
+  retired_at: string | null;
+  retired_by: string | null;
+}
+
+export type PickLists = Record<PickList, PickEntry[]>;
+
+const entries = (...names: Array<[string, string]>): PickEntry[] =>
+  names.map(([key, name]) => ({
+    key,
+    name,
+    retired_at: null,
+    retired_by: null,
+  }));
+
+const FAILURE: PickLists = {
+  problem: entries(
+    ["not_running", "Not running"],
+    ["leaking", "Leaking"],
+    ["noise", "Noise or vibration"],
+    ["overheating", "Overheating"],
+    ["electrical", "Electrical fault"],
+    ["broken", "Worn or broken part"],
+  ),
+  cause: entries(
+    ["past_life", "Past service life"],
+    ["wear", "Wear"],
+    ["lubrication", "Lubrication"],
+    ["contamination", "Contamination or dirt"],
+    ["misalignment", "Misalignment"],
+    ["operation", "Operator error"],
+    ["design", "Design or installation"],
+  ),
+  remedy: entries(
+    ["replaced", "Replaced part"],
+    ["repaired", "Repaired"],
+    ["adjusted", "Adjusted or aligned"],
+    ["tightened", "Tightened"],
+    ["cleaned", "Cleaned"],
+    ["lubricated", "Lubricated"],
+    ["reset", "Reset"],
+  ),
+};
+
+const ROUTINE: PickLists = {
+  problem: entries(
+    ["worn", "Found worn"],
+    ["leaking", "Found leaking"],
+    ["loose", "Found loose"],
+    ["out_of_limits", "Out of limits"],
+  ),
+  cause: entries(
+    ["wear", "Normal wear"],
+    ["lubrication", "Lack of lubrication"],
+    ["contamination", "Contamination"],
+  ),
+  remedy: entries(
+    ["replaced", "Replaced part"],
+    ["adjusted", "Adjusted"],
+    ["cleaned", "Cleaned"],
+    ["lubricated", "Lubricated"],
+    ["follow_up", "Raised a follow-up"],
+  ),
+};
+
+/**
+ * The starter lists Hum ships for each work type (WO rule 23): editable
+ * defaults, plain words, 8 choices or fewer with Other, which is always
+ * last. Breakdown, Corrective and Safety share one set; its causes are the
+ * design lead's board (product lead, #162).
+ */
+export const DEFAULT_PICK_LISTS: Readonly<Record<WorkType, PickLists>> = {
+  breakdown: FAILURE,
+  corrective: FAILURE,
+  preventive: ROUTINE,
+  inspection: ROUTINE,
+  safety: FAILURE,
+  improvement: {
+    problem: entries(
+      ["slow", "Slow or wasteful"],
+      ["access", "Hard to reach"],
+      ["repeat", "Repeat failure"],
+    ),
+    cause: entries(
+      ["design", "Design"],
+      ["layout", "Layout"],
+      ["wear", "Wear"],
+    ),
+    remedy: entries(
+      ["modified", "Modified"],
+      ["upgraded", "Replaced with a better part"],
+      ["added", "Added a part"],
+    ),
+  },
+};
+
+export interface CloseOutSetting {
+  rules: Record<WorkType, CloseOutRule>;
+  lists: Record<WorkType, PickLists>;
+  /** 0 while the site uses the defaults. */
+  version: number;
+}
+
+export const defaultCloseOutSetting: CloseOutSetting = {
+  rules: { ...DEFAULT_CLOSE_OUT_RULES },
+  lists: { ...DEFAULT_PICK_LISTS },
+  version: 0,
+};
+
+/** The entries people may pick now, in the order they see them. */
+export function livePicks(list: readonly PickEntry[]): PickEntry[] {
+  return list.filter((e) => e.retired_at === null);
+}
+
+export interface PickOption {
+  key: string;
+  name: string;
+  /** Only Other's: it asks for the words. */
+  hint: string | null;
+}
+
+/** What a list offers: its live entries in order, then Other, always last. */
+export function pickOptions(list: readonly PickEntry[]): PickOption[] {
+  return [
+    ...livePicks(list).map((e) => ({ key: e.key, name: e.name, hint: null })),
+    { key: OTHER_KEY, name: OTHER_LABEL, hint: OTHER_HINT },
+  ];
+}
+
+// Reading values.
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const KEY = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+
+function exactKeys(value: Record<string, unknown>, keys: readonly string[]) {
+  const have = Object.keys(value);
+  return have.length === keys.length && have.every((k) => keys.includes(k));
+}
+
+const chars = (text: string) => [...text].length;
+const isText = (v: unknown, max: number): v is string =>
+  typeof v === "string" && v.length <= 4 * max && !v.includes("\0");
+const time = (v: unknown): string | null => {
+  if (v instanceof Date) return v.toISOString();
+  return typeof v === "string" && !Number.isNaN(Date.parse(v))
+    ? new Date(v).toISOString()
+    : null;
+};
+const id = (v: unknown): string | null =>
+  typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null;
+const text = (v: unknown): string | null => (typeof v === "string" ? v : null);
+
+function ruleOf(value: unknown): CloseOutRule | null {
+  if (
+    !isObject(value) ||
+    !exactKeys(value, ["required", "close_automatically"])
+  )
+    return null;
+  const { required, close_automatically } = value;
+  if (
+    !Array.isArray(required) ||
+    !required.every(isCloseOutField) ||
+    new Set(required).size !== required.length ||
+    typeof close_automatically !== "boolean"
+  )
+    return null;
+  return {
+    required: closeOutFields.filter((f) => required.includes(f)),
+    close_automatically,
+  };
+}
+
+function pickEntryOf(value: unknown): PickEntry | null {
+  if (!isObject(value)) return null;
+  const { key, name, retired_at, retired_by } = value;
+  if (typeof key !== "string" || typeof name !== "string") return null;
+  return {
+    key,
+    name,
+    retired_at: typeof retired_at === "string" ? retired_at : null,
+    retired_by: typeof retired_by === "string" ? retired_by : null,
+  };
+}
+
+function byType<T>(
+  value: unknown,
+  read: (v: unknown) => T | null,
+): Record<WorkType, T> | null {
+  if (!isObject(value)) return null;
+  const out: Partial<Record<WorkType, T>> = {};
+  for (const type of workTypes) {
+    const read1 = read(value[type]);
+    if (read1 === null) return null;
+    out[type] = read1;
+  }
+  return out as Record<WorkType, T>;
+}
+
+function pickListsOf(value: unknown): PickLists | null {
+  if (!isObject(value)) return null;
+  const out: Partial<PickLists> = {};
+  for (const which of pickLists) {
+    const list = value[which];
+    if (!Array.isArray(list)) return null;
+    const read = list.map(pickEntryOf);
+    if (read.some((e) => e === null)) return null;
+    out[which] = read as PickEntry[];
+  }
+  return out as PickLists;
+}
+
+/** A site's setting from its row (or the API), or null when it doesn't read. */
+export function parseCloseOutSetting(value: unknown): CloseOutSetting | null {
+  if (!isObject(value)) return null;
+  const rules = byType(value.rules, ruleOf);
+  const lists = byType(value.lists, pickListsOf);
+  if (!rules || !lists) return null;
+  return {
+    rules,
+    lists,
+    version: typeof value.version === "number" ? value.version : 0,
+  };
+}
+
+// The close-out itself.
+
+/** A pick from a list: the entry's name as given, or Other with its words. */
+export interface PickValue {
+  key: string;
+  text: string;
+}
+
+/** A part typed with a quantity, kept as typed until the catalogue (Q11). */
+export interface PartUsed {
+  name: string;
+  quantity: number;
+}
+
+export const confirmReasons = ["has_left", "access_ended", "other"] as const;
+export type ConfirmReason = (typeof confirmReasons)[number];
+
+export const confirmReasonLabels: Record<ConfirmReason, string> = {
+  has_left: "Has left",
+  access_ended: "Guest access ended",
+  other: "Other",
+};
+
+export interface CloseOutValues {
+  problem: PickValue | null;
+  cause: PickValue | null;
+  remedy: PickValue | null;
+  /** Null: not given. Empty: "No parts used", an explicit answer. */
+  parts_used: PartUsed[] | null;
+  note: string | null;
+}
+
+export const closeOutValueFields = [
+  "problem",
+  "cause",
+  "remedy",
+  "parts_used",
+  "note",
+] as const satisfies readonly (keyof CloseOutValues)[];
+
+export interface CloseOut extends CloseOutValues {
+  /** The work order's id: one close-out per work order. */
+  id: string;
+  site_id: string;
+  confirmed_at: string | null;
+  confirmed_by: string | null;
+  confirmed_by_name: string | null;
+  /** Confirmed in this person's place (Q8), with why. */
+  confirmed_for: string | null;
+  confirmed_for_name: string | null;
+  confirm_reason: ConfirmReason | null;
+  confirm_note: string | null;
+  version: number;
+}
+
+export const MAX_PICK_NAME_LENGTH = 120;
+export const MAX_OTHER_LENGTH = 200;
+export const MAX_PART_NAME_LENGTH = 200;
+export const MAX_PARTS = 100;
+export const MAX_PART_QUANTITY = 1_000_000;
+export const MAX_CLOSE_OUT_NOTE_LENGTH = 2000;
+export const MAX_CONFIRM_NOTE_LENGTH = 500;
+
+function pickValueOf(value: unknown): PickValue | null | undefined {
+  if (value === null) return null;
+  if (
+    !isObject(value) ||
+    !exactKeys(value, ["key", "text"]) ||
+    typeof value.key !== "string" ||
+    !KEY.test(value.key) ||
+    !isText(value.text, MAX_OTHER_LENGTH)
+  )
+    return undefined;
+  return { key: value.key, text: value.text };
+}
+
+function partsOf(value: unknown): PartUsed[] | null | undefined {
+  if (value === null) return null;
+  if (!Array.isArray(value) || value.length > MAX_PARTS) return undefined;
+  const out: PartUsed[] = [];
+  for (const p of value) {
+    if (
+      !isObject(p) ||
+      !exactKeys(p, ["name", "quantity"]) ||
+      !isText(p.name, MAX_PART_NAME_LENGTH) ||
+      typeof p.quantity !== "number" ||
+      !Number.isFinite(p.quantity)
+    )
+      return undefined;
+    out.push({ name: p.name, quantity: p.quantity });
+  }
+  return out;
+}
+
+export type CloseOutChanges = Partial<CloseOutValues>;
+
+/** Close-out fields from the API or a phone: only these, each well formed. */
+export function parseCloseOutChanges(value: unknown): CloseOutChanges | null {
+  if (!isObject(value)) return null;
+  const keys = Object.keys(value);
+  if (
+    keys.length === 0 ||
+    keys.some((k) => !(closeOutValueFields as readonly string[]).includes(k))
+  )
+    return null;
+  const out: CloseOutChanges = {};
+  for (const which of pickLists)
+    if (which in value) {
+      const pick = pickValueOf(value[which]);
+      if (pick === undefined) return null;
+      out[which] = pick;
+    }
+  if ("parts_used" in value) {
+    const parts = partsOf(value.parts_used);
+    if (parts === undefined) return null;
+    out.parts_used = parts;
+  }
+  if ("note" in value) {
+    const note = value.note;
+    if (note !== null && !isText(note, MAX_CLOSE_OUT_NOTE_LENGTH)) return null;
+    out.note = note;
+  }
+  return out;
+}
+
+export type CloseOutProblem =
+  | ReasonProblem
+  | "entry_unknown"
+  | "part_name_blank"
+  | "quantity"
+  | "too_many_parts";
+
+export type CloseOutValueField = (typeof closeOutValueFields)[number];
+
+const isQuantity = (q: number) =>
+  Number.isFinite(q) &&
+  q > 0 &&
+  q <= MAX_PART_QUANTITY &&
+  Number(q.toFixed(3)) === q;
+
+/**
+ * What is wrong with close-out fields typed by hand, or null. A pick names
+ * an entry on the work type's list at the site (retired ones too: it was
+ * offered when it was picked), or Other with a short description.
+ */
+export function closeOutChangesProblem(
+  changes: CloseOutChanges,
+  lists: PickLists,
+): { field: CloseOutValueField; problem: CloseOutProblem } | null {
+  for (const which of pickLists) {
+    const pick = changes[which];
+    if (!pick) continue;
+    if (pick.key === OTHER_KEY) {
+      const typed = pick.text.trim();
+      if (typed === "") return { field: which, problem: "blank" };
+      if (chars(typed) > MAX_OTHER_LENGTH)
+        return { field: which, problem: "too_long" };
+    } else if (!lists[which].some((e) => e.key === pick.key))
+      return { field: which, problem: "entry_unknown" };
+  }
+  if (changes.parts_used) {
+    if (changes.parts_used.length > MAX_PARTS)
+      return { field: "parts_used", problem: "too_many_parts" };
+    for (const part of changes.parts_used) {
+      const name = part.name.trim();
+      if (name === "")
+        return { field: "parts_used", problem: "part_name_blank" };
+      if (chars(name) > MAX_PART_NAME_LENGTH)
+        return { field: "parts_used", problem: "too_long" };
+      if (!isQuantity(part.quantity))
+        return { field: "parts_used", problem: "quantity" };
+    }
+  }
+  if (changes.note && chars(changes.note.trim()) > MAX_CLOSE_OUT_NOTE_LENGTH)
+    return { field: "note", problem: "too_long" };
+  return null;
+}
+
+/**
+ * The fields as Hum stores them: a list entry takes its name now, Other
+ * and part names are trimmed, a blank note is none. Call after
+ * `closeOutChangesProblem` finds nothing.
+ */
+export function normaliseCloseOutChanges(
+  changes: CloseOutChanges,
+  lists: PickLists,
+): CloseOutChanges {
+  const out: CloseOutChanges = {};
+  for (const which of pickLists) {
+    if (!(which in changes)) continue;
+    const pick = changes[which] ?? null;
+    out[which] =
+      pick === null
+        ? null
+        : pick.key === OTHER_KEY
+          ? { key: OTHER_KEY, text: pick.text.trim() }
+          : {
+              key: pick.key,
+              text:
+                lists[which].find((e) => e.key === pick.key)?.name ?? pick.text,
+            };
+  }
+  if ("parts_used" in changes)
+    out.parts_used =
+      changes.parts_used?.map((p) => ({
+        name: p.name.trim(),
+        quantity: p.quantity,
+      })) ?? null;
+  if ("note" in changes) {
+    const note = changes.note?.trim() ?? "";
+    out.note = note === "" ? null : note;
+  }
+  return out;
+}
+
+export function closeOutOf(row: unknown): CloseOut | null {
+  if (!isObject(row)) return null;
+  const orderId = id(row.id);
+  const site = id(row.site_id);
+  if (!orderId || !site) return null;
+  const pick = (v: unknown) => pickValueOf(v) ?? null;
+  const parts = partsOf(row.parts_used);
+  return {
+    id: orderId,
+    site_id: site,
+    problem: pick(row.problem ?? null),
+    cause: pick(row.cause ?? null),
+    remedy: pick(row.remedy ?? null),
+    parts_used: parts ?? null,
+    note: text(row.note),
+    confirmed_at: time(row.confirmed_at),
+    confirmed_by: text(row.confirmed_by),
+    confirmed_by_name: text(row.confirmed_by_name),
+    confirmed_for: id(row.confirmed_for),
+    confirmed_for_name: text(row.confirmed_for_name),
+    confirm_reason:
+      confirmReasons.find((r) => r === row.confirm_reason) ?? null,
+    confirm_note: text(row.confirm_note),
+    version: typeof row.version === "number" ? row.version : 0,
+  };
+}
+
+/**
+ * A close-out edit or confirm that reached Hum late (WO rule 18): after
+ * Close or Cancel, or after its author's access ended. Shown on the work
+ * order as late while a Supervisor decides it in the review queue; never
+ * written until accepted (product lead, #162; the #158 late-time pattern).
+ */
+export interface LateCloseOut {
+  review_id: string;
+  person_id: string;
+  kind: "edit" | CloseOutCommand["kind"];
+  late_reason: string;
+  late_at: string;
+  status: "open" | "resolved";
+  resolution: "accepted" | "noted" | "rejected" | null;
+}
+
+const lateKinds = ["edit", "confirm", "confirm_for"] as const;
+
+export function lateCloseOutOf(row: unknown): LateCloseOut | null {
+  if (!isObject(row)) return null;
+  const review = id(row.review_id);
+  const person = id(row.person_id);
+  const kind = lateKinds.find((k) => k === row.kind);
+  const lateAt = time(row.late_at);
+  const status =
+    row.status === "open" || row.status === "resolved" ? row.status : null;
+  const resolution =
+    row.resolution === "accepted" ||
+    row.resolution === "noted" ||
+    row.resolution === "rejected"
+      ? row.resolution
+      : null;
+  if (
+    !review ||
+    !person ||
+    !kind ||
+    !lateAt ||
+    !status ||
+    typeof row.late_reason !== "string"
+  )
+    return null;
+  return {
+    review_id: review,
+    person_id: person,
+    kind,
+    late_reason: row.late_reason,
+    late_at: lateAt,
+    status,
+    resolution,
+  };
+}
+
+export function emptyCloseOut(workOrderId: string, siteId: string): CloseOut {
+  return {
+    id: workOrderId,
+    site_id: siteId,
+    problem: null,
+    cause: null,
+    remedy: null,
+    parts_used: null,
+    note: null,
+    confirmed_at: null,
+    confirmed_by: null,
+    confirmed_by_name: null,
+    confirmed_for: null,
+    confirmed_for_name: null,
+    confirm_reason: null,
+    confirm_note: null,
+    version: 0,
+  };
+}
+
+// What Complete and Close wait for.
+
+export interface CloseOutState {
+  /** Required fields not filled, in the order people see them. */
+  missing: CloseOutField[];
+  /** A typed field is required and no one has confirmed the close-out. */
+  unconfirmed: boolean;
+  ready: boolean;
+}
+
+/**
+ * What a work order still needs before Complete or Close (WO rules 10 and
+ * 11): each required field filled (an explicit "No parts used" counts, an
+ * empty field never does; time worked is the time people logged), and a
+ * close-out with typed fields confirmed. No checklist exists yet (#171), so
+ * a required checklist never holds Complete back.
+ */
+export function closeOutMissing({
+  closeOut,
+  rule,
+  workedMs,
+  checklistDone = true,
+}: {
+  closeOut: CloseOutValues | null;
+  rule: CloseOutRule;
+  workedMs: number;
+  checklistDone?: boolean;
+}): CloseOutState {
+  const filled: Record<CloseOutField, boolean> = {
+    problem: closeOut?.problem != null,
+    cause: closeOut?.cause != null,
+    remedy: closeOut?.remedy != null,
+    parts: closeOut?.parts_used != null,
+    time: workedMs > 0,
+    checklist: checklistDone,
+  };
+  const missing = closeOutFields.filter(
+    (f) => rule.required.includes(f) && !filled[f],
+  );
+  const confirmed =
+    closeOut !== null &&
+    "confirmed_at" in closeOut &&
+    (closeOut as CloseOut).confirmed_at !== null;
+  const unconfirmed =
+    rule.required.some((f) => TYPED.includes(f)) && !confirmed;
+  return { missing, unconfirmed, ready: missing.length === 0 && !unconfirmed };
+}
+
+// Confirming.
+
+export type CloseOutCommand =
+  | { kind: "confirm"; seen: CloseOutValues }
+  | {
+      kind: "confirm_for";
+      seen: CloseOutValues;
+      /** The technician who can't confirm. */
+      for: string;
+      reason: ConfirmReason;
+      note: string | null;
+    };
+
+/**
+ * The role table row each confirm needs: the technician's own is the
+ * Start/Complete row (WO rule 8 checked by its authority); in someone's
+ * place is Q8's row.
+ */
+export const closeOutCommandAction = {
+  confirm: "startAndCompleteWork",
+  confirm_for: "confirmCloseOutForTechnician",
+} as const satisfies Record<CloseOutCommand["kind"], Action>;
+
+function valuesOf(value: unknown): CloseOutValues | null {
+  if (
+    !isObject(value) ||
+    !exactKeys(value, closeOutValueFields as readonly string[])
+  )
+    return null;
+  const parsed = parseCloseOutChanges(value);
+  return parsed ? (parsed as CloseOutValues) : null;
+}
+
+export function parseCloseOutCommand(value: unknown): CloseOutCommand | null {
+  if (!isObject(value)) return null;
+  const seen = valuesOf(value.seen);
+  if (!seen) return null;
+  if (value.kind === "confirm")
+    return exactKeys(value, ["kind", "seen"])
+      ? { kind: "confirm", seen }
+      : null;
+  if (
+    value.kind !== "confirm_for" ||
+    !exactKeys(value, ["kind", "seen", "for", "reason", "note"])
+  )
+    return null;
+  const person = id(value.for);
+  const reason = confirmReasons.find((r) => r === value.reason);
+  const note = value.note;
+  if (
+    !person ||
+    !reason ||
+    (note !== null && !isText(note, MAX_CONFIRM_NOTE_LENGTH))
+  )
+    return null;
+  return { kind: "confirm_for", seen, for: person, reason, note };
+}
+
+/** Other needs the reason in words (DESIGN #145, `145-34`). */
+export function confirmProblem(command: CloseOutCommand): ReasonProblem | null {
+  if (command.kind !== "confirm_for") return null;
+  const note = command.note?.trim() ?? "";
+  if (command.reason === "other" && note === "") return "blank";
+  return chars(note) > MAX_CONFIRM_NOTE_LENGTH ? "too_long" : null;
+}
+
+const samePick = (a: PickValue | null, b: PickValue | null) =>
+  a === null || b === null
+    ? a === b
+    : a.key === b.key && (a.key !== OTHER_KEY || a.text === b.text);
+
+/**
+ * Whether the close-out is still what the person saw when they confirmed.
+ * A list entry renamed since is the same pick.
+ */
+export function seenMatches(
+  seen: CloseOutValues,
+  now: CloseOutValues | null,
+): boolean {
+  const current = now ?? {
+    problem: null,
+    cause: null,
+    remedy: null,
+    parts_used: null,
+    note: null,
+  };
+  return (
+    pickLists.every((w) => samePick(seen[w], current[w])) &&
+    (seen.note ?? null) === (current.note ?? null) &&
+    JSON.stringify(seen.parts_used) === JSON.stringify(current.parts_used)
+  );
+}
+
+// Parts typed earlier at the site (Q11).
+
+/**
+ * Part names typed earlier at the site, for the one being typed: the most
+ * used first, names that start with it ahead of ones that contain it. Each
+ * is kept as it was typed, so near spellings stay apart.
+ */
+export function partSuggestions(
+  closeOuts: Iterable<{ parts_used: readonly PartUsed[] | null }>,
+  typed: string,
+  limit = 8,
+): string[] {
+  const uses = new Map<string, number>();
+  for (const c of closeOuts)
+    for (const p of c.parts_used ?? [])
+      uses.set(p.name, (uses.get(p.name) ?? 0) + 1);
+  const q = typed.trim().toLowerCase();
+  const rank = (name: string) => {
+    const lower = name.toLowerCase();
+    return q === "" || lower.startsWith(q) ? 0 : lower.includes(q) ? 1 : 2;
+  };
+  return [...uses.entries()]
+    .filter(([name]) => rank(name) < 2)
+    .sort(
+      ([a, ua], [b, ub]) => rank(a) - rank(b) || ub - ua || a.localeCompare(b),
+    )
+    .slice(0, limit)
+    .map(([name]) => name);
+}
+
+// An Admin's settings (#151): required fields, Close automatically and the
+// three lists per work type. Nothing on a list is ever removed.
+
+export interface PickEntryInput {
+  key: string | null;
+  name: string;
+  retired: boolean;
+}
+
+export interface CloseOutSettingInput {
+  version: number;
+  rules: Record<WorkType, CloseOutRule>;
+  lists: Record<WorkType, Record<PickList, PickEntryInput[]>>;
+}
+
+const MAX_PICKS = 100;
+
+function entryInputsOf(value: unknown): PickEntryInput[] | null {
+  if (!Array.isArray(value) || value.length > MAX_PICKS) return null;
+  const out: PickEntryInput[] = [];
+  for (const e of value) {
+    if (!isObject(e) || !exactKeys(e, ["key", "name", "retired"])) return null;
+    if (e.key !== null && (typeof e.key !== "string" || !KEY.test(e.key)))
+      return null;
+    if (
+      e.key === OTHER_KEY ||
+      !isText(e.name, MAX_PICK_NAME_LENGTH) ||
+      typeof e.retired !== "boolean"
+    )
+      return null;
+    out.push({ key: e.key, name: e.name, retired: e.retired });
+  }
+  return out;
+}
+
+export function parseCloseOutSettingInput(
+  value: unknown,
+): CloseOutSettingInput | null {
+  if (!isObject(value) || !exactKeys(value, ["version", "rules", "lists"]))
+    return null;
+  const { version } = value;
+  if (typeof version !== "number" || !Number.isInteger(version) || version < 0)
+    return null;
+  const rules = byType(value.rules, ruleOf);
+  const lists = byType(value.lists, (three) => {
+    if (!isObject(three) || !exactKeys(three, pickLists)) return null;
+    const out: Partial<Record<PickList, PickEntryInput[]>> = {};
+    for (const which of pickLists) {
+      const read = entryInputsOf(three[which]);
+      if (!read) return null;
+      out[which] = read;
+    }
+    return out as Record<PickList, PickEntryInput[]>;
+  });
+  return rules && lists ? { version, rules, lists } : null;
+}
+
+export type CloseOutSettingError =
+  | { error: "invalid"; field: "name"; problem: ReasonProblem }
+  | { error: "closeout_entry_kept" }
+  | { error: "closeout_entry_name_taken" };
+
+function savedList(
+  before: readonly PickEntry[],
+  input: readonly PickEntryInput[],
+  stamp: { by: string; at: string; newKey: () => string },
+): PickEntry[] | CloseOutSettingError {
+  const was = new Map(before.map((e) => [e.key, e]));
+  const keys = input.map((e) => e.key).filter((k): k is string => k !== null);
+  if (
+    new Set(keys).size !== keys.length ||
+    keys.some((k) => !was.has(k)) ||
+    before.some((e) => !keys.includes(e.key))
+  )
+    return { error: "closeout_entry_kept" };
+  for (const e of input) {
+    const name = e.name.trim();
+    if (name === "")
+      return { error: "invalid", field: "name", problem: "blank" };
+    if (chars(name) > MAX_PICK_NAME_LENGTH)
+      return { error: "invalid", field: "name", problem: "too_long" };
+  }
+  const saved = input.map((e): PickEntry => {
+    const old = e.key === null ? undefined : was.get(e.key);
+    const retired = e.retired
+      ? old?.retired_at
+        ? { retired_at: old.retired_at, retired_by: old.retired_by }
+        : { retired_at: stamp.at, retired_by: stamp.by }
+      : { retired_at: null, retired_by: null };
+    return { key: e.key ?? stamp.newKey(), name: e.name.trim(), ...retired };
+  });
+  const live = [
+    OTHER_LABEL.toLowerCase(),
+    ...livePicks(saved).map((e) => e.name.toLowerCase()),
+  ];
+  if (new Set(live).size !== live.length)
+    return { error: "closeout_entry_name_taken" };
+  return saved;
+}
+
+/**
+ * The setting as it will be saved: required fields in the order people see
+ * them, list names trimmed, newly retired entries stamped with who and
+ * when, restored ones cleared, new ones keyed. Every entry a list had stays
+ * on it (`closeout_entry_kept`), and no two live names, "Other" included,
+ * read the same.
+ */
+export function savedCloseOutSetting(
+  before: Pick<CloseOutSetting, "lists">,
+  input: Pick<CloseOutSettingInput, "rules" | "lists">,
+  stamp: { by: string; at: string; newKey: () => string },
+): Omit<CloseOutSetting, "version"> | CloseOutSettingError {
+  const lists: Partial<Record<WorkType, PickLists>> = {};
+  for (const type of workTypes) {
+    const three: Partial<PickLists> = {};
+    for (const which of pickLists) {
+      const saved = savedList(
+        before.lists[type][which],
+        input.lists[type][which],
+        stamp,
+      );
+      if ("error" in saved) return saved;
+      three[which] = saved;
+    }
+    lists[type] = three as PickLists;
+  }
+  return {
+    rules: input.rules,
+    lists: lists as Record<WorkType, PickLists>,
+  };
+}
+
+/** The rule for a work type at a site; unknown types read as Corrective's. */
+export function closeOutRuleFor(
+  setting: Pick<CloseOutSetting, "rules">,
+  workType: string,
+): CloseOutRule {
+  return isWorkType(workType)
+    ? setting.rules[workType]
+    : setting.rules.corrective;
+}
