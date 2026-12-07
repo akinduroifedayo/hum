@@ -880,8 +880,6 @@ export const mobile = {
   "mobile.audit.model.entryWho": "Hum",
   "mobile.audit.model.kindChips.label": "All",
   "mobile.audit.share-csv.shareAuditCsv.dialogTitle": "Export audit trail",
-  "mobile.audit.ui.monoFields": "Code",
-  "mobile.audit.ui.monoFields.2": "Serial number",
   "mobile.audit.ui.WasNow.was": "Hum",
   "mobile.audit.ui.WasNow.decision": "confirmed as read",
   "mobile.audit.ui.WasNow.decision.2": "typed, not read",
@@ -1165,8 +1163,6 @@ export const mobile = {
   "mobile.documents.model.groupTitles.parent": "Parent assets",
   "mobile.documents.model.groupTitles.asset_type": "Asset type",
   "mobile.documents.model.groupTitles.location": "Location",
-  "mobile.documents.ui.monoFamily": "JetBrainsMono",
-  "mobile.documents.ui.DocumentMeta.loader": "ExpoFontLoader",
   "mobile.documents.ui.DocumentProblem.label": "Try again",
   "mobile.documents.work-order-documents.workOrderDocumentsCopy.entry":
     "Instructions and documents",
