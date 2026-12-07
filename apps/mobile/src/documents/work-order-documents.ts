@@ -96,11 +96,6 @@ export const workOrderDocumentsCopy = {
       "mobile.documents.work-order-documents.workOrderDocumentsCopy.issuedWith",
       { number },
     ),
-  waitingVersion: (number: number) =>
-    t(
-      "mobile.documents.work-order-documents.workOrderDocumentsCopy.waitingVersion",
-      { number },
-    ),
   keepOnPhones: t(
     "mobile.documents.work-order-documents.workOrderDocumentsCopy.keepOnPhones",
   ),

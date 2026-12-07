@@ -1198,8 +1198,6 @@ export const mobile = {
     "Keep v{number}",
   "mobile.documents.work-order-documents.workOrderDocumentsCopy.issuedWith":
     "Issued with work order · v{number}",
-  "mobile.documents.work-order-documents.workOrderDocumentsCopy.waitingVersion":
-    "Version {number}",
   "mobile.documents.work-order-documents.workOrderDocumentsCopy.keepOnPhones":
     "Keep on phones",
   "mobile.documents.work-order-documents.workOrderDocumentsCopy.started":
