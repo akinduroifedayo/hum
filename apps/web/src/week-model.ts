@@ -3,8 +3,8 @@ import {
   buildPlannerWeek,
   capacityRatioText,
   formatHours,
-  isoWeekNumber,
   isoWeekday,
+  isoWeekNumber,
   type SiteCrew,
   type SiteShift,
   siteClock,
@@ -227,6 +227,18 @@ export function breakInIds(view: WeekView | null): ReadonlySet<string> {
   return new Set(view?.report?.breakIn.map((b) => b.work_order_id) ?? []);
 }
 
+/** A Break-in tile's accessible name: `WO-1093, Clear infeed jam, 3 h, break-in work`. */
+export function breakInTileName(
+  code: string,
+  title: string,
+  hours: number,
+  notReady: string | null,
+): string {
+  return [code, title, `${formatHours(hours)} h`, notReady, words.breakInName]
+    .filter((part): part is string => Boolean(part))
+    .join(", ");
+}
+
 /** A move touching a locked week asks for a reason; the baseline stays. */
 export function moveNeedsReason(
   view: WeekView | null,
@@ -318,7 +330,10 @@ export function scheduleChangesOf(
       code: order?.code ?? entry?.code ?? "",
       title: order?.title ?? entry?.title ?? "",
       move: `${from} → ${to}`,
-      by: words.byAt(c.actor_name, siteMoment(c.made_at ?? c.created_at, timeZone)),
+      by: words.byAt(
+        c.actor_name,
+        siteMoment(c.made_at ?? c.created_at, timeZone),
+      ),
       reason: c.reason,
       breakIn: breakIn.has(c.work_order_id),
     };
@@ -331,7 +346,10 @@ export function scheduleChangesOf(
     : [];
   const meta = week
     ? [
-        words.lockedBy(siteMoment(week.locked_at, timeZone), week.locked_by_name),
+        words.lockedBy(
+          siteMoment(week.locked_at, timeZone),
+          week.locked_by_name,
+        ),
         ...(!week.locked && week.unlocked_at && week.unlocked_by_name
           ? [
               words.unlockedBy(

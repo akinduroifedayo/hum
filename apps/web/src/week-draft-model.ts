@@ -1,14 +1,14 @@
 import {
-  checkList,
   capacityRatioText,
+  checkList,
   type DraftPlacement,
   type DraftRow,
   editDraftPlacement,
   formatHours,
   liveCrews,
   liveShifts,
-  placementProblem,
   type Proposal,
+  placementProblem,
   previewPlacement,
   proposeWeekDraft,
   type SiteCrew,
@@ -275,7 +275,11 @@ export function shiftCrewChoices(
         crewId: c.id,
         label: `${c.name} · ${shift.name}`,
       })),
-    { shiftId: shift.id, crewId: null, label: `${shift.name} · ${words.noCrew}` },
+    {
+      shiftId: shift.id,
+      crewId: null,
+      label: `${shift.name} · ${words.noCrew}`,
+    },
   ]);
 }
 

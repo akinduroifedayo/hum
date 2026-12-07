@@ -13,7 +13,8 @@ import type { WeekView } from "../src/week-api.ts";
 export const WEEK = "2026-12-07";
 export const ZONE = "America/Chicago";
 export const SITE = "00000000-0000-4000-8000-000000000001";
-const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const uuid = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 export const DAY_SHIFT: SiteShift = {
   id: uuid(11),
@@ -90,7 +91,9 @@ export const PERMIT_UNMET: WorkOrder["readiness"] = [
   },
 ];
 
-export function lockedWeek(over: Partial<PlannerWeekLock> = {}): PlannerWeekLock {
+export function lockedWeek(
+  over: Partial<PlannerWeekLock> = {},
+): PlannerWeekLock {
   return {
     id: uuid(31),
     site_id: SITE,
