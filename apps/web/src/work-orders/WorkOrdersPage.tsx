@@ -1266,7 +1266,7 @@ export function WorkOrdersPage({
               detail={detail}
               checklist={
                 <ChecklistSection
-                  key={order.id}
+                  key={`checklist-${order.id}`}
                   order={order}
                   api={api}
                   siteId={site.id}
