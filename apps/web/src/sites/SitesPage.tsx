@@ -346,6 +346,7 @@ function SitePanel({
           recordId={site.id}
           label={site.name}
           rail={false}
+          trailChevron
         />
       ) : (
         <p className="panel-note">{sitesCopy.emptySite(site.name)}</p>
@@ -573,6 +574,7 @@ export function SitesPage({
               disabled={!online}
               onClick={() => openForm({ kind: "new" })}
             >
+              <Icon id="plus" size={16} />
               {sitesCopy.newSite}
             </button>
           ) : null}

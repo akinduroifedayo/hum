@@ -13,6 +13,10 @@ export const holdReasonsCopy = {
     "Retired reasons are not offered for new holds, but stay in history on past work orders.",
   usedCount: (n: number) =>
     n === 0 ? "Not used yet" : n === 1 ? "Used once" : `Used ${n} times`,
+  rename: "Rename",
+  renameLabel: (name: string) => `Rename ${name}`,
+  saveName: "Save",
+  cancelName: "Cancel",
   retire: "Retire",
   restore: "Restore",
   moveUp: (name: string) => `Move ${name} up`,

@@ -59,6 +59,18 @@
 .ai-banner.is-ready {
   border: 1px solid var(--border-hairline);
 }
+/* Off is the neutral note: tray fill, hairline, info icon in secondary ink. */
+.ai-banner.is-off {
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: var(--space-sm);
+  border: 1px solid var(--border-hairline);
+}
+/* The icon spans both lines, so the title and the line fill the second column. */
+.ai-banner.is-off > .shell-icon {
+  grid-row: span 2;
+  margin-top: 2px;
+  color: var(--text-secondary);
+}
 .ai-banner.is-unavailable {
   border: 1px solid var(--interlock-blocked-border);
   background: var(--signal-amber-bg);

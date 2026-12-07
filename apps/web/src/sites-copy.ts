@@ -36,7 +36,7 @@ export const sitesCopy = {
     by ? `Created ${day} by ${by}` : `Created ${day}`,
   today: "today",
   editSite: "Edit site",
-  newSite: "+ New site",
+  newSite: "New site",
   siteDetails: (name: string) => `${name} details`,
   closeDetails: "Close details",
   rows: {

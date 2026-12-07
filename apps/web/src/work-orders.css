@@ -1245,6 +1245,41 @@
   width: 100%;
   min-width: 112px;
 }
+/* Below 768px: one group per urgency, the Priority select trailing each Crit row. */
+.pri-groups {
+  display: grid;
+  gap: var(--space-xl);
+  margin-bottom: var(--space-lg);
+}
+.pri-group {
+  display: grid;
+  gap: var(--space-unit);
+  min-width: 0;
+}
+.pri-group-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+.pri-group-rows {
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-hairline);
+}
+.pri-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  min-height: 48px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.pri-group-row .pri-select {
+  width: auto;
+  flex: 0 1 160px;
+}
 .pri-targets {
   display: grid;
   gap: var(--space-lg);
@@ -1998,70 +2033,96 @@ td.wo-muted {
   border-top: 1px solid var(--border-hairline);
 }
 
+/* A reason row: icon, name, meta, then the trailing lane. Renaming swaps the
+   name and meta for one field and the lane for its Save/Cancel. */
 .wo-hold-settings-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto auto;
+  grid-template-areas: "icon name meta actions";
   align-items: center;
   gap: 10px;
-  padding: 10px 0;
+  min-height: 48px;
+  padding: 6px 0;
   border-bottom: 1px solid var(--border-hairline);
-  flex-wrap: wrap;
+}
+.wo-hold-settings-row.is-renaming {
+  grid-template-areas: "icon name name actions";
 }
 
+.wo-hold-row-icon {
+  grid-area: icon;
+}
+
+.wo-hold-name,
+.wo-hold-retired-name,
 .wo-hold-settings-input {
-  flex: 1 1 220px;
-  min-width: 160px;
+  grid-area: name;
+  min-width: 0;
+}
+
+.wo-hold-name {
+  justify-self: start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: text;
 }
 
 .wo-hold-retired-name {
-  flex: 1 1 220px;
+  font-size: 14px;
+  font-weight: 500;
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .wo-hold-used {
+  grid-area: meta;
   font-size: 12px;
   white-space: nowrap;
 }
 
 .wo-hold-row-controls {
+  grid-area: actions;
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
+}
+
+.wo-hold-rename {
+  min-height: 32px;
+  padding-inline: var(--space-unit);
+  font-size: 13px;
+}
+
+/* Narrow: icon + name on line 1, meta + the lane on line 2. */
+@media (max-width: 767px) {
+  .wo-hold-settings-row {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "icon name name"
+      ". meta actions";
+    row-gap: var(--space-unit);
+  }
+  .wo-hold-settings-row.is-renaming {
+    grid-template-areas:
+      "icon name name"
+      ". . actions";
+  }
 }
 
 @media (max-width: 767px) {
   .wo-resume-group {
     align-items: flex-start;
   }
-}
-
-.wo-settings-sheet {
-  display: flex;
-  flex-direction: column;
-  padding: 24px 32px;
-  gap: 20px;
-  overflow-y: auto;
-}
-
-.wo-settings-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--border-hairline);
-}
-
-.wo-settings-head-left {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.wo-settings-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .wo-settings-body {

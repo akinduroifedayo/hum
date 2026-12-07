@@ -1,4 +1,5 @@
 import {
+  type CriticalityLevel,
   criticalityLevels,
   currentSite,
   type Priority,
@@ -6,6 +7,7 @@ import {
   priorities,
   type Session,
   type TargetUnit,
+  type Urgency,
   urgencies,
   urgencyLabels,
   urgencyLines,
@@ -18,6 +20,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { SheetNote } from "../auth/Field.tsx";
@@ -69,6 +72,22 @@ type Load =
   | { kind: "loaded"; saved: PrioritySetting; draft: PriorityDraft };
 
 type Phase = "idle" | "saving" | "stale" | "offline" | "error";
+
+/** Below 768px the matrix is one group per urgency; one widget per cell either way. */
+const groupsQuery = "(width < 768px)";
+
+function subscribeGroups(onChange: () => void) {
+  const media = window.matchMedia(groupsQuery);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function useUrgencyGroups(): boolean {
+  return useSyncExternalStore(
+    subscribeGroups,
+    () => window.matchMedia(groupsQuery).matches,
+  );
+}
 
 /**
  * Settings › Priority (#156, the #151 interim entry): the matrix page and a
@@ -431,61 +450,85 @@ function TablePage({
   onEdit: (draft: PriorityDraft) => void;
   onTargets: () => void;
 }) {
+  const groups = useUrgencyGroups();
+  const cell = (urgency: Urgency, level: CriticalityLevel) => (
+    <select
+      className="hum-input pri-select"
+      aria-label={words.cellLabel(urgencyLabels[urgency], level)}
+      value={draft.table[urgency][level]}
+      disabled={disabled}
+      onChange={(e) =>
+        onEdit(
+          withCell(draft, urgency, level, Number(e.target.value) as Priority),
+        )
+      }
+    >
+      {priorities.map((p) => (
+        <option key={p} value={p}>
+          {`Priority ${p}`}
+        </option>
+      ))}
+    </select>
+  );
   return (
     <>
       <p className="ai-row-detail pri-intro">{words.tableIntro}</p>
-      <table className="pri-table">
-        <thead>
-          <tr>
-            <th scope="col" className="pri-cell pri-col">
-              {words.urgency}
-            </th>
-            {criticalityLevels.map((level) => (
-              <th key={level} scope="col" className="pri-cell pri-col">
-                {words.crit(level)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
+      {groups ? (
+        <div className="pri-groups">
           {urgencies.map((urgency) => (
-            <tr key={urgency}>
-              <th scope="row" className="pri-cell">
-                <span className="pri-urgency">
-                  <span className="ai-row-label">{urgencyLabels[urgency]}</span>
-                  <span className="ai-row-detail">{urgencyLines[urgency]}</span>
-                </span>
+            <section key={urgency} className="pri-group">
+              <h2 className="pri-group-name">{urgencyLabels[urgency]}</h2>
+              <p className="ai-row-detail">{urgencyLines[urgency]}</p>
+              <ul className="pri-group-rows">
+                {criticalityLevels.map((level) => (
+                  <li key={level} className="pri-group-row">
+                    <span className="ai-row-label" aria-hidden="true">
+                      {words.crit(level)}
+                    </span>
+                    {cell(urgency, level)}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <table className="pri-table">
+          <thead>
+            <tr>
+              <th scope="col" className="pri-cell pri-col">
+                {words.urgency}
               </th>
               {criticalityLevels.map((level) => (
-                <td key={level} className="pri-cell">
-                  <select
-                    className="hum-input pri-select"
-                    aria-label={words.cellLabel(urgencyLabels[urgency], level)}
-                    value={draft.table[urgency][level]}
-                    disabled={disabled}
-                    onChange={(e) =>
-                      onEdit(
-                        withCell(
-                          draft,
-                          urgency,
-                          level,
-                          Number(e.target.value) as Priority,
-                        ),
-                      )
-                    }
-                  >
-                    {priorities.map((p) => (
-                      <option key={p} value={p}>
-                        {`Priority ${p}`}
-                      </option>
-                    ))}
-                  </select>
-                </td>
+                <th key={level} scope="col" className="pri-cell pri-col">
+                  {words.crit(level)}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {urgencies.map((urgency) => (
+              <tr key={urgency}>
+                <th scope="row" className="pri-cell">
+                  <span className="pri-urgency">
+                    <span className="ai-row-label">
+                      {urgencyLabels[urgency]}
+                    </span>
+                    <span className="ai-row-detail">
+                      {urgencyLines[urgency]}
+                    </span>
+                  </span>
+                </th>
+                {criticalityLevels.map((level) => (
+                  <td key={level} className="pri-cell">
+                    {cell(urgency, level)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <button
         type="button"
         className="ai-row ai-section-link"
