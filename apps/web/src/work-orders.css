@@ -1297,3 +1297,22 @@ td.wo-muted {
   flex-wrap: wrap;
   gap: 8px;
 }
+.triage-proposal-labels {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.triage-ai {
+  color: var(--signal-focus);
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 12px;
+  padding: 1px 6px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.triage-filter[aria-pressed="true"] {
+  outline: 1px solid var(--signal-focus);
+}

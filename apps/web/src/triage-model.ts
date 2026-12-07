@@ -277,6 +277,8 @@ export function failureText(failure: TriageFailure): string | null {
     case "request_work_order_locked":
     case "request_work_order_missing":
       return words.locked("That work order");
+    case "related_request_unavailable":
+      return words.relatedUnavailable;
     case "work_order_asset_retired":
       return words.retired;
     case "invalid":
@@ -295,6 +297,7 @@ export function failureReloads(failure: TriageFailure): boolean {
     failure.error === "not_found" ||
     failure.error === "request_work_order_locked" ||
     failure.error === "request_work_order_missing" ||
+    failure.error === "related_request_unavailable" ||
     failure.error === "role_refused"
   );
 }

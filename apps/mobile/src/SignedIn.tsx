@@ -124,6 +124,7 @@ import {
   decisionFields as triageDecisionFields,
 } from "./requests/model.ts";
 import type { PhoneRequests } from "./requests/RequestsSection";
+import { useSuggestions } from "./requests/useSuggestions.ts";
 import type { StoreStatus } from "./shell/copy";
 import { DevGroup } from "./shell/DevGroup";
 import { PhoneShell } from "./shell/PhoneShell";
@@ -516,6 +517,13 @@ export function SignedIn({
         )
       : null;
   }, [ready, mayReadRecords, siteId, revision, heldKey, timeZone]);
+  const requestSuggestions = useSuggestions(
+    server,
+    token,
+    siteId,
+    requestsData,
+    connection === "online" && !networkDown,
+  );
   const subTypes = useMemo(() => {
     void revision;
     return ready && store.current ? subTypesOf(store.current) : [];
@@ -1189,6 +1197,7 @@ export function SignedIn({
     opened && requestsData
       ? {
           data: requestsData,
+          suggestions: requestSuggestions,
           orders: workOrderData.orders,
           placeOf: (request) => {
             const asset = request.asset_id

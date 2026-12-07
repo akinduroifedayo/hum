@@ -126,6 +126,7 @@ import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
 import type { NameplateService } from "./nameplate.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
 import type { PeopleService } from "./people.ts";
+import type { createRequestSuggestions } from "./request-suggestions.ts";
 import {
   DEVICE_COOKIE,
   isDevice,
@@ -758,6 +759,7 @@ export function createApp({
     documents?: DocumentsService;
     /** Without it, the request routes don't exist. */
     requests?: RequestsService;
+    requestSuggestions?: ReturnType<typeof createRequestSuggestions>;
     /** Without it, the nameplate reading routes don't exist. */
     nameplate?: NameplateService;
   };
@@ -789,6 +791,7 @@ export function createApp({
     media,
     documents,
     requests,
+    requestSuggestions,
     nameplate,
   } = services;
 
@@ -1855,6 +1858,24 @@ export function createApp({
       if (range)
         c.header("Content-Range", `bytes ${start}-${end}/${file.byte_size}`);
       return c.body(new Uint8Array(bytes), range ? 206 : 200);
+    });
+  }
+
+  if (requestSuggestions) {
+    app.post("/api/sites/:siteId/requests/:id/suggestion", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const { siteId, id } = c.req.param();
+      if (!UUID.test(siteId) || !UUID.test(id))
+        return c.json({ error: "not_found" }, 404);
+      const result = await requestSuggestions.read(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        id.toLowerCase(),
+      );
+      if ("error" in result)
+        return c.json(result, result.error === "role_refused" ? 403 : 404);
+      return c.json(result);
     });
   }
 
