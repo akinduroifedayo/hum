@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after, describe, it } from "node:test";
+import { after, describe, it, mock } from "node:test";
 import {
   type CloseOut,
   type CloseOutView,
@@ -746,6 +746,59 @@ describe("Complete from the sheet on the phone, with no signal (#162)", () => {
       ],
     );
     store.close();
+  });
+
+  it("orders Hum's answer by the outbox, not the clock, when the phone's clock steps back (#396)", async () => {
+    const start = Date.now();
+    mock.timers.enable({ apis: ["Date"], now: start });
+    try {
+      const store = phone([], true, () => false);
+      logTime(store, WO, MARCO, {
+        kind: "manual",
+        started_at: at("08:00"),
+        ended_at: at("09:40"),
+      });
+      assert.ok(completeWithCloseOut(store, WO, typed, holds(store), now()).ok);
+      mock.timers.setTime(start - 60_000);
+      const pulls: Transport = {
+        push: () => Promise.reject(new TransportError("push failed: offline")),
+        pull: async () => ({
+          sites: [SITE],
+          pages: [{ site_id: SITE, cursor: "c2", more: false, rows: [] }],
+        }),
+      };
+      const engine = new SyncEngine(store, pulls);
+      assert.equal(await engine.pull(), true);
+      assert.equal(await engine.push(), false);
+
+      const sent: [string, boolean][] = [];
+      const back: Transport = {
+        async push({ changes }) {
+          for (const c of changes)
+            sent.push([c.table, c.made_offline === true]);
+          return {
+            receipts: changes.map((c) => ({
+              change_id: c.change_id,
+              outcome: "applied" as const,
+              record_version: 1,
+              field_versions: {},
+              conflicts: [],
+            })),
+          };
+        },
+        pull: () => Promise.reject(new TransportError("not needed")),
+      };
+      assert.equal(await new SyncEngine(store, back).push(), true);
+      assert.deepEqual(
+        sent.filter(([table]) => table !== "work_order_time").slice(1),
+        [
+          ["work_order_closeout", false],
+          ["work_order", false],
+        ],
+      );
+    } finally {
+      mock.timers.reset();
+    }
   });
 
   it("keeps made_offline false when the first upload try reaches Hum", async () => {
