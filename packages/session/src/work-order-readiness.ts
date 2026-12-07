@@ -408,8 +408,7 @@ export function readinessCount(unmet: number, total: number): string | null {
   return unmet > 0
     ? t("session.work-order-readiness.readinessCount", {
         unmet,
-        total,
-        value: total === 1 ? "check" : "checks",
+        count: total,
       })
     : t("session.work-order-readiness.readinessCount.2", { total });
 }

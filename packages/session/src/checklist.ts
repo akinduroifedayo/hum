@@ -911,12 +911,16 @@ export function outsideLimitsLine(
   const check = readingCheck(step, reading);
   if (check.within) return null;
   const digits = places(reading, check.limit);
-  return t("session.checklist.outsideLimitsLine", {
-    readingLine: readingLine(step, reading),
-    fixed: fixed(check.by, digits),
-    side: check.side,
-    fixed2: fixed(check.limit, digits),
-  });
+  return t(
+    check.side === "over"
+      ? "session.checklist.outsideLimitsLine.over"
+      : "session.checklist.outsideLimitsLine.under",
+    {
+      readingLine: readingLine(step, reading),
+      fixed: fixed(check.by, digits),
+      fixed2: fixed(check.limit, digits),
+    },
+  );
 }
 
 /** The limits as a line under a reading step: `Limits 2.0–11.0 mm/s`, `At most 11 mm/s`. */

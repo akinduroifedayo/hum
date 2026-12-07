@@ -249,17 +249,20 @@ export function nameplateAiLine(
   const c = counts(fields);
   if (c.read === 0) return null;
   const hum = t("session.nameplate.nameplateAiLine.hum.2", {
-    read: c.read,
-    value: c.read === 1 ? "field" : "fields",
+    count: c.read,
     value2:
       c.notRead > 0
         ? t("session.nameplate.nameplateAiLine.hum", { notRead: c.notRead })
         : "",
   });
   if (c.cleared > 0)
-    return `${hum} ${firstName} cleared them and typed the values.`;
+    return t("session.nameplate.nameplateAiLine.cleared", { hum, firstName });
   if (c.confirmed === c.read && c.typed === 0)
-    return `${hum} ${firstName} confirmed ${c.read === 1 ? "it" : t("session.nameplate.nameplateAiLine", { read: c.read })} as read.`;
+    return t("session.nameplate.nameplateAiLine.confirmed", {
+      hum,
+      firstName,
+      count: c.read,
+    });
   const parts = [
     c.confirmed > 0
       ? t("session.nameplate.nameplateAiLine.parts", { confirmed: c.confirmed })

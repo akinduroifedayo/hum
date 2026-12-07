@@ -356,12 +356,18 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
         : value?.kind === "reading"
           ? String(value.reading)
           : (value?.note ?? null);
-    return [{ field: "Checklist result", was: null, now }];
+    return [
+      {
+        field: t("session.review.wasNowOf.field.checklistResult"),
+        was: null,
+        now,
+      },
+    ];
   }
   if (entry.table_name === "checklist_signoff")
     return [
       {
-        field: "Checklist",
+        field: t("session.review.wasNowOf.field.checklist"),
         was: null,
         now: t("session.review.wasNowOf.now.3"),
       },
@@ -388,15 +394,23 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
     if (!decision) return [];
     const rows: WasNow[] = [
       {
-        field: "Request state",
+        field: t("session.review.wasNowOf.field.requestState"),
         was: isRequestState(was?.state) ? REQUEST_STATES[was.state] : null,
         now: REQUEST_STATES[TRIAGE_STATES[decision.kind]],
       },
     ];
     if (decision.kind === "approve")
-      rows.push({ field: "Title", was: null, now: decision.title });
+      rows.push({
+        field: t("session.review.wasNowOf.field.title"),
+        was: null,
+        now: decision.title,
+      });
     if (decision.kind === "reject")
-      rows.push({ field: "Reason", was: null, now: decision.reason });
+      rows.push({
+        field: t("session.review.wasNowOf.field.reason"),
+        was: null,
+        now: decision.reason,
+      });
     return rows;
   }
   if (entry.op === "command" && entry.table_name === "work_order") {
@@ -406,7 +420,7 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
         isPriority(p) ? t("session.review.wasNowOf.priority", { p }) : null;
       return [
         {
-          field: "Priority",
+          field: t("session.review.wasNowOf.field.priority"),
           was: priority(was?.priority),
           now: priority(change.to),
         },
@@ -439,7 +453,13 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
       typeof status === "string" && status in workOrderStatusLabels
         ? workOrderStatusLabels[status as keyof typeof workOrderStatusLabels]
         : null;
-    return [{ field: "Status", was: label(was?.status), now: label(to) }];
+    return [
+      {
+        field: t("session.review.wasNowOf.field.status"),
+        was: label(was?.status),
+        now: label(to),
+      },
+    ];
   }
   if (entry.op === "command")
     return Object.entries(
