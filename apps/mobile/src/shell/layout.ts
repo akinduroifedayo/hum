@@ -1,3 +1,4 @@
+import { humMarkTiles } from "@hum/session";
 import {
   type NativePlatform,
   type NativeTypeRole,
@@ -66,7 +67,8 @@ export const chip = {
  */
 export const barLabels = {
   pill: { type: "meta", mono: true, ios: 15 },
-  siteChip: { type: "telemetry", mono: true, ios: 15 },
+  // iOS ignores a maxFontSizeMultiplier below 1. Keep the 16pt telemetry size.
+  siteChip: { type: "telemetry", mono: true, ios: 16 },
   scanTitle: { type: "body", mono: false, ios: 17 },
   scanSite: { type: "meta", mono: false, ios: 13 },
   scanTool: { type: "meta", mono: false, ios: 15 },
@@ -194,8 +196,9 @@ export function headerLayout(input: {
   const room =
     input.windowWidth -
     screenMargin * 2 -
+    humMarkTiles.rootBar.tile -
     chipWidth -
-    headerGap * 2 -
+    headerGap * 3 -
     touchTarget[input.platform].size;
   return {
     pill: pillFit(input.platform, input.fontScale, input.pillLabel, room),

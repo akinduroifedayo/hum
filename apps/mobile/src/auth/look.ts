@@ -4,7 +4,6 @@ import { largeTextScale } from "../shell/layout.ts";
 /** DESIGN.md "Phone auth screens": sizes that differ by platform. */
 export const look = {
   ios: {
-    mark: 44,
     title: 32,
     titleLine: 38,
     titleWeight: "700",
@@ -18,7 +17,6 @@ export const look = {
     eyeIcon: 22,
   },
   android: {
-    mark: 48,
     title: 28,
     titleLine: 36,
     /** Material Headline 28/36. */

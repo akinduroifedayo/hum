@@ -43,12 +43,6 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M5 8.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5M10 12.5h4" />
     </>
   ),
-  brand: (
-    <>
-      <path d="M6 10.875v2.25M18 11.25v1.5" opacity="0.6" />
-      <path d="M10 7.125v9.75M14 9.375v5.25" />
-    </>
-  ),
   doc: (
     <>
       <rect x="5" y="3" width="14" height="18" rx="2" />
@@ -401,9 +395,7 @@ export function Icon({ id, size = 18 }: { id: IconId; size?: number }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={
-        id === "brand" ? 2.25 : id.startsWith("status-") ? 1.75 : 1.5
-      }
+      strokeWidth={id.startsWith("status-") ? 1.75 : 1.5}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

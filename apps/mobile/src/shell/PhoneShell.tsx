@@ -1,4 +1,9 @@
-import { currentSite, flagsScope, type Session } from "@hum/session";
+import {
+  currentSite,
+  flagsScope,
+  humMarkTiles,
+  type Session,
+} from "@hum/session";
 import {
   disabledOpacity,
   humTheme,
@@ -69,6 +74,7 @@ import {
   titleWordMinScale,
   touchTarget,
 } from "./layout.ts";
+import { HumMarkTile } from "./mark";
 import { BarPill, BarText } from "./parts";
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
@@ -183,7 +189,7 @@ function Header(props: HeaderProps) {
   );
 }
 
-/** The site chip, the sync pill and Scan: the row that stays pinned. */
+/** The Hum mark, the site chip, the sync pill and Scan: the row that stays pinned. */
 function HeaderBar({
   session,
   onOpenSheet,
@@ -204,6 +210,12 @@ function HeaderBar({
   const dark = scheme === "dark";
   return (
     <View style={styles.topRow}>
+      <HumMarkTile
+        size={humMarkTiles.rootBar.tile}
+        radius={humMarkTiles.rootBar.radius}
+        mark={humMarkTiles.rootBar.mark}
+        label={header.hum}
+      />
       <Press
         label={header.siteChip(site.name)}
         onPress={onOpenSheet}

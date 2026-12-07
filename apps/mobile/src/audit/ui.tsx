@@ -1,4 +1,8 @@
-import { auditDisplayFields, auditEntryTitle } from "@hum/session";
+import {
+  auditDisplayFields,
+  auditEntryTitle,
+  humMarkTiles,
+} from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import {
   Fragment,
@@ -22,6 +26,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { HumMark } from "../shell/mark";
 import { toneColors } from "../shell/parts";
 import type { Tone } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -104,8 +109,7 @@ const recordIcons: Record<string, IconName> = {
   organisation: "sliders",
 };
 
-const sourceIcons: Record<Exclude<AuditSource, "Person">, IconName> = {
-  Hum: "waveform",
+const sourceIcons: Record<Exclude<AuditSource, "Person" | "Hum">, IconName> = {
   Import: "upload",
   "Sensor feed": "waveform",
   Agent: "layers",
@@ -324,11 +328,18 @@ function KindTile({
           { backgroundColor: tray, borderColor: colors.hairline },
         ]}
       >
-        <Icon
-          name={sourceIcons[entry.source]}
-          size={18}
-          color={colors.textPrimary}
-        />
+        {entry.source === "Hum" ? (
+          <HumMark
+            height={humMarkTiles.source.mark}
+            color={colors.textPrimary}
+          />
+        ) : (
+          <Icon
+            name={sourceIcons[entry.source]}
+            size={18}
+            color={colors.textPrimary}
+          />
+        )}
       </View>
     );
   return (

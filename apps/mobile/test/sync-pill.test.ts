@@ -97,11 +97,14 @@ describe("the sync pill at every text size (#263)", () => {
         siteCode: "D02",
         pillLabel,
       }).pill;
-    assert.equal(shell(ios.large), "full");
+    // The root bar leads with the 28pt Hum mark tile (#296), so the longest
+    // label keeps its suffix from a 430pt phone.
+    assert.equal(shell(ios.large, uploading, 430), "full");
+    assert.equal(shell(ios.large), "word");
     assert.equal(shell(ios.ax5), "word");
     assert.equal(shell(ios.ax1, "Queued · 2"), "full");
     assert.equal(
-      shell(ios.ax5, uploading, 390),
+      shell(ios.ax5, uploading, 430),
       "full",
       "the site chip holds at its cap, leaving the pill room",
     );

@@ -648,6 +648,7 @@ Values in *Hum accents*. The tag chip replaces every bare mono ID on rows, trays
 | iOS sign-in, forgot password, first run | `44pt`, radius `12pt` | `28pt` high | `hum-mark-white.svg` |
 | Android sign-in, forgot password, first run | `48dp`, radius `12dp` | `30dp` high | `hum-mark-white.svg` |
 | Narrow web top bar (`<768px`), signed in and signed out (`52px`) | `32px`, radius `9px` | `20px` high | `hum-mark-white.svg` |
+| Public request and status header | `28px`, radius `8px` | `18px` high | `hum-mark-white.svg` |
 | Audit `Hum` source, table cell | none: monochrome, in the `20px` icon lane | `16px` | `hum-mark-16-*` path, filled `currentColor` (`--text-secondary`) |
 | Audit `Hum` source tile, entry panel and phones | the neutral source tile, like other sources (no violet) | `16px` | `hum-mark-16-*` path, filled `currentColor` |
 

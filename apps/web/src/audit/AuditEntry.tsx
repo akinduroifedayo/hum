@@ -2,6 +2,7 @@ import {
   auditDisplayFields,
   auditEntryTitle,
   auditMonoValue,
+  humMarkTiles,
 } from "@hum/session";
 import { useState } from "react";
 import type { AuditEntryView, AuditField, AuditSource } from "../audit-api.ts";
@@ -16,20 +17,23 @@ import {
   valueText,
   whoLine,
 } from "../audit-model.ts";
+import { HumMark } from "../shell/HumMark.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 
 // One entry anatomy for the site trail and every record's Activity
 // (Foundation rule 13, DESIGN.md "Two surfaces, one entry anatomy").
 
-const sourceIcon: Record<Exclude<AuditSource, "Person">, IconId> = {
-  Hum: "brand",
+const sourceIcon: Record<Exclude<AuditSource, "Person" | "Hum">, IconId> = {
   Import: "source-import",
   "Sensor feed": "source-sensor",
   Agent: "source-agent",
 };
 
-/** An automatic source's line glyph; a person has none (never drawn as a person). */
+/**
+ * An automatic source's line glyph; a person has none (never drawn as a
+ * person). `Hum` is its monochrome mark, always the 16px file.
+ */
 export function SourceGlyph({
   source,
   size = 14,
@@ -37,9 +41,9 @@ export function SourceGlyph({
   source: AuditSource;
   size?: number;
 }) {
-  return source === "Person" ? null : (
-    <Icon id={sourceIcon[source]} size={size} />
-  );
+  if (source === "Person") return null;
+  if (source === "Hum") return <HumMark height={humMarkTiles.source.mark} />;
+  return <Icon id={sourceIcon[source]} size={size} />;
 }
 
 export function SourceTile({ source }: { source: AuditSource }) {
