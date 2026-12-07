@@ -34,12 +34,13 @@ ALTER TABLE document_version
   ADD CONSTRAINT document_version_approved
     CHECK (num_nulls(approved_at, approved_by, approved_by_name, approved_role) IN (0, 4));
 
--- Work has started once the work order is In progress or past it, or has
--- ever been In progress: moving it back to Scheduled doesn't undo that.
+-- Work has started once the work order has ever been In progress: moving it
+-- back to Scheduled doesn't undo that, and a hold taken before it started
+-- (from Approved, Planned or Scheduled) doesn't count.
 CREATE FUNCTION hum_work_order_started(work_order uuid) RETURNS boolean
 LANGUAGE sql STABLE AS $$
   SELECT EXISTS (SELECT 1 FROM work_order w WHERE w.id = $1
-                 AND w.status IN ('in_progress', 'on_hold', 'complete', 'closed'))
+                 AND w.status IN ('in_progress', 'complete', 'closed'))
       OR EXISTS (SELECT 1 FROM work_order_event e
                  WHERE e.work_order_id = $1 AND e.to_status = 'in_progress')
 $$;

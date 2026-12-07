@@ -610,6 +610,35 @@ describe("Use vN (Doc rule 5)", () => {
     );
   });
 
+  it("still moves the version while work is on hold from before it started", async () => {
+    const s = await site("Held Plant");
+    const wo = await workOrder(s);
+    const steps = await add(
+      as("Planner"),
+      { kind: "work_order", id: wo },
+      "Belt steps",
+    );
+    const v2 = await newVersion(as("Supervisor"), steps.id);
+    const held = await call(
+      as("Planner"),
+      "POST",
+      `/api/work-orders/${wo}/hold`,
+      {
+        from: "approved",
+        reason_key: "parts",
+      },
+    );
+    assert.equal(held.status, 200, JSON.stringify(held.body));
+    const moved = await call(
+      as("Planner"),
+      "POST",
+      `/api/work-orders/${wo}/documents/${steps.id}/use`,
+      { version_id: v2, seen: steps.version },
+    );
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    assert.equal(rowOf(moved, steps.id).open.id, v2);
+  });
+
   it("moves a safety procedure only to an approved version", async () => {
     const s = await site("Safety Version Plant");
     const wo = await workOrder(s);

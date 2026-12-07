@@ -39,7 +39,7 @@ export interface InstructionRecord {
 }
 
 export interface WorkOrderDocumentsInput {
-  /** The work order is In progress or past it, or has been (`hum_work_order_started`). */
+  /** The work order has ever been In progress (`hum_work_order_started`). */
   started: boolean;
   instructions: readonly InstructionRecord[];
   chain: DocumentChain;
