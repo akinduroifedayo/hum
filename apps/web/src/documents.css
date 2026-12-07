@@ -761,6 +761,10 @@
   color: var(--text-muted);
 }
 
+.doc-subline > .hum-type-telemetry {
+  font-size: var(--helper-size);
+}
+
 .doc-subline-action {
   height: 28px;
   padding: 0 var(--space-md);
@@ -789,15 +793,19 @@
     height: 44px;
   }
 
-  .doc-row--stack > .doc-row-main {
+  .doc-row-main:has(.doc-chips > *) {
     flex-wrap: wrap;
   }
 
-  .doc-row--stack .doc-chips {
+  .doc-row-main .doc-chips {
     order: 3;
     flex-basis: 100%;
     justify-content: flex-start;
     padding-inline-start: calc(24px + var(--space-md));
+  }
+
+  .doc-row-main .doc-chips:empty {
+    display: none;
   }
 }
 

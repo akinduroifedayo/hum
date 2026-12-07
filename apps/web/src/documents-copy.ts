@@ -88,7 +88,7 @@ export const words = {
   notShownOnFieldWork: "Waiting for approval · not shown on field work",
   approve: (n: number) => `Approve v${n}`,
   approveBody: (n: number) =>
-    `Check v${n} above before approving. Field work sees only approved versions.`,
+    `Check v${n} before approving. Field work sees only approved versions.`,
   approveFailed: "Couldn't approve this version. Try again.",
   approvedToast: (n: number) => `v${n} approved`,
   versionSummary: (issued: number, newest: number | null) =>

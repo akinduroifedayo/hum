@@ -258,7 +258,9 @@ function Row({
         <span className="doc-title">{row.title}</span>
         <span className="doc-meta hum-type-telemetry">{meta}</span>
       </span>
-      <Chips chips={technicalChips(row)} />
+      <span className="doc-chips">
+        <Chips chips={technicalChips(row)} />
+      </span>
     </>
   );
   return (
