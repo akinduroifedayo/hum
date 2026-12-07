@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type CriticalityLevel,
   criticalityLevels,
@@ -467,7 +468,7 @@ function TablePage({
     >
       {priorities.map((p) => (
         <option key={p} value={p}>
-          {`Priority ${p}`}
+          {t("web.priority.PrioritySettingsPage.TablePage.cell", { p })}
         </option>
       ))}
     </select>

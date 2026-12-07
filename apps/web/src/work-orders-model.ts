@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type Action,
   allowedMoves,
@@ -337,15 +338,15 @@ export function mayReopen(
 
 function statusLabel(status: WorkOrderStatus): string | undefined {
   return {
-    requested: "Requested",
-    approved: "Approved",
-    planned: "Planned",
-    scheduled: "Scheduled",
-    in_progress: "In progress",
-    on_hold: "On hold",
-    complete: "Complete",
-    closed: "Closed",
-    cancelled: "Cancelled",
+    requested: t("web.work-orders-model.statusLabel.requested"),
+    approved: t("web.work-orders-model.statusLabel.approved"),
+    planned: t("web.work-orders-model.statusLabel.planned"),
+    scheduled: t("web.work-orders-model.statusLabel.scheduled"),
+    in_progress: t("web.work-orders-model.statusLabel.in_progress"),
+    on_hold: t("web.work-orders-model.statusLabel.on_hold"),
+    complete: t("web.work-orders-model.statusLabel.complete"),
+    closed: t("web.work-orders-model.statusLabel.closed"),
+    cancelled: t("web.work-orders-model.statusLabel.cancelled"),
   }[status];
 }
 
@@ -526,6 +527,11 @@ export function refusalReloads(failure: WorkOrdersFailure): boolean {
     failure.error === "work_order_closeout_no_checklist" ||
     failure.error === "work_order_closeout_incomplete" ||
     failure.error === "work_order_closeout_changed" ||
+    failure.error === "work_order_closeout_draft_missing" ||
+    failure.error === "work_order_closeout_draft_not_ready" ||
+    failure.error === "work_order_closeout_draft_changed" ||
+    failure.error === "work_order_closeout_draft_decided" ||
+    failure.error === "work_order_closeout_draft_ai_off" ||
     failure.error === "work_order_person_invalid" ||
     failure.error === "work_order_crew_invalid" ||
     failure.error === "work_order_shift_invalid" ||
@@ -742,7 +748,9 @@ export function offShiftReason(
   return words.offShift(
     shift.name,
     dayLabel(day),
-    workingRunsAround(shift, day).join(" and "),
+    workingRunsAround(shift, day).join(
+      t("web.work-orders-model.offShiftReason"),
+    ),
   );
 }
 

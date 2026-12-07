@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import type { ButtonState, ButtonVariant, InputState } from "@hum/tokens";
 import { useState } from "react";
 import { buildSample, buttonLabels } from "./tokens-sample.ts";
@@ -73,7 +74,9 @@ function SampleButton({
         {state === "loading" ? (
           <span className="hum-spinner" aria-hidden="true" />
         ) : null}
-        {state === "loading" ? "Saving…" : buttonLabels[variant]}
+        {state === "loading"
+          ? t("web.TokensSample.SampleButton")
+          : buttonLabels[variant]}
       </button>
       <span className="hum-type-meta">{state}</span>
     </div>
@@ -85,7 +88,7 @@ function SampleInput({ state }: { state: InputState }) {
   return (
     <div className="hum-field">
       <label className="hum-type-meta" htmlFor={id}>
-        Meter reading ({state})
+        {t("web.TokensSample.SampleInput", { state })}
       </label>
       <input
         id={id}
@@ -93,14 +96,14 @@ function SampleInput({ state }: { state: InputState }) {
         defaultValue={
           state === "error" ? "-14" : state === "default" ? "" : "14,280"
         }
-        placeholder="Hours"
+        placeholder={t("web.TokensSample.SampleInput.placeholder")}
         disabled={state === "disabled"}
         aria-invalid={state === "error" ? true : undefined}
         aria-describedby={state === "error" ? `${id}-error` : undefined}
       />
       {state === "error" ? (
         <span id={`${id}-error`} className="hum-type-meta hum-field-error">
-          Enter a reading of 0 or more
+          {t("web.TokensSample.SampleInput.2")}
         </span>
       ) : null}
     </div>
@@ -109,7 +112,11 @@ function SampleInput({ state }: { state: InputState }) {
 
 /** Every token and core primitive state, for checking web against the phone. */
 export function TokensSample() {
-  const [tab, setTab] = useState<"Details" | "Activity">("Details");
+  const [tab, setTab] = useState<"details" | "activity">("details");
+  const tabs = [
+    { id: "details", label: t("web.TokensSample.TokensSample.10") },
+    { id: "activity", label: t("web.TokensSample.TokensSample.11") },
+  ] as const;
 
   return (
     <main
@@ -122,16 +129,17 @@ export function TokensSample() {
       }}
     >
       <header style={{ display: "grid", gap: "var(--space-unit)" }}>
-        <h1 className="hum-type-title-page">Design tokens</h1>
+        <h1 className="hum-type-title-page">
+          {t("web.TokensSample.TokensSample")}
+        </h1>
         <p className="hum-type-body" style={{ color: "var(--text-secondary)" }}>
-          Light and OLED dark follow the system appearance. Reduce Motion drops
-          the press scale.
+          {t("web.TokensSample.TokensSample.2")}
         </p>
       </header>
 
       <section style={sheet} aria-labelledby="semantic">
         <h2 id="semantic" className="hum-type-title-section">
-          Semantic and component colours
+          {t("web.TokensSample.TokensSample.3")}
         </h2>
         <div style={grid}>
           {sample.colors.map((c) => (
@@ -142,7 +150,7 @@ export function TokensSample() {
 
       <section style={sheet} aria-labelledby="primitives">
         <h2 id="primitives" className="hum-type-title-section">
-          Primitives
+          {t("web.TokensSample.TokensSample.4")}
         </h2>
         <div style={grid}>
           {sample.primitives.map((c) => (
@@ -153,7 +161,7 @@ export function TokensSample() {
 
       <section style={sheet} aria-labelledby="type">
         <h2 id="type" className="hum-type-title-section">
-          Type
+          {t("web.TokensSample.TokensSample.5")}
         </h2>
         {sample.type.map((t) => (
           <div key={t.role} style={{ display: "grid", gap: 2 }}>
@@ -165,7 +173,7 @@ export function TokensSample() {
 
       <section style={sheet} aria-labelledby="shape">
         <h2 id="shape" className="hum-type-title-section">
-          Radius and spacing
+          {t("web.TokensSample.TokensSample.6")}
         </h2>
         <div
           style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-lg)" }}
@@ -189,7 +197,10 @@ export function TokensSample() {
                 }}
               />
               <span className="hum-type-meta">
-                {r.name} · {r.px}px
+                {t("web.TokensSample.TokensSample.7", {
+                  name: r.name,
+                  px: r.px,
+                })}
               </span>
             </div>
           ))}
@@ -205,7 +216,10 @@ export function TokensSample() {
               }}
             >
               <span className="hum-type-meta" style={{ width: 72 }}>
-                {s.name} · {s.px}px
+                {t("web.TokensSample.TokensSample.7", {
+                  name: s.name,
+                  px: s.px,
+                })}
               </span>
               <span
                 style={{
@@ -221,7 +235,7 @@ export function TokensSample() {
 
       <section style={sheet} aria-labelledby="buttons">
         <h2 id="buttons" className="hum-type-title-section">
-          Buttons
+          {t("web.TokensSample.TokensSample.8")}
         </h2>
         {sample.buttons.map((b) => (
           <div
@@ -241,20 +255,23 @@ export function TokensSample() {
 
       <section style={sheet} aria-labelledby="inputs">
         <h2 id="inputs" className="hum-type-title-section">
-          Inputs and segmented control
+          {t("web.TokensSample.TokensSample.9")}
         </h2>
         <div style={grid}>
           {sample.inputs.map((s) => (
             <SampleInput key={s} state={s} />
           ))}
         </div>
-        <fieldset className="hum-segmented" aria-label="Right rail">
-          {(["Details", "Activity"] as const).map((label) => (
+        <fieldset
+          className="hum-segmented"
+          aria-label={t("web.TokensSample.TokensSample.aria-label")}
+        >
+          {tabs.map(({ id, label }) => (
             <button
-              key={label}
+              key={id}
               type="button"
-              aria-pressed={tab === label}
-              onClick={() => setTab(label)}
+              aria-pressed={tab === id}
+              onClick={() => setTab(id)}
             >
               {label}
             </button>

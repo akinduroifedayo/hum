@@ -14,6 +14,9 @@ importers:
       pg:
         specifier: ^8.23.1
         version: 8.23.1
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
 
   apps/mobile:
     dependencies:
@@ -23,6 +26,9 @@ importers:
       '@expo-google-fonts/geist':
         specifier: 0.4.2
         version: 0.4.2
+      '@hum/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@hum/labels':
         specifier: workspace:*
         version: link:../../packages/labels
@@ -163,6 +169,9 @@ importers:
       '@fontsource/barlow-semi-condensed':
         specifier: ^5.3.0
         version: 5.3.0
+      '@hum/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@hum/labels':
         specifier: workspace:*
         version: link:../../packages/labels
@@ -172,6 +181,9 @@ importers:
       '@hum/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
+      pdfjs-dist:
+        specifier: 6.5.438
+        version: 6.5.438
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -213,6 +225,15 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  packages/i18n:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.7
+        version: 22.20.7
       typescript:
         specifier: ^5.9.3
         version: 5.9.3

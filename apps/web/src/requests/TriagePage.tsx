@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   bySuggestedUrgency,
   criticalityLevel,
@@ -96,12 +97,16 @@ export function BoardSwitch({
             ? words.requests
             : b === "work_orders"
               ? words.workOrders
-              : "Week";
+              : t("web.requests.TriagePage.BoardSwitch.label");
         return (
           <button
             key={b}
             type="button"
-            aria-label={b === "week" ? "Planner’s week" : undefined}
+            aria-label={
+              b === "week"
+                ? t("web.requests.TriagePage.BoardSwitch.aria-label")
+                : undefined
+            }
             aria-pressed={board === b}
             onClick={() => onBoard(b)}
           >
@@ -667,7 +672,9 @@ function RequestAssetMeta({
       {asset.code ? <span className="hum-tag-id">{asset.code}</span> : null}
       <span>{place}</span>
       <span className={level ? "hum-tag-id" : "wo-pill is-amber"}>
-        {level ? `Crit ${level}` : "Not scored"}
+        {level
+          ? t("web.requests.TriagePage.RequestAssetMeta", { level })
+          : t("web.requests.TriagePage.RequestAssetMeta.2")}
       </span>
     </span>
   );
@@ -710,7 +717,9 @@ function RequestCard({
         <span className="triage-proposal-labels">
           {suggestion?.urgency ? (
             <span className="triage-ai">
-              AI · {urgencyLabels[suggestion.urgency.value]}
+              {t("web.requests.TriagePage.RequestCard", {
+                urgencyLabels: urgencyLabels[suggestion.urgency.value],
+              })}
             </span>
           ) : null}
           {duplicate ? (
@@ -938,7 +947,9 @@ function RequestSheet({
         <section className="wo-plan triage-suggestion">
           <div className="triage-proposal-labels">
             <h2 className="hum-type-title-section">{words.suggestion}</h2>
-            <span className="triage-ai">AI</span>
+            <span className="triage-ai">
+              {t("web.requests.TriagePage.RequestSheet")}
+            </span>
           </div>
           <p className="at-help">{words.suggestionHelp}</p>
           {suggestion?.urgency ? (
@@ -1046,7 +1057,9 @@ function RequestSheet({
                     <span className="wo-urgency-name">
                       {urgencyLabels[u]}{" "}
                       {suggestedUrgency === u ? (
-                        <span className="triage-ai">AI</span>
+                        <span className="triage-ai">
+                          {t("web.requests.TriagePage.RequestSheet")}
+                        </span>
                       ) : null}
                     </span>
                     <span className="at-help">{urgencyLines[u]}</span>
@@ -1154,7 +1167,11 @@ function RequestSheet({
                           {`${codeOf(w)} · ${w.title}`}
                         </span>
                         <span className="at-help">
-                          {`${workOrderStatusLabels[w.status]} · Priority ${w.priority}`}
+                          {t("web.requests.TriagePage.RequestSheet.2", {
+                            workOrderStatusLabels:
+                              workOrderStatusLabels[w.status],
+                            priority: w.priority,
+                          })}
                         </span>
                       </span>
                     </label>

@@ -233,9 +233,9 @@ export function ReviewTimeline({
             ? copy.byRetirer(retirement.actor, recordName(item))
             : copy.assetWasRetired(recordName(item))
           : entry.late_reason === "closed"
-            ? copy.workOrderWas(recordName(item), "Closed")
+            ? copy.workOrderWas(recordName(item), "closed")
             : entry.late_reason === "cancelled"
-              ? copy.workOrderWas(recordName(item), "Cancelled")
+              ? copy.workOrderWas(recordName(item), "cancelled")
               : copy.authorAccessEnded(name),
       detail: retirement?.reason ? `“${retirement.reason}”` : null,
     },
@@ -407,9 +407,9 @@ export function ReviewSheet({
         {entry.late_reason === "retired"
           ? copy.lateTitleRetired(copy.noun(entry.table_name))
           : entry.late_reason === "closed"
-            ? copy.lateTitleLocked("Closed")
+            ? copy.lateTitleLocked("closed")
             : entry.late_reason === "cancelled"
-              ? copy.lateTitleLocked("Cancelled")
+              ? copy.lateTitleLocked("cancelled")
               : copy.lateTitleAccess(name)}
       </h2>
       <p className="inbox-who-line">

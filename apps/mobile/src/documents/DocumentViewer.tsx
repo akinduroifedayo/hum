@@ -8,6 +8,8 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { newDeviceId } from "../auth/device-id.ts";
 import { HumText, useShell } from "../shell/ui";
+import { fileDigest } from "../work-orders/media.ts";
+import { readPart } from "../work-orders/media-files.ts";
 import type { DocumentsApi } from "./api.ts";
 import { documentCopy as copy } from "./model.ts";
 import {
@@ -16,6 +18,7 @@ import {
   DocumentProblem,
   documentStyles,
 } from "./ui";
+import { type RenderedCopy, shownCopy } from "./work-order-documents.ts";
 
 const pdfAsset: number = require("./pdf-viewer.html");
 
@@ -45,19 +48,31 @@ export function DocumentViewer({
   file,
   online,
   local = null,
+  approving = false,
+  onShown,
 }: {
   api: DocumentsApi;
   file: DocumentFile;
   online: boolean;
   /** This version's whole copy on the phone, opened with no signal. */
   local?: string | null;
+  /**
+   * Opened by the person who may approve it: a PDF opens only when pdf.js
+   * reads every page whole, and the copy on screen is hashed for Hum to
+   * check.
+   */
+  approving?: boolean;
+  /** The approver’s rendered copy and digest, or null while it is unavailable. */
+  onShown?: (copy: RenderedCopy | null) => void;
 }) {
   const { colors, platform } = useShell();
   const view = documentViewOf(file.mime_type);
   const web = useRef<WebView<object>>(null);
-  const [preview, setPreview] = useState<{ uri: string; root: string } | null>(
-    null,
-  );
+  const [preview, setPreview] = useState<{
+    uri: string;
+    root: string;
+    digest: string | null;
+  } | null>(null);
   const [pages, setPages] = useState<{ page: number; pages: number } | null>(
     null,
   );
@@ -66,9 +81,17 @@ export function DocumentViewer({
   const [error, setError] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [downloadError, setDownloadError] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const [loadedUri, setLoadedUri] = useState<string | null>(null);
+  const loaded = preview !== null && loadedUri === preview.uri;
 
   const reachable = online || local !== null;
+
+  useEffect(() => {
+    const copy = preview?.digest
+      ? { versionId: file.id, uri: preview.uri, digest: preview.digest }
+      : null;
+    onShown?.(shownCopy({ reachable, loaded, error, copy }));
+  }, [preview, file.id, error, loaded, onShown, reachable]);
 
   useEffect(() => {
     if (!reachable || view === "download") return;
@@ -78,7 +101,7 @@ export function DocumentViewer({
     setPreview(null);
     setPages(null);
     setError(false);
-    setLoaded(false);
+    setLoadedUri(null);
 
     async function open() {
       if (!source && local === null) throw new Error("Connection needed");
@@ -89,11 +112,17 @@ export function DocumentViewer({
       if (local !== null) new File(local).copy(data);
       else if (source)
         await fetchFile(source, data, file.byte_size, abort.signal);
+      const hashed = approving
+        ? await fileDigest(data.uri, file.byte_size, file.part_size, readPart)
+        : null;
       let uri = data.uri;
       if (view === "pdf") {
         const asset = await Asset.fromModule(pdfAsset).downloadAsync();
         if (!asset.localUri) throw new Error("PDF renderer unavailable");
-        const html = new File(directory, "preview.html");
+        const html = new File(
+          directory,
+          approving ? "approve.html" : "preview.html",
+        );
         new File(asset.localUri).copy(html);
         uri = html.uri;
       } else if (view === "image") {
@@ -114,7 +143,8 @@ export function DocumentViewer({
           </html>`);
         uri = html.uri;
       }
-      if (!abort.signal.aborted) setPreview({ uri, root: directory.uri });
+      if (abort.signal.aborted) return;
+      setPreview({ uri, root: directory.uri, digest: hashed });
     }
 
     void open()
@@ -130,11 +160,13 @@ export function DocumentViewer({
     };
   }, [
     api,
+    approving,
     attempt,
     colors.surfaceSubtle,
     file.byte_size,
     file.id,
     file.mime_type,
+    file.part_size,
     local,
     reachable,
     view,
@@ -245,7 +277,7 @@ export function DocumentViewer({
         >
           {preview ? (
             <WebView<object>
-              key={reset}
+              key={`${preview.uri}:${reset}`}
               ref={web}
               accessibilityLabel={
                 view === "image" ? "Document image" : "PDF preview"
@@ -267,13 +299,13 @@ export function DocumentViewer({
                 try {
                   const state = JSON.parse(nativeEvent.data);
                   if (state.error) setError(true);
-                  if (state.image === true) setLoaded(true);
+                  if (state.image === true) setLoadedUri(preview.uri);
                   if (
                     Number.isInteger(state.page) &&
                     Number.isInteger(state.pages)
                   ) {
                     setPages({ page: state.page, pages: state.pages });
-                    setLoaded(true);
+                    setLoadedUri(preview.uri);
                   }
                 } catch {
                   setError(true);

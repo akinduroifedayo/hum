@@ -1,5 +1,6 @@
 /** Choices for the site form's time zone and currency fields. */
 
+import { t } from "@hum/i18n/web";
 import { currencyLabel } from "@hum/session";
 
 export interface TimeZoneOption {
@@ -67,7 +68,7 @@ export function timeZoneOptions(
     return {
       id,
       label: plainZoneLabel(generic, id),
-      detail: `${id} · ${offset || "UTC"}`,
+      detail: `${id} · ${offset || t("web.site-fields.timeZoneOptions.options.detail")}`,
     };
   });
   const seen = new Map<string, number>();

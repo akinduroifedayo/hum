@@ -187,6 +187,14 @@ describe("close-out on the phone, with no signal (#162)", () => {
       missing: [],
       unconfirmed: true,
       ready: false,
+      complete: {
+        missing: [],
+        unconfirmed: true,
+        ready: false,
+        humDecides: false,
+      },
+      draftOpen: false,
+      draftPending: false,
       checklist: { attached: false },
       checklistGap: null,
     });

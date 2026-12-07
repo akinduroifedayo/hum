@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -170,7 +171,11 @@ export function LocationTree({
       tabIndex={0}
       aria-label={assetWords.treeLabel(siteName)}
       aria-activedescendant={showSelected ? rowId(selected) : undefined}
-      aria-keyshortcuts={labelSelection ? "Space" : undefined}
+      aria-keyshortcuts={
+        labelSelection
+          ? t("web.locations.LocationTree.LocationTree.aria-keyshortcuts")
+          : undefined
+      }
       onKeyDown={onKey}
     >
       <div aria-hidden="true" style={{ height: first * height }} />

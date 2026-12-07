@@ -399,7 +399,79 @@ export const closeOutCopy = {
       .filter((part): part is string => part !== null)
       .join(" · "),
   aiOff: (site: string) =>
-    `AI drafting is off at ${site}. A voice note is kept as an attachment, with no transcript and no draft.`,
+    `AI drafting is off at ${site}. Your voice note is kept as an attachment, with no transcript and no draft. The keyboard’s own dictation still works for typed entries.`,
+  voice: {
+    holdToTalk: "Hold to talk",
+    tapToTalk: "Tap to talk",
+    hint: "Problem, cause, fix, parts. Any language.",
+    release: "Release to stop",
+    tapToStop: "Tap to stop",
+    recording: "Recording",
+    saving: "Saving voice note…",
+    toggle: "Tap to start and stop recording",
+    on: "On",
+    off: "Off",
+    preferenceFailed: "Couldn’t save this recording preference. Try again.",
+  },
+  ai: {
+    proposal: "Proposal from voice · Fields aren’t saved until you confirm",
+    confirm: "Confirm all",
+    confirmAllFor: (first: string) => `Confirm all for ${first}`,
+    confirmTyped: "Confirm close-out",
+    dismiss: "Dismiss and type instead",
+    dismissHelp: "Dismissing keeps the recording and photos.",
+    showOriginal: "Show original",
+    hideOriginal: "Hide original",
+    spoken: (spoken: string, fields: string) =>
+      `Spoken in ${spoken} · fields in ${fields}`,
+    followUp: (title: string) =>
+      `New work order: ${title} · Goes to the planner’s queue`,
+    leftOut: "Left out",
+    edited: "Edited",
+    drafting: (length: string | null) =>
+      length
+        ? `Drafting from your ${length} note…`
+        : "Drafting from your note…",
+    failed: "Hum couldn't draft from your note. Type the fields, or try again.",
+    retry: "Try again",
+    retryFailed: "Couldn’t restart drafting. Try again.",
+    titleBlank: "Enter a follow-up title.",
+    titleLong: "Keep the follow-up title to 200 characters.",
+    leaveOut: "Leave out",
+    leaveOutFollowUp: "Leave out follow-up",
+    restoreFollowUp: "Keep proposed follow-up",
+    standInFollowUp:
+      "Keeping the follow-up when you confirm for someone requires permission to plan work. Leave it out to confirm the other fields.",
+    needsConnection: "Needs a connection.",
+    offline: (photos: number, notes: number) => {
+      if (!photos && !notes)
+        return "You can take photos and record a note offline. Hum drafts from the note after sync.";
+      const photo = photos === 1 ? "photo" : "photos";
+      const note = notes === 1 ? "note" : "notes";
+      if (notes && photos)
+        return `Your ${note} and ${photo} are saved on this phone. Hum drafts the fields after sync.`;
+      return notes
+        ? `Your ${note} ${notes === 1 ? "is" : "are"} saved on this phone. Hum drafts the fields after sync.`
+        : `Your ${photo} ${photos === 1 ? "is" : "are"} saved on this phone. Record a note to let Hum draft the fields after sync.`;
+    },
+    saved: "Saved on device",
+    afterSyncTitle: "Drafted after sync — waiting for you to confirm",
+    afterSync: (length: string | null, at: string, who: string | null) =>
+      `Hum drafted these from your ${length === null ? "note" : `${length} note`} which Hum received and verified on ${at}.${who ? ` Your supervisor sees “waiting for ${who} to confirm”.` : ""}`,
+    review: "Review close-out",
+    waiting: "Close waits for the close-out.",
+    refused: "Your change wasn’t applied",
+    inbox: "Settle in Conflict Inbox",
+    discard: "Discard",
+    refusalMissing: "This work order no longer has a voice proposal.",
+    refusalDecided:
+      "Someone already decided this voice proposal. Their decision stands.",
+    refusalNotReady:
+      "Hum hasn’t finished drafting. Try again when the proposal is ready.",
+    refusalChanged:
+      "Hum’s voice proposal changed. Review the current proposal and try again.",
+    refusalOff: "AI drafting is off at this site.",
+  },
   noConnection: "No connection.",
   noLists: (site: string) =>
     ` This phone hasn’t saved ${site}’s lists yet, so type each one. Hum keeps it as Other, in your words.`,

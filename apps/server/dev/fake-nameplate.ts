@@ -1,12 +1,15 @@
 import { type AiConfig, parseAiConfig } from "../src/ai.ts";
 
 /**
- * A nameplate reader for local development only (`HUM_DEV_FAKE_AI=1 pnpm
- * dev`). `src/index.ts` loads it from source and never from a build. It
- * answers in-process, with no key and no network, by the photo's width:
- * under 400px is out of focus, 400 to 599px has no plate, anything wider
- * reads a sample motor plate. `HUM_DEV_FAKE_AI_DELAY_MS` (default 1500)
- * holds each answer so the reading state shows.
+ * A nameplate reader and close-out drafter for local development only
+ * (`HUM_DEV_FAKE_AI=1 pnpm dev`). `src/index.ts` loads it from source and
+ * never from a build. It answers in-process, with no key and no network.
+ * Nameplates go by the photo's width: under 400px is out of focus, 400 to
+ * 599px has no plate, anything wider reads a sample motor plate. A
+ * close-out draft (#165) proposes the first entry of each list, a part and
+ * a follow-up from a sample Spanish note; a recording under 2 KB gets a
+ * malformed answer, so the failure state shows. `HUM_DEV_FAKE_AI_DELAY_MS`
+ * (default 1500) holds each answer so the reading and drafting states show.
  */
 export function createDevNameplateAi(env = process.env): {
   config: AiConfig;
@@ -29,11 +32,16 @@ export function createDevNameplateAi(env = process.env): {
   const delay = Number(env.HUM_DEV_FAKE_AI_DELAY_MS ?? 1500);
   const fakeFetch: typeof fetch = async (_url, init) => {
     if (!init?.body) return new Response(null, { status: 204 });
-    const { data } = JSON.parse(String(init.body)) as {
-      data: { photo: string; asset_types: string[] };
+    const { feature, data } = JSON.parse(String(init.body)) as {
+      feature: string;
+      data: Record<string, unknown>;
     };
     await new Promise((resolve) => setTimeout(resolve, delay));
-    return Response.json(answerFor(data.photo, data.asset_types));
+    if (feature === "structured_close_out")
+      return Response.json(draftFor(data));
+    return Response.json(
+      answerFor(String(data.photo), data.asset_types as string[]),
+    );
   };
   return { config, fetch: fakeFetch };
 }
@@ -103,3 +111,27 @@ function answerFor(photo: string, typeLines: string[]): unknown {
     also_on_plate: ["17.8 A", "60 Hz", "SF 1.15", "IP55"],
   };
 }
+
+/** A close-out draft from a sample note, in the provider contract README documents. */
+function draftFor(data: Record<string, unknown>): unknown {
+  const recording = String(data.recording ?? "");
+  if (recording.length < base64Of(2048)) return { outcome: "unsure" };
+  const lists = JSON.parse(String(data.pick_lists)) as Record<
+    "problem" | "cause" | "remedy",
+    Array<{ key: string }>
+  >;
+  const first = (which: "problem" | "cause" | "remedy") =>
+    lists[which][0] ? { key: lists[which][0].key } : null;
+  return {
+    transcript:
+      "La pinza perdía aire en el colector. La junta tórica estaba gastada; la cambié y probé a presión.",
+    spoken_language: "es",
+    problem: first("problem"),
+    cause: first("cause"),
+    remedy: first("remedy"),
+    parts_used: [{ name: "O-ring 12 mm", quantity: 2 }],
+    follow_up: { title: "Check manifold seals on the next packer" },
+  };
+}
+
+const base64Of = (bytes: number) => Math.ceil(bytes / 3) * 4;
