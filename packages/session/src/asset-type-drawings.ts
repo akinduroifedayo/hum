@@ -1,3 +1,4 @@
+// i18n-ignore: drawing names are codes (the icon file is named after them); screens show them through a catalog lookup
 export const assetTypeDrawings = [
   {
     id: "01",

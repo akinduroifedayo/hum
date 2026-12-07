@@ -1,7 +1,8 @@
+import { t } from "@hum/i18n/session";
 import { isRole, type Role } from "./roles.ts";
 
 export class SessionViewError extends Error {
-  override name = "SessionViewError";
+  override name = t("session.parse.SessionViewError.name");
 }
 
 export function isObject(value: unknown): value is Record<string, unknown> {

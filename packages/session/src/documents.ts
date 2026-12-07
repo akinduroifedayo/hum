@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { fileSizeText } from "./media.ts";
 import { can, type Role } from "./roles.ts";
 import type { Session } from "./sample-session.ts";
@@ -278,15 +279,17 @@ export function fileTypeLabel(fileName: string, mimeType: string): string {
   const ext = /\.([a-z0-9]{1,8})$/i.exec(fileName)?.[1];
   if (ext) return ext.toUpperCase();
   const sub = mimeType.split("/")[1] ?? "";
-  return (sub.split(/[.+-]/).pop() || "File").toUpperCase();
+  return (
+    sub.split(/[.+-]/).pop() || t("session.documents.fileTypeLabel")
+  ).toUpperCase();
 }
 
 /** The word a provenance line starts with. */
 export const DOCUMENT_SOURCE_LABELS: Record<DocumentSource, string> = {
-  asset: "Asset",
-  parent: "Parent asset",
-  asset_type: "Asset type",
-  location: "Location",
+  asset: t("session.documents.DOCUMENT_SOURCE_LABELS.asset"),
+  parent: t("session.documents.DOCUMENT_SOURCE_LABELS.parent"),
+  asset_type: t("session.documents.DOCUMENT_SOURCE_LABELS.asset_type"),
+  location: t("session.documents.DOCUMENT_SOURCE_LABELS.location"),
 };
 
 /** `Parent asset · Main Conveyor C-3 · PDF · v4 · 3.1 MB`. */

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import {
   addDays,
   dayLabel,
@@ -193,18 +194,18 @@ export type PlacementPreview =
     };
 
 const MONTH_SHORT = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
+  t("session.planner-week.MONTH_SHORT"),
+  t("session.planner-week.MONTH_SHORT.2"),
+  t("session.planner-week.MONTH_SHORT.3"),
+  t("session.planner-week.MONTH_SHORT.4"),
+  t("session.planner-week.MONTH_SHORT.5"),
+  t("session.planner-week.MONTH_SHORT.6"),
+  t("session.planner-week.MONTH_SHORT.7"),
+  t("session.planner-week.MONTH_SHORT.8"),
+  t("session.planner-week.MONTH_SHORT.9"),
+  t("session.planner-week.MONTH_SHORT.10"),
+  t("session.planner-week.MONTH_SHORT.11"),
+  t("session.planner-week.MONTH_SHORT.12"),
 ];
 
 /** Monday (`YYYY-MM-DD`) of the ISO week containing `day`. */
@@ -237,7 +238,10 @@ export function weekRangeLabel(weekStart: string): string {
     startMonth === endMonth
       ? `${startMonth} ${startDay}–${endDay}`
       : `${startMonth} ${startDay}–${endMonth} ${endDay}`;
-  return `Wk ${isoWeekNumber(weekStart)} · ${span}`;
+  return t("session.planner-week.weekRangeLabel", {
+    isoWeekNumber: isoWeekNumber(weekStart),
+    span,
+  });
 }
 
 /** Format hours compactly: `12` or `2.5` (never trailing `.0`). */
@@ -258,15 +262,24 @@ export function excessDeltaText(excess: number): string {
 
 /** `3 h over` */
 export function overCapacityText(excess: number): string {
-  return `${formatHours(excess)} h over`;
+  return t("session.planner-week.overCapacityText", {
+    formatHours: formatHours(excess),
+  });
 }
 
 /** Combine off-shift crew names into one compact line (`Crews C and D`). */
 export function formatOffShiftCrews(names: readonly string[]): string | null {
   if (names.length === 0) return null;
   if (names.length === 1) return names[0] ?? null;
-  if (names.length === 2) return `${names[0]} and ${names[1]}`;
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  if (names.length === 2)
+    return t("session.planner-week.formatOffShiftCrews", {
+      names: String(names[0]),
+      names2: String(names[1]),
+    });
+  return t("session.planner-week.formatOffShiftCrews.2", {
+    join: names.slice(0, -1).join(", "),
+    at: String(names.at(-1)),
+  });
 }
 
 function orderHours(order: Pick<WorkOrder, "estimated_hours">): number {
@@ -345,7 +358,8 @@ function buildTiles(
           id: `pm-group:${o.asset_id}:${group.map((m) => m.id).join(",")}`,
           assetId: o.asset_id,
           assetCode: asset?.code ?? null,
-          assetName: asset?.name ?? "Asset",
+          assetName:
+            asset?.name ?? t("session.planner-week.buildTiles.assetName"),
           orders: group,
           hours,
           ready: unmetLabels.length === 0,
@@ -451,7 +465,9 @@ export function buildPlannerWeek({
         crew: null,
         shift,
         name: shiftsWithCrews.has(shift.id)
-          ? `${shift.name} (no crew)`
+          ? t("session.planner-week.buildPlannerWeek.name", {
+              name: shift.name,
+            })
           : shift.name,
       });
     }
@@ -547,7 +563,9 @@ export function buildPlannerWeek({
       crew: spec.crew,
       shift: spec.shift,
       name: spec.name,
-      shiftLabel: spec.shift?.name ?? "No shift",
+      shiftLabel:
+        spec.shift?.name ??
+        t("session.planner-week.buildPlannerWeek.rows.shiftLabel"),
       hoursLabel: spec.shift ? shiftHoursLabel(spec.shift) : "",
       cells,
       plannedHours,
@@ -563,7 +581,9 @@ export function buildPlannerWeek({
     const excess = Math.max(0, planned - available);
     return {
       day,
-      shortWeekday: WEEKDAY_SHORT[isoWeekday(day) - 1] ?? "Mon",
+      shortWeekday:
+        WEEKDAY_SHORT[isoWeekday(day) - 1] ??
+        t("session.planner-week.buildPlannerWeek.daySummaries.shortWeekday"),
       dayNumber: Number(day.slice(8, 10)),
       label: dayLabel(day),
       plannedHours: planned,
@@ -647,7 +667,9 @@ export function dayAgendaOf(
   const day: WeekDaySummary = week.days[dayIndex] ??
     week.days[0] ?? {
       day: selectedDay,
-      shortWeekday: WEEKDAY_SHORT[isoWeekday(selectedDay) - 1] ?? "Mon",
+      shortWeekday:
+        WEEKDAY_SHORT[isoWeekday(selectedDay) - 1] ??
+        t("session.planner-week.dayAgendaOf.day.shortWeekday"),
       dayNumber: Number(selectedDay.slice(8, 10)),
       label: dayLabel(selectedDay),
       plannedHours: 0,
@@ -723,7 +745,7 @@ export function previewPlacement({
     return {
       ok: false,
       reason: "invalid_day",
-      message: "Pick a valid day.",
+      message: t("session.planner-week.previewPlacement.message"),
       workingRuns: [],
       availableShifts: [],
     };
@@ -740,7 +762,7 @@ export function previewPlacement({
     return {
       ok: false,
       reason: "no_shift",
-      message: "Pick a shift that works on this day.",
+      message: t("session.planner-week.previewPlacement.message.2"),
       workingRuns: [],
       availableShifts,
     };
@@ -749,11 +771,21 @@ export function previewPlacement({
   if (!isShiftWorkingOn(shift, day)) {
     const workingRuns = workingRunsAround(shift, day);
     const runsText =
-      workingRuns.length > 0 ? ` It works ${workingRuns.join(" and ")}.` : "";
+      workingRuns.length > 0
+        ? t("session.planner-week.previewPlacement.runsText.2", {
+            join: workingRuns.join(
+              t("session.planner-week.previewPlacement.runsText"),
+            ),
+          })
+        : "";
     return {
       ok: false,
       reason: "off_shift",
-      message: `${shift.name} is off on ${dayLabel(day)}.${runsText}`,
+      message: t("session.planner-week.previewPlacement.message.3", {
+        name: shift.name,
+        dayLabel: dayLabel(day),
+        runsText,
+      }),
       workingRuns,
       availableShifts,
     };

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import type { Role } from "./roles.ts";
 
 /**
@@ -7,6 +8,7 @@ import type { Role } from "./roles.ts";
  */
 
 /** The `Change` filter's kinds in the foundation. */
+// i18n-ignore: audit kind codes stored in records and compared in code; screens show them through a catalog lookup
 export const auditKinds = [
   "Assets",
   "Locations",
@@ -22,6 +24,7 @@ export const auditKinds = [
 export type AuditKind = (typeof auditKinds)[number];
 
 /** Every entry's source. In the foundation only people make changes. */
+// i18n-ignore: audit source codes stored in records and compared in code; screens show them through a catalog lookup
 export const auditSources = [
   "Person",
   "Import",
@@ -48,6 +51,7 @@ export type AuditTable = (typeof auditTables)[number];
  * A record's Activity kinds (DESIGN.md, Kind filter on record Activity). A
  * site or the organisation has one kind, and so does a flag.
  */
+// i18n-ignore: audit activity codes stored in records and compared in code; screens show them through a catalog lookup
 export const auditActivityKinds = {
   asset: [
     "Field edits",
@@ -157,8 +161,10 @@ export function auditEntryTitle(entry: AuditEntryView, ledger = false): string {
   const [field] = entry.fields;
   if (!field) return entry.action;
   if (entry.fields.length === 1)
-    return ledger ? `Edited · ${field.name}` : `Edited ${field.name}`;
-  return `Edited ${entry.fields.length} fields`;
+    return ledger
+      ? t("session.audit.auditEntryTitle", { name: field.name })
+      : t("session.audit.auditEntryTitle.2", { name: field.name });
+  return t("session.audit.auditEntryTitle.3", { length: entry.fields.length });
 }
 
 export function auditDisplayFields(

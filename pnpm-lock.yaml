@@ -259,6 +259,9 @@ importers:
 
   packages/session:
     dependencies:
+      '@hum/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@hum/tokens':
         specifier: workspace:*
         version: link:../tokens

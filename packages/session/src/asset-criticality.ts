@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import {
   type CriticalityAnswers,
   type CriticalityQuestion,
@@ -109,9 +110,12 @@ export function scoredBy(
  * every answer, never a sum. The audit trail's Was and Now.
  */
 export function criticalityText(answers: CriticalityAnswers): string {
-  return `Crit ${criticalityLevel(answers)}: ${criticalityQuestions
-    .map((q) => `${criticalityLabels[q]} ${answers[q]}`)
-    .join(", ")}`;
+  return t("session.asset-criticality.criticalityText", {
+    criticalityLevel: String(criticalityLevel(answers)),
+    join: criticalityQuestions
+      .map((q) => `${criticalityLabels[q]} ${answers[q]}`)
+      .join(", "),
+  });
 }
 
 /** Answers from JSON, or null when they aren't four answers 1 to 5. */

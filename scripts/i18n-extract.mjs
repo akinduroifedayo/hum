@@ -412,7 +412,12 @@ function locateAfterImports(code) {
 
 function leadingComments(code) {
   const match = code.match(/^(\s*\/\/[^\n]*\n)+/);
-  return match ? match[0].length : 0;
+  if (!match) return 0;
+  // A line ignore that ends the header marks the first statement; stay above it.
+  const lines = match[0].split(/(?<=\n)/);
+  while (lines.length && /\/\/ i18n-ignore:/.test(lines[lines.length - 1]))
+    lines.pop();
+  return lines.join("").length;
 }
 
 function main(files) {
