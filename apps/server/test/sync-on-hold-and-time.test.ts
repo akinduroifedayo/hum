@@ -429,6 +429,12 @@ test("a delayed Complete caps an already synced timer and an old stop leaves a n
   await time({ kind: "stop", ended_at: restartedAt });
   await time({ kind: "start", started_at: restartedAt });
   await time({ kind: "stop", ended_at: ago(5) });
+  const beforeArrival = await s.time(
+    s.dana,
+    { kind: "start", started_at: ago(4) },
+    offline,
+  );
+  assert.equal(beforeArrival.outcome, "applied", JSON.stringify(beforeArrival));
   const done = await s.send(s.dana, {
     table: "work_order",
     record_id: s.order,
@@ -443,6 +449,10 @@ test("a delayed Complete caps an already synced timer and an old stop leaves a n
 
   const state = await s.read();
   const sheet = timeSheet(state.time, state.holds, new Date().toISOString());
+  const completer = sheet.people.find((p) => p.person_id === s.dana);
+  assert.equal(completer?.running, null);
+  assert.equal(completer?.total_ms, 0);
+  assert.equal(completer?.intervals[0]?.stop_reason, "completed");
   const person = sheet.people.find((p) => p.person_id === s.marco);
   assert.equal(person?.running, newerStart);
   assert.deepEqual(

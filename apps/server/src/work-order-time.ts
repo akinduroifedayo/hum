@@ -319,9 +319,8 @@ export async function applyHoldCommand(
 }
 
 /**
- * Complete stops every timer running at the effective time of the move, each
- * with a `completed` stop written by the person completing, at the move's
- * device time (never later than Hum's now).
+ * Complete writes stops as the completer at the move's device time. A timer
+ * that reached Hum first but started after that time ends where it started.
  * Called by `applyWorkOrderCommand` under the work order's row lock, after
  * the move into Complete, so a repeat finds nothing running.
  */
@@ -345,15 +344,18 @@ export async function stopTimersForComplete(
         interval.started_at <= at &&
         (interval.ended_at === null || interval.ended_at > at),
     );
-    if (!spansComplete) continue;
-    await createRecord(tx, "work_order_time", {
-      site_id: siteId,
-      work_order_id: workOrderId,
-      person_id: person.person_id,
-      kind: "stop",
-      ended_at: at,
-      stop_reason: "completed",
-    });
+    const stops = spansComplete ? [at] : [];
+    if (person.running && person.running > at) stops.push(person.running);
+    for (const endedAt of stops) {
+      await createRecord(tx, "work_order_time", {
+        site_id: siteId,
+        work_order_id: workOrderId,
+        person_id: person.person_id,
+        kind: "stop",
+        ended_at: endedAt,
+        stop_reason: "completed",
+      });
+    }
   }
 }
 
