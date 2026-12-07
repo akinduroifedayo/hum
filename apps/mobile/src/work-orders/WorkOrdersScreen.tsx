@@ -2679,7 +2679,10 @@ function PlanScreen({
       return;
     }
     const saved = data.plan(order.id, result.changes, status);
-    if (!saved.ok) setProblem(words.planProblems[saved.plan]);
+    if (!saved.ok)
+      setProblem(
+        "plan" in saved ? words.planProblems[saved.plan] : words.reasonLong,
+      );
     else if (!onSaved()) setProblem(words.planProblems.needs_schedule);
   };
   return (

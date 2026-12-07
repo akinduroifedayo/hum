@@ -44,6 +44,7 @@ import {
   parseReadinessCommand,
   parseWorkOrderMove,
   partSuggestions,
+  placementFields,
   planProblem,
   priorityLevel,
   priorityOf,
@@ -448,7 +449,8 @@ export function sitePeopleOf(store: DeviceStore, siteId: string): SitePerson[] {
 
 export type PlanResult =
   | { ok: true; id: string }
-  | { ok: false; plan: PlanProblem };
+  | { ok: false; plan: PlanProblem }
+  | { ok: false; field: "reason"; problem: ReasonProblem };
 
 /**
  * A Planner's assignment and schedule (WO rules 7 and 8), queued as a field
@@ -461,6 +463,12 @@ export function planWorkOrder(
   changes: PlanChanges,
   /** Its status as the phone shows it, queued moves included; Scheduled needs both (WO rule 7). */
   status?: string,
+  /**
+   * Why it moves in a locked week (#175). It goes with a change of day,
+   * shift, crew or lead, and a locked week's change record keeps it once
+   * the change uploads. A blank one is none.
+   */
+  reason?: string,
 ): PlanResult {
   const shown = store.record(TABLE, id);
   const plan = { ...workOrderPlanOf(shown?.data ?? {}), ...changes };
@@ -470,8 +478,17 @@ export function planWorkOrder(
       (typeof shown?.data.status === "string" ? shown.data.status : undefined),
   );
   if (problem) return { ok: false, plan: problem };
+  const why = reason?.trim() || undefined;
+  const reasonProblem = why === undefined ? null : moveReasonProblem(why);
+  if (reasonProblem)
+    return { ok: false, field: "reason", problem: reasonProblem };
   if (Object.keys(changes).length > 0)
-    store.update(TABLE, id, changes as Record<string, Json>);
+    store.update(
+      TABLE,
+      id,
+      changes as Record<string, Json>,
+      placementFields.some((field) => field in changes) ? why : undefined,
+    );
   return { ok: true, id };
 }
 

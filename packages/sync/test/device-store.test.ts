@@ -1321,3 +1321,61 @@ describe("device store: late entries (#77)", () => {
     assert.deepEqual(store.outbox(), [], "a replayed receipt adds nothing");
   });
 });
+
+describe("device store: a plan move's reason (#175)", () => {
+  const ORDER = "e0000000-0000-4000-8000-000000000001";
+  const orderRow: SyncedRow = {
+    table: "work_order",
+    row: {
+      id: ORDER,
+      site_id: SITE,
+      title: "Replace drive belt",
+      scheduled_day: "2026-12-08",
+      version: 2,
+      field_versions: { scheduled_day: 2 },
+    },
+  };
+
+  it("sends the reason with the queued plan move, and again with its corrected resend", async () => {
+    const store = seededStore();
+    store.applyPull(pullOf([SITE, [orderRow]]));
+    const server = new ScriptedServer();
+    server.answer = ({ changes }) => changes.map((c) => refused(c, "invalid"));
+    const first = store.update(
+      "work_order",
+      ORDER,
+      { scheduled_day: "2026-12-12" },
+      "Breakdown on line 3",
+    );
+    await new SyncEngine(store, server).push();
+    store.resend(first, { scheduled_day: "2026-12-10" });
+    await new SyncEngine(store, server).push();
+
+    assert.deepEqual(
+      server.pushes
+        .flatMap((p) => p.changes)
+        .map((c) => [c.fields.scheduled_day, c.reason, c.resends]),
+      [
+        ["2026-12-12", "Breakdown on line 3", undefined],
+        ["2026-12-10", "Breakdown on line 3", first],
+      ],
+    );
+    store.close();
+  });
+
+  it("queues no reason on a change that doesn't move a work order", () => {
+    const store = seededStore();
+    store.applyPull(pullOf([SITE, [orderRow]]));
+    assert.throws(() =>
+      store.update("work_order", ORDER, { title: "Belt" }, "Breakdown"),
+    );
+    assert.throws(() =>
+      store.update("site", SITE, { name: "North" }, "Breakdown"),
+    );
+    assert.throws(() =>
+      store.update("work_order", ORDER, { scheduled_day: "2026-12-10" }, " "),
+    );
+    assert.deepEqual(store.outbox(), []);
+    store.close();
+  });
+});

@@ -1,13 +1,14 @@
 import type { NameplateInput } from "@hum/session";
 import { type MediaMissing, mediaMissingOf } from "@hum/session";
-import type {
-  Change,
-  Json,
-  Op,
-  PullResponse,
-  Receipt,
-  RefusalReason,
-  ServerRow,
+import {
+  type Change,
+  type Json,
+  type Op,
+  type PullResponse,
+  type Receipt,
+  type RefusalReason,
+  reasonProblem,
+  type ServerRow,
 } from "../protocol.ts";
 import type { SqlDriver } from "./driver.ts";
 
@@ -512,14 +513,26 @@ export class DeviceStore {
       siteId,
       fields,
       {},
-      undefined,
-      nameplate,
+      {
+        nameplate,
+      },
     );
     return { change_id: changeId, record_id: recordId };
   }
 
-  /** Changes fields of a record on the device. Stored before this returns. */
-  update(table: string, id: string, fields: Record<string, Json>): string {
+  /**
+   * Changes fields of a record on the device. Stored before this returns.
+   * `reason` goes with a move of a work order's placement, for a locked
+   * week's change record (#175); `reasonProblem` says when one fits.
+   */
+  update(
+    table: string,
+    id: string,
+    fields: Record<string, Json>,
+    reason?: string,
+  ): string {
+    const problem = reasonProblem({ op: "update", table, fields, reason });
+    if (problem) throw new Error(`${table} ${id}: ${problem}`);
     return this.db.transaction(() => {
       const view = viewOf(
         this.serverRecord(table, id),
@@ -529,7 +542,9 @@ export class DeviceStore {
       const base = Object.fromEntries(
         Object.keys(fields).map((f) => [f, view.base[f] ?? 0]),
       );
-      return this.enqueue("update", table, id, view.site_id, fields, base);
+      return this.enqueue("update", table, id, view.site_id, fields, base, {
+        reason,
+      });
     });
   }
 
@@ -612,6 +627,7 @@ export class DeviceStore {
    * corrections (WO rule 21). A create keeps its record id, so changes
    * queued under it still belong to it. Only corrected fields use the
    * server's current versions. Untouched fields keep their original bases.
+   * An update keeps its reason.
    */
   resend(changeId: string, fields: Record<string, Json>): string {
     return this.db.transaction(() => {
@@ -625,11 +641,14 @@ export class DeviceStore {
           change.site_id,
           resent,
           {},
-          changeId,
-          receipt?.outcome === "refused" &&
-            receipt.detail === "nameplate_read_not_found"
-            ? undefined
-            : change.nameplate,
+          {
+            resends: changeId,
+            nameplate:
+              receipt?.outcome === "refused" &&
+              receipt.detail === "nameplate_read_not_found"
+                ? undefined
+                : change.nameplate,
+          },
         );
       if (change.op !== "update")
         throw new Error(`a refused ${change.op} can't be resent`);
@@ -650,7 +669,7 @@ export class DeviceStore {
             ] ?? 0,
           ]),
         ),
-        changeId,
+        { resends: changeId, reason: change.reason },
       );
     });
   }
@@ -1265,8 +1284,11 @@ export class DeviceStore {
     siteId: string,
     fields: Record<string, Json>,
     base: Record<string, number>,
-    resends?: string,
-    nameplate?: NameplateInput,
+    {
+      resends,
+      nameplate,
+      reason,
+    }: Pick<Change, "resends" | "nameplate" | "reason"> = {},
   ): string {
     const change: Change = {
       change_id: this.newId(),
@@ -1280,6 +1302,7 @@ export class DeviceStore {
       ...(this.isOffline ? { made_offline: this.isOffline() } : {}),
       ...(resends ? { resends } : {}),
       ...(nameplate ? { nameplate } : {}),
+      ...(reason === undefined ? {} : { reason }),
       ...this.access(),
     };
     this.db.run(
