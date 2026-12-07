@@ -3,6 +3,7 @@ import {
   assetWork,
   type CloseOut,
   type CloseOutChanges,
+  type CloseOutDraft,
   type CloseOutProblem,
   type CloseOutSetting,
   type CloseOutState,
@@ -11,13 +12,19 @@ import {
   type ConfirmReason,
   checklistGate,
   closeOutChangesProblem,
+  closeOutDraftOf,
   closeOutMissing,
   closeOutOf,
   closeOutRuleFor,
   confirmProblem,
+  type DraftConfirmProblem,
+  type DraftEdits,
   defaultCloseOutSetting,
   defaultHoldReasons,
   defaultPrioritySetting,
+  draftConfirmation,
+  draftPendingFor,
+  emptyCloseOut,
   finishBy,
   type HoldableStatus,
   type HoldReasons,
@@ -724,21 +731,82 @@ function pendingCloseOutEditSeq(
   return latest;
 }
 
+/** Close-out commands still on their way to Hum, oldest first: unsent, or sent and waiting for the pulled copy. */
+function queuedCloseOutCommands(store: DeviceStore, workOrderId: string) {
+  return store
+    .outbox()
+    .filter(
+      (entry) =>
+        entry.change.table === CLOSE_OUT_TABLE &&
+        entry.change.record_id === workOrderId &&
+        entry.change.op === "command" &&
+        (entry.state !== "sent" || entry.awaitingCopy) &&
+        entry.receipt?.outcome !== "refused" &&
+        entry.receipt?.outcome !== "late",
+    )
+    .map((entry) => ({
+      seq: entry.seq,
+      command: parseCloseOutCommand(entry.change.fields),
+    }));
+}
+
+const DRAFT_TABLE = "closeout_draft";
+
+/**
+ * Hum's AI draft of the close-out as the phone shows it (#165): the pulled
+ * draft, dismissed or confirmed at once by a queued command that hasn't
+ * reached Hum yet. Null before Hum has drafted.
+ */
+export function closeOutDraftShown(
+  store: DeviceStore,
+  workOrderId: string,
+): CloseOutDraft | null {
+  const r = store.record(DRAFT_TABLE, workOrderId);
+  const draft = r
+    ? closeOutDraftOf({
+        ...r.data,
+        id: r.id,
+        site_id: r.site_id,
+        version: r.version,
+      })
+    : null;
+  if (!draft || draft.state === "dismissed" || draft.state === "confirmed")
+    return draft;
+  for (const { command } of queuedCloseOutCommands(store, workOrderId)) {
+    if (command?.kind === "dismiss_draft")
+      return { ...draft, state: "dismissed" };
+    if (
+      (command?.kind === "confirm_draft" ||
+        command?.kind === "confirm_draft_for") &&
+      draft.state === "ready" &&
+      JSON.stringify(command.proposal) === JSON.stringify(draft.proposal)
+    )
+      return { ...draft, state: "confirmed" };
+  }
+  return draft;
+}
+
 /** A work order's close-out as the phone shows it, unsent edits included. */
 export function closeOutShown(
   store: DeviceStore,
   workOrderId: string,
 ): CloseOut | null {
   const r = store.record(CLOSE_OUT_TABLE, workOrderId);
-  if (!r) return null;
-  const shown = closeOutOf({
-    ...r.data,
-    id: r.id,
-    site_id: r.site_id,
-    version: r.version,
-  });
+  const pulled = r
+    ? closeOutOf({
+        ...r.data,
+        id: r.id,
+        site_id: r.site_id,
+        version: r.version,
+      })
+    : null;
+  const shown = withQueuedDraftConfirm(store, workOrderId, pulled);
   // Any edit to a close-out clears its confirmation on Hum (#162).
-  if (shown && pendingCloseOutEditSeq(store, workOrderId) >= 0) {
+  if (
+    shown &&
+    pendingCloseOutEditSeq(store, workOrderId) >
+      queuedDraftConfirmSeq(store, workOrderId)
+  ) {
     return {
       ...shown,
       confirmed_at: null,
@@ -748,6 +816,67 @@ export function closeOutShown(
       confirmed_for_name: null,
       confirm_reason: null,
       confirm_note: null,
+    };
+  }
+  return shown;
+}
+
+/** The seq of the newest queued draft confirm the close-out shows, or -1. */
+function queuedDraftConfirmSeq(
+  store: DeviceStore,
+  workOrderId: string,
+): number {
+  let seq = -1;
+  for (const queued of queuedCloseOutCommands(store, workOrderId))
+    if (
+      queued.command?.kind === "confirm_draft" ||
+      queued.command?.kind === "confirm_draft_for"
+    )
+      seq = queued.seq;
+  return seq;
+}
+
+/**
+ * The close-out with a queued draft confirm applied as Hum will apply it
+ * (#165): Hum's values, or the person's edits, in fields still empty, and
+ * confirmed. A confirm for another proposal than the pulled one shows
+ * nothing: Hum will refuse it.
+ */
+function withQueuedDraftConfirm(
+  store: DeviceStore,
+  workOrderId: string,
+  pulled: CloseOut | null,
+): CloseOut | null {
+  const r = store.record(DRAFT_TABLE, workOrderId);
+  const draft = r
+    ? closeOutDraftOf({ ...r.data, id: r.id, site_id: r.site_id })
+    : null;
+  if (draft?.state !== "ready" || !draft.proposal) return pulled;
+  const order = store.record(TABLE, workOrderId);
+  let shown = pulled;
+  for (const { command } of queuedCloseOutCommands(store, workOrderId)) {
+    if (
+      (command?.kind !== "confirm_draft" &&
+        command?.kind !== "confirm_draft_for") ||
+      JSON.stringify(command.proposal) !== JSON.stringify(draft.proposal)
+    )
+      continue;
+    const lists = closeOutSettingOf(store, draft.site_id).lists;
+    const typeLists =
+      lists[String(order?.data.work_type) as keyof typeof lists] ??
+      lists.corrective;
+    const decided = draftConfirmation(
+      draft.proposal,
+      shown && valuesOf(shown),
+      command.edits,
+      typeLists,
+    );
+    if ("problem" in decided) continue;
+    const base = shown ?? emptyCloseOut(workOrderId, draft.site_id);
+    shown = {
+      ...base,
+      ...decided.values,
+      confirmed_at: base.confirmed_at ?? new Date().toISOString(),
     };
   }
   return shown;
@@ -848,6 +977,102 @@ export function confirmCloseOutFor(
   });
 }
 
+export type DraftCommandResult =
+  | { ok: true; change_id: string }
+  | { ok: false; problem: "no_draft" | "not_ready" }
+  | ({ ok: false } & DraftConfirmProblem)
+  | { ok: false; field: "note"; problem: ReasonProblem };
+
+/**
+ * Queues confirming Hum's draft as the phone shows it (#165, AI rule 4):
+ * with the person's edits by field (a value of their own, or null to leave
+ * Hum's out), checked against the site's lists now. Hum writes only into
+ * fields still empty and refuses it if the close-out or the draft changed.
+ */
+export function confirmCloseOutDraft(
+  store: DeviceStore,
+  order: { id: string; site_id: string; work_type: string },
+  edits: DraftEdits,
+  standIn?: { for: string; reason: ConfirmReason; note: string | null },
+): DraftCommandResult {
+  const draft = closeOutDraftShown(store, order.id);
+  if (!draft) return { ok: false, problem: "no_draft" };
+  if (draft.state !== "ready" || !draft.proposal)
+    return { ok: false, problem: "not_ready" };
+  const shown = closeOutShown(store, order.id);
+  const lists = closeOutSettingOf(store, order.site_id).lists;
+  const forType =
+    lists[order.work_type as keyof typeof lists] ?? lists.corrective;
+  const decided = draftConfirmation(
+    draft.proposal,
+    shown && valuesOf(shown),
+    edits,
+    forType,
+  );
+  if ("problem" in decided) return { ok: false, ...decided };
+  const note = standIn?.note?.trim() ? standIn.note.trim() : null;
+  if (standIn) {
+    const problem = confirmProblem({
+      kind: "confirm_for",
+      seen: valuesOf(emptyCloseOut(order.id, order.site_id)),
+      ...standIn,
+    });
+    if (problem) return { ok: false, field: "note", problem };
+  }
+  const normal: DraftEdits = {
+    ...Object.fromEntries(
+      Object.entries(edits).map(([field, value]) =>
+        field === "follow_up" || value === null
+          ? [field, value]
+          : [
+              field,
+              normaliseCloseOutChanges({ [field]: value }, forType)[
+                field as CloseOutValueField
+              ],
+            ],
+      ),
+    ),
+    ...(edits.follow_up
+      ? { follow_up: { title: edits.follow_up.title.trim() } }
+      : {}),
+  };
+  const change_id = store.command(
+    CLOSE_OUT_TABLE,
+    order.id,
+    {
+      kind: standIn ? "confirm_draft_for" : "confirm_draft",
+      seen: valuesOf(
+        shown ?? emptyCloseOut(order.id, order.site_id),
+      ) as unknown as Json,
+      proposal: draft.proposal as unknown as Json,
+      edits: normal as unknown as Json,
+      ...(standIn ? { for: standIn.for, reason: standIn.reason, note } : {}),
+    },
+    order.site_id,
+  );
+  return { ok: true, change_id };
+}
+
+/** "Dismiss and type instead" (#165): queued; the recording and photos stay. */
+export function dismissCloseOutDraft(
+  store: DeviceStore,
+  workOrderId: string,
+): DraftCommandResult {
+  const draft = closeOutDraftShown(store, workOrderId);
+  if (!draft) return { ok: false, problem: "no_draft" };
+  if (draft.state === "dismissed" || draft.state === "confirmed")
+    return { ok: false, problem: "not_ready" };
+  return {
+    ok: true,
+    change_id: store.command(
+      CLOSE_OUT_TABLE,
+      workOrderId,
+      { kind: "dismiss_draft" },
+      draft.site_id,
+    ),
+  };
+}
+
 /**
  * What the work order still needs before Complete, as the phone shows it:
  * required fields, the time people logged, a confirm, a result on every
@@ -894,7 +1119,29 @@ export function closeOutStateOf(
     ),
     workedMs: timeSheetOf(store, order.id, holds, now).worked_ms,
     checklist: checklist.known ? checklistGate(checklist.state) : null,
+    draftPending: draftPendingFor({
+      drafting: store.closeOutDrafting(order.site_id),
+      recording: hasLiveRecording(store, order.id),
+      draft: closeOutDraftShown(store, order.id),
+    }),
   });
+}
+
+/**
+ * A recording on the work order that will reach Hum (#165): queued or
+ * synced, not deleted, purged or marked Missing.
+ */
+function hasLiveRecording(store: DeviceStore, workOrderId: string): boolean {
+  return store
+    .records("media")
+    .some(
+      (r) =>
+        r.data.work_order_id === workOrderId &&
+        r.data.kind === "recording" &&
+        !r.data.deleted_at &&
+        !r.data.purged_at &&
+        !r.data.missing_at,
+    );
 }
 
 /**
@@ -912,7 +1159,9 @@ export function moveWithCloseOut(
   const to = nextStatus(move.from, move.kind)?.to;
   if (to === "complete" || to === "closed") {
     const closeout = closeOutStateOf(store, order, holds, now);
-    if (!closeout.ready) return { ok: false, closeout };
+    // While an AI draft is pending (#165), Complete goes; Close waits.
+    if (!(to === "complete" ? closeout.complete.ready : closeout.ready))
+      return { ok: false, closeout };
   }
   return moveWorkOrder(store, order.id, move);
 }
@@ -987,8 +1236,11 @@ export function completeWithCloseOut(
     if (!saved.ok) return saved;
   }
   const state = closeOutStateOf(store, order, holds, now);
-  if (state.missing.length > 0) return { ok: false, closeout: state };
-  if (state.unconfirmed) {
+  if (state.complete.missing.length > 0) return { ok: false, closeout: state };
+  // The technician typing it confirms it once every field is there; with
+  // fields still empty, an AI draft on its way fills them (#165) and the
+  // confirm waits for it.
+  if (state.unconfirmed && state.missing.length === 0) {
     const confirmed = confirmCloseOut(store, order.id);
     if (!confirmed.ok) return { ok: false, problem: "nothing_to_confirm" };
   }

@@ -552,11 +552,21 @@ export class DeviceStore {
    * Queues one whole command on a record (#71). It never changes the record's
    * fields here; `commandsShown` lists it until the server's copy holds it.
    */
-  command(table: string, id: string, fields: Record<string, Json>): string {
+  /**
+   * Queues a whole command on a record. `siteId` names the site of one the
+   * device doesn't hold, which Hum makes when it applies the command (a
+   * close-out confirmed from Hum's draft before anyone typed one, #165).
+   */
+  command(
+    table: string,
+    id: string,
+    fields: Record<string, Json>,
+    siteId?: string,
+  ): string {
     return this.db.transaction(() => {
-      const record = this.record(table, id);
-      if (!record) throw new Error(`${table} ${id} is not on this device`);
-      return this.enqueue("command", table, id, record.site_id, fields, {});
+      const site = this.record(table, id)?.site_id ?? siteId;
+      if (!site) throw new Error(`${table} ${id} is not on this device`);
+      return this.enqueue("command", table, id, site, fields, {});
     });
   }
 
