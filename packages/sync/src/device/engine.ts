@@ -70,11 +70,14 @@ export class SyncEngine {
         ({ receipts } = await this.transport.push({ changes: batch }, signal));
       } catch (err) {
         if (!signal?.aborted) {
-          const reason =
-            err instanceof TransportError && err.status === undefined
-              ? "offline-on-first-attempt"
-              : "retry";
-          this.store.markQueued(ids, reason);
+          const offline =
+            err instanceof TransportError && err.status === undefined;
+          if (err instanceof TransportError && !offline)
+            this.store.heardFromHum();
+          this.store.markQueued(
+            ids,
+            offline ? "offline-on-first-attempt" : "retry",
+          );
         }
         return false;
       }
@@ -104,6 +107,8 @@ export class SyncEngine {
         );
       } catch (err) {
         if (signal?.aborted) return false;
+        if (err instanceof TransportError && err.status !== undefined)
+          this.store.heardFromHum();
         const refused =
           err instanceof TransportError ? err.refusedCursors : undefined;
         if (!refused) return false;
