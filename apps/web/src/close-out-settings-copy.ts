@@ -12,7 +12,9 @@ export const closeOutSettingsCopy = {
     "Marking Complete waits for these. Time worked comes from each person’s timer.",
   closeAutomatically: "Close automatically",
   closeAutomaticallyHelp:
-    "Closed as soon as it’s Complete with its close-out confirmed. Off: a supervisor reviews and closes it.",
+    "Closes once it’s Complete, its close-out is ready and no file is still uploading. Off: a supervisor reviews and closes it.",
+  closeAutomaticallyLater:
+    "Applies from now on. Work already Complete closes once a later confirmation or file change leaves it ready with no file still uploading. Or close it by hand.",
   humDefault: "Hum default",
   changed: "Changed",
   reset: "Reset",

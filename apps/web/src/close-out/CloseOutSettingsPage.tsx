@@ -650,11 +650,17 @@ export function CloseOutSettingsPage({
                       >
                         {words.closeAutomaticallyHelp}
                       </span>
+                      <span
+                        className="ai-row-detail"
+                        id={`${baseId}-auto-later`}
+                      >
+                        {words.closeAutomaticallyLater}
+                      </span>
                     </div>
                     <div className="ai-lane">
                       <AiSwitch
                         label={`${workTypeLabels[type]}: ${words.closeAutomatically}`}
-                        describedBy={`${baseId}-auto-detail`}
+                        describedBy={`${baseId}-auto-detail ${baseId}-auto-later`}
                         checked={typeDraft.close_automatically}
                         disabled={busy}
                         onChange={(on) =>

@@ -214,6 +214,21 @@ describe("close-out settings draft", () => {
     );
   });
 
+  it("words Close automatically as #384 decided", () => {
+    assert.equal(
+      closeOutSettingsCopy.closeAutomaticallyHelp,
+      "Closes once it’s Complete, its close-out is ready and no file is still uploading. Off: a supervisor reviews and closes it.",
+    );
+    assert.equal(
+      closeOutSettingsCopy.closeAutomaticallyLater,
+      "Applies from now on. Work already Complete closes once a later confirmation or file change leaves it ready with no file still uploading. Or close it by hand.",
+    );
+    assert.doesNotMatch(
+      JSON.stringify(closeOutSettingsCopy),
+      /Closed as soon as/,
+    );
+  });
+
   it("words save refusals", () => {
     assert.equal(
       settingFailureMessage({ error: "closeout_setting_changed" }),
