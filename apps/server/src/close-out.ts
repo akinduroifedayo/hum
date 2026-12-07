@@ -27,7 +27,7 @@ import {
   type WorkOrderError,
   workOrderPlanOf,
 } from "@hum/session";
-import type { Pool, PoolClient } from "pg";
+import pg, { type Pool, type PoolClient } from "pg";
 import {
   actAs,
   type HeldRoles,
@@ -315,6 +315,7 @@ export async function applyCloseOutCommand(
       site_id: order.site_id,
       ...confirm,
     });
+  await closeIfAutomatic(tx, workOrderId);
   return { closeout: (await readCloseOut(tx.client, workOrderId)) as CloseOut };
 }
 
@@ -338,6 +339,109 @@ export async function closeOutStateOf(
     rule: closeOutRuleFor(setting, order.work_type),
     workedMs: sheet.worked_ms,
   });
+}
+
+/** The actor that closes work of a type set to close automatically (WO rule 10). */
+export const AUTO_CLOSE_ACTOR = "system:auto-close";
+/** The reason its Closed event keeps. */
+export const AUTO_CLOSE_REASON = "Closed automatically";
+
+/** WO rule 20: a live photo or recording on it that Hum hasn't verified and no one marked Missing. */
+export async function mediaUploading(db: Db, id: string): Promise<boolean> {
+  const res = await db.query(
+    `SELECT 1 FROM media WHERE work_order_id = $1 AND deleted_at IS NULL
+       AND purged_at IS NULL AND verified_at IS NULL AND missing_at IS NULL LIMIT 1`,
+    [id],
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
+/** Everything a write's audit entries and events take from the transaction. */
+const CONTEXT = [
+  "hum.actor",
+  "hum.actor_role",
+  "hum.actor_company_role",
+  "hum.source",
+  "hum.device_id",
+  "hum.change_id",
+  "hum.made_at",
+  "hum.made_offline",
+  "hum.reason",
+] as const;
+
+async function setContext(tx: ActorTx, values: readonly string[]) {
+  await tx.client.query(
+    `SELECT ${CONTEXT.map((_, i) => `set_config($${2 * i + 1}, $${2 * i + 2}, true)`).join(", ")}`,
+    CONTEXT.flatMap((key, i) => [key, values[i] ?? ""]),
+  );
+}
+
+/**
+ * Closes a Complete work order whose type closes automatically at its site
+ * (WO rule 10) once nothing else holds Close: the close-out gate (every
+ * required field, and the confirm when a typed one is required) and no file
+ * still on its way (WO rule 20). Every write that can make Complete work
+ * closable calls it in the same transaction: the move to Complete, a
+ * close-out confirm, a file verified, marked Missing or deleted. It locks
+ * the work order, then closes it as `system:auto-close` with the reason
+ * "Closed automatically" through the normal record path, so every trigger,
+ * gate and audit entry applies, and puts the caller's actor and audit
+ * context back after. A repeat, or work that isn't Complete, does nothing;
+ * a refusal from the database leaves it Complete and the caller's write
+ * stands. True when it closed.
+ */
+export async function closeIfAutomatic(
+  tx: ActorTx,
+  workOrderId: string,
+): Promise<boolean> {
+  const found = await tx.client.query<
+    Pick<WorkOrder, "site_id" | "status" | "work_type">
+  >(
+    `SELECT site_id, status, work_type FROM work_order
+     WHERE id = $1 FOR NO KEY UPDATE`,
+    [workOrderId],
+  );
+  const order = found.rows[0];
+  if (order?.status !== "complete") return false;
+  const setting = await readCloseOutSetting(tx.client, order.site_id);
+  if (!closeOutRuleFor(setting, order.work_type).close_automatically)
+    return false;
+  if (!(await closeOutStateOf(tx.client, workOrderId, order)).ready)
+    return false;
+  if (await mediaUploading(tx.client, workOrderId)) return false;
+
+  const saved = await tx.client.query<{ values: string[] }>(
+    `SELECT ARRAY[${CONTEXT.map((_, i) => `coalesce(current_setting($${i + 1}, true), '')`).join(", ")}] AS values`,
+    [...CONTEXT],
+  );
+  const system: ActorTx = { actor: AUTO_CLOSE_ACTOR, client: tx.client };
+  // A rollback to the savepoint also puts the caller's settings back.
+  await tx.client.query("SAVEPOINT auto_close");
+  try {
+    await setContext(system, [
+      AUTO_CLOSE_ACTOR,
+      "",
+      "",
+      "hum",
+      "",
+      "",
+      "",
+      "",
+      AUTO_CLOSE_REASON,
+    ]);
+    await updateRecord(system, "work_order", workOrderId, { status: "closed" });
+    await setContext(tx, saved.rows[0]?.values ?? []);
+    await tx.client.query("RELEASE SAVEPOINT auto_close");
+    return true;
+  } catch (err) {
+    if (!(err instanceof pg.DatabaseError) || err.code !== "P0001") throw err;
+    await tx.client.query("ROLLBACK TO SAVEPOINT auto_close");
+    console.error(
+      `could not close work order ${workOrderId} automatically:`,
+      err.message,
+    );
+    return false;
+  }
 }
 
 /** Part names typed earlier at the site, for the one being typed (Q11). */

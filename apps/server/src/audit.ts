@@ -71,6 +71,7 @@ import {
   type ShowContext,
   showValue,
 } from "./audit-columns.ts";
+import { AUTO_CLOSE_ACTOR } from "./close-out.ts";
 
 /**
  * The audit trail (#74, Foundation rule 13): a site's trail and each
@@ -1272,6 +1273,8 @@ function actionOf(row: Row, viewer: Viewer): string {
   const after = row.after_value;
   const before = row.before_value ?? {};
   const changed = new Set(row.changed);
+  if (row.event_kind === "closed" && row.created_by === AUTO_CLOSE_ACTOR)
+    return "Work order closed automatically";
   if (row.event_kind) return EVENT_ACTIONS[row.event_kind] ?? "Edited";
   if (row.table_name === "work_order" && row.action === "update") {
     const schedule = [
@@ -1468,9 +1471,11 @@ function actionOf(row: Row, viewer: Viewer): string {
 
 function actorName(row: Row): string {
   if (row.actor_name) return row.actor_name;
+  // An event keeps a system actor's id as its name; the trail says Hum.
+  if (row.created_by.startsWith("system:")) return "Hum";
   if (row.event_actor_name) return row.event_actor_name;
   if (row.current_name) return row.current_name;
-  return row.created_by.startsWith("system:") ? "Hum" : "Unknown person";
+  return "Unknown person";
 }
 
 function toView(
