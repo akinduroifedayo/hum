@@ -168,19 +168,23 @@ async function closeWhenFree(tx: ActorTx, row: MediaRow): Promise<void> {
   if (row.work_order_id) await closeIfAutomatic(tx, row.work_order_id);
 }
 
+/** Close-out drafting (#165), told of each recording Hum verifies. */
+export interface RecordingDrafts {
+  /** In the verify transaction, before anything there may close the work order. */
+  claim(tx: ActorTx, mediaId: string): Promise<void>;
+  /** Once that transaction has committed. It must not throw. */
+  recordingVerified(mediaId: string): Promise<void>;
+}
+
 export function createMediaService({
   pool,
   now = () => new Date(),
-  onRecordingVerified,
+  drafts,
 }: {
   pool: Pool;
   /** The server's clock, for retention. */
   now?: () => Date;
-  /**
-   * Told each recording Hum verifies, once its transaction has committed:
-   * close-out drafting starts there (#165). It must not throw.
-   */
-  onRecordingVerified?: (mediaId: string) => void;
+  drafts?: RecordingDrafts;
 }): MediaService {
   return {
     async parts(personId, id) {
@@ -250,11 +254,13 @@ export function createMediaService({
               missing_reason: null,
             }),
           });
-          await closeWhenFree(tx, row);
           recordingVerified = row.kind === "recording";
+          // Its draft is there before anything may close the work order.
+          if (recordingVerified) await drafts?.claim(tx, id);
+          await closeWhenFree(tx, row);
           return { ...parts, verified_at: verified.verified_at.toISOString() };
         });
-        if (recordingVerified) onRecordingVerified?.(id);
+        if (recordingVerified) void drafts?.recordingVerified(id);
         return answer;
       } catch (err) {
         const refused = refusal(err);

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import {
@@ -6,6 +7,7 @@ import {
   DEFAULT_CLOSE_OUT_RULES,
   DEFAULT_PICK_LISTS,
 } from "@hum/session";
+import { type Change, mediaDigest, sha256 } from "@hum/sync";
 import { createAiGateway } from "../src/ai.ts";
 import { createCloseOutDrafts } from "../src/close-out-draft.ts";
 import {
@@ -19,8 +21,10 @@ import {
 // until drafted fields are confirmed; WO rule 11: they can't be Closed
 // until confirmed), even on a work type that requires only time worked.
 // Drafting or ready holds Close by hand and automatic Close; failed,
-// dismissed or confirmed holds nothing. Here Breakdown requires only time
-// worked, and Corrective too, closing automatically.
+// dismissed or confirmed holds nothing. The draft is set drafting when the
+// recording is verified, so work completed offline before its bytes arrive
+// waits too. Here Breakdown requires only time worked, and Corrective too,
+// closing automatically.
 
 const EMPTY: CloseOutValues = {
   problem: null,
@@ -57,6 +61,60 @@ describe("an open AI draft holds Close (#165)", () => {
   const draftCommand = (wo: string, path: string, body: object = {}) =>
     f.call("Dana", "POST", `/api/work-orders/${wo}/close-out/draft/${path}`, {
       ...body,
+    });
+  /** Dana's phone sends a recording's create made with no signal, and anything after it. */
+  const pushOffline = async (
+    wo: string,
+    bytes: Buffer,
+    after: Array<Pick<Change, "table" | "record_id" | "op" | "fields">> = [],
+  ) => {
+    const media = randomUUID();
+    const changes: Array<
+      Pick<Change, "table" | "record_id" | "op" | "fields">
+    > = [
+      {
+        table: "media",
+        record_id: media,
+        op: "create",
+        fields: {
+          work_order_id: wo,
+          kind: "recording",
+          mime_type: "audio/mp4",
+          byte_size: bytes.length,
+          part_size: 64 * 1024,
+          part_count: 1,
+          duration_ms: 42_000,
+          digest: mediaDigest([sha256(bytes)]),
+        },
+      },
+      ...after,
+    ];
+    const session = await f.h.signIn(f.id("Dana"));
+    const receipts = await f.h.sync.push(
+      {
+        person_id: f.id("Dana"),
+        device_id: session.device_id,
+        client: "phone",
+      },
+      changes.map((c) => ({
+        ...c,
+        change_id: randomUUID(),
+        site_id: f.site.id,
+        base: {},
+        made_at: new Date().toISOString(),
+        made_offline: true,
+      })),
+    );
+    assert.ok(
+      receipts.every((r) => r.outcome === "applied"),
+      JSON.stringify(receipts),
+    );
+    return media;
+  };
+  /** The recording's one part, once the phone has a signal. */
+  const upload = (media: string, bytes: Buffer) =>
+    f.call("Dana", "PUT", `/api/media/${media}/parts/0`, bytes, {
+      "x-hum-part-sha256": Buffer.from(sha256(bytes)).toString("hex"),
     });
   const confirm = async (wo: string) =>
     draftCommand(wo, "confirm", {
@@ -167,5 +225,84 @@ describe("an open AI draft holds Close (#165)", () => {
       f.release();
       await recording;
     }
+  });
+
+  it("waits for the draft from a recording uploaded after an offline Complete, then closes automatically on the confirm", async () => {
+    const wo = await f.inProgress("corrective");
+    const bytes = randomBytes(3000);
+    const media = await pushOffline(wo, bytes, [
+      {
+        table: "work_order",
+        record_id: wo,
+        op: "command",
+        fields: { kind: "complete", from: "in_progress" },
+      },
+    ]);
+    assert.equal(await status(wo), "complete");
+    assert.equal(await f.draftOf(wo), null);
+
+    const sent = f.sent.length;
+    f.reply.next = "hold";
+    try {
+      const put = await upload(media, bytes);
+      assert.equal(put.status, 200, JSON.stringify(put.body));
+      // The verify set the draft drafting before anything could close it.
+      const drafting = await f.draftOf(wo);
+      assert.equal(drafting?.state, "drafting");
+      assert.equal(drafting?.source_media_id, media);
+      assert.equal(await status(wo), "complete");
+      // The same part again verifies nothing new and starts no second draft.
+      const again = await upload(media, bytes);
+      assert.equal(again.status, 200, JSON.stringify(again.body));
+      while (f.sent.length === sent)
+        await new Promise((r) => setTimeout(r, 20));
+    } finally {
+      f.reply.next = { status: 200, body: GOOD_ANSWER };
+      f.release();
+    }
+    await f.h.closeOutDrafts.idle();
+    const ready = await f.draftOf(wo);
+    assert.equal(ready?.state, "ready");
+    assert.equal(ready?.attempts, 1);
+    assert.equal(f.sent.length, sent + 1);
+    assert.equal(await status(wo), "complete");
+
+    const confirmed = await confirm(wo);
+    assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
+    assert.equal(await status(wo), "closed");
+    const closedBy = await f.h.pool.query<{ updated_by: string }>(
+      "SELECT updated_by FROM work_order WHERE id = $1",
+      [wo],
+    );
+    assert.equal(closedBy.rows[0]?.updated_by, "system:auto-close");
+  });
+
+  it("starts no draft for a recording whose bytes arrive after Close", async () => {
+    const wo = await f.inProgress();
+    const bytes = randomBytes(3000);
+    const media = await pushOffline(wo, bytes);
+    const done = await move("Dana", wo, "complete", "in_progress");
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    const missing = await f.call(
+      "Supervisor",
+      "POST",
+      `/api/media/${media}/missing`,
+      { reason: "Phone left in the locker" },
+    );
+    assert.equal(missing.status, 200, JSON.stringify(missing.body));
+    const closed = await move("Supervisor", wo, "close", "complete");
+    assert.equal(closed.status, 200, JSON.stringify(closed.body));
+
+    const sent = f.sent.length;
+    const put = await upload(media, bytes);
+    assert.equal(put.status, 200, JSON.stringify(put.body));
+    assert.ok(
+      (put.body as { verified_at?: string }).verified_at,
+      "the file attaches to Closed work",
+    );
+    await f.h.closeOutDrafts.idle();
+    assert.equal(await f.draftOf(wo), null);
+    assert.equal(f.sent.length, sent);
+    assert.equal(await status(wo), "closed");
   });
 });

@@ -1,4 +1,5 @@
 import {
+  type ActorTx,
   createRecord,
   type RecordFields,
   updateRecord,
@@ -20,6 +21,7 @@ import {
 import pg, { type Pool, type PoolClient } from "pg";
 import type { AiGateway } from "./ai.ts";
 import {
+  asSystem,
   type CloseOutDrafting,
   closeIfAutomatic,
   closeOutValuesFor,
@@ -28,8 +30,9 @@ import {
 } from "./close-out.ts";
 
 // Drafting a close-out from a recording (#165; WO rule 11; AI rules 1, 4,
-// 9, 10). When a work order's recording is verified, or a person asks to
-// try again, Hum sends the recording, a close-out photo, the work type, the
+// 9, 10). When a work order's recording is verified (its draft set drafting
+// in the verify's own transaction), or a person asks to try again, Hum
+// sends the recording, a close-out photo, the work type, the
 // asset, the site's lists and language and anything already typed to the
 // site's AI destination through the gateway, outside any transaction of its
 // own, and keeps the answer as the work order's draft, written as
@@ -46,7 +49,14 @@ type Db = Pool | PoolClient;
 export interface CloseOutDraftsService {
   /** Whether the site drafts close-outs now: AI ready and the feature on. */
   drafting: CloseOutDrafting;
-  /** A recording was verified: draft from it if the site drafts. Never throws. */
+  /**
+   * In the transaction that verifies a recording, before anything there may
+   * close its work order: when the site drafts close-outs, sets the draft
+   * drafting from it, so Close and automatic Close wait for the draft (WO
+   * rules 10 and 11). Nothing is sent until `recordingVerified`.
+   */
+  claim(tx: ActorTx, mediaId: string): Promise<void>;
+  /** Once that transaction has committed: sends the draft it set drafting. Never throws. */
   recordingVerified(mediaId: string): Promise<void>;
   /** Try again (`POST …/close-out/draft/retry`): the technician or a Q8 stand-in. */
   retry(
@@ -89,6 +99,64 @@ interface Job {
   mediaId: string;
   /** The draft's version after Hum set it drafting: an answer for an older one is dropped. */
   version: number;
+}
+
+/** Whether to set the draft drafting, given the draft now and the recording's digest. */
+type Decide = (draft: CloseOutDraft | null, digest: string) => boolean;
+
+/**
+ * A newly verified recording drafts unless a draft is waiting, decided, or
+ * already failed on this same note (Try again is the person's).
+ */
+const fromNewRecording: Decide = (draft, digest) =>
+  draft === null ||
+  (draft.state === "failed" && draft.source_digest !== digest);
+
+/**
+ * In `tx`, written as Hum: sets the work order's draft drafting from
+ * `mediaId` under the work order's row lock, when the work order is neither
+ * Closed nor Cancelled and `decide` says so. Null when there is nothing to send.
+ */
+async function setDrafting(
+  tx: ActorTx,
+  workOrderId: string,
+  mediaId: string,
+  decide: Decide,
+): Promise<Job | null> {
+  const order = await tx.client.query<{ site_id: string; status: string }>(
+    "SELECT site_id, status FROM work_order WHERE id = $1 FOR NO KEY UPDATE",
+    [workOrderId],
+  );
+  const o = order.rows[0];
+  if (!o || o.status === "closed" || o.status === "cancelled") return null;
+  const media = await tx.client.query<{ digest: string }>(
+    "SELECT digest FROM media WHERE id = $1",
+    [mediaId],
+  );
+  const digest = media.rows[0]?.digest;
+  if (!digest) return null;
+  const draft = await readDraft(tx.client, workOrderId);
+  if (!decide(draft, digest)) return null;
+  const written = draft
+    ? await updateRecord<RecordFields>(tx, "closeout_draft", workOrderId, {
+        state: "drafting",
+        source_media_id: mediaId,
+        failed_reason: null,
+      })
+    : await createRecord<RecordFields>(tx, "closeout_draft", {
+        id: workOrderId,
+        site_id: o.site_id,
+        state: "drafting",
+        source_media_id: mediaId,
+        source_digest: digest,
+        language: "en",
+      });
+  return {
+    workOrderId,
+    siteId: o.site_id,
+    mediaId,
+    version: written.version,
+  };
 }
 
 /** The newest live, verified recording on the work order. */
@@ -201,54 +269,12 @@ export function createCloseOutDrafts({
   async function begin(
     workOrderId: string,
     mediaId: string,
-    decide: (draft: CloseOutDraft | null, digest: string) => boolean,
+    decide: Decide,
   ): Promise<Job | null> {
     try {
-      return await withActor(pool, DRAFT_ACTOR, async (tx) => {
-        const order = await tx.client.query<{
-          site_id: string;
-          status: string;
-        }>(
-          "SELECT site_id, status FROM work_order WHERE id = $1 FOR NO KEY UPDATE",
-          [workOrderId],
-        );
-        const o = order.rows[0];
-        if (!o || o.status === "closed" || o.status === "cancelled")
-          return null;
-        const media = await tx.client.query<{ digest: string }>(
-          "SELECT digest FROM media WHERE id = $1",
-          [mediaId],
-        );
-        const digest = media.rows[0]?.digest;
-        if (!digest) return null;
-        const draft = await readDraft(tx.client, workOrderId);
-        if (!decide(draft, digest)) return null;
-        const written = draft
-          ? await updateRecord<RecordFields>(
-              tx,
-              "closeout_draft",
-              workOrderId,
-              {
-                state: "drafting",
-                source_media_id: mediaId,
-                failed_reason: null,
-              },
-            )
-          : await createRecord<RecordFields>(tx, "closeout_draft", {
-              id: workOrderId,
-              site_id: o.site_id,
-              state: "drafting",
-              source_media_id: mediaId,
-              source_digest: digest,
-              language: "en",
-            });
-        return {
-          workOrderId,
-          siteId: o.site_id,
-          mediaId,
-          version: written.version,
-        };
-      });
+      return await withActor(pool, DRAFT_ACTOR, (tx) =>
+        setDrafting(tx, workOrderId, mediaId, decide),
+      );
     } catch (err) {
       // Someone decided the draft, or the work order closed, meanwhile.
       if (err instanceof pg.DatabaseError && err.code === "P0001") return null;
@@ -356,30 +382,27 @@ export function createCloseOutDrafts({
     return done;
   }
 
-  /** Drafts from a verified recording when the site drafts close-outs; never throws. */
+  /** Sends the draft the verify transaction set drafting from this recording; never throws. */
   async function startFrom(mediaId: string): Promise<void> {
     try {
-      const found = await pool.query<{
-        work_order_id: string | null;
+      const claimed = await pool.query<{
+        id: string;
         site_id: string;
-        kind: string;
-      }>("SELECT work_order_id, site_id, kind FROM media WHERE id = $1", [
-        mediaId,
-      ]);
-      const media = found.rows[0];
-      if (!media?.work_order_id || media.kind !== "recording") return;
-      // AI off at the site: nothing is sent and nothing is kept.
-      if (!(await drafting(media.site_id))) return;
-      const job = await begin(
-        media.work_order_id,
-        mediaId,
-        // A new recording drafts unless a draft is waiting, decided, or
-        // already failed on this same note (Try again is the person's).
-        (draft, digest) =>
-          draft === null ||
-          (draft.state === "failed" && draft.source_digest !== digest),
+        version: number;
+      }>(
+        `SELECT d.id, d.site_id, d.version FROM media m
+         JOIN closeout_draft d ON d.id = m.work_order_id
+         WHERE m.id = $1 AND d.source_media_id = m.id AND d.state = 'drafting'`,
+        [mediaId],
       );
-      if (job) await run(job);
+      const draft = claimed.rows[0];
+      if (draft)
+        await run({
+          workOrderId: draft.id,
+          siteId: draft.site_id,
+          mediaId,
+          version: draft.version,
+        });
     } catch (err) {
       console.error(`could not start a close-out draft for ${mediaId}:`, err);
     }
@@ -387,6 +410,30 @@ export function createCloseOutDrafts({
 
   return {
     drafting,
+
+    async claim(tx, mediaId) {
+      const found = await tx.client.query<{
+        work_order_id: string | null;
+        site_id: string;
+        kind: string;
+      }>("SELECT work_order_id, site_id, kind FROM media WHERE id = $1", [
+        mediaId,
+      ]);
+      const media = found.rows[0];
+      const workOrderId = media?.work_order_id;
+      if (!workOrderId || media.kind !== "recording") return;
+      // AI off at the site: nothing is sent and nothing is kept.
+      if (!(await drafting(media.site_id))) return;
+      try {
+        await asSystem(tx, "draft_claim", [DRAFT_ACTOR], (system) =>
+          setDrafting(system, workOrderId, mediaId, fromNewRecording),
+        );
+      } catch (err) {
+        // The recording verifies all the same.
+        if (err instanceof pg.DatabaseError && err.code === "P0001") return;
+        throw err;
+      }
+    },
 
     recordingVerified(mediaId) {
       const started = startFrom(mediaId).finally(() =>

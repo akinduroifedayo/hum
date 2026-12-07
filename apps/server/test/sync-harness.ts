@@ -96,7 +96,7 @@ export function services(
   });
   const media = createMediaService({
     pool,
-    onRecordingVerified: (id) => void closeOutDrafts.recordingVerified(id),
+    drafts: closeOutDrafts,
   });
   return {
     closeOutDrafts,

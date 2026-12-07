@@ -628,6 +628,38 @@ async function setContext(tx: ActorTx, values: readonly string[]) {
 }
 
 /**
+ * Runs `fn` inside the caller's transaction as a named system actor, with
+ * `context` in `CONTEXT`'s order (the actor first, the rest empty when left
+ * out), in the savepoint `name`, and puts the caller's actor and audit
+ * context back after. A refusal from the database rolls back to the
+ * savepoint, which also puts the caller's settings back, and is thrown.
+ */
+export async function asSystem<T>(
+  tx: ActorTx,
+  name: string,
+  context: readonly [string, ...string[]],
+  fn: (system: ActorTx) => Promise<T>,
+): Promise<T> {
+  const saved = await tx.client.query<{ values: string[] }>(
+    `SELECT ARRAY[${CONTEXT.map((_, i) => `coalesce(current_setting($${i + 1}, true), '')`).join(", ")}] AS values`,
+    [...CONTEXT],
+  );
+  const system: ActorTx = { actor: context[0], client: tx.client };
+  await tx.client.query(`SAVEPOINT ${name}`);
+  try {
+    await setContext(system, context);
+    const result = await fn(system);
+    await setContext(tx, saved.rows[0]?.values ?? []);
+    await tx.client.query(`RELEASE SAVEPOINT ${name}`);
+    return result;
+  } catch (err) {
+    if (err instanceof pg.DatabaseError && err.code === "P0001")
+      await tx.client.query(`ROLLBACK TO SAVEPOINT ${name}`);
+    throw err;
+  }
+}
+
+/**
  * Closes a Complete work order whose type closes automatically at its site
  * (WO rule 10) once nothing else holds Close: the close-out gate (every
  * required field, the confirm when a typed one is required, and no AI draft
@@ -662,32 +694,17 @@ export async function closeIfAutomatic(
     return false;
   if (await mediaUploading(tx.client, workOrderId)) return false;
 
-  const saved = await tx.client.query<{ values: string[] }>(
-    `SELECT ARRAY[${CONTEXT.map((_, i) => `coalesce(current_setting($${i + 1}, true), '')`).join(", ")}] AS values`,
-    [...CONTEXT],
-  );
-  const system: ActorTx = { actor: AUTO_CLOSE_ACTOR, client: tx.client };
-  // A rollback to the savepoint also puts the caller's settings back.
-  await tx.client.query("SAVEPOINT auto_close");
   try {
-    await setContext(system, [
-      AUTO_CLOSE_ACTOR,
-      "",
-      "",
-      "hum",
-      "",
-      "",
-      "",
-      "",
-      AUTO_CLOSE_REASON,
-    ]);
-    await updateRecord(system, "work_order", workOrderId, { status: "closed" });
-    await setContext(tx, saved.rows[0]?.values ?? []);
-    await tx.client.query("RELEASE SAVEPOINT auto_close");
+    await asSystem(
+      tx,
+      "auto_close",
+      [AUTO_CLOSE_ACTOR, "", "", "hum", "", "", "", "", AUTO_CLOSE_REASON],
+      (system) =>
+        updateRecord(system, "work_order", workOrderId, { status: "closed" }),
+    );
     return true;
   } catch (err) {
     if (!(err instanceof pg.DatabaseError) || err.code !== "P0001") throw err;
-    await tx.client.query("ROLLBACK TO SAVEPOINT auto_close");
     console.error(
       `could not close work order ${workOrderId} automatically:`,
       err.message,

@@ -115,7 +115,7 @@ const closeOutDrafts = createCloseOutDrafts({
 });
 const media = createMediaService({
   pool,
-  onRecordingVerified: (id) => void closeOutDrafts.recordingVerified(id),
+  drafts: closeOutDrafts,
 });
 const nameplateProofs = aiConfig.secretKey
   ? createNameplateProofs(aiConfig.secretKey)
