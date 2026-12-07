@@ -511,9 +511,13 @@ async function readDetail(
   const versions = await db.query<FileRow>(
     `SELECT ${FILE_COLUMNS} FROM document_version v
      WHERE v.document_id = $1 AND v.verified_at IS NOT NULL
-       AND ($2 OR v.approved_at IS NOT NULL)
+       AND ($2 OR (v.approved_at IS NOT NULL AND v.id = $3))
      ORDER BY v.number DESC`,
-    [row.id, !row.safety || managesDocuments(access.powers)],
+    [
+      row.id,
+      !row.safety || managesDocuments(access.powers),
+      row.issued_version_id,
+    ],
   );
   const notes = access.powers.edit
     ? await db.query<{
@@ -848,7 +852,7 @@ async function workOrderInput(
     };
   }
   return {
-    started: order.started,
+    issued_fixed: order.started || order.status === "cancelled",
     instructions: await instructionsOf(db, order.id),
     chain,
     technical: await chainSummaries(db, chain, notesFor),
@@ -1074,8 +1078,8 @@ export function createDocumentsService({
       const document = await documentRow(pool, row.document_id);
       if (
         document?.safety &&
-        !row.approved_at &&
-        !managesDocuments(access.powers)
+        !managesDocuments(access.powers) &&
+        (!row.approved_at || document.issued_version_id !== row.id)
       )
         return { error: "not_found" };
       return {

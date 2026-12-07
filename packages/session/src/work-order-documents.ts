@@ -39,8 +39,8 @@ export interface InstructionRecord {
 }
 
 export interface WorkOrderDocumentsInput {
-  /** The work order has ever been In progress (`hum_work_order_started`). */
-  started: boolean;
+  /** Use vN no longer applies: the work order has ever been In progress (`hum_work_order_started`) or is Cancelled. */
+  issued_fixed: boolean;
   instructions: readonly InstructionRecord[];
   chain: DocumentChain;
   /** Technical documents of every owner in the chain. */
@@ -121,7 +121,7 @@ const ref = (file: DocumentFile): VersionRef => ({
 
 function instructionRow(
   record: InstructionRecord,
-  started: boolean,
+  issuedFixed: boolean,
   viewer: DocumentsViewer,
 ): InstructionRow | null {
   const manages = managesDocuments(viewer);
@@ -145,7 +145,7 @@ function instructionRow(
   const use_newest =
     viewer.use_version &&
     live &&
-    !started &&
+    !issuedFixed &&
     state.kind === "issued" &&
     newestUsable &&
     newestUsable.number > state.issued.number
@@ -184,7 +184,7 @@ export function workOrderDocumentsView(
 ): WorkOrderDocumentsView {
   return {
     instructions: input.instructions.flatMap(
-      (record) => instructionRow(record, input.started, viewer) ?? [],
+      (record) => instructionRow(record, input.issued_fixed, viewer) ?? [],
     ),
     groups: groupAssetDocuments(input.chain, input.technical).groups,
   };

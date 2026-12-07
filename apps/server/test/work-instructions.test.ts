@@ -299,6 +299,26 @@ describe("work instructions on a work order (Doc rules 1, 2 and 4, #173)", () =>
     });
     assert.equal(safetyOnAsset.status, 400);
 
+    const before = await workOrder(s);
+    const steps = await add(
+      as("Planner"),
+      { kind: "work_order", id: before },
+      "Belt steps",
+    );
+    await newVersion(as("Planner"), steps.id);
+    assert.ok(
+      rowOf(await documentsOf(as("Planner"), before), steps.id).use_newest,
+    );
+    await call(as("Planner"), "POST", `/api/work-orders/${before}/cancel`, {
+      from: "approved",
+      reason: "Raised twice",
+    });
+    assert.equal(
+      rowOf(await documentsOf(as("Planner"), before), steps.id).use_newest,
+      null,
+      "Cancelled work offers no Use vN",
+    );
+
     const cancelled = await workOrder(s);
     await call(as("Planner"), "POST", `/api/work-orders/${cancelled}/cancel`, {
       from: "approved",
@@ -494,7 +514,7 @@ describe("safety procedures (Doc rule 6, AI rule 5)", () => {
     assert.deepEqual(
       (detail.body.versions as Answer[]).map((v) => v.number),
       [1],
-      "a field role sees only approved versions",
+      "a field role sees only the issued, approved version",
     );
 
     const later = await call(
@@ -511,7 +531,20 @@ describe("safety procedures (Doc rule 6, AI rule 5)", () => {
       lockout.version,
       "work started on v1, so it keeps v1",
     );
-    assert.equal((await content(as("Technician"), v2)).status, 200);
+    assert.equal(
+      (await content(as("Technician"), v2)).status,
+      404,
+      "an approved version the work order never issued stays off field work",
+    );
+    const afterDetail = await call(
+      as("Technician"),
+      "GET",
+      `/api/documents/${lockout.id}`,
+    );
+    assert.deepEqual(
+      (afterDetail.body.versions as Answer[]).map((v) => v.number),
+      [1],
+    );
 
     const plain = await add(
       as("Planner"),

@@ -87,7 +87,7 @@ const on = (kind: DocumentSummary["owner"]["kind"], id: string) => ({
 const input = (
   over: Partial<WorkOrderDocumentsInput> = {},
 ): WorkOrderDocumentsInput => ({
-  started: false,
+  issued_fixed: false,
   instructions: [],
   chain,
   technical: [],
@@ -208,7 +208,7 @@ describe("the issued version and Use vN (Doc rule 5)", () => {
     ).instructions[0];
     assert.deepEqual(before?.use_newest, { version_id: "b-v2", number: 2 });
     const after = workOrderDocumentsView(
-      input({ instructions: [twoVersions], started: true }),
+      input({ instructions: [twoVersions], issued_fixed: true }),
       PLANNER,
     ).instructions[0];
     assert.equal(after?.use_newest, null);
@@ -266,7 +266,7 @@ describe("safety procedures on the work order (Doc rule 6)", () => {
 
   it("shows approvers the newer version waiting, with Approve", () => {
     const row = workOrderDocumentsView(
-      input({ instructions: [lockout()], started: true }),
+      input({ instructions: [lockout()], issued_fixed: true }),
       SUPERVISOR,
     ).instructions[0];
     assert.equal(row?.open.id, "lo-v1", "approving later never switches it");
