@@ -303,6 +303,52 @@ const paths: Record<IconId, ReactNode> = {
       <path d="m20 16-4.5-4.5L7 19" />
     </>
   ),
+  hold: (
+    <>
+      <rect x="6" y="5" width="4" height="14" rx="1.5" />
+      <rect x="14" y="5" width="4" height="14" rx="1.5" />
+    </>
+  ),
+  timer: (
+    <>
+      <circle cx="12" cy="13.5" r="7.5" />
+      <path d="M12 13.5V9.75M10 2.75h4M18.25 6.75l1.25-1.25" />
+    </>
+  ),
+  part: (
+    <>
+      <path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9Z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  "machine-access": (
+    <>
+      <rect x="2.75" y="5" width="10" height="14" rx="2" />
+      <circle cx="7.75" cy="12" r="2.5" />
+      <rect x="15.25" y="12" width="6" height="5" rx="1" />
+      <path d="M16.75 12v-1.6a1.5 1.5 0 0 1 3 0V12" />
+    </>
+  ),
+  vendor: (
+    <>
+      <rect x="2.5" y="6" width="11" height="9.75" rx="1.5" />
+      <path d="M13.5 9.5h3.75l3.25 3.6v2.65h-7" />
+      <circle cx="7" cy="17.75" r="1.75" />
+      <circle cx="17" cy="17.75" r="1.75" />
+    </>
+  ),
+  approval: (
+    <>
+      <path d="M9.75 10.75V8a2.25 2.25 0 1 1 4.5 0v2.75l.75 2.75h4a1 1 0 0 1 1 1V17H3.5v-2.5a1 1 0 0 1 1-1h4.5Z" />
+      <path d="M5 20.25h14" />
+    </>
+  ),
+  information: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 11v5.5M12 7.75h.01" />
+    </>
+  ),
 };
 
 export function Icon({ id, size = 18 }: { id: IconId; size?: number }) {

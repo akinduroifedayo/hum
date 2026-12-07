@@ -1,6 +1,7 @@
 import type {
   PlanChanges,
   ReadinessCheckName,
+  TimeEntryInput,
   WorkOrderChanges,
   WorkOrderDetail,
   WorkOrderMove,
@@ -10,8 +11,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   CreateWorkOrder,
   DeleteRecordingResult,
+  HoldReasonsResult,
   MarkMissingResult,
   PriorityChangeInput,
+  PutOnHoldInput,
   WorkOrdersApi,
   WorkOrdersFailure,
   WorkOrdersResult,
@@ -52,6 +55,23 @@ export interface WorkOrders {
     id: string,
     change: PriorityChangeInput,
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+  hold: (
+    id: string,
+    input: PutOnHoldInput,
+  ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+  resume: (
+    id: string,
+    holdId: string,
+  ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+  undoHold: (
+    id: string,
+    holdId: string,
+  ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+  logTime: (
+    id: string,
+    entry: TimeEntryInput,
+  ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+  holdReasons: () => Promise<HoldReasonsResult>;
   setReadinessApplies: (
     id: string,
     check: ReadinessCheckName,
@@ -159,6 +179,11 @@ export function useWorkOrders({
     update: (id, changes) => answer(id, api.update(id, changes)),
     move: (id, move) => answer(id, api.move(id, move)),
     changePriority: (id, change) => answer(id, api.changePriority(id, change)),
+    hold: (id, input) => answer(id, api.hold(id, input)),
+    resume: (id, holdId) => answer(id, api.resume(id, holdId)),
+    undoHold: (id, holdId) => answer(id, api.undoHold(id, holdId)),
+    logTime: (id, entry) => answer(id, api.logTime(id, entry)),
+    holdReasons: () => api.holdReasons(siteId),
     setReadinessApplies: (id, check, applies) =>
       answer(id, api.setReadinessApplies(id, check, applies)),
     markReadiness: (id, check, met, note) =>

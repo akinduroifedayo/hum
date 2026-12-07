@@ -1,5 +1,9 @@
 import {
   type AssetWorkView,
+  type HoldableStatus,
+  type HoldReasonInput,
+  type HoldReasons,
+  type HoldReasonsError,
   isWorkOrderRefusal,
   type Media,
   mediaOf,
@@ -7,11 +11,13 @@ import {
   type Priority,
   type PrioritySetting,
   parseAssetWorkView,
+  parseHoldReasons,
   parsePrioritySetting,
   parseWorkOrderDetail,
   parseWorkOrdersView,
   type ReadinessCheckName,
   SessionViewError,
+  type TimeEntryInput,
   type Urgency,
   type WorkOrderChanges,
   type WorkOrderDetail,
@@ -47,6 +53,33 @@ export interface PriorityChangeInput {
   reason: string;
 }
 
+export interface SiteHoldReasonsView extends HoldReasons {
+  /** How many holds gave each reason key (`Used N times`). */
+  used: Record<string, number>;
+}
+
+export type HoldReasonsApiError =
+  | HoldReasonsError
+  | {
+      error:
+        | "hold_reasons_changed"
+        | "not_found"
+        | "role_refused"
+        | "bad_request";
+    };
+
+export type HoldReasonsResult = api.Result<
+  SiteHoldReasonsView,
+  HoldReasonsApiError
+>;
+
+export interface PutOnHoldInput {
+  from: HoldableStatus;
+  hold_id: string;
+  reason_key: string;
+  note: string | null;
+}
+
 export interface WorkOrdersApi {
   list(siteId: string): Promise<WorkOrdersResult<WorkOrdersView>>;
   detail(id: string): Promise<WorkOrdersResult<WorkOrderDetail>>;
@@ -66,6 +99,30 @@ export interface WorkOrdersApi {
     id: string,
     change: PriorityChangeInput,
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  /** #158: put on hold, resume to recorded prior status, undo within grace window. */
+  hold(
+    id: string,
+    input: PutOnHoldInput,
+  ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  resume(
+    id: string,
+    holdId: string,
+  ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  undoHold(
+    id: string,
+    holdId: string,
+  ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  /** #158: start/stop own timer or add manual time entry. */
+  logTime(
+    id: string,
+    entry: TimeEntryInput,
+  ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  /** #158 / #151: site hold reasons and usage counts; saving needs an Admin. */
+  holdReasons(siteId: string): Promise<HoldReasonsResult>;
+  saveHoldReasons(
+    siteId: string,
+    input: { version: number; reasons: HoldReasonInput[] },
+  ): Promise<HoldReasonsResult>;
   /** The site's priority table and targets; an Admin's (editSites). */
   prioritySetting(siteId: string): Promise<WorkOrdersResult<PrioritySetting>>;
   savePrioritySetting(
@@ -179,17 +236,62 @@ function parsed<T>(read: (body: unknown) => T | null) {
   };
 }
 
+const HOLD_REASONS_SIMPLE = new Set([
+  "hold_reasons_none_live",
+  "hold_reason_name_taken",
+  "hold_reason_kept",
+  "hold_reasons_changed",
+  "not_found",
+  "role_refused",
+  "bad_request",
+]);
+
+function parseHoldReasonsError(body: unknown): HoldReasonsApiError | null {
+  if (typeof body !== "object" || body === null || !("error" in body))
+    return null;
+  const { error } = body as { error: unknown };
+  if (typeof error !== "string") return null;
+  if (HOLD_REASONS_SIMPLE.has(error)) return { error } as HoldReasonsApiError;
+  if (error === "invalid") {
+    const { field, problem } = body as { field?: unknown; problem?: unknown };
+    if (field === "name" && (problem === "blank" || problem === "too_long"))
+      return { error, field, problem };
+  }
+  return null;
+}
+
+function parseSiteHoldReasonsView(body: unknown): SiteHoldReasonsView | null {
+  const base = parseHoldReasons(body);
+  if (!base || typeof body !== "object" || body === null) return null;
+  const rawUsed = (body as { used?: unknown }).used;
+  const used: Record<string, number> = {};
+  if (typeof rawUsed === "object" && rawUsed !== null) {
+    for (const [k, v] of Object.entries(rawUsed)) {
+      if (typeof v === "number" && Number.isFinite(v)) used[k] = v;
+    }
+  }
+  return { ...base, used };
+}
+
 export function createWorkOrdersApi(
   fetchImpl: api.Fetch = api.humFetch,
 ): WorkOrdersApi {
   const call = api.createCaller(fetchImpl, parseWorkOrderError);
+  const callHoldReasons = api.createCaller(fetchImpl, parseHoldReasonsError);
   const callMedia = api.createCaller(fetchImpl, parseDeleteError);
   const callMark = api.createCaller(fetchImpl, parseMarkError);
   const orderPath = (id: string) =>
     `/api/work-orders/${encodeURIComponent(id)}`;
   const settingPath = (siteId: string) =>
     `/api/sites/${encodeURIComponent(siteId)}/priority-setting`;
+  const holdReasonsPath = (siteId: string) =>
+    `/api/sites/${encodeURIComponent(siteId)}/hold-reasons`;
   const detail = parsed(parseWorkOrderDetail);
+  const timeDetail = parsed((body) =>
+    typeof body === "object" && body !== null && "detail" in body
+      ? parseWorkOrderDetail((body as { detail: unknown }).detail)
+      : null,
+  );
   return {
     list: (siteId) =>
       call(
@@ -210,6 +312,38 @@ export function createWorkOrdersApi(
       call(`${orderPath(id)}/${kind}`, { method: "POST", body }, detail),
     changePriority: (id, body) =>
       call(`${orderPath(id)}/priority`, { method: "POST", body }, detail),
+    hold: (id, body) =>
+      call(`${orderPath(id)}/hold`, { method: "POST", body }, detail),
+    resume: (id, holdId) =>
+      call(
+        `${orderPath(id)}/resume`,
+        { method: "POST", body: { hold_id: holdId } },
+        detail,
+      ),
+    undoHold: (id, holdId) =>
+      call(
+        `${orderPath(id)}/undo-hold`,
+        { method: "POST", body: { hold_id: holdId } },
+        detail,
+      ),
+    logTime: (id, entry) =>
+      call(
+        `${orderPath(id)}/time`,
+        { method: "POST", body: entry },
+        timeDetail,
+      ),
+    holdReasons: (siteId) =>
+      callHoldReasons(
+        holdReasonsPath(siteId),
+        { method: "GET" },
+        parsed(parseSiteHoldReasonsView),
+      ),
+    saveHoldReasons: (siteId, body) =>
+      callHoldReasons(
+        holdReasonsPath(siteId),
+        { method: "PUT", body },
+        parsed(parseSiteHoldReasonsView),
+      ),
     setReadinessApplies: (id, check, applies) =>
       call(
         `${orderPath(id)}/readiness/${encodeURIComponent(check)}`,
