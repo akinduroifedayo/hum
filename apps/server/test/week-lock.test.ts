@@ -34,6 +34,7 @@ type Answer = {
   report: WeekReport | null;
   baselines: NumberedBaseline[];
   events: WeekLockEvent[];
+  break_in_work_order_ids?: string[];
   entries?: Array<{
     action: string;
     kind: string;
@@ -384,6 +385,63 @@ test("the week API counts confirmed Break-in time across local boundaries, exclu
   );
   assert.equal(read.body.report?.breakInWorkedCount, 3);
   assert.equal(read.body.report?.breakInWorkedMs, 80 * 60_000);
+});
+
+test("the Work Orders list optionally projects marks across all currently locked weeks at its site", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const firstWeek = addDays(s.week, -14);
+  const firstPath = s.weekPath(firstWeek);
+  const secondPath = s.weekPath();
+  const workOrders = `/api/sites/${s.site.id}/work-orders`;
+  const { start } = siteWeekBounds(firstWeek, "Europe/Berlin");
+  await s.order("Baseline work", firstWeek);
+  const manualOnly = await s.order("Check pump coupling", null, s.dana);
+
+  for (const path of [firstPath, secondPath]) {
+    assert.equal(
+      (await s.call("Planner", "POST", `${path}/lock`, {})).status,
+      200,
+    );
+  }
+
+  const addManualTime = async (workOrder: string, begins: string) => {
+    const end = new Date(Date.parse(begins) + 60 * 60_000).toISOString();
+    const recorded = await s.call(
+      "Technician",
+      "POST",
+      `/api/work-orders/${workOrder}/time`,
+      { kind: "manual", started_at: begins, ended_at: end },
+    );
+    assert.equal(recorded.status, 201);
+  };
+  await addManualTime(manualOnly, start);
+  const betweenLocks = await s.order("Repair oil line", null, s.dana);
+  await addManualTime(betweenLocks, `${addDays(firstWeek, 9)}T12:00:00Z`);
+  const addition = await s.order("Align conveyor idler", s.week);
+
+  const baselineRead = await s.call("Viewer", "GET", workOrders);
+  assert.equal(baselineRead.status, 200);
+  assert.equal("break_in_work_order_ids" in baselineRead.body, false);
+  const flagged = await s.call("Viewer", "GET", `${workOrders}?break_in=1`);
+  assert.equal(flagged.status, 200);
+  assert.deepEqual(
+    new Set(flagged.body.break_in_work_order_ids),
+    new Set([manualOnly, addition]),
+  );
+  const denied = await s.call(
+    "Viewer",
+    "GET",
+    `/api/sites/${s.other.id}/work-orders?break_in=1`,
+  );
+  assert.equal(denied.status, 404);
+
+  const unlocked = await s.call("Planner", "POST", `${firstPath}/unlock`, {
+    reason: "Shift changed",
+  });
+  assert.equal(unlocked.status, 200);
+  const remaining = await s.call("Viewer", "GET", `${workOrders}?break_in=1`);
+  assert.deepEqual(remaining.body.break_in_work_order_ids, [addition]);
 });
 
 test("a relock keeps every baseline, numbered with its own report, and every lock and unlock with its reason, and a phone pulls them", async (t) => {

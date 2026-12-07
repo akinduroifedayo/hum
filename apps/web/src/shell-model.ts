@@ -75,7 +75,12 @@ export type IconId =
   | "machine-access"
   | "vendor"
   | "approval"
-  | "information";
+  | "information"
+  | "break-in"
+  | "site"
+  | "crew"
+  | "work-order"
+  | "planner-week";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";

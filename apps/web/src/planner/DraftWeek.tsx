@@ -1,0 +1,575 @@
+import {
+  isoWeekNumber,
+  type SiteCrew,
+  type SiteShift,
+  type WeekDraftContext,
+  weekDaysOf,
+} from "@hum/session";
+import { useEffect, useReducer, useRef } from "react";
+import { plannerWeekCopy } from "../planner-week-copy.ts";
+import { Icon } from "../shell/Icon.tsx";
+import type { WeekApi } from "../week-api.ts";
+import { weekCopy as words } from "../week-copy.ts";
+import {
+  confirmRequest,
+  type DraftAction,
+  type DraftEditor,
+  type DraftRowView,
+  type DraftState,
+  draftReducer,
+  draftSheetOf,
+  editorPreview,
+  idleDraft,
+  shiftCrewChoices,
+} from "../week-draft-model.ts";
+import { shortDay } from "../week-model.ts";
+import { ProposalMark } from "./BreakIn.tsx";
+import { WeekSheet } from "./WeekSheet.tsx";
+
+/** Draft week's one state and the requests that move it. Nothing is stored on Hum until confirm. */
+export function useDraftWeek({
+  api,
+  siteId,
+  ctx,
+  onUnavailable,
+  onRefused,
+  onConfirmed,
+}: {
+  api: WeekApi;
+  siteId: string;
+  ctx: WeekDraftContext;
+  /** Hum answered `ai_off`: hide Draft week. */
+  onUnavailable: () => void;
+  onRefused: () => void;
+  onConfirmed: (scheduled: number, left: number) => void;
+}) {
+  const [state, dispatch] = useReducer(draftReducer, idleDraft);
+  const latest = useRef(ctx);
+  latest.current = ctx;
+  const abort = useRef<AbortController | null>(null);
+
+  // Another week or site drops the draft; the committed schedule is untouched.
+  useEffect(() => {
+    abort.current?.abort();
+    dispatch({ type: "close" });
+  }, [siteId, ctx.weekStart]);
+
+  const start = async () => {
+    abort.current?.abort();
+    const controller = new AbortController();
+    abort.current = controller;
+    dispatch({ type: "start" });
+    const res = await api.draft(siteId, ctx.weekStart, controller.signal);
+    if (controller.signal.aborted) return;
+    if (!res.ok) {
+      if (res.error.error === "role_refused") onRefused();
+      dispatch({ type: "failed" });
+      return;
+    }
+    if (res.value.placements === null) {
+      if (res.value.reason === "ai_off") {
+        onUnavailable();
+        dispatch({ type: "close" });
+      } else dispatch({ type: "failed" });
+      return;
+    }
+    dispatch({
+      type: "drafted",
+      placements: res.value.placements,
+      ctx: latest.current,
+    });
+  };
+
+  const close = () => {
+    abort.current?.abort();
+    dispatch({ type: "close" });
+  };
+
+  const confirm = async () => {
+    if (state.kind !== "open" || state.confirming) return;
+    const request = confirmRequest(state.proposal);
+    if ("refused" in request) {
+      dispatch({ type: "refused", rows: request.refused });
+      return;
+    }
+    dispatch({ type: "confirming" });
+    const res = await api.confirmDraft(
+      siteId,
+      ctx.weekStart,
+      request.placements,
+    );
+    if (res.ok) {
+      dispatch({ type: "close" });
+      onConfirmed(res.value.scheduled, res.value.left_in_backlog);
+      return;
+    }
+    if (res.error.error === "draft_invalid") {
+      dispatch({ type: "refused", rows: res.error.rows });
+      return;
+    }
+    if (res.error.error === "role_refused") onRefused();
+    dispatch({ type: "confirmFailed" });
+  };
+
+  return { state, dispatch, start, close, confirm };
+}
+
+/** D1, nothing to draft and D5: the hairline Proposal row under the header. */
+export function DraftWeekRow({
+  state,
+  weekStart,
+  onStop,
+  onRetry,
+}: {
+  state: DraftState;
+  weekStart: string;
+  onStop: () => void;
+  onRetry: () => void;
+}) {
+  if (state.kind === "preparing")
+    return (
+      <div className="wk-proposal-row" role="status">
+        <ProposalMark />
+        <span className="wk-static-spinner" aria-hidden="true" />
+        <span>{words.draftingRow(isoWeekNumber(weekStart))}</span>
+        <span className="wk-meta">{words.keepPlanning}</span>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={onStop}
+        >
+          {words.stopDrafting}
+        </button>
+      </div>
+    );
+  if (state.kind === "nothing")
+    return (
+      <div className="wk-proposal-row" role="status">
+        <ProposalMark />
+        <span>{words.nothingToDraft}</span>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={onStop}
+        >
+          {words.dismiss}
+        </button>
+      </div>
+    );
+  if (state.kind === "failed")
+    return (
+      <div className="wk-proposal-row" role="alert">
+        <span className="wk-pill is-redline">
+          <Icon id="alert" size={14} />
+          {words.draftFailed}
+        </span>
+        <span className="wk-meta">{words.draftFailedBody}</span>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={onRetry}
+        >
+          {words.tryAgain}
+        </button>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={onStop}
+        >
+          {words.dismiss}
+        </button>
+      </div>
+    );
+  return null;
+}
+
+type DraftPerson = { id: string; name: string };
+
+function PlacementEditor({
+  editor,
+  state,
+  ctx,
+  people,
+  workers,
+  dispatch,
+}: {
+  editor: DraftEditor;
+  state: Extract<DraftState, { kind: "open" }>;
+  ctx: WeekDraftContext;
+  people: readonly DraftPerson[];
+  workers: readonly DraftPerson[];
+  dispatch: (action: DraftAction) => void;
+}) {
+  const choices = shiftCrewChoices(ctx.shifts, ctx.crews);
+  const preview = editorPreview(state.proposal, editor, ctx);
+  const set = (change: Partial<DraftEditor>) =>
+    dispatch({ type: "edit", editor: { ...editor, ...change } });
+  const id = `wk-edit-${editor.workOrderId}`;
+  const currentLead =
+    editor.leadId && !workers.some((worker) => worker.id === editor.leadId)
+      ? people.find((person) => person.id === editor.leadId)
+      : null;
+  return (
+    <div className="wk-editor">
+      <label className="hum-field">
+        <span className="hum-field-label">{words.dayLabel}</span>
+        <select
+          className="hum-input"
+          value={editor.day}
+          onChange={(e) => set({ day: e.target.value })}
+        >
+          {weekDaysOf(ctx.weekStart).map((day) => (
+            <option key={day} value={day}>
+              {shortDay(day)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="hum-field">
+        <span className="hum-field-label">{words.shiftAndCrew}</span>
+        <select
+          className="hum-input"
+          value={`${editor.shiftId}|${editor.crewId ?? ""}`}
+          onChange={(e) => {
+            const [shiftId = "", crewId = ""] = e.target.value.split("|");
+            set({ shiftId, crewId: crewId || null });
+          }}
+        >
+          {choices.map((c) => (
+            <option
+              key={`${c.shiftId}|${c.crewId ?? ""}`}
+              value={`${c.shiftId}|${c.crewId ?? ""}`}
+            >
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="hum-field">
+        <span className="hum-field-label">{plannerWeekCopy.leadLabel}</span>
+        <select
+          className="hum-input"
+          value={editor.leadId ?? ""}
+          onChange={(e) => set({ leadId: e.target.value || null })}
+        >
+          <option value="">{plannerWeekCopy.noLead}</option>
+          {currentLead ? (
+            <option value={currentLead.id}>{currentLead.name}</option>
+          ) : null}
+          {workers.map((worker) => (
+            <option key={worker.id} value={worker.id}>
+              {worker.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="hum-field">
+        <span className="hum-field-label">
+          {plannerWeekCopy.startTimeLabel}
+        </span>
+        <input
+          type="time"
+          className="hum-input"
+          value={editor.startTime ?? ""}
+          onChange={(e) => set({ startTime: e.target.value || null })}
+        />
+      </label>
+      {preview?.ok ? (
+        <div className="wk-editor-preview" id={`${id}-preview`}>
+          <span
+            className={`wk-mono-line${preview.overloaded ? " is-over" : ""}`}
+          >
+            {preview.text}
+          </span>
+          {preview.notReady ? (
+            <span className="wk-pill is-amber">
+              <Icon id="warning" size={14} />
+              {preview.notReady}
+            </span>
+          ) : null}
+          {preview.problem ? (
+            <span className="wk-flag">
+              <Icon id="alert" size={16} />
+              {preview.problem}
+            </span>
+          ) : null}
+          <span className="wk-meta">{words.changesProposalOnly}</span>
+        </div>
+      ) : preview ? (
+        <div className="wk-editor-preview" role="alert">
+          <span className="wk-flag">
+            <Icon id="alert" size={16} />
+            {preview.message}
+          </span>
+          <div className="wk-row-actions">
+            {preview.availableShifts.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() =>
+                  set({
+                    shiftId: s.id,
+                    crewId:
+                      choices.find((c) => c.shiftId === s.id)?.crewId ?? null,
+                  })
+                }
+              >
+                {s.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      <div className="wk-row-actions">
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={() => dispatch({ type: "edit", editor: null })}
+        >
+          {words.cancel}
+        </button>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={() => dispatch({ type: "update", ctx })}
+        >
+          {words.updateProposal}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PlacementRow({
+  view,
+  state,
+  ctx,
+  people,
+  workers,
+  dispatch,
+}: {
+  view: DraftRowView;
+  state: Extract<DraftState, { kind: "open" }>;
+  ctx: WeekDraftContext;
+  people: readonly DraftPerson[];
+  workers: readonly DraftPerson[];
+  dispatch: (action: DraftAction) => void;
+}) {
+  const { row } = view;
+  const editing = state.editor?.workOrderId === row.order.id;
+  const problem = view.flag ?? view.invalid;
+  return (
+    <li className={`wk-draft-row${problem ? " is-flagged" : ""}`}>
+      <div className="wk-change-title">
+        {row.order.code ? (
+          <span className="hum-tag-id">{row.order.code}</span>
+        ) : null}
+        <span className="wk-clamp-2" title={row.order.title}>
+          {row.order.title}
+        </span>
+        <span className="wk-mono">{view.hours}</span>
+      </div>
+      <span className="wk-meta">{view.place}</span>
+      {view.notReady ? (
+        <span className="wk-pill is-amber">
+          <Icon id="warning" size={14} />
+          {view.notReady}
+        </span>
+      ) : null}
+      {problem ? (
+        <span className="wk-flag">
+          <Icon id="alert" size={16} />
+          {problem}
+        </span>
+      ) : null}
+      {editing && state.editor ? (
+        <PlacementEditor
+          editor={state.editor}
+          state={state}
+          ctx={ctx}
+          people={people}
+          workers={workers}
+          dispatch={dispatch}
+        />
+      ) : (
+        <div className="wk-row-actions">
+          <button
+            type="button"
+            className="wk-link"
+            aria-label={`${words.editPlacement}, ${row.order.code ?? ""} ${row.order.title}`}
+            onClick={() =>
+              dispatch({
+                type: "edit",
+                editor: {
+                  workOrderId: row.order.id,
+                  day: row.day,
+                  shiftId: row.shift_id,
+                  crewId: row.crew_id,
+                  leadId: row.lead_id,
+                  startTime: row.start_time,
+                },
+              })
+            }
+          >
+            {words.editPlacement}
+          </button>
+          {view.flag ? (
+            <button
+              type="button"
+              className="wk-link"
+              onClick={() =>
+                dispatch({ type: "leave", workOrderId: row.order.id, ctx })
+              }
+            >
+              {words.leaveInBacklog}
+            </button>
+          ) : null}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** D2–D3 and invalid rows: Hum's Proposal, edited in place, confirmed as a whole. */
+export function DraftWeekSheet({
+  state,
+  ctx,
+  people,
+  workers,
+  dispatch,
+  onConfirm,
+}: {
+  state: Extract<DraftState, { kind: "open" }>;
+  ctx: WeekDraftContext & {
+    shifts: readonly SiteShift[];
+    crews: readonly SiteCrew[];
+  };
+  people: readonly DraftPerson[];
+  workers: readonly DraftPerson[];
+  dispatch: (action: DraftAction) => void;
+  onConfirm: () => void;
+}) {
+  const sheet = draftSheetOf(state, ctx, people);
+  const summary = useRef<HTMLParagraphElement>(null);
+  // Focus moves to the summary each time Hum refuses rows.
+  useEffect(() => {
+    if (sheet.flagged > 0) summary.current?.focus();
+  }, [sheet.flagged, state.flags]);
+  const footer = state.askingDiscard ? (
+    <div
+      className="wk-discard"
+      role="alertdialog"
+      aria-labelledby="wk-discard-title"
+    >
+      <p id="wk-discard-title" className="wk-discard-title">
+        {words.discardTitle}
+      </p>
+      <div className="wk-row-actions">
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={() => dispatch({ type: "keepEditing" })}
+        >
+          {words.keepEditing}
+        </button>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={() => dispatch({ type: "close" })}
+        >
+          {words.discard}
+        </button>
+      </div>
+    </div>
+  ) : (
+    <div className="wk-row-actions">
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        disabled={state.confirming}
+        onClick={() => dispatch({ type: "cancel" })}
+      >
+        {words.cancel}
+      </button>
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        aria-busy={state.confirming}
+        onClick={onConfirm}
+      >
+        {state.confirming ? words.confirming : words.confirmDraft}
+        <ProposalMark />
+      </button>
+    </div>
+  );
+  return (
+    <WeekSheet
+      labelledBy="wk-draft-title"
+      title={
+        <>
+          {words.draftWeek} <ProposalMark />
+        </>
+      }
+      onClose={() => dispatch({ type: "cancel" })}
+      footer={footer}
+    >
+      {sheet.flagged > 0 ? (
+        <p ref={summary} tabIndex={-1} className="wk-flag wk-invalid-summary">
+          <Icon id="alert" size={16} />
+          {words.invalidSummary(sheet.flagged)}
+        </p>
+      ) : null}
+      {state.problem ? (
+        <p className="wk-inline-error" role="alert">
+          {state.problem}
+        </p>
+      ) : null}
+      <p className="wk-dialog-body">{words.draftNote}</p>
+      <p className="wk-mono">{sheet.summary}</p>
+      <section className="wk-section">
+        <h3 className="wk-section-title">
+          {words.placements(sheet.rows.length)}
+        </h3>
+        <ul className="wk-list">
+          {sheet.rows.map((view) => (
+            <PlacementRow
+              key={view.row.order.id}
+              view={view}
+              state={state}
+              ctx={ctx}
+              people={people}
+              workers={workers}
+              dispatch={dispatch}
+            />
+          ))}
+        </ul>
+      </section>
+      {sheet.left.length > 0 ? (
+        <section className="wk-section">
+          <h3 className="wk-section-title">
+            {words.leftInBacklog(sheet.left.length)}
+          </h3>
+          <ul className="wk-list">
+            {sheet.left.map((left) => (
+              <li key={left.order.id} className="wk-draft-row">
+                <div className="wk-change-title">
+                  {left.order.code ? (
+                    <span className="hum-tag-id">{left.order.code}</span>
+                  ) : null}
+                  <span className="wk-clamp-2" title={left.order.title}>
+                    {left.order.title}
+                  </span>
+                </div>
+                <span className="wk-meta wk-left-reason">
+                  <Icon id={left.icon} size={16} />
+                  {left.reason}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </WeekSheet>
+  );
+}
