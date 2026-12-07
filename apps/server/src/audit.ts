@@ -19,6 +19,7 @@ import {
   type AuditSource,
   type AuditTable,
   auditActivityKinds,
+  auditDisplayWords,
   auditKinds,
   auditSourceName,
   auditSources,
@@ -918,7 +919,10 @@ function nameplateFields(
   }
   const read = new Set(ledger.map((f) => named(f.key)));
   for (const field of others)
-    if (field.name !== "Type values" && !read.has(field.name))
+    if (
+      field.name !== columnName("asset", "field_values") &&
+      !read.has(field.name)
+    )
       fields.push({ ...field, nameplate: "also" });
   const ledgerIds = new Set(ledger.map((f) => nameplateFieldId(f.key)));
   const extra = Object.entries(values)
@@ -938,12 +942,7 @@ function nameplateFields(
   return fields;
 }
 
-function fieldsOf(
-  row: Row,
-  action: string,
-  context: ShowContext,
-  emails: boolean,
-) {
+function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
   const show = (column: string, value: unknown) =>
     showValue(row.table_name, column, value, context);
   if (row.table_name === "label_print") {
@@ -983,9 +982,17 @@ function fieldsOf(
   if (row.table_name === "media") return mediaFields(row, show);
   if (DOCUMENT_TABLES.includes(row.table_name))
     return documentFields(row, show);
-  if (row.table_name === "login" && action !== "Email changed") return [];
-  if (action === "Access ended" || action === "Access restored") {
-    const ended = action === "Access ended";
+  if (
+    row.table_name === "login" &&
+    loginActionKey(row) !== "server.audit.loginAction.emailChanged"
+  )
+    return [];
+  if (
+    row.table_name === "person" &&
+    row.action === "update" &&
+    row.changed.includes("access_ended_at")
+  ) {
+    const ended = Boolean(row.after_value.access_ended_at);
     return [
       {
         name: t("server.audit.fieldsOf.name"),
@@ -1061,7 +1068,7 @@ function fieldsOf(
       row.table_name === "work_order" &&
       row.action === "create" &&
       key === "priority"
-        ? t("server.audit.fieldsOf.name.4")
+        ? auditDisplayWords.priorityGiven
         : column.name;
     fields.push({ name, before, after });
   }
@@ -1422,6 +1429,29 @@ const EVENT_ACTIONS: Record<string, string> = perLanguage(() => ({
   retired_with_parent: t("server.audit.EVENT_ACTIONS.retired_with_parent"),
 }));
 
+function loginActionKey(row: Row) {
+  const after = row.after_value;
+  if (
+    after.failures_cleared_reason === "unlock" &&
+    after.failures_cleared_at &&
+    row.changed.includes("failures_cleared_at")
+  )
+    return "server.audit.loginAction.unlocked";
+  if (after.link_kind && row.changed.includes("link_expires_at"))
+    return after.link_kind === "invite"
+      ? "server.audit.loginAction.invited"
+      : "server.audit.loginAction.resetLink";
+  if (
+    row.before_value?.link_kind === "reset" &&
+    !after.link_kind &&
+    row.created_by === after.person_id
+  )
+    return "server.audit.loginAction.passwordReset";
+  if (row.action === "update" && row.changed.includes("email"))
+    return "server.audit.loginAction.emailChanged";
+  return null;
+}
+
 function actionOf(row: Row, viewer: Viewer): string {
   const after = row.after_value;
   const before = row.before_value ?? {};
@@ -1429,7 +1459,7 @@ function actionOf(row: Row, viewer: Viewer): string {
   if (row.event_kind === "closed" && row.created_by === AUTO_CLOSE_ACTOR)
     return t("server.audit.actionOf");
   if (row.event_kind)
-    return EVENT_ACTIONS[row.event_kind] ?? t("server.audit.actionOf.2");
+    return EVENT_ACTIONS[row.event_kind] ?? auditDisplayWords.edited;
   if (row.table_name === "work_order" && row.action === "update") {
     const schedule = [
       "scheduled_day",
@@ -1531,26 +1561,11 @@ function actionOf(row: Row, viewer: Viewer): string {
       if (row.action === "update" && changed.has("company_role"))
         return t("server.audit.actionOf.47");
       break;
-    case "login":
-      if (
-        after.failures_cleared_reason === "unlock" &&
-        after.failures_cleared_at &&
-        changed.has("failures_cleared_at")
-      )
-        return t("server.audit.actionOf.48");
-      if (after.link_kind && changed.has("link_expires_at"))
-        return after.link_kind === "invite"
-          ? t("server.audit.actionOf.49")
-          : t("server.audit.actionOf.50");
-      if (
-        before.link_kind === "reset" &&
-        !after.link_kind &&
-        row.created_by === after.person_id
-      )
-        return t("server.audit.actionOf.51");
-      if (row.action === "update" && changed.has("email"))
-        return t("server.audit.actionOf.52");
+    case "login": {
+      const key = loginActionKey(row);
+      if (key) return t(key);
       break;
+    }
     case "sign_in_failure":
       return t("server.audit.actionOf.53");
     case "site_ai_setting":
@@ -1708,7 +1723,7 @@ function actionOf(row: Row, viewer: Viewer): string {
   }
   return {
     create: t("server.audit.actionOf.create"),
-    update: t("server.audit.actionOf.update"),
+    update: auditDisplayWords.edited,
     remove: t("server.audit.actionOf.remove"),
     restore: t("server.audit.actionOf.restore"),
   }[row.action];
@@ -1781,7 +1796,7 @@ function toView(
     ...(clash ? { clash: true as const } : {}),
     fields: clash
       ? [clashField(row, context)]
-      : fieldsOf(row, action, context, viewer.people),
+      : fieldsOf(row, context, viewer.people),
     actorId: row.created_by,
     actorName: actorName(row),
     actorRole: role && isRole(role) ? role : null,

@@ -156,8 +156,23 @@ export interface AuditEntryView {
   ai?: { line: string; summary: string };
 }
 
+export const auditDisplayWords = {
+  get edited() {
+    return t("session.audit.display.edited");
+  },
+  get priorityGiven() {
+    return t("session.audit.display.priorityGiven");
+  },
+  get finishBy() {
+    return t("session.audit.display.finishBy");
+  },
+  get installedOn() {
+    return t("session.audit.display.installedOn");
+  },
+};
+
 export function auditEntryTitle(entry: AuditEntryView, ledger = false): string {
-  if (entry.action !== "Edited") return entry.action;
+  if (entry.action !== auditDisplayWords.edited) return entry.action;
   const [field] = entry.fields;
   if (!field) return entry.action;
   if (entry.fields.length === 1)
@@ -173,7 +188,9 @@ export function auditDisplayFields(
   if (entry.created && !entry.ai) {
     if (entry.table !== "work_order") return [];
     return entry.fields.filter(
-      (field) => field.name === "Priority given" || field.name === "Finish by",
+      (field) =>
+        field.name === auditDisplayWords.priorityGiven ||
+        field.name === auditDisplayWords.finishBy,
     );
   }
   return entry.fields.map((field) => ({
@@ -187,7 +204,7 @@ export function auditDisplayFields(
 function auditValueText(name: string, value: string | null): string | null {
   if (
     value === null ||
-    !/date|installed/i.test(name) ||
+    (name !== auditDisplayWords.installedOn && !/date|installed/i.test(name)) ||
     !/^\d{4}-\d{2}-\d{2}$/.test(value)
   )
     return value;

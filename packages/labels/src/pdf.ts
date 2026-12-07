@@ -1,4 +1,4 @@
-import { t } from "@hum/i18n/server";
+import { t } from "@hum/i18n/session";
 import type { LabelOptions, LabelRecord } from "@hum/session";
 import { labelLink } from "@hum/session";
 import fontkit from "@pdf-lib/fontkit";
@@ -98,7 +98,7 @@ function drawOne(
 export async function labelsPdf(input: LabelsPdfInput): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
-  doc.setTitle(t("server.labels.pdf.title"));
+  doc.setTitle(t("session.labels.pdfTitle"));
   // i18n-ignore: the product name
   doc.setCreator("Hum");
   // i18n-ignore: the product name

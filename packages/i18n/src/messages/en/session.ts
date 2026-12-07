@@ -3,6 +3,11 @@ import type { Catalog } from "../../index.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.audit.display.edited": "Edited",
+  "session.audit.display.priorityGiven": "Priority given",
+  "session.audit.display.finishBy": "Finish by",
+  "session.audit.display.installedOn": "Installed on",
+  "session.labels.pdfTitle": "Hum QR labels",
   "session.work-order-priority.targetText.hours": {
     one: "{count} hour",
     other: "{count} hours",
