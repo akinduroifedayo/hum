@@ -878,7 +878,10 @@ export function closeOutStateOf(
       if (entry.state === "sent" && !entry.awaitingCopy) return false;
       if (entry.seq <= editSeq) return false;
       const command = parseCloseOutCommand(entry.change.fields);
-      return command !== null && seenMatches(command.seen, valuesOf(shown));
+      return (
+        (command?.kind === "confirm" || command?.kind === "confirm_for") &&
+        seenMatches(command.seen, valuesOf(shown))
+      );
     });
   return closeOutMissing({
     closeOut:

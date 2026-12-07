@@ -286,6 +286,8 @@ export async function applyCloseOutCommand(
   const problem = confirmProblem(command);
   if (problem) return { error: "invalid", field: "note", problem };
   if (isLocked(order.status)) return { error: "work_order_locked" };
+  if (command.kind !== "confirm" && command.kind !== "confirm_for")
+    return { error: "bad_request" };
   if (command.kind === "confirm") {
     if (!(await worksOn(tx, order, held, personId)))
       return { error: "work_order_not_assigned" };
