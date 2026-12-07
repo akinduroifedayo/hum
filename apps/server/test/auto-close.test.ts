@@ -11,7 +11,11 @@ import {
 } from "@hum/session";
 import { type Change, mediaDigest, type Receipt, sha256 } from "@hum/sync";
 import { AUTO_CLOSE_ACTOR, closeIfAutomatic } from "../src/close-out.ts";
-import { readyToSchedule, startSyncHarness } from "./sync-harness.ts";
+import {
+  closeOutRuleAt,
+  readyToSchedule,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 // Closing automatically (#162, WO rule 10): an Admin sets a work type to
 // close automatically; Hum closes a Complete one once its close-out is
@@ -327,6 +331,43 @@ test("a work type not set to close automatically stays Complete", async (t) => {
     false,
   );
   assert.equal(await s.status(wo), "complete");
+});
+
+test("with Checklist required, work with no checklist stays Complete until one is attached (#400)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const wo = await s.inProgress("corrective");
+  await s.ready(wo);
+  assert.equal((await s.complete(wo)).body.work_order?.status, "complete");
+  await closeOutRuleAt(s.h.pool, s.site.id, "corrective", {
+    required: [...DEFAULT_CLOSE_OUT_RULES.corrective.required, "checklist"],
+    close_automatically: true,
+  });
+  const auto = () =>
+    withActor(s.h.pool, s.id("Supervisor"), (tx) => closeIfAutomatic(tx, wo));
+  assert.equal(await auto(), false);
+  assert.equal(await s.status(wo), "complete");
+  const byHand = await s.call(
+    "Supervisor",
+    "POST",
+    `/api/work-orders/${wo}/close`,
+    { from: "complete" },
+  );
+  assert.equal(byHand.status, 409);
+  assert.equal(byHand.body.error, "work_order_closeout_no_checklist");
+
+  await withActor(s.h.pool, s.id("Planner"), (tx) =>
+    createRecord(tx, "checklist_step", {
+      site_id: s.site.id,
+      work_order_id: wo,
+      position: 1,
+      kind: "note",
+      title: "Gripper cycles clean",
+      required: false,
+    }),
+  );
+  assert.equal(await auto(), true);
+  assert.equal(await s.status(wo), "closed");
 });
 
 test("an edit after Complete waits for a new confirm; the confirm closes it", async (t) => {

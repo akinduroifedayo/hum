@@ -153,12 +153,22 @@ describe("required close-out per work type (WO rule 11)", () => {
       closeOut: null,
       rule: DEFAULT_CLOSE_OUT_RULES.preventive,
       workedMs: HOUR,
+      checklist: {
+        attached: true,
+        required_left: 0,
+        first_missing_step_id: null,
+      },
     });
     assert.deepEqual(preventive, {
       missing: [],
       unconfirmed: false,
       ready: true,
-      checklist: { required_left: 0, first_missing_step_id: null },
+      checklist: {
+        attached: true,
+        required_left: 0,
+        first_missing_step_id: null,
+      },
+      checklistGap: null,
     });
   });
 

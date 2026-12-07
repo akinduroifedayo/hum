@@ -9,6 +9,7 @@ import type {
   Role,
 } from "@hum/session";
 import {
+  closeOutRuleAt,
   noCloseOutRequired,
   readyToSchedule,
   startSyncHarness,
@@ -356,6 +357,38 @@ test("a blank required step holds Complete back; a Fail or a reading outside lim
   assert.equal(out.body.state?.required_left, 0);
   const done = await complete();
   assert.equal(done.status, 200, JSON.stringify(done.body));
+});
+
+test("with the work type's Checklist box on, Complete waits for a checklist on the work order (#400)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const complete = (wo: string) =>
+    s.call("Dana", "POST", `/api/work-orders/${wo}/complete`, {
+      from: "in_progress",
+    });
+  // Box off: a work order with no checklist completes.
+  const free = await s.newOrder("Inspect conveyor belt");
+  await s.start(free);
+  assert.equal((await complete(free)).status, 200);
+
+  await closeOutRuleAt(s.h.pool, s.site.id, "inspection", {
+    required: ["checklist"],
+    close_automatically: false,
+  });
+  const wo = await s.newOrder();
+  await s.start(wo);
+  const held = await complete(wo);
+  assert.equal(held.status, 409);
+  assert.equal(held.body.error, "work_order_closeout_no_checklist");
+  // A blank required step is the other gap.
+  const added = await s.addStep(wo, { title: "Guard in place" });
+  const [guard] = s.stepIds(added.body) as [string];
+  const blank = await complete(wo);
+  assert.equal(blank.body.error, "work_order_closeout_incomplete");
+  await s.record("Dana", wo, guard, { outcome: "pass" });
+  const done = await complete(wo);
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.equal(done.body.work_order?.status, "complete");
 });
 
 test("the sign-off waits for every required step, comes once, stamps who signed, and shuts out later results here", async (t) => {

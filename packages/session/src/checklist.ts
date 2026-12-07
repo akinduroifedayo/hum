@@ -845,14 +845,22 @@ function countsOf(steps: readonly StepState[]): ChecklistCounts {
   };
 }
 
-/** What close-out reads (`closeOutMissing`): whether Complete may go ahead, and if not, where to go. */
-export interface ChecklistGate {
-  required_left: number;
-  first_missing_step_id: string | null;
-}
+/**
+ * What close-out reads (`closeOutMissing`): whether the work order has a
+ * checklist at all, and if so whether Complete may go ahead and where to go.
+ */
+export type ChecklistGate =
+  | { attached: false }
+  | {
+      attached: true;
+      required_left: number;
+      first_missing_step_id: string | null;
+    };
 
 export function checklistGate(state: ChecklistState): ChecklistGate {
+  if (state.total === 0) return { attached: false };
   return {
+    attached: true,
     required_left: state.required_left,
     first_missing_step_id: state.first_missing_step_id,
   };

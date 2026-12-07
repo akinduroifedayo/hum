@@ -54,11 +54,17 @@ import {
   type WorkOrderMoveKind,
   type WorkOrderPlan,
   type WorkOrderStatus,
+  type WorkType,
   workingRunsAround,
   workOrderStatusLabels,
+  workTypeLabels,
 } from "@hum/session";
 import { settleInInbox } from "../inbox/copy.ts";
-import { type RefusalReasonText, workOrderCopy as words } from "./copy.ts";
+import {
+  closeOutCopy,
+  type RefusalReasonText,
+  workOrderCopy as words,
+} from "./copy.ts";
 import type { WorkOrderNode, WorkOrderRefusal } from "./store.ts";
 
 export interface MoveRow {
@@ -175,9 +181,25 @@ export function refusalWhy<
     return "readinessNotAssigned";
   if (refusal.detail === "checklist_step_removed") return "stepRemoved";
   if (refusal.detail === "checklist_signed_off") return "signedOff";
+  if (refusal.detail === "work_order_closeout_no_checklist")
+    return "noChecklist";
   const plan = PLAN_REFUSALS[refusal.detail ?? ""];
   if (plan) return plan;
   return "invalid";
+}
+
+/**
+ * Why Hum refused, in words. The no-checklist refusal names the work type
+ * (#400); without it, it reads like any other refusal.
+ */
+export function whyText(
+  why: RefusalReasonText,
+  workType: WorkType | null,
+): string {
+  if (why !== "noChecklist") return words.why[why];
+  return workType
+    ? closeOutCopy.needsChecklist(workTypeLabels[workType])
+    : words.why.invalid;
 }
 
 const PLAN_REFUSALS: Readonly<Record<string, RefusalReasonText>> = {
@@ -305,14 +327,15 @@ export interface RefusedCard {
 export function refusedCardOf<
   R extends { fields: string[]; itemId: string | null },
 >(
-  order: Pick<WorkOrderNode, "code" | "refusal">,
+  order: Pick<WorkOrderNode, "code" | "refusal"> &
+    Partial<Pick<WorkOrderNode, "work_type">>,
   events: readonly WorkOrderEvent[],
   review: R | null,
   timeZone: string,
 ): { card: RefusedCard | null; banner: R | null } {
   const refusal = order.refusal;
   if (!refusal) return { card: null, banner: review };
-  const why = words.why[refusalWhy(refusal, events)];
+  const why = whyText(refusalWhy(refusal, events), order.work_type ?? null);
   const time = siteClock(refusal.made_at, timeZone);
   const to = refusal.move
     ? (nextStatus(refusal.move.from, refusal.move.kind)?.to ?? null)

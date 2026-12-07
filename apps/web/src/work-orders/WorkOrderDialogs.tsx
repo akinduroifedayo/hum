@@ -115,6 +115,8 @@ interface Shared {
   notify: (text: string, done?: boolean) => void;
   onClose: () => void;
   onRefused: () => void;
+  /** The viewer may add a checklist (`buildChecklists`), for Hum's no-checklist refusal (#400). */
+  mayBuildChecklists: boolean;
 }
 
 export function WorkOrderDialogs({
@@ -249,6 +251,12 @@ function useSend(shared: Shared, order: WorkOrder | null) {
         result.error,
         order ? codeOf(order) : words.thisWorkOrder,
         null,
+        order
+          ? {
+              workType: order.work_type,
+              mayAuthor: shared.mayBuildChecklists,
+            }
+          : undefined,
       ),
     );
     if (refusalReloads(result.error)) shared.onRefused();

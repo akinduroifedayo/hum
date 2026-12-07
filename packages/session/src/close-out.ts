@@ -630,17 +630,43 @@ export interface CloseOutState {
   /** A typed field is required and no one has confirmed the close-out. */
   unconfirmed: boolean;
   ready: boolean;
-  /** Required checklist steps with no result, and the first, for "Complete" to link to. */
-  checklist: ChecklistGate;
+  /** The checklist as given: whether one is attached, its blank required steps and the first, for "Complete" to link to; null when it isn't known here. */
+  checklist: ChecklistGate | null;
+  /** Which checklist gap holds Complete, so a screen picks its words without working it out again. */
+  checklistGap: ChecklistGap | null;
+}
+
+/**
+ * `none`: the work type requires a checklist and the work order has none.
+ * `blank_required`: a required step on its checklist has no result.
+ */
+export type ChecklistGap = "none" | "blank_required";
+
+/**
+ * The checklist gap that holds Complete, or null: a blank required step
+ * always does (WO rule 22); having no checklist does only when the work
+ * type requires one (WO rule 11). A checklist not known here (null) holds
+ * nothing: Hum judges it.
+ */
+export function checklistGap(
+  rule: CloseOutRule,
+  checklist: ChecklistGate | null,
+): ChecklistGap | null {
+  if (checklist === null) return null;
+  if (!checklist.attached)
+    return rule.required.includes("checklist") ? "none" : null;
+  return checklist.required_left > 0 ? "blank_required" : null;
 }
 
 /**
  * What a work order still needs before Complete or Close (WO rules 10, 11
  * and 22): each required field filled (an explicit "No parts used" counts,
  * an empty field never does; time worked is the time people logged), a
- * close-out with typed fields confirmed, and every required checklist step
- * with a result, whatever the work type's fields (`checklistGate` from
- * `checklistState`; none given is a work order with no checklist).
+ * close-out with typed fields confirmed, every required checklist step with
+ * a result whatever the work type's fields, and, when the work type
+ * requires Checklist, at least one checklist attached (`checklistGate` from
+ * `checklistState`; none given is a work order with no checklist, null is
+ * one not known here, which only Hum judges).
  */
 export function closeOutMissing({
   closeOut,
@@ -651,15 +677,16 @@ export function closeOutMissing({
   closeOut: CloseOutValues | null;
   rule: CloseOutRule;
   workedMs: number;
-  checklist?: ChecklistGate;
+  checklist?: ChecklistGate | null;
 }): CloseOutState {
+  const gap = checklistGap(rule, checklist);
   const filled: Record<CloseOutField, boolean> = {
     problem: closeOut?.problem != null,
     cause: closeOut?.cause != null,
     remedy: closeOut?.remedy != null,
     parts: closeOut?.parts_used != null,
     time: workedMs > 0,
-    checklist: checklist.required_left === 0,
+    checklist: gap === null,
   };
   const missing = closeOutFields.filter(
     (f) => (rule.required.includes(f) || f === "checklist") && !filled[f],
@@ -675,13 +702,11 @@ export function closeOutMissing({
     unconfirmed,
     ready: missing.length === 0 && !unconfirmed,
     checklist,
+    checklistGap: gap,
   };
 }
 
-const NO_CHECKLIST: ChecklistGate = {
-  required_left: 0,
-  first_missing_step_id: null,
-};
+const NO_CHECKLIST: ChecklistGate = { attached: false };
 
 // Confirming.
 
@@ -1037,10 +1062,13 @@ export function closeOutView(input: {
   late?: readonly LateCloseOut[];
 }): CloseOutView {
   const rule = closeOutRuleFor(input.setting, input.workType);
+  // The view has no checklist: its row shows from the rule, and Hum and
+  // the screen holding the checklist judge it.
   const state = closeOutMissing({
     closeOut: input.closeOut,
     rule,
     workedMs: input.workedMs,
+    checklist: null,
   });
   const failure = rule.required.some((f) => FAILURE_FIELDS.includes(f));
   const c = input.closeOut;

@@ -24,6 +24,7 @@ import {
 import { checklistCopy as words } from "../checklist-copy.ts";
 import {
   type ChecklistRecord,
+  checklistAnchor,
   checklistRefusal,
   checklistSections,
   checklistSummary,
@@ -333,7 +334,12 @@ export function ChecklistSection({
   };
 
   return (
-    <section className="cl-section" aria-labelledby={headingId}>
+    <section
+      id={checklistAnchor(order.id)}
+      className="cl-section"
+      aria-labelledby={headingId}
+      tabIndex={-1}
+    >
       <div className="cl-head">
         <div className="cl-head-text">
           <h2 id={headingId} className="hum-type-title-section">

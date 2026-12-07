@@ -5,7 +5,13 @@ import path from "node:path";
 import { createRecord, type Site, updateRecord, withActor } from "@hum/db";
 import { freshDatabase } from "@hum/db/testing";
 import { nodeLabelFonts } from "@hum/labels/node-fonts";
-import { DEFAULT_PICK_LISTS, type Role, workTypes } from "@hum/session";
+import {
+  type CloseOutRule,
+  DEFAULT_PICK_LISTS,
+  type Role,
+  type WorkType,
+  workTypes,
+} from "@hum/session";
 import { SYNC_REGISTRY, type SyncedTable } from "@hum/sync";
 import {
   DeviceStore,
@@ -370,4 +376,24 @@ export async function noCloseOutRequired(
       lists: JSON.stringify(DEFAULT_PICK_LISTS),
     }),
   );
+}
+
+/** Sets one work type's close-out rule on a site that already has its setting row. */
+export async function closeOutRuleAt(
+  pool: pg.Pool,
+  siteId: string,
+  workType: WorkType,
+  rule: CloseOutRule,
+): Promise<void> {
+  await withActor(pool, "system:migration", async (tx) => {
+    const found = await tx.client.query<{ id: string; rules: object }>(
+      "SELECT id, rules FROM site_closeout_setting WHERE site_id = $1",
+      [siteId],
+    );
+    const row = found.rows[0];
+    if (!row) throw new Error("no close-out setting at this site");
+    await updateRecord(tx, "site_closeout_setting", row.id, {
+      rules: JSON.stringify({ ...row.rules, [workType]: rule }),
+    });
+  });
 }

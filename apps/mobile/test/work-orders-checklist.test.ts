@@ -110,6 +110,11 @@ function seed(store: DeviceStore) {
 const read = (store: DeviceStore) => checklistOf(store, order, person);
 const stepsOf = (store: DeviceStore) =>
   read(store).state.sections.flatMap((section) => section.steps);
+const gateOf = (store: DeviceStore) => {
+  const gate = closeOutStateOf(store, order, [], at).checklist;
+  assert.ok(gate?.attached);
+  return gate;
+};
 const open = (name = ":memory:") =>
   DeviceStore.open(nodeSqliteDriver(name), () => true);
 
@@ -126,10 +131,7 @@ it("keeps WO-1039 results, sign-off and a linked Corrective follow-up across an 
       ok: false,
       problem: "incomplete",
     });
-    assert.equal(
-      closeOutStateOf(store, order, [], at).checklist.first_missing_step_id,
-      pad.step.id,
-    );
+    assert.equal(gateOf(store).first_missing_step_id, pad.step.id);
     assert.ok(recordResult(store, order, pad.step, { outcome: "pass" }, at).ok);
     assert.ok(recordResult(store, order, pad.step, { outcome: "fail" }, at).ok);
     assert.ok(
@@ -144,10 +146,7 @@ it("keeps WO-1039 results, sign-off and a linked Corrective follow-up across an 
         at,
       ).ok,
     );
-    assert.equal(
-      closeOutStateOf(store, order, [], at).checklist.required_left,
-      0,
-    );
+    assert.equal(gateOf(store).required_left, 0);
 
     const shown = stepsOf(store)[1];
     assert.ok(shown);

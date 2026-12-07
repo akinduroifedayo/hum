@@ -141,8 +141,10 @@ it("blocks Corrective Complete on a blank required step even without a site chec
       checklist: stateOf(checklist),
     });
   assert.equal(check(record).summary, null);
-  assert.equal(check(record).checklist?.goTo, "Go to step 1");
-  assert.equal(check(record).checklist?.stepId, step.id);
+  const block = check(record).checklist;
+  assert.equal(block?.gap, "blank_required");
+  assert.equal(block?.gap === "blank_required" && block.goTo, "Go to step 1");
+  assert.equal(block?.gap === "blank_required" && block.stepId, step.id);
   const recorded = parseChecklistRecord({ ...body, results: [result] });
   assert.ok(recorded);
   assert.equal(check(recorded).checklist, null);

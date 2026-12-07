@@ -9,6 +9,8 @@ import {
   type CloseOutView,
   type ConfirmReason,
   checklistCountLine,
+  checklistGap,
+  checklistGate,
   closeOutRuleFor,
   closeOutValueFields,
   closeOutView,
@@ -212,6 +214,13 @@ export function CloseOutSheet({
     .flatMap((section) => section.steps)
     .find((step) => step.missing);
   const checklistUnknown = checklist?.known === false;
+  // The work type requires a checklist and the phone holds none (#400).
+  const noChecklist =
+    checklistGap(
+      rule,
+      checklist?.known ? checklistGate(checklist.state) : null,
+    ) === "none";
+  const needsChecklist = words.needsChecklist(typeLabel(order.work_type));
   const goToChecklist = () => {
     keepTyped();
     onGoToChecklist?.(firstStep?.step.id, firstStep?.number, requiredSteps);
@@ -265,6 +274,12 @@ export function CloseOutSheet({
 
   /** Completes, or shows what stops it; answers whether it completed. */
   const attempt = (): boolean => {
+    if (noChecklist) {
+      setTried(true);
+      keepTyped();
+      toTop(needsChecklist);
+      return false;
+    }
     if (checklistUnknown || requiredSteps > 0) {
       if (requiredSteps > 0) onChecklistBlocked?.();
       setTried(true);
@@ -293,10 +308,14 @@ export function CloseOutSheet({
       return true;
     }
     if ("closeout" in result) {
-      if (result.closeout.checklist.required_left > 0) {
-        onGoToChecklist?.(
-          result.closeout.checklist.first_missing_step_id ?? undefined,
-        );
+      const gate = result.closeout.checklist;
+      if (gate?.attached && gate.required_left > 0) {
+        onGoToChecklist?.(gate.first_missing_step_id ?? undefined);
+        return false;
+      }
+      if (result.closeout.checklistGap === "none") {
+        setTried(true);
+        toTop(needsChecklist);
         return false;
       }
       const found = gapsFromMissing(result.closeout.missing);
@@ -375,7 +394,7 @@ export function CloseOutSheet({
             </HumText>
           </View>
 
-          {tried && (requiredSteps > 0 || checklistUnknown) ? (
+          {tried && (requiredSteps > 0 || checklistUnknown || noChecklist) ? (
             <View
               style={[
                 styles.summary,
@@ -389,9 +408,11 @@ export function CloseOutSheet({
               <HumText type="body" color={colors.redlineText}>
                 {checklistUnknown
                   ? checklistCopy.unavailableTitle
-                  : checklistCopy.stepsLeft(requiredSteps)}
+                  : noChecklist
+                    ? needsChecklist
+                    : checklistCopy.stepsLeft(requiredSteps)}
               </HumText>
-              {onGoToChecklist ? (
+              {onGoToChecklist && !noChecklist ? (
                 <TextButton
                   label={
                     firstStep
@@ -552,10 +573,14 @@ export function CloseOutSheet({
               <Box>
                 <View style={styles.row}>
                   <Icon
-                    name={tried && requiredSteps > 0 ? "alert" : "checklist"}
+                    name={
+                      tried && (requiredSteps > 0 || noChecklist)
+                        ? "alert"
+                        : "checklist"
+                    }
                     size={20}
                     color={
-                      tried && requiredSteps > 0
+                      tried && (requiredSteps > 0 || noChecklist)
                         ? colors.redlineText
                         : colors.textSecondary
                     }
