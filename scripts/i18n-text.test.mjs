@@ -119,3 +119,26 @@ test("--update only lowers the baseline", () => {
   assert.equal(lowerBaseline({ "a.ts": 2 }, found).raised.length, 1);
   assert.deepEqual(lowerBaseline(undefined, found).raised, []);
 });
+
+test("text props, button values, copy fields and joiners count", () => {
+  assert.deepEqual(
+    texts(
+      `const a = <><DocumentProblem text="Could not load document" /><input type="submit" value="Send maintenance request" /><input value="pump-3" /></>;`,
+    ),
+    ["Could not load document", "Send maintenance request"],
+  );
+  assert.deepEqual(
+    texts(
+      `export const assetsCopy = { type: "Asset type", columns: { id: "ID" }, list: (parts: string[]) => parts.join(" and ") };`,
+      "apps/web/src/assets-copy.ts",
+    ),
+    ["Asset type", "ID", "and"],
+  );
+  assert.deepEqual(
+    texts(
+      `const columns = { units: oneOf("Units", { us: "US" }) };`,
+      "apps/server/src/audit-columns.ts",
+    ),
+    ["Units", "US"],
+  );
+});

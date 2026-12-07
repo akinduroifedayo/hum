@@ -38,7 +38,7 @@ const SKIP_FILES = new Set([
 // JSX props that carry words. Any other prop (className, href, kind, ...) is
 // code, so its string is left alone.
 const TEXT_PROP =
-  /^(children|alt|title|placeholder|label|aria-label|aria-description|aria-valuetext|aria-roledescription|accessibilityLabel|accessibilityHint|accessibilityValue)$|(Label|Title|Text|Placeholder|Hint|Message|Description|Heading|Caption|Summary|Subtitle|Body|Help|Empty|Cta|Confirm|Prompt)$/;
+  /^(children|text|alt|title|placeholder|label|aria-label|aria-description|aria-valuetext|aria-roledescription|accessibilityLabel|accessibilityHint|accessibilityValue)$|(Label|Title|Text|Placeholder|Hint|Message|Description|Heading|Caption|Summary|Subtitle|Body|Help|Empty|Cta|Confirm|Prompt)$/;
 
 // Object keys whose string values are code even when they look like words.
 const CODE_KEY =
@@ -46,13 +46,13 @@ const CODE_KEY =
 
 // Calls whose string arguments are code: lookups, comparisons, DOM and I/O.
 const CODE_CALL =
-  /^(t|require|fetch|humFetch|querySelector|querySelectorAll|getElementById|addEventListener|removeEventListener|setAttribute|getAttribute|removeAttribute|matchMedia|startsWith|endsWith|includes|indexOf|lastIndexOf|split|join|replace|replaceAll|padStart|padEnd|localeCompare|toLocaleString|toLocaleDateString|toLocaleTimeString|DateTimeFormat|NumberFormat|ListFormat|DisplayNames|Segmenter|RelativeTimeFormat|PluralRules|Collator|RegExp|URL|URLSearchParams|Date|get|set|has|delete|getItem|setItem|removeItem|assert|equal|deepEqual|strictEqual|match|ok|throws|rejects|query|execute|exec|prepare|run|all|cookie|header|setHeader|emit|on|off|once)$/;
+  /^(t|require|fetch|humFetch|querySelector|querySelectorAll|getElementById|addEventListener|removeEventListener|setAttribute|getAttribute|removeAttribute|matchMedia|startsWith|endsWith|includes|indexOf|lastIndexOf|split|replace|replaceAll|padStart|padEnd|localeCompare|toLocaleString|toLocaleDateString|toLocaleTimeString|DateTimeFormat|NumberFormat|ListFormat|DisplayNames|Segmenter|RelativeTimeFormat|PluralRules|Collator|RegExp|URL|URLSearchParams|Date|get|set|has|delete|getItem|setItem|removeItem|assert|equal|deepEqual|strictEqual|match|ok|throws|rejects|query|execute|exec|prepare|run|all|cookie|header|setHeader|emit|on|off|once)$/;
 
 const CODE_TEXT = [
   /^(https?:|mailto:|tel:|data:|\/|\.\.?\/|#)/,
   /var\(|calc\(|rgba?\(|hsla?\(|url\(|\d(px|rem|em|ms|vh|vw|deg|fr)\b|\d%/,
   /^\s*(SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER|DROP|BEGIN|COMMIT|ROLLBACK|SET|LOCK)\b/,
-  /\b(FROM|WHERE|JOIN|RETURNING|VALUES)\b/,
+  /\b(FROM|WHERE|JOIN|RETURNING|VALUES|UNION)\b/,
   /[?&][\w-]+=/,
   /^bytes=/,
   /^[\w.+-]+\/[\w.+*-]+(,|$)/,
@@ -67,7 +67,8 @@ const CODE_TOKEN = [
   /^[A-Z0-9_]+$/,
 ];
 
-// Copy modules hold only words a person reads (web `*-copy.ts`, phone `copy.ts`).
+// Modules that hold only words a person reads: web `*-copy.ts`, phone
+// `copy.ts`, and the audit trail's column labels.
 const COPY_FILE = /(^|\/|-)copy\.tsx?$/;
 
 // True when `text` reads as words for a person rather than a code, a class
@@ -120,6 +121,21 @@ function propName(name) {
   return "";
 }
 
+// Whether `call` is a lookup, DOM or I/O call taking `argument` as code, such as
+// the options of new Intl.ListFormat(...).
+function isCodeCall(call, argument) {
+  if (!(ts.isCallExpression(call) || ts.isNewExpression(call))) return false;
+  if (call.expression === argument) return false;
+  if (ts.isCallExpression(call)) return CODE_CALL.test(calleeName(call));
+  const callee = call.expression;
+  const name = ts.isIdentifier(callee)
+    ? callee.text
+    : ts.isPropertyAccessExpression(callee)
+      ? callee.name.text
+      : "";
+  return CODE_CALL.test(name);
+}
+
 // Whether the string at `node` sits where code, not a person, reads it.
 function isCodePlace(node) {
   const parent = node.parent;
@@ -141,7 +157,11 @@ function isCodePlace(node) {
     parent.name === node
   )
     return true;
-  if (ts.isPropertyAssignment(parent) && CODE_KEY.test(propName(parent.name)))
+  if (
+    ts.isPropertyAssignment(parent) &&
+    CODE_KEY.test(propName(parent.name)) &&
+    !COPY_FILE.test(node.getSourceFile().fileName)
+  )
     return true;
   if (ts.isBinaryExpression(parent)) {
     const op = parent.operatorToken.kind;
@@ -181,10 +201,31 @@ function isCodePlace(node) {
       return true;
   }
   if (ts.isThrowStatement(parent)) return true;
-  if (ts.isJsxAttribute(parent)) return !TEXT_PROP.test(parent.name.getText());
+  if (
+    ts.isPropertyAssignment(parent) &&
+    ts.isObjectLiteralExpression(parent.parent) &&
+    isCodeCall(parent.parent.parent, parent.parent)
+  )
+    return true;
+  if (ts.isJsxAttribute(parent)) return !isTextAttribute(parent);
   if (ts.isJsxExpression(parent) && ts.isJsxAttribute(parent.parent))
-    return !TEXT_PROP.test(parent.parent.name.getText());
+    return !isTextAttribute(parent.parent);
   return false;
+}
+
+// A prop that shows words, including the `value` of a button-like <input>.
+function isTextAttribute(attribute) {
+  const name = attribute.name.getText();
+  if (TEXT_PROP.test(name)) return true;
+  if (name !== "value") return false;
+  const type = attribute.parent.properties.find(
+    (other) => ts.isJsxAttribute(other) && other.name.getText() === "type",
+  );
+  return (
+    type?.initializer !== undefined &&
+    ts.isStringLiteral(type.initializer) &&
+    ["submit", "button", "reset"].includes(type.initializer.text)
+  );
 }
 
 // Whether the string at `node` lands where a person reads it: a text prop, a
@@ -205,10 +246,9 @@ function isShownPlace(source, node) {
   )
     at = at.parent;
   const parent = at.parent;
-  if (ts.isJsxAttribute(parent)) return TEXT_PROP.test(parent.name.getText());
+  if (ts.isJsxAttribute(parent)) return isTextAttribute(parent);
   if (ts.isJsxExpression(parent)) {
-    if (ts.isJsxAttribute(parent.parent))
-      return TEXT_PROP.test(parent.parent.name.getText());
+    if (ts.isJsxAttribute(parent.parent)) return isTextAttribute(parent.parent);
     return ts.isJsxElement(parent.parent) || ts.isJsxFragment(parent.parent);
   }
   if (ts.isPropertyAssignment(parent) && parent.initializer === at)
