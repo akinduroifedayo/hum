@@ -1,5 +1,4 @@
 import { isObject } from "./parse.ts";
-import { weekStartOf } from "./planner-week.ts";
 import { can, type Role } from "./roles.ts";
 import { addDays, isDay, siteToday } from "./schedule.ts";
 import type { WorkOrderTime } from "./work-order-time.ts";
@@ -81,11 +80,6 @@ export const MAX_UNLOCK_REASON_LENGTH = 500;
 
 export function mayLockWeek(roles: readonly Role[]): boolean {
   return roles.some((r) => can(r, "lockWeek"));
-}
-
-/** A Monday as `YYYY-MM-DD`: the only day a week starts. */
-export function isWeekStart(value: unknown): value is string {
-  return isDay(value) && weekStartOf(value) === value;
 }
 
 /** The trimmed reason to unlock, or null when it is blank or too long. */
