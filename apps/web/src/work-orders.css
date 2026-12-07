@@ -414,12 +414,6 @@
 .wo-status-anchor {
   position: relative;
 }
-@media (min-width: 600px) and (max-width: 767px) {
-  .wo-actions {
-    flex-basis: 100%;
-    flex-wrap: wrap;
-  }
-}
 
 .wo-bar {
   position: sticky;
@@ -973,6 +967,26 @@
     animation-name: wo-fade;
   }
 }
+@media (600px <= width < 768px) {
+  .wo-head {
+    position: relative;
+  }
+
+  .wo-actions {
+    justify-content: flex-end;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
+
+  .wo-head .wo-status-anchor {
+    position: static;
+  }
+
+  .wo-head .wo-popover {
+    right: var(--space-lg);
+  }
+}
+
 .wo-popover-head {
   margin: 0;
   padding: var(--space-sm) 10px;

@@ -260,6 +260,23 @@ export function WorkOrdersPage({
   const drawerRef = useRef<HTMLElement>(null);
   const drawerId = useId();
   const railId = useId();
+  const pinActionBar = useCallback((bar: HTMLDivElement | null) => {
+    const shell = bar?.closest<HTMLElement>(".shell");
+    if (!bar || !shell) return;
+    const updateInset = () => {
+      shell.style.setProperty(
+        "--toast-action-bar-height",
+        `${bar.offsetHeight}px`,
+      );
+    };
+    const resize = new ResizeObserver(updateInset);
+    resize.observe(bar);
+    updateInset();
+    return () => {
+      resize.disconnect();
+      shell.style.removeProperty("--toast-action-bar-height");
+    };
+  }, []);
 
   useEffect(() => {
     if (opening === null) return;
@@ -1176,7 +1193,7 @@ export function WorkOrdersPage({
           {compact ? rail : null}
         </div>
         {order && pinned ? (
-          <div className="wo-bar">
+          <div ref={pinActionBar} className="wo-bar">
             {resumeAction}
             <div className="wo-bar-row">
               <button
