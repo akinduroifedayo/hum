@@ -1,3 +1,7 @@
+import {
+  type PublicAssetPicture,
+  publicAssetPictureOf,
+} from "./asset-picture.ts";
 import { isLabelKind, isRecordId, type LabelKind } from "./labels.ts";
 import { MAX_MEDIA_PART_BYTES, MIN_MEDIA_PART_BYTES } from "./media.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
@@ -145,6 +149,8 @@ export interface RequestPlace {
   code: string;
   /** The names above it, outermost first: locations, then parent assets. */
   path: string[];
+  /** An asset label's picture (#298): its main photo, its type's icon or none. */
+  picture?: PublicAssetPicture;
 }
 
 /** What the open form shows: the site's name, the record, and the photo limit. */
@@ -188,6 +194,9 @@ function placeOf(body: unknown, path: string): RequestPlace {
     name: str(body.name, `${path}.name`),
     code: str(body.code, `${path}.code`),
     path: body.path.map((p, i) => str(p, `${path}.path[${i}]`)),
+    ...(body.picture !== undefined
+      ? { picture: publicAssetPictureOf(body.picture) }
+      : {}),
   };
 }
 
