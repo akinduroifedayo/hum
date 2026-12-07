@@ -77,7 +77,12 @@ export function fileIcon(file: { mime_type: string; file_name: string }) {
 }
 
 export type UploadTarget =
-  | { kind: "new"; owner: Pick<DocumentOwner, "kind" | "id">; title: string }
+  | {
+      kind: "new";
+      owner: Pick<DocumentOwner, "kind" | "id">;
+      title: string;
+      safety?: boolean;
+    }
   | { kind: "version"; documentId: string };
 
 export interface PickedDocument {

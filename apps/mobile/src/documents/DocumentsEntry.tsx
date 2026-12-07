@@ -82,6 +82,10 @@ export function useDocumentsApi() {
   return useContext(Access)?.api;
 }
 
+export function useDocumentsAccess() {
+  return useContext(Access);
+}
+
 export function DocumentsEntry({
   owner,
 }: {

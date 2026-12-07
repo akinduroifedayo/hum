@@ -12,7 +12,7 @@ import {
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { Switch, View } from "react-native";
 import { newDeviceId } from "../auth/device-id.ts";
 import { HumText, useShell } from "../shell/ui";
 import { readPart } from "../work-orders/media-files.ts";
@@ -30,6 +30,7 @@ import {
   DocumentProblem,
   documentStyles,
 } from "./ui";
+import { workOrderDocumentsCopy as instructionCopy } from "./work-order-documents.ts";
 
 type Target =
   | { kind: "new"; owner: DocumentOwner }
@@ -72,6 +73,9 @@ export function UploadDocumentForm({
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [safety, setSafety] = useState(false);
+  const instruction =
+    target.kind === "new" && target.owner.kind === "work_order";
   const tooLarge = file !== null && file.size > limit;
   const sending = progress !== null;
   const hasTitle =
@@ -137,7 +141,9 @@ export function UploadDocumentForm({
       const result = await uploadDocument(
         file,
         prepared.current,
-        target.kind === "new" ? { ...target, title: title.trim() } : target,
+        target.kind === "new"
+          ? { ...target, title: title.trim(), safety: instruction && safety }
+          : target,
         api,
         readPart,
         setProgress,
@@ -216,6 +222,27 @@ export function UploadDocumentForm({
           maxLength={MAX_DOCUMENT_TITLE}
           editable={!sending && !submitted}
         />
+      ) : null}
+      {instruction ? (
+        <View style={documentStyles.switchRow}>
+          <HumText
+            type="body-large"
+            color={colors.textPrimary}
+            style={documentStyles.fill}
+          >
+            {instructionCopy.safety}
+          </HumText>
+          <Switch
+            accessibilityLabel={instructionCopy.safety}
+            value={safety}
+            disabled={sending || submitted}
+            onValueChange={setSafety}
+            trackColor={{
+              true: colors.ctaPrimaryBg,
+              false: colors.hairlineStrong,
+            }}
+          />
+        </View>
       ) : null}
       {!online ? <DocumentProblem text={copy.connection} offline /> : null}
       {tooLarge ? <DocumentProblem text={copy.tooLarge(limit)} /> : null}

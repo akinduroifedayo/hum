@@ -103,6 +103,7 @@ import {
   useRecordActivity,
 } from "../audit/ui";
 import { PrimaryButton, TextButton } from "../auth/ui";
+import { WorkOrderDocumentsEntry } from "../documents/WorkOrderDocuments";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import { RowPill } from "../locations/LocationRow";
 import { useBack } from "../shell/back-handler.ts";
@@ -1291,6 +1292,13 @@ function WorkOrderPage({
                 events={events}
                 timeZone={data.timeZone}
               />
+              {order.version > 0 ? (
+                <WorkOrderDocumentsEntry
+                  workOrderId={order.id}
+                  code={code}
+                  status={order.status}
+                />
+              ) : null}
               {data.checklist && checklist ? (
                 <ChecklistSection
                   checklist={checklist}
