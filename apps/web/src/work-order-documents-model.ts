@@ -97,7 +97,11 @@ export function sectionActions(
   };
 }
 
-/** Approve vN only with vN's own file on screen, so an approver can't approve a version they aren't looking at. */
+/**
+ * Approve vN only once vN's own file has loaded in view, so an approver
+ * can't approve a version they aren't looking at or a file that didn't open.
+ * `shownVersionId` is the version whose file is on screen now, if any.
+ */
 export function showsApprove(
   approveVersionId: string,
   shownVersionId: string | undefined,

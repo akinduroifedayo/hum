@@ -319,7 +319,11 @@ describe("Approve vN in the viewer", () => {
   it("shows only while vN's own file is on screen", () => {
     assert.equal(showsApprove("v2", "v2", true), true);
     assert.equal(showsApprove("v2", "v1", true), false);
-    assert.equal(showsApprove("v2", undefined, true), false);
+    assert.equal(
+      showsApprove("v2", undefined, true),
+      false,
+      "file didn't load",
+    );
   });
 
   it("hides offline", () => {

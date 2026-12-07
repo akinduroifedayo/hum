@@ -66,6 +66,7 @@ export function DocumentDialog({
   const [kept, setKept] = useState(keep);
   const [panel, setPanel] = useState<Panel>(null);
   const [uploading, setUploading] = useState(false);
+  const [shownId, setShownId] = useState<string | null>(null);
   const changed = useRef(false);
 
   const load = useCallback(async () => {
@@ -243,7 +244,7 @@ export function DocumentDialog({
           {failed && !detail ? (
             <Retry text={words.viewerFailed} onRetry={() => void load()} />
           ) : file ? (
-            <Viewer key={file.id} file={file} />
+            <Viewer key={file.id} file={file} onShown={setShownId} />
           ) : (
             <div className="doc-viewer-skeleton" aria-busy="true">
               <span className="doc-sr">{words.viewerLoading}</span>
@@ -255,7 +256,12 @@ export function DocumentDialog({
             {archived ? (
               <p className="doc-note-box">{words.archivedNote}</p>
             ) : null}
-            {approve && showsApprove(approve.versionId, file?.id, online) ? (
+            {approve &&
+            showsApprove(
+              approve.versionId,
+              file && shownId === file.id ? file.id : undefined,
+              online,
+            ) ? (
               <ApproveVersion
                 number={approve.number}
                 onApprove={approve.onApprove}
@@ -372,10 +378,25 @@ function Retry({ text, onRetry }: { text: string; onRetry: () => void }) {
 }
 
 /** PDFs use the browser's own viewer (page, fit and zoom); images get Fit and zoom here. */
-function Viewer({ file }: { file: DocumentFile }) {
+/** `onShown` gets the version id once its file is on screen (or downloaded), and null when it fails. */
+function Viewer({
+  file,
+  onShown,
+}: {
+  file: DocumentFile;
+  onShown: (versionId: string | null) => void;
+}) {
   const view = documentViewOf(file.mime_type);
-  const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [loaded, setLoadedState] = useState(false);
+  const [failed, setFailedState] = useState(false);
+  const setLoaded = (value: boolean) => {
+    setLoadedState(value);
+    if (value) onShown(file.id);
+  };
+  const setFailed = (value: boolean) => {
+    setFailedState(value);
+    if (value) onShown(null);
+  };
   const [pdfReady, setPdfReady] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [zoom, setZoom] = useState<number | "fit">("fit");
@@ -383,8 +404,8 @@ function Viewer({ file }: { file: DocumentFile }) {
     ? `${contentPath(file.id)}?try=${retryCount}`
     : contentPath(file.id);
   const retry = () => {
-    setFailed(false);
-    setLoaded(false);
+    setFailedState(false);
+    setLoadedState(false);
     setPdfReady(false);
     setRetryCount((n) => n + 1);
   };
@@ -421,6 +442,7 @@ function Viewer({ file }: { file: DocumentFile }) {
           className="hum-btn"
           href={contentPath(file.id, true)}
           download={file.file_name}
+          onClick={() => onShown(file.id)}
         >
           <Icon id="download" size={16} />
           {words.download}
