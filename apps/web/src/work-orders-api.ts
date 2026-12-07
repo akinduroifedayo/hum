@@ -184,11 +184,13 @@ export interface WorkOrdersApi {
     id: string,
     changes: CloseOutChanges,
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
-  /** #162: confirming the close-out, by the technician or in their place (Q8). */
+  /** #162: confirming the close-out, by the technician or in their place (Q8); #165: confirming or dismissing Hum's draft. */
   confirmCloseOut(
     id: string,
     command: CloseOutCommand,
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  /** #165: Try again on a draft Hum couldn't make. */
+  retryDraft(id: string): Promise<WorkOrdersResult<WorkOrderDetail>>;
   /** #162: the site's required fields, Close automatically and pick lists. */
   closeOutSetting(siteId: string): Promise<CloseOutSettingResult>;
   saveCloseOutSetting(
@@ -337,6 +339,15 @@ export function parseWorkOrderError(body: unknown): WorkOrderError | null {
   }
   return null;
 }
+
+/** Each close-out command's route under `/api/work-orders/:id/close-out/`. */
+const CLOSE_OUT_COMMAND_PATHS = {
+  confirm: "confirm",
+  confirm_for: "confirm-for",
+  confirm_draft: "draft/confirm",
+  confirm_draft_for: "draft/confirm-for",
+  dismiss_draft: "draft/dismiss",
+} as const satisfies Record<CloseOutCommand["kind"], string>;
 
 function parsed<T>(read: (body: unknown) => T | null) {
   return (body: unknown): T => {
@@ -529,8 +540,14 @@ export function createWorkOrdersApi(
       call(`${orderPath(id)}/close-out`, { method: "PATCH", body }, detail),
     confirmCloseOut: (id, { kind, ...body }) =>
       call(
-        `${orderPath(id)}/close-out/${kind === "confirm" ? "confirm" : "confirm-for"}`,
+        `${orderPath(id)}/close-out/${CLOSE_OUT_COMMAND_PATHS[kind]}`,
         { method: "POST", body },
+        detail,
+      ),
+    retryDraft: (id) =>
+      call(
+        `${orderPath(id)}/close-out/draft/retry`,
+        { method: "POST", body: {} },
         detail,
       ),
     closeOutSetting: (siteId) =>

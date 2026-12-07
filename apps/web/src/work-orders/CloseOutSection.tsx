@@ -3,9 +3,11 @@ import {
   type CloseOutSetting,
   type ConfirmReason,
   closeOutFieldLabels,
+  closeOutMissing,
   closeOutRuleFor,
   confirmReasonLabels,
   confirmReasons,
+  type DraftEdits,
   defaultCloseOutSetting,
   isLocked,
   moveFrom,
@@ -22,6 +24,16 @@ import {
   stepAnchor,
 } from "../checklist-model.ts";
 import { closeOutCopy as words } from "../close-out-copy.ts";
+import {
+  confirmBeforeComplete,
+  confirmDraftCommand,
+  confirmDraftForCommand,
+  draftOpen,
+  type ProvenanceField,
+  proposalView,
+  provenanceLines,
+  webDraftPending,
+} from "../close-out-draft-model.ts";
 import {
   addPartRow,
   afterCompleteLine,
@@ -54,6 +66,7 @@ import {
 import { Icon } from "../shell/Icon.tsx";
 import type { WorkOrdersFailure } from "../work-orders-api.ts";
 import { codeOf, refusalReloads, refusalText } from "../work-orders-model.ts";
+import { CloseOutProposal } from "./CloseOutProposal.tsx";
 import type { WorkOrders } from "./useWorkOrders.ts";
 
 /** The site's close-out setting as the sheet has it. */
@@ -84,6 +97,13 @@ interface Shared {
 
 const settingOf = (state: CloseOutSettingState) =>
   state.kind === "loaded" ? state.setting : null;
+
+type DraftBusy = "confirm" | "dismiss" | "retry" | null;
+
+/** `Drafted by Hum · confirmed by Dana Reyes` under a field Hum drafted (AI rule 6). */
+function Provenance({ line }: { line: string | undefined }) {
+  return line ? <p className="co-muted co-provenance">{line}</p> : null;
+}
 
 /**
  * Close-out in the work order sheet (#162, boards W1–W4): the site's
@@ -140,6 +160,8 @@ export function CloseOutEditor({
   const [problem, setProblem] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [typing, setTyping] = useState("");
+  const [edits, setEdits] = useState<DraftEdits>({});
+  const [draftBusy, setDraftBusy] = useState<DraftBusy>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const firstFieldRef = useRef<HTMLHeadingElement>(null);
   const known = settingOf(setting);
@@ -151,6 +173,9 @@ export function CloseOutEditor({
   const values = valuesOfDraft(draft);
   const layout = closeOutLayout(order.work_type, rule, values);
   const workedMs = workedMsOf(detail, nowIso);
+  // Typing after Complete (Dismiss and type instead) saves and confirms, with no move.
+  const completed = order.status === "complete";
+  const pending = webDraftPending(detail);
   const check = lists
     ? checkCloseOut({
         draft,
@@ -160,8 +185,17 @@ export function CloseOutEditor({
         workType: order.work_type,
         checklist,
         mayBuildChecklists,
+        draftPending: pending,
       })
     : null;
+  const proposal = proposalView({
+    draft: detail.closeout_draft ?? null,
+    values,
+    edits,
+    media: detail.media,
+    viewerId: viewer.id,
+  });
+  const provenance = provenanceLines(values, detail.closeout_ai_fields);
   const errors = showErrors && check ? check.errors : {};
   const fieldId = (field: CloseOutErrorField) => `${base}-${field}`;
   const errorId = (field: CloseOutErrorField) => `${base}-${field}-error`;
@@ -212,6 +246,7 @@ export function CloseOutEditor({
 
   const fail = (failure: WorkOrdersFailure) => {
     setBusy(false);
+    setDraftBusy(null);
     if (failure.error === "work_order_closeout_incomplete") {
       onChecklistBlocked();
     }
@@ -236,13 +271,25 @@ export function CloseOutEditor({
       if (!edited.ok) return fail(edited.error);
       current = edited.value;
     }
-    if (needsConfirm(current.closeout, rule, workedMs)) {
+    const state = closeOutMissing({
+      closeOut: current.closeout,
+      rule,
+      workedMs,
+      draftPending: webDraftPending(current),
+    });
+    if (confirmBeforeComplete(state)) {
       const confirmed = await works.confirmCloseOut(order.id, {
         kind: "confirm",
         seen: seenOf(current.closeout),
       });
       if (!confirmed.ok) return fail(confirmed.error);
       current = confirmed.value;
+    }
+    if (completed) {
+      setBusy(false);
+      notify(words.draft.savedToast, true);
+      onCompleted();
+      return;
     }
     const moved = await works.move(
       order.id,
@@ -252,6 +299,52 @@ export function CloseOutEditor({
     setBusy(false);
     notify(words.completed(codeOf(moved.value.work_order)), true);
     onCompleted();
+  };
+
+  // Typed values win (AI rule 4): what the person typed is saved first, so
+  // Hum fills only the fields still empty.
+  const confirmAll = async () => {
+    if (!online || busy || draftBusy || proposal?.kind !== "ready") return;
+    setDraftBusy("confirm");
+    setProblem(null);
+    let current = detail;
+    const changes = closeOutChanges(detail.closeout, values);
+    if (Object.keys(changes).length > 0) {
+      const edited = await works.editCloseOut(order.id, changes);
+      if (!edited.ok) return fail(edited.error);
+      current = edited.value;
+    }
+    const result = await works.confirmCloseOut(
+      order.id,
+      confirmDraftCommand(proposal.proposal, seenOf(current.closeout), edits),
+    );
+    if (!result.ok) return fail(result.error);
+    setDraftBusy(null);
+    setEdits({});
+    setDraft(draftOfCloseOut(result.value.closeout, newId));
+    notify(words.draft.confirmedToast, true);
+  };
+
+  const dismiss = async () => {
+    if (!online || busy || draftBusy) return;
+    setDraftBusy("dismiss");
+    setProblem(null);
+    const result = await works.confirmCloseOut(order.id, {
+      kind: "dismiss_draft",
+    });
+    if (!result.ok) return fail(result.error);
+    setDraftBusy(null);
+    setEdits({});
+    notify(words.draft.dismissedToast, true);
+  };
+
+  const retry = async () => {
+    if (!online || draftBusy) return;
+    setDraftBusy("retry");
+    setProblem(null);
+    const result = await works.retryDraft(order.id);
+    if (!result.ok) return fail(result.error);
+    setDraftBusy(null);
   };
 
   const pickField = (which: PickList) => {
@@ -306,6 +399,7 @@ export function CloseOutEditor({
             {error}
           </p>
         ) : null}
+        <Provenance line={provenance[which]} />
       </div>
     );
   };
@@ -343,6 +437,21 @@ export function CloseOutEditor({
         </h2>
         <p className="co-needs">{layout.needs}</p>
       </div>
+
+      {proposal ? (
+        <CloseOutProposal
+          view={proposal}
+          decide
+          lists={lists}
+          edits={edits}
+          onEdits={setEdits}
+          busy={draftBusy}
+          online={online && !busy}
+          onConfirmAll={() => void confirmAll()}
+          onDismiss={() => void dismiss()}
+          onRetry={() => void retry()}
+        />
+      ) : null}
 
       {setting.kind === "loading" ? (
         <p className="co-muted" role="status">
@@ -522,6 +631,7 @@ export function CloseOutEditor({
                 {partsError}
               </p>
             ) : null}
+            <Provenance line={provenance.parts} />
           </fieldset>
         </>
       ) : null}
@@ -573,13 +683,21 @@ export function CloseOutEditor({
       <div className="co-actions">
         <button
           type="button"
-          className="hum-btn hum-btn--primary"
-          disabled={!online || busy || !lists || !checklistReady}
+          className={`hum-btn ${proposal?.kind === "ready" ? "hum-btn--secondary" : "hum-btn--primary"}`}
+          disabled={
+            !online || busy || draftBusy !== null || !lists || !checklistReady
+          }
           aria-busy={busy ? true : undefined}
           onClick={() => void complete()}
         >
           <Icon id="check" size={14} />
-          {busy ? words.completing : words.complete}
+          {completed
+            ? busy
+              ? words.draft.saving
+              : words.draft.saveAndConfirm
+            : busy
+              ? words.completing
+              : words.complete}
         </button>
         <button
           type="button"
@@ -590,9 +708,11 @@ export function CloseOutEditor({
           {words.cancel}
         </button>
         <p className="co-after">
-          {online
-            ? afterCompleteLine(layout, people, viewer.id)
-            : words.needsConnection}
+          {!online
+            ? words.needsConnection
+            : pending && !completed
+              ? words.draft.completeLine
+              : afterCompleteLine(layout, people, viewer.id)}
         </p>
       </div>
     </section>
@@ -644,8 +764,11 @@ export function CloseOutSummary({
   mayConfirmOwn,
   candidates,
   onPanel,
+  onTypeInstead,
   ...shared
 }: Shared & {
+  /** Opens the close-out for typing (#165: after Dismiss and type instead). */
+  onTypeInstead: () => void;
   role: CloseOutRole;
   /** The technician on a Complete work order whose close-out lost its confirm. */
   mayConfirmOwn: boolean;
@@ -673,7 +796,13 @@ export function CloseOutSummary({
   );
   const closeOut = detail.closeout;
   const layout = closeOutLayout(order.work_type, rule, closeOut);
-  const rows = closeOutSummary(closeOut, layout);
+  const provenance: Partial<Record<ProvenanceField, string>> = provenanceLines(
+    closeOut,
+    detail.closeout_ai_fields,
+  );
+  const rows = closeOutSummary(closeOut, layout, provenance);
+  const known = settingOf(setting);
+  const lists = known?.lists[order.work_type] ?? null;
   const confirmed = confirmedLine(closeOut, timeZone);
   const waiting =
     !isLocked(order.status) &&
@@ -686,8 +815,21 @@ export function CloseOutSummary({
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [edits, setEdits] = useState<DraftEdits>({});
+  const [draftBusy, setDraftBusy] = useState<DraftBusy>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLHeadingElement>(null);
+  const technician = role === "edit" && !isLocked(order.status);
+  const proposal = isLocked(order.status)
+    ? null
+    : proposalView({
+        draft: detail.closeout_draft ?? null,
+        values: closeOut,
+        edits,
+        media: detail.media,
+        viewerId: viewer.id,
+      });
+  const open = draftOpen(detail);
   const person = candidates.find((c) => c.id === forId) ?? candidates[0];
   const first = person ? firstName(person.name) : "";
   const reasonError = person ? confirmForError(reason, note, first) : null;
@@ -707,6 +849,7 @@ export function CloseOutSummary({
 
   const fail = (failure: WorkOrdersFailure) => {
     setBusy(false);
+    setDraftBusy(null);
     setProblem(
       refusalText(failure, codeOf(order), null, {
         workType: order.work_type,
@@ -724,7 +867,15 @@ export function CloseOutSummary({
     setProblem(null);
     const result = await works.confirmCloseOut(
       order.id,
-      confirmForCommand(seenOf(closeOut), person.id, reason, note),
+      proposal?.kind === "ready"
+        ? confirmDraftForCommand(
+            proposal.proposal,
+            seenOf(closeOut),
+            person.id,
+            reason,
+            note,
+          )
+        : confirmForCommand(seenOf(closeOut), person.id, reason, note),
     );
     if (!result.ok) return fail(result.error);
     setBusy(false);
@@ -745,6 +896,43 @@ export function CloseOutSummary({
     notify(words.confirmedOwnToast, true);
   };
 
+  const confirmAll = async () => {
+    if (busy || draftBusy || !online || proposal?.kind !== "ready") return;
+    setDraftBusy("confirm");
+    setProblem(null);
+    const result = await works.confirmCloseOut(
+      order.id,
+      confirmDraftCommand(proposal.proposal, seenOf(closeOut), edits),
+    );
+    if (!result.ok) return fail(result.error);
+    setDraftBusy(null);
+    setEdits({});
+    notify(words.draft.confirmedToast, true);
+  };
+
+  const dismiss = async () => {
+    if (busy || draftBusy || !online) return;
+    setDraftBusy("dismiss");
+    setProblem(null);
+    const result = await works.confirmCloseOut(order.id, {
+      kind: "dismiss_draft",
+    });
+    if (!result.ok) return fail(result.error);
+    setDraftBusy(null);
+    setEdits({});
+    notify(words.draft.dismissedToast, true);
+    if (technician) onTypeInstead();
+  };
+
+  const retry = async () => {
+    if (draftBusy || !online) return;
+    setDraftBusy("retry");
+    setProblem(null);
+    const result = await works.retryDraft(order.id);
+    if (!result.ok) return fail(result.error);
+    setDraftBusy(null);
+  };
+
   return (
     <section className="co-section" aria-labelledby={`${base}-heading`}>
       <div className="co-head">
@@ -753,6 +941,24 @@ export function CloseOutSummary({
         </h2>
         <p className="co-needs">{layout.needs}</p>
       </div>
+      {proposal ? (
+        <CloseOutProposal
+          view={proposal}
+          decide={technician}
+          lists={lists}
+          edits={edits}
+          onEdits={setEdits}
+          busy={draftBusy}
+          online={online && !busy}
+          onConfirmAll={() => void confirmAll()}
+          onDismiss={() => void dismiss()}
+          onRetry={
+            technician || role === "confirm_for"
+              ? () => void retry()
+              : undefined
+          }
+        />
+      ) : null}
       {rows.length > 0 ? (
         <dl className="co-read">
           {rows.map((row) => (
@@ -761,6 +967,9 @@ export function CloseOutSummary({
               <dd className={row.value === words.notGiven ? "co-muted" : ""}>
                 {row.value}
               </dd>
+              {row.provenance ? (
+                <dd className="co-muted co-provenance">{row.provenance}</dd>
+              ) : null}
             </div>
           ))}
         </dl>
@@ -777,6 +986,12 @@ export function CloseOutSummary({
           {candidates[0]
             ? words.waitingFor(candidates[0].name)
             : words.waitingForSomeone}
+        </p>
+      ) : null}
+      {waiting && open && order.status === "complete" ? (
+        <p className="co-line">
+          <Icon id="lock" size={16} />
+          {words.draft.closeWaits}
         </p>
       ) : null}
       {late.map((line) => (
@@ -918,7 +1133,7 @@ export function CloseOutSummary({
         </div>
       ) : null}
 
-      {waiting && mayConfirmOwn ? (
+      {waiting && mayConfirmOwn && !open ? (
         <div className="co-actions">
           <button
             type="button"
@@ -928,6 +1143,15 @@ export function CloseOutSummary({
             onClick={() => void confirmOwn()}
           >
             {busy ? words.confirming : words.confirmOwn}
+          </button>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            onClick={onTypeInstead}
+          >
+            <Icon id="pencil" size={14} />
+            {words.draft.typeFields}
           </button>
         </div>
       ) : null}

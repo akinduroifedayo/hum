@@ -95,6 +95,8 @@ export interface WorkOrders {
     id: string,
     command: CloseOutCommand,
   ) => Promise<WorkOrdersResult<WorkOrderDetail>>;
+  /** #165: Try again on a draft Hum couldn't make. */
+  retryDraft: (id: string) => Promise<WorkOrdersResult<WorkOrderDetail>>;
   closeOutSetting: () => Promise<CloseOutSettingResult>;
   partSuggestions: (typed: string) => Promise<WorkOrdersResult<string[]>>;
   deleteRecording: (mediaId: string) => Promise<DeleteRecordingResult>;
@@ -216,6 +218,7 @@ export function useWorkOrders({
     editCloseOut: (id, changes) => answer(id, api.editCloseOut(id, changes)),
     confirmCloseOut: (id, command) =>
       answer(id, api.confirmCloseOut(id, command)),
+    retryDraft: (id) => answer(id, api.retryDraft(id)),
     closeOutSetting: () => api.closeOutSetting(siteId),
     partSuggestions: (typed) => api.partSuggestions(siteId, typed),
     deleteRecording: (mediaId) => api.deleteRecording(mediaId),

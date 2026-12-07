@@ -132,6 +132,52 @@ export const closeOutCopy = {
   notGiven: "Not given",
   partLine: (name: string, quantity: number) => `${name} × ${quantity}`,
 
+  // Close-out from a spoken note (#165; DESIGN "AI proposal", "Close-out
+  // states for the build"). The AI chip is the nameplate's `AI · N`.
+  draft: {
+    chipLabel: (n: number) =>
+      n === 1 ? "Hum filled 1 field" : `Hum filled ${n} fields`,
+    heading: "Proposal from voice · Fields aren’t saved until you confirm",
+    mark: "AI",
+    markLabel: "Drafted by Hum, not confirmed yet",
+    edited: "Edited",
+    leftOut: "Left out",
+    spoken: (spoken: string, fields: string) =>
+      `Spoken in ${spoken} · fields in ${fields}`,
+    showOriginal: "Show original",
+    hideOriginal: "Hide original",
+    transcript: "Transcript",
+    followUp: (title: string) =>
+      `New work order: ${title} · Goes to the planner’s queue`,
+    confirmAll: "Confirm all",
+    dismiss: "Dismiss and type instead",
+    dismissing: "Dismissing…",
+    dismissHelp: "Dismissing keeps the recording and photos.",
+    drafting: (length: string | null, own: boolean) =>
+      `Drafting from ${own ? "your" : "the"} ${length ? `${length} ` : ""}note…`,
+    failed: (own: boolean) =>
+      `Hum couldn’t draft from ${own ? "your" : "the"} note. Type the fields, or try again.`,
+    tryAgain: "Try again",
+    trying: "Trying again…",
+    edit: (label: string) => `Edit ${label}`,
+    done: "Done",
+    cancel: "Cancel",
+    leaveOut: "Leave out",
+    followUpTitle: "Follow-up title",
+    titleBlank: "Give the follow-up a title, or leave it out.",
+    titleLong: "Keep the title under 200 characters.",
+    confirmedToast: "Hum’s draft confirmed.",
+    dismissedToast: "Draft dismissed. Type the fields instead.",
+    /** Complete goes ahead while Hum drafts; Close waits (WO rules 10 and 11). */
+    completeLine:
+      "You can complete now. Close waits until the drafted fields are confirmed.",
+    closeWaits: "It can’t close until the drafted fields are confirmed.",
+    typeFields: "Type the fields",
+    saveAndConfirm: "Save and confirm",
+    saving: "Saving…",
+    savedToast: "Close-out saved and confirmed.",
+  },
+
   // Late after Close (P13, WO rule 18).
   late: {
     confirm: "Confirmed",
@@ -169,6 +215,22 @@ export const closeOutCopy = {
       "That person isn’t on this work order, so you can’t confirm for them.",
     work_order_closeout_invalid: "Hum couldn’t read the close-out. Try again.",
     work_order_closeout_kept: "Hum couldn’t read the close-out. Try again.",
+    work_order_closeout_draft_missing:
+      "Hum has no draft for this work order. Type the fields instead.",
+    work_order_closeout_draft_not_ready:
+      "Hum is still drafting. Wait for the proposal, or type the fields.",
+    work_order_closeout_draft_changed:
+      "Hum’s draft changed while you were looking. Check it again, then confirm.",
+    work_order_closeout_draft_decided:
+      "Someone already confirmed or dismissed this draft.",
+    work_order_closeout_draft_ai_off:
+      "AI drafting is off at this site. Type the fields instead.",
+    work_order_closeout_draft_invalid:
+      "Hum couldn’t read the draft. Try again.",
+    work_order_closeout_draft_kept:
+      "Hum keeps every draft. Dismiss it instead.",
+    work_order_closeout_draft_needs_person:
+      "Only a person can confirm or dismiss a draft.",
   },
 } as const;
 

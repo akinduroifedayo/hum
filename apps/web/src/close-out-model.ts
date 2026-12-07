@@ -368,6 +368,7 @@ export function checkCloseOut({
   workType,
   checklist = null,
   mayBuildChecklists = false,
+  draftPending = false,
 }: {
   draft: CloseOutDraft;
   rule: CloseOutRule;
@@ -378,6 +379,8 @@ export function checkCloseOut({
   checklist?: ChecklistState | null;
   /** The viewer may add a checklist here (`buildChecklists`). */
   mayBuildChecklists?: boolean;
+  /** An AI draft is on its way (#165): Complete waits for no typed field. */
+  draftPending?: boolean;
 }): CloseOutCheck {
   const values = valuesOfDraft(draft);
   const errors: Partial<Record<CloseOutErrorField, string>> = {};
@@ -390,11 +393,15 @@ export function checkCloseOut({
   const wrongNote = formatError(values, "note", lists);
   if (wrongNote) errors.note = wrongNote;
 
-  const { missing, checklistGap } = closeOutMissing({
+  const {
+    complete: { missing },
+    checklistGap,
+  } = closeOutMissing({
     closeOut: values,
     rule,
     workedMs,
     checklist: checklist ? checklistGate(checklist) : null,
+    draftPending,
   });
   const nouns: string[] = [];
   for (const field of missing) {
@@ -631,11 +638,14 @@ export function confirmForCommand(
 export interface CloseOutSummaryRow {
   label: string;
   value: string;
+  /** `Drafted by Hum · confirmed by Dana Reyes` (#165, AI rule 6), or null. */
+  provenance: string | null;
 }
 
 export function closeOutSummary(
   closeOut: CloseOutValues | null,
   layout: CloseOutLayout,
+  provenance: Partial<Record<PickList | "parts", string>> = {},
 ): CloseOutSummaryRow[] {
   const rows: CloseOutSummaryRow[] = [];
   if (layout.failure) {
@@ -643,10 +653,12 @@ export function closeOutSummary(
       rows.push({
         label: closeOutFieldLabels[which],
         value: closeOut?.[which]?.text ?? words.notGiven,
+        provenance: provenance[which] ?? null,
       });
     const parts = closeOut?.parts_used ?? null;
     rows.push({
       label: closeOutFieldLabels.parts,
+      provenance: provenance.parts ?? null,
       value:
         parts === null
           ? words.notGiven
@@ -655,7 +667,8 @@ export function closeOutSummary(
             : parts.map((p) => words.partLine(p.name, p.quantity)).join(", "),
     });
   }
-  if (closeOut?.note) rows.push({ label: words.note, value: closeOut.note });
+  if (closeOut?.note)
+    rows.push({ label: words.note, value: closeOut.note, provenance: null });
   return rows;
 }
 
