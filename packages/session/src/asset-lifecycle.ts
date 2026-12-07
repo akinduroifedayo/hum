@@ -666,15 +666,13 @@ export function retiredChildrenLine(
   nameOf: (id: string) => string,
 ): string | null {
   if (!event.children || !event.child_count) return null;
-  const n = event.child_count;
-  const assets = `${n} ${n === 1 ? "asset" : "assets"}`;
+  const count = event.child_count;
   return event.children === "moved_up"
     ? t("session.asset-lifecycle.retiredChildrenLine", {
-        n,
-        value: n === 1 ? "asset" : "assets",
+        count,
         nameOf: nameOf(eventPlace(event, "to").id),
       })
-    : t("session.asset-lifecycle.retiredChildrenLine.2", { assets });
+    : t("session.asset-lifecycle.retiredChildrenLine.2", { count });
 }
 
 /** One place the Move dialog offers: a location, or an asset to sit under. */
