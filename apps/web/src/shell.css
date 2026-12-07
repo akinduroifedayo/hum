@@ -35,6 +35,8 @@
   --dock-width: 0px;
   --bar-row: calc(var(--narrow-bar-height) + 1px + env(safe-area-inset-bottom));
   --status-height: var(--bar-row);
+  position: fixed;
+  inset: 0;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) var(--bar-row);
   overflow: clip;

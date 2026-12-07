@@ -139,6 +139,9 @@
   margin-bottom: var(--space-md);
   min-width: 0;
 }
+.asset-title-line > div {
+  min-width: 0;
+}
 .asset-photo-failed {
   display: flex;
   align-items: center;
