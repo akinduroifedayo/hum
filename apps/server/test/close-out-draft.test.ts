@@ -204,29 +204,34 @@ describe("drafting a close-out from a recording (#165)", () => {
 
   it("sends a draft cut off mid-call again from the sweep", async () => {
     const wo = await f.inProgress();
+    const sent = f.sent.length;
     f.reply.next = "hold";
     const recording = f.record(wo);
-    // The first process stops mid-call: its draft stays drafting.
-    while (!(await f.draftOf(wo))) await new Promise((r) => setTimeout(r, 20));
-    f.reply.next = { status: 200, body: GOOD_ANSWER };
-    const later = createCloseOutDrafts({
-      pool: f.h.appPool,
-      gateway: createAiGateway({
+    let version: number;
+    try {
+      await f.waitForRequest(sent);
+      const later = createCloseOutDrafts({
         pool: f.h.appPool,
-        config: MANAGED,
-        fetch: async () => Response.json(GOOD_ANSWER),
-      }),
-      now: () => Date.now() + 10 * 60 * 1000,
-    });
-    assert.equal(await later.sweep(), 1);
-    await later.idle();
-    const draft = await f.draftOf(wo);
-    assert.equal(draft?.state, "ready");
-    assert.equal(draft?.attempts, 2);
+        gateway: createAiGateway({
+          pool: f.h.appPool,
+          config: MANAGED,
+          fetch: async () => Response.json(GOOD_ANSWER),
+        }),
+        now: () => Date.now() + 10 * 60 * 1000,
+      });
+      assert.equal(await later.sweep(), 1);
+      await later.idle();
+      const draft = await f.draftOf(wo);
+      assert.equal(draft?.state, "ready");
+      assert.equal(draft?.attempts, 2);
+      version = draft.version;
+    } finally {
+      f.reply.next = { status: 200, body: GOOD_ANSWER };
+      f.release();
+      await recording;
+    }
     // The cut-off answer arriving late is dropped: Hum sent it again since.
-    f.release();
-    await recording;
-    assert.equal((await f.draftOf(wo))?.version, draft?.version);
+    assert.equal((await f.draftOf(wo))?.version, version);
   });
 
   it("never drafts for Closed or Cancelled work", async () => {
