@@ -62,7 +62,7 @@ export const typePage = {
   more: "More actions",
   details: "Details",
   activity: "Activity",
-  activityCount: (n: number) => `Activity · ${n}`,
+  activityCount: (n: number) => `Activity · ${n.toLocaleString("en-US")}`,
   starterType: "Starter type",
   customType: "Custom type",
   /** `Starter type · 142 assets at Dallas Plant 02` */

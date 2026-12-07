@@ -519,6 +519,14 @@ export interface AuditFieldRow {
   also: boolean;
 }
 
+/**
+ * A field set for the first time has nothing before it: it shows Now only,
+ * never a `Was Empty` line (#257). A clash keeps both sides.
+ */
+export function firstValue(field: AuditField): boolean {
+  return valueText(field.before).empty;
+}
+
 /** Shapes each Was/Now field, including nameplate AI labels (`· confirmed as read`, `Hum`/`Now`, `Also added`). */
 export function auditFieldRows(
   fields: readonly AuditField[],
@@ -554,7 +562,7 @@ export function auditFieldRows(
         return {
           field,
           label: `${field.name} · ${words.typedNotRead}`,
-          beforeLabel: words.was,
+          beforeLabel: firstValue(field) ? null : words.was,
           afterLabel: words.now,
           also: false,
         };
@@ -570,7 +578,11 @@ export function auditFieldRows(
         return {
           field,
           label: field.name,
-          beforeLabel: clash ? words.alreadyInHum : words.was,
+          beforeLabel: clash
+            ? words.alreadyInHum
+            : firstValue(field)
+              ? null
+              : words.was,
           afterLabel: clash ? words.entered : words.now,
           also: false,
         };

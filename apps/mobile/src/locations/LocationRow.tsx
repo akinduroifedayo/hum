@@ -2,7 +2,7 @@ import { radius, spacing } from "@hum/tokens";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, View, type ViewInstance } from "react-native";
 import { assetCopy } from "../assets/copy.ts";
-import { Icon } from "../shell/icons";
+import { Icon, type IconName } from "../shell/icons";
 import { screenMargin } from "../shell/layout.ts";
 import { toneColors } from "../shell/parts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -11,9 +11,11 @@ import type { Pill, Row } from "./view.ts";
 
 export function RowPill({
   pill,
+  icon,
   onPress,
 }: {
   pill: Pill;
+  icon?: IconName;
   onPress?: () => void;
 }) {
   const { colors, platform } = useShell();
@@ -22,12 +24,14 @@ export function RowPill({
     <View
       style={[
         styles.rowPill,
+        icon ? styles.rowPillIcon : null,
         {
           backgroundColor: c.bg,
           borderRadius: platform === "ios" ? radius.sm : radius.pill,
         },
       ]}
     >
+      {icon ? <Icon name={icon} size={14} color={c.text} /> : null}
       <HumText type="meta" color={c.text} style={styles.strong}>
         {pill.label}
       </HumText>
@@ -203,4 +207,10 @@ const styles = StyleSheet.create({
     rowGap: spacing.unit,
   },
   rowPill: { paddingHorizontal: spacing.sm, paddingVertical: 2 },
+  rowPillIcon: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+    paddingLeft: 6,
+  },
 });

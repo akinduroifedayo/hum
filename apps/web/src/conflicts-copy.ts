@@ -45,6 +45,9 @@ export const conflictsCopy = {
   footer: (a: string, b: string) =>
     `Your choice, both values and your name go in the audit trail. ${a} and ${b} see what was kept.`,
   history: (field: string) => `${field} · history`,
+  edited: (field: string) => `Edited ${field}`,
+  madeOffline: "Made offline",
+  noCode: "No code yet",
   whoCanSettle:
     "Who can settle this: the person whose device made the change, and a Supervisor, Manager or Admin at this site.",
   keys: "Keys",

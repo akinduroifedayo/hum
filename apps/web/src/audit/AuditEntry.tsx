@@ -180,6 +180,20 @@ export function InlineChange({ entry }: { entry: AuditEntryView }) {
   if (!field) return <span>{words.noChangeValues}</span>;
   const before = valueText(field.before);
   const after = valueText(field.after);
+  if (!entry.clash && before.empty && !after.empty)
+    return (
+      <span className="audit-inline">
+        <span className="audit-inline-line">
+          <span className="sr-only">{words.now} </span>
+          <span
+            className={`audit-inline-now${auditMonoValue(field.name, after.text) ? " is-mono" : ""}`}
+          >
+            {after.text}
+          </span>
+        </span>
+        {more ? <span className="audit-inline-more">{more}</span> : null}
+      </span>
+    );
   return (
     <span className="audit-inline">
       <span className="audit-inline-line">
@@ -226,18 +240,31 @@ const activityIcon: Record<string, IconId> = {
   Archive: "archive",
 };
 
-/** `<Name>, <Role> · <time>`, or `Sensor feed · <name> · 08:05` for an automatic source. */
-export function metaLine(
-  entry: AuditEntryView,
-  timeZone: string,
-  now: Date,
-): string {
-  const when = shortWhen(shownTime(entry), timeZone, now);
+export function whoText(entry: AuditEntryView): string {
   return isPerson(entry)
-    ? `${whoLine(entry)} · ${when}`
+    ? whoLine(entry)
     : entry.source === "Hum"
-      ? `Hum · ${when}`
-      : `${entry.source} · ${entry.actorName} · ${when}`;
+      ? "Hum"
+      : `${entry.source} · ${entry.actorName}`;
+}
+
+export function MetaLine({
+  entry,
+  timeZone,
+  now,
+}: {
+  entry: AuditEntryView;
+  timeZone: string;
+  now: Date;
+}) {
+  return (
+    <>
+      {whoText(entry)} ·{" "}
+      <span className="audit-time">
+        {shortWhen(shownTime(entry), timeZone, now)}
+      </span>
+    </>
+  );
 }
 
 /** The record Activity entry: tray circle, title, marks, meta line, reason, Was/Now. */
@@ -269,7 +296,7 @@ export function ActivityEntry({
         <Marks entry={entry} />
         <p className="audit-activity-meta">
           <SourceGlyph source={entry.source} size={12} />
-          {metaLine(entry, timeZone, now)}
+          <MetaLine entry={entry} timeZone={timeZone} now={now} />
         </p>
         {entry.ai?.line ? (
           <p className="audit-reason">{entry.ai.line}</p>

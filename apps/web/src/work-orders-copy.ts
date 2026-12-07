@@ -137,7 +137,7 @@ export const workOrdersCopy = {
   railTabs: "Work order details and activity",
   activity: "Activity",
   activityCount: (n: number | null) =>
-    n === null ? "Activity" : `Activity · ${n}`,
+    n === null ? "Activity" : `Activity · ${n.toLocaleString("en-US")}`,
   workType: "Work type",
   subType: "Sub-type",
   created: "Created",

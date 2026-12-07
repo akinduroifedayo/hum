@@ -166,7 +166,9 @@ export function Section({
                 accessibilityRole="header"
                 style={[styles.fill, styles.strong]}
               >
-                {count === undefined ? title : `${title} · ${count}`}
+                {count === undefined
+                  ? title
+                  : `${title} · ${count.toLocaleString("en-US")}`}
               </HumText>
             ) : (
               <View style={styles.fill} />
@@ -210,7 +212,7 @@ export function Section({
           </HumText>
           {count === undefined ? null : (
             <HumText type="meta" color={colors.textMuted}>
-              {count}
+              {count.toLocaleString("en-US")}
             </HumText>
           )}
         </View>

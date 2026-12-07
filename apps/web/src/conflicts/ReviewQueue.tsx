@@ -15,6 +15,8 @@ import {
   whyLate,
 } from "../review-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import type { IconId } from "../shell-model.ts";
+import { LateChip, NoCode, SheetHead } from "./SheetParts.tsx";
 
 function clock(iso: string | null, timeZone: string): string {
   const time = new Date(iso ?? "");
@@ -24,6 +26,10 @@ function clock(iso: string | null, timeZone: string): string {
     hour: "2-digit",
     minute: "2-digit",
   }).format(time);
+}
+
+function recordIcon(table: string): IconId {
+  return table === "location" ? "pin" : table === "work_order" ? "doc" : "cube";
 }
 
 function recordName(item: ReviewItem): string {
@@ -98,17 +104,20 @@ export function ReviewRows({
                   aria-current={item.entry.id === selected ? "true" : undefined}
                   onClick={() => onSelect(item.entry.id)}
                 >
-                  <Icon
-                    id={item.entry.table_name === "location" ? "pin" : "cube"}
-                    size={16}
-                  />
-                  <span className="inbox-row-text">
+                  <span className="inbox-row-line">
+                    <Icon id={recordIcon(item.entry.table_name)} size={16} />
                     {item.record?.code ? (
-                      <span className="inbox-code">{item.record.code}</span>
-                    ) : null}
+                      <span className="hum-tag-id is-tray">
+                        {item.record.code}
+                      </span>
+                    ) : (
+                      <NoCode table={item.entry.table_name} />
+                    )}
+                  </span>
+                  <span className="inbox-row-text">
                     <span className="inbox-name">{recordName(item)}</span>
                     <span className="inbox-meta">{edited(item)}</span>
-                    <span className="late-chip">{copy.lateEntry}</span>
+                    <LateChip />
                     <span className="inbox-who">
                       {copy.rowWhy(
                         whyLate(item.entry.late_reason),
@@ -310,54 +319,38 @@ export function ReviewSheet({
     typeof entry.fields.reason === "string" ? entry.fields.reason : null;
   return (
     <article className="inbox-sheet-body" aria-labelledby={`late-${entry.id}`}>
-      <header className="inbox-sheet-head">
-        <div className="review-breadcrumb">
-          {copy.reviewQueue} <span aria-hidden="true">›</span>{" "}
-          <strong>{record}</strong>
-        </div>
-        <span className="inbox-position">
-          {copy.of(position.at, position.total)}
-        </span>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={() => onMove(-1)}
-        >
-          {copy.previous}
-        </button>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={() => onMove(1)}
-        >
-          {copy.next}
-        </button>
-      </header>
+      <SheetHead
+        crumbs={[copy.reviewQueue, item.record?.code ?? record]}
+        position={position}
+        onMove={onMove}
+      />
       <div className="inbox-record">
-        <Icon id={entry.table_name === "location" ? "pin" : "cube"} size={20} />
+        <span className="inbox-record-tile" aria-hidden="true">
+          <Icon id={recordIcon(entry.table_name)} size={22} />
+        </span>
         <span className="inbox-record-text">
-          {item.record?.code ? (
-            <span className="inbox-code">{item.record.code}</span>
-          ) : null}
-          <span className="review-record-name">
+          <span className="inbox-record-name review-record-name">
+            {item.record?.code ? (
+              <span className="hum-tag-id">{item.record.code}</span>
+            ) : null}
             <span className="inbox-name">{record}</span>
             {item.record?.state === "retired" ? (
               <span className="review-retired">{copy.retired}</span>
             ) : null}
           </span>
           {path ? <span className="inbox-meta">{path}</span> : null}
+          {item.record && entry.table_name !== "request" ? (
+            <button
+              type="button"
+              className="inbox-link"
+              onClick={() => onOpenRecord(entry.table_name, entry.record_id)}
+            >
+              {copy.openRecord(copy.noun(entry.table_name))}
+            </button>
+          ) : null}
         </span>
-        {item.record && entry.table_name !== "request" ? (
-          <button
-            type="button"
-            className="inbox-link"
-            onClick={() => onOpenRecord(entry.table_name, entry.record_id)}
-          >
-            {copy.openRecord(copy.noun(entry.table_name))}
-          </button>
-        ) : null}
       </div>
-      <span className="late-chip">{copy.lateEntry}</span>
+      <LateChip />
       <h2 id={`late-${entry.id}`} className="inbox-sheet-title">
         {entry.late_reason === "retired"
           ? copy.lateTitleRetired(copy.noun(entry.table_name))
@@ -397,12 +390,14 @@ export function ReviewSheet({
               className="review-wasnow-field"
             >
               <strong>{row.field}</strong>
-              <div className="review-wasnow-row">
-                <span>{showCurrent ? copy.currentLabel : copy.wasLabel}</span>
-                <span className={mono ? "review-value-mono" : undefined}>
-                  {was === undefined ? copy.newRecord : show(was)}
-                </span>
-              </div>
+              {!showCurrent && (was === null || was === "") ? null : (
+                <div className="review-wasnow-row">
+                  <span>{showCurrent ? copy.currentLabel : copy.wasLabel}</span>
+                  <span className={mono ? "review-value-mono" : undefined}>
+                    {was === undefined ? copy.newRecord : show(was)}
+                  </span>
+                </div>
+              )}
               <div className="review-wasnow-row">
                 <span>
                   {entry.op === "choice"
@@ -424,7 +419,7 @@ export function ReviewSheet({
       </section>
       {online ? (
         <div className="review-decisions">
-          <section className="inbox-card review-decision review-decision-primary">
+          <section className="inbox-card review-decision">
             <div>
               <h3>{note ? copy.keepNoteTitle : copy.accept}</h3>
               <p>

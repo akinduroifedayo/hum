@@ -18,6 +18,7 @@ import {
 import { auditCopy as words } from "../audit-copy.ts";
 import {
   activeFilterCount,
+  auditZoneLabel,
   clockText,
   countText,
   dateRanges,
@@ -930,6 +931,11 @@ export function AuditTrailPage({
               )}
             </div>
           )}
+          {state.entries.length > 0 ? (
+            <p className="audit-zone-note">
+              {words.zoneNote(site.name, auditZoneLabel(timeZone))}
+            </p>
+          ) : null}
         </div>
       </main>
       {selected ? (
