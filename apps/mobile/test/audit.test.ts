@@ -19,6 +19,7 @@ import {
   accessKey,
 } from "../src/audit/memory.ts";
 import {
+  auditFieldHasBefore,
   auditQuery,
   chipsActive,
   dateBounds,
@@ -53,6 +54,14 @@ import {
 import { assertNoBannedTerms } from "./glossary.ts";
 
 const ZONE = "America/Chicago";
+
+it("omits the previous label for a first value and keeps it when comparing a clash", () => {
+  const field = { name: "Make", before: null, after: "Acme" };
+  assert.equal(auditFieldHasBefore(field, false), false);
+  assert.equal(auditFieldHasBefore({ ...field, before: "" }, false), false);
+  assert.equal(auditFieldHasBefore({ ...field, before: "0" }, false), true);
+  assert.equal(auditFieldHasBefore(field, true), true);
+});
 
 function entry(over: Partial<AuditEntryView> = {}): AuditEntryView {
   return {

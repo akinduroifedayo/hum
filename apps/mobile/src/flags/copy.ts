@@ -119,8 +119,8 @@ export const flagCopy = {
 
   attachSearch: (site: string) => `Find any asset at ${site} by name or code`,
   attachHere: (location: string, name: string, n: number) =>
-    `In ${location}, where ${name} flagged it ${n}`,
-  attachElsewhere: (site: string, n: number) => `Elsewhere at ${site} ${n}`,
+    `In ${location}, where ${name} flagged it · ${n}`,
+  attachElsewhere: (site: string, n: number) => `Elsewhere at ${site} · ${n}`,
   attachedAssetOrigin: (name: string, date: string) =>
     `Added ${date} from ${name}’s flag`,
   attachNone: "No assets match.",

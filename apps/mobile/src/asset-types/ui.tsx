@@ -418,25 +418,30 @@ export function Segments<T extends string>({
   value,
   onChange,
   label,
+  stackLarge = false,
 }: {
   choices: readonly { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
   label?: string;
+  /** At accessibility sizes, one option per full row: no word breaks. */
+  stackLarge?: boolean;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, fontScale } = useShell();
   const seg = segmentedLook(colors, scheme, platform);
   const ios = platform === "ios";
+  const stacked = stackLarge && fontScale >= largeTextScale;
   return (
     <View
       accessibilityRole={ios ? "tablist" : "radiogroup"}
       accessibilityLabel={label}
       style={[
         styles.track,
+        stacked && styles.trackStacked,
         {
           minHeight: seg.minHeight,
           padding: seg.padding,
-          borderRadius: seg.borderRadius,
+          borderRadius: stacked && seg.material ? radius.md : seg.borderRadius,
           borderWidth: seg.borderWidth,
           borderColor: seg.borderColor,
           backgroundColor: seg.trackColor,
@@ -454,13 +459,16 @@ export function Segments<T extends string>({
             onPress={() => onChange(choice.value)}
             style={[
               styles.segment,
+              stacked && [styles.segmentStacked, { minHeight: seg.minHeight }],
               {
                 borderRadius: seg.segmentRadius,
                 backgroundColor: chosen ? seg.chosenColor : undefined,
                 boxShadow: chosen ? seg.chosenShadow : undefined,
               },
               seg.material && i > 0
-                ? { borderLeftWidth: 1, borderLeftColor: seg.borderColor }
+                ? stacked
+                  ? { borderTopWidth: 1, borderTopColor: seg.borderColor }
+                  : { borderLeftWidth: 1, borderLeftColor: seg.borderColor }
                 : null,
             ]}
           >
@@ -472,6 +480,7 @@ export function Segments<T extends string>({
               color={chosen ? colors.textPrimary : colors.textSecondary}
               style={[
                 styles.segmentText,
+                stacked && styles.segmentTextStacked,
                 chosen ? styles.strong : styles.medium,
               ]}
             >
@@ -1170,6 +1179,13 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.unit,
   },
   segmentText: { flexShrink: 1, textAlign: "center" },
+  trackStacked: { flexDirection: "column" },
+  segmentStacked: {
+    flex: 0,
+    justifyContent: "flex-start",
+    paddingHorizontal: spacing.md,
+  },
+  segmentTextStacked: { textAlign: "auto" },
   bone: { height: 12, borderRadius: radius.sm },
   boneShort: { width: "40%", height: 10 },
   boneText: { gap: spacing.sm },

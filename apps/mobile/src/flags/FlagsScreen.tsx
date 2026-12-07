@@ -63,7 +63,7 @@ import {
   useTopInset,
 } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
-import { largeTextScale, screenMargin } from "../shell/layout.ts";
+import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { flagProblemText, flagCopy as words } from "./copy.ts";
@@ -210,7 +210,7 @@ export function FlagsScreen({
   onOpenAsset: (id: string) => void;
   onClose: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform } = useShell();
   const topInset = useTopInset();
   const bottomInset = useBottomInset();
   const [history, setHistory] = useState<Step[]>(() => initial(open));
@@ -282,26 +282,14 @@ export function FlagsScreen({
               label={words.addFromFlag}
               onPress={() => go({ kind: "add", id: flag.id })}
             />
-            <View
-              style={fontScale >= largeTextScale ? styles.stack : styles.inline}
-            >
-              <View
-                style={fontScale >= largeTextScale ? undefined : styles.fill}
-              >
-                <TextButton
-                  label={words.attach}
-                  onPress={() => go({ kind: "attach", id: flag.id })}
-                />
-              </View>
-              <View
-                style={fontScale >= largeTextScale ? undefined : styles.fill}
-              >
-                <TextButton
-                  label={words.dismissWithReason}
-                  onPress={() => go({ kind: "dismiss", id: flag.id })}
-                />
-              </View>
-            </View>
+            <FooterAction
+              label={words.attach}
+              onPress={() => go({ kind: "attach", id: flag.id })}
+            />
+            <FooterAction
+              label={words.dismissWithReason}
+              onPress={() => go({ kind: "dismiss", id: flag.id })}
+            />
           </>
         ) : null;
       break;
@@ -411,6 +399,32 @@ export function FlagsScreen({
         {formSheet}
       </View>
     </Modal>
+  );
+}
+
+/** A full-width secondary text action under the pinned primary: `Dismiss with a reason`. */
+function FooterAction({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  const { colors, platform } = useShell();
+  return (
+    <Press
+      label={label}
+      onPress={onPress}
+      style={[styles.footerAction, { minHeight: touchTarget[platform].size }]}
+    >
+      <HumText
+        type="body"
+        color={colors.textPrimary}
+        style={styles.footerActionText}
+      >
+        {label}
+      </HumText>
+    </Press>
   );
 }
 
@@ -1987,9 +2001,11 @@ function AttachForm({
             </HumText>
           ) : null}
         </View>
-        {selected ? (
-          <Icon name="check" size={16} color={colors.textPrimary} />
-        ) : null}
+        <View style={styles.checkLane}>
+          {selected ? (
+            <Icon name="check" size={16} color={colors.textPrimary} />
+          ) : null}
+        </View>
       </Press>
     );
   };
@@ -2104,6 +2120,12 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
   },
   navButton: { minWidth: 44, minHeight: 44, justifyContent: "center" },
+  footerAction: {
+    alignSelf: "stretch",
+    justifyContent: "center",
+    paddingHorizontal: spacing.sm,
+  },
+  footerActionText: { fontWeight: "500", textAlign: "center" },
   navTitle: { flex: 1 },
   navTitleCentred: { textAlign: "center" },
   pinned: {
@@ -2137,6 +2159,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   attachSelection: { borderRadius: radius.md, borderWidth: 2 },
+  checkLane: { width: 24, alignItems: "center" },
   rowAssetLink: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
   pill: {
     flexDirection: "row",

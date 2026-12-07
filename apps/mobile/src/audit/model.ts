@@ -306,6 +306,13 @@ export function trailRows(
   return rows;
 }
 
+export function auditFieldHasBefore(
+  field: AuditField,
+  clash: boolean,
+): boolean {
+  return clash || (field.before !== null && field.before !== "");
+}
+
 /** A row shows two fields, then `+N more fields · <next>`. */
 export function shownFields(
   fields: readonly AuditField[],
