@@ -171,7 +171,8 @@ export function closeOutAiFieldOf(row: unknown): CloseOutAiField | null {
   const field = proposalFields.find((f) => f === row.field);
   const decision = draftDecisions.find((d) => d === row.decision);
   const at = time(row.created_at);
-  const by = text(row.created_by);
+  // A database row names the author `created_by`; Hum's answer, `decided_by`.
+  const by = text(row.created_by) ?? text(row.decided_by);
   if (!rowId || !order || !field || !decision || !at || !by) return null;
   return {
     id: rowId,

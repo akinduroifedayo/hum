@@ -10,6 +10,7 @@ import {
 } from "../src/close-out.ts";
 import {
   type CloseOutAiField,
+  closeOutAiFieldOf,
   closeOutDraftOf,
   draftConfirmation,
   draftOffer,
@@ -433,6 +434,28 @@ describe("the draft record and provenance", () => {
     assert.equal(
       closeOutDraftOf({ id: WO, site_id: SITE, state: "odd" }),
       null,
+    );
+  });
+
+  it("reads a ledger row from the database and again from Hum's answer", () => {
+    const stored = closeOutAiFieldOf({
+      id: NOTE,
+      work_order_id: WO,
+      field: "cause",
+      decision: "edited",
+      ai_value: proposal.cause,
+      saved_value: { key: "misalignment", text: "Misalignment" },
+      created_by: DANA,
+      decided_by_name: "Dana Reyes",
+      decided_for: null,
+      decided_for_name: null,
+      follow_up_id: null,
+      created_at: "2026-12-03T11:31:00.000Z",
+    });
+    assert.equal(stored?.decided_by, DANA);
+    assert.deepEqual(
+      closeOutAiFieldOf(JSON.parse(JSON.stringify(stored))),
+      stored,
     );
   });
 
