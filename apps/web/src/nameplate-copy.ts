@@ -58,6 +58,9 @@ export const nameplateCopy = {
     "Each number on the photo matches a field. Point at a field to see where Hum read it.",
   retake: "Retake",
   remove: "Remove",
+  keepPhoto: "Keep this photo on the asset",
+  keepPhotoFailed:
+    "The nameplate photo couldn’t be saved. Add it from Documents.",
   aiChip: (n: number) => `AI · ${n}`,
   aiChipLabel: (n: number) => `Read by Hum, mark ${n}`,
   notReadChip: (n: number) => `Not read · ${n}`,

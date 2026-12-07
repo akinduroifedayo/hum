@@ -390,6 +390,7 @@ export function useAssets({
     write:
       | { kind: "create"; body: NewAssetRequest }
       | { kind: "edit"; body: AssetChanges },
+    afterCreate?: (asset: AssetDetail) => Promise<void>,
   ): Promise<AssetsResult<AssetDetail> | null> => {
     if (!onlineRef.current)
       return { ok: false, error: { error: "no_connection" } };
@@ -414,6 +415,8 @@ export function useAssets({
     }
 
     const confirmed = result.value;
+    if (write.kind === "create" && afterCreate) await afterCreate(confirmed);
+    if (visit.current !== visitAt) return null;
     listSequence.current++;
     setView((previous) => {
       if (!previous?.ok) return previous;
