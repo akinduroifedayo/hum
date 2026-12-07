@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type DocumentError,
   type DocumentFile,
@@ -39,10 +40,8 @@ export const workOrderDocumentsCopy = {
   connection: "Connection needed",
   approve: (number: number) => `Approve v${number}`,
   approveNeedsPdf: "Upload this procedure as a PDF or image to approve it.",
-  approveRefused:
-    "You can't approve this version now. Hum's answer changed; ask an admin if that's wrong.",
-  approveMismatch:
-    "What's on screen doesn't match Hum's file. Open it again, then approve.",
+  approveRefused: t("mobile.documents.approveRefused"),
+  approveMismatch: t("mobile.documents.approveMismatch"),
   approveFailed: "Couldn't approve this version. Try again.",
   review: (number: number) => `Review v${number}`,
   use: (number: number) => `Use v${number}`,
