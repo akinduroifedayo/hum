@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   addDays,
   capacityRatioText,
@@ -116,51 +117,55 @@ export interface WeekLockView {
 }
 
 export const weekCopy = {
-  locked: "Locked",
-  options: "Week options",
-  draftWeek: "Draft week",
-  lockWeek: "Lock week…",
-  unlockWeek: "Unlock week…",
-  changes: "Schedule changes",
-  needsConnection: "Locking and Draft week need a connection",
-  compliance: "Schedule compliance",
-  breakIn: "Break-in work",
-  breakInWord: "Break-in",
-  baseline: "Baseline",
-  noBaselineWork: "No work in the baseline",
-  outsideBaseline: "done outside the baseline",
-  lockBody:
-    "Hum measures schedule compliance and break-in work against this baseline. You can still move work; each move asks for a reason.",
-  lockNote:
-    "Locking needs a connection. Work done offline is never made late by a lock.",
-  emptyBaselineRow: "No work orders in the baseline",
-  emptyBaselineNote:
-    "Compliance shows no percentage until the baseline has work.",
-  lockAction: "Lock week",
-  locking: "Locking…",
-  lockFailed: "Couldn’t lock the week. Nothing changed.",
-  tryAgain: "Try again",
-  cancel: "Cancel",
-  keepLocked: "Keep locked",
-  unlockAction: "Unlock week",
-  unlocking: "Unlocking…",
-  unlockFailed: "Couldn’t unlock the week. Nothing changed.",
-  reason: "Reason",
-  unlockReasonMissing: "Add a reason to unlock.",
-  moveReason: "Reason for the change",
-  moveHelper: "The baseline stays as it was.",
-  moveReasonMissing: "Add a reason for the change.",
-  notInBaseline:
-    "Not in the baseline · counts as break-in work when it’s done this week",
-  noChanges: "No changes since the lock.",
-  waiting: "Waiting for the server",
-  backlog: "Backlog",
-  weekLocked: "Week locked",
-  weekUnlocked: "Week unlocked",
+  locked: t("mobile.work-orders.week-lock.weekCopy.locked"),
+  options: t("mobile.work-orders.week-lock.weekCopy.options"),
+  draftWeek: t("mobile.work-orders.week-lock.weekCopy.draftWeek"),
+  lockWeek: t("mobile.work-orders.week-lock.weekCopy.lockWeek"),
+  unlockWeek: t("mobile.work-orders.week-lock.weekCopy.unlockWeek"),
+  changes: t("mobile.work-orders.week-lock.weekCopy.changes"),
+  needsConnection: t("mobile.work-orders.week-lock.weekCopy.needsConnection"),
+  compliance: t("mobile.work-orders.week-lock.weekCopy.compliance"),
+  breakIn: t("mobile.work-orders.week-lock.weekCopy.breakIn"),
+  breakInWord: t("mobile.work-orders.week-lock.weekCopy.breakInWord"),
+  baseline: t("mobile.work-orders.week-lock.weekCopy.baseline"),
+  noBaselineWork: t("mobile.work-orders.week-lock.weekCopy.noBaselineWork"),
+  outsideBaseline: t("mobile.work-orders.week-lock.weekCopy.outsideBaseline"),
+  lockBody: t("mobile.work-orders.week-lock.weekCopy.lockBody"),
+  lockNote: t("mobile.work-orders.week-lock.weekCopy.lockNote"),
+  emptyBaselineRow: t("mobile.work-orders.week-lock.weekCopy.emptyBaselineRow"),
+  emptyBaselineNote: t(
+    "mobile.work-orders.week-lock.weekCopy.emptyBaselineNote",
+  ),
+  lockAction: t("mobile.work-orders.week-lock.weekCopy.lockAction"),
+  locking: t("mobile.work-orders.week-lock.weekCopy.locking"),
+  lockFailed: t("mobile.work-orders.week-lock.weekCopy.lockFailed"),
+  tryAgain: t("mobile.work-orders.week-lock.weekCopy.tryAgain"),
+  cancel: t("mobile.work-orders.week-lock.weekCopy.cancel"),
+  keepLocked: t("mobile.work-orders.week-lock.weekCopy.keepLocked"),
+  unlockAction: t("mobile.work-orders.week-lock.weekCopy.unlockAction"),
+  unlocking: t("mobile.work-orders.week-lock.weekCopy.unlocking"),
+  unlockFailed: t("mobile.work-orders.week-lock.weekCopy.unlockFailed"),
+  reason: t("mobile.work-orders.week-lock.weekCopy.reason"),
+  unlockReasonMissing: t(
+    "mobile.work-orders.week-lock.weekCopy.unlockReasonMissing",
+  ),
+  moveReason: t("mobile.work-orders.week-lock.weekCopy.moveReason"),
+  moveHelper: t("mobile.work-orders.week-lock.weekCopy.moveHelper"),
+  moveReasonMissing: t(
+    "mobile.work-orders.week-lock.weekCopy.moveReasonMissing",
+  ),
+  notInBaseline: t("mobile.work-orders.week-lock.weekCopy.notInBaseline"),
+  noChanges: t("mobile.work-orders.week-lock.weekCopy.noChanges"),
+  waiting: t("mobile.work-orders.week-lock.weekCopy.waiting"),
+  backlog: t("mobile.work-orders.week-lock.weekCopy.backlog"),
+  weekLocked: t("mobile.work-orders.week-lock.weekCopy.weekLocked"),
+  weekUnlocked: t("mobile.work-orders.week-lock.weekCopy.weekUnlocked"),
   syncWords: {
-    saved_on_device: "Saved on device",
-    queued: "Queued",
-    uploading: "Uploading",
+    saved_on_device: t(
+      "mobile.work-orders.week-lock.weekCopy.syncWords.saved_on_device",
+    ),
+    queued: t("mobile.work-orders.week-lock.weekCopy.syncWords.queued"),
+    uploading: t("mobile.work-orders.week-lock.weekCopy.syncWords.uploading"),
   } satisfies Record<PendingSync, string>,
 } as const;
 
@@ -380,14 +385,27 @@ export function weekLockOf(input: WeekLockInput): WeekLockView {
       number: b.number,
       current: isCurrent,
       title: isCurrent
-        ? `Baseline ${b.number} · Current`
-        : `Baseline ${b.number}`,
+        ? t("mobile.work-orders.week-lock.weekLockOf.baselines.title", {
+            number: b.number,
+          })
+        : t("mobile.work-orders.week-lock.weekLockOf.baselines.title.2", {
+            number: b.number,
+          }),
       meta: [
-        `Locked ${siteMoment(b.baseline.created_at, timeZone)} by ${b.baseline.locked_by_name}`,
+        t("mobile.work-orders.week-lock.weekLockOf.baselines.meta", {
+          siteMoment: siteMoment(b.baseline.created_at, timeZone),
+          locked_by_name: b.baseline.locked_by_name,
+        }),
         unlockedAt
-          ? `Unlocked ${siteMoment(unlockedAt, timeZone)} by ${unlockedBy}`
+          ? t("mobile.work-orders.week-lock.weekLockOf.baselines.meta.2", {
+              siteMoment: siteMoment(unlockedAt, timeZone),
+              unlockedBy: String(unlockedBy),
+            })
           : null,
-        `${done.completedCount} / ${done.baselineCount} complete`,
+        t("mobile.work-orders.week-lock.weekLockOf.baselines.meta.3", {
+          completedCount: done.completedCount,
+          baselineCount: done.baselineCount,
+        }),
       ]
         .filter(Boolean)
         .join(" · "),
@@ -501,13 +519,23 @@ export function weekBandOf(
   const count = report.breakInWorkedCount;
   const hours = report.breakInWorkedMs / (60 * 60_000);
   const lock = state.baseline
-    ? `Locked ${siteMoment(state.baseline.created_at, timeZone)} by ${state.baseline.locked_by_name}`
+    ? t("mobile.work-orders.week-lock.weekBandOf.lock", {
+        siteMoment: siteMoment(state.baseline.created_at, timeZone),
+        locked_by_name: state.baseline.locked_by_name,
+      })
     : "";
   const baseline =
     state.kind === "unlocked" && state.week.unlocked_at
-      ? `Baseline ${state.number} · Unlocked ${siteMoment(state.week.unlocked_at, timeZone)} by ${state.week.unlocked_by_name}`
+      ? t("mobile.work-orders.week-lock.weekBandOf.baseline", {
+          number: state.number,
+          siteMoment: siteMoment(state.week.unlocked_at, timeZone),
+          unlocked_by_name: String(state.week.unlocked_by_name),
+        })
       : state.number > 1
-        ? `Baseline ${state.number} · ${lock}`
+        ? t("mobile.work-orders.week-lock.weekBandOf.baseline.2", {
+            number: state.number,
+            lock,
+          })
         : lock;
   // Rounded down, so 100% means every baseline work order is done.
   const percent = (done: number, of: number) => Math.floor((done / of) * 100);
@@ -518,7 +546,10 @@ export function weekBandOf(
         : {
             kind: "ratio",
             value: `${report.completedCount} / ${report.baselineCount}`,
-            qualifier: `baseline work orders complete · ${percent(report.completedCount, report.baselineCount)}%`,
+            qualifier: t(
+              "mobile.work-orders.week-lock.weekBandOf.compliance.qualifier",
+              { percent: percent(report.completedCount, report.baselineCount) },
+            ),
           },
     breakIn: {
       value: count === 0 ? "0" : `${count} · ${formatHours(hours)} h`,
@@ -557,7 +588,7 @@ export function weekSpan(weekStart: string): string {
 /** `site time, Chicago`. */
 export function siteTimeWords(timeZone: string): string {
   const city = timeZone.split("/").at(-1)?.replaceAll("_", " ") ?? timeZone;
-  return `site time, ${city}`;
+  return t("mobile.work-orders.week-lock.siteTimeWords", { city });
 }
 
 /**
@@ -590,7 +621,9 @@ export function lockPreviewOf(input: {
   const available = week.days.reduce((s, d) => s + d.availableHours, 0);
   const backlog = week.backlogAll.length;
   return {
-    title: `Lock week ${isoWeekNumber(weekStart)}?`,
+    title: t("mobile.work-orders.week-lock.lockPreviewOf.title", {
+      isoWeekNumber: isoWeekNumber(weekStart),
+    }),
     rows: [
       { icon: "site", text: input.siteName },
       {
@@ -602,13 +635,25 @@ export function lockPreviewOf(input: {
         text:
           count === 0
             ? weekCopy.emptyBaselineRow
-            : `${count} work order${count === 1 ? "" : "s"} in the baseline`,
+            : t("mobile.work-orders.week-lock.lockPreviewOf.rows.text", {
+                countText: count,
+                value: count === 1 ? "" : "s",
+              }),
       },
       {
         icon: "crew",
-        text: `${crews} crew${crews === 1 ? "" : "s"} · ${capacityRatioText(planned, available)}`,
+        text: t("mobile.work-orders.week-lock.lockPreviewOf.rows.text.2", {
+          crews,
+          value: crews === 1 ? "" : "s",
+          capacityRatioText: capacityRatioText(planned, available),
+        }),
       },
-      { icon: "history", text: `${backlog} left in the backlog` },
+      {
+        icon: "history",
+        text: t("mobile.work-orders.week-lock.lockPreviewOf.rows.text.3", {
+          backlog,
+        }),
+      },
     ],
     body: weekCopy.lockBody,
     note: count === 0 ? weekCopy.emptyBaselineNote : weekCopy.lockNote,
@@ -617,15 +662,19 @@ export function lockPreviewOf(input: {
 }
 
 export function unlockTitle(weekStart: string): string {
-  return `Unlock week ${isoWeekNumber(weekStart)}?`;
+  return t("mobile.work-orders.week-lock.unlockTitle", {
+    isoWeekNumber: isoWeekNumber(weekStart),
+  });
 }
 
 export function unlockBody(view: WeekLockView, timeZone: string): string {
   const baseline = view.state.kind === "never" ? null : view.state.baseline;
   const from = baseline
-    ? `The baseline from ${siteMoment(baseline.created_at, timeZone)}`
-    : "The baseline";
-  return `${from} and its history stay. Hum keeps reporting against it until you lock again.`;
+    ? t("mobile.work-orders.week-lock.unlockBody.from", {
+        siteMoment: siteMoment(baseline.created_at, timeZone),
+      })
+    : t("mobile.work-orders.week-lock.unlockBody.from.2");
+  return t("mobile.work-orders.week-lock.unlockBody", { from });
 }
 
 /** What the unlock sends, or the line to show under the field. */
@@ -639,7 +688,9 @@ export function unlockReason(
     message:
       text.trim() === ""
         ? weekCopy.unlockReasonMissing
-        : `Keep the reason under ${MAX_UNLOCK_REASON_LENGTH} characters.`,
+        : t("mobile.work-orders.week-lock.unlockReason.message", {
+            MAX_UNLOCK_REASON_LENGTH,
+          }),
   };
 }
 
@@ -648,7 +699,9 @@ export function moveReasonMessage(text: string): string | null {
   const problem = moveReasonProblem(text);
   if (problem === "blank") return weekCopy.moveReasonMissing;
   if (problem === "too_long")
-    return `Keep the reason under ${MAX_WORK_ORDER_REASON_LENGTH} characters.`;
+    return t("mobile.work-orders.week-lock.moveReasonMessage", {
+      MAX_WORK_ORDER_REASON_LENGTH,
+    });
   return null;
 }
 

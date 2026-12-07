@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AssetDocuments,
   type DocumentDetail,
@@ -349,7 +350,12 @@ export function documentsApi(
 ) {
   const call = apiCaller(server, parseDocumentError, options);
   const send = credentialFetch(server, devBuild, options.fetch);
-  const headers = { authorization: `Bearer ${token}` };
+  const headers = {
+    authorization: t(
+      "mobile.documents.api.documentsApi.headers.authorization",
+      { token },
+    ),
+  };
   const auth = { secret: true, token } as const;
   const partsPath = (version: string) =>
     `/api/document-versions/${id(version)}/parts`;

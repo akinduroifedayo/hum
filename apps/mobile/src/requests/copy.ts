@@ -1,54 +1,68 @@
+import { t } from "@hum/i18n/mobile";
 import type { Priority, TriageKind } from "@hum/session";
 
 /** Every word the phone's triage shows (DESIGN.md "Request Triage (#147)", `147-13`–`147-16`). */
 export const requestsCopy = {
-  section: "Requests",
-  backTo: "Requests",
+  section: t("mobile.requests.copy.requestsCopy.section"),
+  backTo: t("mobile.requests.copy.requestsCopy.backTo"),
   photos: (n: number) =>
-    n === 0 ? "No photo" : n === 1 ? "1 photo" : `${n} photos`,
-  openWork: (code: string) => `Open work ${code}`,
-  sent: (at: string) => `Sent ${at}`,
-  fromLabel: "From the QR label",
-  photoNote: "Photos open on the web workbench.",
-  approve: "Approve into work order",
-  merge: "Merge into a work order",
-  reject: "Reject",
-  cancel: "Cancel",
-  title: "Title",
-  titleHelp:
-    "From the request’s words. The full request stays on the work order.",
-  titleBlank: "Give the work order a title.",
-  titleTooLong: "Keep the title to 200 characters.",
-  workType: "Work type",
-  urgencyRequired: "Pick an urgency to approve.",
+    n === 0
+      ? t("mobile.requests.copy.requestsCopy.photos")
+      : n === 1
+        ? t("mobile.requests.copy.requestsCopy.photos.2")
+        : t("mobile.requests.copy.requestsCopy.photos.3", { n }),
+  openWork: (code: string) =>
+    t("mobile.requests.copy.requestsCopy.openWork", { code }),
+  sent: (at: string) => t("mobile.requests.copy.requestsCopy.sent", { at }),
+  fromLabel: t("mobile.requests.copy.requestsCopy.fromLabel"),
+  photoNote: t("mobile.requests.copy.requestsCopy.photoNote"),
+  approve: t("mobile.requests.copy.requestsCopy.approve"),
+  merge: t("mobile.requests.copy.requestsCopy.merge"),
+  reject: t("mobile.requests.copy.requestsCopy.reject"),
+  cancel: t("mobile.requests.copy.requestsCopy.cancel"),
+  title: t("mobile.requests.copy.requestsCopy.title"),
+  titleHelp: t("mobile.requests.copy.requestsCopy.titleHelp"),
+  titleBlank: t("mobile.requests.copy.requestsCopy.titleBlank"),
+  titleTooLong: t("mobile.requests.copy.requestsCopy.titleTooLong"),
+  workType: t("mobile.requests.copy.requestsCopy.workType"),
+  urgencyRequired: t("mobile.requests.copy.requestsCopy.urgencyRequired"),
   priorityLine: (p: Priority, level: string, urgency: string) =>
-    `Priority ${p} · Crit ${level} with ${urgency} urgency.`,
-  startsApproved: "The new work order starts Approved.",
-  approveAndCreate: "Approve and create work order",
-  pickTarget: "Pick the work order to merge into.",
-  noOpenWork: "No open work orders at this site.",
+    t("mobile.requests.copy.requestsCopy.priorityLine", { p, level, urgency }),
+  startsApproved: t("mobile.requests.copy.requestsCopy.startsApproved"),
+  approveAndCreate: t("mobile.requests.copy.requestsCopy.approveAndCreate"),
+  pickTarget: t("mobile.requests.copy.requestsCopy.pickTarget"),
+  noOpenWork: t("mobile.requests.copy.requestsCopy.noOpenWork"),
   mergeInto: (code: string, count = 1) =>
-    count === 1 ? `Merge into ${code}` : `Merge ${count} requests into ${code}`,
-  suggestion: "Hum’s suggestion",
-  suggestionHelp: "Nothing changes until you decide.",
-  aiUrgency: (urgency: string) => `AI · ${urgency}`,
-  likely: (code: string) => `Likely ${code}`,
-  humsMatch: "AI · Hum’s match",
+    count === 1
+      ? t("mobile.requests.copy.requestsCopy.mergeInto", { code })
+      : t("mobile.requests.copy.requestsCopy.mergeInto.2", {
+          countText: count,
+          code,
+        }),
+  suggestion: t("mobile.requests.copy.requestsCopy.suggestion"),
+  suggestionHelp: t("mobile.requests.copy.requestsCopy.suggestionHelp"),
+  aiUrgency: (urgency: string) =>
+    t("mobile.requests.copy.requestsCopy.aiUrgency", { urgency }),
+  likely: (code: string) =>
+    t("mobile.requests.copy.requestsCopy.likely", { code }),
+  humsMatch: t("mobile.requests.copy.requestsCopy.humsMatch"),
   sources: (place: string) =>
-    place ? `Sources: This request · ${place}` : "Source: This request",
-  alsoMerge: (at: string) => `Also merge the request sent ${at}`,
+    place
+      ? t("mobile.requests.copy.requestsCopy.sources", { place })
+      : t("mobile.requests.copy.requestsCopy.sources.2"),
+  alsoMerge: (at: string) =>
+    t("mobile.requests.copy.requestsCopy.alsoMerge", { at }),
   mergeNote: (code: string, p: Priority) =>
-    `${code} keeps Priority ${p}. Merging doesn’t change its priority or schedule.`,
-  reasonLabel: "Reason the requester sees",
-  reasonBlank: "Write a reason to reject. The requester sees it on their link.",
-  reasonTooLong: "Keep the reason to 500 characters.",
-  rejectRequest: "Reject request",
+    t("mobile.requests.copy.requestsCopy.mergeNote", { code, p }),
+  reasonLabel: t("mobile.requests.copy.requestsCopy.reasonLabel"),
+  reasonBlank: t("mobile.requests.copy.requestsCopy.reasonBlank"),
+  reasonTooLong: t("mobile.requests.copy.requestsCopy.reasonTooLong"),
+  rejectRequest: t("mobile.requests.copy.requestsCopy.rejectRequest"),
   queued: {
-    approve: "Approving · sends when this phone syncs",
-    merge: "Merging · sends when this phone syncs",
-    reject: "Rejecting · sends when this phone syncs",
+    approve: t("mobile.requests.copy.requestsCopy.queued.approve"),
+    merge: t("mobile.requests.copy.requestsCopy.queued.merge"),
+    reject: t("mobile.requests.copy.requestsCopy.queued.reject"),
   } satisfies Record<TriageKind, string>,
-  takeBack: "Take back",
-  offlineNote:
-    "Saved on this phone and sent when it syncs. If someone decides first, theirs stands and yours shows in Needs review.",
+  takeBack: t("mobile.requests.copy.requestsCopy.takeBack"),
+  offlineNote: t("mobile.requests.copy.requestsCopy.offlineNote"),
 } as const;

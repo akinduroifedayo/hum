@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { disabledOpacity, nativeTextStyle, radius, spacing } from "@hum/tokens";
 import { requireOptionalNativeModule } from "expo";
 import { Asset } from "expo-asset";
@@ -6,7 +7,7 @@ import { StyleSheet, TextInput, View } from "react-native";
 import { Icon, type IconName } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
 
-const monoFamily = "JetBrainsMono";
+const monoFamily = t("mobile.documents.ui.monoFamily");
 const monoAsset: number = require("@hum/labels/fonts/JetBrainsMono-Bold.ttf");
 let monoLoad: Promise<boolean> | undefined;
 
@@ -17,7 +18,7 @@ export function DocumentMeta(props: ComponentProps<typeof HumText>) {
     monoLoad ??= (async () => {
       const loader = requireOptionalNativeModule<{
         loadAsync: (family: string, uri: string) => Promise<void>;
-      }>("ExpoFontLoader");
+      }>(t("mobile.documents.ui.DocumentMeta.loader"));
       if (!loader) return false;
       const asset = await Asset.fromModule(monoAsset).downloadAsync();
       if (!asset.localUri) return false;
@@ -307,7 +308,12 @@ export function DocumentProblem({
           {text}
         </HumText>
       </View>
-      {retry ? <DocumentAction label="Try again" onPress={retry} /> : null}
+      {retry ? (
+        <DocumentAction
+          label={t("mobile.documents.ui.DocumentProblem.label")}
+          onPress={retry}
+        />
+      ) : null}
     </View>
   );
 }

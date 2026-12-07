@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import type { LabelFonts } from "@hum/labels/pdf";
 import { Asset } from "expo-asset";
 import { Directory, File, Paths } from "expo-file-system";
@@ -63,7 +64,7 @@ export async function preparePdf(
         await shareAsync(file.uri, {
           mimeType: "application/pdf",
           UTI: "com.adobe.pdf",
-          dialogTitle: "Hum QR labels",
+          dialogTitle: t("mobile.labels.handoff.preparePdf.dialogTitle"),
         });
     } finally {
       // Android's spooler and receiving apps can read the file after the sheet returns.

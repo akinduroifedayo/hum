@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   currentSite,
   flagsScope,
@@ -1274,7 +1275,7 @@ function Frame({
                     <>
                       {workOrders.today ? (
                         <TextButton
-                          label="Back to Today"
+                          label={t("mobile.shell.PhoneShell.Frame.label")}
                           align="start"
                           onPress={() => setAllWorkSite(null)}
                         />

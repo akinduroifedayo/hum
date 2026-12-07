@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { type DocumentFile, documentViewOf } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { Asset } from "expo-asset";
@@ -103,7 +104,7 @@ export function DocumentViewer({
           <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
           <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src file:">
           <style>body{margin:0;background:${colors.surfaceSubtle}}img{display:block;width:100%;height:auto}</style>
-          <img alt="Document image">
+          <img alt="${t("mobile.documents.DocumentViewer.imageAlt").replace(/"/g, "&quot;")}">
           <script>
             const image = document.querySelector('img');
             const report = (state) => window.ReactNativeWebView.postMessage(JSON.stringify(state));
@@ -191,7 +192,13 @@ export function DocumentViewer({
 
   const downloadAction = (
     <DocumentAction
-      label={sharing ? "Downloading…" : copy.download}
+      label={
+        sharing
+          ? t(
+              "mobile.documents.DocumentViewer.DocumentViewer.downloadAction.label",
+            )
+          : copy.download
+      }
       onPress={download}
       disabled={!reachable || sharing}
     />
@@ -203,17 +210,21 @@ export function DocumentViewer({
         {view !== "download" ? (
           <>
             <DocumentAction
-              label="Zoom out"
+              label={t("mobile.documents.DocumentViewer.DocumentViewer.label")}
               onPress={() => zoom(-0.5)}
               disabled={!loaded || error}
             />
             <DocumentAction
-              label="Zoom in"
+              label={t(
+                "mobile.documents.DocumentViewer.DocumentViewer.label.2",
+              )}
               onPress={() => zoom(0.5)}
               disabled={!loaded || error}
             />
             <DocumentAction
-              label="Fit"
+              label={t(
+                "mobile.documents.DocumentViewer.DocumentViewer.label.3",
+              )}
               onPress={() => zoom(0)}
               disabled={!loaded || error}
             />
@@ -222,15 +233,18 @@ export function DocumentViewer({
         {downloadAction}
       </View>
       {downloadError ? (
-        <DocumentProblem text="Couldn’t download file." retry={download} />
+        <DocumentProblem
+          text={t("mobile.documents.DocumentViewer.DocumentViewer.text")}
+          retry={download}
+        />
       ) : null}
       {view === "download" ? (
         <HumText type="body" color={colors.textSecondary}>
-          Download to open this file type.
+          {t("mobile.documents.DocumentViewer.DocumentViewer")}
         </HumText>
       ) : error ? (
         <DocumentProblem
-          text="Couldn’t open file."
+          text={t("mobile.documents.DocumentViewer.DocumentViewer.text.2")}
           retry={() => setAttempt((value) => value + 1)}
         />
       ) : (
@@ -248,7 +262,13 @@ export function DocumentViewer({
               key={reset}
               ref={web}
               accessibilityLabel={
-                view === "image" ? "Document image" : "PDF preview"
+                view === "image"
+                  ? t(
+                      "mobile.documents.DocumentViewer.DocumentViewer.accessibilityLabel",
+                    )
+                  : t(
+                      "mobile.documents.DocumentViewer.DocumentViewer.accessibilityLabel.2",
+                    )
               }
               source={{ uri: preview.uri }}
               originWhitelist={["*"]}
@@ -285,7 +305,9 @@ export function DocumentViewer({
           {!loaded ? (
             <View pointerEvents="none" style={styles.loading}>
               <ActivityIndicator
-                accessibilityLabel="Loading preview"
+                accessibilityLabel={t(
+                  "mobile.documents.DocumentViewer.DocumentViewer.accessibilityLabel.3",
+                )}
                 color={colors.textSecondary}
               />
             </View>
@@ -295,19 +317,26 @@ export function DocumentViewer({
       {pages ? (
         <View style={documentStyles.stack}>
           <DocumentMeta type="meta" color={colors.textSecondary}>
-            {`Page ${pages.page} of ${pages.pages}`}
+            {t("mobile.documents.DocumentViewer.DocumentViewer.2", {
+              page: pages.page,
+              pages: pages.pages,
+            })}
           </DocumentMeta>
           {pages.pages > 1 ? (
             <View style={documentStyles.actions}>
               <DocumentAction
-                label="Previous page"
+                label={t(
+                  "mobile.documents.DocumentViewer.DocumentViewer.label.4",
+                )}
                 disabled={pages.page <= 1}
                 onPress={() =>
                   web.current?.injectJavaScript("window.humPage(-1);true;")
                 }
               />
               <DocumentAction
-                label="Next page"
+                label={t(
+                  "mobile.documents.DocumentViewer.DocumentViewer.label.5",
+                )}
                 disabled={pages.page >= pages.pages}
                 onPress={() =>
                   web.current?.injectJavaScript("window.humPage(1);true;")

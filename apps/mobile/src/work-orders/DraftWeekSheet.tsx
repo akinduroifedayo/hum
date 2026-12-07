@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   isClock,
   liveShifts,
@@ -180,7 +181,9 @@ export function DraftWeekSheet({
                 color={colors.textPrimary}
                 accessibilityRole="header"
               >
-                {`Placements · ${view.rows.length}`}
+                {t("mobile.work-orders.DraftWeekSheet.DraftWeekSheet", {
+                  length: view.rows.length,
+                })}
               </HumText>
               {view.rows.map((r) => (
                 <View
@@ -292,7 +295,9 @@ export function DraftWeekSheet({
                     color={colors.textPrimary}
                     accessibilityRole="header"
                   >
-                    {`Left in the backlog · ${view.left.length}`}
+                    {t("mobile.work-orders.DraftWeekSheet.DraftWeekSheet.2", {
+                      length: view.left.length,
+                    })}
                   </HumText>
                   {view.left.map((l) => (
                     <View
@@ -480,7 +485,10 @@ function EditPlacement({
         </HumText>
         <View style={styles.choices}>
           {liveShifts(ctx.shifts).map((shift) => {
-            const label = `${shift.name} · No crew`;
+            const label = t(
+              "mobile.work-orders.DraftWeekSheet.EditPlacement.label",
+              { name: shift.name },
+            );
             const selected = to.shiftId === shift.id && to.crewId === null;
             return (
               <Press
@@ -554,7 +562,9 @@ function EditPlacement({
             label={draftCopy.startTime}
             value={start}
             onChangeText={setStart}
-            placeholder="HH:MM"
+            placeholder={t(
+              "mobile.work-orders.DraftWeekSheet.EditPlacement.placeholder",
+            )}
             autoCorrect={false}
             autoCapitalize="none"
             help={draftCopy.startTimeHelp}

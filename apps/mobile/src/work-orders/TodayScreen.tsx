@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   dayLabel,
   openHold,
@@ -136,7 +137,7 @@ export function TodayScreen({
           color={colors.textPrimary}
           accessibilityRole="header"
         >
-          Today
+          {t("mobile.work-orders.TodayScreen.TodayScreen")}
         </HumText>
         <HumText type="body" color={colors.textSecondary}>
           {summary}
@@ -153,11 +154,21 @@ export function TodayScreen({
               accessibilityLiveRegion="polite"
             >
               {offline
-                ? `Couldn't refresh. Showing what this phone saved${savedAt ? ` at ${savedAt}` : ""}. Starting work and logging time still work.`
-                : "Couldn't refresh. Showing what this phone saved."}
+                ? t("mobile.work-orders.TodayScreen.TodayScreen.3", {
+                    value: savedAt
+                      ? t("mobile.work-orders.TodayScreen.TodayScreen.2", {
+                          savedAt,
+                        })
+                      : "",
+                  })
+                : t("mobile.work-orders.TodayScreen.TodayScreen.4")}
             </HumText>
           </View>
-          <TextButton label="Try again" onPress={onRetrySync} align="start" />
+          <TextButton
+            label={t("mobile.work-orders.TodayScreen.TodayScreen.label")}
+            onPress={onRetrySync}
+            align="start"
+          />
         </View>
       ) : null}
       {startError ? (
@@ -170,7 +181,9 @@ export function TodayScreen({
         </HumText>
       ) : null}
       {featuredActive ? (
-        <TodayGroup title="In progress">
+        <TodayGroup
+          title={t("mobile.work-orders.TodayScreen.TodayScreen.title")}
+        >
           <TodayCard
             row={featuredActive}
             data={data}
@@ -193,8 +206,10 @@ export function TodayScreen({
       {next ? (
         <TodayGroup
           title={[
-            "Next",
-            `Priority ${next.order.priority}`,
+            t("mobile.work-orders.TodayScreen.TodayScreen.title.2"),
+            t("mobile.work-orders.TodayScreen.TodayScreen.title.3", {
+              priority: next.order.priority,
+            }),
             next.order.scheduled_start_time,
           ]
             .filter(Boolean)
@@ -210,7 +225,11 @@ export function TodayScreen({
         </TodayGroup>
       ) : null}
       {held.length > 0 ? (
-        <TodayGroup title={`On hold · ${held.length}`}>
+        <TodayGroup
+          title={t("mobile.work-orders.TodayScreen.TodayScreen.title.4", {
+            length: held.length,
+          })}
+        >
           {held.map((row) => (
             <TodayCard
               key={row.order.id}
@@ -222,7 +241,11 @@ export function TodayScreen({
         </TodayGroup>
       ) : null}
       {upcoming.length > 0 ? (
-        <TodayGroup title={`Up next · ${upcoming.length} · by priority`}>
+        <TodayGroup
+          title={t("mobile.work-orders.TodayScreen.TodayScreen.title.5", {
+            length: upcoming.length,
+          })}
+        >
           {upcoming.map((row) => (
             <TodayCard
               key={row.order.id}
@@ -234,7 +257,11 @@ export function TodayScreen({
         </TodayGroup>
       ) : null}
       {sections.done.length > 0 ? (
-        <TodayGroup title={`Done today · ${sections.done.length}`}>
+        <TodayGroup
+          title={t("mobile.work-orders.TodayScreen.TodayScreen.title.6", {
+            length: sections.done.length,
+          })}
+        >
           {sections.done.map((row) => (
             <TodayCard
               key={row.order.id}
@@ -248,7 +275,9 @@ export function TodayScreen({
       {loading ? (
         <View
           accessible
-          accessibilityLabel="Loading today’s work"
+          accessibilityLabel={t(
+            "mobile.work-orders.TodayScreen.TodayScreen.accessibilityLabel",
+          )}
           accessibilityState={{ busy: true }}
           style={styles.stack}
         >
@@ -273,17 +302,25 @@ export function TodayScreen({
             style={styles.strong}
             color={colors.textPrimary}
           >
-            Nothing on your list today
+            {t("mobile.work-orders.TodayScreen.TodayScreen.5")}
           </HumText>
           <HumText type="body" color={colors.textSecondary}>
             {shift
-              ? `Work assigned to you, or to ${shift.crew.name} on ${shift.shift.name} (${shiftHoursLabel(shift.shift)}), shows here.`
-              : "Work assigned to you shows here."}
+              ? t("mobile.work-orders.TodayScreen.TodayScreen.6", {
+                  name: shift.crew.name,
+                  name2: shift.shift.name,
+                  shiftHoursLabel: shiftHoursLabel(shift.shift),
+                })
+              : t("mobile.work-orders.TodayScreen.TodayScreen.7")}
           </HumText>
         </View>
       ) : null}
       {onAll ? (
-        <TextButton label="All work orders" onPress={onAll} align="start" />
+        <TextButton
+          label={t("mobile.work-orders.TodayScreen.TodayScreen.label.2")}
+          onPress={onAll}
+          align="start"
+        />
       ) : null}
     </View>
   );
@@ -352,31 +389,43 @@ function TodayCard({
     row.readiness.kind === "ready" ? undefined : row.readiness.unmet[0];
   const unmet =
     firstUnmet && row.section !== "done"
-      ? `Not ready · ${readinessCheckLabels[firstUnmet]}`
+      ? t("mobile.work-orders.TodayScreen.TodayCard.unmet", {
+          readinessCheckLabels: readinessCheckLabels[firstUnmet],
+        })
       : null;
   const carried = row.carried_from
-    ? `Scheduled ${dayLabel(row.carried_from)}`
+    ? t("mobile.work-orders.TodayScreen.TodayCard.carried", {
+        dayLabel: dayLabel(row.carried_from),
+      })
     : null;
   const duration =
     order.estimated_hours === null ? null : `${order.estimated_hours} h`;
   const meta = row.completed_at
-    ? `Complete ${siteDayTime(row.completed_at, data.timeZone)}`
+    ? t("mobile.work-orders.TodayScreen.TodayCard.meta", {
+        siteDayTime: siteDayTime(row.completed_at, data.timeZone),
+      })
     : featured
       ? place
-      : [place, `Priority ${order.priority}`, duration]
+      : [
+          place,
+          t("mobile.work-orders.TodayScreen.TodayCard.meta.2", {
+            priority: order.priority,
+          }),
+          duration,
+        ]
           .filter(Boolean)
           .join(" · ");
   const timerLine = active
     ? [
         timer.state === "stopped" && timer.reason === "switched"
-          ? "Your timer paused"
+          ? t("mobile.work-orders.TodayScreen.TodayCard.timerLine")
           : timer.state === "running"
-            ? "My time worked · Timer running"
+            ? t("mobile.work-orders.TodayScreen.TodayCard.timerLine.2")
             : timer.state === "held"
-              ? "My time worked · Timer stopped by hold"
+              ? t("mobile.work-orders.TodayScreen.TodayCard.timerLine.3")
               : timer.state === "stopped"
-                ? "My time worked · Timer stopped"
-                : "My time worked",
+                ? t("mobile.work-orders.TodayScreen.TodayCard.timerLine.4")
+                : t("mobile.work-orders.TodayScreen.TodayCard.timerLine.5"),
         formatPhoneDuration(row.my_time_ms),
       ].join(" · ")
     : null;
@@ -401,7 +450,9 @@ function TodayCard({
     carried,
     holdText,
     unmet,
-    stopped ? "Asset stopped" : null,
+    stopped
+      ? t("mobile.work-orders.TodayScreen.TodayCard.accessibilityLabel")
+      : null,
     timerLine,
     sync?.label,
   ]
@@ -478,7 +529,7 @@ function TodayCard({
           {stopped ? <StoppedSignal /> : null}
           {active && order.scheduled_day === null ? (
             <HumText type="meta" color={colors.textSecondary}>
-              Unplanned
+              {t("mobile.work-orders.TodayScreen.TodayCard")}
             </HumText>
           ) : null}
           {timerLine ? (
@@ -511,13 +562,21 @@ function TodayCard({
           {start ? (
             <View style={styles.flex}>
               <PrimaryButton
-                label={start === "start_work" ? "Start work" : "Start my timer"}
+                label={
+                  start === "start_work"
+                    ? t("mobile.work-orders.TodayScreen.TodayCard.label")
+                    : t("mobile.work-orders.TodayScreen.TodayCard.label.2")
+                }
                 onPress={() => onStart(order.id)}
               />
             </View>
           ) : null}
           <Press
-            label={canHold ? "Put on hold" : "More"}
+            label={
+              canHold
+                ? t("mobile.work-orders.TodayScreen.TodayCard.label.3")
+                : t("mobile.work-orders.TodayScreen.TodayCard.label.4")
+            }
             onPress={canHold ? () => onOpen(order.id, "hold") : open}
             style={[
               styles.secondary,
@@ -529,7 +588,7 @@ function TodayCard({
           >
             {canHold ? (
               <HumText type="body" color={colors.textPrimary}>
-                Put on hold…
+                {t("mobile.work-orders.TodayScreen.TodayCard.2")}
               </HumText>
             ) : (
               <Icon

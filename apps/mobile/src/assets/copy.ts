@@ -1,81 +1,90 @@
+import { t } from "@hum/i18n/mobile";
 import type { NameplateField } from "@hum/session";
 import { assetChildrenDescription } from "@hum/session";
 import type { Refusal } from "../locations/store.ts";
 import type { AssetCommandProblem, AssetEditResult } from "./store.ts";
 
 export const assetCopy = {
-  photoFailed: "Main photo didn’t load",
-  photoRetry: "Try again",
-  mainPhoto: "Main photo",
-  chooseMainPhoto: "Choose main photo",
-  changeMainPhoto: "Change main photo",
-  useMainPhoto: "Use as main photo",
-  clearMainPhoto: "Clear main photo",
-  uploadMainPhoto: "Upload a photo",
-  mainPhotoChosen: "Main photo saved",
-  mainPhotoCleared: "Main photo cleared",
-  loadingPhotos: "Loading photos…",
-  noMainPhotoSources: "No verified photos for this asset yet.",
-  photoReadOnly: "You can view this asset’s photo.",
-  photoConnection: "Connect to change the main photo.",
-  photoChoicesFailed: "Photos didn’t load.",
-  photoChoiceFailed: "Main photo didn’t save. Try again.",
-  name: "Name",
-  code: "Code",
-  none: "None",
-  noType: "No type",
-  type: "Asset type",
-  typeFields: (name: string) => `${name} fields`,
-  nameplate: "Nameplate",
-  basics: "Basics",
-  section: "Assets",
-  state: "Asset state",
-  location: "Location",
-  parent: "Parent asset",
-  optionalParent: "Parent asset (optional)",
-  pickLocation: "Choose location",
-  pickParent: "Choose parent asset",
-  findLocation: "Find a location",
-  findParent: "Find a parent asset",
-  noMatchingPlaces: "No matches.",
-  placeUnavailable: "Location unavailable",
-  place: "Place in the trees",
-  children: "Child assets",
-  childCount: (n: number) => `${n} child ${n === 1 ? "asset" : "assets"}`,
-  assetCount: (n: number) => `${n} ${n === 1 ? "asset" : "assets"}`,
-  noChildren: "No child assets yet.",
-  atLocation: (name: string) => `Assets directly on ${name}`,
-  empty: (name: string) => `Nothing inside ${name} yet.`,
-  edit: "Edit asset",
-  actions: "Asset actions",
-  newAsset: "New asset",
-  newIn: (name: string) => `New asset in ${name}`,
-  newChild: "Add child asset",
-  add: "Add",
-  addIn: (name: string) => `Add to ${name}`,
-  save: "Save",
-  blank: "Give the asset a name so people can find it.",
-  long: "Use 200 characters or fewer.",
-  date: "Enter a real date in YYYY-MM-DD format.",
-  dateHint: "YYYY-MM-DD",
-  removedFields: "Removed fields",
-  removed: "Removed · Read-only",
-  removedChoice: "Removed choice · Read-only",
-  retired: "This retired asset is read-only.",
-  typeUnavailable:
-    "Asset types haven’t been downloaded. Connect to use type fields.",
-  unknownType: "Type unavailable on this phone",
-  offline: "Works with no signal. It uploads when you’re back online.",
-  codeHelp:
-    "Only Hum’s server gives codes, so two phones never pick the same one.",
+  photoFailed: t("mobile.assets.copy.assetCopy.photoFailed"),
+  photoRetry: t("mobile.assets.copy.assetCopy.photoRetry"),
+  mainPhoto: t("mobile.assets.copy.assetCopy.mainPhoto"),
+  chooseMainPhoto: t("mobile.assets.copy.assetCopy.chooseMainPhoto"),
+  changeMainPhoto: t("mobile.assets.copy.assetCopy.changeMainPhoto"),
+  useMainPhoto: t("mobile.assets.copy.assetCopy.useMainPhoto"),
+  clearMainPhoto: t("mobile.assets.copy.assetCopy.clearMainPhoto"),
+  uploadMainPhoto: t("mobile.assets.copy.assetCopy.uploadMainPhoto"),
+  mainPhotoChosen: t("mobile.assets.copy.assetCopy.mainPhotoChosen"),
+  mainPhotoCleared: t("mobile.assets.copy.assetCopy.mainPhotoCleared"),
+  loadingPhotos: t("mobile.assets.copy.assetCopy.loadingPhotos"),
+  noMainPhotoSources: t("mobile.assets.copy.assetCopy.noMainPhotoSources"),
+  photoReadOnly: t("mobile.assets.copy.assetCopy.photoReadOnly"),
+  photoConnection: t("mobile.assets.copy.assetCopy.photoConnection"),
+  photoChoicesFailed: t("mobile.assets.copy.assetCopy.photoChoicesFailed"),
+  photoChoiceFailed: t("mobile.assets.copy.assetCopy.photoChoiceFailed"),
+  name: t("mobile.assets.copy.assetCopy.name"),
+  code: t("mobile.assets.copy.assetCopy.code"),
+  none: t("mobile.assets.copy.assetCopy.none"),
+  noType: t("mobile.assets.copy.assetCopy.noType"),
+  type: t("mobile.assets.copy.assetCopy.type"),
+  typeFields: (name: string) =>
+    t("mobile.assets.copy.assetCopy.typeFields", { name }),
+  nameplate: t("mobile.assets.copy.assetCopy.nameplate"),
+  basics: t("mobile.assets.copy.assetCopy.basics"),
+  section: t("mobile.assets.copy.assetCopy.section"),
+  state: t("mobile.assets.copy.assetCopy.state"),
+  location: t("mobile.assets.copy.assetCopy.location"),
+  parent: t("mobile.assets.copy.assetCopy.parent"),
+  optionalParent: t("mobile.assets.copy.assetCopy.optionalParent"),
+  pickLocation: t("mobile.assets.copy.assetCopy.pickLocation"),
+  pickParent: t("mobile.assets.copy.assetCopy.pickParent"),
+  findLocation: t("mobile.assets.copy.assetCopy.findLocation"),
+  findParent: t("mobile.assets.copy.assetCopy.findParent"),
+  noMatchingPlaces: t("mobile.assets.copy.assetCopy.noMatchingPlaces"),
+  placeUnavailable: t("mobile.assets.copy.assetCopy.placeUnavailable"),
+  place: t("mobile.assets.copy.assetCopy.place"),
+  children: t("mobile.assets.copy.assetCopy.children"),
+  childCount: (n: number) =>
+    t("mobile.assets.copy.assetCopy.childCount.3", {
+      n,
+      value:
+        n === 1
+          ? t("mobile.assets.copy.assetCopy.childCount")
+          : t("mobile.assets.copy.assetCopy.childCount.2"),
+    }),
+  assetCount: (n: number) =>
+    `${n} ${n === 1 ? t("mobile.assets.copy.assetCopy.assetCount") : t("mobile.assets.copy.assetCopy.assetCount.2")}`,
+  noChildren: t("mobile.assets.copy.assetCopy.noChildren"),
+  atLocation: (name: string) =>
+    t("mobile.assets.copy.assetCopy.atLocation", { name }),
+  empty: (name: string) => t("mobile.assets.copy.assetCopy.empty", { name }),
+  edit: t("mobile.assets.copy.assetCopy.edit"),
+  actions: t("mobile.assets.copy.assetCopy.actions"),
+  newAsset: t("mobile.assets.copy.assetCopy.newAsset"),
+  newIn: (name: string) => t("mobile.assets.copy.assetCopy.newIn", { name }),
+  newChild: t("mobile.assets.copy.assetCopy.newChild"),
+  add: t("mobile.assets.copy.assetCopy.add"),
+  addIn: (name: string) => t("mobile.assets.copy.assetCopy.addIn", { name }),
+  save: t("mobile.assets.copy.assetCopy.save"),
+  blank: t("mobile.assets.copy.assetCopy.blank"),
+  long: t("mobile.assets.copy.assetCopy.long"),
+  date: t("mobile.assets.copy.assetCopy.date"),
+  dateHint: t("mobile.assets.copy.assetCopy.dateHint"),
+  removedFields: t("mobile.assets.copy.assetCopy.removedFields"),
+  removed: t("mobile.assets.copy.assetCopy.removed"),
+  removedChoice: t("mobile.assets.copy.assetCopy.removedChoice"),
+  retired: t("mobile.assets.copy.assetCopy.retired"),
+  typeUnavailable: t("mobile.assets.copy.assetCopy.typeUnavailable"),
+  unknownType: t("mobile.assets.copy.assetCopy.unknownType"),
+  offline: t("mobile.assets.copy.assetCopy.offline"),
+  codeHelp: t("mobile.assets.copy.assetCopy.codeHelp"),
   mapEmpty: "—",
 };
 
 export const nameplateLabels: Record<NameplateField, string> = {
-  make: "Make",
-  model: "Model",
-  serial_number: "Serial number",
-  installed_on: "Installed",
+  make: t("mobile.assets.copy.nameplateLabels.make"),
+  model: t("mobile.assets.copy.nameplateLabels.model"),
+  serial_number: t("mobile.assets.copy.nameplateLabels.serial_number"),
+  installed_on: t("mobile.assets.copy.nameplateLabels.installed_on"),
 };
 
 export const assetEditProblem: Record<
@@ -83,177 +92,222 @@ export const assetEditProblem: Record<
   string
 > = {
   asset_retired: assetCopy.retired,
-  asset_place_missing: "The place for this asset is no longer on this phone.",
-  not_allowed: "Your role doesn’t allow changing assets.",
+  asset_place_missing: t(
+    "mobile.assets.copy.assetEditProblem.asset_place_missing",
+  ),
+  not_allowed: t("mobile.assets.copy.assetEditProblem.not_allowed"),
 };
 
 export function assetRefusal(refusal: Refusal | null): string {
-  if (!refusal)
-    return "Changed on another device at the same time. It waits for review.";
+  if (!refusal) return t("mobile.assets.copy.assetRefusal");
   if (refusal.reason === "not_allowed") return assetEditProblem.not_allowed;
   if (refusal.reason === "not_a_member")
-    return "You no longer belong to this site.";
+    return t("mobile.assets.copy.assetRefusal.2");
   switch (refusal.detail) {
     case "asset_retired":
     case "asset_parent_retired":
-      return "This asset or its parent was retired before the change uploaded.";
+      return t("mobile.assets.copy.assetRefusal.3");
     case "asset_location_missing":
     case "asset_parent_missing":
-      return "The location or parent asset isn’t at this site any more.";
+      return t("mobile.assets.copy.assetRefusal.4");
     case "asset_type_archived":
-      return "The selected asset type was archived before this change uploaded.";
+      return t("mobile.assets.copy.assetRefusal.5");
     case "asset_value_field_removed":
-      return "One of the asset type fields was removed before this change uploaded.";
+      return t("mobile.assets.copy.assetRefusal.6");
     case "asset_moved":
-      return "Not moved: someone moved it first. It shows where it is now.";
+      return t("mobile.assets.copy.assetRefusal.7");
     case "asset_state_changed":
-      return "State not changed: someone changed it first.";
+      return t("mobile.assets.copy.assetRefusal.8");
     case "asset_children_changed":
-      return "Not retired: its child assets changed before this uploaded.";
+      return t("mobile.assets.copy.assetRefusal.9");
     case "asset_not_retired":
-      return "Not restored: it was restored first.";
+      return t("mobile.assets.copy.assetRefusal.10");
     case "asset_criticality_changed":
-      return "Not scored: someone scored it first. It shows their answers.";
+      return t("mobile.assets.copy.assetRefusal.11");
     case "asset_move_cycle":
-      return "Not moved: an asset can’t go inside one of its own child assets.";
+      return t("mobile.assets.copy.assetRefusal.12");
     default:
-      return "Hum couldn’t save this asset change as it was entered.";
+      return t("mobile.assets.copy.assetRefusal.13");
   }
 }
 
 /** Asset states, moves, retiring and restoring on phones (#71, DESIGN.md #53). */
 export const lifecycleCopy = {
-  actions: "Asset actions",
-  edit: "Edit asset",
-  changeState: "Change state",
-  move: "Move to another place",
-  retire: "Retire asset",
-  stateTitle: "Asset state",
-  save: "Save",
+  actions: t("mobile.assets.copy.lifecycleCopy.actions"),
+  edit: t("mobile.assets.copy.lifecycleCopy.edit"),
+  changeState: t("mobile.assets.copy.lifecycleCopy.changeState"),
+  move: t("mobile.assets.copy.lifecycleCopy.move"),
+  retire: t("mobile.assets.copy.lifecycleCopy.retire"),
+  stateTitle: t("mobile.assets.copy.lifecycleCopy.stateTitle"),
+  save: t("mobile.assets.copy.lifecycleCopy.save"),
   stateHelp: {
-    in_service: "Working and in use.",
-    out_of_service:
-      "Broken down or taken out of use for now. Its PMs pause until it’s back in service.",
-    in_storage: "Kept for later and not in use. Its PMs pause too.",
+    in_service: t("mobile.assets.copy.lifecycleCopy.stateHelp.in_service"),
+    out_of_service: t(
+      "mobile.assets.copy.lifecycleCopy.stateHelp.out_of_service",
+    ),
+    in_storage: t("mobile.assets.copy.lifecycleCopy.stateHelp.in_storage"),
   },
-  now: "Now",
-  retireRow: "Retire…",
-  retireRowHelp:
-    "Left use for good. You give a reason and choose what happens to any child assets.",
-  retireOnlyManagers: "Only a Manager or Admin can retire an asset.",
-  stateNote:
-    "Asset state is separate from condition. Condition comes from readings.",
-  reason: "Reason",
-  reasonOptional: "Reason (optional)",
-  reasonHelp:
-    "For In service, Out of service and In storage. Retiring always asks for a reason.",
-  stateSaved: "State saved on this phone",
-  moveTitle: (name: string) => `Move ${name}`,
-  moveHere: "Move here",
-  findPlace: "Find a location or asset",
-  hereNow: "Here now",
-  openPlace: (name: string) => `Open ${name}`,
+  now: t("mobile.assets.copy.lifecycleCopy.now"),
+  retireRow: t("mobile.assets.copy.lifecycleCopy.retireRow"),
+  retireRowHelp: t("mobile.assets.copy.lifecycleCopy.retireRowHelp"),
+  retireOnlyManagers: t("mobile.assets.copy.lifecycleCopy.retireOnlyManagers"),
+  stateNote: t("mobile.assets.copy.lifecycleCopy.stateNote"),
+  reason: t("mobile.assets.copy.lifecycleCopy.reason"),
+  reasonOptional: t("mobile.assets.copy.lifecycleCopy.reasonOptional"),
+  reasonHelp: t("mobile.assets.copy.lifecycleCopy.reasonHelp"),
+  stateSaved: t("mobile.assets.copy.lifecycleCopy.stateSaved"),
+  moveTitle: (name: string) =>
+    t("mobile.assets.copy.lifecycleCopy.moveTitle", { name }),
+  moveHere: t("mobile.assets.copy.lifecycleCopy.moveHere"),
+  findPlace: t("mobile.assets.copy.lifecycleCopy.findPlace"),
+  hereNow: t("mobile.assets.copy.lifecycleCopy.hereNow"),
+  openPlace: (name: string) =>
+    t("mobile.assets.copy.lifecycleCopy.openPlace", { name }),
   moveChildCount: (count: number) =>
-    count === 0 ? "No child assets" : assetCopy.childCount(count),
-  newPath: (path: string) => `New path: ${path}`,
-  noPlaces: "No locations or assets match.",
-  movePath: (from: string, to: string) => `From ${from} to ${to}`,
+    count === 0
+      ? t("mobile.assets.copy.lifecycleCopy.moveChildCount")
+      : assetCopy.childCount(count),
+  newPath: (path: string) =>
+    t("mobile.assets.copy.lifecycleCopy.newPath", { path }),
+  noPlaces: t("mobile.assets.copy.lifecycleCopy.noPlaces"),
+  movePath: (from: string, to: string) =>
+    t("mobile.assets.copy.lifecycleCopy.movePath", { from, to }),
   moveHistory: (name: string, from: string, to: string) =>
-    `History stays with ${name}. ${from} and ${to} both show the move.`,
+    t("mobile.assets.copy.lifecycleCopy.moveHistory", { name, from, to }),
   moveChildren: (direct: number, total: number) =>
-    `Its ${assetChildrenDescription(direct, total)} ${total === 1 ? "moves" : "move"} with it.`,
-  moved: (name: string, place: string) => `${name} moved to ${place}.`,
-  retireTitle: "Retire asset",
-  retireConfirm: "Retire",
+    t("mobile.assets.copy.lifecycleCopy.moveChildren.3", {
+      assetChildrenDescription: assetChildrenDescription(direct, total),
+      value:
+        total === 1
+          ? t("mobile.assets.copy.lifecycleCopy.moveChildren")
+          : t("mobile.assets.copy.lifecycleCopy.moveChildren.2"),
+    }),
+  moved: (name: string, place: string) =>
+    t("mobile.assets.copy.lifecycleCopy.moved", { name, place }),
+  retireTitle: t("mobile.assets.copy.lifecycleCopy.retireTitle"),
+  retireConfirm: t("mobile.assets.copy.lifecycleCopy.retireConfirm"),
   retireIntro: (name: string) =>
-    `${name} leaves use for good. Its record becomes read-only and stays in Hum with its history and audit trail. Nothing is deleted.`,
-  itsChildren: (n: number) => `Its ${n} child ${n === 1 ? "asset" : "assets"}`,
-  moveUp: (place: string) => `Move them up to ${place}`,
+    t("mobile.assets.copy.lifecycleCopy.retireIntro", { name }),
+  itsChildren: (n: number) =>
+    t("mobile.assets.copy.lifecycleCopy.itsChildren.3", {
+      n,
+      value:
+        n === 1
+          ? t("mobile.assets.copy.lifecycleCopy.itsChildren")
+          : t("mobile.assets.copy.lifecycleCopy.itsChildren.2"),
+    }),
+  moveUp: (place: string) =>
+    t("mobile.assets.copy.lifecycleCopy.moveUp", { place }),
   moveUpHelp: (place: string) =>
-    `They stay in use, directly in ${place}. Each keeps its history.`,
-  defaultTag: "Default",
-  retireToo: "Retire these too",
+    t("mobile.assets.copy.lifecycleCopy.moveUpHelp", { place }),
+  defaultTag: t("mobile.assets.copy.lifecycleCopy.defaultTag"),
+  retireToo: t("mobile.assets.copy.lifecycleCopy.retireToo"),
   retireTooHelp: (name: string, direct: number, total: number) =>
     total > direct
-      ? `All ${total + 1} become read-only. That includes ${name}, its ${assetChildrenDescription(direct, total)}.`
-      : `All ${total + 1} become read-only, with the same reason.`,
-  lateEntries:
-    "Readings or work saved offline that arrive after this go to the review queue, not onto the asset.",
-  retired: (name: string) => `${name} retired.`,
-  restoreRow: "Restore to In storage",
-  restoreRowFoot:
-    "You give a reason. It comes back In storage, and the restore shows in Activity.",
-  restoreTitle: "Restore",
-  restoreConfirm: "Restore asset",
+      ? t("mobile.assets.copy.lifecycleCopy.retireTooHelp", {
+          value: total + 1,
+          name,
+          assetChildrenDescription: assetChildrenDescription(direct, total),
+        })
+      : t("mobile.assets.copy.lifecycleCopy.retireTooHelp.2", {
+          value: total + 1,
+        }),
+  lateEntries: t("mobile.assets.copy.lifecycleCopy.lateEntries"),
+  retired: (name: string) =>
+    t("mobile.assets.copy.lifecycleCopy.retired", { name }),
+  restoreRow: t("mobile.assets.copy.lifecycleCopy.restoreRow"),
+  restoreRowFoot: t("mobile.assets.copy.lifecycleCopy.restoreRowFoot"),
+  restoreTitle: t("mobile.assets.copy.lifecycleCopy.restoreTitle"),
+  restoreConfirm: t("mobile.assets.copy.lifecycleCopy.restoreConfirm"),
   restoreIntro: (name: string) =>
-    `${name} comes back as In storage, so nothing restarts by itself. Any PMs that ended stay ended and must be set up again.`,
-  restoreTo: "Restore to",
-  restoreToHelp: "A restored asset always comes back In storage.",
-  restoreNote: "Goes in Activity and the audit trail.",
-  restored: (name: string) => `${name} restored to In storage.`,
+    t("mobile.assets.copy.lifecycleCopy.restoreIntro", { name }),
+  restoreTo: t("mobile.assets.copy.lifecycleCopy.restoreTo"),
+  restoreToHelp: t("mobile.assets.copy.lifecycleCopy.restoreToHelp"),
+  restoreNote: t("mobile.assets.copy.lifecycleCopy.restoreNote"),
+  restored: (name: string) =>
+    t("mobile.assets.copy.lifecycleCopy.restored", { name }),
   restoreParentFirst: (parent: string) =>
-    `Restore ${parent} first. A child asset comes back only under a parent asset that is in use.`,
-  openParent: (parent: string) => `Open ${parent}`,
-  retiredOn: (day: string, who: string) => `Retired on ${day} by ${who}`,
-  retiredBefore: "This asset is retired and read-only.",
+    t("mobile.assets.copy.lifecycleCopy.restoreParentFirst", { parent }),
+  openParent: (parent: string) =>
+    t("mobile.assets.copy.lifecycleCopy.openParent", { parent }),
+  retiredOn: (day: string, who: string) =>
+    t("mobile.assets.copy.lifecycleCopy.retiredOn", { day, who }),
+  retiredBefore: t("mobile.assets.copy.lifecycleCopy.retiredBefore"),
   arrived: (
     from: string,
     when: { today: boolean; day: string; time: string },
     who: string,
   ) =>
-    `Moved here from ${from} ${when.today ? "today" : `on ${when.day}`} at ${when.time} by ${who}. Its history came with it.`,
-  movedFrom: (from: string, when: string) => `Moved from ${from} · ${when}`,
-  movedOut: "Moved out",
+    t("mobile.assets.copy.lifecycleCopy.arrived.3", {
+      from,
+      value: when.today
+        ? t("mobile.assets.copy.lifecycleCopy.arrived")
+        : t("mobile.assets.copy.lifecycleCopy.arrived.2", { day: when.day }),
+      time: when.time,
+      who,
+    }),
+  movedFrom: (from: string, when: string) =>
+    t("mobile.assets.copy.lifecycleCopy.movedFrom", { from, when }),
+  movedOut: t("mobile.assets.copy.lifecycleCopy.movedOut"),
   movedOutRow: (to: string, when: string, who: string, until: string) =>
-    `→ ${to} · ${when} · ${who} · Shows until ${until}`,
-  movedOutNote:
-    "Moved-out assets show here for 7 days. Their history went with them, and the move stays in Activity.",
-  details: "Details",
-  activity: "Activity",
-  today: "Today",
+    t("mobile.assets.copy.lifecycleCopy.movedOutRow", { to, when, who, until }),
+  movedOutNote: t("mobile.assets.copy.lifecycleCopy.movedOutNote"),
+  details: t("mobile.assets.copy.lifecycleCopy.details"),
+  activity: t("mobile.assets.copy.lifecycleCopy.activity"),
+  today: t("mobile.assets.copy.lifecycleCopy.today"),
 } as const;
 
 export const criticalityCopy = {
-  criticality: "Criticality",
-  scoreCriticality: "Score criticality",
-  sheetTitle: "Criticality",
-  save: "Save",
-  levelTitle: (level: string) => `Criticality ${level}`,
+  criticality: t("mobile.assets.copy.criticalityCopy.criticality"),
+  scoreCriticality: t("mobile.assets.copy.criticalityCopy.scoreCriticality"),
+  sheetTitle: t("mobile.assets.copy.criticalityCopy.sheetTitle"),
+  save: t("mobile.assets.copy.criticalityCopy.save"),
+  levelTitle: (level: string) =>
+    t("mobile.assets.copy.criticalityCopy.levelTitle", { level }),
   setsLevel: (question: string, answer: number) =>
-    `${question} ${answer} sets the level`,
-  unscoredTitle: "Criticality not scored",
+    t("mobile.assets.copy.criticalityCopy.setsLevel", { question, answer }),
+  unscoredTitle: t("mobile.assets.copy.criticalityCopy.unscoredTitle"),
   unscoredBody: (name: string) =>
-    `Nothing is blocked. Until someone answers the four questions, Hum treats ${name} as C when it sets priority.`,
-  answerAll: "Answer all four questions to set a level.",
+    t("mobile.assets.copy.criticalityCopy.unscoredBody", { name }),
+  answerAll: t("mobile.assets.copy.criticalityCopy.answerAll"),
   fromParent: (name: string, parent: string) =>
-    `${name} is a child asset of ${parent}, so its answers start from ${parent}’s answers. Change any that differ.`,
+    t("mobile.assets.copy.criticalityCopy.fromParent", {
+      name,
+      parent,
+      parent2: parent,
+    }),
   fromType: (name: string, type: string) =>
-    `${name} has no parent asset, so its answers start from the ${type} type’s defaults.`,
-  tagType: (type: string) => `${type} default`,
-  tagParent: (parent: string) => `From ${parent}`,
-  tagChanged: (name: string) => `Changed by ${name}`,
-  foot: "Changes go in the audit trail.",
-  saved: "Criticality saved on this phone",
-  scoredFirst:
-    "Someone scored it first. Close and reopen to see the latest answers.",
+    t("mobile.assets.copy.criticalityCopy.fromType", { name, type }),
+  tagType: (type: string) =>
+    t("mobile.assets.copy.criticalityCopy.tagType", { type }),
+  tagParent: (parent: string) =>
+    t("mobile.assets.copy.criticalityCopy.tagParent", { parent }),
+  tagChanged: (name: string) =>
+    t("mobile.assets.copy.criticalityCopy.tagChanged", { name }),
+  foot: t("mobile.assets.copy.criticalityCopy.foot"),
+  saved: t("mobile.assets.copy.criticalityCopy.saved"),
+  scoredFirst: t("mobile.assets.copy.criticalityCopy.scoredFirst"),
   previewFromType: (type: string) =>
-    `Starts from the ${type} type’s default answers. Score it after adding to change any.`,
+    t("mobile.assets.copy.criticalityCopy.previewFromType", { type }),
   previewFromParent: (parent: string) =>
-    `Starts from ${parent}’s answers, because it’s a child asset. Score it after adding to change any.`,
-  previewNone:
-    "Starts Not scored: no parent asset and no type defaults. Hum treats it as C until someone scores it.",
+    t("mobile.assets.copy.criticalityCopy.previewFromParent", { parent }),
+  previewNone: t("mobile.assets.copy.criticalityCopy.previewNone"),
 } as const;
 
 /** Why the phone didn't queue a command: shown before anything is saved. */
 export const commandProblemText: Record<AssetCommandProblem, string> = {
-  asset_place_missing: "That place is no longer on this phone. Choose another.",
-  asset_retired: "This retired asset is read-only.",
-  asset_not_retired: "It isn’t retired.",
-  asset_parent_retired:
-    "Its parent asset is retired. Restore the parent asset first.",
-  asset_move_cycle:
-    "An asset can’t go inside itself or one of its child assets.",
-  reason_blank: "Give a reason so people know why.",
-  reason_too_long: "Use 500 characters or fewer.",
-  not_allowed: "Your role doesn’t allow this.",
+  asset_place_missing: t(
+    "mobile.assets.copy.commandProblemText.asset_place_missing",
+  ),
+  asset_retired: t("mobile.assets.copy.commandProblemText.asset_retired"),
+  asset_not_retired: t(
+    "mobile.assets.copy.commandProblemText.asset_not_retired",
+  ),
+  asset_parent_retired: t(
+    "mobile.assets.copy.commandProblemText.asset_parent_retired",
+  ),
+  asset_move_cycle: t("mobile.assets.copy.commandProblemText.asset_move_cycle"),
+  reason_blank: t("mobile.assets.copy.commandProblemText.reason_blank"),
+  reason_too_long: t("mobile.assets.copy.commandProblemText.reason_too_long"),
+  not_allowed: t("mobile.assets.copy.commandProblemText.not_allowed"),
 };

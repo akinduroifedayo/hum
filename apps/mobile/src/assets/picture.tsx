@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   assetTypeIconShapes,
   type MainPhoto,
@@ -115,7 +116,12 @@ function usePhotoSources(
     access.online
       ? {
           uri: `${access.server}${path}`,
-          headers: { authorization: `Bearer ${access.token}` },
+          headers: {
+            authorization: t(
+              "mobile.assets.picture.usePhotoSources.online.headers.authorization",
+              { token: access.token },
+            ),
+          },
         }
       : null;
   const path = mainPhotoPath(assetId, photo);
@@ -172,7 +178,7 @@ export function AssetPicture({
     : null;
   const unavailable = photoKey !== null && source === null;
   const showPhoto = photoKey !== null && !unavailable && failedKey !== photoKey;
-  const label = `Main photo of ${name}`;
+  const label = t("mobile.assets.picture.AssetPicture.label", { name });
   const canOpen = openable && showPhoto && loadedKey === photoKey;
 
   useEffect(() => {
@@ -250,7 +256,12 @@ export function AssetPicture({
             <ScreenBar
               kind="screen"
               title={null}
-              leading={<BarButton label="Close" onPress={close} />}
+              leading={
+                <BarButton
+                  label={t("mobile.assets.picture.AssetPicture.leading.label")}
+                  onPress={close}
+                />
+              }
             />
             <Image
               source={original ?? source}

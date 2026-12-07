@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   isAssignedTo,
   type MainPhoto,
@@ -127,7 +128,12 @@ export async function keepPictures(options: {
     shelf.names(),
   );
   for (const name of plan.drop) shelf.remove(name);
-  const headers = { authorization: `Bearer ${options.token}` };
+  const headers = {
+    authorization: t(
+      "mobile.assets.pictures.keepPictures.headers.authorization",
+      { token: options.token },
+    ),
+  };
   for (const { assetId, photo, slot, name } of plan.fetch) {
     const original = mainPhotoPath(assetId, photo);
     const path = slot

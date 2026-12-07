@@ -1,3 +1,4 @@
+// i18n-ignore-file: development builds only (__DEV__ group and the design tokens page)
 import type { HealthResponse } from "@hum/server/health";
 import { useCallback, useEffect, useState } from "react";
 import { humFetch } from "../auth/server.ts";
