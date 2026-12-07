@@ -1092,7 +1092,7 @@ function WorkOrderPage({
         />
         <ScrollView
           ref={scroll}
-          style={styles.fill}
+          style={[styles.fill, platform === "android" && styles.clipDetail]}
           contentContainerStyle={[
             styles.body,
             { paddingBottom: spacing["3xl"] },
@@ -1351,6 +1351,7 @@ function WorkOrderPage({
             {showActivity ? (
               <ActivityLink
                 label={activityTabLabel(activity)}
+                iconOnly={platform === "android"}
                 onPress={openActivity}
               />
             ) : null}
@@ -1583,10 +1584,12 @@ function WorkOrderPage({
 function ActivityLink({
   label,
   row = false,
+  iconOnly = false,
   onPress,
 }: {
   label: string;
   row?: boolean;
+  iconOnly?: boolean;
   onPress: () => void;
 }) {
   const { colors } = useShell();
@@ -1600,16 +1603,28 @@ function ActivityLink({
               styles.activityRow,
               { backgroundColor: colors.surface, borderColor: colors.hairline },
             ]
-          : styles.activityBar
+          : iconOnly
+            ? [
+                styles.activitySquare,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.hairline,
+                },
+              ]
+            : styles.activityBar
       }
     >
-      <HumText
-        type="body"
-        color={colors.textPrimary}
-        style={[styles.strong, row && styles.shrink]}
-      >
-        {label}
-      </HumText>
+      {iconOnly ? (
+        <Icon name="history" size={20} color={colors.textPrimary} />
+      ) : (
+        <HumText
+          type="body"
+          color={colors.textPrimary}
+          style={[styles.strong, row && styles.shrink]}
+        >
+          {label}
+        </HumText>
+      )}
       {row ? (
         <Icon
           name="chevron-right"
@@ -2146,6 +2161,15 @@ function MoveSheet({
                 onPress={() => onPick(row)}
                 style={styles.row}
               >
+                <Icon
+                  name={workOrderStatusIcon[row.to]}
+                  size={20}
+                  color={
+                    row.kind === "cancel"
+                      ? colors.redlineText
+                      : colors.textSecondary
+                  }
+                />
                 <View style={styles.fill}>
                   <HumText
                     type="body-large"
@@ -2177,6 +2201,7 @@ function MoveSheet({
                 onPress={onPutOnHold}
                 style={styles.row}
               >
+                <Icon name="hold" size={20} color={colors.amberText} />
                 <View style={styles.fill}>
                   <HumText
                     type="body-large"
@@ -2189,7 +2214,7 @@ function MoveSheet({
                     Choose why. Time on hold is counted apart from time worked.
                   </HumText>
                 </View>
-                <Icon name="hold" size={16} color={colors.amberText} />
+                <Icon name="chevron-right" size={16} color={colors.textMuted} />
               </Press>
             ) : null}
           </Group>
@@ -3624,6 +3649,14 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   activityBar: { justifyContent: "center", minHeight: 48 },
+  activitySquare: {
+    width: 56,
+    height: 56,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   pinnedAction: {
     minHeight: pinnedAction.height,
     alignItems: "center",
@@ -3728,7 +3761,9 @@ const styles = StyleSheet.create({
   },
   assetWork: { gap: spacing.md },
   inset: { marginHorizontal: screenMargin },
+  clipDetail: { overflow: "hidden" },
   footer: {
+    zIndex: 1,
     flexShrink: 0,
     flexDirection: "row",
     alignItems: "center",

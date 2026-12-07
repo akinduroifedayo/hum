@@ -387,6 +387,7 @@ function LateRow({
         <RowPill
           icon="timer"
           pill={{ label: copy.lateEntry, tone: "amber", reason: null }}
+          style={styles.latePill}
         />
       </View>
       {platform === "ios" ? (
@@ -584,6 +585,7 @@ function LateSheet({
         <RowPill
           icon="timer"
           pill={{ label: copy.lateEntry, tone: "amber", reason: null }}
+          style={styles.latePill}
         />
         <HumText
           type="title-section"
@@ -1660,6 +1662,11 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   rowText: { flex: 1, gap: spacing.unit / 2 },
+  latePill: {
+    alignSelf: "flex-start",
+    minHeight: 22,
+    borderRadius: radius.status,
+  },
   tile: {
     width: 32,
     height: 32,
