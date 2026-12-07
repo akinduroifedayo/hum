@@ -49,6 +49,12 @@ export interface FlagsService {
   ): Promise<{ flag: Flag } | FlagError>;
   /** The JPEG bytes, for someone who may see a flag holding it. */
   photo(personId: string, id: string): Promise<{ jpeg: Buffer } | FlagError>;
+  /** The current photo when a handler explicitly reads an open flag. */
+  nameplatePhoto(
+    personId: string,
+    siteId: string,
+    flagId: string,
+  ): Promise<{ photo: string } | { error: "not_found" | "role_refused" }>;
   /**
    * For anyone who reads the asset: the flags added as or attached to it
    * that they may see, and the photos kept on it.
@@ -434,6 +440,21 @@ export function createFlagsService({ pool }: { pool: Pool }): FlagsService {
       );
       if (allowed.rowCount === 0) return { error: "not_found" };
       return { jpeg: Buffer.from(photo.data, "base64") };
+    },
+
+    async nameplatePhoto(personId, siteId, flagId) {
+      const held = await visibleSite(pool, personId, siteId);
+      if (!held) return { error: "not_found" };
+      if (!mayDo(held, "handleEquipmentFlag")) return { error: "role_refused" };
+      const res = await pool.query<{ data: string }>(
+        `SELECT p.data FROM equipment_flag f
+         JOIN equipment_flag_photo p ON p.id = f.photo_id AND p.site_id = f.site_id
+         WHERE f.id = $1 AND f.site_id = $2
+           AND f.status = 'waiting' AND NOT f.withdrawn`,
+        [flagId, siteId],
+      );
+      const row = res.rows[0];
+      return row ? { photo: row.data } : { error: "not_found" };
     },
 
     async forAsset(personId, assetId) {

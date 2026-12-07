@@ -44,6 +44,7 @@ export type PlateAction =
       update: (draft: NameplateDraft) => NameplateDraft;
     }
   | { kind: "photo"; photo: PlatePhoto }
+  | { kind: "size"; width: number; height: number }
   | { kind: "start"; request: number }
   | {
       kind: "answer";
@@ -98,6 +99,17 @@ export function plateReducer(form: PlateForm, action: PlateAction): PlateForm {
         photo: action.photo,
         read: idle,
       };
+    case "size":
+      return form.photo
+        ? {
+            ...form,
+            photo: {
+              ...form.photo,
+              width: action.width,
+              height: action.height,
+            },
+          }
+        : form;
     case "remove":
       return { draft: withoutSuggestions(form), photo: null, read: idle };
     case "clear":

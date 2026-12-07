@@ -1051,6 +1051,7 @@ export function SignedIn({
                 flagActor,
               ),
             ) as ReturnType<typeof commandFlag>,
+          nameplate: nameplateApi(server, token, currentSite(session).id),
           addAsset: (id, asset, keepPhoto) =>
             flagged(
               addAssetFromFlag(

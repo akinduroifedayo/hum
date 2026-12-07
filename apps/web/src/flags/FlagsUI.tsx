@@ -16,6 +16,8 @@ import {
   MAX_FLAG_PHOTO_LENGTH,
   mayChangeFlag,
   mayHandleFlag,
+  type NameplateKey,
+  nameplateFields,
   suggestedParent,
 } from "@hum/session";
 import {
@@ -23,11 +25,13 @@ import {
   type FormEvent,
   type ReactNode,
   useEffect,
+  useReducer,
   useRef,
   useState,
 } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { assetsCopy } from "../assets-copy.ts";
+import { assetWrite, openAssetDraft } from "../assets-model.ts";
 import { flagPhotoUrl, type RaiseFlag } from "../flags-api.ts";
 import { flagErrorText, flagsCopy as words } from "../flags-copy.ts";
 import {
@@ -38,6 +42,18 @@ import {
   selectedFlag,
   shownFlags,
 } from "../flags-model.ts";
+import { NameplatePanel } from "../locations/NameplatePanel.tsx";
+import { nameplateCopy as plateWords } from "../nameplate-copy.ts";
+import {
+  boxesOf,
+  fieldMarkOf,
+  marksOf,
+  type NameplateForm,
+  nameplateInputOf,
+  nameplateReducer,
+  panelViewOf,
+  readValueText,
+} from "../nameplate-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 import type { Flags } from "./useFlags.ts";
@@ -1240,12 +1256,138 @@ function AddDialog({
     ),
   );
   const [keepPhoto, setKeepPhoto] = useState(flag.photo_id !== null);
-  const [typeId, setTypeId] = useState("");
+  const [plate, dispatchPlate] = useReducer(
+    nameplateReducer,
+    null,
+    (): NameplateForm => ({
+      draft: openAssetDraft({
+        kind: "create",
+        id: assetId,
+        locationId: location,
+        parent: null,
+      }),
+      panel: flag.photo_id
+        ? {
+            kind: "photo",
+            read: { kind: "idle" },
+            photo: {
+              url: flagPhotoUrl(flag.photo_id),
+              width: 0,
+              height: 0,
+              base64: "",
+            },
+          }
+        : { kind: "empty", undecodable: false },
+    }),
+  );
+  const typeId = plate.draft.typeId;
+  const [reads, setReads] = useState(false);
+  const [paired, setPaired] = useState<number | null>(null);
+  const reading = useRef<AbortController | null>(null);
+  const sequence = useRef(0);
+  const controls = useRef(new Map<number, HTMLElement>());
+  const photo = flag.photo_id;
+  const availability = flags.nameplateAvailability;
+  useEffect(() => {
+    if (!photo || !site.online) return;
+    let here = true;
+    void availability().then((result) => {
+      if (here) setReads(result.ok && result.value.reading);
+    });
+    return () => {
+      here = false;
+    };
+  }, [availability, photo, site.online]);
+  useEffect(() => () => reading.current?.abort(), []);
+  const stopReading = () => {
+    reading.current?.abort();
+    reading.current = null;
+    dispatchPlate({ kind: "stop" });
+  };
+  const read = async () => {
+    if (!site.online || reading.current) return;
+    const controller = new AbortController();
+    reading.current = controller;
+    const seq = ++sequence.current;
+    dispatchPlate({ kind: "read_started", seq });
+    const result = await flags.readNameplate(flag.id, controller.signal);
+    if (controller.signal.aborted) return;
+    reading.current = null;
+    if (result.ok)
+      dispatchPlate({
+        kind: "read_answered",
+        seq,
+        reading: result.value,
+        typeOf: (id) =>
+          flagAddTypes(site.catalog ?? []).find((row) => row.id === id),
+      });
+    else {
+      if (result.error.error === "ai_off") {
+        setReads(false);
+        dispatchPlate({ kind: "stop" });
+      } else {
+        dispatchPlate({ kind: "read_failed", seq, offline: !site.online });
+      }
+    }
+  };
+  const alsoOnPlate =
+    plate.panel.kind === "photo" &&
+    plate.panel.read.kind === "read" &&
+    !plate.panel.read.cleared
+      ? plate.panel.read.result.also_on_plate
+      : [];
+  const marked = marksOf(plate);
+  const panel = panelViewOf(plate, { reads, online: site.online });
+  const fieldCaption = (
+    label: string,
+    key: NameplateKey,
+    fallback?: string,
+  ) => {
+    const marker = fieldMarkOf(plate, key);
+    if (marker?.kind === "ai")
+      return {
+        label: `${label} · ${plateWords.aiChip(marker.n)}`,
+        help: fallback,
+      };
+    if (marker?.kind === "not_read")
+      return {
+        label: `${label} · ${plateWords.notReadChip(marker.n)}`,
+        help: plateWords.notReadHelp(label, marker.reason),
+      };
+    if (marker?.kind === "edited")
+      return {
+        label,
+        help: plateWords.editedHelp(
+          readValueText(
+            key,
+            marker.read,
+            type,
+            (id) => types.find((row) => row.id === id)?.name,
+          ),
+        ),
+      };
+    return { label, help: fallback };
+  };
+  const pairField = (key: NameplateKey) => {
+    const mark = fieldMarkOf(plate, key);
+    const n = mark?.n;
+    return {
+      className: `hum-input${mark?.kind === "ai" ? " is-ai" : mark?.kind === "not_read" ? " is-not-read" : ""}`,
+      onMouseEnter: () => setPaired(n ?? null),
+      onMouseLeave: () => setPaired(null),
+      onFocus: () => setPaired(n ?? null),
+      onBlur: () => setPaired(null),
+      ref: (element: HTMLInputElement | HTMLSelectElement | null) => {
+        if (element && n !== undefined) controls.current.set(n, element);
+      },
+    };
+  };
   const [state, setState] = useState<AssetState>("in_service");
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const types = flagAddTypes(site.catalog ?? []);
+  const type = types.find((row) => row.id === typeId);
   const nameProblem = flagNameProblem(name);
   const parents = site.assets.filter(
     (a) => a.location_id === location && a.state !== "retired",
@@ -1255,7 +1397,7 @@ function AddDialog({
     parent !== null && !parentFits(parent.id, location, site.assets);
   return (
     <Modal
-      width={560}
+      width={photo ? 1010 : 560}
       title={words.addTitle}
       intro={words.addSummary(
         flag.note,
@@ -1267,24 +1409,42 @@ function AddDialog({
       onSubmit={async (e) => {
         e.preventDefault();
         setTried(true);
-        if (nameProblem || parentGone || busy) return;
+        if (
+          nameProblem ||
+          parentGone ||
+          busy ||
+          panel.kind === "reading" ||
+          !site.online
+        )
+          return;
+        const target = {
+          kind: "create",
+          id: assetId,
+          locationId: location,
+          parent: null,
+        } as const;
+        const write = assetWrite(
+          target,
+          {
+            ...plate.draft,
+            name,
+            state,
+            locationId: location,
+            parentId: parent?.id ?? null,
+          },
+          type,
+        );
+        if (!write.ok) {
+          setProblem(Object.values(write.problems).join(" "));
+          return;
+        }
+        if (write.kind !== "create") return;
+        const proposal = nameplateInputOf(plate);
         setBusy(true);
         setProblem(null);
         const result = await flags.addFromFlag(
           flag,
-          {
-            id: assetId,
-            name: name.trim(),
-            location_id: location,
-            parent_id: parent?.id ?? null,
-            asset_type_id: typeId || null,
-            state,
-            make: null,
-            model: null,
-            serial_number: null,
-            installed_on: null,
-            field_values: {},
-          },
+          { ...write.body, ...(proposal ? { nameplate: proposal } : {}) },
           keepPhoto,
         );
         setBusy(false);
@@ -1298,140 +1458,271 @@ function AddDialog({
         else setProblem(flagErrorText(result.error));
       }}
       body={
-        <>
-          {flag.photo_id ? (
-            <img
-              className="flg-thumb is-large"
-              src={flagPhotoUrl(flag.photo_id)}
-              alt={words.photoAlt(flag.name)}
+        <div className={photo ? "flag-nameplate-layout" : undefined}>
+          {photo ? (
+            <NameplatePanel
+              view={panel}
+              boxes={boxesOf(plate)}
+              active={paired}
+              siteName={site.siteName}
+              onActive={setPaired}
+              onBox={(n) => controls.current.get(n)?.focus()}
+              onRead={() => void read()}
+              onStop={stopReading}
             />
           ) : null}
-          <Row
-            label={words.name}
-            error={tried && nameProblem ? words.nameBlank : null}
-          >
-            {(control) => (
-              <input
-                {...control}
-                className="hum-input"
-                value={name}
-                // biome-ignore lint/a11y/noAutofocus: the handler tidies the flag's words first.
-                autoFocus
-                onChange={(e) => setName(e.target.value)}
-              />
-            )}
-          </Row>
-          <Row label={assetsCopy.code}>
-            {(control) => (
-              <input
-                {...control}
-                className="hum-input loc-code"
-                readOnly
-                value={assetsCopy.codeGiven}
-              />
-            )}
-          </Row>
-          <Row label={assetsCopy.type} help={assetsCopy.typeHelp}>
-            {(control) => (
-              <select
-                {...control}
-                className="hum-input"
-                disabled={!site.catalog}
-                value={typeId}
-                onChange={(e) => setTypeId(e.target.value)}
+          <div className="flag-nameplate-fields">
+            {marked.size ? (
+              <p role="status" className="plate-muted">
+                {plateWords.confirmNote(marked.size)}
+              </p>
+            ) : null}
+            {panel.kind === "proposal" && !panel.cleared ? (
+              <button
+                type="button"
+                className="plate-link"
+                onClick={() => dispatchPlate({ kind: "clear" })}
               >
-                <option value="">{assetsCopy.noType}</option>
-                {types.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Row>
-          <Row label={assetsCopy.state}>
-            {(control) => (
-              <select
-                {...control}
-                className="hum-input"
-                value={state}
-                onChange={(e) => {
-                  if (isAssetState(e.target.value)) setState(e.target.value);
-                }}
-              >
-                {creatableAssetStates.map((s) => (
-                  <option key={s} value={s}>
-                    {assetStateLabels[s]}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Row>
-          <Row
-            label={words.location}
-            help={words.wherePut(flag.raised_by_name)}
-          >
-            {(control) => (
-              <select
-                {...control}
-                className="hum-input"
-                value={location}
-                onChange={(e) => {
-                  setLocation(e.target.value);
-                  setParent(
-                    parentChoice(
-                      site.assets,
-                      suggestedParent(flag, e.target.value, site.assets),
-                    ),
-                  );
-                }}
-              >
-                {site.places.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {[p.code, p.name].filter(Boolean).join(" ")}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Row>
-          <Row
-            label={words.parent}
-            help={parent ? words.parentFromFlag : undefined}
-            error={tried && parentGone ? assetsCopy.parentGone : null}
-          >
-            {(control) => (
-              <select
-                {...control}
-                className="hum-input"
-                value={parent?.id ?? ""}
-                onChange={(e) =>
-                  setParent(parentChoice(parents, e.target.value || null))
-                }
-              >
-                <option value="">{words.parentNone}</option>
-                {parent && parentGone ? (
-                  <option value={parent.id}>{parent.label}</option>
-                ) : null}
-                {parents.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {assetLabel(a)}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Row>
-          {flag.photo_id ? (
-            <label className="flg-check">
-              <input
-                type="checkbox"
-                checked={keepPhoto}
-                onChange={(e) => setKeepPhoto(e.target.checked)}
-              />
-              {words.keepPhoto}
-            </label>
-          ) : null}
-          <p className="flg-muted">{words.addNote}</p>
-        </>
+                {plateWords.clear}
+              </button>
+            ) : null}
+            <Row
+              label={words.name}
+              error={tried && nameProblem ? words.nameBlank : null}
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  className="hum-input"
+                  value={name}
+                  // biome-ignore lint/a11y/noAutofocus: the handler tidies the flag's words first.
+                  autoFocus
+                  onChange={(e) => setName(e.target.value)}
+                />
+              )}
+            </Row>
+            <Row label={assetsCopy.code}>
+              {(control) => (
+                <input
+                  {...control}
+                  className="hum-input loc-code"
+                  readOnly
+                  value={assetsCopy.codeGiven}
+                />
+              )}
+            </Row>
+            <Row
+              {...fieldCaption(
+                assetsCopy.type,
+                "asset_type",
+                assetsCopy.typeHelp,
+              )}
+            >
+              {(control) => (
+                <select
+                  {...control}
+                  disabled={!site.catalog}
+                  value={typeId}
+                  {...pairField("asset_type")}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    dispatchPlate({
+                      kind: "edit",
+                      update: (draft) => ({
+                        ...draft,
+                        typeId: next,
+                        fields: {},
+                      }),
+                    });
+                  }}
+                >
+                  <option value="">{assetsCopy.noType}</option>
+                  {types.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Row>
+            {nameplateFields.map((field) => {
+              const key = field === "installed_on" ? null : field;
+              const label = {
+                make: "Make",
+                model: "Model",
+                serial_number: "Serial number",
+                installed_on: "Installed",
+              }[field];
+              return (
+                <Row
+                  key={field}
+                  {...(key ? fieldCaption(label, key) : { label })}
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      {...(key ? pairField(key) : { className: "hum-input" })}
+                      type={field === "installed_on" ? "date" : "text"}
+                      value={plate.draft.nameplate[field]}
+                      onChange={(event) => {
+                        const next = event.target.value;
+                        dispatchPlate({
+                          kind: "edit",
+                          update: (draft) => ({
+                            ...draft,
+                            nameplate: { ...draft.nameplate, [field]: next },
+                          }),
+                        });
+                      }}
+                    />
+                  )}
+                </Row>
+              );
+            })}
+            {type?.fields.map((field) => {
+              const key = `field:${field.id}` as const;
+              const options =
+                field.kind === "boolean"
+                  ? [
+                      { id: "true", label: "Yes" },
+                      { id: "false", label: "No" },
+                    ]
+                  : field.options?.filter((choice) => !choice.removed);
+              const value = plate.draft.fields[field.id] ?? "";
+              const update = (next: string) =>
+                dispatchPlate({
+                  kind: "edit",
+                  update: (draft) => ({
+                    ...draft,
+                    fields: { ...draft.fields, [field.id]: next },
+                  }),
+                });
+              return (
+                <Row
+                  key={field.id}
+                  {...fieldCaption(field.name, key, field.unit ?? undefined)}
+                >
+                  {(control) =>
+                    options ? (
+                      <select
+                        {...control}
+                        {...pairField(key)}
+                        value={value}
+                        onChange={(event) => update(event.target.value)}
+                      >
+                        <option value="">{assetsCopy.noType}</option>
+                        {options.map((option) => (
+                          <option key={option.id} value={option.id}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        {...control}
+                        {...pairField(key)}
+                        type={field.kind === "date" ? "date" : "text"}
+                        inputMode={
+                          field.kind === "number" ? "decimal" : undefined
+                        }
+                        value={value}
+                        onChange={(event) => update(event.target.value)}
+                      />
+                    )
+                  }
+                </Row>
+              );
+            })}
+            {alsoOnPlate.length ? (
+              <div className="plate-card">
+                <p className="plate-card-title">{plateWords.alsoTitle}</p>
+                <p>{alsoOnPlate.join(" · ")}</p>
+              </div>
+            ) : null}
+            <Row label={assetsCopy.state}>
+              {(control) => (
+                <select
+                  {...control}
+                  className="hum-input"
+                  value={state}
+                  onChange={(e) => {
+                    if (isAssetState(e.target.value)) setState(e.target.value);
+                  }}
+                >
+                  {creatableAssetStates.map((s) => (
+                    <option key={s} value={s}>
+                      {assetStateLabels[s]}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Row>
+            <Row
+              label={words.location}
+              help={words.wherePut(flag.raised_by_name)}
+            >
+              {(control) => (
+                <select
+                  {...control}
+                  className="hum-input"
+                  value={location}
+                  onChange={(e) => {
+                    setLocation(e.target.value);
+                    setParent(
+                      parentChoice(
+                        site.assets,
+                        suggestedParent(flag, e.target.value, site.assets),
+                      ),
+                    );
+                  }}
+                >
+                  {site.places.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {[p.code, p.name].filter(Boolean).join(" ")}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Row>
+            <Row
+              label={words.parent}
+              help={parent ? words.parentFromFlag : undefined}
+              error={tried && parentGone ? assetsCopy.parentGone : null}
+            >
+              {(control) => (
+                <select
+                  {...control}
+                  className="hum-input"
+                  value={parent?.id ?? ""}
+                  onChange={(e) =>
+                    setParent(parentChoice(parents, e.target.value || null))
+                  }
+                >
+                  <option value="">{words.parentNone}</option>
+                  {parent && parentGone ? (
+                    <option value={parent.id}>{parent.label}</option>
+                  ) : null}
+                  {parents.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {assetLabel(a)}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Row>
+            {flag.photo_id ? (
+              <label className="flg-check">
+                <input
+                  type="checkbox"
+                  checked={keepPhoto}
+                  onChange={(e) => setKeepPhoto(e.target.checked)}
+                />
+                {words.keepPhoto}
+              </label>
+            ) : null}
+            <p className="flg-muted">{words.addNote}</p>
+          </div>
+        </div>
       }
       note={problem ?? words.addFooter(flag.raised_by_name)}
       actions={
@@ -1447,9 +1738,9 @@ function AddDialog({
           <button
             type="submit"
             className="hum-btn hum-btn--primary"
-            disabled={busy || !site.online}
+            disabled={busy || !site.online || panel.kind === "reading"}
           >
-            {words.addAsset}
+            {marked.size ? plateWords.confirm : words.addAsset}
           </button>
         </>
       }

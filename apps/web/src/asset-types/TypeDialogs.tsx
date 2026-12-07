@@ -134,7 +134,7 @@ export function Modal({
   note,
   actions,
 }: {
-  width: 480 | 500 | 520 | 540 | 560 | 580 | 640;
+  width: 480 | 500 | 520 | 540 | 560 | 580 | 640 | 1010;
   title: string;
   intro: string;
   busy: boolean;

@@ -1,6 +1,7 @@
 /* New Asset from Nameplate Photo (#178, DESIGN.md #154, web variant A). */
 
-.plate-layout {
+.plate-layout,
+.flag-nameplate-layout {
   --plate-ai-border: color-mix(in srgb, var(--signal-focus) 30%, transparent);
   --plate-ai-field-border: color-mix(
     in srgb,
@@ -8,6 +9,9 @@
     transparent
   );
   --plate-box-width: calc(var(--hairline-width) * 1.5);
+}
+
+.plate-layout {
   display: grid;
   grid-template-columns: 440px minmax(0, 1fr);
   align-items: start;
@@ -346,5 +350,28 @@
   }
   .plate-chip {
     transition: none;
+  }
+}
+
+.at-dialog.is-1010 {
+  width: min(1010px, calc(100vw - 32px));
+}
+.flag-nameplate-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 340px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-lg);
+}
+.flag-nameplate-layout .plate-panel {
+  position: static;
+  max-height: none;
+}
+.flag-nameplate-fields {
+  display: grid;
+  gap: var(--space-md);
+}
+@media (max-width: 700px) {
+  .flag-nameplate-layout {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

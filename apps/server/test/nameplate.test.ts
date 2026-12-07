@@ -20,6 +20,7 @@ import {
 } from "../src/ai.ts";
 import { createApp } from "../src/app.ts";
 import { createAssetsService } from "../src/assets.ts";
+import { auditCsv } from "../src/audit.ts";
 import {
   createNameplateProofs,
   createNameplateService,
@@ -424,6 +425,50 @@ describe("reading a nameplate photo (#178)", () => {
       assert.deepEqual(await res.json(), { error });
     }
   });
+
+  it("reads the current photo of a waiting flag only at a handler’s request", async () => {
+    const location = await call(
+      f.app,
+      "POST",
+      `/api/sites/${f.homeId}/locations`,
+      f.admin,
+      { name: "Flagged equipment bay", parent_id: null },
+    );
+    assert.equal(location.status, 201);
+    const {
+      location: { id: locationId },
+    } = (await location.json()) as {
+      location: { id: string };
+    };
+    const tech = await f.h.person("Sam Flag Raiser", "Technician");
+    const techWho = f.h.bearer((await f.h.signIn(tech)).token);
+    const sentBefore = f.sent.length;
+    const raised = await call(
+      f.app,
+      "POST",
+      `/api/sites/${f.homeId}/flags`,
+      techWho,
+      { name: "Unlisted pump", location_id: locationId, photo: PHOTO },
+    );
+    assert.equal(raised.status, 201, await raised.clone().text());
+    const { flag } = (await raised.json()) as { flag: { id: string } };
+    const path = `/api/sites/${f.homeId}/nameplate-reads`;
+    const input = { flag_id: flag.id };
+    assert.equal(f.sent.length, sentBefore);
+    assert.equal((await call(f.app, "POST", path, techWho, input)).status, 403);
+    assert.equal(f.sent.length, sentBefore);
+
+    f.reply.next = {
+      status: 200,
+      body: { outcome: "unreadable", reason: "glare" },
+    };
+    const before = await stored();
+    const reader = await call(f.app, "POST", path, f.admin, input);
+    assert.equal(reader.status, 201, await reader.clone().text());
+    assert.equal(f.sent.length, sentBefore + 1);
+    assert.equal(f.sent.at(-1)?.data.photo, PHOTO);
+    assert.deepEqual(await stored(), before);
+  });
 });
 
 describe("adding an asset from a nameplate reading (#178)", () => {
@@ -578,6 +623,9 @@ describe("adding an asset from a nameplate reading (#178)", () => {
     });
     assert.equal(fieldOf(entry, "Location")?.nameplate, "also");
     assert.equal(fieldOf(entry, "Type values"), undefined);
+    const csv = auditCsv([entry], "UTC", false);
+    assert.match(csv, /"Seal type","Packing","Packing","Confirmed",""\r\n/);
+    assert.match(csv, /"Name","","Feed pump","",""\r\n/);
 
     const detail = await call(f.app, "GET", `/api/assets/${asset.id}`, f.admin);
     assert.deepEqual(
@@ -632,6 +680,9 @@ describe("adding an asset from a nameplate reading (#178)", () => {
       after: "Cooling water",
       nameplate: "typed",
     });
+    const csv = auditCsv([entry], "UTC", false);
+    assert.match(csv, /"Flow rate","1200","1250","Edited",""\r\n/);
+    assert.match(csv, /"Fluid","","Cooling water","",""\r\n/);
   });
 
   it("marks every read field cleared after Clear what Hum read", async () => {
@@ -664,6 +715,10 @@ describe("adding an asset from a nameplate reading (#178)", () => {
       after: null,
       nameplate: "cleared",
     });
+    assert.match(
+      auditCsv([entry], "UTC", false),
+      /"Seal type","Packing","","Cleared",""\r\n/,
+    );
   });
 
   it("refuses forged readings and readings from another person or site", async () => {
