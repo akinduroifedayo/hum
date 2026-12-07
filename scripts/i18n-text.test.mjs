@@ -196,3 +196,19 @@ test("joiners behind a condition, hints, text fields in call options and JSX arr
     ["ready"],
   );
 });
+
+test("arrays behind a condition, prose with a percentage and class text fields count", () => {
+  assert.deepEqual(
+    texts(
+      `const a = <><span>{ready ? ["retry", "OK"] : []}</span><span>{words ?? ["later"]}</span><span>{[["again"]]}</span><button type="submit" value="form-value" /></>;`,
+    ),
+    ["retry", "OK", "later", "again"],
+  );
+  assert.deepEqual(
+    texts(
+      `toast("100% complete"); const w = "50%"; class Card { label = "ready"; }`,
+      "a.ts",
+    ),
+    ["100% complete", "ready"],
+  );
+});

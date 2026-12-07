@@ -47,7 +47,8 @@ const CODE_CALL =
 
 const CODE_TEXT = [
   /^(https?:|mailto:|tel:|data:|\/|\.\.?\/|#)/,
-  /var\(|calc\(|rgba?\(|hsla?\(|url\(|\d(px|rem|em|ms|vh|vw|deg|fr)\b|\d%/,
+  /var\(|calc\(|rgba?\(|hsla?\(|url\(|\d(px|rem|em|ms|vh|vw|deg|fr)\b/,
+  /^\s*-?\d+(\.\d+)?%(\s+-?\d+(\.\d+)?%)*\s*$/,
   /^\s*(SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER|DROP|BEGIN|COMMIT|ROLLBACK|SET|LOCK)\b/,
   /\b(FROM|WHERE|JOIN|RETURNING|VALUES|UNION)\b/,
   /[?&][\w-]+=/,
@@ -257,7 +258,11 @@ function literalIn(initializer) {
 function isTextAttribute(attribute) {
   const name = attribute.name.getText();
   if (TEXT_PROP.test(name)) return true;
-  if (name !== "value") return false;
+  if (
+    name !== "value" ||
+    attribute.parent.parent.tagName?.getText() !== "input"
+  )
+    return false;
   const type = attribute.parent.properties.find(
     (other) => ts.isJsxAttribute(other) && other.name.getText() === "type",
   );
@@ -277,8 +282,7 @@ function isShownPlace(source, node) {
   let at = node;
   while (
     isWrapper(at.parent) ||
-    (ts.isArrayLiteralExpression(at.parent) &&
-      ts.isJsxExpression(outermost(at.parent).parent)) ||
+    ts.isArrayLiteralExpression(at.parent) ||
     (ts.isConditionalExpression(at.parent) && at.parent.condition !== at) ||
     (ts.isBinaryExpression(at.parent) &&
       [
@@ -294,7 +298,10 @@ function isShownPlace(source, node) {
     if (ts.isJsxAttribute(parent.parent)) return isTextAttribute(parent.parent);
     return ts.isJsxElement(parent.parent) || ts.isJsxFragment(parent.parent);
   }
-  if (ts.isPropertyAssignment(parent) && parent.initializer === at)
+  if (
+    (ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)) &&
+    parent.initializer === at
+  )
     return TEXT_PROP.test(propName(parent.name));
   if (ts.isCallExpression(parent) && calleeName(parent) === "join")
     return /\p{L}/u.test(stringOf(node) ?? "");
