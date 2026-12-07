@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { untranslatedWords } from "@hum/i18n";
+import { updateRecord, withActor } from "@hum/db";
+import { pseudo, untranslatedWords } from "@hum/i18n";
 import { forReader } from "@hum/i18n/server";
 import { nodeLabelFonts } from "@hum/labels/node-fonts";
 import { labelsPdf } from "@hum/labels/pdf";
@@ -116,6 +117,10 @@ describe("server output in a test language (#417)", () => {
         return (await res.json()) as AuditPage;
       });
       assert.ok(page.entries.length >= 2);
+      const code = page.entries
+        .flatMap((entry) => entry.fields)
+        .find((field) => field.name === pseudo("Code"));
+      assert.equal(code?.format, "code");
       // kind, source and activityKind are codes; screens show them through
       // the session code-word lookups, which the clients' catalogs cover.
       const words = page.entries.flatMap((e) => [
@@ -141,6 +146,70 @@ describe("server output in a test language (#417)", () => {
       const timeZone = zone.rows[0]?.time_zone ?? "";
       assert.match(csv, /Translation check boiler/);
       assert.deepEqual(leftover(csv.replaceAll(timeZone, " ")), []);
+    });
+
+    it("keeps audit fields independent of the translated action label", async () => {
+      const invitation = await call("/api/people", {
+        method: "POST",
+        body: JSON.stringify({
+          name: "Translation check technician",
+          email: "before@example.test",
+          company_role: null,
+          sites: [{ site_id: site, roles: ["Technician"] }],
+        }),
+      });
+      assert.equal(invitation.status, 201, await invitation.clone().text());
+      const { person } = (await invitation.json()) as {
+        person: { id: string };
+      };
+      const login = await h.pool.query<{ id: string }>(
+        "SELECT id FROM login WHERE person_id = $1",
+        [person.id],
+      );
+      const loginId = login.rows[0]?.id;
+      assert.ok(loginId);
+      await withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "login", loginId, {
+          email: "after@example.test",
+        }),
+      );
+      for (const action of ["end-access", "restore"]) {
+        const res = await call(`/api/people/${person.id}/${action}`, {
+          method: "POST",
+          body: "{}",
+        });
+        assert.equal(res.status, 200, await res.clone().text());
+      }
+      const page = await forReader("pseudo", async () => {
+        const res = await call(
+          `/api/sites/${site}/audit?kind=People%20and%20roles`,
+        );
+        assert.equal(res.status, 200);
+        return (await res.json()) as AuditPage;
+      });
+      const entry = (action: string) =>
+        page.entries.find((e) => e.action === pseudo(action));
+      assert.deepEqual(entry("Email changed")?.fields, [
+        {
+          name: pseudo("Email"),
+          before: "before@example.test",
+          after: "after@example.test",
+        },
+      ]);
+      assert.deepEqual(entry("Access ended")?.fields, [
+        {
+          name: pseudo("Access"),
+          before: pseudo("Active"),
+          after: pseudo("Access ended"),
+        },
+      ]);
+      assert.deepEqual(entry("Access restored")?.fields, [
+        {
+          name: pseudo("Access"),
+          before: pseudo("Access ended"),
+          after: pseudo("Active"),
+        },
+      ]);
     });
   });
 });

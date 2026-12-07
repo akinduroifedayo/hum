@@ -3,6 +3,11 @@ import type { Catalog } from "../../index.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.audit.display.edited": "Edited",
+  "session.audit.display.priorityGiven": "Priority given",
+  "session.audit.display.finishBy": "Finish by",
+  "session.audit.display.installedOn": "Installed on",
+  "session.labels.pdfTitle": "Hum QR labels",
   "session.work-order-priority.targetText.hours": {
     one: "{count} hour",
     other: "{count} hours",
@@ -68,10 +73,14 @@ export const session = {
   "session.asset-lifecycle.assetEventLine.title.6": "Retired",
   "session.asset-lifecycle.assetEventLine.title.7": "Retired with {cause}",
   "session.asset-lifecycle.assetEventLine.title.8": "Restored to In storage",
-  "session.asset-lifecycle.retiredChildrenLine":
-    "Its {n} child {value} moved up to {nameOf}.",
-  "session.asset-lifecycle.retiredChildrenLine.2":
-    "It was retired with {assets} beneath it.",
+  "session.asset-lifecycle.retiredChildrenLine": {
+    one: "Its {count} child asset moved up to {nameOf}.",
+    other: "Its {count} child assets moved up to {nameOf}.",
+  },
+  "session.asset-lifecycle.retiredChildrenLine.2": {
+    one: "It was retired with {count} asset beneath it.",
+    other: "It was retired with {count} assets beneath it.",
+  },
   "session.asset-picture.pictureRenditionPath":
     "{original}{join}size={pictureEdge}",
   "session.asset-types.fieldKindLabels.text": "Text",

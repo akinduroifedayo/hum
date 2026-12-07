@@ -3,6 +3,7 @@ import { type ConflictDetail, conflictFieldLabel } from "@hum/session";
 import type { RefusedChange } from "@hum/sync/device";
 import { assetRefusal } from "../assets/copy.ts";
 import { refusalText } from "../locations/copy.ts";
+import { draftRefusal } from "../work-orders/close-out-draft-model.ts";
 import { checklistCopy, workOrderCopy } from "../work-orders/copy.ts";
 
 /** Every word the phone's Conflict Inbox shows (DESIGN.md "Conflict Inbox (#57)"). */
@@ -286,6 +287,8 @@ export function notAppliedReason(
 ): string {
   if (refusal.change.table === "request")
     return requestRefusal(refusal, decided);
+  const draft = draftRefusal(refusal.detail);
+  if (draft) return draft;
   const shown = { reason: refusal.reason, detail: refusal.detail ?? null };
   if (
     refusal.change.table === "checklist_result" ||

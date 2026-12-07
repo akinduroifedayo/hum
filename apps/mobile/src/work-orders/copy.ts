@@ -529,6 +529,119 @@ export const closeOutCopy = {
       .join(" · "),
   aiOff: (site: string) =>
     t("mobile.work-orders.copy.closeOutCopy.aiOff", { site }),
+  voice: {
+    holdToTalk: t("mobile.work-orders.copy.closeOutCopy.voice.holdToTalk"),
+    tapToTalk: t("mobile.work-orders.copy.closeOutCopy.voice.tapToTalk"),
+    hint: t("mobile.work-orders.copy.closeOutCopy.voice.hint"),
+    release: t("mobile.work-orders.copy.closeOutCopy.voice.release"),
+    tapToStop: t("mobile.work-orders.copy.closeOutCopy.voice.tapToStop"),
+    recording: t("mobile.work-orders.copy.closeOutCopy.voice.recording"),
+    saving: t("mobile.work-orders.copy.closeOutCopy.voice.saving"),
+    toggle: t("mobile.work-orders.copy.closeOutCopy.voice.toggle"),
+    on: t("mobile.work-orders.copy.closeOutCopy.voice.on"),
+    off: t("mobile.work-orders.copy.closeOutCopy.voice.off"),
+    preferenceFailed: t(
+      "mobile.work-orders.copy.closeOutCopy.voice.preferenceFailed",
+    ),
+  },
+  ai: {
+    proposal: t("mobile.work-orders.copy.closeOutCopy.ai.proposal"),
+    confirm: t("mobile.work-orders.copy.closeOutCopy.ai.confirm"),
+    confirmAllFor: (first: string) =>
+      t("mobile.work-orders.copy.closeOutCopy.ai.confirmAllFor", { first }),
+    confirmTyped: t("mobile.work-orders.copy.closeOutCopy.ai.confirmTyped"),
+    dismiss: t("mobile.work-orders.copy.closeOutCopy.ai.dismiss"),
+    dismissHelp: t("mobile.work-orders.copy.closeOutCopy.ai.dismissHelp"),
+    showOriginal: t("mobile.work-orders.copy.closeOutCopy.ai.showOriginal"),
+    hideOriginal: t("mobile.work-orders.copy.closeOutCopy.ai.hideOriginal"),
+    spoken: (spoken: string, fields: string) =>
+      t("mobile.work-orders.copy.closeOutCopy.ai.spoken", { spoken, fields }),
+    followUp: (title: string) =>
+      t("mobile.work-orders.copy.closeOutCopy.ai.followUp", { title }),
+    leftOut: t("mobile.work-orders.copy.closeOutCopy.ai.leftOut"),
+    edited: t("mobile.work-orders.copy.closeOutCopy.ai.edited"),
+    drafting: (length: string | null) =>
+      length
+        ? t("mobile.work-orders.copy.closeOutCopy.ai.drafting", { length })
+        : t("mobile.work-orders.copy.closeOutCopy.ai.drafting.2"),
+    failed: t("mobile.work-orders.copy.closeOutCopy.ai.failed"),
+    retry: t("mobile.work-orders.copy.closeOutCopy.ai.retry"),
+    retryFailed: t("mobile.work-orders.copy.closeOutCopy.ai.retryFailed"),
+    titleBlank: t("mobile.work-orders.copy.closeOutCopy.ai.titleBlank"),
+    titleLong: t("mobile.work-orders.copy.closeOutCopy.ai.titleLong"),
+    leaveOut: t("mobile.work-orders.copy.closeOutCopy.ai.leaveOut"),
+    leaveOutFollowUp: t(
+      "mobile.work-orders.copy.closeOutCopy.ai.leaveOutFollowUp",
+    ),
+    restoreFollowUp: t(
+      "mobile.work-orders.copy.closeOutCopy.ai.restoreFollowUp",
+    ),
+    standInFollowUp: t(
+      "mobile.work-orders.copy.closeOutCopy.ai.standInFollowUp",
+    ),
+    needsConnection: t(
+      "mobile.work-orders.copy.closeOutCopy.ai.needsConnection",
+    ),
+    offline: (photos: number, notes: number) => {
+      if (!photos && !notes)
+        return t("mobile.work-orders.copy.closeOutCopy.ai.offline");
+      const photo =
+        photos === 1
+          ? t("mobile.work-orders.copy.closeOutCopy.ai.offline.photo")
+          : t("mobile.work-orders.copy.closeOutCopy.ai.offline.photo.2");
+      const note =
+        notes === 1
+          ? t("mobile.work-orders.copy.closeOutCopy.ai.offline.note")
+          : t("mobile.work-orders.copy.closeOutCopy.ai.offline.note.2");
+      if (notes && photos)
+        return t("mobile.work-orders.copy.closeOutCopy.ai.offline.2", {
+          note,
+          photo,
+        });
+      return notes
+        ? t("mobile.work-orders.copy.closeOutCopy.ai.offline.5", {
+            note,
+            value:
+              notes === 1
+                ? t("mobile.work-orders.copy.closeOutCopy.ai.offline.3")
+                : t("mobile.work-orders.copy.closeOutCopy.ai.offline.4"),
+          })
+        : t("mobile.work-orders.copy.closeOutCopy.ai.offline.6", {
+            photo,
+            value:
+              photos === 1
+                ? t("mobile.work-orders.copy.closeOutCopy.ai.offline.3")
+                : t("mobile.work-orders.copy.closeOutCopy.ai.offline.4"),
+          });
+    },
+    saved: t("mobile.work-orders.copy.closeOutCopy.ai.saved"),
+    afterSyncTitle: t("mobile.work-orders.copy.closeOutCopy.ai.afterSyncTitle"),
+    afterSync: (length: string | null, at: string, who: string | null) =>
+      t("mobile.work-orders.copy.closeOutCopy.ai.afterSync.4", {
+        value:
+          length === null
+            ? t("mobile.work-orders.copy.closeOutCopy.ai.afterSync")
+            : t("mobile.work-orders.copy.closeOutCopy.ai.afterSync.2", {
+                length,
+              }),
+        at,
+        value2: who
+          ? t("mobile.work-orders.copy.closeOutCopy.ai.afterSync.3", { who })
+          : "",
+      }),
+    review: t("mobile.work-orders.copy.closeOutCopy.ai.review"),
+    waiting: t("mobile.work-orders.copy.closeOutCopy.ai.waiting"),
+    refused: t("mobile.work-orders.copy.closeOutCopy.ai.refused"),
+    inbox: t("mobile.work-orders.copy.closeOutCopy.ai.inbox"),
+    discard: t("mobile.work-orders.copy.closeOutCopy.ai.discard"),
+    refusalMissing: t("mobile.work-orders.copy.closeOutCopy.ai.refusalMissing"),
+    refusalDecided: t("mobile.work-orders.copy.closeOutCopy.ai.refusalDecided"),
+    refusalNotReady: t(
+      "mobile.work-orders.copy.closeOutCopy.ai.refusalNotReady",
+    ),
+    refusalChanged: t("mobile.work-orders.copy.closeOutCopy.ai.refusalChanged"),
+    refusalOff: t("mobile.work-orders.copy.closeOutCopy.ai.refusalOff"),
+  },
   noConnection: t("mobile.work-orders.copy.closeOutCopy.noConnection"),
   noLists: (site: string) =>
     t("mobile.work-orders.copy.closeOutCopy.noLists", { site }),

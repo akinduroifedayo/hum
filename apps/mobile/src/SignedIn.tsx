@@ -76,7 +76,12 @@ import {
   RECHECK_MS,
   type SessionCheck,
 } from "./auth/session-check.ts";
-import { deviceId as loadDeviceId } from "./auth/storage.ts";
+import {
+  deviceId as loadDeviceId,
+  markRecordingOffline,
+  phoneVoicePreference,
+  wasRecordingOffline,
+} from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
 import { DocumentsAccess } from "./documents/DocumentsEntry";
 import { documentKeeper } from "./documents/document-shelf.ts";
@@ -153,23 +158,31 @@ import {
   recordResult,
   signOffChecklist,
 } from "./work-orders/checklist.ts";
+import { draftRefusal } from "./work-orders/close-out-draft-model.ts";
 import { attachFile, readPart } from "./work-orders/media-files.ts";
 import { emptySchedule } from "./work-orders/model.ts";
 import {
   changeReadiness,
+  closeOutDraftShown,
+  closeOutLedgerOf,
   closeOutListsKnown,
   closeOutSettingOf,
   closeOutShown,
+  closeOutStateOf,
   completeWithCloseOut,
+  confirmCloseOut,
+  confirmCloseOutDraft,
   confirmCloseOutFor,
   createWorkOrder,
   crewsOf,
   discardRefusal,
+  dismissCloseOutDraft,
   editWorkOrder,
   eventsOf,
   holdReasonsOf,
   lateCloseOutShown,
   logTime,
+  moveWithCloseOut,
   moveWorkOrder,
   overridePriority,
   partSuggestionsOf,
@@ -1299,29 +1312,38 @@ export function SignedIn({
             roles: shown.rolesAt[shown.currentSiteCode] ?? [],
             personId,
             limit: fileLimit(opened),
-            attach: async (id, taken) =>
-              written(
-                await attachFile(
-                  opened,
-                  server,
-                  personId,
-                  {
-                    ...taken,
-                    siteId: currentSite(session).id,
-                    workOrderId: id,
-                  },
-                  fileLimit(opened),
-                ),
-              ),
+            attach: async (id, taken) => {
+              const result = await attachFile(
+                opened,
+                server,
+                personId,
+                {
+                  ...taken,
+                  siteId: currentSite(session).id,
+                  workOrderId: id,
+                },
+                fileLimit(opened),
+              );
+              if (
+                result.ok &&
+                taken.kind === "recording" &&
+                (networkDown || connection === "offline")
+              ) {
+                try {
+                  markRecordingOffline(server, result.media_id);
+                } catch {
+                  // The note still saves; offline Complete provides another sync signal.
+                }
+              }
+              return written(result);
+            },
             content: (id) =>
               mayCarryCredentials(server, devBuild)
                 ? {
                     uri: `${server}/api/media/${encodeURIComponent(id)}/content`,
                     headers: {
-                      authorization: t(
-                        "mobile.SignedIn.SignedIn.workOrders.media.content.headers.authorization",
-                        { token },
-                      ),
+                      // i18n-ignore: HTTP authorization scheme
+                      authorization: `Bearer ${token}`,
                     },
                   }
                 : null,
@@ -1357,6 +1379,78 @@ export function SignedIn({
               inbox.sent.some((item) => item.id === id),
           },
           closeOut: {
+            draft: (id) => closeOutDraftShown(opened, id),
+            offlineRecording: (id) => wasRecordingOffline(server, id),
+            recordingOf: (id) => {
+              const recording = opened.record("media", id)?.data;
+              return recording
+                ? {
+                    speaker:
+                      typeof recording.created_by === "string"
+                        ? recording.created_by
+                        : null,
+                    durationMs:
+                      typeof recording.duration_ms === "number"
+                        ? recording.duration_ms
+                        : null,
+                    verifiedAt:
+                      typeof recording.verified_at === "string"
+                        ? recording.verified_at
+                        : null,
+                  }
+                : null;
+            },
+            ledger: (id) => closeOutLedgerOf(opened, id),
+            aiEnabled: opened.closeOutDrafting(currentSite(session).id),
+            state: (order, now) =>
+              closeOutStateOf(opened, order, workOrderData.holds, now),
+            voice: phoneVoicePreference(server, personId),
+            close: (order, move) =>
+              written(
+                moveWithCloseOut(
+                  opened,
+                  order,
+                  move,
+                  workOrderData.holds,
+                  new Date().toISOString(),
+                ),
+              ),
+            confirmTyped: (id) => written(confirmCloseOut(opened, id)),
+            confirmDraft: (order, expected, edits, standIn) =>
+              written(
+                confirmCloseOutDraft(opened, order, edits, standIn, expected),
+              ),
+            dismissDraft: (id, expected) =>
+              written(dismissCloseOutDraft(opened, id, expected)),
+            draftRefusalOf: (id) => {
+              for (const refused of opened
+                .refusedChanges("work_order_closeout", id)
+                .reverse()) {
+                const reason = draftRefusal(refused.detail);
+                if (reason) return { id: refused.change.change_id, reason };
+              }
+              return null;
+            },
+            discardDraftRefusal: (id) => {
+              opened.discard(id);
+              onLocalWrite();
+            },
+            retryDraft: async (id) => {
+              const response = await credentialFetch(server, devBuild)(
+                `${server}/api/work-orders/${encodeURIComponent(id)}/close-out/draft/retry`,
+                {
+                  method: "POST",
+                  headers: {
+                    // i18n-ignore: HTTP authorization scheme
+                    authorization: `Bearer ${token}`,
+                    "content-type": "application/json",
+                  },
+                  body: "{}",
+                },
+              );
+              if (response.ok) lane.current?.sync();
+              return response.ok;
+            },
             shown: (id) => closeOutShown(opened, id),
             setting: closeOutSettingOf(opened, currentSite(session).id),
             listsKnown: closeOutListsKnown(opened, currentSite(session).id),

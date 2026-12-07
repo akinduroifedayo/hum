@@ -574,6 +574,22 @@ describe("this phone's own changes in Activity", () => {
 });
 
 describe("audit wire shapes", () => {
+  it("keeps portable code styling for a translated field label", () => {
+    const field = { name: "⟦Çôđé⟧", before: null, after: "EQ-101" };
+    const parsed = parseAuditPage({
+      ...page(),
+      entries: [
+        entry({
+          fields: [field, { ...field, format: "code" }],
+        }),
+      ],
+    });
+    assert.deepEqual(parsed.entries[0]?.fields, [
+      field,
+      { ...field, format: "code" },
+    ]);
+  });
+
   it("reads a page and refuses one that isn't", () => {
     const parsed = parseAuditPage(
       JSON.parse(JSON.stringify(page({ nextCursor: "c" }))),

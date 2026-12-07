@@ -117,12 +117,12 @@ const sourceIcons: Record<Exclude<AuditSource, "Person" | "Hum">, IconName> = {
   Agent: "layers",
 };
 
-const monoFields = new Set([
-  t("mobile.audit.ui.monoFields"),
-  t("mobile.audit.ui.monoFields.2"),
+const legacyCodeFields = new Set([
+  // i18n-ignore: field name in older API responses
+  "Code",
+  // i18n-ignore: field name in older API responses
+  "Serial number",
 ]);
-const monoValue = (name: string, value: string) =>
-  monoFields.has(name) || /^[\d,.\s]+$/.test(value);
 
 /** `Made offline` and `Company-wide`: neutral chips, never signal colours. */
 export function Mark({ label, icon }: { label: string; icon?: IconName }) {
@@ -161,12 +161,12 @@ export function Marks({ entry }: { entry: AuditEntryView }) {
 }
 
 function Value({
-  name,
+  code,
   value,
   strong,
   full,
 }: {
-  name: string;
+  code: boolean;
   value: string | null;
   strong: boolean;
   full: boolean;
@@ -184,7 +184,7 @@ function Value({
       </HumText>
     );
   const long = value.length > LONG_VALUE;
-  const mono = monoValue(name, value);
+  const mono = code || /^[\d,.\s]+$/.test(value);
   return (
     <View style={styles.fill}>
       <HumText
@@ -237,6 +237,7 @@ export function WasNow({
   clash?: boolean;
 }) {
   const { colors, fontScale } = useShell();
+  const code = field.format === "code" || legacyCodeFields.has(field.name);
   const large = clash || fontScale >= largeTextScale;
   const rowStyle = large ? styles.stacked : styles.wasRow;
   const labelWidth = { width: large ? undefined : fontScale > 1.3 ? 36 : 32 };
@@ -256,9 +257,9 @@ export function WasNow({
     mark === "confirmed"
       ? t("mobile.audit.ui.WasNow.decision")
       : mark === "edited"
-        ? "edited"
+        ? t("mobile.audit.ui.WasNow.edited")
         : mark === "cleared"
-          ? "cleared"
+          ? t("mobile.audit.ui.WasNow.cleared")
           : mark === "typed"
             ? t("mobile.audit.ui.WasNow.decision.2")
             : null;
@@ -285,19 +286,14 @@ export function WasNow({
           <HumText type="meta" color={colors.textMuted} style={labelWidth}>
             {was}
           </HumText>
-          <Value
-            name={field.name}
-            value={field.before}
-            strong={clash}
-            full={full}
-          />
+          <Value code={code} value={field.before} strong={clash} full={full} />
         </View>
       ) : null}
       <View style={rowStyle}>
         <HumText type="meta" color={colors.textMuted} style={labelWidth}>
           {now}
         </HumText>
-        <Value name={field.name} value={field.after} strong full={full} />
+        <Value code={code} value={field.after} strong full={full} />
       </View>
     </View>
   );

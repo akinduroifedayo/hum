@@ -2,6 +2,7 @@ import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/server";
 import {
   AI_MODE_LABELS,
+  auditDisplayWords,
   checklistStepKindLabels,
   commandFields,
   confirmReasonLabels,
@@ -480,9 +481,7 @@ export const AUDIT_COLUMNS = perLanguage(
         serial_number: literal(
           t("server.audit-columns.AUDIT_COLUMNS.asset.serial_number"),
         ),
-        installed_on: literal(
-          t("server.audit-columns.AUDIT_COLUMNS.asset.installed_on"),
-        ),
+        installed_on: literal(auditDisplayWords.installedOn),
         criticality: criticality(
           t("server.audit-columns.AUDIT_COLUMNS.asset.criticality"),
         ),
@@ -1534,9 +1533,7 @@ export const AUDIT_COLUMNS = perLanguage(
           },
         },
         finish_by: {
-          name: t(
-            "server.audit-columns.AUDIT_COLUMNS.work_order.finish_by.name",
-          ),
+          name: auditDisplayWords.finishBy,
           show: (v, { timeZone }) =>
             typeof v === "string" && Number.isFinite(Date.parse(v))
               ? siteDayTime(v, timeZone)
