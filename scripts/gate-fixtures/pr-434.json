@@ -1,0 +1,47 @@
+{
+  "number": 434,
+  "commits": [
+    {
+      "oid": "475476c9960abd278e32750459f68442387da724",
+      "committedDate": "2026-12-07T16:12:32Z"
+    },
+    {
+      "oid": "c94733159b84da6bc6bc01b2e706d05ec767ddc7",
+      "committedDate": "2026-12-07T16:12:47Z"
+    },
+    {
+      "oid": "81329869c4b8100ad03eb44fc5f2270e721316f9",
+      "committedDate": "2026-12-07T16:21:56Z"
+    },
+    {
+      "oid": "bc6bd685ad5160325109ad63b0338c413bbbd4eb",
+      "committedDate": "2026-12-07T16:32:51Z"
+    }
+  ],
+  "comments": [
+    {
+      "createdAt": "2026-12-07T16:13:03Z",
+      "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"commit_sha\":\"c94733159b84da6bc6bc01b2e706d05ec767ddc7\",\"has_any_findings\":true,\"has_unresolved_findings\":true,\"status\":\"failed\"},\"security_review\":{\"commit_sha\":null,\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":null}} -->\n\n<details>\n<summary><strong>Codex Review Summary</strong>: ❌ Failed</sum"
+    },
+    {
+      "createdAt": "2026-12-07T16:13:05Z",
+      "body": "You have reached your Codex usage limits for code reviews. You can see your limits in the [Codex usage dashboard](https://chatgpt.com/codex/cloud/settings/usage).\nTo continue using code reviews, you can upgrade your account or add credits to your account and enable them for code reviews in your [settings](https://chatgpt.com/settings/code-review)."
+    },
+    {
+      "createdAt": "2026-12-07T16:19:46Z",
+      "body": "FAIL on `c947331`. Independent Shipping verifier. Requested and recorded model `gpt-6.2-sol` at medium effort. Fallback none.\n\nThe macOS cleanup works. The new test breaks the Ubuntu CI gate. `pnpm test:scripts` now starts a local cluster even with CI’s `DATABASE_URL` set. I inspected the runner’s PostgreSQL 16 package and confirmed that `initdb` and `pg_ctl` live in `/usr/lib/postgresql/16/bin`, "
+    },
+    {
+      "createdAt": "2026-12-07T16:25:46Z",
+      "body": "FAIL on `8132986`. Independent Shipping verifier. Requested and recorded model `gpt-6.2-sol` at medium effort. Fallback none.\n\nThe Ubuntu gate regression is fixed. The macOS cluster leak still reproduces when the outer test runner gets SIGTERM just after PostgreSQL starts listening.\n\n- From `packages/db`, I ran `node --test test/schema-contract.test.ts` and sent SIGTERM to the runner PID as soon a"
+    },
+    {
+      "createdAt": "2026-12-07T16:40:10Z",
+      "body": "PASS on `bc6bd68`. Independent Shipping verification for Hum #434. Requested and recorded model `gpt-6.2-sol` at medium effort. No fallback recorded.\n\n- `node --test scripts/postgres.test.mjs` passed 3/3 at the head and verified the child’s exact exit signal for SIGTERM, SIGINT and SIGKILL. With only `scripts/postgres.mjs` reverted in scratch, all three cases failed because PostgreSQL was still li"
+    },
+    {
+      "createdAt": "2026-12-07T16:49:29Z",
+      "body": "**Gate** at `bc6bd68`: `pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm build && pnpm test` passed (exit 0, 2807 tests passed, 0 failed). The gate started only after the verifier passed on this head.\n\n**Independent verification** (Codex `gpt-6.2-sol` medium, requested and recorded, no fallback): **PASS** at `bc6bd68`. The two earlier FAILs are fixed: CI with `DATABASE_URL` se"
+    }
+  ]
+}
