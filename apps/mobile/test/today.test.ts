@@ -11,6 +11,7 @@ import {
   logTime,
   moveWorkOrder,
   putOnHold,
+  timeSheetOf,
   workOrdersOf,
 } from "../src/work-orders/store.ts";
 import {
@@ -294,6 +295,48 @@ describe("each row's sync and timer state, from the device store (#161, story 12
     const timer = rowOf(store2, SEAL_JAW).timer;
     assert.equal(timer.state, "held");
     assert.ok(timer.state === "held" && timer.hold_id === held.hold_id);
+  });
+});
+
+describe("Complete stops my timer, with no signal (#383)", () => {
+  it("a queued Complete stops every timer running when it was made, mine and others', and Today stops showing mine as running", () => {
+    const store = phone();
+    logTime(store, { id: SEAL_JAW, site_id: SITE }, MARCO, {
+      kind: "start",
+      at: ago(20),
+    });
+    assert.equal(rowOf(store, SEAL_JAW).timer.state, "running");
+    const done = moveWorkOrder(store, SEAL_JAW, {
+      kind: "complete",
+      from: "in_progress",
+    });
+    assert.ok(done.ok);
+    const madeAt = store.outbox().at(-1)?.change.made_at as string;
+
+    // An hour later the timer still reads stopped where Complete was made.
+    const later = { now: new Date(now.getTime() + 60 * 60_000) };
+    const timer = rowOf(store, SEAL_JAW, later).timer;
+    assert.equal(timer.state, "stopped");
+    assert.ok(
+      timer.state === "stopped" &&
+        timer.reason === "completed" &&
+        Math.abs(timer.total_ms - 30 * 60_000) < 5_000,
+      JSON.stringify(timer),
+    );
+    const sheet = timeSheetOf(store, SEAL_JAW, [], later.now.toISOString());
+    for (const p of sheet.people) {
+      assert.equal(p.running, null, p.person_id);
+      assert.equal(p.intervals.at(-1)?.ended_at, madeAt);
+      assert.equal(p.intervals.at(-1)?.stop_reason, "completed");
+    }
+    // The phone queues no stops of its own: Hum writes them.
+    assert.deepEqual(
+      store
+        .outbox()
+        .filter((e) => e.change.table === "work_order_time")
+        .map((e) => e.change.fields.kind),
+      ["start"],
+    );
   });
 });
 

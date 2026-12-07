@@ -546,6 +546,67 @@ describe("time sheet (WO rules 8 and 9)", () => {
     assert.equal(marco?.intervals[0]?.while_on_hold, true);
   });
 
+  it("Complete stops every running timer; a later stop from a phone that hadn't seen it adds no time (#383)", () => {
+    const completed = { stop_reason: "completed" as const, created_by: PRIYA };
+    const sheet = timeSheet(
+      [
+        entry(DANA, "start", { started_at: at("09:00") }),
+        entry(MARCO, "start", { started_at: at("09:30") }),
+        entry(DANA, "stop", { ended_at: at("10:00") }, completed),
+        entry(MARCO, "stop", { ended_at: at("10:00") }, completed),
+        // Marco's phone had no signal: his own stop reached Hum later.
+        entry(MARCO, "stop", { ended_at: at("10:45") }),
+      ],
+      [],
+      at("12:00"),
+    );
+    const dana = sheet.people.find((p) => p.person_id === DANA);
+    const marco = sheet.people.find((p) => p.person_id === MARCO);
+    assert.equal(dana?.running, null);
+    assert.equal(dana?.intervals[0]?.stop_reason, "completed");
+    assert.equal(minutes(dana?.total_ms ?? 0), 60);
+    assert.equal(marco?.running, null);
+    assert.equal(minutes(marco?.total_ms ?? 0), 30, "nothing after Complete");
+    assert.equal(marco?.stopped, null, "not stopped by a hold");
+  });
+
+  it("a Complete still on the phone ends the timers running when it was made", () => {
+    const entries = [
+      entry(DANA, "start", { started_at: at("09:00") }),
+      entry(MARCO, "start", { started_at: at("08:00") }),
+      entry(MARCO, "stop", { ended_at: at("08:30") }),
+      // A start after Complete is normal work (WO rule 18): it runs.
+      entry(PRIYA, "start", { started_at: at("10:30") }),
+    ];
+    const sheet = timeSheet(entries, [], at("12:00"), [at("10:00")]);
+    const dana = sheet.people.find((p) => p.person_id === DANA);
+    assert.equal(dana?.running, null);
+    assert.deepEqual(
+      dana?.intervals.map((i) => [i.ended_at, i.stop_reason]),
+      [[at("10:00"), "completed"]],
+    );
+    const marco = sheet.people.find((p) => p.person_id === MARCO);
+    assert.equal(minutes(marco?.total_ms ?? 0), 30, "already stopped");
+    assert.equal(marco?.intervals[0]?.stop_reason, "stopped_by_me");
+    assert.equal(
+      sheet.people.find((p) => p.person_id === PRIYA)?.running,
+      at("10:30"),
+    );
+    assert.equal(minutes(sheet.worked_ms), 60 + 30 + 90);
+
+    // A queued Complete never stretches a timer a hold already stopped.
+    const held = timeSheet(
+      [
+        entry(DANA, "start", { started_at: at("09:00") }),
+        entry(DANA, "stop", { ended_at: at("09:30") }, { hold_id: H1 }),
+      ],
+      [hold(H1, at("09:30"), at("09:45"))],
+      at("12:00"),
+      [at("10:00")],
+    );
+    assert.equal(minutes(held.people[0]?.total_ms ?? 0), 30);
+  });
+
   it("reads holds and time rows as stored", () => {
     const row = {
       ...hold(H1, at("09:12"), null),
