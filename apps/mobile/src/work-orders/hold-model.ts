@@ -1,0 +1,314 @@
+import {
+  type Action,
+  checkList,
+  type HoldReason,
+  holdRule,
+  isHoldable,
+  isLocked,
+  MAX_TIME_ENTRY_MS,
+  mayLogTime,
+  mayWorkOn,
+  openHold,
+  type Role,
+  type SiteCrew,
+  type SitePerson,
+  siteClock,
+  siteDayTime,
+  type TimeSheet,
+  unmetChecks,
+  type WorkOrder,
+  type WorkOrderHold,
+  type WorkOrderStatus,
+  workOrderStatusLabels,
+} from "@hum/session";
+import type { IconName } from "../shell/icons.tsx";
+
+// Pure phone view-models for #158 (On hold with reasons and each person's time).
+
+export const PHONE_RESUME_GUARD_MS = 500;
+export const PHONE_HOLD_GUARD_MS = 760;
+export const PHONE_UNDO_WINDOW_MS = 10_000;
+
+export function phoneHoldReasonIcon(reasonKey: string): IconName {
+  switch (reasonKey) {
+    case "parts":
+      return "part";
+    case "machine_access":
+      return "machine-access";
+    case "vendor":
+      return "vendor";
+    case "approval":
+      return "approval";
+    case "information":
+      return "information";
+    default:
+      return "hold";
+  }
+}
+
+export function formatPhoneDuration(ms: number): string {
+  const safe = Math.max(0, Math.floor(ms / 60_000));
+  if (safe < 60) return `${safe} min`;
+  const hours = Math.floor(safe / 60);
+  const mins = safe % 60;
+  return mins === 0 ? `${hours} h` : `${hours} h ${mins} min`;
+}
+
+export function mayPhoneHold(
+  order: WorkOrder,
+  viewer: { id: string; roles: readonly Role[] },
+  may: (action: Action) => boolean,
+  crews: readonly Pick<SiteCrew, "id" | "member_ids">[],
+): boolean {
+  if (!isHoldable(order.status)) return false;
+  const rule = holdRule(order.status);
+  if (!rule || !may(rule.action)) return false;
+  return !rule.assigned || mayWorkOn(order, viewer.id, crews, viewer.roles);
+}
+
+export function mayPhoneResume(
+  order: WorkOrder,
+  hold: WorkOrderHold | null,
+  viewer: { id: string; roles: readonly Role[] },
+  may: (action: Action) => boolean,
+  crews: readonly Pick<SiteCrew, "id" | "member_ids">[],
+): boolean {
+  if (order.status !== "on_hold" || !hold) return false;
+  const rule = holdRule(hold.from_status);
+  if (!rule || !may(rule.action)) return false;
+  return !rule.assigned || mayWorkOn(order, viewer.id, crews, viewer.roles);
+}
+
+export function mayPhoneLogTime(
+  order: WorkOrder,
+  viewer: { id: string; roles: readonly Role[] },
+  crews: readonly Pick<SiteCrew, "id" | "member_ids">[],
+): boolean {
+  if (isLocked(order.status)) return false;
+  return mayLogTime(order, viewer.id, crews, viewer.roles);
+}
+
+export interface PhoneHoldPanelView {
+  holdId: string;
+  reasonKey: string;
+  reason: string;
+  icon: IconName;
+  heldByAt: string;
+  duration: string;
+  note: string | null;
+  fromStatus: WorkOrderStatus;
+  canResume: boolean;
+  resumeConsequence: string;
+  unmetSummary: string | null;
+  pending: boolean;
+}
+
+export function phoneHoldPanelOf(
+  order: WorkOrder,
+  holds: readonly WorkOrderHold[],
+  sheet: TimeSheet,
+  viewer: { id: string; roles: readonly Role[] },
+  may: (action: Action) => boolean,
+  crews: readonly Pick<SiteCrew, "id" | "member_ids">[],
+  timeZone: string,
+  nowIso: string,
+): PhoneHoldPanelView | null {
+  const hold = openHold(holds);
+  if (order.status !== "on_hold" || !hold) return null;
+  const holdMs = Math.max(0, Date.parse(nowIso) - Date.parse(hold.started_at));
+  const unmet = unmetChecks(order.readiness);
+  const target = workOrderStatusLabels[hold.from_status];
+  const consequence =
+    sheet.people.length === 2
+      ? `Back to ${target} · both timers stay stopped`
+      : sheet.people.length === 1
+        ? `Back to ${target} · timer stays stopped`
+        : `Back to ${target} · timers stay stopped`;
+  return {
+    holdId: hold.id,
+    reasonKey: hold.reason_key,
+    reason: hold.reason,
+    icon: phoneHoldReasonIcon(hold.reason_key),
+    heldByAt: `by ${hold.held_by_name} · ${siteDayTime(hold.started_at, timeZone)}`,
+    duration: formatPhoneDuration(holdMs),
+    note: hold.note,
+    fromStatus: hold.from_status,
+    canResume: mayPhoneResume(order, hold, viewer, may, crews),
+    resumeConsequence: consequence,
+    unmetSummary:
+      unmet.length > 0
+        ? `${unmet.length} of ${order.readiness.length} checks not met · ${checkList(unmet)}`
+        : null,
+    pending: Boolean(hold.pending),
+  };
+}
+
+export interface PhonePersonTimeRow {
+  personId: string;
+  name: string;
+  isViewer: boolean;
+  duration: string;
+  running: boolean;
+  whileOnHold: boolean;
+  stoppedByHoldLine: string | null;
+}
+
+export interface PhoneTimeStripView {
+  workedText: string;
+  heldText: string | null;
+  timersStopped: boolean;
+  people: PhonePersonTimeRow[];
+  myTimer: {
+    canLog: boolean;
+    running: boolean;
+    canStart: boolean;
+    canStop: boolean;
+    stoppedByHoldLine: string | null;
+  };
+}
+
+function resolveName(
+  personId: string,
+  people: readonly Pick<SitePerson, "id" | "name">[],
+  viewer: { id: string; name: string },
+): string {
+  if (personId === viewer.id) return viewer.name;
+  return people.find((p) => p.id === personId)?.name ?? "Team member";
+}
+
+export function phoneTimeStripOf(
+  order: WorkOrder,
+  holds: readonly WorkOrderHold[],
+  sheet: TimeSheet,
+  viewer: { id: string; name: string; roles: readonly Role[] },
+  people: readonly Pick<SitePerson, "id" | "name">[],
+  crews: readonly Pick<SiteCrew, "id" | "member_ids">[],
+  timeZone: string,
+): PhoneTimeStripView {
+  const holdsById = new Map(holds.map((h) => [h.id, h]));
+  const rows: PhonePersonTimeRow[] = sheet.people.map((p) => {
+    const hold = p.stopped ? holdsById.get(p.stopped.hold_id) : null;
+    const stoppedByHoldLine =
+      p.stopped && hold
+        ? `Stopped at ${siteClock(p.stopped.at, timeZone)}: put on hold by ${hold.held_by_name} (${hold.reason}).`
+        : null;
+    return {
+      personId: p.person_id,
+      name: resolveName(p.person_id, people, viewer),
+      isViewer: p.person_id === viewer.id,
+      duration: formatPhoneDuration(p.total_ms),
+      running: p.running !== null,
+      whileOnHold: p.intervals.some((i) => i.while_on_hold),
+      stoppedByHoldLine,
+    };
+  });
+  rows.sort((a, b) => Number(b.isViewer) - Number(a.isViewer));
+
+  const mine = sheet.people.find((p) => p.person_id === viewer.id);
+  const mineRow = rows.find((r) => r.isViewer);
+  const canLog = mayPhoneLogTime(order, viewer, crews);
+  const running = mine?.running !== null && mine?.running !== undefined;
+  const isHeld = order.status === "on_hold";
+
+  return {
+    workedText: formatPhoneDuration(sheet.worked_ms),
+    heldText: sheet.hold_count > 0 ? formatPhoneDuration(sheet.hold_ms) : null,
+    timersStopped: isHeld && rows.length > 0,
+    people: rows,
+    myTimer: {
+      canLog,
+      running,
+      canStart: canLog && !isHeld && !running,
+      canStop: canLog && running,
+      stoppedByHoldLine: mineRow?.stoppedByHoldLine ?? null,
+    },
+  };
+}
+
+export function phoneTimersWarning(
+  sheet: TimeSheet,
+  viewer: { id: string; name: string },
+  people: readonly Pick<SitePerson, "id" | "name">[],
+  timeZone: string,
+  nowIso: string,
+): { text: string | null; count: number; includesViewer: boolean } {
+  const running = sheet.people.filter((p) => p.running !== null);
+  if (running.length === 0)
+    return { text: null, count: 0, includesViewer: false };
+  const at = siteClock(nowIso, timeZone);
+  const includesViewer = running.some((p) => p.person_id === viewer.id);
+  const others = running.filter((p) => p.person_id !== viewer.id);
+  if (includesViewer && others.length === 0) {
+    return {
+      text: `Your timer stops at ${at}.`,
+      count: 1,
+      includesViewer: true,
+    };
+  }
+  const firstOther = others[0];
+  if (includesViewer && others.length === 1 && firstOther) {
+    const otherName = resolveName(firstOther.person_id, people, viewer);
+    return {
+      text: `Your timer and ${otherName}'s stop at ${at}.`,
+      count: 2,
+      includesViewer: true,
+    };
+  }
+  if (includesViewer) {
+    return {
+      text: `Your timer and ${others.length} other timers stop at ${at}.`,
+      count: running.length,
+      includesViewer: true,
+    };
+  }
+  if (others.length === 1 && firstOther) {
+    const otherName = resolveName(firstOther.person_id, people, viewer);
+    return {
+      text: `${otherName}'s timer stops at ${at}.`,
+      count: 1,
+      includesViewer: false,
+    };
+  }
+  return {
+    text: `${others.length} running timers stop at ${at}.`,
+    count: others.length,
+    includesViewer: false,
+  };
+}
+
+export function phoneHoldToastText(
+  reason: string,
+  stoppedCount: number,
+  at: string,
+): string {
+  if (stoppedCount === 0) return `On hold · ${reason}.`;
+  if (stoppedCount === 1)
+    return `On hold · ${reason}. 1 timer stopped at ${at}.`;
+  return `On hold · ${reason}. ${stoppedCount} timers stopped at ${at}.`;
+}
+
+export function parsePhoneManualTime(
+  hoursText: string,
+  minutesText: string,
+  nowIso: string,
+): { started_at: string; ended_at: string; duration: string } | null {
+  const hTrim = hoursText.trim();
+  const mTrim = minutesText.trim();
+  if (!/^\d*$/.test(hTrim) || !/^\d*$/.test(mTrim)) return null;
+  const h = hTrim === "" ? 0 : Number(hTrim);
+  const m = mTrim === "" ? 0 : Number(mTrim);
+  const totalMs = (h * 60 + m) * 60_000;
+  if (totalMs <= 0 || totalMs > MAX_TIME_ENTRY_MS) return null;
+  const endedMs = Date.parse(nowIso);
+  return {
+    started_at: new Date(endedMs - totalMs).toISOString(),
+    ended_at: new Date(endedMs).toISOString(),
+    duration: formatPhoneDuration(totalMs),
+  };
+}
+
+export function livePhoneHoldReasons(
+  reasons: readonly HoldReason[],
+): HoldReason[] {
+  return reasons.filter((r) => r.retired_at === null);
+}

@@ -1704,6 +1704,7 @@ export function StatusPopover({
   anchor,
   busy,
   onPick,
+  onPutOnHold,
   onClose,
 }: {
   order: WorkOrder;
@@ -1711,6 +1712,7 @@ export function StatusPopover({
   anchor: RefObject<HTMLElement | null>;
   busy: boolean;
   onPick: (option: MoveOption) => void;
+  onPutOnHold?: () => void;
   onClose: () => void;
 }) {
   const ref = usePopover(anchor, onClose);
@@ -1745,6 +1747,23 @@ export function StatusPopover({
           <span className="wo-popover-effect">{option.effect}</span>
         </button>
       ))}
+      {onPutOnHold ? (
+        <button
+          type="button"
+          role="menuitem"
+          className="wo-popover-item"
+          disabled={busy}
+          onClick={onPutOnHold}
+        >
+          <span className="wo-popover-label">
+            <Icon id="hold" size={14} />
+            Put on hold…
+          </span>
+          <span className="wo-popover-effect">
+            Choose why. Time on hold is counted apart from time worked.
+          </span>
+        </button>
+      ) : null}
     </div>
   );
 }

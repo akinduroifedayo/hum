@@ -58,6 +58,7 @@ export interface AiSettingsPageProps {
     onAssetTypes: () => void;
     onAudit?: () => void;
     onPriority?: () => void;
+    onHoldReasons?: () => void;
     onRequestLinks?: () => void;
     onCrews?: () => void;
   };
@@ -243,6 +244,7 @@ export function AiSettingsPage({
       onPeople={navigate(nav.onPeople)}
       onAudit={navigate(nav.onAudit)}
       onPriority={navigate(nav.onPriority)}
+      onHoldReasons={navigate(nav.onHoldReasons)}
       onRequestLinks={navigate(nav.onRequestLinks)}
       onCrews={navigate(nav.onCrews)}
       onClose={compact ? closeDrawer : undefined}

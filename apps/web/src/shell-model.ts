@@ -62,7 +62,14 @@ export type IconId =
   | "source-import"
   | "source-sensor"
   | "source-agent"
-  | "image";
+  | "image"
+  | "hold"
+  | "timer"
+  | "part"
+  | "machine-access"
+  | "vendor"
+  | "approval"
+  | "information";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";

@@ -17,6 +17,7 @@ import { aiCopy } from "../ai-copy.ts";
 import { assetTypesCopy } from "../asset-types-copy.ts";
 import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { auditCopy } from "../audit-copy.ts";
+import { holdReasonsCopy } from "../hold-reasons-copy.ts";
 import { peopleCopy } from "../people-copy.ts";
 import { priorityCopy } from "../priority-copy.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
@@ -58,6 +59,8 @@ export interface SitesPageProps {
   onAi?: () => void;
   /** Opens Settings › Priority for the open site; absent when the person may not. */
   onPriority?: () => void;
+  /** Opens Settings › Hold reasons (#158 / #151); absent when the person may not. */
+  onHoldReasons?: () => void;
   /** Opens Settings › Request links for the open site; absent when the person may not. */
   onRequestLinks?: () => void;
   /** Opens Settings › Crews & shifts for the open site; absent when the person may not. */
@@ -77,11 +80,18 @@ export function SettingsTray({
   onAudit,
   onAi,
   onPriority,
+  onHoldReasons,
   onRequestLinks,
   onCrews,
   onClose,
 }: {
-  current: "sites" | "ai" | "priority" | "request-links" | "crews";
+  current:
+    | "sites"
+    | "ai"
+    | "priority"
+    | "hold-reasons"
+    | "request-links"
+    | "crews";
   organisation: string;
   siteName: string;
   count: number | null;
@@ -92,6 +102,7 @@ export function SettingsTray({
   onAudit?: () => void;
   onAi?: () => void;
   onPriority?: () => void;
+  onHoldReasons?: () => void;
   /** Opens Settings › Request links (#167); absent when the person may not. */
   onRequestLinks?: () => void;
   /** Opens Settings › Crews & shifts (#157); absent when the person may not. */
@@ -99,7 +110,13 @@ export function SettingsTray({
   onClose?: () => void;
 }) {
   const item = (
-    page: "sites" | "ai" | "priority" | "request-links" | "crews",
+    page:
+      | "sites"
+      | "ai"
+      | "priority"
+      | "hold-reasons"
+      | "request-links"
+      | "crews",
     onOpen: (() => void) | undefined,
     content: ReactNode,
   ) =>
@@ -160,6 +177,7 @@ export function SettingsTray({
         ) : null}
         {onAi ||
         onPriority ||
+        onHoldReasons ||
         onRequestLinks ||
         onCrews ||
         current !== "sites" ? (
@@ -185,6 +203,21 @@ export function SettingsTray({
                   {priorityCopy.priority}
                   <span className="settings-item-help">
                     {priorityCopy.trayHelp}
+                  </span>
+                </span>
+              </>,
+            )
+          : null}
+        {onHoldReasons || current === "hold-reasons"
+          ? item(
+              "hold-reasons",
+              onHoldReasons,
+              <>
+                <Icon id="hold" size={iconSize.small} />
+                <span className="settings-item-text">
+                  {holdReasonsCopy.navLabel}
+                  <span className="settings-item-help">
+                    {holdReasonsCopy.navHelper}
                   </span>
                 </span>
               </>,
@@ -358,6 +391,7 @@ export function SitesPage({
   onAudit,
   onAi,
   onPriority,
+  onHoldReasons,
   onRequestLinks,
   onCrews,
 }: SitesPageProps) {
@@ -451,6 +485,7 @@ export function SitesPage({
       onAudit={onAudit}
       onAi={onAi}
       onPriority={onPriority}
+      onHoldReasons={onHoldReasons}
       onRequestLinks={onRequestLinks}
       onCrews={onCrews}
       onClose={

@@ -2,9 +2,13 @@ import {
   type Action,
   checkList,
   currentSite,
+  defaultHoldReasons,
+  type HoldableStatus,
+  type HoldReason,
   hasDayAndShift,
   historyOf,
   hoursText,
+  isHoldable,
   isLocked,
   latestEvent,
   type MediaKind,
@@ -20,6 +24,7 @@ import {
   readinessCount,
   type Session,
   shownAt,
+  siteClock,
   siteDayTime,
   siteStepTime,
   stepperOf,
@@ -67,8 +72,22 @@ import {
   TriagePage,
 } from "../requests/TriagePage.tsx";
 import { Icon } from "../shell/Icon.tsx";
+import type { ToastAction } from "../shell/Toast.tsx";
 import type { Layout } from "../shell-model.ts";
 import type { TriageApi } from "../triage-api.ts";
+import { holdCopy } from "../work-order-hold-copy.ts";
+import {
+  HOLD_GUARD_MS,
+  type HoldPanelView,
+  holdFailureMessage,
+  holdPanelOf,
+  mayHoldOrder,
+  offeredHoldReasons,
+  RESUME_GUARD_MS,
+  stoppedTimersWarning,
+  type TimeStripView,
+  timeStripOf,
+} from "../work-order-hold-model.ts";
 import { mediaContentPath, type WorkOrdersApi } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import {
@@ -100,6 +119,12 @@ import {
   type WorkOrderView,
 } from "../work-orders-model.ts";
 import { AssetDowntimePanel, StoppedSignal } from "./AssetDowntime.tsx";
+import {
+  HoldPanel,
+  ManualTimeDialog,
+  PutOnHoldDialog,
+  TimeWorkedStrip,
+} from "./HoldPanel.tsx";
 import { useWorkOrders } from "./useWorkOrders.ts";
 import {
   MoreMenu,
@@ -125,7 +150,7 @@ export interface WorkOrdersPageProps {
   layout: Layout;
   filterRef: RefObject<HTMLInputElement | null>;
   drawer: { open: boolean; onOpen: () => void; onClose: () => void };
-  notify: (text: string, done?: boolean) => void;
+  notify: (text: string, done?: boolean, action?: ToastAction) => void;
   onRefused: () => void;
   opening: string | null;
   onOpened: () => void;
@@ -193,6 +218,20 @@ export function WorkOrdersPage({
   const [moving, setMoving] = useState(false);
   const [moveProblem, setMoveProblem] = useState<string | null>(null);
   const [railTab, setRailTab] = useState<"details" | "activity">("details");
+  const [nowIso, setNowIso] = useState(() => new Date().toISOString());
+  const [holdReasons, setHoldReasons] = useState<readonly HoldReason[]>(
+    defaultHoldReasons.reasons,
+  );
+  const [holdDialogOpen, setHoldDialogOpen] = useState(false);
+  const [holdBusy, setHoldBusy] = useState(false);
+  const [holdError, setHoldError] = useState<string | null>(null);
+  const [manualTimeOpen, setManualTimeOpen] = useState(false);
+  const [timeBusy, setTimeBusy] = useState(false);
+  const [timeError, setTimeError] = useState<string | null>(null);
+  const [startGuarded, setStartGuarded] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+  const startButtonRef = useRef<HTMLButtonElement>(null);
+  const guardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const statusRef = useRef<HTMLButtonElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
@@ -210,8 +249,41 @@ export function WorkOrdersPage({
     setPopover(false);
     setMore(false);
     setMoveProblem(null);
+    setHoldDialogOpen(false);
+    setHoldError(null);
+    setManualTimeOpen(false);
+    setTimeError(null);
     if (selected !== null) loadDetail(selected);
   }, [selected, loadDetail]);
+
+  // Tick operational durations once a minute (DESIGN.md: never animate, out of live regions).
+  useEffect(() => {
+    if (!selected) return;
+    setNowIso(new Date().toISOString());
+    const id = setInterval(() => setNowIso(new Date().toISOString()), 60_000);
+    return () => clearInterval(id);
+  }, [selected]);
+
+  useEffect(
+    () => () => {
+      if (guardTimer.current) clearTimeout(guardTimer.current);
+    },
+    [],
+  );
+
+  const armGuard = useCallback((ms: number) => {
+    if (guardTimer.current) clearTimeout(guardTimer.current);
+    setStartGuarded(true);
+    guardTimer.current = setTimeout(() => {
+      setStartGuarded(false);
+      guardTimer.current = null;
+    }, ms);
+  }, []);
+
+  const refreshHoldReasons = useCallback(async () => {
+    const res = await works.holdReasons();
+    if (res.ok) setHoldReasons(res.value.reasons);
+  }, [works]);
 
   const listed = queueOf(orders, shown, query, chosen);
   const queue = queueOf(orders, shown, query);
@@ -328,6 +400,176 @@ export function WorkOrdersPage({
       return;
     }
     setMoveProblem(refusalText(result.error, codeOf(order), null));
+    if (refusalReloads(result.error)) refused();
+  };
+
+  const holdViewer = useMemo(
+    () => ({
+      id: personId,
+      name:
+        plan.people.find((p) => p.id === personId)?.name ?? session.person.name,
+      roles,
+    }),
+    [personId, plan.people, session.person.name, roles],
+  );
+
+  const canHold = order
+    ? mayHoldOrder(order, holdViewer, may, plan.crews)
+    : false;
+
+  const holdPanel = detail
+    ? holdPanelOf(detail, holdViewer, may, plan.crews, site.time_zone, nowIso)
+    : null;
+
+  const timeStrip = detail
+    ? timeStripOf(
+        detail,
+        holdViewer,
+        plan.people,
+        plan.crews,
+        site.time_zone,
+        nowIso,
+      )
+    : null;
+
+  const timersWarning = detail
+    ? stoppedTimersWarning(
+        detail,
+        holdViewer,
+        plan.people,
+        site.time_zone,
+        nowIso,
+      )
+    : { text: null, count: 0, includesViewer: false };
+
+  const openPutOnHold = () => {
+    setPopover(false);
+    setHoldError(null);
+    setHoldDialogOpen(true);
+    void refreshHoldReasons();
+  };
+
+  const submitHold = async (reasonKey: string, note: string | null) => {
+    if (!order || !isHoldable(order.status) || holdBusy) return;
+    setHoldBusy(true);
+    setHoldError(null);
+    const holdId = crypto.randomUUID();
+    const stoppedBefore = timersWarning;
+    const result = await works.hold(order.id, {
+      from: order.status as HoldableStatus,
+      hold_id: holdId,
+      reason_key: reasonKey,
+      note,
+    });
+    setHoldBusy(false);
+    if (result.ok) {
+      const reasonName =
+        holdReasons.find((r) => r.key === reasonKey)?.name ?? reasonKey;
+      const nowAt = new Date().toISOString();
+      setNowIso(nowAt);
+      setHoldDialogOpen(false);
+      armGuard(HOLD_GUARD_MS);
+      setAnnouncement(holdCopy.holdAnnouncement(stoppedBefore.includesViewer));
+      const orderId = order.id;
+      const orderCode = codeOf(result.value.work_order);
+      notify(
+        holdCopy.holdToast(
+          reasonName,
+          stoppedBefore.count,
+          siteClock(nowAt, site.time_zone),
+        ),
+        true,
+        {
+          label: holdCopy.undo,
+          run: () => {
+            void works.undoHold(orderId, holdId).then((undone) => {
+              if (undone.ok) {
+                setNowIso(new Date().toISOString());
+                notify(holdCopy.undoneToast(orderCode), true);
+              } else {
+                notify(holdCopy.undoRefusedToast);
+              }
+            });
+          },
+        },
+      );
+      return;
+    }
+    setHoldError(holdFailureMessage(result.error));
+    if (refusalReloads(result.error)) refused();
+  };
+
+  const handleResume = async () => {
+    if (!order || !holdPanel || moving) return;
+    setMoving(true);
+    setMoveProblem(null);
+    const result = await works.resume(order.id, holdPanel.holdId);
+    setMoving(false);
+    if (result.ok) {
+      setNowIso(new Date().toISOString());
+      armGuard(RESUME_GUARD_MS);
+      setAnnouncement(holdCopy.resumeAnnouncement(holdPanel.fromStatus));
+      notify(
+        holdCopy.resumedToast(
+          codeOf(result.value.work_order),
+          holdPanel.fromStatus,
+        ),
+        true,
+      );
+      requestAnimationFrame(() => {
+        startButtonRef.current?.focus();
+      });
+      return;
+    }
+    setMoveProblem(holdFailureMessage(result.error));
+    if (refusalReloads(result.error)) refused();
+  };
+
+  const handleTimer = async (kind: "start" | "stop") => {
+    if (!order || timeBusy) return;
+    setTimeBusy(true);
+    setMoveProblem(null);
+    const result = await works.logTime(
+      order.id,
+      kind === "start"
+        ? { kind: "start" }
+        : { kind: "stop", reason: "stopped_by_me" },
+    );
+    setTimeBusy(false);
+    if (result.ok) {
+      setNowIso(new Date().toISOString());
+      setAnnouncement(
+        kind === "start"
+          ? holdCopy.timerStartedAnnouncement
+          : holdCopy.timerStoppedAnnouncement,
+      );
+      return;
+    }
+    setMoveProblem(holdFailureMessage(result.error));
+    if (refusalReloads(result.error)) refused();
+  };
+
+  const handleManualTime = async (
+    startedAt: string,
+    endedAt: string,
+    duration: string,
+  ) => {
+    if (!order || timeBusy) return;
+    setTimeBusy(true);
+    setTimeError(null);
+    const result = await works.logTime(order.id, {
+      kind: "manual",
+      started_at: startedAt,
+      ended_at: endedAt,
+    });
+    setTimeBusy(false);
+    if (result.ok) {
+      setNowIso(new Date().toISOString());
+      setManualTimeOpen(false);
+      notify(holdCopy.manualTimeToast(duration), true);
+      return;
+    }
+    setTimeError(holdFailureMessage(result.error));
     if (refusalReloads(result.error)) refused();
   };
 
@@ -639,6 +881,22 @@ export function WorkOrdersPage({
                   ) : null}
                 </div>
               ) : null}
+              {holdPanel?.canResume ? (
+                <div className="wo-resume-group">
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--primary"
+                    disabled={!online || moving}
+                    aria-busy={moving ? true : undefined}
+                    onClick={() => void handleResume()}
+                  >
+                    {holdCopy.resumeWork}
+                  </button>
+                  <span className="wo-resume-consequence">
+                    {holdPanel.resumeConsequence}
+                  </span>
+                </div>
+              ) : null}
               {order.status === "closed" && reopenable ? (
                 <button
                   type="button"
@@ -656,12 +914,12 @@ export function WorkOrdersPage({
                   <Icon id="history" size={14} />
                   {words.reopenAction}
                 </button>
-              ) : options.length > 0 ? (
+              ) : options.length > 0 || canHold ? (
                 <div className="wo-status-anchor">
                   <button
                     ref={statusRef}
                     type="button"
-                    className="hum-btn hum-btn--primary"
+                    className={`hum-btn ${holdPanel?.canResume ? "hum-btn--secondary" : "hum-btn--primary"}`}
                     aria-haspopup="menu"
                     aria-expanded={popover}
                     aria-busy={moving ? true : undefined}
@@ -678,6 +936,7 @@ export function WorkOrdersPage({
                       anchor={statusRef}
                       busy={moving}
                       onPick={(o) => void pick(o)}
+                      onPutOnHold={canHold ? openPutOnHold : undefined}
                       onClose={() => setPopover(false)}
                     />
                   ) : null}
@@ -790,6 +1049,17 @@ export function WorkOrdersPage({
               }
               onActivity={() => setRailTab("activity")}
               onCrews={onCrews}
+              holdPanel={holdPanel}
+              timeStrip={timeStrip}
+              timeBusy={timeBusy}
+              startButtonRef={startButtonRef}
+              startGuarded={startGuarded}
+              onStartTimer={() => void handleTimer("start")}
+              onStopTimer={() => void handleTimer("stop")}
+              onAddTime={() => {
+                setTimeError(null);
+                setManualTimeOpen(true);
+              }}
             />
           ) : state?.kind === "failed" ? (
             <OpenFailed
@@ -813,6 +1083,34 @@ export function WorkOrdersPage({
         </aside>
       )}
       {dialogs}
+      {holdDialogOpen && order && isHoldable(order.status) ? (
+        <PutOnHoldDialog
+          order={order as WorkOrder & { status: HoldableStatus }}
+          siteName={site.name}
+          reasons={offeredHoldReasons(holdReasons)}
+          timersWarning={timersWarning.text}
+          online={online}
+          busy={holdBusy}
+          error={holdError}
+          onSubmit={(reasonKey, note) => void submitHold(reasonKey, note)}
+          onClose={() => setHoldDialogOpen(false)}
+        />
+      ) : null}
+      {manualTimeOpen && order ? (
+        <ManualTimeDialog
+          order={order}
+          online={online}
+          busy={timeBusy}
+          error={timeError}
+          onSubmit={(startedAt, endedAt, duration) =>
+            void handleManualTime(startedAt, endedAt, duration)
+          }
+          onClose={() => setManualTimeOpen(false)}
+        />
+      ) : null}
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </div>
     </>
   );
 }
@@ -821,6 +1119,7 @@ function StatusPill({ status }: { status: WorkOrderStatus }) {
   const tone = statusTone(status);
   return (
     <span className={`wo-pill is-${tone}`}>
+      {tone === "amber" ? <Icon id="hold" size={12} /> : null}
       {tone === "check" ? <Icon id="check" size={12} /> : null}
       {tone === "lock" ? <Icon id="lock" size={12} /> : null}
       {workOrderStatusLabels[status]}
@@ -1312,6 +1611,14 @@ function WorkOrderSheet({
   onOpenAsset,
   onActivity,
   onCrews,
+  holdPanel,
+  timeStrip,
+  timeBusy,
+  startButtonRef,
+  startGuarded,
+  onStartTimer,
+  onStopTimer,
+  onAddTime,
 }: {
   plan: PlanContext;
   /** The person plans work here (they see controls, not the planner note). */
@@ -1337,6 +1644,14 @@ function WorkOrderSheet({
   onOpenAsset?: () => void;
   onActivity: () => void;
   onCrews?: () => void;
+  holdPanel: HoldPanelView | null;
+  timeStrip: TimeStripView | null;
+  timeBusy: boolean;
+  startButtonRef: RefObject<HTMLButtonElement | null>;
+  startGuarded: boolean;
+  onStartTimer: () => void;
+  onStopTimer: () => void;
+  onAddTime: () => void;
 }) {
   const order = detail.work_order;
   const header = priorityHeader(order, timeZone);
@@ -1376,11 +1691,24 @@ function WorkOrderSheet({
         ) : null}
       </div>
       <ReviewBanner table="work_order" id={order.id} />
+      {holdPanel ? <HoldPanel panel={holdPanel} /> : null}
       {order.status === "cancelled" ? (
         <CancelledBlock detail={detail} timeZone={timeZone} />
       ) : (
         <StatusBlock detail={detail} loading={loading} timeZone={timeZone} />
       )}
+      {timeStrip ? (
+        <TimeWorkedStrip
+          strip={timeStrip}
+          online={online}
+          busy={timeBusy}
+          startButtonRef={startButtonRef}
+          startGuarded={startGuarded}
+          onStartTimer={onStartTimer}
+          onStopTimer={onStopTimer}
+          onAddTime={onAddTime}
+        />
+      ) : null}
       <Readiness
         order={order}
         may={mayForOrder(order, may, viewer, plan.crews)}

@@ -60,6 +60,7 @@ import { useFlags } from "../flags/useFlags.ts";
 import type { FlagsApi } from "../flags-api.ts";
 import { flagsCopy } from "../flags-copy.ts";
 import { assetFlagsFor, flagListFor } from "../flags-model.ts";
+import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
 import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
 import { AssetRail } from "../locations/AssetPage.tsx";
@@ -128,6 +129,7 @@ export type ShellSites = Omit<
   | "onAudit"
   | "onAi"
   | "onPriority"
+  | "onHoldReasons"
   | "onRequestLinks"
   | "onCrews"
 > & {
@@ -369,14 +371,19 @@ export function Shell({
   const mayCrews =
     workOrders?.schedule !== undefined && crewsAccess(session) !== null;
   const [priorityDirty, setPriorityDirty] = useState(false);
+  const [holdReasonsDirty, setHoldReasonsDirty] = useState(false);
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
-  /** Settings › Priority with unsaved changes asks before anything leaves it. */
+  /** Settings › Priority / Hold reasons with unsaved changes asks before anything leaves it. */
   const guard = useCallback(
     (go: () => void) => {
-      if (page === "priority" && priorityDirty) setLeaving(() => go);
+      if (
+        (page === "priority" && priorityDirty) ||
+        (page === "hold-reasons" && holdReasonsDirty)
+      )
+        setLeaving(() => go);
       else go();
     },
-    [page, priorityDirty],
+    [page, priorityDirty, holdReasonsDirty],
   );
   // Request links (#167) are an Admin's, like AI settings.
   const requestLinksApi = useMemo(() => createRequestLinksApi(), []);
@@ -417,6 +424,7 @@ export function Shell({
             ? "assets"
             : (page === "ai" && !mayAi) ||
                 (page === "priority" && !mayPriority) ||
+                (page === "hold-reasons" && !mayPriority) ||
                 (page === "request-links" && !mayRequestLinks) ||
                 (page === "crews" && !mayCrews)
               ? managesSites(session)
@@ -838,7 +846,7 @@ export function Shell({
     <AuditContext.Provider value={auditContext}>
       <ReviewContext.Provider value={reviewContext}>
         <div
-          className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "request-links" || settings === "crews" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "request-links" || settings === "crews" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -950,6 +958,9 @@ export function Shell({
                 onAssetTypes: () => setPage("asset-types"),
                 onAudit: mayTrail ? () => openTrail(null) : undefined,
                 onPriority: mayPriority ? () => setPage("priority") : undefined,
+                onHoldReasons: mayPriority
+                  ? () => setPage("hold-reasons")
+                  : undefined,
                 onRequestLinks,
                 onCrews: mayCrews ? () => setPage("crews") : undefined,
               }}
@@ -1002,6 +1013,9 @@ export function Shell({
                   ? () => guard(() => openTrail(null))
                   : undefined,
                 onAi: mayAi ? () => guard(() => setPage("ai")) : undefined,
+                onHoldReasons: mayPriority
+                  ? () => guard(() => setPage("hold-reasons"))
+                  : undefined,
                 onRequestLinks: onRequestLinks
                   ? () => guard(onRequestLinks)
                   : undefined,
@@ -1010,6 +1024,40 @@ export function Shell({
                   : undefined,
               }}
               onDirty={setPriorityDirty}
+              onRefused={sites.onSitesChanged}
+            />
+          ) : settings === "hold-reasons" && workOrders ? (
+            <HoldReasonsPage
+              key={site.id}
+              session={session}
+              organisation={sites.organisation}
+              api={workOrders.api}
+              online={sites.online}
+              layout={layout}
+              notify={notify}
+              nav={{
+                onSites: managesSites(session)
+                  ? () => guard(() => setPage("sites"))
+                  : undefined,
+                onPeople: mayPeople
+                  ? () => guard(() => setPage("people"))
+                  : undefined,
+                onAssetTypes: () => guard(() => setPage("asset-types")),
+                onAudit: mayTrail
+                  ? () => guard(() => openTrail(null))
+                  : undefined,
+                onAi: mayAi ? () => guard(() => setPage("ai")) : undefined,
+                onPriority: mayPriority
+                  ? () => guard(() => setPage("priority"))
+                  : undefined,
+                onRequestLinks: onRequestLinks
+                  ? () => guard(onRequestLinks)
+                  : undefined,
+                onCrews: mayCrews
+                  ? () => guard(() => setPage("crews"))
+                  : undefined,
+              }}
+              onDirty={setHoldReasonsDirty}
               onRefused={sites.onSitesChanged}
             />
           ) : settings === "crews" && workOrders?.schedule ? (
@@ -1030,6 +1078,9 @@ export function Shell({
                 onAudit: mayTrail ? () => openTrail(null) : undefined,
                 onAi: mayAi ? () => setPage("ai") : undefined,
                 onPriority: mayPriority ? () => setPage("priority") : undefined,
+                onHoldReasons: mayPriority
+                  ? () => setPage("hold-reasons")
+                  : undefined,
                 onRequestLinks,
               }}
               onRefused={sites.onSitesChanged}
@@ -1058,6 +1109,9 @@ export function Shell({
               onAudit={mayTrail ? () => openTrail(null) : undefined}
               onAi={mayAi ? () => setPage("ai") : undefined}
               onPriority={mayPriority ? () => setPage("priority") : undefined}
+              onHoldReasons={
+                mayPriority ? () => setPage("hold-reasons") : undefined
+              }
               onRequestLinks={onRequestLinks}
               onCrews={mayCrews ? () => setPage("crews") : undefined}
             />
