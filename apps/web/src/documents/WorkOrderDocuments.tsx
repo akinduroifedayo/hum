@@ -249,6 +249,7 @@ export function WorkOrderDocuments({
             })
           }
           maxBytes={list.max_file_bytes}
+          online={online}
           onClose={(title) => {
             setAdding(false);
             if (title) {
@@ -373,7 +374,7 @@ function Instruction({
             >
               {confirm.problem ? words.close : words.keepVersion(confirm.from)}
             </button>
-            {confirm.problem ? null : (
+            {confirm.problem || !online ? null : (
               <button
                 type="button"
                 className="hum-btn"

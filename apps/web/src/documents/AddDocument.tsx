@@ -32,10 +32,13 @@ export function AddDocument({
   maxBytes,
   version,
   instruction = false,
+  online,
   onClose,
 }: {
   ports: (title: string, safety: boolean) => UploadPorts<DocumentsFailure>;
   maxBytes: number;
+  /** Offline the upload is hidden, never greyed, and what was picked stays. */
+  online: boolean;
   /** A work order's instruction: its own heading and the Safety procedure mark. */
   instruction?: boolean;
   /** A new version of this document: no title field. */
@@ -149,7 +152,7 @@ export function AddDocument({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          if (online) void submit();
         }}
       >
         <h2 id={titleId} className="hum-type-title-section">
@@ -245,11 +248,16 @@ export function AddDocument({
             </span>
           </div>
         ) : null}
-        {phase.kind === "failed" ? (
+        {phase.kind === "failed" && online ? (
           <p className="hum-field-error" role="alert">
             {phase.message}
           </p>
         ) : null}
+        {online || sending ? null : (
+          <p className="doc-muted" role="status">
+            {words.noConnection}
+          </p>
+        )}
         <div className="doc-dialog-actions">
           <button
             type="button"
@@ -259,13 +267,15 @@ export function AddDocument({
           >
             {words.cancel}
           </button>
-          <button
-            type="submit"
-            className="hum-btn"
-            disabled={!file || tooLarge || sending}
-          >
-            {phase.kind === "failed" ? words.tryAgain : words.upload}
-          </button>
+          {online || sending ? (
+            <button
+              type="submit"
+              className="hum-btn"
+              disabled={!file || tooLarge || sending}
+            >
+              {phase.kind === "failed" ? words.tryAgain : words.upload}
+            </button>
+          ) : null}
         </div>
       </form>
     </dialog>

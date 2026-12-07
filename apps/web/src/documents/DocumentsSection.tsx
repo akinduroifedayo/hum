@@ -182,6 +182,7 @@ export function DocumentsSection({
         <AddDocument
           ports={(title) => api.uploadTo({ kind: "new", owner, title })}
           maxBytes={list.max_file_bytes}
+          online={online}
           onClose={(title) => {
             setAdding(false);
             if (title) {

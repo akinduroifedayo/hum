@@ -328,6 +328,7 @@ export function DocumentDialog({
         <AddDocument
           version={{ title: detail.title }}
           maxBytes={detail.max_file_bytes}
+          online={online}
           ports={() => api.uploadTo({ kind: "version", documentId })}
           onClose={async (title) => {
             setUploading(false);
