@@ -708,6 +708,13 @@ describe("first-run steps", () => {
     );
   });
 
+  it("keeps the Chicago label when the native formatter shortens Central Time", (t) => {
+    t.mock.method(Intl.DateTimeFormat.prototype, "formatToParts", () => [
+      { type: "timeZoneName", value: "Central" },
+    ]);
+    assert.equal(timeZoneLabel("America/Chicago"), "Central Time (Chicago)");
+  });
+
   it("names time zones in plain words first", () => {
     assert.equal(timeZoneLabel("America/Chicago"), "Central Time (Chicago)");
     assert.equal(timeZoneLabel("America/Edmonton"), "Mountain Time (Edmonton)");
