@@ -448,9 +448,7 @@ export function CloseOutSettingsPage({
         </form>
         {retired.length > 0 ? (
           <>
-            <p className="wo-muted">
-              {words.retiredHeading} · {words.retiredNote}
-            </p>
+            <p className="wo-muted">{words.retiredNote}</p>
             <ul className="wo-hold-settings-list">{retired.map(row)}</ul>
           </>
         ) : null}

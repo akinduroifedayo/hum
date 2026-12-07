@@ -803,10 +803,11 @@ export function CloseOutSummary({
               <p>{problem}</p>
             </div>
           ) : null}
+          {/* The header's Change status stays the view's one primary. */}
           <div className="co-actions">
             <button
               type="button"
-              className="hum-btn hum-btn--primary"
+              className="hum-btn hum-btn--secondary"
               disabled={!online || busy}
               aria-busy={busy ? true : undefined}
               onClick={() => void confirmFor()}

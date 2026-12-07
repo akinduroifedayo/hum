@@ -43,7 +43,6 @@ export const closeOutSettingsCopy = {
   retireLabel: (name: string) => `Retire ${name}`,
   restore: "Restore",
   restoreLabel: (name: string) => `Restore ${name}`,
-  retiredHeading: "Retired",
   retiredNote:
     "Retired choices aren’t offered on new close-outs and stay on past ones.",
   save: "Save changes",
