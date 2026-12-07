@@ -1280,6 +1280,17 @@ td.wo-muted {
   font-weight: 600;
   white-space: nowrap;
 }
+.asset-stopped {
+  color: var(--signal-redline-text);
+  font-weight: 600;
+}
+
+.asset-downtime-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .wo-follow-up-source {
   display: flex;
   align-items: center;

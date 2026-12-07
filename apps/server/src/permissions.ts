@@ -152,6 +152,15 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "planWorkOrders",
   },
+  "POST /api/sites/:siteId/asset-downtime": {
+    kind: "action",
+    action: "recordAssetDowntime",
+  },
+  "POST /api/asset-downtime/:id/command": {
+    kind: "anyOf",
+    actions: ["recordAssetDowntime", "correctAssetDowntime"],
+    why: "an assigned Technician records the restart, and a Supervisor corrects the times with a reason (WO rule 14, #170)",
+  },
   "GET /api/work-orders/:id": read,
   "PATCH /api/work-orders/:id": {
     kind: "anyOf",
