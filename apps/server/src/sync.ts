@@ -81,7 +81,12 @@ import {
   applyChecklistSignoff,
   workOrderCreateAction,
 } from "./checklists.ts";
-import { applyCloseOutCommand, checkCloseOutEdit } from "./close-out.ts";
+import {
+  applyCloseOutCommand,
+  type CloseOutDrafting,
+  checkCloseOutEdit,
+  NO_DRAFTING,
+} from "./close-out.ts";
 import {
   conflictVisibility,
   holdUndo,
@@ -431,6 +436,7 @@ interface RecordCommand {
 function recordCommand(
   table: string,
   fields: Record<string, Json>,
+  drafting: CloseOutDrafting,
 ): RecordCommand | null {
   if (table === "asset_downtime") {
     const command = parseDowntimeCommand(fields);
@@ -484,12 +490,8 @@ function recordCommand(
             "SELECT version, field_versions FROM work_order_closeout WHERE id = $1",
             [id],
           );
-          return {
-            row: row.rows[0] as Pick<
-              RecordFields,
-              "version" | "field_versions"
-            >,
-          };
+          // Dismissing a draft (#165) writes no close-out: none may exist.
+          return { row: row.rows[0] ?? { version: 0, field_versions: {} } };
         },
       }
     );
@@ -504,7 +506,16 @@ function recordCommand(
       command && {
         kind: command.kind,
         apply: (tx, person, id, site, at, now) =>
-          applyWorkOrderOrPriority(tx, person, id, command, site, at, now),
+          applyWorkOrderOrPriority(
+            tx,
+            person,
+            id,
+            command,
+            site,
+            at,
+            now,
+            drafting,
+          ),
       }
     );
   }
@@ -594,9 +605,15 @@ export function createSyncService({
   photoPageLimit = PHOTO_PAGE_LIMIT,
   now = Date.now,
   proofs = processNameplateProofs,
+  drafting = NO_DRAFTING,
 }: {
   pool: Pool;
   proofs?: ReturnType<typeof createNameplateProofs>;
+  /**
+   * Whether a site drafts close-outs (#165): the Complete gate asks it, and
+   * each pull tells the phone which of its sites do.
+   */
+  drafting?: CloseOutDrafting;
   registry?: readonly SyncedTable[];
   pageSize?: number;
   /** The most flag photos one pull carries, across every site's page. */
@@ -1010,7 +1027,7 @@ export function createSyncService({
     author: Author,
   ): Promise<Receipt> {
     if (entry.table === "equipment_flag") return flagCommand(tx, who, change);
-    const parsed = recordCommand(entry.table, change.fields);
+    const parsed = recordCommand(entry.table, change.fields, drafting);
     const needs =
       parsed && "commands" in entry ? entry.commands?.[parsed.kind] : undefined;
     if (!parsed || !needs) return refuse(change, "invalid", "bad_request");
@@ -2004,7 +2021,9 @@ export function createSyncService({
         authorHeld,
       });
     const parsed =
-      sent.op === "command" ? recordCommand(entry.table, sent.fields) : null;
+      sent.op === "command"
+        ? recordCommand(entry.table, sent.fields, drafting)
+        : null;
     const needs =
       sent.op === "command"
         ? parsed && entry.commands?.[parsed.kind]
@@ -2555,10 +2574,12 @@ export function createSyncService({
           [who.person_id],
         );
         await client.query("COMMIT");
+        const drafts = await Promise.all(sites.map((site) => drafting(site)));
         return {
           sites,
           pages,
           access: access.rows[0]?.access_generation ?? 0,
+          close_out_drafting: sites.filter((_, i) => drafts[i]),
         };
       } catch (err) {
         await client.query("ROLLBACK").catch(() => {});

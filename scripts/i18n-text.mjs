@@ -138,12 +138,8 @@ function calleeName(call) {
 
 function propName(name) {
   if (ts.isComputedPropertyName(name)) return stringOf(name.expression) ?? "";
-  if (
-    ts.isIdentifier(name) ||
-    ts.isStringLiteral(name) ||
-    ts.isPrivateIdentifier(name)
-  )
-    return name.text;
+  if (ts.isPrivateIdentifier(name)) return name.text.slice(1);
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name)) return name.text;
   return "";
 }
 
@@ -262,6 +258,8 @@ function isCodePlace(literal) {
   if (ts.isJsxAttribute(parent)) return !isTextAttribute(parent);
   if (ts.isJsxExpression(parent) && ts.isJsxAttribute(parent.parent))
     return !isTextAttribute(parent.parent);
+  const input = spreadInputForValue(parent);
+  if (input) return !inputMayShowValue(input);
   return false;
 }
 
@@ -274,14 +272,30 @@ function literalIn(initializer) {
 // A prop that shows words, including the `value` of a button-like <input>.
 function isTextAttribute(attribute) {
   const name = attribute.name.getText();
-  if (TEXT_PROP.test(name)) return true;
+  return (
+    TEXT_PROP.test(name) ||
+    (name === "value" && inputMayShowValue(attribute.parent))
+  );
+}
+
+function spreadInputForValue(property) {
   if (
-    name !== "value" ||
-    attribute.parent.parent.tagName?.getText() !== "input"
+    !ts.isPropertyAssignment(property) ||
+    propName(property.name) !== "value" ||
+    !ts.isObjectLiteralExpression(property.parent)
   )
-    return false;
+    return undefined;
+  const spread = outermost(property.parent).parent;
+  return ts.isJsxSpreadAttribute(spread) &&
+    spread.parent.parent.tagName?.getText() === "input"
+    ? spread.parent
+    : undefined;
+}
+
+function inputMayShowValue(attributes) {
+  if (attributes.parent.tagName?.getText() !== "input") return false;
   // JSX applies props in order. A later spread may override an explicit type.
-  const properties = attribute.parent.properties;
+  const properties = attributes.properties;
   for (let index = properties.length - 1; index >= 0; index--) {
     const prop = properties[index];
     if (ts.isJsxSpreadAttribute(prop)) return true;
@@ -293,6 +307,8 @@ function isTextAttribute(attribute) {
       !ts.isNoSubstitutionTemplateLiteral(value)
     )
       return true;
+    // JSX attribute literals can encode the type with character references.
+    if (value === prop.initializer && value.text.includes("&")) return true;
     return ["submit", "button", "reset"].includes(value.text.toLowerCase());
   }
   return false;
@@ -330,8 +346,13 @@ function isShownPlace(source, node) {
   if (
     (ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)) &&
     parent.initializer === at
-  )
-    return TEXT_PROP.test(propName(parent.name));
+  ) {
+    const input = spreadInputForValue(parent);
+    return (
+      TEXT_PROP.test(propName(parent.name)) ||
+      (input !== undefined && inputMayShowValue(input))
+    );
+  }
   if (ts.isCallExpression(parent) && calleeName(parent) === "join")
     return /\p{L}/u.test(stringOf(node) ?? "");
   return false;
@@ -352,9 +373,13 @@ function ignoreCommentLines(source) {
     const start = node.getFullStart();
     const trivia = source.text.slice(start, node.getStart(source));
     for (const match of trivia.matchAll(/\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g)) {
-      const body = match[0].startsWith("//")
-        ? match[0].slice(2)
-        : match[0].slice(2, -2);
+      const lineComment = match[0].startsWith("//");
+      if (
+        !lineComment &&
+        (!ts.isJsxExpression(node.parent) || node.parent.expression)
+      )
+        continue;
+      const body = match[0].slice(2, lineComment ? undefined : -2);
       if (/^\s*i18n-ignore:\s*\S/.test(body)) {
         lines.add(
           source.getLineAndCharacterOfPosition(start + match.index).line,

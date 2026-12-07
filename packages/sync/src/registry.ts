@@ -242,6 +242,23 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     needs: "startAndCompleteWork",
     commands: closeOutCommandAction,
   },
+  // Hum's AI draft of a close-out (#165) and every decision on its fields
+  // (AI rule 6): drafted on the server, pulled so the phone shows the
+  // proposal and who decided offline. Confirming and dismissing come as
+  // close-out commands.
+  {
+    table: "closeout_draft",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+  },
+  {
+    table: "closeout_ai_field",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+    addOnly: true,
+  },
   // A work order's checklist steps (#171): built by a Planner on the web,
   // pulled so a phone runs the checklist with no signal.
   {
