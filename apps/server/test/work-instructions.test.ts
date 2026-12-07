@@ -59,7 +59,10 @@ async function call(
   };
 }
 
-function fileOf(name = "belt-change.pdf") {
+const DOCX =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+function fileOf(name = "belt-change.pdf", mimeType = "application/pdf") {
   const bytes = randomBytes(PART + 10);
   const parts: Uint8Array[] = [];
   for (let at = 0; at < bytes.length; at += PART)
@@ -69,7 +72,7 @@ function fileOf(name = "belt-change.pdf") {
     meta: {
       version_id: randomUUID(),
       file_name: name,
-      mime_type: "application/pdf",
+      mime_type: mimeType,
       byte_size: bytes.length,
       part_size: PART,
       part_count: parts.length,
@@ -95,7 +98,28 @@ async function upload(
       { "x-hum-part-sha256": hex(part) },
     );
   assert.ok(last?.body.verified_at, JSON.stringify(last?.body));
+  digests.set(versionId, file.meta.digest);
 }
+
+/** Each uploaded version's digest, which Approve sends back as the file it read. */
+const digests = new Map<string, string>();
+
+const approve = (
+  token: string,
+  versionId: string,
+  digest = digests.get(versionId),
+) =>
+  call(token, "POST", `/api/document-versions/${versionId}/approve`, {
+    digest,
+  });
+
+const approvedAt = async (versionId: string) =>
+  (
+    await h.pool.query<{ approved_at: Date | null }>(
+      "SELECT approved_at FROM document_version WHERE id = $1",
+      [versionId],
+    )
+  ).rows[0]?.approved_at;
 
 type Owner = {
   kind: "asset" | "location" | "asset_type" | "work_order";
@@ -108,8 +132,8 @@ async function add(
   owner: Owner,
   title: string,
   extra: Record<string, unknown> = {},
+  file = fileOf(),
 ) {
-  const file = fileOf();
   const made = await call(token, "POST", "/api/documents", {
     owner,
     title,
@@ -124,8 +148,11 @@ async function add(
   };
 }
 
-async function newVersion(token: string, documentId: string) {
-  const file = fileOf("belt-change-v2.pdf");
+async function newVersion(
+  token: string,
+  documentId: string,
+  file = fileOf("belt-change-v2.pdf"),
+) {
   const made = await call(
     token,
     "POST",
@@ -439,7 +466,12 @@ describe("safety procedures (Doc rule 6, AI rule 5)", () => {
     );
     assert.deepEqual(supervisor.state, {
       kind: "unapproved",
-      waiting: { version_id: lockout.version, number: 1, approve: true },
+      waiting: {
+        version_id: lockout.version,
+        number: 1,
+        mime_type: "application/pdf",
+        approve: true,
+      },
     });
     assert.deepEqual(supervisor.status, [
       "Safety procedure",
@@ -451,34 +483,17 @@ describe("safety procedures (Doc rule 6, AI rule 5)", () => {
 
     for (const role of ["Planner", "Technician", "Storekeeper"] as Role[])
       assert.equal(
-        (
-          await call(
-            as(role),
-            "POST",
-            `/api/document-versions/${lockout.version}/approve`,
-            {},
-          )
-        ).body.error,
+        (await approve(as(role), lockout.version)).body.error,
         "not_allowed",
         role,
       );
-    const approved = await call(
-      as("Supervisor"),
-      "POST",
-      `/api/document-versions/${lockout.version}/approve`,
-      {},
-    );
+    const approved = await approve(as("Supervisor"), lockout.version);
     assert.equal(approved.status, 200, JSON.stringify(approved.body));
     const issued = rowOf(approved, lockout.id);
     assert.equal(issued.state.kind, "issued");
     assert.equal(issued.state.issued.approval.by_name, "Supervisor Person");
     assert.equal(issued.state.issued.approval.role, "Supervisor");
-    const again = await call(
-      as("Manager"),
-      "POST",
-      `/api/document-versions/${lockout.version}/approve`,
-      {},
-    );
+    const again = await approve(as("Manager"), lockout.version);
     assert.equal(again.status, 200);
     assert.equal(
       rowOf(again, lockout.id).state.issued.approval.role,
@@ -498,6 +513,7 @@ describe("safety procedures (Doc rule 6, AI rule 5)", () => {
     assert.deepEqual(waiting.state.waiting, {
       version_id: v2,
       number: 2,
+      mime_type: "application/pdf",
       approve: true,
     });
     assert.ok(waiting.status.includes("v2 waiting for approval"));
@@ -517,12 +533,7 @@ describe("safety procedures (Doc rule 6, AI rule 5)", () => {
       "a field role sees only the issued, approved version",
     );
 
-    const later = await call(
-      as("Admin"),
-      "POST",
-      `/api/document-versions/${v2}/approve`,
-      {},
-    );
+    const later = await approve(as("Admin"), v2);
     assert.equal(later.status, 200);
     assert.equal(rowOf(later, lockout.id).open.id, lockout.version);
     const after = rowOf(await documentsOf(as("Technician"), wo), lockout.id);
@@ -551,14 +562,288 @@ describe("safety procedures (Doc rule 6, AI rule 5)", () => {
       { kind: "work_order", id: wo },
       "Belt steps",
     );
-    const notSafety = await call(
-      as("Supervisor"),
-      "POST",
-      `/api/document-versions/${plain.version}/approve`,
-      {},
-    );
+    const notSafety = await approve(as("Supervisor"), plain.version);
     assert.equal(notSafety.status, 409);
     assert.equal(notSafety.body.error, "document_not_safety");
+  });
+});
+
+describe("Approve vN is bound to the file Hum holds (Doc rule 6, #173)", () => {
+  /** A safety procedure on its own work order, v1 uploaded and waiting. */
+  async function procedure(plant: string, file = fileOf()) {
+    const s = await site(plant);
+    const wo = await workOrder(s);
+    const made = await add(
+      as("Planner"),
+      { kind: "work_order", id: wo },
+      "Lockout procedure",
+      { safety: true },
+      file,
+    );
+    return { wo, ...made };
+  }
+
+  const refused = async (
+    answer: Awaited<ReturnType<typeof approve>>,
+    status: number,
+    error: string,
+    versionId: string,
+  ) => {
+    assert.equal(answer.status, status, JSON.stringify(answer.body));
+    assert.equal(answer.body.error, error);
+    assert.equal(await approvedAt(versionId), null, "nothing was written");
+  };
+
+  it("returns 404 for an unknown version", async () => {
+    const answer = await approve(
+      as("Supervisor"),
+      randomUUID(),
+      "a".repeat(64),
+    );
+    assert.equal(answer.status, 404);
+    assert.equal(answer.body.error, "not_found");
+  });
+
+  it("refuses an archived procedure that no longer offers approval", async () => {
+    const lockout = await procedure("Bound Archive Plant");
+    const archived = await call(
+      as("Planner"),
+      "POST",
+      `/api/documents/${lockout.id}/archive`,
+      {},
+    );
+    assert.equal(archived.status, 200);
+    await refused(
+      await approve(as("Supervisor"), lockout.version),
+      409,
+      "document_version_not_waiting",
+      lockout.version,
+    );
+  });
+
+  it("refuses a role without approve power: 403 not_allowed", async () => {
+    const lockout = await procedure("Bound Role Plant");
+    for (const role of ["Planner", "Technician", "Storekeeper"] as Role[])
+      await refused(
+        await approve(as(role), lockout.version),
+        403,
+        "not_allowed",
+        lockout.version,
+      );
+  });
+
+  it("refuses a version that no longer waits, a newer one being approved: 409 document_version_not_waiting", async () => {
+    const lockout = await procedure("Bound Waiting Plant");
+    const v2 = await newVersion(as("Planner"), lockout.id);
+    assert.equal((await approve(as("Supervisor"), v2)).status, 200);
+    await refused(
+      await approve(as("Supervisor"), lockout.version),
+      409,
+      "document_version_not_waiting",
+      lockout.version,
+    );
+  });
+
+  it("refuses a file that isn't a PDF or image: 409 document_not_approvable", async () => {
+    const lockout = await procedure(
+      "Bound Type Plant",
+      fileOf("lockout.docx", DOCX),
+    );
+    await refused(
+      await approve(as("Supervisor"), lockout.version),
+      409,
+      "document_not_approvable",
+      lockout.version,
+    );
+  });
+
+  it("refuses a version whose upload never finished: 409 document_version_unverified", async () => {
+    const lockout = await procedure("Bound Upload Plant");
+    const file = fileOf("lockout-v2.pdf");
+    const started = await call(
+      as("Planner"),
+      "POST",
+      `/api/documents/${lockout.id}/versions`,
+      file.meta,
+    );
+    assert.equal(started.status, 201, JSON.stringify(started.body));
+    await refused(
+      await approve(
+        as("Supervisor"),
+        started.body.version_id,
+        file.meta.digest,
+      ),
+      409,
+      "document_version_unverified",
+      started.body.version_id,
+    );
+  });
+
+  it("refuses a digest that isn't the stored file's, and a body with none: 409 document_digest_mismatch", async () => {
+    const lockout = await procedure("Bound Digest Plant");
+    const other = fileOf().meta.digest;
+    for (const digest of [other, "", "not a digest", 7, null])
+      await refused(
+        await call(
+          as("Supervisor"),
+          "POST",
+          `/api/document-versions/${lockout.version}/approve`,
+          { digest },
+        ),
+        409,
+        "document_digest_mismatch",
+        lockout.version,
+      );
+    for (const body of [{}, []])
+      await refused(
+        await call(
+          as("Supervisor"),
+          "POST",
+          `/api/document-versions/${lockout.version}/approve`,
+          body,
+        ),
+        409,
+        "document_digest_mismatch",
+        lockout.version,
+      );
+    assert.equal(
+      (await approve(as("Supervisor"), lockout.version)).status,
+      200,
+    );
+  });
+
+  it("refuses a document that isn't a safety procedure: 409 document_not_safety", async () => {
+    const s = await site("Bound Plain Plant");
+    const wo = await workOrder(s);
+    const plain = await add(
+      as("Planner"),
+      { kind: "work_order", id: wo },
+      "Belt steps",
+    );
+    await refused(
+      await approve(as("Supervisor"), plain.version),
+      409,
+      "document_not_safety",
+      plain.version,
+    );
+    const manual = await add(
+      as("Planner"),
+      { kind: "asset", id: s.asset },
+      "Drive manual",
+    );
+    await refused(
+      await approve(as("Supervisor"), manual.version),
+      409,
+      "document_not_safety",
+      manual.version,
+    );
+  });
+
+  it("approves v2 by its own digest while v3 waits, and v3 still waits (2A)", async () => {
+    const lockout = await procedure("Bound Newer Plant");
+    assert.equal(
+      (await approve(as("Supervisor"), lockout.version)).status,
+      200,
+    );
+    const v2 = await newVersion(as("Planner"), lockout.id);
+    const v3 = await newVersion(as("Planner"), lockout.id);
+    await refused(
+      await approve(as("Supervisor"), v2, digests.get(v3)),
+      409,
+      "document_digest_mismatch",
+      v2,
+    );
+    const approved = await approve(as("Supervisor"), v2);
+    assert.equal(approved.status, 200, JSON.stringify(approved.body));
+    assert.ok(await approvedAt(v2));
+    assert.equal(await approvedAt(v3), null);
+    assert.deepEqual(rowOf(approved, lockout.id).state.waiting, {
+      version_id: v3,
+      number: 3,
+      mime_type: "application/pdf",
+      approve: true,
+    });
+  });
+
+  it("answers a repeat of an approved version with the current state, whatever it sends", async () => {
+    const lockout = await procedure("Bound Repeat Plant");
+    const first = await approve(as("Supervisor"), lockout.version);
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    const at = await approvedAt(lockout.version);
+    for (const body of [{ digest: digests.get(lockout.version) }, {}]) {
+      const again = await call(
+        as("Manager"),
+        "POST",
+        `/api/document-versions/${lockout.version}/approve`,
+        body,
+      );
+      assert.equal(again.status, 200, JSON.stringify(again.body));
+      assert.equal(
+        rowOf(again, lockout.id).state.issued.approval.role,
+        "Supervisor",
+      );
+    }
+    assert.deepEqual(await approvedAt(lockout.version), at);
+    assert.equal(
+      (await approve(as("Planner"), lockout.version)).body.error,
+      "not_allowed",
+    );
+  });
+
+  it("names a waiting version's file type only to those who already read that version", async () => {
+    const lockout = await procedure("Bound Field Plant");
+    assert.equal(
+      (await approve(as("Supervisor"), lockout.version)).status,
+      200,
+    );
+    const v2 = await newVersion(
+      as("Planner"),
+      lockout.id,
+      fileOf("lockout-v2.docx", DOCX),
+    );
+    const told: Role[] = [];
+    for (const role of roles) {
+      const answer = await documentsOf(as(role), lockout.wo);
+      const waiting =
+        answer.status === 200 ? rowOf(answer, lockout.id)?.state.waiting : null;
+      if (!waiting) {
+        assert.ok(
+          !JSON.stringify(answer.body).includes(DOCX),
+          `${role} is told nothing about v2`,
+        );
+        assert.notEqual((await content(as(role), v2)).status, 200, role);
+        continue;
+      }
+      told.push(role);
+      assert.deepEqual(
+        waiting,
+        {
+          version_id: v2,
+          number: 2,
+          mime_type: DOCX,
+          approve: ["Supervisor", "Manager", "Admin"].includes(role),
+        },
+        role,
+      );
+      const detail = await call(
+        as(role),
+        "GET",
+        `/api/documents/${lockout.id}`,
+      );
+      assert.equal(
+        (detail.body.versions as Answer[]).find((v) => v.id === v2)?.mime_type,
+        DOCX,
+        `${role} already reads v2's type on the document`,
+      );
+      assert.equal((await content(as(role), v2)).status, 200, role);
+    }
+    assert.deepEqual(told, [
+      "Planner",
+      "Storekeeper",
+      "Supervisor",
+      "Manager",
+      "Admin",
+    ]);
   });
 });
 
@@ -681,12 +966,7 @@ describe("Use vN (Doc rule 5)", () => {
       "Lockout procedure",
       { safety: true },
     );
-    await call(
-      as("Supervisor"),
-      "POST",
-      `/api/document-versions/${lockout.version}/approve`,
-      {},
-    );
+    await approve(as("Supervisor"), lockout.version);
     const v2 = await newVersion(as("Planner"), lockout.id);
     assert.equal(
       rowOf(await documentsOf(as("Planner"), wo), lockout.id).use_newest,
@@ -700,12 +980,7 @@ describe("Use vN (Doc rule 5)", () => {
     );
     assert.equal(refused.status, 409);
     assert.equal(refused.body.error, "document_version_unapproved");
-    await call(
-      as("Supervisor"),
-      "POST",
-      `/api/document-versions/${v2}/approve`,
-      {},
-    );
+    await approve(as("Supervisor"), v2);
     assert.deepEqual(
       rowOf(await documentsOf(as("Planner"), wo), lockout.id).use_newest,
       { version_id: v2, number: 2 },
@@ -782,12 +1057,7 @@ describe("the phone's documents (Doc rule 7)", () => {
         safety: true,
       },
     );
-    await call(
-      as("Supervisor"),
-      "POST",
-      `/api/document-versions/${lockout.version}/approve`,
-      {},
-    );
+    await approve(as("Supervisor"), lockout.version);
     await newVersion(as("Planner"), lockout.id);
     const draft = await add(
       as("Planner"),
@@ -915,12 +1185,7 @@ describe("the audit trail (Doc rule 8)", () => {
         safety: true,
       },
     );
-    await call(
-      as("Supervisor"),
-      "POST",
-      `/api/document-versions/${lockout.version}/approve`,
-      {},
-    );
+    await approve(as("Supervisor"), lockout.version);
     const activity = await call(
       as("Admin"),
       "GET",

@@ -1875,7 +1875,6 @@ export const web = {
   "web.documents-copy.words.empty": "No technical documents yet",
   "web.documents-copy.words.add": "Add technical document",
   "web.documents-copy.words.loading": "Loading documents",
-  "web.documents-copy.words.onlineOnly": "Online only",
   "web.documents-copy.words.refreshFailed":
     "Couldn't refresh documents. Showing the last list.",
   "web.documents-copy.words.loadFailed": "Couldn't load documents.",
@@ -1940,7 +1939,7 @@ export const web = {
   "web.documents-copy.words.newVersionAdded":
     "v{n} uploaded. It is now the newest.",
   "web.documents-copy.words.archivedToast": "{title} archived",
-  "web.documents-copy.words.sources.asset": "This asset",
+  "web.documents-copy.words.sources.asset": "On this asset",
   "web.documents-copy.words.sources.parent": "Parent assets",
   "web.documents-copy.words.sources.asset_type": "Asset type",
   "web.documents-copy.words.sources.location": "Location",
@@ -4294,4 +4293,56 @@ export const web = {
   "web.tokens-sample.sampleText.telemetry": "00:42:18 · 68.4 °C · AST-0304",
   "web.tokens-sample.buttonLabels.primary": "Mark met",
   "web.tokens-sample.buttonLabels.secondary": "Dismiss",
+  "web.documents-copy.words.reviewVersion": "Review v{n}",
+  "web.documents-copy.words.pageOf": "Page {page} of {pages}",
+  "web.documents-copy.words.instructionsAndDocuments":
+    "Instructions and documents",
+  "web.documents-copy.words.instructions": "Work instructions",
+  "web.documents-copy.words.instructionsCount": "Work instructions · {n}",
+  "web.documents-copy.words.emptyInstructions": "No work instructions yet",
+  "web.documents-copy.words.addInstruction": "Add work instruction",
+  "web.documents-copy.words.safetyProcedure": "Safety procedure",
+  "web.documents-copy.words.safetyHelp":
+    "A Supervisor, Manager or Admin approves each version before field work sees it.",
+  "web.documents-copy.words.issuedWithWorkOrder": "Issued with work order",
+  "web.documents-copy.words.waitingForApproval": "v{n} waiting for approval",
+  "web.documents-copy.words.notShownOnFieldWork":
+    "Waiting for approval · not shown on field work",
+  "web.documents-copy.words.approve": "Approve v{n}",
+  "web.documents-copy.words.approveBody":
+    "Check v{n} before approving. Field work sees only approved versions.",
+  "web.documents-copy.words.approveFailed":
+    "Couldn't approve this version. Try again.",
+  "web.documents-copy.words.approveNotOffered":
+    "You can't approve this version now. Hum's answer changed; ask an admin if that's wrong.",
+  "web.documents-copy.words.approveMismatch":
+    "What's on screen doesn't match Hum's file. Open it again, then approve.",
+  "web.documents-copy.words.approveNeedsPdf":
+    "Upload this procedure as a PDF or image to approve it.",
+  "web.documents-copy.words.approveNewer":
+    "v{newer} is newer. This approves v{n} only.",
+  "web.documents-copy.words.approvedToast": "v{n} approved",
+  "web.documents-copy.words.versionSummary": "Issued v{issued}",
+  "web.documents-copy.words.versionSummary.2":
+    "Issued v{issued} · Newest v{newest}",
+  "web.documents-copy.words.use": "Use v{n}",
+  "web.documents-copy.words.useTitle": "Use v{n} on {code}?",
+  "web.documents-copy.words.useBody":
+    "People on {code} will open v{to} instead of v{from}. If work starts first, it keeps v{from2}.",
+  "web.documents-copy.words.keepVersion": "Keep v{n}",
+  "web.documents-copy.words.usedToast": "{code} moved to v{n}",
+  "web.documents-copy.words.workStarted":
+    "Work started on {code}, so it keeps v{n}.",
+  "web.documents-copy.words.useFailed":
+    "Couldn't change the version. Try again.",
+  "web.documents-copy.words.keepOnPhones": "Keep on phones",
+  "web.documents-copy.words.keepHelp":
+    "Phones keep the newest version for the people assigned to work on this asset.",
+  "web.documents-copy.words.keepFailed":
+    "Couldn't change Keep on phones. Try again.",
+  "web.documents-copy.words.offlineNote":
+    "No connection. Adding, approving and changing documents need a connection; the web keeps nothing on this computer.",
+  "web.documents-copy.words.sourceNamed.parent": "From {name}",
+  "web.documents-copy.words.sourceNamed.asset_type": "From asset type {name}",
+  "web.documents-copy.words.sourceNamed.location": "From location {name}",
 } as const satisfies Catalog;
