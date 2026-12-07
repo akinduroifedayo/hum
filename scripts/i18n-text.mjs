@@ -35,7 +35,7 @@ const SKIP_FILES = new Set(["packages/session/src/asset-type-icons.ts"]);
 // JSX props that carry words. Any other prop (className, href, kind, ...) is
 // code, so its string is left alone.
 const TEXT_PROP =
-  /^(children|text|alt|title|placeholder|label|aria-label|aria-description|aria-valuetext|aria-roledescription|accessibilityLabel|accessibilityHint|accessibilityValue)$|(Label|Title|Text|Placeholder|Hint|Message|Description|Heading|Caption|Summary|Subtitle|Body|Help|Empty|Cta|Confirm|Prompt)$/;
+  /^(children|text|alt|title|placeholder|label|aria-label|aria-description|aria-valuetext|aria-roledescription|accessibilityLabel|accessibilityHint|accessibilityValue|hint|tooltip|caption|description|heading|subtitle|message|summary|help|prompt)$|(Label|Title|Text|Placeholder|Hint|Message|Description|Heading|Caption|Summary|Subtitle|Body|Help|Empty|Cta|Confirm|Prompt)$/;
 
 // Object keys whose string values are code even when they look like words.
 const CODE_KEY =
@@ -219,8 +219,7 @@ function isCodePlace(literal) {
       /Error$/.test(parent.expression.text)
     )
       return true;
-    if (ts.isCallExpression(parent) && CODE_CALL.test(calleeName(parent)))
-      return true;
+    if (isCodeCall(parent, node)) return true;
     if (
       ts.isCallExpression(parent) &&
       ts.isPropertyAccessExpression(parent.expression) &&
@@ -228,18 +227,18 @@ function isCodePlace(literal) {
       parent.expression.expression.text === "console"
     )
       return true;
-    if (
-      ts.isNewExpression(parent) &&
-      ts.isIdentifier(parent.expression) &&
-      CODE_CALL.test(parent.expression.text)
-    )
-      return true;
   }
   if (ts.isThrowStatement(parent)) return true;
+  // The options of a code call (`new Intl.ListFormat("en", { type })`) are
+  // code, except a field named like text. In a copy module only a
+  // constructor's options are.
   if (
     ts.isPropertyAssignment(parent) &&
     ts.isObjectLiteralExpression(parent.parent) &&
-    isCodeCall(parent.parent.parent, parent.parent)
+    isCodeCall(parent.parent.parent, parent.parent) &&
+    !TEXT_PROP.test(propName(parent.name)) &&
+    (!COPY_FILE.test(node.getSourceFile().fileName) ||
+      ts.isNewExpression(parent.parent.parent))
   )
     return true;
   if (ts.isJsxAttribute(parent)) return !isTextAttribute(parent);
@@ -278,6 +277,8 @@ function isShownPlace(source, node) {
   let at = node;
   while (
     isWrapper(at.parent) ||
+    (ts.isArrayLiteralExpression(at.parent) &&
+      ts.isJsxExpression(outermost(at.parent).parent)) ||
     (ts.isConditionalExpression(at.parent) && at.parent.condition !== at) ||
     (ts.isBinaryExpression(at.parent) &&
       [
@@ -296,7 +297,7 @@ function isShownPlace(source, node) {
   if (ts.isPropertyAssignment(parent) && parent.initializer === at)
     return TEXT_PROP.test(propName(parent.name));
   if (ts.isCallExpression(parent) && calleeName(parent) === "join")
-    return /\p{L}/u.test(stringOf(innermost(at)) ?? "");
+    return /\p{L}/u.test(stringOf(node) ?? "");
   return false;
 }
 

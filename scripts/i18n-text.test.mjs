@@ -173,3 +173,26 @@ test("type wrappers, computed keys, capital joiners and any script keep their pl
     [],
   );
 });
+
+test("joiners behind a condition, hints, text fields in call options and JSX arrays count", () => {
+  assert.deepEqual(
+    texts(
+      `const a = days.join(useOr ? " OR " : " and "); const b = days.join(sep ?? " and "); notices.set("status", { label: "ready", type: "info" });`,
+      "a.ts",
+    ),
+    ["OR", "and", "and", "ready"],
+  );
+  assert.deepEqual(
+    texts(
+      `const a = <><Press hint="Please retry later" /><span>{["ready", "OK"]}</span></>;`,
+    ),
+    ["Please retry later", "ready", "OK"],
+  );
+  assert.deepEqual(
+    texts(
+      `export const c = { x: () => notices.set("k", { foo: "ready" }), list: new Intl.ListFormat("en", { type: "conjunction" }) };`,
+      "apps/web/src/c-copy.ts",
+    ),
+    ["ready"],
+  );
+});
