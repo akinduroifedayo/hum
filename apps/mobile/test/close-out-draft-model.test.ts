@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   type CloseOut,
@@ -13,6 +14,7 @@ import {
   draftDecisionOf,
   draftRefusal,
   draftWaitingLine,
+  formSheetKeyboardOffset,
   offeredEdits,
   offlineCaptureLine,
   proposalOf,
@@ -353,5 +355,73 @@ describe("phone voice capture", () => {
       }).tapToToggle(),
       true,
     );
+  });
+});
+
+/**
+ * React Native 0.88's KeyboardAvoidingView `padding` rule
+ * (`_relativeKeyboardHeight`): the frame's bottom, measured in its parent,
+ * less the keyboard's screen top raised by the offset.
+ */
+const kavPadding = (frameBottom: number, keyboardTop: number, offset: number) =>
+  Math.max(frameBottom - (keyboardTop - offset), 0);
+
+describe("proposal editor keyboard (#390)", () => {
+  // iPhone 17 at accessibility-large, batch 4's 390-06 capture: the form
+  // sheet's top at 72pt on an 874pt window, the KeyboardAvoidingView 12pt
+  // into it and 790pt tall, the keyboard's top at 546pt.
+  const sheetTop = 72;
+  const window = 874;
+  const frameBottom = 12 + 790;
+  const keyboardTop = 546;
+  const barBottom = (offset: number) =>
+    sheetTop + frameBottom - kavPadding(frameBottom, keyboardTop, offset);
+
+  it("left the pinned actions 72pt under the keyboard with no offset", () => {
+    assert.equal(barBottom(0), 618);
+  });
+
+  it("ends the pinned actions at the keyboard's top in the iOS form sheet", () => {
+    const offset = formSheetKeyboardOffset({
+      platform: "ios",
+      windowHeight: window,
+      frameBottom,
+    });
+    assert.equal(offset, sheetTop);
+    assert.equal(barBottom(offset), keyboardTop);
+    assert.equal(kavPadding(frameBottom, window, offset), 0, "no keyboard");
+  });
+
+  it("keeps Android and an unmeasured frame as they were", () => {
+    assert.equal(
+      formSheetKeyboardOffset({
+        platform: "android",
+        windowHeight: window,
+        frameBottom,
+      }),
+      0,
+    );
+    assert.equal(
+      formSheetKeyboardOffset({
+        platform: "ios",
+        windowHeight: window,
+        frameBottom: null,
+      }),
+      0,
+    );
+  });
+
+  it("passes the offset to the proposal editor's KeyboardAvoidingView", () => {
+    const code = readFileSync(
+      new URL("../src/work-orders/CloseOutSheet.tsx", import.meta.url),
+      "utf8",
+    );
+    const editor = code.slice(code.indexOf("function ProposalTextEditor("));
+    const view = editor.slice(
+      editor.indexOf("<KeyboardAvoidingView"),
+      editor.indexOf("<PinnedBarScope"),
+    );
+    assert.match(view, /keyboardVerticalOffset=\{formSheetKeyboardOffset\(/);
+    assert.match(view, /onLayout=/);
   });
 });
