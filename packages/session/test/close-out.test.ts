@@ -5,6 +5,7 @@ import {
   closeOutChangesProblem,
   closeOutMissing,
   closeOutOf,
+  closeOutView,
   confirmProblem,
   DEFAULT_CLOSE_OUT_RULES,
   DEFAULT_PICK_LISTS,
@@ -568,5 +569,186 @@ describe("a late close-out edit or confirm (WO rule 18)", () => {
     };
     assert.deepEqual(lateCloseOutOf(row), row);
     assert.equal(lateCloseOutOf({ ...row, kind: "approve" }), null);
+  });
+});
+
+describe("the close-out a screen shows (#162 boards)", () => {
+  const MARCO = "00000000-0000-4000-8000-0000000000ac";
+  const PRIYA = "00000000-0000-4000-8000-0000000000b1";
+  const people = [
+    { id: DANA, name: "Dana Reyes" },
+    { id: MARCO, name: "Marco Vélez" },
+    { id: SAM, name: "Sam Kim" },
+    { id: PRIYA, name: "Priya Nair" },
+  ];
+  const assigned = { lead_id: MARCO, assignee_ids: [], crew_id: null };
+  const view = (extra: Partial<Parameters<typeof closeOutView>[0]> = {}) =>
+    closeOutView({
+      status: "in_progress",
+      workType: "corrective",
+      plan: assigned,
+      crews: [],
+      viewer: { id: MARCO, roles: ["Technician"] },
+      people,
+      timePersonIds: [MARCO],
+      setting: defaultCloseOutSetting,
+      closeOut: null,
+      workedMs: HOUR,
+      ...extra,
+    });
+
+  it("shows failure work's fields and time, and names the first gap", () => {
+    const v = view({
+      closeOut: closeOut({
+        problem: { key: firstKey("problem"), text: firstName("problem") },
+      }),
+    });
+    assert.deepEqual(v.mode, { kind: "edit" });
+    assert.deepEqual(
+      v.rows.map((r) => [r.field, r.required, r.missing]),
+      [
+        ["problem", true, false],
+        ["cause", true, true],
+        ["remedy", true, true],
+        ["parts", true, true],
+        ["time", true, false],
+      ],
+    );
+    assert.deepEqual(v.summary, { missing: 3, first: "cause" });
+    assert.equal(v.state.ready, false);
+  });
+
+  it("counts No parts used as an answer and waits only for the confirm", () => {
+    const v = view({ closeOut: filled({ parts_used: [] }) });
+    assert.deepEqual(v.summary, { missing: 0, first: null });
+    assert.equal(v.state.unconfirmed, true);
+    const confirmed = view({
+      closeOut: filled({ confirmed_at: "2026-12-06T10:00:00.000Z" }),
+    });
+    assert.equal(confirmed.state.ready, true);
+  });
+
+  it("shows routine work's checklist, time and an optional note, with no failure fields", () => {
+    const v = view({ workType: "preventive" });
+    assert.deepEqual(
+      v.rows.map((r) => [r.field, r.required]),
+      [
+        ["checklist", true],
+        ["time", true],
+        ["note", false],
+      ],
+    );
+    assert.equal(v.state.ready, true);
+    assert.equal(v.closeAutomatically, false);
+  });
+
+  it("says when a work type closes by itself and when no time is logged", () => {
+    const setting = {
+      rules: {
+        ...defaultCloseOutSetting.rules,
+        inspection: { required: ["time" as const], close_automatically: true },
+      },
+    };
+    const v = view({ workType: "inspection", setting, workedMs: 0 });
+    assert.equal(v.closeAutomatically, true);
+    assert.deepEqual(v.summary, { missing: 1, first: "time" });
+  });
+
+  it("lets anyone on unassigned work, and a Supervisor on anyone's, type it", () => {
+    const open = { lead_id: null, assignee_ids: [], crew_id: null };
+    assert.equal(
+      view({ plan: open, viewer: { id: DANA, roles: ["Technician"] } }).mode
+        .kind,
+      "edit",
+    );
+    assert.equal(
+      view({ viewer: { id: SAM, roles: ["Supervisor"] } }).mode.kind,
+      "edit",
+    );
+  });
+
+  it("has a Planner off the work wait for the lead and confirm in their place", () => {
+    const v = view({
+      viewer: { id: PRIYA, roles: ["Planner"] },
+      closeOut: filled(),
+    });
+    assert.deepEqual(v.mode, {
+      kind: "waiting_for",
+      technician: { id: MARCO, name: "Marco Vélez" },
+    });
+  });
+
+  it("skips the viewer and falls back to whoever logged time", () => {
+    const v = view({
+      plan: { lead_id: DANA, assignee_ids: [], crew_id: null },
+      viewer: { id: DANA, roles: ["Manager"] },
+      timePersonIds: [DANA, MARCO],
+    });
+    assert.deepEqual(v.mode, {
+      kind: "waiting_for",
+      technician: { id: MARCO, name: "Marco Vélez" },
+    });
+  });
+
+  it("reads only for another technician, after the confirm, or with no one to confirm for", () => {
+    assert.equal(
+      view({ viewer: { id: DANA, roles: ["Technician"] } }).mode.kind,
+      "read_only",
+    );
+    assert.equal(
+      view({
+        viewer: { id: PRIYA, roles: ["Admin"] },
+        closeOut: filled({ confirmed_at: "2026-12-06T10:00:00.000Z" }),
+      }).mode.kind,
+      "read_only",
+    );
+    assert.equal(
+      view({
+        plan: { lead_id: PRIYA, assignee_ids: [], crew_id: null },
+        viewer: { id: PRIYA, roles: ["Admin"] },
+        timePersonIds: [],
+      }).mode.kind,
+      "read_only",
+    );
+  });
+
+  it("reads only once Closed, or late while an entry after it is in review", () => {
+    const entry = {
+      review_id: SITE,
+      person_id: MARCO,
+      kind: "confirm" as const,
+      late_reason: "closed",
+      late_at: "2026-12-06T10:00:00.000Z",
+      status: "open" as const,
+      resolution: null,
+    };
+    assert.equal(view({ status: "closed" }).mode.kind, "read_only");
+    assert.deepEqual(view({ status: "closed", late: [entry] }).mode, {
+      kind: "late",
+      entries: [entry],
+    });
+    assert.equal(
+      view({
+        status: "closed",
+        late: [{ ...entry, status: "resolved", resolution: "noted" }],
+      }).mode.kind,
+      "read_only",
+    );
+  });
+
+  it("keeps a value a site no longer asks for on show", () => {
+    const v = view({
+      workType: "preventive",
+      closeOut: closeOut({ cause: { key: "other", text: "Belt slipped" } }),
+    });
+    assert.deepEqual(
+      v.rows.map((r) => [r.field, r.required]),
+      [
+        ["cause", false],
+        ["checklist", true],
+        ["time", true],
+        ["note", false],
+      ],
+    );
   });
 });

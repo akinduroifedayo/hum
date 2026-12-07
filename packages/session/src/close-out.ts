@@ -1,6 +1,11 @@
 import { isObject } from "./parse.ts";
-import type { Action } from "./roles.ts";
-import type { ReasonProblem } from "./work-order-lifecycle.ts";
+import { type Action, can, type Role } from "./roles.ts";
+import { mayWorkOn, type SiteCrew, type WorkOrderPlan } from "./schedule.ts";
+import {
+  isLocked,
+  type ReasonProblem,
+  type WorkOrderStatus,
+} from "./work-order-lifecycle.ts";
 import { isWorkType, type WorkType, workTypes } from "./work-orders.ts";
 
 // Close-out by hand (#162; WO rules 10, 11 and 23). What a technician
@@ -927,4 +932,154 @@ export function closeOutRuleFor(
   return isWorkType(workType)
     ? setting.rules[workType]
     : setting.rules.corrective;
+}
+
+// What a close-out screen shows (#162 boards P1 to P13, W1 to W4): one view
+// for web and phone, so both read WO rules 8, 10 and 11 the same way.
+
+/** The rows a close-out can show, in the order people see them. */
+export const closeOutRows = [
+  "problem",
+  "cause",
+  "remedy",
+  "parts",
+  "checklist",
+  "time",
+  "note",
+] as const;
+export type CloseOutRowField = (typeof closeOutRows)[number];
+
+export interface CloseOutRow {
+  field: CloseOutRowField;
+  required: boolean;
+  missing: boolean;
+}
+
+export type CloseOutMode =
+  /** The person types it and confirms it: the Start/Complete row with WO rule 8. */
+  | { kind: "edit" }
+  /** Q8: they may confirm in this technician's place, never type it. */
+  | { kind: "waiting_for"; technician: { id: string; name: string } }
+  | { kind: "read_only" }
+  /** WO rule 18: entries that reached Hum after Close or Cancel, in review. */
+  | { kind: "late"; entries: LateCloseOut[] };
+
+export interface CloseOutView {
+  mode: CloseOutMode;
+  rows: CloseOutRow[];
+  /** Required fields still empty, and the first of them to go to. */
+  summary: { missing: number; first: CloseOutRowField | null };
+  state: CloseOutState;
+  /** WO rule 10: Closed once Complete with its close-out confirmed. */
+  closeAutomatically: boolean;
+}
+
+const FAILURE_FIELDS: readonly CloseOutField[] = [
+  "problem",
+  "cause",
+  "remedy",
+  "parts",
+];
+
+/**
+ * The person to confirm for: the lead, else the first other technician,
+ * else the first person who logged time, never the viewer.
+ */
+function technicianOf(
+  plan: Pick<WorkOrderPlan, "lead_id" | "assignee_ids">,
+  timePersonIds: readonly string[],
+  people: readonly { id: string; name: string }[],
+  viewerId: string,
+): { id: string; name: string } | null {
+  const ids = [plan.lead_id, ...plan.assignee_ids, ...timePersonIds];
+  for (const pid of ids) {
+    if (pid === null || pid === viewerId) continue;
+    const person = people.find((p) => p.id === pid);
+    if (person) return { id: person.id, name: person.name };
+  }
+  return null;
+}
+
+/**
+ * The close-out as a screen shows it. Failure work shows problem, cause,
+ * remedy and parts; routine work its checklist and an optional note. Time
+ * always shows (it comes from people's timers), and so does any field that
+ * already holds a value. A person who may type it edits it; a Planner,
+ * Supervisor, Manager or Admin who may not waits for the technician and may
+ * confirm in their place (Q8); Closed and Cancelled work reads only, or
+ * late while an entry that arrived after it is in review.
+ */
+export function closeOutView(input: {
+  status: WorkOrderStatus;
+  workType: string;
+  plan: Pick<WorkOrderPlan, "lead_id" | "assignee_ids" | "crew_id">;
+  crews: readonly Pick<SiteCrew, "id" | "member_ids">[];
+  viewer: { id: string; roles: readonly Role[] };
+  people: readonly { id: string; name: string }[];
+  timePersonIds: readonly string[];
+  setting: Pick<CloseOutSetting, "rules">;
+  closeOut: CloseOut | null;
+  workedMs: number;
+  late?: readonly LateCloseOut[];
+}): CloseOutView {
+  const rule = closeOutRuleFor(input.setting, input.workType);
+  const state = closeOutMissing({
+    closeOut: input.closeOut,
+    rule,
+    workedMs: input.workedMs,
+  });
+  const failure = rule.required.some((f) => FAILURE_FIELDS.includes(f));
+  const c = input.closeOut;
+  const shows: Record<CloseOutRowField, boolean> = {
+    problem: failure || c?.problem != null,
+    cause: failure || c?.cause != null,
+    remedy: failure || c?.remedy != null,
+    parts: failure || c?.parts_used != null,
+    checklist: rule.required.includes("checklist"),
+    time: true,
+    note: !failure || c?.note != null,
+  };
+  const rows = closeOutRows
+    .filter((f) => shows[f])
+    .map((field): CloseOutRow => {
+      const required = field !== "note" && rule.required.includes(field);
+      return {
+        field,
+        required,
+        missing: field !== "note" && state.missing.includes(field),
+      };
+    });
+  const missingRows = rows.filter((r) => r.missing);
+
+  const { viewer } = input;
+  const openLate = (input.late ?? []).filter((e) => e.status === "open");
+  const technician = technicianOf(
+    input.plan,
+    input.timePersonIds,
+    input.people,
+    viewer.id,
+  );
+  const mode: CloseOutMode = isLocked(input.status)
+    ? openLate.length > 0
+      ? { kind: "late", entries: openLate }
+      : { kind: "read_only" }
+    : viewer.roles.some((r) => can(r, "startAndCompleteWork")) &&
+        mayWorkOn(input.plan, viewer.id, input.crews, viewer.roles)
+      ? { kind: "edit" }
+      : state.unconfirmed &&
+          technician !== null &&
+          viewer.roles.some((r) => can(r, "confirmCloseOutForTechnician"))
+        ? { kind: "waiting_for", technician }
+        : { kind: "read_only" };
+
+  return {
+    mode,
+    rows,
+    summary: {
+      missing: missingRows.length,
+      first: missingRows[0]?.field ?? null,
+    },
+    state,
+    closeAutomatically: rule.close_automatically,
+  };
 }
