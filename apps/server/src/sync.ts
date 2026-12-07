@@ -1556,6 +1556,15 @@ export function createSyncService({
         [sent.record_id],
       );
     else if (entry.table === "asset") await lockAssets(tx, conflict.site_id);
+    else if (entry.table === "request" && sent.op === "command") {
+      const decision = parseTriageDecision(sent.fields);
+      if (decision?.kind === "merge" && decision.related_request_id)
+        await tx.client.query(
+          `SELECT id FROM request WHERE site_id = $1 AND id = ANY($2::uuid[])
+           ORDER BY id FOR NO KEY UPDATE`,
+          [conflict.site_id, [sent.record_id, decision.related_request_id]],
+        );
+    }
   }
 
   async function reopen(tx: ActorTx, id: string): Promise<void> {

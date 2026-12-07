@@ -26,6 +26,7 @@ function servedRoutes(): string[] {
       workOrders: unused,
       media: unused,
       documents: unused,
+      requestSuggestions: unused,
     },
   });
   return [

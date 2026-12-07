@@ -14,6 +14,14 @@ export const triageCopy = {
   waiting: (n: number) => `${n} waiting`,
   oldestFirst: "Oldest first",
   footer: (n: number) => `Oldest first · ${n} waiting`,
+  suggestedFooter: (n: number) => `By urgency, then oldest · ${n} waiting`,
+  likelyDuplicate: (code: string) => `Likely ${code}`,
+  likelyFilter: (n: number) => `Likely duplicate ${n}`,
+  suggestion: "Hum’s suggestion",
+  suggestionHelp: "Nothing changes until you decide.",
+  why: (reason: string) => `Why: ${reason}`,
+  requestSource: "Request text",
+  humsMatch: "AI · Hum’s match",
   beforeToday: "Before today",
   today: "Today",
   oldest: (age: string) => `oldest ${age}`,
@@ -83,6 +91,10 @@ export const triageCopy = {
   mergeNote: (code: string, p: Priority) =>
     `${code} keeps Priority ${p}. Merging doesn’t change its priority or schedule.`,
   mergeInto: (code: string) => `Merge into ${code}`,
+  mergePair: (code: string) => `Merge 2 requests into ${code}`,
+  mergeRelated: (at: string) => `Also merge the ${at} request`,
+  relatedUnavailable:
+    "The related request is no longer waiting. You can still merge this request.",
   pickTarget: "Pick the work order to merge into.",
 
   rejectTitle: "Reject the request",

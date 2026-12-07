@@ -34,7 +34,7 @@ import {
  * by the deciding device, so a resend applies once and a phone can show it)
  * and what a Planner picks for it: a title, a work type and the urgency.
  */
-export type TriageDecision =
+type TriageChoice =
   | {
       kind: "approve";
       work_order_id: string;
@@ -42,8 +42,11 @@ export type TriageDecision =
       work_type: WorkType;
       urgency: Urgency;
     }
-  | { kind: "merge"; work_order_id: string }
+  | { kind: "merge"; work_order_id: string; related_request_id?: string }
   | { kind: "reject"; reason: string };
+
+/** The exact displayed proposal, when there was one. The human choice is still required. */
+export type TriageDecision = TriageChoice & { suggestion_id?: string };
 
 export type TriageKind = TriageDecision["kind"];
 
@@ -70,6 +73,7 @@ export const TRIAGE_REFUSALS = [
   "request_work_order_missing",
   "request_work_order_not_new",
   "request_work_order_locked",
+  "related_request_unavailable",
 ] as const;
 export type TriageRefusal = (typeof TRIAGE_REFUSALS)[number];
 
@@ -110,7 +114,17 @@ export function parseTriageDecision(value: unknown): TriageDecision | null {
   if (!isObject(value)) return null;
   const kind = value.kind;
   if (kind !== "approve" && kind !== "merge" && kind !== "reject") return null;
-  const keys = Object.keys(value);
+  const { suggestion_id, related_request_id, ...fields } = value;
+  if (suggestion_id !== undefined && !isId(suggestion_id)) return null;
+  if (
+    related_request_id !== undefined &&
+    (kind !== "merge" || !suggestion_id || !isId(related_request_id))
+  )
+    return null;
+  const suggestion = suggestion_id
+    ? { suggestion_id: suggestion_id.toLowerCase() }
+    : {};
+  const keys = Object.keys(fields);
   if (
     keys.length !== KEYS[kind].length ||
     keys.some((k) => !KEYS[kind].includes(k))
@@ -127,6 +141,7 @@ export function parseTriageDecision(value: unknown): TriageDecision | null {
         return null;
       return {
         kind,
+        ...suggestion,
         work_order_id: value.work_order_id.toLowerCase(),
         title: value.title,
         work_type: value.work_type,
@@ -134,10 +149,17 @@ export function parseTriageDecision(value: unknown): TriageDecision | null {
       };
     case "merge":
       if (!isId(value.work_order_id)) return null;
-      return { kind, work_order_id: value.work_order_id.toLowerCase() };
+      return {
+        kind,
+        ...suggestion,
+        work_order_id: value.work_order_id.toLowerCase(),
+        ...(related_request_id
+          ? { related_request_id: related_request_id.toLowerCase() }
+          : {}),
+      };
     case "reject":
       if (!isText(value.reason, 4 * MAX_TRIAGE_REASON_LENGTH)) return null;
-      return { kind, reason: value.reason };
+      return { kind, ...suggestion, reason: value.reason };
   }
 }
 
@@ -171,7 +193,7 @@ export function triageFields(decision: TriageDecision): Record<string, string> {
     case "merge":
       return { ...decision };
     case "reject":
-      return { kind: "reject", reason: decision.reason.trim() };
+      return { ...decision, reason: decision.reason.trim() };
   }
 }
 
