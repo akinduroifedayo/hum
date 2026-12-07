@@ -108,7 +108,11 @@ import {
   type ScheduleService,
   shiftsOf,
 } from "./schedule.ts";
-import { createWeekLockService, type WeekLockService } from "./week-lock.ts";
+import {
+  breakInWorkOrderIds,
+  createWeekLockService,
+  type WeekLockService,
+} from "./week-lock.ts";
 import {
   applyHoldCommand,
   applyTimeEntry,
@@ -120,6 +124,10 @@ import {
   timeOf,
 } from "./work-order-time.ts";
 
+type SiteWorkOrdersView = WorkOrdersView & {
+  break_in_work_order_ids?: string[];
+};
+
 export interface WorkOrdersService extends ScheduleService, WeekLockService {
   downtime: ReturnType<typeof createDowntimeService>;
   /** Checklists: building, templates, results and the sign-off (#171). */
@@ -127,7 +135,8 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
   list(
     personId: string,
     siteId: string,
-  ): Promise<WorkOrdersView | WorkOrderError>;
+    includeBreakIn?: boolean,
+  ): Promise<SiteWorkOrdersView | WorkOrderError>;
   detail(
     personId: string,
     id: string,
@@ -965,7 +974,7 @@ export function createWorkOrdersService({
     downtime: createDowntimeService(pool),
     checklists: createChecklistsService({ pool }),
 
-    async list(personId, siteId) {
+    async list(personId, siteId, includeBreakIn) {
       if (!(await readableSite(pool, personId, siteId)))
         return { error: "not_found" };
       const subTypes = await pool.query(
@@ -974,8 +983,18 @@ export function createWorkOrdersService({
          WHERE s.id = $1 AND t.deleted_at IS NULL ORDER BY t.work_type, t.name`,
         [siteId],
       );
+      const orders = await workOrdersAt(pool, siteId);
       return {
-        work_orders: await workOrdersAt(pool, siteId),
+        work_orders: orders,
+        ...(includeBreakIn
+          ? {
+              break_in_work_order_ids: await breakInWorkOrderIds(
+                pool,
+                siteId,
+                orders,
+              ),
+            }
+          : {}),
         sub_types: subTypes.rows
           .map(workSubTypeOf)
           .filter((t): t is WorkSubType => t !== null),

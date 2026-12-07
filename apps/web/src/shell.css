@@ -818,6 +818,10 @@ button.sync-pill {
   transform: translateX(-50%);
   pointer-events: none;
 }
+.shell-toast-region.is-work-area {
+  left: calc(var(--dock-width) + var(--space-lg));
+  transform: none;
+}
 .shell.is-narrow .shell-toast-region {
   left: var(--space-lg);
   right: var(--space-lg);

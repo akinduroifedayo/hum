@@ -18,6 +18,7 @@ import "./ai.css";
 import "./requests.css";
 import "./nameplate.css";
 import "./planner-week.css";
+import "./week.css";
 import "./schedule.css";
 import "./close-out.css";
 import { can, type Role, sampleSession, withRole } from "@hum/session";
