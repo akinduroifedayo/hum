@@ -319,11 +319,68 @@ export async function applyHoldCommand(
 }
 
 /**
+ * Complete writes stops as the completer at the move's device time. A timer
+ * that reached Hum first but started after that time ends where it started.
+ * Called by `applyWorkOrderCommand` under the work order's row lock, after
+ * the move into Complete, so a repeat finds nothing running.
+ */
+export async function stopTimersForComplete(
+  tx: ActorTx,
+  siteId: string,
+  workOrderId: string,
+  madeAt: Date | null,
+  now: () => number = Date.now,
+): Promise<void> {
+  const at = notAfterNow(madeAt, now()).toISOString();
+  const sheet = timeSheet(
+    await timeOf(tx.client, workOrderId),
+    await holdsOf(tx.client, workOrderId),
+    at,
+  );
+  for (const person of sheet.people) {
+    const spansComplete = person.intervals.some(
+      (interval) =>
+        !interval.manual &&
+        interval.started_at <= at &&
+        (interval.ended_at === null || interval.ended_at > at),
+    );
+    const stops = spansComplete ? [at] : [];
+    if (person.running && person.running > at) stops.push(person.running);
+    for (const endedAt of stops) {
+      await createRecord(tx, "work_order_time", {
+        site_id: siteId,
+        work_order_id: workOrderId,
+        person_id: person.person_id,
+        kind: "stop",
+        ended_at: endedAt,
+        stop_reason: "completed",
+      });
+    }
+  }
+}
+
+/** When the work order last moved into Complete, by the device's clock when earlier. */
+async function completedAt(db: Db, workOrderId: string): Promise<string> {
+  const res = await db.query<{ at: Date }>(
+    `SELECT least(coalesce(made_at, created_at), created_at) AS at
+     FROM work_order_event WHERE work_order_id = $1 AND to_status = 'complete'
+     ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [workOrderId],
+  );
+  const at = res.rows[0]?.at;
+  if (!at) throw new Error("complete work order has no move into Complete");
+  return at.toISOString();
+}
+
+/**
  * A person's own time on a work order (WO rule 8): a timer start or stop,
  * or a stretch added by hand. Entries are add-only; late time reaches
  * this write path after review. Online, a timer can't start during a hold.
  * An offline start before a hold stops where the hold began, even if work
  * has resumed. A start during the hold and a later stop are kept as entered.
+ * Complete is the same (#383): an offline start from before it stops where
+ * it moved into Complete, and an offline stop of a timer Complete already
+ * stopped is kept as entered and adds no time after it.
  */
 export async function applyTimeEntry(
   tx: ActorTx,
@@ -392,6 +449,11 @@ export async function applyTimeEntry(
     const stoppingHold = options.offline
       ? holds.find((h) => h.end_kind !== "undone" && at < h.started_at)
       : undefined;
+    // An offline start from before Complete stops where Complete did (#383).
+    const completed =
+      options.offline && !stoppingHold && order.status === "complete"
+        ? await completedAt(tx.client, workOrderId)
+        : null;
     const made = await createRecord<RecordFields & Record<string, unknown>>(
       tx,
       "work_order_time",
@@ -410,6 +472,15 @@ export async function applyTimeEntry(
         hold_id: stoppingHold.id,
         stop_reason: "hold",
       });
+    if (completed && at < completed)
+      await createRecord(tx, "work_order_time", {
+        site_id: order.site_id,
+        work_order_id: workOrderId,
+        person_id: personId,
+        kind: "stop",
+        ended_at: completed,
+        stop_reason: "completed",
+      });
     return { time: readTime(made) };
   }
 
@@ -419,9 +490,19 @@ export async function applyTimeEntry(
     last?.stopped_by_hold != null &&
     last.ended_at !== null &&
     at > last.ended_at;
-  if (!mine?.running && !afterHoldStop)
+  // A phone that hadn't seen Complete stop its timer: kept as entered, and
+  // it adds no time after Complete (#383).
+  const afterCompleteStop =
+    options.offline === true &&
+    mine?.intervals.findLast(
+      (interval) => !interval.manual && interval.started_at <= at,
+    )?.stop_reason === "completed";
+  if (!mine?.running && !afterHoldStop && !afterCompleteStop)
     return { error: "work_order_timer_not_running" };
-  const ended = mine?.running && at < mine.running ? mine.running : at;
+  const ended =
+    !afterCompleteStop && mine?.running && at < mine.running
+      ? mine.running
+      : at;
   const made = await createRecord<RecordFields & Record<string, unknown>>(
     tx,
     "work_order_time",
