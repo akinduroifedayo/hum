@@ -666,7 +666,8 @@
     inset-inline-end: var(--space-lg);
   }
   .doc-actions-wide,
-  .doc-side > .doc-archive {
+  .doc-side > .doc-archive,
+  .doc-side:not(:has(> :not(.doc-archive))) {
     display: none;
   }
   .doc-more {

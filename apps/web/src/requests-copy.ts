@@ -26,7 +26,6 @@ export const requestsCopy = {
     "Add a photo if you can",
     "Keep the link to follow it",
   ],
-  photo: "Photo",
   addPhoto: "Add photo",
   photoCount: (n: number, limit: number) => `${n} of ${limit}`,
   removePhoto: (name: string) => `Remove ${name}`,

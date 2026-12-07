@@ -200,7 +200,7 @@ export function triageFields(decision: TriageDecision): Record<string, string> {
 /** `Already fixed`, ...: starters that fill the reason and stay editable (`147-06`). */
 export const rejectStarters = [
   "Already fixed",
-  "Not a maintenance job",
+  "Not maintenance work",
   "Not enough detail to act on",
 ] as const;
 

@@ -50,7 +50,6 @@ import {
   keyAction,
   mergeTargets,
   openWorkOn,
-  placeLine,
   placeName,
   priorityLines,
   REASON_MAX,
@@ -376,7 +375,11 @@ export function TriagePage({
                       suggestion={suggestions[r.id]}
                       duplicate={likelyOrder(r.id)?.code}
                       selected={r.id === current?.id}
-                      place={placeLine(r, assetById, placeById)}
+                      place={
+                        (r.asset_id ? assetById.get(r.asset_id)?.name : null) ??
+                        placeById.get(r.location_id)?.name ??
+                        "—"
+                      }
                       openWork={openWorkOn(orders, r.asset_id)[0] ?? null}
                       timeZone={timeZone}
                       onOpen={() => choose(r.id)}
@@ -646,7 +649,9 @@ function locationLine(
   places: ReadonlyMap<string, TriagePlace>,
 ): string {
   const place = places.get(locationId);
-  return place?.path?.split(" › ").reverse().join(" · ") || place?.name || "—";
+  if (!place) return "—";
+  const parents = place.path ? place.path.split(" › ").reverse() : [];
+  return [place.name, ...parents].join(" · ");
 }
 
 function RequestAssetMeta({

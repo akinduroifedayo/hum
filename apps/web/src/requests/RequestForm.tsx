@@ -211,12 +211,12 @@ function DraftForm({
       </div>
 
       <fieldset className="req-section" disabled={sending}>
-        <div className="req-label-row">
-          <legend className="req-label">{words.photo}</legend>
+        <legend className="req-label-row">
+          <span className="req-label">{words.photos}</span>
           <span className="req-counter">
             {words.photoCount(draft.photos.length, info.photo_limit)}
           </span>
-        </div>
+        </legend>
         <ul className="req-photos">
           {draft.photos.map((photo) => (
             <PhotoTile
