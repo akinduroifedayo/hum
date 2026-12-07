@@ -132,6 +132,11 @@ import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
 import type { NameplateService } from "./nameplate.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
 import type { PeopleService } from "./people.ts";
+import {
+  cachedRendition,
+  type PictureSize,
+  pictureSizeOf,
+} from "./picture-rendition.ts";
 import type { createRequestSuggestions } from "./request-suggestions.ts";
 import {
   DEVICE_COOKIE,
@@ -434,10 +439,23 @@ export function rangeOf(
   return { start, end: Math.min(end, start + MAX_RANGE_BYTES - 1) };
 }
 
-function photoAnswer(c: Context, file: MainPhotoFile, bytes: Uint8Array) {
-  c.header("Content-Type", file.mime_type);
+type Picture = { mime_type: string; bytes: Uint8Array };
+
+/** The photo itself, or its square for a slot (#349); null when it can't be made. */
+async function pictureOf(
+  file: MainPhotoFile,
+  bytes: Uint8Array,
+  size: PictureSize,
+): Promise<Picture | null> {
+  return size.kind === "original"
+    ? { mime_type: file.mime_type, bytes }
+    : cachedRendition(file.digest, bytes, size.edge);
+}
+
+function photoAnswer(c: Context, picture: Picture) {
+  c.header("Content-Type", picture.mime_type);
   c.header("X-Content-Type-Options", "nosniff");
-  return c.body(new Uint8Array(bytes), 200);
+  return c.body(new Uint8Array(picture.bytes), 200);
 }
 
 /** `inline` or `attachment`, with the file's name for a browser's Save. */
@@ -1268,17 +1286,25 @@ export function createApp({
       const req = await assetRequest(c, "id");
       if ("answer" in req) return req.answer;
       const photoId = c.req.param("photoId") ?? "";
-      if (!UUID.test(photoId)) return assetError(c, { error: "not_found" });
+      const size = pictureSizeOf(c.req.query("size"));
+      if (!UUID.test(photoId) || !size)
+        return assetError(c, { error: "not_found" });
       const file = await assets.mainPhoto(
         req.personId,
         req.id,
         photoId.toLowerCase(),
       );
       const bytes = file && (await assets.readPhoto(file));
-      if (!file || !bytes) return assetError(c, { error: "not_found" });
+      const picture = file && bytes && (await pictureOf(file, bytes, size));
+      if (!file || !picture) return assetError(c, { error: "not_found" });
       c.header("Cache-Control", "private, no-cache");
-      c.header("ETag", `"${file.digest}"`);
-      return photoAnswer(c, file, bytes);
+      c.header(
+        "ETag",
+        size.kind === "original"
+          ? `"${file.digest}"`
+          : `"${file.digest}-${size.edge}"`,
+      );
+      return photoAnswer(c, picture);
     });
 
     app.get("/api/assets/:id/activity", async (c) => {
@@ -2102,9 +2128,14 @@ export function createApp({
 
     app.get("/api/public/labels/:token/photo", async (c) => {
       const ref = parseLabelToken(c.req.param("token"));
-      const photo = ref && (await requests.labelPhoto(await caller(c), ref));
-      if (!photo) return c.json({ error: "not_found" }, 404);
-      return photoAnswer(c, photo.file, photo.bytes);
+      const size = pictureSizeOf(c.req.query("size"));
+      const photo =
+        ref && size && (await requests.labelPhoto(await caller(c), ref));
+      const picture =
+        size && photo && (await pictureOf(photo.file, photo.bytes, size));
+      return picture
+        ? photoAnswer(c, picture)
+        : c.json({ error: "not_found" }, 404);
     });
 
     app.post(

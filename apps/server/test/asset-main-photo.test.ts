@@ -6,11 +6,13 @@ import {
   type AssetPhotos,
   labelToken,
   type MainPhoto,
+  pictureEdges,
   type RequestForm,
   type Role,
   roles,
 } from "@hum/session";
 import { type Change, mediaDigest, type Receipt, sha256 } from "@hum/sync";
+import sharp from "sharp";
 import { assertWordsOnly } from "./audit-words.ts";
 import {
   noCloseOutRequired,
@@ -124,7 +126,12 @@ async function site(name: string) {
 }
 
 /** A work photo on a new work order for `asset`; verified unless `upload` is false. */
-async function workPhoto(siteId: string, asset: string, upload = true) {
+async function workPhoto(
+  siteId: string,
+  asset: string,
+  upload = true,
+  bytes: Uint8Array = randomBytes(PART + 500),
+) {
   const order = await call(
     as("Planner"),
     "POST",
@@ -138,7 +145,6 @@ async function workPhoto(siteId: string, asset: string, upload = true) {
     },
   );
   assert.equal(order.status, 201, JSON.stringify(order.body));
-  const bytes = randomBytes(PART + 500);
   const { parts, digest } = partsOf(bytes);
   const id = randomUUID();
   const change: Change = {
@@ -177,8 +183,8 @@ async function documentFile(
   asset: string,
   title: string,
   mime_type = "image/jpeg",
+  bytes: Uint8Array = randomBytes(PART + 200),
 ) {
-  const bytes = randomBytes(PART + 200);
   const { parts, digest } = partsOf(bytes);
   const made = await call(as("Planner"), "POST", "/api/documents", {
     owner: { kind: "asset", id: asset },
@@ -532,6 +538,156 @@ describe("serving the main photo (#298)", () => {
     assert.equal(await statusOf(null, `${twin}/photo`), 404);
     assert.equal(await statusOf(outsiderToken, `${twin}/photo`), 404);
     assert.equal(await statusOf(as("Requester"), `${twin}/photo`), 200);
+  });
+});
+
+describe("serving a slot's square of the main photo (#349)", () => {
+  const jpeg = (width: number, height: number) =>
+    sharp({
+      create: { width, height, channels: 3, background: "#3366cc" },
+    })
+      .jpeg()
+      .toBuffer();
+  const sizeOf = async (bytes: Uint8Array) => {
+    const { width, height } = await sharp(bytes).metadata();
+    return [width, height];
+  };
+
+  it("serves each slot's 2× edge as a centred square, and a small photo at its own size", async () => {
+    const s = await site("Rendition Plant");
+    const large = await workPhoto(s.id, s.pump, true, await jpeg(1200, 800));
+    const small = await documentFile(
+      s.twin,
+      "Nameplate photo",
+      "image/jpeg",
+      await jpeg(50, 80),
+    );
+    await choose(as("Planner"), s.pump, large.photo);
+    await choose(as("Planner"), s.twin, small.photo);
+    const pump = `/api/assets/${s.pump}/main-photo/${large.photo.id}`;
+    const twin = `/api/assets/${s.twin}/main-photo/${small.photo.id}`;
+
+    const original = await call(as("Viewer"), "GET", pump);
+    assert.deepEqual(original.bytes, new Uint8Array(large.bytes));
+    const etag = original.headers.get("etag") ?? "";
+    assert.deepEqual(pictureEdges, [80, 96, 112, 128, 144, 176]);
+    for (const edge of pictureEdges) {
+      const square = await call(as("Viewer"), "GET", `${pump}?size=${edge}`);
+      assert.equal(square.status, 200, `${edge}`);
+      assert.equal(square.headers.get("content-type"), "image/jpeg");
+      assert.equal(square.headers.get("cache-control"), "private, no-cache");
+      assert.equal(square.headers.get("etag"), `${etag.slice(0, -1)}-${edge}"`);
+      assert.deepEqual(await sizeOf(square.bytes), [edge, edge]);
+      const kept = await call(as("Viewer"), "GET", `${twin}?size=${edge}`);
+      assert.deepEqual(await sizeOf(kept.bytes), [50, 50], "never upscaled");
+    }
+  });
+
+  it("turns a photo upright by its EXIF orientation before cropping", async () => {
+    const s = await site("Upright Plant");
+    // Stored 200×100, red on the left; orientation 6 shows it 100×200, red on top.
+    const red = await sharp({
+      create: { width: 100, height: 100, channels: 3, background: "#ff0000" },
+    })
+      .png()
+      .toBuffer();
+    const sideways = await sharp({
+      create: { width: 200, height: 100, channels: 3, background: "#0000ff" },
+    })
+      .composite([{ input: red, left: 0, top: 0 }])
+      .jpeg()
+      .withMetadata({ orientation: 6 })
+      .toBuffer();
+    const work = await workPhoto(s.id, s.pump, true, sideways);
+    await choose(as("Planner"), s.pump, work.photo);
+    const square = await call(
+      as("Viewer"),
+      "GET",
+      `/api/assets/${s.pump}/main-photo/${work.photo.id}?size=96`,
+    );
+    assert.deepEqual(await sizeOf(square.bytes), [96, 96]);
+    const { data, info } = await sharp(square.bytes)
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const at = (x: number, y: number) => {
+      const i = (y * info.width + x) * info.channels;
+      return (data[i] ?? 0) > (data[i + 2] ?? 0) ? "red" : "blue";
+    };
+    assert.deepEqual(
+      [at(20, 10), at(76, 10), at(20, 85), at(76, 85)],
+      ["red", "red", "blue", "blue"],
+    );
+  });
+
+  it("refuses an edge that no slot uses, and a photo it can't read, as not found", async () => {
+    const s = await site("Edge Plant");
+    const work = await workPhoto(s.id, s.pump, true, await jpeg(300, 300));
+    await choose(as("Planner"), s.pump, work.photo);
+    const path = `/api/assets/${s.pump}/main-photo/${work.photo.id}`;
+    for (const size of ["", "88", "100", "352", "-176", "176.5", "big"]) {
+      const refused = await call(as("Viewer"), "GET", `${path}?size=${size}`);
+      assert.equal(refused.status, 404, size);
+      assert.equal(refused.body.error, "not_found");
+    }
+    const noise = await workPhoto(s.id, s.twin);
+    await choose(as("Planner"), s.twin, noise.photo);
+    const broken = `/api/assets/${s.twin}/main-photo/${noise.photo.id}`;
+    assert.equal(await statusOf(as("Viewer"), `${broken}?size=176`), 404);
+    assert.equal(await statusOf(as("Viewer"), broken), 200, "original stays");
+  });
+
+  it("serves the square only to whoever may see the original", async () => {
+    const s = await site("Square Access Plant");
+    const work = await workPhoto(s.id, s.pump, true, await jpeg(400, 300));
+    const plate = await documentFile(
+      s.pump,
+      "Nameplate photo",
+      "image/jpeg",
+      await jpeg(400, 300),
+    );
+    await choose(as("Planner"), s.pump, work.photo);
+    const square = `/api/assets/${s.pump}/main-photo/${work.photo.id}?size=176`;
+    assert.equal(await statusOf(as("Viewer"), square), 200);
+    assert.equal(await statusOf(null, square), 401);
+    for (const token of [as("Requester"), outsiderToken])
+      assert.equal(await statusOf(token, square), 404);
+    const onTwin = `/api/assets/${s.twin}/main-photo/${work.photo.id}?size=176`;
+    assert.equal(await statusOf(as("Viewer"), onTwin), 404);
+    await choose(as("Planner"), s.pump, plate.photo);
+    assert.equal(await statusOf(as("Viewer"), square), 404);
+  });
+
+  it("gives the QR form a square wherever it may show the photo", async () => {
+    const s = await site("Square Label Plant");
+    const work = await workPhoto(s.id, s.pump, true, await jpeg(1200, 800));
+    await choose(as("Planner"), s.pump, work.photo);
+    const photo = `${labelOf("asset", s.pump)}/photo`;
+
+    const original = await call(null, "GET", photo);
+    assert.deepEqual(original.bytes, new Uint8Array(work.bytes));
+    const square = await call(null, "GET", `${photo}?size=128`);
+    assert.equal(square.status, 200);
+    assert.deepEqual(await sizeOf(square.bytes), [128, 128]);
+    assert.equal(square.headers.get("cache-control"), "no-store");
+    assert.equal(await statusOf(null, `${photo}?size=100`), 404);
+
+    const paused = await call(
+      as("Admin"),
+      "PUT",
+      `/api/assets/${s.pump}/requests-paused`,
+      { paused: true },
+    );
+    assert.equal(paused.status, 200, JSON.stringify(paused.body));
+    assert.equal(await statusOf(null, `${photo}?size=128`), 200);
+
+    await withActor(h.pool, h.admin, (tx) =>
+      updateRecord(tx, "site", s.id, { request_sign_in_required: true }),
+    );
+    for (const token of [null, outsiderToken])
+      assert.equal(await statusOf(token, `${photo}?size=128`), 404);
+    assert.equal(await statusOf(as("Requester"), `${photo}?size=128`), 200);
+    await choose(as("Planner"), s.pump, null);
+    assert.equal(await statusOf(as("Requester"), `${photo}?size=128`), 404);
   });
 });
 

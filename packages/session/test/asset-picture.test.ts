@@ -8,7 +8,10 @@ import {
   GENERIC_ASSET_ICON_FILE,
   isMainPhoto,
   mainPhotoOf,
+  mainPhotoPath,
   parseAssetPhotos,
+  pictureEdges,
+  pictureRenditionPath,
   publicAssetPictureOf,
 } from "../src/asset-picture.ts";
 import { assetTypeDrawings } from "../src/asset-type-drawings.ts";
@@ -189,5 +192,30 @@ describe("the main photo picker's list (#298)", () => {
       { main_photo: null, may_edit: true, photos: [{ photo: null }] },
     ])
       assert.throws(() => parseAssetPhotos(bad), JSON.stringify(bad));
+  });
+});
+
+describe("a slot's 2× square (#349)", () => {
+  const photo = { kind: "media" as const, id: PHOTO.id };
+  const path = mainPhotoPath("a5500000-0000-4000-8000-000000000001", photo);
+
+  it("asks the photo's own route for twice the slot's size", () => {
+    assert.equal(
+      pictureRenditionPath(path, "web", "header"),
+      `${path}?size=176`,
+    );
+    assert.equal(pictureRenditionPath(path, "web", "row"), `${path}?size=80`);
+    assert.equal(
+      pictureRenditionPath(path, "native", "card"),
+      `${path}?size=144`,
+    );
+    assert.equal(
+      pictureRenditionPath("/api/public/labels/abc/photo", "web", "plate"),
+      "/api/public/labels/abc/photo?size=128",
+    );
+  });
+
+  it("serves only edges some slot uses", () => {
+    assert.deepEqual(pictureEdges, [80, 96, 112, 128, 144, 176]);
   });
 });

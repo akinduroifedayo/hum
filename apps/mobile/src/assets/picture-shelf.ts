@@ -3,6 +3,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { picturesFolderName } from "../sync/person-store.ts";
 import {
   keepPictures,
+  type NativeSlot,
   type PictureShelf,
   pictureFileName,
 } from "./pictures.ts";
@@ -36,16 +37,20 @@ export function phonePictureShelf(
   };
 }
 
-/** The kept file of an asset's main photo, or null until it is downloaded. */
+/**
+ * The kept file of an asset's main photo, or of its square for `slot`, or
+ * null until it is downloaded.
+ */
 export function keptPictureUri(
   server: string,
   personId: string,
   assetId: string,
   photo: MainPhoto,
+  slot: NativeSlot | null = null,
 ): string | null {
   const file = new File(
     folderOf(server, personId),
-    pictureFileName(assetId, photo),
+    pictureFileName(assetId, photo, slot),
   );
   return file.exists ? file.uri : null;
 }
