@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import type { Units } from "./auth.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
 import { can } from "./roles.ts";
@@ -153,12 +154,11 @@ export function codeProblem(kind: LabelKind, code: string): CodeProblem | null {
 }
 
 export const CODE_MESSAGES: Record<CodeProblem | "code_taken", string> = {
-  blank: "Enter a code.",
-  too_long: `Use ${MAX_CODE_LENGTH} characters or fewer.`,
-  characters:
-    "Use letters, numbers and hyphens, starting and ending with a letter or number.",
-  reserved: "This looks like a code Hum gives the other kind. Pick another.",
-  code_taken: "Another asset or location at this site has this code.",
+  blank: t("session.labels.CODE_MESSAGES.blank"),
+  too_long: t("session.labels.CODE_MESSAGES.too_long", { MAX_CODE_LENGTH }),
+  characters: t("session.labels.CODE_MESSAGES.characters"),
+  reserved: t("session.labels.CODE_MESSAGES.reserved"),
+  code_taken: t("session.labels.CODE_MESSAGES.code_taken"),
 };
 
 // Print options ---------------------------------------------------------------

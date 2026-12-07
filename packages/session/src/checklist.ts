@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import type { LateReason, ReviewResolution } from "./review.ts";
 import type { Role } from "./roles.ts";
@@ -16,9 +17,9 @@ export const checklistStepKinds = ["pass_fail", "reading", "note"] as const;
 export type ChecklistStepKind = (typeof checklistStepKinds)[number];
 
 export const checklistStepKindLabels: Record<ChecklistStepKind, string> = {
-  pass_fail: "Pass / Fail",
-  reading: "Reading",
-  note: "Note",
+  pass_fail: t("session.checklist.checklistStepKindLabels.pass_fail"),
+  reading: t("session.checklist.checklistStepKindLabels.reading"),
+  note: t("session.checklist.checklistStepKindLabels.note"),
 };
 
 export const MAX_CHECKLIST_TITLE = 200;
@@ -875,9 +876,15 @@ export function maySignOff(state: ChecklistState, personId: string): boolean {
 
 /** `3 of 5 done · 2 required left`, or `5 of 5 done`. */
 export function checklistCountLine(counts: ChecklistCounts): string {
-  const done = `${counts.done} of ${counts.total} done`;
+  const done = t("session.checklist.checklistCountLine.done", {
+    done: counts.done,
+    total: counts.total,
+  });
   return counts.required_left > 0
-    ? `${done} · ${counts.required_left} required left`
+    ? t("session.checklist.checklistCountLine", {
+        done,
+        required_left: counts.required_left,
+      })
     : done;
 }
 
@@ -904,7 +911,16 @@ export function outsideLimitsLine(
   const check = readingCheck(step, reading);
   if (check.within) return null;
   const digits = places(reading, check.limit);
-  return `${readingLine(step, reading)} · ${fixed(check.by, digits)} ${check.side} the ${fixed(check.limit, digits)} limit`;
+  return t(
+    check.side === "over"
+      ? "session.checklist.outsideLimitsLine.over"
+      : "session.checklist.outsideLimitsLine.under",
+    {
+      readingLine: readingLine(step, reading),
+      fixed: fixed(check.by, digits),
+      fixed2: fixed(check.limit, digits),
+    },
+  );
 }
 
 /** The limits as a line under a reading step: `Limits 2.0–11.0 mm/s`, `At most 11 mm/s`. */
@@ -915,10 +931,14 @@ export function limitsLine(
   const { reading_min: min, reading_max: max } = step;
   if (min !== null && max !== null) {
     const digits = places(min, max);
-    return `Limits ${fixed(min, digits)}–${fixed(max, digits)}${unit}`;
+    return t("session.checklist.limitsLine", {
+      fixed: fixed(min, digits),
+      fixed2: fixed(max, digits),
+      unit,
+    });
   }
-  if (max !== null) return `At most ${max}${unit}`;
-  if (min !== null) return `At least ${min}${unit}`;
+  if (max !== null) return t("session.checklist.limitsLine.2", { max, unit });
+  if (min !== null) return t("session.checklist.limitsLine.3", { min, unit });
   return null;
 }
 
@@ -926,12 +946,17 @@ export function limitsLine(
 export function signedOffLine(
   signoff: Pick<ChecklistSignoff, "signed_by_name">,
 ) {
-  return `Signed off by ${signoff.signed_by_name}`;
+  return t("session.checklist.signedOffLine", {
+    signed_by_name: signoff.signed_by_name,
+  });
 }
 
-export const RECORDED_AFTER_SIGNOFF = "Recorded after sign-off";
-export const CHECKLIST_FROZEN_LINE =
-  "Results are recorded. You can add steps; existing steps stay as they are.";
+export const RECORDED_AFTER_SIGNOFF = t(
+  "session.checklist.RECORDED_AFTER_SIGNOFF",
+);
+export const CHECKLIST_FROZEN_LINE = t(
+  "session.checklist.CHECKLIST_FROZEN_LINE",
+);
 
 // The follow-up a step offers (WO rules 13 and 22, PM rule 11).
 
@@ -970,13 +995,21 @@ export function followUpFor(
     value.kind === "reading"
       ? (outsideLimitsLine(step, value.reading) ??
         readingLine(step, value.reading))
-      : "Fail";
-  const source = order.code ?? "the work order";
-  const named = [assetCode, order.code, `step ${state.number}`].filter(
-    (x): x is string => x !== null,
-  );
+      : t("session.checklist.followUpFor.what");
+  const source = order.code ?? t("session.checklist.followUpFor.source");
+  const named = [
+    assetCode,
+    order.code,
+    t("session.checklist.followUpFor.named", { number: state.number }),
+  ].filter((x): x is string => x !== null);
   const last = named.pop() as string;
-  const prefilled = named.length > 0 ? `${named.join(", ")} and ${last}` : last;
+  const prefilled =
+    named.length > 0
+      ? t("session.checklist.followUpFor.prefilled", {
+          join: named.join(", "),
+          last,
+        })
+      : last;
   return {
     follow_up_of: order.id,
     follow_up_step_id: step.id,
@@ -984,11 +1017,16 @@ export function followUpFor(
     location_id: order.location_id,
     work_type: "corrective",
     title:
-      `${state.status === "fail" ? "Failed" : "Outside limits"}: ${step.title}`.slice(
+      `${state.status === "fail" ? t("session.checklist.followUpFor.title") : t("session.checklist.followUpFor.title.2")}: ${step.title}`.slice(
         0,
         MAX_CHECKLIST_TITLE,
       ),
-    description: `From ${source}, step ${state.number} (${step.title}): ${what}.`,
-    line: `Prefilled with ${prefilled}`,
+    description: t("session.checklist.followUpFor.description", {
+      source,
+      number: state.number,
+      title: step.title,
+      what,
+    }),
+    line: t("session.checklist.followUpFor.line", { prefilled }),
   };
 }

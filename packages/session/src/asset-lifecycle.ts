@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { criticalityOf, sameAnswers } from "./asset-criticality.ts";
 import type { CriticalityAnswers } from "./asset-types.ts";
 import {
@@ -440,10 +441,18 @@ export function assetChildrenDescription(
   direct: number,
   total: number,
 ): string {
-  const children = `${direct} child ${direct === 1 ? "asset" : "assets"}`;
+  const children = t(
+    "session.asset-lifecycle.assetChildrenDescription.children",
+    { count: direct },
+  );
   const deeper = total - direct;
   return deeper > 0
-    ? `${children} and ${deeper} ${deeper === 1 ? "asset" : "assets"} under ${direct === 1 ? "it" : "them"}`
+    ? t(
+        direct === 1
+          ? "session.asset-lifecycle.assetChildrenDescription.underIt"
+          : "session.asset-lifecycle.assetChildrenDescription.underThem",
+        { children, count: deeper },
+      )
     : children;
 }
 
@@ -564,7 +573,7 @@ export function eventPlace(
 
 /** `Dana Reyes, Manager` or, for a company-level role, `Dana Reyes, Manager (company)`. */
 export function eventActor(event: AssetEvent): string {
-  return `${event.actor_name}, ${event.role}${event.company_role ? " (company)" : ""}`;
+  return `${event.actor_name}, ${event.role}${event.company_role ? t("session.asset-lifecycle.eventActor") : ""}`;
 }
 
 export interface EventLine {
@@ -591,9 +600,18 @@ export function assetEventLine(
     const asset = nameOf(event.asset_id);
     const place = seenFrom as PlaceRef;
     if (leftPlace(event, place))
-      return { title: `${asset} moved out to ${to}`, detail: null };
+      return {
+        title: t("session.asset-lifecycle.assetEventLine.title", { asset, to }),
+        detail: null,
+      };
     if (enteredPlace(event, place))
-      return { title: `${asset} moved here from ${from}`, detail: null };
+      return {
+        title: t("session.asset-lifecycle.assetEventLine.title.2", {
+          asset,
+          from,
+        }),
+        detail: null,
+      };
   }
   switch (event.kind) {
     case "state":
@@ -602,25 +620,43 @@ export function assetEventLine(
         detail: quoted,
       };
     case "move":
-      return { title: `Moved from ${from} to ${to}`, detail: null };
+      return {
+        title: t("session.asset-lifecycle.assetEventLine.title.3", {
+          from,
+          to,
+        }),
+        detail: null,
+      };
     case "moved_with_parent":
-      return { title: `Moved with ${cause} to ${to}`, detail: null };
+      return {
+        title: t("session.asset-lifecycle.assetEventLine.title.4", {
+          cause,
+          to,
+        }),
+        detail: null,
+      };
     case "moved_up":
       return {
-        title: `Moved up to ${to}`,
-        detail: `${cause} was retired.`,
+        title: t("session.asset-lifecycle.assetEventLine.title.5", { to }),
+        detail: t("session.asset-lifecycle.assetEventLine.detail", { cause }),
       };
     case "retire":
       return {
-        title: "Retired",
+        title: t("session.asset-lifecycle.assetEventLine.title.6"),
         detail: [quoted, retiredChildrenLine(event, nameOf)]
           .filter(Boolean)
           .join(" "),
       };
     case "retired_with_parent":
-      return { title: `Retired with ${cause}`, detail: quoted };
+      return {
+        title: t("session.asset-lifecycle.assetEventLine.title.7", { cause }),
+        detail: quoted,
+      };
     case "restore":
-      return { title: "Restored to In storage", detail: quoted };
+      return {
+        title: t("session.asset-lifecycle.assetEventLine.title.8"),
+        detail: quoted,
+      };
   }
 }
 
@@ -630,11 +666,13 @@ export function retiredChildrenLine(
   nameOf: (id: string) => string,
 ): string | null {
   if (!event.children || !event.child_count) return null;
-  const n = event.child_count;
-  const assets = `${n} ${n === 1 ? "asset" : "assets"}`;
+  const count = event.child_count;
   return event.children === "moved_up"
-    ? `Its ${n} child ${n === 1 ? "asset" : "assets"} moved up to ${nameOf(eventPlace(event, "to").id)}.`
-    : `It was retired with ${assets} beneath it.`;
+    ? t("session.asset-lifecycle.retiredChildrenLine", {
+        count,
+        nameOf: nameOf(eventPlace(event, "to").id),
+      })
+    : t("session.asset-lifecycle.retiredChildrenLine.2", { count });
 }
 
 /** One place the Move dialog offers: a location, or an asset to sit under. */

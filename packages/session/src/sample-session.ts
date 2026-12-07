@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { type Action, can, level, type Role, roles } from "./roles.ts";
 
 export interface Person {
@@ -26,19 +27,22 @@ export interface Session {
 }
 
 export const sampleSession: Session = {
-  person: { name: "Dana Reyes", initials: "DR" },
+  person: {
+    name: t("session.sample-session.sampleSession.person.name"),
+    initials: "DR",
+  },
   sites: [
     {
       id: "00000000-0000-4000-8000-000000000d02",
       code: "D02",
-      name: "Dallas Plant 02",
+      name: t("session.sample-session.sampleSession.sites.name"),
       time_zone: "America/Chicago",
       currency: "USD",
     },
     {
       id: "00000000-0000-4000-8000-000000000701",
       code: "T01",
-      name: "Tulsa Plant 01",
+      name: t("session.sample-session.sampleSession.sites.name.2"),
       time_zone: "America/Chicago",
       currency: "USD",
     },

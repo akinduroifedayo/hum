@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import type { SetupProblem } from "./auth.ts";
 import {
   SITE_MEDIA_FIELDS,
@@ -149,18 +150,18 @@ export function normaliseSite(input: Partial<SiteInput>): Partial<SiteInput> {
 }
 
 const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
+  t("session.sites.MONTHS"),
+  t("session.sites.MONTHS.2"),
+  t("session.sites.MONTHS.3"),
+  t("session.sites.MONTHS.4"),
+  t("session.sites.MONTHS.5"),
+  t("session.sites.MONTHS.6"),
+  t("session.sites.MONTHS.7"),
+  t("session.sites.MONTHS.8"),
+  t("session.sites.MONTHS.9"),
+  t("session.sites.MONTHS.10"),
+  t("session.sites.MONTHS.11"),
+  t("session.sites.MONTHS.12"),
 ] as const;
 
 function calendarDay(instant: Date, timeZone: string) {

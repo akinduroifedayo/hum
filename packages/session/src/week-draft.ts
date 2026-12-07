@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import {
   buildPlannerWeek,
@@ -186,12 +187,17 @@ export function placementProblem(
     const crew = crews.find(
       (c) => c.id === placement.crew_id && c.archived_at === null,
     );
-    if (!crew) return "Pick a crew on this shift";
+    if (!crew) return t("session.week-draft.placementProblem");
     if (crew.shift_id !== preview.shift.id)
-      return `${crew.name} isn't on ${preview.shift.name}`;
+      return t("session.week-draft.placementProblem.2", {
+        name: crew.name,
+        name2: preview.shift.name,
+      });
   }
-  if (placement.order.status === "approved") return "Plan it first";
-  if (placement.order.status !== "planned") return "No longer Planned";
+  if (placement.order.status === "approved")
+    return t("session.week-draft.placementProblem.3");
+  if (placement.order.status !== "planned")
+    return t("session.week-draft.placementProblem.4");
   return null;
 }
 

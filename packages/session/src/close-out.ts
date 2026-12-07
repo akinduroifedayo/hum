@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import type { ChecklistGate } from "./checklist.ts";
 import type { DraftState } from "./close-out-draft.ts";
 import { isObject } from "./parse.ts";
@@ -27,12 +28,12 @@ export const closeOutFields = [
 export type CloseOutField = (typeof closeOutFields)[number];
 
 export const closeOutFieldLabels: Record<CloseOutField, string> = {
-  problem: "Problem",
-  cause: "Cause",
-  remedy: "Remedy",
-  time: "Time worked",
-  parts: "Parts used",
-  checklist: "Checklist",
+  problem: t("session.close-out.closeOutFieldLabels.problem"),
+  cause: t("session.close-out.closeOutFieldLabels.cause"),
+  remedy: t("session.close-out.closeOutFieldLabels.remedy"),
+  time: t("session.close-out.closeOutFieldLabels.time"),
+  parts: t("session.close-out.closeOutFieldLabels.parts"),
+  checklist: t("session.close-out.closeOutFieldLabels.checklist"),
 };
 
 /**
@@ -78,8 +79,8 @@ export type PickList = (typeof pickLists)[number];
 
 /** Always last on every list, never stored on it. */
 export const OTHER_KEY = "other";
-export const OTHER_LABEL = "Other";
-export const OTHER_HINT = "Say it in your own words";
+export const OTHER_LABEL = t("session.close-out.OTHER_LABEL");
+export const OTHER_HINT = t("session.close-out.OTHER_HINT");
 
 export interface PickEntry {
   /** Stays when the name changes. */
@@ -102,51 +103,51 @@ const entries = (...names: Array<[string, string]>): PickEntry[] =>
 
 const FAILURE: PickLists = {
   problem: entries(
-    ["not_running", "Not running"],
-    ["leaking", "Leaking"],
-    ["noise", "Noise or vibration"],
-    ["overheating", "Overheating"],
-    ["electrical", "Electrical fault"],
-    ["broken", "Worn or broken part"],
+    ["not_running", t("session.close-out.FAILURE.problem")],
+    ["leaking", t("session.close-out.FAILURE.problem.2")],
+    ["noise", t("session.close-out.FAILURE.problem.3")],
+    ["overheating", t("session.close-out.FAILURE.problem.4")],
+    ["electrical", t("session.close-out.FAILURE.problem.5")],
+    ["broken", t("session.close-out.FAILURE.problem.6")],
   ),
   cause: entries(
-    ["past_life", "Past service life"],
-    ["wear", "Wear"],
-    ["lubrication", "Lubrication"],
-    ["contamination", "Contamination or dirt"],
-    ["misalignment", "Misalignment"],
-    ["operation", "Operator error"],
-    ["design", "Design or installation"],
+    ["past_life", t("session.close-out.FAILURE.cause")],
+    ["wear", t("session.close-out.FAILURE.cause.2")],
+    ["lubrication", t("session.close-out.FAILURE.cause.3")],
+    ["contamination", t("session.close-out.FAILURE.cause.4")],
+    ["misalignment", t("session.close-out.FAILURE.cause.5")],
+    ["operation", t("session.close-out.FAILURE.cause.6")],
+    ["design", t("session.close-out.FAILURE.cause.7")],
   ),
   remedy: entries(
-    ["replaced", "Replaced part"],
-    ["repaired", "Repaired"],
-    ["adjusted", "Adjusted or aligned"],
-    ["tightened", "Tightened"],
-    ["cleaned", "Cleaned"],
-    ["lubricated", "Lubricated"],
-    ["reset", "Reset"],
+    ["replaced", t("session.close-out.FAILURE.remedy")],
+    ["repaired", t("session.close-out.FAILURE.remedy.2")],
+    ["adjusted", t("session.close-out.FAILURE.remedy.3")],
+    ["tightened", t("session.close-out.FAILURE.remedy.4")],
+    ["cleaned", t("session.close-out.FAILURE.remedy.5")],
+    ["lubricated", t("session.close-out.FAILURE.remedy.6")],
+    ["reset", t("session.close-out.FAILURE.remedy.7")],
   ),
 };
 
 const ROUTINE: PickLists = {
   problem: entries(
-    ["worn", "Found worn"],
-    ["leaking", "Found leaking"],
-    ["loose", "Found loose"],
-    ["out_of_limits", "Out of limits"],
+    ["worn", t("session.close-out.ROUTINE.problem")],
+    ["leaking", t("session.close-out.ROUTINE.problem.2")],
+    ["loose", t("session.close-out.ROUTINE.problem.3")],
+    ["out_of_limits", t("session.close-out.ROUTINE.problem.4")],
   ),
   cause: entries(
-    ["wear", "Normal wear"],
-    ["lubrication", "Lack of lubrication"],
-    ["contamination", "Contamination"],
+    ["wear", t("session.close-out.ROUTINE.cause")],
+    ["lubrication", t("session.close-out.ROUTINE.cause.2")],
+    ["contamination", t("session.close-out.ROUTINE.cause.3")],
   ),
   remedy: entries(
-    ["replaced", "Replaced part"],
-    ["adjusted", "Adjusted"],
-    ["cleaned", "Cleaned"],
-    ["lubricated", "Lubricated"],
-    ["follow_up", "Raised a follow-up"],
+    ["replaced", t("session.close-out.ROUTINE.remedy")],
+    ["adjusted", t("session.close-out.ROUTINE.remedy.2")],
+    ["cleaned", t("session.close-out.ROUTINE.remedy.3")],
+    ["lubricated", t("session.close-out.ROUTINE.remedy.4")],
+    ["follow_up", t("session.close-out.ROUTINE.remedy.5")],
   ),
 };
 
@@ -164,19 +165,31 @@ export const DEFAULT_PICK_LISTS: Readonly<Record<WorkType, PickLists>> = {
   safety: FAILURE,
   improvement: {
     problem: entries(
-      ["slow", "Slow or wasteful"],
-      ["access", "Hard to reach"],
-      ["repeat", "Repeat failure"],
+      ["slow", t("session.close-out.DEFAULT_PICK_LISTS.improvement.problem")],
+      [
+        "access",
+        t("session.close-out.DEFAULT_PICK_LISTS.improvement.problem.2"),
+      ],
+      [
+        "repeat",
+        t("session.close-out.DEFAULT_PICK_LISTS.improvement.problem.3"),
+      ],
     ),
     cause: entries(
-      ["design", "Design"],
-      ["layout", "Layout"],
-      ["wear", "Wear"],
+      ["design", t("session.close-out.DEFAULT_PICK_LISTS.improvement.cause")],
+      ["layout", t("session.close-out.DEFAULT_PICK_LISTS.improvement.cause.2")],
+      ["wear", t("session.close-out.DEFAULT_PICK_LISTS.improvement.cause.3")],
     ),
     remedy: entries(
-      ["modified", "Modified"],
-      ["upgraded", "Replaced with a better part"],
-      ["added", "Added a part"],
+      [
+        "modified",
+        t("session.close-out.DEFAULT_PICK_LISTS.improvement.remedy"),
+      ],
+      [
+        "upgraded",
+        t("session.close-out.DEFAULT_PICK_LISTS.improvement.remedy.2"),
+      ],
+      ["added", t("session.close-out.DEFAULT_PICK_LISTS.improvement.remedy.3")],
     ),
   },
 };
@@ -327,9 +340,9 @@ export const confirmReasons = ["has_left", "access_ended", "other"] as const;
 export type ConfirmReason = (typeof confirmReasons)[number];
 
 export const confirmReasonLabels: Record<ConfirmReason, string> = {
-  has_left: "Has left",
-  access_ended: "Guest access ended",
-  other: "Other",
+  has_left: t("session.close-out.confirmReasonLabels.has_left"),
+  access_ended: t("session.close-out.confirmReasonLabels.access_ended"),
+  other: t("session.close-out.confirmReasonLabels.other"),
 };
 
 export interface CloseOutValues {
@@ -806,11 +819,11 @@ export const proposalFields = [
 export type ProposalField = (typeof proposalFields)[number];
 
 export const proposalFieldLabels: Record<ProposalField, string> = {
-  problem: "Problem",
-  cause: "Cause",
-  remedy: "Remedy",
-  parts_used: "Parts used",
-  follow_up: "Follow-up",
+  problem: t("session.close-out.proposalFieldLabels.problem"),
+  cause: t("session.close-out.proposalFieldLabels.cause"),
+  remedy: t("session.close-out.proposalFieldLabels.remedy"),
+  parts_used: t("session.close-out.proposalFieldLabels.parts_used"),
+  follow_up: t("session.close-out.proposalFieldLabels.follow_up"),
 };
 
 /**

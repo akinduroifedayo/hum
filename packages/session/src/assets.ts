@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import {
   type AssetCriticality,
   criticalityByOf,
@@ -44,10 +45,10 @@ export const assetStates = [
 export type AssetState = (typeof assetStates)[number];
 
 export const assetStateLabels: Record<AssetState, string> = {
-  in_service: "In service",
-  out_of_service: "Out of service",
-  in_storage: "In storage",
-  retired: "Retired",
+  in_service: t("session.assets.assetStateLabels.in_service"),
+  out_of_service: t("session.assets.assetStateLabels.out_of_service"),
+  in_storage: t("session.assets.assetStateLabels.in_storage"),
+  retired: t("session.assets.assetStateLabels.retired"),
 };
 
 /** The states a new asset may start in: never Retired. */

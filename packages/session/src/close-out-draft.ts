@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import {
   type CloseOut,
   type CloseOutChanges,
@@ -482,11 +483,19 @@ export function draftProvenance(
       .filter((e) => e.field === field && e.decision !== "dismissed")
       .at(-1);
     if (!last || !same(last.saved_value, closeOut?.[field] ?? null)) continue;
-    const who = last.decided_by_name ?? "Unknown person";
+    const who =
+      last.decided_by_name ?? t("session.close-out-draft.draftProvenance.who");
     const forWhom = last.decided_for_name
-      ? ` for ${last.decided_for_name}`
+      ? t("session.close-out-draft.draftProvenance.forWhom", {
+          decided_for_name: last.decided_for_name,
+        })
       : "";
-    out[field] = `Drafted by Hum · ${last.decision} by ${who}${forWhom}`;
+    out[field] = t(
+      last.decision === "confirmed"
+        ? "session.close-out-draft.draftProvenance.confirmed"
+        : "session.close-out-draft.draftProvenance.edited",
+      { who, forWhom },
+    );
   }
   return out;
 }

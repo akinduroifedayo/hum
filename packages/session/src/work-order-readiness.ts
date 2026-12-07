@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import { type Action, can, isRole, type Role } from "./roles.ts";
 import {
@@ -30,10 +31,18 @@ export function isReadinessCheck(value: unknown): value is ReadinessCheckName {
 }
 
 export const readinessCheckLabels: Record<ReadinessCheckName, string> = {
-  parts_kitted: "Parts kitted",
-  machine_available: "Machine available",
-  permit_or_lockout: "Permit or lockout",
-  tools_or_contractor_booked: "Tools or contractor booked",
+  parts_kitted: t(
+    "session.work-order-readiness.readinessCheckLabels.parts_kitted",
+  ),
+  machine_available: t(
+    "session.work-order-readiness.readinessCheckLabels.machine_available",
+  ),
+  permit_or_lockout: t(
+    "session.work-order-readiness.readinessCheckLabels.permit_or_lockout",
+  ),
+  tools_or_contractor_booked: t(
+    "session.work-order-readiness.readinessCheckLabels.tools_or_contractor_booked",
+  ),
 };
 
 /** The role table row that lets a person mark each check (#159). */
@@ -386,19 +395,28 @@ export function applyReadiness(
 /** The readiness line beside the status: `Ready`, or `Not ready` and the unmet checks. */
 export function readinessLine(readiness: Readiness): string {
   const unmet = unmetChecks(readiness);
-  return unmet.length === 0 ? "Ready" : `Not ready: ${checkList(unmet)}`;
+  return unmet.length === 0
+    ? t("session.work-order-readiness.readinessLine")
+    : t("session.work-order-readiness.readinessLine.2", {
+        checkList: checkList(unmet),
+      });
 }
 
 /** The count beside the Readiness pill, with no count when nothing applies. */
 export function readinessCount(unmet: number, total: number): string | null {
   if (total === 0) return null;
   return unmet > 0
-    ? `${unmet} of ${total} ${total === 1 ? "check" : "checks"} not met`
-    : `All ${total} met`;
+    ? t("session.work-order-readiness.readinessCount", {
+        unmet,
+        count: total,
+      })
+    : t("session.work-order-readiness.readinessCount.2", { total });
 }
 
 /** A check's state in words, for the audit trail and lists. */
 export function readinessStateWords(check: ReadinessCheck | undefined): string {
-  if (!check) return "Doesn't apply";
-  return check.met ? "Met" : "Not met";
+  if (!check) return t("session.work-order-readiness.readinessStateWords");
+  return check.met
+    ? t("session.work-order-readiness.readinessStateWords.2")
+    : t("session.work-order-readiness.readinessStateWords.3");
 }

@@ -2,4 +2,639 @@ import type { Catalog } from "../../index.ts";
 
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
-export const session = {} as const satisfies Catalog;
+export const session = {
+  "session.work-order-priority.targetText.hours": {
+    one: "{count} hour",
+    other: "{count} hours",
+  },
+  "session.work-order-priority.targetText.days": {
+    one: "{count} day",
+    other: "{count} days",
+  },
+  "session.schedule.cycleSummary.on": "{n} on",
+  "session.schedule.cycleSummary.off": "{n} off",
+  "session.ai.AI_FEATURES.ask_hum.label": "Ask Hum",
+  "session.ai.AI_FEATURES.ask_hum.sends.label": "the question asked",
+  "session.ai.AI_FEATURES.ask_hum.sends.label.2":
+    "records, manual pages and readings it may cite",
+  "session.ai.AI_FEATURES.triage_suggestions.label": "Triage suggestions",
+  "session.ai.AI_FEATURES.triage_suggestions.sends.label": "request text",
+  "session.ai.AI_FEATURES.triage_suggestions.sends.label.2": "request photos",
+  "session.ai.AI_FEATURES.triage_suggestions.sends.label.3":
+    "asset and location",
+  "session.ai.AI_FEATURES.pm_drafts.label": "PM drafts",
+  "session.ai.AI_FEATURES.pm_drafts.sends.label": "asset type and nameplate",
+  "session.ai.AI_FEATURES.pm_drafts.sends.label.2": "manual pages",
+  "session.ai.AI_FEATURES.week_drafts.label": "Week drafts",
+  "session.ai.AI_FEATURES.week_drafts.sends.label": "PMs due",
+  "session.ai.AI_FEATURES.week_drafts.sends.label.2": "open work orders",
+  "session.ai.AI_FEATURES.week_drafts.sends.label.3": "crew hours available",
+  "session.ai.AI_FEATURES.purchase_suggestions.label": "Purchase suggestions",
+  "session.ai.AI_FEATURES.purchase_suggestions.sends.label": "parts used",
+  "session.ai.AI_FEATURES.purchase_suggestions.sends.label.2": "stock levels",
+  "session.ai.AI_FEATURES.purchase_suggestions.sends.label.3": "open orders",
+  "session.ai.AI_FEATURES.nameplate_reading.label": "Nameplate reading",
+  "session.ai.AI_FEATURES.nameplate_reading.sends.label": "nameplate photo",
+  "session.ai.AI_FEATURES.nameplate_reading.sends.label.2":
+    "asset type names and their fields",
+  "session.ai.AI_MODE_LABELS.on": "On",
+  "session.ai.AI_MODE_LABELS.own_key": "Own key",
+  "session.ai.AI_MODE_LABELS.own_agent": "Own agent",
+  "session.ai.AI_MODE_LABELS.local": "Local model",
+  "session.ai.AI_MODE_LABELS.off": "Off",
+  "session.asset-criticality.criticalityText":
+    "Crit {criticalityLevel}: {join}",
+  "session.asset-lifecycle.assetChildrenDescription.children": {
+    one: "{count} child asset",
+    other: "{count} child assets",
+  },
+  "session.asset-lifecycle.assetChildrenDescription.underIt": {
+    one: "{children} and {count} asset under it",
+    other: "{children} and {count} assets under it",
+  },
+  "session.asset-lifecycle.assetChildrenDescription.underThem": {
+    one: "{children} and {count} asset under them",
+    other: "{children} and {count} assets under them",
+  },
+  "session.asset-lifecycle.eventActor": " (company)",
+  "session.asset-lifecycle.assetEventLine.title": "{asset} moved out to {to}",
+  "session.asset-lifecycle.assetEventLine.title.2":
+    "{asset} moved here from {from}",
+  "session.asset-lifecycle.assetEventLine.title.3": "Moved from {from} to {to}",
+  "session.asset-lifecycle.assetEventLine.title.4":
+    "Moved with {cause} to {to}",
+  "session.asset-lifecycle.assetEventLine.title.5": "Moved up to {to}",
+  "session.asset-lifecycle.assetEventLine.detail": "{cause} was retired.",
+  "session.asset-lifecycle.assetEventLine.title.6": "Retired",
+  "session.asset-lifecycle.assetEventLine.title.7": "Retired with {cause}",
+  "session.asset-lifecycle.assetEventLine.title.8": "Restored to In storage",
+  "session.asset-lifecycle.retiredChildrenLine": {
+    one: "Its {count} child asset moved up to {nameOf}.",
+    other: "Its {count} child assets moved up to {nameOf}.",
+  },
+  "session.asset-lifecycle.retiredChildrenLine.2": {
+    one: "It was retired with {count} asset beneath it.",
+    other: "It was retired with {count} assets beneath it.",
+  },
+  "session.asset-picture.pictureRenditionPath":
+    "{original}{join}size={pictureEdge}",
+  "session.asset-types.fieldKindLabels.text": "Text",
+  "session.asset-types.fieldKindLabels.number": "Number",
+  "session.asset-types.fieldKindLabels.date": "Date",
+  "session.asset-types.fieldKindLabels.choice": "Choice",
+  "session.asset-types.fieldKindLabels.boolean": "Yes / No",
+  "session.asset-types.criticalityLabels.safety": "Safety",
+  "session.asset-types.criticalityLabels.production": "Production",
+  "session.asset-types.criticalityLabels.quality": "Quality",
+  "session.asset-types.criticalityLabels.repairCost": "Repair cost",
+  "session.asset-types.criticalityAnchors.safety": "No risk",
+  "session.asset-types.criticalityAnchors.safety.2": "Serious injury possible",
+  "session.asset-types.criticalityAnchors.production": "None",
+  "session.asset-types.criticalityAnchors.production.2":
+    "The line or plant stops",
+  "session.asset-types.criticalityAnchors.quality": "No effect",
+  "session.asset-types.criticalityAnchors.quality.2":
+    "Product scrapped or recalled",
+  "session.asset-types.criticalityAnchors.repairCost": "Minor",
+  "session.asset-types.criticalityAnchors.repairCost.2": "Major expense",
+  "session.asset-types.standardAssetFields": "Name",
+  "session.asset-types.standardAssetFields.2": "Code",
+  "session.asset-types.standardAssetFields.3": "Location",
+  "session.asset-types.standardAssetFields.4": "Parent asset",
+  "session.asset-types.standardAssetFields.5": "Asset state",
+  "session.asset-types.standardAssetFields.6": "Criticality",
+  "session.asset-types.standardAssetFields.7": "Make",
+  "session.asset-types.standardAssetFields.8": "Model",
+  "session.asset-types.standardAssetFields.9": "Serial number",
+  "session.asset-types.standardAssetFields.10": "Installed",
+  "session.asset-types.assetTypeProblemMessages.blank": "Enter a name.",
+  "session.asset-types.assetTypeProblemMessages.too_long":
+    "Use 200 characters or fewer.",
+  "session.asset-types.assetTypeProblemMessages.taken":
+    "Another asset type already has this name.",
+  "session.asset-types.assetTypeProblemMessages.taken_archived":
+    "An archived asset type has this name. Bring it back, or choose another name.",
+  "session.asset-types.assetTypeProblemMessages.bad_drawing":
+    "Choose a drawing from the list.",
+  "session.asset-types.assetTypeProblemMessages.copy_missing":
+    "Choose a type to copy from.",
+  "session.asset-types.assetTypeProblemMessages.bad_answers":
+    "Answer every question from 1 to 5.",
+  "session.asset-types.assetTypeProblemMessages.field_taken":
+    "This type already has a field with this name.",
+  "session.asset-types.assetTypeProblemMessages.standard_field":
+    "Every asset already has this field.",
+  "session.asset-types.assetTypeProblemMessages.too_many_fields":
+    "A type can have up to 100 extra fields.",
+  "session.asset-types.assetTypeProblemMessages.bad_kind":
+    "Choose a field type.",
+  "session.asset-types.assetTypeProblemMessages.kind_locked":
+    "The field type is locked because assets already have saved values here.",
+  "session.asset-types.assetTypeProblemMessages.unit_too_long":
+    "Use 20 characters or fewer.",
+  "session.asset-types.assetTypeProblemMessages.too_few_options":
+    "Add at least 2 choices.",
+  "session.asset-types.assetTypeProblemMessages.too_many_options":
+    "Use 100 choices or fewer.",
+  "session.asset-types.assetTypeProblemMessages.option_blank":
+    "Enter a name for each choice.",
+  "session.asset-types.assetTypeProblemMessages.option_too_long":
+    "Use 200 characters or fewer for each choice.",
+  "session.asset-types.assetTypeProblemMessages.option_taken":
+    "Give each choice a different name.",
+  "session.asset-types.assetTypeProblemMessages.option_unknown":
+    "A choice changed while you were editing. Reload and try again.",
+  "session.asset-types.assetTypeErrorMessages.bad_request":
+    "Hum couldn't read that change. Reload and try again.",
+  "session.asset-types.assetTypeErrorMessages.role_refused":
+    "Only a company-level Manager or Admin can change asset types. The page now shows what you can do.",
+  "session.asset-types.assetTypeErrorMessages.not_found":
+    "This asset type isn't available. It may be at a site you left.",
+  "session.asset-types.assetTypeErrorMessages.field_not_found":
+    "This field changed while you were editing. Reload and try again.",
+  "session.asset-types.assetTypeErrorMessages.version_conflict":
+    "Someone else changed this type while you were editing. Check the latest version and try again.",
+  "session.asset-types.assetTypeErrorMessages.starter_locked":
+    "Starter types can't be archived.",
+  "session.asset-types.assetTypeErrorMessages.type_in_use":
+    "Only a custom type with no assets can be archived. Change those assets to another type first.",
+  "session.asset-types.assetTypeErrorMessages.archived":
+    "Bring this type back before changing it.",
+  "session.asset-types.assetTypeErrorMessages.signed_out":
+    "Sign in again to continue.",
+  "session.asset-types.assetTypeErrorMessages.session_ended":
+    "Sign in again to continue.",
+  "session.asset-types.assetValueProblemMessages.required":
+    "Fill in this field.",
+  "session.asset-types.assetValueProblemMessages.wrong_kind":
+    "Enter a value of the right kind.",
+  "session.asset-types.assetValueProblemMessages.too_long":
+    "Use 1,000 characters or fewer.",
+  "session.asset-types.assetValueProblemMessages.bad_date":
+    "Enter a real date.",
+  "session.asset-types.assetValueProblemMessages.not_offered":
+    "Choose one of the offered choices.",
+  "session.asset-types.formatAssetValue": "Yes",
+  "session.asset-types.formatAssetValue.2": "No",
+  "session.assets.assetStateLabels.in_service": "In service",
+  "session.assets.assetStateLabels.out_of_service": "Out of service",
+  "session.assets.assetStateLabels.in_storage": "In storage",
+  "session.assets.assetStateLabels.retired": "Retired",
+  "session.audit.auditEntryTitle": "Edited · {name}",
+  "session.audit.auditEntryTitle.2": "Edited {name}",
+  "session.audit.auditEntryTitle.3": "Edited {length} fields",
+  "session.checklist.checklistStepKindLabels.pass_fail": "Pass / Fail",
+  "session.checklist.checklistStepKindLabels.reading": "Reading",
+  "session.checklist.checklistStepKindLabels.note": "Note",
+  "session.checklist.checklistCountLine.done": "{done} of {total} done",
+  "session.checklist.checklistCountLine":
+    "{done} · {required_left} required left",
+  "session.checklist.outsideLimitsLine.over":
+    "{readingLine} · {fixed} over the {fixed2} limit",
+  "session.checklist.outsideLimitsLine.under":
+    "{readingLine} · {fixed} under the {fixed2} limit",
+  "session.checklist.limitsLine": "Limits {fixed}–{fixed2}{unit}",
+  "session.checklist.limitsLine.2": "At most {max}{unit}",
+  "session.checklist.limitsLine.3": "At least {min}{unit}",
+  "session.checklist.signedOffLine": "Signed off by {signed_by_name}",
+  "session.checklist.RECORDED_AFTER_SIGNOFF": "Recorded after sign-off",
+  "session.checklist.CHECKLIST_FROZEN_LINE":
+    "Results are recorded. You can add steps; existing steps stay as they are.",
+  "session.checklist.followUpFor.what": "Fail",
+  "session.checklist.followUpFor.source": "the work order",
+  "session.checklist.followUpFor.named": "step {number}",
+  "session.checklist.followUpFor.prefilled": "{join} and {last}",
+  "session.checklist.followUpFor.title": "Failed",
+  "session.checklist.followUpFor.title.2": "Outside limits",
+  "session.checklist.followUpFor.description":
+    "From {source}, step {number} ({title}): {what}.",
+  "session.checklist.followUpFor.line": "Prefilled with {prefilled}",
+  "session.close-out.closeOutFieldLabels.problem": "Problem",
+  "session.close-out.closeOutFieldLabels.cause": "Cause",
+  "session.close-out.closeOutFieldLabels.remedy": "Remedy",
+  "session.close-out.closeOutFieldLabels.time": "Time worked",
+  "session.close-out.closeOutFieldLabels.parts": "Parts used",
+  "session.close-out.closeOutFieldLabels.checklist": "Checklist",
+  "session.close-out.OTHER_LABEL": "Other",
+  "session.close-out.OTHER_HINT": "Say it in your own words",
+  "session.close-out.FAILURE.problem": "Not running",
+  "session.close-out.FAILURE.problem.2": "Leaking",
+  "session.close-out.FAILURE.problem.3": "Noise or vibration",
+  "session.close-out.FAILURE.problem.4": "Overheating",
+  "session.close-out.FAILURE.problem.5": "Electrical fault",
+  "session.close-out.FAILURE.problem.6": "Worn or broken part",
+  "session.close-out.FAILURE.cause": "Past service life",
+  "session.close-out.FAILURE.cause.2": "Wear",
+  "session.close-out.FAILURE.cause.3": "Lubrication",
+  "session.close-out.FAILURE.cause.4": "Contamination or dirt",
+  "session.close-out.FAILURE.cause.5": "Misalignment",
+  "session.close-out.FAILURE.cause.6": "Operator error",
+  "session.close-out.FAILURE.cause.7": "Design or installation",
+  "session.close-out.FAILURE.remedy": "Replaced part",
+  "session.close-out.FAILURE.remedy.2": "Repaired",
+  "session.close-out.FAILURE.remedy.3": "Adjusted or aligned",
+  "session.close-out.FAILURE.remedy.4": "Tightened",
+  "session.close-out.FAILURE.remedy.5": "Cleaned",
+  "session.close-out.FAILURE.remedy.6": "Lubricated",
+  "session.close-out.FAILURE.remedy.7": "Reset",
+  "session.close-out.ROUTINE.problem": "Found worn",
+  "session.close-out.ROUTINE.problem.2": "Found leaking",
+  "session.close-out.ROUTINE.problem.3": "Found loose",
+  "session.close-out.ROUTINE.problem.4": "Out of limits",
+  "session.close-out.ROUTINE.cause": "Normal wear",
+  "session.close-out.ROUTINE.cause.2": "Lack of lubrication",
+  "session.close-out.ROUTINE.cause.3": "Contamination",
+  "session.close-out.ROUTINE.remedy": "Replaced part",
+  "session.close-out.ROUTINE.remedy.2": "Adjusted",
+  "session.close-out.ROUTINE.remedy.3": "Cleaned",
+  "session.close-out.ROUTINE.remedy.4": "Lubricated",
+  "session.close-out.ROUTINE.remedy.5": "Raised a follow-up",
+  "session.close-out.DEFAULT_PICK_LISTS.improvement.problem":
+    "Slow or wasteful",
+  "session.close-out.DEFAULT_PICK_LISTS.improvement.problem.2": "Hard to reach",
+  "session.close-out.DEFAULT_PICK_LISTS.improvement.problem.3":
+    "Repeat failure",
+  "session.close-out.DEFAULT_PICK_LISTS.improvement.cause": "Design",
+  "session.close-out.DEFAULT_PICK_LISTS.improvement.cause.2": "Layout",
+  "session.close-out.DEFAULT_PICK_LISTS.improvement.cause.3": "Wear",
+  "session.close-out.DEFAULT_PICK_LISTS.improvement.remedy": "Modified",
+  "session.close-out.DEFAULT_PICK_LISTS.improvement.remedy.2":
+    "Replaced with a better part",
+  "session.close-out.DEFAULT_PICK_LISTS.improvement.remedy.3": "Added a part",
+  "session.close-out.confirmReasonLabels.has_left": "Has left",
+  "session.close-out.confirmReasonLabels.access_ended": "Guest access ended",
+  "session.close-out.confirmReasonLabels.other": "Other",
+  "session.conflicts.FIELD_LABELS.location.name": "Name",
+  "session.conflicts.FIELD_LABELS.location.code": "Code",
+  "session.conflicts.FIELD_LABELS.location.parent_id": "Inside",
+  "session.conflicts.FIELD_LABELS.asset.name": "Name",
+  "session.conflicts.FIELD_LABELS.asset.code": "Code",
+  "session.conflicts.FIELD_LABELS.asset.make": "Make",
+  "session.conflicts.FIELD_LABELS.asset.model": "Model",
+  "session.conflicts.FIELD_LABELS.asset.serial_number": "Serial number",
+  "session.conflicts.FIELD_LABELS.asset.installed_on": "Installed",
+  "session.conflicts.FIELD_LABELS.asset.asset_type_id": "Asset type",
+  "session.conflicts.FIELD_LABELS.asset.field_values": "Type fields",
+  "session.conflicts.FIELD_LABELS.work_order.title": "Title",
+  "session.conflicts.FIELD_LABELS.work_order.work_type": "Work type",
+  "session.conflicts.FIELD_LABELS.work_order.sub_type_id": "Sub-type",
+  "session.conflicts.FIELD_LABELS.work_order.description": "Description",
+  "session.conflicts.FIELD_LABELS.work_order.estimated_hours":
+    "Estimated duration",
+  "session.conflicts.FIELD_LABELS.work_order.status": "Status",
+  "session.conflicts.FIELD_LABELS.work_order.lead_id": "Lead",
+  "session.conflicts.FIELD_LABELS.work_order.assignee_ids": "Other technicians",
+  "session.conflicts.FIELD_LABELS.work_order.crew_id": "Crew",
+  "session.conflicts.FIELD_LABELS.work_order.scheduled_day": "Day",
+  "session.conflicts.FIELD_LABELS.work_order.scheduled_shift_id": "Shift",
+  "session.conflicts.FIELD_LABELS.work_order.scheduled_start_time":
+    "Start time",
+  "session.conflicts.FIELD_LABELS.work_order_closeout.problem": "Problem",
+  "session.conflicts.FIELD_LABELS.work_order_closeout.cause": "Cause",
+  "session.conflicts.FIELD_LABELS.work_order_closeout.remedy": "Remedy",
+  "session.conflicts.FIELD_LABELS.work_order_closeout.parts_used": "Parts used",
+  "session.conflicts.FIELD_LABELS.work_order_closeout.note": "Note",
+  "session.documents.fileTypeLabel": "File",
+  "session.documents.DOCUMENT_SOURCE_LABELS.asset": "Asset",
+  "session.documents.DOCUMENT_SOURCE_LABELS.parent": "Parent asset",
+  "session.documents.DOCUMENT_SOURCE_LABELS.asset_type": "Asset type",
+  "session.documents.DOCUMENT_SOURCE_LABELS.location": "Location",
+  "session.flags.flagStatusLabels.waiting": "Waiting",
+  "session.flags.flagStatusLabels.added": "Added",
+  "session.flags.flagStatusLabels.dismissed": "Dismissed",
+  "session.labels.CODE_MESSAGES.blank": "Enter a code.",
+  "session.labels.CODE_MESSAGES.too_long":
+    "Use {MAX_CODE_LENGTH} characters or fewer.",
+  "session.labels.CODE_MESSAGES.characters":
+    "Use letters, numbers and hyphens, starting and ending with a letter or number.",
+  "session.labels.CODE_MESSAGES.reserved":
+    "This looks like a code Hum gives the other kind. Pick another.",
+  "session.labels.CODE_MESSAGES.code_taken":
+    "Another asset or location at this site has this code.",
+  "session.locations.LOCATION_NAME_MESSAGES.blank": "Enter the location name.",
+  "session.locations.LOCATION_NAME_MESSAGES.too_long":
+    "Use 200 characters or fewer.",
+  "session.media.fileSizeText": "{value} GB",
+  "session.media.fileSizeText.2": "{value} MB",
+  "session.media.fileSizeText.3": "{max} KB",
+  "session.nameplate.listed": "{join} and {at}",
+  "session.nameplate.nameplateAiLine.hum": " and couldn’t read {notRead}",
+  "session.nameplate.nameplateAiLine.hum.2": {
+    one: "Hum read {count} field{value2}.",
+    other: "Hum read {count} fields{value2}.",
+  },
+  "session.nameplate.nameplateAiLine.cleared":
+    "{hum} {firstName} cleared them and typed the values.",
+  "session.nameplate.nameplateAiLine.confirmed": {
+    one: "{hum} {firstName} confirmed it as read.",
+    other: "{hum} {firstName} confirmed all {count} as read.",
+  },
+  "session.nameplate.nameplateAiLine.parts": "confirmed {confirmed} as read",
+  "session.nameplate.nameplateAiLine.parts.2": "edited {edited}",
+  "session.nameplate.nameplateAiLine.parts.3": "typed {typed}",
+  "session.nameplate.nameplateAiSummary": "Hum read {read}",
+  "session.nameplate.nameplateAiSummary.2": "couldn’t read {notRead}",
+  "session.nameplate.nameplateAiSummary.3": "confirmed {confirmed}",
+  "session.nameplate.nameplateAiSummary.4": "edited {edited}",
+  "session.nameplate.nameplateAiSummary.5": "cleared {cleared}",
+  "session.nameplate.nameplateAiSummary.6": "typed {typed}",
+  "session.parse.SessionViewError.name": "SessionViewError",
+  "session.people.ROLE_SUMMARIES.Requester":
+    "Asks for work; only at sites that require sign-in",
+  "session.people.ROLE_SUMMARIES.Viewer":
+    "Reads everything at the site and changes nothing",
+  "session.people.ROLE_SUMMARIES.Technician":
+    "Does the work and records the close-out",
+  "session.people.ROLE_SUMMARIES.Team_lead":
+    "A technician who also runs a crew",
+  "session.people.ROLE_SUMMARIES.Planner":
+    "Turns requests and PMs into a week that holds",
+  "session.people.ROLE_SUMMARIES.Storekeeper":
+    "Runs the storeroom: keeps parts in stock and picks kits",
+  "session.people.ROLE_SUMMARIES.Supervisor":
+    "Reviews finished work, closes it and works the review queue",
+  "session.people.ROLE_SUMMARIES.Manager":
+    "Runs maintenance: backlog, compliance, downtime and cost",
+  "session.people.ROLE_SUMMARIES.Admin": "Sets up sites, people and roles",
+  "session.planner-week.MONTH_SHORT": "Jan",
+  "session.planner-week.MONTH_SHORT.2": "Feb",
+  "session.planner-week.MONTH_SHORT.3": "Mar",
+  "session.planner-week.MONTH_SHORT.4": "Apr",
+  "session.planner-week.MONTH_SHORT.5": "May",
+  "session.planner-week.MONTH_SHORT.6": "Jun",
+  "session.planner-week.MONTH_SHORT.7": "Jul",
+  "session.planner-week.MONTH_SHORT.8": "Aug",
+  "session.planner-week.MONTH_SHORT.9": "Sep",
+  "session.planner-week.MONTH_SHORT.10": "Oct",
+  "session.planner-week.MONTH_SHORT.11": "Nov",
+  "session.planner-week.MONTH_SHORT.12": "Dec",
+  "session.planner-week.weekRangeLabel": "Wk {isoWeekNumber} · {span}",
+  "session.planner-week.overCapacityText": "{formatHours} h over",
+  "session.planner-week.formatOffShiftCrews": "{names} and {names2}",
+  "session.planner-week.formatOffShiftCrews.2": "{join} and {at}",
+  "session.planner-week.buildTiles.assetName": "Asset",
+  "session.planner-week.buildPlannerWeek.name": "{name} (no crew)",
+  "session.planner-week.buildPlannerWeek.rows.shiftLabel": "No shift",
+  "session.planner-week.buildPlannerWeek.daySummaries.shortWeekday": "Mon",
+  "session.planner-week.dayAgendaOf.day.shortWeekday": "Mon",
+  "session.planner-week.previewPlacement.message": "Pick a valid day.",
+  "session.planner-week.previewPlacement.message.2":
+    "Pick a shift that works on this day.",
+  "session.planner-week.previewPlacement.runsText": " and ",
+  "session.planner-week.previewPlacement.runsText.2": " It works {join}.",
+  "session.planner-week.previewPlacement.message.3":
+    "{name} is off on {dayLabel}.{runsText}",
+  "session.review.LATE_ENTRY_REOPEN_REASON": "Late offline entry",
+  "session.review.COMMAND_LABELS.state": "State",
+  "session.review.COMMAND_LABELS.location_id": "Location",
+  "session.review.COMMAND_LABELS.parent_id": "Parent asset",
+  "session.review.COMMAND_LABELS.criticality": "Criticality",
+  "session.review.REQUEST_STATES.sent": "Sent",
+  "session.review.REQUEST_STATES.approved": "Approved",
+  "session.review.REQUEST_STATES.merged": "Merged",
+  "session.review.REQUEST_STATES.rejected": "Rejected",
+  "session.review.wasNowOf.now": "Pass",
+  "session.review.wasNowOf.field.checklistResult": "Checklist result",
+  "session.review.wasNowOf.field.checklist": "Checklist",
+  "session.review.wasNowOf.field.requestState": "Request state",
+  "session.review.wasNowOf.field.title": "Title",
+  "session.review.wasNowOf.field.reason": "Reason",
+  "session.review.wasNowOf.field.priority": "Priority",
+  "session.review.wasNowOf.field.status": "Status",
+  "session.review.wasNowOf.now.2": "Fail",
+  "session.review.wasNowOf.now.3": "Signed off",
+  "session.review.wasNowOf.labels": "Stopped",
+  "session.review.wasNowOf.labels.2": "Restarted",
+  "session.review.wasNowOf.labels.3": "Why it was corrected",
+  "session.review.wasNowOf.priority": "Priority {p}",
+  "session.review.wasNowOf.now.4": "Met",
+  "session.review.wasNowOf.now.5": "Not met",
+  "session.role-matrix.roleMatrixCopy.people": "People",
+  "session.role-matrix.roleMatrixCopy.title": "What each role may do",
+  "session.role-matrix.roleMatrixCopy.description":
+    "Roles are given per site. Read means everything at that site.",
+  "session.role-matrix.roleMatrixCopy.action": "Action",
+  "session.role-matrix.roleMatrixCopy.roles": "Roles",
+  "session.role-matrix.roleMatrixCopy.allowed": "Allowed",
+  "session.role-matrix.roleMatrixCopy.own": "Own requests",
+  "session.role-matrix.roleMatrixCopy.denied": "Not allowed",
+  "session.role-matrix.roleMatrixGroups.name": "Records",
+  "session.role-matrix.roleMatrixGroups.name.2": "Assets and locations",
+  "session.role-matrix.roleMatrixGroups.name.3": "Audit trail",
+  "session.role-matrix.roleMatrixGroups.name.4": "Conflicts",
+  "session.role-matrix.roleMatrixGroups.name.5": "People and sites",
+  "session.role-matrix.roleMatrixGroups.name.6":
+    "Documents and work instructions",
+  "session.role-matrix.roleMatrixGroups.name.7": "Work orders and requests",
+  "session.role-matrix.roleMatrixQualifier": "Company level only",
+  "session.role-matrix.roleMatrixQualifier.2":
+    "Creating a site requires company-level Admin",
+  "session.roles.permissions.readSiteRecords.specLabel":
+    "Read the site's records",
+  "session.roles.permissions.editAssetsAndLocations.specLabel":
+    "Add and edit assets and locations",
+  "session.roles.permissions.moveAsset.specLabel":
+    "Move an asset, change its state",
+  "session.roles.permissions.flagEquipment.specLabel":
+    "Flag equipment that is not in Hum",
+  "session.roles.permissions.handleEquipmentFlag.specLabel":
+    "Add an asset from a flag, or dismiss a flag",
+  "session.roles.permissions.retireAsset.specLabel": "Retire an asset",
+  "session.roles.permissions.scoreCriticality.specLabel": "Score criticality",
+  "session.roles.permissions.editAssetTypes.specLabel":
+    "Create and change asset types",
+  "session.roles.permissions.printQrLabels.specLabel": "Print QR labels",
+  "session.roles.permissions.seeAuditTrail.specLabel":
+    "See the audit trail on a record",
+  "session.roles.permissions.exportAuditTrail.specLabel":
+    "Export the audit trail",
+  "session.roles.permissions.settleOwnConflict.specLabel":
+    "Settle a conflict on their own edit",
+  "session.roles.permissions.editDocuments.specLabel":
+    "Add, replace and archive documents and work instructions",
+  "session.roles.permissions.markDocumentNeedsUpdate.specLabel":
+    'Mark a document "Needs update"',
+  "session.roles.permissions.approveSafetyProcedure.specLabel":
+    "Approve a safety procedure",
+  "session.roles.permissions.settleAnyConflict.specLabel":
+    "Settle anyone's conflict; work the review queue",
+  "session.roles.permissions.managePeople.specLabel":
+    "Add people and give roles",
+  "session.roles.permissions.inviteContractorGuest.specLabel":
+    "Invite a contractor guest",
+  "session.roles.permissions.editSites.specLabel": "Create and edit sites",
+  "session.roles.permissions.planWorkOrders.specLabel":
+    "Create, assign and schedule work orders",
+  "session.roles.permissions.lockWeek.specLabel":
+    "Lock or unlock the week, with a reason to unlock",
+  "session.roles.permissions.editWorkOrders.specLabel":
+    "Edit a work order's title, work type, sub-type, description and estimate",
+  "session.roles.permissions.startAndCompleteWork.specLabel":
+    "Start a work order and mark it Complete: on assigned work only its lead, other technicians and crew members, plus Supervisors",
+  "session.roles.permissions.editCrewsAndShifts.specLabel":
+    "Set up crews, shifts and rotations",
+  "session.roles.permissions.closeWorkOrders.specLabel":
+    "Close a work order, and reopen a Closed one with a reason",
+  "session.roles.permissions.moveBackOrCancelWorkOrders.specLabel":
+    "Move a work order back one status, or cancel it, with a reason",
+  "session.roles.permissions.overridePriority.specLabel":
+    "Override a work order's priority with a reason",
+  "session.roles.permissions.recordAssetDowntime.specLabel":
+    "Record an asset stop and restart on assigned work",
+  "session.roles.permissions.correctAssetDowntime.specLabel":
+    "Correct downtime with a reason",
+  "session.roles.permissions.chooseReadinessChecks.specLabel":
+    "Choose which readiness checks a work order needs",
+  "session.roles.permissions.markMachineOrToolsCheck.specLabel":
+    "Mark the machine available or tools or contractor booked check met or not met",
+  "session.roles.permissions.markPermitOrLockoutCheck.specLabel":
+    "Mark the permit or lockout check met or not met",
+  "session.roles.permissions.markPartsKittedCheck.specLabel":
+    "Mark the parts kitted check met or not met",
+  "session.roles.permissions.triageRequests.specLabel":
+    "Triage requests and pick their urgency",
+  "session.roles.permissions.buildChecklists.specLabel":
+    "Build checklists and save checklist templates",
+  "session.roles.permissions.confirmCloseOutForTechnician.specLabel":
+    "Confirm a close-out for a technician who cannot",
+  "session.sample-session.sampleSession.person.name": "Dana Reyes",
+  "session.sample-session.sampleSession.sites.name": "Dallas Plant 02",
+  "session.sample-session.sampleSession.sites.name.2": "Tulsa Plant 01",
+  "session.schedule.WEEKDAY_SHORT": "Mon",
+  "session.schedule.WEEKDAY_SHORT.2": "Tue",
+  "session.schedule.WEEKDAY_SHORT.3": "Wed",
+  "session.schedule.WEEKDAY_SHORT.4": "Thu",
+  "session.schedule.WEEKDAY_SHORT.5": "Fri",
+  "session.schedule.WEEKDAY_SHORT.6": "Sat",
+  "session.schedule.WEEKDAY_SHORT.7": "Sun",
+  "session.schedule.MONTH_SHORT": "Jan",
+  "session.schedule.MONTH_SHORT.2": "Feb",
+  "session.schedule.MONTH_SHORT.3": "Mar",
+  "session.schedule.MONTH_SHORT.4": "Apr",
+  "session.schedule.MONTH_SHORT.5": "May",
+  "session.schedule.MONTH_SHORT.6": "Jun",
+  "session.schedule.MONTH_SHORT.7": "Jul",
+  "session.schedule.MONTH_SHORT.8": "Aug",
+  "session.schedule.MONTH_SHORT.9": "Sep",
+  "session.schedule.MONTH_SHORT.10": "Oct",
+  "session.schedule.MONTH_SHORT.11": "Nov",
+  "session.schedule.MONTH_SHORT.12": "Dec",
+  "session.schedule.shiftHoursLabel": " next day",
+  "session.schedule.weekdayRuns": "Every day",
+  "session.schedule.NEEDS_DAY_AND_SHIFT": "Needs a day and shift",
+  "session.schedule.shiftTimeLine": "start time not set",
+  "session.schedule.shiftTimeLine.2": "starts {scheduled_start_time}",
+  "session.sites.MONTHS": "Jan",
+  "session.sites.MONTHS.2": "Feb",
+  "session.sites.MONTHS.3": "Mar",
+  "session.sites.MONTHS.4": "Apr",
+  "session.sites.MONTHS.5": "May",
+  "session.sites.MONTHS.6": "Jun",
+  "session.sites.MONTHS.7": "Jul",
+  "session.sites.MONTHS.8": "Aug",
+  "session.sites.MONTHS.9": "Sep",
+  "session.sites.MONTHS.10": "Oct",
+  "session.sites.MONTHS.11": "Nov",
+  "session.sites.MONTHS.12": "Dec",
+  "session.triage.rejectStarters": "Already fixed",
+  "session.triage.rejectStarters.2": "Not maintenance work",
+  "session.triage.rejectStarters.3": "Not enough detail to act on",
+  "session.week-draft.placementProblem": "Pick a crew on this shift",
+  "session.week-draft.placementProblem.2": "{name} isn't on {name2}",
+  "session.week-draft.placementProblem.3": "Plan it first",
+  "session.week-draft.placementProblem.4": "No longer Planned",
+  "session.week-lock.NO_WORK_IN_PLAN": "No work in the plan",
+  "session.week-lock.weekReport.complianceText":
+    "{completedCount} of {baselineCount} · {compliance}%",
+  "session.work-order-documents.instructionRow": "Safety procedure",
+  "session.work-order-documents.instructionRow.2": "Issued with work order",
+  "session.work-order-documents.instructionRow.3":
+    "Waiting for approval · not shown on field work",
+  "session.work-order-documents.instructionRow.4": "Archived",
+  "session.work-order-documents.instructionRow.waiting":
+    "v{number} waiting for approval",
+  "session.work-order-lifecycle.workOrderStatusLabels.requested": "Requested",
+  "session.work-order-lifecycle.workOrderStatusLabels.approved": "Approved",
+  "session.work-order-lifecycle.workOrderStatusLabels.planned": "Planned",
+  "session.work-order-lifecycle.workOrderStatusLabels.scheduled": "Scheduled",
+  "session.work-order-lifecycle.workOrderStatusLabels.in_progress":
+    "In progress",
+  "session.work-order-lifecycle.workOrderStatusLabels.on_hold": "On hold",
+  "session.work-order-lifecycle.workOrderStatusLabels.complete": "Complete",
+  "session.work-order-lifecycle.workOrderStatusLabels.closed": "Closed",
+  "session.work-order-lifecycle.workOrderStatusLabels.cancelled": "Cancelled",
+  "session.work-order-priority.urgencyLabels.emergency": "Emergency",
+  "session.work-order-priority.urgencyLabels.high": "High",
+  "session.work-order-priority.urgencyLabels.normal": "Normal",
+  "session.work-order-priority.urgencyLabels.low": "Low",
+  "session.work-order-priority.urgencyLines.emergency":
+    "Someone could be hurt, or production is stopped",
+  "session.work-order-priority.urgencyLines.high":
+    "Will stop production or cause harm soon",
+  "session.work-order-priority.urgencyLines.normal":
+    "Needs doing, nothing is at risk yet",
+  "session.work-order-priority.urgencyLines.low": "Can wait",
+  "session.work-order-priority.priorityRuleText":
+    "Crit {level} with {urgencyLabels} urgency gives Priority {priority}.",
+  "session.work-order-readiness.readinessCheckLabels.parts_kitted":
+    "Parts kitted",
+  "session.work-order-readiness.readinessCheckLabels.machine_available":
+    "Machine available",
+  "session.work-order-readiness.readinessCheckLabels.permit_or_lockout":
+    "Permit or lockout",
+  "session.work-order-readiness.readinessCheckLabels.tools_or_contractor_booked":
+    "Tools or contractor booked",
+  "session.work-order-readiness.readinessLine": "Ready",
+  "session.work-order-readiness.readinessLine.2": "Not ready: {checkList}",
+  "session.work-order-readiness.readinessCount": {
+    one: "{unmet} of {count} check not met",
+    other: "{unmet} of {count} checks not met",
+  },
+  "session.work-order-readiness.readinessCount.2": "All {total} met",
+  "session.work-order-readiness.readinessStateWords": "Doesn't apply",
+  "session.work-order-readiness.readinessStateWords.2": "Met",
+  "session.work-order-readiness.readinessStateWords.3": "Not met",
+  "session.work-order-time.DEFAULT_HOLD_REASONS": "Waiting for parts",
+  "session.work-order-time.DEFAULT_HOLD_REASONS.2": "Machine access",
+  "session.work-order-time.DEFAULT_HOLD_REASONS.3": "Vendor",
+  "session.work-order-time.DEFAULT_HOLD_REASONS.4": "Approval",
+  "session.work-order-time.DEFAULT_HOLD_REASONS.5": "Information",
+  "session.work-orders.workTypeLabels.breakdown": "Breakdown",
+  "session.work-orders.workTypeLabels.corrective": "Corrective",
+  "session.work-orders.workTypeLabels.preventive": "Preventive",
+  "session.work-orders.workTypeLabels.inspection": "Inspection",
+  "session.work-orders.workTypeLabels.safety": "Safety",
+  "session.work-orders.workTypeLabels.improvement": "Improvement",
+  "session.ai.AI_FEATURES.structured_close_out.label": "Structured close-out",
+  "session.ai.AI_FEATURES.structured_close_out.sends.label": "the recording",
+  "session.ai.AI_FEATURES.structured_close_out.sends.label.2":
+    "selected close-out photo",
+  "session.ai.AI_FEATURES.structured_close_out.sends.label.3": "work type",
+  "session.ai.AI_FEATURES.structured_close_out.sends.label.4":
+    "asset name and type",
+  "session.ai.AI_FEATURES.structured_close_out.sends.label.5":
+    "problem, cause and remedy lists",
+  "session.ai.AI_FEATURES.structured_close_out.sends.label.6":
+    "the site's language",
+  "session.ai.AI_FEATURES.structured_close_out.sends.label.7":
+    "close-out fields already typed",
+  "session.close-out-draft.draftProvenance.who": "Unknown person",
+  "session.close-out-draft.draftProvenance.forWhom": " for {decided_for_name}",
+  "session.close-out-draft.draftProvenance.confirmed":
+    "Drafted by Hum · confirmed by {who}{forWhom}",
+  "session.close-out-draft.draftProvenance.edited":
+    "Drafted by Hum · edited by {who}{forWhom}",
+  "session.close-out.proposalFieldLabels.problem": "Problem",
+  "session.close-out.proposalFieldLabels.cause": "Cause",
+  "session.close-out.proposalFieldLabels.remedy": "Remedy",
+  "session.close-out.proposalFieldLabels.parts_used": "Parts used",
+  "session.close-out.proposalFieldLabels.follow_up": "Follow-up",
+  "session.media.siteLanguageLabels.en": "English",
+  "session.media.siteLanguageLabels.es": "Spanish",
+  "session.media.siteLanguageLabels.fr": "French",
+  "session.media.siteLanguageLabels.de": "German",
+  "session.media.siteLanguageLabels.pt": "Portuguese",
+  "session.media.siteLanguageLabels.it": "Italian",
+  "session.media.siteLanguageLabels.nl": "Dutch",
+  "session.media.siteLanguageLabels.pl": "Polish",
+} as const satisfies Catalog;
