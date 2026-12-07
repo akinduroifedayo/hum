@@ -1,0 +1,191 @@
+import { isDeepStrictEqual } from "node:util";
+import { withActor } from "@hum/db";
+import {
+  type RequestSuggestion,
+  requestSuggestionOf,
+  urgencySuggestionOf,
+} from "@hum/session";
+import type { Pool, PoolClient } from "pg";
+import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
+import type { AiGateway } from "./ai.ts";
+
+type Db = Pool | PoolClient;
+
+interface SourceRequest {
+  id: string;
+  version: number;
+  description: string;
+  asset_id: string | null;
+  location_id: string;
+  asset: string | null;
+  location: string;
+}
+
+interface Compare {
+  id: string;
+  context: string;
+}
+
+const feature = "triage_suggestions";
+
+/** Ignore short words and compare the actual text, within one asset or place. */
+const terms = (text: string) =>
+  new Set(
+    text
+      .normalize("NFKC")
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]{4,}/gu) ?? [],
+  );
+
+function match(source: string, candidates: readonly Compare[]) {
+  const text = terms(source);
+  const ranked = candidates
+    .map((candidate) => {
+      const words = terms(candidate.context);
+      const shared = [...text].filter((word) => words.has(word));
+      return {
+        id: candidate.id,
+        shared,
+        score: shared.length / Math.max(text.size, words.size, 1),
+      };
+    })
+    .filter(
+      (candidate) => candidate.shared.length >= 2 && candidate.score >= 0.3,
+    );
+  ranked.sort((a, b) => b.score - a.score || b.shared.length - a.shared.length);
+  return ranked[0];
+}
+
+async function sourceOf(
+  db: Db,
+  site: string,
+  id: string,
+): Promise<SourceRequest | undefined> {
+  const found = await db.query<SourceRequest>(
+    `SELECT r.id, r.version, r.description, r.asset_id, r.location_id, a.name AS asset, l.name AS location
+       FROM request r JOIN location l ON l.id = r.location_id
+       LEFT JOIN asset a ON a.id = r.asset_id AND a.site_id = r.site_id
+      WHERE r.site_id = $1 AND r.id = $2 AND r.state = 'sent' AND r.deleted_at IS NULL`,
+    [site, id],
+  );
+  return found.rows[0];
+}
+
+async function proposalOf(db: Db, site: string, source: SourceRequest) {
+  const result = await db.query<{ proposal: unknown }>(
+    `SELECT jsonb_build_object('id', p.id, 'request_id', p.request_id,
+      'request_version', p.request_version,
+      'urgency', CASE WHEN p.urgency IS NOT NULL THEN jsonb_build_object('value', p.urgency, 'reason', p.urgency_reason) END,
+      'duplicate', CASE WHEN w.id IS NOT NULL THEN jsonb_build_object('work_order_id', w.id, 'reason', p.duplicate_reason) END,
+      'related_request_id', related.id) AS proposal
+     FROM request_suggestion p
+     LEFT JOIN work_order w ON w.id = p.duplicate_work_order_id AND w.site_id = p.site_id
+       AND w.status NOT IN ('closed', 'cancelled') AND w.deleted_at IS NULL
+     LEFT JOIN request related ON related.id = p.related_request_id AND related.site_id = p.site_id
+       AND related.state = 'sent' AND related.deleted_at IS NULL
+     WHERE p.site_id = $1 AND p.request_id = $2 AND p.request_version = $3`,
+    [site, source.id, source.version],
+  );
+  const row = result.rows[0];
+  return row ? { suggestion: requestSuggestionOf(row.proposal) } : null;
+}
+
+async function duplicates(db: Db, site: string, source: SourceRequest) {
+  const common = [site, source.asset_id, source.location_id];
+  const works = await db.query<Compare>(
+    `SELECT id, concat_ws(' ', title, description) AS context FROM work_order
+     WHERE site_id = $1 AND asset_id IS NOT DISTINCT FROM $2::uuid
+       AND ($2 IS NOT NULL OR location_id = $3) AND deleted_at IS NULL
+       AND status NOT IN ('closed', 'cancelled')
+     ORDER BY created_at DESC, id LIMIT 30`,
+    common,
+  );
+  const duplicate = match(source.description, works.rows);
+  if (!duplicate) return null;
+  const waiting = await db.query<Compare>(
+    `SELECT id, description AS context FROM request
+     WHERE site_id = $1 AND asset_id IS NOT DISTINCT FROM $2::uuid
+       AND ($2 IS NOT NULL OR location_id = $3) AND id <> $4
+       AND deleted_at IS NULL AND state = 'sent'
+     ORDER BY created_at DESC, id LIMIT 30`,
+    [...common, source.id],
+  );
+  return {
+    work_order_id: duplicate.id,
+    reason: `Same ${source.asset_id ? "asset" : "location"}. Both mention ${duplicate.shared.slice(0, 4).join(", ")}.`,
+    related_request_id: match(source.description, waiting.rows)?.id ?? null,
+  };
+}
+
+export function createRequestSuggestions({
+  pool,
+  gateway,
+}: {
+  pool: Pool;
+  gateway: AiGateway;
+}) {
+  const inFlight = new Map<
+    string,
+    Promise<{ suggestion: RequestSuggestion | null }>
+  >();
+  return {
+    async read(person: string, site: string, id: string) {
+      const visible = await pool.query(
+        `SELECT 1 FROM site s WHERE s.id = $2 AND ${siteVisibleTo("$1")}`,
+        [person, site],
+      );
+      if (!visible.rowCount) return { error: "not_found" as const };
+      if (!mayDo(await rolesAt(pool, person, site), "triageRequests"))
+        return { error: "role_refused" as const };
+      if (!(await gateway.ready(site, feature))) return { suggestion: null };
+      const source = await sourceOf(pool, site, id);
+      if (!source) return { error: "not_found" as const };
+      const kept = await proposalOf(pool, site, source);
+      if (kept) return kept;
+      const key = `${site}/${id}/${source.version}`;
+      let job = inFlight.get(key);
+      if (!job) {
+        job = generate(site, source).finally(() => inFlight.delete(key));
+        inFlight.set(key, job);
+      }
+      return job;
+    },
+  };
+
+  async function generate(site: string, source: SourceRequest) {
+    const answers = await Promise.all([
+      gateway.send(site, feature, {
+        request_text: source.description,
+        place: [source.asset, source.location].filter(
+          (value): value is string => value !== null,
+        ),
+      }),
+      duplicates(pool, site, source),
+    ]);
+    const [answer, duplicate] = answers;
+    if (!answer.sent || answer.status < 200 || answer.status >= 300)
+      return { suggestion: null };
+    const urgency = urgencySuggestionOf(answer.body);
+    return withActor(pool, "system:ai", async (tx) => {
+      const current = await sourceOf(tx.client, site, source.id);
+      if (!isDeepStrictEqual(source, current)) return { suggestion: null };
+      await tx.client.query(
+        `INSERT INTO request_suggestion (site_id, request_id, request_version, urgency, urgency_reason, duplicate_work_order_id, duplicate_reason, related_request_id)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (request_id, request_version) DO NOTHING`,
+        [
+          site,
+          source.id,
+          source.version,
+          urgency?.value ?? null,
+          urgency?.reason ?? null,
+          duplicate?.work_order_id ?? null,
+          duplicate?.reason ?? null,
+          duplicate?.related_request_id ?? null,
+        ],
+      );
+      return (
+        (await proposalOf(tx.client, site, source)) ?? { suggestion: null }
+      );
+    });
+  }
+}

@@ -27,7 +27,16 @@ export const requestsCopy = {
   approveAndCreate: "Approve and create work order",
   pickTarget: "Pick the work order to merge into.",
   noOpenWork: "No open work orders at this site.",
-  mergeInto: (code: string) => `Merge into ${code}`,
+  mergeInto: (code: string, count = 1) =>
+    count === 1 ? `Merge into ${code}` : `Merge ${count} requests into ${code}`,
+  suggestion: "Hum’s suggestion",
+  suggestionHelp: "Nothing changes until you decide.",
+  aiUrgency: (urgency: string) => `AI · ${urgency}`,
+  likely: (code: string) => `Likely ${code}`,
+  humsMatch: "AI · Hum’s match",
+  sources: (place: string) =>
+    place ? `Sources: This request · ${place}` : "Source: This request",
+  alsoMerge: (at: string) => `Also merge the request sent ${at}`,
   mergeNote: (code: string, p: Priority) =>
     `${code} keeps Priority ${p}. Merging doesn’t change its priority or schedule.`,
   reasonLabel: "Reason the requester sees",

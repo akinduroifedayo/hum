@@ -1,6 +1,8 @@
 import {
+  bySuggestedUrgency,
   nextRequest,
   type PrioritySetting,
+  type RequestSuggestion,
   rejectStarters,
   type SiteRequest,
   siteDayTime,
@@ -57,6 +59,7 @@ import {
 } from "../triage-model.ts";
 import { mediaContentPath } from "../work-orders-api.ts";
 import { codeOf } from "../work-orders-model.ts";
+import { useSuggestions } from "./useSuggestions.ts";
 import { useTriage } from "./useTriage.ts";
 
 export type Board = "requests" | "work_orders";
@@ -145,6 +148,9 @@ export function TriagePage({
   const requests = list.kind === "loading" ? null : list.requests;
   const now = new Date();
   const queue = triageQueue(requests ?? [], now, timeZone);
+  const suggestions = useSuggestions(api, siteId, queue.waiting, online);
+  const waiting = bySuggestedUrgency(queue.waiting, suggestions);
+  const hasUrgency = waiting.some((r) => suggestions[r.id]?.urgency);
   const assetById = useMemo(
     () => new Map(assets.map((a) => [a.id, a])),
     [assets],
@@ -155,6 +161,7 @@ export function TriagePage({
   );
 
   const [query, setQuery] = useState("");
+  const [likelyOnly, setLikelyOnly] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const [first, setFirst] = useState<TriageResult | null>(null);
@@ -164,13 +171,28 @@ export function TriagePage({
   const searchRef = filterRef;
   const drawerId = useId();
 
-  const shown = searchRequests(queue.waiting, query, assetById, placeById);
+  const activeOrders = new Map(
+    orders
+      .filter(
+        (order) => order.status !== "closed" && order.status !== "cancelled",
+      )
+      .map((order) => [order.id, order]),
+  );
+  const likelyOrder = (id: string) =>
+    activeOrders.get(suggestions[id]?.duplicate?.work_order_id ?? "");
+  const likelyCount = waiting.filter((r) => likelyOrder(r.id)).length;
+  const filtered =
+    likelyOnly && likelyCount
+      ? waiting.filter((r) => likelyOrder(r.id))
+      : waiting;
+  const shown = searchRequests(filtered, query, assetById, placeById);
   const request =
     (selected === null
       ? undefined
       : requests?.find((r) => r.id === selected)) ??
     (first ? undefined : shown[0]);
   const current = request ?? null;
+  const suggestion = current ? suggestions[current.id] : null;
 
   useEffect(() => {
     if (selected === null && shown[0]) setSelected(shown[0].id);
@@ -189,9 +211,12 @@ export function TriagePage({
     sending.current = true;
     setBusy(true);
     setProblem(null);
-    const following = nextRequest(queue.waiting, current.id);
+    const following = nextRequest(waiting, current.id);
     const place = placeName(current, assetById, placeById);
-    const result = await decide(current.id, decision);
+    const result = await decide(current.id, {
+      ...decision,
+      ...(suggestion ? { suggestion_id: suggestion.id } : {}),
+    });
     sending.current = false;
     setBusy(false);
     if (result.ok) {
@@ -280,6 +305,16 @@ export function TriagePage({
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
+        {likelyCount ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary triage-filter"
+            aria-pressed={likelyOnly}
+            onClick={() => setLikelyOnly(!likelyOnly)}
+          >
+            {words.likelyFilter(likelyCount)}
+          </button>
+        ) : null}
       </div>
       <ul className="wo-queue" aria-label={words.queueLabel(siteName)}>
         {(
@@ -288,14 +323,14 @@ export function TriagePage({
             [words.today, queue.today],
           ] as const
         ).map(([label, group]) => {
-          const rows = group.filter((r) => shown.includes(r));
+          const rows = shown.filter((r) => group.includes(r));
           if (rows.length === 0) return null;
           return (
             <li key={label}>
               <p className="triage-group">
                 {label}
                 <span className="wo-mono">
-                  {words.oldest(age(rows[0]?.created_at ?? "", now))}
+                  {words.oldest(age(group[0]?.created_at ?? "", now))}
                 </span>
               </p>
               <ul className="triage-group-rows">
@@ -303,6 +338,8 @@ export function TriagePage({
                   <li key={r.id}>
                     <RequestCard
                       request={r}
+                      suggestion={suggestions[r.id]}
+                      duplicate={likelyOrder(r.id)?.code}
                       selected={r.id === current?.id}
                       place={placeLine(r, assetById, placeById)}
                       openWork={openWorkOn(orders, r.asset_id)[0] ?? null}
@@ -321,7 +358,11 @@ export function TriagePage({
           </li>
         ) : null}
       </ul>
-      <p className="wo-queue-foot">{words.footer(queue.waiting.length)}</p>
+      <p className="wo-queue-foot">
+        {hasUrgency
+          ? words.suggestedFooter(queue.waiting.length)
+          : words.footer(queue.waiting.length)}
+      </p>
     </>
   );
 
@@ -457,6 +498,11 @@ export function TriagePage({
             <RequestSheet
               key={current.id}
               request={current}
+              suggestion={suggestion}
+              related={waiting.find(
+                (r) => r.id === suggestion?.related_request_id,
+              )}
+              onOpenOrder={onOpenOrder}
               asset={
                 current.asset_id ? assetById.get(current.asset_id) : undefined
               }
@@ -503,6 +549,8 @@ export function TriagePage({
 
 function RequestCard({
   request,
+  suggestion,
+  duplicate,
   selected,
   place,
   openWork,
@@ -510,6 +558,8 @@ function RequestCard({
   onOpen,
 }: {
   request: SiteRequest;
+  suggestion?: RequestSuggestion | null;
+  duplicate?: string | null;
   selected: boolean;
   place: string;
   openWork: WorkOrder | null;
@@ -528,10 +578,24 @@ function RequestCard({
         <span className="wo-mono">{ago(request.created_at, now)}</span>
       </span>
       <span className="wo-card-title">{request.description}</span>
+      {suggestion?.urgency || duplicate ? (
+        <span className="triage-proposal-labels">
+          {suggestion?.urgency ? (
+            <span className="triage-ai">
+              AI · {urgencyLabels[suggestion.urgency.value]}
+            </span>
+          ) : null}
+          {duplicate ? (
+            <span className="triage-ai">
+              {words.likelyDuplicate(duplicate)}
+            </span>
+          ) : null}
+        </span>
+      ) : null}
       <span className="wo-card-meta">
         {[
           words.photos(request.photos.length),
-          openWork ? words.openWork(codeOf(openWork)) : null,
+          openWork && !duplicate ? words.openWork(codeOf(openWork)) : null,
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -542,6 +606,8 @@ function RequestCard({
 
 function RequestSheet({
   request,
+  suggestion,
+  related,
   asset,
   place,
   placeShort,
@@ -554,8 +620,11 @@ function RequestSheet({
   timeZone,
   onPanel,
   onDecide,
+  onOpenOrder,
 }: {
   request: SiteRequest;
+  suggestion?: RequestSuggestion | null;
+  related?: SiteRequest;
   asset: TriageAsset | undefined;
   place: string;
   placeShort: string;
@@ -568,7 +637,9 @@ function RequestSheet({
   timeZone: string;
   onPanel: (panel: Panel) => void;
   onDecide: (decision: TriageDecision) => void;
+  onOpenOrder: (id: string) => void;
 }) {
+  const sourceId = useId();
   const [draft, setDraft] = useState<ApproveDraft>(() => ({
     title: titleFromRequest(request.description),
     work_type: "corrective",
@@ -577,6 +648,7 @@ function RequestSheet({
   const [workOrderId] = useState(() => crypto.randomUUID());
   const [triedApprove, setTriedApprove] = useState(false);
   const [target, setTarget] = useState<string | null>(null);
+  const [mergeRelated, setMergeRelated] = useState(false);
   const [mergeQuery, setMergeQuery] = useState("");
   const [triedMerge, setTriedMerge] = useState(false);
   // The typed reason stays while there is no connection (`147-12`).
@@ -584,39 +656,62 @@ function RequestSheet({
   const [triedReject, setTriedReject] = useState(false);
   const open = openWorkOn(orders, request.asset_id);
   const decided = request.state !== "sent";
+  const suggestedUrgency = suggestion?.urgency?.value ?? null;
+  const urgency = draft.urgency ?? suggestedUrgency;
+  const suggestedMatch = orders.find(
+    (order) =>
+      order.id === suggestion?.duplicate?.work_order_id &&
+      order.status !== "closed" &&
+      order.status !== "cancelled",
+  );
 
-  const approveProblems = triedApprove ? approveErrors(draft) : {};
+  const approveProblems = triedApprove
+    ? approveErrors({ ...draft, urgency })
+    : {};
   const lines =
-    setting && draft.urgency
+    setting && urgency
       ? priorityLines(
           setting,
           asset?.criticality ?? null,
-          draft.urgency,
+          urgency,
           now,
           timeZone,
         )
       : null;
   const targets = mergeTargets(orders, request, mergeQuery);
-  const picked = orders.find((w) => w.id === target);
+  const mergeTarget = target ?? suggestedMatch?.id;
+  const picked = orders.find(
+    (w) =>
+      w.id === mergeTarget && w.status !== "closed" && w.status !== "cancelled",
+  );
+  const alsoMerge = mergeRelated ? related?.id : undefined;
   const reasonProblem = triedReject ? rejectError(reason) : null;
 
   const onApprove = (e: FormEvent) => {
     e.preventDefault();
     setTriedApprove(true);
-    if (Object.keys(approveErrors(draft)).length > 0 || !draft.urgency) return;
+    if (
+      Object.keys(approveErrors({ ...draft, urgency })).length > 0 ||
+      !urgency
+    )
+      return;
     onDecide({
       kind: "approve",
       work_order_id: workOrderId,
       title: draft.title,
       work_type: draft.work_type,
-      urgency: draft.urgency,
+      urgency,
     });
   };
   const onMerge = (e: FormEvent) => {
     e.preventDefault();
     setTriedMerge(true);
-    if (!target) return;
-    onDecide({ kind: "merge", work_order_id: target });
+    if (!picked) return;
+    onDecide({
+      kind: "merge",
+      work_order_id: picked.id,
+      ...(alsoMerge ? { related_request_id: alsoMerge } : {}),
+    });
   };
   const onReject = (e: FormEvent) => {
     e.preventDefault();
@@ -655,7 +750,9 @@ function RequestSheet({
         </p>
       </div>
       <section className="wo-plan">
-        <p className="wo-problem-text">{request.description}</p>
+        <p className="wo-problem-text" id={sourceId}>
+          {request.description}
+        </p>
         {request.photos.length > 0 ? (
           <ul className="wo-photos">
             {request.photos.map((photo, i) => (
@@ -686,6 +783,49 @@ function RequestSheet({
         ) : null}
         <p className="at-help">{words.requesterSees}</p>
       </section>
+
+      {!decided && (suggestion?.urgency || suggestedMatch) ? (
+        <section className="wo-plan triage-suggestion">
+          <div className="triage-proposal-labels">
+            <h2 className="hum-type-title-section">{words.suggestion}</h2>
+            <span className="triage-ai">AI</span>
+          </div>
+          <p className="at-help">{words.suggestionHelp}</p>
+          {suggestion?.urgency ? (
+            <div>
+              <strong>{urgencyLabels[suggestion.urgency.value]}</strong>
+              <p>{words.why(suggestion.urgency.reason)}</p>
+              <a className="wo-link" href={`#${sourceId}`}>
+                {words.requestSource}
+              </a>
+            </div>
+          ) : null}
+          {suggestedMatch && suggestion?.duplicate ? (
+            <div>
+              <button
+                type="button"
+                className="wo-link"
+                onClick={() => onOpenOrder(suggestedMatch.id)}
+              >
+                {words.likelyDuplicate(codeOf(suggestedMatch))} ·{" "}
+                {suggestedMatch.title}
+              </button>
+              <p>{words.why(suggestion.duplicate.reason)}</p>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={!online || busy}
+                onClick={() => {
+                  setTarget(suggestedMatch.id);
+                  onPanel("merge");
+                }}
+              >
+                {words.mergeInto(codeOf(suggestedMatch))}
+              </button>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       {decided ? null : panel === null ? (
         <div className="sheet-actions triage-actions">
@@ -762,13 +902,18 @@ function RequestSheet({
                   <input
                     type="radio"
                     name={`triage-urgency-${request.id}`}
-                    checked={draft.urgency === u}
+                    checked={urgency === u}
                     disabled={busy}
                     aria-invalid={approveProblems.urgency ? true : undefined}
                     onChange={() => setDraft({ ...draft, urgency: u })}
                   />
                   <span>
-                    <span className="wo-urgency-name">{urgencyLabels[u]}</span>
+                    <span className="wo-urgency-name">
+                      {urgencyLabels[u]}{" "}
+                      {suggestedUrgency === u ? (
+                        <span className="triage-ai">AI</span>
+                      ) : null}
+                    </span>
                     <span className="at-help">{urgencyLines[u]}</span>
                   </span>
                 </label>
@@ -835,8 +980,15 @@ function RequestSheet({
             <legend className="sr-only">{words.mergeTitle}</legend>
             {(
               [
-                [words.onThisAsset, targets.onAsset],
-                [words.otherOpen, targets.others],
+                [words.humsMatch, suggestedMatch ? [suggestedMatch] : []],
+                [
+                  words.onThisAsset,
+                  targets.onAsset.filter((w) => w.id !== suggestedMatch?.id),
+                ],
+                [
+                  words.otherOpen,
+                  targets.others.filter((w) => w.id !== suggestedMatch?.id),
+                ],
               ] as const
             ).map(([label, rows]) =>
               rows.length === 0 ? null : (
@@ -847,7 +999,7 @@ function RequestSheet({
                       <input
                         type="radio"
                         name={`triage-merge-${request.id}`}
-                        checked={target === w.id}
+                        checked={mergeTarget === w.id}
                         disabled={busy}
                         onChange={() => setTarget(w.id)}
                       />
@@ -867,7 +1019,7 @@ function RequestSheet({
             {targets.onAsset.length + targets.others.length === 0 ? (
               <p className="at-help">{words.noOpenWork}</p>
             ) : null}
-            {triedMerge && !target ? (
+            {triedMerge && !picked ? (
               <p className="hum-field-error at-error">{words.pickTarget}</p>
             ) : null}
           </fieldset>
@@ -875,6 +1027,19 @@ function RequestSheet({
             <p className="at-help">
               {words.mergeNote(codeOf(picked), picked.priority)}
             </p>
+          ) : null}
+          {related ? (
+            <label className="wo-urgency-row">
+              <input
+                type="checkbox"
+                checked={mergeRelated}
+                disabled={busy}
+                onChange={(e) => setMergeRelated(e.target.checked)}
+              />
+              <span>
+                {words.mergeRelated(siteDayTime(related.created_at, timeZone))}
+              </span>
+            </label>
           ) : null}
           <div className="sheet-actions">
             {cancel}
@@ -884,7 +1049,11 @@ function RequestSheet({
               disabled={busy || !online}
               aria-busy={busy ? true : undefined}
             >
-              {picked ? words.mergeInto(codeOf(picked)) : words.pickTarget}
+              {picked
+                ? alsoMerge
+                  ? words.mergePair(codeOf(picked))
+                  : words.mergeInto(codeOf(picked))
+                : words.pickTarget}
             </button>
           </div>
         </form>

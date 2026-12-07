@@ -135,6 +135,14 @@ export function InboxTab({
           requests={requests}
           now={now}
           onDone={() => onOpen(null)}
+          onOpenOrder={(order) =>
+            actions.openRecord({
+              table: "work_order",
+              id: order.id,
+              code: order.code,
+              name: order.title,
+            })
+          }
         />
       </View>
     );
