@@ -11,7 +11,7 @@ import {
   flagNoteValue,
   flagOf,
   flagPhotoProblem,
-  type NewAsset,
+  type NewAssetRequest,
   parseFlagCommand,
 } from "@hum/session";
 import type { Json, RefusalReason } from "@hum/sync";
@@ -265,7 +265,7 @@ export function addAssetFromFlag(
   store: DeviceStore,
   siteId: string,
   flagId: string,
-  asset: Omit<NewAsset, "id">,
+  asset: Omit<NewAssetRequest, "id">,
   keepPhoto: boolean,
   actor: FlagActor,
 ):

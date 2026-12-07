@@ -41,10 +41,10 @@ export interface AssetsApi {
   nameplateAvailability(
     siteId: string,
   ): Promise<NameplateResult<NameplateAvailability>>;
-  /** Reads a base64 JPEG; Hum keeps the reading, never the photo. */
+  /** Reads an uploaded JPEG or the existing photo of a waiting flag. */
   readNameplate(
     siteId: string,
-    photo: string,
+    source: { photo: string } | { flag_id: string },
     signal?: AbortSignal,
   ): Promise<NameplateResult<NameplateReading>>;
 }
@@ -115,10 +115,10 @@ export function createAssetsApi(
           return { reading: body.reading };
         },
       ),
-    readNameplate: (id, photo, signal) =>
+    readNameplate: (id, source, signal) =>
       plateCall(
         `/api/sites/${encodeURIComponent(id)}/nameplate-reads`,
-        { method: "POST", body: { photo }, ...(signal ? { signal } : {}) },
+        { method: "POST", body: source, ...(signal ? { signal } : {}) },
         (body) => {
           if (typeof body !== "object" || body === null || !("reading" in body))
             throw new SessionViewError("answer has no reading");

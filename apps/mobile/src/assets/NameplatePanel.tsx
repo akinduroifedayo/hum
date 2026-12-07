@@ -91,6 +91,7 @@ export function nameplateFieldReview(
 export function NameplatePanel({
   form,
   offline,
+  fixedPhoto = false,
   selected,
   onSelect,
   onPhoto,
@@ -101,6 +102,7 @@ export function NameplatePanel({
 }: {
   form: PlateForm;
   offline: boolean;
+  fixedPhoto?: boolean;
   selected: number | undefined;
   onSelect: (n: number | undefined) => void;
   onPhoto: (photo: PlatePhoto) => void;
@@ -293,9 +295,16 @@ export function NameplatePanel({
                 onPress={() => onRead(photo)}
               />
             ) : null}
-            <TextButton label="Retake photo" onPress={openCamera} />
-            <TextButton label={libraryLabel} onPress={() => void choose()} />
-            <TextButton label="Remove photo" onPress={onRemove} />
+            {fixedPhoto ? null : (
+              <>
+                <TextButton label="Retake photo" onPress={openCamera} />
+                <TextButton
+                  label={libraryLabel}
+                  onPress={() => void choose()}
+                />
+                <TextButton label="Remove photo" onPress={onRemove} />
+              </>
+            )}
           </View>
         </>
       ) : (

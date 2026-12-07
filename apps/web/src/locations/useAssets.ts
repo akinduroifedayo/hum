@@ -381,7 +381,7 @@ export function useAssets({
   );
   const readNameplate = useCallback(
     (photo: string, signal: AbortSignal) =>
-      api.readNameplate(siteId, photo, signal),
+      api.readNameplate(siteId, { photo }, signal),
     [api, siteId],
   );
 

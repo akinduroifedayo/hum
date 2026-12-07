@@ -3,7 +3,7 @@ import {
   type Flag,
   type FlagCommand,
   mayOpenFlag,
-  type NewAsset,
+  type NewAssetRequest,
 } from "@hum/session";
 import {
   useCallback,
@@ -171,7 +171,7 @@ export function useFlags({
   const addFromFlag = useCallback(
     async (
       flag: Flag,
-      input: NewAsset,
+      input: NewAssetRequest,
       keepPhoto: boolean,
     ): Promise<FlagSend | { ok: false; asset: "refused"; detail: unknown }> => {
       const asked = scope.current;
@@ -196,6 +196,11 @@ export function useFlags({
     [assetsApi, siteId, command, onAssetsChanged],
   );
 
+  const nameplateAvailability = useCallback(
+    () => assetsApi.nameplateAvailability(siteId),
+    [assetsApi, siteId],
+  );
+
   return {
     /** The scope this render belongs to (`flagsScope`). */
     scope: key,
@@ -206,6 +211,9 @@ export function useFlags({
     raise,
     command,
     addFromFlag,
+    nameplateAvailability,
+    readNameplate: (flagId: string, signal: AbortSignal) =>
+      assetsApi.readNameplate(siteId, { flag_id: flagId }, signal),
     enabled: Boolean(api),
   };
 }

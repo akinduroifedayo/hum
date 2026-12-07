@@ -348,3 +348,21 @@
     transition: none;
   }
 }
+
+.at-dialog.is-1010 {
+  width: min(1010px, calc(100vw - 32px));
+}
+.flag-nameplate-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 340px) minmax(0, 1fr);
+  gap: var(--space-lg);
+}
+.flag-nameplate-fields {
+  display: grid;
+  gap: var(--space-md);
+}
+@media (max-width: 700px) {
+  .flag-nameplate-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

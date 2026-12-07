@@ -29,10 +29,10 @@ export function NameplatePanel({
   onActive: (n: number | null) => void;
   /** A box was chosen: focus its field. */
   onBox: (n: number) => void;
-  onChoose: (file: File) => void;
+  onChoose?: (file: File) => void;
   onRead: () => void;
   onStop: () => void;
-  onRemove: () => void;
+  onRemove?: () => void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -49,7 +49,7 @@ export function NameplatePanel({
       onChange={(event) => {
         const file = event.target.files?.[0];
         event.target.value = "";
-        if (file) onChoose(file);
+        if (file) onChoose?.(file);
       }}
     />
   );
@@ -73,7 +73,7 @@ export function NameplatePanel({
             event.preventDefault();
             setDragging(false);
             const file = event.dataTransfer.files[0];
-            if (file) onChoose(file);
+            if (file) onChoose?.(file);
           }}
         >
           <span className="plate-drop-icon" aria-hidden="true">
@@ -113,7 +113,7 @@ export function NameplatePanel({
       <h2 id={titleId} className="sr-only">
         {words.panel}
       </h2>
-      {input}
+      {onChoose ? input : null}
       <figure
         className={`plate-photo${blurred ? " is-blurred" : ""}`}
         aria-busy={view.kind === "reading"}
@@ -181,20 +181,24 @@ export function NameplatePanel({
           </p>
           <p className="plate-muted">{words.tip}</p>
           <div className="plate-card-actions">
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary plate-tonal"
-              onClick={choose}
-            >
-              {words.retakePhoto}
-            </button>
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={onRemove}
-            >
-              {words.removePhoto}
-            </button>
+            {onChoose ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary plate-tonal"
+                onClick={choose}
+              >
+                {words.retakePhoto}
+              </button>
+            ) : null}
+            {onRemove ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={onRemove}
+              >
+                {words.removePhoto}
+              </button>
+            ) : null}
           </div>
         </div>
       ) : view.kind === "failed" ? (
@@ -209,13 +213,15 @@ export function NameplatePanel({
             >
               {words.readAgain}
             </button>
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={onRemove}
-            >
-              {words.removePhoto}
-            </button>
+            {onRemove ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={onRemove}
+              >
+                {words.removePhoto}
+              </button>
+            ) : null}
           </div>
         </div>
       ) : view.kind === "offline" ? (
@@ -239,7 +245,10 @@ export function NameplatePanel({
           </button>
         </div>
       ) : null}
-      {view.kind === "unreadable" || view.kind === "failed" ? null : (
+      {!onChoose ||
+      !onRemove ||
+      view.kind === "unreadable" ||
+      view.kind === "failed" ? null : (
         <div className="plate-photo-actions">
           <button type="button" className="plate-link" onClick={choose}>
             {words.retake}

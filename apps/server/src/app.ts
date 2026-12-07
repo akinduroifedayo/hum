@@ -2207,13 +2207,24 @@ export function createApp({
         const req = await nameplateRequest(c);
         if ("answer" in req) return req.answer;
         const body = await readBody(c);
-        if (!isObject(body) || Object.keys(body).join() !== "photo")
+        if (!isObject(body) || Object.keys(body).length !== 1)
           return nameplateError(c, { error: "bad_request" });
-        const result = await nameplate.read(
-          req.personId,
-          req.siteId,
-          body.photo,
-        );
+        let photo = body.photo;
+        if ("flag_id" in body) {
+          if (typeof body.flag_id !== "string" || !UUID.test(body.flag_id))
+            return nameplateError(c, { error: "bad_request" });
+          if (!flags) return nameplateError(c, { error: "not_found" });
+          const found = await flags.nameplatePhoto(
+            req.personId,
+            req.siteId,
+            body.flag_id,
+          );
+          if ("error" in found) return nameplateError(c, found);
+          photo = found.photo;
+        } else if (!("photo" in body)) {
+          return nameplateError(c, { error: "bad_request" });
+        }
+        const result = await nameplate.read(req.personId, req.siteId, photo);
         c.header("Cache-Control", "no-store");
         return "error" in result
           ? nameplateError(c, result)

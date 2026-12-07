@@ -12,14 +12,26 @@ import {
   type LabelRecord,
   mayChangeFlag,
   mayHandleFlag,
-  type NewAsset,
+  type NameplateKey,
+  type NewAssetRequest,
+  nameplateFields,
+  nameplateProblem,
+  nameplateValue,
+  readFieldDrafts,
   suggestedParent,
   yourFlags,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { NotificationFeedbackType, notificationAsync } from "expo-haptics";
-import { Children, type ReactNode, useRef, useState } from "react";
+import {
+  Children,
+  type ReactNode,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import {
   AccessibilityInfo,
   Alert,
@@ -36,6 +48,9 @@ import {
   View,
 } from "react-native";
 import { assetCopy } from "../assets/copy.ts";
+import { NameplatePanel, nameplateFieldReview } from "../assets/NameplatePanel";
+import { type PlateForm, plateReducer } from "../assets/nameplate.ts";
+import type { NameplateApi } from "../assets/nameplate-api.ts";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import type { PhoneLabelOutcome, PhoneScan } from "../labels/lookup.ts";
 import { ScanScreen } from "../labels/ScanScreen";
@@ -95,9 +110,10 @@ export interface PhoneFlags {
   withdraw: (id: string) => FlagResult;
   dismiss: (id: string, reason: string) => FlagResult;
   attach: (id: string, assetId: string) => FlagResult;
+  nameplate?: NameplateApi;
   addAsset: (
     id: string,
-    asset: Omit<NewAsset, "id">,
+    asset: Omit<NewAssetRequest, "id">,
     keepPhoto: boolean,
   ) => { ok: true; id: string } | { ok: false; problem: string };
   attachAfterRefusal: (flag: FlagNode, assetId: string) => FlagResult;
@@ -1460,7 +1476,94 @@ function AddForm({
 }) {
   const { colors } = useShell();
   const [name, setName] = useState(flag.name);
-  const [typeId, setTypeId] = useState<string | null>(null);
+  const photo = flag.photo_id ? data.photoOf(flag.photo_id) : null;
+  const uri = photo ? `data:image/jpeg;base64,${photo}` : null;
+  const [plate, dispatchPlate] = useReducer(
+    plateReducer,
+    uri,
+    (source): PlateForm => ({
+      draft: {
+        typeId: "",
+        nameplate: { make: "", model: "", serial_number: "", installed_on: "" },
+        fields: {},
+      },
+      photo: source ? { uri: source, width: 0, height: 0 } : null,
+      read: { kind: "idle" },
+    }),
+  );
+  const sequence = useRef(0);
+  useEffect(() => {
+    sequence.current += 1;
+    if (!uri) {
+      dispatchPlate({ kind: "remove" });
+      return;
+    }
+    dispatchPlate({ kind: "photo", photo: { uri, width: 0, height: 0 } });
+    let live = true;
+    void Image.getSize(uri)
+      .then(({ width, height }) => {
+        if (live) dispatchPlate({ kind: "size", width, height });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [uri]);
+  const [selected, setSelected] = useState<number>();
+  useEffect(() => {
+    if (!data.online) {
+      sequence.current += 1;
+      dispatchPlate({ kind: "stop" });
+    }
+  }, [data.online]);
+  useEffect(
+    () => () => {
+      sequence.current += 1;
+    },
+    [],
+  );
+  const typeId = plate.draft.typeId || null;
+  const type = types?.find((row) => row.id === typeId);
+  const review = plate.read.kind === "review" ? plate.read : null;
+  const marked = review ? Object.keys(review.filled).length : 0;
+  const pending = plate.read.kind === "reading";
+  const stop = () => {
+    sequence.current += 1;
+    dispatchPlate({ kind: "stop" });
+  };
+  const read = async () => {
+    if (!data.online || !data.nameplate || !plate.photo || pending) return;
+    const request = ++sequence.current;
+    dispatchPlate({ kind: "start", request });
+    const availability = await data.nameplate.availability();
+    if (request !== sequence.current) return;
+    if (availability.kind !== "ok" || !availability.value) {
+      dispatchPlate({
+        kind: "finish",
+        request,
+        status: availability.kind === "ok" ? "off" : "failed",
+      });
+      return;
+    }
+    const result = await data.nameplate.readFromFlag(flag.id);
+    if (request !== sequence.current) return;
+    if (result.kind === "ok")
+      dispatchPlate({
+        kind: "answer",
+        request,
+        reading: result.value,
+        types: types ?? [],
+      });
+    else
+      dispatchPlate({
+        kind: "finish",
+        request,
+        status:
+          result.kind === "refused" && result.error === "ai_off"
+            ? "off"
+            : "failed",
+      });
+  };
   const [state, setState] = useState<AssetState>("in_service");
   const [location, setLocation] = useState(flag.location_id);
   const [parent, setParent] = useState<string | null>(
@@ -1468,7 +1571,6 @@ function AddForm({
   );
   const [keepPhoto, setKeepPhoto] = useState(flag.photo_id !== null);
   const [problem, setProblem] = useState<string | null>(null);
-  const photo = flag.photo_id ? data.photoOf(flag.photo_id) : null;
   const parents = data.assets.filter(
     (a) => a.location_id === location && a.state !== "retired",
   );
@@ -1476,6 +1578,23 @@ function AddForm({
     if (flagNameProblem(name)) {
       setProblem(flagProblemText("name_blank"));
       return;
+    }
+    if (pending) return;
+    const fields = type ? readFieldDrafts(type, plate.draft.fields, {}) : null;
+    if (fields && Object.keys(fields.problems).length) {
+      const invalid = type?.fields.find((field) => fields.problems[field.id]);
+      setProblem(
+        invalid
+          ? `Check ${invalid.name} before adding the asset.`
+          : "Check the asset fields.",
+      );
+      return;
+    }
+    for (const key of nameplateFields) {
+      if (nameplateProblem(key, plate.draft.nameplate[key])) {
+        setProblem(key === "installed_on" ? assetCopy.date : assetCopy.long);
+        return;
+      }
     }
     const result = data.addAsset(
       flag.id,
@@ -1485,11 +1604,19 @@ function AddForm({
         parent_id: parent,
         asset_type_id: typeId,
         state,
-        make: null,
-        model: null,
-        serial_number: null,
-        installed_on: null,
-        field_values: {},
+        make: nameplateValue(plate.draft.nameplate.make),
+        model: nameplateValue(plate.draft.nameplate.model),
+        serial_number: nameplateValue(plate.draft.nameplate.serial_number),
+        installed_on: nameplateValue(plate.draft.nameplate.installed_on),
+        field_values: fields?.values ?? {},
+        ...(review
+          ? {
+              nameplate: {
+                reading_id: review.readingId,
+                cleared: review.cleared,
+              },
+            }
+          : {}),
       },
       keepPhoto,
     );
@@ -1498,11 +1625,21 @@ function AddForm({
   };
   return (
     <View style={styles.stack}>
-      {photo ? (
-        <Image
-          source={{ uri: `data:image/jpeg;base64,${photo}` }}
-          style={styles.photo}
-          accessibilityLabel={words.photoAlt(flag.name)}
+      {plate.photo ? (
+        <NameplatePanel
+          fixedPhoto
+          form={plate}
+          offline={!data.online}
+          selected={selected}
+          onSelect={setSelected}
+          onRead={() => void read()}
+          onPhoto={() => {}}
+          onRemove={() => {}}
+          onStop={stop}
+          onClear={() => {
+            setSelected(undefined);
+            dispatchPlate({ kind: "clear" });
+          }}
         />
       ) : null}
       <HumText type="body" color={colors.textSecondary}>
@@ -1526,7 +1663,15 @@ function AddForm({
       </View>
       {types ? (
         <Choice
-          label={assetCopy.type}
+          label={
+            nameplateFieldReview(
+              plate,
+              "asset_type",
+              assetCopy.type,
+              typeId ?? "",
+              (value) => types.find((row) => row.id === value)?.name ?? value,
+            ).label
+          }
           value={typeId}
           options={[
             { value: null, label: assetCopy.none },
@@ -1535,9 +1680,101 @@ function AddForm({
               label: t.name,
             })),
           ]}
-          onChange={setTypeId}
+          onChange={(id) =>
+            dispatchPlate({
+              kind: "edit",
+              key: "asset_type",
+              update: (draft) => ({
+                ...draft,
+                typeId: id ?? "",
+                fields: {},
+              }),
+            })
+          }
         />
       ) : null}
+      {nameplateFields.map((field) => {
+        const key = field === "installed_on" ? undefined : field;
+        const label = {
+          make: "Make",
+          model: "Model",
+          serial_number: "Serial number",
+          installed_on: "Installed",
+        }[field];
+        const value = plate.draft.nameplate[field];
+        const marker = key
+          ? nameplateFieldReview(plate, key, label, value, (text) => text)
+          : { label };
+        return (
+          <Input
+            key={field}
+            label={marker.label}
+            value={value}
+            onChange={(next) =>
+              dispatchPlate({
+                kind: "edit",
+                ...(key ? { key } : {}),
+                update: (draft) => ({
+                  ...draft,
+                  nameplate: { ...draft.nameplate, [field]: next },
+                }),
+              })
+            }
+          />
+        );
+      })}
+      {type?.fields.map((field) => {
+        const key: NameplateKey = `field:${field.id}`;
+        const value = plate.draft.fields[field.id] ?? "";
+        const options =
+          field.kind === "boolean"
+            ? [
+                { id: "true", label: "Yes" },
+                { id: "false", label: "No" },
+              ]
+            : field.options?.filter((option) => !option.removed);
+        const marker = nameplateFieldReview(
+          plate,
+          key,
+          field.name,
+          value,
+          (text) =>
+            options?.find((option) => option.id === text)?.label ?? text,
+        );
+        const update = (next: string) => {
+          setSelected(marker.n);
+          dispatchPlate({
+            kind: "edit",
+            key,
+            update: (draft) => ({
+              ...draft,
+              fields: { ...draft.fields, [field.id]: next },
+            }),
+          });
+        };
+        return options ? (
+          <Choice
+            key={field.id}
+            label={marker.label}
+            value={value}
+            options={[
+              { value: "", label: assetCopy.none },
+              ...options.map((option) => ({
+                value: option.id,
+                label: option.label,
+              })),
+            ]}
+            onChange={update}
+          />
+        ) : (
+          <Input
+            key={field.id}
+            label={marker.label}
+            value={value}
+            onChange={update}
+          />
+        );
+      })}
       <Choice
         label={assetCopy.state}
         value={state}
@@ -1604,7 +1841,11 @@ function AddForm({
           {problem}
         </HumText>
       ) : null}
-      <PrimaryButton label={words.addAsset} onPress={add} />
+      <PrimaryButton
+        label={marked ? "Confirm and add asset" : words.addAsset}
+        disabled={pending}
+        onPress={add}
+      />
       <HumText type="body" color={colors.textSecondary}>
         {words.addFooter(flag.raised_by_name)}
       </HumText>

@@ -22,6 +22,21 @@ export function nameplateApi(
     options,
   );
   const path = `/api/sites/${encodeURIComponent(siteId)}/nameplate-reads`;
+  const read = (source: { photo: string } | { flag_id: string }) =>
+    call(
+      path,
+      { method: "POST", secret: true, token, body: source },
+      (body) => {
+        const reading = parseNameplateReading(
+          typeof body === "object" && body !== null && "reading" in body
+            ? body.reading
+            : null,
+        );
+        if (reading.site_id !== siteId)
+          throw new Error("Wrong site for nameplate reading");
+        return reading;
+      },
+    );
   return {
     availability: () =>
       call(
@@ -38,21 +53,8 @@ export function nameplateApi(
           return body.reading;
         },
       ),
-    read: (photo: string) =>
-      call(
-        path,
-        { method: "POST", secret: true, token, body: { photo } },
-        (body) => {
-          const reading = parseNameplateReading(
-            typeof body === "object" && body !== null && "reading" in body
-              ? body.reading
-              : null,
-          );
-          if (reading.site_id !== siteId)
-            throw new Error("Wrong site for nameplate reading");
-          return reading;
-        },
-      ),
+    read: (photo: string) => read({ photo }),
+    readFromFlag: (id: string) => read({ flag_id: id }),
   };
 }
 

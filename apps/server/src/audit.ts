@@ -1560,6 +1560,14 @@ export function csvCell(value: string | null): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
+const csvNameplateDecision = {
+  confirmed: "Confirmed",
+  edited: "Edited",
+  cleared: "Cleared",
+  typed: "",
+  also: "",
+} satisfies Record<NonNullable<AuditField["nameplate"]>, string>;
+
 /** The export (DESIGN.md, Export CSV dialog): one row per field changed, never grouped. */
 export function auditCsv(
   entries: readonly AuditEntryView[],
@@ -1624,9 +1632,10 @@ export function auditCsv(
           e.name,
           e.action,
           field?.name ?? "",
-          field?.before ?? "",
+          (field?.nameplate === "confirmed" ? field.after : field?.before) ??
+            "",
           field?.after ?? "",
-          "",
+          field?.nameplate ? csvNameplateDecision[field.nameplate] : "",
           e.reason,
         ]
           .map((v) => csvCell(v))
