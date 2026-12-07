@@ -198,6 +198,8 @@ export function requestRefusal(
         : "decided it";
       return `${who} ${what} before your decision reached Hum. The first decision stands.`;
     }
+    case "related_request_unavailable":
+      return "The related request was already decided. Decide again on the remaining request.";
     case "request_work_order_locked":
       return "That work order is Closed or Cancelled now. Decide again on the request.";
     case "request_work_order_missing":

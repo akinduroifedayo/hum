@@ -16,6 +16,7 @@ export const triageCopy = {
   footer: (n: number) => `Oldest first · ${n} waiting`,
   suggestedFooter: (n: number) => `By urgency, then oldest · ${n} waiting`,
   likelyDuplicate: (code: string) => `Likely ${code}`,
+  likelyFilter: (n: number) => `Likely duplicate ${n}`,
   suggestion: "Hum’s suggestion",
   suggestionHelp: "Nothing changes until you decide.",
   why: (reason: string) => `Why: ${reason}`,

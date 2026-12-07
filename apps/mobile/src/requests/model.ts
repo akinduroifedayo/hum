@@ -68,13 +68,19 @@ export function queuedDecisions(
     if (state === "sent" && !awaitingCopy) continue;
     const decision = parseTriageDecision(change.fields);
     if (!decision) continue;
-    queued.set(change.record_id, {
+    const entry = {
       change_id: change.change_id,
       request_id: change.record_id,
       decision,
       state,
       made_at: change.made_at,
-    });
+    };
+    queued.set(change.record_id, entry);
+    if (decision.kind === "merge" && decision.related_request_id)
+      queued.set(decision.related_request_id, {
+        ...entry,
+        request_id: decision.related_request_id,
+      });
   }
   return queued;
 }

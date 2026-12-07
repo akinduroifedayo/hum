@@ -12,7 +12,10 @@ export function useSuggestions(
 ) {
   const mayRead = inbox !== null;
   const call = useMemo(() => apiCaller(server, () => null), [server]);
-  const context = useMemo(() => ({ call, token, siteId }), [call, token, siteId]);
+  const context = useMemo(
+    () => ({ call, token, siteId }),
+    [call, token, siteId],
+  );
   const cache = useMemo(
     () =>
       mayRead && context.siteId && context.token

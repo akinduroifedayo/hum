@@ -1312,3 +1312,7 @@ td.wo-muted {
   font-size: 0.75rem;
   white-space: nowrap;
 }
+
+.triage-filter[aria-pressed="true"] {
+  outline: 1px solid var(--signal-focus);
+}

@@ -161,6 +161,7 @@ export function TriagePage({
   );
 
   const [query, setQuery] = useState("");
+  const [likelyOnly, setLikelyOnly] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const [first, setFirst] = useState<TriageResult | null>(null);
@@ -170,7 +171,21 @@ export function TriagePage({
   const searchRef = filterRef;
   const drawerId = useId();
 
-  const shown = searchRequests(waiting, query, assetById, placeById);
+  const activeOrders = new Map(
+    orders
+      .filter(
+        (order) => order.status !== "closed" && order.status !== "cancelled",
+      )
+      .map((order) => [order.id, order]),
+  );
+  const likelyOrder = (id: string) =>
+    activeOrders.get(suggestions[id]?.duplicate?.work_order_id ?? "");
+  const likelyCount = waiting.filter((r) => likelyOrder(r.id)).length;
+  const filtered =
+    likelyOnly && likelyCount
+      ? waiting.filter((r) => likelyOrder(r.id))
+      : waiting;
+  const shown = searchRequests(filtered, query, assetById, placeById);
   const request =
     (selected === null
       ? undefined
@@ -290,6 +305,16 @@ export function TriagePage({
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
+        {likelyCount ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary triage-filter"
+            aria-pressed={likelyOnly}
+            onClick={() => setLikelyOnly(!likelyOnly)}
+          >
+            {words.likelyFilter(likelyCount)}
+          </button>
+        ) : null}
       </div>
       <ul className="wo-queue" aria-label={words.queueLabel(siteName)}>
         {(
@@ -314,15 +339,7 @@ export function TriagePage({
                     <RequestCard
                       request={r}
                       suggestion={suggestions[r.id]}
-                      duplicate={
-                        orders.find(
-                          (order) =>
-                            order.id ===
-                              suggestions[r.id]?.duplicate?.work_order_id &&
-                            order.status !== "closed" &&
-                            order.status !== "cancelled",
-                        )?.code
-                      }
+                      duplicate={likelyOrder(r.id)?.code}
                       selected={r.id === current?.id}
                       place={placeLine(r, assetById, placeById)}
                       openWork={openWorkOn(orders, r.asset_id)[0] ?? null}
