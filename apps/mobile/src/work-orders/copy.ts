@@ -751,7 +751,7 @@ export const closeOutCopy = {
   slideHint: t("mobile.work-orders.copy.closeOutCopy.slideHint"),
   confirmTitle: (code: string) =>
     t("mobile.work-orders.copy.closeOutCopy.confirmTitle", { code }),
-  confirmBody: t("mobile.work-orders.copy.closeOutCopy.confirmBody"),
+  confirmBody: t("mobile.work-orders.copy.closeOutCopy.completeDialogBody"),
   confirmAct: t("mobile.work-orders.copy.closeOutCopy.confirmAct"),
   completed: (code: string) =>
     t("mobile.work-orders.copy.closeOutCopy.completed", { code }),
