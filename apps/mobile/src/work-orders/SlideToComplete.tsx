@@ -2,10 +2,9 @@ import { radius, spacing } from "@hum/tokens";
 import { NotificationFeedbackType, notificationAsync } from "expo-haptics";
 import { useRef, useState } from "react";
 import { Animated, Easing, PanResponder, StyleSheet, View } from "react-native";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
+import { PinnedActionBar } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import {
   slideCompletes,
@@ -14,14 +13,11 @@ import {
 } from "./close-out-model.ts";
 import { closeOutCopy as words } from "./copy.ts";
 
-/** DESIGN.md *Phone pinned action bar*: the fade above the opaque bar. */
-const FADE = 36;
 const SPRING_BACK_MS = 220;
 
 /**
  * The close-out sheet's pinned bar: slide to complete with `Complete with a
- * button` always under it (WCAG 2.5.7), on an opaque canvas with a 36px
- * fade so scrolled rows never show through. `onComplete` answers whether it
+ * button` always under it (WCAG 2.5.7). `onComplete` answers whether it
  * completed; when it didn't, the thumb goes back.
  */
 export function CompleteBar({
@@ -36,33 +32,8 @@ export function CompleteBar({
   onButton: () => void;
 }) {
   const { colors } = useShell();
-  const bottomInset = useBottomInset();
   return (
-    <View
-      style={[
-        styles.bar,
-        {
-          backgroundColor: colors.canvas,
-          paddingBottom: bottomInset + spacing.sm,
-        },
-      ]}
-    >
-      <View
-        pointerEvents="none"
-        accessible={false}
-        importantForAccessibility="no-hide-descendants"
-        style={styles.fade}
-      >
-        <Svg width="100%" height="100%">
-          <Defs>
-            <LinearGradient id="close-out-fade" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={colors.canvas} stopOpacity="0" />
-              <Stop offset="1" stopColor={colors.canvas} stopOpacity="1" />
-            </LinearGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill="url(#close-out-fade)" />
-        </Svg>
-      </View>
+    <PinnedActionBar style={styles.bar}>
       <SlideTrack code={code} disabled={disabled} onComplete={onComplete} />
       <Press
         label={words.completeButton}
@@ -79,7 +50,7 @@ export function CompleteBar({
           {words.completeButton}
         </HumText>
       </Press>
-    </View>
+    </PinnedActionBar>
   );
 }
 
@@ -207,18 +178,7 @@ function SlideTrack({
 }
 
 const styles = StyleSheet.create({
-  bar: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: 10,
-    gap: spacing.unit,
-  },
-  fade: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: -FADE,
-    height: FADE,
-  },
+  bar: { gap: spacing.unit },
   track: {
     borderWidth: 1,
     borderRadius: radius.action,
