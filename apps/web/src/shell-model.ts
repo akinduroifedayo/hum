@@ -1,6 +1,13 @@
 import { isRole, type Role } from "@hum/session";
 
 export type IconId =
+  | "status-requested"
+  | "status-approved"
+  | "status-planned"
+  | "status-scheduled"
+  | "status-started"
+  | "status-complete"
+  | "status-closed"
   | "brand"
   | "doc"
   | "calendar"
@@ -86,6 +93,9 @@ export const modules: readonly ShellModule[] = [
   { id: "reports", label: "Reports", icon: "bars", built: false },
 ];
 
+export const barModules = modules.slice(0, 3);
+export const moreModules = modules.slice(3);
+
 export interface Tooltip {
   title: string;
   badge?: string;
@@ -159,6 +169,7 @@ export const copy = {
   signOut: "Sign out",
   dismiss: "Dismiss",
   commandMenu: "Command menu",
+  searchAndCommands: "Search and commands",
   commandKey: "⌘K",
   assets: "Assets",
   clearFilter: "Clear filter",
@@ -167,12 +178,19 @@ export const copy = {
   syncLabel: "Sync status: ",
   noConnection: "No connection",
   conflictInbox: "Conflict Inbox",
+  more: "More",
 } as const;
 
 export type Layout = "wide" | "compact";
 
 export function layoutFor(width: number): Layout {
   return width >= 1280 ? "wide" : "compact";
+}
+
+export type ShellNav = "sidebar" | "bar";
+
+export function navFor(width: number): ShellNav {
+  return width >= 768 ? "sidebar" : "bar";
 }
 
 /**

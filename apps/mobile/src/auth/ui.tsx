@@ -28,7 +28,7 @@ import {
   type TextInputProps,
   View,
 } from "react-native";
-import { segmentedLook } from "../primitives.ts";
+import { buttonLook, segmentedLook } from "../primitives.ts";
 import { Screen, useBottomInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
@@ -96,19 +96,26 @@ export function PrimaryButton({
   loadingLabel?: string;
   loading?: boolean;
   disabled?: boolean;
-  /** `destructive` is the redline fill for an action that ends something. */
-  tone?: "primary" | "ai-confirm" | "destructive";
+  /**
+   * `destructive` is the redline fill for an action that ends something;
+   * `secondary` is the standard secondary, which AI confirms use.
+   */
+  tone?: "primary" | "secondary" | "destructive";
   onPress: () => void;
 }) {
-  const { colors, platform, scheme } = useShell();
+  const { colors, platform, scheme, motion } = useShell();
   const ios = platform === "ios";
   const shown = loading && loadingLabel ? loadingLabel : label;
   const destructive = tone === "destructive";
-  const fg = !destructive
-    ? colors.ctaPrimaryFg
-    : scheme === "dark"
-      ? colors.dock
-      : colors.textOnFill;
+  const secondary = buttonLook(colors, scheme, "secondary", "default", motion);
+  const fg =
+    tone === "secondary"
+      ? secondary.color
+      : !destructive
+        ? colors.ctaPrimaryFg
+        : scheme === "dark"
+          ? colors.dock
+          : colors.textOnFill;
   return (
     <Press
       label={shown}
@@ -121,11 +128,17 @@ export function PrimaryButton({
           borderRadius: ios ? radius.lg : radius.pill,
           backgroundColor: destructive
             ? colors.redline
-            : tone === "ai-confirm"
-              ? colors.aiConfirmBg
+            : tone === "secondary"
+              ? secondary.backgroundColor
               : colors.ctaPrimaryBg,
           opacity: disabled ? disabledOpacity : 1,
         },
+        tone === "secondary"
+          ? {
+              borderColor: secondary.borderColor,
+              borderWidth: secondary.borderWidth,
+            }
+          : null,
       ]}
     >
       {loading ? <ActivityIndicator size="small" color={fg} /> : null}

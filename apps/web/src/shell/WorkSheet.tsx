@@ -285,7 +285,7 @@ export function WorkSheet({
             <button
               type="submit"
               form={formId}
-              className={`hum-btn ${confirmAi ? "hum-btn--ai-confirm" : "hum-btn--primary"}`}
+              className={`hum-btn ${confirmAi ? "hum-btn--secondary" : "hum-btn--primary"}`}
               disabled={saving || !assets.mayEdit || !assets.online}
             >
               {confirmAi && !saving ? <Icon id="check" size={14} /> : null}

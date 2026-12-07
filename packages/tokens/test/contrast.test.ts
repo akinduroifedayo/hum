@@ -167,7 +167,6 @@ const pairs: Pair[] = [
     "10.54",
     "16.29",
   ),
-  ...both("--btn-ai-bg w/ white", "white", "btn-ai-bg", "6.70", "5.17"),
   pair(
     "light",
     "--signal-clear UI on sheet",
@@ -261,7 +260,7 @@ describe("DESIGN.md contrast matrix", () => {
     const statedInDoc = [...matrix.matchAll(/`(\d+\.\d\d):1/g)].map(
       (m) => m[1],
     );
-    assert.equal(statedInDoc.length, 55);
+    assert.equal(statedInDoc.length, 53);
     assert.deepEqual(
       [...statedInDoc].sort(),
       pairs.map((p) => p.stated).sort(),

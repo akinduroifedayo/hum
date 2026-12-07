@@ -11,12 +11,13 @@
 }
 
 .shell {
-  --dock-width: 56px;
-  --status-height: 30px;
+  --dock-width: var(--sidebar-width);
+  --status-height: var(--status-bar-height);
   --tray-width: 268px;
   --rail-width: 260px;
   --sheet-head-height: 52px;
-  --dock-bg: var(--bg-dock);
+  --shell-chrome-bg: var(--bg-dock);
+  --shell-brand-tile: var(--brand-violet);
   display: grid;
   grid-template-columns: var(--dock-width) var(--tray-width) minmax(
       var(--work-sheet-min),
@@ -30,13 +31,20 @@
 .shell.is-compact {
   grid-template-columns: var(--dock-width) minmax(0, 1fr);
 }
+.shell.is-narrow {
+  --dock-width: 0px;
+  --bar-row: calc(var(--narrow-bar-height) + 1px + env(safe-area-inset-bottom));
+  --status-height: var(--bar-row);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) var(--bar-row);
+}
 
 :where(.shell) button {
   font: inherit;
   letter-spacing: inherit;
 }
 .shell :focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -46,47 +54,40 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-md);
-  padding: 14px 0;
-  background: var(--dock-bg);
+  gap: var(--space-unit);
+  padding: var(--space-md) 0 10px;
+  background: var(--shell-chrome-bg);
   border-right: 1px solid var(--border-hairline);
-  color: var(--text-muted);
+  color: var(--nav-fg);
 }
 .dock-brand {
   display: grid;
   place-items: center;
   width: 32px;
   height: 32px;
-  box-sizing: border-box;
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-hairline);
-  color: var(--text-primary);
+  border-radius: 9px;
+  background: var(--shell-brand-tile);
+  color: var(--text-on-fill);
 }
 .shell-dock > * {
   flex-shrink: 0;
 }
 .dock-item {
+  position: relative;
   display: flex;
 }
 .dock-badge {
-  width: 36px;
-  height: 22px;
-  padding: 0;
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-hairline);
+  margin: 2px 0 var(--space-sm);
+  padding: 3px var(--space-unit);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-mono);
   font-size: 10px;
-  font-weight: 500;
+  font-weight: 600;
+  line-height: 1;
   cursor: pointer;
-}
-.dock-divider {
-  width: 20px;
-  margin: 0;
-  border: 0;
-  border-top: 1px solid var(--border-hairline);
 }
 .dock-modules {
   display: flex;
@@ -94,7 +95,7 @@
   align-items: center;
   align-self: stretch;
   flex-shrink: 1;
-  gap: 6px;
+  gap: var(--space-unit);
   min-height: 0;
   margin: -4px 0;
   padding: 4px 0;
@@ -105,71 +106,64 @@
 }
 .dock-tile {
   position: relative;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-unit);
+  width: 64px;
+  min-height: 52px;
+  padding: 7px 2px 6px;
   box-sizing: border-box;
-  border-radius: var(--radius-md);
-  border: 1px solid transparent;
+  border: 0;
+  border-radius: var(--radius-lg);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--nav-fg);
+  text-align: center;
   cursor: pointer;
+  transition: background-color 150ms var(--ease-out);
+}
+.dock-label {
+  font-size: var(--type-meta-size);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: 0;
 }
 .dock-tile.is-active {
-  background: var(--bg-elevated);
-  border-color: var(--border-hairline);
-  color: var(--text-primary);
+  background: var(--nav-current-bg);
+  color: var(--nav-current-fg);
 }
-.dock-tile.is-active::before {
-  content: "";
-  position: absolute;
-  left: -9px;
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
-  background: var(--hum-cobalt-600);
+.dock-tile.is-active .dock-label {
+  font-weight: 600;
 }
-:root[data-theme="dark"] .dock-tile.is-active::before {
-  background: var(--hum-cobalt-400);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .dock-tile.is-active::before {
-    background: var(--hum-cobalt-400);
-  }
-}
-.dock-tile.is-unbuilt {
-  opacity: 0.4;
-}
-.dock-tile.is-unbuilt:hover,
-.dock-tile.is-unbuilt:focus-visible {
-  opacity: 1;
+.dock-tile:active:not(.is-active) {
+  background: color-mix(in srgb, var(--text-on-fill) 12%, transparent);
+  color: var(--text-on-fill);
+  transition-duration: 0ms;
 }
 @media (hover: hover) and (pointer: fine) {
-  .dock-tile.is-unbuilt:hover {
-    background: var(--bg-elevated);
-    border: 1px dashed var(--text-muted);
+  .dock-tile:hover:not(.is-active, :active) {
+    background: color-mix(in srgb, var(--text-on-fill) 8%, transparent);
+    color: var(--text-on-fill);
   }
+}
+.dock-tile.is-unbuilt > :is(.shell-icon, .dock-label) {
+  opacity: 0.55;
 }
 .dock-bottom {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-unit);
   margin-top: auto;
 }
-@media (max-height: 520px) {
+@media (max-height: 560px) {
   .shell-dock {
-    gap: 6px;
     padding: var(--space-sm) 0;
   }
-  .dock-modules {
-    gap: 2px;
-  }
+  .dock-modules,
   .dock-bottom {
-    gap: 6px;
+    gap: 2px;
   }
 }
 .dock-avatar {
@@ -177,15 +171,83 @@
   place-items: center;
   width: 30px;
   height: 30px;
+  margin-top: 6px;
   padding: 0;
-  box-sizing: border-box;
+  border: 0;
   border-radius: var(--radius-pill);
   background: var(--bg-elevated);
-  border: 1px solid var(--border-hairline);
   color: var(--text-primary);
   font-size: var(--type-meta-size);
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
+}
+
+.shell-narrow-head {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--sheet-head-height);
+  box-sizing: border-box;
+  padding: 0 var(--space-md);
+  background: var(--shell-chrome-bg);
+  color: var(--text-primary);
+}
+.shell-narrow-head .dock-brand {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
+}
+.narrow-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--type-title-section-size);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell-narrow-head .dock-badge {
+  margin: 0;
+  padding: 6px var(--space-sm);
+}
+
+.shell-bar {
+  grid-row: 3;
+  display: flex;
+  box-sizing: border-box;
+  padding-block-end: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-sheet);
+}
+.bar-more {
+  display: flex;
+  flex: 1;
+}
+.bar-tab {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+.bar-tab.is-active {
+  background: var(--tab-current-bg);
+  color: var(--tab-current-fg);
+}
+.bar-tab.is-unbuilt {
+  opacity: 0.45;
 }
 
 .dock-tip {
@@ -620,12 +682,13 @@
   z-index: 4;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 var(--space-lg);
-  background: var(--dock-bg);
+  gap: var(--space-sm);
+  padding: 0 14px;
+  background: var(--shell-chrome-bg);
   border-top: 1px solid var(--border-hairline);
   color: var(--text-muted);
   font-size: var(--type-meta-size);
+  font-weight: 500;
   letter-spacing: var(--type-meta-tracking);
 }
 .status-command {
@@ -640,16 +703,44 @@
   color: var(--text-muted);
   cursor: pointer;
 }
+.narrow-status {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-unit);
+}
+.narrow-status .status-command {
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+}
+.narrow-status :focus-visible {
+  outline-color: var(--focus-ring-on-dock);
+}
+.status-pill-count {
+  display: none;
+}
+@media (max-width: 320px) {
+  .narrow-status .status-pill-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .narrow-status .status-pill-count {
+    display: inline;
+  }
+}
 .status-key {
-  padding: 1px 7px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-hairline);
-  color: var(--text-secondary);
+  padding: 2px var(--space-unit);
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
   font-family: var(--font-mono);
   font-size: var(--type-meta-size);
   font-weight: 500;
-  line-height: 14px;
+  line-height: 12px;
   letter-spacing: 0;
 }
 .status-site {
@@ -696,6 +787,15 @@
 button.sync-pill {
   cursor: pointer;
 }
+.narrow-status button.sync-pill {
+  position: relative;
+  min-width: 44px;
+}
+.narrow-status button.sync-pill::after {
+  position: absolute;
+  inset: -12px 0;
+  content: "";
+}
 .sync-dot {
   width: 6px;
   height: 6px;
@@ -703,7 +803,7 @@ button.sync-pill {
   background: var(--tone);
 }
 .sync-pill.is-offline .sync-dot {
-  background: var(--text-muted);
+  background: var(--signal-amber);
 }
 
 .shell-toast-region {
@@ -711,59 +811,89 @@ button.sync-pill {
   z-index: 20;
   left: calc(50% + var(--dock-width) / 2);
   bottom: calc(var(--status-height) + var(--space-2xl));
+  width: max-content;
+  max-width: min(560px, calc(100vw - var(--dock-width) - 2 * var(--space-lg)));
   transform: translateX(-50%);
   pointer-events: none;
+}
+.shell.is-narrow .shell-toast-region {
+  left: var(--space-lg);
+  right: var(--space-lg);
+  bottom: calc(var(--status-height) + var(--space-lg));
+  width: auto;
+  max-width: none;
+  transform: none;
 }
 .shell-toast {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
-  padding: 10px var(--space-lg) 10px var(--space-md);
-  border-radius: var(--radius-md);
-  background: var(--bg-dock);
+  gap: var(--space-md);
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--shell-chrome-bg);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--shadow-float);
   color: var(--text-primary);
-  white-space: nowrap;
+  font-weight: 500;
+  line-height: 1.35;
   pointer-events: auto;
   animation: shell-toast-in var(--duration-fade) var(--ease-out);
 }
+.shell.is-narrow .shell-toast {
+  align-items: flex-start;
+}
+.shell-toast-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .shell-toast > .shell-icon {
+  flex-shrink: 0;
   color: var(--signal-clear);
 }
 .shell-toast-dismiss {
-  margin-left: var(--space-2xl);
-  padding: 0;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 10px;
   border: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-muted);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text-primary);
   font: inherit;
-  font-weight: 500;
+  font-weight: 600;
+  line-height: 1;
   cursor: pointer;
+}
+.shell-toast-dismiss.is-close {
+  width: 28px;
+  padding: 0;
 }
 /* A toast with an action: cobalt action, then `×` in place of Dismiss. */
 .shell-toast-action {
-  margin-left: var(--space-2xl);
+  flex-shrink: 0;
+  min-height: 28px;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--signal-focus);
   font: inherit;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-}
-.shell-toast-dismiss.is-close {
-  display: inline-flex;
-  margin-left: var(--space-md);
 }
 @media (hover: hover) and (pointer: fine) {
   .shell-toast-dismiss:hover {
-    color: var(--text-primary);
+    background: var(--border-hairline);
   }
 }
 .shell-toast-action:focus-visible,
 .shell-toast-dismiss:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-xs);
 }
@@ -784,10 +914,6 @@ button.sync-pill {
   }
 }
 
-/* The account menu: name, email, role · site, Sign out (#49). */
-.dock-item {
-  position: relative;
-}
 .account-menu {
   position: fixed;
   z-index: 20;
@@ -805,6 +931,54 @@ button.sync-pill {
   overflow-wrap: anywhere;
   transform-origin: left bottom;
   animation: account-menu-in var(--duration-fade) var(--ease-out);
+}
+.account-menu.is-above {
+  left: auto;
+  right: var(--space-md);
+  max-width: calc(100vw - 2 * var(--space-md));
+  max-height: calc(100dvh - var(--status-height) - var(--sheet-head-height));
+  overflow-y: auto;
+  transform-origin: right bottom;
+}
+.account-items {
+  display: grid;
+  margin-bottom: var(--space-sm);
+  padding-bottom: var(--space-unit);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.account-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 44px;
+  padding: 0 var(--space-md);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.account-item[aria-current="page"] {
+  background: var(--tab-current-bg);
+  color: var(--tab-current-fg);
+  font-weight: 600;
+}
+.account-item.is-unbuilt > :is(.shell-icon, .account-item-label) {
+  opacity: 0.55;
+}
+.account-item-label {
+  flex: 1;
+  min-width: 0;
+}
+.account-item-note {
+  color: var(--text-muted);
+  font-size: var(--type-meta-size);
+}
+@media (hover: hover) and (pointer: fine) {
+  .account-item:hover:not([aria-current="page"]) {
+    background: var(--bg-tray);
+  }
 }
 .account-menu p {
   margin: 0;
@@ -855,7 +1029,7 @@ button.sync-pill {
 .shell.is-entering {
   background: var(--bg-ground);
 }
-.shell.is-entering .shell-dock :is(.dock-item, .dock-divider) {
+.shell.is-entering .shell-dock .dock-item {
   animation: dock-item-in 200ms var(--ease-out) both;
   animation-delay: calc(var(--duration-fade) + var(--i, 0) * 30ms);
 }
@@ -881,7 +1055,7 @@ button.sync-pill {
     animation-name: shell-fade-in;
   }
   /* One 150ms opacity cross-fade with the auth sheet. */
-  .shell.is-entering .shell-dock :is(.dock-item, .dock-divider),
+  .shell.is-entering .shell-dock .dock-item,
   .shell.is-entering
     > :is(.shell-tray:not(.is-drawer), .shell-sheet, .shell-rail) {
     animation: shell-fade-in var(--duration-fade) linear both;

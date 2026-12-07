@@ -1,6 +1,7 @@
 import { currentRole, currentSite, mayHere, type Session } from "@hum/session";
 import {
   type CSSProperties,
+  type KeyboardEvent,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -11,11 +12,15 @@ import {
   useState,
 } from "react";
 import {
+  barModules,
   copy,
+  type IconId,
   moduleMessage,
   modules,
   moduleTooltip,
-  syncPill,
+  moreModules,
+  type ShellModule,
+  type ShellNav,
   type Tooltip,
 } from "../shell-model.ts";
 import { managesSites } from "../sites-model.ts";
@@ -24,9 +29,48 @@ import { SiteSwitcher } from "./SiteSwitcher.tsx";
 
 const tipGap = 18;
 const tipLift = 8;
+const menuGap = 8;
 
 /** The signed-in moment staggers dock items by this index (shell.css). */
 const staggerAt = (order: number) => ({ "--i": order }) as CSSProperties;
+
+const arrowSteps: Record<string, number> = {
+  ArrowDown: 1,
+  ArrowRight: 1,
+  ArrowUp: -1,
+  ArrowLeft: -1,
+};
+
+function moveBetween(e: KeyboardEvent<HTMLElement>) {
+  const items = [
+    ...e.currentTarget.querySelectorAll<HTMLElement>("[data-nav-item]"),
+  ];
+  const active = document.activeElement;
+  const at = active instanceof HTMLElement ? items.indexOf(active) : -1;
+  const step = arrowSteps[e.key];
+  if (at < 0) return;
+  const next =
+    e.key === "Home"
+      ? 0
+      : e.key === "End"
+        ? items.length - 1
+        : step === undefined
+          ? null
+          : (at + step + items.length) % items.length;
+  if (next === null) return;
+  e.preventDefault();
+  items[next]?.focus();
+}
+
+interface Destination {
+  key: string;
+  label: string;
+  icon: IconId;
+  current: boolean;
+  unbuilt: boolean;
+  tooltip: Tooltip;
+  go: () => void;
+}
 
 function DockButton({
   tooltip,
@@ -34,6 +78,7 @@ function DockButton({
   className,
   current,
   order,
+  navItem,
   expanded,
   controls,
   tipOpen,
@@ -43,10 +88,11 @@ function DockButton({
   children,
 }: {
   tooltip: Tooltip;
-  label: string;
+  label?: string;
   className: string;
   current?: boolean;
   order: number;
+  navItem?: boolean;
   expanded?: boolean;
   controls?: string;
   tipOpen: boolean;
@@ -88,6 +134,7 @@ function DockButton({
         ref={buttonRef}
         type="button"
         className={className}
+        data-nav-item={navItem ? "" : undefined}
         aria-label={label}
         aria-current={current ? "page" : undefined}
         aria-expanded={expanded}
@@ -126,24 +173,26 @@ const within = (
   ...boxes: Array<HTMLElement | null>
 ) => node instanceof Node && boxes.some((box) => box?.contains(node));
 
-/**
- * Outside the dark dock, so it takes the page's own light or dark tokens:
- * fixed beside the dock, its bottom level with the avatar's.
- */
 function AccountMenu({
   id,
   anchor,
+  label,
+  placement,
   name,
   email,
   line,
+  children,
   onSignOut,
   onClose,
 }: {
   id: string;
   anchor: RefObject<HTMLElement | null>;
+  label: string;
+  placement: "beside" | "above";
   name: string;
   email?: string;
   line: string;
+  children?: ReactNode;
   onSignOut: () => void;
   onClose: (refocus: boolean) => void;
 }) {
@@ -154,16 +203,17 @@ function AccountMenu({
     const at = anchor.current;
     if (!menu || !at) return;
     const place = () => {
-      menu.style.bottom = `${window.innerHeight - at.getBoundingClientRect().bottom}px`;
+      const box = at.getBoundingClientRect();
+      menu.style.bottom = `${window.innerHeight - (placement === "above" ? box.top - menuGap : box.bottom)}px`;
     };
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [anchor]);
+  }, [anchor, placement]);
 
   useEffect(() => {
     ref.current?.querySelector("button")?.focus();
-    const onKey = (e: KeyboardEvent) => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === "Escape") onClose(true);
     };
     const onPointer = (e: PointerEvent) => {
@@ -181,14 +231,16 @@ function AccountMenu({
     <div
       ref={ref}
       id={id}
-      className="account-menu"
+      className={`account-menu is-${placement}`}
       role="dialog"
-      aria-label={copy.accountLabel(name)}
+      aria-label={label}
+      onKeyDown={moveBetween}
       onBlur={(e) => {
         if (!within(e.relatedTarget, ref.current, anchor.current))
           onClose(false);
       }}
     >
+      {children}
       <p className="account-name">{name}</p>
       {email ? <p className="account-email">{email}</p> : null}
       <p className="account-line">{line}</p>
@@ -219,18 +271,22 @@ export function Dock({
   organisation,
   email,
   page,
+  nav,
   notify,
   onPage,
   onSwitchSite,
   onSignOut,
   inbox,
+  narrowStatus,
 }: {
   /** The Conflict Inbox destination, for roles that have one (Foundation rule 14). */
-  inbox?: { count: number };
+  inbox: boolean;
+  narrowStatus?: ReactNode;
   session: Session;
   organisation: string;
   email?: string;
   page: ShellPage;
+  nav: ShellNav;
   notify: (message: string) => void;
   onPage: (page: ShellPage) => void;
   onSwitchSite: (siteId: string) => void;
@@ -252,10 +308,10 @@ export function Dock({
     if (refocus) badgeRef.current?.focus();
   }, []);
   const menuId = useId();
-  const avatarRef = useRef<HTMLDivElement>(null);
+  const menuAnchorRef = useRef<HTMLDivElement>(null);
   const closeMenu = useCallback((refocus: boolean) => {
     setMenuOpen(false);
-    if (refocus) avatarRef.current?.querySelector("button")?.focus();
+    if (refocus) menuAnchorRef.current?.querySelector("button")?.focus();
   }, []);
   const tipFor = (key: string) => ({
     tipOpen: tip === key,
@@ -265,12 +321,187 @@ export function Dock({
 
   useEffect(() => {
     if (tip === null) return;
-    const onKey = (e: KeyboardEvent) => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === "Escape") setTip(null);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [tip]);
+
+  const moduleAt = (m: ShellModule): Destination => ({
+    key: m.id,
+    label: m.label,
+    icon: m.icon,
+    current: m.built && page === m.id,
+    unbuilt: !m.built,
+    tooltip: moduleTooltip(m),
+    go: () => {
+      const message = moduleMessage(m);
+      if (message) notify(message);
+      else if (m.id === "work-orders" || m.id === "assets") onPage(m.id);
+    },
+  });
+  const inboxAt: Destination | null = inbox
+    ? {
+        key: "conflicts",
+        label: copy.conflictInbox,
+        icon: "alert",
+        current: page === "conflicts",
+        unbuilt: false,
+        tooltip: { title: copy.conflictInbox },
+        go: () => onPage("conflicts"),
+      }
+    : null;
+  const manageLabel = copy.manage;
+  const manageAt: Destination | null =
+    admin || mayHere(session, "readSiteRecords")
+      ? {
+          key: "manage",
+          label: manageLabel,
+          icon: "gear",
+          current: managing,
+          unbuilt: false,
+          tooltip: { title: manageLabel },
+          go: () => onPage(admin ? "sites" : "asset-types"),
+        }
+      : null;
+  const below = [inboxAt, manageAt].filter((d) => d !== null);
+
+  const switcher = switcherOpen ? (
+    <SiteSwitcher
+      id={switcherId}
+      anchor={badgeRef}
+      session={session}
+      organisation={organisation}
+      manage={admin ? () => onPage("sites") : null}
+      onPick={onSwitchSite}
+      onClose={closeSwitcher}
+    />
+  ) : null;
+  const account = (placement: "beside" | "above", children?: ReactNode) =>
+    menuOpen ? (
+      <AccountMenu
+        id={menuId}
+        anchor={menuAnchorRef}
+        label={
+          placement === "above" ? copy.more : copy.accountLabel(person.name)
+        }
+        placement={placement}
+        name={person.name}
+        email={email}
+        line={copy.roleAtSite(role, site.name)}
+        onSignOut={() => {
+          setMenuOpen(false);
+          onSignOut();
+        }}
+        onClose={closeMenu}
+      >
+        {children}
+      </AccountMenu>
+    ) : null;
+
+  if (nav === "bar") {
+    const more = [...moreModules.map(moduleAt), ...below];
+    const title =
+      [...modules.map(moduleAt), ...below].find((d) => d.current)?.label ??
+      manageLabel;
+    return (
+      <>
+        <header className="shell-narrow-head" data-theme="dark">
+          <div className="dock-brand" role="img" aria-label={copy.hum}>
+            <Icon id="brand" size={16} />
+          </div>
+          <span className="narrow-title">{title}</span>
+          {narrowStatus}
+          <button
+            ref={badgeRef}
+            type="button"
+            className="dock-badge"
+            aria-label={copy.siteBadgeLabel(site.code, site.name)}
+            aria-expanded={switcherOpen}
+            aria-controls={switcherOpen ? switcherId : undefined}
+            onClick={() => setSwitcherOpen((open) => !open)}
+          >
+            {site.code}
+          </button>
+        </header>
+        <nav
+          className="shell-bar"
+          aria-label={copy.modulesNav}
+          onKeyDown={moveBetween}
+        >
+          {barModules.map(moduleAt).map((d) => (
+            <button
+              key={d.key}
+              type="button"
+              data-nav-item=""
+              className={`bar-tab${d.current ? " is-active" : ""}${d.unbuilt ? " is-unbuilt" : ""}`}
+              aria-current={d.current ? "page" : undefined}
+              onClick={d.go}
+            >
+              <Icon id={d.icon} size={20} />
+              <span>{d.label}</span>
+            </button>
+          ))}
+          <div ref={menuAnchorRef} className="bar-more">
+            <button
+              type="button"
+              data-nav-item=""
+              className={`bar-tab${more.some((d) => d.current) ? " is-active" : ""}`}
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
+              aria-controls={menuOpen ? menuId : undefined}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <Icon id="more" size={20} />
+              <span>{copy.more}</span>
+            </button>
+          </div>
+        </nav>
+        {switcher}
+        {account(
+          "above",
+          <div className="account-items">
+            {more.map((d) => (
+              <button
+                key={d.key}
+                type="button"
+                data-nav-item=""
+                className={`account-item${d.unbuilt ? " is-unbuilt" : ""}`}
+                aria-current={d.current ? "page" : undefined}
+                onClick={() => {
+                  closeMenu(true);
+                  d.go();
+                }}
+              >
+                <Icon id={d.icon} size={16} />
+                <span className="account-item-label">{d.label}</span>
+                {d.tooltip.badge ? (
+                  <span className="account-item-note">{d.tooltip.badge}</span>
+                ) : null}
+              </button>
+            ))}
+          </div>,
+        )}
+      </>
+    );
+  }
+
+  const tile = (d: Destination, order: number) => (
+    <DockButton
+      key={d.key}
+      tooltip={d.tooltip}
+      className={`dock-tile${d.current ? " is-active" : ""}${d.unbuilt ? " is-unbuilt" : ""}`}
+      current={d.current}
+      order={order}
+      navItem
+      {...tipFor(d.key)}
+      onPress={d.go}
+    >
+      <Icon id={d.icon} size={20} />
+      <span className="dock-label">{d.label}</span>
+    </DockButton>
+  );
 
   return (
     <>
@@ -278,6 +509,7 @@ export function Dock({
         className="shell-dock"
         data-theme="dark"
         aria-label={copy.modulesNav}
+        onKeyDown={moveBetween}
       >
         <div className="dock-brand" role="img" aria-label={copy.hum}>
           <Icon id="brand" size={20} />
@@ -296,89 +528,19 @@ export function Dock({
         >
           {site.code}
         </DockButton>
-        <hr className="dock-divider" style={staggerAt(1)} />
         <ul className="dock-modules">
           {modules.map((m, i) => (
-            <li key={m.id}>
-              <DockButton
-                tooltip={moduleTooltip(m)}
-                label={m.label}
-                className={`dock-tile${m.built ? (page === m.id ? " is-active" : "") : " is-unbuilt"}`}
-                current={m.built && page === m.id}
-                order={i + 2}
-                {...tipFor(m.id)}
-                onPress={() => {
-                  const message = moduleMessage(m);
-                  if (message) notify(message);
-                  else if (m.id === "work-orders" || m.id === "assets")
-                    onPage(m.id);
-                }}
-              >
-                <Icon id={m.icon} size={20} />
-              </DockButton>
-            </li>
+            <li key={m.id}>{tile(moduleAt(m), i + 1)}</li>
           ))}
         </ul>
-        {inbox ? (
-          <>
-            <hr
-              className="dock-divider"
-              style={staggerAt(modules.length + 2)}
-            />
-            <DockButton
-              tooltip={{ title: copy.conflictInbox }}
-              label={
-                inbox.count > 0
-                  ? `${copy.conflictInbox}, ${syncPill({ kind: "needs_review", count: inbox.count }).text}`
-                  : copy.conflictInbox
-              }
-              className={`dock-tile${page === "conflicts" ? " is-active" : ""}`}
-              current={page === "conflicts"}
-              order={modules.length + 2}
-              {...tipFor("conflicts")}
-              onPress={() => onPage("conflicts")}
-            >
-              <Icon id="alert" size={20} />
-              {inbox.count > 0 ? (
-                <span className="dock-count" aria-hidden="true">
-                  {inbox.count.toLocaleString("en-GB")}
-                </span>
-              ) : null}
-            </DockButton>
-          </>
-        ) : null}
         <div className="dock-bottom">
-          {admin ? (
-            <DockButton
-              tooltip={{ title: copy.settings }}
-              label={copy.settings}
-              className={`dock-tile${managing ? " is-active" : ""}`}
-              current={managing}
-              order={modules.length + 2}
-              {...tipFor("manage")}
-              onPress={() => onPage("sites")}
-            >
-              <Icon id="gear" size={20} />
-            </DockButton>
-          ) : mayHere(session, "readSiteRecords") ? (
-            <DockButton
-              tooltip={{ title: copy.manage }}
-              label={copy.manage}
-              className={`dock-tile${managing ? " is-active" : ""}`}
-              current={managing}
-              order={modules.length + 2}
-              {...tipFor("manage")}
-              onPress={() => onPage("asset-types")}
-            >
-              <Icon id="gear" size={20} />
-            </DockButton>
-          ) : null}
-          <div ref={avatarRef} className="dock-account">
+          {below.map((d, i) => tile(d, modules.length + 1 + i))}
+          <div ref={menuAnchorRef} className="dock-account">
             <DockButton
               tooltip={{ title: person.name }}
               label={copy.accountLabel(person.name)}
               className="dock-avatar"
-              order={modules.length + 3}
+              order={modules.length + 1 + below.length}
               expanded={menuOpen}
               controls={menuOpen ? menuId : undefined}
               {...tipFor("account")}
@@ -390,31 +552,8 @@ export function Dock({
           </div>
         </div>
       </nav>
-      {switcherOpen ? (
-        <SiteSwitcher
-          id={switcherId}
-          anchor={badgeRef}
-          session={session}
-          organisation={organisation}
-          manage={admin ? () => onPage("sites") : null}
-          onPick={onSwitchSite}
-          onClose={closeSwitcher}
-        />
-      ) : null}
-      {menuOpen ? (
-        <AccountMenu
-          id={menuId}
-          anchor={avatarRef}
-          name={person.name}
-          email={email}
-          line={copy.roleAtSite(role, site.name)}
-          onSignOut={() => {
-            setMenuOpen(false);
-            onSignOut();
-          }}
-          onClose={closeMenu}
-        />
-      ) : null}
+      {switcher}
+      {account("beside")}
     </>
   );
 }

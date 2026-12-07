@@ -10,7 +10,7 @@
   cursor: pointer;
 }
 .ai-crumb:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-xs);
 }
@@ -137,7 +137,7 @@
 }
 .ai-row-link:focus-visible,
 .ai-section-link:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   border-radius: var(--radius-xs);
 }
 .ai-retry {
@@ -193,13 +193,14 @@
   transition: transform var(--duration-press) var(--ease-out);
 }
 .ai-switch:checked::before {
-  background: var(--btn-ai-bg);
+  background: var(--text-primary);
 }
 .ai-switch:checked::after {
+  background: var(--bg-sheet);
   transform: translateX(16px);
 }
 .ai-switch:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .ai-switch:disabled {
@@ -232,7 +233,7 @@
   accent-color: var(--btn-primary-bg);
 }
 .ai-radio:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -255,7 +256,7 @@
   color: var(--text-secondary);
 }
 .ai-empty:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .ai-saved-secret {
@@ -280,7 +281,7 @@
   cursor: pointer;
 }
 .ai-text-button:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-xs);
 }

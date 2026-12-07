@@ -88,7 +88,7 @@
 }
 
 .doc-row-main:focus-visible {
-  outline: var(--focus-width) solid var(--signal-focus);
+  outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -593,7 +593,7 @@
 
 .doc-download:focus-visible,
 .doc-text-action:focus-visible {
-  outline: var(--focus-width) solid var(--signal-focus);
+  outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: -2px;
 }
 

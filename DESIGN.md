@@ -99,6 +99,7 @@ typography:
 rounded:
   xs: "4px"
   tag: "5px"
+  status: "6px"
   sm: "6px"
   md: "8px"
   lg: "10px"
@@ -120,15 +121,15 @@ components:
     textColor: "{colors.violet-night}"
     typography: "{typography.row-title}"
     rounded: "{rounded.md}"
-    padding: "0 16px"
-    height: "40px"
+    padding: "0 12px"
+    height: "34px"
   button-primary-dark:
     backgroundColor: "{colors.porcelain-action}"
     textColor: "{colors.violet-night}"
     typography: "{typography.row-title}"
     rounded: "{rounded.md}"
-    padding: "0 16px"
-    height: "40px"
+    padding: "0 12px"
+    height: "34px"
   button-primary-phone:
     backgroundColor: "{colors.marigold-action}"
     textColor: "{colors.violet-night}"
@@ -140,15 +141,15 @@ components:
     textColor: "{colors.ink-primary}"
     typography: "{typography.row-title}"
     rounded: "{rounded.md}"
-    padding: "0 13px"
-    height: "40px"
+    padding: "0 12px"
+    height: "34px"
   button-secondary-dark:
     backgroundColor: "{colors.dark-elevated}"
     textColor: "{colors.ink-dark-primary}"
     typography: "{typography.row-title}"
     rounded: "{rounded.md}"
-    padding: "0 13px"
-    height: "40px"
+    padding: "0 12px"
+    height: "34px"
   status-pill:
     textColor: "{colors.interlock-clear-ink}"
     backgroundColor: "{colors.interlock-clear-tint}"
@@ -172,8 +173,8 @@ components:
     textColor: "{colors.ink-primary}"
     typography: "{typography.body}"
     rounded: "{rounded.md}"
-    padding: "0 14px"
-    height: "40px"
+    padding: "0 12px"
+    height: "34px"
   sidebar:
     backgroundColor: "{colors.obsidian-chrome}"
     textColor: "{colors.sidebar-label}"
@@ -269,7 +270,7 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
 | `--text-primary` | `textPrimary` | `#111317` | `#F3F4F6` | Titles, body, telemetry, the tag chip |
 | `--text-secondary` | `textSecondary` | `#4B5563` (`7.56:1` on sheet; `6.81:1` on tray) | `#D1D5DB` (`11.95:1` on sheet; `13.20:1` on tray) | Phone meta and second lines, sub-lines, equipment icons |
 | `--text-muted` | `textMuted` | `#5B626D` (`6.15:1` on sheet; `5.55:1` on tray; `5.84:1` on elevated) | `#9CA3AF` (`6.93:1` on sheet; `7.66:1` on tray; `6.28:1` on elevated) | Compact meta, timestamps, helper text (AA at `11px`) |
-| `--text-on-fill` | `textOnFill` | `#FFFFFF` | `#FFFFFF` | Labels on a filled colour: the selected sidebar item, dock toasts, badges, AI confirm |
+| `--text-on-fill` | `textOnFill` | `#FFFFFF` | `#FFFFFF` | Labels on a filled colour: the selected sidebar item, dock toasts, badges |
 | `--border-hairline` | `hairline` | `rgba(17,19,23,0.08)` | `rgba(255,255,255,0.08)` | Row dividers. Decorative, never a control edge |
 | `--border-strong` | `hairlineStrong` | `rgba(17,19,23,0.16)` | `rgba(255,255,255,0.16)` | Secondary button and chip outlines, the tag chip inset, neutral pills |
 | `--border-control` (R9 carry-over) | `controlLine` | `#857D90` (`3.94:1` on sheet; `3.55:1` on tray) | `#7E7790` (`4.13:1` on sheet; `4.56:1` on tray) | Input, checkbox, detent and tile boundaries (WCAG 1.4.11) |
@@ -281,7 +282,6 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
 | `--tab-current-bg` / `-fg` | `tabCurrentBg` / `tabCurrentFg` | Violet `12%` / `#3D2594` (`8.05:1` over the canvas) | Lilac `12%` / `#C9B8FF` (`8.86:1` over the canvas) | Selected phone tab |
 | `--signal-focus` | `focus` | `#1D4ED8` (`6.70:1` on sheet) | `#60A5FA` (`6.92:1` on sheet; `5.78:1` on its tint) | Functional cobalt only (`Uploading`, `Early`, the Android dialog accent). Never the focus ring, never a routine work order status |
 | `--btn-primary-bg` / `-fg` | `ctaPrimaryBg` / `ctaPrimaryFg` | Marigold `#F5BD54` / `#1A1033` (`10.54:1`) | Porcelain `#F7F3EC` / `#1A1033` (`16.29:1`) | The one primary action per view |
-| `--btn-ai-bg` (until #296 batch 2) | `aiConfirmBg` | `#1D4ED8` (`6.70:1` w/ white) | `#2563EB` (`5.17:1` w/ white) | Today's filled AI `Confirm`. Batch 2 moves AI actions to the secondary button and removes it |
 | `--signal-clear` | `clear` / `clearText` / `clearBg` | `#0F8A5F` UI (`4.36:1` on sheet) / `#0B6E4B` on `#ECFDF5` (`5.96:1`) | `#34D399` on `#0E2A20` (`7.97:1`) | `Ready`, `Met`, `Pass`, `Synced`, `On time`, `Normal` |
 | `--signal-amber` | `amber` / `amberText` / `amberBg` | `#C26D00` UI (`3.83:1` on sheet; `3.42:1` on hold panel) / `#9A5600` on `#FEF7EC` (`5.32:1`) | `#FBBF24` on `#33240A` (`9.00:1`; `9.56:1` on hold panel) | `Not ready`, `Saved on device`, `Queued`, `On hold`, `Shortage`, `No cost`, `Late entry`, `Late`, `Warning` |
 | `--signal-redline` | `redline` / `redlineText` / `redlineBg` | `#D92D20` UI (`4.83:1` on sheet) / `#B42318` on `#FEF2F2` (`6.01:1`) | `#F87171` on `#3A1518` (`5.84:1`) | `Stopped`, `Break-in work`, `Fail`, `Overdue`, `>100%`, `Needs review`, `Load failed` |
@@ -327,7 +327,6 @@ Dark status tints are opaque (`#0E2A20`, `#33240A`, `#3A1518`, `#172554`) so a p
   /* Component */
   --btn-primary-bg: var(--hum-marigold-300); --btn-primary-fg: var(--hum-violet-950);
   --btn-primary-hover-overlay: rgba(26, 16, 51, 0.06);
-  --btn-ai-bg: var(--signal-focus);
   --nav-fg: var(--hum-slate-300); --nav-current-bg: var(--brand-violet); --nav-current-fg: var(--text-on-fill);
   --tab-current-bg: rgba(61, 37, 148, 0.12); --tab-current-fg: var(--hum-violet-700);
   --hold-panel-bg: var(--hum-porcelain-100);
@@ -346,7 +345,7 @@ Dark status tints are opaque (`#0E2A20`, `#33240A`, `#3A1518`, `#172554`) so a p
   --signal-clear: var(--hum-emerald-400); --signal-clear-text: var(--hum-emerald-400); --signal-clear-bg: var(--hum-emerald-950);
   --signal-amber: var(--hum-amber-400); --signal-amber-text: var(--hum-amber-400); --signal-amber-bg: var(--hum-amber-950);
   --signal-redline: var(--hum-crimson-400); --signal-redline-text: var(--hum-crimson-400); --signal-redline-bg: var(--hum-crimson-950);
-  --btn-primary-bg: var(--hum-porcelain-50); --btn-ai-bg: var(--hum-cobalt-600);
+  --btn-primary-bg: var(--hum-porcelain-50);
   --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
   --tab-current-bg: rgba(201, 184, 255, 0.12); --tab-current-fg: var(--hum-violet-300);
   --hold-panel-bg: var(--hum-obsidian-800);
@@ -377,7 +376,7 @@ export const humTheme = {
 } as const;
 ```
 
-New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFill` → `text-on-fill`, `controlLine` → `border-control`, `hairlineStrong` → `border-strong`, `focusRing` → `focus-ring`, `brandViolet` → `brand-violet`, `tabCurrentBg` / `tabCurrentFg`, `holdPanelBg` → `hold-panel-bg`, plus the existing `aiConfirmBg` (until #296 batch 2) and `interlockBlockedBorder`. The phone has no sidebar, so `--nav-*` and `--focus-ring-on-dock` stay web-only.
+New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFill` → `text-on-fill`, `controlLine` → `border-control`, `hairlineStrong` → `border-strong`, `focusRing` → `focus-ring`, `brandViolet` → `brand-violet`, `tabCurrentBg` / `tabCurrentFg`, `holdPanelBg` → `hold-panel-bg` and `interlockBlockedBorder`. The phone has no sidebar, so `--nav-*` and `--focus-ring-on-dock` stay web-only.
 
 **The Functional Signal Rule.** Cobalt, emerald, amber and crimson mean state and nothing else. Violet, Marigold and Porcelain never mean state, and the ink focus ring is not cobalt: `--focus-ring` marks keyboard focus, `--signal-focus` marks a functional state, and neither stands in for the other.
 **The Violet Rule.** `--brand-violet` fills the Hum mark tile and the selected sidebar item; `--tab-current-*` marks the selected phone tab. No violet plates, headers, IDs, lanes, chips, links or illustrations.
@@ -421,6 +420,7 @@ New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFi
   - **Workbench (Work Orders / Assets / Parts):** `260–280px` Alabaster Queue Tray (`#F2F3F6`, top filter chips `All / Ready / Not ready / Down`) + elevated Ceramic Work Sheet (fluid center, `min-width: 540px`) + `260px` right rail with 2-tab switcher (`Details` | `Activity · N`).
   - **Planner's Week:** Removes permanent right rail (`+260px` reclaimed) for a full-width crew-by-shift grid showing every working day of the site's shift pattern (**7 days** where the site runs weekends or rotating shifts, user story 9) + on-demand `Backlog N` slide-over drawer + `40px` inline AI leveling strip when overloaded.
 - **Web Compact / Tablet (`768–1279px`):** Queue Tray collapses to a left slide-over drawer; right rail stacks below the procedure body or opens in a sheet; Planner pins the `200px` Crew Capacity column left while all working days of the site's shift pattern scroll horizontally.
+- **Narrow web (below `768px`):** The bottom navigation shows `Work orders`, `PMs`, `Assets` and `More`, in 52px targets on a full-width sheet with a top hairline, padded for the safe area. `More` keeps the remaining destinations and account actions with their existing permissions. The fixed header carries the mark, current destination, site, `Search and commands` icon button (`44px`) and a single app-wide sync pill. The pill opens Conflict Inbox when there is review work and the current role has access. Use a dot and review count on narrow text layouts while keeping the full accessible label. Show a time only when the sync source supplies one. The `30px` status bar remains from `768px` up.
 - **Native iOS (`375–430pt` phone; split view on iPad):** job-first `Today`, in this order (priority, then start time; #161): `In progress` when the person has one (see #161), `Next · Priority N · <start time>` (one inset group: equipment icon, tag ID, duration, `20pt / 600` job title (system sans), asset and bay, then `More` + the Marigold `Start work`), `On hold · N` (the held job as one tappable row: icon, tag ID, `On hold` pill, title, reason icon + reason + who + when), `Up next · N · by priority` (rows with icon, tag ID, start time when set, title, asset · `Priority N` · duration; an overrun shows its red flag with icon and words), then `Done · N`. The next job carries no `Scheduled` pill (being next says it), and readiness shows only when a check is unmet. Navigation: floating translucent pill tab bar (`Today`, `Assets`, `Parts`, `Inbox`, each an icon over a readable label; selected tab violet per *Hum accents*; a Requester has no `Inbox` tab, #310) + a detached `56×56pt` circular `+` in ink (`--text-primary` fill, `--bg-sheet` plus) so it never competes with the one Marigold action. Close-out and capture use `presentation: 'formSheet'`. Honor safe areas, collapsing large title, left-edge swipe-back, `44×44pt` minimum targets, `50pt` in-list floor buttons and a `56pt` pinned action bar (see *Phone pinned action bar*).
 - **Native Android (`360–430dp` phone; `≥600dp` tablet):** Material 3 edge-to-edge applying status, navigation, cutout, and IME insets; bottom Material Navigation Bar (4 destinations) switching to a Navigation Rail at `≥600dp`; single Material FAB for `+`; native predictive Back gesture preserved; Material switches, dialogs, bottom sheets, and actionable Snackbars; `48×48dp` min touch targets with `≥8dp` separation.
 - **Phone site & account sheet (#48):** The four tabs (`Today`, `Assets`, `Parts`, `Inbox`) and the `+` button stay unchanged. Tapping the site switcher chip (avatar + site code, top left of every tab) opens one sheet: account row (name, role, site), `Site` group (sites the person can open, current one checked), `Manage` group (`Sites & locations`, `People & roles` with count, `Audit trail`), then `Settings` and `Sign out`. iOS uses a `formSheet` with `Done`; Android uses a Material 3 modal bottom sheet (`28dp` top radius, drag handle, close icon, no row chevrons). Each role sees only the rows it may use at the current site; nothing is drawn as a disabled wall. Per the approved role table in `specs/hum-v1.md` ("What each role may do", approved 2026-12-02) and Foundation rule 7, only an `Admin` sees `Manage › Sites`: a company-level `Admin` can add sites there, a site's own `Admin` can only edit that site; the people, roles and audit rows are settled by the roles design. The `Site` group is the phone site switcher (see "Sites & Site Switcher").
@@ -543,7 +543,8 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 - **`8px` (`--radius-md`):** Primary/secondary buttons, `38px`/`34px` Interlock Bar, Planner shift cards, AI diff panel, text inputs.
 - **`5px` (`--radius-tag`):** the Asset-tag ID chip.
 - **`6px` (`--radius-sm`):** Inline chips (`Clear →`, `NOW`, `⌘K` keycaps).
-- **`9999px` (`--radius-pill`):** Status pills, `Queued · N` pill, mobile floating tab bar, `56×56pt` `+` FAB, `5px` readiness pips.
+- **`6px` (`--radius-status`):** Status chips, `22px` tall at default text size.
+- **`9999px` (`--radius-pill`):** `Queued · N` pill, mobile floating tab bar, `56×56pt` `+` FAB, `5px` readiness pips.
 - **`1px` Hairlines:** Separate procedure steps, close-out PCR fields, and right-rail sections with `1px solid var(--border-hairline)`—never boxed cards inside bordered cards.
 
 ---
@@ -1033,7 +1034,7 @@ Paper page `M2 · #154 Asset from Nameplate Photo`, `154-00` (variants, pick, re
   - **Edit clears the mark (`154-04`, `154-13`):** the field becomes a normal input, its plate box turns grey (`#6B727D`), helper `Edited by you. Hum read 1785.` Chip fades out over `150ms`.
   - **Field Hum couldn’t read:** neutral chip `Not read · N` (tray fill, `--border-strong`, `#4B5563`; dashed on phones), dashed input with placeholder `Type it from the plate`, helper `Hum couldn’t read the serial number: glare covers it. Type it from the plate, or leave it empty.` Its plate box is dashed grey. Never red: nothing is wrong.
   - **Plate values with no field:** mono box `Also on the plate · not added` (`17.8 A · 60 Hz · SF 1.15 · …`) + `The Motor type has no fields for these. They stay on the photo.`
-  - **Primary:** while any field is marked AI, cobalt `Confirm and add asset` with a check icon (`--btn-ai-bg`), note `8 fields marked AI. Confirm and add asset accepts them as you see them, in your name. Edit a field and its AI mark goes.` With no AI marks (AI off, nothing read, all edited) it is the normal obsidian `Add asset` (dark: cobalt `--btn-primary-bg`).
+  - **Primary:** while any field is marked AI, the standard secondary `Confirm and add asset` with a check icon (AI actions, see *Hum accents*), note `8 fields marked AI. Confirm and add asset accepts them as you see them, in your name. Edit a field and its AI mark goes.` With no AI marks (AI off, nothing read, all edited) it is the normal obsidian `Add asset` (dark: cobalt `--btn-primary-bg`).
 - **Couldn’t read the photo (error, `154-08`, `154-14`; AI rule 3):** blurred photo + neutral card `Hum couldn’t read this photo` / `The plate is out of focus, so nothing was filled in. Hum doesn’t guess. Take it again, or fill in the fields yourself.` + tip `Tip: the whole plate, straight on, no glare, held still.` + `Retake photo` (tonal) and `Remove photo`. Form subtitle `Nothing was read from the photo. Every field is yours to fill in.` The reason names what went wrong (out of focus, glare, no plate found, cut off). No plate found (`154-29`): `Hum couldn’t find a nameplate in this photo` / `It looks like the motor housing, but no plate is in view, so nothing was filled in. Hum doesn’t guess. Take it again closer to the plate, or fill in the fields yourself.` Phones: `154-14`, `154-40`.
 - **AI off at the site (`154-07`, `154-19`; AI rule 11):** same form and photo, no reading, no scrim, no chips, no banner. Neutral note `Hum doesn’t read photos at Dallas Plant 02` / `An admin turned AI off here. The photo stays on the asset so anyone can check the plate later. Fill in the fields from it.` and `No AI marks, no proposal: everything here is what you typed.` Primary `Add asset`.
 - **From an equipment flag (`154-06`, `154-17`; Foundation rule 9):** `Add asset from this flag` dialog (`1010px` web: `340px` flag photo column + form; iOS `formSheet` `Add from flag`). Flag summary (`“<note>”` + raiser + time). The flag photo is read only on request: tonal `Read the nameplate` under `Photo by Marcus Bell. Hum reads it only if you ask, and marks what it reads AI for you to check.` After reading: `Photo by Marcus Bell. Hum read it when you chose Read the nameplate.` Location and `Parent asset` come from the flag (`Found on or near it, from the flag.`). Footer `Marcus Bell will see the flag as added, with a link to this asset.` (+ the AI count note when fields are marked).

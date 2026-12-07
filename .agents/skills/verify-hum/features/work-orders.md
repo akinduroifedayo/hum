@@ -8,7 +8,7 @@ Create, search and edit orders; plan, schedule, start or complete work; close, r
 
 ## How to get to it (user POV)
 
-Web: Priya opens `Work orders` from the dock. iPhone and Pixel: open the `Today` tab, then the add control labelled `New work order`. Existing orders on an asset also appear in its `Open work` or `Work history` section.
+Web: Priya opens `Work orders` from the sidebar or narrow navigation. iPhone and Pixel: open the `Today` tab, then the add control labelled `New work order`. Existing orders on an asset also appear in its `Open work` or `Work history` section.
 
 ## Driving it with the browser and native controls
 

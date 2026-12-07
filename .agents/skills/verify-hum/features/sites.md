@@ -8,7 +8,7 @@ Create or edit a site, inspect its details and switch the current site.
 
 ## How to get to it (user POV)
 
-Web: Ada opens `Settings` → `Sites`, or the site badge → `Manage sites`. iPhone and Pixel: open the site sheet → `Manage` → `Sites`.
+Web: Ada opens `Manage` → `Sites`, or the site badge → `Manage sites`. iPhone and Pixel: open the site sheet → `Manage` → `Sites`.
 
 ## Driving it with the browser and native controls
 

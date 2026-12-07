@@ -4,15 +4,15 @@ import {
   isLocked,
   type WorkOrder,
   workOrderLists,
-  workOrderStatusLabels,
   workTypeLabels,
 } from "@hum/session";
 import { useEffect, useState } from "react";
 import { Icon } from "../shell/Icon.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
-import { codeOf, statusTone } from "../work-orders-model.ts";
+import { codeOf } from "../work-orders-model.ts";
 import { AssetDowntimePanel, StoppedSignal } from "./AssetDowntime.tsx";
+import { StatusPill } from "./WorkOrderStatusPill.tsx";
 
 export function AssetWork({
   api,
@@ -217,9 +217,7 @@ function WorkRow({
             {words.priority(order.priority)}
           </span>
         )}
-        <span className={`wo-pill is-${statusTone(order.status)}`}>
-          {workOrderStatusLabels[order.status]}
-        </span>
+        <StatusPill status={order.status} />
       </button>
     </li>
   );

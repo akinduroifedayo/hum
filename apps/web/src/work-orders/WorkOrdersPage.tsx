@@ -32,7 +32,6 @@ import {
   urgencyLabels,
   type WorkOrder,
   type WorkOrderDetail,
-  type WorkOrderStatus,
   type WorkSubType,
   workOrderStatusLabels,
   workTypeLine,
@@ -114,7 +113,6 @@ import {
   refusalReloads,
   refusalText,
   shownDetail,
-  statusTone,
   togglePriority,
   type WorkOrderDialog,
   type WorkOrderView,
@@ -139,6 +137,7 @@ import {
 const focusable =
   'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
+import { StatusPill } from "./WorkOrderStatusPill.tsx";
 export interface WorkOrdersPageProps {
   session: Session;
   personId: string;
@@ -1146,18 +1145,6 @@ export function WorkOrdersPage({
   );
 }
 
-function StatusPill({ status }: { status: WorkOrderStatus }) {
-  const tone = statusTone(status);
-  return (
-    <span className={`wo-pill is-${tone}`}>
-      {tone === "amber" ? <Icon id="hold" size={12} /> : null}
-      {tone === "check" ? <Icon id="check" size={12} /> : null}
-      {tone === "lock" ? <Icon id="lock" size={12} /> : null}
-      {workOrderStatusLabels[status]}
-    </span>
-  );
-}
-
 function NeedsSchedule() {
   return (
     <span className="wo-needs-schedule">
@@ -1433,7 +1420,9 @@ function WorkOrderList({
                 const cells = listPlanCells(w, plan);
                 return (
                   <tr key={w.id}>
-                    <td className="wo-code">{codeOf(w)}</td>
+                    <td>
+                      <span className="hum-tag-id">{codeOf(w)}</span>
+                    </td>
                     <td>
                       <button
                         type="button"
@@ -1582,7 +1571,7 @@ function Queue({
               onClick={() => onOpen(w.id)}
             >
               <span className="wo-card-line">
-                <span className="wo-code">{codeOf(w)}</span>
+                <span className="hum-tag-id">{codeOf(w)}</span>
                 {isStopped(w) ? <StoppedSignal /> : null}
                 <StatusPill status={w.status} />
               </span>
@@ -1699,7 +1688,7 @@ function WorkOrderSheet({
     <article className="wo-page">
       <div className="wo-title-block">
         <p className="wo-meta">
-          <span className="wo-code">{codeOf(order)}</span>
+          <span className="hum-tag-id">{codeOf(order)}</span>
           <span>{workTypeLine(order, subTypes)}</span>
           {mark("work_type")}
           {mark("sub_type_id")}
@@ -2069,10 +2058,14 @@ function StatusBlock({
           <span className="wo-status-label">{readinessCopy.heading}</span>
           {checked ? (
             <>
-              <span className={`wo-pill ${ready ? "is-clear" : "is-amber"}`}>
-                <Icon id={ready ? "check" : "warning"} size={12} />
-                {ready ? readinessCopy.ready : readinessCopy.notReady}
-              </span>
+              {ready ? (
+                <span className="wo-since">{readinessCopy.ready}</span>
+              ) : (
+                <span className="wo-pill is-amber">
+                  <Icon id="warning" size={14} />
+                  {readinessCopy.notReady}
+                </span>
+              )}
               {count ? <span className="wo-since">{count}</span> : null}
               {ready ? null : (
                 <span className="wo-since">{checkList(unmet)}</span>

@@ -595,7 +595,7 @@ button.loc-crumb {
   background: var(--scrim);
 }
 .loc-move :focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .loc-move form {
