@@ -283,11 +283,23 @@ describe("labels copy", () => {
         );
       else if (v === labelsCopy.requestsLine)
         lines.push(
-          v({ kind: "loading" }),
-          v({ kind: "failed" }),
-          v({ kind: "loaded", paused: true, signInRequired: false }),
-          v({ kind: "loaded", paused: false, signInRequired: true }),
-          v({ kind: "loaded", paused: false, signInRequired: false }),
+          labelsCopy.requestsLine({ kind: "loading" }),
+          labelsCopy.requestsLine({ kind: "failed" }),
+          labelsCopy.requestsLine({
+            kind: "loaded",
+            paused: true,
+            signInRequired: false,
+          }),
+          labelsCopy.requestsLine({
+            kind: "loaded",
+            paused: false,
+            signInRequired: true,
+          }),
+          labelsCopy.requestsLine({
+            kind: "loaded",
+            paused: false,
+            signInRequired: false,
+          }),
         );
       else if (typeof v === "function")
         lines.push((v as (...a: unknown[]) => string)(2, 1));
