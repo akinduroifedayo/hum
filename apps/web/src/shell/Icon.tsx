@@ -344,6 +344,40 @@ const paths: Record<IconId, ReactNode> = {
       <rect x="14" y="5" width="4" height="14" rx="1.5" />
     </>
   ),
+  "break-in": (
+    <>
+      <path d="M10 4h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5" />
+      <path d="M4 4l9 9" />
+      <path d="M13 7v6H7" />
+    </>
+  ),
+  site: (
+    <>
+      <path d="M3 20.5V11l5 3v-3l5 3V4h5.5v16.5Z" />
+      <path d="M2.5 20.5h19M7 17.5h2M11.5 17.5h2" />
+    </>
+  ),
+  crew: (
+    <>
+      <circle cx="9" cy="8" r="3" />
+      <path d="M3.5 20a5.5 5.5 0 0 1 11 0" />
+      <circle cx="17" cy="9" r="2.5" />
+      <path d="M16 14.6a4.6 4.6 0 0 1 4.5 4.6" />
+    </>
+  ),
+  "work-order": (
+    <>
+      <rect x="5" y="4" width="14" height="17" rx="2" />
+      <path d="M9 2.75h6v2.5H9z" />
+      <path d="M8.5 10.5h7M8.5 14h7M8.5 17.5h4" />
+    </>
+  ),
+  "planner-week": (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 9.5h18M8 3v4M16 3v4M9 9.5V21M15 9.5V21" />
+    </>
+  ),
   timer: (
     <>
       <circle cx="12" cy="13.5" r="7.5" />
