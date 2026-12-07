@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import type { AuditKind, AuditSource } from "./types.ts";
 
 const grouped = (n: number) => n.toLocaleString("en-US");
@@ -6,75 +7,87 @@ const plural = (n: number, one: string, many: string) =>
 
 /** Every word the audit trail and record Activity show on the phone (DESIGN.md #56). */
 export const trail = {
-  title: "Audit trail",
-  back: "Manage",
-  subtitle: (site: string) =>
-    `Every change at ${site}: who, when, and the value before and after. Entries are kept for good and can’t be edited.`,
-  entries: (n: number) => plural(n, "entry", "entries"),
-  asOf: (time: string) => `· as of ${time}`,
-  matches: (n: number) => plural(n, "match", "matches"),
-  search: "Find by code or name",
-  clearSearch: "Clear search",
-  loading: "Loading the audit trail",
-  loadingOlder: "Loading older entries",
-  olderFailed: "Couldn’t load older entries.",
-  tryAgain: "Try again",
+  title: t("mobile.audit.copy.trail.title"),
+  back: t("mobile.audit.copy.trail.back"),
+  subtitle: (site: string) => t("mobile.audit.copy.trail.subtitle", { site }),
+  entries: (n: number) =>
+    plural(
+      n,
+      t("mobile.audit.copy.trail.entries"),
+      t("mobile.audit.copy.trail.entries.2"),
+    ),
+  asOf: (time: string) => t("mobile.audit.copy.trail.asOf", { time }),
+  matches: (n: number) =>
+    plural(
+      n,
+      t("mobile.audit.copy.trail.matches"),
+      t("mobile.audit.copy.trail.matches.2"),
+    ),
+  search: t("mobile.audit.copy.trail.search"),
+  clearSearch: t("mobile.audit.copy.trail.clearSearch"),
+  loading: t("mobile.audit.copy.trail.loading"),
+  loadingOlder: t("mobile.audit.copy.trail.loadingOlder"),
+  olderFailed: t("mobile.audit.copy.trail.olderFailed"),
+  tryAgain: t("mobile.audit.copy.trail.tryAgain"),
   end: (n: number) =>
-    `That’s all ${plural(n, "entry", "entries")} for these filters.`,
-  lookFurther: "Look further back",
-  olderOffline: "Older entries load when you’re back online.",
-  offlineLead: "No connection",
+    t("mobile.audit.copy.trail.end.3", {
+      plural: plural(
+        n,
+        t("mobile.audit.copy.trail.end"),
+        t("mobile.audit.copy.trail.end.2"),
+      ),
+    }),
+  lookFurther: t("mobile.audit.copy.trail.lookFurther"),
+  olderOffline: t("mobile.audit.copy.trail.olderOffline"),
+  offlineLead: t("mobile.audit.copy.trail.offlineLead"),
   offlineBody: (time: string) =>
-    `Showing entries loaded before ${time}. New entries and Export come back when you’re online.`,
-  offlineNothing:
-    "The audit trail loads when you’re back online. Nothing was lost; every entry is still kept.",
-  refreshFailed: "Couldn’t refresh activity.",
-  showingLoaded: (time: string) => `Showing what was loaded at ${time}.`,
-  errorTitle: "Couldn’t load the audit trail",
-  errorBody:
-    "Hum didn’t hear back from the server. Nothing was lost; every entry is still kept.",
-  emptyTitle: "No changes yet",
-  emptyBody: (site: string) =>
-    `When someone adds or changes an asset, location, person’s roles or a setting at ${site}, it shows here with the value before and after. Company-wide changes show here too.`,
-  noMatchTitle: "No changes match these filters",
-  clearFilters: "Clear filters",
-  noHitsTitle: (q: string) => `No entries for “${q}”`,
-  noHitsBody:
-    "Search looks at record codes and names. To find a person, use the Person filter.",
-  today: "Today",
+    t("mobile.audit.copy.trail.offlineBody", { time }),
+  offlineNothing: t("mobile.audit.copy.trail.offlineNothing"),
+  refreshFailed: t("mobile.audit.copy.trail.refreshFailed"),
+  showingLoaded: (time: string) =>
+    t("mobile.audit.copy.trail.showingLoaded", { time }),
+  errorTitle: t("mobile.audit.copy.trail.errorTitle"),
+  errorBody: t("mobile.audit.copy.trail.errorBody"),
+  emptyTitle: t("mobile.audit.copy.trail.emptyTitle"),
+  emptyBody: (site: string) => t("mobile.audit.copy.trail.emptyBody", { site }),
+  noMatchTitle: t("mobile.audit.copy.trail.noMatchTitle"),
+  clearFilters: t("mobile.audit.copy.trail.clearFilters"),
+  noHitsTitle: (q: string) => t("mobile.audit.copy.trail.noHitsTitle", { q }),
+  noHitsBody: t("mobile.audit.copy.trail.noHitsBody"),
+  today: t("mobile.audit.copy.trail.today"),
 };
 
 export const filters = {
-  date: "Date",
-  person: "Person",
-  record: "Record",
-  change: "Change",
-  source: "Source",
-  all: "All",
-  anyone: "Anyone",
-  allRecords: "All records",
-  allChanges: "All changes",
-  allSources: "All sources",
-  done: "Done",
-  clear: (label: string) => `Clear ${label}`,
+  date: t("mobile.audit.copy.filters.date"),
+  person: t("mobile.audit.copy.filters.person"),
+  record: t("mobile.audit.copy.filters.record"),
+  change: t("mobile.audit.copy.filters.change"),
+  source: t("mobile.audit.copy.filters.source"),
+  all: t("mobile.audit.copy.filters.all"),
+  anyone: t("mobile.audit.copy.filters.anyone"),
+  allRecords: t("mobile.audit.copy.filters.allRecords"),
+  allChanges: t("mobile.audit.copy.filters.allChanges"),
+  allSources: t("mobile.audit.copy.filters.allSources"),
+  done: t("mobile.audit.copy.filters.done"),
+  clear: (label: string) => t("mobile.audit.copy.filters.clear", { label }),
   chip: (label: string, value: string) => `${label}: ${value}`,
   sources: (picked: readonly AuditSource[]) =>
     picked.length === 0
-      ? "All"
+      ? t("mobile.audit.copy.filters.sources")
       : picked.length <= 2
         ? picked.join(", ")
-        : `${picked.length} sources`,
+        : t("mobile.audit.copy.filters.sources.2", { length: picked.length }),
   ranges: {
-    any: "Any time",
-    today: "Today",
-    week: "Last 7 days",
-    month: "Last 30 days",
+    any: t("mobile.audit.copy.filters.ranges.any"),
+    today: t("mobile.audit.copy.filters.ranges.today"),
+    week: t("mobile.audit.copy.filters.ranges.week"),
+    month: t("mobile.audit.copy.filters.ranges.month"),
   },
   rangePhrase: {
     any: "",
-    today: "today",
-    week: "in the last 7 days",
-    month: "in the last 30 days",
+    today: t("mobile.audit.copy.filters.rangePhrase.today"),
+    week: t("mobile.audit.copy.filters.rangePhrase.week"),
+    month: t("mobile.audit.copy.filters.rangePhrase.month"),
   },
 };
 
@@ -90,147 +103,198 @@ export function noMatchSentence(parts: {
   const when = filters.rangePhrase[parts.range];
   const auto = parts.sources.filter((s) => s !== "Person");
   if (auto.length > 0 && auto.length === parts.sources.length && !parts.person)
-    return `No ${auto.map((s) => s.toLowerCase()).join(" or ")} has made changes at ${parts.site}${when ? ` ${when}` : ""}.`;
+    return t("mobile.audit.copy.noMatchSentence.2", {
+      join: auto
+        .map((s) => s.toLowerCase())
+        .join(t("mobile.audit.copy.noMatchSentence")),
+      site: parts.site,
+      value: when ? ` ${when}` : "",
+    });
   const bits = [
-    parts.person ? `by ${parts.person}` : null,
-    parts.kind ? `to ${parts.kind.toLowerCase()}` : null,
-    parts.record ? `on ${parts.record}` : null,
+    parts.person
+      ? t("mobile.audit.copy.noMatchSentence.bits", { person: parts.person })
+      : null,
+    parts.kind
+      ? t("mobile.audit.copy.noMatchSentence.bits.2", {
+          toLowerCase: parts.kind.toLowerCase(),
+        })
+      : null,
+    parts.record
+      ? t("mobile.audit.copy.noMatchSentence.bits.3", { record: parts.record })
+      : null,
     when || null,
   ].filter(Boolean);
   return bits.length === 0
-    ? `Nothing at ${parts.site} matches.`
-    : `No changes ${bits.join(" ")}.`;
+    ? t("mobile.audit.copy.noMatchSentence.3", { site: parts.site })
+    : t("mobile.audit.copy.noMatchSentence.4", { join: bits.join(" ") });
 }
 
 export const entry = {
-  title: "Entry",
-  back: "Back",
-  who: "Who",
-  when: "When",
-  source: "Source",
-  reason: "Reason",
-  record: "Record",
-  madeOffline: "Made offline",
-  companyWide: "Company-wide",
-  company: (role: string) => `${role} (company)`,
+  title: t("mobile.audit.copy.entry.title"),
+  back: t("mobile.audit.copy.entry.back"),
+  who: t("mobile.audit.copy.entry.who"),
+  when: t("mobile.audit.copy.entry.when"),
+  source: t("mobile.audit.copy.entry.source"),
+  reason: t("mobile.audit.copy.entry.reason"),
+  record: t("mobile.audit.copy.entry.record"),
+  madeOffline: t("mobile.audit.copy.entry.madeOffline"),
+  companyWide: t("mobile.audit.copy.entry.companyWide"),
+  company: (role: string) => t("mobile.audit.copy.entry.company", { role }),
   roleThen: (role: string, site: string) =>
-    `${role} at ${site} when this happened`,
-  received: (when: string) => `Received by Hum ${when}`,
-  clockAhead: "Device clock was ahead; showing when Hum received it.",
+    t("mobile.audit.copy.entry.roleThen", { role, site }),
+  received: (when: string) => t("mobile.audit.copy.entry.received", { when }),
+  clockAhead: t("mobile.audit.copy.entry.clockAhead"),
   quoted: (reason: string) => `“${reason}”`,
-  lock: "Entries can’t be edited or deleted. Every entry is in the export.",
-  was: "Was",
-  now: "Now",
-  alreadyInHum: "Already in Hum",
-  entered: "Entered",
-  empty: "Empty",
-  showFull: "Show full value",
+  lock: t("mobile.audit.copy.entry.lock"),
+  was: t("mobile.audit.copy.entry.was"),
+  now: t("mobile.audit.copy.entry.now"),
+  alreadyInHum: t("mobile.audit.copy.entry.alreadyInHum"),
+  entered: t("mobile.audit.copy.entry.entered"),
+  empty: t("mobile.audit.copy.entry.empty"),
+  showFull: t("mobile.audit.copy.entry.showFull"),
   moreFields: (n: number, first: string) =>
-    `+${plural(n, "more field", "more fields")} · ${first}`,
-  open: (name: string) => `Open ${name}`,
+    `+${plural(n, t("mobile.audit.copy.entry.moreFields"), t("mobile.audit.copy.entry.moreFields.2"))} · ${first}`,
+  open: (name: string) => t("mobile.audit.copy.entry.open", { name }),
 };
 
 export const activity = {
-  activity: "Activity",
-  count: (n: number) => `Activity · ${grouped(n)}`,
-  all: "All",
+  activity: t("mobile.audit.copy.activity.activity"),
+  count: (n: number) =>
+    t("mobile.audit.copy.activity.count", { grouped: grouped(n) }),
+  all: t("mobile.audit.copy.activity.all"),
   chip: (label: string, n: number) => `${label} ${grouped(n)}`,
-  kinds: "Kind of change",
-  onPhone: "On this phone, not sent yet",
-  inHum: (time: string) => `In Hum · as of ${time}`,
-  queuedNote: "Goes into the audit trail when Hum receives it.",
-  review: "Review in Conflict Inbox",
-  reviewLater: "The Conflict Inbox is coming in a later version.",
-  openTrail: "Open in audit trail",
-  noCache:
-    "Activity shows once this phone has opened it with a connection. Changes made on this phone show above.",
-  noKindTitle: "No changes of this kind",
+  kinds: t("mobile.audit.copy.activity.kinds"),
+  onPhone: t("mobile.audit.copy.activity.onPhone"),
+  inHum: (time: string) => t("mobile.audit.copy.activity.inHum", { time }),
+  queuedNote: t("mobile.audit.copy.activity.queuedNote"),
+  review: t("mobile.audit.copy.activity.review"),
+  reviewLater: t("mobile.audit.copy.activity.reviewLater"),
+  openTrail: t("mobile.audit.copy.activity.openTrail"),
+  noCache: t("mobile.audit.copy.activity.noCache"),
+  noKindTitle: t("mobile.audit.copy.activity.noKindTitle"),
   noKind: (kind: string, name: string) => {
     switch (kind) {
       case "Field edits":
       case "Fields":
       case "Details":
-        return `No ${kind.toLowerCase()} have been made on ${name}. They show here when they are.`;
+        return t("mobile.audit.copy.activity.noKind", {
+          toLowerCase: kind.toLowerCase(),
+          name,
+        });
       case "State and moves":
-        return `${name} hasn’t changed state or moved. Changes show here when it does.`;
+        return t("mobile.audit.copy.activity.noKind.2", { name });
       case "Flags":
-        return `No flags have been raised on ${name}. They show here when they are.`;
+        return t("mobile.audit.copy.activity.noKind.3", { name });
       case "Conflicts":
-        return `No conflicts have been settled on ${name}. They show here when they are.`;
+        return t("mobile.audit.copy.activity.noKind.4", { name });
       case "Roles and access":
-        return `${name}’s roles and access haven’t changed. Changes show here when they do.`;
+        return t("mobile.audit.copy.activity.noKind.5", { name });
       default:
-        return `No ${kind.toLowerCase()} changes on ${name} yet. They show here when they happen.`;
+        return t("mobile.audit.copy.activity.noKind.6", {
+          toLowerCase: kind.toLowerCase(),
+          name,
+        });
     }
   },
-  showAll: "Show all activity",
+  showAll: t("mobile.audit.copy.activity.showAll"),
 };
 
 /** Words for this phone's own changes, before Hum has them. */
 export const local = {
-  added: "Added",
-  edited: "Edited",
-  removed: "Removed",
-  state: "State changed",
-  moved: "Moved",
-  retired: "Retired",
-  restored: "Restored",
-  priority: "Priority changed",
+  added: t("mobile.audit.copy.local.added"),
+  edited: t("mobile.audit.copy.local.edited"),
+  removed: t("mobile.audit.copy.local.removed"),
+  state: t("mobile.audit.copy.local.state"),
+  moved: t("mobile.audit.copy.local.moved"),
+  retired: t("mobile.audit.copy.local.retired"),
+  restored: t("mobile.audit.copy.local.restored"),
+  priority: t("mobile.audit.copy.local.priority"),
   fields: {
-    name: "Name",
-    code: "Code",
-    make: "Make",
-    model: "Model",
-    serial_number: "Serial number",
-    installed_on: "Installed",
-    asset_type_id: "Asset type",
-    field_values: "Type fields",
-    parent_id: "Parent",
-    location_id: "Location",
-    state: "Asset state",
-    criticality: "Criticality",
-    reason: "Reason",
-    priority: "Priority",
+    name: t("mobile.audit.copy.local.fields.name"),
+    code: t("mobile.audit.copy.local.fields.code"),
+    make: t("mobile.audit.copy.local.fields.make"),
+    model: t("mobile.audit.copy.local.fields.model"),
+    serial_number: t("mobile.audit.copy.local.fields.serial_number"),
+    installed_on: t("mobile.audit.copy.local.fields.installed_on"),
+    asset_type_id: t("mobile.audit.copy.local.fields.asset_type_id"),
+    field_values: t("mobile.audit.copy.local.fields.field_values"),
+    parent_id: t("mobile.audit.copy.local.fields.parent_id"),
+    location_id: t("mobile.audit.copy.local.fields.location_id"),
+    state: t("mobile.audit.copy.local.fields.state"),
+    criticality: t("mobile.audit.copy.local.fields.criticality"),
+    reason: t("mobile.audit.copy.local.fields.reason"),
+    priority: t("mobile.audit.copy.local.fields.priority"),
   } as Record<string, string>,
-  changedValues: "Changed",
+  changedValues: t("mobile.audit.copy.local.changedValues"),
 };
 
 export const exporting = {
-  action: "Export",
-  title: "Export audit trail",
-  body: "A CSV file with every entry that matches your filters. Entries stay in Hum after you export.",
-  largeBody:
-    "This is a large export, so Hum prepares it in the background. You can keep working or leave this page; you’ll get a download link here when the file is ready. Entries stay in Hum after you export.",
+  action: t("mobile.audit.copy.exporting.action"),
+  title: t("mobile.audit.copy.exporting.title"),
+  body: t("mobile.audit.copy.exporting.body"),
+  largeBody: t("mobile.audit.copy.exporting.largeBody"),
   summary: (site: string, filters: readonly string[], count: number) =>
-    `Site: ${site}\nFilters: ${filters.join(" · ") || "None"}\nEntries: ${grouped(count)}`,
+    t("mobile.audit.copy.exporting.summary.2", {
+      site,
+      value: filters.join(" · ") || t("mobile.audit.copy.exporting.summary"),
+      grouped: grouped(count),
+    }),
   rowFields: (admin: boolean) =>
-    `Each row has: When made (site time and UTC), Received by Hum, Made offline, Company-wide, Source, Run, Who and their role at the time${admin ? ", Email" : ""}, Record code and name, Change, Field, Was, Now, AI decision, Reason.`,
+    t("mobile.audit.copy.exporting.rowFields.2", {
+      value: admin ? t("mobile.audit.copy.exporting.rowFields") : "",
+    }),
   timeZone: (zone: string) =>
-    `Times are in ${zone}, with UTC alongside in each row.`,
-  cancel: "Cancel",
-  now: (n: number) => `Export ${plural(n, "entry", "entries")}`,
-  prepare: (n: number) => `Prepare ${plural(n, "entry", "entries")}`,
+    t("mobile.audit.copy.exporting.timeZone", { zone }),
+  cancel: t("mobile.audit.copy.exporting.cancel"),
+  now: (n: number) =>
+    t("mobile.audit.copy.exporting.now.3", {
+      plural: plural(
+        n,
+        t("mobile.audit.copy.exporting.now"),
+        t("mobile.audit.copy.exporting.now.2"),
+      ),
+    }),
+  prepare: (n: number) =>
+    t("mobile.audit.copy.exporting.prepare.3", {
+      plural: plural(
+        n,
+        t("mobile.audit.copy.exporting.prepare"),
+        t("mobile.audit.copy.exporting.prepare.2"),
+      ),
+    }),
   fileTitle: "hum-audit.csv",
-  preparingChip: "Preparing export…",
+  preparingChip: t("mobile.audit.copy.exporting.preparingChip"),
   preparingTitle: (n: number) =>
-    `Preparing your export of ${plural(n, "entry", "entries")}`,
+    t("mobile.audit.copy.exporting.preparingTitle.3", {
+      plural: plural(
+        n,
+        t("mobile.audit.copy.exporting.preparingTitle"),
+        t("mobile.audit.copy.exporting.preparingTitle.2"),
+      ),
+    }),
   preparingBody: (time: string) =>
-    `Started ${time}. You can keep working or leave this page; we’ll tell you when it’s ready.`,
-  readyTitle: "Your export is ready",
+    t("mobile.audit.copy.exporting.preparingBody", { time }),
+  readyTitle: t("mobile.audit.copy.exporting.readyTitle"),
   readyBody: (n: number, time: string) =>
-    `${plural(n, "entry", "entries")} · CSV · ${time}`,
-  download: "Download CSV",
-  downloadAgain: "Download again",
-  downloadOffline: "Download when you’re back online",
-  readyBanner: "Audit trail export is ready",
-  readyAction: "Download",
-  dismiss: "Dismiss",
-  failedTitle: "Couldn’t prepare the export",
-  failedBody: "Nothing was lost; every entry is still kept.",
-  expiredTitle: "This download has expired",
-  expiredBody: "Prepare it again with the same filters.",
-  prepareAgain: "Prepare again",
-  couldNotStart:
-    "Hum didn’t hear back from the server, so nothing was exported. Try again when you’re online.",
-  ok: "OK",
+    t("mobile.audit.copy.exporting.readyBody.3", {
+      plural: plural(
+        n,
+        t("mobile.audit.copy.exporting.readyBody"),
+        t("mobile.audit.copy.exporting.readyBody.2"),
+      ),
+      time,
+    }),
+  download: t("mobile.audit.copy.exporting.download"),
+  downloadAgain: t("mobile.audit.copy.exporting.downloadAgain"),
+  downloadOffline: t("mobile.audit.copy.exporting.downloadOffline"),
+  readyBanner: t("mobile.audit.copy.exporting.readyBanner"),
+  readyAction: t("mobile.audit.copy.exporting.readyAction"),
+  dismiss: t("mobile.audit.copy.exporting.dismiss"),
+  failedTitle: t("mobile.audit.copy.exporting.failedTitle"),
+  failedBody: t("mobile.audit.copy.exporting.failedBody"),
+  expiredTitle: t("mobile.audit.copy.exporting.expiredTitle"),
+  expiredBody: t("mobile.audit.copy.exporting.expiredBody"),
+  prepareAgain: t("mobile.audit.copy.exporting.prepareAgain"),
+  couldNotStart: t("mobile.audit.copy.exporting.couldNotStart"),
+  ok: t("mobile.audit.copy.exporting.ok"),
 };

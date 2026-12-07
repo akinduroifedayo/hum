@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { siteDay, whenParts } from "@hum/session";
 import { timeZoneLabel } from "../auth/first-run.ts";
 import { entry as entryCopy, filters as filterCopy, trail } from "./copy.ts";
@@ -264,7 +265,7 @@ export function entryMeta(
 }
 
 export function entryWho(e: AuditEntryView): string {
-  if (e.source === "Hum") return "Hum";
+  if (e.source === "Hum") return t("mobile.audit.model.entryWho");
   if (e.source !== "Person")
     return [e.source, e.actorName].filter(Boolean).join(" · ");
   const role = roleText(e);
@@ -343,7 +344,7 @@ export function kindChips(
 ): KindChip[] {
   const kinds: readonly string[] = auditActivityKinds[table];
   return [
-    { value: null, label: "All", count: all },
+    { value: null, label: t("mobile.audit.model.kindChips.label"), count: all },
     ...kinds.map((k) => ({ value: k, label: k, count: counts[k] ?? 0 })),
   ];
 }

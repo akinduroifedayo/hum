@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type DocumentGroup,
   type DocumentSummary,
@@ -163,7 +164,12 @@ export function phoneCopies(shelf: DocumentShelf) {
       send: Fetch;
     }): Promise<void> {
       if (stopped) return;
-      const headers = { authorization: `Bearer ${options.token}` };
+      const headers = {
+        authorization: t(
+          "mobile.documents.phone-copies.phoneCopies.keep.headers.authorization",
+          { token: options.token },
+        ),
+      };
       let next: PhoneDocuments;
       try {
         const res = await options.send(

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   buildPlannerWeek,
   capacityRatioText,
@@ -267,10 +268,19 @@ export function PlannerWeekScreen({
         from: placementOrder.status,
       });
       if (!moved.ok) {
-        setPlaceError("Couldn’t save as Planned.");
+        setPlaceError(
+          t(
+            "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.confirmPlacement",
+          ),
+        );
         return;
       }
-      onMessage(`Saved ${codeOf(placementOrder)} as Planned.`);
+      onMessage(
+        t(
+          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.confirmPlacement.2",
+          { codeOf: codeOf(placementOrder) },
+        ),
+      );
       return;
     }
     const changes = {
@@ -299,7 +309,11 @@ export function PlannerWeekScreen({
       lockedMove?.reason ? placeReason.trim() : undefined,
     );
     if (!res.ok) {
-      setPlaceError("Couldn’t queue placement.");
+      setPlaceError(
+        t(
+          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.confirmPlacement.3",
+        ),
+      );
       return;
     }
     if (placementOrder.status === "planned") {
@@ -308,12 +322,23 @@ export function PlannerWeekScreen({
         from: "planned",
       });
       if (!scheduled.ok) {
-        setPlaceError("Placement saved. Couldn’t queue the move to Scheduled.");
+        setPlaceError(
+          t(
+            "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.confirmPlacement.4",
+          ),
+        );
         return;
       }
     }
     onMessage(
-      `Scheduled ${codeOf(placementOrder)} for ${dayLabel(placement.day)} · ${preview.shift.name}.`,
+      t(
+        "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.confirmPlacement.5",
+        {
+          codeOf: codeOf(placementOrder),
+          dayLabel: dayLabel(placement.day),
+          name: preview.shift.name,
+        },
+      ),
     );
     setPlacement(null);
     setBacklogOpen(false);
@@ -333,14 +358,31 @@ export function PlannerWeekScreen({
         : moved;
     setPlaceBusy(false);
     if (moved.kind !== "ok") {
-      setPlaceError("Couldn’t save the move. Nothing changed.");
+      setPlaceError(
+        t(
+          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.moveWithReason",
+        ),
+      );
       return;
     }
     data.week?.refresh();
     onMessage(
       scheduled.kind === "ok"
-        ? `Scheduled ${codeOf(order)} for ${dayLabel(changes.scheduled_day)} · ${shiftName}.`
-        : `Saved ${codeOf(order)} for ${dayLabel(changes.scheduled_day)}; it isn’t Scheduled yet.`,
+        ? t(
+            "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.moveWithReason.2",
+            {
+              codeOf: codeOf(order),
+              dayLabel: dayLabel(changes.scheduled_day),
+              shiftName,
+            },
+          )
+        : t(
+            "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.moveWithReason.3",
+            {
+              codeOf: codeOf(order),
+              dayLabel: dayLabel(changes.scheduled_day),
+            },
+          ),
     );
     setPlacement(null);
     setBacklogOpen(false);
@@ -363,8 +405,17 @@ export function PlannerWeekScreen({
     <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
       <ScreenBar
         kind="screen"
-        title={ios ? null : "Planner’s week"}
-        back={{ label: "Work orders", onPress: onClose }}
+        title={
+          ios
+            ? null
+            : t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.title")
+        }
+        back={{
+          label: t(
+            "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.back.label",
+          ),
+          onPress: onClose,
+        }}
         trailing={
           options.length > 0 || optionsNote ? (
             <BarIcon
@@ -385,7 +436,7 @@ export function PlannerWeekScreen({
       >
         <View style={styles.headerBlock}>
           <HumText type="title-page" color={colors.textPrimary}>
-            Planner’s week
+            {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen")}
           </HumText>
           <View style={styles.metaLine}>
             <HumText type="meta" color={colors.textSecondary}>
@@ -425,7 +476,9 @@ export function PlannerWeekScreen({
           ]}
         >
           <Press
-            label="Previous week"
+            label={t(
+              "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label",
+            )}
             onPress={() => setWeekStart((w) => shiftWeek(w, -1))}
             style={styles.stepBtn}
           >
@@ -435,7 +488,9 @@ export function PlannerWeekScreen({
             {week.rangeLabel}
           </HumText>
           <Press
-            label="Next week"
+            label={t(
+              "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.2",
+            )}
             onPress={() => setWeekStart((w) => shiftWeek(w, 1))}
             style={styles.stepBtn}
           >
@@ -445,7 +500,9 @@ export function PlannerWeekScreen({
 
         {reportFailed ? (
           <DialogFailure
-            text="Couldn’t load the week’s reports"
+            text={t(
+              "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.text",
+            )}
             onRetry={() => data.week?.refresh()}
           />
         ) : lockKind !== "never" ? (
@@ -506,7 +563,7 @@ export function PlannerWeekScreen({
               {agenda.day.label}
             </HumText>
             <HumText type="meta" color={colors.textSecondary}>
-              Planned / available
+              {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.2")}
             </HumText>
           </View>
           <View style={large ? undefined : styles.rightAlign}>
@@ -566,7 +623,14 @@ export function PlannerWeekScreen({
               tile.kind === "pm_group" ? (
                 <Press
                   key={tile.id}
-                  label={`${tile.assetName}, ${tile.orders.length} PMs grouped, ${formatHours(tile.hours)} hours`}
+                  label={t(
+                    "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.3",
+                    {
+                      assetName: tile.assetName,
+                      length: tile.orders.length,
+                      formatHours: formatHours(tile.hours),
+                    },
+                  )}
                   onPress={() => setGroupedModal(tile)}
                   style={[
                     styles.tile,
@@ -581,20 +645,44 @@ export function PlannerWeekScreen({
                       {unbroken(tile.assetCode ?? tile.assetName)}
                     </HumText>
                     <HumText type="meta" mono color={colors.textSecondary}>
-                      {`${formatHours(tile.hours)} h`}
+                      {t(
+                        "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.3",
+                        { formatHours: formatHours(tile.hours) },
+                      )}
                     </HumText>
                   </View>
                   <HumText type="body" color={colors.textPrimary}>
                     {tile.assetName}
                   </HumText>
                   <HumText type="meta" color={colors.focus}>
-                    {`${tile.orders.length} PMs · Grouped`}
+                    {t(
+                      "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.4",
+                      { length: tile.orders.length },
+                    )}
                   </HumText>
                 </Press>
               ) : (
                 <Press
                   key={tile.id}
-                  label={`${codeOf(tile.order)}, ${tile.order.title}, ${formatHours(tile.hours)} hours${tile.ready ? "" : `, Not ready: ${tile.unmetLabels.join(", ")}`}${lock?.view.breakIn.has(tile.order.id) ? ", break-in work" : ""}`}
+                  label={t(
+                    "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.6",
+                    {
+                      codeOf: codeOf(tile.order),
+                      title: tile.order.title,
+                      formatHours: formatHours(tile.hours),
+                      value: tile.ready
+                        ? ""
+                        : t(
+                            "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.4",
+                            { join: tile.unmetLabels.join(", ") },
+                          ),
+                      value2: lock?.view.breakIn.has(tile.order.id)
+                        ? t(
+                            "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.5",
+                          )
+                        : "",
+                    },
+                  )}
                   onPress={() => onOpenOrder(tile.order.id)}
                   style={[
                     styles.tile,
@@ -611,7 +699,10 @@ export function PlannerWeekScreen({
                       {unbroken(codeOf(tile.order))}
                     </HumText>
                     <HumText type="meta" mono color={colors.textSecondary}>
-                      {`${formatHours(tile.hours)} h`}
+                      {t(
+                        "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.3",
+                        { formatHours: formatHours(tile.hours) },
+                      )}
                     </HumText>
                   </View>
                   <HumText type="body" color={colors.textPrimary}>
@@ -622,7 +713,10 @@ export function PlannerWeekScreen({
                   ) : null}
                   {!tile.ready ? (
                     <HumText type="meta" color={colors.amberText}>
-                      {`▲ Not ready · ${tile.unmetLabels.join(", ")}`}
+                      {t(
+                        "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.5",
+                        { join: tile.unmetLabels.join(", ") },
+                      )}
                     </HumText>
                   ) : null}
                 </Press>
@@ -646,14 +740,20 @@ export function PlannerWeekScreen({
               {agenda.offShiftLine}
             </HumText>
             <HumText type="meta" color={colors.textMuted}>
-              Off shift
+              {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.6")}
             </HumText>
           </View>
         ) : null}
 
         {/* Backlog button */}
         <Press
-          label={`Backlog, ${week.backlogAll.length} work orders, ${formatHours(week.backlogHours)} hours`}
+          label={t(
+            "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.7",
+            {
+              length: week.backlogAll.length,
+              formatHours: formatHours(week.backlogHours),
+            },
+          )}
           onPress={() => setBacklogOpen(true)}
           style={[
             styles.backlogBar,
@@ -664,7 +764,10 @@ export function PlannerWeekScreen({
           ]}
         >
           <HumText type="body" color={colors.textPrimary} style={styles.bold}>
-            {`Backlog · ${week.backlogAll.length} · ${formatHours(week.backlogHours)} h`}
+            {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.7", {
+              length: week.backlogAll.length,
+              formatHours: formatHours(week.backlogHours),
+            })}
           </HumText>
           <Icon name="chevron-right" size={18} color={colors.textSecondary} />
         </Press>
@@ -691,10 +794,21 @@ export function PlannerWeekScreen({
             >
               <HumText type="title-section" color={colors.textPrimary}>
                 {placementOrder.status === "approved"
-                  ? `Plan ${codeOf(placementOrder)} first`
-                  : `Schedule ${codeOf(placementOrder)}`}
+                  ? t(
+                      "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.8",
+                      { codeOf: codeOf(placementOrder) },
+                    )
+                  : t(
+                      "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.9",
+                      { codeOf: codeOf(placementOrder) },
+                    )}
               </HumText>
-              <TextButton label="Cancel" onPress={() => setPlacement(null)} />
+              <TextButton
+                label={t(
+                  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.8",
+                )}
+                onPress={() => setPlacement(null)}
+              />
             </View>
             <ScrollView
               style={styles.fill}
@@ -712,7 +826,7 @@ export function PlannerWeekScreen({
               </HumText>
 
               <HumText type="meta" color={colors.textSecondary}>
-                Day
+                {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.10")}
               </HumText>
               <View style={styles.choiceWrap}>
                 {week.days.map((d) => (
@@ -745,7 +859,7 @@ export function PlannerWeekScreen({
               </View>
 
               <HumText type="meta" color={colors.textSecondary}>
-                Crew & Shift
+                {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.11")}
               </HumText>
               <View style={styles.choiceWrap}>
                 {activeCrews.map((c) => {
@@ -789,7 +903,9 @@ export function PlannerWeekScreen({
               {workers.length > 0 ? (
                 <>
                   <HumText type="meta" color={colors.textSecondary}>
-                    Lead
+                    {t(
+                      "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.12",
+                    )}
                   </HumText>
                   <View style={styles.choiceWrap}>
                     {workers.map((w) => {
@@ -853,7 +969,10 @@ export function PlannerWeekScreen({
                     </HumText>
                     {!preview.ready ? (
                       <HumText type="meta" color={colors.amberText}>
-                        {`▲ Not ready · ${preview.unmetLabels.join(", ")}`}
+                        {t(
+                          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.5",
+                          { join: preview.unmetLabels.join(", ") },
+                        )}
                       </HumText>
                     ) : null}
                   </View>
@@ -899,8 +1018,12 @@ export function PlannerWeekScreen({
               <PrimaryButton
                 label={
                   placementOrder.status === "approved"
-                    ? "Save as Planned"
-                    : "Confirm schedule"
+                    ? t(
+                        "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.9",
+                      )
+                    : t(
+                        "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.10",
+                      )
                 }
                 disabled={!preview?.ok}
                 loading={placeBusy}
@@ -920,9 +1043,17 @@ export function PlannerWeekScreen({
               ]}
             >
               <HumText type="title-section" color={colors.textPrimary}>
-                {`Backlog · ${week.backlogAll.length}`}
+                {t(
+                  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.13",
+                  { length: week.backlogAll.length },
+                )}
               </HumText>
-              <TextButton label="Close" onPress={() => setBacklogOpen(false)} />
+              <TextButton
+                label={t(
+                  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.11",
+                )}
+                onPress={() => setBacklogOpen(false)}
+              />
             </View>
             <ScrollView
               style={styles.fill}
@@ -933,7 +1064,9 @@ export function PlannerWeekScreen({
             >
               {week.backlogAll.length === 0 ? (
                 <HumText type="body" color={colors.textSecondary}>
-                  Backlog is clear.
+                  {t(
+                    "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.14",
+                  )}
                 </HumText>
               ) : (
                 week.backlogAll.map((card) => (
@@ -952,7 +1085,10 @@ export function PlannerWeekScreen({
                         {unbroken(codeOf(card.order))}
                       </HumText>
                       <HumText type="meta" mono color={colors.textSecondary}>
-                        {`${formatHours(card.hours)} h`}
+                        {t(
+                          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.3",
+                          { formatHours: formatHours(card.hours) },
+                        )}
                       </HumText>
                     </View>
                     <HumText
@@ -967,12 +1103,17 @@ export function PlannerWeekScreen({
                     </HumText>
                     {!card.ready ? (
                       <HumText type="meta" color={colors.amberText}>
-                        {`▲ Not ready · ${card.unmetLabels.join(", ")}`}
+                        {t(
+                          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.5",
+                          { join: card.unmetLabels.join(", ") },
+                        )}
                       </HumText>
                     ) : null}
                     <View style={styles.modalActions}>
                       <TextButton
-                        label="Open work order"
+                        label={t(
+                          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.12",
+                        )}
                         onPress={() => {
                           setBacklogOpen(false);
                           onOpenOrder(card.order.id);
@@ -982,8 +1123,12 @@ export function PlannerWeekScreen({
                         <PrimaryButton
                           label={
                             card.needsPlanFirst
-                              ? "Plan work order"
-                              : "Choose shift"
+                              ? t(
+                                  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.13",
+                                )
+                              : t(
+                                  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.14",
+                                )
                           }
                           onPress={() => openPlace(card.order.id)}
                         />
@@ -1018,7 +1163,12 @@ export function PlannerWeekScreen({
               <HumText type="title-section" color={colors.textPrimary}>
                 {groupedModal.assetName}
               </HumText>
-              <TextButton label="Close" onPress={() => setGroupedModal(null)} />
+              <TextButton
+                label={t(
+                  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.11",
+                )}
+                onPress={() => setGroupedModal(null)}
+              />
             </View>
             <ScrollView
               style={styles.fill}
@@ -1048,7 +1198,14 @@ export function PlannerWeekScreen({
                       {unbroken(codeOf(wo))}
                     </HumText>
                     <HumText type="meta" mono color={colors.textSecondary}>
-                      {`${formatHours(wo.estimated_hours ?? 0)} h · ${workOrderStatusLabels[wo.status]}`}
+                      {t(
+                        "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.15",
+                        {
+                          formatHours: formatHours(wo.estimated_hours ?? 0),
+                          workOrderStatusLabels:
+                            workOrderStatusLabels[wo.status],
+                        },
+                      )}
                     </HumText>
                   </View>
                   <HumText type="body" color={colors.textPrimary}>

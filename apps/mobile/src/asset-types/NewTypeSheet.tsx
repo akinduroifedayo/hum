@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AssetType,
   type AssetTypeCommand,
@@ -169,11 +170,13 @@ export function NewTypeSheet(props: Props) {
           selected={copyFrom}
           options={[
             { id: BLANK, label: newType.startBlank },
-            ...copyable.map((t) => ({
-              id: t.id,
-              label: t.name,
-              detail: `${t.fields.length} ${t.fields.length === 1 ? "field" : "fields"}`,
-              leading: <TypeTile drawing={t.drawing} size={28} />,
+            ...copyable.map((type) => ({
+              id: type.id,
+              label: type.name,
+              detail: t("mobile.asset-types.NewTypeSheet.fieldCount", {
+                count: type.fields.length,
+              }),
+              leading: <TypeTile drawing={type.drawing} size={28} />,
             })),
           ]}
           onPick={(id) => {

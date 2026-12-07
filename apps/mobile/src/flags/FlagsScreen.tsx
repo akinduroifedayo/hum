@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AssetState,
   type AssetType,
@@ -450,12 +451,12 @@ function SyncNote({ flag }: { flag: FlagNode }) {
   if (flag.sync === "synced") return null;
   const text =
     flag.sync === "needs_review"
-      ? "Needs review"
+      ? t("mobile.flags.FlagsScreen.SyncNote.text")
       : flag.sync === "saved_on_device"
-        ? "Saved on device"
+        ? t("mobile.flags.FlagsScreen.SyncNote.text.2")
         : flag.sync === "uploading"
-          ? "Uploading"
-          : "Queued";
+          ? t("mobile.flags.FlagsScreen.SyncNote.text.3")
+          : t("mobile.flags.FlagsScreen.SyncNote.text.4");
   const color =
     flag.sync === "needs_review" ? colors.redlineText : colors.amberText;
   return (
@@ -1660,8 +1661,8 @@ function AddForm({
       const invalid = type?.fields.find((field) => fields.problems[field.id]);
       setProblem(
         invalid
-          ? `Check ${invalid.name} before adding the asset.`
-          : "Check the asset fields.",
+          ? t("mobile.flags.FlagsScreen.AddForm.add", { name: invalid.name })
+          : t("mobile.flags.FlagsScreen.AddForm.add.2"),
       );
       return;
     }
@@ -1771,10 +1772,14 @@ function AddForm({
       {nameplateFields.map((field) => {
         const key = field === "installed_on" ? undefined : field;
         const label = {
-          make: "Make",
-          model: "Model",
-          serial_number: "Serial number",
-          installed_on: "Installed",
+          make: t("mobile.flags.FlagsScreen.AddForm.label.make"),
+          model: t("mobile.flags.FlagsScreen.AddForm.label.model"),
+          serial_number: t(
+            "mobile.flags.FlagsScreen.AddForm.label.serial_number",
+          ),
+          installed_on: t(
+            "mobile.flags.FlagsScreen.AddForm.label.installed_on",
+          ),
         }[field];
         const value = plate.draft.nameplate[field];
         const marker = key
@@ -1807,8 +1812,14 @@ function AddForm({
         const options =
           field.kind === "boolean"
             ? [
-                { id: "true", label: "Yes" },
-                { id: "false", label: "No" },
+                {
+                  id: "true",
+                  label: t("mobile.flags.FlagsScreen.AddForm.options.label"),
+                },
+                {
+                  id: "false",
+                  label: t("mobile.flags.FlagsScreen.AddForm.options.label.2"),
+                },
               ]
             : field.options?.filter((option) => !option.removed);
         const marker = nameplateFieldReview(
@@ -1925,7 +1936,9 @@ function AddForm({
         </HumText>
       ) : null}
       <PrimaryButton
-        label={marked ? "Confirm and add asset" : words.addAsset}
+        label={
+          marked ? t("mobile.flags.FlagsScreen.AddForm.label") : words.addAsset
+        }
         disabled={pending}
         onPress={add}
       />

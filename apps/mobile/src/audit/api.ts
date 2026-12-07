@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type Answer,
   type ApiOptions,
@@ -71,7 +72,10 @@ export function auditApi(
         signal: abort.signal,
         headers: {
           accept: "text/csv, application/json",
-          authorization: `Bearer ${token}`,
+          authorization: t(
+            "mobile.audit.api.auditApi.fileCall.res.headers.authorization",
+            { token },
+          ),
           ...(init.body === undefined
             ? {}
             : { "content-type": "application/json" }),

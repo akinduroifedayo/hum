@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   auditDisplayFields,
   auditEntryTitle,
@@ -115,7 +116,10 @@ const sourceIcons: Record<Exclude<AuditSource, "Person" | "Hum">, IconName> = {
   Agent: "layers",
 };
 
-const monoFields = new Set(["Code", "Serial number"]);
+const monoFields = new Set([
+  t("mobile.audit.ui.monoFields"),
+  t("mobile.audit.ui.monoFields.2"),
+]);
 const monoValue = (name: string, value: string) =>
   monoFields.has(name) || /^[\d,.\s]+$/.test(value);
 
@@ -244,18 +248,18 @@ export function WasNow({
   const was = clash
     ? entryCopy.alreadyInHum
     : mark === "edited" || mark === "cleared"
-      ? "Hum"
+      ? t("mobile.audit.ui.WasNow.was")
       : entryCopy.was;
   const now = clash ? entryCopy.entered : entryCopy.now;
   const decision =
     mark === "confirmed"
-      ? "confirmed as read"
+      ? t("mobile.audit.ui.WasNow.decision")
       : mark === "edited"
         ? "edited"
         : mark === "cleared"
           ? "cleared"
           : mark === "typed"
-            ? "typed, not read"
+            ? t("mobile.audit.ui.WasNow.decision.2")
             : null;
   const fieldLabel = decision ? `${field.name} · ${decision}` : field.name;
   return (
@@ -788,7 +792,7 @@ export function Chip({
       </Press>
       {onClear ? (
         <Press
-          label={`Clear ${label}`}
+          label={t("mobile.audit.ui.Chip.label", { label })}
           onPress={onClear}
           hitSlop={spacing.sm}
           style={styles.chipClear}
@@ -1304,7 +1308,7 @@ export function EntryScreen({
                   {f.nameplate === "also" &&
                   fields[i - 1]?.nameplate !== "also" ? (
                     <HumText type="meta" color={colors.textSecondary}>
-                      Also added
+                      {t("mobile.audit.ui.EntryScreen")}
                     </HumText>
                   ) : null}
                   <WasNow field={f} label full clash={entry.clash} />

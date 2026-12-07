@@ -107,6 +107,7 @@ export function BarPill({ fit }: { fit: PillFit }) {
         ]}
       />
       <View style={[styles.pillDot, { backgroundColor: c.dot }]} />
+      {/* i18n-ignore: "pill" names a bar label style, not words */}
       <BarText label="pill" color={c.text}>
         {fit === "full" ? p.label : p.word}
       </BarText>

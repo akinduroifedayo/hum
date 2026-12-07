@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { type AssetFlagsView, parseAssetFlagsView } from "@hum/session";
 import { type Answer, type ApiOptions, apiCaller } from "../auth/api.ts";
 import { mayCarryCredentials } from "../auth/server.ts";
@@ -35,6 +36,11 @@ export function flagPhotoSource(
   if (!mayCarryCredentials(baseUrl, dev)) return null;
   return {
     uri: `${baseUrl}/api/flag-photos/${encodeURIComponent(photoId)}`,
-    headers: { authorization: `Bearer ${token}` },
+    headers: {
+      authorization: t(
+        "mobile.flags.api.flagPhotoSource.headers.authorization",
+        { token },
+      ),
+    },
   };
 }

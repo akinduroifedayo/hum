@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type Action,
   type AssetDowntime,
@@ -531,7 +532,9 @@ export function WorkOrdersList({
         ))}
         {onOpenWeek ? (
           <Press
-            label="Planner’s week"
+            label={t(
+              "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label",
+            )}
             onPress={onOpenWeek}
             style={[
               styles.chip,
@@ -542,7 +545,7 @@ export function WorkOrdersList({
             ]}
           >
             <HumText type="body" color={colors.textPrimary}>
-              Planner’s week
+              {t("mobile.work-orders.WorkOrdersScreen.WorkOrdersList")}
             </HumText>
           </Press>
         ) : null}
@@ -579,8 +582,16 @@ export function WorkOrdersList({
                   codeOf(w),
                   w.title,
                   workOrderStatusLabels[w.status],
-                  stopped ? "Asset stopped" : null,
-                  breakIn ? "Break-in work" : null,
+                  stopped
+                    ? t(
+                        "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label.2",
+                      )
+                    : null,
+                  breakIn
+                    ? t(
+                        "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label.3",
+                      )
+                    : null,
                 ]
                   .filter(Boolean)
                   .join(", ")}
@@ -927,8 +938,8 @@ function WorkOrderPage({
     if (!result.ok) {
       setHoldError(
         result.problem === "reason_not_offered"
-          ? "That hold reason is no longer offered at this site."
-          : "Couldn't put this work order on hold. Try again.",
+          ? t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold")
+          : t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold.2"),
       );
       return;
     }
@@ -946,8 +957,8 @@ function WorkOrderPage({
     );
     AccessibilityInfo.announceForAccessibility(
       stoppedBefore.includesViewer
-        ? "On hold. Your timer stopped."
-        : "Work order put on hold.",
+        ? t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold.3")
+        : t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold.4"),
     );
     if (undoTimer.current) clearTimeout(undoTimer.current);
     setUndoBanner({
@@ -969,10 +980,15 @@ function WorkOrderPage({
     setUndoBanner(null);
     armGuard(PHONE_RESUME_GUARD_MS);
     AccessibilityInfo.announceForAccessibility(
-      `Resumed. ${workOrderStatusLabels[holdPanel.fromStatus]}. Timers stay stopped until each person starts their own.`,
+      t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleResume", {
+        workOrderStatusLabels: workOrderStatusLabels[holdPanel.fromStatus],
+      }),
     );
     onMessage(
-      `${code} resumed · back to ${workOrderStatusLabels[holdPanel.fromStatus]}.`,
+      t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleResume.2", {
+        code,
+        workOrderStatusLabels: workOrderStatusLabels[holdPanel.fromStatus],
+      }),
     );
   };
 
@@ -987,11 +1003,15 @@ function WorkOrderPage({
     setNowIso(new Date().toISOString());
     if (outcome === "refused") {
       onMessage(
-        "Hold couldn't be undone because something changed since. Use Resume work instead.",
+        t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleUndoHold"),
       );
       return;
     }
-    onMessage(`${code} hold undone. Timers restored.`);
+    onMessage(
+      t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleUndoHold.2", {
+        code,
+      }),
+    );
   };
 
   const handleTodayStart = () => {
@@ -1028,7 +1048,11 @@ function WorkOrderPage({
     if (res.ok) {
       setNowIso(at);
       AccessibilityInfo.announceForAccessibility(
-        kind === "start" ? "Your timer is running." : "Your timer stopped.",
+        kind === "start"
+          ? t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleTimer")
+          : t(
+              "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleTimer.2",
+            ),
       );
     }
   };
@@ -1042,7 +1066,12 @@ function WorkOrderPage({
     if (res.ok) {
       setNowIso(new Date().toISOString());
       setStep({ kind: "page" });
-      onMessage(`Added ${duration} to your time worked.`);
+      onMessage(
+        t(
+          "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleManualTime",
+          { duration },
+        ),
+      );
     }
   };
 
@@ -2401,7 +2430,7 @@ function MoveSheet({
             ))}
             {onPutOnHold ? (
               <Press
-                label="Put on hold. Choose why. Time on hold is counted apart from time worked."
+                label={t("mobile.work-orders.WorkOrdersScreen.MoveSheet.label")}
                 onPress={onPutOnHold}
                 style={styles.row}
               >
@@ -2412,10 +2441,10 @@ function MoveSheet({
                     color={colors.textPrimary}
                     style={styles.strong}
                   >
-                    Put on hold…
+                    {t("mobile.work-orders.WorkOrdersScreen.MoveSheet")}
                   </HumText>
                   <HumText type="body" color={colors.textSecondary}>
-                    Choose why. Time on hold is counted apart from time worked.
+                    {t("mobile.work-orders.WorkOrdersScreen.MoveSheet.2")}
                   </HumText>
                 </View>
                 <Icon name="chevron-right" size={16} color={colors.textMuted} />
@@ -3365,7 +3394,11 @@ export function PhoneWorkOrderDowntime({
     mayRecordDowntimeOn(data.roles, order, data.personId, data.schedule.crews);
   if (!asset.downtime && !mayRecord) return null;
   return (
-    <Group title="Asset downtime">
+    <Group
+      title={t(
+        "mobile.work-orders.WorkOrdersScreen.PhoneWorkOrderDowntime.title",
+      )}
+    >
       <AssetDowntimePanel
         asset={asset}
         interval={asset.downtime}
@@ -3444,7 +3477,11 @@ export function PhoneAssetDowntime({
         onOpenOrder={onOpenOrder}
       />
       {linked.length > 1 ? (
-        <Group title="Choose the work order for this downtime">
+        <Group
+          title={t(
+            "mobile.work-orders.WorkOrdersScreen.PhoneAssetDowntime.title",
+          )}
+        >
           {linked.map((order) => (
             <TextButton
               key={order.id}

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AuthError,
   parseAuthError,
@@ -84,7 +85,14 @@ export function apiCaller<E>(
           ...(init.body === undefined
             ? {}
             : { "content-type": "application/json" }),
-          ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
+          ...(init.token
+            ? {
+                authorization: t(
+                  "mobile.auth.api.apiCaller.res.headers.authorization",
+                  { token: init.token },
+                ),
+              }
+            : {}),
         },
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
       });

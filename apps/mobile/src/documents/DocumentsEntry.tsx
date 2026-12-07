@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type DocumentDetail,
   type DocumentOwner,
@@ -216,10 +217,15 @@ function RecordDocuments({
 
   function archive(id: string) {
     Alert.alert(
-      "Archive document?",
-      "It will leave everyday views. Version history is retained.",
+      t("mobile.documents.DocumentsEntry.RecordDocuments.archive"),
+      t("mobile.documents.DocumentsEntry.RecordDocuments.archive.2"),
       [
-        { text: "Cancel", style: "cancel" },
+        {
+          text: t(
+            "mobile.documents.DocumentsEntry.RecordDocuments.archive.text",
+          ),
+          style: "cancel",
+        },
         {
           text: copy.archive,
           style: "destructive",
@@ -234,8 +240,12 @@ function RecordDocuments({
               void refresh();
             } else {
               Alert.alert(
-                "Couldn’t archive document.",
-                "Check your connection and try again.",
+                t(
+                  "mobile.documents.DocumentsEntry.RecordDocuments.archive.onPress",
+                ),
+                t(
+                  "mobile.documents.DocumentsEntry.RecordDocuments.archive.onPress.2",
+                ),
               );
             }
           },
@@ -273,15 +283,21 @@ function RecordDocuments({
             <DocumentProblem
               text={
                 list
-                  ? "Couldn’t refresh documents. Showing the last list."
-                  : "Couldn’t load documents. Check your connection and try again."
+                  ? t(
+                      "mobile.documents.DocumentsEntry.RecordDocuments.content.text",
+                    )
+                  : t(
+                      "mobile.documents.DocumentsEntry.RecordDocuments.content.text.2",
+                    )
               }
               retry={refresh}
             />
           ) : null}
           {online && !list && !listError ? (
             <View
-              accessibilityLabel="Loading documents"
+              accessibilityLabel={t(
+                "mobile.documents.DocumentsEntry.RecordDocuments.content.accessibilityLabel",
+              )}
               accessibilityRole="progressbar"
             >
               {[0, 1, 2].map((key) => (
@@ -363,12 +379,16 @@ function RecordDocuments({
         <DocumentProblem text={copy.connection} offline />
       ) : documentError ? (
         <DocumentProblem
-          text="Couldn’t load document."
+          text={t(
+            "mobile.documents.DocumentsEntry.RecordDocuments.content.text.3",
+          )}
           retry={documentId ? () => load(documentId) : undefined}
         />
       ) : (
         <ActivityIndicator
-          accessibilityLabel="Loading document"
+          accessibilityLabel={t(
+            "mobile.documents.DocumentsEntry.RecordDocuments.content.accessibilityLabel.2",
+          )}
           color={colors.textSecondary}
         />
       );
@@ -384,9 +404,18 @@ function RecordDocuments({
               <DocumentRow
                 key={version.id}
                 grouped
-                title={`Version ${version.number}`}
+                title={t(
+                  "mobile.documents.DocumentsEntry.RecordDocuments.content.title",
+                  { number: version.number },
+                )}
                 detail={`${version.file_name} · ${version.created_by_name}`}
-                trailing={index === 0 ? "Newest" : undefined}
+                trailing={
+                  index === 0
+                    ? t(
+                        "mobile.documents.DocumentsEntry.RecordDocuments.content.trailing",
+                      )
+                    : undefined
+                }
                 icon={fileIcon(version)}
                 onPress={() =>
                   push({
@@ -415,10 +444,12 @@ function RecordDocuments({
     if (route?.kind === "note" && canNote)
       return (
         <>
-          <HumText
-            type="body"
-            color={colors.textSecondary}
-          >{`${current.title} · v${file.number}`}</HumText>
+          <HumText type="body" color={colors.textSecondary}>
+            {t("mobile.documents.DocumentsEntry.RecordDocuments.content", {
+              title: current.title,
+              number: file.number,
+            })}
+          </HumText>
           <DocumentNoteForm
             api={api}
             document={current}
@@ -430,7 +461,11 @@ function RecordDocuments({
               setDocument(answer);
               setRoutes((old) => old.slice(0, -1));
               void refresh();
-              Alert.alert("Note sent");
+              Alert.alert(
+                t(
+                  "mobile.documents.DocumentsEntry.RecordDocuments.content.onSaved",
+                ),
+              );
             }}
           />
         </>
@@ -442,12 +477,14 @@ function RecordDocuments({
         </DocumentMeta>
         {current.archived_at ? (
           <HumText type="body" color={colors.textSecondary}>
-            Archived
+            {t("mobile.documents.DocumentsEntry.RecordDocuments.content.2")}
           </HumText>
         ) : null}
         {documentError ? (
           <DocumentProblem
-            text="Couldn’t refresh document."
+            text={t(
+              "mobile.documents.DocumentsEntry.RecordDocuments.content.text.4",
+            )}
             retry={() => load(current.id)}
           />
         ) : null}
@@ -477,7 +514,13 @@ function RecordDocuments({
                 {current.notes.map((note) => (
                   <View key={note.id} style={documentStyles.stack}>
                     <HumText type="meta" mono color={colors.textSecondary}>
-                      {`${note.created_by_name} · v${note.version_number}`}
+                      {t(
+                        "mobile.documents.DocumentsEntry.RecordDocuments.content.3",
+                        {
+                          created_by_name: note.created_by_name,
+                          version_number: note.version_number,
+                        },
+                      )}
                     </HumText>
                     <HumText type="body" color={colors.textPrimary}>
                       {note.note}
@@ -517,7 +560,7 @@ function RecordDocuments({
             ? !online
               ? copy.connection
               : undefined
-            : `${count} ${count === 1 ? "document" : "documents"}`
+            : `${count} ${count === 1 ? t("mobile.documents.DocumentsEntry.RecordDocuments.detail") : t("mobile.documents.DocumentsEntry.RecordDocuments.detail.2")}`
         }
         onPress={() => {
           listScroll.current = 0;
@@ -541,7 +584,9 @@ function RecordDocuments({
               title={null}
               leading={
                 <BarButton
-                  label="Back"
+                  label={t(
+                    "mobile.documents.DocumentsEntry.RecordDocuments.leading.label",
+                  )}
                   icon={platform === "ios" ? "chevron-left" : "arrow-left"}
                   disabled={busy}
                   onPress={back}

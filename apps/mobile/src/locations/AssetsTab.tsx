@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AssetCommand,
   type AssetEvent,
@@ -1190,9 +1191,7 @@ export function AssetsTab({
           onSaved={(id, photoFailed) => {
             assets.openAsset(id);
             if (photoFailed)
-              onMessage(
-                "The nameplate photo couldn’t be saved. Add it from Documents once the asset has synced.",
-              );
+              onMessage(t("mobile.locations.AssetsTab.AssetsTab.onSaved"));
           }}
         />
       ) : null}

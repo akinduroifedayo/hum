@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AssetType,
   assetFieldsOf,
@@ -93,7 +94,7 @@ export function AssetRow({
           asset.name,
           asset.code ?? locations.codeLater,
           state,
-          stopped ? "Stopped" : null,
+          stopped ? t("mobile.assets.AssetDetails.AssetRow.label") : null,
           level ? criticalityCopy.levelTitle(level) : typesScreen.notScored,
           children,
           path,

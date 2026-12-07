@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import { MAX_FLAG_PHOTO_LENGTH } from "@hum/session";
 
 /**
@@ -14,7 +15,9 @@ export function pictureSizeFor(sizes: readonly string[]): string | undefined {
   });
   const best = measured.sort((a, b) => b.longer - a.longer)[0];
   if (best) return best.size;
-  return sizes.includes("Medium") ? "Medium" : undefined;
+  return sizes.includes("Medium")
+    ? t("mobile.flags.photo.pictureSizeFor")
+    : undefined;
 }
 
 /** The camera's base64, when it fits a flag. */

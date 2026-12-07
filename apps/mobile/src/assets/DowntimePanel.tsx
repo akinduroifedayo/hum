@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AssetDowntime,
   type DowntimeCommand,
@@ -31,7 +32,7 @@ export function StoppedSignal() {
   const { colors } = useShell();
   return (
     <HumText type="meta" color={colors.redlineText}>
-      ● Stopped
+      {t("mobile.assets.DowntimePanel.StoppedSignal")}
     </HumText>
   );
 }
@@ -67,29 +68,35 @@ export function AssetDowntimePanel({
       {stopped ? <StoppedSignal /> : null}
       {interval ? (
         <HumText type="body" color={colors.textSecondary} mono>
-          Stopped {siteStepTime(interval.stopped_at, timeZone)} · Restarted{" "}
-          {interval.restarted_at
-            ? siteStepTime(interval.restarted_at, timeZone)
-            : "–"}
+          {t("mobile.assets.DowntimePanel.AssetDowntimePanel", {
+            siteStepTime: siteStepTime(interval.stopped_at, timeZone),
+            value: interval.restarted_at
+              ? siteStepTime(interval.restarted_at, timeZone)
+              : "–",
+          })}
         </HumText>
       ) : null}
       {stopped && !mayRestart && onOpenOrder ? (
         <TextButton
-          label="Open linked work order"
+          label={t("mobile.assets.DowntimePanel.AssetDowntimePanel.label")}
           align="start"
           onPress={() => onOpenOrder(interval.work_order_id)}
         />
       ) : null}
       {(stopped ? mayRestart : mayRecord && !!orderId) ? (
         <TextButton
-          label={stopped ? "Record restart" : "Record downtime"}
+          label={
+            stopped
+              ? t("mobile.assets.DowntimePanel.AssetDowntimePanel.label.2")
+              : t("mobile.assets.DowntimePanel.AssetDowntimePanel.label.3")
+          }
           align="start"
           onPress={() => setMode(stopped ? "restart" : "stop")}
         />
       ) : null}
       {mayCorrect && interval && interval.version > 0 ? (
         <TextButton
-          label="Correct downtime"
+          label={t("mobile.assets.DowntimePanel.AssetDowntimePanel.label.4")}
           align="start"
           onPress={() => setMode("correct")}
         />
@@ -157,13 +164,11 @@ function DowntimeForm({
       stoppedAt &&
       downtimeTimesOf({ stopped_at: stoppedAt, restarted_at: restartedAt });
     if (!times || (!restartedAt && (restart || mode === "restart"))) {
-      setProblem(
-        "Enter a valid stop and a later restart in the site’s time zone.",
-      );
+      setProblem(t("mobile.assets.DowntimePanel.DowntimeForm.save"));
       return;
     }
     if (mode === "correct" && moveReasonProblem(reason)) {
-      setProblem("Enter a reason for the correction.");
+      setProblem(t("mobile.assets.DowntimePanel.DowntimeForm.save.2"));
       return;
     }
     if (mode === "stop" && orderId)
@@ -200,7 +205,9 @@ function DowntimeForm({
         autoCapitalize="none"
         autoCorrect={false}
         placeholder={
-          label === "Reason for correction" ? undefined : "YYYY-MM-DD HH:MM"
+          label === "Reason for correction"
+            ? undefined
+            : t("mobile.assets.DowntimePanel.DowntimeForm.field.placeholder")
         }
         placeholderTextColor={colors.textMuted}
         style={{
@@ -230,8 +237,17 @@ function DowntimeForm({
       >
         <ScreenBar
           kind={platform === "ios" ? "sheet" : "screen"}
-          title={`Downtime on ${asset.name}`}
-          leading={<BarButton label="Cancel" onPress={onClose} />}
+          title={t("mobile.assets.DowntimePanel.DowntimeForm.title", {
+            name: asset.name,
+          })}
+          leading={
+            <BarButton
+              label={t(
+                "mobile.assets.DowntimePanel.DowntimeForm.leading.label",
+              )}
+              onPress={onClose}
+            />
+          }
         />
         <ScrollView
           keyboardShouldPersistTaps="handled"
@@ -242,20 +258,33 @@ function DowntimeForm({
           }}
         >
           <HumText type="body" color={colors.textSecondary}>
-            Enter times in the site’s time zone ({timeZone}).
+            {t("mobile.assets.DowntimePanel.DowntimeForm", { timeZone })}
           </HumText>
-          {field("Stopped", stop, setStop, mode !== "restart")}
-          {field("Restarted", restart, (value) => {
-            setRestart(value);
-            setRestartNow(null);
-          })}
+          {field(
+            t("mobile.assets.DowntimePanel.DowntimeForm.2"),
+            stop,
+            setStop,
+            mode !== "restart",
+          )}
+          {field(
+            t("mobile.assets.DowntimePanel.DowntimeForm.3"),
+            restart,
+            (value) => {
+              setRestart(value);
+              setRestartNow(null);
+            },
+          )}
           {!restart ? (
             <HumText type="body" color={colors.redlineText}>
-              {asset.name} shows Stopped until a restart time is saved.
+              {t("mobile.assets.DowntimePanel.DowntimeForm.4", {
+                name: asset.name,
+              })}
             </HumText>
           ) : null}
           <TextButton
-            label={`Restarted now? Set it to ${siteClock(new Date(), timeZone)}.`}
+            label={t("mobile.assets.DowntimePanel.DowntimeForm.label", {
+              siteClock: siteClock(new Date(), timeZone),
+            })}
             align="start"
             onPress={() => {
               const now = new Date().toISOString();
@@ -264,7 +293,11 @@ function DowntimeForm({
             }}
           />
           {mode === "correct"
-            ? field("Reason for correction", reason, setReason)
+            ? field(
+                t("mobile.assets.DowntimePanel.DowntimeForm.5"),
+                reason,
+                setReason,
+              )
             : null}
           {problem ? (
             <HumText
@@ -275,7 +308,10 @@ function DowntimeForm({
               {problem}
             </HumText>
           ) : null}
-          <PrimaryButton label="Save downtime" onPress={save} />
+          <PrimaryButton
+            label={t("mobile.assets.DowntimePanel.DowntimeForm.label.2")}
+            onPress={save}
+          />
         </ScrollView>
       </KeyboardAvoidingView>
     </Modal>

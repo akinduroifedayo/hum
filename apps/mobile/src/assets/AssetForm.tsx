@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AssetChanges,
   type AssetState,
@@ -357,8 +358,18 @@ export function AssetForm({
       const options =
         field.kind === "boolean"
           ? [
-              { id: "true", label: "Yes" },
-              { id: "false", label: "No" },
+              {
+                id: "true",
+                label: t(
+                  "mobile.assets.AssetForm.AssetForm.entry.options.label",
+                ),
+              },
+              {
+                id: "false",
+                label: t(
+                  "mobile.assets.AssetForm.AssetForm.entry.options.label.2",
+                ),
+              },
             ]
           : (field.options ?? []).filter((o) => !o.removed);
       const removed =
@@ -427,7 +438,8 @@ export function AssetForm({
     typeId,
     (read) => types?.find((type) => type.id === read)?.name ?? copy.unknownType,
   );
-  const addLabel = marked > 0 ? "Confirm and add asset" : copy.add;
+  const addLabel =
+    marked > 0 ? t("mobile.assets.AssetForm.AssetForm.addLabel") : copy.add;
   return (
     <FormSheet
       title={assetAtOpen ? copy.edit : parent ? copy.newChild : copy.newAsset}
@@ -481,8 +493,10 @@ export function AssetForm({
       ) : null}
       {!assetAtOpen && plateForm.photo && documents ? (
         <Press
-          label="Keep this photo on the asset"
-          hint={offline ? "Connection needed to keep the photo." : undefined}
+          label={t("mobile.assets.AssetForm.AssetForm.label")}
+          hint={
+            offline ? t("mobile.assets.AssetForm.AssetForm.hint") : undefined
+          }
           role="checkbox"
           state={{ checked: keepPhoto, disabled: !!savingPhoto }}
           onPress={
@@ -513,8 +527,9 @@ export function AssetForm({
             ) : null}
           </View>
           <HumText type="body" color={colors.textPrimary} style={{ flex: 1 }}>
-            Keep this photo on the asset
-            {offline ? " · Connection needed" : ""}
+            {t("mobile.assets.AssetForm.AssetForm.2", {
+              value: offline ? t("mobile.assets.AssetForm.AssetForm") : "",
+            })}
           </HumText>
         </Press>
       ) : null}

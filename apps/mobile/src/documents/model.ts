@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type AssetDocuments,
   type DocumentError,
@@ -18,30 +19,35 @@ import { mediaDigest, sha256, toHex } from "@hum/sync";
 import type { Answer } from "../auth/api.ts";
 
 export const documentCopy = {
-  documents: "Documents",
-  technical: "Technical documents",
-  add: "Add technical document",
-  empty: "No technical documents yet",
-  connection: "Connection needed",
-  onlineOnly: "Online only",
-  retry: "Try again",
-  needsUpdate: "Needs update",
-  download: "Download",
-  history: "Version history",
-  replace: "Upload new version",
-  archive: "Archive document",
-  upload: "Upload",
-  uploadError: "Upload failed. Your file and title are still here.",
+  documents: t("mobile.documents.model.documentCopy.documents"),
+  technical: t("mobile.documents.model.documentCopy.technical"),
+  add: t("mobile.documents.model.documentCopy.add"),
+  empty: t("mobile.documents.model.documentCopy.empty"),
+  connection: t("mobile.documents.model.documentCopy.connection"),
+  onlineOnly: t("mobile.documents.model.documentCopy.onlineOnly"),
+  retry: t("mobile.documents.model.documentCopy.retry"),
+  needsUpdate: t("mobile.documents.model.documentCopy.needsUpdate"),
+  download: t("mobile.documents.model.documentCopy.download"),
+  history: t("mobile.documents.model.documentCopy.history"),
+  replace: t("mobile.documents.model.documentCopy.replace"),
+  archive: t("mobile.documents.model.documentCopy.archive"),
+  upload: t("mobile.documents.model.documentCopy.upload"),
+  uploadError: t("mobile.documents.model.documentCopy.uploadError"),
   tooLarge: (bytes: number) =>
-    `File is too large. File size limit: ${fileSizeText(bytes)}.`,
-  limit: (bytes: number) => `File size limit: ${fileSizeText(bytes)}`,
+    t("mobile.documents.model.documentCopy.tooLarge", {
+      fileSizeText: fileSizeText(bytes),
+    }),
+  limit: (bytes: number) =>
+    t("mobile.documents.model.documentCopy.limit", {
+      fileSizeText: fileSizeText(bytes),
+    }),
 };
 
 export const groupTitles: Record<DocumentSource, string> = {
-  asset: "On this asset",
-  parent: "Parent assets",
-  asset_type: "Asset type",
-  location: "Location",
+  asset: t("mobile.documents.model.groupTitles.asset"),
+  parent: t("mobile.documents.model.groupTitles.parent"),
+  asset_type: t("mobile.documents.model.groupTitles.asset_type"),
+  location: t("mobile.documents.model.groupTitles.location"),
 };
 
 export function documentList(answer: AssetDocuments | OwnerDocuments) {

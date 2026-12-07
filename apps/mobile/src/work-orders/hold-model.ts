@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type Action,
   checkList,
@@ -48,10 +49,13 @@ export function phoneHoldReasonIcon(reasonKey: string): IconName {
 
 export function formatPhoneDuration(ms: number): string {
   const safe = Math.max(0, Math.floor(ms / 60_000));
-  if (safe < 60) return `${safe} min`;
+  if (safe < 60)
+    return t("mobile.work-orders.hold-model.formatPhoneDuration", { safe });
   const hours = Math.floor(safe / 60);
   const mins = safe % 60;
-  return mins === 0 ? `${hours} h` : `${hours} h ${mins} min`;
+  return mins === 0
+    ? `${hours} h`
+    : t("mobile.work-orders.hold-model.formatPhoneDuration.2", { hours, mins });
 }
 
 export function mayPhoneHold(
@@ -120,16 +124,25 @@ export function phoneHoldPanelOf(
   const target = workOrderStatusLabels[hold.from_status];
   const consequence =
     sheet.people.length === 2
-      ? `Back to ${target} · both timers stay stopped`
+      ? t("mobile.work-orders.hold-model.phoneHoldPanelOf.consequence", {
+          target,
+        })
       : sheet.people.length === 1
-        ? `Back to ${target} · timer stays stopped`
-        : `Back to ${target} · timers stay stopped`;
+        ? t("mobile.work-orders.hold-model.phoneHoldPanelOf.consequence.2", {
+            target,
+          })
+        : t("mobile.work-orders.hold-model.phoneHoldPanelOf.consequence.3", {
+            target,
+          });
   return {
     holdId: hold.id,
     reasonKey: hold.reason_key,
     reason: hold.reason,
     icon: phoneHoldReasonIcon(hold.reason_key),
-    heldByAt: `by ${hold.held_by_name} · ${siteDayTime(hold.started_at, timeZone)}`,
+    heldByAt: t("mobile.work-orders.hold-model.phoneHoldPanelOf.heldByAt", {
+      held_by_name: hold.held_by_name,
+      siteDayTime: siteDayTime(hold.started_at, timeZone),
+    }),
     duration: formatPhoneDuration(holdMs),
     note: hold.note,
     fromStatus: hold.from_status,
@@ -137,7 +150,11 @@ export function phoneHoldPanelOf(
     resumeConsequence: consequence,
     unmetSummary:
       unmet.length > 0
-        ? `${unmet.length} of ${order.readiness.length} checks not met · ${checkList(unmet)}`
+        ? t("mobile.work-orders.hold-model.phoneHoldPanelOf.unmetSummary", {
+            length: unmet.length,
+            length2: order.readiness.length,
+            checkList: checkList(unmet),
+          })
         : null,
     pending: Boolean(hold.pending),
   };
@@ -173,7 +190,10 @@ function resolveName(
   viewer: { id: string; name: string },
 ): string {
   if (personId === viewer.id) return viewer.name;
-  return people.find((p) => p.id === personId)?.name ?? "Team member";
+  return (
+    people.find((p) => p.id === personId)?.name ??
+    t("mobile.work-orders.hold-model.resolveName")
+  );
 }
 
 export function phoneTimeStripOf(
@@ -190,7 +210,14 @@ export function phoneTimeStripOf(
     const hold = p.stopped ? holdsById.get(p.stopped.hold_id) : null;
     const stoppedByHoldLine =
       p.stopped && hold
-        ? `Stopped at ${siteClock(p.stopped.at, timeZone)}: put on hold by ${hold.held_by_name} (${hold.reason}).`
+        ? t(
+            "mobile.work-orders.hold-model.phoneTimeStripOf.rows.stoppedByHoldLine",
+            {
+              siteClock: siteClock(p.stopped.at, timeZone),
+              held_by_name: hold.held_by_name,
+              reason: hold.reason,
+            },
+          )
         : null;
     return {
       personId: p.person_id,
@@ -240,7 +267,7 @@ export function phoneTimersWarning(
   const others = running.filter((p) => p.person_id !== viewer.id);
   if (includesViewer && others.length === 0) {
     return {
-      text: `Your timer stops at ${at}.`,
+      text: t("mobile.work-orders.hold-model.phoneTimersWarning.text", { at }),
       count: 1,
       includesViewer: true,
     };
@@ -249,14 +276,20 @@ export function phoneTimersWarning(
   if (includesViewer && others.length === 1 && firstOther) {
     const otherName = resolveName(firstOther.person_id, people, viewer);
     return {
-      text: `Your timer and ${otherName}'s stop at ${at}.`,
+      text: t("mobile.work-orders.hold-model.phoneTimersWarning.text.2", {
+        otherName,
+        at,
+      }),
       count: 2,
       includesViewer: true,
     };
   }
   if (includesViewer) {
     return {
-      text: `Your timer and ${others.length} other timers stop at ${at}.`,
+      text: t("mobile.work-orders.hold-model.phoneTimersWarning.text.3", {
+        length: others.length,
+        at,
+      }),
       count: running.length,
       includesViewer: true,
     };
@@ -264,13 +297,19 @@ export function phoneTimersWarning(
   if (others.length === 1 && firstOther) {
     const otherName = resolveName(firstOther.person_id, people, viewer);
     return {
-      text: `${otherName}'s timer stops at ${at}.`,
+      text: t("mobile.work-orders.hold-model.phoneTimersWarning.text.4", {
+        otherName,
+        at,
+      }),
       count: 1,
       includesViewer: false,
     };
   }
   return {
-    text: `${others.length} running timers stop at ${at}.`,
+    text: t("mobile.work-orders.hold-model.phoneTimersWarning.text.5", {
+      length: others.length,
+      at,
+    }),
     count: others.length,
     includesViewer: false,
   };
@@ -281,10 +320,18 @@ export function phoneHoldToastText(
   stoppedCount: number,
   at: string,
 ): string {
-  if (stoppedCount === 0) return `On hold · ${reason}.`;
+  if (stoppedCount === 0)
+    return t("mobile.work-orders.hold-model.phoneHoldToastText", { reason });
   if (stoppedCount === 1)
-    return `On hold · ${reason}. 1 timer stopped at ${at}.`;
-  return `On hold · ${reason}. ${stoppedCount} timers stopped at ${at}.`;
+    return t("mobile.work-orders.hold-model.phoneHoldToastText.2", {
+      reason,
+      at,
+    });
+  return t("mobile.work-orders.hold-model.phoneHoldToastText.3", {
+    reason,
+    stoppedCount,
+    at,
+  });
 }
 
 export function parsePhoneManualTime(
