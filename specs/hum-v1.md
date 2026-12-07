@@ -17,6 +17,8 @@
 | 7 | Native iOS and Android apps, plus the web. Corrected by Ife on Dec 2: the apps are for every role, not only technician entry; the CMMS can be managed from the phone. | His pick, then his correction |
 | 8 | V1 also includes multiple sites, purchasing, single sign-on and approvals, and ERP and sensor connections. | His pick |
 | 9 | AI works out of the box on our cloud, inside the subscription; bring-your-own key or agent is an option everywhere, and the way AI runs on self-host. An exception to his bring-your-own rule, for this product only. We build no models. | His pick |
+| 10 | Dec 6: V1 ships in two launches. Launch 1 is nearly all of V1; Launch 2 adds single sign-on, custom roles, company-wide policies, ERP and sensors. See "Launch 1 and Launch 2". | His picks on the product lead's split |
+| 11 | Dec 6: the cloud is free at launch. Pricing comes once people use it, and will be cheaper than every competitor. | His words |
 
 ## Problem Statement
 
@@ -131,7 +133,7 @@ Checked by the researcher on Nov 29 and Dec 2 unless marked otherwise.
 
 ## V1 Scope and acceptance criteria
 
-V1 is everything below. The build order further down sequences it; it does not cut it.
+V1 is everything below, delivered in two launches (see "Launch 1 and Launch 2" right after this table). The build order further down sequences it; it does not cut it.
 
 | Area | Done when |
 |---|---|
@@ -150,6 +152,22 @@ V1 is everything below. The build order further down sequences it; it does not c
 | AI | On by default on cloud; own key, own agent or off on any install. Voice to structured close-out, plain-language questions with linked sources, triage suggestions, manual-cited PM drafts. Behaves as set out in "AI rules": every AI change is a proposal a person confirms; the only exception is an outside agent an admin has granted direct writes. Every feature works fully with AI off. |
 | Design | Every role's screens pass the design lead's review against the competitor teardown. One design system across web and mobile. Accessible contrast and touch targets usable with gloves. |
 | Self-host | One documented install on a clean machine in under 30 minutes, with backup, upgrade and restore proven. |
+
+## Launch 1 and Launch 2
+
+Decided with Ife on 2026-12-06. Where this section and the table above disagree, this section sets what Launch 1 must pass.
+
+**Launch 1** must pass every row of the V1 table above, except the items listed under Launch 2. That includes in particular: full phone versions for every role (manager, storeroom and admin as well as technician and planner); several sites in one account, with moving stock between sites and cross-site reports; multi-step approval chains; every report, including the custom report builder and PDF; the full AI set in "AI rules"; the API, webhooks and the MCP server; import, export and restore; and the self-host install.
+
+**Launch 2** adds, after Launch 1 is in people's hands:
+1. Single sign-on and user provisioning.
+2. Custom roles. Launch 1 has the nine built-in roles.
+3. Company-wide policies pushed to every site, and site groups.
+4. The ERPNext connector and the running-hours sensor feed. The connector interface is still designed with SAP's records in mind.
+5. Slack and Teams alerts. This is the product lead's call: webhooks in Launch 1 cover the need.
+6. Paid support for self-hosters (already later under "Free and paid").
+
+**Release path:** when Launch 1 is complete, the team tests it hard and tries to break it. When it holds up, Ife posts it on Reddit and Hacker News himself for people to try. Agents never post.
 
 ## Work order rules
 
@@ -472,6 +490,8 @@ Decided with Ife on 2026-12-02 (map ticket on AI behaviours and approval rules).
 
 ## Free and paid
 
+**At launch the cloud is free** (Ife, 2026-12-06). The plans and price shape below apply once charging starts. Prices will undercut every competitor.
+
 Decided with Ife on 2026-12-02 (map ticket on the free and paid split). This replaces the earlier idea of an open core with separately licensed enterprise files.
 
 1. **Every feature is free to self-host.** All code is open source. Nothing is held back from a self-hosted install, at any number of users or sites.
@@ -511,7 +531,7 @@ Product lead's calls, logged here:
 5. **Parts and purchasing.**
 6. **Reports, custom reports, AI questions.**
 7. **Imports, export and restore, API, webhooks, MCP, Slack and Teams.**
-8. **Single sign-on, approvals, ERP connector, sensor feed, self-host packaging.**
+8. **Approvals and self-host packaging (Launch 1); single sign-on, ERP connector and sensor feed (Launch 2).**
 
 AI and design run through every step, not as a step of their own.
 
@@ -545,7 +565,7 @@ Commercial targets are deferred with distribution.
 - Marketing, launch, SEO and distribution plans.
 - Predictive maintenance from sensor data (beyond readings and threshold triggers).
 - Desktop apps.
-- Outreach, interviews, or anything posted publicly.
+- Outreach, interviews, or anything posted publicly by the team. The one planned exception is Ife's own posts of Launch 1 (see "Launch 1 and Launch 2").
 - Any real employer's systems, data and vendors, entirely.
 
 ## Pre-launch gates
