@@ -1,4 +1,5 @@
 import {
+  type DocumentFile,
   type DocumentFileInput,
   type DocumentPowers,
   type DocumentSource,
@@ -10,6 +11,7 @@ import {
   type OwnerDocuments,
   partCountOf,
 } from "@hum/session";
+import { words } from "./documents-copy.ts";
 
 /**
  * Technical documents on the web (#172): the pure parts of picking,
@@ -42,6 +44,22 @@ export function partRanges(size: number, partSize: number): PartRange[] {
   }));
 }
 
+/**
+ * The digest Hum keeps for a file whose parts are `partSize` long: the
+ * SHA-256 of the parts' raw SHA-256s, in order (the media upload contract).
+ */
+export async function hashFile(bytes: Uint8Array, partSize: number) {
+  const parts: PreparedFile["parts"] = [];
+  const hashes = new Uint8Array(partCountOf(bytes.length, partSize) * 32);
+  for (const range of partRanges(bytes.length, partSize)) {
+    const part = bytes.subarray(range.start, range.end);
+    const hash = await sha256(part);
+    parts.push({ bytes: part, sha256: hexOf(hash) });
+    hashes.set(hash, range.index * 32);
+  }
+  return { digest: hexOf(await sha256(hashes)), parts };
+}
+
 /** A picked file, read and hashed once, ready to describe and upload. */
 export interface PreparedFile {
   meta: DocumentFileInput;
@@ -58,14 +76,7 @@ export async function prepareFile(
   versionId: string,
   partSize = MEDIA_PART_BYTES,
 ): Promise<PreparedFile> {
-  const parts: PreparedFile["parts"] = [];
-  const hashes = new Uint8Array(partCountOf(file.size, partSize) * 32);
-  for (const range of partRanges(file.size, partSize)) {
-    const bytes = file.bytes.subarray(range.start, range.end);
-    const hash = await sha256(bytes);
-    hashes.set(hash, range.index * 32);
-    parts.push({ bytes, sha256: hexOf(hash) });
-  }
+  const { parts, digest } = await hashFile(file.bytes, partSize);
   return {
     meta: {
       version_id: versionId,
@@ -74,7 +85,7 @@ export async function prepareFile(
       byte_size: file.size,
       part_size: partSize,
       part_count: parts.length,
-      digest: hexOf(await sha256(hashes)),
+      digest,
     },
     parts,
   };
@@ -173,11 +184,6 @@ export function rowActionOf(row: DocumentSummary): "open" | "download" {
     : "open";
 }
 
-/** Whether to show an editor the `Needs update` badge on a row. */
-export function needsUpdate(row: DocumentSummary): boolean {
-  return (row.open_notes ?? 0) > 0;
-}
-
 /**
  * A list that loads, refreshes and fails: a failed refresh keeps the last
  * list it showed and offers Try again.
@@ -242,4 +248,24 @@ export function ownerDocumentsList(owner: OwnerDocuments): DocumentsList {
     powers: owner.powers,
     max_file_bytes: owner.max_file_bytes,
   };
+}
+
+/** A source subhead: names the one owner its rows come from, else the source's general name. */
+export function groupTitle(group: {
+  source: DocumentSource;
+  documents: readonly DocumentSummary[];
+}): string {
+  const names = new Set(group.documents.map((row) => row.owner.name));
+  const [name] = names;
+  if (group.source === "asset" || names.size !== 1 || !name)
+    return words.sources[group.source];
+  return words.sourceNamed[group.source](name);
+}
+
+/** "Newest" tells versions apart; someone shown only the issued version has nothing to tell apart. */
+export function showsNewestTag(
+  versions: readonly DocumentFile[],
+  issuedVersionId: string | null,
+): boolean {
+  return !(versions.length === 1 && versions[0]?.id === issuedVersionId);
 }

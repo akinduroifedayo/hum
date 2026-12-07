@@ -50,8 +50,6 @@
   margin: 0 0 var(--space-unit);
   color: var(--text-muted);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .doc-rows {
@@ -97,7 +95,6 @@
 
 .doc-row-main[aria-current="true"] {
   background: var(--bg-tray);
-  box-shadow: inset 2px 0 0 var(--text-primary);
 }
 
 .doc-icon {
@@ -162,6 +159,7 @@
 .doc-tag {
   display: inline-flex;
   align-items: center;
+  gap: var(--space-unit);
   min-height: 20px;
   box-sizing: border-box;
   padding: 0 6px;
@@ -444,6 +442,30 @@
   object-fit: contain;
 }
 
+.doc-pages-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-lg);
+}
+
+.doc-pages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  margin: 0 auto;
+}
+
+.doc-pdf-page {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-xs);
+  background: var(--bg-sheet);
+  box-shadow: var(--shadow-sheet);
+}
+
 .doc-download-only {
   flex: 1;
   display: flex;
@@ -524,6 +546,18 @@
 .doc-history {
   display: grid;
   gap: var(--space-sm);
+}
+
+.doc-approval-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin: 0;
+  color: var(--signal-redline-text);
+}
+
+.doc-approval-error svg {
+  flex-shrink: 0;
 }
 
 .doc-version {
@@ -648,6 +682,7 @@
     padding-block-start: calc(var(--space-md) + env(safe-area-inset-top));
   }
   .doc-page-title {
+    box-sizing: border-box;
     flex: 1 0 100%;
     min-width: 0;
     padding-inline-end: calc(44px + var(--space-md));
@@ -701,4 +736,121 @@
     white-space: normal;
     text-align: start;
   }
+}
+
+/* A work order's Instructions and documents (#173): instruction rows carry
+   their approval sub-line, issued-version summary and Use vN confirmation
+   under the row. */
+.doc-subhead {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.doc-group > .doc-subhead {
+  margin-bottom: var(--space-sm);
+}
+
+.wo-docs > .wo-note {
+  margin-bottom: var(--space-md);
+}
+
+.doc-chips {
+  flex: 0 1 auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-unit);
+}
+
+.doc-row--stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.doc-row--stack > .doc-row-main {
+  inline-size: 100%;
+  box-sizing: border-box;
+}
+
+.doc-row.is-muted .doc-title,
+.doc-row.is-muted .doc-icon {
+  color: var(--text-muted);
+}
+
+.doc-subline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 0 var(--space-sm) var(--space-sm) calc(24px + var(--space-md));
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+  line-height: var(--helper-line-height);
+}
+
+.doc-subline > .shell-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.doc-subline > .hum-type-telemetry {
+  font-size: var(--helper-size);
+}
+
+.doc-subline-action {
+  height: 28px;
+  padding: 0 var(--space-md);
+}
+
+.doc-refused {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  color: var(--signal-redline-text);
+  font-weight: 600;
+}
+
+.doc-refused > .shell-icon {
+  flex-shrink: 0;
+}
+
+.doc-subline-confirm {
+  margin: 0 var(--space-sm) var(--space-sm) calc(24px + var(--space-md));
+}
+
+@media (max-width: 767px) {
+  .doc-subline-action {
+    height: 44px;
+  }
+
+  .doc-row-main:has(.doc-chips > *) {
+    flex-wrap: wrap;
+  }
+
+  .doc-row-main .doc-chips {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: flex-start;
+    padding-inline-start: calc(24px + var(--space-md));
+  }
+
+  .doc-row-main .doc-chips:empty {
+    display: none;
+  }
+}
+
+.doc-keep {
+  display: grid;
+  gap: var(--space-unit);
+}
+
+.doc-keep-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
 }
