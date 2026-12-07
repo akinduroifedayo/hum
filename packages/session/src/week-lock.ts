@@ -1,7 +1,12 @@
 import { isObject } from "./parse.ts";
 import { can, type Role } from "./roles.ts";
 import { addDays, isDay, siteToday } from "./schedule.ts";
-import type { WorkOrderTime } from "./work-order-time.ts";
+import { siteInstantOf } from "./sites.ts";
+import {
+  timeSheet,
+  type WorkOrderHold,
+  type WorkOrderTime,
+} from "./work-order-time.ts";
 import { shownAt, type WorkOrder, type WorkOrderEvent } from "./work-orders.ts";
 
 /**
@@ -294,6 +299,10 @@ export interface WeekReport {
   complianceText: string;
   breakIn: Array<{ work_order_id: string; why: BreakInWhy }>;
   breakInCount: number;
+  /** Work orders outside the baseline that started or have recorded work this week. */
+  breakInWorkedCount: number;
+  /** Recorded, finished work intervals outside the baseline, clipped to the week. */
+  breakInWorkedMs: number;
 }
 
 export interface WeekReportInput {
@@ -308,9 +317,70 @@ export interface WeekReportInput {
       "work_order_id" | "to_status" | "made_at" | "created_at"
     >
   >;
-  times: ReadonlyArray<
-    Pick<WorkOrderTime, "work_order_id" | "kind" | "started_at" | "created_at">
-  >;
+  times: readonly WorkOrderTime[];
+  holds?: readonly WorkOrderHold[];
+}
+
+/** Start inclusive, end exclusive, in the site's calendar rather than UTC. */
+export function siteWeekBounds(weekStart: string, timeZone: string) {
+  const midnight = (day: string): string => {
+    const at = siteInstantOf(`${day}T00:00`, timeZone);
+    if (at !== null) return at;
+    // When midnight repeats or is skipped, take the first instant of the day.
+    let before = Date.parse(`${addDays(day, -1)}T00:00:00Z`);
+    let after = Date.parse(`${addDays(day, 2)}T00:00:00Z`);
+    while (after - before > 1) {
+      const middle = Math.floor((before + after) / 2);
+      if (siteToday(new Date(middle), timeZone) < day) before = middle;
+      else after = middle;
+    }
+    return new Date(after).toISOString();
+  };
+  return {
+    start: midnight(weekStart),
+    end: midnight(addDays(weekStart, 7)),
+  };
+}
+
+function byOrder<T extends { work_order_id: string }>(
+  rows: readonly T[],
+): Map<string, T[]> {
+  const grouped = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = grouped.get(row.work_order_id);
+    if (group) group.push(row);
+    else grouped.set(row.work_order_id, [row]);
+  }
+  return grouped;
+}
+
+function recordedWorkInWeek(
+  times: readonly WorkOrderTime[],
+  holds: readonly WorkOrderHold[],
+  weekStart: string,
+  timeZone: string,
+): Map<string, number> {
+  const worked = new Map<string, number>();
+  if (times.length === 0) return worked;
+  const { start, end } = siteWeekBounds(weekStart, timeZone);
+  const from = Date.parse(start);
+  const to = Date.parse(end);
+  const holdsByOrder = byOrder(holds);
+  for (const [order, entries] of byOrder(times)) {
+    const sheet = timeSheet(entries, holdsByOrder.get(order) ?? [], end);
+    let duration = 0;
+    for (const { intervals } of sheet.people)
+      for (const interval of intervals) {
+        if (interval.ended_at === null) continue;
+        duration += Math.max(
+          0,
+          Math.min(to, Date.parse(interval.ended_at)) -
+            Math.max(from, Date.parse(interval.started_at)),
+        );
+      }
+    if (duration > 0) worked.set(order, duration);
+  }
+  return worked;
 }
 
 export const NO_WORK_IN_PLAN = "No work in the plan";
@@ -320,9 +390,10 @@ export const NO_WORK_IN_PLAN = "No work in the plan";
  * baseline; null before its first lock. A baseline work order counts as
  * completed when its first move into Complete or Closed falls within the
  * week. Break-in work is any other work order, Cancelled ones aside, now
- * scheduled in the week (`added`) or started in it (`worked`). A moment is
- * the device's time unless it is later than Hum's receipt (Foundation rule
- * 13), read in the site's time zone.
+ * scheduled in the week (`added`) or with a start or recorded interval in
+ * it (`worked`). A moment is the device's time unless it is later than Hum's
+ * receipt (Foundation rule 13), read in the site's time zone. Only finished
+ * intervals contribute hours.
  */
 export function weekReport({
   weekStart,
@@ -331,6 +402,7 @@ export function weekReport({
   orders,
   events,
   times,
+  holds = [],
 }: WeekReportInput): WeekReport | null {
   if (!baseline) return null;
   const weekEnd = addDays(weekStart, 6);
@@ -368,13 +440,19 @@ export function weekReport({
     )
       started.add(entry.work_order_id);
 
+  const recorded = recordedWorkInWeek(times, holds, weekStart, timeZone);
   const breakIn: WeekReport["breakIn"] = [];
+  let breakInWorkedCount = 0;
+  let breakInWorkedMs = 0;
   for (const order of orders) {
     if (planned.has(order.id) || order.status === "cancelled") continue;
+    const duration = recorded.get(order.id) ?? 0;
+    const worked = started.has(order.id) || duration > 0;
     if (inDays(order.scheduled_day))
       breakIn.push({ work_order_id: order.id, why: "added" });
-    else if (started.has(order.id))
-      breakIn.push({ work_order_id: order.id, why: "worked" });
+    else if (worked) breakIn.push({ work_order_id: order.id, why: "worked" });
+    if (worked) breakInWorkedCount += 1;
+    breakInWorkedMs += duration;
   }
 
   const baselineCount = planned.size;
@@ -392,6 +470,8 @@ export function weekReport({
         : `${completedCount} of ${baselineCount} · ${compliance}%`,
     breakIn,
     breakInCount: breakIn.length,
+    breakInWorkedCount,
+    breakInWorkedMs,
   };
 }
 

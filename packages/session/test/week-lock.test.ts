@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   isWeekStart,
+  siteWeekBounds,
   mayLockWeek,
   plannerWeekLockOf,
   unlockReasonOf,
@@ -15,6 +16,7 @@ import {
   weekReport,
   weekScheduleChangeOf,
   weekTimeline,
+  type WorkOrderTime,
 } from "../src/index.ts";
 
 // Locked weeks (#175; WO rule 17). Dallas Plant 02 keeps Chicago time, so
@@ -59,6 +61,33 @@ const event = (
     made_at,
     created_at,
   }) as WeekReportInput["events"][number];
+
+const order = (
+  n: number,
+  status: WeekReportInput["orders"][number]["status"],
+  day: string | null = null,
+): WeekReportInput["orders"][number] => ({
+  id: id(n),
+  status,
+  scheduled_day: day,
+});
+
+const time = (
+  workOrder: number,
+  n: number,
+  fields: Pick<WorkOrderTime, "kind" | "started_at" | "ended_at"> &
+    Partial<Pick<WorkOrderTime, "hold_id" | "stop_reason">>,
+): WorkOrderTime => ({
+  id: id(n),
+  site_id: SITE,
+  work_order_id: id(workOrder),
+  person_id: id(700),
+  hold_id: null,
+  stop_reason: fields.kind === "stop" ? "stopped_by_me" : null,
+  created_at: fields.ended_at ?? fields.started_at ?? "2026-12-15T12:00:00.000Z",
+  created_by: id(700),
+  ...fields,
+});
 
 const report = (input: Partial<WeekReportInput>) =>
   weekReport({
@@ -176,13 +205,7 @@ describe("week report", () => {
     assert.equal(r?.completedCount, 0);
   });
 
-  it("finds Break-in work added to the week or started in it, once per work order, Cancelled aside", () => {
-    const order = (n: number, status: string, day: string | null) =>
-      ({
-        id: id(n),
-        status,
-        scheduled_day: day,
-      }) as WeekReportInput["orders"][number];
+  it("finds Break-in work added to or performed in the week, once per work order, Cancelled aside", () => {
     const r = report({
       baseline: baseline(1),
       orders: [
@@ -203,18 +226,16 @@ describe("week report", () => {
         event(8, "in_progress", "2026-12-14T15:00:00.000Z"),
       ],
       times: [
-        {
-          work_order_id: id(4),
+        time(4, 401, {
           kind: "start",
           started_at: "2026-12-12T15:00:00.000Z",
-          created_at: "2026-12-12T15:00:05.000Z",
-        },
-        {
-          work_order_id: id(7),
+          ended_at: null,
+        }),
+        time(7, 701, {
           kind: "manual",
           started_at: "2026-12-12T15:00:00.000Z",
-          created_at: "2026-12-12T15:00:05.000Z",
-        },
+          ended_at: "2026-12-12T17:00:00.000Z",
+        }),
       ],
     });
     assert.deepEqual(r?.breakIn, [
@@ -222,8 +243,120 @@ describe("week report", () => {
       { work_order_id: id(3), why: "worked" },
       { work_order_id: id(4), why: "worked" },
       { work_order_id: id(6), why: "added" },
+      { work_order_id: id(7), why: "worked" },
     ]);
-    assert.equal(r?.breakInCount, 4);
+    assert.equal(r?.breakInCount, 5);
+    assert.equal(r?.breakInWorkedCount, 4);
+    assert.equal(r?.breakInWorkedMs, 2 * 60 * 60_000);
+  });
+
+  it("clips recorded work across both site-local week boundaries", () => {
+    const r = report({
+      baseline: baseline(1),
+      orders: [
+        order(1, "scheduled", "2026-12-08"),
+        order(2, "scheduled", "2026-12-10"),
+        order(3, "in_progress"),
+        order(4, "in_progress"),
+        order(5, "in_progress"),
+        order(6, "cancelled"),
+      ],
+      times: [
+        time(1, 101, {
+          kind: "manual",
+          started_at: "2026-12-08T10:00:00.000Z",
+          ended_at: "2026-12-08T12:00:00.000Z",
+        }),
+        time(3, 301, {
+          kind: "start",
+          started_at: "2026-12-07T04:00:00.000Z",
+          ended_at: null,
+        }),
+        time(3, 302, {
+          kind: "stop",
+          started_at: null,
+          ended_at: "2026-12-07T06:30:00.000Z",
+        }),
+        time(4, 401, {
+          kind: "manual",
+          started_at: "2026-12-14T05:00:00.000Z",
+          ended_at: "2026-12-14T08:00:00.000Z",
+        }),
+        time(5, 501, {
+          kind: "manual",
+          started_at: "2026-12-07T05:00:00.000Z",
+          ended_at: "2026-12-07T06:00:00.000Z",
+        }),
+        time(6, 601, {
+          kind: "manual",
+          started_at: "2026-12-08T10:00:00.000Z",
+          ended_at: "2026-12-08T12:00:00.000Z",
+        }),
+      ],
+    });
+    assert.deepEqual(r?.breakIn, [
+      { work_order_id: id(2), why: "added" },
+      { work_order_id: id(3), why: "worked" },
+      { work_order_id: id(4), why: "worked" },
+    ]);
+    assert.equal(r?.breakInWorkedCount, 2);
+    assert.equal(r?.breakInWorkedMs, 90 * 60_000);
+  });
+
+  it("ends a timer at its hold stop and ignores that stop when the hold was undone", () => {
+    const heldAt = "2026-12-08T11:00:00.000Z";
+    const resumedAt = "2026-12-08T11:30:00.000Z";
+    const hold = {
+      id: id(44),
+      site_id: SITE,
+      work_order_id: id(4),
+      reason_key: "waiting_on_parts",
+      reason: "Waiting on parts",
+      note: null,
+      from_status: "in_progress" as const,
+      started_at: heldAt,
+      held_by_name: "Dana Reyes",
+      ended_at: resumedAt,
+      end_kind: "resumed" as const,
+      ended_by: id(700),
+      ended_by_name: "Dana Reyes",
+      created_by: id(700),
+      created_at: heldAt,
+      version: 2,
+    };
+    const input = {
+      orders: [order(4, "in_progress")],
+      times: [
+        time(4, 401, {
+          kind: "start",
+          started_at: "2026-12-08T10:00:00.000Z",
+          ended_at: null,
+        }),
+        time(4, 402, {
+          kind: "stop",
+          started_at: null,
+          ended_at: heldAt,
+          hold_id: hold.id,
+          stop_reason: "hold",
+        }),
+      ],
+    };
+    const held = report({ ...input, holds: [hold] });
+    assert.equal(held?.breakInWorkedMs, 60 * 60_000);
+
+    const undone = report({
+      ...input,
+      holds: [{ ...hold, end_kind: "undone" }],
+    });
+    assert.equal(undone?.breakInWorkedCount, 1);
+    assert.equal(undone?.breakInWorkedMs, 0);
+  });
+
+  it("uses the site's local midnights across a clock change", () => {
+    assert.deepEqual(siteWeekBounds("2026-10-26", TZ), {
+      start: "2026-10-26T05:00:00.000Z",
+      end: "2026-11-02T06:00:00.000Z",
+    });
   });
 });
 
