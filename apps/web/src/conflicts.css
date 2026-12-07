@@ -504,7 +504,6 @@ kbd {
   flex: 1;
   color: var(--text-secondary);
 }
-/* A refusal's choices: a helper line and its button, inline, no card. */
 .inbox-keep kbd {
   margin-inline-start: var(--space-unit);
 }
