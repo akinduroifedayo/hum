@@ -1,4 +1,9 @@
-import { type NameplateInput, parseNameplateInput } from "@hum/session";
+import {
+  moveReasonProblem,
+  type NameplateInput,
+  parseNameplateInput,
+  placementFields,
+} from "@hum/session";
 
 export type Json =
   | string
@@ -41,6 +46,31 @@ export interface Change {
    * queued before the author's access ended, so it arrives late (#77).
    */
   access?: number;
+  /**
+   * Why a work order moves in a locked week (#175): on an update of its
+   * placement only, 1 to 500 characters after trimming. The week's change
+   * record keeps it, as `PATCH /api/work-orders/:id` does online.
+   */
+  reason?: string;
+}
+
+/**
+ * Why a change's `reason` is refused, or null: only an update of a work
+ * order's placement carries one, so a reason never reaches another audit
+ * entry.
+ */
+export function reasonProblem(
+  change: Pick<Change, "op" | "table" | "fields" | "reason">,
+): string | null {
+  if (change.reason === undefined) return null;
+  if (
+    change.op !== "update" ||
+    change.table !== "work_order" ||
+    !placementFields.some((field) => field in change.fields)
+  )
+    return "reason_not_allowed";
+  const problem = moveReasonProblem(change.reason);
+  return problem && `reason_${problem}`;
 }
 
 export interface ConflictRef {
@@ -223,6 +253,9 @@ function parseChange(value: unknown, path: string): Change {
     (nameplate && (table !== "asset" || op !== "create"))
   )
     fail(`${path}.nameplate`, "must reference a reading on an asset create");
+  const reason = value.reason;
+  if (reason !== undefined && typeof reason !== "string")
+    fail(`${path}.reason`, "must be a string");
   const access = value.access;
   if (
     access !== undefined &&
@@ -244,6 +277,7 @@ function parseChange(value: unknown, path: string): Change {
       : {}),
     ...(resends === undefined ? {} : { resends }),
     ...(access === undefined ? {} : { access: access as number }),
+    ...(reason === undefined ? {} : { reason }),
   };
 }
 

@@ -124,6 +124,31 @@ describe("week report", () => {
     assert.equal(r?.complianceText, "4 of 5 · 80%");
   });
 
+  it("rounds compliance down to a whole percent", () => {
+    const orders = Array.from({ length: 17 }, (_, n) => n + 1);
+    const r = report({
+      baseline: baseline(...orders),
+      events: orders
+        .slice(0, 12)
+        .map((n) => event(n, "complete", "2026-12-08T18:00:00.000Z")),
+    });
+    assert.equal(r?.compliance, 70);
+    assert.equal(r?.complianceText, "12 of 17 · 70%");
+  });
+
+  it("keeps an exact percent as it is", () => {
+    // 29 / 50 * 100 is 57.99999999999999 in floating point.
+    const orders = Array.from({ length: 50 }, (_, n) => n + 1);
+    const r = report({
+      baseline: baseline(...orders),
+      events: orders
+        .slice(0, 29)
+        .map((n) => event(n, "complete", "2026-12-08T18:00:00.000Z")),
+    });
+    assert.equal(r?.compliance, 58);
+    assert.equal(r?.complianceText, "29 of 50 · 58%");
+  });
+
   it("shows no percentage for an empty baseline", () => {
     const r = report({ baseline: baseline() });
     assert.equal(r?.compliance, null);
