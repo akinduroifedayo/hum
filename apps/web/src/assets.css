@@ -78,6 +78,7 @@
   white-space: nowrap;
 }
 .asset-table th {
+  box-sizing: border-box;
   background: var(--bg-tray);
 }
 .asset-table .asset-col-type {
@@ -429,9 +430,6 @@
 }
 
 @media (max-width: 480px) {
-  .asset-table th {
-    box-sizing: border-box;
-  }
   .asset-table .loc-col-code {
     width: 84px;
     padding-right: var(--space-unit);
