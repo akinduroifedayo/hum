@@ -24,6 +24,7 @@ import {
   type WorkOrderPlan,
 } from "@hum/session";
 import type { MediaItem } from "@hum/sync/device";
+import type { KeyboardEvent, KeyboardMetrics } from "react-native";
 import { closeOutCopy as words } from "./copy.ts";
 
 export type DraftRecording = {
@@ -264,4 +265,65 @@ export function draftRefusal(detail: string | null | undefined): string | null {
     default:
       return null;
   }
+}
+
+/**
+ * The compact iPhone form sheet ends at the window's bottom. Both values
+ * use window coordinates, avoiding the sheet-local layout used by
+ * KeyboardAvoidingView (#390). iOS can report 0 for Prefer Cross-Fade.
+ */
+export function formSheetKeyboardInset(
+  windowHeight: number,
+  keyboardTop: number | null,
+): number {
+  if (keyboardTop === null || keyboardTop <= 0) return 0;
+  return Math.max(windowHeight - keyboardTop, 0);
+}
+
+type KeyboardSource = {
+  metrics(): KeyboardMetrics | null | undefined;
+  addListener(
+    name:
+      | "keyboardWillShow"
+      | "keyboardWillChangeFrame"
+      | "keyboardWillHide"
+      | "keyboardDidHide",
+    listener: (event: KeyboardEvent) => void,
+  ): { remove(): void };
+};
+
+// Did-hide only clears the stale metrics of an editor opened mid-dismissal.
+// After a will-show or will-hide it can be an earlier hide ending late, under
+// a keyboard that is coming back, so it moves nothing.
+export function followKeyboardTop(
+  keyboard: KeyboardSource,
+  onMove: (top: number | null, event: KeyboardEvent | null) => void,
+): () => void {
+  let top = keyboard.metrics()?.screenY ?? null;
+  let metricsOnly = true;
+  onMove(top, null);
+  const move = (next: number | null, event: KeyboardEvent) => {
+    if (next === top) return;
+    top = next;
+    onMove(next, event);
+  };
+  const turn = (next: number | null, event: KeyboardEvent) => {
+    metricsOnly = false;
+    move(next, event);
+  };
+  const subscriptions = [
+    keyboard.addListener("keyboardWillShow", (e) =>
+      turn(e.endCoordinates.screenY, e),
+    ),
+    keyboard.addListener("keyboardWillChangeFrame", (e) => {
+      if (top !== null) move(e.endCoordinates.screenY, e);
+    }),
+    keyboard.addListener("keyboardWillHide", (e) => turn(null, e)),
+    keyboard.addListener("keyboardDidHide", (e) => {
+      if (metricsOnly) move(null, e);
+    }),
+  ];
+  return () => {
+    for (const subscription of subscriptions) subscription.remove();
+  };
 }

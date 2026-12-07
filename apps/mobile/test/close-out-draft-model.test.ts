@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   type CloseOut,
@@ -7,12 +8,15 @@ import {
   closeOutMissing,
   DEFAULT_CLOSE_OUT_RULES,
 } from "@hum/session";
+import type { KeyboardEvent } from "react-native";
 import {
   afterSyncLine,
   completeFieldGaps,
   draftDecisionOf,
   draftRefusal,
   draftWaitingLine,
+  followKeyboardTop,
+  formSheetKeyboardInset,
   offeredEdits,
   offlineCaptureLine,
   proposalOf,
@@ -353,5 +357,199 @@ describe("phone voice capture", () => {
       }).tapToToggle(),
       true,
     );
+  });
+});
+
+// Batch 4’s accessibility-large capture and the verifier’s resized viewport.
+const capture = { window: 874, keyboardTop: 546 };
+const resized = { window: 844, keyboardTop: 516 };
+
+const keyboardEvent = (top: number): KeyboardEvent => {
+  const at = { screenX: 0, screenY: top, width: 402, height: 874 - top };
+  return {
+    duration: 250,
+    easing: "keyboard",
+    endCoordinates: at,
+    startCoordinates: at,
+    isEventFromThisApp: true,
+  };
+};
+
+/** RN's Keyboard: metrics() follows did-show and did-hide, as in Keyboard.js. */
+function fakeKeyboard() {
+  const listeners = new Map<string, Set<(event: KeyboardEvent) => void>>();
+  let shown: number | null = null;
+  return {
+    metrics: () =>
+      shown === null ? null : keyboardEvent(shown).endCoordinates,
+    addListener(name: string, listener: (event: KeyboardEvent) => void) {
+      const set = listeners.get(name) ?? new Set();
+      listeners.set(name, set);
+      set.add(listener);
+      return { remove: () => set.delete(listener) };
+    },
+    emit(name: string, top: number | null) {
+      if (name === "keyboardDidShow") shown = top;
+      if (name === "keyboardDidHide") shown = null;
+      for (const listener of listeners.get(name) ?? [])
+        listener(keyboardEvent(top ?? 874));
+    },
+    show(top: number) {
+      this.emit("keyboardWillChangeFrame", top);
+      this.emit("keyboardWillShow", top);
+      this.emit("keyboardDidShow", top);
+    },
+    hide() {
+      this.emit("keyboardWillChangeFrame", 874);
+      this.emit("keyboardWillHide", null);
+      this.emit("keyboardDidHide", null);
+    },
+    listening: () => [...listeners.values()].reduce((n, s) => n + s.size, 0),
+  };
+}
+
+/**
+ * The iOS editor as CloseOutSheet.tsx draws it: padding from the keyboard's
+ * top it follows and the window it renders with; the sheet ends at the
+ * window's bottom. It takes no layout at all.
+ */
+function editorNow(keyboard: ReturnType<typeof fakeKeyboard>) {
+  let window = capture.window;
+  let top: number | null = null;
+  const animated: boolean[] = [];
+  const stop = followKeyboardTop(keyboard, (next, event) => {
+    top = next;
+    animated.push(event !== null);
+  });
+  return {
+    resize(height: number) {
+      window = height;
+    },
+    padding: () => formSheetKeyboardInset(window, top),
+    barBottom: () => window - formSheetKeyboardInset(window, top),
+    animated,
+    stop,
+  };
+}
+
+describe("proposal editor keyboard (#390)", () => {
+  it("docks at the keyboard's top when it shows before any layout", () => {
+    const keyboard = fakeKeyboard();
+    const editor = editorNow(keyboard);
+    keyboard.show(capture.keyboardTop);
+    assert.equal(editor.padding(), 328);
+    assert.equal(editor.barBottom(), capture.keyboardTop);
+  });
+
+  it("follows a resize while typing in either order", () => {
+    for (const windowFirst of [true, false]) {
+      const keyboard = fakeKeyboard();
+      const editor = editorNow(keyboard);
+      keyboard.show(capture.keyboardTop);
+      if (windowFirst) {
+        editor.resize(resized.window);
+        assert.equal(editor.barBottom(), capture.keyboardTop);
+        keyboard.emit("keyboardWillChangeFrame", resized.keyboardTop);
+      } else {
+        keyboard.emit("keyboardWillShow", resized.keyboardTop);
+        assert.equal(editor.barBottom(), resized.keyboardTop);
+        editor.resize(resized.window);
+      }
+      assert.equal(editor.barBottom(), resized.keyboardTop);
+      assert.equal(editor.padding(), 328);
+    }
+  });
+
+  it("clears the padding on hide and through quick show, hide and reopen", () => {
+    const keyboard = fakeKeyboard();
+    const editor = editorNow(keyboard);
+    keyboard.show(capture.keyboardTop);
+    keyboard.hide();
+    assert.equal(editor.padding(), 0);
+    keyboard.show(capture.keyboardTop);
+    keyboard.emit("keyboardWillChangeFrame", 500);
+    assert.equal(editor.barBottom(), 500, "prediction row");
+    editor.stop();
+    assert.equal(keyboard.listening(), 0);
+
+    const reopened = editorNow(keyboard);
+    assert.equal(reopened.barBottom(), capture.keyboardTop, "already up");
+    assert.deepEqual(reopened.animated, [false]);
+    keyboard.emit("keyboardWillHide", null);
+    keyboard.emit("keyboardWillChangeFrame", 400);
+    assert.equal(reopened.padding(), 0, "a hidden keyboard's frame is ignored");
+    reopened.stop();
+
+    const midHide = editorNow(keyboard);
+    assert.equal(midHide.padding(), 328, "metrics still say shown");
+    keyboard.emit("keyboardDidHide", null);
+    assert.equal(midHide.padding(), 0);
+    midHide.stop();
+  });
+
+  it("keeps a reopened keyboard's dock when the earlier hide ends late", () => {
+    const keyboard = fakeKeyboard();
+    const editor = editorNow(keyboard);
+    keyboard.show(capture.keyboardTop);
+    keyboard.emit("keyboardWillChangeFrame", capture.window);
+    keyboard.emit("keyboardWillHide", null);
+    assert.equal(editor.padding(), 0);
+    keyboard.emit("keyboardWillChangeFrame", capture.keyboardTop);
+    keyboard.emit("keyboardWillShow", capture.keyboardTop);
+    assert.equal(editor.barBottom(), capture.keyboardTop);
+    const moves = editor.animated.length;
+    keyboard.emit("keyboardDidHide", null);
+    assert.equal(editor.barBottom(), capture.keyboardTop, "the old hide ended");
+    keyboard.emit("keyboardDidShow", capture.keyboardTop);
+    assert.equal(editor.barBottom(), capture.keyboardTop);
+    assert.equal(editor.animated.length, moves, "and moved nothing");
+    keyboard.hide();
+    assert.equal(editor.padding(), 0);
+    editor.stop();
+
+    // Opened mid-dismissal, then focused before that dismissal ended.
+    keyboard.show(capture.keyboardTop);
+    keyboard.emit("keyboardWillHide", null);
+    const midHide = editorNow(keyboard);
+    assert.equal(midHide.padding(), 328, "metrics still say shown");
+    keyboard.emit("keyboardWillShow", resized.keyboardTop);
+    keyboard.emit("keyboardDidHide", null);
+    keyboard.emit("keyboardDidShow", resized.keyboardTop);
+    assert.equal(midHide.barBottom(), resized.keyboardTop);
+    midHide.stop();
+    assert.equal(keyboard.listening(), 0);
+  });
+
+  it("leaves a cross-fade keyboard and no keyboard unpadded", () => {
+    assert.equal(formSheetKeyboardInset(capture.window, 0), 0);
+    assert.equal(formSheetKeyboardInset(capture.window, null), 0);
+    assert.equal(formSheetKeyboardInset(capture.window, capture.window), 0);
+  });
+
+  it("pads the iOS editor from the follower and keeps Android's view", () => {
+    const code = readFileSync(
+      new URL("../src/work-orders/CloseOutSheet.tsx", import.meta.url),
+      "utf8",
+    );
+    const editor = code.slice(code.indexOf("function ProposalTextEditor("));
+    const frame = editor.slice(
+      editor.indexOf("<Layer"),
+      editor.indexOf("<PinnedBarScope"),
+    );
+    assert.match(frame, /<KeyboardClear inset=\{keyboardInset\}>/);
+    assert.match(
+      editor,
+      /const keyboardInset = useFormSheetKeyboardInset\(platform === "ios"\);/,
+    );
+    const clear = code.slice(
+      code.indexOf("function KeyboardClear("),
+      code.indexOf("function ProposalTextEditor("),
+    );
+    assert.match(
+      clear,
+      /<KeyboardAvoidingView behavior="padding" style=\{styles\.fill\}>/,
+    );
+    assert.match(clear, /paddingBottom: inset/);
+    assert.doesNotMatch(clear, /keyboardVerticalOffset|onLayout/);
   });
 });
