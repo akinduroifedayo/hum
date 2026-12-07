@@ -145,6 +145,11 @@ import {
   type SyncLane,
   syncLane,
 } from "./sync/lane.ts";
+import {
+  checklistOf,
+  recordResult,
+  signOffChecklist,
+} from "./work-orders/checklist.ts";
 import { attachFile, readPart } from "./work-orders/media-files.ts";
 import { emptySchedule } from "./work-orders/model.ts";
 import {
@@ -1269,6 +1274,36 @@ export function SignedIn({
                   }
                 : null,
           },
+          checklist: {
+            read: (order) =>
+              checklistOf(opened, order, {
+                id: personId,
+                name: session.person.name,
+              }),
+            record: (order, step, input) =>
+              written(
+                recordResult(
+                  opened,
+                  order,
+                  step,
+                  input,
+                  new Date().toISOString(),
+                ),
+              ),
+            signOff: (order) =>
+              written(
+                signOffChecklist(opened, order, new Date().toISOString(), {
+                  id: personId,
+                  name: session.person.name,
+                }),
+              ),
+            syncFailed: syncStatus.failureId !== null,
+            retry: () => lane.current?.sync("try-again"),
+            hasInboxItem: (id) =>
+              inbox.items.some((item) => item.id === id) ||
+              inbox.review.some((item) => item.id === id) ||
+              inbox.sent.some((item) => item.id === id),
+          },
           closeOut: {
             shown: (id) => closeOutShown(opened, id),
             setting: closeOutSettingOf(opened, currentSite(session).id),
@@ -1352,7 +1387,13 @@ export function SignedIn({
       nodes.filter((n) => n.sync === "needs_review").length +
       assetNodes.filter((a) => a.sync === "needs_review").length +
       flagNodes.filter((f) => f.sync === "needs_review").length +
-      workOrderData.orders.filter((w) => w.sync === "needs_review").length,
+      workOrderData.orders.filter((w) => w.sync === "needs_review").length +
+      inbox.items.filter(
+        (item) =>
+          item.kind === "not_applied" &&
+          (item.refusal.change.table === "checklist_result" ||
+            item.refusal.change.table === "checklist_signoff"),
+      ).length,
     syncedAt: profile.syncedAt,
     now: Date.now(),
   });

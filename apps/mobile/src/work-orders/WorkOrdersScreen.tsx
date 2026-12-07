@@ -1,6 +1,7 @@
 import {
   type Action,
   type AssetDowntime,
+  type ChecklistFollowUp,
   type CriticalityAnswers,
   checkList,
   dayAndShift,
@@ -10,9 +11,11 @@ import {
   draftProblems,
   emptyDraft,
   type HoldReason,
+  isAssignedTo,
   isLocked,
   type MainPhoto,
   mayMarkCheckOn,
+  mayRecordChecklist,
   mayRecordDowntimeOn,
   mayWorkOn,
   moveFrom,
@@ -123,6 +126,7 @@ import {
 } from "../shell/ui";
 import { BarButton, ScreenBar } from "../sites/ui";
 import { Attachments, type PhoneMedia } from "./Attachments";
+import { ChecklistSection, type PhoneChecklist } from "./ChecklistSection";
 import {
   CloseOutBlock,
   CloseOutSheet,
@@ -131,7 +135,7 @@ import {
   type PhoneCloseOut,
 } from "./CloseOutSheet";
 import type { WaitingFor } from "./close-out-model.ts";
-import { closeOutCopy, workOrderCopy as words } from "./copy.ts";
+import { checklistCopy, closeOutCopy, workOrderCopy as words } from "./copy.ts";
 import {
   ManualTimeSheet,
   PhoneHoldPanel,
@@ -299,12 +303,17 @@ export interface PhoneWorkOrders {
   media?: PhoneMedia;
   /** Close-out by hand (#162): Complete goes through its sheet. */
   closeOut?: PhoneCloseOut;
+  checklist?: PhoneChecklist;
   revision: number;
 }
 
 export type WorkOrderOpen =
   | { kind: "page"; id: string; fromToday?: true; action?: "hold" }
-  | { kind: "new"; source?: WorkOrderNode }
+  | {
+      kind: "new";
+      source?: WorkOrderNode;
+      checklistFollowUp?: ChecklistFollowUp;
+    }
   | { kind: "week" };
 
 const placeIn = (data: PhoneWorkOrders, w: WorkOrderNode) =>
@@ -645,11 +654,16 @@ export function WorkOrderScreens({
         data={data}
         order={null}
         source={source}
+        checklistFollowUp={open.checklistFollowUp}
         onCancel={
           source ? () => onOpen({ kind: "page", id: source.id }) : onClose
         }
         onSaved={(id) => {
-          onMessage(words.createdToast);
+          onMessage(
+            open.checklistFollowUp
+              ? checklistCopy.followUpSaved
+              : words.createdToast,
+          );
           onOpen({ kind: "page", id });
         }}
       />
@@ -715,6 +729,7 @@ function WorkOrderPage({
   const large = fontScale >= largeTextScale;
   const [step, setStep] = useState<Step>({ kind: openHold ? "hold" : "page" });
   const [nowIso, setNowIso] = useState(() => new Date().toISOString());
+  const [showMissingSteps, setShowMissingSteps] = useState(false);
   const [holdError, setHoldError] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const [startGuarded, setStartGuarded] = useState(false);
@@ -746,6 +761,9 @@ function WorkOrderPage({
     }, ms);
   };
   const scroll = useRef<ScrollViewInstance>(null);
+  const checklistY = useRef(0);
+  const groupY = useRef(new Map<string, number>());
+  const stepY = useRef(new Map<string, number>());
   const view = useRef({ height: 0, offset: 0, attachments: 0 });
   /** Scrolls a message in the attachments section fully clear of the pinned bar. */
   const reveal = (y: number, height: number) => {
@@ -781,8 +799,35 @@ function WorkOrderPage({
   const plan = planViewOf(order, data.schedule, mayPlan);
   const source = data.orders.find((other) => other.id === order.follow_up_of);
   const asset = data.assets.find((other) => other.id === order.asset_id);
+  const checklist = data.checklist?.read(order);
+  const canRunChecklist = mayRecordChecklist(
+    order,
+    data.personId,
+    data.schedule.crews,
+    data.roles,
+  );
+  const canCloseOut = rows.some((row) => row.kind === "complete");
+  const goToChecklist = (stepId?: string, number?: number, remaining = 0) => {
+    const target = checklist?.state.sections
+      .flatMap((section) => section.steps)
+      .find((row) => row.step.id === stepId);
+    const group = target ? (groupY.current.get(target.step.section) ?? 0) : 0;
+    const row = target ? (stepY.current.get(target.step.id) ?? 0) : 0;
+    setStep({ kind: "page" });
+    if (remaining) setShowMissingSteps(true);
+    requestAnimationFrame(() => {
+      scroll.current?.scrollTo({
+        y: Math.max(0, checklistY.current + group + row - spacing.lg),
+        animated: !reduceMotion,
+      });
+      if (number !== undefined && remaining)
+        AccessibilityInfo.announceForAccessibility(
+          checklistCopy.missingAnnounce(remaining, number),
+        );
+    });
+  };
   const followUps = data.orders.filter(
-    (other) => other.follow_up_of === order.id,
+    (other) => other.follow_up_of === order.id && !other.follow_up_step_id,
   );
   const closeNote = closeWaitsNote(order.status, data.may, waiting);
   const reopenable =
@@ -1126,6 +1171,8 @@ function WorkOrderPage({
             styles.body,
             { paddingBottom: spacing["3xl"] },
           ]}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets={ios}
           scrollEventThrottle={64}
           onLayout={(e) => {
             view.current.height = e.nativeEvent.layout.height;
@@ -1221,6 +1268,46 @@ function WorkOrderPage({
                 events={events}
                 timeZone={data.timeZone}
               />
+              {data.checklist && checklist ? (
+                <ChecklistSection
+                  checklist={checklist}
+                  data={data.checklist}
+                  order={order}
+                  orders={data.orders}
+                  assetCode={asset?.code ?? null}
+                  canRecord={canRunChecklist && !isLocked(order.status)}
+                  assigned={isAssignedTo(
+                    order,
+                    data.personId,
+                    data.schedule.crews,
+                  )}
+                  canFollowUp={canRunChecklist && order.status !== "cancelled"}
+                  showMissing={showMissingSteps}
+                  connection={status.connection}
+                  timeZone={data.timeZone}
+                  personName={data.personName}
+                  onLayout={(y) => {
+                    checklistY.current = y;
+                  }}
+                  onStepLayout={(id, y) => {
+                    stepY.current.set(id, y);
+                  }}
+                  onGroupLayout={(name, y) => {
+                    groupY.current.set(name, y);
+                  }}
+                  onGoToStep={goToChecklist}
+                  onFollowUp={(checklistFollowUp) =>
+                    onOpen({ kind: "new", source: order, checklistFollowUp })
+                  }
+                  onOpenOrder={(id) => onOpen({ kind: "page", id })}
+                  onOpenInbox={onSettle}
+                  onCloseOut={
+                    closing && canCloseOut
+                      ? () => setStep({ kind: "closeOut" })
+                      : undefined
+                  }
+                />
+              ) : null}
               {data.closeOut && closing ? (
                 <CloseOutBlock
                   closeOut={data.closeOut}
@@ -1502,6 +1589,9 @@ function WorkOrderPage({
               : null
           }
           media={data.media}
+          checklist={checklist}
+          onGoToChecklist={goToChecklist}
+          onChecklistBlocked={() => setShowMissingSteps(true)}
           onCompleted={() => {
             setStep({ kind: "page" });
             setNowIso(new Date().toISOString());
@@ -2923,12 +3013,14 @@ function WorkOrderForm({
   data,
   order,
   source,
+  checklistFollowUp,
   onCancel,
   onSaved,
 }: {
   data: PhoneWorkOrders;
   order: WorkOrderNode | null;
   source?: WorkOrderNode;
+  checklistFollowUp?: ChecklistFollowUp;
   onCancel: () => void;
   onSaved: (id: string) => void;
 }) {
@@ -2945,6 +3037,11 @@ function WorkOrderForm({
             on: source.asset_id ? "asset" : "location",
             asset_id: source.asset_id,
             location_id: source.location_id,
+            ...(checklistFollowUp && {
+              work_type: checklistFollowUp.work_type,
+              title: checklistFollowUp.title,
+              description: checklistFollowUp.description,
+            }),
           },
         ),
   );
@@ -2974,11 +3071,28 @@ function WorkOrderForm({
       if (result.ok) onSaved(order.id);
       return;
     }
-    const input = newWorkOrderOf(draft, data.assets);
+    const fallback =
+      checklistFollowUp?.asset_id && !asset
+        ? [
+            {
+              id: checklistFollowUp.asset_id,
+              location_id: checklistFollowUp.location_id,
+            },
+          ]
+        : data.assets;
+    const input = newWorkOrderOf(draft, fallback);
     if (!input || given === null) return;
     const override = draftOverride(draft, given);
     const result = data.create(
-      source ? { ...input, follow_up_of: source.id } : input,
+      checklistFollowUp
+        ? {
+            ...input,
+            follow_up_of: checklistFollowUp.follow_up_of,
+            follow_up_step_id: checklistFollowUp.follow_up_step_id,
+          }
+        : source
+          ? { ...input, follow_up_of: source.id }
+          : input,
       override && {
         from: given,
         to: override.priority,
@@ -3057,7 +3171,7 @@ function WorkOrderForm({
               </HumText>
             </>
           ) : null}
-          {editing ? null : (
+          {editing || checklistFollowUp ? null : (
             <>
               <HumText type="body" color={colors.textSecondary}>
                 {words.workIsOn}
@@ -3107,17 +3221,24 @@ function WorkOrderForm({
               )}
             </>
           )}
-          <Choice
-            label={words.workType}
-            value={draft.work_type}
-            options={workTypes.map((t) => ({
-              value: t,
-              label: workTypeLabels[t],
-            }))}
-            onChange={(t) =>
-              setDraft((was) => withWorkType(was, t, data.subTypes))
-            }
-          />
+          {checklistFollowUp ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {workTypeLabels[checklistFollowUp.work_type]} ·{" "}
+              {checklistFollowUp.line}
+            </HumText>
+          ) : (
+            <Choice
+              label={words.workType}
+              value={draft.work_type}
+              options={workTypes.map((t) => ({
+                value: t,
+                label: workTypeLabels[t],
+              }))}
+              onChange={(t) =>
+                setDraft((was) => withWorkType(was, t, data.subTypes))
+              }
+            />
+          )}
           {subs.length > 0 ? (
             <Choice
               label={words.subType}

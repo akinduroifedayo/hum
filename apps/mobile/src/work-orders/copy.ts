@@ -27,7 +27,9 @@ export type RefusalReasonText =
   | "crew"
   | "shift"
   | "leadTwice"
-  | "notAssigned";
+  | "notAssigned"
+  | "stepRemoved"
+  | "signedOff";
 
 export const workOrderCopy = {
   workOrders: "Work orders",
@@ -130,6 +132,8 @@ export const workOrderCopy = {
     leadTwice: "The lead was also picked as another technician.",
     notAssigned:
       "It’s assigned to other people. Its lead, others, crew or a supervisor start and complete it.",
+    stepRemoved: "That step was taken off the checklist.",
+    signedOff: "The checklist was already signed off.",
   } satisfies Record<RefusalReasonText, string>,
 
   // Readiness (#159): beside the status, never a status, never "Blocked".
@@ -443,9 +447,7 @@ export const closeOutCopy = {
   noneRecorded: "None recorded",
   stillStopped: "still stopped",
   checklist: "Checklist",
-  checklistRequired: (type: string) => `Required for ${type}`,
   noChecklist: "No checklist on this work order",
-  noChecklistSub: "Nothing to tick off here.",
   note: "Note",
   notePlaceholder: "Anything the next person should know",
   routineNote: (type: string) =>
@@ -528,4 +530,67 @@ export const closeOutCopy = {
     "The close-out changed since you opened it. Read it again, then confirm.",
   lateTitle: "Confirmed after it was closed",
   lateBody: "Kept as recorded and sent to the supervisor review queue.",
+} as const;
+
+/** Running a work order's checklist on the phone (#171; DESIGN.md "Checklists (#148)"). */
+export const checklistCopy = {
+  title: "Checklist",
+  required: "Required",
+  pass: "Pass",
+  fail: "Fail",
+  outsideLimits: "Outside limits",
+  stepA11y: (n: number, title: string, required: boolean) =>
+    `Step ${n}, ${title}${required ? ", required" : ""}`,
+  passA11y: (title: string) => `Pass, ${title}`,
+  failA11y: (title: string) => `Fail, ${title}`,
+  readingLabel: (title: string, unit: string | null) =>
+    unit ? `${title}, reading in ${unit}` : `${title}, reading`,
+  readingPlaceholder: "Enter the reading",
+  readingInvalid: "Enter a number, like 12.4.",
+  readingTooBig: "That number is too large to record.",
+  noteLabel: (title: string) => `${title}, note`,
+  notePlaceholder: "Add a note",
+  noteRequired: "Enter a note.",
+  noteTooLong: (max: number) =>
+    `Use ${max.toLocaleString("en-US")} characters or fewer.`,
+  recorded: (title: string, what: string) => `${title}: ${what}. Saved.`,
+  none: "No checklist on this work order.",
+  unavailableTitle: "Checklist unavailable on this phone",
+  unavailableBody:
+    "This phone hasn’t saved this checklist yet. Reconnect once to get it; then it works with no signal.",
+  loading: "Getting the checklist",
+  errorTitle: "Couldn’t get the checklist",
+  errorBody: "Hum couldn’t be reached. Check the connection and try again.",
+  tryAgain: "Try again",
+  signOff: "Sign off checklist",
+  signoffRefused: "Hum didn’t take this sign-off. It’s kept on this phone.",
+  signoffByFinisher:
+    "The technician who completed the checklist must sign off.",
+  signoffLate: "Sign-off sent to the supervisor review queue.",
+  saveReading: "Save reading",
+  saveNote: "Save note",
+  stepChanged: "This step changed before your result could be saved.",
+  signOffChanged: "Check the required steps before signing off.",
+  followUpSaved: "Follow-up saved on this phone",
+  reviewAccepted: "Accepted in review",
+  reviewNoted: "Kept as a note in review",
+  reviewRejected: "Rejected in review",
+  lateRecord: "Recorded after the work order was locked",
+  afterAccessEnded: "Recorded after access ended",
+  signOffNote: (name: string) =>
+    `Recorded with your name, ${name}, and the time. It works with no signal.`,
+  signedOffAt: (line: string, time: string) => `${line} · ${time}`,
+  signedOffToast: "Checklist signed off.",
+  recordedAfterSignOff: "Recorded after sign-off",
+  inReview: "In the supervisor review queue",
+  raiseFollowUp: "Raise a follow-up",
+  openInInbox: "Open in Inbox",
+  refused: (why: string) =>
+    `Hum didn’t take this result. ${why} It’s kept on this phone.`,
+  goToStep: (n: number) => `Go to step ${n}`,
+  stepsLeft: (n: number) =>
+    n === 1 ? "1 required step left" : `${n} required steps left`,
+  holdsComplete: "Required steps hold Complete",
+  missingAnnounce: (n: number, step: number) =>
+    `${n === 1 ? "1 required step" : `${n} required steps`} left. Step ${step}.`,
 } as const;

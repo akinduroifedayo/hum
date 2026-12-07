@@ -8,6 +8,7 @@ import {
   type CloseOutValueField,
   type CloseOutView,
   type ConfirmReason,
+  checklistCountLine,
   closeOutRuleFor,
   closeOutValueFields,
   closeOutView,
@@ -45,6 +46,7 @@ import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { Attachments, type PhoneMedia } from "./Attachments";
+import type { ChecklistOnPhone } from "./checklist.ts";
 import {
   addPart,
   type CloseOutDraft,
@@ -74,7 +76,7 @@ import {
   toggleNoParts,
   type WaitingFor,
 } from "./close-out-model.ts";
-import { closeOutCopy as words } from "./copy.ts";
+import { checklistCopy, closeOutCopy as words } from "./copy.ts";
 import { codeOf } from "./model.ts";
 import { CompleteBar } from "./SlideToComplete";
 import type {
@@ -161,6 +163,9 @@ export function CloseOutSheet({
   online,
   asset,
   media,
+  checklist,
+  onGoToChecklist,
+  onChecklistBlocked,
   onCompleted,
   onClose,
 }: {
@@ -176,6 +181,9 @@ export function CloseOutSheet({
   online: boolean;
   asset: { name: string; downtime: AssetDowntime | null } | null;
   media?: PhoneMedia;
+  checklist?: ChecklistOnPhone;
+  onGoToChecklist?: (id?: string, number?: number, remaining?: number) => void;
+  onChecklistBlocked?: () => void;
   onCompleted: () => void;
   onClose: () => void;
 }) {
@@ -198,6 +206,16 @@ export function CloseOutSheet({
 
   const code = codeOf(order);
   const layout = closeOutLayoutOf(view);
+  const checklistState = checklist?.state;
+  const requiredSteps = checklistState?.required_left ?? 0;
+  const firstStep = checklistState?.sections
+    .flatMap((section) => section.steps)
+    .find((step) => step.missing);
+  const checklistUnknown = checklist?.known === false;
+  const goToChecklist = () => {
+    keepTyped();
+    onGoToChecklist?.(firstStep?.step.id, firstStep?.number, requiredSteps);
+  };
   const lists = closeOut.listsKnown ? "lists" : online ? "loading" : "typed";
   const local = closeOutGapsOf(draft, rule, sheet.worked_ms);
   const gaps = tried ? (local.length > 0 ? local : hubGaps) : [];
@@ -247,6 +265,17 @@ export function CloseOutSheet({
 
   /** Completes, or shows what stops it; answers whether it completed. */
   const attempt = (): boolean => {
+    if (checklistUnknown || requiredSteps > 0) {
+      if (requiredSteps > 0) onChecklistBlocked?.();
+      setTried(true);
+      keepTyped();
+      toTop(
+        checklistUnknown
+          ? checklistCopy.unavailableTitle
+          : checklistCopy.stepsLeft(requiredSteps),
+      );
+      return false;
+    }
     if (local.length > 0) {
       setTried(true);
       keepTyped();
@@ -264,6 +293,12 @@ export function CloseOutSheet({
       return true;
     }
     if ("closeout" in result) {
+      if (result.closeout.checklist.required_left > 0) {
+        onGoToChecklist?.(
+          result.closeout.checklist.first_missing_step_id ?? undefined,
+        );
+        return false;
+      }
       const found = gapsFromMissing(result.closeout.missing);
       if (found.length === 0) {
         setError(words.completeFailed);
@@ -340,6 +375,35 @@ export function CloseOutSheet({
             </HumText>
           </View>
 
+          {tried && (requiredSteps > 0 || checklistUnknown) ? (
+            <View
+              style={[
+                styles.summary,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.redline,
+                },
+              ]}
+              accessibilityLiveRegion="polite"
+            >
+              <HumText type="body" color={colors.redlineText}>
+                {checklistUnknown
+                  ? checklistCopy.unavailableTitle
+                  : checklistCopy.stepsLeft(requiredSteps)}
+              </HumText>
+              {onGoToChecklist ? (
+                <TextButton
+                  label={
+                    firstStep
+                      ? checklistCopy.goToStep(firstStep.number)
+                      : checklistCopy.title
+                  }
+                  align="start"
+                  onPress={goToChecklist}
+                />
+              ) : null}
+            </View>
+          ) : null}
           {summary ? (
             <View
               accessibilityLiveRegion="polite"
@@ -473,22 +537,49 @@ export function CloseOutSheet({
             </View>
           ) : null}
 
-          {layout.checklist ? (
+          {layout.checklist ||
+          checklistUnknown ||
+          (checklistState?.total ?? 0) > 0 ? (
             <View>
               <SectionHead
                 title={words.checklist}
-                trail={words.checklistRequired(typeLabel(order.work_type))}
+                trail={
+                  requiredSteps > 0
+                    ? checklistCopy.stepsLeft(requiredSteps)
+                    : null
+                }
               />
               <Box>
                 <View style={styles.row}>
-                  <Icon name="check" size={20} color={colors.textSecondary} />
+                  <Icon
+                    name={tried && requiredSteps > 0 ? "alert" : "checklist"}
+                    size={20}
+                    color={
+                      tried && requiredSteps > 0
+                        ? colors.redlineText
+                        : colors.textSecondary
+                    }
+                  />
                   <View style={styles.fill}>
-                    <HumText type="body-large" color={colors.textPrimary}>
-                      {words.noChecklist}
+                    <HumText type="body" color={colors.textPrimary}>
+                      {checklistUnknown
+                        ? checklistCopy.unavailableTitle
+                        : checklistState?.total
+                          ? checklistCountLine(checklistState)
+                          : words.noChecklist}
                     </HumText>
-                    <HumText type="meta" color={colors.textSecondary}>
-                      {words.noChecklistSub}
-                    </HumText>
+                    {onGoToChecklist &&
+                    (checklistUnknown || checklistState?.total) ? (
+                      <TextButton
+                        label={
+                          firstStep
+                            ? checklistCopy.goToStep(firstStep.number)
+                            : checklistCopy.title
+                        }
+                        align="start"
+                        onPress={goToChecklist}
+                      />
+                    ) : null}
                   </View>
                 </View>
               </Box>

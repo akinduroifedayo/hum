@@ -2,6 +2,7 @@ import { type ConflictDetail, conflictFieldLabel } from "@hum/session";
 import type { RefusedChange } from "@hum/sync/device";
 import { assetRefusal } from "../assets/copy.ts";
 import { refusalText } from "../locations/copy.ts";
+import { checklistCopy, workOrderCopy } from "../work-orders/copy.ts";
 
 /** Every word the phone's Conflict Inbox shows (DESIGN.md "Conflict Inbox (#57)"). */
 export const inboxCopy = {
@@ -148,6 +149,8 @@ const NOUNS: Record<string, string> = {
   location: "location",
   asset: "asset",
   work_order: "work order",
+  checklist_result: "checklist result",
+  checklist_signoff: "checklist sign-off",
   asset_downtime: "downtime record",
 };
 
@@ -238,6 +241,19 @@ export function notAppliedReason(
   if (refusal.change.table === "request")
     return requestRefusal(refusal, decided);
   const shown = { reason: refusal.reason, detail: refusal.detail ?? null };
+  if (
+    refusal.change.table === "checklist_result" ||
+    refusal.change.table === "checklist_signoff"
+  ) {
+    if (refusal.detail === "checklist_step_removed")
+      return workOrderCopy.why.stepRemoved;
+    if (refusal.detail === "checklist_signed_off")
+      return workOrderCopy.why.signedOff;
+    if (refusal.detail === "checklist_signer_required")
+      return checklistCopy.signoffByFinisher;
+    if (refusal.detail === "work_order_not_assigned")
+      return workOrderCopy.why.notAssigned;
+  }
   if (refusal.change.table === "sync_conflict")
     switch (refusal.detail) {
       case "conflict_changed":

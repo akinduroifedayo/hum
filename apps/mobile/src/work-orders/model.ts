@@ -140,10 +140,9 @@ export function mayReopen(
  * Why Hum refused a change. A locked work order names what locked it from
  * its pulled events; until they arrive the phone only knows it was locked.
  */
-export function refusalWhy(
-  refusal: WorkOrderRefusal,
-  events: readonly WorkOrderEvent[],
-): RefusalReasonText {
+export function refusalWhy<
+  R extends Pick<WorkOrderRefusal, "reason" | "detail">,
+>(refusal: R, events: readonly WorkOrderEvent[]): RefusalReasonText {
   if (refusal.reason === "not_allowed") return "role";
   if (refusal.reason === "unknown_record" || refusal.reason === "wrong_site")
     return "gone";
@@ -174,6 +173,8 @@ export function refusalWhy(
     return "readiness";
   if (refusal.detail === "work_order_readiness_not_assigned")
     return "readinessNotAssigned";
+  if (refusal.detail === "checklist_step_removed") return "stepRemoved";
+  if (refusal.detail === "checklist_signed_off") return "signedOff";
   const plan = PLAN_REFUSALS[refusal.detail ?? ""];
   if (plan) return plan;
   return "invalid";

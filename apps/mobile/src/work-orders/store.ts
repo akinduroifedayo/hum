@@ -9,6 +9,7 @@ import {
   type CloseOutValueField,
   type CloseOutValues,
   type ConfirmReason,
+  checklistGate,
   closeOutChangesProblem,
   closeOutMissing,
   closeOutOf,
@@ -82,6 +83,7 @@ import {
 import type { Json, RefusalReason } from "@hum/sync";
 import type { DeviceStore, SyncState } from "@hum/sync/device";
 import { newDeviceId } from "../auth/device-id.ts";
+import { checklistOf } from "./checklist.ts";
 
 const TABLE = "work_order";
 
@@ -838,8 +840,9 @@ export function confirmCloseOutFor(
 
 /**
  * What the work order still needs before Complete, as the phone shows it:
- * required fields, the time people logged, and a confirm. A queued confirm
- * counts while the close-out is still what it saw.
+ * required fields, the time people logged, a confirm, and a result on every
+ * required checklist step, queued ones included (WO rule 22). A queued
+ * confirm counts while the close-out is still what it saw.
  */
 export function closeOutStateOf(
   store: DeviceStore,
@@ -873,6 +876,7 @@ export function closeOutStateOf(
       order.work_type,
     ),
     workedMs: timeSheetOf(store, order.id, holds, now).worked_ms,
+    checklist: checklistGate(checklistOf(store, order).state),
   });
 }
 
