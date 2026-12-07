@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createRecord, withActor } from "@hum/db";
+import { pseudo } from "@hum/i18n";
+import { forReader } from "@hum/i18n/server";
 import {
   type CloseOutValues,
   DEFAULT_CLOSE_OUT_RULES,
@@ -276,6 +278,16 @@ test("Complete with the close-out confirmed closes at once, as Hum, with the rea
   assert.equal(closed?.kind, "closed");
   assert.equal(closed?.reason, "Closed automatically");
   assert.equal(closed?.role, null);
+  const translated = await forReader("pseudo", () =>
+    s.call("Supervisor", "GET", `/api/work-orders/${wo}`),
+  );
+  assert.equal(
+    translated.body.events?.at(-1)?.reason,
+    pseudo("Closed automatically"),
+  );
+
+  assert.equal(translated.body.closeout?.problem?.text, pseudo("Leaking"));
+  assert.equal(translated.body.closeout?.cause?.text, filled.cause?.text);
 
   const event = await s.h.pool.query<{ created_by: string }>(
     "SELECT created_by FROM work_order_event WHERE work_order_id = $1 AND kind = 'closed'",

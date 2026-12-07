@@ -380,6 +380,7 @@ export const session = {
   "session.planner-week.previewPlacement.runsText.2": " It works {join}.",
   "session.planner-week.previewPlacement.message.3":
     "{name} is off on {dayLabel}.{runsText}",
+  "session.records.automaticClose": "Closed automatically",
   "session.review.LATE_ENTRY_REOPEN_REASON": "Late offline entry",
   "session.review.COMMAND_LABELS.state": "State",
   "session.review.COMMAND_LABELS.location_id": "Location",
