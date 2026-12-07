@@ -6,10 +6,15 @@ import {
   plannerWeekLockOf,
   unlockReasonOf,
   type WeekBaseline,
+  type WeekLockEvent,
   type WeekReportInput,
+  type WeekScheduleChange,
   weekBaselineOf,
+  weekHistory,
+  weekLockEventOf,
   weekReport,
   weekScheduleChangeOf,
+  weekTimeline,
 } from "../src/index.ts";
 
 // Locked weeks (#175; WO rule 17). Dallas Plant 02 keeps Chicago time, so
@@ -291,5 +296,150 @@ describe("week lock", () => {
     };
     assert.equal(weekScheduleChangeOf(change)?.to_day, "2026-12-15");
     assert.equal(weekScheduleChangeOf({ ...change, from_day: "soon" }), null);
+  });
+});
+
+describe("week history", () => {
+  // Priya locks Friday, unlocks Saturday morning with a reason, and locks
+  // again; one change is recorded under each baseline.
+  const first: WeekBaseline = {
+    ...baseline(1, 2, 3),
+    id: id(801),
+    created_at: "2026-12-04T14:20:00.000Z",
+  };
+  const second: WeekBaseline = {
+    ...baseline(1, 4),
+    id: id(802),
+    created_at: "2026-12-05T10:02:00.000Z",
+  };
+  const lockEvent = (
+    n: number,
+    of: WeekBaseline,
+    created_at: string,
+    reason: string | null = null,
+  ): WeekLockEvent => ({
+    id: id(n),
+    site_id: SITE,
+    week_start: WEEK,
+    kind: reason === null ? "locked" : "unlocked",
+    baseline_id: of.id,
+    reason,
+    actor_name: "Priya Nair",
+    created_by: id(700),
+    created_at,
+  });
+  const change = (n: number, created_at: string): WeekScheduleChange => ({
+    id: id(n),
+    site_id: SITE,
+    week_start: WEEK,
+    work_order_id: id(2),
+    from_day: "2026-12-08",
+    from_shift_id: id(600),
+    from_crew_id: null,
+    from_lead_id: null,
+    to_day: "2026-12-10",
+    to_shift_id: id(600),
+    to_crew_id: null,
+    to_lead_id: null,
+    reason: "Crew short",
+    actor_name: "Priya Nair",
+    made_at: null,
+    made_offline: false,
+    created_by: id(700),
+    created_at,
+  });
+  const input = {
+    // In no particular order: numbering follows when each was made.
+    baselines: [second, first],
+    events: [
+      lockEvent(901, first, first.created_at),
+      lockEvent(902, first, "2026-12-05T09:10:00.000Z", "Shutdown moved"),
+      lockEvent(903, second, "2026-12-05T10:02:00.004Z"),
+    ],
+    changes: [
+      change(951, "2026-12-05T11:40:00.000Z"),
+      change(952, "2026-12-04T16:00:00.000Z"),
+    ],
+  };
+  const history = weekHistory({
+    ...input,
+    report: {
+      weekStart: WEEK,
+      timeZone: TZ,
+      orders: [{ id: id(4), status: "complete", scheduled_day: "2026-12-09" }],
+      events: [
+        event(1, "complete", "2026-12-08T18:00:00.000Z"),
+        event(4, "complete", "2026-12-09T18:00:00.000Z"),
+      ],
+      times: [],
+    },
+  });
+
+  it("numbers baselines in lock order, newest first, each reported against its own work", () => {
+    assert.deepEqual(
+      history.baselines.map((b) => [
+        b.number,
+        b.baseline.id,
+        b.report.complianceText,
+        b.report.breakIn,
+      ]),
+      [
+        [2, second.id, "2 of 2 · 100%", []],
+        [1, first.id, "1 of 3 · 33%", [{ work_order_id: id(4), why: "added" }]],
+      ],
+    );
+  });
+
+  it("puts changes and lock events in one list, newest first, each under the baseline in force then", () => {
+    assert.deepEqual(
+      history.items.map((item) => [
+        item.baseline,
+        item.kind === "change" ? item.change.id : item.event.kind,
+      ]),
+      [
+        [2, id(951)],
+        [2, "locked"],
+        [1, "unlocked"],
+        [1, id(952)],
+        [1, "locked"],
+      ],
+    );
+    assert.deepEqual(weekTimeline(input), history.items);
+  });
+
+  it("has no baselines and nothing in the timeline before the first lock", () => {
+    const none = { baselines: [], events: [], changes: [] };
+    assert.deepEqual(
+      weekHistory({
+        ...none,
+        report: {
+          weekStart: WEEK,
+          timeZone: TZ,
+          orders: [],
+          events: [],
+          times: [],
+        },
+      }),
+      { baselines: [], items: [] },
+    );
+    assert.deepEqual(weekTimeline(none), []);
+  });
+
+  it("reads a lock and an unlock with its reason, and nothing malformed", () => {
+    const row = {
+      ...lockEvent(904, first, "2026-12-05T09:10:00Z", "Shutdown moved"),
+    };
+    assert.deepEqual(weekLockEventOf(row), {
+      ...row,
+      created_at: "2026-12-05T09:10:00.000Z",
+    });
+    assert.equal(
+      weekLockEventOf({ ...row, kind: "locked", reason: null })?.kind,
+      "locked",
+    );
+    assert.equal(weekLockEventOf({ ...row, kind: "locked" }), null);
+    assert.equal(weekLockEventOf({ ...row, reason: null }), null);
+    assert.equal(weekLockEventOf({ ...row, kind: "paused" }), null);
+    assert.equal(weekLockEventOf({ ...row, baseline_id: "b-1" }), null);
   });
 });
