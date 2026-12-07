@@ -1,0 +1,234 @@
+import {
+  type CloseOut,
+  type CloseOutAiField,
+  type CloseOutDraft,
+  type CloseOutState,
+  type CloseOutValues,
+  can,
+  type DraftEdits,
+  type DraftProposal,
+  draftOffer,
+  draftOfferCount,
+  draftProvenance,
+  durationText,
+  firstNameOf,
+  type ProposalField,
+  proposalFieldLabels,
+  proposalFields,
+  type Role,
+  type SiteCrew,
+  type SitePerson,
+  siteClock,
+  siteLanguageLabels,
+  type WorkOrderEvent,
+  type WorkOrderPlan,
+} from "@hum/session";
+import { closeOutCopy as words } from "./copy.ts";
+
+export type DraftSource = {
+  speaker: string | null;
+  durationMs: number | null;
+  by: string | null;
+  offline: boolean;
+};
+
+export type DraftRecording = {
+  speaker: string | null;
+  durationMs: number | null;
+  verifiedAt: string | null;
+};
+
+export function closeOutSourceOf(
+  recording: DraftRecording | null,
+  people: readonly Pick<SitePerson, "id" | "name">[],
+  events: readonly WorkOrderEvent[],
+  viewerId: string,
+  recordedOffline: boolean,
+): DraftSource {
+  const speaker = recording?.speaker ?? null;
+  const verifiedAt = recording?.verifiedAt;
+  return {
+    speaker,
+    durationMs: recording?.durationMs ?? null,
+    by: people.find(({ id }) => id === speaker)?.name ?? null,
+    offline:
+      speaker === viewerId &&
+      typeof verifiedAt === "string" &&
+      (recordedOffline ||
+        events.some(
+          (event) =>
+            event.to_status === "complete" &&
+            event.made_offline &&
+            event.made_at !== null &&
+            event.made_at <= verifiedAt,
+        )),
+  };
+}
+
+/** A supervisor may Complete the work without replacing its speaker’s confirmation. */
+export function draftDecisionOf(input: {
+  speaker: string | null;
+  viewer: { id: string; roles: readonly Role[] };
+  canEdit: boolean;
+  plan: Pick<WorkOrderPlan, "lead_id" | "assignee_ids" | "crew_id">;
+  people: readonly Pick<SitePerson, "id" | "name">[];
+  crews: readonly Pick<SiteCrew, "id" | "member_ids">[];
+  timePersonIds: readonly string[];
+}) {
+  const { speaker, viewer, canEdit, plan, people, crews, timePersonIds } =
+    input;
+  if (speaker === viewer.id && canEdit) return { kind: "own" as const };
+  if (
+    !speaker ||
+    speaker === viewer.id ||
+    !viewer.roles.some((role) => can(role, "confirmCloseOutForTechnician"))
+  )
+    return { kind: "read" as const };
+  const assigned =
+    plan.lead_id === speaker ||
+    plan.assignee_ids.includes(speaker) ||
+    crews.some(
+      (crew) => crew.id === plan.crew_id && crew.member_ids.includes(speaker),
+    ) ||
+    timePersonIds.includes(speaker);
+  const person = assigned ? people.find(({ id }) => id === speaker) : null;
+  return person
+    ? {
+        kind: "standIn" as const,
+        who: { ...person, first: firstNameOf(person.name) },
+      }
+    : { kind: "read" as const };
+}
+
+const language = (tag: string) => tag.split("-")[0]?.toLowerCase() ?? tag;
+
+function languageName(tag: string): string {
+  const base = language(tag);
+  const known = siteLanguageLabels[base as keyof typeof siteLanguageLabels];
+  if (known) return known;
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language" }).of(base) ?? tag;
+  } catch {
+    return tag;
+  }
+}
+
+export function languageLine(spoken: string | null, fields: string) {
+  return spoken && language(spoken) !== language(fields)
+    ? words.ai.spoken(languageName(spoken), languageName(fields))
+    : null;
+}
+
+export function draftValue(
+  field: ProposalField,
+  value: DraftProposal[ProposalField],
+) {
+  if (value === null) return words.ai.leftOut;
+  if ("title" in value) return words.ai.followUp(value.title);
+  if (Array.isArray(value))
+    return value.length === 0
+      ? words.noPartsUsed
+      : value
+          .map((part) => words.partLine(part.name, part.quantity))
+          .join("\n");
+  return field === "follow_up" ? words.ai.leftOut : value.text;
+}
+
+export function proposalOf(
+  draft: CloseOutDraft | null,
+  values: CloseOutValues | null,
+  source: DraftSource,
+) {
+  if (!draft || draft.failed_reason === "ai_off") return null;
+  if (draft.state === "drafting")
+    return {
+      kind: "drafting" as const,
+      line: words.ai.drafting(
+        source.durationMs === null ? null : durationText(source.durationMs),
+      ),
+      skeletons: proposalFields.filter(
+        (field) => field === "follow_up" || values?.[field] == null,
+      ),
+    };
+  if (draft.state === "failed") return { kind: "failed" as const };
+  if (draft.state !== "ready" || !draft.proposal) return null;
+  const offer = draftOffer(draft.proposal, values);
+  const transcript = draft.transcript ?? "";
+  const flat = transcript.replace(/\s+/g, " ").trim();
+  const chars = [...flat];
+  const cut = chars.length > 160;
+  const head = chars.slice(0, 160).join("");
+  const space = head.lastIndexOf(" ");
+  const excerpt = cut
+    ? `${(space > 80 ? head.slice(0, space) : head).trimEnd()}…`
+    : flat;
+  const languages = languageLine(draft.spoken_language, draft.language);
+  return {
+    kind: "ready" as const,
+    offer,
+    rows: proposalFields
+      .filter((field) => offer[field] !== null)
+      .map((field) => ({ field, label: proposalFieldLabels[field] })),
+    count: draftOfferCount(offer),
+    transcript,
+    excerpt,
+    languages,
+    showOriginal: cut || languages !== null,
+  };
+}
+
+export function offeredEdits(
+  offer: DraftProposal,
+  edits: DraftEdits,
+): DraftEdits {
+  return Object.fromEntries(
+    proposalFields
+      .filter((field) => offer[field] !== null && field in edits)
+      .map((field) => [field, edits[field]]),
+  );
+}
+
+export function afterSyncLine(
+  draft: CloseOutDraft | null,
+  source: DraftSource,
+  timeZone: string,
+) {
+  if (draft?.state !== "ready" || !draft.updated_at || !source.offline)
+    return null;
+  return words.ai.afterSync(
+    source.durationMs === null ? null : durationText(source.durationMs),
+    siteClock(draft.updated_at, timeZone),
+    source.by === null ? null : firstNameOf(source.by),
+  );
+}
+
+export function completeFieldGaps(
+  state: Pick<CloseOutState, "draftPending">,
+  local: CloseOutState["complete"]["missing"],
+) {
+  return state.draftPending === false
+    ? local
+    : local.filter((field) => field === "time" || field === "checklist");
+}
+
+export const provenanceOf = (
+  shown: CloseOut,
+  ledger: readonly CloseOutAiField[],
+) => draftProvenance(shown, ledger);
+
+export function draftRefusal(detail: string | null | undefined): string | null {
+  switch (detail) {
+    case "work_order_closeout_draft_missing":
+      return words.ai.refusalMissing;
+    case "work_order_closeout_draft_decided":
+      return words.ai.refusalDecided;
+    case "work_order_closeout_draft_not_ready":
+      return words.ai.refusalNotReady;
+    case "work_order_closeout_draft_changed":
+      return words.ai.refusalChanged;
+    case "work_order_closeout_draft_ai_off":
+      return words.ai.refusalOff;
+    default:
+      return null;
+  }
+}
