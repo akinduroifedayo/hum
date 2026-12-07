@@ -303,6 +303,38 @@ describe("assign and schedule on the phone (#157)", () => {
     assert.equal(store.outbox().length, 0);
   });
 
+  it("queues the reason for a move in a locked week with the plan change, trimmed (#175)", () => {
+    const store = phone();
+    assert.deepEqual(
+      planWorkOrder(
+        store,
+        ORDER,
+        { scheduled_day: "2026-12-03", scheduled_shift_id: DAY },
+        undefined,
+        "  Breakdown on line 3 ",
+      ),
+      { ok: true, id: ORDER },
+    );
+    planWorkOrder(store, ORDER, { assignee_ids: [MARCO] }, undefined, "Why");
+    planWorkOrder(store, ORDER, { crew_id: CREW_A }, undefined, "   ");
+    assert.deepEqual(
+      store.outbox().map((e) => e.change.reason),
+      ["Breakdown on line 3", undefined, undefined],
+      "only a day, shift, crew or lead change carries one; a blank one is none",
+    );
+    assert.deepEqual(
+      planWorkOrder(
+        store,
+        ORDER,
+        { crew_id: null },
+        undefined,
+        "x".repeat(501),
+      ),
+      { ok: false, field: "reason", problem: "too_long" },
+    );
+    assert.equal(store.outbox().length, 3);
+  });
+
   it("blocks Save on a shift or crew the phone already knows Hum would refuse, and queues nothing (product lead, #157)", () => {
     const store = phone();
     const [order] = workOrdersOf(store, SITE, ME, []).orders;
