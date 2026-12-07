@@ -263,6 +263,7 @@ export type ShellPage =
   | "ai"
   | "priority"
   | "hold-reasons"
+  | "close-out"
   | "request-links"
   | "crews"
   | "conflicts";

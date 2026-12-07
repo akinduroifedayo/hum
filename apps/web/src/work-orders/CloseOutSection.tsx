@@ -1,0 +1,857 @@
+import {
+  type CloseOutSetting,
+  type ConfirmReason,
+  closeOutFieldLabels,
+  closeOutRuleFor,
+  confirmReasonLabels,
+  confirmReasons,
+  defaultCloseOutSetting,
+  isLocked,
+  moveFrom,
+  OTHER_KEY,
+  type PickList,
+  pickLists,
+  type SitePerson,
+  type WorkOrderDetail,
+} from "@hum/session";
+import { useEffect, useId, useRef, useState } from "react";
+import { closeOutCopy as words } from "../close-out-copy.ts";
+import {
+  addPartRow,
+  afterCompleteLine,
+  type CloseOutDraft,
+  type CloseOutErrorField,
+  type CloseOutRole,
+  type CloseOutTimeRow,
+  changePartRow,
+  checkCloseOut,
+  choosePick,
+  closeOutChanges,
+  closeOutLayout,
+  closeOutSummary,
+  confirmedLine,
+  confirmForCommand,
+  confirmForError,
+  draftOfCloseOut,
+  firstName,
+  lateCloseOutLines,
+  needsConfirm,
+  pickChoices,
+  recordedLine,
+  removePartRow,
+  seenOf,
+  toggleNoParts,
+  typeOther,
+  valuesOfDraft,
+  workedMsOf,
+} from "../close-out-model.ts";
+import { Icon } from "../shell/Icon.tsx";
+import type { WorkOrdersFailure } from "../work-orders-api.ts";
+import { codeOf, refusalReloads, refusalText } from "../work-orders-model.ts";
+import type { WorkOrders } from "./useWorkOrders.ts";
+
+/** The site's close-out setting as the sheet has it. */
+export type CloseOutSettingState =
+  | { kind: "loading" }
+  | { kind: "loaded"; setting: CloseOutSetting }
+  | { kind: "failed" };
+
+interface Shared {
+  detail: WorkOrderDetail;
+  setting: CloseOutSettingState;
+  siteName: string;
+  siteCode: string;
+  timeZone: string;
+  nowIso: string;
+  viewer: { id: string; name: string };
+  people: readonly SitePerson[];
+  timeRows: readonly CloseOutTimeRow[];
+  online: boolean;
+  works: WorkOrders;
+  notify: (text: string, done?: boolean) => void;
+  onRefused: () => void;
+}
+
+const settingOf = (state: CloseOutSettingState) =>
+  state.kind === "loaded" ? state.setting : null;
+
+/**
+ * Close-out in the work order sheet (#162, boards W1–W4): the site's
+ * Problem, Cause and Remedy lists for the work type with Other last, typed
+ * parts with a quantity, time from the timers, a note, then Complete. The
+ * person's typing is confirmed by the Complete itself (WO rule 11).
+ */
+export function CloseOutEditor({
+  onCancel,
+  onCompleted,
+  onRetryLists,
+  onTryAgain,
+  ...shared
+}: Shared & {
+  onCancel: () => void;
+  onCompleted: () => void;
+  onRetryLists: () => void;
+  onTryAgain: () => void;
+}) {
+  const {
+    detail,
+    setting,
+    siteName,
+    siteCode,
+    nowIso,
+    viewer,
+    people,
+    timeRows,
+    online,
+    works,
+    notify,
+    onRefused,
+  } = shared;
+  const order = detail.work_order;
+  const base = useId();
+  const nextRow = useRef(1);
+  const newId = () => `${base}-part-${nextRow.current++}`;
+  const [draft, setDraft] = useState<CloseOutDraft>(() =>
+    draftOfCloseOut(detail.closeout, newId),
+  );
+  const [showErrors, setShowErrors] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [typing, setTyping] = useState("");
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const firstFieldRef = useRef<HTMLHeadingElement>(null);
+  const known = settingOf(setting);
+  const rule = closeOutRuleFor(
+    known ?? defaultCloseOutSetting,
+    order.work_type,
+  );
+  const lists = known?.lists[order.work_type] ?? null;
+  const values = valuesOfDraft(draft);
+  const layout = closeOutLayout(order.work_type, rule, values);
+  const workedMs = workedMsOf(detail, nowIso);
+  const check = lists
+    ? checkCloseOut({
+        draft,
+        rule,
+        lists,
+        workedMs,
+        workType: order.work_type,
+      })
+    : null;
+  const errors = showErrors && check ? check.errors : {};
+  const fieldId = (field: CloseOutErrorField) => `${base}-${field}`;
+  const errorId = (field: CloseOutErrorField) => `${base}-${field}-error`;
+  const listId = `${base}-parts-list`;
+
+  useEffect(() => {
+    firstFieldRef.current?.focus();
+  }, []);
+
+  // Part names typed earlier at the site (Q11), for the row being typed.
+  useEffect(() => {
+    if (!online) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      void works.partSuggestions(typing).then((result) => {
+        if (live && result.ok) setSuggestions(result.value);
+      });
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [typing, online]);
+
+  const edit = (next: CloseOutDraft) => {
+    setDraft(next);
+    setProblem(null);
+  };
+
+  const goTo = (field: CloseOutErrorField) => {
+    document.getElementById(fieldId(field))?.focus();
+  };
+
+  const fail = (failure: WorkOrdersFailure) => {
+    setBusy(false);
+    setProblem(refusalText(failure, codeOf(order), null));
+    if (refusalReloads(failure)) onRefused();
+  };
+
+  const complete = async () => {
+    if (!online || busy || !lists || !check) return;
+    setShowErrors(true);
+    if (check.summary) {
+      requestAnimationFrame(() => summaryRef.current?.focus());
+      return;
+    }
+    setBusy(true);
+    setProblem(null);
+    let current = detail;
+    const changes = closeOutChanges(detail.closeout, values);
+    if (Object.keys(changes).length > 0) {
+      const edited = await works.editCloseOut(order.id, changes);
+      if (!edited.ok) return fail(edited.error);
+      current = edited.value;
+    }
+    if (needsConfirm(current.closeout, rule, workedMs)) {
+      const confirmed = await works.confirmCloseOut(order.id, {
+        kind: "confirm",
+        seen: seenOf(current.closeout),
+      });
+      if (!confirmed.ok) return fail(confirmed.error);
+      current = confirmed.value;
+    }
+    const moved = await works.move(
+      order.id,
+      moveFrom(current.work_order.status, "complete"),
+    );
+    if (!moved.ok) return fail(moved.error);
+    setBusy(false);
+    notify(words.completed(codeOf(moved.value.work_order)), true);
+    onCompleted();
+  };
+
+  const pickField = (which: PickList) => {
+    const label = closeOutFieldLabels[which];
+    const current = draft[which];
+    const error = errors[which];
+    const id = fieldId(which);
+    return (
+      <div key={which} className="co-field">
+        <label htmlFor={id} className={`co-label${error ? " is-invalid" : ""}`}>
+          {label}
+          {layout.required[which] ? (
+            <span className="co-required"> · {words.required}</span>
+          ) : null}
+        </label>
+        {lists ? (
+          <select
+            id={id}
+            className="hum-input co-select"
+            value={current?.key ?? ""}
+            disabled={busy}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId(which) : undefined}
+            onChange={(e) =>
+              edit(choosePick(draft, which, e.target.value, lists[which]))
+            }
+          >
+            <option value="">{words.choose}</option>
+            {pickChoices(lists[which], current).map((o) => (
+              <option key={o.key} value={o.key}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className="skeleton co-skeleton" aria-hidden="true" />
+        )}
+        {current?.key === OTHER_KEY ? (
+          <input
+            type="text"
+            className="hum-input co-other"
+            aria-label={words.otherLabel(label)}
+            placeholder={words.otherPlaceholder}
+            value={current.text}
+            disabled={busy}
+            aria-invalid={error ? true : undefined}
+            onChange={(e) => edit(typeOther(draft, which, e.target.value))}
+          />
+        ) : null}
+        {error ? (
+          <p id={errorId(which)} className="co-error">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    );
+  };
+
+  const partsError = errors.parts;
+  const settingFailed = setting.kind === "failed";
+
+  return (
+    <section className="co-section" aria-labelledby={`${base}-heading`}>
+      {!online ? (
+        <div className="wo-note" role="status">
+          <Icon id="wifi-off" size={16} />
+          <p>
+            <strong className="wo-note-title">{words.offlineTitle}</strong>{" "}
+            {words.offlineBody}
+          </p>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={onTryAgain}
+          >
+            <Icon id="refresh" size={14} />
+            {words.tryAgain}
+          </button>
+        </div>
+      ) : null}
+      <div className="co-head">
+        <h2
+          id={`${base}-heading`}
+          ref={firstFieldRef}
+          tabIndex={-1}
+          className="hum-type-title-section"
+        >
+          {words.heading}
+        </h2>
+        <p className="co-needs">{layout.needs}</p>
+      </div>
+
+      {setting.kind === "loading" ? (
+        <p className="co-muted" role="status">
+          {words.loadingLists(siteName)}
+        </p>
+      ) : settingFailed ? (
+        <div className="wo-note" role="alert">
+          <Icon id="alert" size={16} />
+          <p>{words.listsFailed(siteName)}</p>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={!online}
+            onClick={onRetryLists}
+          >
+            {words.tryAgain}
+          </button>
+        </div>
+      ) : null}
+
+      {showErrors && check?.summary ? (
+        <div
+          ref={summaryRef}
+          tabIndex={-1}
+          className="co-summary-error"
+          role="alert"
+        >
+          <Icon id="alert" size={18} />
+          <div>
+            <p className="co-summary-title">{check.summary.title}</p>
+            <p>
+              {check.summary.body}{" "}
+              <button
+                type="button"
+                className="co-goto"
+                onClick={() => goTo(check.summary?.goTo.field ?? "problem")}
+              >
+                {check.summary.goTo.label}
+              </button>
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {layout.failure ? (
+        <>
+          {layout.pickCount ? (
+            <p className="co-count">{layout.pickCount}</p>
+          ) : null}
+          <div className="co-picks">{pickLists.map(pickField)}</div>
+
+          <fieldset
+            className="co-parts"
+            aria-describedby={partsError ? errorId("parts") : undefined}
+          >
+            <legend className={`co-label${partsError ? " is-invalid" : ""}`}>
+              {closeOutFieldLabels.parts}
+              {layout.required.parts ? (
+                <span className="co-required"> · {words.required}</span>
+              ) : null}
+              <span className="co-help">{words.partsHelp(siteCode)}</span>
+            </legend>
+            {draft.parts.map((part, i) => (
+              <div key={part.id} className="co-part-row">
+                <div className="co-part-name">
+                  <Icon id="part" size={16} />
+                  <input
+                    id={i === 0 ? fieldId("parts") : undefined}
+                    type="text"
+                    className="hum-input"
+                    list={listId}
+                    aria-label={words.partNameLabel(i + 1)}
+                    placeholder={words.partName}
+                    value={part.name}
+                    disabled={busy}
+                    aria-invalid={partsError ? true : undefined}
+                    onFocus={() => setTyping(part.name)}
+                    onChange={(e) => {
+                      edit(
+                        changePartRow(draft, part.id, { name: e.target.value }),
+                      );
+                      setTyping(e.target.value);
+                    }}
+                  />
+                </div>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  className="hum-input co-quantity wo-mono"
+                  aria-label={words.quantityLabel(i + 1)}
+                  value={part.quantity}
+                  disabled={busy}
+                  onChange={(e) =>
+                    edit(
+                      changePartRow(draft, part.id, {
+                        quantity: e.target.value,
+                      }),
+                    )
+                  }
+                />
+                <button
+                  type="button"
+                  className="co-icon-button"
+                  aria-label={words.removePart(part.name, i + 1)}
+                  disabled={busy}
+                  onClick={() => edit(removePartRow(draft, part.id))}
+                >
+                  <Icon id="close" size={16} />
+                </button>
+              </div>
+            ))}
+            <datalist id={listId}>
+              {suggestions.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+            <div className="co-part-actions">
+              <button
+                id={draft.parts.length === 0 ? fieldId("parts") : undefined}
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={busy}
+                onClick={() => edit(addPartRow(draft, newId()))}
+              >
+                <Icon id="plus" size={14} />
+                {words.addPart}
+              </button>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary co-toggle"
+                aria-pressed={draft.noParts}
+                disabled={busy}
+                onClick={() => edit(toggleNoParts(draft))}
+              >
+                {draft.noParts ? <Icon id="check" size={14} /> : null}
+                {words.noPartsUsed}
+              </button>
+            </div>
+            {partsError ? (
+              <p id={errorId("parts")} className="co-error">
+                {partsError}
+              </p>
+            ) : null}
+          </fieldset>
+        </>
+      ) : null}
+
+      {layout.checklist ? (
+        <div className="co-time-row">
+          <Icon id="check-circle" size={16} />
+          <span className="co-time-label">{closeOutFieldLabels.checklist}</span>
+          <span className="co-time-value co-muted">{words.noChecklist}</span>
+        </div>
+      ) : null}
+
+      <TimeRows
+        rows={timeRows}
+        id={fieldId("time")}
+        error={errors.time ?? null}
+        errorId={errorId("time")}
+      />
+
+      <div className="co-field">
+        <label htmlFor={fieldId("note")} className="co-label">
+          {words.note}
+          <span className="co-help-inline"> · {words.optional}</span>
+        </label>
+        <textarea
+          id={fieldId("note")}
+          className="hum-input co-note"
+          rows={2}
+          placeholder={words.notePlaceholder}
+          value={draft.note}
+          disabled={busy}
+          aria-invalid={errors.note ? true : undefined}
+          onChange={(e) => edit({ ...draft, note: e.target.value })}
+        />
+        {errors.note ? <p className="co-error">{errors.note}</p> : null}
+      </div>
+
+      {problem ? (
+        <div className="wo-note is-redline" role="alert">
+          <Icon id="alert" size={16} />
+          <p>{problem}</p>
+        </div>
+      ) : null}
+
+      <div className="co-actions">
+        <button
+          type="button"
+          className="hum-btn hum-btn--primary"
+          disabled={!online || busy || !lists}
+          aria-busy={busy ? true : undefined}
+          onClick={() => void complete()}
+        >
+          <Icon id="check" size={14} />
+          {busy ? words.completing : words.complete}
+        </button>
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          disabled={busy}
+          onClick={onCancel}
+        >
+          {words.cancel}
+        </button>
+        <p className="co-after">
+          {online
+            ? afterCompleteLine(layout, people, viewer.id)
+            : words.needsConnection}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function TimeRows({
+  rows,
+  id,
+  error,
+  errorId,
+}: {
+  rows: readonly CloseOutTimeRow[];
+  id: string;
+  error: string | null;
+  errorId: string;
+}) {
+  return (
+    <div className="co-time" id={id} tabIndex={-1}>
+      <ul className="co-time-list" aria-label={words.notEditable}>
+        {rows.map((row) => (
+          <li key={row.label} className="co-time-row">
+            <Icon id={row.icon} size={16} />
+            <span className="co-time-label">
+              {row.label}
+              <span className="co-muted"> · {row.detail}</span>
+            </span>
+            <span className="co-time-value wo-mono">{row.value}</span>
+          </li>
+        ))}
+      </ul>
+      {error ? (
+        <p id={errorId} className="co-error">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The close-out read-only (P12, P13): what was recorded, who confirmed it,
+ * and for a Planner, Supervisor, Manager or Admin who can't type, `Confirm
+ * for <name>…` with the #145-34 panel. Late entries after Close read as
+ * sent to the supervisor review queue (WO rule 18).
+ */
+export function CloseOutSummary({
+  role,
+  mayConfirmOwn,
+  candidates,
+  onPanel,
+  ...shared
+}: Shared & {
+  role: CloseOutRole;
+  /** The technician on a Complete work order whose close-out lost its confirm. */
+  mayConfirmOwn: boolean;
+  candidates: readonly { id: string; name: string }[];
+  /** The page hides its header actions while the confirm-for panel is open. */
+  onPanel: (open: boolean) => void;
+}) {
+  const {
+    detail,
+    setting,
+    timeZone,
+    nowIso,
+    viewer,
+    timeRows,
+    online,
+    works,
+    notify,
+    onRefused,
+  } = shared;
+  const order = detail.work_order;
+  const base = useId();
+  const rule = closeOutRuleFor(
+    settingOf(setting) ?? defaultCloseOutSetting,
+    order.work_type,
+  );
+  const closeOut = detail.closeout;
+  const layout = closeOutLayout(order.work_type, rule, closeOut);
+  const rows = closeOutSummary(closeOut, layout);
+  const confirmed = confirmedLine(closeOut, timeZone);
+  const waiting =
+    !isLocked(order.status) &&
+    needsConfirm(closeOut, rule, workedMsOf(detail, nowIso));
+  const late = lateCloseOutLines(detail.late_closeout);
+  const [panel, setPanel] = useState(false);
+  const [forId, setForId] = useState(candidates[0]?.id ?? "");
+  const [reason, setReason] = useState<ConfirmReason>("has_left");
+  const [note, setNote] = useState("");
+  const [shown, setShown] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLHeadingElement>(null);
+  const person = candidates.find((c) => c.id === forId) ?? candidates[0];
+  const first = person ? firstName(person.name) : "";
+  const reasonError = person ? confirmForError(reason, note, first) : null;
+
+  useEffect(() => {
+    onPanel(panel);
+    if (panel) panelRef.current?.focus();
+  }, [panel, onPanel]);
+  useEffect(() => () => onPanel(false), [onPanel]);
+
+  const closePanel = () => {
+    setPanel(false);
+    setShown(false);
+    setProblem(null);
+    requestAnimationFrame(() => triggerRef.current?.focus());
+  };
+
+  const fail = (failure: WorkOrdersFailure) => {
+    setBusy(false);
+    setProblem(refusalText(failure, codeOf(order), null));
+    if (refusalReloads(failure)) onRefused();
+  };
+
+  const confirmFor = async () => {
+    if (!person || busy || !online) return;
+    setShown(true);
+    if (reasonError) return;
+    setBusy(true);
+    setProblem(null);
+    const result = await works.confirmCloseOut(
+      order.id,
+      confirmForCommand(seenOf(closeOut), person.id, reason, note),
+    );
+    if (!result.ok) return fail(result.error);
+    setBusy(false);
+    setPanel(false);
+    notify(words.confirmedToast(person.name), true);
+  };
+
+  const confirmOwn = async () => {
+    if (busy || !online) return;
+    setBusy(true);
+    setProblem(null);
+    const result = await works.confirmCloseOut(order.id, {
+      kind: "confirm",
+      seen: seenOf(closeOut),
+    });
+    if (!result.ok) return fail(result.error);
+    setBusy(false);
+    notify(words.confirmedOwnToast, true);
+  };
+
+  return (
+    <section className="co-section" aria-labelledby={`${base}-heading`}>
+      <div className="co-head">
+        <h2 id={`${base}-heading`} className="hum-type-title-section">
+          {words.heading}
+        </h2>
+        <p className="co-needs">{layout.needs}</p>
+      </div>
+      {rows.length > 0 ? (
+        <dl className="co-read">
+          {rows.map((row) => (
+            <div key={row.label}>
+              <dt>
+                {row.label}
+                {row.required ? (
+                  <span className="co-required"> · {words.required}</span>
+                ) : null}
+              </dt>
+              <dd className={row.value === words.notGiven ? "co-muted" : ""}>
+                {row.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      <TimeRows rows={timeRows} id={`${base}-time`} error={null} errorId="" />
+      {confirmed ? (
+        <p className="co-line">
+          <Icon id="check-circle" size={16} />
+          {confirmed}
+        </p>
+      ) : waiting ? (
+        <p className="co-line">
+          <Icon id="clock" size={16} />
+          {candidates[0]
+            ? words.waitingFor(candidates[0].name)
+            : words.waitingForSomeone}
+        </p>
+      ) : null}
+      {late.map((line) => (
+        <p key={line} className="co-line">
+          <Icon id="history" size={16} />
+          {line}
+        </p>
+      ))}
+
+      {waiting && role === "confirm_for" && person && !panel ? (
+        <div className="co-confirm-for">
+          <button
+            ref={triggerRef}
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={!online}
+            onClick={() => setPanel(true)}
+          >
+            {words.confirmFor(firstName(candidates[0]?.name ?? person.name))}
+          </button>
+          <p className="co-after">
+            {words.confirmForLine(
+              firstName(candidates[0]?.name ?? person.name),
+            )}
+          </p>
+        </div>
+      ) : null}
+
+      {waiting && role === "confirm_for" && person && panel ? (
+        <div className="co-panel">
+          <h3
+            ref={panelRef}
+            tabIndex={-1}
+            className="hum-type-title-section co-panel-title"
+          >
+            {words.panelTitle(person.name)}
+          </h3>
+          <p className="co-muted">{words.panelIntro(first)}</p>
+          {candidates.length > 1 ? (
+            <div className="co-field">
+              <label htmlFor={`${base}-for`} className="co-label">
+                {words.confirmingFor}
+              </label>
+              <select
+                id={`${base}-for`}
+                className="hum-input co-select"
+                value={person.id}
+                disabled={busy}
+                onChange={(e) => setForId(e.target.value)}
+              >
+                {candidates.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          <fieldset className="co-reasons">
+            <legend className="co-label">{words.why(first)}</legend>
+            {confirmReasons.map((r) => (
+              <label key={r} className="co-reason">
+                <input
+                  type="radio"
+                  name={`${base}-reason`}
+                  checked={reason === r}
+                  disabled={busy}
+                  onChange={() => setReason(r)}
+                />
+                {confirmReasonLabels[r]}
+              </label>
+            ))}
+          </fieldset>
+          <div className="co-field">
+            <label htmlFor={`${base}-note`} className="co-label">
+              {words.reason}
+              {reason === "other" ? (
+                <span className="co-required"> · {words.required}</span>
+              ) : (
+                <span className="co-help-inline"> · {words.optional}</span>
+              )}
+            </label>
+            <textarea
+              id={`${base}-note`}
+              className="hum-input co-note"
+              rows={2}
+              value={note}
+              disabled={busy}
+              aria-invalid={shown && reasonError ? true : undefined}
+              aria-describedby={`${base}-note-help`}
+              onChange={(e) => setNote(e.target.value)}
+            />
+            {shown && reasonError ? (
+              <p id={`${base}-note-help`} className="co-error">
+                {reasonError}
+              </p>
+            ) : (
+              <p id={`${base}-note-help`} className="co-help">
+                {words.reasonHelp(first)}
+              </p>
+            )}
+          </div>
+          <p className="co-muted">
+            {words.recorded(
+              recordedLine(viewer.name, person.name, reason, note),
+            )}
+          </p>
+          {problem ? (
+            <div className="wo-note is-redline" role="alert">
+              <Icon id="alert" size={16} />
+              <p>{problem}</p>
+            </div>
+          ) : null}
+          <div className="co-actions">
+            <button
+              type="button"
+              className="hum-btn hum-btn--primary"
+              disabled={!online || busy}
+              aria-busy={busy ? true : undefined}
+              onClick={() => void confirmFor()}
+            >
+              {busy ? words.confirming : words.confirmAllFor(first)}
+            </button>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={busy}
+              onClick={closePanel}
+            >
+              {words.cancel}
+            </button>
+            {!online ? (
+              <p className="co-after">{words.confirmNeedsConnection}</p>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {waiting && mayConfirmOwn ? (
+        <div className="co-actions">
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={!online || busy}
+            aria-busy={busy ? true : undefined}
+            onClick={() => void confirmOwn()}
+          >
+            {busy ? words.confirming : words.confirmOwn}
+          </button>
+        </div>
+      ) : null}
+      {problem && !panel ? (
+        <div className="wo-note is-redline" role="alert">
+          <Icon id="alert" size={16} />
+          <p>{problem}</p>
+        </div>
+      ) : null}
+    </section>
+  );
+}

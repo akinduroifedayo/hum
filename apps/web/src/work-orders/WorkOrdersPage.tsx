@@ -55,6 +55,11 @@ import {
   type RecordActivityState,
   useRecordActivity,
 } from "../audit/RecordActivity.tsx";
+import {
+  closeOutRole,
+  closeOutTimeRows,
+  confirmForPeople,
+} from "../close-out-model.ts";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
@@ -125,6 +130,11 @@ import {
   type WorkOrderView,
 } from "../work-orders-model.ts";
 import { AssetDowntimePanel, StoppedSignal } from "./AssetDowntime.tsx";
+import {
+  CloseOutEditor,
+  type CloseOutSettingState,
+  CloseOutSummary,
+} from "./CloseOutSection.tsx";
 import {
   HoldPanel,
   ManualTimeDialog,
@@ -254,6 +264,17 @@ export function WorkOrdersPage({
   const [timeBusy, setTimeBusy] = useState(false);
   const [timeError, setTimeError] = useState<string | null>(null);
   const [startGuarded, setStartGuarded] = useState(false);
+  /** The work order whose close-out is open in the sheet (#162, W1). */
+  const [closingOut, setClosingOut] = useState<string | null>(null);
+  // The confirm-for panel's Confirm is the view's one primary while it is open.
+  const [confirmingFor, setConfirmingFor] = useState<string | null>(null);
+  const onConfirmPanel = useCallback(
+    (open: boolean) => setConfirmingFor(open ? selected : null),
+    [selected],
+  );
+  const [closeOutSetting, setCloseOutSetting] = useState<CloseOutSettingState>({
+    kind: "loading",
+  });
   const [announcement, setAnnouncement] = useState("");
   const startButtonRef = useRef<HTMLButtonElement>(null);
   const guardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -296,8 +317,27 @@ export function WorkOrdersPage({
     setHoldError(null);
     setManualTimeOpen(false);
     setTimeError(null);
+    setClosingOut(null);
     if (selected !== null) loadDetail(selected);
   }, [selected, loadDetail]);
+
+  // The site's close-out lists and required fields (#162), kept once read.
+  const loadCloseOutSetting = useCallback(async () => {
+    setCloseOutSetting((was) =>
+      was.kind === "loaded" ? was : { kind: "loading" },
+    );
+    const result = await api.closeOutSetting(site.id);
+    setCloseOutSetting((was) =>
+      result.ok
+        ? { kind: "loaded", setting: result.value }
+        : was.kind === "loaded"
+          ? was
+          : { kind: "failed" },
+    );
+  }, [api, site.id]);
+  useEffect(() => {
+    if (reads && online) void loadCloseOutSetting();
+  }, [reads, online, loadCloseOutSetting]);
 
   // Tick operational durations once a minute (DESIGN.md: never animate, out of live regions).
   useEffect(() => {
@@ -401,6 +441,15 @@ export function WorkOrdersPage({
     const then = moveOpensPlan(order, option);
     if (then) {
       openDialog({ kind: "plan", id: order.id, then });
+      return;
+    }
+    // WO rules 10 and 11: Complete opens the close-out in the sheet for
+    // whoever may type it; Complete there confirms and moves.
+    if (option.kind === "complete" && closeRole === "edit") {
+      setPopover(false);
+      setMoveProblem(null);
+      setClosingOut(order.id);
+      void loadCloseOutSetting();
       return;
     }
     // WO rule 24: starting a Not ready work order asks first, and an unmet
@@ -824,6 +873,74 @@ export function WorkOrdersPage({
         )
       : [];
   const planning = order ? mayPlan(order, may) : false;
+  const closeRole = order ? closeOutRole(order, mayHereOrder, may) : "read";
+  const closing =
+    order !== null &&
+    closingOut === order.id &&
+    closeRole === "edit" &&
+    order.status === "in_progress";
+  const viewerName =
+    plan.people.find((p) => p.id === personId)?.name ?? session.person.name;
+  const closeOutShared =
+    detail && order
+      ? {
+          detail,
+          setting: closeOutSetting,
+          siteName: site.name,
+          siteCode: site.code,
+          timeZone: site.time_zone,
+          nowIso,
+          viewer: { id: personId, name: viewerName },
+          people: plan.people,
+          timeRows: closeOutTimeRows({
+            detail,
+            viewerId: personId,
+            downtime:
+              asset?.downtime && asset.downtime.work_order_id === order.id
+                ? {
+                    asset: asset.code ?? asset.name,
+                    stopped_at: asset.downtime.stopped_at,
+                    restarted_at: asset.downtime.restarted_at,
+                  }
+                : null,
+            timeZone: site.time_zone,
+            nowIso,
+          }),
+          online,
+          works,
+          notify,
+          onRefused: refused,
+        }
+      : null;
+  const closeOut =
+    !closeOutShared || !order || !detail ? null : closing ? (
+      <CloseOutEditor
+        key={order.id}
+        {...closeOutShared}
+        onCancel={() => setClosingOut(null)}
+        onCompleted={() => setClosingOut(null)}
+        onRetryLists={() => void loadCloseOutSetting()}
+        onTryAgain={() => {
+          void loadCloseOutSetting();
+          loadDetail(order.id);
+        }}
+      />
+    ) : detail.closeout !== null || detail.late_closeout.length > 0 ? (
+      <CloseOutSummary
+        key={order.id}
+        {...closeOutShared}
+        role={closeRole}
+        mayConfirmOwn={closeRole === "edit" && order.status === "complete"}
+        onPanel={onConfirmPanel}
+        candidates={confirmForPeople(
+          order,
+          detail.time,
+          plan.crews,
+          plan.people,
+          personId,
+        )}
+      />
+    ) : null;
   const raiseFollowUp =
     order && order.status !== "cancelled" && mayCreate && online
       ? () => openDialog({ kind: "new", source: order })
@@ -851,24 +968,28 @@ export function WorkOrdersPage({
         ?.focus({ preventScroll: true });
     });
   };
-  const resumeAction = holdPanel?.canResume ? (
-    <div className="wo-resume-group">
-      <button
-        type="button"
-        className="hum-btn hum-btn--primary"
-        disabled={!online || moving}
-        aria-busy={moving ? true : undefined}
-        onClick={() => void handleResume()}
-      >
-        {holdCopy.resumeWork}
-      </button>
-      <span className="wo-resume-consequence">
-        {holdPanel.resumeConsequence}
-      </span>
-    </div>
-  ) : null;
+  const panelOpen = order !== null && confirmingFor === order.id;
+  const resumeAction =
+    closing || panelOpen ? null : holdPanel?.canResume ? (
+      <div className="wo-resume-group">
+        <button
+          type="button"
+          className="hum-btn hum-btn--primary"
+          disabled={!online || moving}
+          aria-busy={moving ? true : undefined}
+          onClick={() => void handleResume()}
+        >
+          {holdCopy.resumeWork}
+        </button>
+        <span className="wo-resume-consequence">
+          {holdPanel.resumeConsequence}
+        </span>
+      </div>
+    ) : null;
   const statusAction =
-    order && order.status === "closed" && reopenable ? (
+    closing || panelOpen ? null : order &&
+      order.status === "closed" &&
+      reopenable ? (
       <button
         type="button"
         className="hum-btn hum-btn--secondary"
@@ -1072,7 +1193,7 @@ export function WorkOrdersPage({
           ) : null}
         </header>
         <div className="wo-body">
-          {!online && order && !isLocked(order.status) ? (
+          {!online && order && !isLocked(order.status) && !closing ? (
             <div className="wo-note" role="status">
               <Icon id="wifi-off" size={16} />
               <p>{words.noConnectionBanner}</p>
@@ -1133,6 +1254,8 @@ export function WorkOrdersPage({
                 ) : null
               }
               loading={state === undefined || state.kind === "loading"}
+              closing={closing}
+              closeOut={closeOut}
               subTypes={subTypes}
               timeZone={site.time_zone}
               placeText={placeText(order)}
@@ -1779,7 +1902,12 @@ function WorkOrderSheet({
   onStartTimer,
   onStopTimer,
   onAddTime,
+  closing,
+  closeOut,
 }: {
+  /** The close-out is open: the sheet shows it alone under the title (W1). */
+  closing: boolean;
+  closeOut: ReactNode;
   plan: PlanContext;
   /** The person plans work here (they see controls, not the planner note). */
   planner: boolean;
@@ -1853,156 +1981,172 @@ function WorkOrderSheet({
         ) : null}
       </div>
       <ReviewBanner table="work_order" id={order.id} />
-      {holdPanel ? <HoldPanel panel={holdPanel} /> : null}
-      {order.status === "cancelled" ? (
-        <CancelledBlock detail={detail} timeZone={timeZone} />
-      ) : (
-        <StatusBlock detail={detail} loading={loading} timeZone={timeZone} />
-      )}
-      {timeStrip ? (
-        <TimeWorkedStrip
-          strip={timeStrip}
-          online={online}
-          busy={timeBusy}
-          startButtonRef={startButtonRef}
-          startGuarded={startGuarded}
-          onStartTimer={onStartTimer}
-          onStopTimer={onStopTimer}
-          onAddTime={onAddTime}
-        />
-      ) : null}
-      <Readiness
-        order={order}
-        may={mayForOrder(order, may, viewer, plan.crews)}
-        online={online}
-        timeZone={timeZone}
-        onMarkMet={onMarkMet}
-        onSetBack={onSetBack}
-        onChooseChecks={onChooseChecks}
-      />
-      <UploadCard detail={detail} />
-      <section className="wo-plan" aria-labelledby={`wo-plan-${order.id}`}>
-        <div className="wo-plan-head">
-          <h2 id={`wo-plan-${order.id}`} className="hum-type-title-section">
-            {words.plan}
-          </h2>
-          {planner && !isLocked(order.status) ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              disabled={!onAssign}
-              onClick={onAssign}
-            >
-              {words.assignAction}
-            </button>
-          ) : isLocked(order.status) ? null : (
-            <span className="wo-muted">{words.onlyPlanner}</span>
+      {closing ? closeOut : null}
+      {closing ? null : (
+        <>
+          {holdPanel ? <HoldPanel panel={holdPanel} /> : null}
+          {order.status === "cancelled" ? (
+            <CancelledBlock detail={detail} timeZone={timeZone} />
+          ) : (
+            <StatusBlock
+              detail={detail}
+              loading={loading}
+              timeZone={timeZone}
+            />
           )}
-        </div>
-        <dl className="wo-plan-columns">
-          <div>
-            <dt>{words.dayAndShift}</dt>
-            <dd>
-              {block.needsDayAndShift ? (
-                <NeedsSchedule />
-              ) : hasDayAndShift(order) ? (
-                block.dayAndShift
-              ) : (
-                <span className="wo-muted-text">{block.dayAndShift}</span>
-              )}
-              {mark("scheduled_day")}
-              {mark("scheduled_shift_id")}
-              {block.shiftLine ? (
-                <span className="wo-plan-sub wo-mono">{block.shiftLine}</span>
-              ) : null}
-            </dd>
-          </div>
-          <div className="wo-plan-duration">
-            <dt>{words.estimatedDuration}</dt>
-            <dd className="wo-mono">
-              {block.hours}
-              {mark("estimated_hours")}
-            </dd>
-          </div>
-          <div>
-            <dt>{words.lead}</dt>
-            <dd className={order.lead_id === null ? "wo-muted" : undefined}>
-              {block.lead}
-              {mark("lead_id")}
-            </dd>
-          </div>
-          <div>
-            <dt>{words.with}</dt>
-            <dd>
-              {block.with}
-              {mark("assignee_ids")}
-              {mark("crew_id")}
-              <span className="wo-plan-sub">{words.eachLogs}</span>
-              {onCrews ? (
-                <button type="button" className="wo-link" onClick={onCrews}>
-                  {words.crewsAndShiftsLink}
-                </button>
-              ) : null}
-            </dd>
-          </div>
-        </dl>
-        <dl className="wo-plan-rows">
-          {downtime ? (
-            <div className="wo-plan-wide">
-              <dt>Asset downtime</dt>
-              <dd>{downtime}</dd>
-            </div>
+          {timeStrip ? (
+            <TimeWorkedStrip
+              strip={timeStrip}
+              online={online}
+              busy={timeBusy}
+              startButtonRef={startButtonRef}
+              startGuarded={startGuarded}
+              onStartTimer={onStartTimer}
+              onStopTimer={onStopTimer}
+              onAddTime={onAddTime}
+            />
           ) : null}
-          <div className="wo-plan-wide">
-            <dt>{words.followUps}</dt>
-            <dd>
-              {followUps.length ? (
-                <ul className="wo-follow-ups">
-                  {followUps.map((followUp) => (
-                    <li key={followUp.id}>
-                      <button
-                        type="button"
-                        className="wo-link"
-                        onClick={() => onOpenOrder(followUp.id)}
-                      >
-                        {codeOf(followUp)} · {followUp.title}
-                      </button>
-                      <StatusPill status={followUp.status} />
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                words.noFollowUps
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>{order.asset_id ? words.asset : words.location}</dt>
-            <dd>
-              {onOpenAsset ? (
-                <button type="button" className="wo-link" onClick={onOpenAsset}>
-                  {placeText}
+          {closeOut}
+          <Readiness
+            order={order}
+            may={mayForOrder(order, may, viewer, plan.crews)}
+            online={online}
+            timeZone={timeZone}
+            onMarkMet={onMarkMet}
+            onSetBack={onSetBack}
+            onChooseChecks={onChooseChecks}
+          />
+          <UploadCard detail={detail} />
+          <section className="wo-plan" aria-labelledby={`wo-plan-${order.id}`}>
+            <div className="wo-plan-head">
+              <h2 id={`wo-plan-${order.id}`} className="hum-type-title-section">
+                {words.plan}
+              </h2>
+              {planner && !isLocked(order.status) ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  disabled={!onAssign}
+                  onClick={onAssign}
+                >
+                  {words.assignAction}
                 </button>
-              ) : (
-                placeText
+              ) : isLocked(order.status) ? null : (
+                <span className="wo-muted">{words.onlyPlanner}</span>
               )}
-            </dd>
-          </div>
-          <div className="wo-plan-wide">
-            <dt>{words.problem}</dt>
-            <dd className="wo-problem-text">
-              {order.description ?? words.none}
-              {mark("description")}
-            </dd>
-          </div>
-        </dl>
-      </section>
-      <Attachments
-        detail={detail}
-        viewer={viewer}
-        onDelete={onDeleteRecording}
-        onMarkMissing={onMarkMissing}
-      />
+            </div>
+            <dl className="wo-plan-columns">
+              <div>
+                <dt>{words.dayAndShift}</dt>
+                <dd>
+                  {block.needsDayAndShift ? (
+                    <NeedsSchedule />
+                  ) : hasDayAndShift(order) ? (
+                    block.dayAndShift
+                  ) : (
+                    <span className="wo-muted-text">{block.dayAndShift}</span>
+                  )}
+                  {mark("scheduled_day")}
+                  {mark("scheduled_shift_id")}
+                  {block.shiftLine ? (
+                    <span className="wo-plan-sub wo-mono">
+                      {block.shiftLine}
+                    </span>
+                  ) : null}
+                </dd>
+              </div>
+              <div className="wo-plan-duration">
+                <dt>{words.estimatedDuration}</dt>
+                <dd className="wo-mono">
+                  {block.hours}
+                  {mark("estimated_hours")}
+                </dd>
+              </div>
+              <div>
+                <dt>{words.lead}</dt>
+                <dd className={order.lead_id === null ? "wo-muted" : undefined}>
+                  {block.lead}
+                  {mark("lead_id")}
+                </dd>
+              </div>
+              <div>
+                <dt>{words.with}</dt>
+                <dd>
+                  {block.with}
+                  {mark("assignee_ids")}
+                  {mark("crew_id")}
+                  <span className="wo-plan-sub">{words.eachLogs}</span>
+                  {onCrews ? (
+                    <button type="button" className="wo-link" onClick={onCrews}>
+                      {words.crewsAndShiftsLink}
+                    </button>
+                  ) : null}
+                </dd>
+              </div>
+            </dl>
+            <dl className="wo-plan-rows">
+              {downtime ? (
+                <div className="wo-plan-wide">
+                  <dt>Asset downtime</dt>
+                  <dd>{downtime}</dd>
+                </div>
+              ) : null}
+              <div className="wo-plan-wide">
+                <dt>{words.followUps}</dt>
+                <dd>
+                  {followUps.length ? (
+                    <ul className="wo-follow-ups">
+                      {followUps.map((followUp) => (
+                        <li key={followUp.id}>
+                          <button
+                            type="button"
+                            className="wo-link"
+                            onClick={() => onOpenOrder(followUp.id)}
+                          >
+                            {codeOf(followUp)} · {followUp.title}
+                          </button>
+                          <StatusPill status={followUp.status} />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    words.noFollowUps
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>{order.asset_id ? words.asset : words.location}</dt>
+                <dd>
+                  {onOpenAsset ? (
+                    <button
+                      type="button"
+                      className="wo-link"
+                      onClick={onOpenAsset}
+                    >
+                      {placeText}
+                    </button>
+                  ) : (
+                    placeText
+                  )}
+                </dd>
+              </div>
+              <div className="wo-plan-wide">
+                <dt>{words.problem}</dt>
+                <dd className="wo-problem-text">
+                  {order.description ?? words.none}
+                  {mark("description")}
+                </dd>
+              </div>
+            </dl>
+          </section>
+          <Attachments
+            detail={detail}
+            viewer={viewer}
+            onDelete={onDeleteRecording}
+            onMarkMissing={onMarkMissing}
+          />
+        </>
+      )}
     </article>
   );
 }

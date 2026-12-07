@@ -73,6 +73,7 @@ export interface CrewsShiftsPageProps {
     onAi?: () => void;
     onPriority?: () => void;
     onHoldReasons?: () => void;
+    onCloseOut?: () => void;
     onRequestLinks?: () => void;
   };
   /** The server refused: the person's roles changed; refresh the session. */
@@ -220,6 +221,7 @@ export function CrewsShiftsPage({
       onAi={navigate(nav.onAi)}
       onPriority={navigate(nav.onPriority)}
       onHoldReasons={navigate(nav.onHoldReasons)}
+      onCloseOut={navigate(nav.onCloseOut)}
       onRequestLinks={navigate(nav.onRequestLinks)}
       onClose={compact ? closeDrawer : undefined}
     />

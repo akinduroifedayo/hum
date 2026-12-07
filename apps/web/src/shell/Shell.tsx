@@ -36,6 +36,7 @@ import { useAuditExport } from "../audit/useAuditExport.ts";
 import type { AuditApi, AuditEntryView } from "../audit-api.ts";
 import { auditCopy } from "../audit-copy.ts";
 import { mayOpenTrail, type RecordRef, trailScope } from "../audit-model.ts";
+import { CloseOutSettingsPage } from "../close-out/CloseOutSettingsPage.tsx";
 import { ConflictInboxPage } from "../conflicts/ConflictInboxPage.tsx";
 import {
   ReviewContext,
@@ -142,6 +143,7 @@ export type ShellSites = Omit<
   | "onAi"
   | "onPriority"
   | "onHoldReasons"
+  | "onCloseOut"
   | "onRequestLinks"
   | "onCrews"
 > & {
@@ -402,18 +404,20 @@ export function Shell({
     workOrders?.schedule !== undefined && crewsAccess(session) !== null;
   const [priorityDirty, setPriorityDirty] = useState(false);
   const [holdReasonsDirty, setHoldReasonsDirty] = useState(false);
+  const [closeOutDirty, setCloseOutDirty] = useState(false);
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   /** Settings › Priority / Hold reasons with unsaved changes asks before anything leaves it. */
   const guard = useCallback(
     (go: () => void) => {
       if (
         (page === "priority" && priorityDirty) ||
-        (page === "hold-reasons" && holdReasonsDirty)
+        (page === "hold-reasons" && holdReasonsDirty) ||
+        (page === "close-out" && closeOutDirty)
       )
         setLeaving(() => go);
       else go();
     },
-    [page, priorityDirty, holdReasonsDirty],
+    [page, priorityDirty, holdReasonsDirty, closeOutDirty],
   );
   // Request links (#167) are an Admin's, like AI settings.
   const requestLinksApi = useMemo(() => createRequestLinksApi(), []);
@@ -455,6 +459,7 @@ export function Shell({
             : (page === "ai" && !mayAi) ||
                 (page === "priority" && !mayPriority) ||
                 (page === "hold-reasons" && !mayPriority) ||
+                (page === "close-out" && !mayPriority) ||
                 (page === "request-links" && !mayRequestLinks) ||
                 (page === "crews" && !mayCrews)
               ? managesSites(session)
@@ -913,7 +918,7 @@ export function Shell({
     <AuditContext.Provider value={auditContext}>
       <ReviewContext.Provider value={reviewContext}>
         <div
-          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "request-links" || settings === "crews" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "crews" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -1031,6 +1036,9 @@ export function Shell({
                 onHoldReasons: mayPriority
                   ? () => setPage("hold-reasons")
                   : undefined,
+                onCloseOut: mayPriority
+                  ? () => setPage("close-out")
+                  : undefined,
                 onRequestLinks,
                 onCrews: mayCrews ? () => setPage("crews") : undefined,
               }}
@@ -1057,6 +1065,12 @@ export function Shell({
                 onAudit: mayTrail ? () => openTrail(null) : undefined,
                 onAi: mayAi ? () => setPage("ai") : undefined,
                 onPriority: mayPriority ? () => setPage("priority") : undefined,
+                onHoldReasons: mayPriority
+                  ? () => setPage("hold-reasons")
+                  : undefined,
+                onCloseOut: mayPriority
+                  ? () => setPage("close-out")
+                  : undefined,
                 onCrews: mayCrews ? () => setPage("crews") : undefined,
               }}
               onSignedOut={sites.onSitesChanged}
@@ -1085,6 +1099,9 @@ export function Shell({
                 onAi: mayAi ? () => guard(() => setPage("ai")) : undefined,
                 onHoldReasons: mayPriority
                   ? () => guard(() => setPage("hold-reasons"))
+                  : undefined,
+                onCloseOut: mayPriority
+                  ? () => guard(() => setPage("close-out"))
                   : undefined,
                 onRequestLinks: onRequestLinks
                   ? () => guard(onRequestLinks)
@@ -1120,6 +1137,9 @@ export function Shell({
                 onPriority: mayPriority
                   ? () => guard(() => setPage("priority"))
                   : undefined,
+                onCloseOut: mayPriority
+                  ? () => guard(() => setPage("close-out"))
+                  : undefined,
                 onRequestLinks: onRequestLinks
                   ? () => guard(onRequestLinks)
                   : undefined,
@@ -1128,6 +1148,43 @@ export function Shell({
                   : undefined,
               }}
               onDirty={setHoldReasonsDirty}
+              onRefused={sites.onSitesChanged}
+            />
+          ) : settings === "close-out" && workOrders ? (
+            <CloseOutSettingsPage
+              key={site.id}
+              session={session}
+              organisation={sites.organisation}
+              api={workOrders.api}
+              online={sites.online}
+              layout={layout}
+              notify={notify}
+              nav={{
+                onSites: managesSites(session)
+                  ? () => guard(() => setPage("sites"))
+                  : undefined,
+                onPeople: mayPeople
+                  ? () => guard(() => setPage("people"))
+                  : undefined,
+                onAssetTypes: () => guard(() => setPage("asset-types")),
+                onAudit: mayTrail
+                  ? () => guard(() => openTrail(null))
+                  : undefined,
+                onAi: mayAi ? () => guard(() => setPage("ai")) : undefined,
+                onPriority: mayPriority
+                  ? () => guard(() => setPage("priority"))
+                  : undefined,
+                onHoldReasons: mayPriority
+                  ? () => guard(() => setPage("hold-reasons"))
+                  : undefined,
+                onRequestLinks: onRequestLinks
+                  ? () => guard(onRequestLinks)
+                  : undefined,
+                onCrews: mayCrews
+                  ? () => guard(() => setPage("crews"))
+                  : undefined,
+              }}
+              onDirty={setCloseOutDirty}
               onRefused={sites.onSitesChanged}
             />
           ) : settings === "crews" && workOrders?.schedule ? (
@@ -1150,6 +1207,9 @@ export function Shell({
                 onPriority: mayPriority ? () => setPage("priority") : undefined,
                 onHoldReasons: mayPriority
                   ? () => setPage("hold-reasons")
+                  : undefined,
+                onCloseOut: mayPriority
+                  ? () => setPage("close-out")
                   : undefined,
                 onRequestLinks,
               }}
@@ -1182,6 +1242,7 @@ export function Shell({
               onHoldReasons={
                 mayPriority ? () => setPage("hold-reasons") : undefined
               }
+              onCloseOut={mayPriority ? () => setPage("close-out") : undefined}
               onRequestLinks={onRequestLinks}
               onCrews={mayCrews ? () => setPage("crews") : undefined}
             />

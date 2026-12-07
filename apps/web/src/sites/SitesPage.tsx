@@ -17,6 +17,7 @@ import { aiCopy } from "../ai-copy.ts";
 import { assetTypesCopy } from "../asset-types-copy.ts";
 import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { auditCopy } from "../audit-copy.ts";
+import { closeOutSettingsCopy } from "../close-out-settings-copy.ts";
 import { holdReasonsCopy } from "../hold-reasons-copy.ts";
 import { peopleCopy } from "../people-copy.ts";
 import { priorityCopy } from "../priority-copy.ts";
@@ -61,6 +62,8 @@ export interface SitesPageProps {
   onPriority?: () => void;
   /** Opens Settings › Hold reasons (#158 / #151); absent when the person may not. */
   onHoldReasons?: () => void;
+  /** Opens Settings › Close-out (#162); absent when the person may not. */
+  onCloseOut?: () => void;
   /** Opens Settings › Request links for the open site; absent when the person may not. */
   onRequestLinks?: () => void;
   /** Opens Settings › Crews & shifts for the open site; absent when the person may not. */
@@ -81,6 +84,7 @@ export function SettingsTray({
   onAi,
   onPriority,
   onHoldReasons,
+  onCloseOut,
   onRequestLinks,
   onCrews,
   onClose,
@@ -90,6 +94,7 @@ export function SettingsTray({
     | "ai"
     | "priority"
     | "hold-reasons"
+    | "close-out"
     | "request-links"
     | "crews";
   organisation: string;
@@ -103,6 +108,8 @@ export function SettingsTray({
   onAi?: () => void;
   onPriority?: () => void;
   onHoldReasons?: () => void;
+  /** Opens Settings › Close-out (#162); absent when the person may not. */
+  onCloseOut?: () => void;
   /** Opens Settings › Request links (#167); absent when the person may not. */
   onRequestLinks?: () => void;
   /** Opens Settings › Crews & shifts (#157); absent when the person may not. */
@@ -115,6 +122,7 @@ export function SettingsTray({
       | "ai"
       | "priority"
       | "hold-reasons"
+      | "close-out"
       | "request-links"
       | "crews",
     onOpen: (() => void) | undefined,
@@ -178,6 +186,7 @@ export function SettingsTray({
         {onAi ||
         onPriority ||
         onHoldReasons ||
+        onCloseOut ||
         onRequestLinks ||
         onCrews ||
         current !== "sites" ? (
@@ -218,6 +227,21 @@ export function SettingsTray({
                   {holdReasonsCopy.navLabel}
                   <span className="settings-item-help">
                     {holdReasonsCopy.navHelper}
+                  </span>
+                </span>
+              </>,
+            )
+          : null}
+        {onCloseOut || current === "close-out"
+          ? item(
+              "close-out",
+              onCloseOut,
+              <>
+                <Icon id="check-circle" size={iconSize.small} />
+                <span className="settings-item-text">
+                  {closeOutSettingsCopy.navLabel}
+                  <span className="settings-item-help">
+                    {closeOutSettingsCopy.navHelper}
                   </span>
                 </span>
               </>,
@@ -393,6 +417,7 @@ export function SitesPage({
   onAi,
   onPriority,
   onHoldReasons,
+  onCloseOut,
   onRequestLinks,
   onCrews,
 }: SitesPageProps) {
@@ -487,6 +512,7 @@ export function SitesPage({
       onAi={onAi}
       onPriority={onPriority}
       onHoldReasons={onHoldReasons}
+      onCloseOut={onCloseOut}
       onRequestLinks={onRequestLinks}
       onCrews={onCrews}
       onClose={
