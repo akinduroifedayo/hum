@@ -289,10 +289,10 @@ test("two phones that both start the close-out clash by field, never overwrite",
   );
   assert.ok(clash?.record, "expected non-null record for close-out clash");
   assert.match(clash.record.code ?? "", /^WO-/);
-  assert.equal(clash.record.field_version, now.field_versions.cause);
+  assert.equal(clash.record.field_version, now.field_versions.cause ?? 0);
 
   const actRes = await s.h.app.request(
-    `http://hum.test/api/sites/${s.site.id}/records/work_order/${s.order}/activity`,
+    `http://hum.test/api/sites/${s.site.id}/audit?table=work_order&record=${s.order}`,
     { headers: s.h.bearer(supToken) },
   );
   assert.equal(actRes.status, 200);
