@@ -1,4 +1,4 @@
-// i18n-ignore-file: start-up messages for whoever hosts Hum, printed to the server log before it serves anyone
+import { t } from "@hum/i18n/server";
 import pg from "pg";
 
 const LOGIN_QUERY = `
@@ -41,19 +41,22 @@ export async function databaseLoginProblem(
     ).rows[0].ok;
 
   const reason = row.superuser
-    ? "is a superuser"
+    ? t("server.database-login.databaseLoginProblem.reason")
     : row.owner
-      ? "owns the schema, tables or functions in public (or is a member of a role that does)"
+      ? t("server.database-login.databaseLoginProblem.reason.2")
       : row.create_role
-        ? "can create roles"
+        ? t("server.database-login.databaseLoginProblem.reason.3")
         : replication
           ? "may set session_replication_role"
           : null;
   if (!reason) return null;
   return (
-    `Hum won't start: its database login "${row.login}" ${reason}, so it could switch off the audit trail. ` +
-    "Set DATABASE_URL to a login that is not a superuser and owns nothing, with only SELECT, INSERT and UPDATE on the tables and USAGE on the sequences. " +
-    'README.md, "Host Hum yourself", shows how.'
+    t("server.database-login.databaseLoginProblem", {
+      login: row.login,
+      reason,
+    }) +
+    t("server.database-login.databaseLoginProblem.2") +
+    t("server.database-login.databaseLoginProblem.3")
   );
 }
 
@@ -99,36 +102,37 @@ const CAUSES: Record<string, Cause> = {
     // pg's connectionTimeoutMillis error carries no code.
     message: /timeout/i,
     line: (_, at) =>
-      `the database at ${at} did not answer, and Hum exits because it can't confirm its database login is safe. ` +
-      "Check that PostgreSQL is running and that DATABASE_URL's host and port are right.",
+      t("server.database-login.CAUSES.notAnswering.line", { at }) +
+      t("server.database-login.CAUSES.notAnswering.line.2"),
   },
   unreadableUrl: {
     codes: ["ERR_INVALID_URL"],
-    line: () =>
-      "DATABASE_URL is not a connection URL it can read. Check it has the form postgres://login:password@host:port/database.",
+    line: () => t("server.database-login.CAUSES.unreadableUrl.line"),
   },
   wrongPassword: {
     codes: ["28P01"],
     line: (_, at) =>
-      `the database at ${at} refused the password for its login. Check the password in DATABASE_URL.`,
+      t("server.database-login.CAUSES.wrongPassword.line", { at }),
   },
   loginRefused: {
     codes: ["28000"],
     line: (_, at) =>
-      `the database at ${at} refused its login (the role doesn't exist or pg_hba.conf doesn't allow it). ` +
-      "Check the login in DATABASE_URL and the server's pg_hba.conf.",
+      t("server.database-login.CAUSES.loginRefused.line", { at }) +
+      t("server.database-login.CAUSES.loginRefused.line.2"),
   },
   unknownDatabase: {
     codes: ["3D000"],
     line: (where, at) =>
-      `the database "${where.database}" doesn't exist on ${at}. ` +
-      'Create it or fix the name in DATABASE_URL; README.md, "Host Hum yourself", shows how.',
+      t("server.database-login.CAUSES.unknownDatabase.line", {
+        database: where.database,
+        at,
+      }) + t("server.database-login.CAUSES.unknownDatabase.line.2"),
   },
   stillStarting: {
     codes: ["57P03"],
     line: (_, at) =>
-      `PostgreSQL at ${at} is still starting up. Hum exits and should be restarted by its host; ` +
-      'README.md, "Host Hum yourself", has the restart policy.',
+      t("server.database-login.CAUSES.stillStarting.line", { at }) +
+      t("server.database-login.CAUSES.stillStarting.line.2"),
   },
 };
 
@@ -154,10 +158,14 @@ export function databaseUnreachableMessage(
   const cause = Object.values(CAUSES).find((c) =>
     code ? c.codes.includes(code) : c.message?.test(message),
   );
-  if (cause) return `Hum won't start: ${cause.line(where, at)}`;
+  if (cause)
+    return t("server.database-login.databaseUnreachableMessage", {
+      line: cause.line(where, at),
+    });
   // pg's server messages and Node's socket errors carry no password.
-  return (
-    `Hum won't start: it could not check its database login on ${at}, database "${where.database}" ` +
-    `(${code ? `${code}: ` : ""}${message}).`
-  );
+  return t("server.database-login.databaseUnreachableMessage.2", {
+    at,
+    database: where.database,
+    error: code ? `${code}: ${message}` : message,
+  });
 }

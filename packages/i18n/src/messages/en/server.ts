@@ -338,6 +338,7 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.login.email": "Email",
   "server.audit-columns.AUDIT_COLUMNS.organisation.name": "Name",
   "server.audit-columns.AUDIT_COLUMNS.organisation.units": "Units",
+  "server.audit-columns.AUDIT_COLUMNS.organisation.units.us": "US",
   "server.audit-columns.AUDIT_COLUMNS.organisation.units.metric": "Metric",
   "server.audit-columns.AUDIT_COLUMNS.person.name": "Name",
   "server.audit-columns.AUDIT_COLUMNS.person.company_role": "Company role",
@@ -601,4 +602,37 @@ export const server = {
     "Why they couldn't",
   "server.audit-columns.AUDIT_COLUMNS.closeout_ai_field.confirm_note": "Reason",
   "server.audit-columns.AUDIT_COLUMNS.work_order.sub_type_id": "Sub-type",
+  "server.database-login.databaseLoginProblem.reason": "is a superuser",
+  "server.database-login.databaseLoginProblem.reason.2":
+    "owns the schema, tables or functions in public (or is a member of a role that does)",
+  "server.database-login.databaseLoginProblem.reason.3": "can create roles",
+  "server.database-login.databaseLoginProblem":
+    'Hum won\'t start: its database login "{login}" {reason}, so it could switch off the audit trail. ',
+  "server.database-login.databaseLoginProblem.2":
+    "Set DATABASE_URL to a login that is not a superuser and owns nothing, with only SELECT, INSERT and UPDATE on the tables and USAGE on the sequences. ",
+  "server.database-login.databaseLoginProblem.3":
+    'README.md, "Host Hum yourself", shows how.',
+  "server.database-login.CAUSES.notAnswering.line":
+    "the database at {at} did not answer, and Hum exits because it can't confirm its database login is safe. ",
+  "server.database-login.CAUSES.notAnswering.line.2":
+    "Check that PostgreSQL is running and that DATABASE_URL's host and port are right.",
+  "server.database-login.CAUSES.unreadableUrl.line":
+    "DATABASE_URL is not a connection URL it can read. Check it has the form postgres://login:password@host:port/database.",
+  "server.database-login.CAUSES.wrongPassword.line":
+    "the database at {at} refused the password for its login. Check the password in DATABASE_URL.",
+  "server.database-login.CAUSES.loginRefused.line":
+    "the database at {at} refused its login (the role doesn't exist or pg_hba.conf doesn't allow it). ",
+  "server.database-login.CAUSES.loginRefused.line.2":
+    "Check the login in DATABASE_URL and the server's pg_hba.conf.",
+  "server.database-login.CAUSES.unknownDatabase.line":
+    'the database "{database}" doesn\'t exist on {at}. ',
+  "server.database-login.CAUSES.unknownDatabase.line.2":
+    'Create it or fix the name in DATABASE_URL; README.md, "Host Hum yourself", shows how.',
+  "server.database-login.CAUSES.stillStarting.line":
+    "PostgreSQL at {at} is still starting up. Hum exits and should be restarted by its host; ",
+  "server.database-login.CAUSES.stillStarting.line.2":
+    'README.md, "Host Hum yourself", has the restart policy.',
+  "server.database-login.databaseUnreachableMessage": "Hum won't start: {line}",
+  "server.database-login.databaseUnreachableMessage.2":
+    'Hum won\'t start: it could not check its database login on {at}, database "{database}" ({error}).',
 } as const satisfies Catalog;

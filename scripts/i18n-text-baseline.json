@@ -4,7 +4,6 @@
   "apps/server/src/assets.ts": 1,
   "apps/server/src/auth.ts": 1,
   "apps/server/src/close-out.ts": 1,
-  "apps/server/src/database-login.ts": 18,
   "apps/server/src/passwords.ts": 1,
   "apps/server/src/request-suggestions.ts": 1,
   "apps/server/src/sync.ts": 1,

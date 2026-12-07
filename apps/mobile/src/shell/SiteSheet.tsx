@@ -1,4 +1,4 @@
-import { currentSite, type Session } from "@hum/session";
+import { currentSite, roleName, type Session } from "@hum/session";
 import { radius, shadows, spacing } from "@hum/tokens";
 import {
   Children,
@@ -313,7 +313,7 @@ function Row({
   return (
     <SheetButton
       label={row.site.name}
-      spokenLabel={`${row.site.name}, ${row.site.code}, ${row.role}`}
+      spokenLabel={`${row.site.name}, ${row.site.code}, ${roleName(row.role)}`}
       detail={siteDetail(row, large)}
       selected={row.current}
       radio={android && choosing}

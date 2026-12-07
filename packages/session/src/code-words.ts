@@ -111,8 +111,10 @@ export const roleName = (role: Role): string => ROLE_NAMES[role];
 export const auditKindName = (kind: AuditKind): string => KIND_NAMES[kind];
 export const auditSourceName = (source: AuditSource): string =>
   SOURCE_NAMES[source];
-export const auditActivityName = (kind: AuditActivityKind): string =>
-  ACTIVITY_NAMES[kind];
+export const auditActivityName = (kind: string): string =>
+  Object.hasOwn(ACTIVITY_NAMES, kind)
+    ? ACTIVITY_NAMES[kind as AuditActivityKind]
+    : kind;
 /** A starter drawing's name by its id, or undefined for an unknown id. */
 export const drawingName = (id: string): string | undefined =>
   Object.hasOwn(DRAWING_NAMES, id) ? DRAWING_NAMES[id] : undefined;

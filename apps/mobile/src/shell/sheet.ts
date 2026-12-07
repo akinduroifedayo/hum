@@ -5,6 +5,7 @@ import {
   manageGroup,
   mayHere,
   type Role,
+  roleName,
   roleShownAt,
   type Session,
   type Site,
@@ -56,8 +57,8 @@ const manageRows: Record<ManageItem, SheetRow> = {
 
 export function accountLine(session: Session): string {
   return session.companyRole
-    ? `${session.companyRole} · ${sheet.allSites}`
-    : `${currentRole(session)} · ${currentSite(session).name}`;
+    ? `${roleName(session.companyRole)} · ${sheet.allSites}`
+    : `${roleName(currentRole(session))} · ${currentSite(session).name}`;
 }
 
 export function siteDetail(
@@ -65,8 +66,8 @@ export function siteDetail(
   largeText: boolean,
 ): string {
   return row.current && largeText
-    ? `${row.role} · ${sheet.currentSite}`
-    : row.role;
+    ? `${roleName(row.role)} · ${sheet.currentSite}`
+    : roleName(row.role);
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   type RoleChangeAnswer,
   type RoleEdit,
   roleEditChange,
+  roleName,
   type Site,
   signInLockedUntil,
   siteClock,
@@ -74,12 +75,12 @@ function RoleChips({
     <span className="role-chips">
       {roles.map((r) => (
         <span key={r} className={`role-chip${muted ? " is-muted" : ""}`}>
-          {r}
+          {roleName(r)}
         </span>
       ))}
       {inherited ? (
         <span className="role-chip is-inherited">
-          {peopleCopy.inherited(inherited)}
+          {peopleCopy.inherited(roleName(inherited))}
         </span>
       ) : null}
     </span>
@@ -269,7 +270,9 @@ function RolesSection({
               <Icon id="building" size={iconSize.compact} />
             </span>
             <span className="site-role-name">
-              {person.company_role ?? peopleCopy.noCompanyRole}
+              {person.company_role
+                ? roleName(person.company_role)
+                : peopleCopy.noCompanyRole}
             </span>
             {companyEdit && mayMakeRoleEdit(person, companyEdit) ? (
               <ChangeButton

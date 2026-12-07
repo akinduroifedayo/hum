@@ -614,7 +614,7 @@ export const AUDIT_COLUMNS = perLanguage(
         units: oneOf(
           t("server.audit-columns.AUDIT_COLUMNS.organisation.units"),
           {
-            us: "US",
+            us: t("server.audit-columns.AUDIT_COLUMNS.organisation.units.us"),
             metric: t(
               "server.audit-columns.AUDIT_COLUMNS.organisation.units.metric",
             ),

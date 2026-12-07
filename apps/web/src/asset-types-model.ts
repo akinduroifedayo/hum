@@ -6,7 +6,6 @@ import {
   type AssetTypeFieldInput,
   type AssetTypeOptionInput,
   type AssetTypesView,
-  assetTypeDrawings,
   assetTypeProblemMessages,
   type CriticalityAnswers,
   type CriticalityLevel,
@@ -14,6 +13,7 @@ import {
   criticalityLabels,
   criticalityLevel,
   criticalitySetBy,
+  drawingName as drawingLabel,
   type FieldKind,
   fieldInputProblem,
   fieldKindLabels,
@@ -616,7 +616,7 @@ export function usedOnText(used: number, total: number): string {
 // Drawings
 
 export function drawingName(id: string | null): string | null {
-  return assetTypeDrawings.find((d) => d.id === id)?.name ?? null;
+  return id === null ? null : (drawingLabel(id) ?? null);
 }
 
 // Activity

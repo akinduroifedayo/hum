@@ -19,6 +19,7 @@ import {
   type Role,
   type RoleChangeAnswer,
   type RoleEdit,
+  roleName,
   type TakenPerson,
 } from "@hum/session";
 import type { PeopleFailure, PeopleResult } from "./people-api.ts";
@@ -112,9 +113,9 @@ export function abilities(
 export function rolesThatEnd(person: PersonDetail): string[] {
   const lines = person.sites
     .filter((s) => s.roles.length > 0)
-    .map((s) => `${s.roles.join(", ")} · ${s.name}`);
+    .map((s) => `${s.roles.map(roleName).join(", ")} · ${s.name}`);
   if (person.company_role)
-    lines.push(`${person.company_role} · ${peopleCopy.everySite}`);
+    lines.push(`${roleName(person.company_role)} · ${peopleCopy.everySite}`);
   return lines;
 }
 
@@ -125,9 +126,11 @@ export function rolesSummary(person: {
 }): string {
   const parts = person.sites
     .filter((s) => s.roles.length > 0)
-    .map((s) => peopleCopy.roleAtSite(s.roles.join(", "), s.name));
+    .map((s) =>
+      peopleCopy.roleAtSite(s.roles.map(roleName).join(", "), s.name),
+    );
   if (person.company_role)
-    parts.push(peopleCopy.roleEverySite(person.company_role));
+    parts.push(peopleCopy.roleEverySite(roleName(person.company_role)));
   return parts.join(" · ");
 }
 

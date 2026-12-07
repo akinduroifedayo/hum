@@ -4,6 +4,7 @@ import {
   type AssetTypeCommand,
   type AssetTypeDetail,
   assetTypeDrawings,
+  drawingName,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
@@ -24,7 +25,7 @@ const BLANK = "";
 const NONE = "none";
 
 const drawingLabel = (id: string | null) =>
-  assetTypeDrawings.find((d) => d.id === id)?.name ?? newType.noDrawing;
+  id === null ? newType.noDrawing : (drawingName(id) ?? newType.noDrawing);
 
 type Props =
   | {
@@ -219,7 +220,7 @@ function DrawingPicker({
     { id: NONE, name: newType.noDrawing },
     ...assetTypeDrawings.map((d) => ({
       id: d.id as string,
-      name: d.name as string,
+      name: drawingName(d.id) ?? d.name,
     })),
   ];
   return (
