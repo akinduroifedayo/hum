@@ -826,6 +826,8 @@ function Input({
   error,
   value,
   onChange,
+  onFocus,
+  highlighted,
   multiline,
   placeholder,
 }: {
@@ -834,6 +836,8 @@ function Input({
   error?: string | null;
   value: string;
   onChange: (text: string) => void;
+  onFocus?: () => void;
+  highlighted?: boolean;
   multiline?: boolean;
   placeholder?: string;
 }) {
@@ -847,6 +851,7 @@ function Input({
         accessibilityLabel={label}
         value={value}
         onChangeText={onChange}
+        onFocus={onFocus}
         multiline={multiline}
         placeholder={placeholder}
         placeholderTextColor={colors.textMuted}
@@ -857,7 +862,11 @@ function Input({
           {
             color: colors.textPrimary,
             backgroundColor: colors.surface,
-            borderColor: error ? colors.redline : colors.hairline,
+            borderColor: error
+              ? colors.redline
+              : highlighted
+                ? colors.focus
+                : colors.hairline,
           },
         ]}
       />
@@ -1709,6 +1718,9 @@ function AddForm({
           <Input
             key={field}
             label={marker.label}
+            help={marker.help}
+            highlighted={marker.n !== undefined && marker.n === selected}
+            onFocus={() => setSelected(marker.n)}
             value={value}
             onChange={(next) =>
               dispatchPlate({
