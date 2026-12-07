@@ -879,6 +879,99 @@ export function moveWithCloseOut(
   return moveWorkOrder(store, order.id, move);
 }
 
+/**
+ * Whether the phone holds the site's lists: its setting row, or a pull of
+ * the site (a site with no row uses WO rule 11's). False only before the
+ * site's first page lands (P6, P7).
+ */
+export function closeOutListsKnown(
+  store: DeviceStore,
+  siteId: string,
+): boolean {
+  return (
+    store
+      .records("site_closeout_setting")
+      .some((r) => r.site_id === siteId && !r.data.deleted_at) ||
+    siteId in store.cursors()
+  );
+}
+
+/** Who last typed the close-out, as Hum stamped it; null when unsent or unknown. */
+export function closeOutEditorOf(
+  store: DeviceStore,
+  workOrderId: string,
+): string | null {
+  const by = store.record(CLOSE_OUT_TABLE, workOrderId)?.data.updated_by;
+  return typeof by === "string" && !by.includes(":") ? by : null;
+}
+
+/**
+ * A close-out edit or confirm that reached Hum after Close or Cancel (WO
+ * rule 18): its late receipt on this phone, or the open review entry pulled
+ * since. It waits in the supervisor review queue, never the Conflict Inbox.
+ */
+export function lateCloseOutShown(
+  store: DeviceStore,
+  workOrderId: string,
+): boolean {
+  return (
+    store
+      .outbox()
+      .some(
+        (e) =>
+          e.change.table === CLOSE_OUT_TABLE &&
+          e.change.record_id === workOrderId &&
+          e.receipt?.outcome === "late",
+      ) ||
+    store
+      .records("sync_conflict")
+      .some(
+        (r) =>
+          r.data.route === "review_queue" &&
+          r.data.status === "open" &&
+          r.data.table_name === CLOSE_OUT_TABLE &&
+          r.data.record_id === workOrderId,
+      )
+  );
+}
+
+export type CompleteResult =
+  | MoveResult
+  | { ok: false; closeout: CloseOutState }
+  | { ok: false; problem: "nothing_to_confirm" };
+
+/**
+ * Complete from the close-out sheet, with or without signal: saves what the
+ * person typed, stops while a required field is empty (saved, so nothing
+ * typed is lost), confirms it as theirs (the technician typing it confirms
+ * it) and queues the move to Complete.
+ */
+export function completeWithCloseOut(
+  store: DeviceStore,
+  order: { id: string; site_id: string; work_type: string; status: string },
+  changes: CloseOutChanges,
+  holds: readonly WorkOrderHold[],
+  now: string,
+): CompleteResult | CloseOutResult {
+  if (Object.keys(changes).length > 0) {
+    const saved = saveCloseOut(store, order, changes);
+    if (!saved.ok) return saved;
+  }
+  const state = closeOutStateOf(store, order, holds, now);
+  if (state.missing.length > 0) return { ok: false, closeout: state };
+  if (state.unconfirmed) {
+    const confirmed = confirmCloseOut(store, order.id);
+    if (!confirmed.ok) return { ok: false, problem: "nothing_to_confirm" };
+  }
+  return moveWithCloseOut(
+    store,
+    order,
+    { kind: "complete", from: order.status as WorkOrderMove["from"] },
+    holds,
+    now,
+  );
+}
+
 /** Part names typed earlier at the site as the phone has them (Q11). */
 export function partSuggestionsOf(
   store: DeviceStore,
