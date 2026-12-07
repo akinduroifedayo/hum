@@ -359,6 +359,23 @@ export const ROUTE_RULES = {
   "GET /api/document-versions/:id/parts": read,
   "PUT /api/document-versions/:id/parts/:index": editDocuments,
   "GET /api/document-versions/:id/content": read,
+  "GET /api/work-orders/:id/documents": read,
+  "POST /api/document-versions/:id/approve": {
+    kind: "action",
+    action: "approveSafetyProcedure",
+  },
+  "POST /api/work-orders/:id/documents/:documentId/use": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
+  "PUT /api/documents/:id/keep-on-phones": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
+  "GET /api/phone-documents": {
+    kind: "identity",
+    why: "the signed-in person's own assigned work, at sites they read (Doc rule 7)",
+  },
   "POST /api/sync/pull": read,
   "POST /api/sync/push": { kind: "sync" },
 } as const satisfies Record<string, RouteRule>;
