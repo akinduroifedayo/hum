@@ -4,9 +4,11 @@ import { test } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   addDays,
+  type NumberedBaseline,
   type Role,
   siteToday,
   type WeekBaseline,
+  type WeekLockEvent,
   type WeekReport,
   type WeekScheduleChange,
   weekStartOf,
@@ -29,6 +31,8 @@ type Answer = {
   baseline: WeekBaseline | null;
   changes: WeekScheduleChange[];
   report: WeekReport | null;
+  baselines: NumberedBaseline[];
+  events: WeekLockEvent[];
   entries?: Array<{
     action: string;
     kind: string;
@@ -172,6 +176,8 @@ test("only the Planner locks or unlocks a week; every reader sees it, and a week
     baseline: null,
     changes: [],
     report: null,
+    baselines: [],
+    events: [],
   });
 
   for (const start of [addDays(s.week, 1), "2026-02-30", "next-week"]) {
@@ -302,6 +308,71 @@ test("a Planner locks a week; Hum reports compliance and Break-in work against i
     [
       ["Week unlocked", "Shutdown moved to next week"],
       ["Week locked", null],
+    ],
+  );
+});
+
+test("a relock keeps every baseline, numbered with its own report, and every lock and unlock with its reason, and a phone pulls them", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const belt = await s.order("Replace drive belt", s.week, s.dana);
+  const first = await s.call("Planner", "POST", `${s.weekPath()}/lock`, {});
+  assert.equal(first.status, 200);
+  await s.move(s.planner, belt, "planned", "scheduled");
+  await s.move(s.dana, belt, "in_progress", "complete");
+  const unlocked = await s.call("Planner", "POST", `${s.weekPath()}/unlock`, {
+    reason: "Shutdown moved to next week",
+  });
+  assert.equal(unlocked.status, 200);
+  const guard = await s.order("Refit guard on M-304", addDays(s.week, 2));
+  const second = await s.call("Planner", "POST", `${s.weekPath()}/lock`, {});
+  assert.equal(second.status, 200);
+  const firstId = first.body.week?.baseline_id;
+  const secondId = second.body.week?.baseline_id;
+  assert.notEqual(firstId, secondId);
+
+  const read = await s.call("Viewer", "GET", s.weekPath());
+  assert.equal(read.status, 200);
+  assert.deepEqual(
+    read.body.baselines.map((b) => [
+      b.number,
+      b.baseline.id,
+      b.baseline.entries.map((e) => e.work_order_id),
+      b.report.complianceText,
+    ]),
+    [
+      [2, secondId, [belt, guard], "1 of 2 · 50%"],
+      [1, firstId, [belt], "1 of 1 · 100%"],
+    ],
+  );
+  assert.deepEqual(read.body.baseline, read.body.baselines[0]?.baseline);
+  assert.deepEqual(read.body.report, read.body.baselines[0]?.report);
+  assert.deepEqual(
+    read.body.events.map((e) => [
+      e.kind,
+      e.baseline_id,
+      e.reason,
+      e.actor_name,
+    ]),
+    [
+      ["locked", secondId, null, "Priya Nair"],
+      ["unlocked", firstId, "Shutdown moved to next week", "Priya Nair"],
+      ["locked", firstId, null, "Priya Nair"],
+    ],
+  );
+
+  const phone = await s.h.device(s.dana, "dana-phone");
+  await phone.engine.syncUntilDrained();
+  assert.deepEqual(
+    phone.store
+      .records("planner_week_event")
+      .map((r) => r.data)
+      .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+      .map((e) => [e.kind, e.baseline_id, e.reason]),
+    [
+      ["locked", firstId, null],
+      ["unlocked", firstId, "Shutdown moved to next week"],
+      ["locked", secondId, null],
     ],
   );
 });
