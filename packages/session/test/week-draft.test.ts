@@ -4,6 +4,7 @@ import {
   type DraftPlacement,
   editDraftPlacement,
   isWeekStart,
+  type Proposal,
   proposeWeekDraft,
   type SiteCrew,
   type SiteShift,
@@ -382,6 +383,59 @@ describe("editing a draft week (#175)", () => {
         { ...at(PUMP, "2026-12-09"), reason: "Same line as the belt" },
       ],
     });
+
+  it("starts each row with the work order's lead and start time, and keeps the Planner's pick through every edit", () => {
+    const led = { ...PUMP, lead_id: "p-dana", scheduled_start_time: "07:30" };
+    const week = ctx([BELT, led, FAN]);
+    const leads = (p: Proposal) =>
+      p.rows.map((r) => [r.order.id, r.lead_id, r.start_time]);
+    const proposal = proposeWeekDraft({
+      ...week,
+      placements: [at(BELT, "2026-12-09"), at(led, "2026-12-09")],
+    });
+    assert.deepEqual(leads(proposal), [
+      ["wo-belt", null, null],
+      ["wo-pump", "p-dana", "07:30"],
+    ]);
+    const picked = editDraftPlacement(
+      proposal,
+      "wo-belt",
+      {
+        day: "2026-12-09",
+        shiftId: "s-day",
+        crewId: "c-a",
+        leadId: "p-sam",
+        startTime: "06:15",
+      },
+      week,
+    );
+    const moved = editDraftPlacement(
+      picked,
+      "wo-belt",
+      { day: "2026-12-10", shiftId: "s-day", crewId: "c-a" },
+      week,
+    );
+    assert.deepEqual(leads(moved), [
+      ["wo-belt", "p-sam", "06:15"],
+      ["wo-pump", "p-dana", "07:30"],
+    ]);
+    const cleared = editDraftPlacement(
+      moved,
+      "wo-pump",
+      {
+        day: "2026-12-09",
+        shiftId: "s-day",
+        crewId: "c-a",
+        leadId: null,
+        startTime: null,
+      },
+      week,
+    );
+    assert.deepEqual(leads(cleared), [
+      ["wo-belt", "p-sam", "06:15"],
+      ["wo-pump", null, null],
+    ]);
+  });
 
   it("moves a row and works every preview out again", () => {
     const edited = editDraftPlacement(
