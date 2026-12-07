@@ -9,7 +9,11 @@ import {
   type WorkOrderDetail,
 } from "@hum/session";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
-import { readyToSchedule, startSyncHarness } from "./sync-harness.ts";
+import {
+  noCloseOutRequired,
+  readyToSchedule,
+  startSyncHarness,
+} from "./sync-harness.ts";
 
 // On hold with reasons, and each person's time (#158; WO rules 8, 9, 24).
 // Sample: WO-1039 Replace inlet filter on AC-02, Dana Reyes (lead) and
@@ -557,6 +561,150 @@ test("a timer stop keeps why it stopped: by the person, or switching work orders
     actions.includes("Timer paused for another work order"),
     actions.join(", "),
   );
+});
+
+test("Complete stops every running timer, as the person completing, with reason completed; nothing more on a repeat, a Close or work with no timer (#383)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  // Not about close-out (#162): its work types require none.
+  await noCloseOutRequired(s.h.pool, s.site.id);
+  const wo = await s.inProgress();
+  const time = (who: string, body: unknown) =>
+    s.call(who, "POST", `/api/work-orders/${wo}/time`, body);
+  const stops = async () =>
+    (
+      await s.h.pool.query<{
+        person_id: string;
+        ended_at: Date;
+        stop_reason: string;
+        hold_id: string | null;
+        created_by: string;
+      }>(
+        `SELECT person_id, ended_at, stop_reason, hold_id, created_by
+         FROM work_order_time WHERE work_order_id = $1 AND kind = 'stop'
+         ORDER BY ended_at, person_id`,
+        [wo],
+      )
+    ).rows;
+
+  assert.equal((await time("Dana", { kind: "start" })).status, 201);
+  assert.equal((await time("Marco", { kind: "start" })).status, 201);
+  const before = Date.now();
+  const done = await s.call("Dana", "POST", `/api/work-orders/${wo}/complete`, {
+    from: "in_progress",
+  });
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.equal(done.body.work_order?.status, "complete");
+  const stopped = await stops();
+  assert.deepEqual(
+    stopped.map((r) => [r.person_id, r.stop_reason, r.hold_id, r.created_by]),
+    [
+      [s.id("Dana"), "completed", null, s.id("Dana")],
+      [s.id("Marco"), "completed", null, s.id("Dana")],
+    ].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+  );
+  for (const r of stopped)
+    assert.ok(
+      r.ended_at.getTime() >= before - 1000 &&
+        r.ended_at.getTime() <= Date.now(),
+    );
+  const sheet = s.sheet(done.body);
+  for (const p of sheet.people) {
+    assert.equal(p.running, null);
+    assert.equal(p.stopped, null, "not a hold's stop");
+    assert.equal(p.intervals.at(-1)?.stop_reason, "completed");
+  }
+
+  // The trail says it in words, on the work order's Activity, by Dana.
+  const trail = await s.call(
+    "Admin",
+    "GET",
+    `/api/sites/${s.site.id}/audit?table=work_order&record=${wo}`,
+  );
+  const entries = (
+    (
+      trail.body as unknown as {
+        entries?: Array<{
+          table: string;
+          action: string;
+          actorName: string;
+          fields: Array<{ name: string; after: string | null }>;
+        }>;
+      }
+    ).entries ?? []
+  ).filter((e) => e.action === "Timer stopped by Complete");
+  assert.equal(entries.length, 2);
+  for (const e of entries) {
+    assert.equal(e.actorName, "Dana Reyes");
+    const field = (name: string) =>
+      e.fields.find((f) => f.name === name)?.after;
+    assert.equal(field("Why it stopped"), "Completed");
+    assert.equal(field("Entry"), "Timer stopped");
+  }
+  assert.deepEqual(
+    entries
+      .map((e) => e.fields.find((f) => f.name === "Whose time")?.after)
+      .sort(),
+    ["Dana Reyes", "Marco Velez"],
+  );
+
+  // A repeat is refused and stops nothing more; so does a Close.
+  const again = await s.call(
+    "Dana",
+    "POST",
+    `/api/work-orders/${wo}/complete`,
+    {
+      from: "in_progress",
+    },
+  );
+  assert.equal(again.body.error, "work_order_status_changed");
+  assert.equal((await stops()).length, 2);
+
+  // Back to In progress: only a timer started since stops at the next Complete.
+  const back = await s.call(
+    "Supervisor",
+    "POST",
+    `/api/work-orders/${wo}/back`,
+    {
+      from: "complete",
+      reason: "Filter seated wrong",
+    },
+  );
+  assert.equal(back.status, 200, JSON.stringify(back.body));
+  assert.equal((await time("Marco", { kind: "start" })).status, 201);
+  const second = await s.call(
+    "Marco",
+    "POST",
+    `/api/work-orders/${wo}/complete`,
+    { from: "in_progress" },
+  );
+  assert.equal(second.status, 200);
+  const third = (await stops()).slice(2);
+  assert.deepEqual(
+    third.map((r) => [r.person_id, r.created_by]),
+    [[s.id("Marco"), s.id("Marco")]],
+  );
+  // A start after Complete is normal (WO rule 18): it runs until Close.
+  assert.equal((await time("Dana", { kind: "start" })).status, 201);
+  const closed = await s.call(
+    "Supervisor",
+    "POST",
+    `/api/work-orders/${wo}/close`,
+    { from: "complete" },
+  );
+  assert.equal(closed.status, 200, JSON.stringify(closed.body));
+  assert.equal((await stops()).length, 3, "Close stops nothing");
+
+  // Work with no running timer: Complete writes no time.
+  const quiet = await s.inProgress();
+  const quietDone = await s.call(
+    "Dana",
+    "POST",
+    `/api/work-orders/${quiet}/complete`,
+    { from: "in_progress" },
+  );
+  assert.equal(quietDone.status, 200);
+  assert.deepEqual(quietDone.body.time, []);
 });
 
 test("an unmet permit or lockout check still holds back Start after a hold and resume (#158, #159)", async (t) => {
