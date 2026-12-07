@@ -205,7 +205,12 @@ function versionRefOf(value: unknown): VersionRef {
 }
 
 function waitingOf(value: unknown): WaitingVersion {
-  return { ...versionRefOf(value), approve: flag(object(value).approve) };
+  const v = object(value);
+  return {
+    ...versionRefOf(v),
+    ...(v.mime_type === undefined ? {} : { mime_type: text(v.mime_type) }),
+    approve: flag(v.approve),
+  };
 }
 
 function instructionStateOf(value: unknown): InstructionState {
@@ -414,10 +419,11 @@ export function documentsApi(
         { ...auth, method: "GET" },
         parseWorkOrderDocuments,
       ),
-    approve: (version: string) =>
+    /** `digest`: of the file as this phone rendered it, so Hum approves only its own bytes. */
+    approve: (version: string, digest: string) =>
       call(
         `/api/document-versions/${id(version)}/approve`,
-        { ...auth, method: "POST", body: {} },
+        { ...auth, method: "POST", body: { digest } },
         parseWorkOrderDocuments,
       ),
     useVersion: (
