@@ -48,6 +48,7 @@ import {
   type PullResponse,
   type Receipt,
   type RefusalReason,
+  reasonProblem,
   type ServerRow,
   SYNC_REGISTRY,
   type SyncedTable,
@@ -534,6 +535,10 @@ interface Author {
   access_generation: number;
 }
 
+async function setReason(tx: ActorTx, reason: string): Promise<void> {
+  await tx.client.query("SELECT set_config('hum.reason', $1, true)", [reason]);
+}
+
 /** The site's asset lock, which every asset command and create takes before any row lock. */
 async function lockAssets(tx: ActorTx, siteId: string): Promise<void> {
   await tx.client.query(
@@ -644,13 +649,18 @@ export function createSyncService({
     }
 
     let current: Pick<RecordFields, "version" | "field_versions"> = row;
-    if (Object.keys(write).length > 0)
+    if (Object.keys(write).length > 0) {
+      // A locked week's change record reads the reason from this write.
+      const reason = change.reason?.trim();
+      if (reason) await setReason(tx, reason);
       current = await updateRecord(
         tx,
         entry.table,
         change.record_id,
         forDb(write),
       );
+      if (reason) await setReason(tx, "");
+    }
 
     const conflicts: ConflictRef[] = [];
     for (const clash of clashes) {
@@ -2197,6 +2207,8 @@ export function createSyncService({
       [who.person_id, change.site_id],
     );
     if (visible.rows.length === 0) return refuse(change, "not_a_member");
+    const reasonRefused = reasonProblem(change);
+    if (reasonRefused) return refuse(change, "invalid", reasonRefused);
     if (
       change.resends !== undefined &&
       ((change.op !== "create" && change.op !== "update") ||
