@@ -14,7 +14,12 @@ import {
   timeSheet,
 } from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
-import { DeviceStore } from "@hum/sync/device";
+import {
+  DeviceStore,
+  SyncEngine,
+  type Transport,
+  TransportError,
+} from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import {
   addPart,
@@ -526,11 +531,16 @@ const orderRow = (): SyncedRow =>
     scheduled_start_time: null,
   });
 
-function phone(extra: SyncedRow[] = [], pulled = true): DeviceStore {
+function phone(
+  extra: SyncedRow[] = [],
+  pulled = true,
+  isOffline?: () => boolean,
+): DeviceStore {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-closeout-sheet-"));
   dirs.push(dir);
   const store = DeviceStore.open(
     nodeSqliteDriver(path.join(dir, "phone.sqlite")),
+    isOffline,
   );
   if (pulled)
     store.applyPull({
@@ -592,6 +602,79 @@ describe("Complete from the sheet on the phone, with no signal (#162)", () => {
     );
     assert.equal(order?.status, "complete");
     assert.equal(order?.sync, "saved_on_device");
+  });
+
+  it("marks the save, confirm and Complete made offline when the signal dropped after the sheet opened (#396)", async () => {
+    // The phone still thinks it is online when Marco completes, so each
+    // change is queued with made_offline false; the first upload try then
+    // finds no connection.
+    const store = phone([], true, () => false);
+    logTime(store, WO, MARCO, {
+      kind: "manual",
+      started_at: at("08:00"),
+      ended_at: at("09:40"),
+    });
+    const done = completeWithCloseOut(store, WO, typed, holds(store), now());
+    assert.deepEqual(done, { ok: true, id: ORDER });
+    const noConnection: Transport = {
+      push: () => Promise.reject(new TransportError("push failed: offline")),
+      pull: () => Promise.reject(new TransportError("pull failed: offline")),
+    };
+    assert.equal(await new SyncEngine(store, noConnection).push(), false);
+
+    const sent: [string, string, boolean | undefined][] = [];
+    const back: Transport = {
+      async push({ changes }) {
+        for (const c of changes)
+          if (c.table !== "work_order_time")
+            sent.push([c.table, c.op, c.made_offline]);
+        return {
+          receipts: changes.map((c) => ({
+            change_id: c.change_id,
+            outcome: "applied" as const,
+            record_version: 1,
+            field_versions: {},
+            conflicts: [],
+          })),
+        };
+      },
+      pull: () => Promise.reject(new TransportError("not needed")),
+    };
+    assert.equal(await new SyncEngine(store, back).push(), true);
+    assert.deepEqual(sent, [
+      ["work_order_closeout", "create", true],
+      ["work_order_closeout", "command", true],
+      ["work_order", "command", true],
+    ]);
+  });
+
+  it("keeps made_offline false when the first upload try reaches Hum", async () => {
+    const store = phone([], true, () => false);
+    logTime(store, WO, MARCO, {
+      kind: "manual",
+      started_at: at("08:00"),
+      ended_at: at("09:40"),
+    });
+    assert.ok(completeWithCloseOut(store, WO, typed, holds(store), now()).ok);
+    const sent: boolean[] = [];
+    const online: Transport = {
+      async push({ changes }) {
+        for (const c of changes)
+          if (c.table !== "work_order_time") sent.push(c.made_offline === true);
+        return {
+          receipts: changes.map((c) => ({
+            change_id: c.change_id,
+            outcome: "applied" as const,
+            record_version: 1,
+            field_versions: {},
+            conflicts: [],
+          })),
+        };
+      },
+      pull: () => Promise.reject(new TransportError("not needed")),
+    };
+    assert.equal(await new SyncEngine(store, online).push(), true);
+    assert.deepEqual(sent, [false, false, false]);
   });
 
   it("keeps what was typed and queues neither confirm nor Complete while a field is missing", () => {
