@@ -1069,8 +1069,9 @@ export class DeviceStore {
           `UPDATE outbox SET change = json_set(change, '$.made_offline', json('true'))
            WHERE attempts = 0 AND state <> 'sent'
              AND json_type(change, '$.made_offline') = 'false'
-             AND json_extract(change, '$.made_at') > COALESCE(
-               (SELECT value FROM sync_meta WHERE key = 'answered_at'), '')`,
+             AND seq > COALESCE(
+               (SELECT CAST(value AS INTEGER) FROM sync_meta
+                WHERE key = 'answered_seq'), 0)`,
         );
       for (const id of changeIds) {
         this.sending.delete(id);
@@ -1090,11 +1091,15 @@ export class DeviceStore {
     });
   }
 
-  /** Keeps when Hum last answered a push or pull, for `markQueued`. */
+  /**
+   * Keeps the last outbox seq issued when Hum answered a push or pull, for
+   * `markQueued`. AUTOINCREMENT never reuses a seq, and no clock is read.
+   */
   private noteAnswered(): void {
     this.db.run(
-      "INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('answered_at', ?)",
-      [new Date().toISOString()],
+      `INSERT OR REPLACE INTO sync_meta (key, value)
+       SELECT 'answered_seq', CAST(COALESCE(
+         (SELECT seq FROM sqlite_sequence WHERE name = 'outbox'), 0) AS TEXT)`,
     );
   }
 
