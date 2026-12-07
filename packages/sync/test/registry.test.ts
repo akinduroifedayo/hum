@@ -96,6 +96,9 @@ describe("sync registry", () => {
       "site_hold_reasons",
       "work_order_hold",
       "site_closeout_setting",
+      "planner_week",
+      "planner_week_baseline",
+      "planner_week_change",
     ])
       assert.deepEqual(
         SYNC_REGISTRY.find((t) => t.table === table)?.ops,

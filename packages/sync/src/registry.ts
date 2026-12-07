@@ -268,6 +268,29 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     writable: [],
     addOnly: true,
   },
+  // Locked weeks (#175): locked and unlocked online only, by the Planner.
+  // Phones read the lock, its baselines and the changes recorded against
+  // them to show the week and its report offline.
+  {
+    table: "planner_week",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+  },
+  {
+    table: "planner_week_baseline",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+    addOnly: true,
+  },
+  {
+    table: "planner_week_change",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+    addOnly: true,
+  },
   // A photo or recording on a work order (#160): its details only, made once
   // on the phone. Its bytes go up over the media parts route and never sync;
   // Hum stamps it verified there.
