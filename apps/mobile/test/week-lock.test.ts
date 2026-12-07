@@ -11,12 +11,15 @@ import {
   type WeekBaseline,
   type WeekScheduleChange,
   type WorkOrder,
+  type WorkOrderHold,
+  type WorkOrderTime,
 } from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { planWorkOrder } from "../src/work-orders/store.ts";
 import {
+  breakInOrdersOf,
   lockedMoveOf,
   lockPreviewOf,
   moveReasonMessage,
@@ -285,6 +288,39 @@ const events = [
   done(B, "2026-12-09T19:00:00.000Z"),
 ];
 
+const worked: WorkOrderTime = {
+  id: "5e000000-0000-4000-8000-000000000001",
+  site_id: SITE,
+  work_order_id: D,
+  person_id: PRIYA,
+  kind: "manual",
+  started_at: "2026-12-09T15:00:00.000Z",
+  ended_at: "2026-12-09T16:30:00.000Z",
+  hold_id: null,
+  stop_reason: null,
+  created_by: PRIYA,
+  created_at: "2026-12-09T17:00:00.000Z",
+};
+
+const hold: WorkOrderHold = {
+  id: "5e000000-0000-4000-8000-000000000002",
+  site_id: SITE,
+  work_order_id: D,
+  reason_key: "parts",
+  reason: "Waiting for parts",
+  note: null,
+  from_status: "in_progress",
+  started_at: "2026-12-09T16:30:00.000Z",
+  held_by_name: "Priya Nair",
+  ended_at: "2026-12-09T16:35:00.000Z",
+  end_kind: "undone",
+  ended_by: PRIYA,
+  ended_by_name: "Priya Nair",
+  created_by: PRIYA,
+  created_at: "2026-12-09T16:30:00.000Z",
+  version: 2,
+};
+
 const view = (
   over: Partial<Parameters<typeof weekLockOf>[0]> = {},
 ): ReturnType<typeof weekLockOf> =>
@@ -297,7 +333,7 @@ const view = (
     pending: new Map(),
     answer: null,
     events,
-    times: [],
+    times: [worked],
     shifts,
     crews,
     ...over,
@@ -323,7 +359,7 @@ describe("a locked week on the phone (#175)", () => {
         qualifier: "baseline work orders complete · 66%",
       },
       breakIn: {
-        value: "1 · 3 h",
+        value: "1 · 1.5 h",
         qualifier: "done outside the baseline",
         zero: false,
       },
@@ -334,6 +370,16 @@ describe("a locked week on the phone (#175)", () => {
       [D],
       "a Cancelled work order is never Break-in",
     );
+  });
+
+  it("marks added work while locked and excludes it from worked totals until work starts", () => {
+    const v = view({ times: [] });
+    assert.deepEqual([...v.breakIn], [D]);
+    assert.deepEqual(weekBandOf(v, TZ)?.breakIn, {
+      value: "0",
+      qualifier: "done outside the baseline",
+      zero: true,
+    });
   });
 
   it("says the first lock without a baseline number, and zero Break-in without red", () => {
@@ -392,6 +438,16 @@ describe("a locked week on the phone (#175)", () => {
     };
     const v = view({ rows: unlocked });
     assert.equal(v.state.kind, "unlocked");
+    assert.equal(weekBandOf(v, TZ)?.breakIn.value, "1 · 1.5 h");
+    assert.equal(v.breakIn.size, 0);
+    assert.equal(
+      breakInOrdersOf(unlocked, TZ, {
+        confirmedOrders: orders,
+        events,
+        times: [worked],
+      }).size,
+      0,
+    );
     assert.equal(
       weekBandOf(v, TZ)?.baseline,
       "Baseline 1 · Unlocked Sat 5 Dec 09:10 by Priya Nair",
@@ -485,7 +541,7 @@ describe("a locked week on the phone (#175)", () => {
         order(F, "WO-1006", { scheduled_day: "2026-12-11" }),
       ],
     });
-    assert.equal(weekBandOf(v, TZ)?.breakIn.value, "1 · 3 h");
+    assert.equal(weekBandOf(v, TZ)?.breakIn.value, "1 · 1.5 h");
     assert.deepEqual(
       v.report?.breakIn.map((item) => item.work_order_id),
       [D],
@@ -724,6 +780,8 @@ describe("week rows on the device", () => {
             row("planner_week_event", json(unlockedEvent)),
             row("planner_week_event", json(lockEvent(baseline2))),
             row("work_order", json(order(C, "WO-1003"))),
+            row("work_order_time", json(worked)),
+            row("work_order_hold", json(hold)),
           ],
         },
         {
@@ -763,6 +821,12 @@ describe("week rows on the device", () => {
     assert.deepEqual(got.events.map((e) => e.reason).filter(Boolean), [
       "Line 2 down for retool",
     ]);
+  });
+
+  it("reads recorded time and hold outcomes from the pulled copy", () => {
+    const inputs = reportInputsOf(phone(), SITE);
+    assert.deepEqual(inputs.times, [worked]);
+    assert.deepEqual(inputs.holds, [hold]);
   });
 
   it("shows the locally saved move's reason while reporting the last pulled placement", () => {

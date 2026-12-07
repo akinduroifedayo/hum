@@ -70,8 +70,10 @@ describe("the week calls", () => {
       completedCount: 0,
       compliance: null,
       complianceText: "No work in the plan",
-      breakIn: [],
-      breakInCount: 0,
+      breakIn: [{ work_order_id: WO, why: "worked" }],
+      breakInCount: 1,
+      breakInWorkedCount: 1,
+      breakInWorkedMs: 5_400_000,
     };
     const event = {
       id: "5d000000-0000-4000-8000-000000000001",
