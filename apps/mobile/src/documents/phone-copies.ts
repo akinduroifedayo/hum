@@ -1,4 +1,3 @@
-import { t } from "@hum/i18n/mobile";
 import {
   type DocumentGroup,
   type DocumentSummary,
@@ -165,10 +164,8 @@ export function phoneCopies(shelf: DocumentShelf) {
     }): Promise<void> {
       if (stopped) return;
       const headers = {
-        authorization: t(
-          "mobile.documents.phone-copies.phoneCopies.keep.headers.authorization",
-          { token: options.token },
-        ),
+        // i18n-ignore: HTTP authorization scheme
+        authorization: `Bearer ${options.token}`,
       };
       let next: PhoneDocuments;
       try {
