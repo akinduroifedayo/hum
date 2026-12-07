@@ -266,6 +266,12 @@ export function WorkOrdersPage({
   const [startGuarded, setStartGuarded] = useState(false);
   /** The work order whose close-out is open in the sheet (#162, W1). */
   const [closingOut, setClosingOut] = useState<string | null>(null);
+  // The confirm-for panel's Confirm is the view's one primary while it is open.
+  const [confirmingFor, setConfirmingFor] = useState<string | null>(null);
+  const onConfirmPanel = useCallback(
+    (open: boolean) => setConfirmingFor(open ? selected : null),
+    [selected],
+  );
   const [closeOutSetting, setCloseOutSetting] = useState<CloseOutSettingState>({
     kind: "loading",
   });
@@ -925,6 +931,7 @@ export function WorkOrdersPage({
         {...closeOutShared}
         role={closeRole}
         mayConfirmOwn={closeRole === "edit" && order.status === "complete"}
+        onPanel={onConfirmPanel}
         candidates={confirmForPeople(
           order,
           detail.time,
@@ -961,69 +968,72 @@ export function WorkOrdersPage({
         ?.focus({ preventScroll: true });
     });
   };
-  const resumeAction = closing ? null : holdPanel?.canResume ? (
-    <div className="wo-resume-group">
+  const panelOpen = order !== null && confirmingFor === order.id;
+  const resumeAction =
+    closing || panelOpen ? null : holdPanel?.canResume ? (
+      <div className="wo-resume-group">
+        <button
+          type="button"
+          className="hum-btn hum-btn--primary"
+          disabled={!online || moving}
+          aria-busy={moving ? true : undefined}
+          onClick={() => void handleResume()}
+        >
+          {holdCopy.resumeWork}
+        </button>
+        <span className="wo-resume-consequence">
+          {holdPanel.resumeConsequence}
+        </span>
+      </div>
+    ) : null;
+  const statusAction =
+    closing || panelOpen ? null : order &&
+      order.status === "closed" &&
+      reopenable ? (
       <button
         type="button"
-        className="hum-btn hum-btn--primary"
-        disabled={!online || moving}
-        aria-busy={moving ? true : undefined}
-        onClick={() => void handleResume()}
-      >
-        {holdCopy.resumeWork}
-      </button>
-      <span className="wo-resume-consequence">
-        {holdPanel.resumeConsequence}
-      </span>
-    </div>
-  ) : null;
-  const statusAction = closing ? null : order &&
-    order.status === "closed" &&
-    reopenable ? (
-    <button
-      type="button"
-      className="hum-btn hum-btn--secondary"
-      disabled={!online}
-      onClick={() =>
-        openDialog({
-          kind: "reopen",
-          id: order.id,
-          from: "closed",
-          to: "in_progress",
-        })
-      }
-    >
-      <Icon id="history" size={14} />
-      {words.reopenAction}
-    </button>
-  ) : order && (options.length > 0 || canHold) ? (
-    <div className="wo-status-anchor">
-      <button
-        ref={statusRef}
-        type="button"
-        className={`hum-btn ${holdPanel?.canResume ? "hum-btn--secondary" : "hum-btn--primary"}`}
-        aria-haspopup="menu"
-        aria-expanded={popover}
-        aria-busy={moving ? true : undefined}
+        className="hum-btn hum-btn--secondary"
         disabled={!online}
-        onClick={() => setPopover((was) => !was)}
+        onClick={() =>
+          openDialog({
+            kind: "reopen",
+            id: order.id,
+            from: "closed",
+            to: "in_progress",
+          })
+        }
       >
-        {words.changeStatus}
-        <Icon id="chevron-down" size={14} />
+        <Icon id="history" size={14} />
+        {words.reopenAction}
       </button>
-      {popover ? (
-        <StatusPopover
-          order={order}
-          options={options}
-          anchor={statusRef}
-          busy={moving}
-          onPick={(o) => void pick(o)}
-          onPutOnHold={canHold ? openPutOnHold : undefined}
-          onClose={() => setPopover(false)}
-        />
-      ) : null}
-    </div>
-  ) : null;
+    ) : order && (options.length > 0 || canHold) ? (
+      <div className="wo-status-anchor">
+        <button
+          ref={statusRef}
+          type="button"
+          className={`hum-btn ${holdPanel?.canResume ? "hum-btn--secondary" : "hum-btn--primary"}`}
+          aria-haspopup="menu"
+          aria-expanded={popover}
+          aria-busy={moving ? true : undefined}
+          disabled={!online}
+          onClick={() => setPopover((was) => !was)}
+        >
+          {words.changeStatus}
+          <Icon id="chevron-down" size={14} />
+        </button>
+        {popover ? (
+          <StatusPopover
+            order={order}
+            options={options}
+            anchor={statusRef}
+            busy={moving}
+            onPick={(o) => void pick(o)}
+            onPutOnHold={canHold ? openPutOnHold : undefined}
+            onClose={() => setPopover(false)}
+          />
+        ) : null}
+      </div>
+    ) : null;
   const rail = order ? (
     <WorkOrderRail
       id={railId}

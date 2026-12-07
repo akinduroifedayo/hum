@@ -561,12 +561,15 @@ export function CloseOutSummary({
   role,
   mayConfirmOwn,
   candidates,
+  onPanel,
   ...shared
 }: Shared & {
   role: CloseOutRole;
   /** The technician on a Complete work order whose close-out lost its confirm. */
   mayConfirmOwn: boolean;
   candidates: readonly { id: string; name: string }[];
+  /** The page hides its header actions while the confirm-for panel is open. */
+  onPanel: (open: boolean) => void;
 }) {
   const {
     detail,
@@ -608,8 +611,10 @@ export function CloseOutSummary({
   const reasonError = person ? confirmForError(reason, note, first) : null;
 
   useEffect(() => {
+    onPanel(panel);
     if (panel) panelRef.current?.focus();
-  }, [panel]);
+  }, [panel, onPanel]);
+  useEffect(() => () => onPanel(false), [onPanel]);
 
   const closePanel = () => {
     setPanel(false);
@@ -803,11 +808,10 @@ export function CloseOutSummary({
               <p>{problem}</p>
             </div>
           ) : null}
-          {/* The header's Change status stays the view's one primary. */}
           <div className="co-actions">
             <button
               type="button"
-              className="hum-btn hum-btn--secondary"
+              className="hum-btn hum-btn--primary"
               disabled={!online || busy}
               aria-busy={busy ? true : undefined}
               onClick={() => void confirmFor()}
