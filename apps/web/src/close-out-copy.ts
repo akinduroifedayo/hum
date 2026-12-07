@@ -114,7 +114,8 @@ export const closeOutCopy = {
   needsConnection: t("web.close-out-copy.closeOutCopy.needsConnection"),
   tryAgain: t("web.close-out-copy.closeOutCopy.tryAgain"),
 
-  // Someone who can't edit (P12, #145-34).
+  // Waiting for confirmation (P12, #145-34).
+  waitingForYou: t("web.closeOut.waitingForYou"),
   waitingFor: (name: string) =>
     t("web.close-out-copy.closeOutCopy.waitingFor", { name }),
   waitingForSomeone: t("web.close-out-copy.closeOutCopy.waitingForSomeone"),
@@ -148,8 +149,7 @@ export const closeOutCopy = {
       reason,
       value: note ? `: ${note}` : "",
     }),
-  confirmAllFor: (first: string) =>
-    t("web.close-out-copy.closeOutCopy.confirmAllFor", { first }),
+  confirmAllFor: (first: string) => t("web.closeOut.confirmAllFor", { first }),
   confirming: t("web.close-out-copy.closeOutCopy.confirming"),
   confirmNeedsConnection: t(
     "web.close-out-copy.closeOutCopy.confirmNeedsConnection",
@@ -164,6 +164,60 @@ export const closeOutCopy = {
   confirmedOwnToast: t("web.close-out-copy.closeOutCopy.confirmedOwnToast"),
   notGiven: t("web.close-out-copy.closeOutCopy.notGiven"),
   partLine: (name: string, quantity: number) => `${name} × ${quantity}`,
+
+  // Close-out from a spoken note (#165; DESIGN "AI proposal", "Close-out
+  // states for the build"). The AI chip is the nameplate's `AI · N`.
+  draft: {
+    chipLabel: (n: number) => t("web.closeOut.draft.chipLabel", { count: n }),
+    heading: t("web.closeOut.draft.heading"),
+    mark: t("web.closeOut.draft.mark"),
+    markLabel: t("web.closeOut.draft.markLabel"),
+    edited: t("web.closeOut.draft.edited"),
+    leftOut: t("web.closeOut.draft.leftOut"),
+    spoken: (spoken: string, fields: string) =>
+      t("web.closeOut.draft.spoken", { spoken, fields }),
+    showOriginal: t("web.closeOut.draft.showOriginal"),
+    hideOriginal: t("web.closeOut.draft.hideOriginal"),
+    transcript: t("web.closeOut.draft.transcript"),
+    followUp: (title: string) => t("web.closeOut.draft.followUp", { title }),
+    confirmAll: t("web.closeOut.draft.confirmAll"),
+    dismiss: t("web.closeOut.draft.dismiss"),
+    dismissing: t("web.closeOut.draft.dismissing"),
+    dismissHelp: t("web.closeOut.draft.dismissHelp"),
+    drafting: (length: string | null, own: boolean) => {
+      if (own)
+        return length
+          ? t("web.closeOut.draft.draftingOwnLength", { length })
+          : t("web.closeOut.draft.draftingOwn");
+      return length
+        ? t("web.closeOut.draft.draftingOtherLength", { length })
+        : t("web.closeOut.draft.draftingOther");
+    },
+    failed: (own: boolean) =>
+      own
+        ? t("web.closeOut.draft.failedOwn")
+        : t("web.closeOut.draft.failedOther"),
+    tryAgain: t("web.closeOut.draft.tryAgain"),
+    trying: t("web.closeOut.draft.trying"),
+    edit: (label: string) => t("web.closeOut.draft.edit", { label }),
+    done: t("web.closeOut.draft.done"),
+    cancel: t("web.closeOut.draft.cancel"),
+    leaveOut: t("web.closeOut.draft.leaveOut"),
+    leaveOutFollowUp: t("web.closeOut.draft.leaveOutFollowUp"),
+    standInFollowUp: t("web.closeOut.draft.standInFollowUp"),
+    followUpTitle: t("web.closeOut.draft.followUpTitle"),
+    titleBlank: t("web.closeOut.draft.titleBlank"),
+    titleLong: t("web.closeOut.draft.titleLong"),
+    confirmedToast: t("web.closeOut.draft.confirmedToast"),
+    dismissedToast: t("web.closeOut.draft.dismissedToast"),
+    /** Complete goes ahead while Hum drafts; Close waits (WO rules 10 and 11). */
+    completeLine: t("web.closeOut.draft.completeLine"),
+    closeWaits: t("web.closeOut.draft.closeWaits"),
+    typeFields: t("web.closeOut.draft.typeFields"),
+    saveAndConfirm: t("web.closeOut.draft.saveAndConfirm"),
+    saving: t("web.closeOut.draft.saving"),
+    savedToast: t("web.closeOut.draft.savedToast"),
+  },
 
   // Late after Close (P13, WO rule 18).
   late: {
@@ -212,6 +266,16 @@ export const closeOutCopy = {
     ),
     work_order_closeout_kept: t(
       "web.close-out-copy.closeOutCopy.refused.work_order_closeout_kept",
+    ),
+    work_order_closeout_draft_missing: t("web.closeOut.draft.error.missing"),
+    work_order_closeout_draft_not_ready: t("web.closeOut.draft.error.notReady"),
+    work_order_closeout_draft_changed: t("web.closeOut.draft.error.changed"),
+    work_order_closeout_draft_decided: t("web.closeOut.draft.error.decided"),
+    work_order_closeout_draft_ai_off: t("web.closeOut.draft.error.aiOff"),
+    work_order_closeout_draft_invalid: t("web.closeOut.draft.error.invalid"),
+    work_order_closeout_draft_kept: t("web.closeOut.draft.error.kept"),
+    work_order_closeout_draft_needs_person: t(
+      "web.closeOut.draft.error.needsPerson",
     ),
   },
 } as const;
