@@ -109,6 +109,8 @@ export const ROUTE_RULES = {
   "GET /api/sites/:siteId/assets": read,
   "POST /api/sites/:siteId/assets": masterData,
   "GET /api/assets/:id": read,
+  "GET /api/assets/:id/photos": read,
+  "GET /api/assets/:id/main-photo/:photoId": read,
   "PATCH /api/assets/:id": masterData,
   "POST /api/assets/:id/state": { kind: "action", action: "moveAsset" },
   "POST /api/assets/:id/move": { kind: "action", action: "moveAsset" },

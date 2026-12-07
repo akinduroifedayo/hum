@@ -35,6 +35,8 @@ import { phoneTypesCache } from "./asset-types/storage.ts";
 import { assetRefusal } from "./assets/copy.ts";
 import { changeAssetDowntime, saveAssetDowntime } from "./assets/downtime.ts";
 import { nameplateApi } from "./assets/nameplate-api.ts";
+import { PictureAccess } from "./assets/picture";
+import { pictureKeeper } from "./assets/picture-shelf.ts";
 import {
   assetEventsOf,
   assetsOf,
@@ -281,6 +283,13 @@ export function SignedIn({
     const lost = (error: "signed_out" | "session_ended") => {
       if (live) callbacks.current.onLost(error);
     };
+    const keepPictures = pictureKeeper({
+      store: opened,
+      personId,
+      server,
+      token,
+      send: credentialFetch(server, devBuild),
+    });
     const started = syncLane({
       store: opened,
       transport: httpTransport({
@@ -301,6 +310,7 @@ export function SignedIn({
         callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
         // Roles changed elsewhere reach this phone with its next sync (#67).
         ask();
+        if (live) keepPictures();
       },
       onLost: lost,
     });
@@ -1158,6 +1168,7 @@ export function SignedIn({
           subTypes,
           eventsOf: (id) => eventsOf(opened, id, workOrderData.pending),
           assets: assetNodes,
+          assetTypes: types ?? [],
           places: nodes.map((node) => ({
             id: node.id,
             name: node.name,
@@ -1269,6 +1280,21 @@ export function SignedIn({
               placeNames.get(request.location_id) ??
               ""
             );
+          },
+          pictureOf: (request) => {
+            const asset = request.asset_id
+              ? assetNodes.find((a) => a.id === request.asset_id)
+              : undefined;
+            return asset
+              ? {
+                  assetId: asset.id,
+                  name: asset.name,
+                  mainPhoto: asset.main_photo,
+                  type:
+                    (types ?? []).find((t) => t.id === asset.asset_type_id) ??
+                    null,
+                }
+              : null;
           },
           timeZone: currentSite(session).time_zone,
           setting: workOrderData.setting,
@@ -1600,7 +1626,15 @@ export function SignedIn({
       online={connection === "online"}
       session={shown}
     >
-      {content}
+      <PictureAccess
+        server={server}
+        token={token}
+        personId={personId}
+        online={connection === "online"}
+        onChanged={() => lane.current?.sync()}
+      >
+        {content}
+      </PictureAccess>
     </DocumentsAccess>
   );
 }

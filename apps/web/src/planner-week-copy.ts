@@ -13,6 +13,7 @@ export const plannerWeekCopy = {
   crewFilterLabel: "Filter by crew",
   shiftFilterLabel: "Filter by shift",
   backlogTitle: "Backlog",
+  closeBacklog: "Close backlog",
   backlogToggle: (count: number) => `Backlog ${count}`,
   backlogSearch: "Search backlog…",
   backlogFilterAll: "All",

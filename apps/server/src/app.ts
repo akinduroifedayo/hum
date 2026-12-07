@@ -126,6 +126,7 @@ import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import type { LabelsService } from "./labels.ts";
 import type { LocationsService } from "./locations.ts";
+import type { MainPhotoFile } from "./main-photo.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
 import type { NameplateService } from "./nameplate.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
@@ -429,6 +430,12 @@ export function rangeOf(
   }
   if (start >= size || start > end) return "unsatisfiable";
   return { start, end: Math.min(end, start + MAX_RANGE_BYTES - 1) };
+}
+
+function photoAnswer(c: Context, file: MainPhotoFile, bytes: Uint8Array) {
+  c.header("Content-Type", file.mime_type);
+  c.header("X-Content-Type-Options", "nosniff");
+  return c.body(new Uint8Array(bytes), 200);
 }
 
 /** `inline` or `attachment`, with the file's name for a browser's Save. */
@@ -1245,6 +1252,30 @@ export function createApp({
         return "error" in result ? assetError(c, result) : c.json(result);
       });
 
+    app.get("/api/assets/:id/photos", async (c) => {
+      const req = await assetRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await assets.photos(req.personId, req.id);
+      return "error" in result ? assetError(c, result) : c.json(result);
+    });
+
+    app.get("/api/assets/:id/main-photo/:photoId", async (c) => {
+      const req = await assetRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const photoId = c.req.param("photoId") ?? "";
+      if (!UUID.test(photoId)) return assetError(c, { error: "not_found" });
+      const file = await assets.mainPhoto(
+        req.personId,
+        req.id,
+        photoId.toLowerCase(),
+      );
+      const bytes = file && (await assets.readPhoto(file));
+      if (!file || !bytes) return assetError(c, { error: "not_found" });
+      c.header("Cache-Control", "private, no-cache");
+      c.header("ETag", `"${file.digest}"`);
+      return photoAnswer(c, file, bytes);
+    });
+
     app.get("/api/assets/:id/activity", async (c) => {
       const req = await assetRequest(c, "id");
       if ("answer" in req) return req.answer;
@@ -2007,6 +2038,13 @@ export function createApp({
       const ref = parseLabelToken(c.req.param("token"));
       if (!ref) return c.json({ outcome: "unknown" });
       return c.json(await requests.label(await caller(c), ref));
+    });
+
+    app.get("/api/public/labels/:token/photo", async (c) => {
+      const ref = parseLabelToken(c.req.param("token"));
+      const photo = ref && (await requests.labelPhoto(await caller(c), ref));
+      if (!photo) return c.json({ error: "not_found" }, 404);
+      return photoAnswer(c, photo.file, photo.bytes);
     });
 
     app.post(

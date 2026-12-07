@@ -45,7 +45,6 @@ const sampleText: Record<TypeRole | "body-large", string> = {
 
 const labels: Record<ButtonVariant, string> = {
   primary: "Mark met",
-  "ai-confirm": "Confirm",
   secondary: "Dismiss",
 };
 

@@ -10,6 +10,7 @@ import {
   assetValueProblemMessages,
   type FieldDraft,
   type LocationRow,
+  mainPhotoPath,
   type NameplateField,
   type NewAsset,
   nameplateFields,
@@ -27,6 +28,15 @@ import {
 } from "./locations-model.ts";
 
 export type SiteAssetTree = AssetTree<AssetRow, LocationRow>;
+
+export const photoSrc = (row: AssetRow): string | null =>
+  row.main_photo ? mainPhotoPath(row.id, row.main_photo) : null;
+
+export const anyPicture = (
+  rows: readonly AssetRow[],
+  types: ReadonlyMap<string, AssetType>,
+): boolean =>
+  rows.some((row) => row.main_photo || types.has(row.asset_type_id ?? ""));
 
 export interface AssetTreeRow extends TreeRow {
   asset?: AssetRow;

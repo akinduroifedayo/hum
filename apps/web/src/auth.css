@@ -49,7 +49,7 @@
   max-width: 480px;
 }
 .auth-sheet :focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .auth-tile {
@@ -301,7 +301,7 @@
   cursor: not-allowed;
 }
 .auth-link:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-xs);
 }

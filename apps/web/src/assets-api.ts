@@ -4,6 +4,7 @@ import {
   type AssetCommand,
   type AssetDetail,
   type AssetError,
+  type AssetPhotos,
   type AssetsView,
   type NameplateAvailability,
   type NameplateError,
@@ -13,6 +14,7 @@ import {
   parseAssetActivity,
   parseAssetDetail,
   parseAssetError,
+  parseAssetPhotos,
   parseAssetsView,
   parseNameplateReading,
   SessionViewError,
@@ -37,6 +39,7 @@ export interface AssetsApi {
     command: AssetCommand,
   ): Promise<AssetsResult<AssetDetail>>;
   activity(place: PlaceRef): Promise<AssetsResult<AssetActivity>>;
+  photos(id: string): Promise<AssetsResult<AssetPhotos>>;
   /** Whether Hum reads nameplate photos at the site now (#178). */
   nameplateAvailability(
     siteId: string,
@@ -100,6 +103,8 @@ export function createAssetsApi(
         { method: "GET" },
         parseAssetActivity,
       ),
+    photos: (id) =>
+      call(`${assetPath(id)}/photos`, { method: "GET" }, parseAssetPhotos),
     nameplateAvailability: (id) =>
       plateCall(
         `/api/sites/${encodeURIComponent(id)}/nameplate-reads/availability`,

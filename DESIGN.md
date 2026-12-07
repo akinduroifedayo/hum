@@ -99,6 +99,7 @@ typography:
 rounded:
   xs: "4px"
   tag: "5px"
+  status: "6px"
   sm: "6px"
   md: "8px"
   lg: "10px"
@@ -120,15 +121,15 @@ components:
     textColor: "{colors.violet-night}"
     typography: "{typography.row-title}"
     rounded: "{rounded.md}"
-    padding: "0 16px"
-    height: "40px"
+    padding: "0 12px"
+    height: "34px"
   button-primary-dark:
     backgroundColor: "{colors.porcelain-action}"
     textColor: "{colors.violet-night}"
     typography: "{typography.row-title}"
     rounded: "{rounded.md}"
-    padding: "0 16px"
-    height: "40px"
+    padding: "0 12px"
+    height: "34px"
   button-primary-phone:
     backgroundColor: "{colors.marigold-action}"
     textColor: "{colors.violet-night}"
@@ -140,15 +141,15 @@ components:
     textColor: "{colors.ink-primary}"
     typography: "{typography.row-title}"
     rounded: "{rounded.md}"
-    padding: "0 13px"
-    height: "40px"
+    padding: "0 12px"
+    height: "34px"
   button-secondary-dark:
     backgroundColor: "{colors.dark-elevated}"
     textColor: "{colors.ink-dark-primary}"
     typography: "{typography.row-title}"
     rounded: "{rounded.md}"
-    padding: "0 13px"
-    height: "40px"
+    padding: "0 12px"
+    height: "34px"
   status-pill:
     textColor: "{colors.interlock-clear-ink}"
     backgroundColor: "{colors.interlock-clear-tint}"
@@ -172,8 +173,8 @@ components:
     textColor: "{colors.ink-primary}"
     typography: "{typography.body}"
     rounded: "{rounded.md}"
-    padding: "0 14px"
-    height: "40px"
+    padding: "0 12px"
+    height: "34px"
   sidebar:
     backgroundColor: "{colors.obsidian-chrome}"
     textColor: "{colors.sidebar-label}"
@@ -269,7 +270,7 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
 | `--text-primary` | `textPrimary` | `#111317` | `#F3F4F6` | Titles, body, telemetry, the tag chip |
 | `--text-secondary` | `textSecondary` | `#4B5563` (`7.56:1` on sheet; `6.81:1` on tray) | `#D1D5DB` (`11.95:1` on sheet; `13.20:1` on tray) | Phone meta and second lines, sub-lines, equipment icons |
 | `--text-muted` | `textMuted` | `#5B626D` (`6.15:1` on sheet; `5.55:1` on tray; `5.84:1` on elevated) | `#9CA3AF` (`6.93:1` on sheet; `7.66:1` on tray; `6.28:1` on elevated) | Compact meta, timestamps, helper text (AA at `11px`) |
-| `--text-on-fill` | `textOnFill` | `#FFFFFF` | `#FFFFFF` | Labels on a filled colour: the selected sidebar item, dock toasts, badges, AI confirm |
+| `--text-on-fill` | `textOnFill` | `#FFFFFF` | `#FFFFFF` | Labels on a filled colour: the selected sidebar item, dock toasts, badges |
 | `--border-hairline` | `hairline` | `rgba(17,19,23,0.08)` | `rgba(255,255,255,0.08)` | Row dividers. Decorative, never a control edge |
 | `--border-strong` | `hairlineStrong` | `rgba(17,19,23,0.16)` | `rgba(255,255,255,0.16)` | Secondary button and chip outlines, the tag chip inset, neutral pills |
 | `--border-control` (R9 carry-over) | `controlLine` | `#857D90` (`3.94:1` on sheet; `3.55:1` on tray) | `#7E7790` (`4.13:1` on sheet; `4.56:1` on tray) | Input, checkbox, detent and tile boundaries (WCAG 1.4.11) |
@@ -281,7 +282,6 @@ Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test
 | `--tab-current-bg` / `-fg` | `tabCurrentBg` / `tabCurrentFg` | Violet `12%` / `#3D2594` (`8.05:1` over the canvas) | Lilac `12%` / `#C9B8FF` (`8.86:1` over the canvas) | Selected phone tab |
 | `--signal-focus` | `focus` | `#1D4ED8` (`6.70:1` on sheet) | `#60A5FA` (`6.92:1` on sheet; `5.78:1` on its tint) | Functional cobalt only (`Uploading`, `Early`, the Android dialog accent). Never the focus ring, never a routine work order status |
 | `--btn-primary-bg` / `-fg` | `ctaPrimaryBg` / `ctaPrimaryFg` | Marigold `#F5BD54` / `#1A1033` (`10.54:1`) | Porcelain `#F7F3EC` / `#1A1033` (`16.29:1`) | The one primary action per view |
-| `--btn-ai-bg` (until #296 batch 2) | `aiConfirmBg` | `#1D4ED8` (`6.70:1` w/ white) | `#2563EB` (`5.17:1` w/ white) | Today's filled AI `Confirm`. Batch 2 moves AI actions to the secondary button and removes it |
 | `--signal-clear` | `clear` / `clearText` / `clearBg` | `#0F8A5F` UI (`4.36:1` on sheet) / `#0B6E4B` on `#ECFDF5` (`5.96:1`) | `#34D399` on `#0E2A20` (`7.97:1`) | `Ready`, `Met`, `Pass`, `Synced`, `On time`, `Normal` |
 | `--signal-amber` | `amber` / `amberText` / `amberBg` | `#C26D00` UI (`3.83:1` on sheet; `3.42:1` on hold panel) / `#9A5600` on `#FEF7EC` (`5.32:1`) | `#FBBF24` on `#33240A` (`9.00:1`; `9.56:1` on hold panel) | `Not ready`, `Saved on device`, `Queued`, `On hold`, `Shortage`, `No cost`, `Late entry`, `Late`, `Warning` |
 | `--signal-redline` | `redline` / `redlineText` / `redlineBg` | `#D92D20` UI (`4.83:1` on sheet) / `#B42318` on `#FEF2F2` (`6.01:1`) | `#F87171` on `#3A1518` (`5.84:1`) | `Stopped`, `Break-in work`, `Fail`, `Overdue`, `>100%`, `Needs review`, `Load failed` |
@@ -327,7 +327,6 @@ Dark status tints are opaque (`#0E2A20`, `#33240A`, `#3A1518`, `#172554`) so a p
   /* Component */
   --btn-primary-bg: var(--hum-marigold-300); --btn-primary-fg: var(--hum-violet-950);
   --btn-primary-hover-overlay: rgba(26, 16, 51, 0.06);
-  --btn-ai-bg: var(--signal-focus);
   --nav-fg: var(--hum-slate-300); --nav-current-bg: var(--brand-violet); --nav-current-fg: var(--text-on-fill);
   --tab-current-bg: rgba(61, 37, 148, 0.12); --tab-current-fg: var(--hum-violet-700);
   --hold-panel-bg: var(--hum-porcelain-100);
@@ -346,7 +345,7 @@ Dark status tints are opaque (`#0E2A20`, `#33240A`, `#3A1518`, `#172554`) so a p
   --signal-clear: var(--hum-emerald-400); --signal-clear-text: var(--hum-emerald-400); --signal-clear-bg: var(--hum-emerald-950);
   --signal-amber: var(--hum-amber-400); --signal-amber-text: var(--hum-amber-400); --signal-amber-bg: var(--hum-amber-950);
   --signal-redline: var(--hum-crimson-400); --signal-redline-text: var(--hum-crimson-400); --signal-redline-bg: var(--hum-crimson-950);
-  --btn-primary-bg: var(--hum-porcelain-50); --btn-ai-bg: var(--hum-cobalt-600);
+  --btn-primary-bg: var(--hum-porcelain-50);
   --btn-primary-hover-overlay: rgba(255, 255, 255, 0.08);
   --tab-current-bg: rgba(201, 184, 255, 0.12); --tab-current-fg: var(--hum-violet-300);
   --hold-panel-bg: var(--hum-obsidian-800);
@@ -377,7 +376,7 @@ export const humTheme = {
 } as const;
 ```
 
-New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFill` → `text-on-fill`, `controlLine` → `border-control`, `hairlineStrong` → `border-strong`, `focusRing` → `focus-ring`, `brandViolet` → `brand-violet`, `tabCurrentBg` / `tabCurrentFg`, `holdPanelBg` → `hold-panel-bg`, plus the existing `aiConfirmBg` (until #296 batch 2) and `interlockBlockedBorder`. The phone has no sidebar, so `--nav-*` and `--focus-ring-on-dock` stay web-only.
+New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFill` → `text-on-fill`, `controlLine` → `border-control`, `hairlineStrong` → `border-strong`, `focusRing` → `focus-ring`, `brandViolet` → `brand-violet`, `tabCurrentBg` / `tabCurrentFg`, `holdPanelBg` → `hold-panel-bg` and `interlockBlockedBorder`. The phone has no sidebar, so `--nav-*` and `--focus-ring-on-dock` stay web-only.
 
 **The Functional Signal Rule.** Cobalt, emerald, amber and crimson mean state and nothing else. Violet, Marigold and Porcelain never mean state, and the ink focus ring is not cobalt: `--focus-ring` marks keyboard focus, `--signal-focus` marks a functional state, and neither stands in for the other.
 **The Violet Rule.** `--brand-violet` fills the Hum mark tile and the selected sidebar item; `--tab-current-*` marks the selected phone tab. No violet plates, headers, IDs, lanes, chips, links or illustrations.
@@ -421,6 +420,7 @@ New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFi
   - **Workbench (Work Orders / Assets / Parts):** `260–280px` Alabaster Queue Tray (`#F2F3F6`, top filter chips `All / Ready / Not ready / Down`) + elevated Ceramic Work Sheet (fluid center, `min-width: 540px`) + `260px` right rail with 2-tab switcher (`Details` | `Activity · N`).
   - **Planner's Week:** Removes permanent right rail (`+260px` reclaimed) for a full-width crew-by-shift grid showing every working day of the site's shift pattern (**7 days** where the site runs weekends or rotating shifts, user story 9) + on-demand `Backlog N` slide-over drawer + `40px` inline AI leveling strip when overloaded.
 - **Web Compact / Tablet (`768–1279px`):** Queue Tray collapses to a left slide-over drawer; right rail stacks below the procedure body or opens in a sheet; Planner pins the `200px` Crew Capacity column left while all working days of the site's shift pattern scroll horizontally.
+- **Narrow web (below `768px`):** The bottom navigation shows `Work orders`, `PMs`, `Assets` and `More`, in 52px targets on a full-width sheet with a top hairline, padded for the safe area. `More` keeps the remaining destinations and account actions with their existing permissions. The fixed header carries the mark, current destination, site, `Search and commands` icon button (`44px`) and a single app-wide sync pill. The pill opens Conflict Inbox when there is review work and the current role has access. Use a dot and review count on narrow text layouts while keeping the full accessible label. Show a time only when the sync source supplies one. The `30px` status bar remains from `768px` up.
 - **Native iOS (`375–430pt` phone; split view on iPad):** job-first `Today`, in this order (priority, then start time; #161): `In progress` when the person has one (see #161), `Next · Priority N · <start time>` (one inset group: equipment icon, tag ID, duration, `20pt / 600` job title (system sans), asset and bay, then `More` + the Marigold `Start work`), `On hold · N` (the held job as one tappable row: icon, tag ID, `On hold` pill, title, reason icon + reason + who + when), `Up next · N · by priority` (rows with icon, tag ID, start time when set, title, asset · `Priority N` · duration; an overrun shows its red flag with icon and words), then `Done · N`. The next job carries no `Scheduled` pill (being next says it), and readiness shows only when a check is unmet. Navigation: floating translucent pill tab bar (`Today`, `Assets`, `Parts`, `Inbox`, each an icon over a readable label; selected tab violet per *Hum accents*; a Requester has no `Inbox` tab, #310) + a detached `56×56pt` circular `+` in ink (`--text-primary` fill, `--bg-sheet` plus) so it never competes with the one Marigold action. Close-out and capture use `presentation: 'formSheet'`. Honor safe areas, collapsing large title, left-edge swipe-back, `44×44pt` minimum targets, `50pt` in-list floor buttons and a `56pt` pinned action bar (see *Phone pinned action bar*).
 - **Native Android (`360–430dp` phone; `≥600dp` tablet):** Material 3 edge-to-edge applying status, navigation, cutout, and IME insets; bottom Material Navigation Bar (4 destinations) switching to a Navigation Rail at `≥600dp`; single Material FAB for `+`; native predictive Back gesture preserved; Material switches, dialogs, bottom sheets, and actionable Snackbars; `48×48dp` min touch targets with `≥8dp` separation.
 - **Phone site & account sheet (#48):** The four tabs (`Today`, `Assets`, `Parts`, `Inbox`) and the `+` button stay unchanged. Tapping the site switcher chip (avatar + site code, top left of every tab) opens one sheet: account row (name, role, site), `Site` group (sites the person can open, current one checked), `Manage` group (`Sites & locations`, `People & roles` with count, `Audit trail`), then `Settings` and `Sign out`. iOS uses a `formSheet` with `Done`; Android uses a Material 3 modal bottom sheet (`28dp` top radius, drag handle, close icon, no row chevrons). Each role sees only the rows it may use at the current site; nothing is drawn as a disabled wall. Per the approved role table in `specs/hum-v1.md` ("What each role may do", approved 2026-12-02) and Foundation rule 7, only an `Admin` sees `Manage › Sites`: a company-level `Admin` can add sites there, a site's own `Admin` can only edit that site; the people, roles and audit rows are settled by the roles design. The `Site` group is the phone site switcher (see "Sites & Site Switcher").
@@ -543,7 +543,8 @@ Concentric corner nesting (`innerRadius = max(4px, outerRadius - padding)`):
 - **`8px` (`--radius-md`):** Primary/secondary buttons, `38px`/`34px` Interlock Bar, Planner shift cards, AI diff panel, text inputs.
 - **`5px` (`--radius-tag`):** the Asset-tag ID chip.
 - **`6px` (`--radius-sm`):** Inline chips (`Clear →`, `NOW`, `⌘K` keycaps).
-- **`9999px` (`--radius-pill`):** Status pills, `Queued · N` pill, mobile floating tab bar, `56×56pt` `+` FAB, `5px` readiness pips.
+- **`6px` (`--radius-status`):** Status chips, `22px` tall at default text size.
+- **`9999px` (`--radius-pill`):** `Queued · N` pill, mobile floating tab bar, `56×56pt` `+` FAB, `5px` readiness pips.
 - **`1px` Hairlines:** Separate procedure steps, close-out PCR fields, and right-rail sections with `1px solid var(--border-hairline)`—never boxed cards inside bordered cards.
 
 ---
@@ -691,7 +692,7 @@ Why: Ife sent the first #158 boards back on 2026-12-06 ("some of these are still
 | Porcelain `#F7F3EC` ground, white plates with `--shadow-plate`, `20px` plate radii | Quiet Flow canvas, tray and ceramic sheet; hairline rows; Quiet Flow radii (`14 / 10 / 8 / 6`, `12` for phone actions, `5` for the tag chip) |
 | The violet record plate and Enamel nameplate (work order header, asset nameplate, request asset, Today's next job) | No violet plate anywhere. Record headers are meta line + Barlow title + asset row on the sheet |
 | *The One Violet Plate, screen by screen* | *Hum accents* (violet on the mark and the selected nav only) |
-| Tinted panels (violet, lilac or amber washes behind groups) | Neutral `--bg-elevated` status block only; colour stays in pills and the one exception value |
+| Tinted panels (violet, lilac or amber washes behind groups) | Neutral `--bg-elevated` status block only; colour stays in pills and the one exception value. Only exception: the asset page's amber `Criticality not scored` note (*Criticality chip*) |
 | Timeline lanes, markers, Now lines, hold preview bars | Gone; mono time columns carry order |
 | `72px` top bar + floating nav plate (and #303's floating top bar) | Labelled `76px` left sidebar |
 | Floating white plate tab bar + `64pt` round `+` plate | Quiet Flow floating pill tab bar with violet selected tab + `56pt` ink `+` |
@@ -947,7 +948,7 @@ Assets rules 1 to 5, Foundation rules 3 to 6 and 11, approved role table. Paper 
   4. **`Work, readings, parts and cost`:** six hairline rows (`Open work`, `Work history`, `Meters`, `Spare parts`, `Documents`, `Cost`), each icon + title + muted `Nothing yet`, then one note: `Work orders, PMs, meters, spare parts, documents and cost are added in a later version of Hum. They show here for <name> and its child assets.` No fake buttons, no milestone codes.
 - **Right rail `Details`:** `Asset state` (+ `Change`), `Condition` (`—` + `Shown while the asset is in service` when not In service), `Criticality` (+ `Score`; sub-line says where the answers came from), `Asset type`, `Location` (+ `Move`; parent path under it), `Parent asset`, `Added from a flag` (link, when it was), `Added`, QR label card. Inline text actions show only for roles that may use them. `Activity · N` is the tab label only; its content is the audit trail ticket.
 - **Asset state pill:** `22px` (web) / `26pt` (phones), `6px` radius, tray fill + hairline, `13px` icon + word: `In service` (power), `Out of service` (pause circle), `In storage` (box), `Retired` (archive). Always neutral: state is lifecycle, colour stays reserved for condition and sync. Never `On hold`.
-- **Criticality chip:** `Crit A` mono `11/600` tray chip; unscored = amber `Not scored` chip. An unscored asset (no type with default answers, or added from a flag) gets an amber card on the page: `Criticality not scored` / `Nothing is blocked. Until someone answers the four questions, Hum treats <name> as C when it sets priority.` + `Score criticality`. It never blocks saving, moving or work.
+- **Criticality chip:** `Crit A` mono `11/600` tray chip; unscored = amber `Not scored` chip. An unscored asset (no type with default answers, or added from a flag) gets an amber note on the page (the one allowed exception to the tinted-panel don't: it carries a status with its icon and word, `--signal-amber-bg` fill and a hairline, no coloured edge): `Criticality not scored` / `Nothing is blocked. Until someone answers the four questions, Hum treats <name> as C when it sets priority.` + `Score criticality`. It never blocks saving, moving or work.
 - **Score criticality** (`560px` dialog web; iOS `formSheet` `Cancel · Criticality · Save`; Android full-screen dialog `× Score criticality Save`):
   - Level readout first: `44–48px` obsidian tile with the letter + `Criticality A` / `Set by the highest answer: Production 5. 5 is A, 4 is B, 3 is C, 1 or 2 is D.` It updates live. **Never a total, sum or average.**
   - Then where the answers came from (info line), then four questions in a fixed order: `Safety` (`If it fails, could someone get hurt?` 1 `No risk` … 5 `Serious injury possible`), `Production` (`If it stops, how much output is lost?` 1 `None` … 5 `The line or plant stops`), `Quality` (`If it runs badly, does product quality suffer?` 1 `No effect` … 5 `Product scrapped or recalled`), `Repair cost` (`How costly is a repair or replacement?` 1 `Minor` … 5 `Major expense`). Anchor wording is signed off by the product lead (2026-12-02).
@@ -1050,7 +1051,7 @@ Paper page `M2 · #154 Asset from Nameplate Photo`, `154-00` (variants, pick, re
   - **Edit clears the mark (`154-04`, `154-13`):** the field becomes a normal input, its plate box turns grey (`#6B727D`), helper `Edited by you. Hum read 1785.` Chip fades out over `150ms`.
   - **Field Hum couldn’t read:** neutral chip `Not read · N` (tray fill, `--border-strong`, `#4B5563`; dashed on phones), dashed input with placeholder `Type it from the plate`, helper `Hum couldn’t read the serial number: glare covers it. Type it from the plate, or leave it empty.` Its plate box is dashed grey. Never red: nothing is wrong.
   - **Plate values with no field:** mono box `Also on the plate · not added` (`17.8 A · 60 Hz · SF 1.15 · …`) + `The Motor type has no fields for these. They stay on the photo.`
-  - **Primary:** while any field is marked AI, cobalt `Confirm and add asset` with a check icon (`--btn-ai-bg`), note `8 fields marked AI. Confirm and add asset accepts them as you see them, in your name. Edit a field and its AI mark goes.` With no AI marks (AI off, nothing read, all edited) it is the normal obsidian `Add asset` (dark: cobalt `--btn-primary-bg`).
+  - **Primary:** while any field is marked AI, the standard secondary `Confirm and add asset` with a check icon (AI actions, see *Hum accents*), note `8 fields marked AI. Confirm and add asset accepts them as you see them, in your name. Edit a field and its AI mark goes.` With no AI marks (AI off, nothing read, all edited) it is the normal obsidian `Add asset` (dark: cobalt `--btn-primary-bg`).
 - **Couldn’t read the photo (error, `154-08`, `154-14`; AI rule 3):** blurred photo + neutral card `Hum couldn’t read this photo` / `The plate is out of focus, so nothing was filled in. Hum doesn’t guess. Take it again, or fill in the fields yourself.` + tip `Tip: the whole plate, straight on, no glare, held still.` + `Retake photo` (tonal) and `Remove photo`. Form subtitle `Nothing was read from the photo. Every field is yours to fill in.` The reason names what went wrong (out of focus, glare, no plate found, cut off). No plate found (`154-29`): `Hum couldn’t find a nameplate in this photo` / `It looks like the motor housing, but no plate is in view, so nothing was filled in. Hum doesn’t guess. Take it again closer to the plate, or fill in the fields yourself.` Phones: `154-14`, `154-40`.
 - **AI off at the site (`154-07`, `154-19`; AI rule 11):** same form and photo, no reading, no scrim, no chips, no banner. Neutral note `Hum doesn’t read photos at Dallas Plant 02` / `An admin turned AI off here. The photo stays on the asset so anyone can check the plate later. Fill in the fields from it.` and `No AI marks, no proposal: everything here is what you typed.` Primary `Add asset`.
 - **From an equipment flag (`154-06`, `154-17`; Foundation rule 9):** `Add asset from this flag` dialog (`1010px` web: `340px` flag photo column + form; iOS `formSheet` `Add from flag`). Flag summary (`“<note>”` + raiser + time). The flag photo is read only on request: tonal `Read the nameplate` under `Photo by Marcus Bell. Hum reads it only if you ask, and marks what it reads AI for you to check.` After reading: `Photo by Marcus Bell. Hum read it when you chose Read the nameplate.` Location and `Parent asset` come from the flag (`Found on or near it, from the flag.`). Footer `Marcus Bell will see the flag as added, with a link to this asset.` (+ the AI count note when fields are marked).
@@ -1516,7 +1517,7 @@ Anyone scans a label on an asset or location, says what’s wrong, adds a photo 
   - **Photo tile:** user photos only; on boards a neutral photo-frame placeholder (`#E5E7EB` + image glyph + file name), never a fake equipment photo. Remove ✕ on each tile. Counter mono `N of <site’s photo limit>` (drawn `N of 5`, the default).
   - **Follow-link card (`146-08`, web rail `146-31`):** `Keep this link`, mono `hum.app/r/7Kq2-Hx9P` on tray fill, secondary `Copy link` (label swaps to `Copied` for 1.5 s), `Anyone with this link can see this page.`, and `Updates also go to <email>` when an email was given.
   - **Request state pill:** `Sent` (cobalt), `Approved` (emerald), `Merged` (cobalt, `Added to work already planned`), `Rejected` (**neutral slate, never red**: it’s a decision, not an error). These four words are what the requester sees (Q1, product lead’s call); the product lead adds them to `GLOSSARY.md` in a spec PR. Use no other word for a request’s state on a requester’s screen or email.
-  - **Status timeline:** oldest first (`Sent` at the top, the current state last), 10px dots, 1.5px hairline stem, label 14/400 (current 14/600 with its state colour), times right-aligned JetBrains Mono 12, footer `Times are Dallas Plant 02 local time.`
+  - **Status timeline:** oldest first (`Sent` at the top, the current state last), 10px dots, 1.5px hairline stem, label 14/400 (current 14/600 in ink; the current dot is a filled ink dot, past dots `--text-muted`; the state colour and word live only in the request state pill above, never on the timeline; #296 B5-01, design lead 2026-12-07), times right-aligned JetBrains Mono 12, footer `Times are Dallas Plant 02 local time.`
   - **Reason card (WO rule 3, `146-11`, `146-32`, `146-36`):** neutral `Rejected` pill, `A planner rejected your request, with this reason:`, the reason in full on tray fill with a 3px slate left rule, `Rejected <date · time> · Dallas time`; then `Still happening? Report it again` (opens the same label’s form). A rejected request stays on its page with its reason.
   - **Guard card (`146-13`, `146-14`, `146-15`, `146-18`, `146-19`):** 56px tile with a line icon, title 22/600, one or two plain sentences, at most one primary action. No site, record name or code ever appears on a refusal for another site.
   - **Limit banner (`146-16`, `146-17`):** amber tint (`#FEF7EC` / `rgba(194,109,0,0.18)`), clock or photo glyph, the site’s current limit in numbers, what happens to the draft.
@@ -1556,7 +1557,7 @@ The planner's queue of new requests: approve one into a work order, merge it int
 - **Pick: A, triage workbench (`147-01`).** The #144 shell: tray `300px` with `Requests 23 | Work orders 58` switch, search with `/`, filters with counts, groups `Before today 9` (collapsed, `oldest 22 h`) and `Today · Thu 3 Dec 14`, sorted by urgency then oldest (footer `By urgency, then oldest · 23 waiting`). Each row: place (Geist 13/600), time (mono), 2-line request text, AI urgency chip, `Likely WO-1042` link chip when Hum found one, photo count or `No photo`, `● Stopped` when the asset's condition is Stopped. The sheet: `Sent` pill + `Waiting for triage · sent 07:38, 8 min ago`, the request text as the title (Geist 20/600), asset · code · place · criticality chip · condition, who it updates and that the requester sees the state on their link, the photo, then **Hum's suggestion** (`AI · 2` + `Nothing changes until you decide.`): an urgency segmented control with Hum's choice pre-selected and dashed, its `Why:` line and `Sources:`, and the likely duplicate with `Merge into WO-1042`. Header actions in fixed places: `Reject…` `R`, `Merge…` `M`, primary `Approve into work order` `A`. The rail: the asset, `Open work on this asset`, `Waiting requests on this asset`, `Work history · 90 days`. Not picked: **B, dense table + bulk (`147-02`)**: fastest for many look-alike requests, but loses the photo and history beside each one and invites bulk approval without reading (bulk is a spec question); **C, grouped by asset (`147-03`)**: shows duplicates well, but hides urgency and age across assets, so an Emergency on a quiet asset sits below a busy one.
 - **Approve (`147-04`):** an inline panel in the sheet (no modal): `Title` prefilled from the request (`From the request's words. The full request and photo stay on the work order.`), `Work type` (Corrective default), `Urgency` (Hum's pick pre-selected), a read-only `Priority 1 · Crit A with High urgency. Finish within 4 hours, by 11:46 today.` line, and when the asset has open work an amber note `M-304 already has open work, WO-1042 (Scheduled today, Priority 3). Approving makes a second work order on this motor. If it is the same problem, merge instead.` The new work order starts Approved (WO rule 24). The requester sees the request state and the work order’s status (WO rule 3). Buttons `Cancel` + `Approve and create work order`. Esc closes; nothing is saved until you approve.
 - **Merge (`147-05` web, `147-19` Android sheet):** search for an existing work order (WO rule 3). Show Hum's match first with `AI · Hum's match`, then other open work on the asset. When Hum found a related waiting request, `Also merge the 07:30 request` adds it to the same work order. The note reads `WO-1042 keeps Priority 3. Merging doesn't change its priority or schedule.` After merging, the requester sees the request state and the target work order’s status. The button names the count and target, for example `Merge 2 requests into WO-1042`.
-- **Reject (`147-06` web, `147-15` iOS):** `Reason the requester sees` is required; empty submit shows the field error `Write a reason to reject. The requester sees it on their link.`; starters `Already fixed`, `Not a maintenance job`, `Not enough detail to act on` fill the field and stay editable; a preview of the requester's card (neutral `Rejected` pill `#E5E7EB` / `#374151`, the reason). Crimson `Reject request`. Rejected is never red on the requester's side.
+- **Reject (`147-06` web, `147-15` iOS):** `Reason the requester sees` is required; empty submit shows the field error `Write a reason to reject. The requester sees it on their link.`; starters `Already fixed`, `Not a maintenance job`, `Not enough detail to act on` fill the field and stay editable; a preview of the requester's card (neutral `Rejected` pill `#E5E7EB` / `#374151`, the reason). `Reject request` is the dialog's one primary (Marigold light / Porcelain dark, The Marigold Rule); never crimson, because rejecting is a decision the requester can answer with a new report, not a destructive act (#296 B5-02, design lead 2026-12-07). Crimson fill stays for irreversible acts only (`End access`). Rejected is never red on the requester's side.
 - **After a decision (`147-08`, web OLED dark):** a toast `Approved. WO-1053 made from the M-304 request, Priority 1.` + `Open WO-1053`; the next request in the same order opens (LB-2); counts move together: `22 waiting`, `Decided today 12`, `Likely duplicate 5`, `Work orders 59`. Merge and reject use the same toast pattern, naming what happened and the record it touched. No `Undo` (spec question).
 - **Requester state words (decided):** `Sent`, `Approved`, `Merged`, `Rejected`, the same on the planner's preview and the requester's link (#146). Requests have no readable code; they are named by place and time (`M-304 · 07:38`).
 - **AI off (`147-07`):** no AI chips and no suggestion block; the queue sorts oldest first (footer `Oldest first`); on the sheet `Urgency` starts empty and is required to approve (work order rule 6: a person picks the urgency); a neutral `Open work WO-1042` chip replaces `Likely WO-1042` (a record lookup, not a suggestion); Stopped assets still rise to the top of Today (from the asset's state, not from Hum).

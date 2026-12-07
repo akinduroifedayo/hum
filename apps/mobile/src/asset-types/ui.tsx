@@ -1,5 +1,11 @@
-import { assetTypeDrawingPath, type CriticalityLevel } from "@hum/session";
-import { disabledOpacity, radius, shadows, spacing } from "@hum/tokens";
+import type { CriticalityLevel } from "@hum/session";
+import {
+  assetPicture,
+  disabledOpacity,
+  radius,
+  shadows,
+  spacing,
+} from "@hum/tokens";
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -11,7 +17,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import Svg, { Path } from "react-native-svg";
+import { TypeIconSvg } from "../assets/picture";
 import { segmentedLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { Screen, useBottomInset, useTopInset } from "../shell/frame";
@@ -20,10 +26,6 @@ import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { fieldForm, typePage, typesScreen } from "./copy.ts";
 
-/**
- * A SIG-02 line drawing on its tile: hairline edge, or a dashed strong edge
- * and muted ink for the fallback; muted throughout on an archived type.
- */
 export function TypeTile({
   drawing,
   size,
@@ -33,9 +35,7 @@ export function TypeTile({
   size: number;
   muted?: boolean;
 }) {
-  const { colors, scheme } = useShell();
-  const fallback = drawing === null;
-  const glyph = size >= 36 ? size * 0.5 : size * 0.72;
+  const { colors } = useShell();
   return (
     <View
       accessible={false}
@@ -46,28 +46,17 @@ export function TypeTile({
           width: size,
           height: size,
           borderRadius: size >= 36 ? radius.md : radius.sm,
-          backgroundColor:
-            scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
-          borderColor: fallback ? colors.hairlineStrong : colors.hairline,
-          borderStyle: fallback ? "dashed" : "solid",
+          backgroundColor: colors.surfaceElevated,
+          borderColor: colors.hairline,
           opacity: muted ? 0.6 : 1,
         },
       ]}
     >
-      <Svg
-        width={glyph}
-        height={glyph}
-        viewBox="0 0 24 24"
-        fill="none"
-        strokeWidth={size >= 36 ? 1.4 : 1.55}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <Path
-          d={assetTypeDrawingPath(drawing)}
-          stroke={fallback || muted ? colors.textMuted : colors.textPrimary}
-        />
-      </Svg>
+      <TypeIconSvg
+        drawing={drawing}
+        size={Math.round(size * assetPicture.iconTileRatio)}
+        color={muted ? colors.textMuted : colors.textSecondary}
+      />
     </View>
   );
 }
@@ -281,8 +270,8 @@ export function TextAction({
       onPress={onPress}
       style={[styles.textAction, { minHeight: touchTarget[platform].size }]}
     >
-      {icon ? <Icon name={icon} size={18} color={colors.focus} /> : null}
-      <HumText type="body" color={colors.focus} style={styles.strong}>
+      {icon ? <Icon name={icon} size={18} color={colors.textPrimary} /> : null}
+      <HumText type="body" color={colors.textPrimary} style={styles.strong}>
         {label}
       </HumText>
     </Press>
@@ -615,7 +604,7 @@ export function WideButton({
   const { colors, platform } = useShell();
   const ios = platform === "ios";
   const primary = tone === "primary";
-  const fg = primary ? colors.ctaPrimaryFg : colors.focus;
+  const fg = primary ? colors.ctaPrimaryFg : colors.textPrimary;
   return (
     <Press
       label={label}
@@ -728,7 +717,7 @@ export function OptionSheet({
             ) : null}
           </View>
           {option.id === selected ? (
-            <Icon name="check" size={20} color={colors.focus} />
+            <Icon name="check" size={20} color={colors.textPrimary} />
           ) : null}
         </Press>
       ))}
@@ -836,7 +825,7 @@ function SheetBar({
       />
       <View style={[styles.sheetBar, { borderBottomColor: colors.hairline }]}>
         <Press label={typePage.cancel} onPress={cancel} style={styles.barSide}>
-          <HumText type="body-large" color={colors.focus} maxScale={1}>
+          <HumText type="body-large" color={colors.textPrimary} maxScale={1}>
             {typePage.cancel}
           </HumText>
         </Press>
@@ -854,7 +843,7 @@ function SheetBar({
         <View style={[styles.barSide, styles.end]}>
           {confirm ? (
             confirm.busy ? (
-              <ActivityIndicator size="small" color={colors.focus} />
+              <ActivityIndicator size="small" color={colors.textPrimary} />
             ) : (
               <Press
                 label={confirm.label}
@@ -864,7 +853,7 @@ function SheetBar({
               >
                 <HumText
                   type="body-large"
-                  color={colors.focus}
+                  color={colors.textPrimary}
                   maxScale={1}
                   style={styles.strong}
                 >

@@ -29,16 +29,6 @@ describe("phone core buttons", () => {
         .backgroundColor,
       "#F7F3EC",
     );
-    assert.equal(
-      buttonLook(humTheme.light, "light", "ai-confirm", "default", normal)
-        .backgroundColor,
-      "#1D4ED8",
-    );
-    assert.equal(
-      buttonLook(humTheme.dark, "dark", "ai-confirm", "default", normal)
-        .backgroundColor,
-      "#2563EB",
-    );
     const sec = buttonLook(
       humTheme.dark,
       "dark",
@@ -50,16 +40,16 @@ describe("phone core buttons", () => {
     assert.equal(sec.borderColor, "rgba(255, 255, 255, 0.16)");
   });
 
-  it("labels Primary in Violet night and AI Confirm in white, both schemes", () => {
+  it("labels Primary in Violet night and Secondary in ink, both schemes", () => {
     for (const scheme of ["light", "dark"] as const) {
-      const look = (variant: "primary" | "ai-confirm") =>
+      const look = (variant: "primary" | "secondary") =>
         buttonLook(humTheme[scheme], scheme, variant, "default", normal).color;
       assert.equal(look("primary"), "#1A1033");
-      assert.equal(look("ai-confirm"), "#FFFFFF");
+      assert.equal(look("secondary"), humTheme[scheme].textPrimary);
     }
   });
 
-  it("is 56pt tall, dims to 45% when disabled and rings focus 2px in focus colour", () => {
+  it("is 50pt tall in a list, dims to 45% when disabled and rings focus in ink (light) or blue (dark)", () => {
     const d = buttonLook(
       humTheme.light,
       "light",
@@ -67,12 +57,12 @@ describe("phone core buttons", () => {
       "disabled",
       normal,
     );
-    assert.equal(d.minHeight, 56);
+    assert.equal(d.minHeight, 50);
     assert.equal(d.opacity, 0.45);
     assert.equal(
       buttonLook(humTheme.light, "light", "primary", "focus-visible", normal)
         .focusRing,
-      "#1D4ED8",
+      "#17161B",
     );
     assert.equal(
       buttonLook(humTheme.dark, "dark", "primary", "focus-visible", normal)
@@ -100,7 +90,8 @@ describe("phone inputs", () => {
     for (const s of controlStates.input) inputLook(humTheme.light, s);
     assert.equal(inputLook(humTheme.light, "error").errorColor, "#D92D20");
     assert.equal(inputLook(humTheme.dark, "error").borderColor, "#F87171");
-    assert.equal(inputLook(humTheme.light, "default").minHeight, 48);
+    assert.equal(inputLook(humTheme.light, "default").minHeight, 44);
+    assert.equal(inputLook(humTheme.light, "default").borderColor, "#857D90");
   });
 });
 

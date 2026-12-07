@@ -261,7 +261,11 @@ function MoveAssetDialog(props: DialogProps) {
     <Modal
       width={520}
       title={words.moveTitle(asset.name)}
-      intro={words.moveHistory(asset.name, fromName, choice?.name ?? "…")}
+      intro={words.moveHistory(
+        asset.name,
+        fromName,
+        choice?.name ?? "the new location",
+      )}
       busy={busy}
       onClose={assets.closeDialog}
       onSubmit={onSubmit}

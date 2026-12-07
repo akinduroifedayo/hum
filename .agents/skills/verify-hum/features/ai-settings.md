@@ -8,7 +8,7 @@ Read the site mode, inspect per-feature data use, enable or disable a feature wh
 
 ## How to get to it (user POV)
 
-Web only: Ada opens `Settings` → `AI settings` at D02. The iPhone and Pixel site sheets have no AI settings screen.
+Web only: Ada opens `Manage` → `AI settings` at D02. The iPhone and Pixel site sheets have no AI settings screen.
 
 ## Driving it with the browser
 

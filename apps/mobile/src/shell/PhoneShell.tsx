@@ -303,16 +303,9 @@ function TabItems({
   onSelect: (tab: TabId) => void;
   onMessage: (message: string) => void;
 }) {
-  const { colors, scheme, platform } = useShell();
+  const { colors, platform } = useShell();
   const ios = platform === "ios";
-  const dark = scheme === "dark";
-  const indicator = ios
-    ? dark
-      ? colors.surfaceElevated
-      : colors.surfaceSubtle
-    : dark
-      ? colors.hairlineStrong
-      : colors.hairline;
+  const indicator = colors.tabCurrentBg;
   return (
     <View
       accessibilityRole="tablist"
@@ -320,7 +313,8 @@ function TabItems({
     >
       {items.map((tab) => {
         const selected = tab.id === active;
-        const color = selected ? colors.textPrimary : colors.textSecondary;
+        const color = selected ? colors.tabCurrentFg : colors.textSecondary;
+        const labelColor = selected && !ios ? colors.textPrimary : color;
         return (
           <Press
             key={tab.id}
@@ -376,7 +370,7 @@ function TabItems({
             </View>
             <HumText
               type="meta"
-              color={color}
+              color={labelColor}
               maxScale={tabLabelMaxScale[platform]}
               style={[styles.center, selected && styles.selectedLabel]}
             >
@@ -899,6 +893,7 @@ function Frame({
     workOrderOpenIn !== null && workOrderOpenIn.siteId === site.id
       ? workOrderOpenIn.open
       : null;
+  const weekOpen = workOrders !== undefined && workOrderOpen?.kind === "week";
   const setWorkOrderOpen = (open: WorkOrderOpen | null) =>
     setWorkOrderOpenIn(open ? { open, siteId: site.id } : null);
   useEffect(() => {
@@ -1113,333 +1108,337 @@ function Frame({
         },
       ]}
     >
-      {tab === "assets" ? (
-        <AssetsTab
-          assets={assets}
-          data={locations}
-          mayEdit={mayEdit}
-          rootHeader={rootHeader}
-          top={topInset + spacing.sm}
-          bottom={assetsBottom - scrollEndInset}
-          scrollEndInset={scrollEndInset}
-          onScrolled={setListScrolled}
-          onMessage={showMessage}
-          onSettle={(itemId) => {
-            setInboxId(itemId);
-            selectTab("inbox");
-          }}
-          assetFlags={
-            keptPhotos || flags || workOrders
-              ? (assetId) => (
-                  <>
-                    {workOrders ? (
-                      <>
-                        <PhoneAssetDowntime
-                          data={workOrders}
-                          assetId={assetId}
-                          onOpenOrder={(id) =>
-                            setWorkOrderOpen({ kind: "page", id })
-                          }
-                        />
-                        <AssetWorkSection
-                          {...assetWorkOf(
-                            workOrders.orders,
-                            assetId,
-                            workOrders.assets,
-                          )}
-                          reasonOf={(id) =>
-                            cancelReasonOf(workOrders.eventsOf(id))
-                          }
-                          onOpen={(id) =>
-                            setWorkOrderOpen({ kind: "page", id })
-                          }
-                        />
-                      </>
-                    ) : null}
-                    <AssetFlags
-                      assetId={assetId}
-                      source={{
-                        flags: flags?.flags ?? [],
-                        photoOf:
-                          keptPhotos?.photoOf ?? flags?.photoOf ?? (() => null),
-                        keptOf: keptPhotos?.keptOf,
-                        remotePhoto: keptPhotos?.remotePhoto,
-                        timeZone: site.time_zone,
-                        onOpenFlag: flags
-                          ? (id) => setFlagsOpen({ kind: "detail", id })
-                          : undefined,
-                      }}
-                    />
-                  </>
-                )
-              : undefined
-          }
-          onFlagQuery={
-            flags?.mayFlag
-              ? {
-                  offer: mayEdit
-                    ? flagCopy.noHitsOfferHandler
-                    : flagCopy.noHitsOffer,
-                  flag: (query) =>
-                    setFlagsOpen({
-                      kind: "raise",
-                      start: {
-                        location_id: assets.level,
-                        near_asset_id: null,
-                        name: query,
-                      },
-                    }),
-                }
-              : undefined
-          }
-        />
-      ) : (
-        <>
-          <View style={{ paddingTop: topInset + spacing.sm }}>
-            {inboxDetail ? (
-              <InboxBar
-                back={inboxBack}
-                background={pageColor}
-                onBack={() => setInboxId(null)}
-              />
-            ) : (
-              <View style={styles.header}>
-                <HeaderBar {...headerProps} />
-              </View>
-            )}
-          </View>
-          <ScrollView
-            key={inboxDetail ? inboxId : site.id}
-            refreshControl={
-              todaySource ? (
-                <RefreshControl
-                  refreshing={refreshing}
-                  onRefresh={refreshToday}
-                />
-              ) : undefined
-            }
-            style={[styles.fill, { marginBottom: scrollEndInset }]}
-            contentContainerStyle={[
-              styles.body,
-              {
-                paddingTop: inboxDetail ? spacing.lg : 0,
-                paddingBottom: messagesBottom - scrollEndInset + spacing["3xl"],
-              },
-            ]}
-          >
-            {inboxDetail || todaySource ? null : (
-              <View style={styles.scrolledTitle}>
-                <HeaderTitle {...headerProps} />
-              </View>
-            )}
-            {tab === "today" ? (
-              workOrders ? (
-                todaySource ? (
-                  <TodayScreen
-                    data={workOrders}
-                    source={todaySource}
-                    onOpen={(id, action) =>
-                      setWorkOrderOpen({
-                        kind: "page",
-                        id,
-                        fromToday: true,
-                        ...(action ? { action } : {}),
-                      })
-                    }
-                    onAll={() => setAllWorkSite(site.id)}
-                    onRetrySync={refreshToday}
-                    refreshCount={todayRefreshCount}
-                  />
-                ) : (
-                  <>
-                    {workOrders.today ? (
-                      <TextButton
-                        label="Back to Today"
-                        align="start"
-                        onPress={() => setAllWorkSite(null)}
-                      />
-                    ) : null}
-                    <WorkOrdersList
-                      data={workOrders}
-                      onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
-                      onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
-                    />
-                  </>
-                )
-              ) : noRead ? (
-                <NoWorkOrders icon="today" {...noRead} />
-              ) : null
-            ) : (
-              <InboxTab
-                inbox={inbox.data}
-                openId={inboxDetail ? inboxId : null}
-                onOpen={setInboxId}
-                deviceId={inbox.deviceId}
-                timeZone={site.time_zone}
-                locationTree={assets.tree}
-                siteName={site.name}
-                nameOf={inbox.nameOf}
-                requests={inbox.requests}
-                actions={{
-                  ...inbox.actions,
-                  openRecord: (record) => {
-                    if (record.table === "equipment_flag") {
-                      setFlagsOpen({ kind: "detail", id: record.id });
-                      return;
-                    }
-                    if (record.table === "work_order") {
-                      setWorkOrderOpen({ kind: "page", id: record.id });
-                      return;
-                    }
-                    if (record.table === "asset") assets.openAsset(record.id);
-                    else assets.open(record.id);
-                    selectTab("assets");
-                  },
-                }}
-              />
-            )}
-          </ScrollView>
-        </>
-      )}
-
-      {!large && (ios || (tab === "assets" && assets.asset && add)) ? (
-        <View
-          pointerEvents="none"
-          accessible={false}
-          importantForAccessibility="no-hide-descendants"
-          style={[
-            styles.bottomFade,
-            ios
-              ? { bottom: 0, height: bottomInset + barHeight + spacing.xl }
-              : {
-                  bottom: barHeight,
-                  height: androidAssetClearance + spacing.sm,
-                },
-          ]}
-        >
-          <Svg width="100%" height="100%">
-            <Defs>
-              <LinearGradient
-                id="assets-bottom-fade"
-                x1="0%"
-                y1="0%"
-                x2="0%"
-                y2="100%"
-              >
-                <Stop offset="0%" stopColor={pageColor} stopOpacity="0" />
-                <Stop
-                  offset={ios ? "45%" : "55%"}
-                  stopColor={pageColor}
-                  stopOpacity="1"
-                />
-              </LinearGradient>
-            </Defs>
-            <Rect width="100%" height="100%" fill="url(#assets-bottom-fade)" />
-          </Svg>
-        </View>
-      ) : null}
-      <View style={[styles.messages, { bottom: messagesBottom }]}>
-        {error ? (
-          <MessageCard
-            message={{ kind: "sync-error", queued: error.queued }}
-            onAction={() => {
-              setDismissedError(error.failureId);
-              onRetrySync();
+      <View
+        style={[styles.fill, weekOpen && styles.hidden]}
+        accessibilityElementsHidden={weekOpen}
+        importantForAccessibility={weekOpen ? "no-hide-descendants" : "auto"}
+      >
+        {tab === "assets" ? (
+          <AssetsTab
+            assets={assets}
+            data={locations}
+            mayEdit={mayEdit}
+            rootHeader={rootHeader}
+            top={topInset + spacing.sm}
+            bottom={assetsBottom - scrollEndInset}
+            scrollEndInset={scrollEndInset}
+            onScrolled={setListScrolled}
+            onMessage={showMessage}
+            onSettle={(itemId) => {
+              setInboxId(itemId);
+              selectTab("inbox");
             }}
+            assetFlags={
+              keptPhotos || flags || workOrders
+                ? (assetId) => (
+                    <>
+                      {workOrders ? (
+                        <>
+                          <PhoneAssetDowntime
+                            data={workOrders}
+                            assetId={assetId}
+                            onOpenOrder={(id) =>
+                              setWorkOrderOpen({ kind: "page", id })
+                            }
+                          />
+                          <AssetWorkSection
+                            {...assetWorkOf(
+                              workOrders.orders,
+                              assetId,
+                              workOrders.assets,
+                            )}
+                            reasonOf={(id) =>
+                              cancelReasonOf(workOrders.eventsOf(id))
+                            }
+                            onOpen={(id) =>
+                              setWorkOrderOpen({ kind: "page", id })
+                            }
+                          />
+                        </>
+                      ) : null}
+                      <AssetFlags
+                        assetId={assetId}
+                        source={{
+                          flags: flags?.flags ?? [],
+                          photoOf:
+                            keptPhotos?.photoOf ??
+                            flags?.photoOf ??
+                            (() => null),
+                          keptOf: keptPhotos?.keptOf,
+                          remotePhoto: keptPhotos?.remotePhoto,
+                          timeZone: site.time_zone,
+                          onOpenFlag: flags
+                            ? (id) => setFlagsOpen({ kind: "detail", id })
+                            : undefined,
+                        }}
+                      />
+                    </>
+                  )
+                : undefined
+            }
+            onFlagQuery={
+              flags?.mayFlag
+                ? {
+                    offer: mayEdit
+                      ? flagCopy.noHitsOfferHandler
+                      : flagCopy.noHitsOffer,
+                    flag: (query) =>
+                      setFlagsOpen({
+                        kind: "raise",
+                        start: {
+                          location_id: assets.level,
+                          near_asset_id: null,
+                          name: query,
+                        },
+                      }),
+                  }
+                : undefined
+            }
           />
-        ) : null}
-        {later ? (
-          <MessageCard
-            message={{ kind: "later", ...later, body: laterBody }}
-            onAction={later.action?.onPress ?? (() => setLater(null))}
-          />
-        ) : null}
-      </View>
-      {tip === "showing" && tipAnchored && assets.asset ? (
-        <FlagTip
-          title={flagCopy.flagNotInHum}
-          body={flagCopy.tipBody(
-            assets.asset.name,
-            locations.nameOf(assets.asset.location_id),
-          )}
-          bottom={
-            ios
-              ? bottomInset + (barHeight + fabSize) / 2 + spacing.unit
-              : fabBottom + fabSize + spacing.sm
-          }
-          onClose={() => setTip("done")}
-        />
-      ) : null}
-
-      {ios ? (
-        <View
-          style={[styles.iosBottom, { bottom: bottomInset }]}
-          onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
-        >
-          <View
-            style={[
-              styles.iosBar,
-              centreBar && styles.iosBarCentred,
-              {
-                backgroundColor: colors.surface,
-                borderColor: dark ? colors.hairlineStrong : colors.hairline,
-                boxShadow: dark ? undefined : shadows.light.float,
-              },
-            ]}
-          >
-            <TabItems
-              items={tabsFor(held)}
-              active={tab}
-              badges={{ inbox: inbox.data.needsReview }}
-              onSelect={selectTab}
-              onMessage={showMessage}
-            />
-          </View>
-          {centreBar ? null : (
-            <View style={styles.fabSlot}>
-              {add ? (
-                <Fab label={add.label} onPress={add.onPress} icon={add.icon} />
-              ) : null}
-            </View>
-          )}
-        </View>
-      ) : (
-        <>
-          {add ? (
-            <View style={[styles.androidFab, { bottom: fabBottom }]}>
-              {add.icon === "flag" ? (
-                <ExtendedFab
-                  label={add.label}
-                  text={flagCopy.flagEquipment}
-                  icon={add.icon}
-                  extended={!listScrolled}
-                  onPress={add.onPress}
+        ) : (
+          <>
+            <View style={{ paddingTop: topInset + spacing.sm }}>
+              {inboxDetail ? (
+                <InboxBar
+                  back={inboxBack}
+                  background={pageColor}
+                  onBack={() => setInboxId(null)}
                 />
               ) : (
-                <Fab label={add.label} onPress={add.onPress} icon={add.icon} />
+                <View style={styles.header}>
+                  <HeaderBar {...headerProps} />
+                </View>
               )}
             </View>
-          ) : null}
+            <ScrollView
+              key={inboxDetail ? inboxId : site.id}
+              refreshControl={
+                todaySource ? (
+                  <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={refreshToday}
+                  />
+                ) : undefined
+              }
+              style={[styles.fill, { marginBottom: scrollEndInset }]}
+              contentContainerStyle={[
+                styles.body,
+                {
+                  paddingTop: inboxDetail ? spacing.lg : 0,
+                  paddingBottom:
+                    messagesBottom - scrollEndInset + spacing["3xl"],
+                },
+              ]}
+            >
+              {inboxDetail || todaySource ? null : (
+                <View style={styles.scrolledTitle}>
+                  <HeaderTitle {...headerProps} />
+                </View>
+              )}
+              {tab === "today" ? (
+                workOrders ? (
+                  todaySource ? (
+                    <TodayScreen
+                      data={workOrders}
+                      source={todaySource}
+                      onOpen={(id, action) =>
+                        setWorkOrderOpen({
+                          kind: "page",
+                          id,
+                          fromToday: true,
+                          ...(action ? { action } : {}),
+                        })
+                      }
+                      onAll={() => setAllWorkSite(site.id)}
+                      onRetrySync={refreshToday}
+                      refreshCount={todayRefreshCount}
+                    />
+                  ) : (
+                    <>
+                      {workOrders.today ? (
+                        <TextButton
+                          label="Back to Today"
+                          align="start"
+                          onPress={() => setAllWorkSite(null)}
+                        />
+                      ) : null}
+                      <WorkOrdersList
+                        data={workOrders}
+                        onOpen={(id) => setWorkOrderOpen({ kind: "page", id })}
+                        onOpenWeek={() => setWorkOrderOpen({ kind: "week" })}
+                      />
+                    </>
+                  )
+                ) : noRead ? (
+                  <NoWorkOrders icon="today" {...noRead} />
+                ) : null
+              ) : (
+                <InboxTab
+                  inbox={inbox.data}
+                  openId={inboxDetail ? inboxId : null}
+                  onOpen={setInboxId}
+                  deviceId={inbox.deviceId}
+                  timeZone={site.time_zone}
+                  locationTree={assets.tree}
+                  siteName={site.name}
+                  nameOf={inbox.nameOf}
+                  requests={inbox.requests}
+                  actions={{
+                    ...inbox.actions,
+                    openRecord: (record) => {
+                      if (record.table === "equipment_flag") {
+                        setFlagsOpen({ kind: "detail", id: record.id });
+                        return;
+                      }
+                      if (record.table === "work_order") {
+                        setWorkOrderOpen({ kind: "page", id: record.id });
+                        return;
+                      }
+                      if (record.table === "asset") assets.openAsset(record.id);
+                      else assets.open(record.id);
+                      selectTab("assets");
+                    },
+                  }}
+                />
+              )}
+            </ScrollView>
+          </>
+        )}
+
+        {!large && (ios || (tab === "assets" && assets.asset && add)) ? (
           <View
+            pointerEvents="none"
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
             style={[
-              styles.androidBar,
-              {
-                paddingBottom: safeBottom + spacing.md,
-                backgroundColor: dark ? colors.surface : colors.surfaceSubtle,
-              },
+              styles.bottomFade,
+              ios
+                ? { bottom: 0, height: bottomInset + barHeight + spacing.xl }
+                : {
+                    bottom: barHeight,
+                    height: androidAssetClearance + spacing.sm,
+                  },
             ]}
+          >
+            <Svg width="100%" height="100%">
+              <Defs>
+                <LinearGradient
+                  id="assets-bottom-fade"
+                  x1="0%"
+                  y1="0%"
+                  x2="0%"
+                  y2="100%"
+                >
+                  <Stop offset="0%" stopColor={pageColor} stopOpacity="0" />
+                  <Stop
+                    offset={ios ? "45%" : "55%"}
+                    stopColor={pageColor}
+                    stopOpacity="1"
+                  />
+                </LinearGradient>
+              </Defs>
+              <Rect
+                width="100%"
+                height="100%"
+                fill="url(#assets-bottom-fade)"
+              />
+            </Svg>
+          </View>
+        ) : null}
+        {tip === "showing" && tipAnchored && assets.asset ? (
+          <FlagTip
+            title={flagCopy.flagNotInHum}
+            body={flagCopy.tipBody(
+              assets.asset.name,
+              locations.nameOf(assets.asset.location_id),
+            )}
+            bottom={
+              ios
+                ? bottomInset + (barHeight + fabSize) / 2 + spacing.unit
+                : fabBottom + fabSize + spacing.sm
+            }
+            onClose={() => setTip("done")}
+          />
+        ) : null}
+
+        {ios ? (
+          <View
+            style={[styles.iosBottom, { bottom: bottomInset }]}
             onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
           >
-            <TabItems
-              items={tabsFor(held)}
-              active={tab}
-              badges={{ inbox: inbox.data.needsReview }}
-              onSelect={selectTab}
-              onMessage={showMessage}
-            />
+            <View
+              style={[
+                styles.iosBar,
+                centreBar && styles.iosBarCentred,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: dark ? colors.hairlineStrong : colors.hairline,
+                  boxShadow: dark ? undefined : shadows.light.float,
+                },
+              ]}
+            >
+              <TabItems
+                items={tabsFor(held)}
+                active={tab}
+                badges={{ inbox: inbox.data.needsReview }}
+                onSelect={selectTab}
+                onMessage={showMessage}
+              />
+            </View>
+            {centreBar ? null : (
+              <View style={styles.fabSlot}>
+                {add ? (
+                  <Fab
+                    label={add.label}
+                    onPress={add.onPress}
+                    icon={add.icon}
+                  />
+                ) : null}
+              </View>
+            )}
           </View>
-        </>
-      )}
+        ) : (
+          <>
+            {add ? (
+              <View style={[styles.androidFab, { bottom: fabBottom }]}>
+                {add.icon === "flag" ? (
+                  <ExtendedFab
+                    label={add.label}
+                    text={flagCopy.flagEquipment}
+                    icon={add.icon}
+                    extended={!listScrolled}
+                    onPress={add.onPress}
+                  />
+                ) : (
+                  <Fab
+                    label={add.label}
+                    onPress={add.onPress}
+                    icon={add.icon}
+                  />
+                )}
+              </View>
+            ) : null}
+            <View
+              style={[
+                styles.androidBar,
+                {
+                  paddingBottom: safeBottom + spacing.md,
+                  backgroundColor: dark ? colors.surface : colors.surfaceSubtle,
+                },
+              ]}
+              onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
+            >
+              <TabItems
+                items={tabsFor(held)}
+                active={tab}
+                badges={{ inbox: inbox.data.needsReview }}
+                onSelect={selectTab}
+                onMessage={showMessage}
+              />
+            </View>
+          </>
+        )}
+      </View>
 
       {workOrders && workOrderOpen ? (
         <WorkOrderScreens
@@ -1456,6 +1455,28 @@ function Frame({
           }}
         />
       ) : null}
+      <View
+        style={[
+          styles.messages,
+          { bottom: weekOpen ? safeBottom + spacing.lg : messagesBottom },
+        ]}
+      >
+        {error ? (
+          <MessageCard
+            message={{ kind: "sync-error", queued: error.queued }}
+            onAction={() => {
+              setDismissedError(error.failureId);
+              onRetrySync();
+            }}
+          />
+        ) : null}
+        {later ? (
+          <MessageCard
+            message={{ kind: "later", ...later, body: laterBody }}
+            onAction={later.action?.onPress ?? (() => setLater(null))}
+          />
+        ) : null}
+      </View>
       {flags && flagsOpen ? (
         <FlagsScreen
           key={flagsKey}
@@ -1498,6 +1519,7 @@ function Frame({
 const styles = StyleSheet.create({
   bottomFade: { position: "absolute", left: 0, right: 0 },
   fill: { flex: 1 },
+  hidden: { display: "none" },
   center: { textAlign: "center" },
   header: { paddingHorizontal: screenMargin, gap: spacing.unit },
   topRow: {

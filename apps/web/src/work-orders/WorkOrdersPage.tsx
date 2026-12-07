@@ -12,6 +12,7 @@ import {
   isLocked,
   latestEvent,
   type MediaKind,
+  mainPhotoPath,
   mayHere,
   mayRecordDowntimeOn,
   moveFrom,
@@ -32,7 +33,6 @@ import {
   urgencyLabels,
   type WorkOrder,
   type WorkOrderDetail,
-  type WorkOrderStatus,
   type WorkSubType,
   workOrderStatusLabels,
   workTypeLine,
@@ -47,11 +47,17 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { ChipMenu } from "../audit/AuditTrailPage.tsx";
-import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import {
+  RecordActivity,
+  type RecordActivityState,
+  useRecordActivity,
+} from "../audit/RecordActivity.tsx";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
+import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { mediaCopy } from "../media-copy.ts";
 import {
   closeWaits,
@@ -114,7 +120,6 @@ import {
   refusalReloads,
   refusalText,
   shownDetail,
-  statusTone,
   togglePriority,
   type WorkOrderDialog,
   type WorkOrderView,
@@ -139,6 +144,22 @@ import {
 const focusable =
   'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
+const pinnedQuery = "(width < 600px)";
+
+function subscribePinned(onChange: () => void) {
+  const media = window.matchMedia(pinnedQuery);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function usePinnedActions(): boolean {
+  return useSyncExternalStore(
+    subscribePinned,
+    () => window.matchMedia(pinnedQuery).matches,
+  );
+}
+
+import { StatusPill } from "./WorkOrderStatusPill.tsx";
 export interface WorkOrdersPageProps {
   session: Session;
   personId: string;
@@ -146,6 +167,7 @@ export interface WorkOrdersPageProps {
   /** Triage (#168): shown only to a person who triages requests here. */
   triage?: TriageApi;
   assets: readonly WorkAsset[];
+  assetTypes: ReadonlyMap<string, { drawing: string | null }>;
   places: readonly WorkPlace[];
   online: boolean;
   layout: Layout;
@@ -167,6 +189,7 @@ export function WorkOrdersPage({
   api,
   triage,
   assets,
+  assetTypes,
   places,
   online,
   layout,
@@ -182,6 +205,7 @@ export function WorkOrdersPage({
 }: WorkOrdersPageProps) {
   const site = currentSite(session);
   const compact = layout === "compact";
+  const pinned = usePinnedActions();
   const noRead = noReadOf(session);
   const reads = noRead === null;
   const works = useWorkOrders({ api, siteId: site.id, online, active: reads });
@@ -239,6 +263,24 @@ export function WorkOrdersPage({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const drawerId = useId();
+  const railId = useId();
+  const pinActionBar = useCallback((bar: HTMLDivElement | null) => {
+    const shell = bar?.closest<HTMLElement>(".shell");
+    if (!bar || !shell) return;
+    const updateInset = () => {
+      shell.style.setProperty(
+        "--toast-action-bar-height",
+        `${bar.offsetHeight}px`,
+      );
+    };
+    const resize = new ResizeObserver(updateInset);
+    resize.observe(bar);
+    updateInset();
+    return () => {
+      resize.disconnect();
+      shell.style.removeProperty("--toast-action-bar-height");
+    };
+  }, []);
 
   useEffect(() => {
     if (opening === null) return;
@@ -292,6 +334,12 @@ export function WorkOrdersPage({
   const state = selected === null ? undefined : details[selected];
   const detail = shownDetail(state, row);
   const order = detail?.work_order ?? null;
+  const record = useRecordActivity(
+    "work_order",
+    order?.id ?? "",
+    order ? `${codeOf(order)} ${order.title}` : "",
+    order !== null,
+  );
 
   const assetById = useMemo(
     () => new Map(assets.map((a) => [a.id, a])),
@@ -325,18 +373,21 @@ export function WorkOrdersPage({
     setSelected(id);
     if (compact) closeQueue();
   };
-  const openDialog = (next: WorkOrderDialog) => {
+  const openDialog = (next: WorkOrderDialog, trigger?: HTMLElement | null) => {
     returnTo.current =
-      document.activeElement instanceof HTMLElement
+      trigger ??
+      (document.activeElement instanceof HTMLElement
         ? document.activeElement
-        : null;
+        : null);
     setPopover(false);
     setMore(false);
     setDialog(next);
   };
   const closeDialog = useCallback(() => {
+    const trigger = returnTo.current;
+    returnTo.current = null;
     setDialog(null);
-    returnTo.current?.focus();
+    requestAnimationFrame(() => trigger?.focus());
   }, []);
   const refused = useCallback(() => {
     reload();
@@ -690,6 +741,7 @@ export function WorkOrdersPage({
           orders={orders}
           setting={view?.priority_setting ?? null}
           assets={assets}
+          assetTypes={assetTypes}
           places={places}
           online={online}
           layout={layout}
@@ -777,8 +829,94 @@ export function WorkOrdersPage({
       ? () => openDialog({ kind: "new", source: order })
       : undefined;
   const reopenable = order ? mayReopen(order.status, may) : false;
+  const selectedAsset = order?.asset_id
+    ? assetById.get(order.asset_id)
+    : undefined;
+  const selectedPlace = order ? placeById.get(order.location_id) : undefined;
+  const editOrder =
+    order && mayEdit(order, may)
+      ? () =>
+          openDialog(
+            { kind: "edit", id: order.id },
+            pinned ? moreRef.current : undefined,
+          )
+      : undefined;
+  const showActivity = () => {
+    setRailTab("activity");
+    requestAnimationFrame(() => {
+      const railBox = document.getElementById(railId);
+      railBox?.scrollIntoView({ block: "start" });
+      railBox
+        ?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+        ?.focus({ preventScroll: true });
+    });
+  };
+  const resumeAction = holdPanel?.canResume ? (
+    <div className="wo-resume-group">
+      <button
+        type="button"
+        className="hum-btn hum-btn--primary"
+        disabled={!online || moving}
+        aria-busy={moving ? true : undefined}
+        onClick={() => void handleResume()}
+      >
+        {holdCopy.resumeWork}
+      </button>
+      <span className="wo-resume-consequence">
+        {holdPanel.resumeConsequence}
+      </span>
+    </div>
+  ) : null;
+  const statusAction =
+    order && order.status === "closed" && reopenable ? (
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        disabled={!online}
+        onClick={() =>
+          openDialog({
+            kind: "reopen",
+            id: order.id,
+            from: "closed",
+            to: "in_progress",
+          })
+        }
+      >
+        <Icon id="history" size={14} />
+        {words.reopenAction}
+      </button>
+    ) : order && (options.length > 0 || canHold) ? (
+      <div className="wo-status-anchor">
+        <button
+          ref={statusRef}
+          type="button"
+          className={`hum-btn ${holdPanel?.canResume ? "hum-btn--secondary" : "hum-btn--primary"}`}
+          aria-haspopup="menu"
+          aria-expanded={popover}
+          aria-busy={moving ? true : undefined}
+          disabled={!online}
+          onClick={() => setPopover((was) => !was)}
+        >
+          {words.changeStatus}
+          <Icon id="chevron-down" size={14} />
+        </button>
+        {popover ? (
+          <StatusPopover
+            order={order}
+            options={options}
+            anchor={statusRef}
+            busy={moving}
+            onPick={(o) => void pick(o)}
+            onPutOnHold={canHold ? openPutOnHold : undefined}
+            onClose={() => setPopover(false)}
+          />
+        ) : null}
+      </div>
+    ) : null;
   const rail = order ? (
     <WorkOrderRail
+      id={railId}
+      record={record}
       order={order}
       given={detail ? humPriority(detail) : null}
       subTypes={subTypes}
@@ -849,9 +987,22 @@ export function WorkOrdersPage({
               </li>
               {order ? (
                 <li aria-current="page">
-                  <span className="at-crumb" title={placeText(order)}>
-                    {placeText(order)}
-                  </span>
+                  {pinned && selectedAsset ? (
+                    <span className="wo-crumb-path" title={placeText(order)}>
+                      {selectedPlace ? (
+                        <span className="wo-crumb-ancestors">
+                          <bdi>{selectedPlace.name} ›</bdi>
+                        </span>
+                      ) : null}
+                      <span className="wo-crumb-name">
+                        {selectedAsset.name}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="at-crumb" title={placeText(order)}>
+                      {placeText(order)}
+                    </span>
+                  )}
                 </li>
               ) : null}
             </ol>
@@ -867,12 +1018,12 @@ export function WorkOrdersPage({
                   {words.followUpAction}
                 </button>
               ) : null}
-              {mayEdit(order, may) ? (
+              {editOrder && !pinned ? (
                 <button
                   type="button"
                   className="hum-btn hum-btn--secondary"
                   disabled={!online}
-                  onClick={() => openDialog({ kind: "edit", id: order.id })}
+                  onClick={editOrder}
                 >
                   <Icon id="pencil" size={14} />
                   {words.edit}
@@ -880,6 +1031,7 @@ export function WorkOrdersPage({
               ) : null}
               {mayChangePriority(order, may) ||
               planning ||
+              (pinned && editOrder) ||
               (compact && raiseFollowUp) ? (
                 <div className="wo-status-anchor">
                   <button
@@ -896,6 +1048,8 @@ export function WorkOrdersPage({
                   {more ? (
                     <MoreMenu
                       anchor={moreRef}
+                      onEdit={pinned ? editOrder : undefined}
+                      editDisabled={!online}
                       onFollowUp={compact ? raiseFollowUp : undefined}
                       onAssign={
                         planning
@@ -912,67 +1066,8 @@ export function WorkOrdersPage({
                   ) : null}
                 </div>
               ) : null}
-              {holdPanel?.canResume ? (
-                <div className="wo-resume-group">
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--primary"
-                    disabled={!online || moving}
-                    aria-busy={moving ? true : undefined}
-                    onClick={() => void handleResume()}
-                  >
-                    {holdCopy.resumeWork}
-                  </button>
-                  <span className="wo-resume-consequence">
-                    {holdPanel.resumeConsequence}
-                  </span>
-                </div>
-              ) : null}
-              {order.status === "closed" && reopenable ? (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  disabled={!online}
-                  onClick={() =>
-                    openDialog({
-                      kind: "reopen",
-                      id: order.id,
-                      from: "closed",
-                      to: "in_progress",
-                    })
-                  }
-                >
-                  <Icon id="history" size={14} />
-                  {words.reopenAction}
-                </button>
-              ) : options.length > 0 || canHold ? (
-                <div className="wo-status-anchor">
-                  <button
-                    ref={statusRef}
-                    type="button"
-                    className={`hum-btn ${holdPanel?.canResume ? "hum-btn--secondary" : "hum-btn--primary"}`}
-                    aria-haspopup="menu"
-                    aria-expanded={popover}
-                    aria-busy={moving ? true : undefined}
-                    disabled={!online}
-                    onClick={() => setPopover((was) => !was)}
-                  >
-                    {words.changeStatus}
-                    <Icon id="chevron-down" size={14} />
-                  </button>
-                  {popover ? (
-                    <StatusPopover
-                      order={order}
-                      options={options}
-                      anchor={statusRef}
-                      busy={moving}
-                      onPick={(o) => void pick(o)}
-                      onPutOnHold={canHold ? openPutOnHold : undefined}
-                      onClose={() => setPopover(false)}
-                    />
-                  ) : null}
-                </div>
-              ) : null}
+              {pinned ? null : resumeAction}
+              {pinned ? null : statusAction}
             </div>
           ) : null}
         </header>
@@ -1041,6 +1136,30 @@ export function WorkOrdersPage({
               subTypes={subTypes}
               timeZone={site.time_zone}
               placeText={placeText(order)}
+              assetPlate={
+                asset ? (
+                  <div className="wo-asset-plate">
+                    <AssetPicture
+                      src={
+                        asset.main_photo
+                          ? mainPhotoPath(asset.id, asset.main_photo)
+                          : null
+                      }
+                      name={asset.name}
+                      type={assetTypes.get(asset.asset_type_id ?? "") ?? null}
+                      slot="work"
+                    />
+                    <div>
+                      <p className="wo-asset-plate-name">{asset.name}</p>
+                      <p className="wo-asset-plate-meta">
+                        {[asset.code, placeById.get(asset.location_id)?.name]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    </div>
+                  </div>
+                ) : null
+              }
               plan={plan}
               onAssign={
                 planning && online
@@ -1104,6 +1223,25 @@ export function WorkOrdersPage({
           )}
           {compact ? rail : null}
         </div>
+        {order && pinned ? (
+          <div ref={pinActionBar} className="wo-bar">
+            {resumeAction}
+            <div className="wo-bar-row">
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                aria-controls={railId}
+                onClick={showActivity}
+              >
+                {words.activityCount(record ? record.total : null)}
+              </button>
+              {statusAction}
+            </div>
+            {popover ? (
+              <div className="wo-bar-scrim" aria-hidden="true" />
+            ) : null}
+          </div>
+        ) : null}
       </main>
       {compact ? null : (
         <aside
@@ -1143,18 +1281,6 @@ export function WorkOrdersPage({
         {announcement}
       </div>
     </>
-  );
-}
-
-function StatusPill({ status }: { status: WorkOrderStatus }) {
-  const tone = statusTone(status);
-  return (
-    <span className={`wo-pill is-${tone}`}>
-      {tone === "amber" ? <Icon id="hold" size={12} /> : null}
-      {tone === "check" ? <Icon id="check" size={12} /> : null}
-      {tone === "lock" ? <Icon id="lock" size={12} /> : null}
-      {workOrderStatusLabels[status]}
-    </span>
   );
 }
 
@@ -1433,7 +1559,9 @@ function WorkOrderList({
                 const cells = listPlanCells(w, plan);
                 return (
                   <tr key={w.id}>
-                    <td className="wo-code">{codeOf(w)}</td>
+                    <td>
+                      <span className="hum-tag-id">{codeOf(w)}</span>
+                    </td>
                     <td>
                       <button
                         type="button"
@@ -1582,7 +1710,7 @@ function Queue({
               onClick={() => onOpen(w.id)}
             >
               <span className="wo-card-line">
-                <span className="wo-code">{codeOf(w)}</span>
+                <span className="hum-tag-id">{codeOf(w)}</span>
                 {isStopped(w) ? <StoppedSignal /> : null}
                 <StatusPill status={w.status} />
               </span>
@@ -1628,6 +1756,7 @@ function WorkOrderSheet({
   subTypes,
   timeZone,
   placeText,
+  assetPlate,
   plan,
   planner,
   onAssign,
@@ -1664,6 +1793,7 @@ function WorkOrderSheet({
   subTypes: readonly WorkSubType[];
   timeZone: string;
   placeText: string;
+  assetPlate: ReactNode;
   viewer: Viewer;
   may: (action: Action) => boolean;
   online: boolean;
@@ -1699,7 +1829,7 @@ function WorkOrderSheet({
     <article className="wo-page">
       <div className="wo-title-block">
         <p className="wo-meta">
-          <span className="wo-code">{codeOf(order)}</span>
+          <span className="hum-tag-id">{codeOf(order)}</span>
           <span>{workTypeLine(order, subTypes)}</span>
           {mark("work_type")}
           {mark("sub_type_id")}
@@ -1708,6 +1838,7 @@ function WorkOrderSheet({
         </p>
         <h1 className="wo-title">{order.title}</h1>
         {mark("title")}
+        {assetPlate}
         {source ? (
           <div className="wo-follow-up-source">
             <button
@@ -1975,7 +2106,10 @@ function Attachments({
 
 function MissingPill({ item }: { item: MediaItem }) {
   return item.missing ? (
-    <span className="wo-pill is-slate">{mediaCopy.missing}</span>
+    <span className="wo-pill is-slate">
+      <Icon id={item.kind === "photo" ? "image-off" : "mic-off"} size={14} />
+      {mediaCopy.missing}
+    </span>
   ) : null;
 }
 
@@ -2015,7 +2149,6 @@ function Recording({
   return (
     <li className="wo-recording">
       <div className="wo-recording-head">
-        {item.missing ? <Icon id="mic-off" size={16} /> : null}
         <span className="wo-recording-name">{mediaCopy.recording}</span>
         {item.length ? <span className="wo-mono">{item.length}</span> : null}
         <MissingPill item={item} />
@@ -2065,14 +2198,18 @@ function StatusBlock({
           {words.since(siteDayTime(order.status_since, timeZone))}
           {order.status === "closed" ? ` · ${words.locked}` : null}
         </span>
-        <div className="wo-readiness" aria-live="polite">
+        <div className="wo-readiness-summary" aria-live="polite">
           <span className="wo-status-label">{readinessCopy.heading}</span>
           {checked ? (
             <>
-              <span className={`wo-pill ${ready ? "is-clear" : "is-amber"}`}>
-                <Icon id={ready ? "check" : "warning"} size={12} />
-                {ready ? readinessCopy.ready : readinessCopy.notReady}
-              </span>
+              {ready ? (
+                <span className="wo-since">{readinessCopy.ready}</span>
+              ) : (
+                <span className="wo-pill is-amber">
+                  <Icon id="warning" size={14} />
+                  {readinessCopy.notReady}
+                </span>
+              )}
               {count ? <span className="wo-since">{count}</span> : null}
               {ready ? null : (
                 <span className="wo-since">{checkList(unmet)}</span>
@@ -2233,6 +2370,8 @@ function CancelledBlock({
 }
 
 function WorkOrderRail({
+  id,
+  record,
   order,
   given,
   subTypes,
@@ -2242,6 +2381,8 @@ function WorkOrderRail({
   compact,
   onTab,
 }: {
+  id: string;
+  record: RecordActivityState | null;
   order: WorkOrder;
   given: Priority | null;
   subTypes: readonly WorkSubType[];
@@ -2251,11 +2392,6 @@ function WorkOrderRail({
   compact: boolean;
   onTab: (tab: "details" | "activity") => void;
 }) {
-  const record = useRecordActivity(
-    "work_order",
-    order.id,
-    `${codeOf(order)} ${order.title}`,
-  );
   const sub = subTypes.find((s) => s.id === order.sub_type_id);
   const body: ReactNode =
     tab === "activity" ? (
@@ -2294,7 +2430,7 @@ function WorkOrderRail({
       </dl>
     );
   return (
-    <div className={compact ? "wo-rail-in-sheet" : "wo-rail-inner"}>
+    <div id={id} className={compact ? "wo-rail-in-sheet" : "wo-rail-inner"}>
       <div className="rail-head">
         <fieldset className="hum-segmented rail-tabs">
           <legend className="sr-only">{words.railTabs}</legend>

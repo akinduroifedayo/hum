@@ -514,14 +514,22 @@ describe("the product lead's calls on today's list (#161)", () => {
     assert.deepEqual(nextShift.sections.done, []);
   });
 
-  it("shows as done what I marked Complete today, even once Closed, from the status history", () => {
+  it("shows as done what I marked Complete today, even once Closed, from the status history", ({
+    mock,
+  }) => {
+    // Two minutes into the site's day. Closing after midnight does not move
+    // yesterday's completion into today's list.
+    mock.timers.enable({
+      apis: ["Date"],
+      now: new Date("2026-12-07T06:02:00Z"),
+    });
     const store = phone([
       order(CLOSED_TODAY, "WO-1064", { status: "closed", lead_id: MARCO }),
       order(CLOSED_YESTERDAY, "WO-1065", { status: "closed" }),
-      event(CLOSED_TODAY, "complete", DANA, ago(60)),
-      event(CLOSED_TODAY, "closed", MARCO, ago(30)),
-      event(CLOSED_YESTERDAY, "complete", DANA, ago(26 * 60)),
-      event(CLOSED_YESTERDAY, "closed", MARCO, ago(1)),
+      event(CLOSED_TODAY, "complete", DANA, "2026-12-07T06:01:00Z"),
+      event(CLOSED_TODAY, "closed", MARCO, "2026-12-07T06:01:30Z"),
+      event(CLOSED_YESTERDAY, "complete", DANA, "2026-12-07T05:58:00Z"),
+      event(CLOSED_YESTERDAY, "closed", MARCO, "2026-12-07T06:01:00Z"),
     ]);
     const moved = moveWorkOrder(store, GRIPPER, {
       kind: "complete",

@@ -75,6 +75,65 @@ export function DocumentDialog({
     setDetail(next);
   };
 
+  const more = useRef<HTMLDetailsElement>(null);
+  const panelBody = useRef<HTMLElement>(null);
+  const closeMore = () => {
+    if (more.current?.open) {
+      more.current.open = false;
+      more.current.querySelector("summary")?.focus();
+    }
+  };
+  const openPanel = (next: typeof panel) => {
+    closeMore();
+    setPanel(next);
+  };
+
+  useEffect(() => {
+    if (panel && window.matchMedia("(max-width: 767px)").matches) {
+      panelBody.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [panel]);
+
+  const documentActions = (
+    <>
+      {detail ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          aria-expanded={panel === "history"}
+          onClick={() => openPanel(panel === "history" ? null : "history")}
+        >
+          <Icon id="history" size={16} />
+          {words.versionHistory}
+        </button>
+      ) : null}
+      {powers?.note && !archived && newest ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          aria-expanded={panel === "note"}
+          onClick={() => openPanel(panel === "note" ? null : "note")}
+        >
+          <Icon id="flag" size={16} />
+          {words.markNeedsUpdate}
+        </button>
+      ) : null}
+      {powers?.edit && !archived ? (
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={() => {
+            closeMore();
+            setUploading(true);
+          }}
+        >
+          <Icon id="plus" size={16} />
+          {words.uploadNewVersion}
+        </button>
+      ) : null}
+    </>
+  );
+
   return (
     <dialog
       ref={ref}
@@ -82,11 +141,12 @@ export function DocumentDialog({
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
-        if (panel) setPanel(null);
+        if (more.current?.open) closeMore();
+        else if (panel) setPanel(null);
         else close();
       }}
     >
-      <header className="doc-page-head">
+      <header className="doc-page-head" data-theme="dark">
         <div className="doc-page-title">
           <h2 id={titleId} className="hum-type-title-section">
             {detail?.title ?? words.documents}
@@ -114,37 +174,29 @@ export function DocumentDialog({
               {words.download}
             </a>
           ) : null}
+          <div className="doc-actions-wide">{documentActions}</div>
           {detail ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              aria-expanded={panel === "history"}
-              onClick={() => setPanel(panel === "history" ? null : "history")}
-            >
-              <Icon id="history" size={16} />
-              {words.versionHistory}
-            </button>
-          ) : null}
-          {powers?.note && !archived && newest ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              aria-expanded={panel === "note"}
-              onClick={() => setPanel(panel === "note" ? null : "note")}
-            >
-              <Icon id="flag" size={16} />
-              {words.markNeedsUpdate}
-            </button>
-          ) : null}
-          {powers?.edit && !archived ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={() => setUploading(true)}
-            >
-              <Icon id="plus" size={16} />
-              {words.uploadNewVersion}
-            </button>
+            <details className="doc-more" ref={more}>
+              <summary
+                className="hum-btn hum-btn--secondary"
+                aria-label={words.moreActions}
+              >
+                <Icon id="more" size={16} />
+              </summary>
+              <div className="doc-more-actions">
+                {documentActions}
+                {powers?.edit && !archived ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={() => openPanel("archive")}
+                  >
+                    <Icon id="archive" size={16} />
+                    {words.archive}
+                  </button>
+                ) : null}
+              </div>
+            </details>
           ) : null}
           <button
             type="button"
@@ -157,7 +209,7 @@ export function DocumentDialog({
         </div>
       </header>
       <div className="doc-page-body">
-        <div className="doc-viewer-lane">
+        <div className="doc-viewer-lane" data-theme="dark">
           {failed && !detail ? (
             <Retry text={words.viewerFailed} onRetry={() => void load()} />
           ) : file ? (
@@ -169,7 +221,7 @@ export function DocumentDialog({
           )}
         </div>
         {detail ? (
-          <aside className="doc-side">
+          <aside ref={panelBody} className="doc-side">
             {archived ? (
               <p className="doc-note-box">{words.archivedNote}</p>
             ) : null}
@@ -372,7 +424,7 @@ function Viewer({ file }: { file: DocumentFile }) {
           −
         </button>
         <span className="hum-type-telemetry doc-zoom-level" aria-live="polite">
-          {zoom === "fit" ? words.fit : words.zoomLevel(zoom)}
+          {words.zoomLevel(zoom === "fit" ? 100 : zoom)}
         </span>
         <button
           type="button"
@@ -415,7 +467,10 @@ function Notes({ detail }: { detail: DocumentDetail }) {
       aria-label={words.needsUpdate}
     >
       <p className="doc-note-head">
-        <span className="doc-badge">{words.needsUpdate}</span>
+        <span className="doc-badge">
+          <Icon id="warning" size={14} />
+          {words.needsUpdate}
+        </span>
         <span>{words.notesTitle(detail.notes.length)}</span>
       </p>
       <ul className="doc-notes">

@@ -11,11 +11,18 @@ import { radius, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { StoppedSignal } from "../assets/DowntimePanel";
+import { AssetPicture } from "../assets/picture";
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { RowPill } from "../locations/LocationRow";
 import { Icon } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
-import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
+import {
+  HumText,
+  Press,
+  RecordTag,
+  useShell,
+  useShellStatus,
+} from "../shell/ui";
 import {
   formatPhoneDuration,
   mayPhoneHold,
@@ -373,11 +380,7 @@ function TodayCard({
         formatPhoneDuration(row.my_time_ms),
       ].join(" · ")
     : null;
-  const sync =
-    workOrderPill(row.sync, order.media) ??
-    (row.section === "done"
-      ? { label: "Synced", tone: "clear" as const, reason: null }
-      : null);
+  const sync = workOrderPill(row.sync, order.media);
   const canHold =
     active &&
     featured &&
@@ -412,85 +415,97 @@ function TodayCard({
         { borderColor: colors.hairline },
       ]}
     >
-      <Press label={accessibilityLabel} onPress={open} style={styles.cardMain}>
-        <View style={[styles.metaRow, large && styles.stackMeta]}>
-          <View style={styles.badges}>
-            <HumText
-              type="meta"
-              mono
-              color={colors.textPrimary}
-              style={[styles.code, { borderColor: colors.hairlineStrong }]}
-            >
-              {code}
-            </HumText>
-            {active || hold ? <StatusChip status={order.status} /> : null}
+      <View style={[styles.titleRow, large && styles.titleStack]}>
+        <Press
+          label={accessibilityLabel}
+          onPress={open}
+          style={styles.cardMain}
+        >
+          <View style={[styles.metaRow, large && styles.stackMeta]}>
+            <View style={styles.badges}>
+              <RecordTag code={code} />
+              {active || hold ? <StatusChip status={order.status} /> : null}
+            </View>
+            {order.scheduled_start_time && !featured ? (
+              <HumText type="meta" mono color={colors.textSecondary}>
+                {order.scheduled_start_time}
+              </HumText>
+            ) : duration && featured ? (
+              <HumText type="meta" mono color={colors.textSecondary}>
+                {duration}
+              </HumText>
+            ) : null}
           </View>
-          {order.scheduled_start_time && !featured ? (
-            <HumText type="meta" mono color={colors.textSecondary}>
-              {order.scheduled_start_time}
-            </HumText>
-          ) : duration && featured ? (
-            <HumText type="meta" mono color={colors.textSecondary}>
-              {duration}
+          <HumText
+            type="body-large"
+            color={colors.textPrimary}
+            style={[styles.strong, featured && styles.featuredTitle]}
+            lines={featured ? undefined : { normal: 2, large: "wrap" }}
+          >
+            {title}
+          </HumText>
+          {meta ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {meta}
             </HumText>
           ) : null}
-        </View>
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          style={[styles.strong, featured && styles.featuredTitle]}
-          lines={featured ? undefined : { normal: 2, large: "wrap" }}
-        >
-          {title}
-        </HumText>
-        {meta ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            {meta}
-          </HumText>
-        ) : null}
-        {holdText && hold ? (
-          <View style={styles.notice}>
-            <Icon
-              name={phoneHoldReasonIcon(hold.reason_key)}
-              size={16}
-              color={colors.amberText}
-            />
-            <HumText
-              type="meta"
-              color={colors.textSecondary}
-              style={styles.flex}
-            >
-              {holdText}
+          {holdText && hold ? (
+            <View style={styles.notice}>
+              <Icon
+                name={phoneHoldReasonIcon(hold.reason_key)}
+                size={16}
+                color={colors.amberText}
+              />
+              <HumText
+                type="meta"
+                color={colors.textSecondary}
+                style={styles.flex}
+              >
+                {holdText}
+              </HumText>
+            </View>
+          ) : null}
+          {carried ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {carried}
             </HumText>
-          </View>
+          ) : null}
+          {unmet ? (
+            <HumText type="meta" color={colors.amberText}>
+              {unmet}
+            </HumText>
+          ) : null}
+          {stopped ? <StoppedSignal /> : null}
+          {active && order.scheduled_day === null ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              Unplanned
+            </HumText>
+          ) : null}
+          {timerLine ? (
+            <HumText type="meta" mono color={colors.textSecondary}>
+              {timerLine}
+            </HumText>
+          ) : null}
+          {sync ? (
+            <View style={styles.sync}>
+              <RowPill pill={sync} />
+            </View>
+          ) : null}
+        </Press>
+        {asset ? (
+          <AssetPicture
+            assetId={asset.id}
+            name={asset.name}
+            mainPhoto={asset.main_photo}
+            type={
+              data.assetTypes.find((t) => t.id === asset.asset_type_id) ?? null
+            }
+            slot="card"
+            openable
+            style={large ? styles.pictureLarge : styles.picture}
+          />
         ) : null}
-        {carried ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            {carried}
-          </HumText>
-        ) : null}
-        {unmet ? (
-          <HumText type="meta" color={colors.amberText}>
-            {unmet}
-          </HumText>
-        ) : null}
-        {stopped ? <StoppedSignal /> : null}
-        {active && order.scheduled_day === null ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            Unplanned
-          </HumText>
-        ) : null}
-        {timerLine ? (
-          <HumText type="meta" mono color={colors.textSecondary}>
-            {timerLine}
-          </HumText>
-        ) : null}
-        {sync ? (
-          <View style={styles.sync}>
-            <RowPill pill={sync} />
-          </View>
-        ) : null}
-      </Press>
+      </View>
       {start || canHold ? (
         <View style={[styles.actions, large && styles.actionsStacked]}>
           {start ? (
@@ -555,7 +570,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   featured: { paddingHorizontal: spacing.lg },
-  cardMain: { paddingVertical: spacing.md, gap: spacing.unit },
+  cardMain: {
+    flex: 1,
+    alignSelf: "stretch",
+    paddingVertical: spacing.md,
+    gap: spacing.unit,
+  },
   metaRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -570,12 +590,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.unit,
   },
-  code: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.unit,
-  },
   strong: { fontWeight: "600" },
+  titleRow: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md },
+  titleStack: { flexDirection: "column", gap: spacing.sm },
+  picture: { marginTop: spacing["3xl"] },
+  pictureLarge: { marginBottom: spacing.md },
   featuredTitle: { fontSize: 20 },
   sync: { alignSelf: "flex-start" },
   flex: { flex: 1 },

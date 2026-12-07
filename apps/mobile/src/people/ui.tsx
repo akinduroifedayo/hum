@@ -403,7 +403,7 @@ export function PinnedPrimary({
           styles.primary,
           {
             minHeight: ios
-              ? controlHeight.native.buttonFloor
+              ? controlHeight.native.buttonPinned
               : touchTarget.android.size,
             borderRadius: ios ? radius.lg : radius.pill,
             backgroundColor: colors.ctaPrimaryBg,

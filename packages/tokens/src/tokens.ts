@@ -100,7 +100,6 @@ const light = {
   "btn-primary-bg": p("marigold-300"),
   "btn-primary-fg": p("violet-950"),
   "btn-primary-hover-overlay": "rgba(26, 16, 51, 0.06)",
-  "btn-ai-bg": t("signal-focus"),
   "nav-fg": p("slate-300"),
   "nav-current-bg": t("brand-violet"),
   "nav-current-fg": t("text-on-fill"),
@@ -143,7 +142,6 @@ const darkOverrides = {
   "signal-redline-bg": p("crimson-950"),
   "btn-primary-bg": p("porcelain-50"),
   "btn-primary-hover-overlay": "rgba(255, 255, 255, 0.08)",
-  "btn-ai-bg": p("cobalt-600"),
   "tab-current-bg": "rgba(201, 184, 255, 0.12)",
   "tab-current-fg": p("violet-300"),
   "hold-panel-bg": p("obsidian-800"),
@@ -327,6 +325,7 @@ export const nativeType: Readonly<
 export const radius = {
   xs: 4,
   tag: 5,
+  status: 6,
   sm: 6,
   md: 8,
   lg: 10,
@@ -347,23 +346,20 @@ export const spacing = {
   "3xl": 32,
 } as const;
 
-/** Control heights in px (web) and pt/dp (native), from "Components: Core Primitives". */
 export const controlHeight = {
   web: {
-    buttonPrimary: 40,
-    buttonAiConfirm: 40,
-    buttonSecondary: 40,
-    input: 40,
+    buttonPrimary: 34,
+    buttonSecondary: 34,
+    input: 34,
   },
-  native: { button: 56, buttonFloor: 56, input: 48 },
+  native: { button: 50, buttonPinned: 56, input: 44 },
 } as const;
 
 /** Shell sizes in px (web) and pt/dp (phone). */
 export const enamelLayout = {
   web: {
-    topBar: 72,
-    navPlate: 56,
-    navItem: 44,
+    sidebar: 76,
+    narrowBar: 52,
     statusBar: 30,
     row: 48,
     listPlate: 280,
@@ -384,6 +380,18 @@ export const enamelLayout = {
     pageGutter: 16,
     plateGap: 12,
   },
+} as const;
+
+export const workOrderStatusIcon = {
+  requested: "status-requested",
+  approved: "status-approved",
+  planned: "status-planned",
+  scheduled: "status-scheduled",
+  in_progress: "status-started",
+  on_hold: "hold",
+  complete: "status-complete",
+  closed: "status-closed",
+  cancelled: "lock",
 } as const;
 
 /** Shared icon sizes in px or dp. */
@@ -468,6 +476,28 @@ export const peopleStyle = {
   },
 } as const;
 
+/**
+ * DESIGN.md "Asset picture (#298)": each surface's slot, corner and icon,
+ * in px on web and pt on phones.
+ */
+export const assetPicture = {
+  fadeDuration: 150,
+  web: {
+    header: { size: 88, radius: 16, icon: 40 },
+    plate: { size: 64, radius: 16, icon: 32 },
+    work: { size: 56, radius: 12, icon: 28 },
+    row: { size: 40, radius: 12, icon: 24 },
+  },
+  native: {
+    header: { size: 72, radius: 16, icon: 32 },
+    card: { size: 72, radius: 16, icon: 32 },
+    plate: { size: 64, radius: 16, icon: 32 },
+    work: { size: 48, radius: 12, icon: 24 },
+    row: { size: 48, radius: 12, icon: 24 },
+  },
+  iconTileRatio: 0.62,
+} as const;
+
 /** Native sheet dimensions in dp. See DESIGN.md, Layout. */
 export const nativeSheet = {
   androidRadius: 28,
@@ -480,7 +510,7 @@ export const nativeSheet = {
 export const disabledOpacity = 0.45;
 
 /** Button variants in "Components: Core Primitives". */
-export const buttonVariants = ["primary", "ai-confirm", "secondary"] as const;
+export const buttonVariants = ["primary", "secondary"] as const;
 export type ButtonVariant = (typeof buttonVariants)[number];
 
 /**

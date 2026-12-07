@@ -194,8 +194,9 @@ describe("sync registry", () => {
     assert.ok(asset && "needs" in asset);
     assert.deepEqual(asset.createOnly, ["location_id", "parent_id", "state"]);
     assert.ok(!asset.writable.some((f) => asset.createOnly?.includes(f)));
-    assert.deepEqual(asset.updateOnly, ["code"]);
+    assert.deepEqual(asset.updateOnly, ["code", "main_photo"]);
     assert.ok(!asset.writable.includes("code"));
+    assert.ok(!asset.writable.includes("main_photo"));
   });
 
   it("state, moves, retiring, restoring and scoring come only as whole commands, each with its role row", () => {

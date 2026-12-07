@@ -5,7 +5,6 @@
   --at-row-tint: color-mix(in srgb, var(--text-primary) 5%, transparent);
 }
 
-/* SIG-02 tile */
 .at-tile {
   display: inline-grid;
   place-items: center;
@@ -14,7 +13,7 @@
   border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   border: 1px solid var(--border-hairline);
-  color: var(--text-primary);
+  color: var(--text-secondary);
 }
 .at-tile.is-24 {
   width: 24px;
@@ -29,10 +28,6 @@
   width: 48px;
   height: 48px;
   border-radius: var(--radius-lg);
-}
-.at-tile.is-fallback {
-  border: 1px dashed var(--border-strong);
-  color: var(--text-muted);
 }
 .at-tile.is-muted {
   color: var(--text-muted);
@@ -141,7 +136,7 @@
 }
 .at-row.is-selected {
   background: var(--bg-sheet);
-  border-color: var(--signal-focus);
+  border-color: var(--text-primary);
   box-shadow: var(--shadow-sheet);
   font-weight: 600;
 }
@@ -702,7 +697,7 @@ button.at-crumb {
   border: 0;
   border-radius: var(--radius-xs);
   background: none;
-  color: var(--signal-focus);
+  color: var(--text-primary);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
@@ -795,7 +790,7 @@ button.at-crumb {
   background: var(--scrim);
 }
 .at-dialog :focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .at-dialog form {
@@ -914,7 +909,7 @@ button.at-crumb {
 }
 .at-impact.is-amber {
   border-color: var(--interlock-blocked-border);
-  background: var(--interlock-blocked-bg);
+  background: var(--signal-amber-bg);
 }
 .at-summary {
   border-color: color-mix(in srgb, var(--signal-redline) 40%, transparent);
@@ -993,7 +988,7 @@ button.at-crumb {
 }
 :is(.at-kind-options, .at-scale) label:has(:focus-visible),
 .at-drawings label:has(:focus-visible) {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .at-options ol {
@@ -1095,9 +1090,9 @@ button.at-crumb {
 }
 .at-drawing-none.is-chosen,
 .at-drawing.is-chosen {
-  border-color: var(--signal-focus);
-  background: var(--signal-focus-bg);
-  box-shadow: inset 0 0 0 1px var(--signal-focus);
+  border-color: var(--text-primary);
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 1px var(--text-primary);
 }
 .at-drawing-grid {
   display: grid;
@@ -1218,7 +1213,7 @@ button.at-crumb {
   left: var(--space-md);
 }
 .at-drawing-none > .shell-icon {
-  color: var(--signal-focus);
+  color: var(--text-primary);
 }
 .at-actions .hum-btn--secondary .shell-icon {
   color: var(--text-secondary);

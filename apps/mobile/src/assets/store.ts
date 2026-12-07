@@ -14,6 +14,7 @@ import {
   type CriticalityChanger,
   commandReason,
   isAssetState,
+  type MainPhoto,
   type Nameplate,
   type NewAssetRequest,
   parseAssetCommand,
@@ -32,6 +33,7 @@ export interface AssetNode
     Nameplate,
     AssetCriticality {
   field_values: AssetValues;
+  main_photo: MainPhoto | null;
   version: number;
   sync: SyncState;
   refusal: Refusal | null;
