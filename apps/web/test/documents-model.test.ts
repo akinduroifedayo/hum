@@ -48,6 +48,7 @@ function sampleRow(overrides: Partial<DocumentSummary> = {}): DocumentSummary {
       verified_at: "2026-12-05T12:00:00Z",
       created_by_name: "Dana Reyes",
       digest: "a".repeat(64),
+      part_size: 1048576,
     },
     open_notes: null,
     archived_at: null,

@@ -842,6 +842,10 @@ describe("the phone's documents (Doc rule 7)", () => {
       "no draft safety procedure on field work",
     );
     const keep = phone.body.keep as Answer[];
+    assert.ok(
+      keep.every((f) => f.part_size === PART),
+      "each kept file names the parts its digest was taken over",
+    );
     const keptHere = keep
       .filter((f) =>
         [steps.id, lockout.id, draft.id, old.id, manual.id, other.id].includes(

@@ -103,6 +103,7 @@ function fileOf(value: unknown): DocumentFile {
     verified_at: text(v.verified_at),
     created_by_name: text(v.created_by_name),
     digest: text(v.digest),
+    part_size: count(v.part_size),
   };
 }
 

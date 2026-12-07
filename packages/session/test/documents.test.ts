@@ -44,6 +44,7 @@ const doc = (
     verified_at: "2026-12-03T09:42:00.000Z",
     created_by_name: "Priya Nair",
     digest: "a".repeat(64),
+    part_size: 1048576,
   },
   open_notes: null,
   archived_at: null,

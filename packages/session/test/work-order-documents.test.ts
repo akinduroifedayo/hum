@@ -33,6 +33,7 @@ const file = (
   verified_at: "2026-12-03T09:42:00.000Z",
   created_by_name: "Priya Nair",
   digest: id.padEnd(64, "0").slice(0, 64),
+  part_size: 1048576,
   approval: approved
     ? {
         at: "2026-12-04T08:00:00.000Z",
@@ -415,6 +416,7 @@ describe("what a phone keeps (Doc rule 7)", () => {
         mime_type: "application/pdf",
         byte_size: 1003,
         digest: file("manual-v3", 3).digest,
+        part_size: 1048576,
       },
     );
     assert.deepEqual(

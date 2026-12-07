@@ -24,6 +24,7 @@ const row: DocumentSummary = {
     verified_at: "2026-12-05",
     created_by_name: "Planner",
     digest: "a".repeat(64),
+    part_size: 1048576,
   },
   open_notes: null,
   archived_at: null,

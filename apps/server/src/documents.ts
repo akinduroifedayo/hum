@@ -419,6 +419,7 @@ interface FileRow {
   verified_at: Date;
   created_by_name: string | null;
   digest: string;
+  part_size: number;
 }
 
 const fileOf = (row: FileRow): DocumentFile => ({
@@ -430,9 +431,10 @@ const fileOf = (row: FileRow): DocumentFile => ({
   verified_at: row.verified_at.toISOString(),
   created_by_name: row.created_by_name ?? "",
   digest: row.digest,
+  part_size: row.part_size,
 });
 
-const FILE_COLUMNS = `v.id, v.number, v.file_name, v.mime_type, v.byte_size, v.verified_at, v.digest,
+const FILE_COLUMNS = `v.id, v.number, v.file_name, v.mime_type, v.byte_size, v.verified_at, v.digest, v.part_size,
   (SELECT p.name FROM person p WHERE p.id::text = v.created_by) AS created_by_name`;
 
 async function maxBytes(db: Db, scope: Scope): Promise<number> {
@@ -463,6 +465,7 @@ async function summaries(
       v_verified_at: Date;
       v_created_by_name: string | null;
       v_digest: string;
+      v_part_size: number;
     }
   >(
     `SELECT d.id, d.organisation_id, d.site_id, d.title, d.archived_at, d.safety,
@@ -472,7 +475,7 @@ async function summaries(
             v.id AS v_id, v.number AS v_number, v.file_name AS v_file_name,
             v.mime_type AS v_mime_type, v.byte_size AS v_byte_size,
             v.verified_at AS v_verified_at, v.created_by_name AS v_created_by_name,
-            v.digest AS v_digest
+            v.digest AS v_digest, v.part_size AS v_part_size
      FROM document d ${OWNER_JOINS}
      JOIN LATERAL (SELECT ${FILE_COLUMNS} FROM document_version v
                    WHERE v.document_id = d.id AND v.verified_at IS NOT NULL
@@ -496,6 +499,7 @@ async function summaries(
       verified_at: r.v_verified_at,
       created_by_name: r.v_created_by_name,
       digest: r.v_digest,
+      part_size: r.v_part_size,
     }),
     open_notes: notesFor(r.owner_kind) ? r.open_notes : null,
     archived_at: r.archived_at?.toISOString() ?? null,

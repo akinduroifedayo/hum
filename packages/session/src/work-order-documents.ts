@@ -198,6 +198,8 @@ export interface KeptDocumentFile {
   mime_type: string;
   byte_size: number;
   digest: string;
+  /** The parts the file was uploaded in, so a copy can be checked part by part. */
+  part_size: number;
 }
 
 export interface PhoneWorkOrder {
@@ -250,6 +252,7 @@ export function phoneDocumentsToKeep(
         mime_type: file.mime_type,
         byte_size: file.byte_size,
         digest: file.digest,
+        part_size: file.part_size,
       });
   };
   const work_orders: PhoneDocuments["work_orders"] = [];

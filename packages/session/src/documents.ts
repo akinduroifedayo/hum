@@ -53,6 +53,8 @@ export interface DocumentFile {
   created_by_name: string;
   /** Lower-case hex SHA-256 of the parts' SHA-256s, the upload contract's. */
   digest: string;
+  /** The size of the parts the digest was taken over. */
+  part_size: number;
 }
 
 /** One row of a documents list. */
