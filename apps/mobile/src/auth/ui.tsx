@@ -24,7 +24,6 @@ import {
 } from "react";
 import {
   ActivityIndicator,
-  Keyboard,
   KeyboardAvoidingView,
   ScrollView,
   type ScrollViewInstance,
@@ -41,7 +40,11 @@ import { Screen } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumMarkTile } from "../shell/mark";
-import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
+import {
+  PinnedActionBar,
+  PinnedBarScope,
+  useKeyboardShown,
+} from "../shell/pinned-bar";
 import { pinnedBar } from "../shell/pinned-bar-surface.ts";
 import { TextScaleOverride } from "../shell/textScale.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -67,26 +70,6 @@ const RevealField = createContext<(field: Focused, on: boolean) => void>(
 );
 /** iOS: the inset group a field sits in, shown whole when it fits. */
 const GroupView = createContext<RefObject<ViewInstance | null> | null>(null);
-
-/** Whether the keyboard is up: iOS as it starts to rise, Android once it has. */
-function useKeyboardShown(ios: boolean): boolean {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const show = Keyboard.addListener(
-      ios ? "keyboardWillShow" : "keyboardDidShow",
-      () => setShown(true),
-    );
-    const hide = Keyboard.addListener(
-      ios ? "keyboardWillHide" : "keyboardDidHide",
-      () => setShown(false),
-    );
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, [ios]);
-  return shown;
-}
 
 /** Below the status bar: room for a native navigation bar above the mark tile. */
 const markTop = spacing["3xl"] + spacing.xl;
@@ -247,7 +230,7 @@ export function AuthFrame({
   );
   // With the keyboard up the bar keeps only the primary, so the form keeps
   // the room; the footnote scrolls with the form, as at large text.
-  const keyboard = useKeyboardShown(platform === "ios");
+  const keyboard = useKeyboardShown();
   const footnoteScrolls = large || keyboard;
   const viewport = useRef<ViewInstance>(null);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -299,7 +282,6 @@ export function AuthFrame({
               bar={
                 <PinnedActionBar
                   background={background}
-                  keyboard={keyboard}
                   style={[
                     styles.bar,
                     {

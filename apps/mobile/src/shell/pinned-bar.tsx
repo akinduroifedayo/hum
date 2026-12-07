@@ -12,6 +12,7 @@ import {
 } from "react";
 import {
   AccessibilityInfo,
+  Keyboard,
   type StyleProp,
   StyleSheet,
   View,
@@ -29,7 +30,31 @@ import { useShell } from "./ui";
  * action bar*, #382).
  */
 type Target = RefObject<ComponentRef<typeof View> | null>;
-const BlurTarget = createContext<Target | null>(null);
+const BarScope = createContext<{ target: Target | null; keyboard: boolean }>({
+  target: null,
+  keyboard: false,
+});
+
+export function useKeyboardShown(): boolean {
+  const { platform } = useShell();
+  const ios = platform === "ios";
+  const [shown, setShown] = useState(() => Keyboard.isVisible());
+  useEffect(() => {
+    const show = Keyboard.addListener(
+      ios ? "keyboardWillShow" : "keyboardDidShow",
+      () => setShown(true),
+    );
+    const hide = Keyboard.addListener(
+      ios ? "keyboardWillHide" : "keyboardDidHide",
+      () => setShown(false),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [ios]);
+  return shown;
+}
 
 /** Follows iOS Reduce Transparency; Android has no such setting. */
 function useReduceTransparency(): boolean {
@@ -54,7 +79,8 @@ function useReduceTransparency(): boolean {
 /**
  * A screen's scrolling content with its pinned bar over the bottom. The
  * content sits in the blur target Android needs; `children` gets the
- * clearance its scroll end pads (the bar and its fade), or null with no bar.
+ * clearance its scroll end pads. With a keyboard, the dock takes up layout
+ * space so native scroll-to-focus sees the actual unobstructed viewport.
  */
 export function PinnedBarScope({
   bar,
@@ -68,18 +94,21 @@ export function PinnedBarScope({
 }) {
   const target: Target = useRef<ComponentRef<typeof View>>(null);
   const [height, setHeight] = useState(0);
+  const keyboard = useKeyboardShown();
   const shown = bar !== null && bar !== undefined && bar !== false;
   return (
     <View style={[styles.fill, style]}>
       <BlurTargetView ref={target} style={styles.fill}>
-        {children(shown ? height + pinnedBar.fade : null)}
+        {children(shown && !keyboard ? height + pinnedBar.fade : null)}
       </BlurTargetView>
       {shown ? (
         <View
-          style={styles.dock}
+          style={keyboard ? undefined : styles.dock}
           onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
         >
-          <BlurTarget.Provider value={target}>{bar}</BlurTarget.Provider>
+          <BarScope.Provider value={{ target, keyboard }}>
+            {bar}
+          </BarScope.Provider>
         </View>
       ) : null}
     </View>
@@ -93,20 +122,17 @@ export function PinnedBarScope({
  */
 export function PinnedActionBar({
   background,
-  keyboard = false,
   style,
   children,
 }: {
   background?: string;
-  /** The keyboard is up and covers the home indicator, so its inset goes. */
-  keyboard?: boolean;
   /** The content's layout: a column with an 8pt gap unless set. */
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
   const { colors, platform, scheme } = useShell();
   const bottomInset = useBottomInset();
-  const target = useContext(BlurTarget);
+  const { target, keyboard } = useContext(BarScope);
   const reduceTransparency = useReduceTransparency();
   const surface = pinnedBarSurface({
     platform,
@@ -114,7 +140,7 @@ export function PinnedActionBar({
     hasTarget: target !== null,
   });
   const ground = background ?? colors.canvas;
-  const blur = surface === "blur";
+  const blur = !keyboard && surface === "blur";
   const top = blur ? pinnedBar.canvasOpacity : 1;
   return (
     <View
@@ -132,7 +158,7 @@ export function PinnedActionBar({
             },
       ]}
     >
-      {reduceTransparency ? null : (
+      {reduceTransparency || keyboard ? null : (
         <View
           pointerEvents="none"
           accessible={false}
@@ -154,7 +180,11 @@ export function PinnedActionBar({
         <>
           <BlurView
             pointerEvents="none"
-            intensity={pinnedBar.blurIntensity}
+            intensity={
+              platform === "android"
+                ? pinnedBar.androidBlurIntensity
+                : pinnedBar.iosBlurIntensity
+            }
             tint={scheme === "dark" ? "dark" : "light"}
             blurMethod="dimezisBlurView"
             blurTarget={target ?? undefined}

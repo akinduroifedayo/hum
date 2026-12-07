@@ -11,11 +11,9 @@ export const pinnedBar = {
   paddingBottom: 10,
   paddingHorizontal: 16,
   canvasOpacity: 0.88,
-  /**
-   * Android divides intensity by the default blurReductionFactor (4) for a
-   * radius of 16. iOS uses the same value as a fraction of its system blur.
-   */
-  blurIntensity: 64,
+  // Expo divides by 4 and the Android BlurView scales by 4.
+  androidBlurIntensity: 16,
+  iosBlurIntensity: 64,
 } as const;
 
 export type PinnedBarSurface = "blur" | "opaque";
