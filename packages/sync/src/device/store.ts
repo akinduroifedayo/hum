@@ -1057,7 +1057,8 @@ export class DeviceStore {
    * connection marks its first-try changes made offline, and the changes
    * never tried yet that were made since Hum last answered (held behind it
    * on their record, #396). A lost reply looks the same, so work done while
-   * Hum still answered stays online.
+   * Hum still answered stays online. A store with no mark yet (from a build
+   * before #396) marks none of them.
    */
   markQueued(
     changeIds: string[],
@@ -1069,9 +1070,8 @@ export class DeviceStore {
           `UPDATE outbox SET change = json_set(change, '$.made_offline', json('true'))
            WHERE attempts = 0 AND state <> 'sent'
              AND json_type(change, '$.made_offline') = 'false'
-             AND seq > COALESCE(
-               (SELECT CAST(value AS INTEGER) FROM sync_meta
-                WHERE key = 'answered_seq'), 0)`,
+             AND seq > (SELECT CAST(value AS INTEGER) FROM sync_meta
+                        WHERE key = 'answered_seq')`,
         );
       for (const id of changeIds) {
         this.sending.delete(id);
