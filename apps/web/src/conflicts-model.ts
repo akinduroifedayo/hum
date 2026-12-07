@@ -377,6 +377,48 @@ export function inboxKey(e: {
   }
 }
 
+/**
+ * Which screen the Inbox shows. Wide web keeps tray, sheet and rail side by
+ * side. Compact web shows the list as its own screen and pushes one item's
+ * detail over it; with nothing left to show, the detail falls back to the list.
+ */
+export type InboxScreen = "split" | "list" | "detail";
+
+export function inboxScreen(
+  layout: "wide" | "compact",
+  pushed: boolean,
+  hasDetail: boolean,
+): InboxScreen {
+  if (layout === "wide") return "split";
+  return pushed && hasDetail ? "detail" : "list";
+}
+
+/**
+ * A key the screen acts on. The list shows no values, so a choice key
+ * there would settle something unseen: only browsing and Undo work.
+ */
+export function inboxKeyOn(
+  screen: InboxScreen,
+  key: InboxKey | null,
+): InboxKey | null {
+  if (screen !== "list") return key;
+  return key === "next" || key === "previous" || key === "undo" ? key : null;
+}
+
+/** The Details rail's `Why`, a few words for the reason above. */
+export function refusalWhy(refusal: InboxRefusal): string {
+  switch (refusal.reason) {
+    case "not_allowed":
+    case "field_not_writable":
+      return copy.whyRole;
+    case "unknown_record":
+    case "wrong_site":
+      return copy.whyMissing;
+    default:
+      return copy.whyInvalid;
+  }
+}
+
 /** What a refused choice says, in one plain sentence. */
 export function refusalText(reason: string, detail?: string): string {
   if (detail === "conflict_changed") return copy.changed;

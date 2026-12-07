@@ -17,6 +17,7 @@ import {
   type AssetEvent,
   type AssetEventKind,
   type AssetFieldValue,
+  type AssetPhotos,
   type AssetRefusal,
   type AssetRow,
   type AssetState,
@@ -36,7 +37,10 @@ import {
   commandReason,
   creatableAssetStates,
   isAssetState,
+  isMainPhoto,
+  type MainPhotoKind,
   MOVED_OUT_MS,
+  mainPhotoOf,
   type NameplateField,
   type NameplateFinal,
   type NameplateInput,
@@ -63,6 +67,11 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import {
+  type MainPhotoFile,
+  mainPhotoFile,
+  readMainPhoto,
+} from "./main-photo.ts";
 import {
   type createNameplateProofs,
   processNameplateProofs,
@@ -107,6 +116,16 @@ export interface AssetsService {
     personId: string,
     place: PlaceRef,
   ): Promise<AssetActivity | AssetError>;
+  /** The photos its editors may pick as the main photo (#298). */
+  photos(personId: string, id: string): Promise<AssetPhotos | AssetError>;
+  /** The asset's main photo, for its readers, while `photoId` is still it. */
+  mainPhoto(
+    personId: string,
+    id: string,
+    photoId: string,
+  ): Promise<MainPhotoFile | null>;
+  /** The bytes of a file `mainPhoto` answered, or null when they are gone. */
+  readPhoto(file: MainPhotoFile): Promise<Uint8Array | null>;
 }
 
 type Db = Pool | PoolClient;
@@ -114,7 +133,7 @@ type Db = Pool | PoolClient;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ROW_COLUMNS = `a.id, a.site_id, a.location_id, a.parent_id, a.name, a.code,
-  a.state, a.asset_type_id, a.version, a.criticality,
+  a.state, a.asset_type_id, a.version, a.criticality, a.main_photo,
   (SELECT jsonb_build_object('id', d.id, 'site_id', d.site_id,
       'asset_id', d.asset_id, 'work_order_id', d.work_order_id,
       'stopped_at', d.stopped_at, 'restarted_at', d.restarted_at, 'version', d.version)
@@ -169,6 +188,7 @@ function toRow(row: AssetRow): AssetRow {
     version: row.version,
     criticality: row.criticality,
     downtime: assetDowntimeOf(row.downtime),
+    main_photo: mainPhotoOf(row.main_photo),
   };
 }
 
@@ -624,6 +644,11 @@ export function createAssetsService({
             next.field_values = JSON.stringify(changes.field_values);
         }
 
+        const photo = changes.main_photo;
+        const shown = mainPhotoOf(current.main_photo);
+        if (photo !== undefined && !isDeepStrictEqual(photo, shown))
+          next.main_photo = photo ? JSON.stringify(photo) : null;
+
         if (Object.keys(next).length === 0)
           return { asset: toDetail(current, held) };
         await updateRecord(tx, "asset", id, next);
@@ -639,6 +664,70 @@ export function createAssetsService({
         return result.error === "wrong_site" ? { error: "not_found" } : result;
       return { asset: toDetail(result.row, result.held) };
     },
+
+    async photos(personId, id) {
+      const found = await pool.query<{
+        site_id: string;
+        state: AssetState;
+        main_photo: unknown;
+      }>(
+        `SELECT a.site_id, a.state, a.main_photo FROM asset a
+         JOIN site s ON s.id = a.site_id
+         WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+        [personId, id],
+      );
+      const asset = found.rows[0];
+      if (!asset) return { error: "not_found" };
+      const held = await rolesAt(pool, personId, asset.site_id);
+      if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+      const main_photo = mainPhotoOf(asset.main_photo);
+      const may_edit = asset.state !== "retired" && mayEditAssets(held);
+      if (!may_edit) return { main_photo, photos: [], may_edit };
+      const res = await pool.query<{
+        kind: MainPhotoKind;
+        id: string;
+        added_at: Date;
+        code: string | null;
+        title: string;
+        number: number | null;
+      }>(
+        `SELECT s.kind, s.id::text, s.added_at, w.code,
+                coalesce(w.title, d.title) AS title, v.number
+         FROM hum_asset_photo_sources($1::uuid) s
+         LEFT JOIN media m ON s.kind = 'media' AND m.id = s.id
+         LEFT JOIN work_order w ON w.id = m.work_order_id
+         LEFT JOIN document_version v ON s.kind = 'document_version' AND v.id = s.id
+         LEFT JOIN document d ON d.id = v.document_id
+         ORDER BY s.added_at DESC, s.id`,
+        [id],
+      );
+      return {
+        main_photo,
+        photos: res.rows.map((r) => ({
+          photo: { kind: r.kind, id: r.id },
+          title: r.title,
+          code: r.code,
+          number: r.number,
+          added_at: r.added_at.toISOString(),
+        })),
+        may_edit,
+      };
+    },
+
+    async mainPhoto(personId, id, photoId) {
+      const found = await pool.query<{ site_id: string }>(
+        `SELECT a.site_id FROM asset a JOIN site s ON s.id = a.site_id
+         WHERE a.id = $2::uuid AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+        [personId, id],
+      );
+      const asset = found.rows[0];
+      if (!asset) return null;
+      const held = await rolesAt(pool, personId, asset.site_id);
+      if (!mayDo(held, "readSiteRecords")) return null;
+      return mainPhotoFile(pool, id, photoId);
+    },
+
+    readPhoto: (file) => readMainPhoto(pool, file),
 
     async activity(personId, place) {
       const table = place.kind === "asset" ? "asset" : "location";
@@ -1012,6 +1101,7 @@ const CHANGE_FIELDS = [
   "asset_type_id",
   ...nameplateFields,
   "field_values",
+  "main_photo",
 ] as const;
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -1091,6 +1181,10 @@ function readAssetBody(
     const values = readValues(body.field_values);
     if (!values) return bad;
     out.field_values = values;
+  }
+  if (body.main_photo !== undefined) {
+    if (body.main_photo !== null && !isMainPhoto(body.main_photo)) return bad;
+    out.main_photo = mainPhotoOf(body.main_photo);
   }
   return out;
 }

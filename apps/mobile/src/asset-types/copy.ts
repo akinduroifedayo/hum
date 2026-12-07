@@ -62,7 +62,7 @@ export const typePage = {
   more: "More actions",
   details: "Details",
   activity: "Activity",
-  activityCount: (n: number) => `Activity · ${n}`,
+  activityCount: (n: number) => `Activity · ${n.toLocaleString("en-US")}`,
   starterType: "Starter type",
   customType: "Custom type",
   /** `Starter type · 142 assets at Dallas Plant 02` */
@@ -109,9 +109,9 @@ export const typePage = {
   defaultPms: "Default PMs",
   spareParts: "Spare parts list",
   nothingYet: "Nothing yet",
-  drawingGroup: "Line drawing",
-  noDrawing: "No drawing · Uses SIG-02 fallback",
-  chooseDrawing: "Choose drawing",
+  drawingGroup: "Icon",
+  noDrawing: "Generic icon",
+  chooseDrawing: "Choose icon",
   changeDrawing: "Change",
   source: "Source",
   starterSource: "Built-in Hum library · Cannot be archived",
@@ -263,8 +263,8 @@ export const newType = {
   startBlank: "Start blank",
   copyFrom: (type: string) => `Copy from ${type}`,
   pickCopy: "Copy extra fields from",
-  drawing: "Line drawing",
-  noDrawing: "No drawing (uses fallback)",
+  drawing: "Icon",
+  noDrawing: "Generic icon",
   criticalityNote:
     "Default criticality starts as Not scored. Set it on the type page.",
   audit: "Goes in the audit trail.",
@@ -291,7 +291,7 @@ export const activity = {
   choices: (field: string) => `Changed the choices on "${field}"`,
   order: (names: readonly string[]) => `New order: ${names.join(", ")}`,
   name: (from: string, to: string) => `Name: "${from}" → "${to}"`,
-  drawing: (from: string, to: string) => `Line drawing: ${from} → ${to}`,
+  drawing: (from: string, to: string) => `Icon: ${from} → ${to}`,
   defaults: (from: string, to: string) =>
     `Default criticality: ${from} → ${to}`,
   /** `2 Dec 2026 · Priya Natarajan` */

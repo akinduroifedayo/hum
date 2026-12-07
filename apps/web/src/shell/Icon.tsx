@@ -2,10 +2,45 @@ import type { ReactNode } from "react";
 import type { IconId } from "../shell-model.ts";
 
 const paths: Record<IconId, ReactNode> = {
-  brand: (
+  "status-requested": (
     <>
-      <path d="M6 10.875v2.25M18 11.25v1.5" opacity="0.6" />
-      <path d="M10 7.125v9.75M14 9.375v5.25" />
+      <path d="M5.5 21V3.5" />
+      <path d="M5.5 4h12l-2.5 4.5 2.5 4.5h-12" />
+    </>
+  ),
+  "status-approved": (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M8.25 12.25l2.5 2.5 5-5.25" />
+    </>
+  ),
+  "status-planned": (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 9.5h18M8 3v4M16 3v4M9 9.5V21M15 9.5V21" />
+    </>
+  ),
+  "status-scheduled": (
+    <>
+      <rect x="3.5" y="5" width="17" height="15" rx="2" />
+      <path d="M3.5 9.5h17M8 3v4M16 3v4" />
+      <path d="M9 14.75l2 2 4-4" />
+    </>
+  ),
+  "status-started": (
+    <>
+      <path d="M8 5.6v12.8a1 1 0 0 0 1.53.85l10-6.4a1 1 0 0 0 0-1.7l-10-6.4A1 1 0 0 0 8 5.6Z" />
+    </>
+  ),
+  "status-complete": (
+    <>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </>
+  ),
+  "status-closed": (
+    <>
+      <rect x="3" y="4" width="18" height="4.5" rx="1" />
+      <path d="M5 8.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5M10 12.5h4" />
     </>
   ),
   doc: (
@@ -360,7 +395,7 @@ export function Icon({ id, size = 18 }: { id: IconId; size?: number }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={id === "brand" ? 2.25 : 1.5}
+      strokeWidth={id.startsWith("status-") ? 1.75 : 1.5}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

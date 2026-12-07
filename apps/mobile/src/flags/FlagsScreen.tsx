@@ -63,7 +63,7 @@ import {
   useTopInset,
 } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
-import { screenMargin } from "../shell/layout.ts";
+import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { flagProblemText, flagCopy as words } from "./copy.ts";
@@ -84,6 +84,7 @@ export interface FlagAssetRef {
   id: string;
   name: string;
   code: string | null;
+  asset_type_id: string | null;
   location_id: string;
   state: string;
 }
@@ -240,6 +241,7 @@ export function FlagsScreen({
               : "";
 
   let body: ReactNode = null;
+  let pinned: ReactNode = null;
   switch (page?.kind) {
     case "list":
       body = (
@@ -270,12 +272,26 @@ export function FlagsScreen({
               },
             })
           }
-          onAdd={() => go({ kind: "add", id: flag.id })}
           onOpenAsset={onOpenAsset}
-          onAttach={() => go({ kind: "attach", id: flag.id })}
-          onDismiss={() => go({ kind: "dismiss", id: flag.id })}
         />
       ) : null;
+      pinned =
+        flag && data.mayHandle && mayHandleFlag(flag) && !flag.refusal ? (
+          <>
+            <PrimaryButton
+              label={words.addFromFlag}
+              onPress={() => go({ kind: "add", id: flag.id })}
+            />
+            <FooterAction
+              label={words.attach}
+              onPress={() => go({ kind: "attach", id: flag.id })}
+            />
+            <FooterAction
+              label={words.dismissWithReason}
+              onPress={() => go({ kind: "dismiss", id: flag.id })}
+            />
+          </>
+        ) : null;
       break;
     }
     case "add": {
@@ -287,7 +303,9 @@ export function FlagsScreen({
     }
     case "attach": {
       const flag = flagById(page.id);
-      body = flag ? <AttachForm data={data} flag={flag} onDone={back} /> : null;
+      body = flag ? (
+        <AttachForm data={data} flag={flag} types={types} onDone={back} />
+      ) : null;
       break;
     }
     case "dismiss": {
@@ -336,31 +354,77 @@ export function FlagsScreen({
             <Icon
               name={history.length > 1 ? "chevron-left" : "close"}
               size={22}
-              color={colors.focus}
+              color={colors.textPrimary}
             />
           </Press>
           <HumText
             type="body-large"
             color={colors.textPrimary}
-            style={styles.navTitle}
+            style={[
+              styles.navTitle,
+              platform === "ios" && styles.navTitleCentred,
+            ]}
             accessibilityRole="header"
           >
             {title}
           </HumText>
+          {platform === "ios" ? <View style={styles.navButton} /> : null}
         </View>
         <ScrollView
           style={styles.fill}
           contentContainerStyle={[
             styles.body,
-            { paddingBottom: bottomInset + spacing["3xl"] },
+            {
+              paddingBottom: pinned ? spacing.lg : bottomInset + spacing["3xl"],
+            },
           ]}
           keyboardShouldPersistTaps="handled"
         >
           {body}
         </ScrollView>
+        {pinned ? (
+          <View
+            style={[
+              styles.pinned,
+              {
+                paddingBottom: bottomInset + spacing.md,
+                borderTopColor: colors.hairline,
+                backgroundColor: colors.canvas,
+              },
+            ]}
+          >
+            {pinned}
+          </View>
+        ) : null}
         {formSheet}
       </View>
     </Modal>
+  );
+}
+
+/** A full-width secondary text action under the pinned primary: `Dismiss with a reason`. */
+function FooterAction({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  const { colors, platform } = useShell();
+  return (
+    <Press
+      label={label}
+      onPress={onPress}
+      style={[styles.footerAction, { minHeight: touchTarget[platform].size }]}
+    >
+      <HumText
+        type="body"
+        color={colors.textPrimary}
+        style={styles.footerActionText}
+      >
+        {label}
+      </HumText>
+    </Press>
   );
 }
 
@@ -580,10 +644,10 @@ function AddedAssetLink({
       onPress={() => onOpen(asset.id)}
       style={[styles.link, inList && styles.rowAssetLink]}
     >
-      <HumText type="body-large" color={colors.focus} style={styles.fill}>
+      <HumText type="body-large" color={colors.textPrimary} style={styles.fill}>
         {label}
       </HumText>
-      <Icon name="chevron-right" size={14} color={colors.focus} />
+      <Icon name="chevron-right" size={14} color={colors.textPrimary} />
     </Press>
   );
 }
@@ -592,18 +656,12 @@ function FlagDetail({
   data,
   flag,
   onEdit,
-  onAdd,
-  onAttach,
-  onDismiss,
   onOpenAsset,
 }: {
   data: PhoneFlags;
   flag: FlagNode;
   onEdit: () => void;
-  onAdd: () => void;
   onOpenAsset: (id: string) => void;
-  onAttach: () => void;
-  onDismiss: () => void;
 }) {
   const { colors } = useShell();
   const place = data.places.find((p) => p.id === flag.location_id);
@@ -752,7 +810,9 @@ function FlagDetail({
             value={[near.code, near.name].filter(Boolean).join(" ")}
           />
         ) : null}
-        {mine ? photoPreview : null}
+        {mine && photoPreview ? (
+          <View style={styles.sentPhoto}>{photoPreview}</View>
+        ) : null}
         {flag.note ? <Fact label={words.noteDetail} value={flag.note} /> : null}
       </Group>
       {flag.status === "dismissed" ? (
@@ -760,18 +820,11 @@ function FlagDetail({
           {words.kept}
         </HumText>
       ) : null}
-      {data.mayHandle && mayHandleFlag(flag) && !refusal ? (
-        <View style={styles.stack}>
-          <PrimaryButton label={words.addFromFlag} onPress={onAdd} />
-          <TextButton label={words.attach} onPress={onAttach} />
-          <TextButton label={words.dismissWithReason} onPress={onDismiss} />
-        </View>
-      ) : null}
       {mayChangeFlag(flag, data.personId) ? (
         <Group title={words.changeHint}>
           <Press label={words.editFlag} onPress={onEdit} style={styles.row}>
-            <Icon name="pencil" size={18} color={colors.focus} />
-            <HumText type="body-large" color={colors.focus}>
+            <Icon name="pencil" size={18} color={colors.textPrimary} />
+            <HumText type="body-large" color={colors.textPrimary}>
               {words.editFlag}
             </HumText>
           </Press>
@@ -780,8 +833,8 @@ function FlagDetail({
             onPress={withdraw}
             style={styles.row}
           >
-            <Icon name="history" size={18} color={colors.focus} />
-            <HumText type="body-large" color={colors.focus}>
+            <Icon name="history" size={18} color={colors.textPrimary} />
+            <HumText type="body-large" color={colors.textPrimary}>
               {words.withdrawFlag}
             </HumText>
           </Press>
@@ -865,7 +918,7 @@ function Input({
             borderColor: error
               ? colors.redline
               : highlighted
-                ? colors.focus
+                ? colors.textPrimary
                 : colors.hairline,
           },
         ]}
@@ -966,7 +1019,7 @@ function Choice<T extends string | null>({
                   ) : null}
                 </View>
                 {o.value === value ? (
-                  <Icon name="check" size={16} color={colors.focus} />
+                  <Icon name="check" size={16} color={colors.textPrimary} />
                 ) : null}
               </Press>
             )),
@@ -1461,7 +1514,7 @@ function FlagLocationPicker({
             >
               <PlaceDetails place={place} siteName={siteName} />
               {place.id === selected ? (
-                <Icon name="check" size={18} color={colors.focus} />
+                <Icon name="check" size={18} color={colors.textPrimary} />
               ) : null}
             </Press>
           )}
@@ -1696,7 +1749,7 @@ function AddForm({
           }
           value={typeId}
           options={[
-            { value: null, label: assetCopy.none },
+            { value: null, label: assetCopy.noType },
             ...flagAddTypes(types).map((t) => ({
               value: t.id as string | null,
               label: t.name,
@@ -1886,10 +1939,12 @@ function AddForm({
 function AttachForm({
   data,
   flag,
+  types,
   onDone,
 }: {
   data: PhoneFlags;
   flag: FlagNode;
+  types: readonly AssetType[] | null;
   onDone: () => void;
 }) {
   const { colors } = useShell();
@@ -1903,29 +1958,57 @@ function AttachForm({
     query,
   );
   const picked = data.assets.find((a) => a.id === chosen);
-  const row = (a: FlagAssetRef, sub?: string) => (
-    <Press
-      key={a.id}
-      label={a.name}
-      state={{ selected: chosen === a.id }}
-      onPress={() => setChosen(a.id)}
-      style={styles.row}
-    >
-      <View style={styles.fill}>
-        <HumText type="body-large" color={colors.textPrimary}>
-          {[a.code, a.name].filter(Boolean).join(" ")}
-        </HumText>
-        {sub ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {sub}
+  const origins = new Map<string, FlagNode>();
+  for (const origin of data.flags) {
+    if (origin.added_new && origin.asset_id)
+      origins.set(origin.asset_id, origin);
+  }
+  const row = (a: FlagAssetRef, path?: string) => {
+    const origin = origins.get(a.id);
+    const type = types?.find((t) => t.id === a.asset_type_id);
+    const selected = chosen === a.id;
+    const title = [a.code, a.name].filter(Boolean).join(" ");
+    const detail = [
+      type?.name,
+      path,
+      origin?.handled_at &&
+        words.attachedAssetOrigin(
+          origin.raised_by_name,
+          when(origin.handled_at, data.timeZone),
+        ),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return (
+      <Press
+        key={a.id}
+        label={detail ? `${title}, ${detail}` : title}
+        state={{ selected }}
+        onPress={() => setChosen(a.id)}
+        style={[
+          styles.row,
+          styles.attachSelection,
+          { borderColor: selected ? colors.textPrimary : "transparent" },
+        ]}
+      >
+        <View style={styles.fill}>
+          <HumText type="body-large" color={colors.textPrimary}>
+            {title}
           </HumText>
-        ) : null}
-      </View>
-      {chosen === a.id ? (
-        <Icon name="check" size={16} color={colors.focus} />
-      ) : null}
-    </Press>
-  );
+          {detail ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {detail}
+            </HumText>
+          ) : null}
+        </View>
+        <View style={styles.checkLane}>
+          {selected ? (
+            <Icon name="check" size={16} color={colors.textPrimary} />
+          ) : null}
+        </View>
+      </Press>
+    );
+  };
   return (
     <View style={styles.stack}>
       <Input
@@ -1933,21 +2016,34 @@ function AttachForm({
         value={query}
         onChange={setQuery}
       />
-      <Group
-        title={words.attachHere(
-          place?.name ?? "",
-          flag.raised_by_name,
-          here.length,
-        )}
-      >
-        {here.map((a) => row(a))}
-      </Group>
-      {query.trim() !== "" ? (
-        <Group title={words.attachElsewhere(data.siteName, elsewhere.length)}>
-          {elsewhere.map((a) =>
-            row(a, data.places.find((p) => p.id === a.location_id)?.name),
+      {here.length > 0 ? (
+        <Group
+          title={words.attachHere(
+            place?.name ?? "",
+            flag.raised_by_name,
+            here.length,
           )}
+        >
+          {here.map((a) => row(a))}
         </Group>
+      ) : null}
+      {query.trim() !== "" && elsewhere.length > 0 ? (
+        <Group title={words.attachElsewhere(data.siteName, elsewhere.length)}>
+          {elsewhere.map((a) => {
+            const place = data.places.find((p) => p.id === a.location_id);
+            return row(
+              a,
+              place
+                ? [place.path, place.name].filter(Boolean).join(" › ")
+                : undefined,
+            );
+          })}
+        </Group>
+      ) : null}
+      {here.length + elsewhere.length === 0 ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {words.attachNone}
+        </HumText>
       ) : null}
       <HumText type="body" color={colors.textSecondary}>
         {words.attachNote}
@@ -2024,7 +2120,20 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
   },
   navButton: { minWidth: 44, minHeight: 44, justifyContent: "center" },
+  footerAction: {
+    alignSelf: "stretch",
+    justifyContent: "center",
+    paddingHorizontal: spacing.sm,
+  },
+  footerActionText: { fontWeight: "500", textAlign: "center" },
   navTitle: { flex: 1 },
+  navTitleCentred: { textAlign: "center" },
+  pinned: {
+    gap: spacing.sm,
+    paddingHorizontal: screenMargin,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   body: { padding: screenMargin, gap: spacing.lg },
   stack: { gap: spacing.md },
   inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
@@ -2049,6 +2158,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
+  attachSelection: { borderRadius: radius.md, borderWidth: 2 },
+  checkLane: { width: 24, alignItems: "center" },
   rowAssetLink: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
   pill: {
     flexDirection: "row",
@@ -2067,6 +2178,7 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
   },
   photo: { width: "100%", height: 200, borderRadius: radius.md },
+  sentPhoto: { paddingHorizontal: spacing.md },
   thumb: { width: 72, height: 54, borderRadius: radius.sm },
   field: { gap: spacing.unit },
   input: {

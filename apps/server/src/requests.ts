@@ -14,6 +14,7 @@ import {
   type MediaError,
   type MediaParts,
   type NewRequest,
+  type PublicAssetPicture,
   type PublicLabel,
   parseLabelToken,
   partCountOf,
@@ -41,6 +42,11 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import {
+  type MainPhotoFile,
+  mainPhotoFile,
+  readMainPhoto,
+} from "./main-photo.ts";
 import type { MediaFile, MediaService } from "./media.ts";
 import {
   createTriageService,
@@ -86,6 +92,14 @@ export type RequestsError =
 export interface RequestsService {
   /** What opening a label comes to for this caller. */
   label(personId: string | null, ref: LabelRef): Promise<PublicLabel>;
+  /**
+   * An asset label's main photo (#298), wherever its form shows: that one
+   * picture, by the label alone, and nothing that names its file.
+   */
+  labelPhoto(
+    personId: string | null,
+    ref: LabelRef,
+  ): Promise<{ file: MainPhotoFile; bytes: Uint8Array } | null>;
   /** Sends a request; the same id and words again answer the same, once. */
   send(
     caller: RequestCaller,
@@ -155,18 +169,27 @@ interface LabelRow extends SiteRequestSettings {
   location_id: string;
   parent_id: string | null;
   requests_paused: boolean;
+  has_photo: boolean;
+  /** The asset's type's icon; `typed` is false with no type, and on a location. */
+  typed: boolean;
+  drawing: string | null;
 }
 
 /** The live record a label names, with its site's request settings. */
 async function labelRow(db: Db, ref: LabelRef): Promise<LabelRow | null> {
-  const place = ref.kind === "asset" ? "r.location_id" : "r.id AS location_id";
+  const asset = ref.kind === "asset";
+  const place = asset ? "r.location_id" : "r.id AS location_id";
+  const picture = asset
+    ? "r.main_photo IS NOT NULL AS has_photo, t.id IS NOT NULL AS typed, t.drawing"
+    : "false AS has_photo, false AS typed, NULL::text AS drawing";
   const res = await db.query<LabelRow>(
     `SELECT r.id::text, r.site_id::text, s.name AS site_name, s.time_zone,
             r.name, r.code, ${place}, r.parent_id::text, r.requests_paused,
             s.request_sign_in_required, s.request_limit_per_code,
-            s.request_limit_per_device, s.request_photo_limit
-     FROM ${ref.kind === "asset" ? "asset" : "location"} r
+            s.request_limit_per_device, s.request_photo_limit, ${picture}
+     FROM ${asset ? "asset" : "location"} r
      JOIN site s ON s.id = r.site_id
+     ${asset ? "LEFT JOIN asset_type t ON t.id = r.asset_type_id" : ""}
      WHERE r.id = $1::uuid AND r.deleted_at IS NULL AND s.deleted_at IS NULL`,
     [ref.id],
   );
@@ -202,6 +225,15 @@ async function pathOf(
   return res.rows[0]?.names ?? [];
 }
 
+function pictureOf(row: LabelRow): PublicAssetPicture {
+  if (row.has_photo)
+    return row.typed
+      ? { kind: "photo", fallback: { drawing: row.drawing } }
+      : { kind: "photo" };
+  if (row.typed) return { kind: "icon", drawing: row.drawing };
+  return { kind: "none" };
+}
+
 async function formOf(
   db: Db,
   ref: LabelRef,
@@ -214,6 +246,7 @@ async function formOf(
       name: row.name,
       code: row.code,
       path: await pathOf(db, ref.kind, row),
+      ...(ref.kind === "asset" ? { picture: pictureOf(row) } : {}),
     },
     photo_limit: row.request_photo_limit,
   };
@@ -598,6 +631,15 @@ export function createRequestsService({
       return free
         ? { outcome: "label_limit", form: opened.form, limit, free_at: free }
         : { outcome: "form", form: opened.form };
+    },
+
+    async labelPhoto(personId, ref) {
+      if (ref.kind !== "asset") return null;
+      const opened = await gate(pool, personId, ref);
+      if (!opened.open && opened.answer.outcome !== "paused") return null;
+      const file = await mainPhotoFile(pool, ref.id);
+      const bytes = file && (await readMainPhoto(pool, file));
+      return file && bytes ? { file, bytes } : null;
     },
 
     send: (caller, input) => {

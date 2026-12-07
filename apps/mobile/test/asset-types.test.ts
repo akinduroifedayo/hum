@@ -349,10 +349,7 @@ describe("type page", () => {
           { name: "Washdown station", drawing: "04" },
         ),
       ),
-      [
-        'Name: "Washer" → "Washdown station"',
-        "Line drawing: No drawing → Conveyor",
-      ],
+      ['Name: "Washer" → "Washdown station"', "Icon: Generic icon → Conveyor"],
     );
     assert.deepEqual(activityChanges(entry("archive", null, null)), []);
   });

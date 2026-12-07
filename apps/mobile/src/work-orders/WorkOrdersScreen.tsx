@@ -11,6 +11,7 @@ import {
   emptyDraft,
   type HoldReason,
   isLocked,
+  type MainPhoto,
   mayMarkCheckOn,
   mayRecordDowntimeOn,
   mayWorkOn,
@@ -53,7 +54,13 @@ import {
   workTypeLine,
   workTypes,
 } from "@hum/session";
-import { radius, shadows, spacing } from "@hum/tokens";
+import {
+  iconSize,
+  radius,
+  shadows,
+  spacing,
+  workOrderStatusIcon,
+} from "@hum/tokens";
 import {
   Children,
   type ComponentRef,
@@ -85,6 +92,7 @@ import {
   type DowntimeActions,
   StoppedSignal,
 } from "../assets/DowntimePanel";
+import { AssetPicture } from "../assets/picture";
 import {
   ActivityPanel,
   type AuditAccess,
@@ -94,13 +102,26 @@ import {
 import { PrimaryButton, TextButton } from "../auth/ui";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import { RowPill } from "../locations/LocationRow";
-import { recordPill } from "../locations/view.ts";
 import { useBack } from "../shell/back-handler.ts";
-import { useBottomInset, useTopInset } from "../shell/frame";
+import { tabLabels } from "../shell/copy.ts";
+import { useBottomInset, useSafeWidth, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
-import { largeTextScale, screenMargin, sheetLayout } from "../shell/layout.ts";
-import { HumText, Press, useShell } from "../shell/ui";
-import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
+import {
+  largeTextScale,
+  pinnedAction,
+  recordTextMaxScale,
+  screenMargin,
+  sheetLayout,
+  titleWordMinScale,
+} from "../shell/layout.ts";
+import {
+  HumText,
+  Press,
+  RecordTag,
+  useShell,
+  useShellStatus,
+} from "../shell/ui";
+import { BarButton, ScreenBar } from "../sites/ui";
 import { Attachments, type PhoneMedia } from "./Attachments";
 import { workOrderCopy as words } from "./copy.ts";
 import {
@@ -181,6 +202,8 @@ import type {
   WorkOrderNode,
   WorkOrderResult,
 } from "./store.ts";
+import { promptTodayStart, todayStartChanged } from "./TodayStart";
+import type { StartResult, TodayList } from "./today.ts";
 
 export interface WorkAssetRef {
   id: string;
@@ -191,13 +214,21 @@ export interface WorkAssetRef {
   state: string;
   criticality: CriticalityAnswers | null;
   downtime?: AssetDowntime | null;
+  asset_type_id?: string | null;
+  main_photo?: MainPhoto | null;
 }
 
 export interface PhoneWorkOrders {
+  today: {
+    read: (now: Date) => TodayList;
+    start: (id: string, checks?: readonly ReadinessCheckName[]) => StartResult;
+    lastSyncedAt: number | null;
+  } | null;
   orders: readonly WorkOrderNode[];
   subTypes: readonly WorkSubType[];
   eventsOf: (id: string) => WorkOrderEvent[];
   assets: readonly WorkAssetRef[];
+  assetTypes: readonly { id: string; drawing: string | null }[];
   places: readonly {
     id: string;
     name: string;
@@ -262,43 +293,39 @@ export interface PhoneWorkOrders {
 }
 
 export type WorkOrderOpen =
-  | { kind: "page"; id: string }
+  | { kind: "page"; id: string; fromToday?: true; action?: "hold" }
   | { kind: "new"; source?: WorkOrderNode }
   | { kind: "week" };
 
 const placeIn = (data: PhoneWorkOrders, w: WorkOrderNode) =>
   placeOf(w, data.assets, data.places);
 
-function StatusChip({ status }: { status: WorkOrderStatus }) {
+export function StatusChip({ status }: { status: WorkOrderStatus }) {
   const { colors } = useShell();
-  const cobalt = status === "in_progress";
   const amber = status === "on_hold";
-  const lock = status === "cancelled" || status === "closed";
+  const color = amber
+    ? colors.amberText
+    : status === "in_progress"
+      ? colors.textPrimary
+      : status === "cancelled"
+        ? colors.textMuted
+        : colors.textSecondary;
   return (
     <View
       style={[
         styles.pill,
-        cobalt
-          ? { backgroundColor: colors.focusBg, borderColor: "transparent" }
-          : amber
-            ? { backgroundColor: colors.amberBg, borderColor: "transparent" }
-            : { borderColor: colors.hairlineStrong },
+        {
+          backgroundColor: amber ? colors.amberBg : undefined,
+          borderColor: amber ? "transparent" : colors.hairline,
+        },
       ]}
     >
-      {amber ? (
-        <Icon name="hold" size={12} color={colors.amberText} />
-      ) : status === "complete" ? (
-        <Icon name="check" size={12} color={colors.textPrimary} />
-      ) : lock ? (
-        <Icon name="lock" size={12} color={colors.textSecondary} />
-      ) : null}
-      <HumText
-        type="meta"
-        color={
-          cobalt ? colors.focus : amber ? colors.amberText : colors.textPrimary
-        }
-        style={styles.strong}
-      >
+      <Icon
+        name={workOrderStatusIcon[status]}
+        size={iconSize.compact}
+        color={color}
+      />
+      <HumText type="meta" color={color} style={styles.strong}>
         {workOrderStatusLabels[status]}
       </HumText>
     </View>
@@ -310,6 +337,85 @@ function SyncTag({ order }: { order: WorkOrderNode }) {
   return pill ? <RowPill pill={pill} /> : null;
 }
 
+function TitleWord({ word, width }: { word: string; width: number }) {
+  const { colors, fontScale } = useShell();
+  const [needsWrap, setNeedsWrap] = useState(false);
+  const floor = Math.max(
+    1,
+    Math.min(fontScale, recordTextMaxScale) * titleWordMinScale,
+  );
+  const oneLine = { normal: 1, large: 1 } as const;
+  return (
+    <View style={styles.titleWord}>
+      <HumText
+        type="large-title"
+        color={colors.textPrimary}
+        maxScale={floor}
+        accessible={false}
+        importantForAccessibility="no"
+        style={[styles.title, styles.titleMeasure, { width }]}
+        onTextLayout={({ nativeEvent }) =>
+          setNeedsWrap(nativeEvent.lines.length > 1)
+        }
+      >
+        {word}
+      </HumText>
+      {needsWrap ? (
+        <HumText
+          type="large-title"
+          color={colors.textPrimary}
+          maxScale={floor}
+          style={[styles.title, { width }]}
+        >
+          {word}
+        </HumText>
+      ) : (
+        <HumText
+          type="large-title"
+          color={colors.textPrimary}
+          maxScale={recordTextMaxScale}
+          lines={oneLine}
+          adjustsFontSizeToFit
+          minimumFontScale={titleWordMinScale}
+          style={styles.title}
+        >
+          {word}
+        </HumText>
+      )}
+    </View>
+  );
+}
+
+function RecordTitle({ text }: { text: string }) {
+  const { colors, fontScale } = useShell();
+  const width = useSafeWidth() - screenMargin * 2;
+  const title = unbroken(text);
+  if (fontScale < largeTextScale)
+    return (
+      <HumText
+        type="large-title"
+        color={colors.textPrimary}
+        accessibilityRole="header"
+        maxScale={recordTextMaxScale}
+        style={styles.title}
+      >
+        {title}
+      </HumText>
+    );
+  return (
+    <View
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel={title}
+      style={styles.titleWords}
+    >
+      {[...title.matchAll(/\S+/g)].map(({ 0: word, index }) => (
+        <TitleWord key={index} word={word} width={width} />
+      ))}
+    </View>
+  );
+}
+
 export function WorkOrdersList({
   data,
   onOpen,
@@ -319,7 +425,7 @@ export function WorkOrdersList({
   onOpen: (id: string) => void;
   onOpenWeek?: () => void;
 }) {
-  const { colors, fontScale } = useShell();
+  const { colors, fontScale, scheme } = useShell();
   const large = fontScale >= largeTextScale;
   const [view, setView] = useState<"open" | "closed">("open");
   const [query, setQuery] = useState("");
@@ -359,15 +465,24 @@ export function WorkOrdersList({
             onPress={() => setView(v)}
             style={[
               styles.chip,
-              {
-                borderColor: view === v ? colors.focus : colors.hairline,
-                backgroundColor: view === v ? colors.focusBg : colors.surface,
-              },
+              view === v
+                ? {
+                    borderColor: colors.textPrimary,
+                    backgroundColor:
+                      scheme === "dark"
+                        ? colors.surfaceElevated
+                        : colors.surfaceSubtle,
+                  }
+                : {
+                    borderColor: colors.hairline,
+                    backgroundColor: colors.surface,
+                  },
             ]}
           >
             <HumText
               type="body"
-              color={view === v ? colors.focus : colors.textPrimary}
+              color={colors.textPrimary}
+              style={view === v && styles.strong}
             >
               {v === "open"
                 ? words.open(lists.open.length)
@@ -432,9 +547,13 @@ export function WorkOrdersList({
                 style={[styles.row, large && styles.rowStacked]}
               >
                 <View style={large ? null : styles.fill}>
-                  <HumText type="meta" mono color={colors.textSecondary}>
-                    {unbroken(codeOf(w))}
-                  </HumText>
+                  {w.code ? (
+                    <RecordTag code={unbroken(w.code)} />
+                  ) : (
+                    <HumText type="meta" color={colors.textMuted}>
+                      {codeOf(w)}
+                    </HumText>
+                  )}
                   <HumText type="body-large" color={colors.textPrimary}>
                     {unbroken(w.title)}
                   </HumText>
@@ -533,6 +652,8 @@ export function WorkOrderScreens({
       key={order.id}
       data={data}
       order={order}
+      fromToday={open.fromToday}
+      openHold={open.action === "hold"}
       onOpen={onOpen}
       onClose={onClose}
       onMessage={onMessage}
@@ -559,6 +680,8 @@ type Step =
 function WorkOrderPage({
   data,
   order,
+  fromToday,
+  openHold,
   onOpen,
   onClose,
   onMessage,
@@ -566,6 +689,8 @@ function WorkOrderPage({
 }: {
   data: PhoneWorkOrders;
   order: WorkOrderNode;
+  fromToday?: true;
+  openHold: boolean;
   onOpen: (open: WorkOrderOpen) => void;
   onClose: () => void;
   onMessage: (text: string) => void;
@@ -573,11 +698,13 @@ function WorkOrderPage({
 }) {
   const { colors, platform, fontScale, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
+  const status = useShellStatus();
   const ios = platform === "ios";
-  const stackedFooter = fontScale >= largeTextScale;
-  const [step, setStep] = useState<Step>({ kind: "page" });
+  const large = fontScale >= largeTextScale;
+  const [step, setStep] = useState<Step>({ kind: openHold ? "hold" : "page" });
   const [nowIso, setNowIso] = useState(() => new Date().toISOString());
   const [holdError, setHoldError] = useState<string | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
   const [startGuarded, setStartGuarded] = useState(false);
   const [undoBanner, setUndoBanner] = useState<{
     text: string;
@@ -631,6 +758,12 @@ function WorkOrderPage({
     data.schedule.crews,
     data.roles,
   );
+  const todayList = data.today?.read(new Date(nowIso));
+  const todayRow = todayList
+    ? Object.values(todayList.sections)
+        .flat()
+        .find((row) => row.order.id === order.id)
+    : undefined;
   const rows = moveRows(order.status, data.may, waiting, works);
   const mayPlan = data.may("planWorkOrders");
   const plan = planViewOf(order, data.schedule, mayPlan);
@@ -644,7 +777,7 @@ function WorkOrderPage({
     order.status === "closed" && mayReopen(order.status, data.may);
   const actions = pageActions(order.status, data.may);
   const code = codeOf(order);
-  const typeLine = ` · ${workTypeLine(order, data.subTypes)}`;
+  const typeLine = workTypeLine(order, data.subTypes);
   const refused = refusedCardOf(
     order,
     events,
@@ -770,7 +903,30 @@ function WorkOrderPage({
     onMessage(`${code} hold undone. Timers restored.`);
   };
 
+  const handleTodayStart = () => {
+    if (!data.today) return;
+    promptTodayStart(
+      data.today,
+      order.id,
+      data.timeZone,
+      status.connection,
+      (result) => {
+        if (!result.ok) {
+          setStartError(todayStartChanged);
+          return;
+        }
+        setStartError(null);
+        setNowIso(new Date().toISOString());
+        setStep({ kind: "page" });
+      },
+    );
+  };
+
   const handleTimer = (kind: "start" | "stop") => {
+    if (kind === "start" && todayRow?.start === "start_timer") {
+      handleTodayStart();
+      return;
+    }
     const at = new Date().toISOString();
     const res = data.logTime(
       order,
@@ -820,6 +976,10 @@ function WorkOrderPage({
       setStep({ kind: "more" });
   };
   const pick = (row: MoveRow) => {
+    if (row.kind === "start" && todayRow?.start === "start_work") {
+      handleTodayStart();
+      return;
+    }
     if (row.kind === "close") {
       setStep({ kind: "page" });
       Alert.alert(words.closeTitle(code), words.closeBody, [
@@ -870,6 +1030,20 @@ function WorkOrderPage({
     }
     queue(moveFrom(order.status, row.kind), words.moved(code, row.to));
   };
+  const pinned = holdPanel?.canResume
+    ? "resume"
+    : reopenable
+      ? "reopen"
+      : fromToday && todayRow?.start === "start_work"
+        ? "start"
+        : rows.length > 0 || closeNote || canHold
+          ? "status"
+          : null;
+  const barHidden = step.kind === "activity" || (large && pinned === null);
+  const showActivity = data.audit !== null && order.version > 0;
+  const openActivity = () => setStep({ kind: "activity" });
+  const openReopen = () =>
+    setStep({ kind: "reason", move: "reopen", to: "in_progress" });
   const markMet = (check: ReadinessCheckName) => {
     const result = data.readiness(order.id, {
       kind: "readiness_mark",
@@ -902,20 +1076,13 @@ function WorkOrderPage({
           kind="screen"
           title={ios ? null : unbroken(barCodeOf(order))}
           placeholder={order.code === null ? code : undefined}
-          leading={
-            ios ? (
-              <BarButton
-                label={words.back}
-                icon="chevron-left"
-                onPress={step.kind === "activity" ? back : onClose}
-              />
-            ) : (
-              <BarIcon
-                label={words.back}
-                icon="arrow-left"
-                onPress={step.kind === "activity" ? back : onClose}
-              />
-            )
+          back={
+            step.kind === "activity"
+              ? { label: unbroken(barCodeOf(order)), onPress: back }
+              : {
+                  label: fromToday ? tabLabels.today : words.back,
+                  onPress: onClose,
+                }
           }
           trailing={
             actions.length > 0 && step.kind !== "activity" ? (
@@ -925,7 +1092,7 @@ function WorkOrderPage({
         />
         <ScrollView
           ref={scroll}
-          style={styles.fill}
+          style={[styles.fill, platform === "android" && styles.clipDetail]}
           contentContainerStyle={[
             styles.body,
             { paddingBottom: spacing["3xl"] },
@@ -952,37 +1119,34 @@ function WorkOrderPage({
             <>
               <View style={styles.titleBlock}>
                 <View style={styles.metaRow}>
-                  <HumText type="meta" color={colors.textSecondary}>
-                    <HumText
-                      type="meta"
-                      mono={order.code !== null}
-                      color={
-                        order.code === null
-                          ? colors.textMuted
-                          : colors.textSecondary
-                      }
-                    >
+                  {order.code === null ? (
+                    <HumText type="meta" color={colors.textMuted}>
                       {unbroken(code)}
                     </HumText>
+                  ) : (
+                    <RecordTag code={unbroken(code)} />
+                  )}
+                  <HumText
+                    type="meta"
+                    color={colors.textSecondary}
+                    style={styles.shrink}
+                  >
                     {typeLine}
                   </HumText>
-                  <RowPill
-                    pill={recordPill(workOrderPill(order.sync, order.media))}
-                  />
+                  <SyncTag order={order} />
                 </View>
-                <HumText
-                  type="large-title"
-                  color={colors.textPrimary}
-                  accessibilityRole="header"
-                  style={styles.title}
-                >
-                  {unbroken(order.title)}
-                </HumText>
-                <HumText type="body" color={colors.textSecondary}>
-                  {unbroken(
-                    `${placeIn(data, order)} · ${priorityMeta(order, data.timeZone)}`,
-                  )}
-                </HumText>
+                <RecordTitle text={order.title} />
+                <WorkAssetPlate data={data} assetId={order.asset_id}>
+                  <HumText
+                    type="body"
+                    color={colors.textSecondary}
+                    style={styles.shrink}
+                  >
+                    {unbroken(
+                      `${placeIn(data, order)} · ${priorityMeta(order, data.timeZone)}`,
+                    )}
+                  </HumText>
+                </WorkAssetPlate>
                 {source ? (
                   <TextButton
                     align="start"
@@ -1016,12 +1180,37 @@ function WorkOrderPage({
                   onDismiss={() => setUndoBanner(null)}
                 />
               ) : null}
+              {startError ? <FieldError>{startError}</FieldError> : null}
               {holdPanel ? <PhoneHoldPanel panel={holdPanel} /> : null}
+              {large && pinned === "resume" && holdPanel ? (
+                <HumText type="body" color={colors.textSecondary}>
+                  {holdPanel.resumeConsequence}
+                </HumText>
+              ) : null}
               <StatusCard
                 order={order}
                 events={events}
                 timeZone={data.timeZone}
               />
+              {large && pinned === "start" ? (
+                <View>
+                  <HumText type="body" color={colors.textSecondary}>
+                    {words.startWorkNote(code)}
+                  </HumText>
+                  <TextButton
+                    align="start"
+                    label={words.changeStatus}
+                    onPress={() => setStep({ kind: "sheet" })}
+                  />
+                </View>
+              ) : null}
+              {large && showActivity ? (
+                <ActivityLink
+                  row
+                  label={activityTabLabel(activity)}
+                  onPress={openActivity}
+                />
+              ) : null}
               <PhoneTimeStrip
                 strip={timeStrip}
                 startGuarded={startGuarded}
@@ -1114,11 +1303,13 @@ function WorkOrderPage({
             </>
           )}
         </ScrollView>
-        {step.kind === "activity" ? null : (
+        {barHidden ? null : large ? (
+          // Large text keeps one full-width action pinned; Activity and the
+          // consequence lines sit in the scroll by what they explain.
           <View
             style={[
               styles.footer,
-              stackedFooter && styles.footerStacked,
+              styles.footerStacked,
               {
                 paddingBottom: bottomInset + spacing.md,
                 borderTopColor: colors.hairline,
@@ -1126,16 +1317,48 @@ function WorkOrderPage({
               },
             ]}
           >
-            {data.audit && order.version > 0 ? (
-              <TextButton
+            {pinned === "resume" && holdPanel ? (
+              <PinnedAction
+                label={words.resumeWork}
+                accessibilityLabel={`${words.resumeWork}. ${holdPanel.resumeConsequence}`}
+                onPress={handleResume}
+              />
+            ) : pinned === "reopen" ? (
+              <PinnedAction label={words.reopenAction} onPress={openReopen} />
+            ) : pinned === "start" ? (
+              <PinnedAction
+                label={words.startWork}
+                onPress={handleTodayStart}
+              />
+            ) : (
+              <PinnedAction
+                label={words.changeStatus}
+                onPress={() => setStep({ kind: "sheet" })}
+              />
+            )}
+          </View>
+        ) : (
+          <View
+            style={[
+              styles.footer,
+              {
+                paddingBottom: bottomInset + spacing.md,
+                borderTopColor: colors.hairline,
+                backgroundColor: colors.canvas,
+              },
+            ]}
+          >
+            {showActivity ? (
+              <ActivityLink
                 label={activityTabLabel(activity)}
-                onPress={() => setStep({ kind: "activity" })}
+                iconOnly={platform === "android"}
+                onPress={openActivity}
               />
             ) : null}
-            {holdPanel?.canResume ? (
-              <View style={stackedFooter ? undefined : styles.fill}>
+            {pinned === "resume" && holdPanel ? (
+              <View style={styles.fill}>
                 <Press
-                  label={`Resume work. ${holdPanel.resumeConsequence}`}
+                  label={`${words.resumeWork}. ${holdPanel.resumeConsequence}`}
                   onPress={handleResume}
                   style={{
                     minHeight: 56,
@@ -1151,7 +1374,7 @@ function WorkOrderPage({
                     color={colors.ctaPrimaryFg}
                     style={styles.strong}
                   >
-                    Resume work
+                    {words.resumeWork}
                   </HumText>
                 </Press>
                 <HumText
@@ -1162,21 +1385,29 @@ function WorkOrderPage({
                   {holdPanel.resumeConsequence}
                 </HumText>
               </View>
-            ) : reopenable ? (
-              <View style={stackedFooter ? undefined : styles.fill}>
+            ) : pinned === "reopen" ? (
+              <View style={styles.fill}>
                 <PrimaryButton
                   label={words.reopenAction}
-                  onPress={() =>
-                    setStep({
-                      kind: "reason",
-                      move: "reopen",
-                      to: "in_progress",
-                    })
-                  }
+                  onPress={openReopen}
                 />
               </View>
-            ) : rows.length > 0 || closeNote || canHold ? (
-              <View style={stackedFooter ? undefined : styles.fill}>
+            ) : pinned === "start" ? (
+              <View style={styles.fill}>
+                <PrimaryButton
+                  label={words.startWork}
+                  onPress={handleTodayStart}
+                />
+                <HumText type="meta" color={colors.textSecondary}>
+                  {words.startWorkNote(code)}
+                </HumText>
+                <TextButton
+                  label={words.changeStatus}
+                  onPress={() => setStep({ kind: "sheet" })}
+                />
+              </View>
+            ) : pinned === "status" ? (
+              <View style={styles.fill}>
                 <PrimaryButton
                   label={words.changeStatus}
                   onPress={() => setStep({ kind: "sheet" })}
@@ -1204,7 +1435,7 @@ function WorkOrderPage({
           onClose={back}
         />
       ) : null}
-      {step.kind === "hold" ? (
+      {step.kind === "hold" && canHold ? (
         <PutOnHoldSheet
           order={order}
           siteName={data.siteName}
@@ -1346,6 +1577,103 @@ function WorkOrderPage({
   );
 }
 
+/**
+ * Activity in ink: beside the primary in the pinned bar, or at large text
+ * sizes a full-width `row` with a chevron after the status block.
+ */
+function ActivityLink({
+  label,
+  row = false,
+  iconOnly = false,
+  onPress,
+}: {
+  label: string;
+  row?: boolean;
+  iconOnly?: boolean;
+  onPress: () => void;
+}) {
+  const { colors } = useShell();
+  return (
+    <Press
+      label={label}
+      onPress={onPress}
+      style={
+        row
+          ? [
+              styles.activityRow,
+              { backgroundColor: colors.surface, borderColor: colors.hairline },
+            ]
+          : iconOnly
+            ? [
+                styles.activitySquare,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.hairline,
+                },
+              ]
+            : styles.activityBar
+      }
+    >
+      {iconOnly ? (
+        <Icon name="history" size={20} color={colors.textPrimary} />
+      ) : (
+        <HumText
+          type="body"
+          color={colors.textPrimary}
+          style={[styles.strong, row && styles.shrink]}
+        >
+          {label}
+        </HumText>
+      )}
+      {row ? (
+        <Icon
+          name="chevron-right"
+          size={iconSize.compact}
+          color={colors.textSecondary}
+        />
+      ) : null}
+    </Press>
+  );
+}
+
+/** The pinned bar's one action at large text sizes (#257). */
+function PinnedAction({
+  label,
+  accessibilityLabel,
+  onPress,
+}: {
+  label: string;
+  accessibilityLabel?: string;
+  onPress: () => void;
+}) {
+  const { colors, platform } = useShell();
+  return (
+    <Press
+      label={accessibilityLabel ?? label}
+      largeContentTitle={label}
+      onPress={onPress}
+      style={[
+        styles.pinnedAction,
+        {
+          backgroundColor: colors.ctaPrimaryBg,
+          borderRadius: platform === "ios" ? radius.lg : radius.pill,
+        },
+      ]}
+    >
+      {/* A bar action keeps one line at its 1.6× cap; a long press shows it whole. */}
+      <HumText
+        type="body-large"
+        color={colors.ctaPrimaryFg}
+        maxScale={pinnedAction.maxScale}
+        lines={{ normal: 1, large: 1 }}
+        style={styles.pinnedLabel}
+      >
+        {label}
+      </HumText>
+    </Press>
+  );
+}
+
 function RefusedCard({
   card,
   onDiscard,
@@ -1409,7 +1737,6 @@ function StatusCard({
   const unmet = unmetChecks(order.readiness);
   const ready = unmet.length === 0;
   const count = readinessCount(unmet.length, order.readiness.length);
-  const readinessColor = ready ? colors.clearText : colors.amberText;
   return (
     <View
       style={[
@@ -1433,28 +1760,34 @@ function StatusCard({
           </HumText>
           {checked ? (
             <>
-              <View
-                style={[
-                  styles.pill,
-                  {
-                    backgroundColor: ready ? colors.clearBg : colors.amberBg,
-                    borderColor: "transparent",
-                  },
-                ]}
-              >
-                <Icon
-                  name={ready ? "check" : "warning"}
-                  size={12}
-                  color={readinessColor}
-                />
-                <HumText
-                  type="meta"
-                  color={readinessColor}
-                  style={styles.strong}
-                >
-                  {ready ? words.ready : words.notReady}
+              {ready ? (
+                <HumText type="meta" color={colors.textSecondary}>
+                  {words.ready}
                 </HumText>
-              </View>
+              ) : (
+                <View
+                  style={[
+                    styles.pill,
+                    {
+                      backgroundColor: colors.amberBg,
+                      borderColor: "transparent",
+                    },
+                  ]}
+                >
+                  <Icon
+                    name="warning"
+                    size={iconSize.compact}
+                    color={colors.amberText}
+                  />
+                  <HumText
+                    type="meta"
+                    color={colors.amberText}
+                    style={styles.strong}
+                  >
+                    {words.notReady}
+                  </HumText>
+                </View>
+              )}
               {count ? (
                 <HumText type="body" color={colors.textSecondary}>
                   {count}
@@ -1483,7 +1816,12 @@ function StatusCard({
           <HumText type="body" color={colors.textSecondary}>
             {words.cancelledNote}
           </HumText>
-          <HumText type="meta" mono color={colors.textMuted}>
+          <HumText
+            type="meta"
+            mono
+            color={colors.textMuted}
+            maxScale={recordTextMaxScale}
+          >
             {historyLine(events, timeZone)}
           </HumText>
         </>
@@ -1503,7 +1841,7 @@ function StatusCard({
                       borderWidth: dot.ring,
                       borderColor:
                         s.state === "current"
-                          ? colors.focus
+                          ? colors.textPrimary
                           : colors.hairlineStrong,
                       backgroundColor: dot.filled
                         ? colors.textPrimary
@@ -1521,11 +1859,21 @@ function StatusCard({
                 </HumText>
                 <View style={styles.stepDetail}>
                   {s.offline ? (
-                    <HumText type="meta" mono color={colors.textMuted}>
+                    <HumText
+                      type="meta"
+                      mono
+                      color={colors.textMuted}
+                      maxScale={recordTextMaxScale}
+                    >
                       {words.madeOffline}
                     </HumText>
                   ) : null}
-                  <HumText type="meta" mono color={colors.textSecondary}>
+                  <HumText
+                    type="meta"
+                    mono
+                    color={colors.textSecondary}
+                    maxScale={recordTextMaxScale}
+                  >
                     {s.date}
                   </HumText>
                 </View>
@@ -1681,7 +2029,7 @@ function ChecksScreen({
               {c.label}
             </HumText>
             {ticked.has(c.check) ? (
-              <Icon name="check" size={16} color={colors.focus} />
+              <Icon name="check" size={16} color={colors.textPrimary} />
             ) : null}
           </Press>
         ))}
@@ -1813,6 +2161,15 @@ function MoveSheet({
                 onPress={() => onPick(row)}
                 style={styles.row}
               >
+                <Icon
+                  name={workOrderStatusIcon[row.to]}
+                  size={20}
+                  color={
+                    row.kind === "cancel"
+                      ? colors.redlineText
+                      : colors.textSecondary
+                  }
+                />
                 <View style={styles.fill}>
                   <HumText
                     type="body-large"
@@ -1844,6 +2201,7 @@ function MoveSheet({
                 onPress={onPutOnHold}
                 style={styles.row}
               >
+                <Icon name="hold" size={20} color={colors.amberText} />
                 <View style={styles.fill}>
                   <HumText
                     type="body-large"
@@ -1856,7 +2214,7 @@ function MoveSheet({
                     Choose why. Time on hold is counted apart from time worked.
                   </HumText>
                 </View>
-                <Icon name="hold" size={16} color={colors.amberText} />
+                <Icon name="chevron-right" size={16} color={colors.textMuted} />
               </Press>
             ) : null}
           </Group>
@@ -2307,7 +2665,7 @@ function PlanScreen({
                     ) : null}
                   </HumText>
                   {on ? (
-                    <Icon name="check" size={18} color={colors.focus} />
+                    <Icon name="check" size={18} color={colors.textPrimary} />
                   ) : null}
                 </Press>
               </View>
@@ -2354,16 +2712,15 @@ function PlanScreen({
                 styles.floorChip,
                 {
                   borderColor:
-                    form.day === d.day ? colors.focus : colors.hairline,
+                    form.day === d.day ? colors.textPrimary : colors.hairline,
                   backgroundColor:
-                    form.day === d.day ? colors.focusBg : colors.surface,
+                    form.day === d.day
+                      ? colors.surfaceElevated
+                      : colors.surface,
                 },
               ]}
             >
-              <HumText
-                type="body"
-                color={form.day === d.day ? colors.focus : colors.textPrimary}
-              >
+              <HumText type="body" color={colors.textPrimary}>
                 {d.label}
               </HumText>
             </Press>
@@ -2461,7 +2818,7 @@ export function UrgencyList({
                 </HumText>
               </View>
               {u === value ? (
-                <Icon name="check" size={16} color={colors.focus} />
+                <Icon name="check" size={16} color={colors.textPrimary} />
               ) : null}
             </Press>
           </View>
@@ -2784,6 +3141,32 @@ export function PhoneWorkOrderDowntime({
         onOpenOrder={onOpenOrder}
       />
     </Group>
+  );
+}
+
+function WorkAssetPlate({
+  data,
+  assetId,
+  children,
+}: {
+  data: PhoneWorkOrders;
+  assetId: string | null;
+  children: ReactNode;
+}) {
+  const asset = assetId ? data.assets.find((a) => a.id === assetId) : null;
+  if (!asset) return children;
+  return (
+    <View style={styles.assetPlate}>
+      <AssetPicture
+        assetId={asset.id}
+        name={asset.name}
+        mainPhoto={asset.main_photo}
+        type={data.assetTypes.find((t) => t.id === asset.asset_type_id) ?? null}
+        slot="work"
+        openable
+      />
+      {children}
+    </View>
   );
 }
 
@@ -3215,7 +3598,7 @@ export function Choice<T extends string | null>({
                   ) : null}
                 </View>
                 {o.value === value ? (
-                  <Icon name="check" size={16} color={colors.focus} />
+                  <Icon name="check" size={16} color={colors.textPrimary} />
                 ) : null}
               </Press>
             </View>
@@ -3227,6 +3610,7 @@ export function Choice<T extends string | null>({
 }
 
 const styles = StyleSheet.create({
+  assetPlate: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
   stack: { gap: spacing.md },
@@ -3250,6 +3634,36 @@ const styles = StyleSheet.create({
   body: { padding: screenMargin, gap: spacing.lg },
   titleBlock: { gap: spacing.unit },
   title: { fontWeight: "700" },
+  titleWords: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.md },
+  titleWord: { flexShrink: 1, maxWidth: "100%" },
+  titleMeasure: { position: "absolute", opacity: 0, pointerEvents: "none" },
+  activityRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  activityBar: { justifyContent: "center", minHeight: 48 },
+  activitySquare: {
+    width: 56,
+    height: 56,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  pinnedAction: {
+    minHeight: pinnedAction.height,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing.md,
+  },
+  pinnedLabel: { fontWeight: "600", textAlign: "center" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   // Gloved floor controls (#150): 50pt.
   floorRow: { minHeight: 50 },
@@ -3306,10 +3720,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    minHeight: 24,
+    minHeight: 22,
     paddingHorizontal: spacing.sm,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.pill,
+    borderRadius: radius.status,
   },
   card: {
     gap: spacing.sm,
@@ -3347,7 +3761,9 @@ const styles = StyleSheet.create({
   },
   assetWork: { gap: spacing.md },
   inset: { marginHorizontal: screenMargin },
+  clipDetail: { overflow: "hidden" },
   footer: {
+    zIndex: 1,
     flexShrink: 0,
     flexDirection: "row",
     alignItems: "center",

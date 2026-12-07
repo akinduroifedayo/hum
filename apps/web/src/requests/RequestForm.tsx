@@ -114,12 +114,11 @@ export function FormPage({
   return (
     <Frame site={info.site} wide>
       <aside className="req-context">
-        <span className="req-drawing" aria-hidden="true">
-          <Icon
-            id={info.place.kind === "asset" ? "cad-motor" : "pin"}
-            size={96}
-          />
-        </span>
+        {info.place.kind === "location" ? (
+          <span className="req-drawing" aria-hidden="true">
+            <Icon id="pin" size={96} />
+          </span>
+        ) : null}
         <ol className="req-steps">
           {words.steps.map((step) => (
             <li key={step}>{step}</li>
@@ -128,6 +127,7 @@ export function FormPage({
       </aside>
       <DraftForm
         info={info}
+        token={token}
         form={form}
         now={now}
         onText={(text) => update({ type: "text_changed", text })}
@@ -141,6 +141,7 @@ export function FormPage({
 
 function DraftForm({
   info,
+  token,
   form,
   now,
   onText,
@@ -149,6 +150,7 @@ function DraftForm({
   onSend,
 }: {
   info: RequestForm;
+  token: string;
   form: Exclude<FormState, { kind: "sent" }>;
   now: number;
   onText: (text: string) => void;
@@ -172,6 +174,7 @@ function DraftForm({
   return (
     <form
       className="req-card"
+      noValidate
       aria-busy={sending}
       onSubmit={(event) => {
         event.preventDefault();
@@ -179,15 +182,41 @@ function DraftForm({
       }}
     >
       <h1 className="req-title">{words.title}</h1>
-      <PlaceCard place={info.place} />
+      <PlaceCard
+        place={info.place}
+        photoSrc={`/api/public/labels/${encodeURIComponent(token)}/photo`}
+      />
+
+      <div className="req-section">
+        <label htmlFor={textId} className="req-label">
+          {words.whatsWrong} <span className="req-muted">{words.required}</span>
+        </label>
+        <textarea
+          id={textId}
+          className="hum-input req-text"
+          value={draft.text}
+          required
+          readOnly={sending}
+          rows={4}
+          placeholder={words.whatsWrongHint}
+          aria-invalid={over > 0 || undefined}
+          aria-describedby={over > 0 ? `${textId}-error` : undefined}
+          onChange={(event) => onText(event.target.value)}
+        />
+        {over > 0 ? (
+          <p id={`${textId}-error`} className="hum-field-error" role="alert">
+            {words.tooLong(MAX_REQUEST_TEXT, over)}
+          </p>
+        ) : null}
+      </div>
 
       <fieldset className="req-section" disabled={sending}>
-        <div className="req-label-row">
-          <legend className="req-label">{words.photo}</legend>
+        <legend className="req-label-row">
+          <span className="req-label">{words.photos}</span>
           <span className="req-counter">
             {words.photoCount(draft.photos.length, info.photo_limit)}
           </span>
-        </div>
+        </legend>
         <ul className="req-photos">
           {draft.photos.map((photo) => (
             <PhotoTile
@@ -245,28 +274,6 @@ function DraftForm({
         ) : null}
       </fieldset>
 
-      <div className="req-section">
-        <label htmlFor={textId} className="req-label">
-          {words.whatsWrong}
-        </label>
-        <textarea
-          id={textId}
-          className="hum-input req-text"
-          value={draft.text}
-          readOnly={sending}
-          rows={4}
-          placeholder={words.whatsWrongHint}
-          aria-invalid={over > 0 || undefined}
-          aria-describedby={over > 0 ? `${textId}-error` : undefined}
-          onChange={(event) => onText(event.target.value)}
-        />
-        {over > 0 ? (
-          <p id={`${textId}-error`} className="hum-field-error" role="alert">
-            {words.tooLong(MAX_REQUEST_TEXT, over)}
-          </p>
-        ) : null}
-      </div>
-
       <div className="req-send">
         {failed ? <Problem problem={failed} info={info} /> : null}
         <button
@@ -286,6 +293,11 @@ function DraftForm({
                     failed.kind === "server_error")
                 ? words.tryAgain
                 : words.send}
+          {!sending && !blocked && !failed ? (
+            <span className="req-send-arrow">
+              <Icon id="arrow-up" size={16} />
+            </span>
+          ) : null}
         </button>
         {form.kind === "sending" ? (
           <Progress progress={form.progress} />

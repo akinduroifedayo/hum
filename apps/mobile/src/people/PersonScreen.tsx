@@ -447,7 +447,7 @@ function LockCard({
   busy: boolean;
   onUnlock: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, platform, fontScale, scheme } = useShell();
   const large = fontScale >= largeTextScale;
   const ios = platform === "ios";
   return (
@@ -456,7 +456,8 @@ function LockCard({
         style={[
           styles.lockCard,
           {
-            backgroundColor: colors.surfaceSubtle,
+            backgroundColor:
+              scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
             borderColor: colors.hairline,
           },
         ]}
@@ -498,11 +499,11 @@ function LockCard({
             ]}
           >
             {busy ? (
-              <ActivityIndicator size="small" color={colors.focus} />
+              <ActivityIndicator size="small" color={colors.textPrimary} />
             ) : (
               <HumText
                 type="body-large"
-                color={colors.focus}
+                color={colors.textPrimary}
                 style={styles.strong}
               >
                 {personScreen.locked.unlock}
@@ -646,7 +647,7 @@ function Current({
     target: { scope: "company" } | { scope: "site"; site_id: string },
   ) => void;
 }) {
-  const { colors } = useShell();
+  const { colors, scheme } = useShell();
   const first = firstName(detail.name);
   const kind = live ? shareableLink(detail) : null;
   const expired = kind ? expiredInvite(detail) : null;
@@ -663,7 +664,10 @@ function Current({
           style={[
             styles.tray,
             {
-              backgroundColor: colors.surfaceSubtle,
+              backgroundColor:
+                scheme === "dark"
+                  ? colors.surfaceElevated
+                  : colors.surfaceSubtle,
               borderColor: colors.hairline,
             },
           ]}
@@ -920,7 +924,7 @@ function EndAccessBody({
     scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle;
   const button = {
     minHeight: ios
-      ? controlHeight.native.buttonFloor
+      ? controlHeight.native.buttonPinned
       : touchTarget.android.size,
     borderRadius: ios ? radius.lg : radius.pill,
   };
@@ -982,7 +986,7 @@ function EndAccessBody({
         >
           <HumText
             type="body-large"
-            color={scheme === "dark" ? colors.dock : colors.textOnHero}
+            color={scheme === "dark" ? colors.dock : colors.textOnFill}
             style={styles.sheetButtonLabel}
           >
             {endAccess.confirm}

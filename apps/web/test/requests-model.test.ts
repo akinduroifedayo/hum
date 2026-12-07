@@ -296,8 +296,8 @@ describe("times and the status page", () => {
       "10:41",
     );
     assert.equal(
-      stampText("2026-12-05T16:41:00.000Z", "en-GB", "America/Chicago"),
-      "5 Dec · 10:41",
+      stampText("2026-12-05T06:07:00.000Z", "America/Chicago"),
+      "Sat 5 Dec · 00:07",
     );
   });
 

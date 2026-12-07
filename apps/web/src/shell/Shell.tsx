@@ -1,7 +1,9 @@
 import {
   type AssetFlagsView,
   currentSite,
+  documentPowersIn,
   type Flag,
+  type LabelKind,
   type LabelRecord,
   mayHere,
   type Session,
@@ -64,6 +66,7 @@ import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
 import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
 import { AssetRail } from "../locations/AssetPage.tsx";
+import type { MainPhotoAccess } from "../locations/MainPhotoDialog.tsx";
 import { MoveDialog } from "../locations/MoveDialog.tsx";
 import { RowMenu } from "../locations/RowMenu.tsx";
 import { useAssets } from "../locations/useAssets.ts";
@@ -87,7 +90,9 @@ import {
   isFilterShortcut,
   type Layout,
   layoutFor,
+  navFor,
   railSlot,
+  type ShellNav,
   type SyncState,
 } from "../shell-model.ts";
 import { SitesPage, type SitesPageProps } from "../sites/SitesPage.tsx";
@@ -103,18 +108,25 @@ import { Toast, type ToastAction, type ToastMessage } from "./Toast.tsx";
 import { Tray } from "./Tray.tsx";
 import { WorkSheet } from "./WorkSheet.tsx";
 
-const wideQuery = "(min-width: 1280px)";
-
-function subscribeLayout(onChange: () => void) {
-  const media = window.matchMedia(wideQuery);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
+function subscribeWidth(query: string) {
+  return (onChange: () => void) => {
+    const media = window.matchMedia(query);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  };
 }
+
+const subscribeLayout = subscribeWidth("(min-width: 1280px)");
+const subscribeNav = subscribeWidth("(min-width: 768px)");
 
 function useLayout(): Layout {
   return useSyncExternalStore(subscribeLayout, () =>
     layoutFor(window.innerWidth),
   );
+}
+
+function useNav(): ShellNav {
+  return useSyncExternalStore(subscribeNav, () => navFor(window.innerWidth));
 }
 
 const focusable =
@@ -197,8 +209,26 @@ export function Shell({
   onSignOut: () => void;
 }) {
   const layout = useLayout();
+  const nav = useNav();
   const site = currentSite(session);
   const roleMayEdit = mayHere(session, "editAssetsAndLocations");
+  const mayAddAssetDocuments = documentPowersIn(session, "asset").edit;
+  const mainPhoto = useMemo<MainPhotoAccess>(
+    () => ({
+      photos: assetsApi.photos,
+      choose: (id, photo) => assetsApi.edit(id, { main_photo: photo }),
+      upload:
+        documents && mayAddAssetDocuments
+          ? (id, title) =>
+              documents.api.uploadTo({
+                kind: "new",
+                owner: { kind: "asset", id },
+                title,
+              })
+          : undefined,
+    }),
+    [assetsApi, documents, mayAddAssetDocuments],
+  );
   const [page, setPageState] = useState<ShellPage>("assets");
   const locations = useLocations({
     api: locationsApi,
@@ -585,14 +615,36 @@ export function Shell({
     onSignedOut: sites.onSitesChanged,
     onSwitchSite: sites.onSwitchSite,
   });
-  const admin = (session.rolesAt[session.currentSiteCode] ?? []).includes(
-    "Admin",
+  const loadQrRequests = useCallback(
+    async (kind: LabelKind, id: string) => {
+      const [codes, listed] = await Promise.all([
+        requestLinksApi.codes(site.id),
+        sites.api.list(),
+      ]);
+      const code = codes.ok
+        ? codes.value.find((c) => c.kind === kind && c.id === id)
+        : undefined;
+      const here = listed.ok
+        ? listed.value.sites.find((s) => s.id === site.id)
+        : undefined;
+      if (!code || !here) return null;
+      return {
+        kind: "loaded" as const,
+        paused: code.paused,
+        signInRequired: here.requests.request_sign_in_required,
+      };
+    },
+    [requestLinksApi, sites.api, site.id],
   );
   const qrCard = (record: LabelRecord | null) =>
     labels && record ? (
       <QrCard
         record={record}
-        admin={admin}
+        requests={
+          onRequestLinks
+            ? { load: loadQrRequests, onOpen: onRequestLinks }
+            : undefined
+        }
         onPrint={
           labelActions.print
             ? () => labelActions.print?.([record], "single")
@@ -842,17 +894,33 @@ export function Shell({
     } else assets.openLocation(id);
   };
 
+  const statusBar = (
+    <StatusBar
+      sync={
+        reviewCount > 0 ? { kind: "needs_review", count: reviewCount } : sync
+      }
+      onReview={mayInbox ? () => leavePage(() => openInbox(null)) : undefined}
+      online={sites.online}
+      siteName={site.name}
+      layout={layout}
+      narrow={nav === "bar"}
+      commandRef={commandRef}
+      notify={notify}
+    />
+  );
+
   return (
     <AuditContext.Provider value={auditContext}>
       <ReviewContext.Provider value={reviewContext}>
         <div
-          className={`shell is-${layout}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "request-links" || settings === "crews" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "request-links" || settings === "crews" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
             organisation={sites.organisation}
             email={email}
             page={page}
+            nav={nav}
             notify={notify}
             onPage={(next) => {
               if (next !== page) guard(() => leavePage(() => setPage(next)));
@@ -861,7 +929,8 @@ export function Shell({
               guard(() => leavePage(() => sites.onSwitchSite(id)))
             }
             onSignOut={() => guard(() => leavePage(onSignOut))}
-            inbox={mayInbox ? { count: reviewCount } : undefined}
+            inbox={mayInbox}
+            narrowStatus={nav === "bar" ? statusBar : undefined}
           />
           {settings === "work-orders" && workOrders ? (
             <WorkOrdersPage
@@ -871,6 +940,7 @@ export function Shell({
               api={workOrders.api}
               triage={workOrders.triage}
               assets={assets.rows}
+              assetTypes={assets.assetTypes}
               places={flagPlaces}
               online={sites.online}
               layout={layout}
@@ -1255,6 +1325,7 @@ export function Shell({
                     )
                   : undefined
               }
+              mainPhoto={mainPhoto}
               locationDocuments={
                 documents
                   ? (locationId) => (
@@ -1282,21 +1353,7 @@ export function Shell({
             />
           )}
           {settings !== "assets" || inSheet ? null : rail}
-          <StatusBar
-            sync={
-              reviewCount > 0
-                ? { kind: "needs_review", count: reviewCount }
-                : sync
-            }
-            onReview={
-              mayInbox ? () => leavePage(() => openInbox(null)) : undefined
-            }
-            online={sites.online}
-            siteName={site.name}
-            layout={layout}
-            commandRef={commandRef}
-            notify={notify}
-          />
+          {nav === "sidebar" ? statusBar : null}
           {settings !== "assets" ? null : (
             <>
               <RowMenu

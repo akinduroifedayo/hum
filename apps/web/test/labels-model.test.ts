@@ -62,6 +62,26 @@ const tree = buildAssetTree(
 );
 const records = labelRecordsUnder(tree, null);
 
+describe("the QR card's public requests row (#302)", () => {
+  it("says the code's real state and where to change it", () => {
+    const line = labelsCopy.requestsLine;
+    assert.equal(
+      line({ kind: "loaded", paused: false, signInRequired: false }),
+      "On for this code · Pause in Settings › Request links",
+    );
+    assert.equal(
+      line({ kind: "loaded", paused: true, signInRequired: false }),
+      "Paused for this code · Resume in Settings › Request links",
+    );
+    assert.equal(
+      line({ kind: "loaded", paused: false, signInRequired: true }),
+      "Sign-in required at this site · Change in Settings › Request links",
+    );
+    assert.doesNotMatch(line({ kind: "failed" }), /On for this code/);
+    assert.doesNotMatch(line({ kind: "loading" }), /On for this code/);
+  });
+});
+
 describe("choosing records to label", () => {
   it("lists the site in tree order: each location, its assets, then the locations inside", () => {
     assert.deepEqual(
@@ -260,6 +280,26 @@ describe("labels copy", () => {
       else if (v === labelsCopy.selected)
         lines.push(
           labelsCopy.selected({ records: 3, locations: 1, assets: 2 }),
+        );
+      else if (v === labelsCopy.requestsLine)
+        lines.push(
+          labelsCopy.requestsLine({ kind: "loading" }),
+          labelsCopy.requestsLine({ kind: "failed" }),
+          labelsCopy.requestsLine({
+            kind: "loaded",
+            paused: true,
+            signInRequired: false,
+          }),
+          labelsCopy.requestsLine({
+            kind: "loaded",
+            paused: false,
+            signInRequired: true,
+          }),
+          labelsCopy.requestsLine({
+            kind: "loaded",
+            paused: false,
+            signInRequired: false,
+          }),
         );
       else if (typeof v === "function")
         lines.push((v as (...a: unknown[]) => string)(2, 1));

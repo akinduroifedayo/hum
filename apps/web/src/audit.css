@@ -112,8 +112,18 @@
   color: var(--audit-strip-icon, currentColor);
 }
 .audit-offline {
-  background: var(--signal-amber-bg);
-  color: var(--signal-amber-text);
+  align-items: flex-start;
+  padding: 10px 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow:
+    inset 0 1px 0 var(--border-hairline),
+    inset 0 -1px 0 var(--border-hairline);
+  color: var(--text-secondary);
+}
+.audit-offline > .shell-icon {
+  flex: none;
+  margin-top: 1px;
 }
 .audit-strip-title {
   margin: 0;
@@ -162,7 +172,7 @@
   width: 100%;
 }
 .audit-search:focus-within {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 .audit-search input {
@@ -230,9 +240,12 @@
 .audit-chip-wrap.is-active .audit-chip {
   padding-right: 26px;
   border-color: transparent;
-  background: var(--bg-tray);
-  box-shadow: inset 0 0 0 1px var(--signal-focus);
-  color: var(--text-primary);
+  background: var(--text-primary);
+  box-shadow: none;
+  color: var(--bg-sheet);
+}
+.audit-chip-wrap.is-active .audit-chip-clear {
+  color: var(--bg-sheet);
 }
 .audit-chip-wrap.is-active .audit-chip-caret {
   display: none;
@@ -290,8 +303,8 @@
   border-radius: var(--radius-xs);
 }
 .audit-menu-row[aria-checked="true"] .audit-menu-box {
-  border-color: var(--signal-focus);
-  background: var(--signal-focus);
+  border-color: var(--text-primary);
+  background: var(--text-primary);
   color: var(--bg-sheet);
 }
 .audit-menu-label {
@@ -316,10 +329,17 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--signal-focus);
+  color: var(--text-primary);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
   cursor: pointer;
+}
+.audit-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 /* Ledger (56-01): 34px rows under day headers, no infinite scroll. */
@@ -382,19 +402,19 @@
 .audit-row.is-selected td:first-child {
   border-radius: 6px 0 0 6px;
   box-shadow:
-    inset 1px 1px 0 var(--signal-focus),
-    inset 0 -1px 0 var(--signal-focus);
+    inset 1px 1px 0 var(--border-strong),
+    inset 0 -1px 0 var(--border-strong);
 }
 .audit-row.is-selected td:last-child {
   border-radius: 0 6px 6px 0;
   box-shadow:
-    inset -1px 1px 0 var(--signal-focus),
-    inset 0 -1px 0 var(--signal-focus);
+    inset -1px 1px 0 var(--border-strong),
+    inset 0 -1px 0 var(--border-strong);
 }
 .audit-row.is-selected td:not(:first-child, :last-child) {
   box-shadow:
-    inset 0 1px 0 var(--signal-focus),
-    inset 0 -1px 0 var(--signal-focus);
+    inset 0 1px 0 var(--border-strong),
+    inset 0 -1px 0 var(--border-strong);
 }
 .audit-row.is-skeleton {
   cursor: default;
@@ -569,6 +589,123 @@
   display: block;
   margin-top: 2px;
   font-size: 12px;
+}
+
+/* Below 768px (B6-03): one entry per row under its day, never a table and
+   never sideways scroll. The title button covers the row, so a tap anywhere
+   on it opens the entry. */
+.audit-phone-group + .audit-phone-group {
+  margin-top: var(--space-md);
+}
+.audit-phone-day {
+  margin: 0;
+  padding: var(--space-md) 0 var(--space-unit);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.audit-phone-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.audit-phone-entry {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px var(--space-sm);
+  border-top: 1px solid var(--border-hairline);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  animation: audit-fade var(--duration-fade) var(--ease-out);
+}
+.audit-phone-entry.is-selected {
+  background: var(--bg-tray);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.audit-phone-entry.is-skeleton {
+  gap: var(--space-sm);
+}
+.audit-phone-top {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-md);
+  min-width: 0;
+}
+.audit-phone-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.audit-phone-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+}
+.audit-phone-title:focus-visible {
+  outline: none;
+}
+.audit-phone-title:focus-visible::after {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.audit-phone-time {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.audit-phone-entry .audit-who,
+.audit-phone-entry .audit-record {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.audit-phone-entry .audit-marks {
+  margin-top: 2px;
+}
+.audit-stacked {
+  display: grid;
+  gap: 2px;
+  margin-top: var(--space-unit);
+}
+.audit-stacked dl {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.audit-stacked dl > div {
+  display: grid;
+  grid-template-columns: var(--audit-label-width, 32px) minmax(0, 1fr);
+  gap: var(--space-sm);
+  align-items: baseline;
+}
+.audit-stacked dt {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+.audit-stacked dd {
+  margin: 0;
+  min-width: 0;
+  font-size: 13px;
+}
+.audit-stacked.is-clash {
+  --audit-label-width: 88px;
+}
+.audit-stacked-more {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.audit-zone-note {
+  margin: var(--space-md) 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 17px;
 }
 
 /* Footer, states. */
@@ -838,7 +975,7 @@ dl.audit-export-summary > div {
   cursor: pointer;
 }
 .audit-kind-chip:focus-within {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 .audit-activity {
@@ -880,12 +1017,18 @@ dl.audit-export-summary > div {
 }
 .audit-activity-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   margin: 0;
   color: var(--text-muted);
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+.audit-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .audit-activity-skeleton {
   display: grid;
@@ -957,6 +1100,7 @@ dl.audit-export-summary > div {
     animation: none;
   }
   .audit-row,
+  .audit-phone-entry,
   .audit-strip,
   .audit-offline {
     animation: none;

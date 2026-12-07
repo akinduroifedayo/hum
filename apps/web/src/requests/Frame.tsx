@@ -1,10 +1,11 @@
 import type { RequestPlace } from "@hum/session";
 import type { ReactNode } from "react";
+import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { requestsCopy as words } from "../requests-copy.ts";
 import { shownPath } from "../requests-model.ts";
+import { HumMark } from "../shell/HumMark.tsx";
 import { Icon } from "../shell/Icon.tsx";
 
-/** Hum's mark, then the site and `No account needed` once the label names one. */
 export function Frame({
   site,
   wide = false,
@@ -17,9 +18,10 @@ export function Frame({
   return (
     <div className={`req-page${wide ? " is-wide" : ""}`}>
       <header className="req-head">
-        <span className="req-brand">
-          <Icon id="brand" size={18} />
-          {words.hum}
+        <span className="req-brand" role="img" aria-label={words.hum}>
+          <span className="dock-brand" aria-hidden="true">
+            <HumMark height={18} />
+          </span>
         </span>
         {site ? (
           <>
@@ -73,16 +75,37 @@ export function Guard({
   );
 }
 
-/** The asset or location the label belongs to: name, code, path. */
-export function PlaceCard({ place }: { place: RequestPlace }) {
+export function PlaceCard({
+  place,
+  photoSrc = null,
+}: {
+  place: RequestPlace;
+  photoSrc?: string | null;
+}) {
+  const picture = place.picture ?? { kind: "none" };
   return (
     <div className="req-place">
-      <span className="req-place-tile" aria-hidden="true">
-        <Icon id={place.kind === "asset" ? "cad-motor" : "pin"} size={28} />
-      </span>
+      {place.kind === "location" ? (
+        <span className="req-place-tile" aria-hidden="true">
+          <Icon id="pin" size={32} />
+        </span>
+      ) : (
+        <AssetPicture
+          src={picture.kind === "photo" ? photoSrc : null}
+          name={place.name}
+          type={
+            picture.kind === "icon"
+              ? { drawing: picture.drawing }
+              : picture.kind === "photo"
+                ? (picture.fallback ?? null)
+                : null
+          }
+          slot="plate"
+        />
+      )}
       <div className="req-place-text">
         <span className="req-place-name">{place.name}</span>
-        <span className="req-place-code">{place.code}</span>
+        <span className="hum-tag-id req-place-code">{place.code}</span>
         {place.path.length > 0 ? (
           <span className="req-place-path" title={place.path.join(" › ")}>
             {shownPath(place.path)}

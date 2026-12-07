@@ -3,7 +3,13 @@ import { describe, it } from "node:test";
 import { previewStatuses, syncPill } from "../src/shell/sync.ts";
 
 describe("sync pill", () => {
-  it("labels and tones the five states as DESIGN.md SIG-05", () => {
+  it("labels and tones the sync states", () => {
+    assert.deepEqual(syncPill({ kind: "no-connection" }), {
+      label: "No connection",
+      word: "No connection",
+      tone: "slate",
+      spokenLabel: "Sync: No connection",
+    });
     assert.deepEqual(syncPill({ kind: "saved-on-device" }), {
       label: "Saved on device",
       word: "Saved on device",
@@ -69,12 +75,27 @@ describe("sync pill", () => {
       "Sync: 4 records need review",
     );
   });
+
+  it("groups large counts in the app-wide readout", () => {
+    assert.equal(
+      syncPill({ kind: "queued", count: 1234 }).label,
+      "Queued · 1,234",
+    );
+    assert.equal(
+      syncPill({ kind: "uploading", done: 1234, total: 5678 }).label,
+      "Uploading · 1,234 of 5,678",
+    );
+    assert.equal(
+      syncPill({ kind: "needs-review", count: 1234 }).label,
+      "1,234 need review",
+    );
+  });
 });
 
 describe("preview statuses", () => {
-  it("cover the five states, offline and a sync error", () => {
+  it("cover all six states and a sync error", () => {
     const kinds = new Set(previewStatuses.map((p) => p.status.sync.kind));
-    assert.equal(kinds.size, 5);
+    assert.equal(kinds.size, 6);
     assert.ok(previewStatuses.some((p) => p.status.connection === "offline"));
     assert.ok(previewStatuses.some((p) => p.status.syncError !== null));
   });

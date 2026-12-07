@@ -450,6 +450,7 @@ function ListFrame({
             <View style={ios ? null : styles.margin}>
               <Segments
                 label={typesScreen.title}
+                stackLarge
                 value={filter}
                 onChange={onFilter}
                 choices={[

@@ -3,6 +3,7 @@ import type {
   BatchSummary,
   LabelFilter,
   PrintProblem,
+  QrRequests,
 } from "./labels-model.ts";
 
 const n = (count: number) => count.toLocaleString("en-US");
@@ -33,9 +34,23 @@ export const labelsCopy = {
   qrCard: "QR label",
   permanentLink:
     "Permanent link. Editing the code or name never breaks printed labels.",
-  pauseCode: "Pause code",
-  comingLater: "Coming later",
-  pauseNote: "Pausing a code for public requests is added in a later version.",
+  publicRequests: "Public requests",
+  openRequestLinks: "Open",
+  openRequestLinksLabel: "Open Settings › Request links",
+  requestsLine: (state: QrRequests) => {
+    switch (state.kind) {
+      case "loading":
+        return "Checking this code…";
+      case "failed":
+        return "Couldn’t check this code · See Settings › Request links";
+      case "loaded":
+        if (state.paused)
+          return "Paused for this code · Resume in Settings › Request links";
+        if (state.signInRequired)
+          return "Sign-in required at this site · Change in Settings › Request links";
+        return "On for this code · Pause in Settings › Request links";
+    }
+  },
   filters: {
     all: "All",
     assets: "Assets",

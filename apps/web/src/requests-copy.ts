@@ -26,12 +26,12 @@ export const requestsCopy = {
     "Add a photo if you can",
     "Keep the link to follow it",
   ],
-  photo: "Photo",
   addPhoto: "Add photo",
   photoCount: (n: number, limit: number) => `${n} of ${limit}`,
   removePhoto: (name: string) => `Remove ${name}`,
   preparingPhoto: "Getting the photo ready…",
   unreadablePhoto: "Hum couldn’t read that photo. Try another one.",
+  required: "· required",
   whatsWrong: "What’s wrong?",
   whatsWrongHint: "What you see, hear or smell, and when it started.",
   tooLong: (max: number, over: number) =>

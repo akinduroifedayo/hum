@@ -36,8 +36,9 @@ export interface ButtonLook {
 
 /**
  * Colours, size and state treatment for a core button, all from tokens:
- * Primary `ctaPrimaryBg`, AI Confirm `aiConfirmBg`, Secondary `surface`
- * (`surfaceElevated` in dark) with a 1px strong border.
+ * Primary `ctaPrimaryBg`, Secondary `surface` (`surfaceElevated` in dark) with
+ * a 1px strong border. AI confirms use Secondary. `50` tall in a list; the
+ * pinned action bar uses `controlHeight.native.buttonPinned`.
  */
 export function buttonLook(
   colors: HumColors,
@@ -49,27 +50,20 @@ export function buttonLook(
   const fill =
     variant === "primary"
       ? colors.ctaPrimaryBg
-      : variant === "ai-confirm"
-        ? colors.aiConfirmBg
-        : scheme === "dark"
-          ? colors.surfaceElevated
-          : colors.surface;
+      : scheme === "dark"
+        ? colors.surfaceElevated
+        : colors.surface;
   return {
     backgroundColor: fill,
-    color:
-      variant === "primary"
-        ? colors.ctaPrimaryFg
-        : variant === "ai-confirm"
-          ? colors.textOnHero
-          : colors.textPrimary,
+    color: variant === "primary" ? colors.ctaPrimaryFg : colors.textPrimary,
     borderColor: variant === "secondary" ? colors.hairlineStrong : fill,
     borderWidth: 1,
-    borderRadius: radius.md,
+    borderRadius: radius.action,
     minHeight: controlHeight.native.button,
-    paddingHorizontal: variant === "secondary" ? spacing.md : 14,
+    paddingHorizontal: spacing.lg,
     opacity: state === "disabled" ? disabledOpacity : 1,
     pressedScale: motion.pressScale,
-    focusRing: state === "focus-visible" ? colors.focus : null,
+    focusRing: state === "focus-visible" ? colors.focusRing : null,
   };
 }
 
@@ -91,14 +85,14 @@ export function inputLook(
   state: (typeof controlStates.input)[number],
 ): InputLook {
   return {
-    borderColor: state === "error" ? colors.redline : colors.hairlineStrong,
+    borderColor: state === "error" ? colors.redline : colors.controlLine,
     borderWidth: 1,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     minHeight: controlHeight.native.input,
     backgroundColor: colors.surface,
     color: colors.textPrimary,
     opacity: state === "disabled" ? disabledOpacity : 1,
-    focusRing: state === "focus-visible" ? colors.focus : null,
+    focusRing: state === "focus-visible" ? colors.focusRing : null,
     errorColor: state === "error" ? colors.redline : null,
   };
 }

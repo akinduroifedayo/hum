@@ -6,6 +6,8 @@ import {
   roles,
   roleMatrixCopy as words,
 } from "@hum/session";
+import { iconSize } from "@hum/tokens";
+import { Icon } from "../shell/Icon.tsx";
 
 export function RolesMatrix() {
   return (
@@ -50,8 +52,13 @@ export function RolesMatrix() {
                             words.own
                           ) : (
                             <>
-                              <span aria-hidden="true">
-                                {value ? "✓" : "—"}
+                              <span
+                                className={`can-do-mark${value ? " is-may" : ""}`}
+                                aria-hidden="true"
+                              >
+                                {value ? (
+                                  <Icon id="check" size={iconSize.compact} />
+                                ) : null}
                               </span>
                               <span className="sr-only">
                                 {value ? words.allowed : words.denied}

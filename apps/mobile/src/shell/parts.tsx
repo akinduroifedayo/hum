@@ -6,7 +6,6 @@ import {
   type TextStyle,
   View,
 } from "react-native";
-import { header } from "./copy.ts";
 import { showFullLabel } from "./full-label";
 import { Icon, type IconName } from "./icons";
 import {
@@ -115,19 +114,6 @@ export function BarPill({ fit }: { fit: PillFit }) {
   );
 }
 
-/** The neutral `No connection` mark beside the header's second line. */
-export function NoConnection() {
-  const { colors } = useShell();
-  return (
-    <View accessible style={styles.offline}>
-      <Icon name="no-connection" size={18} color={colors.textMuted} />
-      <HumText type="body" color={colors.textSecondary}>
-        {header.noConnection}
-      </HumText>
-    </View>
-  );
-}
-
 export function EmptyState({
   icon,
   title,
@@ -226,11 +212,6 @@ const styles = StyleSheet.create({
   },
   pillBorder: { borderWidth: 1, opacity: 0.35 },
   pillDot: { width: pill.dot, height: pill.dot, borderRadius: radius.pill },
-  offline: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit + 2,
-  },
   empty: {
     alignItems: "center",
     gap: spacing.md,

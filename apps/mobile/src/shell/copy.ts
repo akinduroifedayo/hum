@@ -18,6 +18,8 @@ export const tabLabels = {
 };
 
 export const header = {
+  /** The Hum mark tile's name (DESIGN.md "Hum mark: files and sizes"). */
+  hum: "Hum",
   noConnection: "No connection",
   siteChip: (site: string) => `${site}, site and account`,
   scan: "Scan QR label",

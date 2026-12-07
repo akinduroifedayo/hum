@@ -4,7 +4,9 @@ import {
   type NativeTypeRole,
   nativeMonoFallback,
   nativeTextStyle,
+  radius,
   type Scheme,
+  spacing,
 } from "@hum/tokens";
 import { createContext, type ReactNode, useContext, useRef } from "react";
 import {
@@ -17,10 +19,11 @@ import {
   Text,
   type TextStyle,
   useWindowDimensions,
+  View,
   type ViewStyle,
 } from "react-native";
 import { type HumAppearance, useHumAppearance } from "../appearance";
-import { type Lines, linesAt } from "./layout.ts";
+import { type Lines, linesAt, recordTextMaxScale } from "./layout.ts";
 import type { ShellStatus } from "./sync.ts";
 import { TextScaleOverride } from "./textScale.ts";
 
@@ -85,27 +88,26 @@ export function useShellStatus(): ShellStatus {
 export function inverse(colors: HumColors, scheme: Scheme) {
   return scheme === "dark"
     ? { bg: colors.textPrimary, fg: colors.canvas }
-    : { bg: colors.dock, fg: colors.textOnHero };
+    : { bg: colors.dock, fg: colors.textOnFill };
 }
 
 /**
  * A site code tile's fill and text. The current or last-opened site's tile is
- * inverted; any other sits one step above its surface (the tray in light, a
- * hairline-white tint with a hairline edge in dark).
+ * obsidian in both themes, with a strong hairline in dark so it
+ * holds on the sheet; any other sits one step above its surface (the tray in
+ * light, a hairline-white tint with a hairline edge in dark).
  */
 export function codeTile(colors: HumColors, scheme: Scheme, inverted: boolean) {
   const dark = scheme === "dark";
-  if (inverted) {
-    const { bg, fg } = inverse(colors, scheme);
+  if (inverted)
     return {
       style: {
-        backgroundColor: bg,
-        borderColor: bg,
+        backgroundColor: colors.dock,
+        borderColor: dark ? colors.hairlineStrong : colors.dock,
         borderWidth: StyleSheet.hairlineWidth,
       },
-      fg,
+      fg: colors.textOnFill,
     };
-  }
   return {
     style: {
       backgroundColor: dark ? colors.hairline : colors.surfaceSubtle,
@@ -164,6 +166,40 @@ export function HumText({
     </Text>
   );
 }
+
+export function RecordTag({ code }: { code: string }) {
+  const { colors } = useShell();
+  return (
+    <View style={[recordTag.chip, { borderColor: colors.hairlineStrong }]}>
+      <View
+        style={[recordTag.dot, { backgroundColor: colors.textMuted }]}
+        importantForAccessibility="no"
+      />
+      <HumText
+        type="meta"
+        mono
+        color={colors.textPrimary}
+        maxScale={recordTextMaxScale}
+      >
+        {code}
+      </HumText>
+    </View>
+  );
+}
+
+const recordTag = StyleSheet.create({
+  chip: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+    minHeight: 22,
+    paddingHorizontal: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.tag,
+  },
+  dot: { width: 5, height: 5, borderRadius: radius.pill },
+});
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 

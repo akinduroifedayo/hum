@@ -25,7 +25,7 @@ describe("tokens.css", () => {
       resolveVar(root, "--bg-sheet"),
       resolvedColors("light")["bg-sheet"],
     );
-    assert.equal(resolveVar(dark, "--bg-sheet"), "#1D1828");
+    assert.equal(resolveVar(dark, "--bg-sheet"), "#151921");
     assert.equal(resolveVar(dark, "--btn-primary-bg"), "#F7F3EC");
   });
 

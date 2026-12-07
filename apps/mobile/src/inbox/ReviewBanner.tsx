@@ -60,7 +60,7 @@ function LateBanner({
     >
       {lines.map((line) => (
         <View key={line} style={styles.line}>
-          <Icon name="alert" size={18} color={colors.amberText} />
+          <Icon name="timer" size={18} color={colors.amberText} />
           <HumText type="body" color={colors.amberText} style={styles.title}>
             {line}
           </HumText>

@@ -1,4 +1,8 @@
-import { auditDisplayFields, auditEntryTitle } from "@hum/session";
+import {
+  auditDisplayFields,
+  auditEntryTitle,
+  humMarkTiles,
+} from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import {
   Fragment,
@@ -22,6 +26,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
+import { HumMark } from "../shell/mark";
 import { toneColors } from "../shell/parts";
 import type { Tone } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -31,9 +36,11 @@ import { activity as activityCopy, entry as entryCopy, trail } from "./copy.ts";
 import type { LocalEdit } from "./local.ts";
 import { type AuditScope, auditMemory } from "./memory.ts";
 import {
+  auditFieldHasBefore,
   clockText,
   entryMeta,
   entryMoment,
+  entryWho,
   filterKey,
   type KindChip,
   kindChips,
@@ -102,8 +109,7 @@ const recordIcons: Record<string, IconName> = {
   organisation: "sliders",
 };
 
-const sourceIcons: Record<Exclude<AuditSource, "Person">, IconName> = {
-  Hum: "waveform",
+const sourceIcons: Record<Exclude<AuditSource, "Person" | "Hum">, IconName> = {
   Import: "upload",
   "Sensor feed": "waveform",
   Agent: "layers",
@@ -197,7 +203,7 @@ function Value({
           onPress={() => setOpen(true)}
           style={styles.inlineAction}
         >
-          <HumText type="body" color={colors.focus} style={styles.medium}>
+          <HumText type="body" color={colors.textPrimary} style={styles.medium}>
             {entryCopy.showFull}
           </HumText>
         </Press>
@@ -230,7 +236,11 @@ export function WasNow({
   const rowStyle = large ? styles.stacked : styles.wasRow;
   const labelWidth = { width: large ? undefined : fontScale > 1.3 ? 36 : 32 };
   const mark = field.nameplate;
-  const showBefore = showWas && mark !== "confirmed" && mark !== "also";
+  const showBefore =
+    showWas &&
+    auditFieldHasBefore(field, clash) &&
+    mark !== "confirmed" &&
+    mark !== "also";
   const was = clash
     ? entryCopy.alreadyInHum
     : mark === "edited" || mark === "cleared"
@@ -318,11 +328,18 @@ function KindTile({
           { backgroundColor: tray, borderColor: colors.hairline },
         ]}
       >
-        <Icon
-          name={sourceIcons[entry.source]}
-          size={18}
-          color={colors.textPrimary}
-        />
+        {entry.source === "Hum" ? (
+          <HumMark
+            height={humMarkTiles.source.mark}
+            color={colors.textPrimary}
+          />
+        ) : (
+          <Icon
+            name={sourceIcons[entry.source]}
+            size={18}
+            color={colors.textPrimary}
+          />
+        )}
       </View>
     );
   return (
@@ -387,10 +404,13 @@ export function EntryRow({
         showRecord ? record : null,
         meta,
         entry.ai?.line,
-        ...fields.map(
-          (f) =>
-            `${f.name}: ${entry.clash ? entryCopy.alreadyInHum : entryCopy.was} ${f.before ?? entryCopy.empty}, ${entry.clash ? entryCopy.entered : entryCopy.now} ${f.after ?? entryCopy.empty}`,
-        ),
+        ...fields.map((field) => {
+          const before = auditFieldHasBefore(field, entry.clash === true)
+            ? `${entry.clash ? entryCopy.alreadyInHum : entryCopy.was} ${field.before ?? entryCopy.empty}, `
+            : "";
+          const after = entry.clash ? entryCopy.entered : entryCopy.now;
+          return `${field.name}: ${before}${after} ${field.after ?? entryCopy.empty}`;
+        }),
         entry.reason ? quoted : null,
         note,
       ]
@@ -426,13 +446,25 @@ export function EntryRow({
             {entry.name}
           </HumText>
         ) : null}
-        <HumText
-          type="body"
-          color={colors.textSecondary}
-          lines={{ normal: 1, large: "wrap" }}
-        >
-          {meta}
-        </HumText>
+        <View style={styles.metaRow}>
+          <HumText
+            type="body"
+            color={colors.textSecondary}
+            lines={{ normal: 1, large: "wrap" }}
+            style={styles.shrink}
+          >
+            {entryWho(entry)}
+          </HumText>
+          <HumText
+            type="body"
+            mono
+            color={colors.textSecondary}
+            lines={{ normal: 1, large: 1 }}
+            style={styles.time}
+          >
+            {timeText(shownAt(entry), now, timeZone)}
+          </HumText>
+        </View>
         {entry.ai ? (
           <HumText type="body" color={colors.textSecondary}>
             {entry.ai.line}
@@ -706,7 +738,7 @@ export function Chip({
               ? colors.surfaceElevated
               : colors.surfaceSubtle
             : colors.surface,
-          borderColor: chosen ? colors.focus : colors.hairlineStrong,
+          borderColor: chosen ? colors.textPrimary : colors.hairlineStrong,
         },
       ]}
     >
@@ -937,7 +969,11 @@ export function ActivityPanel({
                 onPress={activity.retry}
                 style={styles.inlineAction}
               >
-                <HumText type="body" color={colors.focus} style={styles.strong}>
+                <HumText
+                  type="body"
+                  color={colors.textPrimary}
+                  style={styles.strong}
+                >
                   {trail.tryAgain}
                 </HumText>
               </Press>
@@ -982,8 +1018,8 @@ export function ActivityPanel({
           }
           style={[styles.inlineAction, styles.openTrail]}
         >
-          <Icon name="history" size={18} color={colors.focus} />
-          <HumText type="body" color={colors.focus} style={styles.strong}>
+          <Icon name="history" size={18} color={colors.textPrimary} />
+          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
             {activityCopy.openTrail}
           </HumText>
         </Press>
@@ -1078,7 +1114,7 @@ export function TrailFooter({
           onPress={onRetry}
           style={styles.inlineAction}
         >
-          <HumText type="body" color={colors.focus} style={styles.strong}>
+          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
             {trail.tryAgain}
           </HumText>
         </Press>
@@ -1095,7 +1131,7 @@ export function TrailFooter({
           onPress={onLookFurther}
           style={styles.inlineAction}
         >
-          <HumText type="body" color={colors.focus} style={styles.strong}>
+          <HumText type="body" color={colors.textPrimary} style={styles.strong}>
             {trail.lookFurther}
           </HumText>
         </Press>
@@ -1374,6 +1410,12 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   entryText: { flex: 1, gap: 2 },
+  metaRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.sm,
+  },
+  time: { flexShrink: 0, marginLeft: "auto" },
   titleRow: {
     flexDirection: "row",
     flexWrap: "wrap",

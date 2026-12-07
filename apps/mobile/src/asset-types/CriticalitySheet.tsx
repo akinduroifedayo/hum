@@ -155,16 +155,18 @@ export function CriticalityQuestions({
                       styles.answer,
                       {
                         minHeight: touchTarget[platform].size,
-                        backgroundColor: chosen ? colors.focus : undefined,
+                        backgroundColor: chosen
+                          ? colors.surfaceElevated
+                          : undefined,
                         borderColor: chosen
-                          ? colors.focus
+                          ? colors.textPrimary
                           : colors.hairlineStrong,
                       },
                     ]}
                   >
                     <HumText
                       type="body-large"
-                      color={chosen ? colors.textOnHero : colors.textPrimary}
+                      color={colors.textPrimary}
                       style={chosen ? styles.strong : undefined}
                     >
                       {String(n)}

@@ -8,7 +8,7 @@ View a person, change multiple roles at one site, inspect effective permissions 
 
 ## How to get to it (user POV)
 
-Web: Ada opens `Settings` → `People & roles`. iPhone and Pixel: site sheet → `Manage` → `People & roles`. Open `Dana Reyes` at D02.
+Web: Ada opens `Manage` → `People & roles`. iPhone and Pixel: site sheet → `Manage` → `People & roles`. Open `Dana Reyes` at D02.
 
 ## Driving it with the browser and native controls
 

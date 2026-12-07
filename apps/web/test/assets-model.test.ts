@@ -10,11 +10,13 @@ import {
 } from "@hum/session";
 import {
   type AssetFormTarget,
+  anyPicture,
   assetNavigation,
   assetWrite,
   availableAssetParents,
   changeAssetDraftLocation,
   openAssetDraft,
+  photoSrc,
   searchAssets,
 } from "../src/assets-model.ts";
 import { MATCH_LIMIT, searchTree } from "../src/locations-model.ts";
@@ -45,6 +47,46 @@ const asset = (
   criticality: null,
   asset_type_id: null,
   version: 1,
+});
+
+describe("asset pictures in lists (#298)", () => {
+  const photo = {
+    kind: "media" as const,
+    id: "f0700000-0000-4000-8000-000000000001",
+  };
+  const pump = { id: "type-pump", drawing: "02" } as unknown as AssetType;
+  const types = new Map([[pump.id, pump]]);
+  const bare = asset(1, "line", null);
+
+  it("keeps a blank lane only when another row has a photo or a type icon", () => {
+    assert.equal(anyPicture([bare, asset(2, "line", null)], types), false);
+    assert.equal(
+      anyPicture(
+        [bare, { ...asset(2, "line", null), asset_type_id: pump.id }],
+        types,
+      ),
+      true,
+    );
+    assert.equal(
+      anyPicture(
+        [bare, { ...asset(2, "line", null), main_photo: photo }],
+        types,
+      ),
+      true,
+    );
+    assert.equal(
+      anyPicture([{ ...bare, asset_type_id: "type-gone" }], types),
+      false,
+    );
+  });
+
+  it("asks the asset's protected route for its photo, and nothing without one", () => {
+    assert.equal(photoSrc(bare), null);
+    assert.equal(
+      photoSrc({ ...bare, main_photo: photo }),
+      `/api/assets/asset-1/main-photo/${photo.id}`,
+    );
+  });
 });
 
 describe("mixed asset navigation", () => {

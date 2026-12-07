@@ -20,9 +20,9 @@ import {
   retirePlan,
   whenParts,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { nativeTextStyle, radius, spacing } from "@hum/tokens";
 import { useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
 import {
   FormSheet,
   InfoRow,
@@ -97,7 +97,9 @@ function Choice({
           {help}
         </HumText>
       </View>
-      {chosen ? <Icon name="check" size={18} color={colors.focus} /> : null}
+      {chosen ? (
+        <Icon name="check" size={18} color={colors.textPrimary} />
+      ) : null}
     </Press>
   );
 }
@@ -282,13 +284,7 @@ export function MoveSheet({
       ) : (
         <>
           {problem ? <Note tone="redline" icon="alert" body={problem} /> : null}
-          <FieldGroup>
-            <Field
-              label={words.findPlace}
-              value={query}
-              onChangeText={setQuery}
-            />
-          </FieldGroup>
+          <MoveSearch value={query} onChange={setQuery} />
           <Section>
             {targets.length === 0 ? (
               <InfoRow label={words.noPlaces} />
@@ -331,7 +327,7 @@ export function MoveSheet({
                   </View>
                   {target.here ? <Tag label={words.hereNow} /> : null}
                   {choice?.id === target.id ? (
-                    <Icon name="check" size={18} color={colors.focus} />
+                    <Icon name="check" size={18} color={colors.textPrimary} />
                   ) : null}
                 </Press>
               ))
@@ -340,6 +336,47 @@ export function MoveSheet({
         </>
       )}
     </FormSheet>
+  );
+}
+
+/** The phone's search field: the placeholder is the label, so it never wraps beside the text. */
+function MoveSearch({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { colors, platform, scheme } = useShell();
+  return (
+    <View
+      style={[
+        styles.search,
+        {
+          minHeight: touchTarget[platform].size,
+          backgroundColor: colors.surface,
+          borderColor:
+            scheme === "light" ? colors.hairline : colors.hairlineStrong,
+        },
+      ]}
+    >
+      <Icon name="search" size={18} color={colors.textMuted} />
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        placeholder={words.findPlace}
+        placeholderTextColor={colors.textMuted}
+        selectionColor={colors.focus}
+        accessibilityLabel={words.findPlace}
+        style={[
+          styles.searchInput,
+          {
+            color: colors.textPrimary,
+            fontSize: nativeTextStyle(platform, "body-large").fontSize,
+          },
+        ]}
+      />
+    </View>
   );
 }
 
@@ -494,7 +531,7 @@ export function RestoreSheet({
               onPress={() => onOpenParent(parent.id)}
               style={styles.textAction}
             >
-              <HumText type="body" color={colors.focus}>
+              <HumText type="body" color={colors.textPrimary}>
                 {words.openParent(parent.name)}
               </HumText>
             </Press>
@@ -567,8 +604,8 @@ export function RetiredBanner({
             onPress={onRestore}
             style={styles.restoreRow}
           >
-            <Icon name="history" size={18} color={colors.focus} />
-            <HumText type="body-large" color={colors.focus}>
+            <Icon name="history" size={18} color={colors.textPrimary} />
+            <HumText type="body-large" color={colors.textPrimary}>
               {words.restoreRow}
             </HumText>
           </Press>
@@ -685,6 +722,15 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   dashed: { borderStyle: "dashed" },
+  search: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md + 2,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  searchInput: { flex: 1, minWidth: 0, paddingVertical: spacing.sm },
   target: {
     minHeight: ROW,
     flexDirection: "row",

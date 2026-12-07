@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -23,7 +24,7 @@ import {
   toHoldReasonsInput,
 } from "../hold-reasons-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import type { Layout } from "../shell-model.ts";
+import { copy, type Layout } from "../shell-model.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
 import { holdReasonIcon } from "../work-order-hold-model.ts";
@@ -80,12 +81,31 @@ export function HoldReasonsPage({
   const [phase, setPhase] = useState<Phase>("idle");
   const [errorText, setErrorText] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  /** The one row being renamed and its unsaved name; local until its own Save. */
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(
+    null,
+  );
   const nextTempId = useRef(1);
   const drawerId = useId();
   const addId = useId();
+  const rowId = useId();
   const drawerRef = useRef<HTMLElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const renameRef = useRef<HTMLInputElement>(null);
+  /** Where focus goes once the inline field closes: that row's Rename button. */
+  const focusAfterRename = useRef<string | null>(null);
   const live = useRef(true);
+  const renamingId = renaming?.id ?? null;
+  useLayoutEffect(() => {
+    if (renamingId) {
+      renameRef.current?.focus();
+      renameRef.current?.select();
+      return;
+    }
+    if (!focusAfterRename.current) return;
+    document.getElementById(focusAfterRename.current)?.focus();
+    focusAfterRename.current = null;
+  }, [renamingId]);
 
   useEffect(() => {
     live.current = true;
@@ -99,6 +119,7 @@ export function HoldReasonsPage({
     setLoad({ kind: "loading" });
     setPhase("idle");
     setErrorText(null);
+    setRenaming(null);
     const result = await api.holdReasons(site.id);
     if (!live.current) return;
     if (!result.ok) {
@@ -125,11 +146,16 @@ export function HoldReasonsPage({
   const dirty = loaded
     ? isHoldReasonsDirty(loaded.saved.reasons, loaded.draft)
     : false;
+  const renameChanged =
+    renaming !== null &&
+    loaded?.draft.find((row) => row.id === renaming.id)?.name !== renaming.name;
+  useEffect(() => {
+    onDirty(dirty || renameChanged);
+  }, [dirty, renameChanged, onDirty]);
 
   const updateDraft = (next: HoldReasonDraftRow[]) => {
     if (!loaded) return;
     setLoad({ ...loaded, draft: next });
-    onDirty(isHoldReasonsDirty(loaded.saved.reasons, next));
     if (errorText) setErrorText(null);
   };
 
@@ -142,7 +168,7 @@ export function HoldReasonsPage({
   };
 
   const save = async () => {
-    if (!loaded || !online || phase === "saving") return;
+    if (!loaded || !online || renaming || phase === "saving") return;
     const problem = holdReasonsDraftError(loaded.draft);
     if (problem) {
       setErrorText(problem);
@@ -196,6 +222,31 @@ export function HoldReasonsPage({
     onDirty(false);
     setPhase("idle");
     setErrorText(null);
+    setRenaming(null);
+  };
+
+  const renameButtonId = (id: string) => `${rowId}-${id}-rename`;
+  const startRename = (row: HoldReasonDraftRow) =>
+    setRenaming({ id: row.id, name: row.name });
+  const closeRename = () => {
+    if (renaming) focusAfterRename.current = renameButtonId(renaming.id);
+    setRenaming(null);
+  };
+  /** Puts the local name into the whole-list draft; the bottom Save writes it. */
+  const keepRename = () => {
+    if (!loaded || !renaming?.name.trim()) return;
+    updateDraft(renameHoldReasonRow(loaded.draft, renaming.id, renaming.name));
+    closeRename();
+  };
+  const onRenameKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      keepRename();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeRename();
+    }
   };
 
   const closeDrawer = () => {
@@ -256,7 +307,7 @@ export function HoldReasonsPage({
             role="dialog"
             aria-modal="true"
             aria-label={sitesCopy.settings}
-            aria-hidden={!drawerOpen}
+            inert={!drawerOpen}
             onKeyDown={onDrawerKey}
           >
             {tray}
@@ -271,239 +322,309 @@ export function HoldReasonsPage({
         </aside>
       )}
 
-      <main className="shell-sheet wo-settings-sheet" aria-label={words.title}>
-        <div className="wo-settings-head">
-          <div className="wo-settings-head-left">
-            {compact ? (
-              <button
-                ref={triggerRef}
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                aria-expanded={drawerOpen}
-                aria-controls={drawerId}
-                onClick={() => setDrawerOpen(true)}
-              >
-                <Icon id="sidebar" size={16} />
-                {sitesCopy.openSettingsTray}
-              </button>
-            ) : null}
-            <div>
-              <h1 className="hum-type-title-page">{words.title}</h1>
-              <p className="wo-muted">{words.scope(site.name)}</p>
-            </div>
+      <main
+        className="shell-sheet sites-sheet ai-sheet"
+        aria-label={words.title}
+      >
+        <header className="sheet-head">
+          {compact ? (
+            <button
+              ref={triggerRef}
+              type="button"
+              className="hum-btn hum-btn--secondary sites-tray-button"
+              aria-label={sitesCopy.openSettingsTray}
+              aria-expanded={drawerOpen}
+              aria-controls={drawerId}
+              onClick={() => setDrawerOpen(true)}
+            >
+              <Icon id="sidebar" size={16} />
+            </button>
+          ) : null}
+          <nav aria-label={copy.breadcrumb}>
+            <ol className="sheet-crumbs is-chevron">
+              <li>{site.name}</li>
+              <li aria-current="page">{words.title}</li>
+            </ol>
+          </nav>
+        </header>
+
+        <div className="sites-body ai-body">
+          <div className="sites-title">
+            <h1 className="hum-type-title-page">{words.title}</h1>
+            <p className="hum-type-body">{words.scope(site.name)}</p>
           </div>
-          {loaded ? (
-            <div className="wo-settings-head-actions">
-              {dirty ? (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  disabled={phase === "saving"}
-                  onClick={discard}
-                >
-                  {words.discard}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="hum-btn hum-btn--primary"
-                disabled={!dirty || !online || phase === "saving"}
-                onClick={save}
-              >
-                {phase === "saving" ? words.saving : words.save}
-              </button>
-            </div>
-          ) : null}
-        </div>
 
-        <div className="wo-settings-body">
-          {!online ? (
-            <SheetNote
-              tone="neutral"
-              icon="wifi-off"
-              title="No connection"
-              body={words.offlineNote}
-            />
-          ) : null}
+          <section className="ai-section wo-settings-body">
+            {!online ? (
+              <SheetNote
+                tone="neutral"
+                icon="wifi-off"
+                title="No connection"
+                body={words.offlineNote}
+              />
+            ) : null}
 
-          {errorText ? (
-            <div className="wo-dialog-error" role="alert">
-              <span>{errorText}</span>
-              {phase === "stale" ? (
+            {load.kind === "loading" ? (
+              <p className="wo-muted">Loading…</p>
+            ) : load.kind === "failed" || !loaded ? (
+              <div className="wo-empty">
+                <h2 className="hum-type-title-section">
+                  {words.loadFailedTitle}
+                </h2>
+                <p className="wo-muted">{words.loadFailedBody}</p>
                 <button
                   type="button"
                   className="hum-btn hum-btn--secondary"
                   onClick={fetchList}
                 >
-                  {words.reload}
+                  {words.retry}
                 </button>
-              ) : null}
-            </div>
-          ) : null}
+              </div>
+            ) : (
+              <>
+                <form className="wo-hold-add-form" onSubmit={addNew}>
+                  <label htmlFor={addId} className="wo-field-label">
+                    {words.addLabel}
+                  </label>
+                  <div className="wo-hold-add-row">
+                    <input
+                      id={addId}
+                      type="text"
+                      className="hum-input wo-hold-add-input"
+                      value={newName}
+                      placeholder={words.addPlaceholder}
+                      onChange={(e) => setNewName(e.target.value)}
+                    />
+                    <button
+                      type="submit"
+                      className="hum-btn hum-btn--secondary"
+                      disabled={!newName.trim() || phase === "saving"}
+                    >
+                      <Icon id="plus" size={16} />
+                      {words.addButton}
+                    </button>
+                  </div>
+                </form>
 
-          {load.kind === "loading" ? (
-            <p className="wo-muted">Loading…</p>
-          ) : load.kind === "failed" || !loaded ? (
-            <div className="wo-empty">
-              <h2 className="hum-type-title-section">
-                {words.loadFailedTitle}
-              </h2>
-              <p className="wo-muted">{words.loadFailedBody}</p>
-              <button
-                type="button"
-                className="hum-btn hum-btn--primary"
-                onClick={fetchList}
-              >
-                {words.retry}
-              </button>
-            </div>
-          ) : (
-            <>
-              <form className="wo-hold-add-form" onSubmit={addNew}>
-                <label htmlFor={addId} className="wo-field-label">
-                  {words.addLabel}
-                </label>
-                <div className="wo-hold-add-row">
-                  <input
-                    id={addId}
-                    type="text"
-                    className="hum-input wo-hold-add-input"
-                    value={newName}
-                    placeholder={words.addPlaceholder}
-                    onChange={(e) => setNewName(e.target.value)}
-                  />
-                  <button
-                    type="submit"
-                    className="hum-btn hum-btn--secondary"
-                    disabled={!newName.trim() || phase === "saving"}
-                  >
-                    <Icon id="plus" size={15} />
-                    {words.addButton}
-                  </button>
-                </div>
-              </form>
-
-              <section className="wo-hold-settings-group">
-                <h2 className="hum-type-title-section">
-                  {words.activeHeading}
-                </h2>
-                <ul className="wo-hold-settings-list">
-                  {activeRows.map((row) => {
-                    const index = loaded.draft.findIndex(
-                      (r) => r.id === row.id,
-                    );
-                    return (
-                      <li key={row.id} className="wo-hold-settings-row">
-                        <span
-                          className="wo-hold-option-icon"
-                          aria-hidden="true"
-                        >
-                          <Icon id={holdReasonIcon(row.key ?? "")} size={18} />
-                        </span>
-                        <input
-                          type="text"
-                          className="hum-input wo-hold-settings-input"
-                          aria-label={row.name || words.addLabel}
-                          value={row.name}
-                          onChange={(e) =>
-                            updateDraft(
-                              renameHoldReasonRow(
-                                loaded.draft,
-                                row.id,
-                                e.target.value,
-                              ),
-                            )
-                          }
-                        />
-                        <span className="wo-muted wo-hold-used">
-                          {words.usedCount(row.used)}
-                        </span>
-                        <div className="wo-hold-row-controls">
-                          <button
-                            type="button"
-                            className="hum-btn hum-btn--secondary"
-                            aria-label={words.moveUp(row.name)}
-                            disabled={index <= 0}
-                            onClick={() =>
-                              updateDraft(
-                                moveHoldReasonRow(loaded.draft, row.id, -1),
-                              )
-                            }
-                          >
-                            <Icon id="arrow-up" size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className="hum-btn hum-btn--secondary"
-                            aria-label={words.moveDown(row.name)}
-                            disabled={index >= loaded.draft.length - 1}
-                            onClick={() =>
-                              updateDraft(
-                                moveHoldReasonRow(loaded.draft, row.id, 1),
-                              )
-                            }
-                          >
-                            <Icon id="arrow-down" size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className="hum-btn hum-btn--secondary"
-                            disabled={activeRows.length <= 1}
-                            onClick={() =>
-                              updateDraft(
-                                toggleHoldReasonRetired(loaded.draft, row.id),
-                              )
-                            }
-                          >
-                            {words.retire}
-                          </button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-
-              {retiredRows.length > 0 ? (
                 <section className="wo-hold-settings-group">
                   <h2 className="hum-type-title-section">
-                    {words.retiredHeading}
+                    {words.activeHeading}
                   </h2>
-                  <p className="wo-muted">{words.retiredNote}</p>
                   <ul className="wo-hold-settings-list">
-                    {retiredRows.map((row) => (
-                      <li
-                        key={row.id}
-                        className="wo-hold-settings-row is-retired"
-                      >
+                    {activeRows.map((row) => {
+                      const index = loaded.draft.findIndex(
+                        (r) => r.id === row.id,
+                      );
+                      const icon = (
                         <span
-                          className="wo-hold-option-icon"
+                          className="wo-hold-option-icon wo-hold-row-icon"
                           aria-hidden="true"
                         >
                           <Icon id={holdReasonIcon(row.key ?? "")} size={18} />
                         </span>
-                        <span className="wo-hold-retired-name">{row.name}</span>
-                        <span className="wo-muted wo-hold-used">
-                          {words.usedCount(row.used)}
-                        </span>
-                        <button
-                          type="button"
-                          className="hum-btn hum-btn--secondary"
-                          onClick={() =>
-                            updateDraft(
-                              toggleHoldReasonRetired(loaded.draft, row.id),
-                            )
-                          }
-                        >
-                          {words.restore}
-                        </button>
-                      </li>
-                    ))}
+                      );
+                      if (renaming?.id === row.id)
+                        return (
+                          <li
+                            key={row.id}
+                            className="wo-hold-settings-row is-renaming"
+                          >
+                            {icon}
+                            <input
+                              ref={renameRef}
+                              type="text"
+                              className="hum-input wo-hold-settings-input"
+                              aria-label={words.renameLabel(row.name)}
+                              value={renaming.name}
+                              onChange={(e) =>
+                                setRenaming({
+                                  id: row.id,
+                                  name: e.target.value,
+                                })
+                              }
+                              onKeyDown={onRenameKey}
+                            />
+                            <div className="wo-hold-row-controls">
+                              <button
+                                type="button"
+                                className="hum-btn hum-btn--secondary"
+                                disabled={!renaming.name.trim()}
+                                onClick={keepRename}
+                              >
+                                {words.saveName}
+                              </button>
+                              <button
+                                type="button"
+                                className="hum-btn hum-btn--secondary"
+                                onClick={closeRename}
+                              >
+                                {words.cancelName}
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      return (
+                        <li key={row.id} className="wo-hold-settings-row">
+                          {icon}
+                          {/* The name is a pointer shortcut; Rename is the keyboard path. */}
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            className="wo-hold-name"
+                            disabled={renaming !== null}
+                            onClick={() => startRename(row)}
+                          >
+                            {row.name}
+                          </button>
+                          <span className="wo-muted wo-hold-used">
+                            {words.usedCount(row.used)}
+                          </span>
+                          <div className="wo-hold-row-controls">
+                            <button
+                              id={renameButtonId(row.id)}
+                              type="button"
+                              className="ai-text-button wo-hold-rename"
+                              aria-label={words.renameLabel(row.name)}
+                              disabled={renaming !== null}
+                              onClick={() => startRename(row)}
+                            >
+                              {words.rename}
+                            </button>
+                            <button
+                              type="button"
+                              className="hum-btn hum-btn--secondary"
+                              aria-label={words.moveUp(row.name)}
+                              disabled={index <= 0}
+                              onClick={() =>
+                                updateDraft(
+                                  moveHoldReasonRow(loaded.draft, row.id, -1),
+                                )
+                              }
+                            >
+                              <Icon id="arrow-up" size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="hum-btn hum-btn--secondary"
+                              aria-label={words.moveDown(row.name)}
+                              disabled={index >= loaded.draft.length - 1}
+                              onClick={() =>
+                                updateDraft(
+                                  moveHoldReasonRow(loaded.draft, row.id, 1),
+                                )
+                              }
+                            >
+                              <Icon id="arrow-down" size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="hum-btn hum-btn--secondary"
+                              disabled={activeRows.length <= 1}
+                              onClick={() =>
+                                updateDraft(
+                                  toggleHoldReasonRetired(loaded.draft, row.id),
+                                )
+                              }
+                            >
+                              {words.retire}
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </section>
-              ) : null}
-            </>
-          )}
+
+                {retiredRows.length > 0 ? (
+                  <section className="wo-hold-settings-group">
+                    <h2 className="hum-type-title-section">
+                      {words.retiredHeading}
+                    </h2>
+                    <p className="wo-muted">{words.retiredNote}</p>
+                    <ul className="wo-hold-settings-list">
+                      {retiredRows.map((row) => (
+                        <li
+                          key={row.id}
+                          className="wo-hold-settings-row is-retired"
+                        >
+                          <span
+                            className="wo-hold-option-icon wo-hold-row-icon"
+                            aria-hidden="true"
+                          >
+                            <Icon
+                              id={holdReasonIcon(row.key ?? "")}
+                              size={18}
+                            />
+                          </span>
+                          <span className="wo-hold-retired-name">
+                            {row.name}
+                          </span>
+                          <span className="wo-muted wo-hold-used">
+                            {words.usedCount(row.used)}
+                          </span>
+                          <div className="wo-hold-row-controls">
+                            <button
+                              type="button"
+                              className="hum-btn hum-btn--secondary"
+                              onClick={() =>
+                                updateDraft(
+                                  toggleHoldReasonRetired(loaded.draft, row.id),
+                                )
+                              }
+                            >
+                              {words.restore}
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
+
+                {errorText ? (
+                  <div className="wo-dialog-error" role="alert">
+                    <span>{errorText}</span>
+                    {phase === "stale" ? (
+                      <button
+                        type="button"
+                        className="hum-btn hum-btn--secondary"
+                        onClick={fetchList}
+                      >
+                        {words.reload}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <div className="ai-buttons">
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--primary"
+                    aria-busy={phase === "saving"}
+                    disabled={
+                      !dirty ||
+                      !online ||
+                      renaming !== null ||
+                      phase === "saving"
+                    }
+                    onClick={save}
+                  >
+                    {phase === "saving" ? words.saving : words.save}
+                  </button>
+                  {dirty ? (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      disabled={phase === "saving"}
+                      onClick={discard}
+                    >
+                      {words.discard}
+                    </button>
+                  ) : null}
+                </div>
+              </>
+            )}
+          </section>
         </div>
       </main>
     </>

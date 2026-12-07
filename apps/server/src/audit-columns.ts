@@ -14,6 +14,7 @@ import {
   isDay,
   isFieldKind,
   isPriority,
+  mainPhotoOf,
   readinessCheckLabels,
   readinessOf,
   readinessStateWords,
@@ -314,8 +315,24 @@ const extraFields: Shown = {
   },
 };
 
+/** The photo picked (#298): the work order it was taken on, or the document and version. */
+const mainPhoto: Shown = {
+  name: "Main photo",
+  names: true,
+  show: (v, { names }) => {
+    const photo = mainPhotoOf(v);
+    if (!photo) return UNSHOWN;
+    const source = names.get(photo.id);
+    if (photo.kind === "document_version")
+      return source?.name ?? "Image from Documents";
+    if (!source) return "Work photo";
+    const on = [source.code, source.name].filter(Boolean).join(" ");
+    return `Work photo on ${on}`;
+  },
+};
+
 const drawing: Shown = {
-  name: "Drawing",
+  name: "Icon",
   show: (v) => assetTypeDrawings.find((d) => d.id === v)?.name ?? UNSHOWN,
 };
 
@@ -417,6 +434,7 @@ export const AUDIT_COLUMNS = {
     installed_on: literal("Installed on"),
     criticality: criticality("Criticality"),
     requests_paused: yesNo("Requests paused"),
+    main_photo: mainPhoto,
   },
   asset_type: {
     ...RECORD,

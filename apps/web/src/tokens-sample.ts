@@ -33,7 +33,6 @@ export const sampleText: Readonly<Record<TypeRole, string>> = {
 
 export const buttonLabels: Readonly<Record<ButtonVariant, string>> = {
   primary: "Mark met",
-  "ai-confirm": "Confirm",
   secondary: "Dismiss",
 };
 

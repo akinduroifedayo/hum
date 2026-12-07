@@ -436,30 +436,34 @@ test("photo pulls stay bounded: at most six photos a pull across sites, interlea
   await phone.engine.syncUntilDrained();
   assert.equal(phone.store.pendingCount(), 0);
   // The phone keeps its own photos after they upload.
+  const expectedPhotos = new Set<string>();
   for (const flag of [siteA, siteB].flatMap((site) =>
     flagsOf(phone.store, site.id, {
       id: tech,
       name: "Marcus Bell",
       role: "Technician",
     }),
-  ))
-    assert.equal(
-      flagPhotoOf(phone.store, flag.photo_id ?? ""),
-      sent.get(flag.id),
-    );
+  )) {
+    assert.ok(flag.photo_id);
+    expectedPhotos.add(flag.photo_id);
+    assert.equal(flagPhotoOf(phone.store, flag.photo_id), sent.get(flag.id));
+  }
 
   // A handler's new phone downloads both sites.
-  const pulls: { photos: number; bytes: number; more: boolean }[] = [];
+  const pulls: { photos: string[]; bytes: number }[] = [];
+  const deliveredPhotos = new Set<string>();
   const handler = await h.device(planner, "planner-phone", (http) => ({
     push: (request, signal) => http.push(request, signal),
     async pull(request, signal) {
       const response = await http.pull(request, signal);
+      const photos = response.pages
+        .flatMap((p) => p.rows)
+        .filter((r) => r.table === "equipment_flag_photo")
+        .map(({ row }) => row.id);
+      for (const id of photos) deliveredPhotos.add(id);
       pulls.push({
-        photos: response.pages
-          .flatMap((p) => p.rows)
-          .filter((r) => r.table === "equipment_flag_photo").length,
+        photos,
         bytes: Buffer.byteLength(JSON.stringify(response)),
-        more: response.pages.some((p) => p.more),
       });
       return response;
     },
@@ -467,16 +471,19 @@ test("photo pulls stay bounded: at most six photos a pull across sites, interlea
   await handler.engine.syncUntilDrained();
   assert.ok(pulls.length >= 2, JSON.stringify(pulls));
   for (const pull of pulls) {
-    assert.ok(pull.photos <= PHOTO_PAGE_LIMIT, JSON.stringify(pulls));
+    assert.ok(pull.photos.length <= PHOTO_PAGE_LIMIT, JSON.stringify(pulls));
+    assert.equal(new Set(pull.photos).size, pull.photos.length);
     assert.ok(
       pull.bytes < (PHOTO_PAGE_LIMIT + 1) * MAX_FLAG_PHOTO_LENGTH,
       `a pull carried ${pull.bytes} bytes`,
     );
   }
-  assert.equal(
-    pulls.reduce((n, p) => n + p.photos, 0),
-    11,
-    "every photo once",
+  // An older in-flight transaction can hold the cursor floor back and replay a photo.
+  assert.equal(expectedPhotos.size, 11);
+  assert.deepEqual(
+    deliveredPhotos,
+    expectedPhotos,
+    "every requested photo arrived",
   );
   const actor = { id: planner, name: "Dana Ruiz", role: "Planner" as const };
   const held = [siteA, siteB].flatMap((site) =>

@@ -35,6 +35,8 @@ import { phoneTypesCache } from "./asset-types/storage.ts";
 import { assetRefusal } from "./assets/copy.ts";
 import { changeAssetDowntime, saveAssetDowntime } from "./assets/downtime.ts";
 import { nameplateApi } from "./assets/nameplate-api.ts";
+import { PictureAccess } from "./assets/picture";
+import { pictureKeeper } from "./assets/picture-shelf.ts";
 import {
   assetEventsOf,
   assetsOf,
@@ -166,6 +168,11 @@ import {
   undoHold,
   workOrdersOf,
 } from "./work-orders/store.ts";
+import {
+  startFromToday,
+  type TodayInput,
+  todayOf,
+} from "./work-orders/today.ts";
 import type { PhoneWorkOrders } from "./work-orders/WorkOrdersScreen";
 
 const next = <T,>(items: readonly T[], item: T) =>
@@ -276,6 +283,13 @@ export function SignedIn({
     const lost = (error: "signed_out" | "session_ended") => {
       if (live) callbacks.current.onLost(error);
     };
+    const keepPictures = pictureKeeper({
+      store: opened,
+      personId,
+      server,
+      token,
+      send: credentialFetch(server, devBuild),
+    });
     const started = syncLane({
       store: opened,
       transport: httpTransport({
@@ -296,6 +310,7 @@ export function SignedIn({
         callbacks.current.onProfile((p) => ({ ...p, syncedAt: Date.now() }));
         // Roles changed elsewhere reach this phone with its next sync (#67).
         ask();
+        if (live) keepPictures();
       },
       onLost: lost,
     });
@@ -1116,13 +1131,44 @@ export function SignedIn({
     ).max_file_bytes,
     time_zone: currentSite(session).time_zone,
   });
+  const workRoles: Role[] = [
+    ...(shown.rolesAt[shown.currentSiteCode] ?? []),
+    ...(shown.companyRole ? [shown.companyRole] : []),
+  ];
+  const todayInput = (now: Date): TodayInput => ({
+    siteId: currentSite(shown).id,
+    actor: { ...flagActor, role: currentRole(shown) },
+    roles: workRoles,
+    assets: assetNodes,
+    timeZone: currentSite(shown).time_zone,
+    now,
+  });
   const workOrders: PhoneWorkOrders | undefined =
     opened && mayReadRecords
       ? {
+          today:
+            workRoles.some(
+              (role) => role === "Technician" || role === "Team lead",
+            ) && mayHere(shown, "startAndCompleteWork")
+              ? {
+                  read: (now) => todayOf(opened, todayInput(now)),
+                  start: (id, checks) =>
+                    written(
+                      startFromToday(
+                        opened,
+                        todayInput(new Date()),
+                        id,
+                        checks,
+                      ),
+                    ),
+                  lastSyncedAt: profile.syncedAt,
+                }
+              : null,
           orders: workOrderData.orders,
           subTypes,
           eventsOf: (id) => eventsOf(opened, id, workOrderData.pending),
           assets: assetNodes,
+          assetTypes: types ?? [],
           places: nodes.map((node) => ({
             id: node.id,
             name: node.name,
@@ -1177,10 +1223,7 @@ export function SignedIn({
           },
           schedule,
           personId,
-          roles: [
-            ...(shown.rolesAt[shown.currentSiteCode] ?? []),
-            ...(shown.companyRole ? [shown.companyRole] : []),
-          ],
+          roles: workRoles,
           plan: (id, changes, status) =>
             written(planWorkOrder(opened, id, changes, status)),
           discard: (order) => {
@@ -1237,6 +1280,21 @@ export function SignedIn({
               placeNames.get(request.location_id) ??
               ""
             );
+          },
+          pictureOf: (request) => {
+            const asset = request.asset_id
+              ? assetNodes.find((a) => a.id === request.asset_id)
+              : undefined;
+            return asset
+              ? {
+                  assetId: asset.id,
+                  name: asset.name,
+                  mainPhoto: asset.main_photo,
+                  type:
+                    (types ?? []).find((t) => t.id === asset.asset_type_id) ??
+                    null,
+                }
+              : null;
           },
           timeZone: currentSite(session).time_zone,
           setting: workOrderData.setting,
@@ -1568,7 +1626,15 @@ export function SignedIn({
       online={connection === "online"}
       session={shown}
     >
-      {content}
+      <PictureAccess
+        server={server}
+        token={token}
+        personId={personId}
+        online={connection === "online"}
+        onChanged={() => lane.current?.sync()}
+      >
+        {content}
+      </PictureAccess>
     </DocumentsAccess>
   );
 }

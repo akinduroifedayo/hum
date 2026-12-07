@@ -1,11 +1,14 @@
+import { header } from "./copy.ts";
+
 export type SyncState =
+  | { kind: "no-connection" }
   | { kind: "saved-on-device" }
   | { kind: "queued"; count: number }
   | { kind: "uploading"; done: number; total: number }
   | { kind: "synced"; ago: "just-now" | { seconds: number } }
   | { kind: "needs-review"; count: number };
 
-/** `slate` is a decision, not a sync: a file marked Missing (WO rule 20). */
+/** `slate` marks neutral states such as offline and a file marked Missing. */
 export type Tone = "amber" | "focus" | "clear" | "redline" | "slate";
 
 export interface SyncPill {
@@ -16,7 +19,9 @@ export interface SyncPill {
   spokenLabel: string;
 }
 
-const changes = (n: number) => (n === 1 ? "1 change" : `${n} changes`);
+const countText = (n: number) => n.toLocaleString("en-US");
+const changes = (n: number) =>
+  n === 1 ? "1 change" : `${countText(n)} changes`;
 
 function agoShort(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
@@ -42,6 +47,13 @@ export function syncPill(state: SyncState): SyncPill {
     spoken: string,
   ): SyncPill => ({ label, word, tone, spokenLabel: `Sync: ${spoken}` });
   switch (state.kind) {
+    case "no-connection":
+      return pill(
+        header.noConnection,
+        header.noConnection,
+        "slate",
+        header.noConnection,
+      );
     case "saved-on-device":
       return pill(
         "Saved on device",
@@ -51,17 +63,17 @@ export function syncPill(state: SyncState): SyncPill {
       );
     case "queued":
       return pill(
-        `Queued · ${state.count}`,
+        `Queued · ${countText(state.count)}`,
         "Queued",
         "amber",
         `Queued, ${changes(state.count)}`,
       );
     case "uploading":
       return pill(
-        `Uploading · ${state.done} of ${state.total}`,
+        `Uploading · ${countText(state.done)} of ${countText(state.total)}`,
         "Uploading",
         "focus",
-        `Uploading, ${state.done} of ${changes(state.total)} sent`,
+        `Uploading, ${countText(state.done)} of ${changes(state.total)} sent`,
       );
     case "synced":
       return state.ago === "just-now"
@@ -74,11 +86,12 @@ export function syncPill(state: SyncState): SyncPill {
           );
     case "needs-review": {
       const verb = state.count === 1 ? "needs" : "need";
+      const count = countText(state.count);
       return pill(
-        `${state.count} ${verb} review`,
+        `${count} ${verb} review`,
         "Needs review",
         "redline",
-        `${state.count} record${state.count === 1 ? "" : "s"} ${verb} review`,
+        `${count} record${state.count === 1 ? "" : "s"} ${verb} review`,
       );
     }
   }
@@ -114,18 +127,25 @@ export function liveStatus(input: {
       ? 0
       : Math.max(0, Math.floor((input.now - input.syncedAt) / 1000));
   const needsReview = input.needsReview ?? 0;
+  const saved = input.saved ?? 0;
+  // Pending includes changes still in their Saved on device interval.
+  const queued = input.pending - saved;
   return {
-    sync: input.uploading
-      ? { kind: "uploading", ...input.uploading }
-      : (input.saved ?? 0) > 0
-        ? { kind: "saved-on-device" }
-        : input.pending > 0
-          ? { kind: "queued", count: input.pending }
-          : needsReview > 0
-            ? { kind: "needs-review", count: needsReview }
-            : input.syncedAt === null
-              ? { kind: "saved-on-device" }
-              : { kind: "synced", ago: seconds < 5 ? "just-now" : { seconds } },
+    sync:
+      needsReview > 0
+        ? { kind: "needs-review", count: needsReview }
+        : input.connection === "offline"
+          ? { kind: "no-connection" }
+          : input.uploading
+            ? { kind: "uploading", ...input.uploading }
+            : queued > 0
+              ? { kind: "queued", count: queued }
+              : saved > 0 || input.syncedAt === null
+                ? { kind: "saved-on-device" }
+                : {
+                    kind: "synced",
+                    ago: seconds < 5 ? "just-now" : { seconds },
+                  },
     connection: input.connection,
     syncError:
       input.failureId === null || input.connection === "offline"
@@ -170,7 +190,7 @@ export const previewStatuses: readonly [Preview, ...Preview[]] = [
   {
     name: "Offline",
     status: {
-      sync: { kind: "queued", count: 3 },
+      sync: { kind: "no-connection" },
       connection: "offline",
       syncError: null,
     },

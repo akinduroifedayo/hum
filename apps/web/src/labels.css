@@ -35,7 +35,7 @@
   background: var(--scrim);
 }
 .lbl-code :focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .lbl-muted {
@@ -54,12 +54,31 @@
 .lbl-card h3 {
   margin: 0;
 }
-.lbl-pause {
+.lbl-requests {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
   padding-top: var(--space-sm);
   border-top: 1px solid var(--border-hairline);
+  font-size: var(--type-meta-size);
 }
-.lbl-pause p {
+.lbl-requests > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.lbl-requests p {
+  display: grid;
+  flex: 1;
+  gap: 2px;
   margin: 0;
+}
+.lbl-requests-title {
+  font-weight: 600;
+}
+.lbl-requests-open {
+  margin-left: 0;
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
 .lbl-code {
@@ -99,7 +118,7 @@
 .lbl-choice {
   flex: none;
   margin: 0;
-  accent-color: var(--signal-focus);
+  accent-color: var(--text-primary);
 }
 .lbl-choice-cell {
   width: 32px;
@@ -138,8 +157,7 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.lbl-card-head,
-.lbl-pause-head {
+.lbl-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -168,12 +186,6 @@
 .lbl-card-note svg {
   flex: none;
   margin-top: 2px;
-}
-.lbl-pause-head {
-  justify-content: start;
-}
-.lbl-pause-head .lbl-muted {
-  margin-left: auto;
 }
 .lbl-selection-count {
   display: grid;

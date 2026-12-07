@@ -36,8 +36,10 @@ import {
 import { plannerWeekCopy as words } from "../planner-week-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { Layout } from "../shell-model.ts";
+import { siteTimeZoneName } from "../site-fields.ts";
 import type { ListState } from "../work-orders/useWorkOrders.ts";
 import type { WorkAsset, WorkPlace } from "../work-orders/WorkOrderDialogs.tsx";
+import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import type { WorkOrdersResult } from "../work-orders-api.ts";
 import { codeOf, refusalText } from "../work-orders-model.ts";
 
@@ -126,6 +128,9 @@ export function PlannerWeekPage({
   const [backlogOpen, setBacklogOpen] = useState<boolean>(
     () => layout === "wide",
   );
+  const [backlogSheetOpen, setBacklogSheetOpen] = useState(false);
+  const backlogButton = useRef<HTMLButtonElement>(null);
+  const backlogSheet = useRef<HTMLDialogElement>(null);
   const [selectedDay, setSelectedDay] = useState<string>(today);
   const [dragOrderId, setDragOrderId] = useState<string | null>(null);
   const [dropCellKey, setDropCellKey] = useState<string | null>(null);
@@ -151,8 +156,18 @@ export function PlannerWeekPage({
   }, []);
 
   const compact = narrow;
+  const zoneName = siteTimeZoneName(timeZone);
+  useEffect(() => {
+    const sheet = backlogSheet.current;
+    if (compact && backlogSheetOpen && sheet && !sheet.open) sheet.showModal();
+  }, [compact, backlogSheetOpen]);
   const medium = layout === "compact" && !narrow;
   const allowMutate = canSchedule && online;
+
+  const closeBacklogSheet = () => {
+    backlogSheet.current?.close();
+    setBacklogSheetOpen(false);
+  };
 
   const assetRefs = useMemo<PlannerPlaceRef[]>(
     () => assets.map((a) => ({ id: a.id, code: a.code, name: a.name })),
@@ -217,7 +232,11 @@ export function PlannerWeekPage({
     trigger?: HTMLElement | null,
   ) => {
     if (!allowMutate) return;
-    returnFocusTo.current = trigger ?? (document.activeElement as HTMLElement);
+    returnFocusTo.current =
+      backlogSheetOpen && compact
+        ? backlogButton.current
+        : (trigger ?? (document.activeElement as HTMLElement));
+    if (compact) closeBacklogSheet();
     const defaultDay =
       preset?.day ?? order.scheduled_day ?? defaultAgendaDay(week, today);
     const defaultCrewId = preset?.crewId ?? order.crew_id ?? "";
@@ -451,7 +470,7 @@ export function PlannerWeekPage({
               <h1 className="hum-type-title-page">{words.title}</h1>
             </div>
             <p className="hum-type-meta">
-              {words.siteTime(siteName, timeZone)}
+              {words.siteTime(siteName, zoneName)}
             </p>
           </div>
         </header>
@@ -499,10 +518,22 @@ export function PlannerWeekPage({
       aria-label={words.backlogTitle}
     >
       <div className="pw-backlog-head">
-        <h2 className="hum-type-title-section">{words.backlogTitle}</h2>
+        <h2 id="pw-backlog-title" className="hum-type-title-section">
+          {words.backlogTitle}
+        </h2>
         <span className="pw-backlog-meta">
           {week.backlogAll.length} · {formatHours(week.backlogHours)} h
         </span>
+        {compact ? (
+          <button
+            type="button"
+            className="site-form-close"
+            aria-label={words.closeBacklog}
+            onClick={closeBacklogSheet}
+          >
+            <Icon id="close" size={16} />
+          </button>
+        ) : null}
       </div>
       <fieldset className="pw-backlog-tabs">
         <legend className="sr-only">Backlog filter</legend>
@@ -571,7 +602,9 @@ export function PlannerWeekPage({
                       ⋮⋮
                     </span>
                   ) : null}
-                  <span className="pw-code">{codeOf(card.order)}</span>
+                  <span className="hum-tag-id pw-code">
+                    {codeOf(card.order)}
+                  </span>
                 </span>
                 <span className="pw-hours">{formatHours(card.hours)} h</span>
               </div>
@@ -584,7 +617,7 @@ export function PlannerWeekPage({
                 {card.order.title}
               </button>
               <span className="pw-card-status">
-                {workOrderStatusLabels[card.order.status]}
+                <StatusPill status={card.order.status} />
               </span>
               {!card.ready ? (
                 <div className="pw-not-ready">
@@ -633,7 +666,7 @@ export function PlannerWeekPage({
             {boardSwitch}
             <h1 className="hum-type-title-page">{words.title}</h1>
           </div>
-          <p className="hum-type-meta">{words.siteTime(siteName, timeZone)}</p>
+          <p className="hum-type-meta">{words.siteTime(siteName, zoneName)}</p>
         </div>
 
         <div className="pw-head-controls">
@@ -877,7 +910,7 @@ export function PlannerWeekPage({
                       onClick={() => setGroupedModal(tile)}
                     >
                       <div className="pw-card-top">
-                        <span className="pw-code">
+                        <span className="hum-tag-id pw-code">
                           {tile.assetCode ?? tile.assetName}
                         </span>
                         <span className="pw-hours">
@@ -897,7 +930,9 @@ export function PlannerWeekPage({
                       onClick={() => onOpenOrder(tile.order.id)}
                     >
                       <div className="pw-card-top">
-                        <span className="pw-code">{codeOf(tile.order)}</span>
+                        <span className="hum-tag-id pw-code">
+                          {codeOf(tile.order)}
+                        </span>
                         <span className="pw-hours">
                           {formatHours(tile.hours)} h
                         </span>
@@ -926,16 +961,30 @@ export function PlannerWeekPage({
           ) : null}
 
           <button
+            ref={backlogButton}
             type="button"
-            className="hum-btn hum-btn-secondary"
-            aria-expanded={backlogOpen}
-            onClick={() => setBacklogOpen((v) => !v)}
+            className="hum-btn hum-btn--primary"
+            aria-haspopup="dialog"
+            aria-expanded={backlogSheetOpen}
+            onClick={() => setBacklogSheetOpen(true)}
           >
             {words.backlogTitle} · {week.backlogAll.length} ·{" "}
             {formatHours(week.backlogHours)} h
           </button>
 
-          {backlogOpen ? backlogPanel : null}
+          {backlogSheetOpen ? (
+            <dialog
+              ref={backlogSheet}
+              className="pw-backlog-sheet"
+              aria-labelledby="pw-backlog-title"
+              onCancel={(event) => {
+                event.preventDefault();
+                closeBacklogSheet();
+              }}
+            >
+              {backlogPanel}
+            </dialog>
+          ) : null}
         </section>
       ) : (
         /* Wide (>=1280px) and Tablet (768-1279px) 7-day grid */
@@ -1060,7 +1109,7 @@ export function PlannerWeekPage({
                                       onClick={() => setGroupedModal(tile)}
                                     >
                                       <div className="pw-card-top">
-                                        <span className="pw-code">
+                                        <span className="hum-tag-id pw-code">
                                           {tile.assetCode ?? tile.assetName}
                                         </span>
                                         <span className="pw-hours">
@@ -1088,7 +1137,7 @@ export function PlannerWeekPage({
                                       onClick={() => onOpenOrder(tile.order.id)}
                                     >
                                       <div className="pw-card-top">
-                                        <span className="pw-code">
+                                        <span className="hum-tag-id pw-code">
                                           {codeOf(tile.order)}
                                         </span>
                                         <span className="pw-hours">
@@ -1375,7 +1424,7 @@ export function PlannerWeekPage({
                   }}
                 >
                   <div className="pw-card-top">
-                    <span className="pw-code">{codeOf(wo)}</span>
+                    <span className="hum-tag-id pw-code">{codeOf(wo)}</span>
                     <span className="pw-hours">
                       {formatHours(wo.estimated_hours ?? 0)} h ·{" "}
                       {workOrderStatusLabels[wo.status]}

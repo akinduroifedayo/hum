@@ -3,6 +3,7 @@ import { createContext, useContext } from "react";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
 import type { LateOnRecord } from "../review-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { LateChip, NeedsReviewPill } from "./SheetParts.tsx";
 
 export interface ReviewContextValue {
   review: (
@@ -29,11 +30,9 @@ export function ReviewBadge({ table, id }: { table: string; id: string }) {
   return (
     <>
       {context?.review(table, id) ? (
-        <span className="inbox-pill review-chip">{copy.needsReview}</span>
+        <NeedsReviewPill className="review-chip" />
       ) : null}
-      {late && late.open > 0 ? (
-        <span className="late-chip review-chip">{copy.lateEntry}</span>
-      ) : null}
+      {late && late.open > 0 ? <LateChip className="review-chip" /> : null}
     </>
   );
 }
@@ -69,7 +68,7 @@ function LateBanner({
     <>
       {late.open > 0 ? (
         <div className="late-banner" role="status">
-          <Icon id="alert" size={16} />
+          <Icon id="timer" size={16} />
           <span className="late-banner-title">
             {late.open === 1
               ? copy.lateWaiting

@@ -10,6 +10,7 @@ import {
   type AssetReasonProblem,
   parseAssetEvent,
 } from "./asset-lifecycle.ts";
+import { type MainPhoto, mainPhotoOf } from "./asset-picture.ts";
 import {
   type AssetFieldValue,
   type AssetType,
@@ -85,6 +86,8 @@ export interface AssetRow extends TreeAsset {
   version: number;
   criticality: CriticalityAnswers | null;
   downtime?: AssetDowntime | null;
+  /** The photo a person picked (#298); null shows the type's icon. Left out by older servers. */
+  main_photo?: MainPhoto | null;
 }
 
 /** What `GET /api/sites/:siteId/assets` answers: every live asset, flat and slim. */
@@ -175,6 +178,8 @@ export interface AssetChanges extends Partial<Nameplate> {
   code?: string;
   asset_type_id?: string | null;
   field_values?: AssetValues;
+  /** Set, change or clear (null) the main photo (#298). */
+  main_photo?: MainPhoto | null;
 }
 
 export type AssetNameProblem = "blank" | "too_long";
@@ -212,6 +217,10 @@ export const ASSET_REFUSALS = [
   "code_taken",
   /** A create named a nameplate reading this person didn't make at this site (#178). */
   "nameplate_read_not_found",
+  /** The main photo isn't a verified work photo or live document image of this asset (#298). */
+  "asset_photo_unavailable",
+  /** Only a person picks a main photo, never Hum or an agent (#298). */
+  "asset_photo_needs_person",
 ] as const;
 
 export type AssetRefusal = (typeof ASSET_REFUSALS)[number];
@@ -390,6 +399,9 @@ export function parseAssetRow(body: unknown, path = "asset"): AssetRow {
     ...(body.downtime !== undefined
       ? { downtime: assetDowntimeOf(body.downtime) }
       : {}),
+    ...(body.main_photo !== undefined
+      ? { main_photo: mainPhotoOf(body.main_photo) }
+      : {}),
   };
 }
 
@@ -509,7 +521,12 @@ export function parseAssetError(body: unknown): AssetError | null {
 export function assetFromRecord(record: {
   id: string;
   data: Record<string, unknown>;
-}): TreeAsset & Nameplate & AssetCriticality & { field_values: AssetValues } {
+}): TreeAsset &
+  Nameplate &
+  AssetCriticality & {
+    field_values: AssetValues;
+    main_photo: MainPhoto | null;
+  } {
   const d = record.data;
   const text = (v: unknown) => (typeof v === "string" ? v : null);
   return {
@@ -528,6 +545,7 @@ export function assetFromRecord(record: {
     criticality: criticalityOf(d.criticality),
     criticality_source: criticalitySourceOf(d.criticality_source),
     criticality_by: criticalityByOf(d.criticality_by),
+    main_photo: mainPhotoOf(d.main_photo),
   };
 }
 

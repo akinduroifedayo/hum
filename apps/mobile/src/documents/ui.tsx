@@ -1,9 +1,9 @@
-import { nativeTextStyle, radius, spacing } from "@hum/tokens";
+import { disabledOpacity, nativeTextStyle, radius, spacing } from "@hum/tokens";
 import { requireOptionalNativeModule } from "expo";
 import { Asset } from "expo-asset";
 import { type ComponentProps, useEffect, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
-import { Icon } from "../shell/icons";
+import { Icon, type IconName } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
 
 const monoFamily = "JetBrainsMono";
@@ -53,7 +53,7 @@ export function DocumentAction({
   primary?: boolean;
   destructive?: boolean;
 }) {
-  const { colors } = useShell();
+  const { colors, scheme } = useShell();
   return (
     <Press
       label={label}
@@ -61,10 +61,15 @@ export function DocumentAction({
       state={{ disabled }}
       style={[
         styles.button,
-        {
-          backgroundColor: primary ? colors.ctaPrimaryBg : colors.surfaceSubtle,
-          opacity: disabled ? 0.55 : 1,
-        },
+        primary
+          ? { backgroundColor: colors.ctaPrimaryBg }
+          : {
+              backgroundColor:
+                scheme === "dark" ? colors.surfaceElevated : colors.surface,
+              borderWidth: 1,
+              borderColor: colors.hairlineStrong,
+            },
+        { opacity: disabled ? disabledOpacity : 1 },
       ]}
     >
       <HumText
@@ -76,10 +81,51 @@ export function DocumentAction({
               ? colors.redlineText
               : colors.textPrimary
         }
+        style={styles.strong}
       >
         {label}
       </HumText>
     </Press>
+  );
+}
+
+function DocumentPill({
+  label,
+  icon,
+  tone = "neutral",
+}: {
+  label: string;
+  icon?: IconName;
+  tone?: "neutral" | "quiet" | "amber";
+}) {
+  const { colors } = useShell();
+  const fg =
+    tone === "amber"
+      ? colors.amberText
+      : tone === "quiet"
+        ? colors.textSecondary
+        : colors.textPrimary;
+  return (
+    <View
+      style={[
+        styles.pill,
+        tone === "amber"
+          ? { backgroundColor: colors.amberBg }
+          : tone === "quiet"
+            ? { backgroundColor: colors.surfaceSubtle }
+            : { borderWidth: 1, borderColor: colors.hairlineStrong },
+      ]}
+    >
+      {icon ? <Icon name={icon} size={14} color={fg} /> : null}
+      <HumText
+        type="meta"
+        color={fg}
+        style={styles.strong}
+        lines={{ normal: 1, large: "wrap" }}
+      >
+        {label}
+      </HumText>
+    </View>
   );
 }
 
@@ -90,6 +136,8 @@ export function DocumentRow({
   availability,
   trailing,
   badge,
+  offline = false,
+  grouped = false,
   onPress,
 }: {
   icon: "file" | "image" | "table";
@@ -98,20 +146,42 @@ export function DocumentRow({
   availability?: string;
   trailing?: string;
   badge?: string;
+  offline?: boolean;
+  /** Inside a `Section` group, which draws the hairlines. */
+  grouped?: boolean;
   onPress: () => void;
 }) {
   const { colors } = useShell();
+  const pills = availability || badge || trailing;
   return (
     <Press
       label={[title, detail, availability, trailing, badge]
         .filter(Boolean)
         .join(", ")}
       onPress={onPress}
-      style={[styles.row, { borderColor: colors.hairline }]}
+      style={[
+        styles.row,
+        grouped
+          ? styles.grouped
+          : {
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderColor: colors.hairline,
+            },
+      ]}
     >
-      <Icon name={`document-${icon}`} size={20} color={colors.textMuted} />
+      <View style={styles.lane}>
+        <Icon
+          name={`document-${icon}`}
+          size={20}
+          color={colors.textSecondary}
+        />
+      </View>
       <View style={styles.rowText}>
-        <HumText type="body-large" color={colors.textPrimary}>
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          style={styles.strong}
+        >
           {title}
         </HumText>
         {detail ? (
@@ -119,20 +189,20 @@ export function DocumentRow({
             {detail}
           </DocumentMeta>
         ) : null}
-        {availability ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            {availability}
-          </HumText>
-        ) : null}
-        {badge ? (
-          <HumText type="meta" color={colors.amberText}>
-            {badge}
-          </HumText>
-        ) : null}
-        {trailing ? (
-          <HumText type="meta" color={colors.focus}>
-            {trailing}
-          </HumText>
+        {pills ? (
+          <View style={styles.pills}>
+            {badge ? (
+              <DocumentPill label={badge} icon="warning" tone="amber" />
+            ) : null}
+            {availability ? (
+              <DocumentPill
+                label={availability}
+                icon={offline ? "no-connection" : undefined}
+                tone={offline ? "quiet" : "neutral"}
+              />
+            ) : null}
+            {trailing ? <DocumentPill label={trailing} /> : null}
+          </View>
         ) : null}
       </View>
       <Icon name="chevron-right" size={16} color={colors.textMuted} />
@@ -154,16 +224,32 @@ export function DocumentProblem({
     <View
       style={[
         styles.problem,
-        { backgroundColor: offline ? colors.surfaceSubtle : colors.redlineBg },
+        offline
+          ? {
+              borderTopWidth: StyleSheet.hairlineWidth,
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderColor: colors.hairline,
+              borderRadius: 0,
+              paddingHorizontal: 0,
+            }
+          : { backgroundColor: colors.redlineBg },
       ]}
     >
-      <HumText
-        accessibilityLiveRegion="polite"
-        type="body"
-        color={offline ? colors.textSecondary : colors.redlineText}
-      >
-        {text}
-      </HumText>
+      <View style={styles.problemLine}>
+        <Icon
+          name={offline ? "no-connection" : "alert"}
+          size={18}
+          color={offline ? colors.textSecondary : colors.redlineText}
+        />
+        <HumText
+          accessibilityLiveRegion="polite"
+          type="body"
+          color={offline ? colors.textSecondary : colors.redlineText}
+          style={styles.fill}
+        >
+          {text}
+        </HumText>
+      </View>
       {retry ? <DocumentAction label="Try again" onPress={retry} /> : null}
     </View>
   );
@@ -201,7 +287,11 @@ export function DocumentField({
           nativeTextStyle(platform, "body-large"),
           styles.input,
           multiline && styles.multiline,
-          { borderColor: colors.hairline, color: colors.textPrimary },
+          {
+            borderColor: colors.controlLine,
+            backgroundColor: colors.surface,
+            color: colors.textPrimary,
+          },
         ]}
       />
     </View>
@@ -219,6 +309,8 @@ export const documentStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  strong: { fontWeight: "600" },
   button: {
     minHeight: 50,
     paddingHorizontal: spacing.md,
@@ -229,15 +321,35 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   row: {
-    minHeight: 50,
+    minHeight: 56,
     paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     alignItems: "center",
+    gap: spacing.md,
+  },
+  grouped: { paddingHorizontal: spacing.lg },
+  lane: { width: 24, alignItems: "center" },
+  rowText: { flex: 1, gap: spacing.unit },
+  pills: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+    paddingTop: 2,
+  },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+    minHeight: 22,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.sm,
+  },
+  problem: { padding: spacing.md, borderRadius: radius.md, gap: spacing.sm },
+  problemLine: {
+    flexDirection: "row",
+    alignItems: "flex-start",
     gap: spacing.sm,
   },
-  rowText: { flex: 1, gap: spacing.unit },
-  problem: { padding: spacing.md, borderRadius: radius.md, gap: spacing.sm },
   input: {
     minHeight: 50,
     padding: spacing.sm,

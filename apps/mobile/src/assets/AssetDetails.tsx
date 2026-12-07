@@ -10,14 +10,7 @@ import { spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { typesScreen } from "../asset-types/copy.ts";
-import {
-  CritChip,
-  InfoRow,
-  Section,
-  Tag,
-  TextAction,
-  TypeTile,
-} from "../asset-types/ui";
+import { CritChip, InfoRow, Section, Tag, TextAction } from "../asset-types/ui";
 import { Note } from "../auth/ui";
 import { DocumentsEntry } from "../documents/DocumentsEntry";
 import { inboxCopy } from "../inbox/copy.ts";
@@ -36,6 +29,7 @@ import {
 } from "./copy.ts";
 import { setsLevelText, sourcesText } from "./criticality.ts";
 import { StoppedSignal } from "./DowntimePanel";
+import { AssetPicture } from "./picture";
 import type { AssetNode } from "./store.ts";
 
 export function assetPill(asset: AssetNode): Pill | null {
@@ -55,10 +49,12 @@ export function AssetRow({
   path,
   childCount,
   hasLateEntry,
+  lane,
   onOpen,
 }: {
   asset: AssetNode;
   type?: AssetType;
+  lane: boolean;
   path?: string;
   childCount: number;
   hasLateEntry: boolean;
@@ -76,69 +72,82 @@ export function AssetRow({
   const crit = level ? typesScreen.crit(level) : typesScreen.notScored;
   const stateMeta = ` · ${state} · ${crit}`;
   return (
-    <Press
-      label={[
-        asset.name,
-        asset.code ?? locations.codeLater,
-        state,
-        stopped ? "Stopped" : null,
-        level ? criticalityCopy.levelTitle(level) : typesScreen.notScored,
-        children,
-        path,
-        pill?.label,
-      ]
-        .filter(Boolean)
-        .join(", ")}
-      onPress={onOpen}
+    <View
       style={[
         styles.row,
         { paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin },
       ]}
     >
-      <TypeTile drawing={type?.drawing ?? null} size={24} muted={muted} />
-      <View style={styles.rowText}>
-        <HumText
-          type="body-large"
-          color={muted ? colors.textSecondary : colors.textPrimary}
-          lines={{ normal: 2, large: "wrap" }}
-        >
-          {asset.name}
-        </HumText>
-        <HumText
-          type="meta"
-          color={colors.textMuted}
-          lines={{ normal: 1, large: "wrap" }}
-        >
+      <AssetPicture
+        assetId={asset.id}
+        name={asset.name}
+        mainPhoto={asset.main_photo}
+        type={type ?? null}
+        slot="row"
+        lane={lane}
+        muted={muted}
+        openable
+      />
+      <Press
+        label={[
+          asset.name,
+          asset.code ?? locations.codeLater,
+          state,
+          stopped ? "Stopped" : null,
+          level ? criticalityCopy.levelTitle(level) : typesScreen.notScored,
+          children,
+          path,
+          pill?.label,
+        ]
+          .filter(Boolean)
+          .join(", ")}
+        onPress={onOpen}
+        style={styles.rowAction}
+      >
+        <View style={styles.rowText}>
           <HumText
-            type="meta"
-            mono={asset.code !== null}
-            color={colors.textMuted}
-          >
-            {asset.code ?? locations.noCode}
-          </HumText>
-          {stateMeta}
-        </HumText>
-        {stopped ? <StoppedSignal /> : null}
-        {children ? (
-          <HumText type="meta" color={colors.textSecondary}>
-            {children}
-          </HumText>
-        ) : null}
-        {path ? (
-          <HumText
-            type="meta"
-            color={colors.textMuted}
+            type="body-large"
+            color={muted ? colors.textSecondary : colors.textPrimary}
             lines={{ normal: 2, large: "wrap" }}
           >
-            {path}
+            {asset.name}
           </HumText>
+          <HumText
+            type="meta"
+            color={colors.textMuted}
+            lines={{ normal: 1, large: "wrap" }}
+          >
+            <HumText
+              type="meta"
+              mono={asset.code !== null}
+              color={colors.textMuted}
+            >
+              {asset.code ?? locations.noCode}
+            </HumText>
+            {stateMeta}
+          </HumText>
+          {stopped ? <StoppedSignal /> : null}
+          {children ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {children}
+            </HumText>
+          ) : null}
+          {path ? (
+            <HumText
+              type="meta"
+              color={colors.textMuted}
+              lines={{ normal: 2, large: "wrap" }}
+            >
+              {path}
+            </HumText>
+          ) : null}
+        </View>
+        {pill ? <RowPill pill={pill} /> : null}
+        {platform === "ios" ? (
+          <Icon name="chevron-right" size={14} color={colors.textMuted} />
         ) : null}
-      </View>
-      {pill ? <RowPill pill={pill} /> : null}
-      {platform === "ios" ? (
-        <Icon name="chevron-right" size={14} color={colors.textMuted} />
-      ) : null}
-    </Press>
+      </Press>
+    </View>
   );
 }
 
@@ -316,6 +325,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.md,
     paddingVertical: spacing.sm,
+  },
+  rowAction: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minHeight: 48,
   },
   rowText: { flex: 1, gap: spacing.unit / 2 },
   detail: { gap: spacing.md },

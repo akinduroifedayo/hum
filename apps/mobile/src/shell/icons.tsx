@@ -18,6 +18,48 @@ interface Glyph {
 }
 
 const glyphs = {
+  "status-requested": {
+    strokeWidth: 1.75,
+    shapes: [{ d: "M5.5 21V3.5" }, { d: "M5.5 4h12l-2.5 4.5 2.5 4.5h-12" }],
+  },
+  "status-approved": {
+    strokeWidth: 1.75,
+    shapes: [{ circle: [12, 12, 8.5] }, { d: "M8.25 12.25l2.5 2.5 5-5.25" }],
+  },
+  "status-planned": {
+    strokeWidth: 1.75,
+    shapes: [
+      { rect: [3, 5, 18, 16, 2] },
+      { d: "M3 9.5h18M8 3v4M16 3v4M9 9.5V21M15 9.5V21" },
+    ],
+  },
+  "status-scheduled": {
+    strokeWidth: 1.75,
+    shapes: [
+      { rect: [3.5, 5, 17, 15, 2] },
+      { d: "M3.5 9.5h17M8 3v4M16 3v4" },
+      { d: "M9 14.75l2 2 4-4" },
+    ],
+  },
+  "status-started": {
+    strokeWidth: 1.75,
+    shapes: [
+      {
+        d: "M8 5.6v12.8a1 1 0 0 0 1.53.85l10-6.4a1 1 0 0 0 0-1.7l-10-6.4A1 1 0 0 0 8 5.6Z",
+      },
+    ],
+  },
+  "status-complete": {
+    strokeWidth: 1.75,
+    shapes: [{ d: "M5 12.5l4.5 4.5L19 7.5" }],
+  },
+  "status-closed": {
+    strokeWidth: 1.75,
+    shapes: [
+      { rect: [3, 4, 18, 4.5, 1] },
+      { d: "M5 8.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5M10 12.5h4" },
+    ],
+  },
   today: {
     strokeWidth: 1.8,
     shapes: [{ rect: [4, 3, 16, 18, 2] }, { d: "M8 8h8M8 12h8M8 16h5" }],

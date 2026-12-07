@@ -72,7 +72,7 @@ export function AndroidMovePicker({
                 onPress={() => browse(null)}
                 style={styles.crumb}
               >
-                <HumText type="body" color={colors.focus}>
+                <HumText type="body" color={colors.textPrimary}>
                   {site}
                 </HumText>
               </Press>
@@ -85,7 +85,7 @@ export function AndroidMovePicker({
                   onPress={() => browse(parent)}
                   style={styles.crumb}
                 >
-                  <HumText type="body" color={colors.focus}>
+                  <HumText type="body" color={colors.textPrimary}>
                     {parent.name}
                   </HumText>
                 </Press>
@@ -128,7 +128,7 @@ export function AndroidMovePicker({
               styles.row,
               {
                 borderBottomColor: colors.hairline,
-                backgroundColor: selected ? colors.focusBg : undefined,
+                backgroundColor: selected ? colors.surfaceElevated : undefined,
               },
             ]}
           >

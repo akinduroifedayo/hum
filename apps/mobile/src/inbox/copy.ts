@@ -9,6 +9,7 @@ export const inboxCopy = {
   section: "Needs review",
   notAppliedYours: "Not applied · yours",
   needsReview: "Needs review",
+  noCode: "No code yet",
   settledFirstPill: "Settled first by someone else",
   openRecord: (noun: string) => `Open ${noun}`,
   emptyTitle: "Nothing to review",

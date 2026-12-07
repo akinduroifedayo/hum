@@ -5,30 +5,30 @@
 
 /** Layer 1: primitives. Emitted as `--hum-<name>`. */
 export const primitives = {
-  // Brand (BRAND.md, locked)
   "violet-950": "#1A1033",
-  "violet-900": "#22154F",
-  "violet-700": "#3D2594",
-  "violet-200": "#D7BEFF",
-  "violet-100": "#EEE4FF",
   "marigold-300": "#F5BD54",
   "porcelain-50": "#F7F3EC",
-  "porcelain-950": "#15121C",
+  "violet-700": "#3D2594",
+  "violet-600": "#4A30AE",
+  "violet-300": "#C9B8FF",
   white: "#FFFFFF",
-  // App neutrals: mist (light) and night (dark)
-  "mist-100": "#F0EBE3",
+  "obsidian-950": "#0B0D11",
+  "obsidian-900": "#111317",
+  "obsidian-850": "#151921",
+  "obsidian-800": "#1C222D",
+  "alabaster-100": "#F2F3F6",
+  "alabaster-50": "#F8F9FB",
+  "ios-gray-100": "#F2F2F7",
+  "porcelain-100": "#F4F2ED",
+  "ink-900": "#17161B",
+  "slate-700": "#4B5563",
+  "slate-600": "#5B626D",
+  "slate-400": "#9CA3AF",
+  "slate-300": "#A3AAB5",
+  "gray-300": "#D1D5DB",
+  "gray-100": "#F3F4F6",
   "mist-500": "#857D90",
-  "mist-600": "#645D70",
-  "mist-700": "#4A4458",
-  "night-1000": "#0A0810",
-  "night-950": "#100D16",
-  "night-925": "#16121F",
-  "night-900": "#1D1828",
-  "night-850": "#2C2638",
   "night-500": "#7E7790",
-  "night-300": "#A69FB3",
-  "night-200": "#D2CBDD",
-  "night-50": "#F4F1F8",
   // Status
   "cobalt-950": "#172554",
   "cobalt-700": "#1D4ED8",
@@ -69,25 +69,24 @@ const t = (token: string) => ({ token }) as const;
 /** Layers 2 and 3 for Light Daylight. Emitted as `--<name>` on `:root`. */
 const light = {
   // Semantic
-  "bg-ground": p("porcelain-50"),
-  "bg-dock": p("violet-950"),
-  "bg-tray": p("mist-100"),
+  "bg-ground": p("ios-gray-100"),
+  "bg-dock": p("obsidian-900"),
+  "bg-tray": p("alabaster-100"),
   "bg-sheet": p("white"),
-  "bg-ios-canvas": t("bg-ground"),
-  "bg-elevated": p("white"),
-  "bg-plate-hero": p("violet-900"),
-  "text-primary": p("porcelain-950"),
-  "text-secondary": p("mist-700"),
-  "text-muted": p("mist-600"),
-  "text-on-hero": p("white"),
-  "text-on-hero-meta": p("violet-200"),
-  "border-hairline": "rgba(26, 16, 51, 0.08)",
-  "border-strong": "rgba(26, 16, 51, 0.22)",
+  "bg-elevated": p("alabaster-50"),
+  "text-primary": p("obsidian-900"),
+  "text-secondary": p("slate-700"),
+  "text-muted": p("slate-600"),
+  "text-on-fill": p("white"),
+  "border-hairline": "rgba(17, 19, 23, 0.08)",
+  "border-strong": "rgba(17, 19, 23, 0.16)",
   "border-control": p("mist-500"),
-  "border-on-hero": "rgba(215, 190, 255, 0.28)",
+  "focus-ring": p("ink-900"),
+  "focus-ring-gap": p("porcelain-100"),
+  "focus-ring-on-dock": p("cobalt-400"),
+  "brand-violet": p("violet-700"),
   "signal-focus": p("cobalt-700"),
   "signal-focus-bg": p("cobalt-50"),
-  "signal-focus-on-hero": p("cobalt-400"),
   "signal-clear": p("emerald-600"),
   "signal-clear-text": p("emerald-700"),
   "signal-clear-bg": p("emerald-50"),
@@ -101,34 +100,35 @@ const light = {
   "btn-primary-bg": p("marigold-300"),
   "btn-primary-fg": p("violet-950"),
   "btn-primary-hover-overlay": "rgba(26, 16, 51, 0.06)",
-  "btn-ai-bg": t("signal-focus"),
-  "interlock-bg": t("bg-tray"),
+  "nav-fg": p("slate-300"),
+  "nav-current-bg": t("brand-violet"),
+  "nav-current-fg": t("text-on-fill"),
+  "tab-current-bg": "rgba(61, 37, 148, 0.12)",
+  "tab-current-fg": p("violet-700"),
+  "hold-panel-bg": p("porcelain-100"),
   "interlock-blocked-bg": t("signal-amber-bg"),
   "interlock-blocked-border": "rgba(194, 109, 0, 0.35)",
-  "nav-current-bg": t("bg-plate-hero"),
-  "nav-current-fg": t("text-on-hero"),
   "capacity-over-a": p("crimson-200"),
   "capacity-over-b": p("crimson-100"),
 } as const satisfies Record<string, TokenValue>;
 
 export type ColorTokenName = keyof typeof light;
 
-/** Neutral Night dark overrides. Tokens not listed keep their light value. */
 const darkOverrides = {
-  "bg-ground": p("night-950"),
-  "bg-dock": p("night-1000"),
-  "bg-tray": p("night-925"),
-  "bg-sheet": p("night-900"),
-  "bg-elevated": p("night-850"),
-  "bg-plate-hero": p("violet-700"),
-  "text-primary": p("night-50"),
-  "text-secondary": p("night-200"),
-  "text-muted": p("night-300"),
-  "text-on-hero-meta": p("violet-100"),
-  "border-hairline": "rgba(238, 228, 255, 0.1)",
-  "border-strong": "rgba(238, 228, 255, 0.26)",
+  "bg-ground": p("obsidian-950"),
+  "bg-dock": p("obsidian-950"),
+  "bg-tray": p("obsidian-950"),
+  "bg-sheet": p("obsidian-850"),
+  "bg-elevated": p("obsidian-800"),
+  "text-primary": p("gray-100"),
+  "text-secondary": p("gray-300"),
+  "text-muted": p("slate-400"),
+  "border-hairline": "rgba(255, 255, 255, 0.08)",
+  "border-strong": "rgba(255, 255, 255, 0.16)",
   "border-control": p("night-500"),
-  "border-on-hero": "rgba(238, 228, 255, 0.24)",
+  "focus-ring": p("cobalt-400"),
+  "focus-ring-gap": t("bg-sheet"),
+  "brand-violet": p("violet-600"),
   "signal-focus": p("cobalt-400"),
   "signal-focus-bg": p("cobalt-950"),
   "signal-clear": p("emerald-400"),
@@ -142,7 +142,9 @@ const darkOverrides = {
   "signal-redline-bg": p("crimson-950"),
   "btn-primary-bg": p("porcelain-50"),
   "btn-primary-hover-overlay": "rgba(255, 255, 255, 0.08)",
-  "btn-ai-bg": p("cobalt-600"),
+  "tab-current-bg": "rgba(201, 184, 255, 0.12)",
+  "tab-current-fg": p("violet-300"),
+  "hold-panel-bg": p("obsidian-800"),
   "interlock-blocked-border": "rgba(251, 191, 36, 0.42)",
   "capacity-over-a": p("crimson-900"),
   "capacity-over-b": p("crimson-950"),
@@ -225,56 +227,59 @@ export interface WebTypeStyle {
   readonly fontFeature?: string;
 }
 
-/** Web type scale (DESIGN.md front matter `typography`). */
+/**
+ * Web type scale (DESIGN.md front matter `typography` and "1.20 Tight Operate
+ * Scale"): Barlow on page titles only, Geist's dense desk scale for the rest.
+ */
 export const webType: Readonly<Record<TypeRole, WebTypeStyle>> = {
   "title-page": {
     family: "display",
-    size: 31,
+    size: 26,
     weight: 700,
-    lineHeight: 1.2,
+    lineHeight: 1.15,
     letterSpacing: 0,
   },
   "title-section": {
-    family: "display",
-    size: 20,
-    weight: 700,
-    lineHeight: 1.3,
-    letterSpacing: 0,
+    family: "sans",
+    size: 15,
+    weight: 600,
+    lineHeight: 1.33,
+    letterSpacing: -0.015,
   },
   "row-title": {
     family: "sans",
-    size: 16,
+    size: 13,
     weight: 600,
-    lineHeight: 1.375,
+    lineHeight: 1.38,
     letterSpacing: 0,
   },
   body: {
     family: "sans",
-    size: 16,
+    size: 13,
     weight: 400,
-    lineHeight: 1.375,
+    lineHeight: 1.38,
     letterSpacing: 0,
   },
   meta: {
     family: "sans",
-    size: 13,
+    size: 11,
     weight: 500,
-    lineHeight: 1.38,
-    letterSpacing: 0,
+    lineHeight: 1.36,
+    letterSpacing: 0.01,
   },
   pill: {
     family: "sans",
-    size: 13,
+    size: 12,
     weight: 600,
-    lineHeight: 1.54,
+    lineHeight: 1.33,
     letterSpacing: 0,
   },
   telemetry: {
     family: "mono",
-    size: 13,
+    size: 14,
     weight: 500,
-    lineHeight: 1.34,
-    letterSpacing: 0,
+    lineHeight: 1.25,
+    letterSpacing: -0.01,
     fontFeature: "'tnum' 1, 'zero' 1",
   },
 };
@@ -287,37 +292,45 @@ export interface NativeTypeStyle {
 
 export type NativeTypeRole = TypeRole | "body-large" | "large-title";
 
-/**
- * Native text roles (DESIGN.md "1.25 Brand Scale & Native Role Mapping"). iOS
- * and Android share one scale: Barlow for `large-title`, `title-page` and
- * `title-section`, Geist for the rest, JetBrains Mono for telemetry.
- */
-const phoneType: Readonly<Record<NativeTypeRole, NativeTypeStyle>> = {
-  "large-title": { size: 39, weight: 700 },
-  "title-page": { size: 25, weight: 700 },
-  "title-section": { size: 20, weight: 700 },
-  "row-title": { size: 16, weight: 600 },
-  body: { size: 16, weight: 400 },
-  "body-large": { size: 16, weight: 500 },
-  meta: { size: 13, weight: 500 },
-  pill: { size: 16, weight: 600 },
-  telemetry: { size: 16, weight: 500 },
-};
-
 export const nativeType: Readonly<
   Record<"ios" | "android", Readonly<Record<NativeTypeRole, NativeTypeStyle>>>
-> = { ios: phoneType, android: phoneType };
+> = {
+  ios: {
+    "large-title": { size: 38, weight: 700 },
+    "title-page": { size: 28, weight: 700 },
+    "title-section": { size: 17, weight: 600 },
+    "row-title": { size: 16, weight: 600 },
+    body: { size: 15, weight: 400 },
+    "body-large": { size: 17, weight: 400 },
+    meta: { size: 13, weight: 500 },
+    pill: { size: 13, weight: 600 },
+    telemetry: { size: 16, weight: 500 },
+  },
+  android: {
+    "large-title": { size: 36, weight: 700 },
+    "title-page": { size: 26, weight: 700 },
+    "title-section": { size: 16, weight: 600 },
+    "row-title": { size: 16, weight: 600 },
+    body: { size: 15, weight: 400 },
+    "body-large": { size: 16, weight: 400 },
+    meta: { size: 12, weight: 500 },
+    pill: { size: 12, weight: 600 },
+    telemetry: { size: 16, weight: 500 },
+  },
+};
 
 // ------------------------------------------------------- Shapes and spacing
 
 /** px (DESIGN.md front matter `rounded`, "Shapes"). */
 export const radius = {
   xs: 4,
-  sm: 8,
-  md: 12,
-  lg: 16,
-  sheet: 20,
-  xl: 24,
+  tag: 5,
+  status: 6,
+  sm: 6,
+  md: 8,
+  lg: 10,
+  action: 12,
+  sheet: 14,
   pill: 9999,
 } as const;
 
@@ -333,23 +346,20 @@ export const spacing = {
   "3xl": 32,
 } as const;
 
-/** Control heights in px (web) and pt/dp (native), from "Components: Core Primitives". */
 export const controlHeight = {
   web: {
-    buttonPrimary: 40,
-    buttonAiConfirm: 40,
-    buttonSecondary: 40,
-    input: 40,
+    buttonPrimary: 34,
+    buttonSecondary: 34,
+    input: 34,
   },
-  native: { button: 56, buttonFloor: 56, input: 48 },
+  native: { button: 50, buttonPinned: 56, input: 44 },
 } as const;
 
-/** Enamel plate shell sizes in px (web) and pt/dp (phone). See DESIGN.md, Layout. */
+/** Shell sizes in px (web) and pt/dp (phone). */
 export const enamelLayout = {
   web: {
-    topBar: 72,
-    navPlate: 56,
-    navItem: 44,
+    sidebar: 76,
+    narrowBar: 52,
     statusBar: 30,
     row: 48,
     listPlate: 280,
@@ -370,6 +380,18 @@ export const enamelLayout = {
     pageGutter: 16,
     plateGap: 12,
   },
+} as const;
+
+export const workOrderStatusIcon = {
+  requested: "status-requested",
+  approved: "status-approved",
+  planned: "status-planned",
+  scheduled: "status-scheduled",
+  in_progress: "status-started",
+  on_hold: "hold",
+  complete: "status-complete",
+  closed: "status-closed",
+  cancelled: "lock",
 } as const;
 
 /** Shared icon sizes in px or dp. */
@@ -454,6 +476,28 @@ export const peopleStyle = {
   },
 } as const;
 
+/**
+ * DESIGN.md "Asset picture (#298)": each surface's slot, corner and icon,
+ * in px on web and pt on phones.
+ */
+export const assetPicture = {
+  fadeDuration: 150,
+  web: {
+    header: { size: 88, radius: 16, icon: 40 },
+    plate: { size: 64, radius: 16, icon: 32 },
+    work: { size: 56, radius: 12, icon: 28 },
+    row: { size: 40, radius: 12, icon: 24 },
+  },
+  native: {
+    header: { size: 72, radius: 16, icon: 32 },
+    card: { size: 72, radius: 16, icon: 32 },
+    plate: { size: 64, radius: 16, icon: 32 },
+    work: { size: 48, radius: 12, icon: 24 },
+    row: { size: 48, radius: 12, icon: 24 },
+  },
+  iconTileRatio: 0.62,
+} as const;
+
 /** Native sheet dimensions in dp. See DESIGN.md, Layout. */
 export const nativeSheet = {
   androidRadius: 28,
@@ -466,7 +510,7 @@ export const nativeSheet = {
 export const disabledOpacity = 0.45;
 
 /** Button variants in "Components: Core Primitives". */
-export const buttonVariants = ["primary", "ai-confirm", "secondary"] as const;
+export const buttonVariants = ["primary", "secondary"] as const;
 export type ButtonVariant = (typeof buttonVariants)[number];
 
 /**
@@ -489,42 +533,23 @@ export type InputState = (typeof controlStates.input)[number];
 
 // ---------------------------------------------------- Elevation and motion
 
-const plateShadow = {
-  light: "0 1px 2px rgba(26, 16, 51, 0.06), 0 8px 24px rgba(26, 16, 51, 0.07)",
-  dark: "0 0 0 1px rgba(238, 228, 255, 0.06)",
-} as const;
-const raisedShadow = {
-  light: "0 2px 4px rgba(26, 16, 51, 0.10), 0 16px 40px rgba(26, 16, 51, 0.16)",
-  dark: "0 0 0 1px rgba(238, 228, 255, 0.14), 0 16px 40px rgba(0, 0, 0, 0.5)",
-} as const;
-const scrim = {
-  light: "rgba(26, 16, 51, 0.36)",
-  dark: "rgba(0, 0, 0, 0.56)",
-} as const;
-
-/**
- * DESIGN.md "Shadow Vocabulary". In dark, plates carry a 1px light edge
- * instead of a shadow. `sheet`, `float`, `modal` and the top-level `scrim` are
- * the Quiet Flow names, kept until each screen moves to plate and raised.
- */
 export const shadows = {
   light: {
-    plate: plateShadow.light,
-    raised: raisedShadow.light,
-    drag: "0 18px 40px rgba(26, 16, 51, 0.35)",
-    scrim: scrim.light,
-    sheet: plateShadow.light,
-    float: raisedShadow.light,
-    modal: raisedShadow.light,
+    sheet:
+      "0 1px 2px rgba(17, 19, 23, 0.05), 0 4px 16px rgba(17, 19, 23, 0.04)",
+    float:
+      "0 8px 24px rgba(17, 19, 23, 0.12), 0 1px 3px rgba(17, 19, 23, 0.08)",
+    modal: "0 20px 48px rgba(17, 19, 23, 0.22)",
+    scrim: "rgba(17, 19, 23, 0.36)",
   },
   dark: {
-    plate: plateShadow.dark,
-    raised: raisedShadow.dark,
-    drag: raisedShadow.dark,
-    scrim: scrim.dark,
-    sheet: plateShadow.dark,
+    sheet: "0 0 0 1px rgba(255, 255, 255, 0.08)",
+    float: "0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.5)",
+    modal:
+      "0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 48px rgba(0, 0, 0, 0.56)",
+    scrim: "rgba(0, 0, 0, 0.56)",
   },
-  scrim: scrim.light,
+  scrim: "rgba(17, 19, 23, 0.36)",
 } as const;
 
 /** DESIGN.md tempo (from BRAND.md). Durations in ms. */

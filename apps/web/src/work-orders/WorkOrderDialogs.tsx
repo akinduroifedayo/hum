@@ -4,6 +4,7 @@ import {
   draftChanges,
   draftOf,
   emptyDraft,
+  type MainPhoto,
   type MediaKind,
   moveFrom,
   type Priority,
@@ -96,6 +97,8 @@ export interface WorkAsset {
   state: string;
   criticality: CriticalityAnswers | null;
   downtime?: AssetDowntime | null;
+  asset_type_id?: string | null;
+  main_photo?: MainPhoto | null;
 }
 
 /** The site's shifts, crews and people, to name and pick a plan (#157). */
@@ -1316,7 +1319,9 @@ function usePopover(
 ) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    ref.current
+      ?.querySelector<HTMLButtonElement>("button:not([disabled])")
+      ?.focus();
     const onDown = (e: PointerEvent) => {
       const target = e.target as Node;
       if (!ref.current?.contains(target) && !anchor.current?.contains(target))
@@ -1340,12 +1345,16 @@ function usePopover(
 /** The header's `⋯`: actions that don't need a visible button. */
 export function MoreMenu({
   anchor,
+  onEdit,
+  editDisabled,
   onAssign,
   onFollowUp,
   onChangePriority,
   onClose,
 }: {
   anchor: RefObject<HTMLElement | null>;
+  onEdit?: () => void;
+  editDisabled: boolean;
   onAssign?: () => void;
   onFollowUp?: () => void;
   onChangePriority?: () => void;
@@ -1359,6 +1368,17 @@ export function MoreMenu({
       role="menu"
       aria-label={words.moreActions}
     >
+      {onEdit ? (
+        <button
+          type="button"
+          role="menuitem"
+          className="wo-popover-item"
+          disabled={editDisabled}
+          onClick={onEdit}
+        >
+          <span className="wo-popover-label">{words.edit}</span>
+        </button>
+      ) : null}
       {onAssign ? (
         <button
           type="button"

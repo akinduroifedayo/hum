@@ -100,6 +100,10 @@ export function timeZoneLabel(
   return options.find((o) => o.id === id)?.label ?? id;
 }
 
+export function siteTimeZoneName(id: string): string {
+  return plainZoneLabel(zoneName(id, "en", "longGeneric", new Date()), id);
+}
+
 export function currencyOptions(
   codes: readonly string[],
   locale: string,

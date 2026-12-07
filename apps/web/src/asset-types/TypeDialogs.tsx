@@ -125,6 +125,7 @@ export function TypeDialog({
 /** The modal frame the asset type and asset dialogs share: title, intro, close, body, footer. */
 export function Modal({
   width,
+  className = "",
   title,
   intro,
   busy,
@@ -135,6 +136,7 @@ export function Modal({
   actions,
 }: {
   width: 480 | 500 | 520 | 540 | 560 | 580 | 640 | 1010;
+  className?: string;
   title: string;
   intro: string;
   busy: boolean;
@@ -154,7 +156,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className={`at-dialog is-${width}`}
+      className={`at-dialog is-${width} ${className}`}
       aria-labelledby={titleId}
       aria-describedby={introId}
       onCancel={(e) => {

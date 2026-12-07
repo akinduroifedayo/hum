@@ -13,7 +13,7 @@
 }
 .lst-studio :focus-visible,
 .lst-modal :focus-visible {
-  outline: var(--focus-width) solid var(--signal-focus);
+  outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: 2px;
 }
 .lst-studio h2,
@@ -449,7 +449,7 @@
   background: var(--signal-focus-bg);
 }
 .lst-size:has(:focus-visible) {
-  outline: var(--focus-width) solid var(--signal-focus);
+  outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: 2px;
 }
 .lst-size-name {
@@ -686,7 +686,7 @@
   font-size: 12px;
 }
 .lst-size-row:has(:focus-visible) {
-  outline: var(--focus-width) solid var(--signal-focus);
+  outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: 2px;
 }
 .lst-size-row:has(:checked) .lst-measure {

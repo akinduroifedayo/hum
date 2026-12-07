@@ -97,11 +97,14 @@ describe("the sync pill at every text size (#263)", () => {
         siteCode: "D02",
         pillLabel,
       }).pill;
-    assert.equal(shell(ios.large), "full");
+    // The root bar leads with the 28pt Hum mark tile (#296), so the longest
+    // label keeps its suffix from a 430pt phone.
+    assert.equal(shell(ios.large, uploading, 430), "full");
+    assert.equal(shell(ios.large), "word");
     assert.equal(shell(ios.ax5), "word");
     assert.equal(shell(ios.ax1, "Queued · 2"), "full");
     assert.equal(
-      shell(ios.ax5, uploading, 390),
+      shell(ios.ax5, uploading, 430),
       "full",
       "the site chip holds at its cap, leaving the pill room",
     );
@@ -418,12 +421,13 @@ describe("every full screen shows the sync pill in its bar (#241, #263)", () => 
 
   it("keeps a bar's Edit whole beside the pill at every phone width and text size, iOS and Android", () => {
     const states: SyncState[] = [
+      { kind: "no-connection" },
       { kind: "synced", ago: "just-now" },
       { kind: "synced", ago: { seconds: 3599 } },
       { kind: "saved-on-device" },
-      { kind: "queued", count: 12 },
-      { kind: "uploading", done: 10, total: 12 },
-      { kind: "needs-review", count: 3 },
+      { kind: "queued", count: 1234 },
+      { kind: "uploading", done: 1234, total: 5678 },
+      { kind: "needs-review", count: 1234 },
     ];
     const phones = {
       ios: {

@@ -1,10 +1,13 @@
 import {
   bySuggestedUrgency,
+  criticalityLevel,
+  mainPhotoPath,
   nextRequest,
   type PrioritySetting,
   type RequestSuggestion,
   rejectStarters,
   type SiteRequest,
+  siteClock,
   siteDayTime,
   type TriageDecision,
   titleFromRequest,
@@ -29,6 +32,7 @@ import {
   useState,
 } from "react";
 import { Row } from "../asset-types/TypeDialogs.tsx";
+import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import type { Layout } from "../shell-model.ts";
 import type { TriageApi, TriageResult } from "../triage-api.ts";
@@ -46,7 +50,6 @@ import {
   keyAction,
   mergeTargets,
   openWorkOn,
-  placeLine,
   placeName,
   priorityLines,
   REASON_MAX,
@@ -59,6 +62,7 @@ import {
 } from "../triage-model.ts";
 import { mediaContentPath } from "../work-orders-api.ts";
 import { codeOf } from "../work-orders-model.ts";
+import { RequestStatePill } from "./StatePill.tsx";
 import { useSuggestions } from "./useSuggestions.ts";
 import { useTriage } from "./useTriage.ts";
 
@@ -92,17 +96,21 @@ export function BoardSwitch({
             ? words.requests
             : b === "work_orders"
               ? words.workOrders
-              : "Planner’s week";
+              : "Week";
         return (
           <button
             key={b}
             type="button"
+            aria-label={b === "week" ? "Planner’s week" : undefined}
             aria-pressed={board === b}
             onClick={() => onBoard(b)}
           >
             {label}
             {count === null ? null : (
-              <span className="wo-view-count">{count}</span>
+              <span className="wo-view-count">
+                {" "}
+                · {count.toLocaleString("en-US")}
+              </span>
             )}
           </button>
         );
@@ -121,6 +129,7 @@ export interface TriagePageProps {
   orders: readonly WorkOrder[];
   setting: PrioritySetting | null;
   assets: readonly TriageAsset[];
+  assetTypes?: ReadonlyMap<string, { drawing: string | null }>;
   places: readonly TriagePlace[];
   online: boolean;
   layout: Layout;
@@ -141,6 +150,7 @@ export function TriagePage({
   orders,
   setting,
   assets,
+  assetTypes,
   places,
   online,
   layout,
@@ -319,14 +329,25 @@ export function TriagePage({
           />
         </label>
         {likelyCount ? (
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary triage-filter"
-            aria-pressed={likelyOnly}
-            onClick={() => setLikelyOnly(!likelyOnly)}
-          >
-            {words.likelyFilter(likelyCount)}
-          </button>
+          <fieldset className="triage-chips">
+            <legend className="sr-only">{words.filtersLabel}</legend>
+            <button
+              type="button"
+              className="triage-chip"
+              aria-pressed={!likelyOnly}
+              onClick={() => setLikelyOnly(false)}
+            >
+              {words.allFilter(waiting.length)}
+            </button>
+            <button
+              type="button"
+              className="triage-chip"
+              aria-pressed={likelyOnly}
+              onClick={() => setLikelyOnly(true)}
+            >
+              {words.likelyFilter(likelyCount)}
+            </button>
+          </fieldset>
         ) : null}
       </div>
       <ul className="wo-queue" aria-label={words.queueLabel(siteName)}>
@@ -354,9 +375,13 @@ export function TriagePage({
                       suggestion={suggestions[r.id]}
                       duplicate={likelyOrder(r.id)?.code}
                       selected={r.id === current?.id}
-                      place={placeLine(r, assetById, placeById)}
+                      place={
+                        (r.asset_id ? assetById.get(r.asset_id)?.name : null) ??
+                        placeById.get(r.location_id)?.name ??
+                        "—"
+                      }
                       openWork={openWorkOn(orders, r.asset_id)[0] ?? null}
-                      now={now}
+                      timeZone={timeZone}
                       onOpen={() => choose(r.id)}
                     />
                   </li>
@@ -385,13 +410,43 @@ export function TriagePage({
       waiting={queue.waiting}
       orders={orders}
       asset={current.asset_id ? assetById.get(current.asset_id) : undefined}
-      place={placeById.get(current.location_id)?.name ?? "—"}
+      place={locationLine(current.location_id, placeById)}
       now={now}
       timeZone={timeZone}
       onOpenOrder={onOpenOrder}
       onOpenRequest={choose}
     />
   ) : null;
+
+  const showPanel = (next: Panel) => {
+    setPanel(next);
+    setProblem(null);
+  };
+  const pending = current?.state === "sent" && !first;
+  const rejectAction = (
+    <button
+      type="button"
+      className="hum-btn hum-btn--secondary"
+      disabled={!online}
+      aria-keyshortcuts="R"
+      onClick={() => showPanel("reject")}
+    >
+      <Icon id="close" size={16} />
+      {words.reject}
+    </button>
+  );
+  const mergeAction = (
+    <button
+      type="button"
+      className="hum-btn hum-btn--secondary"
+      disabled={!online}
+      aria-keyshortcuts="M"
+      onClick={() => showPanel("merge")}
+    >
+      <Icon id="link" size={16} />
+      {words.merge}
+    </button>
+  );
 
   return (
     <>
@@ -440,6 +495,12 @@ export function TriagePage({
             </button>
           ) : null}
           <h1 className="hum-type-title-section">{words.requests}</h1>
+          {!compact && pending ? (
+            <div className="sheet-actions triage-header-actions">
+              {rejectAction}
+              {mergeAction}
+            </div>
+          ) : null}
         </header>
         <div className="wo-body triage-body">
           {!online ? (
@@ -519,7 +580,15 @@ export function TriagePage({
               asset={
                 current.asset_id ? assetById.get(current.asset_id) : undefined
               }
-              place={placeLine(current, assetById, placeById)}
+              assetType={
+                assetTypes?.get(
+                  (current.asset_id
+                    ? assetById.get(current.asset_id)?.asset_type_id
+                    : null) ?? "",
+                ) ?? null
+              }
+              place={locationLine(current.location_id, placeById)}
+              compact={compact}
               placeShort={placeName(current, assetById, placeById)}
               orders={orders}
               setting={setting}
@@ -528,10 +597,7 @@ export function TriagePage({
               busy={busy}
               now={now}
               timeZone={timeZone}
-              onPanel={(p) => {
-                setPanel(p);
-                setProblem(null);
-              }}
+              onPanel={showPanel}
               onDecide={(d) => void send(d)}
             />
           ) : first ? null : (
@@ -550,6 +616,24 @@ export function TriagePage({
           )}
           {compact ? rail : null}
         </div>
+        {compact && pending && panel === null ? (
+          <div className="wo-bar triage-bar">
+            <button
+              type="button"
+              className="hum-btn hum-btn--primary"
+              disabled={!online}
+              aria-keyshortcuts="A"
+              onClick={() => showPanel("approve")}
+            >
+              <Icon id="status-approved" size={16} />
+              {words.approve}
+            </button>
+            <div className="wo-bar-row">
+              {mergeAction}
+              {rejectAction}
+            </div>
+          </div>
+        ) : null}
       </main>
       {compact ? null : (
         <aside className="shell-rail wo-rail" aria-label={words.railLabel}>
@@ -560,6 +644,35 @@ export function TriagePage({
   );
 }
 
+function locationLine(
+  locationId: string,
+  places: ReadonlyMap<string, TriagePlace>,
+): string {
+  const place = places.get(locationId);
+  if (!place) return "—";
+  const parents = place.path ? place.path.split(" › ").reverse() : [];
+  return [place.name, ...parents].join(" · ");
+}
+
+function RequestAssetMeta({
+  asset,
+  place,
+}: {
+  asset: TriageAsset;
+  place: string;
+}) {
+  const level = criticalityLevel(asset.criticality);
+  return (
+    <span className="triage-asset-meta">
+      {asset.code ? <span className="hum-tag-id">{asset.code}</span> : null}
+      <span>{place}</span>
+      <span className={level ? "hum-tag-id" : "wo-pill is-amber"}>
+        {level ? `Crit ${level}` : "Not scored"}
+      </span>
+    </span>
+  );
+}
+
 function RequestCard({
   request,
   suggestion,
@@ -567,7 +680,7 @@ function RequestCard({
   selected,
   place,
   openWork,
-  now,
+  timeZone,
   onOpen,
 }: {
   request: SiteRequest;
@@ -576,19 +689,21 @@ function RequestCard({
   selected: boolean;
   place: string;
   openWork: WorkOrder | null;
-  now: Date;
+  timeZone: string;
   onOpen: () => void;
 }) {
   return (
     <button
       type="button"
-      className={`wo-card${selected ? " is-selected" : ""}`}
+      className={`wo-card triage-card${selected ? " is-selected" : ""}`}
       aria-current={selected ? "true" : undefined}
       onClick={onOpen}
     >
       <span className="wo-card-line">
-        <span className="wo-code">{place}</span>
-        <span className="wo-mono">{ago(request.created_at, now)}</span>
+        <span className="triage-card-place">{place}</span>
+        <span className="wo-mono triage-card-time">
+          {siteClock(request.created_at, timeZone)}
+        </span>
       </span>
       <span className="wo-card-title">{request.description}</span>
       {suggestion?.urgency || duplicate ? (
@@ -622,7 +737,9 @@ function RequestSheet({
   suggestion,
   related,
   asset,
+  assetType,
   place,
+  compact,
   placeShort,
   orders,
   setting,
@@ -639,7 +756,9 @@ function RequestSheet({
   suggestion?: RequestSuggestion | null;
   related?: SiteRequest;
   asset: TriageAsset | undefined;
+  assetType: { drawing: string | null } | null;
   place: string;
+  compact: boolean;
   placeShort: string;
   orders: readonly WorkOrder[];
   setting: PrioritySetting | null;
@@ -667,7 +786,7 @@ function RequestSheet({
   // The typed reason stays while there is no connection (`147-12`).
   const [reason, setReason] = useState("");
   const [triedReject, setTriedReject] = useState(false);
-  const open = openWorkOn(orders, request.asset_id);
+  const [existing] = openWorkOn(orders, request.asset_id);
   const decided = request.state !== "sent";
   const suggestedUrgency = suggestion?.urgency?.value ?? null;
   const urgency = draft.urgency ?? suggestedUrgency;
@@ -747,9 +866,10 @@ function RequestSheet({
     <article className="wo-page">
       <div className="wo-title-block">
         <p className="wo-meta">
-          <span className="wo-pill is-slate">
-            {words.states[request.state]}
-          </span>
+          <RequestStatePill
+            state={request.state}
+            label={words.states[request.state]}
+          />
           <span>
             {words.waitingSince(
               siteDayTime(request.created_at, timeZone),
@@ -757,7 +877,24 @@ function RequestSheet({
             )}
           </span>
         </p>
-        <h1 className="wo-title">{place}</h1>
+        <div className="triage-title-row">
+          {asset ? (
+            <AssetPicture
+              src={
+                asset.main_photo
+                  ? mainPhotoPath(asset.id, asset.main_photo)
+                  : null
+              }
+              name={asset.name}
+              type={assetType}
+              slot="work"
+            />
+          ) : null}
+          <div className="triage-title-text">
+            <h1 className="wo-title">{asset?.name ?? place}</h1>
+            {asset ? <RequestAssetMeta asset={asset} place={place} /> : null}
+          </div>
+        </div>
         <p className="at-help">
           {request.created_by ? words.fromPerson : words.fromLabel}
         </p>
@@ -841,35 +978,20 @@ function RequestSheet({
       ) : null}
 
       {decided ? null : panel === null ? (
-        <div className="sheet-actions triage-actions">
-          <button
-            type="button"
-            className="hum-btn hum-btn--primary"
-            disabled={!online}
-            aria-keyshortcuts="A"
-            onClick={() => onPanel("approve")}
-          >
-            {words.approve}
-          </button>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={!online}
-            aria-keyshortcuts="M"
-            onClick={() => onPanel("merge")}
-          >
-            {words.merge}
-          </button>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={!online}
-            aria-keyshortcuts="R"
-            onClick={() => onPanel("reject")}
-          >
-            {words.reject}
-          </button>
-        </div>
+        compact ? null : (
+          <div className="sheet-actions triage-actions">
+            <button
+              type="button"
+              className="hum-btn hum-btn--primary"
+              disabled={!online}
+              aria-keyshortcuts="A"
+              onClick={() => onPanel("approve")}
+            >
+              <Icon id="status-approved" size={16} />
+              {words.approve}
+            </button>
+          </div>
+        )
       ) : panel === "approve" ? (
         <form className="triage-panel" onSubmit={onApprove} noValidate>
           <h2 className="hum-type-title-section">{words.approveTitle}</h2>
@@ -949,17 +1071,28 @@ function RequestSheet({
               </div>
             </div>
           ) : null}
-          {open[0] ? (
-            <div className="wo-note" role="note">
+          {existing ? (
+            <div className="wo-note triage-duplicate-note" role="note">
               <Icon id="alert" size={16} />
-              <p>
+              <p className="triage-duplicate-copy">
                 {words.openWorkNote(
                   placeShort,
-                  codeOf(open[0]),
-                  workOrderStatusLabels[open[0].status],
-                  open[0].priority,
+                  codeOf(existing),
+                  workOrderStatusLabels[existing.status],
+                  existing.priority,
                 )}
               </p>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={!online || busy}
+                onClick={() => {
+                  setTarget(existing.id);
+                  onPanel("merge");
+                }}
+              >
+                {words.mergeInto(codeOf(existing))}
+              </button>
             </div>
           ) : null}
           <p className="at-help">{words.startsApproved}</p>
@@ -1101,7 +1234,10 @@ function RequestSheet({
           </fieldset>
           {reason.trim() ? (
             <section className="wo-note" aria-label={words.preview}>
-              <span className="wo-pill is-slate">{words.states.rejected}</span>
+              <RequestStatePill
+                state="rejected"
+                label={words.states.rejected}
+              />
               <p>{reason.trim()}</p>
             </section>
           ) : null}
@@ -1109,7 +1245,7 @@ function RequestSheet({
             {cancel}
             <button
               type="submit"
-              className="hum-btn is-destructive"
+              className="hum-btn hum-btn--primary"
               disabled={busy || !online}
               aria-busy={busy ? true : undefined}
             >
@@ -1174,13 +1310,18 @@ function RequestRail({
           {asset ? (
             <div>
               <dt>{words.railAsset}</dt>
-              <dd>{[asset.name, asset.code].filter(Boolean).join(" · ")}</dd>
+              <dd className="triage-title-text">
+                {asset.name}
+                <RequestAssetMeta asset={asset} place={place} />
+              </dd>
             </div>
           ) : null}
-          <div>
-            <dt>{words.railPlace}</dt>
-            <dd>{place}</dd>
-          </div>
+          {asset ? null : (
+            <div>
+              <dt>{words.railPlace}</dt>
+              <dd>{place}</dd>
+            </div>
+          )}
           {asset ? (
             <>
               <div>

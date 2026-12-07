@@ -78,7 +78,7 @@
 }
 
 .pw-step-btn:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -308,12 +308,8 @@
 }
 
 .pw-code {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text-primary);
-  white-space: nowrap;
+  min-height: 20px;
+  font-size: 11px;
 }
 
 .pw-hours {
@@ -345,8 +341,7 @@
 }
 
 .pw-card-status {
-  font-size: 12px;
-  color: var(--text-secondary);
+  display: flex;
 }
 
 .pw-not-ready {
@@ -382,7 +377,7 @@
 }
 
 .pw-card-action:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -427,6 +422,7 @@
   width: 200px;
   min-width: 200px;
   max-width: 200px;
+  text-align: left;
   background: var(--bg-sheet);
   padding: var(--space-md) var(--space-md);
 }
@@ -505,7 +501,7 @@
 }
 
 .pw-cell.is-drop-target {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -559,17 +555,12 @@
 }
 
 .pw-tile:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
-.pw-tile.is-not-ready {
-  background: var(--signal-amber-bg);
-  border-color: var(--signal-amber);
-}
-
 .pw-tile.is-pm-group {
-  border-color: var(--signal-focus);
+  border-color: var(--border-strong);
 }
 
 .pw-tile-title {
@@ -583,7 +574,7 @@
 .pw-tile-group-tag {
   font-size: 11px;
   font-weight: 600;
-  color: var(--signal-focus);
+  color: var(--text-secondary);
 }
 
 .pw-grid-foot {
@@ -637,6 +628,31 @@
   flex-direction: column;
   gap: var(--space-md);
   padding: var(--space-lg);
+}
+
+.pw-backlog-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: 80dvh;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 0 env(safe-area-inset-bottom);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+}
+
+.pw-backlog-sheet::backdrop {
+  background: var(--scrim);
+}
+
+.pw-backlog-sheet .pw-backlog {
+  width: 100%;
+  border-right: 0;
+  background: var(--bg-sheet);
 }
 
 .pw-day-strip {

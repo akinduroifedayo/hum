@@ -38,7 +38,11 @@ export type TodayOrder = Pick<
 > &
   Pick<
     WorkOrderPlan,
-    "lead_id" | "assignee_ids" | "crew_id" | "scheduled_shift_id"
+    | "lead_id"
+    | "assignee_ids"
+    | "crew_id"
+    | "scheduled_shift_id"
+    | "scheduled_start_time"
   >;
 
 /** Who last moved a work order into Complete, and when. */
@@ -136,7 +140,14 @@ function siteMoment(at: Date, timeZone: string): string {
  * The person's current shift, or most recent shift between shifts
  * (product lead, #161). With no shift, use the site's calendar day.
  */
-function doneWindow(ctx: TodayContext): { start: string; end: string } {
+interface TodayShiftWindow {
+  start: string;
+  end: string;
+  shiftId: string | null;
+}
+
+/** The shift window used by Done, also used to label the technician’s day. */
+export function todayShiftWindow(ctx: TodayContext): TodayShiftWindow {
   const today = siteToday(ctx.now, ctx.timeZone);
   const now = siteMoment(ctx.now, ctx.timeZone);
   const theirs = new Set(
@@ -149,8 +160,8 @@ function doneWindow(ctx: TodayContext): { start: string; end: string } {
       )
       .map((c) => c.shift_id),
   );
-  let current: { start: string; end: string } | null = null;
-  let recent: { start: string; end: string } | null = null;
+  let current: TodayShiftWindow | null = null;
+  let recent: TodayShiftWindow | null = null;
   for (const shift of ctx.shifts) {
     if (!theirs.has(shift.id) || shift.archived_at !== null) continue;
     for (let back = 0; back <= MAX_CYCLE_DAYS; back++) {
@@ -159,9 +170,10 @@ function doneWindow(ctx: TodayContext): { start: string; end: string } {
       if (start > now || !isShiftWorkingOn(shift, day)) continue;
       const endDay = isOvernight(shift) ? addDays(day, 1) : day;
       const end = `${endDay} ${shift.end_time}`;
-      if (recent === null || start > recent.start) recent = { start, end };
+      if (recent === null || start > recent.start)
+        recent = { start, end, shiftId: shift.id };
       if (now < end && (current === null || start > current.start))
-        current = { start, end };
+        current = { start, end, shiftId: shift.id };
       break;
     }
   }
@@ -170,6 +182,7 @@ function doneWindow(ctx: TodayContext): { start: string; end: string } {
     recent ?? {
       start: `${today} 00:00`,
       end: `${addDays(today, 1)} 00:00`,
+      shiftId: null,
     }
   );
 }
@@ -184,12 +197,13 @@ function doneWindow(ctx: TodayContext): { start: string; end: string } {
 export function todaySection(
   order: TodayOrder,
   ctx: TodayContext,
+  window = todayShiftWindow(ctx),
 ): TodaySection | null {
   if (order.status === "complete" || order.status === "closed") {
     const done = ctx.completions.get(order.id);
     if (done?.by !== ctx.personId) return null;
     const completedAt = siteMoment(new Date(done.at), ctx.timeZone);
-    const { start, end } = doneWindow(ctx);
+    const { start, end } = window;
     return completedAt >= start && completedAt < end ? "done" : null;
   }
   if (
@@ -207,10 +221,13 @@ export function todaySection(
 
 const NO_CODE = "￿";
 
-/** Priority, then the earliest finish by, then the code; no code yet goes last. */
+/** Priority, then scheduled start (untimed last), then finish by and code. */
 export function byTodayOrder(a: TodayOrder, b: TodayOrder): number {
   return (
     a.priority - b.priority ||
+    (a.scheduled_start_time ?? "24:00").localeCompare(
+      b.scheduled_start_time ?? "24:00",
+    ) ||
     a.finish_by.localeCompare(b.finish_by) ||
     (a.code ?? NO_CODE).localeCompare(b.code ?? NO_CODE) ||
     a.id.localeCompare(b.id)
@@ -233,8 +250,9 @@ export function todayLists<W extends TodayOrder>(
     done: [],
     carried_from: new Map(),
   };
+  const window = todayShiftWindow(ctx);
   for (const order of orders) {
-    const section = todaySection(order, ctx);
+    const section = todaySection(order, ctx, window);
     if (!section) continue;
     lists[section].push(order);
     if (

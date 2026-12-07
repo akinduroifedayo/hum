@@ -5,6 +5,8 @@ import {
   moveFrom,
   type ReadinessCheckName,
   type Role,
+  type SiteCrew,
+  type SiteShift,
   type StartReadiness,
   type StatusEntry,
   type StopReason,
@@ -13,6 +15,7 @@ import {
   type TodaySection,
   type TreeAsset,
   todayLists,
+  todayShiftWindow,
   type WorkOrderActor,
   type WorkOrderHold,
 } from "@hum/session";
@@ -61,6 +64,8 @@ export interface TodayRow {
   /** The work order's own state, or its time entries' when further behind. */
   sync: SyncState;
   timer: MyTimer;
+  my_time_ms: number;
+  completed_at: string | null;
   readiness: StartReadiness;
   start: StartOffer;
   /** Unstarted work from a past day, at the top of Up next: its own day. */
@@ -81,6 +86,7 @@ export interface TodayInput {
 export interface TodayList {
   /** The site's calendar day the list is for. */
   today: string;
+  shift: { day: string; shift: SiteShift; crew: SiteCrew } | null;
   sections: Record<TodaySection, TodayRow[]>;
 }
 
@@ -103,6 +109,7 @@ interface Gathered {
   orders: WorkOrderNode[];
   holds: WorkOrderHold[];
   timers: Map<string, MyTimer>;
+  myTime: Map<string, number>;
   /** Work orders the person has logged any time on, by hand included. */
   worked: Set<string>;
   timeSync: Map<string, SyncState[]>;
@@ -126,12 +133,15 @@ function gather(store: DeviceStore, input: TodayInput): Gathered {
   }
   const now = input.now.toISOString();
   const timers = new Map<string, MyTimer>();
+  const myTime = new Map<string, number>();
   for (const id of worked) {
     const mine = timeSheetOf(store, id, holds, now).people.find(
       (p) => p.person_id === input.actor.id,
     );
     const reason = mine?.intervals.filter((i) => !i.manual).at(-1)?.stop_reason;
-    if (!mine || reason === undefined) continue;
+    if (!mine) continue;
+    myTime.set(id, mine.total_ms);
+    if (reason === undefined) continue;
     timers.set(
       id,
       mine.running
@@ -183,6 +193,7 @@ function gather(store: DeviceStore, input: TodayInput): Gathered {
     orders,
     holds,
     timers,
+    myTime,
     worked,
     timeSync,
     crews: crewsOf(store, input.siteId),
@@ -190,7 +201,7 @@ function gather(store: DeviceStore, input: TodayInput): Gathered {
 }
 
 function rowsOf(g: Gathered, input: TodayInput): TodayList {
-  const lists = todayLists(g.orders, {
+  const context = {
     personId: input.actor.id,
     crews: g.crews,
     shifts: g.shifts,
@@ -198,7 +209,16 @@ function rowsOf(g: Gathered, input: TodayInput): TodayList {
     timeZone: input.timeZone,
     worked: g.worked,
     completions: g.completions,
-  });
+  };
+  const lists = todayLists(g.orders, context);
+  const window = todayShiftWindow(context);
+  const shift = g.shifts.find((s) => s.id === window.shiftId);
+  const crew = g.crews.find(
+    (c) =>
+      c.archived_at === null &&
+      c.shift_id === window.shiftId &&
+      c.member_ids.includes(input.actor.id),
+  );
   const row =
     (section: TodaySection) =>
     (order: WorkOrderNode): TodayRow => {
@@ -209,6 +229,9 @@ function rowsOf(g: Gathered, input: TodayInput): TodayList {
         section,
         sync: mostBehind([order.sync, ...(g.timeSync.get(order.id) ?? [])]),
         timer,
+        my_time_ms: g.myTime.get(order.id) ?? 0,
+        completed_at:
+          section === "done" ? (g.completions.get(order.id)?.at ?? null) : null,
         readiness: startReadiness(order.readiness),
         start: !works
           ? null
@@ -222,6 +245,8 @@ function rowsOf(g: Gathered, input: TodayInput): TodayList {
     };
   return {
     today: g.today,
+    shift:
+      shift && crew ? { day: window.start.slice(0, 10), shift, crew } : null,
     sections: {
       active: lists.active.map(row("active")),
       up_next: lists.up_next.map(row("up_next")),

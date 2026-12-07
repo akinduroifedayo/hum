@@ -340,7 +340,11 @@ export function SignInScreen({
           >
             <HumText type="body" color={colors.textMuted} style={styles.center}>
               {notYouLead}
-              <HumText type="body" color={colors.focus} style={styles.strong}>
+              <HumText
+                type="body"
+                color={colors.textPrimary}
+                style={styles.strong}
+              >
                 {sessionEnded.differentEmail}
               </HumText>
             </HumText>

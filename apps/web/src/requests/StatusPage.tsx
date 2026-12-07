@@ -9,15 +9,15 @@ import { photoUrl, type RequestsApi } from "../requests-api.ts";
 import { requestsCopy as words } from "../requests-copy.ts";
 import { shownLink, stampText, timeline } from "../requests-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { Frame, Guard, PlaceCard } from "./Frame.tsx";
+import { RequestStatePill } from "./StatePill.tsx";
 
 type Load =
   | { kind: "loading" }
   | { kind: "not_found" }
   | { kind: "failed"; offline: boolean }
   | { kind: "loaded"; status: RequestStatus };
-
-const locale = () => navigator.language || "en-US";
 
 /** `/r/<token>`: the requester's own request, its state and the work's status. */
 export function StatusPage({
@@ -98,7 +98,7 @@ function Status({ status, token }: { status: RequestStatus; token: string }) {
   const { decision, site } = status;
   const zone = site.time_zone;
   const url = requestLink(window.location.origin, token);
-  const stamp = (iso: string) => stampText(iso, locale(), zone);
+  const stamp = (iso: string) => stampText(iso, zone);
   return (
     <Frame site={site.name} wide>
       <aside className="req-context req-status-follow">
@@ -113,9 +113,10 @@ function Status({ status, token }: { status: RequestStatus; token: string }) {
         </div>
       </aside>
       <section className="req-card" aria-labelledby="req-status-title">
-        <span className={`req-state is-${decision.state}`}>
-          {words.states[decision.state]}
-        </span>
+        <RequestStatePill
+          state={decision.state}
+          label={words.states[decision.state]}
+        />
         <h1 id="req-status-title" className="req-title">
           {words.headline[decision.state]}
         </h1>
@@ -135,9 +136,7 @@ function Status({ status, token }: { status: RequestStatus; token: string }) {
         ) : decision.state === "approved" || decision.state === "merged" ? (
           <div className="req-work">
             <span className="req-label">{words.workStatus}</span>
-            <span className="req-work-status">
-              {words.workStatusLabel(decision.work_order_status)}
-            </span>
+            <StatusPill status={decision.work_order_status} />
           </div>
         ) : null}
 

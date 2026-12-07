@@ -164,7 +164,7 @@ const critText = (value: unknown) => {
 const text = (value: unknown) => (typeof value === "string" ? value : null);
 
 const drawingText = (value: unknown) =>
-  assetTypeDrawings.find((d) => d.id === value)?.name ?? "No drawing";
+  assetTypeDrawings.find((d) => d.id === value)?.name ?? "Generic icon";
 
 /** What changed on one field between two stored copies of it. */
 function fieldEdits(

@@ -148,6 +148,8 @@ export function problemText(field: SetupField, problem: SetupProblem): string {
  * `Mountain Time (Canada)`, gives way to the city.
  */
 export function timeZoneLabel(timeZone: string): string {
+  // iOS can return "Central" for this zone, even with longGeneric.
+  if (timeZone === "America/Chicago") return "Central Time (Chicago)";
   const city = timeZone.split("/").at(-1)?.replaceAll("_", " ") ?? timeZone;
   try {
     const name = new Intl.DateTimeFormat("en", {

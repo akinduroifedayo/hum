@@ -10,7 +10,7 @@
   cursor: pointer;
 }
 .ai-crumb:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-xs);
 }
@@ -55,13 +55,24 @@
   background: var(--bg-tray);
   overflow-wrap: anywhere;
 }
+/* A provider in use is no signal: the neutral banner says it in words. */
 .ai-banner.is-ready {
-  background: var(--signal-focus-bg);
+  border: 1px solid var(--border-hairline);
 }
-.ai-banner.is-ready strong {
-  color: var(--signal-focus);
+/* Off is the neutral note: tray fill, hairline, info icon in secondary ink. */
+.ai-banner.is-off {
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: var(--space-sm);
+  border: 1px solid var(--border-hairline);
+}
+/* The icon spans both lines, so the title and the line fill the second column. */
+.ai-banner.is-off > .shell-icon {
+  grid-row: span 2;
+  margin-top: 2px;
+  color: var(--text-secondary);
 }
 .ai-banner.is-unavailable {
+  border: 1px solid var(--interlock-blocked-border);
   background: var(--signal-amber-bg);
 }
 .ai-banner.is-unavailable strong {
@@ -137,7 +148,7 @@
 }
 .ai-row-link:focus-visible,
 .ai-section-link:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   border-radius: var(--radius-xs);
 }
 .ai-retry {
@@ -188,18 +199,19 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--text-on-hero);
+  background: var(--text-on-fill);
   box-shadow: var(--shadow-sheet);
   transition: transform var(--duration-press) var(--ease-out);
 }
 .ai-switch:checked::before {
-  background: var(--btn-ai-bg);
+  background: var(--text-primary);
 }
 .ai-switch:checked::after {
+  background: var(--bg-sheet);
   transform: translateX(16px);
 }
 .ai-switch:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .ai-switch:disabled {
@@ -229,10 +241,11 @@
   width: var(--checkbox-size);
   height: var(--checkbox-size);
   margin: 0;
-  accent-color: var(--btn-primary-bg);
+  /* Neutral selection; Marigold only fills the one primary. */
+  accent-color: var(--text-primary);
 }
 .ai-radio:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -255,7 +268,7 @@
   color: var(--text-secondary);
 }
 .ai-empty:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .ai-saved-secret {
@@ -274,13 +287,15 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--signal-focus);
+  color: var(--text-primary);
   font: inherit;
   font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
   cursor: pointer;
 }
 .ai-text-button:focus-visible {
-  outline: 2px solid var(--signal-focus);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-xs);
 }

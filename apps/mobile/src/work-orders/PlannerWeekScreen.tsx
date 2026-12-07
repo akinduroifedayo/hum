@@ -28,7 +28,7 @@ import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
+import { ScreenBar } from "../sites/ui";
 import { codeOf, unbroken } from "./model.ts";
 import type { PhoneWorkOrders } from "./WorkOrdersScreen";
 
@@ -140,6 +140,7 @@ export function PlannerWeekScreen({
   const placementOrder = placement
     ? (data.orders.find((o) => o.id === placement.orderId) ?? null)
     : null;
+  const placing = placement !== null && placementOrder !== null;
 
   const preview = useMemo(() => {
     if (!placement || !placementOrder) return null;
@@ -216,17 +217,7 @@ export function PlannerWeekScreen({
       <ScreenBar
         kind="screen"
         title={ios ? null : "Planner’s week"}
-        leading={
-          ios ? (
-            <BarButton
-              label="Work orders"
-              icon="chevron-left"
-              onPress={onClose}
-            />
-          ) : (
-            <BarIcon label="Work orders" icon="arrow-left" onPress={onClose} />
-          )
-        }
+        back={{ label: "Work orders", onPress: onClose }}
       />
 
       <ScrollView
@@ -486,106 +477,13 @@ export function PlannerWeekScreen({
         </Press>
       </ScrollView>
 
-      {/* Backlog modal */}
       <Modal
-        visible={backlogOpen}
+        visible={backlogOpen || placing}
         animationType="slide"
         presentationStyle="pageSheet"
-        onRequestClose={() => setBacklogOpen(false)}
-      >
-        <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
-          <View
-            style={[
-              styles.modalHead,
-              {
-                borderBottomColor: colors.hairline,
-                backgroundColor: colors.surface,
-              },
-            ]}
-          >
-            <HumText type="title-section" color={colors.textPrimary}>
-              {`Backlog · ${week.backlogAll.length}`}
-            </HumText>
-            <TextButton label="Close" onPress={() => setBacklogOpen(false)} />
-          </View>
-          <ScrollView
-            style={styles.fill}
-            contentContainerStyle={[
-              styles.body,
-              { paddingBottom: bottomInset + spacing["2xl"] },
-            ]}
-          >
-            {week.backlogAll.length === 0 ? (
-              <HumText type="body" color={colors.textSecondary}>
-                Backlog is clear.
-              </HumText>
-            ) : (
-              week.backlogAll.map((card) => (
-                <View
-                  key={card.order.id}
-                  style={[
-                    styles.crewCard,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.hairline,
-                    },
-                  ]}
-                >
-                  <View style={styles.tileTop}>
-                    <HumText type="meta" mono color={colors.textPrimary}>
-                      {unbroken(codeOf(card.order))}
-                    </HumText>
-                    <HumText type="meta" mono color={colors.textSecondary}>
-                      {`${formatHours(card.hours)} h`}
-                    </HumText>
-                  </View>
-                  <HumText
-                    type="body"
-                    color={colors.textPrimary}
-                    lines={{ normal: 2, large: "wrap" }}
-                  >
-                    {card.order.title}
-                  </HumText>
-                  <HumText type="meta" color={colors.textSecondary}>
-                    {workOrderStatusLabels[card.order.status]}
-                  </HumText>
-                  {!card.ready ? (
-                    <HumText type="meta" color={colors.amberText}>
-                      {`▲ Not ready · ${card.unmetLabels.join(", ")}`}
-                    </HumText>
-                  ) : null}
-                  <View style={styles.modalActions}>
-                    <TextButton
-                      label="Open work order"
-                      onPress={() => {
-                        setBacklogOpen(false);
-                        onOpenOrder(card.order.id);
-                      }}
-                    />
-                    {canSchedule ? (
-                      <PrimaryButton
-                        label={
-                          card.needsPlanFirst
-                            ? "Plan work order"
-                            : "Choose shift"
-                        }
-                        onPress={() => openPlace(card.order.id)}
-                      />
-                    ) : null}
-                  </View>
-                </View>
-              ))
-            )}
-          </ScrollView>
-        </View>
-      </Modal>
-
-      {/* Placement confirmation sheet */}
-      <Modal
-        visible={placement !== null && placementOrder !== null}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setPlacement(null)}
+        onRequestClose={() =>
+          placing ? setPlacement(null) : setBacklogOpen(false)
+        }
       >
         {placement && placementOrder ? (
           <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
@@ -637,23 +535,16 @@ export function PlannerWeekScreen({
                       {
                         backgroundColor:
                           placement.day === d.day
-                            ? colors.focusBg
+                            ? colors.surfaceElevated
                             : colors.surface,
                         borderColor:
                           placement.day === d.day
-                            ? colors.focus
+                            ? colors.textPrimary
                             : colors.hairline,
                       },
                     ]}
                   >
-                    <HumText
-                      type="meta"
-                      color={
-                        placement.day === d.day
-                          ? colors.focus
-                          : colors.textPrimary
-                      }
-                    >
+                    <HumText type="meta" color={colors.textPrimary}>
                       {`${d.shortWeekday} ${d.dayNumber}`}
                     </HumText>
                   </Press>
@@ -686,18 +577,15 @@ export function PlannerWeekScreen({
                         styles.choiceBtn,
                         {
                           backgroundColor: selected
-                            ? colors.focusBg
+                            ? colors.surfaceElevated
                             : colors.surface,
                           borderColor: selected
-                            ? colors.focus
+                            ? colors.textPrimary
                             : colors.hairline,
                         },
                       ]}
                     >
-                      <HumText
-                        type="meta"
-                        color={selected ? colors.focus : colors.textPrimary}
-                      >
+                      <HumText type="meta" color={colors.textPrimary}>
                         {c.name}
                       </HumText>
                     </Press>
@@ -727,18 +615,15 @@ export function PlannerWeekScreen({
                             styles.choiceBtn,
                             {
                               backgroundColor: selected
-                                ? colors.focusBg
+                                ? colors.surfaceElevated
                                 : colors.surface,
                               borderColor: selected
-                                ? colors.focus
+                                ? colors.textPrimary
                                 : colors.hairline,
                             },
                           ]}
                         >
-                          <HumText
-                            type="meta"
-                            color={selected ? colors.focus : colors.textPrimary}
-                          >
+                          <HumText type="meta" color={colors.textPrimary}>
                             {w.name}
                           </HumText>
                         </Press>
@@ -803,7 +688,93 @@ export function PlannerWeekScreen({
               />
             </ScrollView>
           </View>
-        ) : null}
+        ) : (
+          <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
+            <View
+              style={[
+                styles.modalHead,
+                {
+                  borderBottomColor: colors.hairline,
+                  backgroundColor: colors.surface,
+                },
+              ]}
+            >
+              <HumText type="title-section" color={colors.textPrimary}>
+                {`Backlog · ${week.backlogAll.length}`}
+              </HumText>
+              <TextButton label="Close" onPress={() => setBacklogOpen(false)} />
+            </View>
+            <ScrollView
+              style={styles.fill}
+              contentContainerStyle={[
+                styles.body,
+                { paddingBottom: bottomInset + spacing["2xl"] },
+              ]}
+            >
+              {week.backlogAll.length === 0 ? (
+                <HumText type="body" color={colors.textSecondary}>
+                  Backlog is clear.
+                </HumText>
+              ) : (
+                week.backlogAll.map((card) => (
+                  <View
+                    key={card.order.id}
+                    style={[
+                      styles.crewCard,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.hairline,
+                      },
+                    ]}
+                  >
+                    <View style={styles.tileTop}>
+                      <HumText type="meta" mono color={colors.textPrimary}>
+                        {unbroken(codeOf(card.order))}
+                      </HumText>
+                      <HumText type="meta" mono color={colors.textSecondary}>
+                        {`${formatHours(card.hours)} h`}
+                      </HumText>
+                    </View>
+                    <HumText
+                      type="body"
+                      color={colors.textPrimary}
+                      lines={{ normal: 2, large: "wrap" }}
+                    >
+                      {card.order.title}
+                    </HumText>
+                    <HumText type="meta" color={colors.textSecondary}>
+                      {workOrderStatusLabels[card.order.status]}
+                    </HumText>
+                    {!card.ready ? (
+                      <HumText type="meta" color={colors.amberText}>
+                        {`▲ Not ready · ${card.unmetLabels.join(", ")}`}
+                      </HumText>
+                    ) : null}
+                    <View style={styles.modalActions}>
+                      <TextButton
+                        label="Open work order"
+                        onPress={() => {
+                          setBacklogOpen(false);
+                          onOpenOrder(card.order.id);
+                        }}
+                      />
+                      {canSchedule ? (
+                        <PrimaryButton
+                          label={
+                            card.needsPlanFirst
+                              ? "Plan work order"
+                              : "Choose shift"
+                          }
+                          onPress={() => openPlace(card.order.id)}
+                        />
+                      ) : null}
+                    </View>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        )}
       </Modal>
 
       {/* Grouped PMs modal */}

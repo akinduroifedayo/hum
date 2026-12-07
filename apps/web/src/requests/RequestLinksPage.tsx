@@ -581,17 +581,26 @@ function CodeList({
         ) : (
           <ul className="ai-features">
             {sortedCodes(codes.codes).map((code) => (
-              <li key={`${code.kind}:${code.id}`} className="ai-row">
+              <li
+                key={`${code.kind}:${code.id}`}
+                className="ai-row req-code-row"
+              >
                 <span className="ai-row-text">
                   <span className="ai-row-label">{code.name}</span>
-                  <span className="ai-row-detail req-code">
-                    {code.code} · {code.paused ? words.paused : words.active}
+                  <span className="ai-row-detail req-code-line">
+                    <span className="hum-tag-id">{code.code}</span>
+                    <span
+                      className={`req-pill${code.paused ? " is-paused" : ""}`}
+                    >
+                      {code.paused ? <Icon id="pause" size={14} /> : null}
+                      {code.paused ? words.paused : words.active}
+                    </span>
                   </span>
                 </span>
                 <span className="ai-lane">
                   <button
                     type="button"
-                    className="hum-btn hum-btn--secondary"
+                    className="hum-btn hum-btn--secondary req-code-action"
                     aria-label={
                       code.paused ? words.resumeRow(code) : words.pauseRow(code)
                     }

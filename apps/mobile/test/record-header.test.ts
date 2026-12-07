@@ -15,18 +15,17 @@ describe("a location's and an asset's header (#258, Ink S1)", () => {
     assert.deepEqual(keys, ["asset.id", "level.location.id"]);
   });
 
-  it("puts No connection on its own line, never inside the meta line", () => {
+  it("keeps the app-wide sync state in the pinned bar (#257)", () => {
+    const bar = tab.slice(
+      tab.indexOf("function LevelBar("),
+      tab.indexOf("function LevelTitle("),
+    );
     const title = tab.slice(
       tab.indexOf("function LevelTitle("),
       tab.indexOf("function SearchBox("),
     );
-    const metaStart = title.indexOf("<View style={styles.metaRow}>");
-    const metaEnd = title.indexOf("</View>", metaStart);
-    assert.ok(metaStart > 0 && metaEnd > metaStart);
-    assert.doesNotMatch(title.slice(metaStart, metaEnd), /NoConnection/);
-    assert.match(
-      title.slice(metaEnd),
-      /^<\/View>\s*\{status\.connection === "offline" \? <NoConnection \/> : null\}/,
-    );
+    assert.equal([...bar.matchAll(/<BarPill\b/g)].length, 1);
+    assert.match(title, /<View style=\{styles.metaRow\}>/);
+    assert.doesNotMatch(title, /NoConnection|<BarPill\b/);
   });
 });

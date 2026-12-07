@@ -224,7 +224,7 @@ function Choice({
     <View
       style={[
         styles.choice,
-        selected ? { backgroundColor: colors.focusBg } : null,
+        selected ? { backgroundColor: colors.surfaceElevated } : null,
       ]}
     >
       <Press
@@ -241,7 +241,7 @@ function Choice({
             styles.radio,
             {
               borderColor: selected
-                ? colors.focus
+                ? colors.textPrimary
                 : row.disabled
                   ? colors.hairlineStrong
                   : colors.textSecondary,
@@ -249,7 +249,9 @@ function Choice({
           ]}
         >
           {selected ? (
-            <View style={[styles.dot, { backgroundColor: colors.focus }]} />
+            <View
+              style={[styles.dot, { backgroundColor: colors.textPrimary }]}
+            />
           ) : null}
         </View>
         {row.target === null ? (

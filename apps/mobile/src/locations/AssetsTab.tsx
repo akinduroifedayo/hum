@@ -43,7 +43,9 @@ import {
   RetireSheet,
   StateSheet,
 } from "../assets/Lifecycle";
+import { MainPhotoScreen } from "../assets/MainPhotoScreen";
 import type { NameplateApi } from "../assets/nameplate-api.ts";
+import { AssetPicture, type PhotoStatus } from "../assets/picture";
 import { ScoreSheet } from "../assets/ScoreSheet";
 import type {
   AssetCommandResult,
@@ -76,7 +78,7 @@ import {
   screenMargin,
   touchTarget,
 } from "../shell/layout.ts";
-import { BarPill, EmptyState, NoConnection } from "../shell/parts";
+import { BarPill, EmptyState } from "../shell/parts";
 import { syncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
 import { bar } from "../sites/copy.ts";
@@ -93,7 +95,6 @@ import {
   type Pill,
   pillFor,
   type Row,
-  recordPill,
   rowActions,
   SEPARATOR,
   searchLocations,
@@ -158,6 +159,7 @@ type Overlay =
     }
   | { kind: "asset-actions" }
   | { kind: "edit-asset" }
+  | { kind: "main-photo" }
   | { kind: "asset-state" }
   | { kind: "asset-move" }
   | { kind: "asset-retire" }
@@ -513,6 +515,11 @@ export function AssetsTab({
     tree,
     showActivity,
   ]);
+  const assetLane = list.some(
+    (row) =>
+      row.kind === "asset" &&
+      (row.row.main_photo !== null || types.has(row.row.asset_type_id ?? "")),
+  );
 
   const siteEmpty =
     !searching &&
@@ -621,10 +628,11 @@ export function AssetsTab({
   const assetPath = trail.length
     ? { short: shortPath(fullTrail), full: fullTrail.join(SEPARATOR) }
     : null;
+  // Synced shows once, in the bar's sync pill; the header shows only an exception.
   const pill = asset
-    ? recordPill(assetPill(asset))
+    ? assetPill(asset)
     : level.location
-      ? recordPill(pillFor(level.location))
+      ? pillFor(level.location)
       : null;
 
   return (
@@ -689,6 +697,12 @@ export function AssetsTab({
                     key={asset.id}
                     title={asset.name}
                     back={back}
+                    picture={{
+                      assetId: asset.id,
+                      mainPhoto: asset.main_photo,
+                      type: type ?? null,
+                      muted: asset.state === "retired",
+                    }}
                     code={asset.code}
                     meta={
                       type?.name ??
@@ -698,6 +712,27 @@ export function AssetsTab({
                     pill={pill}
                     onMessage={onMessage}
                   />
+                  {canEditAsset ? (
+                    <Press
+                      label={
+                        asset.main_photo
+                          ? assetCopy.changeMainPhoto
+                          : assetCopy.chooseMainPhoto
+                      }
+                      onPress={() => assets.show({ kind: "main-photo" })}
+                      style={styles.photoRetry}
+                    >
+                      <HumText
+                        type="body"
+                        color={colors.textPrimary}
+                        style={styles.strong}
+                      >
+                        {asset.main_photo
+                          ? assetCopy.changeMainPhoto
+                          : assetCopy.chooseMainPhoto}
+                      </HumText>
+                    </Press>
+                  ) : null}
                   <OpenedLabel
                     labels={data.labels}
                     kind="asset"
@@ -918,6 +953,7 @@ export function AssetsTab({
                       : undefined
                   }
                   path={item.path}
+                  lane={assetLane}
                   childCount={assetTree.children(row.id).length}
                   hasLateEntry={(data.late?.("asset", row.id)?.open ?? 0) > 0}
                   onOpen={() => assets.openAsset(row.id)}
@@ -1057,6 +1093,16 @@ export function AssetsTab({
           onClose={close}
         />
       ) : null}
+      {overlay?.kind === "main-photo" && asset && canEditAsset ? (
+        <MainPhotoScreen
+          key={asset.id}
+          assetId={asset.id}
+          name={asset.name}
+          timeZone={data.timeZone}
+          onClose={close}
+          onSaved={onMessage}
+        />
+      ) : null}
       {asset && commands ? (
         <>
           {overlay?.kind === "asset-state" && canMove ? (
@@ -1185,11 +1231,11 @@ function LevelBar({
             onPress={onBack}
             style={[styles.iosBack, { minHeight: target, minWidth: target }]}
           >
-            <Icon name="chevron-left" size={22} color={colors.focus} />
+            <Icon name="chevron-left" size={22} color={colors.textPrimary} />
             {chevronOnly(platform, fontScale) ? null : (
               <HumText
                 type="body-large"
-                color={colors.focus}
+                color={colors.textPrimary}
                 // A bar item keeps its line; at AX1 and up only the chevron shows.
                 lines={{ normal: 1, large: 1 }}
                 style={styles.shrink}
@@ -1239,6 +1285,7 @@ function LevelTitle({
   meta,
   path,
   pill,
+  picture,
   onMessage,
 }: {
   title: string;
@@ -1247,11 +1294,24 @@ function LevelTitle({
   meta: string;
   path: { short: string; full: string } | null;
   pill: Pill | null;
+  picture?: Omit<Parameters<typeof AssetPicture>[0], "slot" | "name">;
   onMessage: (text: string) => void;
 }) {
-  const { colors, platform } = useShell();
-  const status = useShellStatus();
+  const { colors, platform, fontScale } = useShell();
   const [full, setFull] = useState(false);
+  const [photo, setPhoto] = useState<PhotoStatus>("loading");
+  const [attempt, setAttempt] = useState(0);
+  const heading = (
+    <HumText
+      type="large-title"
+      color={colors.textPrimary}
+      accessibilityRole="header"
+      maxScale={largeTextScale}
+      style={picture ? styles.shrink : undefined}
+    >
+      {title}
+    </HumText>
+  );
   return (
     <View style={[styles.header, styles.titleBlock]}>
       {platform === "ios" ? null : (
@@ -1259,14 +1319,43 @@ function LevelTitle({
           {back}
         </HumText>
       )}
-      <HumText
-        type="large-title"
-        color={colors.textPrimary}
-        accessibilityRole="header"
-        maxScale={largeTextScale}
-      >
-        {title}
-      </HumText>
+      {picture ? (
+        <View
+          style={
+            fontScale >= largeTextScale ? styles.titleStack : styles.titleRow
+          }
+        >
+          {heading}
+          <AssetPicture
+            {...picture}
+            name={title}
+            slot="header"
+            openable
+            attempt={attempt}
+            onStatus={setPhoto}
+          />
+        </View>
+      ) : (
+        heading
+      )}
+      {picture?.mainPhoto && photo === "failed" ? (
+        <Press
+          label={`${assetCopy.photoFailed}. ${assetCopy.photoRetry}`}
+          onPress={() => setAttempt((n) => n + 1)}
+          style={styles.photoRetry}
+        >
+          <HumText type="meta" color={colors.textSecondary}>
+            {assetCopy.photoFailed} ·{" "}
+            <HumText
+              type="meta"
+              color={colors.textPrimary}
+              style={styles.strong}
+            >
+              {assetCopy.photoRetry}
+            </HumText>
+          </HumText>
+        </Press>
+      ) : null}
       <View style={styles.metaRow}>
         <HumText type="meta" color={colors.textSecondary}>
           <HumText
@@ -1287,7 +1376,6 @@ function LevelTitle({
           />
         ) : null}
       </View>
-      {status.connection === "offline" ? <NoConnection /> : null}
       {path ? (
         <Press
           label={full ? path.full : path.short}
@@ -1407,7 +1495,7 @@ function SearchBar({
           onPress={onClose}
           style={{ minHeight: target, justifyContent: "center" }}
         >
-          <HumText type="body-large" color={colors.focus} maxScale={1}>
+          <HumText type="body-large" color={colors.textPrimary} maxScale={1}>
             {searchCopy.cancel}
           </HumText>
         </Press>
@@ -1637,6 +1725,13 @@ const styles = StyleSheet.create({
   centred: { flexGrow: 1, justifyContent: "center" },
   inset: { paddingHorizontal: screenMargin },
   titleBlock: { marginTop: -spacing.lg + spacing.unit },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.md,
+  },
+  titleStack: { gap: spacing.sm, alignItems: "flex-start" },
+  photoRetry: { alignSelf: "flex-start" },
   body: { paddingTop: spacing.lg },
   contentHeader: { gap: spacing.md, paddingBottom: spacing.md },
   titleMarks: { gap: spacing.sm, paddingHorizontal: screenMargin },

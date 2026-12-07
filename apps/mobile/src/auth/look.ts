@@ -4,7 +4,6 @@ import { largeTextScale } from "../shell/layout.ts";
 /** DESIGN.md "Phone auth screens": sizes that differ by platform. */
 export const look = {
   ios: {
-    mark: 44,
     title: 32,
     titleLine: 38,
     titleWeight: "700",
@@ -18,7 +17,6 @@ export const look = {
     eyeIcon: 22,
   },
   android: {
-    mark: 48,
     title: 28,
     titleLine: 36,
     /** Material Headline 28/36. */
@@ -72,6 +70,23 @@ export function fieldWraps(field: {
     field.fontScale >= largeTextScale ||
     (field.platform === "android" && field.wrapsOnAndroid)
   );
+}
+
+/**
+ * How far the form scrolls so a focused field shows whole between the top of
+ * the form and the pinned primary above the keyboard, with `margin` to spare
+ *. Positive scrolls
+ * down. A field taller than the view keeps its top in view.
+ */
+export function revealDelta(
+  view: { top: number; height: number },
+  field: { top: number; height: number },
+  margin: number,
+): number {
+  const above = field.top - margin - view.top;
+  if (above < 0) return above;
+  const below = field.top + field.height + margin - (view.top + view.height);
+  return below > 0 ? Math.min(below, above) : 0;
 }
 
 /**

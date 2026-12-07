@@ -14,6 +14,8 @@ import {
   refusalReason,
   TOP_LEVEL,
 } from "../conflicts-model.ts";
+import { Icon } from "../shell/Icon.tsx";
+import { NeedsReviewPill, SheetHead } from "./SheetParts.tsx";
 
 export function RefusalSheet({
   refusal,
@@ -21,6 +23,7 @@ export function RefusalSheet({
   locationTree,
   siteName,
   online,
+  headless = false,
   show,
   onAction,
   onOpenRecord,
@@ -31,6 +34,8 @@ export function RefusalSheet({
   locationTree: LocationTree;
   siteName: string;
   online: boolean;
+  /** A compact pushed detail: the page draws the `‹ Inbox` header instead. */
+  headless?: boolean;
   show: (value: unknown) => string;
   onAction: (change: InboxChange) => void;
   onOpenRecord: (table: string, id: string) => void;
@@ -103,44 +108,61 @@ export function RefusalSheet({
   };
   return (
     <article className="inbox-sheet-body">
+      {headless ? null : (
+        <SheetHead
+          crumbs={[
+            copy.title,
+            copy.notAppliedYours,
+            record?.code ?? refusalName(refusal),
+          ]}
+        />
+      )}
       <div className="inbox-record">
-        <span className="inbox-record-text">
-          {record?.code ? (
-            <span className="inbox-code">{record.code}</span>
-          ) : null}
-          <span className="inbox-name">{refusalName(refusal)}</span>
+        <span className="inbox-record-tile" aria-hidden="true">
+          <Icon id={table_name === "location" ? "pin" : "cube"} size={22} />
         </span>
-        {record ? (
-          <button
-            type="button"
-            className="inbox-link"
-            onClick={() => onOpenRecord(table_name, record_id)}
-          >
-            {copy.openRecord(copy.noun(table_name))}
-          </button>
-        ) : null}
+        <span className="inbox-record-text">
+          <span className="inbox-record-name">
+            {record?.code ? (
+              <span className="hum-tag-id">{record.code}</span>
+            ) : null}
+            <span className="inbox-name">{refusalName(refusal)}</span>
+          </span>
+          {record ? (
+            <button
+              type="button"
+              className="inbox-link"
+              onClick={() => onOpenRecord(table_name, record_id)}
+            >
+              {copy.openRecord(copy.noun(table_name))}
+            </button>
+          ) : null}
+        </span>
       </div>
-      <span className="inbox-pill">{copy.needsReview}</span>
+      <NeedsReviewPill />
       <h2 className="inbox-sheet-title">
         {op === "create"
           ? copy.wasntAdded(copy.noun(table_name))
           : copy.wasntChanged}
       </h2>
       <p className="inbox-who-line">{refusalReason(refusal)}</p>
-      {table_name === "asset" && op === "create" ? (
-        <p className="inbox-offline">{copy.printedLabel}</p>
-      ) : null}
-      <section className="inbox-card">
-        <h3 className="inbox-card-head">{copy.whatYouEntered}</h3>
-        <dl>
+      <section className="inbox-entered">
+        <h3 className="inbox-section-title">{copy.whatYouEntered}</h3>
+        <dl className="inbox-kv">
           {Object.entries(fields).map(([field, value]) => (
-            <div key={field} className="inbox-was">
+            <div key={field}>
               <dt>{conflictFieldLabel(table_name, field)}</dt>
               <dd>{show(value)}</dd>
             </div>
           ))}
         </dl>
       </section>
+      {table_name === "asset" && op === "create" ? (
+        <p className="inbox-note is-amber">
+          <Icon id="printer" size={18} />
+          <span>{copy.printedLabel}</span>
+        </p>
+      ) : null}
       {online && edit ? (
         <form
           className="inbox-correct"
@@ -217,10 +239,10 @@ export function RefusalSheet({
         </form>
       ) : null}
       {online && !edit ? (
-        <div className="inbox-cards">
+        <div className="inbox-inline-actions">
           {mayCorrect ? (
-            <section className="inbox-card">
-              <p>{copy.correctionHelp}</p>
+            <div className="inbox-inline-action">
+              <span>{copy.correctionHelp}</span>
               <button
                 type="button"
                 className="hum-btn"
@@ -234,10 +256,10 @@ export function RefusalSheet({
               >
                 {copy.correctAndResend}
               </button>
-            </section>
+            </div>
           ) : null}
-          <section className="inbox-card">
-            <p>{copy.discardHelp}</p>
+          <div className="inbox-inline-action">
+            <span>{copy.discardHelp}</span>
             <button
               type="button"
               className="hum-btn hum-btn--secondary"
@@ -252,10 +274,13 @@ export function RefusalSheet({
             >
               {copy.discard}
             </button>
-          </section>
+          </div>
         </div>
       ) : null}
-      <p className="inbox-footer">{copy.refusalFooter}</p>
+      <p className="inbox-footer">
+        <Icon id="lock" size={14} />
+        {copy.refusalFooter}
+      </p>
     </article>
   );
 }

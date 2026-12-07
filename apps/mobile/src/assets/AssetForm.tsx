@@ -442,7 +442,7 @@ export function AssetForm({
             label={addLabel}
             disabled={pendingRead}
             loading={!!savingPhoto}
-            tone={marked > 0 ? "ai-confirm" : "primary"}
+            tone={marked > 0 ? "secondary" : "primary"}
             onPress={submit}
           />
         )
@@ -503,11 +503,13 @@ export function AssetForm({
               justifyContent: "center",
               borderWidth: 1,
               borderRadius: 4,
-              borderColor: keepPhoto ? colors.focus : colors.hairlineStrong,
+              borderColor: keepPhoto
+                ? colors.textPrimary
+                : colors.hairlineStrong,
             }}
           >
             {keepPhoto ? (
-              <Icon name="check" size={16} color={colors.focus} />
+              <Icon name="check" size={16} color={colors.textPrimary} />
             ) : null}
           </View>
           <HumText type="body" color={colors.textPrimary} style={{ flex: 1 }}>

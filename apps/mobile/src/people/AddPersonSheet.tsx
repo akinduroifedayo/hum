@@ -391,7 +391,11 @@ function FieldError({ text }: { text: string }) {
   );
 }
 
-/** The roles to pick from, each with its job in one line: checkboxes on Android, checks on iOS. */
+/**
+ * The roles to pick from, each with its job in one line: checkboxes on
+ * Android (a radio for the one company role), trailing checkmarks on iOS. Ink
+ * marks, never Marigold, which only fills the one primary.
+ */
 export function RoleList({
   chosen,
   single = false,
@@ -402,6 +406,7 @@ export function RoleList({
   onToggle: (role: Role) => void;
 }) {
   const { colors, platform, scheme } = useShell();
+  const ios = platform === "ios";
   const tint =
     scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle;
   return (
@@ -423,7 +428,7 @@ export function RoleList({
             onPress={() => onToggle(role)}
             style={[styles.roleRow, on && { backgroundColor: tint }]}
           >
-            <Mark on={on} round={platform === "ios" || single} />
+            {ios ? null : <Mark on={on} round={single} />}
             <View style={styles.fill}>
               <HumText
                 type="body-large"
@@ -436,6 +441,13 @@ export function RoleList({
                 {ROLE_SUMMARIES[role]}
               </HumText>
             </View>
+            {ios ? (
+              <View style={styles.check}>
+                {on ? (
+                  <Icon name="check" size={22} color={colors.textPrimary} />
+                ) : null}
+              </View>
+            ) : null}
           </Press>
         );
       })}
@@ -445,16 +457,31 @@ export function RoleList({
 
 function Mark({ on, round }: { on: boolean; round: boolean }) {
   const { colors } = useShell();
+  const edge = on ? colors.textPrimary : colors.textMuted;
+  if (round)
+    return (
+      <View
+        style={[
+          styles.mark,
+          {
+            borderRadius: peopleStyle.native.mark.roundRadius,
+            borderColor: edge,
+          },
+        ]}
+      >
+        {on ? (
+          <View style={[styles.dot, { backgroundColor: colors.textPrimary }]} />
+        ) : null}
+      </View>
+    );
   return (
     <View
       style={[
         styles.mark,
         {
-          borderRadius: round
-            ? peopleStyle.native.mark.roundRadius
-            : peopleStyle.native.mark.squareRadius,
-          borderColor: on ? colors.ctaPrimaryBg : colors.textMuted,
-          backgroundColor: on ? colors.ctaPrimaryBg : "transparent",
+          borderRadius: peopleStyle.native.mark.squareRadius,
+          borderColor: edge,
+          backgroundColor: on ? colors.textPrimary : "transparent",
         },
       ]}
     >
@@ -463,7 +490,7 @@ function Mark({ on, round }: { on: boolean; round: boolean }) {
           name="check"
           size={iconSize.small}
           strokeWidth={peopleStyle.native.mark.checkStroke}
-          color={colors.ctaPrimaryFg}
+          color={colors.surface}
         />
       ) : null}
     </View>
@@ -580,6 +607,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  dot: {
+    width: peopleStyle.native.mark.size / 2,
+    height: peopleStyle.native.mark.size / 2,
+    borderRadius: radius.pill,
+  },
+  check: { width: 22, alignSelf: "center" },
   error: {
     flexDirection: "row",
     gap: spacing.sm,

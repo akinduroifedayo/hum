@@ -51,7 +51,7 @@
   font-size: var(--helper-size);
 }
 .people-select:focus-within {
-  outline: var(--focus-width) solid var(--signal-focus);
+  outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: var(--focus-width);
 }
 .people-select-text {
@@ -112,12 +112,14 @@
   text-align: left;
   cursor: pointer;
 }
+/* Neutral selection, as every tray row: the sheet lifts it, no signal colour. */
 .person-row[aria-current="true"] {
   background: var(--bg-sheet);
-  border-color: var(--signal-focus);
+  border-color: var(--border-hairline);
+  box-shadow: var(--shadow-sheet);
 }
 .person-row:focus-visible {
-  outline: var(--focus-width) solid var(--signal-focus);
+  outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: calc(-1 * var(--focus-width));
 }
 @media (hover: hover) and (pointer: fine) {
@@ -325,6 +327,9 @@
 }
 .site-role-row .site-tile {
   min-width: var(--site-code-tile);
+}
+.site-role-row .site-tile.is-strong {
+  border-color: var(--border-strong);
 }
 .site-tile.is-company {
   border-style: dashed;
@@ -601,7 +606,7 @@
   background: var(--scrim);
 }
 .end-confirm :focus-visible {
-  outline: var(--focus-width) solid var(--signal-focus);
+  outline: var(--focus-width) solid var(--focus-ring);
   outline-offset: var(--focus-width);
 }
 .end-confirm-title {
@@ -978,4 +983,9 @@
 
 .people-role-matrix td.is-allowed {
   color: var(--signal-clear-text);
+}
+/* May: the green check icon; may not: the muted dash (DESIGN.md "Role matrix cell"). */
+.people-role-matrix td .can-do-mark {
+  display: inline-grid;
+  vertical-align: middle;
 }

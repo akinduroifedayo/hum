@@ -260,12 +260,15 @@ export function entryMeta(
   now: Date,
   timeZone: string,
 ): string {
-  const time = timeText(shownAt(e), now, timeZone);
-  if (e.source === "Hum") return `Hum · ${time}`;
+  return `${entryWho(e)} · ${timeText(shownAt(e), now, timeZone)}`;
+}
+
+export function entryWho(e: AuditEntryView): string {
+  if (e.source === "Hum") return "Hum";
   if (e.source !== "Person")
-    return [e.source, e.actorName, time].filter(Boolean).join(" · ");
+    return [e.source, e.actorName].filter(Boolean).join(" · ");
   const role = roleText(e);
-  return `${role ? `${e.actorName}, ${role}` : e.actorName} · ${time}`;
+  return role ? `${e.actorName}, ${role}` : e.actorName;
 }
 
 const weekday = (at: Date, timeZone: string) =>
@@ -301,6 +304,13 @@ export function trailRows(
     rows.push({ kind: "entry", key: e.id, entry: e });
   }
   return rows;
+}
+
+export function auditFieldHasBefore(
+  field: AuditField,
+  clash: boolean,
+): boolean {
+  return clash || (field.before !== null && field.before !== "");
 }
 
 /** A row shows two fields, then `+N more fields · <next>`. */

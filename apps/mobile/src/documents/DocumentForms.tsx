@@ -6,6 +6,7 @@ import {
   fileSizeText,
   MAX_DOCUMENT_NOTE,
   MAX_DOCUMENT_TITLE,
+  mainPhotoMimeTypes,
   titleFromFileName,
 } from "@hum/session";
 import * as DocumentPicker from "expo-document-picker";
@@ -47,13 +48,15 @@ export function UploadDocumentForm({
   online,
   onBusy,
   onSaved,
+  imageOnly = false,
 }: {
   api: DocumentsApi;
   target: Target;
   maxBytes: number;
   online: boolean;
   onBusy: (busy: boolean) => void;
-  onSaved: (id: string) => void;
+  onSaved: (id: string, version: string) => void;
+  imageOnly?: boolean;
 }) {
   const { colors } = useShell();
   const selected = useRef<PickedDocument | null>(null);
@@ -89,6 +92,7 @@ export function UploadDocumentForm({
     try {
       const result = await DocumentPicker.getDocumentAsync({
         copyToCacheDirectory: true,
+        ...(imageOnly ? { type: [...mainPhotoMimeTypes] } : {}),
       });
       const asset = result.assets?.[0];
       if (!asset) return;
@@ -140,7 +144,7 @@ export function UploadDocumentForm({
       );
       if (!live.current) return;
       if (result.kind === "ok") {
-        onSaved(result.value.document_id);
+        onSaved(result.value.document_id, result.value.version_id);
       } else if (
         result.kind === "refused" &&
         result.error.error === "file_too_large"
@@ -192,7 +196,15 @@ export function UploadDocumentForm({
         </View>
       ) : null}
       <DocumentAction
-        label={file ? "Change file" : "Choose file"}
+        label={
+          imageOnly
+            ? file
+              ? "Change photo"
+              : "Choose photo"
+            : file
+              ? "Change file"
+              : "Choose file"
+        }
         onPress={pick}
         disabled={sending || picking}
       />

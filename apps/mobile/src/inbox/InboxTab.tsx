@@ -1,4 +1,5 @@
 import {
+  auditMonoValue,
   conflictFieldLabel,
   correctedValue,
   correctionFor,
@@ -29,7 +30,7 @@ import {
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin, touchTarget } from "../shell/layout.ts";
 import { EmptyState } from "../shell/parts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import {
   clashTitle,
   inboxCopy as copy,
@@ -298,14 +299,14 @@ function LateSection({
       <View style={styles.lateSectionHeader}>
         <HumText
           type="body"
-          color={colors.focus}
+          color={colors.textPrimary}
           accessibilityRole="header"
           style={[styles.fill, styles.lateSectionTitle]}
         >
           {title}
         </HumText>
         <HumText type="meta" mono color={colors.textSecondary}>
-          {count}
+          {count.toLocaleString("en-US")}
         </HumText>
       </View>
       {children}
@@ -371,27 +372,9 @@ function LateRow({
         { paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin },
       ]}
     >
-      <View
-        style={[
-          styles.tile,
-          {
-            backgroundColor: colors.surfaceSubtle,
-            borderColor: colors.hairline,
-          },
-        ]}
-      >
-        <Icon
-          name={entry.table_name === "location" ? "pin" : "cube"}
-          size={18}
-          color={colors.textPrimary}
-        />
-      </View>
+      <KindTile table={entry.table_name} />
       <View style={styles.rowText}>
-        {item.record?.code ? (
-          <HumText type="meta" mono color={colors.textMuted}>
-            {item.record.code}
-          </HumText>
-        ) : null}
+        <RowCode code={item.record?.code ?? null} table={entry.table_name} />
         <HumText type="body-large" color={colors.textPrimary}>
           {lateName(item)}
         </HumText>
@@ -401,12 +384,11 @@ function LateRow({
         <HumText type="meta" color={colors.textMuted}>
           {meta}
         </HumText>
-        <View style={styles.lateRowStatus}>
-          <View style={[styles.dot, { backgroundColor: colors.amber }]} />
-          <RowPill
-            pill={{ label: copy.lateEntry, tone: "amber", reason: null }}
-          />
-        </View>
+        <RowPill
+          icon="timer"
+          pill={{ label: copy.lateEntry, tone: "amber", reason: null }}
+          style={styles.latePill}
+        />
       </View>
       {platform === "ios" ? (
         <Icon name="chevron-right" size={14} color={colors.textMuted} />
@@ -601,7 +583,9 @@ function LateSheet({
       <RecordLine record={item.record} actions={actions} />
       <View style={styles.heading}>
         <RowPill
+          icon="timer"
           pill={{ label: copy.lateEntry, tone: "amber", reason: null }}
+          style={styles.latePill}
         />
         <HumText
           type="title-section"
@@ -633,7 +617,12 @@ function LateSheet({
               )}
         </HumText>
       </View>
-      <View style={[styles.card, { borderColor: colors.hairline }]}>
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: colors.surface, borderColor: colors.hairline },
+        ]}
+      >
         {rows.map((row) => {
           const was =
             showCurrent && field && current ? current[field] : row.was;
@@ -646,12 +635,16 @@ function LateSheet({
               <HumText type="meta" color={colors.textSecondary}>
                 {row.field}
               </HumText>
-              <HumText type="meta" color={colors.textMuted}>
-                {showCurrent ? copy.currentLabel : copy.wasLabel}
-              </HumText>
-              <HumText type="body" mono={mono} color={colors.textSecondary}>
-                {was === undefined ? copy.newRecord : show(was)}
-              </HumText>
+              {!showCurrent && (was === null || was === "") ? null : (
+                <>
+                  <HumText type="meta" color={colors.textMuted}>
+                    {showCurrent ? copy.currentLabel : copy.wasLabel}
+                  </HumText>
+                  <HumText type="body" mono={mono} color={colors.textSecondary}>
+                    {was === undefined ? copy.newRecord : show(was)}
+                  </HumText>
+                </>
+              )}
               <HumText type="meta" color={colors.textMuted}>
                 {entry.op === "choice" ? copy.pickedLabel(name) : copy.nowLabel}
               </HumText>
@@ -804,6 +797,15 @@ function LateSheet({
 }
 
 /** `On Pia’s phone` inside a sentence: only its first word drops the capital. */
+function isBlank(value: unknown): boolean {
+  return (
+    value === null ||
+    value === undefined ||
+    value === "" ||
+    (Array.isArray(value) && value.length === 0)
+  );
+}
+
 function inSentence(label: string): string {
   return label.charAt(0).toLowerCase() + label.slice(1);
 }
@@ -856,21 +858,21 @@ function InboxRow({
   const { colors, platform } = useShell();
   const record = item.record;
   const pill =
-    item.kind === "settled_first"
-      ? null
-      : item.kind === "clash" && item.choice
-        ? {
-            label: copy.chosenWaiting.split(" · ")[0] ?? "",
-            tone: "amber" as const,
-            reason: null,
-          }
-        : { label: copy.needsReview, tone: "redline" as const, reason: null };
+    item.kind === "clash" && item.choice
+      ? {
+          label: copy.chosenWaiting.split(" · ")[0] ?? "",
+          tone: "amber" as const,
+          reason: null,
+        }
+      : null;
+  const status =
+    pill?.label ?? (item.kind === "settled_first" ? null : copy.needsReview);
   const title =
     record?.name ||
     (item.kind === "not_applied" ? notAppliedTitle(item.refusal) : "");
   return (
     <Press
-      label={[record?.code, title, rowLine(item, timeZone, now), pill?.label]
+      label={[record?.code, title, rowLine(item, timeZone, now), status]
         .filter(Boolean)
         .join(", ")}
       onPress={onOpen}
@@ -879,27 +881,15 @@ function InboxRow({
         { paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin },
       ]}
     >
-      <View
-        style={[
-          styles.tile,
-          {
-            backgroundColor: colors.surfaceSubtle,
-            borderColor: colors.hairline,
-          },
-        ]}
-      >
-        <Icon
-          name={record?.table === "location" ? "pin" : "assets-tile"}
-          size={18}
-          color={colors.textPrimary}
-        />
-      </View>
+      <KindTile table={record?.table ?? null} />
       <View style={styles.rowText}>
-        {record?.code ? (
-          <HumText type="meta" mono color={colors.textMuted}>
-            {record.code}
-          </HumText>
-        ) : null}
+        <RowCode
+          code={record?.code ?? null}
+          table={
+            record?.table ??
+            (item.kind === "not_applied" ? item.refusal.change.table : null)
+          }
+        />
         <HumText
           type="body-large"
           color={colors.textPrimary}
@@ -918,12 +908,64 @@ function InboxRow({
       {pill ? (
         <RowPill pill={pill} />
       ) : (
-        <View style={[styles.dot, { backgroundColor: colors.textMuted }]} />
+        <View
+          style={[
+            styles.dot,
+            {
+              backgroundColor:
+                item.kind === "settled_first"
+                  ? colors.textMuted
+                  : colors.redline,
+            },
+          ]}
+        />
       )}
       {platform === "ios" ? (
-        <Icon name="chevron-right" size={14} color={colors.textMuted} />
+        <Icon name="chevron-right" size={18} color={colors.textMuted} />
       ) : null}
     </Press>
+  );
+}
+
+function KindTile({ table }: { table: string | null }) {
+  const { colors } = useShell();
+  return (
+    <View
+      style={[
+        styles.tile,
+        {
+          backgroundColor: colors.surfaceElevated,
+          borderColor: colors.hairline,
+        },
+      ]}
+    >
+      <Icon
+        name={table === "location" ? "pin" : "assets-tile"}
+        size={20}
+        color={colors.textSecondary}
+      />
+    </View>
+  );
+}
+
+function RowCode({
+  code,
+  table,
+}: {
+  code: string | null;
+  table: string | null;
+}) {
+  const { colors } = useShell();
+  if (!code && table !== "asset" && table !== "location") return null;
+  return (
+    <HumText
+      type="meta"
+      mono={Boolean(code)}
+      color={code ? colors.textSecondary : colors.textMuted}
+      lines={{ normal: 1, large: 1 }}
+    >
+      {code || copy.noCode}
+    </HumText>
   );
 }
 
@@ -953,7 +995,10 @@ function Heading({
           </HumText>
         </View>
       ) : (
-        <RowPill pill={{ label: pill, tone: "redline", reason: null }} />
+        <RowPill
+          icon="alert"
+          pill={{ label: pill, tone: "redline", reason: null }}
+        />
       )}
       <HumText
         type="title-section"
@@ -1005,6 +1050,7 @@ function SecondaryButton({
 function ValueCard({
   label,
   tag,
+  field,
   value,
   meta,
   was,
@@ -1012,28 +1058,46 @@ function ValueCard({
 }: {
   label: string;
   tag: string;
+  field: string;
   value: string;
   meta: string[];
   was?: string;
   children?: React.ReactNode;
 }) {
   const { colors } = useShell();
+  const mono = auditMonoValue(field, value);
   return (
     <View
       style={[
         styles.card,
-        { backgroundColor: colors.surface, borderColor: colors.hairline },
+        { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
       ]}
     >
       <View style={styles.cardHead}>
-        <HumText type="meta" color={colors.textSecondary} style={styles.fill}>
+        <HumText
+          type="body"
+          color={colors.textPrimary}
+          style={[styles.fill, styles.strong]}
+        >
           {label}
         </HumText>
-        <HumText type="meta" mono color={colors.textMuted}>
-          {tag}
-        </HumText>
+        <View style={[styles.cardTag, { borderColor: colors.hairlineStrong }]}>
+          <HumText
+            type="meta"
+            mono
+            color={colors.textPrimary}
+            lines={{ normal: 1, large: 1 }}
+          >
+            {tag}
+          </HumText>
+        </View>
       </View>
-      <HumText type="title-section" color={colors.textPrimary}>
+      <HumText
+        type="title-section"
+        mono={mono}
+        color={colors.textPrimary}
+        style={mono ? styles.monoValue : null}
+      >
         {value}
       </HumText>
       {meta.map((line) => (
@@ -1124,13 +1188,17 @@ function ClashSheet({
   const [problem, setProblem] = useState<string | null>(null);
   const steps = c.server_steps;
   const last = steps.at(-1);
+  const field = conflictFieldLabel(c.table_name, c.field);
+  const firstValue = isBlank(c.base_value);
   const serverWas =
     steps.length > 1
       ? `Was ${show(c.base_value)}, then ${steps
           .slice(0, -1)
           .map((s) => `${show(s.value)} at ${at(s.at)}`)
           .join(", then ")}`
-      : `Was ${show(c.base_value)}`;
+      : firstValue
+        ? undefined
+        : `Was ${show(c.base_value)}`;
   const who = `${c.client_name ?? "Someone"} changed it ${inSentence(deviceLabel(c, deviceId))} at ${at(made.at)}${c.client_made_offline ? ` with ${copy.noSignal}` : ""}. ${last?.name ?? "Someone"} changed it in Hum at ${at(last?.at ?? c.created_at)}. Nothing changes until someone chooses.`;
 
   const save = () => {
@@ -1147,16 +1215,18 @@ function ClashSheet({
       <ValueCard
         label={deviceLabel(c, deviceId)}
         tag={copy.device}
+        field={field}
         value={show(c.client_value)}
         meta={[
           `Made ${at(made.at)} on the device${c.client_made_offline ? ` · ${copy.noSignal}` : ""}${made.clockAhead ? ` · ${copy.clockAhead}` : ""}`,
           `Reached Hum ${at(c.client_received_at)}`,
         ]}
-        was={`Was ${show(c.base_value)}`}
+        was={firstValue ? undefined : `Was ${show(c.base_value)}`}
       />
       <ValueCard
         label={copy.alreadyInHum}
         tag={copy.server}
+        field={field}
         value={show(item.now.value)}
         meta={last ? [`${last.name ?? ""} · ${at(last.at)}`] : []}
         was={serverWas}
@@ -1304,13 +1374,9 @@ function RecordLine({
   const stacked = fontScale >= largeTextScale;
   return (
     <View style={[styles.recordLine, stacked && styles.recordLineStacked]}>
-      <View style={stacked ? undefined : styles.fill}>
-        {record.code ? (
-          <HumText type="meta" mono color={colors.textMuted}>
-            {record.code}
-          </HumText>
-        ) : null}
-        <HumText type="body-large" color={colors.textPrimary}>
+      <View style={[styles.recordName, stacked ? undefined : styles.fill]}>
+        {record.code ? <RecordTag code={record.code} /> : null}
+        <HumText type="body" color={colors.textSecondary}>
           {record.name}
         </HumText>
       </View>
@@ -1526,6 +1592,7 @@ function SettledFirstSheet({
       <ValueCard
         label={copy.kept}
         tag={c?.resolution === "device" ? copy.device : copy.server}
+        field={field}
         value={show(c?.resolved_value)}
         meta={[
           [
@@ -1540,6 +1607,7 @@ function SettledFirstSheet({
       <ValueCard
         label={copy.notApplied}
         tag={choiceLabel}
+        field={field}
         value={attemptValue}
         meta={[
           `Made ${at(item.attempt.change.made_at)}${item.attempt.change.made_offline ? ` · ${copy.noSignal}` : ""}`,
@@ -1578,11 +1646,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     padding: spacing.md,
   },
-  lateRowStatus: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-  },
   lateOutcomeHeading: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -1599,6 +1662,11 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   rowText: { flex: 1, gap: spacing.unit / 2 },
+  latePill: {
+    alignSelf: "flex-start",
+    minHeight: 22,
+    borderRadius: radius.status,
+  },
   tile: {
     width: 32,
     height: 32,
@@ -1621,6 +1689,14 @@ const styles = StyleSheet.create({
     gap: spacing.unit,
   },
   cardHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  cardTag: {
+    minHeight: 20,
+    justifyContent: "center",
+    paddingHorizontal: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.tag,
+  },
+  monoValue: { fontSize: 24, lineHeight: 30 },
   was: {
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: spacing.sm,
@@ -1647,6 +1723,12 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   recordLine: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  recordName: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
+  },
   recordLineStacked: { flexDirection: "column", alignItems: "stretch" },
   footer: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
   choiceCard: { gap: spacing.sm },

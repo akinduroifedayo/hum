@@ -465,14 +465,71 @@ describe("the product lead's calls on today's list (#161)", () => {
     assert.equal(at7.carried_from, "2026-12-02");
   });
 
-  it("shows as done what I marked Complete today, even once Closed, from the status history", () => {
+  it("labels the saved night shift and keeps its Done rows between shifts", () => {
+    const completedAt = "2026-12-03T06:15:00.000Z";
+    const store = phone([
+      row("site_shift", {
+        id: NIGHT,
+        site_id: SITE,
+        name: "Night shift",
+        start_time: "18:00",
+        end_time: "06:00",
+        rotation_kind: "weekly",
+        days_of_week: [1, 2, 3, 4, 5, 6, 7],
+        cycle_pattern: null,
+        effective_on: "2026-01-01",
+        archived_at: null,
+      }),
+      row("site_crew", {
+        id: CREW_A,
+        site_id: SITE,
+        name: "Crew A",
+        shift_id: NIGHT,
+        member_ids: [DANA, MARCO],
+        archived_at: null,
+        version: 2,
+      }),
+      order(CLOSED_TODAY, "WO-1064", { status: "closed" }),
+      order(CLOSED_YESTERDAY, "WO-1065", { status: "closed" }),
+      event(CLOSED_TODAY, "complete", DANA, completedAt),
+      event(CLOSED_TODAY, "closed", MARCO, "2026-12-03T13:00:00.000Z"),
+      event(CLOSED_YESTERDAY, "complete", DANA, "2026-12-02T22:00:00.000Z"),
+      event(CLOSED_YESTERDAY, "closed", MARCO, "2026-12-03T13:01:00.000Z"),
+    ]);
+    for (const at of ["2026-12-03T08:00:00.000Z", "2026-12-03T19:00:00.000Z"]) {
+      const list = todayOf(store, input({ now: new Date(at) }));
+      assert.equal(list.shift?.shift.name, "Night shift");
+      assert.equal(list.shift?.crew.name, "Crew A");
+      assert.equal(list.shift?.day, "2026-12-02");
+      assert.deepEqual(
+        list.sections.done.map((row) => [row.order.code, row.completed_at]),
+        [["WO-1064", completedAt]],
+      );
+    }
+    const nextShift = todayOf(
+      store,
+      input({ now: new Date("2026-12-04T01:00:00.000Z") }),
+    );
+    assert.equal(nextShift.shift?.day, "2026-12-03");
+    assert.deepEqual(nextShift.sections.done, []);
+  });
+
+  it("shows as done what I marked Complete today, even once Closed, from the status history", ({
+    mock,
+  }) => {
+    // Two minutes into the site's day. Closing after midnight does not move
+    // yesterday's completion into today's list.
+    mock.timers.enable({
+      apis: ["Date"],
+      now: new Date("2026-12-07T06:02:00Z"),
+    });
     const store = phone([
       order(CLOSED_TODAY, "WO-1064", { status: "closed", lead_id: MARCO }),
       order(CLOSED_YESTERDAY, "WO-1065", { status: "closed" }),
-      event(CLOSED_TODAY, "complete", DANA, ago(60)),
-      event(CLOSED_TODAY, "closed", MARCO, ago(30)),
-      event(CLOSED_YESTERDAY, "complete", DANA, ago(26 * 60)),
-      event(CLOSED_YESTERDAY, "closed", MARCO, ago(1)),
+      event(CLOSED_TODAY, "complete", DANA, "2026-12-07T06:01:00Z"),
+      event(CLOSED_TODAY, "closed", MARCO, "2026-12-07T06:01:30Z"),
+      event(CLOSED_YESTERDAY, "complete", DANA, "2026-12-07T05:58:00Z"),
+      event(CLOSED_YESTERDAY, "closed", MARCO, "2026-12-07T06:01:00Z"),
     ]);
     const moved = moveWorkOrder(store, GRIPPER, {
       kind: "complete",
