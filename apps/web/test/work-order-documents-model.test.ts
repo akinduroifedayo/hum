@@ -15,6 +15,7 @@ import {
 import {
   instructionRowView,
   sectionActions,
+  showsApprove,
   showsKeepOnPhones,
   technicalChips,
   useVersionRefusal,
@@ -311,5 +312,17 @@ describe("parsing the work order's documents", () => {
 
   it("keeps the issued number on a work_order_started refusal", () => {
     assert.equal(parseDocumentError({ error: "work_order_started" }), null);
+  });
+});
+
+describe("Approve vN in the viewer", () => {
+  it("shows only while vN's own file is on screen", () => {
+    assert.equal(showsApprove("v2", "v2", true), true);
+    assert.equal(showsApprove("v2", "v1", true), false);
+    assert.equal(showsApprove("v2", undefined, true), false);
+  });
+
+  it("hides offline", () => {
+    assert.equal(showsApprove("v2", "v2", false), false);
   });
 });

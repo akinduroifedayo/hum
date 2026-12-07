@@ -12,7 +12,10 @@ import type { DocumentsApi } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
 import { contentPath, showsNewestTag } from "../documents-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { showsKeepOnPhones } from "../work-order-documents-model.ts";
+import {
+  showsApprove,
+  showsKeepOnPhones,
+} from "../work-order-documents-model.ts";
 import { AddDocument } from "./AddDocument.tsx";
 
 type Panel = "history" | "note" | "archive" | null;
@@ -45,8 +48,12 @@ export function DocumentDialog({
   issuedVersionId?: string | null;
   /** The list row's Keep on phones state, for the Planner's switch. */
   keep?: boolean;
-  /** Approve vN with the file in view; answers the problem to show, or null once approved. */
-  approve?: { number: number; onApprove: () => Promise<string | null> };
+  /** Approve vN, shown only while that version's file is in view; answers the problem to show, or null once approved. */
+  approve?: {
+    versionId: string;
+    number: number;
+    onApprove: () => Promise<string | null>;
+  };
   notify: (text: string, done?: boolean) => void;
   /** `changed`: the list behind should load again. */
   onClose: (changed: boolean) => void;
@@ -248,7 +255,7 @@ export function DocumentDialog({
             {archived ? (
               <p className="doc-note-box">{words.archivedNote}</p>
             ) : null}
-            {approve && online ? (
+            {approve && showsApprove(approve.versionId, file?.id, online) ? (
               <ApproveVersion
                 number={approve.number}
                 onApprove={approve.onApprove}

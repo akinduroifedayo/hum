@@ -34,7 +34,11 @@ type Opened = {
   version?: string;
   issued?: string | null;
   keep?: boolean;
-  approve?: { number: number; onApprove: () => Promise<string | null> };
+  approve?: {
+    versionId: string;
+    number: number;
+    onApprove: () => Promise<string | null>;
+  };
 };
 
 type Confirm = {
@@ -112,6 +116,7 @@ export function WorkOrderDocuments({
   };
 
   const approveVersion = (version: VersionRef) => ({
+    versionId: version.version_id,
     number: version.number,
     onApprove: async () => {
       const result = await api.approve(version.version_id);

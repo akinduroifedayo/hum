@@ -97,6 +97,15 @@ export function sectionActions(
   };
 }
 
+/** Approve vN only with vN's own file on screen, so an approver can't approve a version they aren't looking at. */
+export function showsApprove(
+  approveVersionId: string,
+  shownVersionId: string | undefined,
+  online: boolean,
+): boolean {
+  return online && shownVersionId === approveVersionId;
+}
+
 export function showsKeepOnPhones(
   detail: Pick<DocumentDetail, "owner" | "powers" | "archived_at">,
   online: boolean,
