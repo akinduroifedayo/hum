@@ -1,3 +1,4 @@
+import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import { isObject } from "./parse.ts";
 import { type Action, can, isRole, type Role } from "./roles.ts";
@@ -30,20 +31,21 @@ export function isReadinessCheck(value: unknown): value is ReadinessCheckName {
   return (readinessChecks as readonly unknown[]).includes(value);
 }
 
-export const readinessCheckLabels: Record<ReadinessCheckName, string> = {
-  parts_kitted: t(
-    "session.work-order-readiness.readinessCheckLabels.parts_kitted",
-  ),
-  machine_available: t(
-    "session.work-order-readiness.readinessCheckLabels.machine_available",
-  ),
-  permit_or_lockout: t(
-    "session.work-order-readiness.readinessCheckLabels.permit_or_lockout",
-  ),
-  tools_or_contractor_booked: t(
-    "session.work-order-readiness.readinessCheckLabels.tools_or_contractor_booked",
-  ),
-};
+export const readinessCheckLabels: Record<ReadinessCheckName, string> =
+  perLanguage(() => ({
+    parts_kitted: t(
+      "session.work-order-readiness.readinessCheckLabels.parts_kitted",
+    ),
+    machine_available: t(
+      "session.work-order-readiness.readinessCheckLabels.machine_available",
+    ),
+    permit_or_lockout: t(
+      "session.work-order-readiness.readinessCheckLabels.permit_or_lockout",
+    ),
+    tools_or_contractor_booked: t(
+      "session.work-order-readiness.readinessCheckLabels.tools_or_contractor_booked",
+    ),
+  }));
 
 /** The role table row that lets a person mark each check (#159). */
 export const readinessMarkAction: Record<ReadinessCheckName, Action> = {

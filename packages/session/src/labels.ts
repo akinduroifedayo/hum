@@ -1,3 +1,4 @@
+import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import type { Units } from "./auth.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
@@ -153,13 +154,14 @@ export function codeProblem(kind: LabelKind, code: string): CodeProblem | null {
   return null;
 }
 
-export const CODE_MESSAGES: Record<CodeProblem | "code_taken", string> = {
-  blank: t("session.labels.CODE_MESSAGES.blank"),
-  too_long: t("session.labels.CODE_MESSAGES.too_long", { MAX_CODE_LENGTH }),
-  characters: t("session.labels.CODE_MESSAGES.characters"),
-  reserved: t("session.labels.CODE_MESSAGES.reserved"),
-  code_taken: t("session.labels.CODE_MESSAGES.code_taken"),
-};
+export const CODE_MESSAGES: Record<CodeProblem | "code_taken", string> =
+  perLanguage(() => ({
+    blank: t("session.labels.CODE_MESSAGES.blank"),
+    too_long: t("session.labels.CODE_MESSAGES.too_long", { MAX_CODE_LENGTH }),
+    characters: t("session.labels.CODE_MESSAGES.characters"),
+    reserved: t("session.labels.CODE_MESSAGES.reserved"),
+    code_taken: t("session.labels.CODE_MESSAGES.code_taken"),
+  }));
 
 // Print options ---------------------------------------------------------------
 

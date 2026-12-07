@@ -1,78 +1,88 @@
+import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import { type Action, level } from "./roles.ts";
 
-export const roleMatrixCopy = {
-  people: t("session.role-matrix.roleMatrixCopy.people"),
-  roles: t("session.role-matrix.roleMatrixCopy.roles"),
-  title: t("session.role-matrix.roleMatrixCopy.title"),
-  description: t("session.role-matrix.roleMatrixCopy.description"),
-  action: t("session.role-matrix.roleMatrixCopy.action"),
-  own: t("session.role-matrix.roleMatrixCopy.own"),
-  allowed: t("session.role-matrix.roleMatrixCopy.allowed"),
-  denied: t("session.role-matrix.roleMatrixCopy.denied"),
-} as const;
+export const roleMatrixCopy = perLanguage(
+  () =>
+    ({
+      people: t("session.role-matrix.roleMatrixCopy.people"),
+      roles: t("session.role-matrix.roleMatrixCopy.roles"),
+      title: t("session.role-matrix.roleMatrixCopy.title"),
+      description: t("session.role-matrix.roleMatrixCopy.description"),
+      action: t("session.role-matrix.roleMatrixCopy.action"),
+      own: t("session.role-matrix.roleMatrixCopy.own"),
+      allowed: t("session.role-matrix.roleMatrixCopy.allowed"),
+      denied: t("session.role-matrix.roleMatrixCopy.denied"),
+    }) as const,
+);
 
-export const roleMatrixGroups = [
-  {
-    name: t("session.role-matrix.roleMatrixGroups.name"),
-    actions: ["readSiteRecords"],
-  },
-  {
-    name: t("session.role-matrix.roleMatrixGroups.name.2"),
-    actions: [
-      "editAssetsAndLocations",
-      "flagEquipment",
-      "handleEquipmentFlag",
-      "moveAsset",
-      "retireAsset",
-      "scoreCriticality",
-      "editAssetTypes",
-      "printQrLabels",
-    ],
-  },
-  {
-    name: t("session.role-matrix.roleMatrixGroups.name.3"),
-    actions: ["seeAuditTrail", "exportAuditTrail"],
-  },
-  {
-    name: t("session.role-matrix.roleMatrixGroups.name.4"),
-    actions: ["settleOwnConflict", "settleAnyConflict"],
-  },
-  {
-    name: t("session.role-matrix.roleMatrixGroups.name.5"),
-    actions: ["managePeople", "inviteContractorGuest", "editSites"],
-  },
-  {
-    name: t("session.role-matrix.roleMatrixGroups.name.6"),
-    actions: [
-      "editDocuments",
-      "markDocumentNeedsUpdate",
-      "approveSafetyProcedure",
-    ],
-  },
-  {
-    name: t("session.role-matrix.roleMatrixGroups.name.7"),
-    actions: [
-      "planWorkOrders",
-      "lockWeek",
-      "editWorkOrders",
-      "startAndCompleteWork",
-      "editCrewsAndShifts",
-      "closeWorkOrders",
-      "moveBackOrCancelWorkOrders",
-      "overridePriority",
-      "recordAssetDowntime",
-      "correctAssetDowntime",
-      "chooseReadinessChecks",
-      "markMachineOrToolsCheck",
-      "markPermitOrLockoutCheck",
-      "markPartsKittedCheck",
-      "triageRequests",
-      "buildChecklists",
-      "confirmCloseOutForTechnician",
-    ],
-  },
-] as const satisfies readonly { name: string; actions: readonly Action[] }[];
+export const roleMatrixGroups = perLanguage(
+  () =>
+    [
+      {
+        name: t("session.role-matrix.roleMatrixGroups.name"),
+        actions: ["readSiteRecords"],
+      },
+      {
+        name: t("session.role-matrix.roleMatrixGroups.name.2"),
+        actions: [
+          "editAssetsAndLocations",
+          "flagEquipment",
+          "handleEquipmentFlag",
+          "moveAsset",
+          "retireAsset",
+          "scoreCriticality",
+          "editAssetTypes",
+          "printQrLabels",
+        ],
+      },
+      {
+        name: t("session.role-matrix.roleMatrixGroups.name.3"),
+        actions: ["seeAuditTrail", "exportAuditTrail"],
+      },
+      {
+        name: t("session.role-matrix.roleMatrixGroups.name.4"),
+        actions: ["settleOwnConflict", "settleAnyConflict"],
+      },
+      {
+        name: t("session.role-matrix.roleMatrixGroups.name.5"),
+        actions: ["managePeople", "inviteContractorGuest", "editSites"],
+      },
+      {
+        name: t("session.role-matrix.roleMatrixGroups.name.6"),
+        actions: [
+          "editDocuments",
+          "markDocumentNeedsUpdate",
+          "approveSafetyProcedure",
+        ],
+      },
+      {
+        name: t("session.role-matrix.roleMatrixGroups.name.7"),
+        actions: [
+          "planWorkOrders",
+          "lockWeek",
+          "editWorkOrders",
+          "startAndCompleteWork",
+          "editCrewsAndShifts",
+          "closeWorkOrders",
+          "moveBackOrCancelWorkOrders",
+          "overridePriority",
+          "recordAssetDowntime",
+          "correctAssetDowntime",
+          "chooseReadinessChecks",
+          "markMachineOrToolsCheck",
+          "markPermitOrLockoutCheck",
+          "markPartsKittedCheck",
+          "triageRequests",
+          "buildChecklists",
+          "confirmCloseOutForTechnician",
+        ],
+      },
+    ] as const satisfies readonly {
+      name: string;
+      actions: readonly Action[];
+    }[],
+);
 
 export function roleMatrixQualifier(action: Action): string | null {
   if (level(action) === "company")

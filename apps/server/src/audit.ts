@@ -5,6 +5,8 @@ import {
   updateRecord,
   withActor,
 } from "@hum/db";
+import { perLanguage } from "@hum/i18n";
+import { t } from "@hum/i18n/server";
 import {
   AI_FEATURES,
   type AuditEntryView,
@@ -18,6 +20,7 @@ import {
   type AuditTable,
   auditActivityKinds,
   auditKinds,
+  auditSourceName,
   auditSources,
   type CloseOutRule,
   closeOutFieldLabels,
@@ -46,6 +49,7 @@ import {
   readinessChecks,
   readinessOf,
   readinessStateWords,
+  roleName,
   roles,
   targetText,
   urgencies,
@@ -66,7 +70,7 @@ import {
   type AuditName,
   auditColumn,
   columnName,
-  NOT_AVAILABLE,
+  notAvailable,
   readsNames,
   type ShowContext,
   showValue,
@@ -131,12 +135,15 @@ export const OFFLINE_AFTER_MS = 60 * 1000;
 const SUBJECT_IS_PERSON = ["site_member", "login", "sign_in_failure"];
 /** A document's entries belong to its owner's Activity (#172). */
 const DOCUMENT_TABLES = ["document", "document_version", "document_note"];
+// i18n-ignore: SQL syntax and audit codes
 const DOCUMENT_TABLES_SQL = "('document', 'document_version', 'document_note')";
 /** The document an entry is about: the row itself, or the one its version or note is on. */
+// i18n-ignore: SQL syntax and audit codes
 const DOCUMENT_OWNER_SQL = `hum_document_owner(CASE WHEN e.table_name = 'document' THEN e.record_id
   ELSE (e.after_value ->> 'document_id')::uuid END)`;
 
 /** A site's settings and locked weeks (#175): their entries are about the site. */
+// i18n-ignore: SQL syntax and audit codes
 const SITE_SETTING_SQL =
   "('site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week')";
 
@@ -188,10 +195,12 @@ const UUID_RE =
   "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
 const CURSOR = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)\|(\d{1,19})$/;
 
+// i18n-ignore: SQL syntax and audit codes
 const SOURCE_SQL = `CASE WHEN e.source = 'hum' OR e.table_name = 'sign_in_failure' THEN 'Hum'
   WHEN e.source = 'import' THEN 'Import' WHEN e.source = 'sensor_feed' THEN 'Sensor feed'
   WHEN e.source = 'agent' THEN 'Agent' ELSE 'Person' END`;
 
+// i18n-ignore: SQL syntax and audit codes
 const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print' THEN 'Assets'
   WHEN 'location' THEN 'Locations' WHEN 'asset_type' THEN 'Asset types'
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
@@ -213,6 +222,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   ELSE 'People and roles' END`;
 
 /** The Activity kind of an entry; `changed` is its changed columns. */
+// i18n-ignore: SQL syntax and audit codes
 const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
@@ -479,6 +489,7 @@ interface Conditions {
   activity?: string;
 }
 
+// i18n-ignore: SQL filter predicates
 function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
   const c: Conditions = {};
   if (filter.record) {
@@ -577,10 +588,12 @@ async function readRows(
   if (filter.cursor) {
     const cursor = decodeCursor(filter.cursor);
     if (!cursor) throw new BadCursor();
+    // i18n-ignore: SQL cursor predicate
     after = `(e.sort_at, e.id) < (${sql.add(cursor.at)}::timestamptz, ${sql.add(cursor.id)}::bigint)`;
   }
   const people = sql.add(viewer.people);
   const site = sql.add(viewer.siteId);
+  // i18n-ignore: SQL and its LIMIT clause
   const res = await db.query<Row>(
     `WITH ${base}
      SELECT ${PAGE_COLUMNS},
@@ -750,7 +763,7 @@ async function readNames(
   );
 }
 
-const CLASHED = "Two values clashed";
+const clashed = (): string => t("server.audit.CLASHED");
 
 /** A two-value clash Hum opened, never a late entry. */
 function isClash(row: Row): boolean {
@@ -783,7 +796,7 @@ function clashField(row: Row, context: ShowContext): AuditField {
   const show = (column: string) =>
     showValue("sync_conflict", column, row.after_value[column], context);
   return {
-    name: label !== field ? label : "Field",
+    name: label !== field ? label : t("server.audit.clashField.name"),
     before: show("server_value"),
     after: show("client_value"),
   };
@@ -812,7 +825,9 @@ function notedFields(
         name: shown.name,
         before: showValue(table, column, was[column], context),
         after:
-          value === null ? "Cleared" : showValue(table, column, value, context),
+          value === null
+            ? t("server.audit.notedFields.after")
+            : showValue(table, column, value, context),
       },
     ];
   });
@@ -849,15 +864,19 @@ function nameplateFields(
   ) as Record<string, unknown>;
   const typeValue = (id: string, value: unknown): string | null => {
     if (value === null || value === undefined) return null;
-    if (typeof value === "boolean") return value ? "Yes" : "No";
+    if (typeof value === "boolean")
+      return value
+        ? t("server.audit.nameplateFields.typeValue")
+        : t("server.audit.nameplateFields.typeValue.2");
     if (typeof value === "number") return String(value);
     if (typeof value === "string" && names.get(id)?.typeField?.choice)
-      return names.get(value)?.name ?? NOT_AVAILABLE;
+      return names.get(value)?.name ?? notAvailable();
     return String(value);
   };
   const named = (key: string) => {
     const id = nameplateFieldId(key as NameplateLedgerField["key"]);
-    if (id !== null) return names.get(id)?.name ?? "Field";
+    if (id !== null)
+      return names.get(id)?.name ?? t("server.audit.nameplateFields.named");
     return columnName("asset", key === "asset_type" ? "asset_type_id" : key);
   };
   const shown = (key: string, value: unknown) => {
@@ -900,7 +919,7 @@ function nameplateFields(
     );
   for (const [id, value] of extra)
     fields.push({
-      name: names.get(id)?.name ?? "Field",
+      name: names.get(id)?.name ?? t("server.audit.nameplateFields.name"),
       before: null,
       after: typeValue(id, value),
       nameplate: "also",
@@ -957,9 +976,13 @@ function fieldsOf(
     const ended = action === "Access ended";
     return [
       {
-        name: "Access",
-        before: ended ? "Active" : "Access ended",
-        after: ended ? "Access ended" : "Active",
+        name: t("server.audit.fieldsOf.name"),
+        before: ended
+          ? t("server.audit.fieldsOf.before")
+          : t("server.audit.fieldsOf.before.2"),
+        after: ended
+          ? t("server.audit.fieldsOf.after")
+          : t("server.audit.fieldsOf.after.2"),
       },
     ];
   }
@@ -981,9 +1004,16 @@ function fieldsOf(
   if (row.action === "remove" || row.action === "restore") {
     const removed = row.action === "remove";
     fields.push({
-      name: row.table_name === "asset_type" ? "Archived" : "Removed",
-      before: removed ? "No" : "Yes",
-      after: removed ? "Yes" : "No",
+      name:
+        row.table_name === "asset_type"
+          ? t("server.audit.fieldsOf.name.2")
+          : t("server.audit.fieldsOf.name.3"),
+      before: removed
+        ? t("server.audit.fieldsOf.before.3")
+        : t("server.audit.fieldsOf.before.4"),
+      after: removed
+        ? t("server.audit.fieldsOf.after.3")
+        : t("server.audit.fieldsOf.after.4"),
     });
   }
   // A late entry shows why it was late, a reject's reason and, kept as a
@@ -1019,7 +1049,7 @@ function fieldsOf(
       row.table_name === "work_order" &&
       row.action === "create" &&
       key === "priority"
-        ? "Priority given"
+        ? t("server.audit.fieldsOf.name.4")
         : column.name;
     fields.push({ name, before, after });
   }
@@ -1044,7 +1074,11 @@ function readinessFields(was: unknown, now: unknown): AuditField[] {
       after: readinessStateWords(a),
     });
     if (a?.note && a.marked_at !== b?.marked_at)
-      fields.push({ name: "Note", before: null, after: a.note });
+      fields.push({
+        name: t("server.audit.readinessFields.name"),
+        before: null,
+        after: a.note,
+      });
   }
   return fields;
 }
@@ -1056,12 +1090,12 @@ function readinessAction(was: unknown, now: unknown): string {
   const same =
     before.length === after.length &&
     before.every((c, i) => c.check === after[i]?.check);
-  if (!same) return "Readiness checks changed";
+  if (!same) return t("server.audit.readinessAction");
   const marked = after.find((c, i) => c.met !== before[i]?.met);
-  if (!marked) return "Readiness checks changed";
+  if (!marked) return t("server.audit.readinessAction");
   return marked.met
-    ? "Readiness check marked met"
-    : "Readiness check set back to not met";
+    ? t("server.audit.readinessAction.2")
+    : t("server.audit.readinessAction.3");
 }
 
 /** A flag's entry: what was sent, and how it was handled. A photo shows as words, never bytes. */
@@ -1087,10 +1121,10 @@ function flagFields(row: Row, show: Show): AuditField[] {
       name: columnName("equipment_flag", "photo_id"),
       before: null,
       after: !after.photo_id
-        ? "Removed"
+        ? t("server.audit.flagFields.after")
         : before.photo_id
-          ? "Replaced"
-          : "Added",
+          ? t("server.audit.flagFields.after.2")
+          : t("server.audit.flagFields.after.3"),
     });
   if (row.action !== "create" && changed.has("status")) {
     add("status", before.status, after.status);
@@ -1099,8 +1133,12 @@ function flagFields(row: Row, show: Show): AuditField[] {
       fields.push({
         name: columnName("equipment_flag", "withdrawn"),
         before: null,
-        after:
-          `Withdrawn by ${typeof after.handled_by_name === "string" ? after.handled_by_name : ""}`.trim(),
+        after: t("server.audit.flagFields.after.4", {
+          value:
+            typeof after.handled_by_name === "string"
+              ? after.handled_by_name
+              : "",
+        }).trim(),
       });
     else if (after.reason || before.reason)
       add("reason", before.reason, after.reason);
@@ -1122,15 +1160,18 @@ function priorityFields(row: Row): AuditField[] {
       const after = now.priority_table[urgency][level];
       if (before !== after)
         fields.push({
-          name: `${urgencyLabels[urgency]} · Crit ${level}`,
-          before: `Priority ${before}`,
-          after: `Priority ${after}`,
+          name: t("server.audit.priorityFields.name", {
+            urgencyLabels: urgencyLabels[urgency],
+            level,
+          }),
+          before: t("server.audit.priorityFields.before", { before }),
+          after: t("server.audit.priorityFields.after", { after }),
         });
     }
   for (const p of priorities)
     if (was.targets[p] !== now.targets[p])
       fields.push({
-        name: `Priority ${p} finish within`,
+        name: t("server.audit.priorityFields.name.2", { p }),
         before: targetText(was.targets[p]),
         after: targetText(now.targets[p]),
       });
@@ -1151,12 +1192,16 @@ function closeOutSettingFields(row: Row): AuditField[] {
   const ruleText = (rule: CloseOutRule) =>
     [
       rule.required.length === 0
-        ? "Nothing required"
+        ? t("server.audit.closeOutSettingFields.ruleText")
         : rule.required.map((f) => closeOutFieldLabels[f]).join(", "),
-      ...(rule.close_automatically ? ["Close automatically"] : []),
+      ...(rule.close_automatically
+        ? [t("server.audit.closeOutSettingFields.ruleText.2")]
+        : []),
     ].join(" · ");
   const state = (e: PickEntry) =>
-    e.retired_at === null ? e.name : `${e.name} (retired)`;
+    e.retired_at === null
+      ? e.name
+      : t("server.audit.closeOutSettingFields.state", { name: e.name });
   for (const type of workTypes) {
     const before = ruleText(was.rules[type]);
     const after = ruleText(now.rules[type]);
@@ -1190,12 +1235,14 @@ function holdReasonFields(row: Row): AuditField[] {
   const was = new Map(read(row.before_value).map((r) => [r.key, r]));
   const fields: AuditField[] = [];
   const state = (r: HoldReason) =>
-    r.retired_at === null ? r.name : `${r.name} (retired)`;
+    r.retired_at === null
+      ? r.name
+      : t("server.audit.holdReasonFields.state", { name: r.name });
   for (const r of read(row.after_value)) {
     const old = was.get(r.key);
     if (!old || state(old) !== state(r))
       fields.push({
-        name: "Hold reason",
+        name: t("server.audit.holdReasonFields.name"),
         before: old ? state(old) : null,
         after: state(r),
       });
@@ -1203,7 +1250,8 @@ function holdReasonFields(row: Row): AuditField[] {
   return fields;
 }
 
-const onOff = (value: unknown) => (value === false ? "Off" : "On");
+const onOff = (value: unknown) =>
+  value === false ? t("server.audit.onOff") : t("server.audit.onOff.2");
 
 function aiFields(row: Row, show: Show): AuditField[] {
   const before = row.before_value ?? {};
@@ -1219,9 +1267,12 @@ function aiFields(row: Row, show: Show): AuditField[] {
       });
   if (changed.has("secret_replaced_at") && after.secret_replaced_at)
     fields.push({
-      name: after.slot_mode === "own_key" ? "API key" : "Access token",
+      name:
+        after.slot_mode === "own_key"
+          ? t("server.audit.aiFields.name")
+          : t("server.audit.aiFields.name.2"),
       before: null,
-      after: "Replaced",
+      after: t("server.audit.aiFields.after"),
     });
   if (changed.has("features")) {
     const was = (before.features ?? {}) as Record<string, unknown>;
@@ -1289,33 +1340,34 @@ function documentFields(row: Row, show: Show): AuditField[] {
   }
 }
 
-const EVENT_ACTIONS: Record<string, string> = {
-  created: "Work order created",
-  moved: "Status changed",
-  moved_back: "Moved back one status",
-  cancelled: "Work order cancelled",
-  closed: "Work order closed",
-  reopened: "Work order reopened",
-  priority_changed: "Priority changed",
-  held: "Put on hold",
-  resumed: "Resumed",
-  hold_undone: "Hold undone",
-  state: "State changed",
-  move: "Moved",
-  retire: "Retired",
-  restore: "Restored",
-  moved_with_parent: "Moved with its parent",
-  moved_up: "Moved up",
-  retired_with_parent: "Retired with its parent",
-};
+const EVENT_ACTIONS: Record<string, string> = perLanguage(() => ({
+  created: t("server.audit.EVENT_ACTIONS.created"),
+  moved: t("server.audit.EVENT_ACTIONS.moved"),
+  moved_back: t("server.audit.EVENT_ACTIONS.moved_back"),
+  cancelled: t("server.audit.EVENT_ACTIONS.cancelled"),
+  closed: t("server.audit.EVENT_ACTIONS.closed"),
+  reopened: t("server.audit.EVENT_ACTIONS.reopened"),
+  priority_changed: t("server.audit.EVENT_ACTIONS.priority_changed"),
+  held: t("server.audit.EVENT_ACTIONS.held"),
+  resumed: t("server.audit.EVENT_ACTIONS.resumed"),
+  hold_undone: t("server.audit.EVENT_ACTIONS.hold_undone"),
+  state: t("server.audit.EVENT_ACTIONS.state"),
+  move: t("server.audit.EVENT_ACTIONS.move"),
+  retire: t("server.audit.EVENT_ACTIONS.retire"),
+  restore: t("server.audit.EVENT_ACTIONS.restore"),
+  moved_with_parent: t("server.audit.EVENT_ACTIONS.moved_with_parent"),
+  moved_up: t("server.audit.EVENT_ACTIONS.moved_up"),
+  retired_with_parent: t("server.audit.EVENT_ACTIONS.retired_with_parent"),
+}));
 
 function actionOf(row: Row, viewer: Viewer): string {
   const after = row.after_value;
   const before = row.before_value ?? {};
   const changed = new Set(row.changed);
   if (row.event_kind === "closed" && row.created_by === AUTO_CLOSE_ACTOR)
-    return "Work order closed automatically";
-  if (row.event_kind) return EVENT_ACTIONS[row.event_kind] ?? "Edited";
+    return t("server.audit.actionOf");
+  if (row.event_kind)
+    return EVENT_ACTIONS[row.event_kind] ?? t("server.audit.actionOf.2");
   if (row.table_name === "work_order" && row.action === "update") {
     const schedule = [
       "scheduled_day",
@@ -1325,78 +1377,97 @@ function actionOf(row: Row, viewer: Viewer): string {
     const people = ["lead_id", "assignee_ids", "crew_id"];
     const only = (cols: string[]) =>
       changed.size > 0 && [...changed].every((c) => cols.includes(c));
-    if (only(schedule)) return "Day and shift set";
-    if (only(people)) return "Lead and others set";
-    if (only([...schedule, ...people])) return "Assigned and scheduled";
+    if (only(schedule)) return t("server.audit.actionOf.3");
+    if (only(people)) return t("server.audit.actionOf.4");
+    if (only([...schedule, ...people])) return t("server.audit.actionOf.5");
   }
   switch (row.table_name) {
     case "equipment_flag":
-      if (row.action === "create") return "Flag raised";
+      if (row.action === "create") return t("server.audit.actionOf.6");
       if (changed.has("status")) {
         if (after.status === "added")
-          return after.added_new ? "Asset added from flag" : "Flag attached";
-        return after.withdrawn ? "Flag withdrawn" : "Flag dismissed";
+          return after.added_new
+            ? t("server.audit.actionOf.7")
+            : t("server.audit.actionOf.8");
+        return after.withdrawn
+          ? t("server.audit.actionOf.9")
+          : t("server.audit.actionOf.10");
       }
-      return "Flag edited";
+      return t("server.audit.actionOf.11");
     case "request":
       return after.state === "approved"
-        ? "Request approved into this work order"
+        ? t("server.audit.actionOf.12")
         : after.state === "merged"
-          ? "Request merged into this work order"
-          : "Request rejected";
+          ? t("server.audit.actionOf.13")
+          : t("server.audit.actionOf.14");
     case "media": {
-      const what = after.kind === "recording" ? "Recording" : "Photo";
-      if (row.action === "create") return `${what} added`;
-      if (row.action === "remove") return `${what} deleted`;
+      const what =
+        after.kind === "recording"
+          ? t("server.audit.actionOf.what")
+          : t("server.audit.actionOf.what.2");
+      if (row.action === "create")
+        return t("server.audit.actionOf.15", { what });
+      if (row.action === "remove")
+        return t("server.audit.actionOf.16", { what });
       if (changed.has("purged_at"))
-        return `${what} cleared after the time the site keeps it`;
+        return t("server.audit.actionOf.17", { what });
       if (changed.has("missing_at"))
-        return after.missing_at ? "Marked missing" : "Arrived, mark cleared";
-      return `${what} uploaded and verified`;
+        return after.missing_at
+          ? t("server.audit.actionOf.18")
+          : t("server.audit.actionOf.19");
+      return t("server.audit.actionOf.20", { what });
     }
     case "document":
       if (row.action === "create")
         return after.kind === "instruction"
-          ? "Work instruction added"
-          : "Document added";
-      if (changed.has("archived_at")) return "Document archived";
+          ? t("server.audit.actionOf.21")
+          : t("server.audit.actionOf.22");
+      if (changed.has("archived_at")) return t("server.audit.actionOf.23");
       if (changed.has("issued_version_id"))
         return before.issued_version_id
-          ? `Work order moved to version ${row.issued_number}`
-          : `Issued with version ${row.issued_number}`;
+          ? t("server.audit.actionOf.24", {
+              issued_number: String(row.issued_number),
+            })
+          : t("server.audit.actionOf.25", {
+              issued_number: String(row.issued_number),
+            });
       if (changed.has("keep_on_phones"))
         return after.keep_on_phones
-          ? "Kept on phones"
-          : "No longer kept on phones";
-      return "Document edited";
+          ? t("server.audit.actionOf.26")
+          : t("server.audit.actionOf.27");
+      return t("server.audit.actionOf.28");
     case "document_version":
-      if (row.action === "create") return "New version upload started";
-      if (changed.has("verified_at")) return "Version uploaded and verified";
-      if (changed.has("approved_at")) return "Safety procedure approved";
-      return "Version edited";
+      if (row.action === "create") return t("server.audit.actionOf.29");
+      if (changed.has("verified_at")) return t("server.audit.actionOf.30");
+      if (changed.has("approved_at")) return t("server.audit.actionOf.31");
+      return t("server.audit.actionOf.32");
     case "document_note":
-      if (row.action === "create") return "Marked Needs update";
-      if (changed.has("settled_at"))
-        return "Needs update settled by a new version";
-      return "Note edited";
+      if (row.action === "create") return t("server.audit.actionOf.33");
+      if (changed.has("settled_at")) return t("server.audit.actionOf.34");
+      return t("server.audit.actionOf.35");
     case "label_print":
-      if (after.handoff === "download") return "Downloaded QR label PDF";
-      if (after.handoff === "share") return "Opened QR labels to share";
-      return "Opened QR labels for print";
+      if (after.handoff === "download") return t("server.audit.actionOf.36");
+      if (after.handoff === "share") return t("server.audit.actionOf.37");
+      return t("server.audit.actionOf.38");
     case "asset_type":
-      if (row.action === "remove") return "Archived";
-      if (row.action === "restore") return "Brought back";
+      if (row.action === "remove") return t("server.audit.actionOf.39");
+      if (row.action === "restore") return t("server.audit.actionOf.40");
       break;
     case "site_member":
-      if (row.action === "create") return "Added to the site";
-      if (row.action === "remove") return "Removed from the site";
-      return `Roles changed at ${viewer.siteName}`;
+      if (row.action === "create") return t("server.audit.actionOf.41");
+      if (row.action === "remove") return t("server.audit.actionOf.42");
+      return t("server.audit.actionOf.43", { siteName: viewer.siteName });
     case "person":
-      if (row.action === "create") return `Added to ${viewer.organisationName}`;
+      if (row.action === "create")
+        return t("server.audit.actionOf.44", {
+          organisationName: viewer.organisationName,
+        });
       if (row.action === "update" && changed.has("access_ended_at"))
-        return after.access_ended_at ? "Access ended" : "Access restored";
+        return after.access_ended_at
+          ? t("server.audit.actionOf.45")
+          : t("server.audit.actionOf.46");
       if (row.action === "update" && changed.has("company_role"))
-        return "Company role changed";
+        return t("server.audit.actionOf.47");
       break;
     case "login":
       if (
@@ -1404,123 +1475,137 @@ function actionOf(row: Row, viewer: Viewer): string {
         after.failures_cleared_at &&
         changed.has("failures_cleared_at")
       )
-        return "Sign-in unlocked";
+        return t("server.audit.actionOf.48");
       if (after.link_kind && changed.has("link_expires_at"))
         return after.link_kind === "invite"
-          ? "Invite link copied"
-          : "Reset link copied";
+          ? t("server.audit.actionOf.49")
+          : t("server.audit.actionOf.50");
       if (
         before.link_kind === "reset" &&
         !after.link_kind &&
         row.created_by === after.person_id
       )
-        return "Password set from a reset link";
+        return t("server.audit.actionOf.51");
       if (row.action === "update" && changed.has("email"))
-        return "Email changed";
+        return t("server.audit.actionOf.52");
       break;
     case "sign_in_failure":
-      return "Sign-in locked after 10 wrong tries";
+      return t("server.audit.actionOf.53");
     case "site_ai_setting":
-      return "AI settings changed";
+      return t("server.audit.actionOf.54");
     case "site_priority_setting":
-      return "Work priority changed";
+      return t("server.audit.actionOf.55");
     case "site_hold_reasons":
-      return "Hold reasons changed";
+      return t("server.audit.actionOf.56");
     case "asset_downtime":
-      if (row.action === "create") return "Downtime recorded";
+      if (row.action === "create") return t("server.audit.actionOf.57");
       if (
         after.correction_reason &&
         (before.restarted_at ||
           changed.has("correction_reason") ||
           changed.has("stopped_at"))
       )
-        return "Downtime corrected";
-      return "Asset restarted";
+        return t("server.audit.actionOf.58");
+      return t("server.audit.actionOf.59");
     case "site_closeout_setting":
-      return "Close-out settings changed";
+      return t("server.audit.actionOf.60");
     case "planner_week":
-      return after.locked ? "Week locked" : "Week unlocked";
+      return after.locked
+        ? t("server.audit.actionOf.61")
+        : t("server.audit.actionOf.62");
     case "work_order_closeout":
       // Q8: "Confirmed by Sam Kim for Dana Reyes" in Activity and the trail.
       if (after.confirmed_at && changed.has("confirmed_at"))
         return typeof after.confirmed_for_name === "string"
-          ? `Close-out confirmed for ${after.confirmed_for_name}`
-          : "Close-out confirmed";
-      return "Close-out edited";
+          ? t("server.audit.actionOf.63", {
+              confirmed_for_name: after.confirmed_for_name,
+            })
+          : t("server.audit.actionOf.64");
+      return t("server.audit.actionOf.65");
     case "checklist_step":
       if (row.action === "create")
         return after.from_template_id
-          ? "Checklist step added from a template"
-          : "Checklist step added";
-      if (row.action === "remove") return "Checklist step removed";
+          ? t("server.audit.actionOf.66")
+          : t("server.audit.actionOf.67");
+      if (row.action === "remove") return t("server.audit.actionOf.68");
       if (changed.size === 1 && changed.has("position"))
-        return "Checklist steps reordered";
-      return "Checklist step edited";
+        return t("server.audit.actionOf.69");
+      return t("server.audit.actionOf.70");
     case "checklist_result":
-      return "Checklist result recorded";
+      return t("server.audit.actionOf.71");
     case "checklist_signoff":
-      return "Checklist signed off";
+      return t("server.audit.actionOf.72");
     case "checklist_template":
-      if (row.action === "create") return "Checklist template saved";
+      if (row.action === "create") return t("server.audit.actionOf.73");
       if (changed.has("retired_at"))
         return after.retired_at
-          ? "Checklist template retired"
-          : "Checklist template brought back";
-      return "Checklist template edited";
+          ? t("server.audit.actionOf.74")
+          : t("server.audit.actionOf.75");
+      return t("server.audit.actionOf.76");
     case "work_order_time": {
-      const onHold = row.while_on_hold ? " · logged while on hold" : "";
-      if (after.kind === "start") return `Timer started${onHold}`;
-      if (after.kind === "manual") return `Time added${onHold}`;
+      const onHold = row.while_on_hold ? t("server.audit.actionOf.onHold") : "";
+      if (after.kind === "start")
+        return t("server.audit.actionOf.77", { onHold });
+      if (after.kind === "manual")
+        return t("server.audit.actionOf.78", { onHold });
       if (after.stop_reason === "hold" || after.hold_id)
-        return "Timer stopped by On hold";
+        return t("server.audit.actionOf.79");
       if (after.stop_reason === "switched")
-        return `Timer paused for another work order${onHold}`;
-      if (after.stop_reason === "completed") return "Timer stopped by Complete";
-      return `Timer stopped${onHold}`;
+        return t("server.audit.actionOf.80", { onHold });
+      if (after.stop_reason === "completed")
+        return t("server.audit.actionOf.81");
+      return t("server.audit.actionOf.82", { onHold });
     }
     case "site_shift":
     case "site_crew": {
-      const thing = row.table_name === "site_shift" ? "Shift" : "Crew";
-      if (row.action === "create") return `${thing} added`;
+      const thing =
+        row.table_name === "site_shift"
+          ? t("server.audit.actionOf.thing")
+          : t("server.audit.actionOf.thing.2");
+      if (row.action === "create")
+        return t("server.audit.actionOf.83", { thing });
       if (changed.has("archived_at"))
-        return after.archived_at ? `${thing} archived` : `${thing} restored`;
-      return `${thing} changed`;
+        return after.archived_at
+          ? t("server.audit.actionOf.84", { thing })
+          : t("server.audit.actionOf.85", { thing });
+      return t("server.audit.actionOf.86", { thing });
     }
     case "sync_conflict":
       if (after.route === "review_queue") {
-        if (row.action === "create") return "Late entry received";
+        if (row.action === "create") return t("server.audit.actionOf.87");
         if (after.status === "resolved" && before.status !== "resolved")
           return after.resolution === "rejected"
-            ? "Late entry rejected"
+            ? t("server.audit.actionOf.88")
             : after.resolution === "noted"
-              ? "Late entry kept as note"
-              : "Late entry accepted";
+              ? t("server.audit.actionOf.89")
+              : t("server.audit.actionOf.90");
         if (after.status === "open" && before.status === "resolved")
           return row.created_by.startsWith("system:")
-            ? "Late entry opened again"
-            : "Decision undone";
+            ? t("server.audit.actionOf.91")
+            : t("server.audit.actionOf.92");
         break;
       }
-      if (row.action === "create") return "Conflict opened";
+      if (row.action === "create") return t("server.audit.actionOf.93");
       if (after.status === "resolved" && before.status !== "resolved")
-        return "Conflict settled";
+        return t("server.audit.actionOf.94");
       if (after.status === "open" && before.status === "resolved")
-        return "Choice undone";
+        return t("server.audit.actionOf.95");
       break;
     case "sync_change":
       if (after.op === "discard" && after.outcome === "applied")
-        return "Not applied change discarded";
+        return t("server.audit.actionOf.96");
       if (typeof after.resends === "string" && after.outcome !== "refused")
-        return "Corrected change resent";
+        return t("server.audit.actionOf.97");
       if (after.reason === "settled_first")
-        return "Choice not applied, settled first";
-      return "Change not applied";
+        return t("server.audit.actionOf.98");
+      return t("server.audit.actionOf.99");
     case "asset":
       if (row.action !== "update") break;
-      if (changed.has("state") && after.state === "retired") return "Retired";
+      if (changed.has("state") && after.state === "retired")
+        return t("server.audit.actionOf.100");
       if (changed.has("location_id") || changed.has("parent_id"))
-        return "Moved";
-      if (changed.has("state")) return "State changed";
+        return t("server.audit.actionOf.101");
+      if (changed.has("state")) return t("server.audit.actionOf.102");
       break;
     case "work_order":
       if (row.action === "update" && changed.has("readiness"))
@@ -1532,24 +1617,24 @@ function actionOf(row: Row, viewer: Viewer): string {
         changed.size > 0 &&
         [...changed].every((k) => k === "parent_id")
       )
-        return "Moved";
+        return t("server.audit.actionOf.101");
       break;
   }
   return {
-    create: "Added",
-    update: "Edited",
-    remove: "Removed",
-    restore: "Restored",
+    create: t("server.audit.actionOf.create"),
+    update: t("server.audit.actionOf.update"),
+    remove: t("server.audit.actionOf.remove"),
+    restore: t("server.audit.actionOf.restore"),
   }[row.action];
 }
 
 function actorName(row: Row): string {
   if (row.actor_name) return row.actor_name;
   // An event keeps a system actor's id as its name; the trail says Hum.
-  if (row.created_by.startsWith("system:")) return "Hum";
+  if (row.created_by.startsWith("system:")) return t("server.audit.actorName");
   if (row.event_actor_name) return row.event_actor_name;
   if (row.current_name) return row.current_name;
-  return "Unknown person";
+  return t("server.audit.actorName.2");
 }
 
 function toView(
@@ -1587,11 +1672,11 @@ function toView(
   const clash = forDisplay && isClash(row);
   const ledger = nameplateOf(row);
   const action = clash
-    ? CLASHED
+    ? clashed()
     : ledger
-      ? "Added from a nameplate photo"
+      ? t("server.audit.toView.action")
       : created && row.table_name === "asset" && location
-        ? `Added in ${location}`
+        ? t("server.audit.toView.action.2", { location })
         : actionOf(row, viewer);
   return {
     id: row.id,
@@ -1602,7 +1687,7 @@ function toView(
       row.label ??
       (typeof row.after_value.name === "string"
         ? row.after_value.name
-        : "Unknown record"),
+        : t("server.audit.toView.name")),
     kind: row.kind,
     activityKind: row.activity,
     action,
@@ -1721,13 +1806,16 @@ export function csvCell(value: string | null): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
-const csvNameplateDecision = {
-  confirmed: "Confirmed",
-  edited: "Edited",
-  cleared: "Cleared",
-  typed: "",
-  also: "",
-} satisfies Record<NonNullable<AuditField["nameplate"]>, string>;
+const csvNameplateDecision = perLanguage(
+  () =>
+    ({
+      confirmed: t("server.audit.csvNameplateDecision.confirmed"),
+      edited: t("server.audit.csvNameplateDecision.edited"),
+      cleared: t("server.audit.csvNameplateDecision.cleared"),
+      typed: "",
+      also: "",
+    }) satisfies Record<NonNullable<AuditField["nameplate"]>, string>,
+);
 
 /** The export (DESIGN.md, Export CSV dialog): one row per field changed, never grouped. */
 export function auditCsv(
@@ -1736,26 +1824,26 @@ export function auditCsv(
   emails: boolean,
 ): string {
   const header = [
-    `When made (${timeZone})`,
-    "When made (UTC)",
-    `Received by Hum (${timeZone})`,
-    "Received by Hum (UTC)",
-    "Made offline",
-    "Device clock ahead",
-    "Company-wide",
-    "Source",
-    "Run",
-    "Who",
-    "Role",
-    ...(emails ? ["Email"] : []),
-    "Record code",
-    "Record name",
-    "Change",
-    "Field",
-    "Was",
-    "Now",
-    "AI decision",
-    "Reason",
+    t("server.audit.auditCsv.header", { timeZone }),
+    t("server.audit.auditCsv.header.2"),
+    t("server.audit.auditCsv.header.3", { timeZone }),
+    t("server.audit.auditCsv.header.4"),
+    t("server.audit.auditCsv.header.5"),
+    t("server.audit.auditCsv.header.6"),
+    t("server.audit.auditCsv.companyWide"),
+    t("server.audit.auditCsv.header.7"),
+    t("server.audit.auditCsv.header.8"),
+    t("server.audit.auditCsv.header.9"),
+    t("server.audit.auditCsv.header.10"),
+    ...(emails ? [t("server.audit.auditCsv.header.11")] : []),
+    t("server.audit.auditCsv.header.12"),
+    t("server.audit.auditCsv.header.13"),
+    t("server.audit.auditCsv.header.14"),
+    t("server.audit.auditCsv.header.15"),
+    t("server.audit.auditCsv.header.16"),
+    t("server.audit.auditCsv.header.17"),
+    t("server.audit.auditCsv.header.18"),
+    t("server.audit.auditCsv.header.19"),
   ];
   const siteTime = new Intl.DateTimeFormat("sv-SE", {
     timeZone,
@@ -1771,7 +1859,7 @@ export function auditCsv(
     const made = siteTime.format(new Date(e.madeAt));
     const received = siteTime.format(new Date(e.receivedAt));
     const role = e.actorRole
-      ? `${e.actorRole}${e.companyRole ? " (company)" : ""}`
+      ? `${roleName(e.actorRole)}${e.companyRole ? t("server.audit.auditCsv.role") : ""}`
       : "";
     const fields = e.fields.length > 0 ? e.fields : [null];
     for (const field of fields)
@@ -1781,10 +1869,14 @@ export function auditCsv(
           e.madeAt,
           received,
           e.receivedAt,
-          e.offline ? "Yes" : "No",
-          e.clockAhead ? "Yes" : "No",
-          e.companyWide ? "Yes" : "No",
-          e.source,
+          e.offline ? t("server.audit.auditCsv") : t("server.audit.auditCsv.2"),
+          e.clockAhead
+            ? t("server.audit.auditCsv")
+            : t("server.audit.auditCsv.2"),
+          e.companyWide
+            ? t("server.audit.auditCsv")
+            : t("server.audit.auditCsv.2"),
+          auditSourceName(e.source),
           "",
           e.actorName,
           role,
@@ -1822,6 +1914,7 @@ interface ExportRow {
   deleted_at: Date | null;
 }
 
+// i18n-ignore: SQL syntax and audit codes
 const EXPORT_COLUMNS = `id::text, person_id::text, site_id::text, filter,
   with_emails, with_company_document_notes, state, entry_count, created_at, updated_at, finished_at,
   expires_at, deleted_at`;

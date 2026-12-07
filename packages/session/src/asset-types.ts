@@ -1,3 +1,4 @@
+import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import { isObject, SessionViewError, str } from "./parse.ts";
 
@@ -17,13 +18,13 @@ export const fieldKinds = [
 
 export type FieldKind = (typeof fieldKinds)[number];
 
-export const fieldKindLabels: Record<FieldKind, string> = {
+export const fieldKindLabels: Record<FieldKind, string> = perLanguage(() => ({
   text: t("session.asset-types.fieldKindLabels.text"),
   number: t("session.asset-types.fieldKindLabels.number"),
   date: t("session.asset-types.fieldKindLabels.date"),
   choice: t("session.asset-types.fieldKindLabels.choice"),
   boolean: t("session.asset-types.fieldKindLabels.boolean"),
-};
+}));
 
 export function isFieldKind(value: unknown): value is FieldKind {
   return (fieldKinds as readonly unknown[]).includes(value);
@@ -46,18 +47,19 @@ export const criticalityQuestions: readonly CriticalityQuestion[] = [
   "repairCost",
 ];
 
-export const criticalityLabels: Record<CriticalityQuestion, string> = {
-  safety: t("session.asset-types.criticalityLabels.safety"),
-  production: t("session.asset-types.criticalityLabels.production"),
-  quality: t("session.asset-types.criticalityLabels.quality"),
-  repairCost: t("session.asset-types.criticalityLabels.repairCost"),
-};
+export const criticalityLabels: Record<CriticalityQuestion, string> =
+  perLanguage(() => ({
+    safety: t("session.asset-types.criticalityLabels.safety"),
+    production: t("session.asset-types.criticalityLabels.production"),
+    quality: t("session.asset-types.criticalityLabels.quality"),
+    repairCost: t("session.asset-types.criticalityLabels.repairCost"),
+  }));
 
 /** What 1 and 5 mean for each question (Foundation rule 11). */
 export const criticalityAnchors: Record<
   CriticalityQuestion,
   { 1: string; 5: string }
-> = {
+> = perLanguage(() => ({
   safety: {
     1: t("session.asset-types.criticalityAnchors.safety"),
     5: t("session.asset-types.criticalityAnchors.safety.2"),
@@ -74,7 +76,7 @@ export const criticalityAnchors: Record<
     1: t("session.asset-types.criticalityAnchors.repairCost"),
     5: t("session.asset-types.criticalityAnchors.repairCost.2"),
   },
-};
+}));
 
 export type CriticalityLevel = "A" | "B" | "C" | "D";
 
@@ -131,7 +133,7 @@ export function isAssetTypeDrawingId(value: unknown): value is string {
 }
 
 /** Fields every asset has (Foundation rule 12); never a type's extra field. */
-export const standardAssetFields: readonly string[] = [
+export const standardAssetFields: readonly string[] = perLanguage(() => [
   t("session.asset-types.standardAssetFields"),
   t("session.asset-types.standardAssetFields.2"),
   t("session.asset-types.standardAssetFields.3"),
@@ -142,7 +144,7 @@ export const standardAssetFields: readonly string[] = [
   t("session.asset-types.standardAssetFields.8"),
   t("session.asset-types.standardAssetFields.9"),
   t("session.asset-types.standardAssetFields.10"),
-];
+]);
 
 export interface AssetTypeOptionInput {
   /** Set to keep (and rename) an existing option; leave out for a new one. */
@@ -348,49 +350,56 @@ export const MAX_OPTIONS = 100;
 export const MAX_TEXT_VALUE_LENGTH = 1000;
 
 /** Field-level copy for each problem. */
-export const assetTypeProblemMessages: Record<AssetTypeProblem, string> = {
-  blank: t("session.asset-types.assetTypeProblemMessages.blank"),
-  too_long: t("session.asset-types.assetTypeProblemMessages.too_long"),
-  taken: t("session.asset-types.assetTypeProblemMessages.taken"),
-  taken_archived: t(
-    "session.asset-types.assetTypeProblemMessages.taken_archived",
-  ),
-  bad_drawing: t("session.asset-types.assetTypeProblemMessages.bad_drawing"),
-  copy_missing: t("session.asset-types.assetTypeProblemMessages.copy_missing"),
-  bad_answers: t("session.asset-types.assetTypeProblemMessages.bad_answers"),
-  field_taken: t("session.asset-types.assetTypeProblemMessages.field_taken"),
-  standard_field: t(
-    "session.asset-types.assetTypeProblemMessages.standard_field",
-  ),
-  too_many_fields: t(
-    "session.asset-types.assetTypeProblemMessages.too_many_fields",
-  ),
-  bad_kind: t("session.asset-types.assetTypeProblemMessages.bad_kind"),
-  kind_locked: t("session.asset-types.assetTypeProblemMessages.kind_locked"),
-  unit_too_long: t(
-    "session.asset-types.assetTypeProblemMessages.unit_too_long",
-  ),
-  too_few_options: t(
-    "session.asset-types.assetTypeProblemMessages.too_few_options",
-  ),
-  too_many_options: t(
-    "session.asset-types.assetTypeProblemMessages.too_many_options",
-  ),
-  option_blank: t("session.asset-types.assetTypeProblemMessages.option_blank"),
-  option_too_long: t(
-    "session.asset-types.assetTypeProblemMessages.option_too_long",
-  ),
-  option_taken: t("session.asset-types.assetTypeProblemMessages.option_taken"),
-  option_unknown: t(
-    "session.asset-types.assetTypeProblemMessages.option_unknown",
-  ),
-};
+export const assetTypeProblemMessages: Record<AssetTypeProblem, string> =
+  perLanguage(() => ({
+    blank: t("session.asset-types.assetTypeProblemMessages.blank"),
+    too_long: t("session.asset-types.assetTypeProblemMessages.too_long"),
+    taken: t("session.asset-types.assetTypeProblemMessages.taken"),
+    taken_archived: t(
+      "session.asset-types.assetTypeProblemMessages.taken_archived",
+    ),
+    bad_drawing: t("session.asset-types.assetTypeProblemMessages.bad_drawing"),
+    copy_missing: t(
+      "session.asset-types.assetTypeProblemMessages.copy_missing",
+    ),
+    bad_answers: t("session.asset-types.assetTypeProblemMessages.bad_answers"),
+    field_taken: t("session.asset-types.assetTypeProblemMessages.field_taken"),
+    standard_field: t(
+      "session.asset-types.assetTypeProblemMessages.standard_field",
+    ),
+    too_many_fields: t(
+      "session.asset-types.assetTypeProblemMessages.too_many_fields",
+    ),
+    bad_kind: t("session.asset-types.assetTypeProblemMessages.bad_kind"),
+    kind_locked: t("session.asset-types.assetTypeProblemMessages.kind_locked"),
+    unit_too_long: t(
+      "session.asset-types.assetTypeProblemMessages.unit_too_long",
+    ),
+    too_few_options: t(
+      "session.asset-types.assetTypeProblemMessages.too_few_options",
+    ),
+    too_many_options: t(
+      "session.asset-types.assetTypeProblemMessages.too_many_options",
+    ),
+    option_blank: t(
+      "session.asset-types.assetTypeProblemMessages.option_blank",
+    ),
+    option_too_long: t(
+      "session.asset-types.assetTypeProblemMessages.option_too_long",
+    ),
+    option_taken: t(
+      "session.asset-types.assetTypeProblemMessages.option_taken",
+    ),
+    option_unknown: t(
+      "session.asset-types.assetTypeProblemMessages.option_unknown",
+    ),
+  }));
 
 /** Copy for the errors that are not about one field. */
 export const assetTypeErrorMessages: Record<
   Exclude<AssetTypeErrorCode, "invalid">,
   string
-> = {
+> = perLanguage(() => ({
   bad_request: t("session.asset-types.assetTypeErrorMessages.bad_request"),
   role_refused: t("session.asset-types.assetTypeErrorMessages.role_refused"),
   not_found: t("session.asset-types.assetTypeErrorMessages.not_found"),
@@ -407,7 +416,7 @@ export const assetTypeErrorMessages: Record<
   archived: t("session.asset-types.assetTypeErrorMessages.archived"),
   signed_out: t("session.asset-types.assetTypeErrorMessages.signed_out"),
   session_ended: t("session.asset-types.assetTypeErrorMessages.session_ended"),
-};
+}));
 
 function sameName(a: string, b: string): boolean {
   return a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
@@ -512,13 +521,14 @@ export type AssetValueProblem =
   | "bad_date"
   | "not_offered";
 
-export const assetValueProblemMessages: Record<AssetValueProblem, string> = {
-  required: t("session.asset-types.assetValueProblemMessages.required"),
-  wrong_kind: t("session.asset-types.assetValueProblemMessages.wrong_kind"),
-  too_long: t("session.asset-types.assetValueProblemMessages.too_long"),
-  bad_date: t("session.asset-types.assetValueProblemMessages.bad_date"),
-  not_offered: t("session.asset-types.assetValueProblemMessages.not_offered"),
-};
+export const assetValueProblemMessages: Record<AssetValueProblem, string> =
+  perLanguage(() => ({
+    required: t("session.asset-types.assetValueProblemMessages.required"),
+    wrong_kind: t("session.asset-types.assetValueProblemMessages.wrong_kind"),
+    too_long: t("session.asset-types.assetValueProblemMessages.too_long"),
+    bad_date: t("session.asset-types.assetValueProblemMessages.bad_date"),
+    not_offered: t("session.asset-types.assetValueProblemMessages.not_offered"),
+  }));
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 

@@ -1,3 +1,5 @@
+import { perLanguage } from "@hum/i18n";
+import { t } from "@hum/i18n/server";
 import {
   AI_MODE_LABELS,
   assetTypeDrawings,
@@ -8,6 +10,7 @@ import {
   criticalityText,
   cycleSummary,
   dayWithYear,
+  drawingName,
   durationText,
   fieldKindLabels,
   fileSizeText,
@@ -20,6 +23,7 @@ import {
   readinessCheckLabels,
   readinessOf,
   readinessStateWords,
+  roleName,
   roles,
   siteClock,
   siteDayTime,
@@ -40,7 +44,8 @@ import {
  * the database's columns and their fixed value sets.
  */
 
-export const NOT_AVAILABLE = "Not available";
+export const notAvailable = (): string =>
+  t("server.audit-columns.NOT_AVAILABLE");
 
 /** A name for an id an entry holds: a record, place, type, person, type field or option. */
 export type AuditName = {
@@ -80,7 +85,7 @@ const STRICT = process.env.NODE_TEST_CONTEXT !== undefined;
 
 function unshowable(problem: string): string | null {
   if (STRICT) throw new Error(problem);
-  return NOT_AVAILABLE;
+  return notAvailable();
 }
 
 // The ways a column reads.
@@ -96,7 +101,7 @@ function recordName(id: unknown, names: ShowContext["names"]): Words {
   const record = names.get(id);
   return record
     ? [record.code, record.name].filter(Boolean).join(" ")
-    : NOT_AVAILABLE;
+    : notAvailable();
 }
 
 /** An id of a record at the site or in the organisation: its code and name. */
@@ -113,8 +118,8 @@ const person = (name: string): Shown => ({
   show: (v, { names, actor }) => {
     if (typeof v !== "string") return UNSHOWN;
     if (v === actor.id) return actor.name;
-    if (v.startsWith("system:")) return "Hum";
-    return names.get(v)?.name ?? "Unknown person";
+    if (v.startsWith("system:")) return t("server.audit-columns.person.show");
+    return names.get(v)?.name ?? t("server.audit-columns.person.show.2");
   },
 });
 
@@ -126,7 +131,7 @@ const people = (name: string): Shown => {
     names: true,
     show: (v, context) => {
       if (!Array.isArray(v)) return UNSHOWN;
-      if (v.length === 0) return "None";
+      if (v.length === 0) return t("server.audit-columns.people.show");
       const named = v.map((id) => one.show(id, context));
       return named.every((n) => typeof n === "string")
         ? named.join(", ")
@@ -161,7 +166,12 @@ const siteTime = (name: string): Shown => ({
 
 const yesNo = (name: string): Shown => ({
   name,
-  show: (v) => (typeof v === "boolean" ? (v ? "Yes" : "No") : UNSHOWN),
+  show: (v) =>
+    typeof v === "boolean"
+      ? v
+        ? t("server.audit-columns.yesNo.show")
+        : t("server.audit-columns.yesNo.show.2")
+      : UNSHOWN,
 });
 
 const count = (name: string): Shown => ({
@@ -204,16 +214,18 @@ const pick = (name: string): Shown => ({
     if (typeof v !== "object" || v === null) return UNSHOWN;
     const { key, text } = v as Record<string, unknown>;
     if (typeof key !== "string" || typeof text !== "string") return UNSHOWN;
-    return key === "other" ? `Other: ${text}` : text;
+    return key === "other"
+      ? t("server.audit-columns.pick.show", { text })
+      : text;
   },
 });
 
 /** Parts typed with a quantity, as typed; none is "No parts used" (Q11). */
-const partsUsed: Shown = {
-  name: "Parts used",
+const partsUsed: Shown = perLanguage(() => ({
+  name: t("server.audit-columns.partsUsed.name"),
   show: (v) => {
     if (!Array.isArray(v)) return UNSHOWN;
-    if (v.length === 0) return "No parts used";
+    if (v.length === 0) return t("server.audit-columns.partsUsed.show");
     const named = v.map((p) =>
       typeof p === "object" &&
       p !== null &&
@@ -224,7 +236,7 @@ const partsUsed: Shown = {
     );
     return named.every((n) => n !== null) ? named.join(", ") : UNSHOWN;
   },
-};
+}));
 
 /** Sync and audit fields every record table carries. */
 const RECORD = hidden(
@@ -248,8 +260,8 @@ const lines = (items: readonly (string | null)[]): string | null => {
 };
 
 /** An asset's type values: each field by name, a choice by its option's label. */
-const typeValues: Shown = {
-  name: "Type values",
+const typeValues: Shown = perLanguage(() => ({
+  name: t("server.audit-columns.typeValues.name"),
   names: true,
   show: (value, { names }) => {
     if (typeof value !== "object" || value === null || Array.isArray(value))
@@ -264,22 +276,22 @@ const typeValues: Shown = {
           const text =
             typeof entry === "boolean"
               ? entry
-                ? "Yes"
-                : "No"
+                ? t("server.audit-columns.typeValues.show.text")
+                : t("server.audit-columns.typeValues.show.text.2")
               : typeof entry === "number"
                 ? String(entry)
                 : typeof entry !== "string"
                   ? null
                   : (definition?.typeField?.choice ?? true) && UUID.test(entry)
-                    ? (names.get(entry)?.name ?? NOT_AVAILABLE)
+                    ? (names.get(entry)?.name ?? notAvailable())
                     : entry;
           return text === null
             ? null
-            : `${definition?.name ?? "Field"}: ${text}`;
+            : `${definition?.name ?? t("server.audit-columns.typeValues.show")}: ${text}`;
         }),
     );
   },
-};
+}));
 
 const criticality = (name: string): Shown => ({
   name,
@@ -290,8 +302,8 @@ const criticality = (name: string): Shown => ({
 });
 
 /** An asset type's live extra fields: kind, name, unit, live options, required. */
-const extraFields: Shown = {
-  name: "Extra fields",
+const extraFields: Shown = perLanguage(() => ({
+  name: t("server.audit-columns.extraFields.name"),
   show: (value) => {
     if (!Array.isArray(value)) return UNSHOWN;
     return lines(
@@ -305,56 +317,74 @@ const extraFields: Shown = {
               .map((o) => o.label as string)
           : [];
         return lines([
-          isFieldKind(f.kind) ? `Kind: ${fieldKindLabels[f.kind]}` : null,
-          typeof f.name === "string" ? `Name: ${f.name}` : null,
-          typeof f.unit === "string" ? `Unit: ${f.unit}` : null,
-          options.length ? `Options: ${options.join(", ")}` : null,
+          isFieldKind(f.kind)
+            ? t("server.audit-columns.extraFields.show", {
+                fieldKindLabels: fieldKindLabels[f.kind],
+              })
+            : null,
+          typeof f.name === "string"
+            ? t("server.audit-columns.extraFields.show.2", { name: f.name })
+            : null,
+          typeof f.unit === "string"
+            ? t("server.audit-columns.extraFields.show.3", { unit: f.unit })
+            : null,
+          options.length
+            ? t("server.audit-columns.extraFields.show.4", {
+                join: options.join(", "),
+              })
+            : null,
           typeof f.required === "boolean"
-            ? `Required: ${f.required ? "Yes" : "No"}`
+            ? t("server.audit-columns.extraFields.show.7", {
+                value: f.required
+                  ? t("server.audit-columns.extraFields.show.5")
+                  : t("server.audit-columns.extraFields.show.6"),
+              })
             : null,
         ]);
       }),
     );
   },
-};
+}));
 
 /** The photo picked (#298): the work order it was taken on, or the document and version. */
-const mainPhoto: Shown = {
-  name: "Main photo",
+const mainPhoto: Shown = perLanguage(() => ({
+  name: t("server.audit-columns.mainPhoto.name"),
   names: true,
   show: (v, { names }) => {
     const photo = mainPhotoOf(v);
     if (!photo) return UNSHOWN;
     const source = names.get(photo.id);
     if (photo.kind === "document_version")
-      return source?.name ?? "Image from Documents";
-    if (!source) return "Work photo";
+      return source?.name ?? t("server.audit-columns.mainPhoto.show");
+    if (!source) return t("server.audit-columns.mainPhoto.show.2");
     const on = [source.code, source.name].filter(Boolean).join(" ");
-    return `Work photo on ${on}`;
+    return t("server.audit-columns.mainPhoto.show.3", { on });
   },
-};
+}));
 
-const drawing: Shown = {
-  name: "Icon",
-  show: (v) => assetTypeDrawings.find((d) => d.id === v)?.name ?? UNSHOWN,
-};
+const drawing: Shown = perLanguage(() => ({
+  name: t("server.audit-columns.drawing.name"),
+  show: (v) => (typeof v === "string" ? drawingName(v) : undefined) ?? UNSHOWN,
+}));
 
-const hours: Shown = {
-  name: "Estimated duration",
+const hours: Shown = perLanguage(() => ({
+  name: t("server.audit-columns.hours.name"),
   show: (v) => (Number.isFinite(Number(v)) ? hoursText(Number(v)) : UNSHOWN),
-};
+}));
 
-const roleWords = Object.fromEntries(roles.map((r) => [r, r]));
+const roleWords = perLanguage(() =>
+  Object.fromEntries(roles.map((r) => [r, roleName(r)])),
+);
 
-const siteRoles: Shown = {
-  name: "Roles",
+const siteRoles: Shown = perLanguage(() => ({
+  name: t("server.audit-columns.siteRoles.name"),
   show: (v) => {
     if (!Array.isArray(v)) return UNSHOWN;
     if (!v.every((r) => typeof r === "string" && Object.hasOwn(roleWords, r)))
       return UNSHOWN;
     return v.length ? v.join(", ") : null;
   },
-};
+}));
 
 /** A clash's or settlement's value: read as the clashed record's field reads. */
 const clashValue = (name: string): Shown => ({
@@ -372,8 +402,8 @@ const clashValue = (name: string): Shown => ({
  * command shows the fields it would set; a choice or a flag's handling sets
  * none, and a discard of a change Hum never had names only that change.
  */
-const entered: Shown = {
-  name: "Entered",
+const entered: Shown = perLanguage(() => ({
+  name: t("server.audit-columns.entered.name"),
   names: true,
   show: (value, context) => {
     const table = context.entry.table_name;
@@ -394,595 +424,1059 @@ const entered: Shown = {
       }),
     );
   },
-};
+}));
 
-const REFUSALS = {
-  not_a_member: "Not a member of this site",
-  unknown_table: "Not a record Hum syncs",
-  op_not_allowed: "Not a change a device may make",
-  not_allowed: "The role at this site didn’t allow this change",
-  field_not_writable: "The role at this site didn’t allow this change",
-  unknown_record: "The record is no longer available at this site",
-  wrong_site: "The record is no longer available at this site",
-  invalid: "Hum couldn’t accept what was entered",
-  change_id_taken: "Already sent from another device",
-  settled_first: "Settled first by someone else",
-};
+const REFUSALS = perLanguage(() => ({
+  not_a_member: t("server.audit-columns.REFUSALS.not_a_member"),
+  unknown_table: t("server.audit-columns.REFUSALS.unknown_table"),
+  op_not_allowed: t("server.audit-columns.REFUSALS.op_not_allowed"),
+  not_allowed: t("server.audit-columns.REFUSALS.not_allowed"),
+  field_not_writable: t("server.audit-columns.REFUSALS.field_not_writable"),
+  unknown_record: t("server.audit-columns.REFUSALS.unknown_record"),
+  wrong_site: t("server.audit-columns.REFUSALS.wrong_site"),
+  invalid: t("server.audit-columns.REFUSALS.invalid"),
+  change_id_taken: t("server.audit-columns.REFUSALS.change_id_taken"),
+  settled_first: t("server.audit-columns.REFUSALS.settled_first"),
+}));
 
 /** Every table the audit trail shows, and how it shows each column. */
-export const AUDIT_COLUMNS = {
-  asset: {
-    ...RECORD,
-    ...hidden(
-      "site_id",
-      "criticality_source",
-      "criticality_by",
-      "nameplate_ai",
-    ),
-    asset_type_id: reference("Asset type"),
-    name: literal("Name"),
-    code: literal("Code"),
-    state: oneOf("State", {
-      in_service: "In service",
-      out_of_service: "Out of service",
-      in_storage: "In storage",
-      retired: "Retired",
-    }),
-    field_values: typeValues,
-    location_id: reference("Location"),
-    parent_id: reference("Parent asset"),
-    make: literal("Make"),
-    model: literal("Model"),
-    serial_number: literal("Serial number"),
-    installed_on: literal("Installed on"),
-    criticality: criticality("Criticality"),
-    requests_paused: yesNo("Requests paused"),
-    main_photo: mainPhoto,
-  },
-  asset_type: {
-    ...RECORD,
-    ...hidden("organisation_id", "starter_key"),
-    name: literal("Name"),
-    drawing,
-    defaults: criticality("Defaults"),
-    fields: extraFields,
-  },
-  equipment_flag: {
-    ...RECORD,
-    ...hidden(
-      "site_id",
-      "added_new",
-      "raised_by_name",
-      "handled_by",
-      "handled_by_name",
-      "handled_role",
-      "handled_at",
-    ),
-    name: literal("Name"),
-    location_id: reference("Location"),
-    near_asset_id: reference("Found on or near"),
-    note: literal("Note"),
-    photo_id: composed("Photo"),
-    status: oneOf("Status", {
-      waiting: "Waiting",
-      added: "Added",
-      dismissed: "Dismissed",
-    }),
-    asset_id: reference("Asset"),
-    photo_on_asset: yesNo("Photo kept on the asset"),
-    reason: literal("Reason"),
-    withdrawn: composed("Reason"),
-  },
-  label_print: {
-    ...RECORD,
-    ...hidden("site_id", "handoff", "cut_guides", "entries"),
-    size: oneOf("Size", {
-      small: "Small sticker",
-      standard: "Standard label",
-      sheet: "Office printer sheet",
-    }),
-    stock: oneOf("Paper stock", {
-      avery_5163: "Avery 5163 · Letter",
-      avery_l7173: "Avery L7173 · A4",
-    }),
-    label_count: count("Labels"),
-  },
-  location: {
-    ...RECORD,
-    ...hidden("site_id"),
-    parent_id: reference("Parent location"),
-    name: literal("Name"),
-    code: literal("Code"),
-    requests_paused: yesNo("Requests paused"),
-  },
-  login: {
-    ...RECORD,
-    ...hidden(
-      "organisation_id",
-      "person_id",
-      "password_hash",
-      "link_hash",
-      "link_kind",
-      "link_expires_at",
-      "failures_cleared_at",
-      "failures_cleared_reason",
-    ),
-    email: literal("Email"),
-  },
-  organisation: {
-    ...RECORD,
-    ...hidden("organisation_id"),
-    name: literal("Name"),
-    units: oneOf("Units", { us: "US", metric: "Metric" }),
-  },
-  person: {
-    ...RECORD,
-    ...hidden(
-      "organisation_id",
-      "access_ended_at",
-      "access_ended_by",
-      "access_generation",
-    ),
-    name: literal("Name"),
-    company_role: oneOf("Company role", roleWords),
-  },
-  sign_in_failure: hidden(
-    "id",
-    "organisation_id",
-    "email",
-    "person_id",
-    "device_id",
-    "reason",
-    "starts_lock",
-    "sync_seq",
-    "sync_txid",
-    "created_at",
-    "created_by",
-  ),
-  site: {
-    ...RECORD,
-    ...hidden("organisation_id"),
-    name: literal("Name"),
-    time_zone: literal("Time zone"),
-    currency: literal("Currency"),
-    code: literal("Code"),
-    max_file_bytes: fileSize("Largest file"),
-    recording_keep: oneOf("Keep recordings", {
-      days: "For a number of days",
-      forever: "For good",
-      until_confirmed: "Until the draft is confirmed",
-    }),
-    recording_keep_days: count("Days to keep recordings"),
-    request_sign_in_required: yesNo("Require sign-in for requests"),
-    request_limit_per_code: count("Requests per QR code an hour"),
-    request_limit_per_device: count("Requests per device an hour"),
-    request_photo_limit: count("Photos per request"),
-  },
-  site_ai_setting: {
-    ...RECORD,
-    ...hidden(
-      "site_id",
-      "resume_mode",
-      "slot_mode",
-      "profile_id",
-      "secret",
-      "secret_last4",
-    ),
-    mode: oneOf("AI mode", AI_MODE_LABELS),
-    profile_label: literal("AI provider"),
-    secret_replaced_at: composed("API key"),
-    features: composed("AI features"),
-  },
-  /** Each cell and target is worded by `priorityFields` in `audit.ts`. */
-  site_priority_setting: {
-    ...RECORD,
-    ...hidden("site_id"),
-    priority_table: composed("Priority matrix"),
-    targets: composed("Target finish times"),
-  },
-  /** Each reason is worded by `holdReasonFields` in `audit.ts` (#158). */
-  site_hold_reasons: {
-    ...RECORD,
-    ...hidden("site_id"),
-    reasons: composed("Hold reasons"),
-  },
-  /** Each work type's fields and lists are worded by `closeOutSettingFields` in `audit.ts` (#162). */
-  site_closeout_setting: {
-    ...RECORD,
-    ...hidden("site_id"),
-    rules: composed("Close-out fields"),
-    lists: composed("Problem, cause and remedy lists"),
-  },
-  site_member: {
-    ...RECORD,
-    ...hidden("site_id", "person_id"),
-    roles: siteRoles,
-  },
-  site_shift: {
-    ...RECORD,
-    ...hidden("site_id"),
-    name: literal("Name"),
-    start_time: clock("Starts"),
-    end_time: clock("Ends"),
-    rotation_kind: oneOf("Rotation", {
-      weekly: "Same days each week",
-      cycle: "Repeating cycle",
-    }),
-    days_of_week: {
-      name: "Days",
-      show: (v) =>
-        Array.isArray(v) &&
-        v.every((d) => Number.isInteger(d) && d >= 1 && d <= 7)
-          ? v.map((d) => WEEKDAY_SHORT[d - 1]).join(", ")
-          : UNSHOWN,
-    },
-    cycle_pattern: {
-      name: "Cycle",
-      show: (v) =>
-        Array.isArray(v) && v.every((d) => typeof d === "boolean")
-          ? cycleSummary(v)
-          : UNSHOWN,
-    },
-    effective_on: calendarDay("Takes effect"),
-    archived_at: siteTime("Archived"),
-  },
-  /** Lock and unlock are worded in `audit.ts`: the week, and the reason to unlock (#175). */
-  planner_week: {
-    ...RECORD,
-    ...hidden("site_id", "baseline_id", "locked_by_name", "unlocked_by_name"),
-    week_start: {
-      name: "Week",
-      show: (v) => (isWeekStart(v) ? weekRangeLabel(v) : UNSHOWN),
-    },
-    locked: yesNo("Locked"),
-    locked_at: siteTime("Locked at"),
-    locked_by: person("Locked by"),
-    unlocked_at: siteTime("Unlocked at"),
-    unlocked_by: person("Unlocked by"),
-    unlock_reason: literal("Why it was unlocked"),
-  },
-  site_crew: {
-    ...RECORD,
-    ...hidden("site_id"),
-    name: literal("Name"),
-    shift_id: reference("Default shift"),
-    member_ids: people("Members"),
-    archived_at: siteTime("Archived"),
-  },
-  /** Its entries are the keys `hum_sync_change_audit()` writes, not its columns. */
-  sync_change: {
-    ...hidden(
-      "change_id",
-      "table_name",
-      "record_id",
-      "person_id",
-      "device_id",
-      "op",
-      "outcome",
-      "resends",
-      "detail",
-    ),
-    fields: entered,
-    original_reason: oneOf("Original reason", REFUSALS),
-    reason: oneOf("Reason", REFUSALS),
-  },
-  sync_conflict: {
-    ...RECORD,
-    ...hidden(
-      "site_id",
-      "table_name",
-      "record_id",
-      "field",
-      "base_field_version",
-      "server_field_version",
-      "server_updated_by",
-      "client_person_id",
-      "client_device_id",
-      "change_id",
-      "route",
-      "resolved_change_id",
-      "undo_until",
-      "undo_held_until",
-      "late_at",
-      "late_choice",
-    ),
-    base_value: clashValue("Was"),
-    server_value: clashValue("Value in Hum"),
-    client_value: clashValue("Device value"),
-    status: oneOf("Status", { open: "Open", resolved: "Settled" }),
-    resolution: oneOf("Resolution", {
-      server: "Kept the value in Hum",
-      device: "Kept the value from the device",
-      corrected: "Kept a corrected value",
-      accepted: "Accepted",
-      noted: "Kept as note",
-      rejected: "Rejected",
-    }),
-    resolved_value: clashValue("Kept"),
-    resolved_by: person("Settled by"),
-    resolved_at: siteTime("Settled"),
-    late_reason: oneOf("Why late", {
-      retired: "After it was Retired",
-      access_ended: "After access ended",
-      closed: "After it was Closed",
-      cancelled: "After it was Cancelled",
-      signed_off: "After the checklist was signed off",
-    }),
-    reject_reason: literal("Reason"),
-    /** Read by `notedFields` in `audit.ts`, never as its own field. */
-    late_was: { ...entered, name: "Was" },
-  },
-  media: {
-    ...RECORD,
-    ...hidden(
-      "site_id",
-      "work_order_id",
-      "request_id",
-      "mime_type",
-      "part_size",
-      "part_count",
-      "digest",
-      "verified_at",
-      "purged_at",
-      "missing_at",
-      "missing_by",
-      "missing_by_name",
-      "missing_by_role",
-    ),
-    kind: oneOf("Kind", { photo: "Photo", recording: "Recording" }),
-    byte_size: fileSize("Size"),
-    duration_ms: {
-      name: "Length",
-      show: (v) => (typeof v === "number" ? durationText(v) : UNSHOWN),
-    },
-    purge_reason: oneOf("Cleared", {
-      retention: "After the site's keep time",
-      deleted: "Deleted",
-    }),
-    missing_reason: literal("Missing reason"),
-  },
-  document: {
-    ...RECORD,
-    ...hidden(
-      "organisation_id",
-      "site_id",
-      "asset_id",
-      "location_id",
-      "asset_type_id",
-      "work_order_id",
-      "archived_at",
-      "archived_by",
-    ),
-    kind: oneOf("Kind", {
-      technical: "Technical document",
-      instruction: "Work instruction",
-    }),
-    title: literal("Title"),
-    safety: yesNo("Safety procedure"),
-    issued_version_id: reference("Issued version"),
-    keep_on_phones: yesNo("Keep on phones"),
-  },
-  document_version: {
-    ...RECORD,
-    ...hidden(
-      "organisation_id",
-      "site_id",
-      "document_id",
-      "mime_type",
-      "part_size",
-      "part_count",
-      "digest",
-      "verified_at",
-      "approved_by",
-      "approved_by_name",
-      "approved_role",
-    ),
-    approved_at: siteTime("Approved"),
-    number: {
-      name: "Version",
-      show: (value) => (typeof value === "number" ? `v${value}` : UNSHOWN),
-    },
-    file_name: literal("File"),
-    byte_size: fileSize("Size"),
-  },
-  document_note: {
-    ...RECORD,
-    ...hidden(
-      "organisation_id",
-      "site_id",
-      "document_id",
-      "version_id",
-      "settled_at",
-      "settled_by_version_id",
-    ),
-    note: literal("Note"),
-  },
-  asset_downtime: {
-    ...RECORD,
-    ...hidden("site_id", "asset_id", "work_order_id"),
-    stopped_at: siteTime("Stopped"),
-    restarted_at: siteTime("Restarted"),
-    correction_reason: literal("Why it was corrected"),
-  },
-  work_order_closeout: {
-    ...RECORD,
-    ...hidden("site_id", "confirmed_by_name", "confirmed_for_name"),
-    problem: pick("Problem"),
-    cause: pick("Cause"),
-    remedy: pick("Remedy"),
-    parts_used: partsUsed,
-    note: literal("Note"),
-    confirmed_at: siteTime("Confirmed"),
-    confirmed_by: person("Confirmed by"),
-    confirmed_for: person("Confirmed for"),
-    confirm_reason: oneOf("Why they couldn't", confirmReasonLabels),
-    confirm_note: literal("Reason"),
-  },
-  // Checklists (#171): steps a Planner builds, results and the sign-off
-  // a phone adds, and the site's templates.
-  checklist_step: {
-    ...RECORD,
-    ...hidden("site_id", "work_order_id", "position"),
-    section: literal("Section"),
-    kind: oneOf("Step type", checklistStepKindLabels),
-    title: literal("Step"),
-    required: yesNo("Required"),
-    reading_min: count("Lowest"),
-    reading_max: count("Highest"),
-    reading_unit: literal("Unit"),
-    from_template_id: reference("From template"),
-  },
-  checklist_result: {
-    ...hidden(
-      "id",
-      "site_id",
-      "work_order_id",
-      "recorded_by_name",
-      "made_offline",
-      "sync_seq",
-      "sync_txid",
-      "created_at",
-      "created_by",
-    ),
-    step_id: reference("Step"),
-    outcome: oneOf("Result", { pass: "Pass", fail: "Fail" }),
-    reading: count("Reading"),
-    note: literal("Note"),
-    recorded_at: siteTime("Recorded"),
-  },
-  checklist_signoff: {
-    ...hidden(
-      "id",
-      "site_id",
-      "work_order_id",
-      "signed_by_name",
-      "made_offline",
-      "sync_seq",
-      "sync_txid",
-      "created_at",
-      "created_by",
-    ),
-    signed_at: siteTime("Signed off"),
-  },
-  checklist_template: {
-    ...RECORD,
-    ...hidden("site_id", "source_work_order_id", "retired_by"),
-    name: literal("Template"),
-    steps: {
-      name: "Steps",
-      show: (v) =>
-        Array.isArray(v)
-          ? v.length === 1
-            ? "1 step"
-            : `${v.length} steps`
-          : UNSHOWN,
-    },
-    retired_at: siteTime("Retired"),
-  },
-  work_order_time: {
-    ...RECORD,
-    ...hidden("site_id", "work_order_id", "hold_id"),
-    person_id: person("Whose time"),
-    kind: oneOf("Entry", {
-      start: "Timer started",
-      stop: "Timer stopped",
-      manual: "Added by hand",
-    }),
-    started_at: siteTime("From"),
-    ended_at: siteTime("To"),
-    stop_reason: oneOf("Why it stopped", {
-      stopped_by_me: "Stopped by them",
-      switched: "Switched to another work order",
-      hold: "Put on hold",
-      completed: "Completed",
-    }),
-  },
-  // Triage decisions (#168); a request's create isn't in the trail.
-  request: {
-    ...RECORD,
-    ...hidden(
-      "site_id",
-      "asset_id",
-      "location_id",
-      "work_order_id",
-      "decided_at",
-      "decided_by",
-      "decided_by_name",
-      "decided_role",
-      "token_hash",
-      "device_hash",
-      "ip_hash",
-    ),
-    description: literal("Request"),
-    state: oneOf("Request state", {
-      sent: "Sent",
-      approved: "Approved",
-      merged: "Merged",
-      rejected: "Rejected",
-    }),
-    reject_reason: literal("Reason the requester sees"),
-    decided_suggestion_id: "hidden",
-    suggestion_urgency_decision: oneOf("Hum’s urgency suggestion", {
-      accepted: "Accepted",
-      edited: "Edited",
-      rejected: "Rejected",
-    }),
-    suggestion_duplicate_decision: oneOf("Hum’s duplicate suggestion", {
-      accepted: "Accepted",
-      edited: "Edited",
-      rejected: "Rejected",
-    }),
-  },
-  work_order: {
-    ...RECORD,
-    follow_up_of: reference("Follow-up of"),
-    follow_up_step_id: reference("Raised from step"),
-    ...hidden("site_id", "status_since", "priority_overridden", "target_from"),
-    code: literal("Code"),
-    asset_id: reference("Asset"),
-    location_id: reference("Location"),
-    title: literal("Title"),
-    work_type: oneOf("Work type", workTypeLabels),
-    sub_type_id: reference("Sub-type"),
-    description: literal("Description"),
-    estimated_hours: hours,
-    status: oneOf("Status", workOrderStatusLabels),
-    urgency: oneOf("Urgency", urgencyLabels),
-    priority: {
-      name: "Priority",
-      show: (v) => (isPriority(v) ? `Priority ${v}` : UNSHOWN),
-    },
-    readiness: {
-      name: "Readiness",
-      show: (v) => {
-        if (typeof v !== "object" || v === null || Array.isArray(v))
-          return UNSHOWN;
-        const checks = readinessOf(v);
-        return checks.length === 0
-          ? "No checks"
-          : lines(
-              checks.map(
-                (c) =>
-                  `${readinessCheckLabels[c.check]}: ${readinessStateWords(c)}`,
-              ),
-            );
+export const AUDIT_COLUMNS = perLanguage(
+  () =>
+    ({
+      asset: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "criticality_source",
+          "criticality_by",
+          "nameplate_ai",
+        ),
+        asset_type_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.asset.asset_type_id"),
+        ),
+        name: literal(t("server.audit-columns.AUDIT_COLUMNS.asset.name")),
+        code: literal(t("server.audit-columns.AUDIT_COLUMNS.asset.code")),
+        state: oneOf(t("server.audit-columns.AUDIT_COLUMNS.asset.state"), {
+          in_service: t(
+            "server.audit-columns.AUDIT_COLUMNS.asset.state.in_service",
+          ),
+          out_of_service: t(
+            "server.audit-columns.AUDIT_COLUMNS.asset.state.out_of_service",
+          ),
+          in_storage: t(
+            "server.audit-columns.AUDIT_COLUMNS.asset.state.in_storage",
+          ),
+          retired: t("server.audit-columns.AUDIT_COLUMNS.asset.state.retired"),
+        }),
+        field_values: typeValues,
+        location_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.asset.location_id"),
+        ),
+        parent_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.asset.parent_id"),
+        ),
+        make: literal(t("server.audit-columns.AUDIT_COLUMNS.asset.make")),
+        model: literal(t("server.audit-columns.AUDIT_COLUMNS.asset.model")),
+        serial_number: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.asset.serial_number"),
+        ),
+        installed_on: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.asset.installed_on"),
+        ),
+        criticality: criticality(
+          t("server.audit-columns.AUDIT_COLUMNS.asset.criticality"),
+        ),
+        requests_paused: yesNo(
+          t("server.audit-columns.AUDIT_COLUMNS.asset.requests_paused"),
+        ),
+        main_photo: mainPhoto,
       },
-    },
-    finish_by: {
-      name: "Finish by",
-      show: (v, { timeZone }) =>
-        typeof v === "string" && Number.isFinite(Date.parse(v))
-          ? siteDayTime(v, timeZone)
-          : UNSHOWN,
-    },
-    lead_id: person("Lead"),
-    assignee_ids: people("Other technicians"),
-    crew_id: reference("Crew"),
-    scheduled_day: calendarDay("Day"),
-    scheduled_shift_id: reference("Shift"),
-    scheduled_start_time: clock("Start time"),
-  },
-} satisfies Record<string, Record<string, AuditColumn>>;
+      asset_type: {
+        ...RECORD,
+        ...hidden("organisation_id", "starter_key"),
+        name: literal(t("server.audit-columns.AUDIT_COLUMNS.asset_type.name")),
+        drawing,
+        defaults: criticality(
+          t("server.audit-columns.AUDIT_COLUMNS.asset_type.defaults"),
+        ),
+        fields: extraFields,
+      },
+      equipment_flag: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "added_new",
+          "raised_by_name",
+          "handled_by",
+          "handled_by_name",
+          "handled_role",
+          "handled_at",
+        ),
+        name: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.equipment_flag.name"),
+        ),
+        location_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.equipment_flag.location_id"),
+        ),
+        near_asset_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.equipment_flag.near_asset_id"),
+        ),
+        note: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.equipment_flag.note"),
+        ),
+        photo_id: composed(
+          t("server.audit-columns.AUDIT_COLUMNS.equipment_flag.photo_id"),
+        ),
+        status: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.equipment_flag.status"),
+          {
+            waiting: t(
+              "server.audit-columns.AUDIT_COLUMNS.equipment_flag.status.waiting",
+            ),
+            added: t(
+              "server.audit-columns.AUDIT_COLUMNS.equipment_flag.status.added",
+            ),
+            dismissed: t(
+              "server.audit-columns.AUDIT_COLUMNS.equipment_flag.status.dismissed",
+            ),
+          },
+        ),
+        asset_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.equipment_flag.asset_id"),
+        ),
+        photo_on_asset: yesNo(
+          t("server.audit-columns.AUDIT_COLUMNS.equipment_flag.photo_on_asset"),
+        ),
+        reason: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.equipment_flag.reason"),
+        ),
+        withdrawn: composed(
+          t("server.audit-columns.AUDIT_COLUMNS.equipment_flag.withdrawn"),
+        ),
+      },
+      label_print: {
+        ...RECORD,
+        ...hidden("site_id", "handoff", "cut_guides", "entries"),
+        size: oneOf(t("server.audit-columns.AUDIT_COLUMNS.label_print.size"), {
+          small: t("server.audit-columns.AUDIT_COLUMNS.label_print.size.small"),
+          standard: t(
+            "server.audit-columns.AUDIT_COLUMNS.label_print.size.standard",
+          ),
+          sheet: t("server.audit-columns.AUDIT_COLUMNS.label_print.size.sheet"),
+        }),
+        stock: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.label_print.stock"),
+          {
+            avery_5163: t(
+              "server.audit-columns.AUDIT_COLUMNS.label_print.stock.avery_5163",
+            ),
+            avery_l7173: t(
+              "server.audit-columns.AUDIT_COLUMNS.label_print.stock.avery_l7173",
+            ),
+          },
+        ),
+        label_count: count(
+          t("server.audit-columns.AUDIT_COLUMNS.label_print.label_count"),
+        ),
+      },
+      location: {
+        ...RECORD,
+        ...hidden("site_id"),
+        parent_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.location.parent_id"),
+        ),
+        name: literal(t("server.audit-columns.AUDIT_COLUMNS.location.name")),
+        code: literal(t("server.audit-columns.AUDIT_COLUMNS.location.code")),
+        requests_paused: yesNo(
+          t("server.audit-columns.AUDIT_COLUMNS.location.requests_paused"),
+        ),
+      },
+      login: {
+        ...RECORD,
+        ...hidden(
+          "organisation_id",
+          "person_id",
+          "password_hash",
+          "link_hash",
+          "link_kind",
+          "link_expires_at",
+          "failures_cleared_at",
+          "failures_cleared_reason",
+        ),
+        email: literal(t("server.audit-columns.AUDIT_COLUMNS.login.email")),
+      },
+      organisation: {
+        ...RECORD,
+        ...hidden("organisation_id"),
+        name: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.organisation.name"),
+        ),
+        units: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.organisation.units"),
+          {
+            us: "US",
+            metric: t(
+              "server.audit-columns.AUDIT_COLUMNS.organisation.units.metric",
+            ),
+          },
+        ),
+      },
+      person: {
+        ...RECORD,
+        ...hidden(
+          "organisation_id",
+          "access_ended_at",
+          "access_ended_by",
+          "access_generation",
+        ),
+        name: literal(t("server.audit-columns.AUDIT_COLUMNS.person.name")),
+        company_role: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.person.company_role"),
+          roleWords,
+        ),
+      },
+      sign_in_failure: hidden(
+        "id",
+        "organisation_id",
+        "email",
+        "person_id",
+        "device_id",
+        "reason",
+        "starts_lock",
+        "sync_seq",
+        "sync_txid",
+        "created_at",
+        "created_by",
+      ),
+      site: {
+        ...RECORD,
+        ...hidden("organisation_id"),
+        name: literal(t("server.audit-columns.AUDIT_COLUMNS.site.name")),
+        time_zone: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.site.time_zone"),
+        ),
+        currency: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.site.currency"),
+        ),
+        code: literal(t("server.audit-columns.AUDIT_COLUMNS.site.code")),
+        max_file_bytes: fileSize(
+          t("server.audit-columns.AUDIT_COLUMNS.site.max_file_bytes"),
+        ),
+        recording_keep: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.site.recording_keep"),
+          {
+            days: t(
+              "server.audit-columns.AUDIT_COLUMNS.site.recording_keep.days",
+            ),
+            forever: t(
+              "server.audit-columns.AUDIT_COLUMNS.site.recording_keep.forever",
+            ),
+            until_confirmed: t(
+              "server.audit-columns.AUDIT_COLUMNS.site.recording_keep.until_confirmed",
+            ),
+          },
+        ),
+        recording_keep_days: count(
+          t("server.audit-columns.AUDIT_COLUMNS.site.recording_keep_days"),
+        ),
+        request_sign_in_required: yesNo(
+          t("server.audit-columns.AUDIT_COLUMNS.site.request_sign_in_required"),
+        ),
+        request_limit_per_code: count(
+          t("server.audit-columns.AUDIT_COLUMNS.site.request_limit_per_code"),
+        ),
+        request_limit_per_device: count(
+          t("server.audit-columns.AUDIT_COLUMNS.site.request_limit_per_device"),
+        ),
+        request_photo_limit: count(
+          t("server.audit-columns.AUDIT_COLUMNS.site.request_photo_limit"),
+        ),
+      },
+      site_ai_setting: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "resume_mode",
+          "slot_mode",
+          "profile_id",
+          "secret",
+          "secret_last4",
+        ),
+        mode: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.site_ai_setting.mode"),
+          AI_MODE_LABELS,
+        ),
+        profile_label: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.site_ai_setting.profile_label"),
+        ),
+        secret_replaced_at: composed(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.site_ai_setting.secret_replaced_at",
+          ),
+        ),
+        features: composed(
+          t("server.audit-columns.AUDIT_COLUMNS.site_ai_setting.features"),
+        ),
+      },
+      /** Each cell and target is worded by `priorityFields` in `audit.ts`. */
+      site_priority_setting: {
+        ...RECORD,
+        ...hidden("site_id"),
+        priority_table: composed(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.site_priority_setting.priority_table",
+          ),
+        ),
+        targets: composed(
+          t("server.audit-columns.AUDIT_COLUMNS.site_priority_setting.targets"),
+        ),
+      },
+      /** Each reason is worded by `holdReasonFields` in `audit.ts` (#158). */
+      site_hold_reasons: {
+        ...RECORD,
+        ...hidden("site_id"),
+        reasons: composed(
+          t("server.audit-columns.AUDIT_COLUMNS.site_hold_reasons.reasons"),
+        ),
+      },
+      /** Each work type's fields and lists are worded by `closeOutSettingFields` in `audit.ts` (#162). */
+      site_closeout_setting: {
+        ...RECORD,
+        ...hidden("site_id"),
+        rules: composed(
+          t("server.audit-columns.AUDIT_COLUMNS.site_closeout_setting.rules"),
+        ),
+        lists: composed(
+          t("server.audit-columns.AUDIT_COLUMNS.site_closeout_setting.lists"),
+        ),
+      },
+      site_member: {
+        ...RECORD,
+        ...hidden("site_id", "person_id"),
+        roles: siteRoles,
+      },
+      site_shift: {
+        ...RECORD,
+        ...hidden("site_id"),
+        name: literal(t("server.audit-columns.AUDIT_COLUMNS.site_shift.name")),
+        start_time: clock(
+          t("server.audit-columns.AUDIT_COLUMNS.site_shift.start_time"),
+        ),
+        end_time: clock(
+          t("server.audit-columns.AUDIT_COLUMNS.site_shift.end_time"),
+        ),
+        rotation_kind: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.site_shift.rotation_kind"),
+          {
+            weekly: t(
+              "server.audit-columns.AUDIT_COLUMNS.site_shift.rotation_kind.weekly",
+            ),
+            cycle: t(
+              "server.audit-columns.AUDIT_COLUMNS.site_shift.rotation_kind.cycle",
+            ),
+          },
+        ),
+        days_of_week: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.site_shift.days_of_week.name",
+          ),
+          show: (v) =>
+            Array.isArray(v) &&
+            v.every((d) => Number.isInteger(d) && d >= 1 && d <= 7)
+              ? v.map((d) => WEEKDAY_SHORT[d - 1]).join(", ")
+              : UNSHOWN,
+        },
+        cycle_pattern: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.site_shift.cycle_pattern.name",
+          ),
+          show: (v) =>
+            Array.isArray(v) && v.every((d) => typeof d === "boolean")
+              ? cycleSummary(v)
+              : UNSHOWN,
+        },
+        effective_on: calendarDay(
+          t("server.audit-columns.AUDIT_COLUMNS.site_shift.effective_on"),
+        ),
+        archived_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.site_shift.archived_at"),
+        ),
+      },
+      /** Lock and unlock are worded in `audit.ts`: the week, and the reason to unlock (#175). */
+      planner_week: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "baseline_id",
+          "locked_by_name",
+          "unlocked_by_name",
+        ),
+        week_start: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.planner_week.week_start.name",
+          ),
+          show: (v) => (isWeekStart(v) ? weekRangeLabel(v) : UNSHOWN),
+        },
+        locked: yesNo(
+          t("server.audit-columns.AUDIT_COLUMNS.planner_week.locked"),
+        ),
+        locked_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.planner_week.locked_at"),
+        ),
+        locked_by: person(
+          t("server.audit-columns.AUDIT_COLUMNS.planner_week.locked_by"),
+        ),
+        unlocked_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.planner_week.unlocked_at"),
+        ),
+        unlocked_by: person(
+          t("server.audit-columns.AUDIT_COLUMNS.planner_week.unlocked_by"),
+        ),
+        unlock_reason: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.planner_week.unlock_reason"),
+        ),
+      },
+      site_crew: {
+        ...RECORD,
+        ...hidden("site_id"),
+        name: literal(t("server.audit-columns.AUDIT_COLUMNS.site_crew.name")),
+        shift_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.site_crew.shift_id"),
+        ),
+        member_ids: people(
+          t("server.audit-columns.AUDIT_COLUMNS.site_crew.member_ids"),
+        ),
+        archived_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.site_crew.archived_at"),
+        ),
+      },
+      /** Its entries are the keys `hum_sync_change_audit()` writes, not its columns. */
+      sync_change: {
+        ...hidden(
+          "change_id",
+          "table_name",
+          "record_id",
+          "person_id",
+          "device_id",
+          "op",
+          "outcome",
+          "resends",
+          "detail",
+        ),
+        fields: entered,
+        original_reason: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.sync_change.original_reason"),
+          REFUSALS,
+        ),
+        reason: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.sync_change.reason"),
+          REFUSALS,
+        ),
+      },
+      sync_conflict: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "table_name",
+          "record_id",
+          "field",
+          "base_field_version",
+          "server_field_version",
+          "server_updated_by",
+          "client_person_id",
+          "client_device_id",
+          "change_id",
+          "route",
+          "resolved_change_id",
+          "undo_until",
+          "undo_held_until",
+          "late_at",
+          "late_choice",
+        ),
+        base_value: clashValue(
+          t("server.audit-columns.AUDIT_COLUMNS.sync_conflict.base_value"),
+        ),
+        server_value: clashValue(
+          t("server.audit-columns.AUDIT_COLUMNS.sync_conflict.server_value"),
+        ),
+        client_value: clashValue(
+          t("server.audit-columns.AUDIT_COLUMNS.sync_conflict.client_value"),
+        ),
+        status: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.sync_conflict.status"),
+          {
+            open: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.status.open",
+            ),
+            resolved: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.status.resolved",
+            ),
+          },
+        ),
+        resolution: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.sync_conflict.resolution"),
+          {
+            server: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.resolution.server",
+            ),
+            device: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.resolution.device",
+            ),
+            corrected: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.resolution.corrected",
+            ),
+            accepted: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.resolution.accepted",
+            ),
+            noted: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.resolution.noted",
+            ),
+            rejected: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.resolution.rejected",
+            ),
+          },
+        ),
+        resolved_value: clashValue(
+          t("server.audit-columns.AUDIT_COLUMNS.sync_conflict.resolved_value"),
+        ),
+        resolved_by: person(
+          t("server.audit-columns.AUDIT_COLUMNS.sync_conflict.resolved_by"),
+        ),
+        resolved_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.sync_conflict.resolved_at"),
+        ),
+        late_reason: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason"),
+          {
+            retired: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.retired",
+            ),
+            access_ended: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.access_ended",
+            ),
+            closed: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.closed",
+            ),
+            cancelled: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.cancelled",
+            ),
+            signed_off: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.signed_off",
+            ),
+          },
+        ),
+        reject_reason: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.sync_conflict.reject_reason"),
+        ),
+        /** Read by `notedFields` in `audit.ts`, never as its own field. */
+        late_was: {
+          ...entered,
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_was.name",
+          ),
+        },
+      },
+      media: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "work_order_id",
+          "request_id",
+          "mime_type",
+          "part_size",
+          "part_count",
+          "digest",
+          "verified_at",
+          "purged_at",
+          "missing_at",
+          "missing_by",
+          "missing_by_name",
+          "missing_by_role",
+        ),
+        kind: oneOf(t("server.audit-columns.AUDIT_COLUMNS.media.kind"), {
+          photo: t("server.audit-columns.AUDIT_COLUMNS.media.kind.photo"),
+          recording: t(
+            "server.audit-columns.AUDIT_COLUMNS.media.kind.recording",
+          ),
+        }),
+        byte_size: fileSize(
+          t("server.audit-columns.AUDIT_COLUMNS.media.byte_size"),
+        ),
+        duration_ms: {
+          name: t("server.audit-columns.AUDIT_COLUMNS.media.duration_ms.name"),
+          show: (v) => (typeof v === "number" ? durationText(v) : UNSHOWN),
+        },
+        purge_reason: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.media.purge_reason"),
+          {
+            retention: t(
+              "server.audit-columns.AUDIT_COLUMNS.media.purge_reason.retention",
+            ),
+            deleted: t(
+              "server.audit-columns.AUDIT_COLUMNS.media.purge_reason.deleted",
+            ),
+          },
+        ),
+        missing_reason: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.media.missing_reason"),
+        ),
+      },
+      document: {
+        ...RECORD,
+        ...hidden(
+          "organisation_id",
+          "site_id",
+          "asset_id",
+          "location_id",
+          "asset_type_id",
+          "work_order_id",
+          "archived_at",
+          "archived_by",
+        ),
+        kind: oneOf(t("server.audit-columns.AUDIT_COLUMNS.document.kind"), {
+          technical: t(
+            "server.audit-columns.AUDIT_COLUMNS.document.kind.technical",
+          ),
+          instruction: t(
+            "server.audit-columns.AUDIT_COLUMNS.document.kind.instruction",
+          ),
+        }),
+        title: literal(t("server.audit-columns.AUDIT_COLUMNS.document.title")),
+        safety: yesNo(t("server.audit-columns.AUDIT_COLUMNS.document.safety")),
+        issued_version_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.document.issued_version_id"),
+        ),
+        keep_on_phones: yesNo(
+          t("server.audit-columns.AUDIT_COLUMNS.document.keep_on_phones"),
+        ),
+      },
+      document_version: {
+        ...RECORD,
+        ...hidden(
+          "organisation_id",
+          "site_id",
+          "document_id",
+          "mime_type",
+          "part_size",
+          "part_count",
+          "digest",
+          "verified_at",
+          "approved_by",
+          "approved_by_name",
+          "approved_role",
+        ),
+        approved_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.document_version.approved_at"),
+        ),
+        number: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.document_version.number.name",
+          ),
+          show: (value) => (typeof value === "number" ? `v${value}` : UNSHOWN),
+        },
+        file_name: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.document_version.file_name"),
+        ),
+        byte_size: fileSize(
+          t("server.audit-columns.AUDIT_COLUMNS.document_version.byte_size"),
+        ),
+      },
+      document_note: {
+        ...RECORD,
+        ...hidden(
+          "organisation_id",
+          "site_id",
+          "document_id",
+          "version_id",
+          "settled_at",
+          "settled_by_version_id",
+        ),
+        note: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.document_note.note"),
+        ),
+      },
+      asset_downtime: {
+        ...RECORD,
+        ...hidden("site_id", "asset_id", "work_order_id"),
+        stopped_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.asset_downtime.stopped_at"),
+        ),
+        restarted_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.asset_downtime.restarted_at"),
+        ),
+        correction_reason: literal(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.asset_downtime.correction_reason",
+          ),
+        ),
+      },
+      work_order_closeout: {
+        ...RECORD,
+        ...hidden("site_id", "confirmed_by_name", "confirmed_for_name"),
+        problem: pick(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_closeout.problem"),
+        ),
+        cause: pick(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_closeout.cause"),
+        ),
+        remedy: pick(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_closeout.remedy"),
+        ),
+        parts_used: partsUsed,
+        note: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_closeout.note"),
+        ),
+        confirmed_at: siteTime(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.work_order_closeout.confirmed_at",
+          ),
+        ),
+        confirmed_by: person(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.work_order_closeout.confirmed_by",
+          ),
+        ),
+        confirmed_for: person(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.work_order_closeout.confirmed_for",
+          ),
+        ),
+        confirm_reason: oneOf(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.work_order_closeout.confirm_reason",
+          ),
+          confirmReasonLabels,
+        ),
+        confirm_note: literal(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.work_order_closeout.confirm_note",
+          ),
+        ),
+      },
+      // Checklists (#171): steps a Planner builds, results and the sign-off
+      // a phone adds, and the site's templates.
+      checklist_step: {
+        ...RECORD,
+        ...hidden("site_id", "work_order_id", "position"),
+        section: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_step.section"),
+        ),
+        kind: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_step.kind"),
+          checklistStepKindLabels,
+        ),
+        title: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_step.title"),
+        ),
+        required: yesNo(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_step.required"),
+        ),
+        reading_min: count(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_step.reading_min"),
+        ),
+        reading_max: count(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_step.reading_max"),
+        ),
+        reading_unit: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_step.reading_unit"),
+        ),
+        from_template_id: reference(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.checklist_step.from_template_id",
+          ),
+        ),
+      },
+      checklist_result: {
+        ...hidden(
+          "id",
+          "site_id",
+          "work_order_id",
+          "recorded_by_name",
+          "made_offline",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+        ),
+        step_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_result.step_id"),
+        ),
+        outcome: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_result.outcome"),
+          {
+            pass: t(
+              "server.audit-columns.AUDIT_COLUMNS.checklist_result.outcome.pass",
+            ),
+            fail: t(
+              "server.audit-columns.AUDIT_COLUMNS.checklist_result.outcome.fail",
+            ),
+          },
+        ),
+        reading: count(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_result.reading"),
+        ),
+        note: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_result.note"),
+        ),
+        recorded_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_result.recorded_at"),
+        ),
+      },
+      checklist_signoff: {
+        ...hidden(
+          "id",
+          "site_id",
+          "work_order_id",
+          "signed_by_name",
+          "made_offline",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+        ),
+        signed_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_signoff.signed_at"),
+        ),
+      },
+      checklist_template: {
+        ...RECORD,
+        ...hidden("site_id", "source_work_order_id", "retired_by"),
+        name: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_template.name"),
+        ),
+        steps: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.checklist_template.steps.name",
+          ),
+          show: (v) =>
+            Array.isArray(v)
+              ? v.length === 1
+                ? "1 step"
+                : t(
+                    "server.audit-columns.AUDIT_COLUMNS.checklist_template.steps.show",
+                    { length: v.length },
+                  )
+              : UNSHOWN,
+        },
+        retired_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.checklist_template.retired_at"),
+        ),
+      },
+      work_order_time: {
+        ...RECORD,
+        ...hidden("site_id", "work_order_id", "hold_id"),
+        person_id: person(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_time.person_id"),
+        ),
+        kind: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_time.kind"),
+          {
+            start: t(
+              "server.audit-columns.AUDIT_COLUMNS.work_order_time.kind.start",
+            ),
+            stop: t(
+              "server.audit-columns.AUDIT_COLUMNS.work_order_time.kind.stop",
+            ),
+            manual: t(
+              "server.audit-columns.AUDIT_COLUMNS.work_order_time.kind.manual",
+            ),
+          },
+        ),
+        started_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_time.started_at"),
+        ),
+        ended_at: siteTime(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_time.ended_at"),
+        ),
+        stop_reason: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_time.stop_reason"),
+          {
+            stopped_by_me: t(
+              "server.audit-columns.AUDIT_COLUMNS.work_order_time.stop_reason.stopped_by_me",
+            ),
+            switched: t(
+              "server.audit-columns.AUDIT_COLUMNS.work_order_time.stop_reason.switched",
+            ),
+            hold: t(
+              "server.audit-columns.AUDIT_COLUMNS.work_order_time.stop_reason.hold",
+            ),
+            completed: t(
+              "server.audit-columns.AUDIT_COLUMNS.work_order_time.stop_reason.completed",
+            ),
+          },
+        ),
+      },
+      // Triage decisions (#168); a request's create isn't in the trail.
+      request: {
+        ...RECORD,
+        ...hidden(
+          "site_id",
+          "asset_id",
+          "location_id",
+          "work_order_id",
+          "decided_at",
+          "decided_by",
+          "decided_by_name",
+          "decided_role",
+          "token_hash",
+          "device_hash",
+          "ip_hash",
+        ),
+        description: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.request.description"),
+        ),
+        state: oneOf(t("server.audit-columns.AUDIT_COLUMNS.request.state"), {
+          sent: t("server.audit-columns.AUDIT_COLUMNS.request.state.sent"),
+          approved: t(
+            "server.audit-columns.AUDIT_COLUMNS.request.state.approved",
+          ),
+          merged: t("server.audit-columns.AUDIT_COLUMNS.request.state.merged"),
+          rejected: t(
+            "server.audit-columns.AUDIT_COLUMNS.request.state.rejected",
+          ),
+        }),
+        reject_reason: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.request.reject_reason"),
+        ),
+        decided_suggestion_id: "hidden",
+        suggestion_urgency_decision: oneOf(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.request.suggestion_urgency_decision",
+          ),
+          {
+            accepted: t(
+              "server.audit-columns.AUDIT_COLUMNS.request.suggestion_urgency_decision.accepted",
+            ),
+            edited: t(
+              "server.audit-columns.AUDIT_COLUMNS.request.suggestion_urgency_decision.edited",
+            ),
+            rejected: t(
+              "server.audit-columns.AUDIT_COLUMNS.request.suggestion_urgency_decision.rejected",
+            ),
+          },
+        ),
+        suggestion_duplicate_decision: oneOf(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.request.suggestion_duplicate_decision",
+          ),
+          {
+            accepted: t(
+              "server.audit-columns.AUDIT_COLUMNS.request.suggestion_duplicate_decision.accepted",
+            ),
+            edited: t(
+              "server.audit-columns.AUDIT_COLUMNS.request.suggestion_duplicate_decision.edited",
+            ),
+            rejected: t(
+              "server.audit-columns.AUDIT_COLUMNS.request.suggestion_duplicate_decision.rejected",
+            ),
+          },
+        ),
+      },
+      work_order: {
+        ...RECORD,
+        follow_up_of: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.follow_up_of"),
+        ),
+        follow_up_step_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.follow_up_step_id"),
+        ),
+        ...hidden(
+          "site_id",
+          "status_since",
+          "priority_overridden",
+          "target_from",
+        ),
+        code: literal(t("server.audit-columns.AUDIT_COLUMNS.work_order.code")),
+        asset_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.asset_id"),
+        ),
+        location_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.location_id"),
+        ),
+        title: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.title"),
+        ),
+        work_type: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.work_type"),
+          workTypeLabels,
+        ),
+        sub_type_id: reference("Sub-type"),
+        description: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.description"),
+        ),
+        estimated_hours: hours,
+        status: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.status"),
+          workOrderStatusLabels,
+        ),
+        urgency: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.urgency"),
+          urgencyLabels,
+        ),
+        priority: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.work_order.priority.name",
+          ),
+          show: (v) =>
+            isPriority(v)
+              ? t(
+                  "server.audit-columns.AUDIT_COLUMNS.work_order.priority.show",
+                  { v },
+                )
+              : UNSHOWN,
+        },
+        readiness: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.work_order.readiness.name",
+          ),
+          show: (v) => {
+            if (typeof v !== "object" || v === null || Array.isArray(v))
+              return UNSHOWN;
+            const checks = readinessOf(v);
+            return checks.length === 0
+              ? t(
+                  "server.audit-columns.AUDIT_COLUMNS.work_order.readiness.show",
+                )
+              : lines(
+                  checks.map(
+                    (c) =>
+                      `${readinessCheckLabels[c.check]}: ${readinessStateWords(c)}`,
+                  ),
+                );
+          },
+        },
+        finish_by: {
+          name: t(
+            "server.audit-columns.AUDIT_COLUMNS.work_order.finish_by.name",
+          ),
+          show: (v, { timeZone }) =>
+            typeof v === "string" && Number.isFinite(Date.parse(v))
+              ? siteDayTime(v, timeZone)
+              : UNSHOWN,
+        },
+        lead_id: person(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.lead_id"),
+        ),
+        assignee_ids: people(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.assignee_ids"),
+        ),
+        crew_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.crew_id"),
+        ),
+        scheduled_day: calendarDay(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.scheduled_day"),
+        ),
+        scheduled_shift_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.scheduled_shift_id"),
+        ),
+        scheduled_start_time: clock(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.work_order.scheduled_start_time",
+          ),
+        ),
+      },
+    }) satisfies Record<string, Record<string, AuditColumn>>,
+);
 
 export type AuditColumnTable = keyof typeof AUDIT_COLUMNS;
 
@@ -990,6 +1484,7 @@ const COLUMNS: Readonly<
   Record<string, Readonly<Record<string, AuditColumn>> | undefined>
 > = AUDIT_COLUMNS;
 
+// i18n-ignore: a developer diagnostic, thrown under node --test; never shown
 const ADD_ONE =
   'add { name, show } with literal(), reference(), person(), siteTime(), yesNo(), count() or oneOf(), or "hidden"';
 
@@ -998,6 +1493,7 @@ export function auditColumn(table: string, column: string): AuditColumn | null {
   const columns = Object.hasOwn(COLUMNS, table) ? COLUMNS[table] : undefined;
   if (columns && Object.hasOwn(columns, column))
     return columns[column] as AuditColumn;
+  // i18n-ignore: a developer diagnostic, thrown under node --test; never shown
   unshowable(
     `${table}.${column} has no entry in AUDIT_COLUMNS (apps/server/src/audit-columns.ts): ${ADD_ONE}`,
   );
@@ -1007,7 +1503,7 @@ export function auditColumn(table: string, column: string): AuditColumn | null {
 /** The name `table.column` has in an entry. */
 export function columnName(table: string, column: string): string {
   const shown = auditColumn(table, column);
-  return shown === null || shown === "hidden" ? NOT_AVAILABLE : shown.name;
+  return shown === null || shown === "hidden" ? notAvailable() : shown.name;
 }
 
 /** A stored value in words, or null when there is none. Never the value as stored. */
@@ -1019,11 +1515,13 @@ export function showValue(
 ): string | null {
   if (value === null || value === undefined) return null;
   const shown = auditColumn(table, column);
-  if (shown === null) return NOT_AVAILABLE;
+  if (shown === null) return notAvailable();
   if (shown === "hidden")
+    // i18n-ignore: a developer diagnostic, thrown under node --test; never shown
     return unshowable(`${table}.${column} is hidden in AUDIT_COLUMNS`);
   const words = shown.show(value, context);
   if (words !== UNSHOWN) return words;
+  // i18n-ignore: a developer diagnostic, thrown under node --test; never shown
   return unshowable(
     `${table}.${column} can't show ${JSON.stringify(value)?.slice(0, 80)}: give it words in AUDIT_COLUMNS (apps/server/src/audit-columns.ts)`,
   );

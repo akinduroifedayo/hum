@@ -1,3 +1,4 @@
+import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import type { CriticalityAnswers, CriticalityLevel } from "./asset-types.ts";
 import { isObject } from "./parse.ts";
@@ -199,11 +200,14 @@ export function triageFields(decision: TriageDecision): Record<string, string> {
 }
 
 /** `Already fixed`, ...: starters that fill the reason and stay editable (`147-06`). */
-export const rejectStarters = [
-  t("session.triage.rejectStarters"),
-  t("session.triage.rejectStarters.2"),
-  t("session.triage.rejectStarters.3"),
-] as const;
+export const rejectStarters = perLanguage(
+  () =>
+    [
+      t("session.triage.rejectStarters"),
+      t("session.triage.rejectStarters.2"),
+      t("session.triage.rejectStarters.3"),
+    ] as const,
+);
 
 // Reading requests -----------------------------------------------------------
 

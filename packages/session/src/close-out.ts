@@ -1,3 +1,4 @@
+import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import type { ChecklistGate } from "./checklist.ts";
 import { isObject } from "./parse.ts";
@@ -26,14 +27,16 @@ export const closeOutFields = [
 ] as const;
 export type CloseOutField = (typeof closeOutFields)[number];
 
-export const closeOutFieldLabels: Record<CloseOutField, string> = {
-  problem: t("session.close-out.closeOutFieldLabels.problem"),
-  cause: t("session.close-out.closeOutFieldLabels.cause"),
-  remedy: t("session.close-out.closeOutFieldLabels.remedy"),
-  time: t("session.close-out.closeOutFieldLabels.time"),
-  parts: t("session.close-out.closeOutFieldLabels.parts"),
-  checklist: t("session.close-out.closeOutFieldLabels.checklist"),
-};
+export const closeOutFieldLabels: Record<CloseOutField, string> = perLanguage(
+  () => ({
+    problem: t("session.close-out.closeOutFieldLabels.problem"),
+    cause: t("session.close-out.closeOutFieldLabels.cause"),
+    remedy: t("session.close-out.closeOutFieldLabels.remedy"),
+    time: t("session.close-out.closeOutFieldLabels.time"),
+    parts: t("session.close-out.closeOutFieldLabels.parts"),
+    checklist: t("session.close-out.closeOutFieldLabels.checklist"),
+  }),
+);
 
 /**
  * Fields a person types, so a person confirms them. Time comes from each
@@ -100,7 +103,7 @@ const entries = (...names: Array<[string, string]>): PickEntry[] =>
     retired_by: null,
   }));
 
-const FAILURE: PickLists = {
+const FAILURE: PickLists = perLanguage(() => ({
   problem: entries(
     ["not_running", t("session.close-out.FAILURE.problem")],
     ["leaking", t("session.close-out.FAILURE.problem.2")],
@@ -127,9 +130,9 @@ const FAILURE: PickLists = {
     ["lubricated", t("session.close-out.FAILURE.remedy.6")],
     ["reset", t("session.close-out.FAILURE.remedy.7")],
   ),
-};
+}));
 
-const ROUTINE: PickLists = {
+const ROUTINE: PickLists = perLanguage(() => ({
   problem: entries(
     ["worn", t("session.close-out.ROUTINE.problem")],
     ["leaking", t("session.close-out.ROUTINE.problem.2")],
@@ -148,7 +151,7 @@ const ROUTINE: PickLists = {
     ["lubricated", t("session.close-out.ROUTINE.remedy.4")],
     ["follow_up", t("session.close-out.ROUTINE.remedy.5")],
   ),
-};
+}));
 
 /**
  * The starter lists Hum ships for each work type (WO rule 23): editable
@@ -156,42 +159,49 @@ const ROUTINE: PickLists = {
  * last. Breakdown, Corrective and Safety share one set; its causes are the
  * design lead's board (product lead, #162).
  */
-export const DEFAULT_PICK_LISTS: Readonly<Record<WorkType, PickLists>> = {
-  breakdown: FAILURE,
-  corrective: FAILURE,
-  preventive: ROUTINE,
-  inspection: ROUTINE,
-  safety: FAILURE,
-  improvement: {
-    problem: entries(
-      ["slow", t("session.close-out.DEFAULT_PICK_LISTS.improvement.problem")],
-      [
-        "access",
-        t("session.close-out.DEFAULT_PICK_LISTS.improvement.problem.2"),
-      ],
-      [
-        "repeat",
-        t("session.close-out.DEFAULT_PICK_LISTS.improvement.problem.3"),
-      ],
-    ),
-    cause: entries(
-      ["design", t("session.close-out.DEFAULT_PICK_LISTS.improvement.cause")],
-      ["layout", t("session.close-out.DEFAULT_PICK_LISTS.improvement.cause.2")],
-      ["wear", t("session.close-out.DEFAULT_PICK_LISTS.improvement.cause.3")],
-    ),
-    remedy: entries(
-      [
-        "modified",
-        t("session.close-out.DEFAULT_PICK_LISTS.improvement.remedy"),
-      ],
-      [
-        "upgraded",
-        t("session.close-out.DEFAULT_PICK_LISTS.improvement.remedy.2"),
-      ],
-      ["added", t("session.close-out.DEFAULT_PICK_LISTS.improvement.remedy.3")],
-    ),
-  },
-};
+export const DEFAULT_PICK_LISTS: Readonly<Record<WorkType, PickLists>> =
+  perLanguage(() => ({
+    breakdown: FAILURE,
+    corrective: FAILURE,
+    preventive: ROUTINE,
+    inspection: ROUTINE,
+    safety: FAILURE,
+    improvement: {
+      problem: entries(
+        ["slow", t("session.close-out.DEFAULT_PICK_LISTS.improvement.problem")],
+        [
+          "access",
+          t("session.close-out.DEFAULT_PICK_LISTS.improvement.problem.2"),
+        ],
+        [
+          "repeat",
+          t("session.close-out.DEFAULT_PICK_LISTS.improvement.problem.3"),
+        ],
+      ),
+      cause: entries(
+        ["design", t("session.close-out.DEFAULT_PICK_LISTS.improvement.cause")],
+        [
+          "layout",
+          t("session.close-out.DEFAULT_PICK_LISTS.improvement.cause.2"),
+        ],
+        ["wear", t("session.close-out.DEFAULT_PICK_LISTS.improvement.cause.3")],
+      ),
+      remedy: entries(
+        [
+          "modified",
+          t("session.close-out.DEFAULT_PICK_LISTS.improvement.remedy"),
+        ],
+        [
+          "upgraded",
+          t("session.close-out.DEFAULT_PICK_LISTS.improvement.remedy.2"),
+        ],
+        [
+          "added",
+          t("session.close-out.DEFAULT_PICK_LISTS.improvement.remedy.3"),
+        ],
+      ),
+    },
+  }));
 
 export interface CloseOutSetting {
   rules: Record<WorkType, CloseOutRule>;
@@ -338,11 +348,13 @@ export interface PartUsed {
 export const confirmReasons = ["has_left", "access_ended", "other"] as const;
 export type ConfirmReason = (typeof confirmReasons)[number];
 
-export const confirmReasonLabels: Record<ConfirmReason, string> = {
-  has_left: t("session.close-out.confirmReasonLabels.has_left"),
-  access_ended: t("session.close-out.confirmReasonLabels.access_ended"),
-  other: t("session.close-out.confirmReasonLabels.other"),
-};
+export const confirmReasonLabels: Record<ConfirmReason, string> = perLanguage(
+  () => ({
+    has_left: t("session.close-out.confirmReasonLabels.has_left"),
+    access_ended: t("session.close-out.confirmReasonLabels.access_ended"),
+    other: t("session.close-out.confirmReasonLabels.other"),
+  }),
+);
 
 export interface CloseOutValues {
   problem: PickValue | null;

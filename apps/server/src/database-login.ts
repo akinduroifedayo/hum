@@ -1,3 +1,4 @@
+// i18n-ignore-file: start-up messages for whoever hosts Hum, printed to the server log before it serves anyone
 import pg from "pg";
 
 const LOGIN_QUERY = `

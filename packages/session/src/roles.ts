@@ -1,4 +1,6 @@
 // i18n-ignore: role codes stored in records and compared in code; screens show them through a catalog lookup
+
+import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 export const roles = [
   "Requester",
@@ -42,185 +44,207 @@ const masterData: readonly Role[] = [
   "Admin",
 ];
 
-export const permissions = {
-  readSiteRecords: {
-    specLabel: t("session.roles.permissions.readSiteRecords.specLabel"),
-    allowed: roles.filter((r) => r !== "Requester"),
-    ownOnly: ["Requester"],
-  },
-  editAssetsAndLocations: {
-    specLabel: t("session.roles.permissions.editAssetsAndLocations.specLabel"),
-    allowed: masterData,
-  },
-  moveAsset: {
-    specLabel: t("session.roles.permissions.moveAsset.specLabel"),
-    allowed: masterData,
-  },
-  flagEquipment: {
-    specLabel: t("session.roles.permissions.flagEquipment.specLabel"),
-    allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),
-  },
-  handleEquipmentFlag: {
-    specLabel: t("session.roles.permissions.handleEquipmentFlag.specLabel"),
-    allowed: masterData,
-  },
-  retireAsset: {
-    specLabel: t("session.roles.permissions.retireAsset.specLabel"),
-    allowed: ["Manager", "Admin"],
-  },
-  scoreCriticality: {
-    specLabel: t("session.roles.permissions.scoreCriticality.specLabel"),
-    allowed: ["Planner", "Supervisor", "Manager", "Admin"],
-  },
-  editAssetTypes: {
-    specLabel: t("session.roles.permissions.editAssetTypes.specLabel"),
-    allowed: ["Manager", "Admin"],
-    level: "company",
-    specRule: "Foundation rule 12",
-  },
-  printQrLabels: {
-    specLabel: t("session.roles.permissions.printQrLabels.specLabel"),
-    allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),
-  },
-  seeAuditTrail: {
-    specLabel: t("session.roles.permissions.seeAuditTrail.specLabel"),
-    allowed: roles.filter((r) => r !== "Requester"),
-  },
-  exportAuditTrail: {
-    specLabel: t("session.roles.permissions.exportAuditTrail.specLabel"),
-    allowed: ["Manager", "Admin"],
-  },
-  settleOwnConflict: {
-    specLabel: t("session.roles.permissions.settleOwnConflict.specLabel"),
-    allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),
-  },
-  // Documents and work instructions are milestone 2: data only for now.
-  editDocuments: {
-    specLabel: t("session.roles.permissions.editDocuments.specLabel"),
-    allowed: masterData,
-  },
-  markDocumentNeedsUpdate: {
-    specLabel: t("session.roles.permissions.markDocumentNeedsUpdate.specLabel"),
-    allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),
-  },
-  approveSafetyProcedure: {
-    specLabel: t("session.roles.permissions.approveSafetyProcedure.specLabel"),
-    allowed: ["Supervisor", "Manager", "Admin"],
-  },
-  settleAnyConflict: {
-    specLabel: t("session.roles.permissions.settleAnyConflict.specLabel"),
-    allowed: ["Supervisor", "Manager", "Admin"],
-  },
-  managePeople: {
-    specLabel: t("session.roles.permissions.managePeople.specLabel"),
-    allowed: ["Admin"],
-  },
-  inviteContractorGuest: {
-    specLabel: t("session.roles.permissions.inviteContractorGuest.specLabel"),
-    allowed: ["Planner", "Supervisor", "Manager", "Admin"],
-    specRule: "assets rule 8",
-  },
-  editSites: {
-    specLabel: t("session.roles.permissions.editSites.specLabel"),
-    allowed: ["Admin"],
-  },
-  planWorkOrders: {
-    specLabel: t("session.roles.permissions.planWorkOrders.specLabel"),
-    allowed: ["Planner"],
-    specRule: "WO rule 4",
-    specNote: "technicians still create on-the-spot work",
-  },
-  lockWeek: {
-    specLabel: t("session.roles.permissions.lockWeek.specLabel"),
-    allowed: ["Planner"],
-    specRule: "WO rule 17",
-    specNote:
-      "only the Planner, per DESIGN.md's product lead decision on the week lock",
-  },
-  editWorkOrders: {
-    specLabel: t("session.roles.permissions.editWorkOrders.specLabel"),
-    allowed: ["Planner"],
-  },
-  startAndCompleteWork: {
-    specLabel: t("session.roles.permissions.startAndCompleteWork.specLabel"),
-    allowed: ["Technician", "Team lead", "Planner", "Supervisor"],
-    specRule: "WO rule 8, #157",
-  },
-  editCrewsAndShifts: {
-    specLabel: t("session.roles.permissions.editCrewsAndShifts.specLabel"),
-    allowed: ["Planner", "Supervisor", "Manager", "Admin"],
-    specNote: "Settings › Crews & shifts; everyone at the site can view them",
-  },
-  closeWorkOrders: {
-    specLabel: t("session.roles.permissions.closeWorkOrders.specLabel"),
-    allowed: ["Supervisor", "Manager", "Admin"],
-    specRule: "WO rule 12",
-  },
-  moveBackOrCancelWorkOrders: {
-    specLabel: t(
-      "session.roles.permissions.moveBackOrCancelWorkOrders.specLabel",
-    ),
-    allowed: ["Planner", "Supervisor"],
-    specRule: "WO rule 24",
-  },
-  overridePriority: {
-    specLabel: t("session.roles.permissions.overridePriority.specLabel"),
-    allowed: ["Planner"],
-    specRule: "WO rule 6",
-  },
-  recordAssetDowntime: {
-    specLabel: t("session.roles.permissions.recordAssetDowntime.specLabel"),
-    allowed: ["Technician"],
-    specRule: "WO rule 14, #170",
-  },
-  correctAssetDowntime: {
-    specLabel: t("session.roles.permissions.correctAssetDowntime.specLabel"),
-    allowed: ["Supervisor"],
-    specRule: "WO rule 14, #170",
-  },
-  // Readiness (#159): product lead's calls of 2026-12-06. A person marks a
-  // check, never AI or an agent (AI rule 5).
-  chooseReadinessChecks: {
-    specLabel: t("session.roles.permissions.chooseReadinessChecks.specLabel"),
-    allowed: ["Planner", "Supervisor"],
-    specRule: "WO rule 2",
-  },
-  markMachineOrToolsCheck: {
-    specLabel: t("session.roles.permissions.markMachineOrToolsCheck.specLabel"),
-    allowed: ["Planner", "Supervisor"],
-    specRule: "WO rule 2",
-  },
-  markPermitOrLockoutCheck: {
-    specLabel: t(
-      "session.roles.permissions.markPermitOrLockoutCheck.specLabel",
-    ),
-    allowed: ["Technician", "Team lead", "Planner", "Supervisor"],
-    specRule: "WO rule 8",
-    specNote:
-      "on assigned work a Technician only as its lead, another technician on it or a crew member",
-  },
-  markPartsKittedCheck: {
-    specLabel: t("session.roles.permissions.markPartsKittedCheck.specLabel"),
-    allowed: ["Planner", "Storekeeper", "Supervisor"],
-    specRule: "WO rule 2",
-    specNote: "by hand until kitting ships",
-  },
-  triageRequests: {
-    specLabel: t("session.roles.permissions.triageRequests.specLabel"),
-    allowed: ["Planner"],
-  },
-  buildChecklists: {
-    specLabel: t("session.roles.permissions.buildChecklists.specLabel"),
-    allowed: ["Planner"],
-  },
-  confirmCloseOutForTechnician: {
-    specLabel: t(
-      "session.roles.permissions.confirmCloseOutForTechnician.specLabel",
-    ),
-    allowed: ["Planner", "Supervisor", "Manager", "Admin"],
-    specRule: "WO rule 11",
-  },
-} as const satisfies Record<string, Row>;
+export const permissions = perLanguage(
+  () =>
+    ({
+      readSiteRecords: {
+        specLabel: t("session.roles.permissions.readSiteRecords.specLabel"),
+        allowed: roles.filter((r) => r !== "Requester"),
+        ownOnly: ["Requester"],
+      },
+      editAssetsAndLocations: {
+        specLabel: t(
+          "session.roles.permissions.editAssetsAndLocations.specLabel",
+        ),
+        allowed: masterData,
+      },
+      moveAsset: {
+        specLabel: t("session.roles.permissions.moveAsset.specLabel"),
+        allowed: masterData,
+      },
+      flagEquipment: {
+        specLabel: t("session.roles.permissions.flagEquipment.specLabel"),
+        allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),
+      },
+      handleEquipmentFlag: {
+        specLabel: t("session.roles.permissions.handleEquipmentFlag.specLabel"),
+        allowed: masterData,
+      },
+      retireAsset: {
+        specLabel: t("session.roles.permissions.retireAsset.specLabel"),
+        allowed: ["Manager", "Admin"],
+      },
+      scoreCriticality: {
+        specLabel: t("session.roles.permissions.scoreCriticality.specLabel"),
+        allowed: ["Planner", "Supervisor", "Manager", "Admin"],
+      },
+      editAssetTypes: {
+        specLabel: t("session.roles.permissions.editAssetTypes.specLabel"),
+        allowed: ["Manager", "Admin"],
+        level: "company",
+        specRule: "Foundation rule 12",
+      },
+      printQrLabels: {
+        specLabel: t("session.roles.permissions.printQrLabels.specLabel"),
+        allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),
+      },
+      seeAuditTrail: {
+        specLabel: t("session.roles.permissions.seeAuditTrail.specLabel"),
+        allowed: roles.filter((r) => r !== "Requester"),
+      },
+      exportAuditTrail: {
+        specLabel: t("session.roles.permissions.exportAuditTrail.specLabel"),
+        allowed: ["Manager", "Admin"],
+      },
+      settleOwnConflict: {
+        specLabel: t("session.roles.permissions.settleOwnConflict.specLabel"),
+        allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),
+      },
+      // Documents and work instructions are milestone 2: data only for now.
+      editDocuments: {
+        specLabel: t("session.roles.permissions.editDocuments.specLabel"),
+        allowed: masterData,
+      },
+      markDocumentNeedsUpdate: {
+        specLabel: t(
+          "session.roles.permissions.markDocumentNeedsUpdate.specLabel",
+        ),
+        allowed: roles.filter((r) => r !== "Requester" && r !== "Viewer"),
+      },
+      approveSafetyProcedure: {
+        specLabel: t(
+          "session.roles.permissions.approveSafetyProcedure.specLabel",
+        ),
+        allowed: ["Supervisor", "Manager", "Admin"],
+      },
+      settleAnyConflict: {
+        specLabel: t("session.roles.permissions.settleAnyConflict.specLabel"),
+        allowed: ["Supervisor", "Manager", "Admin"],
+      },
+      managePeople: {
+        specLabel: t("session.roles.permissions.managePeople.specLabel"),
+        allowed: ["Admin"],
+      },
+      inviteContractorGuest: {
+        specLabel: t(
+          "session.roles.permissions.inviteContractorGuest.specLabel",
+        ),
+        allowed: ["Planner", "Supervisor", "Manager", "Admin"],
+        specRule: "assets rule 8",
+      },
+      editSites: {
+        specLabel: t("session.roles.permissions.editSites.specLabel"),
+        allowed: ["Admin"],
+      },
+      planWorkOrders: {
+        specLabel: t("session.roles.permissions.planWorkOrders.specLabel"),
+        allowed: ["Planner"],
+        specRule: "WO rule 4",
+        specNote: "technicians still create on-the-spot work",
+      },
+      lockWeek: {
+        specLabel: t("session.roles.permissions.lockWeek.specLabel"),
+        allowed: ["Planner"],
+        specRule: "WO rule 17",
+        specNote:
+          "only the Planner, per DESIGN.md's product lead decision on the week lock",
+      },
+      editWorkOrders: {
+        specLabel: t("session.roles.permissions.editWorkOrders.specLabel"),
+        allowed: ["Planner"],
+      },
+      startAndCompleteWork: {
+        specLabel: t(
+          "session.roles.permissions.startAndCompleteWork.specLabel",
+        ),
+        allowed: ["Technician", "Team lead", "Planner", "Supervisor"],
+        specRule: "WO rule 8, #157",
+      },
+      editCrewsAndShifts: {
+        specLabel: t("session.roles.permissions.editCrewsAndShifts.specLabel"),
+        allowed: ["Planner", "Supervisor", "Manager", "Admin"],
+        specNote:
+          "Settings › Crews & shifts; everyone at the site can view them",
+      },
+      closeWorkOrders: {
+        specLabel: t("session.roles.permissions.closeWorkOrders.specLabel"),
+        allowed: ["Supervisor", "Manager", "Admin"],
+        specRule: "WO rule 12",
+      },
+      moveBackOrCancelWorkOrders: {
+        specLabel: t(
+          "session.roles.permissions.moveBackOrCancelWorkOrders.specLabel",
+        ),
+        allowed: ["Planner", "Supervisor"],
+        specRule: "WO rule 24",
+      },
+      overridePriority: {
+        specLabel: t("session.roles.permissions.overridePriority.specLabel"),
+        allowed: ["Planner"],
+        specRule: "WO rule 6",
+      },
+      recordAssetDowntime: {
+        specLabel: t("session.roles.permissions.recordAssetDowntime.specLabel"),
+        allowed: ["Technician"],
+        specRule: "WO rule 14, #170",
+      },
+      correctAssetDowntime: {
+        specLabel: t(
+          "session.roles.permissions.correctAssetDowntime.specLabel",
+        ),
+        allowed: ["Supervisor"],
+        specRule: "WO rule 14, #170",
+      },
+      // Readiness (#159): product lead's calls of 2026-12-06. A person marks a
+      // check, never AI or an agent (AI rule 5).
+      chooseReadinessChecks: {
+        specLabel: t(
+          "session.roles.permissions.chooseReadinessChecks.specLabel",
+        ),
+        allowed: ["Planner", "Supervisor"],
+        specRule: "WO rule 2",
+      },
+      markMachineOrToolsCheck: {
+        specLabel: t(
+          "session.roles.permissions.markMachineOrToolsCheck.specLabel",
+        ),
+        allowed: ["Planner", "Supervisor"],
+        specRule: "WO rule 2",
+      },
+      markPermitOrLockoutCheck: {
+        specLabel: t(
+          "session.roles.permissions.markPermitOrLockoutCheck.specLabel",
+        ),
+        allowed: ["Technician", "Team lead", "Planner", "Supervisor"],
+        specRule: "WO rule 8",
+        specNote:
+          "on assigned work a Technician only as its lead, another technician on it or a crew member",
+      },
+      markPartsKittedCheck: {
+        specLabel: t(
+          "session.roles.permissions.markPartsKittedCheck.specLabel",
+        ),
+        allowed: ["Planner", "Storekeeper", "Supervisor"],
+        specRule: "WO rule 2",
+        specNote: "by hand until kitting ships",
+      },
+      triageRequests: {
+        specLabel: t("session.roles.permissions.triageRequests.specLabel"),
+        allowed: ["Planner"],
+      },
+      buildChecklists: {
+        specLabel: t("session.roles.permissions.buildChecklists.specLabel"),
+        allowed: ["Planner"],
+      },
+      confirmCloseOutForTechnician: {
+        specLabel: t(
+          "session.roles.permissions.confirmCloseOutForTechnician.specLabel",
+        ),
+        allowed: ["Planner", "Supervisor", "Manager", "Admin"],
+        specRule: "WO rule 11",
+      },
+    }) as const satisfies Record<string, Row>,
+);
 
 export type Action = keyof typeof permissions;
 

@@ -127,6 +127,7 @@ function parseProfile(raw: unknown, where: string, local: boolean): AiProfile {
   const allowed = local ? ["https:", "http:"] : ["https:"];
   if (!allowed.includes(url.protocol))
     throw new AiConfigError(
+      // i18n-ignore: a configuration error for whoever hosts Hum, in the server log
       `${where}.base_url must use ${local ? "http or https" : "https"}`,
     );
   if (local && !isOnSite(url.hostname))

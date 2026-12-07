@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/server";
 import type { LabelOptions, LabelRecord } from "@hum/session";
 import { labelLink } from "@hum/session";
 import fontkit from "@pdf-lib/fontkit";
@@ -97,8 +98,10 @@ function drawOne(
 export async function labelsPdf(input: LabelsPdfInput): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
-  doc.setTitle("Hum QR labels");
+  doc.setTitle(t("server.labels.pdf.title"));
+  // i18n-ignore: the product name
   doc.setCreator("Hum");
+  // i18n-ignore: the product name
   doc.setProducer("Hum");
   const fonts = {
     semibold: await doc.embedFont(input.fonts.semibold, { subset: true }),
