@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   capacityRatioText,
   checkList,
@@ -247,7 +248,12 @@ export function draftSheetOf(
         .filter((part): part is string => Boolean(part))
         .join(" · "),
       hours: `${formatHours(row.order.estimated_hours ?? 0)} h`,
-      notReady: unmet.length > 0 ? `Not ready · ${checkList(unmet)}` : null,
+      notReady:
+        unmet.length > 0
+          ? t("web.week-draft-model.draftSheetOf.rows.notReady", {
+              checkList: checkList(unmet),
+            })
+          : null,
       flag: flags[row.order.id] ?? null,
       invalid: row.valid ? null : (row.invalidReason ?? null),
     };
@@ -263,7 +269,13 @@ export function draftSheetOf(
     left: proposal.leftInBacklog.map((order) => {
       const unmet = unmetChecks(order.readiness);
       return unmet.length > 0
-        ? { order, icon: "warning", reason: `Not ready · ${checkList(unmet)}` }
+        ? {
+            order,
+            icon: "warning",
+            reason: t("web.week-draft-model.draftSheetOf.left.reason", {
+              checkList: checkList(unmet),
+            }),
+          }
         : { order, icon: "crew", reason: words.noCrewHours };
     }),
     flagged: flagged.length,
@@ -353,7 +365,12 @@ export function editorPreview(
       `${capacityRatioText(preview.beforePlanned, preview.availableHours)} → ${capacityRatioText(preview.afterPlanned, preview.availableHours)}`,
     ].join(" · "),
     overloaded: preview.overloadedAfter,
-    notReady: unmet.length > 0 ? `Not ready · ${checkList(unmet)}` : null,
+    notReady:
+      unmet.length > 0
+        ? t("web.week-draft-model.editorPreview.notReady", {
+            checkList: checkList(unmet),
+          })
+        : null,
     problem: placementProblem(
       { order, crew_id: editor.crewId },
       preview,

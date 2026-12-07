@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type AssetDowntime,
   assetDowntimeOf,
@@ -33,21 +34,27 @@ function read(body: unknown): AssetDowntime {
 }
 
 const problems: Readonly<Record<string, string>> = {
-  downtime_already_stopped:
-    "Another stop is already open on this asset. Open it and record the restart there.",
-  downtime_already_restarted:
-    "Someone else has already recorded the restart. Reopen the asset to see it.",
-  downtime_changed: "This record changed. Reopen it to see the latest times.",
-  downtime_not_assigned:
-    "Only a technician assigned to the linked work order can record downtime.",
-  role_refused: "Your role doesn’t allow this downtime change.",
-  no_connection: "Reconnect before saving downtime here.",
+  downtime_already_stopped: t(
+    "web.work-orders.AssetDowntime.problems.downtime_already_stopped",
+  ),
+  downtime_already_restarted: t(
+    "web.work-orders.AssetDowntime.problems.downtime_already_restarted",
+  ),
+  downtime_changed: t(
+    "web.work-orders.AssetDowntime.problems.downtime_changed",
+  ),
+  downtime_not_assigned: t(
+    "web.work-orders.AssetDowntime.problems.downtime_not_assigned",
+  ),
+  role_refused: t("web.work-orders.AssetDowntime.problems.role_refused"),
+  no_connection: t("web.work-orders.AssetDowntime.problems.no_connection"),
 };
 
 export function StoppedSignal() {
   return (
     <span className="asset-stopped">
-      <span aria-hidden="true">● </span>Stopped
+      <span aria-hidden="true">● </span>
+      {t("web.work-orders.AssetDowntime.StoppedSignal")}
     </span>
   );
 }
@@ -87,10 +94,12 @@ export function AssetDowntimePanel({
       {stopped ? <StoppedSignal /> : null}
       {interval ? (
         <p className="hum-type-mono-meta">
-          Stopped {siteStepTime(interval.stopped_at, timeZone)} · Restarted{" "}
-          {interval.restarted_at
-            ? siteStepTime(interval.restarted_at, timeZone)
-            : "–"}
+          {t("web.work-orders.AssetDowntime.AssetDowntimePanel", {
+            siteStepTime: siteStepTime(interval.stopped_at, timeZone),
+            value: interval.restarted_at
+              ? siteStepTime(interval.restarted_at, timeZone)
+              : "–",
+          })}
         </p>
       ) : null}
       {stopped && !mayRestart && onOpenOrder ? (
@@ -99,7 +108,7 @@ export function AssetDowntimePanel({
           className="wo-link"
           onClick={() => onOpenOrder(interval.work_order_id)}
         >
-          Open linked work order
+          {t("web.work-orders.AssetDowntime.AssetDowntimePanel.2")}
         </button>
       ) : null}
       <div className="asset-downtime-actions">
@@ -109,7 +118,9 @@ export function AssetDowntimePanel({
             className="hum-btn hum-btn--secondary"
             onClick={() => setMode(stopped ? "restart" : "stop")}
           >
-            {stopped ? "Record restart" : "Record downtime"}
+            {stopped
+              ? t("web.work-orders.AssetDowntime.AssetDowntimePanel.3")
+              : t("web.work-orders.AssetDowntime.AssetDowntimePanel.4")}
           </button>
         ) : null}
         {online && interval && mayCorrect ? (
@@ -118,7 +129,7 @@ export function AssetDowntimePanel({
             className="hum-btn hum-btn--secondary"
             onClick={() => setMode("correct")}
           >
-            Correct downtime
+            {t("web.work-orders.AssetDowntime.AssetDowntimePanel.5")}
           </button>
         ) : null}
       </div>
@@ -189,14 +200,14 @@ function DowntimeDialog({
       stoppedAt &&
       downtimeTimesOf({ stopped_at: stoppedAt, restarted_at: restartedAt });
     if (!times || (!restartedAt && (restart || mode === "restart"))) {
-      setProblem(
-        "Enter a valid stop and a later restart in the site’s time zone.",
-      );
+      setProblem(t("web.work-orders.AssetDowntime.DowntimeDialog.submit"));
       return;
     }
     if (mode === "correct" && moveReasonProblem(reason)) {
       setProblem(
-        `Enter a reason for the correction, up to ${MAX_WORK_ORDER_REASON_LENGTH} characters.`,
+        t("web.work-orders.AssetDowntime.DowntimeDialog.submit.2", {
+          MAX_WORK_ORDER_REASON_LENGTH,
+        }),
       );
       return;
     }
@@ -243,13 +254,15 @@ function DowntimeDialog({
     setBusy(false);
     setProblem(
       problems[answer?.error.error ?? ""] ??
-        "Hum couldn’t save the downtime. Check the times and try again.",
+        t("web.work-orders.AssetDowntime.DowntimeDialog.submit.3"),
     );
   };
   return (
     <Modal
       width={520}
-      title={`Downtime on ${asset.name}`}
+      title={t("web.work-orders.AssetDowntime.DowntimeDialog.title", {
+        name: asset.name,
+      })}
       intro={`Enter the actual stop and restart in the site’s time zone (${timeZone}).`}
       busy={busy}
       onClose={onClose}
@@ -259,7 +272,9 @@ function DowntimeDialog({
       }}
       body={
         <>
-          <Row label="Stopped">
+          <Row
+            label={t("web.work-orders.AssetDowntime.DowntimeDialog.body.label")}
+          >
             {(control) => (
               <input
                 {...control}
@@ -273,8 +288,14 @@ function DowntimeDialog({
             )}
           </Row>
           <Row
-            label="Restarted"
-            help={!restart ? "Not yet. Still stopped." : null}
+            label={t(
+              "web.work-orders.AssetDowntime.DowntimeDialog.body.label.2",
+            )}
+            help={
+              !restart
+                ? t("web.work-orders.AssetDowntime.DowntimeDialog.body.help")
+                : null
+            }
           >
             {(control) => (
               <input
@@ -298,10 +319,16 @@ function DowntimeDialog({
               setRestartNow(now);
             }}
           >
-            Restarted now? Set it to {siteClock(new Date(), timeZone)}.
+            {t("web.work-orders.AssetDowntime.DowntimeDialog.body", {
+              siteClock: siteClock(new Date(), timeZone),
+            })}
           </button>
           {mode === "correct" ? (
-            <Row label="Reason for correction">
+            <Row
+              label={t(
+                "web.work-orders.AssetDowntime.DowntimeDialog.body.label.3",
+              )}
+            >
               {(control) => (
                 <textarea
                   {...control}
@@ -320,7 +347,9 @@ function DowntimeDialog({
           <span role="alert">{problem}</span>
         ) : !restart ? (
           <span className="asset-stopped">
-            {asset.name} shows Stopped until a restart time is saved.
+            {t("web.work-orders.AssetDowntime.DowntimeDialog.note", {
+              name: asset.name,
+            })}
           </span>
         ) : null
       }
@@ -332,14 +361,16 @@ function DowntimeDialog({
             disabled={busy}
             onClick={onClose}
           >
-            Cancel
+            {t("web.work-orders.AssetDowntime.DowntimeDialog.actions")}
           </button>
           <button
             type="submit"
             className="hum-btn hum-btn--primary"
             disabled={busy}
           >
-            {busy ? "Saving…" : "Save downtime"}
+            {busy
+              ? t("web.work-orders.AssetDowntime.DowntimeDialog.actions.2")
+              : t("web.work-orders.AssetDowntime.DowntimeDialog.actions.3")}
           </button>
         </>
       }

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type ChecklistState,
   type CloseOutSetting,
@@ -533,7 +534,7 @@ export function CloseOutEditor({
           <span className="co-time-value co-muted">
             {checklistReady
               ? closeOutChecklistLine(checklist)
-              : "See checklist below"}
+              : t("web.work-orders.CloseOutSection.CloseOutEditor")}
           </span>
         </div>
       ) : null}

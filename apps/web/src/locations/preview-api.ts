@@ -1,3 +1,4 @@
+// i18n-ignore-file: development-only sample (preview data or the design tokens page), never shown in a build
 import type { LocationRow } from "@hum/session";
 import type { LocationsApi } from "../locations-api.ts";
 

@@ -1,12 +1,15 @@
+import { t } from "@hum/i18n/web";
 import { type ReviewDetail, UNDO_MS } from "@hum/session";
 import type { InboxChange } from "./conflicts-api.ts";
 import type { Hold, UndoAnswer } from "./conflicts-model.ts";
 
 /** The words of a decided late entry's collapsed row (#77, DESIGN.md #57). */
 export const reviewUndoCopy = {
-  note: "Kept as note · fields unchanged",
-  accepted: (author: string) => `Accepted · applies as ${author}’s change`,
-  rejected: (reason: string) => `Rejected · ${reason}`,
+  note: t("web.review-undo.reviewUndoCopy.note"),
+  accepted: (author: string) =>
+    t("web.review-undo.reviewUndoCopy.accepted", { author }),
+  rejected: (reason: string) =>
+    t("web.review-undo.reviewUndoCopy.rejected", { reason }),
 } as const;
 
 export function decidedText(

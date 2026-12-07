@@ -1,87 +1,126 @@
+import { t } from "@hum/i18n/web";
 export const plannerWeekCopy = {
-  title: "Planner’s week",
-  tabLabel: "Planner’s week",
+  title: t("web.planner-week-copy.plannerWeekCopy.title"),
+  tabLabel: t("web.planner-week-copy.plannerWeekCopy.tabLabel"),
   siteTime: (siteName: string, zone: string) =>
-    `${siteName} · Site time, ${zone}`,
-  prevWeek: "Previous week",
-  nextWeek: "Next week",
-  today: "This week",
-  plannedAvailable: "Planned / available",
-  crewsCount: (n: number) => `${n} ${n === 1 ? "crew" : "crews"}`,
-  allCrews: "All crews",
-  allShifts: "All shifts",
-  crewFilterLabel: "Filter by crew",
-  shiftFilterLabel: "Filter by shift",
-  backlogTitle: "Backlog",
-  closeBacklog: "Close backlog",
-  backlogToggle: (count: number) => `Backlog ${count}`,
-  backlogSearch: "Search backlog…",
-  backlogFilterAll: "All",
-  backlogFilterReady: "Ready",
-  backlogFilterNotReady: "Not ready",
-  resetSearch: "Reset search",
-  noBacklogTitle: "Backlog is clear",
-  noBacklogBody: "All open work orders are already placed or in progress.",
-  noFilteredBacklogTitle: "No matching work orders",
-  noFilteredBacklogBody: "Try clearing your search or readiness filter.",
-  emptyWeekTitle: "No crews or shifts set up yet",
-  emptyWeekBody:
-    "Set up shifts and crews in Settings so work orders can be scheduled onto the week.",
-  openCrewsAndShifts: "Crews and shifts",
-  crewHeaderTitle: "Crew within shift",
-  crewHeaderSub: "Site-local time",
-  capacityLegend: "Capacity · Planned / available",
-  offShift: "Off shift",
-  offShiftCrews: "Off shift",
-  notReady: "Not ready",
-  chooseShift: "Choose shift",
-  planWorkOrder: "Plan work order",
-  openWorkOrder: "Open work order",
-  reschedule: "Reschedule",
-  groupedPms: (count: number) => `${count} PMs · Grouped`,
-  groupedDialogTitle: (assetLabel: string) => `Grouped PMs · ${assetLabel}`,
-  groupedDialogBody:
-    "Same-asset preventive work orders due on this shift stay separate records.",
-  readOnlyHint: "Only the planner schedules work orders.",
+    t("web.planner-week-copy.plannerWeekCopy.siteTime", { siteName, zone }),
+  prevWeek: t("web.planner-week-copy.plannerWeekCopy.prevWeek"),
+  nextWeek: t("web.planner-week-copy.plannerWeekCopy.nextWeek"),
+  today: t("web.planner-week-copy.plannerWeekCopy.today"),
+  plannedAvailable: t("web.planner-week-copy.plannerWeekCopy.plannedAvailable"),
+  crewsCount: (n: number) =>
+    `${n} ${n === 1 ? t("web.planner-week-copy.plannerWeekCopy.crewsCount") : t("web.planner-week-copy.plannerWeekCopy.crewsCount.2")}`,
+  allCrews: t("web.planner-week-copy.plannerWeekCopy.allCrews"),
+  allShifts: t("web.planner-week-copy.plannerWeekCopy.allShifts"),
+  crewFilterLabel: t("web.planner-week-copy.plannerWeekCopy.crewFilterLabel"),
+  shiftFilterLabel: t("web.planner-week-copy.plannerWeekCopy.shiftFilterLabel"),
+  backlogTitle: t("web.planner-week-copy.plannerWeekCopy.backlogTitle"),
+  closeBacklog: t("web.planner-week-copy.plannerWeekCopy.closeBacklog"),
+  backlogToggle: (count: number) =>
+    t("web.planner-week-copy.plannerWeekCopy.backlogToggle", {
+      countText: count,
+    }),
+  backlogSearch: t("web.planner-week-copy.plannerWeekCopy.backlogSearch"),
+  backlogFilterAll: t("web.planner-week-copy.plannerWeekCopy.backlogFilterAll"),
+  backlogFilterReady: t(
+    "web.planner-week-copy.plannerWeekCopy.backlogFilterReady",
+  ),
+  backlogFilterNotReady: t(
+    "web.planner-week-copy.plannerWeekCopy.backlogFilterNotReady",
+  ),
+  resetSearch: t("web.planner-week-copy.plannerWeekCopy.resetSearch"),
+  noBacklogTitle: t("web.planner-week-copy.plannerWeekCopy.noBacklogTitle"),
+  noBacklogBody: t("web.planner-week-copy.plannerWeekCopy.noBacklogBody"),
+  noFilteredBacklogTitle: t(
+    "web.planner-week-copy.plannerWeekCopy.noFilteredBacklogTitle",
+  ),
+  noFilteredBacklogBody: t(
+    "web.planner-week-copy.plannerWeekCopy.noFilteredBacklogBody",
+  ),
+  emptyWeekTitle: t("web.planner-week-copy.plannerWeekCopy.emptyWeekTitle"),
+  emptyWeekBody: t("web.planner-week-copy.plannerWeekCopy.emptyWeekBody"),
+  openCrewsAndShifts: t(
+    "web.planner-week-copy.plannerWeekCopy.openCrewsAndShifts",
+  ),
+  crewHeaderTitle: t("web.planner-week-copy.plannerWeekCopy.crewHeaderTitle"),
+  crewHeaderSub: t("web.planner-week-copy.plannerWeekCopy.crewHeaderSub"),
+  capacityLegend: t("web.planner-week-copy.plannerWeekCopy.capacityLegend"),
+  offShift: t("web.planner-week-copy.plannerWeekCopy.offShift"),
+  offShiftCrews: t("web.planner-week-copy.plannerWeekCopy.offShiftCrews"),
+  notReady: t("web.planner-week-copy.plannerWeekCopy.notReady"),
+  chooseShift: t("web.planner-week-copy.plannerWeekCopy.chooseShift"),
+  planWorkOrder: t("web.planner-week-copy.plannerWeekCopy.planWorkOrder"),
+  openWorkOrder: t("web.planner-week-copy.plannerWeekCopy.openWorkOrder"),
+  reschedule: t("web.planner-week-copy.plannerWeekCopy.reschedule"),
+  groupedPms: (count: number) =>
+    t("web.planner-week-copy.plannerWeekCopy.groupedPms", { countText: count }),
+  groupedDialogTitle: (assetLabel: string) =>
+    t("web.planner-week-copy.plannerWeekCopy.groupedDialogTitle", {
+      assetLabel,
+    }),
+  groupedDialogBody: t(
+    "web.planner-week-copy.plannerWeekCopy.groupedDialogBody",
+  ),
+  readOnlyHint: t("web.planner-week-copy.plannerWeekCopy.readOnlyHint"),
   offlineBanner: (loadedAt: string | null) =>
     loadedAt
-      ? `No connection. Showing saved week from ${loadedAt}. Scheduling needs a connection.`
-      : "No connection. Showing saved week read-only. Scheduling needs a connection.",
-  tryAgain: "Try again",
-  loadFailedTitle: "Couldn’t load the planner’s week",
-  loadFailedBody: "Check your connection and try again.",
-  roleChanged: "Your roles changed.",
-  placementTitle: (code: string) => `Schedule ${code}`,
-  placementPlanTitle: (code: string) => `Plan ${code} first`,
-  placementApprovedNote:
-    "Only Planned work can enter the schedule. Save this work order as Planned first, then confirm its shift.",
-  saveAsPlanned: "Save as Planned",
-  confirmSchedule: "Confirm schedule",
-  cancel: "Cancel",
-  dayLabel: "Day",
-  shiftLabel: "Shift",
-  crewLabel: "Crew",
-  noCrew: "No crew",
-  leadLabel: "Lead",
-  noLead: "No lead yet",
-  startTimeLabel: "Start time (optional)",
-  capacityPreviewLabel: "Shift capacity",
-  readinessWarningTitle: "Not ready yet",
-  readinessPermitNote:
-    "Permit or lockout is not met. You can schedule it now, but starting work stays blocked until a person marks it met.",
-  readinessOtherNote:
-    "Starting work will show a warning naming the unmet checks.",
-  offShiftDropTitle: "Cannot drop on an off-shift cell",
-  availableShiftsPrompt: "Working shifts on this day:",
+      ? t("web.planner-week-copy.plannerWeekCopy.offlineBanner", { loadedAt })
+      : t("web.planner-week-copy.plannerWeekCopy.offlineBanner.2"),
+  tryAgain: t("web.planner-week-copy.plannerWeekCopy.tryAgain"),
+  loadFailedTitle: t("web.planner-week-copy.plannerWeekCopy.loadFailedTitle"),
+  loadFailedBody: t("web.planner-week-copy.plannerWeekCopy.loadFailedBody"),
+  roleChanged: t("web.planner-week-copy.plannerWeekCopy.roleChanged"),
+  placementTitle: (code: string) =>
+    t("web.planner-week-copy.plannerWeekCopy.placementTitle", { code }),
+  placementPlanTitle: (code: string) =>
+    t("web.planner-week-copy.plannerWeekCopy.placementPlanTitle", { code }),
+  placementApprovedNote: t(
+    "web.planner-week-copy.plannerWeekCopy.placementApprovedNote",
+  ),
+  saveAsPlanned: t("web.planner-week-copy.plannerWeekCopy.saveAsPlanned"),
+  confirmSchedule: t("web.planner-week-copy.plannerWeekCopy.confirmSchedule"),
+  cancel: t("web.planner-week-copy.plannerWeekCopy.cancel"),
+  dayLabel: t("web.planner-week-copy.plannerWeekCopy.dayLabel"),
+  shiftLabel: t("web.planner-week-copy.plannerWeekCopy.shiftLabel"),
+  crewLabel: t("web.planner-week-copy.plannerWeekCopy.crewLabel"),
+  noCrew: t("web.planner-week-copy.plannerWeekCopy.noCrew"),
+  leadLabel: t("web.planner-week-copy.plannerWeekCopy.leadLabel"),
+  noLead: t("web.planner-week-copy.plannerWeekCopy.noLead"),
+  startTimeLabel: t("web.planner-week-copy.plannerWeekCopy.startTimeLabel"),
+  capacityPreviewLabel: t(
+    "web.planner-week-copy.plannerWeekCopy.capacityPreviewLabel",
+  ),
+  readinessWarningTitle: t(
+    "web.planner-week-copy.plannerWeekCopy.readinessWarningTitle",
+  ),
+  readinessPermitNote: t(
+    "web.planner-week-copy.plannerWeekCopy.readinessPermitNote",
+  ),
+  readinessOtherNote: t(
+    "web.planner-week-copy.plannerWeekCopy.readinessOtherNote",
+  ),
+  offShiftDropTitle: t(
+    "web.planner-week-copy.plannerWeekCopy.offShiftDropTitle",
+  ),
+  availableShiftsPrompt: t(
+    "web.planner-week-copy.plannerWeekCopy.availableShiftsPrompt",
+  ),
   pickWorkingShift: (shiftName: string, hours: string) =>
-    `Place on ${shiftName} (${hours})`,
-  dismiss: "Dismiss",
+    t("web.planner-week-copy.plannerWeekCopy.pickWorkingShift", {
+      shiftName,
+      hours,
+    }),
+  dismiss: t("web.planner-week-copy.plannerWeekCopy.dismiss"),
   scheduledToast: (code: string, day: string, shift: string) =>
-    `Scheduled ${code} for ${day} · ${shift}.`,
+    t("web.planner-week-copy.plannerWeekCopy.scheduledToast", {
+      code,
+      day,
+      shift,
+    }),
   movedToast: (code: string, day: string, shift: string) =>
-    `Moved ${code} to ${day} · ${shift}.`,
-  plannedToast: (code: string) => `Saved ${code} as Planned.`,
-  saveFailed: "Hum couldn’t save this placement. Try again.",
-  versionChanged:
-    "Someone changed this work order since you opened it. Close and try again.",
+    t("web.planner-week-copy.plannerWeekCopy.movedToast", { code, day, shift }),
+  plannedToast: (code: string) =>
+    t("web.planner-week-copy.plannerWeekCopy.plannedToast", { code }),
+  saveFailed: t("web.planner-week-copy.plannerWeekCopy.saveFailed"),
+  versionChanged: t("web.planner-week-copy.plannerWeekCopy.versionChanged"),
 };

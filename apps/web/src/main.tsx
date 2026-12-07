@@ -22,6 +22,7 @@ import "./week.css";
 import "./schedule.css";
 import "./close-out.css";
 import "./checklist.css";
+import { t } from "@hum/i18n/web";
 import { can, type Role, sampleSession, withRole } from "@hum/session";
 import { StrictMode, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
@@ -101,7 +102,7 @@ function Preview({ role }: { role: Role }) {
     <Shell
       session={session}
       sites={{
-        organisation: "Northfield Foods",
+        organisation: t("web.main.Preview.sites.organisation"),
         online,
         api,
         choices,

@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type AssetCommand,
   type AssetMoveTarget,
@@ -257,7 +258,7 @@ function MoveAssetDialog(props: DialogProps) {
       intro={words.moveHistory(
         asset.name,
         fromName,
-        choice?.name ?? "the new location",
+        choice?.name ?? t("web.locations.AssetDialogs.MoveAssetDialog.intro"),
       )}
       busy={busy}
       onClose={assets.closeDialog}

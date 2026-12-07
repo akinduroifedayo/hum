@@ -1,389 +1,595 @@
+import { t } from "@hum/i18n/web";
+
 const number = (n: number) => n.toLocaleString("en-US");
 
-const assets = (n: number) => `${number(n)} ${n === 1 ? "asset" : "assets"}`;
+const assets = (n: number) =>
+  `${number(n)} ${n === 1 ? t("web.asset-types-copy.assets") : t("web.asset-types-copy.assets.2")}`;
 
 const fields = (n: number) =>
-  `${number(n)} extra ${n === 1 ? "field" : "fields"}`;
+  t("web.asset-types-copy.fields.3", {
+    number: number(n),
+    value:
+      n === 1
+        ? t("web.asset-types-copy.fields")
+        : t("web.asset-types-copy.fields.2"),
+  });
 
 const typeAssets = (n: number, type: string) =>
-  `${number(n)} ${type} ${n === 1 ? "asset" : "assets"}`;
+  `${number(n)} ${type} ${n === 1 ? t("web.asset-types-copy.typeAssets") : t("web.asset-types-copy.typeAssets.2")}`;
 
-const types = (n: number) => `${number(n)} ${n === 1 ? "type" : "types"}`;
+const types = (n: number) =>
+  `${number(n)} ${n === 1 ? t("web.asset-types-copy.types") : t("web.asset-types-copy.types.2")}`;
 
-const checkNetwork = "Check your connection and try again.";
+const checkNetwork = t("web.asset-types-copy.checkNetwork");
 
 /** Every word the web Asset types screens show (#69, DESIGN.md #54). */
 export const assetTypesCopy = {
   number,
   assets,
-  manage: "Manage",
-  assetTypes: "Asset types",
-  custom: "Custom",
-  starter: "Starter",
-  all: "All",
-  archived: "Archived",
-  filterLabel: "Show asset types",
-  findLabel: "Find an asset type",
-  typesButton: "Types",
-  openTypes: "Open the asset types list",
-  closeTypes: "Close the asset types list",
-  typesLabel: "Asset types",
-  breadcrumb: "Breadcrumb",
+  manage: t("web.asset-types-copy.assetTypesCopy.manage"),
+  assetTypes: t("web.asset-types-copy.assetTypesCopy.assetTypes"),
+  custom: t("web.asset-types-copy.assetTypesCopy.custom"),
+  starter: t("web.asset-types-copy.assetTypesCopy.starter"),
+  all: t("web.asset-types-copy.assetTypesCopy.all"),
+  archived: t("web.asset-types-copy.assetTypesCopy.archived"),
+  filterLabel: t("web.asset-types-copy.assetTypesCopy.filterLabel"),
+  findLabel: t("web.asset-types-copy.assetTypesCopy.findLabel"),
+  typesButton: t("web.asset-types-copy.assetTypesCopy.typesButton"),
+  openTypes: t("web.asset-types-copy.assetTypesCopy.openTypes"),
+  closeTypes: t("web.asset-types-copy.assetTypesCopy.closeTypes"),
+  typesLabel: t("web.asset-types-copy.assetTypesCopy.typesLabel"),
+  breadcrumb: t("web.asset-types-copy.assetTypesCopy.breadcrumb"),
   typeCount: types,
   footCount: (all: number, starter: number) =>
-    `${types(all)} · ${number(starter)} starter`,
-  archivedGroup: (n: number) => `Archived · ${number(n)}`,
-  rowCount: (n: number, site: string) => `${assets(n)} at ${site}`,
-  loading: "Loading asset types",
+    t("web.asset-types-copy.assetTypesCopy.footCount", {
+      types: types(all),
+      number: number(starter),
+    }),
+  archivedGroup: (n: number) =>
+    t("web.asset-types-copy.assetTypesCopy.archivedGroup", {
+      number: number(n),
+    }),
+  rowCount: (n: number, site: string) =>
+    t("web.asset-types-copy.assetTypesCopy.rowCount", {
+      assets: assets(n),
+      site,
+    }),
+  loading: t("web.asset-types-copy.assetTypesCopy.loading"),
 
-  noMatches: (query: string) => `No asset types match “${query}”`,
+  noMatches: (query: string) =>
+    t("web.asset-types-copy.assetTypesCopy.noMatches", { query }),
   noMatchesHint: (starter: number) =>
-    `Search checks all ${number(starter)} starter types and your custom types by name.`,
-  resetSearch: "Reset search",
-  newTypeNamed: (query: string) => `New type “${query}”`,
-  noCustomTitle: "No custom asset types yet",
+    t("web.asset-types-copy.assetTypesCopy.noMatchesHint", {
+      number: number(starter),
+    }),
+  resetSearch: t("web.asset-types-copy.assetTypesCopy.resetSearch"),
+  newTypeNamed: (query: string) =>
+    t("web.asset-types-copy.assetTypesCopy.newTypeNamed", { query }),
+  noCustomTitle: t("web.asset-types-copy.assetTypesCopy.noCustomTitle"),
   noCustomBody: (starter: number) =>
-    `Hum ships with ${number(starter)} starter types. Add a custom type when your plant runs assets with their own fields or default criticality.`,
-  browseStarter: (starter: number) => `Browse ${number(starter)} starter types`,
+    t("web.asset-types-copy.assetTypesCopy.noCustomBody", {
+      number: number(starter),
+    }),
+  browseStarter: (starter: number) =>
+    t("web.asset-types-copy.assetTypesCopy.browseStarter", {
+      number: number(starter),
+    }),
 
-  archive: "Archive",
-  editType: "Edit type",
-  newAssetType: "New asset type",
-  bringBack: "Bring back",
-  bringingBack: "Bringing back…",
+  archive: t("web.asset-types-copy.assetTypesCopy.archive"),
+  editType: t("web.asset-types-copy.assetTypesCopy.editType"),
+  newAssetType: t("web.asset-types-copy.assetTypesCopy.newAssetType"),
+  bringBack: t("web.asset-types-copy.assetTypesCopy.bringBack"),
+  bringingBack: t("web.asset-types-copy.assetTypesCopy.bringingBack"),
 
-  starterType: "Starter type",
-  customType: "Custom type",
+  starterType: t("web.asset-types-copy.assetTypesCopy.starterType"),
+  customType: t("web.asset-types-copy.assetTypesCopy.customType"),
   subtitle: (starter: boolean, org: string, count: number, site: string) =>
-    `${starter ? "Starter" : "Custom"} type · Shared across ${org} · ${assets(count)} at ${site}`,
-  archivedChip: "Archived · Hidden from pickers",
+    t("web.asset-types-copy.assetTypesCopy.subtitle.3", {
+      value: starter
+        ? t("web.asset-types-copy.assetTypesCopy.subtitle")
+        : t("web.asset-types-copy.assetTypesCopy.subtitle.2"),
+      org,
+      assets: assets(count),
+      site,
+    }),
+  archivedChip: t("web.asset-types-copy.assetTypesCopy.archivedChip"),
   fieldsChip: fields,
-  fallbackChip: "Generic icon",
-  notScored: "Not scored",
-  treatedAsC: "Treated as C until scored",
-  crit: (level: string) => `Crit ${level}`,
+  fallbackChip: t("web.asset-types-copy.assetTypesCopy.fallbackChip"),
+  notScored: t("web.asset-types-copy.assetTypesCopy.notScored"),
+  treatedAsC: t("web.asset-types-copy.assetTypesCopy.treatedAsC"),
+  crit: (level: string) =>
+    t("web.asset-types-copy.assetTypesCopy.crit", { level }),
   setsLevel: (question: string, answer: number) =>
-    `${question} ${answer} sets the level`,
-  readOnly: "Read-only · Company-level Manager or Admin can edit",
+    t("web.asset-types-copy.assetTypesCopy.setsLevel", { question, answer }),
+  readOnly: t("web.asset-types-copy.assetTypesCopy.readOnly"),
   archivedTitle: (when: string, by: string | null) =>
-    by ? `Archived on ${when} by ${by}` : `Archived on ${when}`,
+    by
+      ? t("web.asset-types-copy.assetTypesCopy.archivedTitle", { when, by })
+      : t("web.asset-types-copy.assetTypesCopy.archivedTitle.2", { when }),
   archivedBody: (name: string) =>
-    `${name} is hidden from asset type lists and pickers. Its fields and audit trail stay in Hum; nothing was deleted.`,
+    t("web.asset-types-copy.assetTypesCopy.archivedBody", { name }),
   archivedBodyEditable: (name: string) =>
-    `${name} is hidden from asset type lists and pickers. Its fields and audit trail stay in Hum; nothing was deleted. Bring it back any time to use it again.`,
+    t("web.asset-types-copy.assetTypesCopy.archivedBodyEditable", { name }),
 
-  extraFields: "Extra fields",
-  addField: "Add field",
+  extraFields: t("web.asset-types-copy.assetTypesCopy.extraFields"),
+  addField: t("web.asset-types-copy.assetTypesCopy.addField"),
   extraFieldsNote: (name: string) =>
-    `Shown on every ${name} asset alongside the standard fields every asset has (Make, Model, Serial number, Installed).`,
+    t("web.asset-types-copy.assetTypesCopy.extraFieldsNote", { name }),
   noFields: (name: string) =>
-    `${name} has no extra fields yet. Its assets have only the standard fields.`,
+    t("web.asset-types-copy.assetTypesCopy.noFields", { name }),
   columns: {
-    name: "Field name",
-    kind: "Type",
-    unit: "Unit",
-    required: "Required",
-    usedOn: "Used on",
+    name: t("web.asset-types-copy.assetTypesCopy.columns.name"),
+    kind: t("web.asset-types-copy.assetTypesCopy.columns.kind"),
+    unit: t("web.asset-types-copy.assetTypesCopy.columns.unit"),
+    required: t("web.asset-types-copy.assetTypesCopy.columns.required"),
+    usedOn: t("web.asset-types-copy.assetTypesCopy.columns.usedOn"),
   },
-  required: "Required",
-  optional: "Optional",
+  required: t("web.asset-types-copy.assetTypesCopy.required"),
+  optional: t("web.asset-types-copy.assetTypesCopy.optional"),
   usedOn: (used: number, total: number) =>
-    `${number(used)} of ${number(total)}`,
-  fieldActions: (name: string) => `Actions for ${name}`,
-  renameOrEdit: "Rename or edit",
-  moveUp: "Move up",
-  moveDown: "Move down",
-  removeField: "Remove field",
+    t("web.asset-types-copy.assetTypesCopy.usedOn", {
+      number: number(used),
+      number2: number(total),
+    }),
+  fieldActions: (name: string) =>
+    t("web.asset-types-copy.assetTypesCopy.fieldActions", { name }),
+  renameOrEdit: t("web.asset-types-copy.assetTypesCopy.renameOrEdit"),
+  moveUp: t("web.asset-types-copy.assetTypesCopy.moveUp"),
+  moveDown: t("web.asset-types-copy.assetTypesCopy.moveDown"),
+  removeField: t("web.asset-types-copy.assetTypesCopy.removeField"),
   choicesList: (labels: readonly string[]) => labels.join(", "),
 
-  removedFields: "Removed fields",
-  removedNote:
-    "No longer on forms. Assets that saved a value keep it read-only on the asset page, in exports and in the audit trail.",
-  removedOn: (when: string, by: string) => `Removed on ${when} by ${by}`,
+  removedFields: t("web.asset-types-copy.assetTypesCopy.removedFields"),
+  removedNote: t("web.asset-types-copy.assetTypesCopy.removedNote"),
+  removedOn: (when: string, by: string) =>
+    t("web.asset-types-copy.assetTypesCopy.removedOn", { when, by }),
   valuesKept: (n: number) =>
     n === 0
-      ? "No saved values"
-      : `${number(n)} saved ${n === 1 ? "value" : "values"} kept`,
+      ? t("web.asset-types-copy.assetTypesCopy.valuesKept")
+      : t("web.asset-types-copy.assetTypesCopy.valuesKept.4", {
+          number: number(n),
+          value:
+            n === 1
+              ? t("web.asset-types-copy.assetTypesCopy.valuesKept.2")
+              : t("web.asset-types-copy.assetTypesCopy.valuesKept.3"),
+        }),
 
-  defaultsTitle: "Default criticality answers",
-  editDefaults: "Edit defaults",
+  defaultsTitle: t("web.asset-types-copy.assetTypesCopy.defaultsTitle"),
+  editDefaults: t("web.asset-types-copy.assetTypesCopy.editDefaults"),
   defaultsNote: (name: string) =>
-    `Used when a new ${name} has no parent asset. Child assets start from their parent’s answers instead.`,
-  levelTitle: (level: string) => `Default Criticality ${level}`,
+    t("web.asset-types-copy.assetTypesCopy.defaultsNote", { name }),
+  levelTitle: (level: string) =>
+    t("web.asset-types-copy.assetTypesCopy.levelTitle", { level }),
   levelBody: (question: string, answer: number) =>
-    `Set by the highest answer: ${question} ${answer}. 5 is A, 4 is B, 3 is C, 1 or 2 is D.`,
-  levelSetsTag: "Sets the level",
+    t("web.asset-types-copy.assetTypesCopy.levelBody", { question, answer }),
+  levelSetsTag: t("web.asset-types-copy.assetTypesCopy.levelSetsTag"),
   outOfFive: "/ 5",
-  noDefaultsTitle: "No default criticality answers",
+  noDefaultsTitle: t("web.asset-types-copy.assetTypesCopy.noDefaultsTitle"),
   noDefaultsBody: (name: string) =>
-    `New ${name} assets with no parent asset start as Not scored and are treated as C for priority.`,
+    t("web.asset-types-copy.assetTypesCopy.noDefaultsBody", { name }),
 
-  laterTitle: "Default PMs and spare parts list",
-  defaultPms: "Default PMs",
-  spareParts: "Spare parts list",
-  nothingYet: "Nothing yet",
+  laterTitle: t("web.asset-types-copy.assetTypesCopy.laterTitle"),
+  defaultPms: t("web.asset-types-copy.assetTypesCopy.defaultPms"),
+  spareParts: t("web.asset-types-copy.assetTypesCopy.spareParts"),
+  nothingYet: t("web.asset-types-copy.assetTypesCopy.nothingYet"),
   laterNote: (name: string) =>
-    `Default PMs and spare parts lists are added in a later version of Hum. They will apply to new ${name} assets.`,
+    t("web.asset-types-copy.assetTypesCopy.laterNote", { name }),
 
-  details: "Details",
-  activity: "Activity",
-  activityCount: (n: number) => `Activity · ${number(n)}`,
-  railLabel: (name: string) => `${name} details and activity`,
-  railTabs: "Details or activity",
-  source: "Source",
-  builtIn: "Built-in Hum library · Cannot be archived",
-  addedBy: (name: string) => `Added by ${name}`,
-  canBringBack: "Archived · Can be brought back",
-  lineDrawing: "Icon",
-  change: "Change",
-  chooseDrawing: "Choose icon",
+  details: t("web.asset-types-copy.assetTypesCopy.details"),
+  activity: t("web.asset-types-copy.assetTypesCopy.activity"),
+  activityCount: (n: number) =>
+    t("web.asset-types-copy.assetTypesCopy.activityCount", {
+      number: number(n),
+    }),
+  railLabel: (name: string) =>
+    t("web.asset-types-copy.assetTypesCopy.railLabel", { name }),
+  railTabs: t("web.asset-types-copy.assetTypesCopy.railTabs"),
+  source: t("web.asset-types-copy.assetTypesCopy.source"),
+  builtIn: t("web.asset-types-copy.assetTypesCopy.builtIn"),
+  addedBy: (name: string) =>
+    t("web.asset-types-copy.assetTypesCopy.addedBy", { name }),
+  canBringBack: t("web.asset-types-copy.assetTypesCopy.canBringBack"),
+  lineDrawing: t("web.asset-types-copy.assetTypesCopy.lineDrawing"),
+  change: t("web.asset-types-copy.assetTypesCopy.change"),
+  chooseDrawing: t("web.asset-types-copy.assetTypesCopy.chooseDrawing"),
   drawingName: (name: string) => name,
-  drawingNote: "Shown on assets of this type with no main photo",
-  fallbackName: "Generic icon",
-  fallbackNote: "Shown until you pick an icon",
-  scope: "Scope",
-  sharedAcross: (org: string) => `Shared across ${org}`,
-  whoEdits: "Company-level Manager or Admin can edit",
-  assetsUsing: "Assets using this type",
-  atSite: (site: string) => `at ${site}`,
-  acrossSites: (n: number) => `${number(n)} across all sites`,
-  requiredCount: (n: number) => `(${number(n)} required)`,
-  defaultCriticality: "Default criticality",
-  edit: "Edit",
-  lastUpdated: "Last updated",
+  drawingNote: t("web.asset-types-copy.assetTypesCopy.drawingNote"),
+  fallbackName: t("web.asset-types-copy.assetTypesCopy.fallbackName"),
+  fallbackNote: t("web.asset-types-copy.assetTypesCopy.fallbackNote"),
+  scope: t("web.asset-types-copy.assetTypesCopy.scope"),
+  sharedAcross: (org: string) =>
+    t("web.asset-types-copy.assetTypesCopy.sharedAcross", { org }),
+  whoEdits: t("web.asset-types-copy.assetTypesCopy.whoEdits"),
+  assetsUsing: t("web.asset-types-copy.assetTypesCopy.assetsUsing"),
+  atSite: (site: string) =>
+    t("web.asset-types-copy.assetTypesCopy.atSite", { site }),
+  acrossSites: (n: number) =>
+    t("web.asset-types-copy.assetTypesCopy.acrossSites", { number: number(n) }),
+  requiredCount: (n: number) =>
+    t("web.asset-types-copy.assetTypesCopy.requiredCount", {
+      number: number(n),
+    }),
+  defaultCriticality: t(
+    "web.asset-types-copy.assetTypesCopy.defaultCriticality",
+  ),
+  edit: t("web.asset-types-copy.assetTypesCopy.edit"),
+  lastUpdated: t("web.asset-types-copy.assetTypesCopy.lastUpdated"),
   updated: (when: string, by: string | null) => (by ? `${when} · ${by}` : when),
-  noActivity: "No changes yet.",
-  activityLoading: "Loading activity",
-  activityFailed: "Couldn’t load activity.",
+  noActivity: t("web.asset-types-copy.assetTypesCopy.noActivity"),
+  activityLoading: t("web.asset-types-copy.assetTypesCopy.activityLoading"),
+  activityFailed: t("web.asset-types-copy.assetTypesCopy.activityFailed"),
 
-  offlineTitle: "No connection · Asset types are read-only",
-  offlineBody:
-    "Asset types need a connection to change. You can browse saved types and their fields while offline. Changes to assets and locations still queue.",
-  savedCopy: "Couldn’t refresh asset types",
-  savedCopyBody:
-    "Showing what this browser saved. Try again when you’re back online.",
-  loadFailedTitle: "Couldn’t load asset types",
-  loadNoConnection:
-    "Asset types need a connection the first time they load in this browser. Check Wi-Fi or the network, then try again.",
-  serverErrorBody: "Hum couldn’t answer just now. Try again in a moment.",
-  tryAgain: "Try again",
+  offlineTitle: t("web.asset-types-copy.assetTypesCopy.offlineTitle"),
+  offlineBody: t("web.asset-types-copy.assetTypesCopy.offlineBody"),
+  savedCopy: t("web.asset-types-copy.assetTypesCopy.savedCopy"),
+  savedCopyBody: t("web.asset-types-copy.assetTypesCopy.savedCopyBody"),
+  loadFailedTitle: t("web.asset-types-copy.assetTypesCopy.loadFailedTitle"),
+  loadNoConnection: t("web.asset-types-copy.assetTypesCopy.loadNoConnection"),
+  serverErrorBody: t("web.asset-types-copy.assetTypesCopy.serverErrorBody"),
+  tryAgain: t("web.asset-types-copy.assetTypesCopy.tryAgain"),
   saveFailedTitle: (what: string, type: string) =>
-    `Couldn’t save “${what}” to ${type}`,
-  saveFailedBody: `Your change wasn’t saved. ${checkNetwork}`,
-  conflictTitle: (type: string) => `${type} changed while you were editing`,
-  conflictBody:
-    "Someone else saved a change first. You’re now seeing the latest version, so check it and make your change again.",
-  refusedTitle: "Only a company-level Manager or Admin can change asset types",
-  refusedBody: "Nothing was saved. Asset types are read-only for you.",
-  goneTitle: "This asset type is no longer available",
-  goneBody:
-    "It may have been archived or removed. The list now shows the latest.",
-  ok: "OK",
-  dismiss: "Dismiss",
+    t("web.asset-types-copy.assetTypesCopy.saveFailedTitle", { what, type }),
+  saveFailedBody: t("web.asset-types-copy.assetTypesCopy.saveFailedBody", {
+    checkNetwork,
+  }),
+  conflictTitle: (type: string) =>
+    t("web.asset-types-copy.assetTypesCopy.conflictTitle", { type }),
+  conflictBody: t("web.asset-types-copy.assetTypesCopy.conflictBody"),
+  refusedTitle: t("web.asset-types-copy.assetTypesCopy.refusedTitle"),
+  refusedBody: t("web.asset-types-copy.assetTypesCopy.refusedBody"),
+  goneTitle: t("web.asset-types-copy.assetTypesCopy.goneTitle"),
+  goneBody: t("web.asset-types-copy.assetTypesCopy.goneBody"),
+  ok: t("web.asset-types-copy.assetTypesCopy.ok"),
+  dismiss: t("web.asset-types-copy.assetTypesCopy.dismiss"),
 
-  close: "Close",
-  cancel: "Cancel",
-  auditFoot: "Goes in the audit trail.",
-  changesAuditFoot: "Changes go in the audit trail.",
-  noConnectionNote: "No connection. Asset types need a connection to change.",
-  serverErrorNote: "Hum couldn’t save this just now. Try again in a moment.",
+  close: t("web.asset-types-copy.assetTypesCopy.close"),
+  cancel: t("web.asset-types-copy.assetTypesCopy.cancel"),
+  auditFoot: t("web.asset-types-copy.assetTypesCopy.auditFoot"),
+  changesAuditFoot: t("web.asset-types-copy.assetTypesCopy.changesAuditFoot"),
+  noConnectionNote: t("web.asset-types-copy.assetTypesCopy.noConnectionNote"),
+  serverErrorNote: t("web.asset-types-copy.assetTypesCopy.serverErrorNote"),
 
-  addTitle: (type: string) => `Add extra field · ${type}`,
+  addTitle: (type: string) =>
+    t("web.asset-types-copy.assetTypesCopy.addTitle", { type }),
   addIntro: (type: string) =>
-    `Extra fields show on every ${type} asset and form.`,
-  editTitle: (type: string) => `Rename or edit field · ${type}`,
+    t("web.asset-types-copy.assetTypesCopy.addIntro", { type }),
+  editTitle: (type: string) =>
+    t("web.asset-types-copy.assetTypesCopy.editTitle", { type }),
   editIntro: (type: string, org: string) =>
-    `Changes apply to every ${type} asset across ${org}.`,
-  fieldName: "Field name",
+    t("web.asset-types-copy.assetTypesCopy.editIntro", { type, org }),
+  fieldName: t("web.asset-types-copy.assetTypesCopy.fieldName"),
   fieldNameHelp: (type: string) =>
-    `Shown on ${type} assets, forms and exports.`,
-  was: (name: string) => `Was “${name}”.`,
-  fieldType: "Field type",
+    t("web.asset-types-copy.assetTypesCopy.fieldNameHelp", { type }),
+  was: (name: string) => t("web.asset-types-copy.assetTypesCopy.was", { name }),
+  fieldType: t("web.asset-types-copy.assetTypesCopy.fieldType"),
   lockedKind: (n: number, type: string) =>
-    `Locked because ${typeAssets(n, type)} already ${n === 1 ? "has a saved value" : "have saved values"} here.`,
-  unit: "Unit (optional)",
-  unitHelp:
-    "Shown after the number on assets and forms. Existing values keep their numbers.",
-  choices: "Choices (one per line or separated by commas)",
-  choicesHelp:
-    "Separate choices with commas or new lines. You can add more later.",
-  choicesEdit: "Choices",
-  choiceLabel: (n: number) => `Choice ${n}`,
-  takeOutChoice: (label: string) => `Take out ${label}`,
-  addChoice: "Add choice",
-  choicesKeptHelp:
-    "Assets that already hold a choice you take out keep it as a saved value.",
-  requiredLabel: "Required on new assets",
+    t("web.asset-types-copy.assetTypesCopy.lockedKind.3", {
+      typeAssets: typeAssets(n, type),
+      value:
+        n === 1
+          ? t("web.asset-types-copy.assetTypesCopy.lockedKind")
+          : t("web.asset-types-copy.assetTypesCopy.lockedKind.2"),
+    }),
+  unit: t("web.asset-types-copy.assetTypesCopy.unit"),
+  unitHelp: t("web.asset-types-copy.assetTypesCopy.unitHelp"),
+  choices: t("web.asset-types-copy.assetTypesCopy.choices"),
+  choicesHelp: t("web.asset-types-copy.assetTypesCopy.choicesHelp"),
+  choicesEdit: t("web.asset-types-copy.assetTypesCopy.choicesEdit"),
+  choiceLabel: (n: number) =>
+    t("web.asset-types-copy.assetTypesCopy.choiceLabel", { n }),
+  takeOutChoice: (label: string) =>
+    t("web.asset-types-copy.assetTypesCopy.takeOutChoice", { label }),
+  addChoice: t("web.asset-types-copy.assetTypesCopy.addChoice"),
+  choicesKeptHelp: t("web.asset-types-copy.assetTypesCopy.choicesKeptHelp"),
+  requiredLabel: t("web.asset-types-copy.assetTypesCopy.requiredLabel"),
   requiredHelp: (type: string) =>
-    `People must fill this in when adding a new ${type} or editing an existing one.`,
+    t("web.asset-types-copy.assetTypesCopy.requiredHelp", { type }),
   impactTitle: (type: string, n: number) =>
-    `What happens to existing ${type} assets (${number(n)})`,
+    t("web.asset-types-copy.assetTypesCopy.impactTitle", {
+      type,
+      number: number(n),
+    }),
   impactAddOptional: (type: string, field: string) =>
-    `Existing ${type} assets keep working with ${field} blank. Nothing is filled in for them.`,
+    t("web.asset-types-copy.assetTypesCopy.impactAddOptional", { type, field }),
   impactAddRequired: (type: string, field: string) =>
-    `Existing ${type} assets keep working with ${field} blank. People are asked to fill it in only the next time they edit one of those assets, or when adding a new ${type}.`,
+    t("web.asset-types-copy.assetTypesCopy.impactAddRequired", {
+      type,
+      field,
+      type2: type,
+    }),
   impactRename: (total: number, type: string, used: number, was: string) =>
     used === 0
-      ? `Renaming updates the label on all ${typeAssets(total, type)} right away. No asset has a saved value here yet, so nothing is cleared. The previous name “${was}” stays in the audit trail.`
-      : `Renaming updates the label on all ${typeAssets(total, type)} right away. All ${number(used)} saved ${used === 1 ? "value stays" : "values stay"} intact — nothing is cleared. The previous name “${was}” stays in the audit trail.`,
+      ? t("web.asset-types-copy.assetTypesCopy.impactRename", {
+          typeAssets: typeAssets(total, type),
+          was,
+        })
+      : t("web.asset-types-copy.assetTypesCopy.impactRename.4", {
+          typeAssets: typeAssets(total, type),
+          number: number(used),
+          value:
+            used === 1
+              ? t("web.asset-types-copy.assetTypesCopy.impactRename.2")
+              : t("web.asset-types-copy.assetTypesCopy.impactRename.3"),
+          was,
+        }),
   impactEdit: (total: number, type: string, used: number) =>
     used === 0
-      ? `This updates the field on all ${typeAssets(total, type)} right away. No asset has a saved value here yet, so nothing is cleared.`
-      : `This updates the field on all ${typeAssets(total, type)} right away. All ${number(used)} saved ${used === 1 ? "value stays" : "values stay"} intact — nothing is cleared.`,
-  thisField: "this field",
-  saveField: "Save field",
-  savingField: "Saving…",
-  addingField: "Adding…",
+      ? t("web.asset-types-copy.assetTypesCopy.impactEdit", {
+          typeAssets: typeAssets(total, type),
+        })
+      : t("web.asset-types-copy.assetTypesCopy.impactEdit.4", {
+          typeAssets: typeAssets(total, type),
+          number: number(used),
+          value:
+            used === 1
+              ? t("web.asset-types-copy.assetTypesCopy.impactEdit.2")
+              : t("web.asset-types-copy.assetTypesCopy.impactEdit.3"),
+        }),
+  thisField: t("web.asset-types-copy.assetTypesCopy.thisField"),
+  saveField: t("web.asset-types-copy.assetTypesCopy.saveField"),
+  savingField: t("web.asset-types-copy.assetTypesCopy.savingField"),
+  addingField: t("web.asset-types-copy.assetTypesCopy.addingField"),
   fixProblems: (n: number, adding: boolean) =>
-    `Fix ${n === 1 ? "1 problem" : `${number(n)} problems`} before ${adding ? "adding" : "saving"} this field`,
+    t("web.asset-types-copy.assetTypesCopy.fixProblems.5", {
+      value:
+        n === 1
+          ? t("web.asset-types-copy.assetTypesCopy.fixProblems")
+          : t("web.asset-types-copy.assetTypesCopy.fixProblems.2", {
+              number: number(n),
+            }),
+      value2: adding
+        ? t("web.asset-types-copy.assetTypesCopy.fixProblems.3")
+        : t("web.asset-types-copy.assetTypesCopy.fixProblems.4"),
+    }),
   problems: {
-    nameBlank: "Give the field a name.",
-    nameTooLong: "Keep the name to 80 characters or fewer.",
+    nameBlank: t("web.asset-types-copy.assetTypesCopy.problems.nameBlank"),
+    nameTooLong: t("web.asset-types-copy.assetTypesCopy.problems.nameTooLong"),
     nameTaken: (name: string, type: string) =>
-      `${name} is already a field on ${type}. Choose a different name, or edit ${name} instead.`,
-    choicesFew: "Add at least two choices so people can pick one.",
-    choicesRepeat: (label: string) => `“${label}” is listed twice.`,
-    unitTooLong: "Keep the unit to 16 characters or fewer.",
+      t("web.asset-types-copy.assetTypesCopy.problems.nameTaken", {
+        name,
+        type,
+        name2: name,
+      }),
+    choicesFew: t("web.asset-types-copy.assetTypesCopy.problems.choicesFew"),
+    choicesRepeat: (label: string) =>
+      t("web.asset-types-copy.assetTypesCopy.problems.choicesRepeat", {
+        label,
+      }),
+    unitTooLong: t("web.asset-types-copy.assetTypesCopy.problems.unitTooLong"),
   },
   summary: {
-    name: "Field name",
-    choices: "Choices",
-    unit: "Unit",
+    name: t("web.asset-types-copy.assetTypesCopy.summary.name"),
+    choices: t("web.asset-types-copy.assetTypesCopy.summary.choices"),
+    unit: t("web.asset-types-copy.assetTypesCopy.summary.unit"),
   },
 
   removeTitle: (field: string, type: string) =>
-    `Remove “${field}” from ${type}?`,
+    t("web.asset-types-copy.assetTypesCopy.removeTitle", { field, type }),
   removeIntro: (type: string, org: string) =>
-    `This changes the ${type} asset type across ${org}.`,
+    t("web.asset-types-copy.assetTypesCopy.removeIntro", { type, org }),
   removeCount: (used: number, total: number, type: string, field: string) =>
-    `${number(used)} of ${typeAssets(total, type)} ${used === 1 ? "has" : "have"} a saved value for ${field}`,
+    t("web.asset-types-copy.assetTypesCopy.removeCount.3", {
+      number: number(used),
+      typeAssets: typeAssets(total, type),
+      value:
+        used === 1
+          ? t("web.asset-types-copy.assetTypesCopy.removeCount")
+          : t("web.asset-types-copy.assetTypesCopy.removeCount.2"),
+      field,
+    }),
   removeCountAll: (used: number, type: string, field: string) =>
-    `${typeAssets(used, type)} ${used === 1 ? "has" : "have"} a saved value for ${field}`,
+    t("web.asset-types-copy.assetTypesCopy.removeCountAll.3", {
+      typeAssets: typeAssets(used, type),
+      value:
+        used === 1
+          ? t("web.asset-types-copy.assetTypesCopy.removeCountAll")
+          : t("web.asset-types-copy.assetTypesCopy.removeCountAll.2"),
+      field,
+    }),
   removeNone: (type: string, field: string) =>
-    `No ${type} assets have a saved value for ${field}`,
-  removeNoneBody: "Nothing is kept or lost on any asset.",
+    t("web.asset-types-copy.assetTypesCopy.removeNone", { type, field }),
+  removeNoneBody: t("web.asset-types-copy.assetTypesCopy.removeNoneBody"),
   removeMore: (n: number, type: string) =>
-    `and ${number(n)} more ${type} ${n === 1 ? "asset" : "assets"}`,
-  removeWhat: "What happens when you remove this field",
+    t("web.asset-types-copy.assetTypesCopy.removeMore.3", {
+      number: number(n),
+      type,
+      value:
+        n === 1
+          ? t("web.asset-types-copy.assetTypesCopy.removeMore")
+          : t("web.asset-types-copy.assetTypesCopy.removeMore.2"),
+    }),
+  removeWhat: t("web.asset-types-copy.assetTypesCopy.removeWhat"),
   removeRuleForms: (field: string, type: string) =>
-    `${field} stops showing on ${type} create and edit forms, and on ${type} assets where it is blank.`,
+    t("web.asset-types-copy.assetTypesCopy.removeRuleForms", {
+      field,
+      type,
+      type2: type,
+    }),
   removeRuleKept: (used: number) =>
-    `On the ${assets(used)} with a saved value, the value is kept read-only under “Removed fields” on the asset page, in exports and in the audit trail. Nothing is deleted.`,
+    t("web.asset-types-copy.assetTypesCopy.removeRuleKept", {
+      assets: assets(used),
+    }),
   removeRuleRetired: (type: string, field: string) =>
-    `Retired ${type} assets are untouched. Adding a field named “${field}” later starts as a new field.`,
-  keepField: "Keep field",
-  removing: "Removing…",
+    t("web.asset-types-copy.assetTypesCopy.removeRuleRetired", { type, field }),
+  keepField: t("web.asset-types-copy.assetTypesCopy.keepField"),
+  removing: t("web.asset-types-copy.assetTypesCopy.removing"),
 
-  defaultsDialogTitle: (type: string) => `Default criticality · ${type}`,
-  defaultsDialogIntro:
-    "Answer four questions, each from 1 to 5. The highest single answer sets the level.",
+  defaultsDialogTitle: (type: string) =>
+    t("web.asset-types-copy.assetTypesCopy.defaultsDialogTitle", { type }),
+  defaultsDialogIntro: t(
+    "web.asset-types-copy.assetTypesCopy.defaultsDialogIntro",
+  ),
   defaultsInfo: (type: string, n: number) =>
-    `Default answers apply only to new ${type} assets that have no parent asset. Child assets start from their parent’s answers. Existing ${typeAssets(n, type)} keep the answers they already have.`,
+    t("web.asset-types-copy.assetTypesCopy.defaultsInfo", {
+      type,
+      typeAssets: typeAssets(n, type),
+    }),
   questions: {
-    safety: "If it fails, could someone get hurt?",
-    production: "If it stops, how much output is lost?",
-    quality: "If it runs badly, does product quality suffer?",
-    repairCost: "How costly is a repair or replacement?",
+    safety: t("web.asset-types-copy.assetTypesCopy.questions.safety"),
+    production: t("web.asset-types-copy.assetTypesCopy.questions.production"),
+    quality: t("web.asset-types-copy.assetTypesCopy.questions.quality"),
+    repairCost: t("web.asset-types-copy.assetTypesCopy.questions.repairCost"),
   },
-  answerAll: "Answer all four questions to set a level.",
-  saveDefaults: "Save defaults",
-  savingDefaults: "Saving…",
+  answerAll: t("web.asset-types-copy.assetTypesCopy.answerAll"),
+  saveDefaults: t("web.asset-types-copy.assetTypesCopy.saveDefaults"),
+  savingDefaults: t("web.asset-types-copy.assetTypesCopy.savingDefaults"),
   answer: (question: string, n: number) => `${question}: ${n}`,
 
-  newTitle: "New asset type",
+  newTitle: t("web.asset-types-copy.assetTypesCopy.newTitle"),
   newIntro: (org: string) =>
-    `Custom types work the same as starter types across ${org}.`,
-  typeName: "Asset type name",
-  typeNameHelp: (org: string) => `Unique across ${org}.`,
-  startFields: "Extra fields",
-  startBlank: "Start blank (add fields next)",
-  copyFrom: (name: string, n: number) => `Copy from ${name} (${fields(n)})`,
-  startFieldsHelp: "Or copy extra fields from an existing starter type.",
-  drawing: "Icon",
-  drawingsAvailable: (n: number) => `Generic icon or one of ${number(n)}`,
-  noDrawing: "Generic icon",
-  noDrawingHelp: "Used until you pick one of the starter icons.",
-  newNotScoredTitle: "Default criticality: Not scored",
+    t("web.asset-types-copy.assetTypesCopy.newIntro", { org }),
+  typeName: t("web.asset-types-copy.assetTypesCopy.typeName"),
+  typeNameHelp: (org: string) =>
+    t("web.asset-types-copy.assetTypesCopy.typeNameHelp", { org }),
+  startFields: t("web.asset-types-copy.assetTypesCopy.startFields"),
+  startBlank: t("web.asset-types-copy.assetTypesCopy.startBlank"),
+  copyFrom: (name: string, n: number) =>
+    t("web.asset-types-copy.assetTypesCopy.copyFrom", {
+      name,
+      fields: fields(n),
+    }),
+  startFieldsHelp: t("web.asset-types-copy.assetTypesCopy.startFieldsHelp"),
+  drawing: t("web.asset-types-copy.assetTypesCopy.drawing"),
+  drawingsAvailable: (n: number) =>
+    t("web.asset-types-copy.assetTypesCopy.drawingsAvailable", {
+      number: number(n),
+    }),
+  noDrawing: t("web.asset-types-copy.assetTypesCopy.noDrawing"),
+  noDrawingHelp: t("web.asset-types-copy.assetTypesCopy.noDrawingHelp"),
+  newNotScoredTitle: t("web.asset-types-copy.assetTypesCopy.newNotScoredTitle"),
   newNotScoredBody: (name: string) =>
-    `You can set the four default criticality answers on the type page after creating it. Until then, new ${name} assets with no parent asset start as Not scored (treated as C).`,
-  newTypePlaceholder: "this type",
-  createType: "Create asset type",
-  creatingType: "Creating…",
+    t("web.asset-types-copy.assetTypesCopy.newNotScoredBody", { name }),
+  newTypePlaceholder: t(
+    "web.asset-types-copy.assetTypesCopy.newTypePlaceholder",
+  ),
+  createType: t("web.asset-types-copy.assetTypesCopy.createType"),
+  creatingType: t("web.asset-types-copy.assetTypesCopy.creatingType"),
   typeProblems: {
-    nameBlank: "Give the asset type a name.",
-    nameTooLong: "Keep the name to 80 characters or fewer.",
+    nameBlank: t("web.asset-types-copy.assetTypesCopy.typeProblems.nameBlank"),
+    nameTooLong: t(
+      "web.asset-types-copy.assetTypesCopy.typeProblems.nameTooLong",
+    ),
     nameTaken: (name: string, org: string) =>
-      `${name} is already an asset type at ${org}. Choose a different name.`,
+      t("web.asset-types-copy.assetTypesCopy.typeProblems.nameTaken", {
+        name,
+        org,
+      }),
   },
 
-  editTypeTitle: (type: string) => `Edit type · ${type}`,
+  editTypeTitle: (type: string) =>
+    t("web.asset-types-copy.assetTypesCopy.editTypeTitle", { type }),
   editTypeIntro: (org: string) =>
-    `The name and drawing change everywhere across ${org}.`,
-  saveType: "Save type",
-  savingType: "Saving…",
+    t("web.asset-types-copy.assetTypesCopy.editTypeIntro", { org }),
+  saveType: t("web.asset-types-copy.assetTypesCopy.saveType"),
+  savingType: t("web.asset-types-copy.assetTypesCopy.savingType"),
 
-  archiveTitle: (type: string) => `Archive “${type}”?`,
-  archiveIntro: "Custom asset type · 0 assets across all sites.",
+  archiveTitle: (type: string) =>
+    t("web.asset-types-copy.assetTypesCopy.archiveTitle", { type }),
+  archiveIntro: t("web.asset-types-copy.assetTypesCopy.archiveIntro"),
   archiveCardTitle: (type: string, org: string) =>
-    `${type} has no assets across ${org}`,
+    t("web.asset-types-copy.assetTypesCopy.archiveCardTitle", { type, org }),
   archiveCardBody: (type: string) =>
-    `Archiving hides ${type} from asset type lists and pickers. Its fields and audit trail stay in Hum, and a company-level Manager or Admin can bring it back any time. Nothing is deleted.`,
-  starterNever: "Starter types can never be archived or deleted.",
-  keepActive: "Keep active",
-  archiveType: "Archive type",
-  archiving: "Archiving…",
-  blockedTitle: (type: string) => `Can’t archive “${type}”`,
-  blockedIntro: "A type in use by existing assets cannot be archived.",
+    t("web.asset-types-copy.assetTypesCopy.archiveCardBody", { type }),
+  starterNever: t("web.asset-types-copy.assetTypesCopy.starterNever"),
+  keepActive: t("web.asset-types-copy.assetTypesCopy.keepActive"),
+  archiveType: t("web.asset-types-copy.assetTypesCopy.archiveType"),
+  archiving: t("web.asset-types-copy.assetTypesCopy.archiving"),
+  blockedTitle: (type: string) =>
+    t("web.asset-types-copy.assetTypesCopy.blockedTitle", { type }),
+  blockedIntro: t("web.asset-types-copy.assetTypesCopy.blockedIntro"),
   blockedCardTitle: (n: number, org: string, type: string) =>
-    `${assets(n)} at ${org} still use ${type}`,
+    t("web.asset-types-copy.assetTypesCopy.blockedCardTitle", {
+      assets: assets(n),
+      org,
+      type,
+    }),
   blockedCardBody: (atSite: number, site: string) =>
-    `${number(atSite)} at ${site}. Only a custom type with no assets can be archived.`,
+    t("web.asset-types-copy.assetTypesCopy.blockedCardBody", {
+      number: number(atSite),
+      site,
+    }),
   blockedGuide: (n: number, type: string) =>
-    `Change ${n === 1 ? "that asset" : `those ${number(n)} assets`} to another type first, or leave ${type} active. Nothing was changed.`,
-  starterNeverFull:
-    "Starter types can never be archived or deleted; their extra fields and defaults can still be changed.",
-  nothingChanged: "Nothing was changed.",
+    t("web.asset-types-copy.assetTypesCopy.blockedGuide.3", {
+      value:
+        n === 1
+          ? t("web.asset-types-copy.assetTypesCopy.blockedGuide")
+          : t("web.asset-types-copy.assetTypesCopy.blockedGuide.2", {
+              number: number(n),
+            }),
+      type,
+    }),
+  starterNeverFull: t("web.asset-types-copy.assetTypesCopy.starterNeverFull"),
+  nothingChanged: t("web.asset-types-copy.assetTypesCopy.nothingChanged"),
 
-  toastAdded: (field: string, type: string) => `${field} added to ${type}.`,
-  toastSaved: (field: string) => `${field} saved.`,
+  toastAdded: (field: string, type: string) =>
+    t("web.asset-types-copy.assetTypesCopy.toastAdded", { field, type }),
+  toastSaved: (field: string) =>
+    t("web.asset-types-copy.assetTypesCopy.toastSaved", { field }),
   toastRemoved: (field: string, type: string) =>
-    `${field} removed from ${type}. Saved values are kept.`,
-  toastMoved: (field: string) => `${field} moved.`,
-  toastDefaults: (type: string) => `Default criticality saved for ${type}.`,
-  toastCreated: (type: string) => `${type} created.`,
-  toastTypeSaved: (type: string) => `${type} saved.`,
-  toastArchived: (type: string) => `${type} archived.`,
-  toastRestored: (type: string) => `${type} is back in lists and pickers.`,
+    t("web.asset-types-copy.assetTypesCopy.toastRemoved", { field, type }),
+  toastMoved: (field: string) =>
+    t("web.asset-types-copy.assetTypesCopy.toastMoved", { field }),
+  toastDefaults: (type: string) =>
+    t("web.asset-types-copy.assetTypesCopy.toastDefaults", { type }),
+  toastCreated: (type: string) =>
+    t("web.asset-types-copy.assetTypesCopy.toastCreated", { type }),
+  toastTypeSaved: (type: string) =>
+    t("web.asset-types-copy.assetTypesCopy.toastTypeSaved", { type }),
+  toastArchived: (type: string) =>
+    t("web.asset-types-copy.assetTypesCopy.toastArchived", { type }),
+  toastRestored: (type: string) =>
+    t("web.asset-types-copy.assetTypesCopy.toastRestored", { type }),
 
   saveLabels: {
-    defaults: "Default criticality",
-    order: "Field order",
-    archive: "Archive",
-    restore: "Bring back",
+    defaults: t("web.asset-types-copy.assetTypesCopy.saveLabels.defaults"),
+    order: t("web.asset-types-copy.assetTypesCopy.saveLabels.order"),
+    archive: t("web.asset-types-copy.assetTypesCopy.saveLabels.archive"),
+    restore: t("web.asset-types-copy.assetTypesCopy.saveLabels.restore"),
   },
 
   activityActions: {
-    created: "Created",
-    renamed: "Renamed",
-    drawing: "Changed the icon",
-    edited: "Changed the type",
-    defaults: "Changed default criticality",
-    fieldAdded: (field: string) => `Added ${field}`,
-    fieldEdited: (field: string) => `Changed ${field}`,
-    fieldsReordered: "Changed the field order",
-    fieldRemoved: (field: string) => `Removed ${field}`,
-    archived: "Archived",
-    restored: "Brought back",
+    created: t("web.asset-types-copy.assetTypesCopy.activityActions.created"),
+    renamed: t("web.asset-types-copy.assetTypesCopy.activityActions.renamed"),
+    drawing: t("web.asset-types-copy.assetTypesCopy.activityActions.drawing"),
+    edited: t("web.asset-types-copy.assetTypesCopy.activityActions.edited"),
+    defaults: t("web.asset-types-copy.assetTypesCopy.activityActions.defaults"),
+    fieldAdded: (field: string) =>
+      t("web.asset-types-copy.assetTypesCopy.activityActions.fieldAdded", {
+        field,
+      }),
+    fieldEdited: (field: string) =>
+      t("web.asset-types-copy.assetTypesCopy.activityActions.fieldEdited", {
+        field,
+      }),
+    fieldsReordered: t(
+      "web.asset-types-copy.assetTypesCopy.activityActions.fieldsReordered",
+    ),
+    fieldRemoved: (field: string) =>
+      t("web.asset-types-copy.assetTypesCopy.activityActions.fieldRemoved", {
+        field,
+      }),
+    archived: t("web.asset-types-copy.assetTypesCopy.activityActions.archived"),
+    restored: t("web.asset-types-copy.assetTypesCopy.activityActions.restored"),
   },
   activityWho: (actor: string, when: string) => `${actor} · ${when}`,
-  systemActor: "Hum",
+  systemActor: t("web.asset-types-copy.assetTypesCopy.systemActor"),
   activityChange: (before: string, after: string) => `${before} → ${after}`,
-  activityValuesKept: "Saved values kept",
-  activityOrder: (names: readonly string[]) => `New order: ${names.join(", ")}`,
+  activityValuesKept: t(
+    "web.asset-types-copy.assetTypesCopy.activityValuesKept",
+  ),
+  activityOrder: (names: readonly string[]) =>
+    t("web.asset-types-copy.assetTypesCopy.activityOrder", {
+      join: names.join(", "),
+    }),
   activityField: {
-    kind: (change: string) => `Field type: ${change}`,
-    unit: (change: string) => `Unit: ${change}`,
-    choices: (change: string) => `Choices: ${change}`,
-    none: "none",
+    kind: (change: string) =>
+      t("web.asset-types-copy.assetTypesCopy.activityField.kind", { change }),
+    unit: (change: string) =>
+      t("web.asset-types-copy.assetTypesCopy.activityField.unit", { change }),
+    choices: (change: string) =>
+      t("web.asset-types-copy.assetTypesCopy.activityField.choices", {
+        change,
+      }),
+    none: t("web.asset-types-copy.assetTypesCopy.activityField.none"),
   },
 } as const;
