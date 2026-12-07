@@ -43,7 +43,7 @@ import { holdsOf, timeOf } from "./work-order-time.ts";
 // the API and sync, under the work order's row lock: `checkCloseOutEdit`
 // for typed fields and `applyCloseOutCommand` for confirming. The database
 // keeps the shape of every value, clears a confirm when a field changes and
-// gates Complete and Close (`0029_close_out.sql`).
+// gates Complete and Close (`0035_close_out.sql`).
 
 type Db = Pool | PoolClient;
 
