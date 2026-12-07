@@ -79,7 +79,11 @@ export type IconId =
   | "checklist"
   | "reading"
   | "note"
-  | "work-order";
+  | "break-in"
+  | "site"
+  | "crew"
+  | "work-order"
+  | "planner-week";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";
