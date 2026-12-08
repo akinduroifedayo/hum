@@ -350,6 +350,7 @@ export function Shell({
   // A Requester has no notification inbox (Notifications rule 1).
   const notifications = useNotifications({
     api: notificationsProp?.api,
+    siteId: site.id,
     enabled: hasInbox(session),
     open: notificationsShown,
     online: sites.online,

@@ -294,6 +294,8 @@ export interface FeedState {
 
 export type FeedAction =
   | { type: "filter"; filter: NotificationFilter }
+  /** The site switcher moved: start the feed again for the new site. */
+  | { type: "site" }
   | { type: "loaded"; page: NotificationPage }
   | { type: "failed" }
   | { type: "retry" }
@@ -324,6 +326,8 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
       return state.filter === action.filter
         ? state
         : initialFeed(action.filter);
+    case "site":
+      return initialFeed(state.filter);
     case "retry":
       return {
         ...state,

@@ -102,7 +102,6 @@ interface Props {
   /** Triage (#168): only for a person who triages requests; hidden otherwise. */
   requests?: PhoneRequests | undefined;
   held: readonly Role[];
-  siteId: string;
   /** The list a *Waiting for you* row opened, or null for the tab's first screen (#409). */
   list: InboxList | null;
   onList: (list: InboxList) => void;
@@ -134,7 +133,6 @@ export function InboxTab({
   actions,
   requests,
   held,
-  siteId,
   list,
   onList,
   feed,
@@ -249,7 +247,6 @@ export function InboxTab({
           held={held}
           inbox={inbox}
           requests={requests?.data}
-          siteId={siteId}
           timeZone={timeZone}
           feed={feed}
           onList={onList}

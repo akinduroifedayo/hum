@@ -803,6 +803,120 @@ test("inbox pages retain rows separated by microseconds and accept millisecond c
   }
 });
 
+test("the open site keeps the list, counts and mark-all to its rows and rows with no site", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const order = await s.createOrder("Check the conveyor belt tension");
+  const other = await s.h.createSite(
+    "Fort Worth Plant 05",
+    [s.id("dana"), s.id("planner")],
+    ["Technician"],
+  );
+  // Rows point at one readable work order; only `site_id` tells them apart.
+  const seed = async (site: string | null, count: number, from: number) => {
+    const ids = Array.from({ length: count }, () => randomUUID());
+    await s.h.pool.query(
+      `INSERT INTO notification (id, organisation_id, person_id, site_id, kind, record_table,
+                                 record_id, first_event_at, last_event_at)
+       SELECT seed.id, s.organisation_id, $3, $4::uuid, 'work_assigned', 'work_order',
+              $1, seed.at, seed.at
+       FROM work_order w JOIN site s ON s.id = w.site_id
+       CROSS JOIN (
+         SELECT id, timestamptz '2026-12-08 00:00:00+00' + ($5 + n) * interval '1 second' AS at
+         FROM unnest($2::uuid[]) WITH ORDINALITY AS input(id, n)
+       ) seed
+       WHERE w.id = $1`,
+      [order.id, ids, s.id("dana"), site, from],
+    );
+    return ids;
+  };
+  const here = await seed(s.site.id, NOTIFICATION_PAGE_SIZE + 2, 0);
+  const there = await seed(other.id, 3, 100);
+  const nowhere = await seed(null, 1, 200);
+  const all = async (who: Who, query: string) => {
+    const first = await s.inbox(who, query);
+    const ids = first.notifications.map((n) => n.id);
+    let next = first.next;
+    while (next) {
+      const page = await s.inbox(
+        who,
+        `${query}${query ? "&" : "?"}before=${encodeURIComponent(next)}`,
+      );
+      ids.push(...page.notifications.map((n) => n.id));
+      next = page.next;
+    }
+    return ids;
+  };
+  const newest = (...lists: string[][]) => lists.flat().reverse();
+
+  assert.deepEqual(
+    await all("dana", `?site=${s.site.id}`),
+    newest(here, nowhere),
+    "pages keep to the open site and rows with no site",
+  );
+  assert.deepEqual(
+    await all("dana", `?site=${other.id.toUpperCase()}`),
+    newest(there, nowhere),
+  );
+  assert.deepEqual(await all("dana", ""), newest(here, there, nowhere));
+
+  await s.h.pool.query("UPDATE notification SET read_at = now() WHERE id = $1", [
+    there[0],
+  ]);
+  assert.deepEqual(
+    await all("dana", `?site=${other.id}&filter=unread`),
+    newest(there.slice(1), nowhere),
+    "the unread filter applies within the site",
+  );
+
+  const marked = await s.call("dana", "POST", "/api/notifications/read", {
+    all: true,
+    site: other.id,
+  });
+  assert.deepEqual(marked.body, { read: 3 });
+  assert.equal(
+    (await s.rows("dana")).filter((r) => r.read_at === null).length,
+    here.length,
+    "the other site's rows stay unread",
+  );
+
+  const waiting = async (who: Who, site: string): Promise<WaitingCounts> => {
+    const res = await s.call(
+      who,
+      "GET",
+      `/api/notifications/waiting?site=${site}`,
+    );
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    return res.body;
+  };
+  assert.equal((await waiting("planner", s.site.id)).requests?.count, 0);
+  assert.equal(
+    (await waiting("planner", other.id)).requests,
+    null,
+    "a Technician there does not triage",
+  );
+  assert.equal((await waiting("supervisor", s.site.id)).review?.count, 0);
+  assert.equal(
+    (await waiting("supervisor", other.id)).review,
+    null,
+    "not a member there",
+  );
+
+  for (const [method, path, body] of [
+    ["GET", "/api/notifications?site=plant-02", undefined],
+    ["GET", "/api/notifications/waiting?site=plant-02", undefined],
+    ["POST", "/api/notifications/read", { all: true, site: "plant-02" }],
+    ["POST", "/api/notifications/read", { ids: [here[0]], site: other.id }],
+  ] as const) {
+    const res = await s.call("dana", method, path, body);
+    assert.deepEqual(
+      [res.status, res.body],
+      [400, { error: "bad_request" }],
+      `${path} ${JSON.stringify(body)}`,
+    );
+  }
+});
+
 test("notifications and events past 90 days are removed by the server's own login", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());

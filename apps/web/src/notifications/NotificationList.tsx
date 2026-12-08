@@ -157,9 +157,11 @@ function Waiting({
               onClick={() => onOpen(row.key)}
             >
               <span className="notif-waiting-icon">
+                {/* The kit's `requested` flag (board 409-01) and the sidebar's
+                    `alert`, 20px in neutral ink; only the count is coloured. */}
                 <Icon
                   id={row.key === "requests" ? "status-requested" : "alert"}
-                  size={iconSize.small}
+                  size={iconSize.prominent}
                 />
               </span>
               <span className="notif-body">

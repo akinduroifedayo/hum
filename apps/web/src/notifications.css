@@ -256,6 +256,9 @@
   flex-shrink: 0;
   color: var(--text-secondary);
 }
+.notif-waiting-icon {
+  color: var(--text-primary);
+}
 .notif-body {
   display: flex;
   flex: 1;

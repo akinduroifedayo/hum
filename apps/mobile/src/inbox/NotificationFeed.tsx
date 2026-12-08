@@ -28,7 +28,6 @@ import {
   rowText,
   showEmpty,
   showSkeleton,
-  siteRows,
   unreadCount,
   updatesHeading,
   type WaitingRowView,
@@ -62,7 +61,6 @@ export function InboxHome({
   held,
   inbox,
   requests,
-  siteId,
   timeZone,
   feed,
   onList,
@@ -71,7 +69,6 @@ export function InboxHome({
   held: readonly Role[];
   inbox: Inbox;
   requests: RequestsInbox | null | undefined;
-  siteId: string;
   timeZone: string;
   feed: PhoneNotifications | undefined;
   onList: (list: InboxList) => void;
@@ -91,7 +88,6 @@ export function InboxHome({
       {feed ? (
         <Feed
           feed={feed}
-          siteId={siteId}
           timeZone={timeZone}
           onTarget={onTarget}
         />
@@ -168,12 +164,10 @@ const filterChoices: readonly { value: NotificationFilter; label: string }[] = [
 
 function Feed({
   feed,
-  siteId,
   timeZone,
   onTarget,
 }: {
   feed: PhoneNotifications;
-  siteId: string;
   timeZone: string;
   onTarget: (target: RowTarget) => void;
 }) {
@@ -181,7 +175,8 @@ function Feed({
   const ios = platform === "ios";
   const [filter, setFilter] = useState<NotificationFilter>("all");
   const { state } = feed;
-  const here = siteRows(state.saved?.rows ?? [], siteId);
+  // Hum sends only the open site's rows and rows with no site.
+  const here = state.saved?.rows ?? [];
   const shown = filterRows(here, filter);
   const now = new Date();
   const sections = feedSections(shown, now, timeZone);

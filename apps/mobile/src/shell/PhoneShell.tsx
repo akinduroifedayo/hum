@@ -48,7 +48,6 @@ import {
 import {
   inboxBadge,
   type RowTarget,
-  siteRows,
   unreadCount,
 } from "../inbox/notifications.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
@@ -1206,7 +1205,8 @@ function Frame({
       : undefined;
   const tabBadge = inboxBadge({
     needsReview: inbox.data.needsReview,
-    unread: unreadCount(siteRows(feed?.state.saved?.rows ?? [], site.id)),
+    // The feed is the open site's (and rows with no site), as Hum sent it.
+    unread: unreadCount(feed?.state.saved?.rows ?? []),
     requestsWaiting: inbox.requests?.data.toDecide ?? 0,
   });
   // Android says a failed refresh in a Snackbar, with Try again (#409 states).
@@ -1487,7 +1487,6 @@ function Frame({
                   nameOf={inbox.nameOf}
                   requests={inbox.requests}
                   held={held}
-                  siteId={site.id}
                   list={inboxList}
                   onList={setInboxList}
                   feed={feed}

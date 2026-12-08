@@ -35,30 +35,35 @@ const noFeed = {
 };
 
 /**
- * The person's notification feed, kept by SignedIn so the tab badge counts
- * on every tab. It loads on sign in, after each sync, when the phone
- * reconnects and on Try again; `enabled` is false for anyone without an
- * Inbox (a Requester, a guest).
+ * The person's notification feed for the open site, kept by SignedIn so the
+ * tab badge counts on every tab. It loads on sign in, on a site switch, after
+ * each sync, when the phone reconnects and on Try again; `enabled` is false
+ * for anyone without an Inbox (a Requester, a guest).
  */
 export function useNotifications(options: {
   server: string;
   token: string;
   personId: string;
+  /** The open site; null before a session has one. */
+  siteId: string | null;
   enabled: boolean;
   online: boolean;
   /** Bumps after each sync. */
   syncedAt: string | number | null;
 }): Notifications {
-  const { server, token, personId, enabled, online, syncedAt } = options;
+  const { server, token, personId, siteId, enabled, online, syncedAt } =
+    options;
+  // A site switch makes a new feed over that site's saved copy.
   const feed: NotificationFeed | null = useMemo(
     () =>
-      enabled
+      enabled && siteId
         ? notificationFeed({
             api: notificationsApi(server, token),
-            shelf: phoneNotificationShelf(server, personId),
+            siteId,
+            shelf: phoneNotificationShelf(server, personId, siteId),
           })
         : null,
-    [enabled, server, token, personId],
+    [enabled, server, token, personId, siteId],
   );
   const source = feed ?? noFeed;
   const state = useSyncExternalStore(source.subscribe, source.state);

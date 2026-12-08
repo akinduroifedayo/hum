@@ -75,21 +75,32 @@ export interface WaitingCounts {
 
 export type NotificationsError = { error: "no_inbox" | "bad_request" };
 
+/**
+ * The open site (DESIGN.md Notifications): with one, the list, the counts
+ * and mark-all keep to that site's rows plus rows with no site, which
+ * belong to no site and so show at every one. Null spans every site.
+ */
+export type InboxSite = string | null;
+
 export interface NotificationsService {
   list(
     personId: string,
     filter: NotificationFilter,
     before: string | null,
+    site?: InboxSite,
   ): Promise<NotificationPage | NotificationsError>;
   /** One of the person's notifications, as the list shows it; null when gone or no longer readable. */
   get(
     personId: string,
     id: string,
   ): Promise<NotificationView | null | NotificationsError>;
-  waiting(personId: string): Promise<WaitingCounts | NotificationsError>;
+  waiting(
+    personId: string,
+    site?: InboxSite,
+  ): Promise<WaitingCounts | NotificationsError>;
   markRead(
     personId: string,
-    which: { ids: readonly string[] } | { all: true },
+    which: { ids: readonly string[] } | { all: true; site?: InboxSite },
   ): Promise<{ read: number } | NotificationsError>;
 }
 
@@ -192,9 +203,11 @@ export function createNotificationsService({
     filter: NotificationFilter,
     before: string | null,
     only: string | null,
+    site: InboxSite,
   ): Promise<NotificationPage | NotificationsError> {
     const person = await inboxOwner(personId);
     if (!person) return { error: "no_inbox" };
+    if (site !== null && !UUID_TEXT.test(site)) return { error: "bad_request" };
     const cursor = before === null ? null : decodeCursor(before);
     if (before !== null && cursor === null) return { error: "bad_request" };
     // An older cursor truncated its anchor to milliseconds. Recover the time
@@ -231,6 +244,7 @@ export function createNotificationsService({
            $5::uuid
          ))
          AND ($8::uuid IS NULL OR n.id = $8::uuid)
+         AND ($9::uuid IS NULL OR n.site_id = $9::uuid OR n.site_id IS NULL)
        ORDER BY n.last_event_at DESC, n.id DESC
        LIMIT $6`,
       [
@@ -242,6 +256,7 @@ export function createNotificationsService({
         NOTIFICATION_PAGE_SIZE + 1,
         legacyCursor,
         only,
+        site,
       ],
     );
     const page = res.rows.slice(0, NOTIFICATION_PAGE_SIZE);
@@ -354,26 +369,30 @@ export function createNotificationsService({
   }
 
   return {
-    list(personId, filter, before) {
-      return load(personId, filter, before, null);
+    list(personId, filter, before, site = null) {
+      return load(personId, filter, before, null, site);
     },
 
     async get(personId, id) {
       if (!UUID_TEXT.test(id)) return null;
-      const page = await load(personId, "all", null, id.toLowerCase());
+      const page = await load(personId, "all", null, id.toLowerCase(), null);
       return "error" in page ? page : (page.notifications[0] ?? null);
     },
 
-    async waiting(personId) {
+    async waiting(personId, site = null) {
       const person = await inboxOwner(personId);
       if (!person) return { error: "no_inbox" };
+      if (site !== null && !UUID_TEXT.test(site))
+        return { error: "bad_request" };
       const sites = (
         await pool.query<{ id: string }>(
           `SELECT s.id FROM site s JOIN person p ON p.organisation_id = s.organisation_id
            WHERE p.id = $1 AND s.deleted_at IS NULL`,
           [personId],
         )
-      ).rows.map((r) => r.id);
+      )
+        .rows.map((r) => r.id)
+        .filter((id) => site === null || id === site.toLowerCase());
       const where = (action: Parameters<typeof mayDo>[1]) =>
         sites.filter((site) => mayDo(heldAt(person, site), action));
       const triage = where("triageRequests");
@@ -451,12 +470,17 @@ export function createNotificationsService({
       if (!person) return { error: "no_inbox" };
       if ("ids" in which && !which.ids.every((id) => UUID_TEXT.test(id)))
         return { error: "bad_request" };
+      const site = "all" in which ? (which.site ?? null) : null;
+      if (site !== null && !UUID_TEXT.test(site))
+        return { error: "bad_request" };
       // A read mark is not a change: no actor, no audit entry (rule 11).
       const res =
         "all" in which
           ? await pool.query(
-              "UPDATE notification SET read_at = now() WHERE person_id = $1 AND read_at IS NULL",
-              [personId],
+              `UPDATE notification SET read_at = now()
+               WHERE person_id = $1 AND read_at IS NULL
+                 AND ($2::uuid IS NULL OR site_id = $2::uuid OR site_id IS NULL)`,
+              [personId, site],
             )
           : await pool.query(
               `UPDATE notification SET read_at = now()

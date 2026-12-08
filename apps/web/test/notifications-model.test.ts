@@ -349,6 +349,15 @@ describe("the feed", () => {
     assert.equal(feed.next, "c2");
   });
 
+  it("a site switch drops the other site's rows and keeps the filter", () => {
+    let feed = feedReducer(initialFeed("unread"), {
+      type: "loaded",
+      page: page([row({ id: "a" })], "c1"),
+    });
+    feed = feedReducer(feed, { type: "site" });
+    assert.deepEqual(feed, initialFeed("unread"));
+  });
+
   it("fails only the first load, and Try again asks again", () => {
     const failed = feedReducer(initialFeed(), { type: "failed" });
     assert.equal(failed.load, "failed");

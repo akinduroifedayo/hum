@@ -35,19 +35,27 @@ export interface NotificationFeed {
 }
 
 /**
- * The phone's notification list (#413): the saved copy shows at once, a load
- * replaces it, and a failed load keeps it. Read marks land here first and wait
- * on the phone until Hum takes them, so a row read offline stays read.
+ * The phone's notification list (#413) for the open site: that site's rows
+ * and rows with no site, asked of Hum with `site`. The saved copy shows at
+ * once, a load replaces it, and a failed load keeps it. Read marks land here
+ * first and wait on the phone until Hum takes them, so a row read offline
+ * stays read. A site switch makes a new feed over that site's shelf.
  */
 export function notificationFeed(options: {
   api: NotificationsApi;
+  /** The open site. */
+  siteId: string;
+  /** This site's saved copy. */
   shelf: FeedShelf;
   now?: () => number;
 }): NotificationFeed {
+  const { siteId } = options;
   const now = options.now ?? Date.now;
   const listeners = new Set<() => void>();
   let state: FeedState = {
-    saved: options.shelf.read(),
+    saved: ((saved) => (saved?.siteId === siteId ? saved : null))(
+      options.shelf.read(),
+    ),
     loading: false,
     loadingSince: null,
     failed: false,
@@ -93,10 +101,11 @@ export function notificationFeed(options: {
   async function load(): Promise<void> {
     set({ loading: true, loadingSince: now() });
     await tell();
-    const answer = await options.api.list();
+    const answer = await options.api.list(siteId);
     if (answer.kind === "ok") {
       keep(
         freshList(
+          siteId,
           answer.value.notifications,
           state.saved?.pendingRead ?? [],
           now(),

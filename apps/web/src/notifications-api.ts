@@ -76,14 +76,20 @@ export type NotificationsError = {
 
 export type NotificationsResult<T> = api.Result<T, NotificationsError>;
 
+/**
+ * Every call names the open site: the feed, the counts and mark-all keep to
+ * its rows plus rows with no site (DESIGN.md Notifications, design lead).
+ */
 export interface NotificationsApi {
   list(
+    site: string,
     filter: NotificationFilter,
     before: string | null,
   ): Promise<NotificationsResult<NotificationPage>>;
-  waiting(): Promise<NotificationsResult<WaitingCounts>>;
-  /** Marks these notifications read, or all of them; Hum answers how many changed. */
+  waiting(site: string): Promise<NotificationsResult<WaitingCounts>>;
+  /** Marks these notifications read, or all of the open site's; Hum answers how many changed. */
   markRead(
+    site: string,
     which: readonly string[] | "all",
   ): Promise<NotificationsResult<number>>;
 }
@@ -217,8 +223,8 @@ export function createNotificationsApi(
 ): NotificationsApi {
   const call = api.createCaller(fetchImpl, parseError);
   return {
-    list: (filter, before) => {
-      const query = new URLSearchParams({ filter });
+    list: (site, filter, before) => {
+      const query = new URLSearchParams({ site, filter });
       if (before !== null) query.set("before", before);
       return call(
         `/api/notifications?${query.toString()}`,
@@ -226,16 +232,20 @@ export function createNotificationsApi(
         parseNotificationPage,
       );
     },
-    waiting: () =>
-      call("/api/notifications/waiting", { method: "GET" }, parseWaitingCounts),
-    markRead: (which) =>
+    waiting: (site) =>
+      call(
+        `/api/notifications/waiting?${new URLSearchParams({ site }).toString()}`,
+        { method: "GET" },
+        parseWaitingCounts,
+      ),
+    markRead: (site, which) =>
       call(
         "/api/notifications/read",
         {
           method: "POST",
           body:
             which === "all"
-              ? { all: true }
+              ? { all: true, site }
               : { ids: which.slice(0, READ_BATCH) },
         },
         parseRead,

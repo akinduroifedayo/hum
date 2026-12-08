@@ -161,8 +161,11 @@ function parseRead(body: unknown): number {
 export const MAX_READ_IDS = 500;
 
 export interface NotificationsApi {
-  /** The newest page of every notification (`filter=all`). */
-  list(): Promise<Answer<NotificationPage, NotificationsRefusal>>;
+  /**
+   * The newest page of the open site's notifications and those with no site
+   * (`filter=all`); Hum keeps another site's rows out.
+   */
+  list(site: string): Promise<Answer<NotificationPage, NotificationsRefusal>>;
   /** Marks these rows read; at most MAX_READ_IDS. */
   markRead(
     ids: readonly string[],
@@ -176,9 +179,9 @@ export function notificationsApi(
 ): NotificationsApi {
   const call = apiCaller(baseUrl, parseRefusal, options);
   return {
-    list: () =>
+    list: (site) =>
       call(
-        "/api/notifications?filter=all",
+        `/api/notifications?${new URLSearchParams({ filter: "all", site }).toString()}`,
         { method: "GET", secret: true, token },
         parseNotificationPage,
       ),

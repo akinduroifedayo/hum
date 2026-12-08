@@ -23,7 +23,6 @@ import {
   savedText,
   showEmpty,
   showSkeleton,
-  siteRows,
   unreadCount,
   updatesHeading,
   waitingRows,
@@ -124,6 +123,11 @@ describe("Waiting for you rows", () => {
           "neutral",
         ],
       ],
+    );
+    // The kit's `requested` flag (board 409-01) and the sidebar's `alert`.
+    assert.deepEqual(
+      rows.map((r) => r.icon),
+      ["status-requested", "alert"],
     );
   });
 
@@ -329,18 +333,13 @@ describe("the feed", () => {
     );
   });
 
-  it("filters Unread and Mentions on the phone, and keeps to the open site", () => {
-    const rows = [
+  it("filters Unread and Mentions on the phone", () => {
+    // Hum sends the open site's rows and rows with no site.
+    const here = [
       row({ id: "a", unread: true }),
       row({ id: "b", unread: false }),
-      row({ id: "c", site_id: "s2" }),
       row({ id: "d", site_id: null }),
     ];
-    const here = siteRows(rows, "s1");
-    assert.deepEqual(
-      here.map((r) => r.id),
-      ["a", "b", "d"],
-    );
     assert.deepEqual(
       filterRows(here, "unread").map((r) => r.id),
       ["a", "d"],
@@ -464,11 +463,14 @@ describe("feed states", () => {
   });
 });
 
-/** A phone's saved copy kept in memory, as the file would. */
-function memoryShelf(start: SavedNotifications | null = null) {
-  let text = start ? savedText(start) : null;
+/** A phone's saved copy for one site kept in memory, as the file would. */
+function memoryShelf(
+  start: Omit<SavedNotifications, "siteId"> | null = null,
+  siteId = "s1",
+) {
+  let text = start ? savedText({ siteId, ...start }) : null;
   return {
-    read: () => parseSaved(text),
+    read: () => parseSaved(text, siteId),
     write: async (saved: SavedNotifications) => {
       text = savedText(saved);
     },
@@ -485,8 +487,12 @@ function fakeApi(answers: {
   ) => Awaited<ReturnType<NotificationsApi["markRead"]>>;
 }) {
   const reads: string[][] = [];
+  const sites: string[] = [];
   const api: NotificationsApi = {
-    list: async () => answers.list(),
+    list: async (site) => {
+      sites.push(site);
+      return answers.list();
+    },
     markRead: async (ids) => {
       reads.push([...ids]);
       return answers.markRead
@@ -494,40 +500,73 @@ function fakeApi(answers: {
         : { kind: "ok", value: ids.length };
     },
   };
-  return { api, reads };
+  return { api, reads, sites };
 }
 
 describe("the notification list on the phone", () => {
   it("keeps Hum's answer on the phone and shows it again offline", async () => {
     const shelf = memoryShelf();
-    const { api } = fakeApi({
+    const { api, sites } = fakeApi({
       list: () => ({
         kind: "ok",
         value: { notifications: [row()], next: null },
       }),
     });
-    const feed = notificationFeed({ api, shelf, now: () => NOW });
+    const feed = notificationFeed({
+      api,
+      siteId: "s1",
+      shelf,
+      now: () => NOW,
+    });
     await feed.refresh();
+    assert.deepEqual(sites, ["s1"], "Hum is asked for the open site");
     assert.equal(feed.state().saved?.rows.length, 1);
     assert.equal(feed.state().saved?.savedAt, NOW);
+    assert.equal(feed.state().saved?.siteId, "s1");
 
     // Next launch, no connection: the saved rows show, and the stale line names their time.
     const offline = notificationFeed({
       api: fakeApi({ list: () => ({ kind: "unreachable" }) }).api,
+      siteId: "s1",
       shelf,
     });
     assert.deepEqual(
       offline.state().saved?.rows.map((r) => r.id),
       ["n1"],
     );
-    assert.equal(parseSaved("not json"), null);
-    assert.equal(parseSaved(null), null);
+    assert.equal(parseSaved("not json", "s1"), null);
+    assert.equal(parseSaved(null, "s1"), null);
+  });
+
+  it("never shows another site's saved list", () => {
+    const saved = savedText({
+      siteId: "s1",
+      savedAt: 1,
+      rows: [row()],
+      pendingRead: [],
+    });
+    assert.equal(parseSaved(saved, "s2"), null);
+    // The copy saved before each site kept its own held every site's rows.
+    assert.equal(
+      parseSaved(
+        JSON.stringify({ version: 1, savedAt: 1, rows: [], pendingRead: [] }),
+        "s1",
+      ),
+      null,
+    );
+    const elsewhere = notificationFeed({
+      api: fakeApi({ list: () => ({ kind: "unreachable" }) }).api,
+      siteId: "s2",
+      shelf: { read: () => parseSaved(saved, "s1"), write: async () => {} },
+    });
+    assert.equal(elsewhere.state().saved, null);
   });
 
   it("keeps the saved rows when a load fails, and counts the failure", async () => {
     const shelf = memoryShelf({ savedAt: 1, rows: [row()], pendingRead: [] });
     const feed = notificationFeed({
       api: fakeApi({ list: () => ({ kind: "unreachable" }) }).api,
+      siteId: "s1",
       shelf,
     });
     await feed.refresh();
@@ -545,7 +584,7 @@ describe("the notification list on the phone", () => {
       pendingRead: [],
     });
     const { api, reads } = fakeApi({ list: () => ({ kind: "unreachable" }) });
-    const feed = notificationFeed({ api, shelf });
+    const feed = notificationFeed({ api, siteId: "s1", shelf });
     feed.markRead(["n1"]);
     assert.deepEqual(
       feed.state().saved?.rows.map((r) => r.unread),
@@ -572,7 +611,7 @@ describe("the notification list on the phone", () => {
         return { kind: "ok", value: ids.length };
       },
     });
-    const feed = notificationFeed({ api, shelf });
+    const feed = notificationFeed({ api, siteId: "s1", shelf });
     feed.markRead(["n1"]);
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(parseSaved(shelf.text)?.pendingRead, ["n1"]);
@@ -596,7 +635,7 @@ describe("the notification list on the phone", () => {
       }),
       markRead: () => ({ kind: "unreachable" }),
     });
-    const feed = notificationFeed({ api, shelf });
+    const feed = notificationFeed({ api, siteId: "s1", shelf });
     await feed.refresh();
     assert.equal(feed.state().saved?.rows[0]?.unread, false);
     assert.deepEqual(feed.state().saved?.pendingRead, ["n1"]);
@@ -611,6 +650,7 @@ describe("the notification list on the phone", () => {
     const { api, reads } = fakeApi({ list: () => ({ kind: "unreachable" }) });
     const feed = notificationFeed({
       api,
+      siteId: "s1",
       shelf: memoryShelf({ savedAt: 1, rows, pendingRead: [] }),
     });
     feed.markRead(["b"]);
@@ -635,7 +675,7 @@ describe("the notification API", () => {
           });
     };
     const api = notificationsApi(server, "tok-secret", { fetch });
-    const list = await api.list();
+    const list = await api.list("s1");
     assert.equal(list.kind, "ok");
     assert.deepEqual(
       list.kind === "ok" ? list.value.notifications.map((r) => r.id) : [],
@@ -643,7 +683,7 @@ describe("the notification API", () => {
     );
     assert.equal(
       calls[0]?.url,
-      "https://hum.example/api/notifications?filter=all",
+      "https://hum.example/api/notifications?filter=all&site=s1",
     );
     assert.equal(
       (calls[0]?.init.headers as Record<string, string> | undefined)
@@ -658,7 +698,7 @@ describe("the notification API", () => {
     const api = notificationsApi(server, "t", {
       fetch: async () => Response.json({ error: "no_inbox" }, { status: 403 }),
     });
-    assert.deepEqual(await api.list(), {
+    assert.deepEqual(await api.list("s1"), {
       kind: "refused",
       error: { error: "no_inbox" },
     });

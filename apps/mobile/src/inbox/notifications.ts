@@ -46,8 +46,7 @@ export type NotificationIcon =
   | "status-started"
   | "status-complete"
   | "status-closed"
-  | "inbox"
-  | "warning";
+  | "inbox";
 
 // ---------------------------------------------------------------------------
 // Waiting for you
@@ -120,7 +119,8 @@ export function waitingRows(input: {
     const open = requests.rows.filter((r) => !r.queued);
     rows.push({
       id: "requests",
-      icon: "inbox",
+      // The kit's `requested` flag (board 409-01), as on web.
+      icon: "status-requested",
       label: copy.requests,
       sub: line(
         open.length,
@@ -144,7 +144,8 @@ export function waitingRows(input: {
     const needs = inbox.needsReview;
     rows.push({
       id: "conflicts",
-      icon: "warning",
+      // `alert`, as the sidebar's Conflict Inbox on web.
+      icon: "alert",
       label: copy.conflicts,
       sub: needs > 0 ? copy.needReview(needs) : line(listed, times, now),
       count: needs > 0 ? needs : listed,
@@ -181,14 +182,6 @@ export function inboxBadge(input: {
 
 // ---------------------------------------------------------------------------
 // The feed
-
-/** The rows for the open site; a row with no site is everyone's. */
-export function siteRows(
-  rows: readonly NotificationView[],
-  siteId: string,
-): NotificationView[] {
-  return rows.filter((r) => r.site_id === null || r.site_id === siteId);
-}
 
 export function filterRows(
   rows: readonly NotificationView[],
@@ -441,7 +434,13 @@ export function withRead(
 // ---------------------------------------------------------------------------
 // The copy kept on the phone
 
+/**
+ * One site's list as Hum last gave it: that site's rows and rows with no
+ * site. Each site keeps its own copy, so another site's rows never show.
+ */
 export interface SavedNotifications {
+  /** The open site the list was asked for. */
+  siteId: string;
   /** When Hum last answered, by this phone's clock. */
   savedAt: number;
   rows: NotificationView[];
@@ -449,21 +448,27 @@ export interface SavedNotifications {
   pendingRead: string[];
 }
 
-const SAVED_VERSION = 1;
+// 2: one copy per site, with its `siteId` (version 1 held every site's rows).
+const SAVED_VERSION = 2;
 
 export function savedText(saved: SavedNotifications): string {
   return JSON.stringify({ version: SAVED_VERSION, ...saved });
 }
 
-/** The saved copy, or null when there is none or it can't be read. */
-export function parseSaved(text: string | null): SavedNotifications | null {
+/** The site's saved copy, or null when there is none, it is another site's or it can't be read. */
+export function parseSaved(
+  text: string | null,
+  siteId: string,
+): SavedNotifications | null {
   if (!text) return null;
   try {
     const v = JSON.parse(text) as Record<string, unknown>;
     if (v.version !== SAVED_VERSION || typeof v.savedAt !== "number")
       return null;
+    if (v.siteId !== siteId) return null;
     if (!Array.isArray(v.rows) || !Array.isArray(v.pendingRead)) return null;
     return {
+      siteId,
       savedAt: v.savedAt,
       rows: v.rows.flatMap((row) => {
         try {
@@ -486,11 +491,13 @@ export function parseSaved(text: string | null): SavedNotifications | null {
  * until Hum has them.
  */
 export function freshList(
+  siteId: string,
   rows: readonly NotificationView[],
   pendingRead: readonly string[],
   at: number,
 ): SavedNotifications {
   return {
+    siteId,
     savedAt: at,
     rows: withRead(rows, new Set(pendingRead)),
     pendingRead: [...pendingRead],

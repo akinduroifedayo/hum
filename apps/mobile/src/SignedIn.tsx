@@ -566,6 +566,7 @@ export function SignedIn({
     server,
     token,
     personId,
+    siteId,
     enabled: session !== null && !guest && hasInbox(held),
     online: connection === "online" && !networkDown,
     syncedAt: profile.syncedAt,
