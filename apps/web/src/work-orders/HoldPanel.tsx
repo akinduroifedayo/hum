@@ -11,6 +11,7 @@ import {
 } from "@hum/session";
 import {
   type FormEvent,
+  type ReactNode,
   type RefObject,
   useEffect,
   useId,
@@ -90,6 +91,7 @@ export function TimeWorkedStrip({
   onStartTimer,
   onStopTimer,
   onAddTime,
+  entries,
 }: {
   strip: TimeStripView;
   online: boolean;
@@ -99,6 +101,8 @@ export function TimeWorkedStrip({
   onStartTimer: () => void;
   onStopTimer: () => void;
   onAddTime: () => void;
+  /** Each entry's category and its correction (#416, rule 8). */
+  entries?: ReactNode;
 }) {
   const headingId = useId();
   return (
@@ -202,6 +206,8 @@ export function TimeWorkedStrip({
           ))}
         </ul>
       )}
+
+      {entries}
 
       {strip.lateEntries.length > 0 ? (
         <div className="wo-time-late">

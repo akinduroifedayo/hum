@@ -1,4 +1,5 @@
 import {
+  type CategoryChange,
   type CostKind,
   dayIn,
   hundredths,
@@ -144,6 +145,8 @@ export type LedgerLine =
       amount: string | null;
       /** Admin-only: no rate applied, so `No rate` shows in place of the amount. */
       noRate: boolean;
+      /** Category corrections, oldest first (rule 8). */
+      corrections: CategoryChange[];
     }
   | {
       kind: "other";
@@ -202,6 +205,7 @@ export function ledgerLines(input: {
                 ? null
                 : formatMoney(line.cost),
             noRate: line.no_rate === true,
+            corrections: line.corrections,
           };
         })
       : [];

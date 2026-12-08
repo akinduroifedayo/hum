@@ -1,4 +1,5 @@
 import {
+  type CategoryChange,
   type OtherCostChange,
   type OtherCostLine,
   siteClock,
@@ -179,6 +180,9 @@ export function CostRow({
             </>
           )}
         </span>
+        {line.kind === "labour" && timeZone && line.corrections.length > 0 ? (
+          <CategoryHistory changes={line.corrections} timeZone={timeZone} />
+        ) : null}
         {other && timeZone && other.corrections.length > 0 ? (
           <CorrectionHistory
             changes={other.corrections}
@@ -224,6 +228,40 @@ function Receipt({ url }: { url: string | null }) {
     <span className="cost-receipt" role="img" aria-label={words.receipt}>
       <Icon id="receipt" size={14} />
     </span>
+  );
+}
+
+/**
+ * A time category's corrections, newest first: who, when and why, over the
+ * struck original (rule 8). No money, so Time shows it too.
+ */
+export function CategoryHistory({
+  changes,
+  timeZone,
+}: {
+  changes: readonly CategoryChange[];
+  timeZone: string;
+}) {
+  return (
+    <ul className="cost-row-history" aria-label={words.correctionHistory}>
+      {[...changes].reverse().map((change) => (
+        <li key={change.id}>
+          <p>
+            {words.correction(
+              change.by_name,
+              siteClock(change.at, timeZone),
+              change.reason,
+            )}
+          </p>
+          {change.from_category ? (
+            <div className="cost-row-meta">
+              <Icon id="history" size={14} />
+              <del>{change.from_category}</del>
+            </div>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 

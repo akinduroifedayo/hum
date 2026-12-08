@@ -1,5 +1,6 @@
 import {
   type CategoryChange,
+  type CategoryCorrection,
   type CostKind,
   type LabourLine,
   type OtherCostCategory,
@@ -36,6 +37,23 @@ const OTHER_COST_ERRORS = [
 type OtherCostError = CostError | { error: (typeof OTHER_COST_ERRORS)[number] };
 export type OtherCostFailure = api.Failure<OtherCostError>;
 export type OtherCostResult = api.Result<WorkOrderOtherCosts, OtherCostError>;
+
+// What `POST /api/work-order-time/:id/category` can refuse (rule 8).
+const TIME_CATEGORY_ERRORS = [
+  "bad_request",
+  "invalid",
+  "time_category_changed",
+  "time_category_unchanged",
+  "time_category_not_correctable",
+  "time_category_role_refused",
+  "work_order_time_category_invalid",
+] as const;
+
+type TimeCategoryError =
+  | CostError
+  | { error: (typeof TIME_CATEGORY_ERRORS)[number] };
+export type TimeCategoryFailure = api.Failure<TimeCategoryError>;
+export type TimeCategoryResult = api.Result<WorkOrderLabour, TimeCategoryError>;
 
 export type CostFailure = api.Failure<CostError>;
 export type CostResult<T> = api.Result<T, CostError>;
@@ -77,6 +95,11 @@ export interface CostApi {
     lineId: string,
     input: OtherCostCorrection,
   ): Promise<OtherCostResult>;
+  /** Answers the work order's labour as this reader may see it. */
+  correctTimeCategory(
+    timeId: string,
+    input: CategoryCorrection,
+  ): Promise<TimeCategoryResult>;
   assetCost(id: string, period: CostPeriod): Promise<CostResult<PeriodCost>>;
 }
 
@@ -115,6 +138,13 @@ function parseOtherCostError(body: unknown): OtherCostError | null {
   const readError = parseCostError(body);
   if (readError || !isObject(body)) return readError;
   const error = OTHER_COST_ERRORS.find((code) => code === body.error);
+  return error ? { error } : null;
+}
+
+function parseTimeCategoryError(body: unknown): TimeCategoryError | null {
+  const readError = parseCostError(body);
+  if (readError || !isObject(body)) return readError;
+  const error = TIME_CATEGORY_ERRORS.find((code) => code === body.error);
   return error ? { error } : null;
 }
 
@@ -376,6 +406,7 @@ function parsed<T>(read: (body: unknown) => T | null) {
 export function createCostApi(fetchImpl: api.Fetch = api.humFetch): CostApi {
   const call = api.createCaller(fetchImpl, parseCostError);
   const write = api.createCaller(fetchImpl, parseOtherCostError);
+  const correct = api.createCaller(fetchImpl, parseTimeCategoryError);
   const orderPath = (id: string) =>
     `/api/work-orders/${encodeURIComponent(id)}`;
   return {
@@ -408,6 +439,12 @@ export function createCostApi(fetchImpl: api.Fetch = api.humFetch): CostApi {
         `/api/other-costs/${encodeURIComponent(id)}/correct`,
         { method: "POST", body },
         parsed(parseOtherCosts),
+      ),
+    correctTimeCategory: (id, body) =>
+      correct(
+        `/api/work-order-time/${encodeURIComponent(id)}/category`,
+        { method: "POST", body },
+        parsed(parseWorkOrderLabour),
       ),
     assetCost: (id, period) =>
       call(

@@ -90,4 +90,17 @@ export const costCopy = {
   showMore: t("web.cost.showMore"),
   noAssetLines: (asset: string) => t("web.cost.noAssetLines", { asset }),
   openWorkOrder: (code: string) => t("web.cost.openWorkOrder", { code }),
+  timeEntries: t("web.cost.timeEntries"),
+  timeEntriesFailed: t("web.cost.timeEntriesFailed"),
+  correctCategory: t("web.cost.correctCategory"),
+  correctCategoryFor: (name: string, duration: string) =>
+    t("web.cost.correctCategoryFor", { name, duration }),
+  correctCategoryIntro: t("web.cost.correctCategoryIntro"),
+  categoriesLoading: t("web.cost.categoriesLoading"),
+  categoriesFailed: t("web.cost.categoriesFailed"),
+  timeChanged: t("web.cost.timeChanged"),
+  timeUnchanged: t("web.cost.timeUnchanged"),
+  timeStopped: t("web.cost.timeStopped"),
+  timeOffline: t("web.cost.timeOffline"),
+  timeSaveFailed: t("web.cost.timeSaveFailed"),
 };

@@ -212,6 +212,7 @@ describe("cost ledger", () => {
       running: false,
       amount: "112.50",
       noRate: false,
+      corrections: [],
     });
     assert.deepEqual(spend, {
       kind: "other",
