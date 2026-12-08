@@ -38,3 +38,12 @@ test("lines after a multi-line comment keep their real numbers", () => {
   const css = "/* one\n   two */\n.a {\n  gap: var(--gone);\n}";
   assert.deepEqual(readsWithoutFallback(css), [{ name: "--gone", line: 4 }]);
 });
+
+test("multi-line reads and nested reads report their own lines", () => {
+  const css =
+    ".a {\n  gap: var(\n    --missing\n  );\n  color: var(--fallback,\n    var(--also-missing)\n  );\n}";
+  assert.deepEqual(readsWithoutFallback(css), [
+    { name: "--missing", line: 2 },
+    { name: "--also-missing", line: 6 },
+  ]);
+});

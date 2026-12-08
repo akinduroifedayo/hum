@@ -41,12 +41,14 @@ export function declared(css) {
 /** Custom properties a stylesheet reads with no fallback, with their lines. */
 export function readsWithoutFallback(css) {
   const found = [];
-  const lines = withoutComments(css).split("\n");
-  lines.forEach((line, i) => {
-    for (const m of line.matchAll(/var\(\s*(--[\w-]+)\s*([,)])/g)) {
-      if (m[2] === ")") found.push({ name: m[1], line: i + 1 });
-    }
-  });
+  const source = withoutComments(css);
+  let line = 1;
+  let offset = 0;
+  for (const match of source.matchAll(/\bvar\(\s*(--[\w-]+)\s*\)/gi)) {
+    line += source.slice(offset, match.index).split("\n").length - 1;
+    found.push({ name: match[1], line });
+    offset = match.index;
+  }
   return found;
 }
 
