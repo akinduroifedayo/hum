@@ -159,7 +159,9 @@ export function CostRow({
           {line.kind === "labour" ? (
             <>
               {line.category ? (
-                <span className="cost-category-chip">{line.category}</span>
+                <TimeCategoryChip categoryKey={line.categoryKey ?? ""}>
+                  {line.category}
+                </TimeCategoryChip>
               ) : null}
               <span className={line.running ? undefined : "wo-mono-reading"}>
                 {line.hours}

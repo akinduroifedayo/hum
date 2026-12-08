@@ -208,6 +208,7 @@ describe("cost ledger", () => {
       at: "2026-12-07T14:00:00.000Z",
       person: "Marco Vélez",
       category: "Overtime × 1.5",
+      categoryKey: "overtime",
       hours: "2 h 30 min",
       running: false,
       amount: "112.50",
@@ -360,8 +361,12 @@ describe("cost refresh", () => {
 describe("time category text", () => {
   it("writes the multiplier the way Time does, only when it isn't ×1", () => {
     assert.equal(
-      timeCategoryText({ name: "Overtime", multiplier: "1.5" }),
+      timeCategoryText({ name: "Overtime", multiplier: "1.50" }),
       "Overtime × 1.5",
+    );
+    assert.equal(
+      timeCategoryText({ name: "Calibration", multiplier: "1.25" }),
+      "Calibration × 1.25",
     );
     assert.equal(
       timeCategoryText({ name: "Travel", multiplier: "1" }),

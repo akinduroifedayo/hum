@@ -139,6 +139,7 @@ export type LedgerLine =
       person: string;
       /** `Overtime ×1.5`, `Normal`, or null before categories existed. */
       category: string | null;
+      categoryKey: string | null;
       hours: string;
       running: boolean;
       /** Formatted; null while not costed (a running timer). */
@@ -174,9 +175,10 @@ export function timeCategoryText(category: {
   name: string;
   multiplier: string;
 }): string {
-  return Number(category.multiplier) === 1
+  const multiplier = Number(category.multiplier);
+  return multiplier === 1
     ? category.name
-    : words.timeCategory(category.name, category.multiplier);
+    : words.timeCategory(category.name, String(multiplier));
 }
 
 /**
@@ -198,6 +200,7 @@ export function ledgerLines(input: {
             at: line.started_at,
             person: line.person_name,
             category: line.category ? timeCategoryText(line.category) : null,
+            categoryKey: line.category?.key ?? null,
             hours: running ? words.timerRunning : formatDuration(line.ms),
             running,
             amount:
