@@ -117,6 +117,8 @@ export interface NewMedia {
     part_count: number;
     duration_ms: number | null;
     digest: string;
+    /** A recording's waveform (#282); Hum never sends it back in pull. */
+    peaks?: number[];
   };
 }
 

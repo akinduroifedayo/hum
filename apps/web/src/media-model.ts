@@ -24,6 +24,8 @@ export interface MediaItem {
   loads: boolean;
   line: string;
   length: string | null;
+  /** A recording's saved length in milliseconds (#282: the waveform's clock before the audio loads). */
+  durationMs: number | null;
   /** Who may play a recording this person can't. */
   note: string | null;
   deletable: boolean;
@@ -82,6 +84,7 @@ export function mediaItemOf(
       recording && media.duration_ms !== null
         ? durationText(media.duration_ms)
         : null,
+    durationMs: recording ? media.duration_ms : null,
     note: recording && live && !plays ? words.playOnly : null,
     deletable: recording && live && mayDeleteRecording(viewer.roles),
     missing: live && media.missing !== null,

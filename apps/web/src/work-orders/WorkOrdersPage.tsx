@@ -193,6 +193,7 @@ function usePinnedActions(): boolean {
 }
 
 import { t } from "@hum/i18n/web";
+import { VoiceNote } from "./VoiceNote.tsx";
 import { StatusPill } from "./WorkOrderStatusPill.tsx";
 export interface WorkOrdersPageProps {
   session: Session;
@@ -2610,7 +2611,9 @@ function Recording({
     <li className="wo-recording">
       <div className="wo-recording-head">
         <span className="wo-recording-name">{mediaCopy.recording}</span>
-        {item.length ? <span className="wo-mono">{item.length}</span> : null}
+        {item.length && !item.loads ? (
+          <span className="wo-mono">{item.length}</span>
+        ) : null}
         <MissingPill item={item} />
         {item.deletable ? (
           <button
@@ -2623,8 +2626,7 @@ function Recording({
         ) : null}
       </div>
       {item.loads ? (
-        // biome-ignore lint/a11y/useMediaCaption: a voice note has its transcript on the record, not a caption track.
-        <audio controls preload="metadata" src={mediaContentPath(item.id)} />
+        <VoiceNote mediaId={item.id} durationMs={item.durationMs} />
       ) : null}
       {item.note ? <p className="wo-media-note">{item.note}</p> : null}
       <span className="wo-media-line">{item.line}</span>

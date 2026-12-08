@@ -40,6 +40,8 @@ export type IconId =
   | "clock"
   | "image-off"
   | "mic-off"
+  | "play"
+  | "pause-bars"
   | "ban"
   | "person-plus"
   | "link-off"
