@@ -15,4 +15,5 @@ export interface HumPushNative {
   clearWakeAccess(): Promise<void>;
 }
 
+// i18n-ignore: native module name
 export const humPush = requireOptionalNativeModule<HumPushNative>("HumPush");
