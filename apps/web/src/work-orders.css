@@ -2046,7 +2046,7 @@ td.wo-muted {
 .wo-hold-add-icon-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .wo-hold-add-icon {
