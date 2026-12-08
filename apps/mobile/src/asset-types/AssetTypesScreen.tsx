@@ -3,6 +3,7 @@ import type {
   AssetTypesView,
   SessionView,
 } from "@hum/session";
+import { spokenText } from "@hum/session";
 import { nativeTextStyle, radius, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -609,7 +610,7 @@ function SearchField({
         placeholder={typesScreen.find}
         placeholderTextColor={colors.textMuted}
         selectionColor={colors.focus}
-        accessibilityLabel={typesScreen.find}
+        accessibilityLabel={spokenText(typesScreen.find)}
         autoCorrect={false}
         returnKeyType="search"
         style={[

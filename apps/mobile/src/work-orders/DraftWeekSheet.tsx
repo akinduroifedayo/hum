@@ -5,6 +5,7 @@ import {
   type SiteCrew,
   type SitePerson,
   siteWorkers,
+  spokenText,
   type WeekDraftContext,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
@@ -227,16 +228,18 @@ export function DraftWeekSheet({
                     >
                       <View
                         accessible
-                        accessibilityLabel={[
-                          r.row.order.code,
-                          r.row.order.title,
-                          r.line,
-                          r.hours,
-                          r.notReady,
-                          r.problem,
-                        ]
-                          .filter(Boolean)
-                          .join(", ")}
+                        accessibilityLabel={spokenText(
+                          [
+                            r.row.order.code,
+                            r.row.order.title,
+                            r.line,
+                            r.hours,
+                            r.notReady,
+                            r.problem,
+                          ]
+                            .filter(Boolean)
+                            .join(", "),
+                        )}
                         style={styles.cardText}
                       >
                         <View style={styles.titleLine}>
@@ -339,13 +342,11 @@ export function DraftWeekSheet({
                         <View
                           key={l.order.id}
                           accessible
-                          accessibilityLabel={[
-                            l.order.code,
-                            l.order.title,
-                            l.reason,
-                          ]
-                            .filter(Boolean)
-                            .join(", ")}
+                          accessibilityLabel={spokenText(
+                            [l.order.code, l.order.title, l.reason]
+                              .filter(Boolean)
+                              .join(", "),
+                          )}
                           style={[
                             styles.card,
                             styles.cardText,

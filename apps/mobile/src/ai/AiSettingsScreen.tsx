@@ -16,6 +16,7 @@ import {
   type SiteLanguage,
   type SiteMediaSettings,
   siteToggleRequest,
+  spokenText,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -593,7 +594,7 @@ function SwitchRow({
         ) : null}
       </View>
       <Switch
-        accessibilityLabel={label}
+        accessibilityLabel={spokenText(label)}
         accessibilityHint={detail}
         value={value}
         disabled={disabled}
@@ -618,7 +619,7 @@ function ValueRow({
   return (
     <View
       accessible
-      accessibilityLabel={`${label}, ${value}, ${detail}`}
+      accessibilityLabel={spokenText(`${label}, ${value}, ${detail}`)}
       style={[styles.stackedRow, { minHeight: touchTarget[platform].size + 8 }]}
     >
       <HumText type="body-large" color={colors.textPrimary}>
@@ -649,7 +650,7 @@ function SettingsSkeleton({ stacked }: { stacked: boolean }) {
   return (
     <View
       accessible
-      accessibilityLabel={aiCopy.loading}
+      accessibilityLabel={spokenText(aiCopy.loading)}
       accessibilityLiveRegion="polite"
       accessibilityState={{ busy: true }}
     >

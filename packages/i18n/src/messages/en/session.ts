@@ -589,6 +589,9 @@ export const session = {
   "session.schedule.dayAndShiftSpoken.shift":
     "Shift, {shift}, {hours}, {start}.",
   "session.schedule.dayAndShiftSpoken.hours": "{start} to {end}",
+  "session.spoken.separator": ", ",
+  "session.spoken.to": "to",
+  "session.spoken.none": "none",
   "session.sites.MONTHS": "Jan",
   "session.sites.MONTHS.2": "Feb",
   "session.sites.MONTHS.3": "Mar",

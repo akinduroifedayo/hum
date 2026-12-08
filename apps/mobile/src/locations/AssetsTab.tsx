@@ -9,6 +9,7 @@ import {
   fieldReviewFor,
   labelRecordsUnder,
   type PlaceRef,
+  spokenText,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import {
@@ -1452,7 +1453,7 @@ function SearchBar({
       autoFocus
       autoCorrect={false}
       returnKeyType="search"
-      accessibilityLabel={searchCopy.label}
+      accessibilityLabel={spokenText(searchCopy.label)}
       placeholder={searchCopy.placeholder}
       placeholderTextColor={colors.textMuted}
       selectionColor={colors.focus}

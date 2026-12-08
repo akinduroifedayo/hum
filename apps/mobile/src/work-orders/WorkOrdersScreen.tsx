@@ -42,6 +42,7 @@ import {
   searchWorkOrders,
   siteClock,
   siteToday,
+  spokenText,
   subTypesFor,
   type TimeSheet,
   type Urgency,
@@ -491,7 +492,7 @@ function RecordTitle({ text }: { text: string }) {
     <View
       accessible
       accessibilityRole="header"
-      accessibilityLabel={title}
+      accessibilityLabel={spokenText(title)}
       style={styles.titleWords}
     >
       {[...title.matchAll(/\S+/g)].map(({ 0: word, index }) => (
@@ -522,7 +523,7 @@ export function WorkOrdersList({
   return (
     <View style={styles.stack}>
       <TextInput
-        accessibilityLabel={words.search}
+        accessibilityLabel={spokenText(words.search)}
         placeholder={words.search}
         placeholderTextColor={colors.textMuted}
         value={query}
@@ -537,7 +538,7 @@ export function WorkOrdersList({
           },
         ]}
       />
-      <View style={styles.chips} accessibilityLabel={words.views}>
+      <View style={styles.chips} accessibilityLabel={spokenText(words.views)}>
         {(["open", "closed"] as const).map((v) => (
           <Press
             key={v}
@@ -1307,7 +1308,9 @@ function WorkOrderPage({
       {pinned === "resume" && holdPanel ? (
         <PinnedAction
           label={words.resumeWork}
-          accessibilityLabel={`${words.resumeWork}. ${holdPanel.resumeConsequence}`}
+          accessibilityLabel={spokenText(
+            `${words.resumeWork}. ${holdPanel.resumeConsequence}`,
+          )}
           onPress={handleResume}
         />
       ) : pinned === "reopen" ? (
@@ -2271,7 +2274,10 @@ function StatusCard({
           </HumText>
         </>
       ) : (
-        <View accessibilityLabel={words.history} style={styles.history}>
+        <View
+          accessibilityLabel={spokenText(words.history)}
+          style={styles.history}
+        >
           {stepRows(order.status, events, timeZone).map((s) => {
             const dot = stepDots[s.state];
             const future = s.state === "future";
@@ -3271,7 +3277,7 @@ export function UrgencyList({
       </HumText>
       <View
         accessibilityRole="radiogroup"
-        accessibilityLabel={words.urgency}
+        accessibilityLabel={spokenText(words.urgency)}
         style={[
           styles.groupBox,
           {
@@ -3908,7 +3914,7 @@ function FieldError({
       ref={focusRef}
       style={styles.warning}
       accessible
-      accessibilityLabel={children}
+      accessibilityLabel={spokenText(children)}
     >
       <Icon name="alert" size={14} color={colors.redlineText} />
       <HumText type="body" color={colors.redlineText} style={styles.shrink}>
@@ -3963,7 +3969,7 @@ function Fact({
     <View
       style={styles.row}
       accessible={spoken !== undefined}
-      accessibilityLabel={spoken}
+      accessibilityLabel={spokenText(spoken)}
     >
       <View style={styles.fill}>
         <HumText type="body" color={colors.textSecondary}>
@@ -4118,7 +4124,7 @@ export function Input({
         {label}
       </HumText>
       <TextInput
-        accessibilityLabel={label}
+        accessibilityLabel={spokenText(label)}
         value={value}
         onChangeText={onChange}
         multiline={multiline}

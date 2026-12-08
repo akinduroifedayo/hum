@@ -1,3 +1,4 @@
+import { spokenText } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
@@ -146,7 +147,7 @@ export function ReasonField({
         value={value}
         onChangeText={onChange}
         multiline
-        accessibilityLabel={label}
+        accessibilityLabel={spokenText(label)}
         accessibilityHint={helper}
         placeholderTextColor={colors.textMuted}
         style={[

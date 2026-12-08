@@ -68,6 +68,7 @@ export const auditCopy = {
     record: t("web.audit-copy.auditCopy.columns.record"),
     change: t("web.audit-copy.auditCopy.columns.change"),
     beforeAfter: t("web.audit-copy.auditCopy.columns.beforeAfter"),
+    beforeAfterSpoken: t("web.audit-copy.auditCopy.columns.beforeAfterSpoken"),
   },
   today: t("web.audit-copy.auditCopy.today"),
   dayHeader: (today: boolean, day: string) =>

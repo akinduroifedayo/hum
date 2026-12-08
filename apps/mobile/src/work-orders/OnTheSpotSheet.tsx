@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   type OnTheSpotWork,
+  spokenText,
   titleProblem,
   type Urgency,
   urgencies,
@@ -209,7 +210,7 @@ export function OnTheSpotSheet({
                   {t("mobile.onTheSpot.stopped")}
                 </HumText>
                 <Switch
-                  accessibilityLabel={t("mobile.onTheSpot.stopped")}
+                  accessibilityLabel={spokenText(t("mobile.onTheSpot.stopped"))}
                   disabled={alreadyStopped}
                   value={alreadyStopped || stopped}
                   onValueChange={setStopped}

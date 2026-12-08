@@ -974,6 +974,7 @@ export const web = {
   "web.audit-copy.auditCopy.columns.record": "Record",
   "web.audit-copy.auditCopy.columns.change": "Change",
   "web.audit-copy.auditCopy.columns.beforeAfter": "Before → After",
+  "web.audit-copy.auditCopy.columns.beforeAfterSpoken": "Before and after",
   "web.audit-copy.auditCopy.today": "Today",
   "web.audit-copy.auditCopy.dayHeader": "Today · {day}",
   "web.audit-copy.auditCopy.moreFields": "more field",
@@ -4438,6 +4439,7 @@ export const web = {
   "web.work-orders.AssetDowntime.StoppedSignal": "Stopped",
   "web.work-orders.AssetDowntime.AssetDowntimePanel":
     "Stopped {siteStepTime} · Restarted {value}",
+  "web.work-orders.AssetDowntime.AssetDowntimePanel.notYet": "not yet",
   "web.work-orders.AssetDowntime.AssetDowntimePanel.2":
     "Open linked work order",
   "web.work-orders.AssetDowntime.AssetDowntimePanel.3": "Record restart",

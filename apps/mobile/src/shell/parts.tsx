@@ -1,3 +1,4 @@
+import { spokenText } from "@hum/session";
 import { type HumColors, radius, shadows, spacing } from "@hum/tokens";
 import {
   Pressable,
@@ -90,7 +91,7 @@ export function BarPill({ fit }: { fit: PillFit }) {
   return (
     <Pressable
       accessible
-      accessibilityLabel={p.spokenLabel}
+      accessibilityLabel={spokenText(p.spokenLabel)}
       accessibilityShowsLargeContentViewer={ios}
       accessibilityLargeContentTitle={ios ? p.label : undefined}
       onLongPress={showFullLabel?.bind(null, p.label)}

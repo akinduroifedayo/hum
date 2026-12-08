@@ -926,7 +926,12 @@ export function AuditTrailPage({
                   <th scope="col">{words.columns.change}</th>
                   {wideTable ? (
                     <th scope="col" className="audit-col-diff">
-                      {words.columns.beforeAfter}
+                      <span aria-hidden="true">
+                        {words.columns.beforeAfter}
+                      </span>
+                      <span className="sr-only">
+                        {words.columns.beforeAfterSpoken}
+                      </span>
                     </th>
                   ) : null}
                 </tr>

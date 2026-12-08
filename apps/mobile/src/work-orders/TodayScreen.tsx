@@ -6,6 +6,7 @@ import {
   shiftHoursLabel,
   siteClock,
   siteDayTime,
+  spokenText,
   workOrderStatusLabels,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
@@ -302,8 +303,8 @@ export function TodayScreen({
       {loading ? (
         <View
           accessible
-          accessibilityLabel={t(
-            "mobile.work-orders.TodayScreen.TodayScreen.accessibilityLabel",
+          accessibilityLabel={spokenText(
+            t("mobile.work-orders.TodayScreen.TodayScreen.accessibilityLabel"),
           )}
           accessibilityState={{ busy: true }}
           style={styles.stack}

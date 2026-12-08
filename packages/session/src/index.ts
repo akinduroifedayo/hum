@@ -43,6 +43,7 @@ export * from "./sample-session.ts";
 export * from "./schedule.ts";
 export * from "./session-status.ts";
 export * from "./sites.ts";
+export * from "./spoken.ts";
 export * from "./today.ts";
 export * from "./triage.ts";
 export * from "./week-draft.ts";

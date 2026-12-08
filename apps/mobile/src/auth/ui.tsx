@@ -1,4 +1,4 @@
-import { humMarkTiles } from "@hum/session";
+import { humMarkTiles, spokenText } from "@hum/session";
 import {
   controlHeight,
   disabledOpacity,
@@ -648,7 +648,7 @@ export function Field({
     submitBehavior: wrap
       ? (input.submitBehavior ?? "blurAndSubmit")
       : input.submitBehavior,
-    accessibilityLabel: label,
+    accessibilityLabel: spokenText(label),
     placeholderTextColor: colors.textMuted,
     selectionColor: colors.focus,
     onFocus: (e: Parameters<NonNullable<TextInputProps["onFocus"]>>[0]) => {
@@ -978,7 +978,7 @@ export function SegmentedField<T extends string>({
       </HumText>
       <View
         accessibilityRole="radiogroup"
-        accessibilityLabel={label}
+        accessibilityLabel={spokenText(label)}
         style={[
           styles.track,
           {

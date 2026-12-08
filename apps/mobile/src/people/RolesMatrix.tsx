@@ -6,6 +6,7 @@ import {
   roleMatrixQualifier,
   roleName,
   roles,
+  spokenText,
   roleMatrixCopy as words,
 } from "@hum/session";
 import { iconSize, radius, spacing } from "@hum/tokens";
@@ -35,7 +36,7 @@ export function RolesMatrix() {
       <ScrollView
         horizontal
         accessibilityRole="radiogroup"
-        accessibilityLabel={words.roles}
+        accessibilityLabel={spokenText(words.roles)}
         contentContainerStyle={styles.choices}
       >
         {roles.map((choice) => {
@@ -94,7 +95,9 @@ export function RolesMatrix() {
               <View
                 key={action}
                 accessible
-                accessibilityLabel={`${roleName(role)}. ${[text, qualifier, answer].filter(Boolean).join(". ")}`}
+                accessibilityLabel={spokenText(
+                  `${roleName(role)}. ${[text, qualifier, answer].filter(Boolean).join(". ")}`,
+                )}
                 style={[styles.row, { borderBottomColor: colors.hairline }]}
               >
                 <View style={styles.action}>

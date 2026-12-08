@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import {
@@ -71,7 +72,13 @@ function approvalPdfAssets(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), approvalPdfAssets()],
+  // Hum's JSX runtime gives every ·-joined line its screen-reader text (#547).
+  plugins: [react({ jsxImportSource: "@hum/web-jsx" }), approvalPdfAssets()],
+  resolve: {
+    alias: {
+      "@hum/web-jsx": fileURLToPath(new URL("./src/jsx", import.meta.url)),
+    },
+  },
   worker: { format: "es" },
   server: {
     host: "127.0.0.1",

@@ -10,6 +10,7 @@ import {
   MAX_CHECKLIST_NOTE,
   readingLine,
   type StepState,
+  spokenText,
 } from "@hum/session";
 import type { SyncState } from "@hum/sync/device";
 import { controlHeight, nativeType, radius, spacing } from "@hum/tokens";
@@ -134,7 +135,7 @@ export function ChecklistSection({
       {load === "loading" ? (
         <View
           accessibilityRole="progressbar"
-          accessibilityLabel={words.loading}
+          accessibilityLabel={spokenText(words.loading)}
           style={styles.stack}
         >
           <HumText type="meta" color={colors.textSecondary}>
@@ -452,10 +453,8 @@ function ChecklistRow({
         <View
           style={styles.fill}
           accessible
-          accessibilityLabel={words.stepA11y(
-            row.number,
-            step.title,
-            step.required,
+          accessibilityLabel={spokenText(
+            words.stepA11y(row.number, step.title, step.required),
           )}
           accessibilityHint={sectionName || undefined}
         >
@@ -508,11 +507,11 @@ function ChecklistRow({
       {save && step.kind !== "pass_fail" ? (
         <>
           <TextInput
-            accessibilityLabel={
+            accessibilityLabel={spokenText(
               step.kind === "reading"
                 ? words.readingLabel(step.title, step.reading_unit)
-                : words.noteLabel(step.title)
-            }
+                : words.noteLabel(step.title),
+            )}
             value={input}
             onChangeText={(value) => {
               setInput(value);

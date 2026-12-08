@@ -1,3 +1,4 @@
+import { spokenText } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useMemo, useState } from "react";
 import { FlatList, Modal, StyleSheet, TextInput, View } from "react-native";
@@ -120,7 +121,7 @@ function Body({
         onChangeText={setQuery}
         placeholder={searchLabel}
         placeholderTextColor={colors.textMuted}
-        accessibilityLabel={searchLabel}
+        accessibilityLabel={spokenText(searchLabel)}
         autoCorrect={false}
         autoCapitalize="none"
         selectionColor={colors.focus}
@@ -136,7 +137,7 @@ function Body({
       />
       <FlatList
         accessibilityRole={platform === "android" ? "radiogroup" : undefined}
-        accessibilityLabel={title}
+        accessibilityLabel={spokenText(title)}
         data={data}
         keyExtractor={(row, i) =>
           allowCustom ? `${i}-${row.value}` : row.value

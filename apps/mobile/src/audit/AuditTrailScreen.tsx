@@ -1,5 +1,5 @@
 import { t } from "@hum/i18n/mobile";
-import { auditKindName, auditSourceName } from "@hum/session";
+import { auditKindName, auditSourceName, spokenText } from "@hum/session";
 import { nativeTextStyle, radius, spacing } from "@hum/tokens";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -308,7 +308,9 @@ export function AuditTrailScreen({
       {count ? (
         <View
           accessible
-          accessibilityLabel={[count, asOf].filter(Boolean).join(" ")}
+          accessibilityLabel={spokenText(
+            [count, asOf].filter(Boolean).join(" "),
+          )}
           accessibilityLiveRegion="polite"
           style={[styles.margin, styles.countLine]}
         >
@@ -600,7 +602,7 @@ function Check({ on, label }: { on: boolean; label: string }) {
   const { colors } = useShell();
   return (
     <View
-      accessibilityLabel={label}
+      accessibilityLabel={spokenText(label)}
       accessibilityState={{ checked: on }}
       style={[
         styles.check,
@@ -645,7 +647,7 @@ function SearchField({
         onChangeText={onChange}
         placeholder={words.search}
         placeholderTextColor={colors.textMuted}
-        accessibilityLabel={words.search}
+        accessibilityLabel={spokenText(words.search)}
         autoCorrect={false}
         autoCapitalize="none"
         returnKeyType="search"

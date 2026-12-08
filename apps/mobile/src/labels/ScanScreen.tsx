@@ -1,4 +1,5 @@
 import type { LabelRecord, LabelScanOutcome } from "@hum/session";
+import { spokenText } from "@hum/session";
 import { humTheme, primitives, radius, spacing } from "@hum/tokens";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { ImpactFeedbackStyle, impactAsync } from "expo-haptics";
@@ -325,7 +326,7 @@ function ScannerBar({
       <Pressable
         accessible
         accessibilityRole="header"
-        accessibilityLabel={title}
+        accessibilityLabel={spokenText(title)}
         accessibilityShowsLargeContentViewer={ios}
         accessibilityLargeContentTitle={ios ? title : undefined}
         onLongPress={showFullLabel?.bind(null, title)}
@@ -525,7 +526,7 @@ function TypeCode({
           autoCorrect={false}
           placeholder={words.typePlaceholder}
           placeholderTextColor={colors.textMuted}
-          accessibilityLabel={words.typeTitle}
+          accessibilityLabel={spokenText(words.typeTitle)}
           style={[
             styles.input,
             { borderColor: colors.hairlineStrong, color: colors.textPrimary },
