@@ -67,13 +67,16 @@ import {
   parseLabourRateInput,
   parseLabourSettingInput,
   parseNewRequest,
+  parseNotificationChoices,
   parseOtherCostCategoriesInput,
   parseOtherCostCorrection,
   parseOtherCostInput,
   parsePriorityChange,
   parsePrioritySetting,
+  parseQuietHours,
   parseReadinessCommand,
   parseRoleChange,
+  parseSiteNotificationDefaults,
   parseTimeEntryInput,
   parseTriageDecision,
   parseWorkOrderMove,
@@ -166,6 +169,11 @@ import type {
   NotificationsError,
   NotificationsService,
 } from "./notification-inbox.ts";
+import type {
+  MySettingsInput,
+  NotificationSettingsError,
+  NotificationSettingsService,
+} from "./notification-settings.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
 import type { PeopleService } from "./people.ts";
 import {
@@ -622,6 +630,27 @@ export function createDatabaseCheck(pool: Pool): DatabaseCheck {
   };
 }
 
+function isVersion(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+/** A person's notification settings as sent: every field, nothing else. */
+function parseMySettings(body: unknown): MySettingsInput | null {
+  if (!isObject(body)) return null;
+  const { version, choices, quiet, any_hour_urgent, ...rest } = body;
+  if (Object.keys(rest).length > 0 || !isVersion(version)) return null;
+  if (typeof any_hour_urgent !== "boolean") return null;
+  const parsedChoices = parseNotificationChoices(choices);
+  const parsedQuiet = quiet === null ? null : parseQuietHours(quiet);
+  if (!parsedChoices || (quiet !== null && !parsedQuiet)) return null;
+  return {
+    version,
+    choices: parsedChoices,
+    quiet: parsedQuiet,
+    any_hour_urgent,
+  };
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -899,6 +928,8 @@ export function createApp({
     closeOutDrafts?: CloseOutDraftsService;
     /** Without it, the notification inbox routes don't exist (#413). */
     notifications?: NotificationsService;
+    /** Without it, the notification settings routes don't exist (#413). */
+    notificationSettings?: NotificationSettingsService;
   };
 }) {
   const app = new Hono();
@@ -934,6 +965,7 @@ export function createApp({
     nameplate,
     labour,
     notifications,
+    notificationSettings,
   } = services;
 
   app.use("/api/*", csrf());
@@ -3162,6 +3194,94 @@ export function createApp({
       const result = await notifications.markRead(
         who.identity.person_id,
         which,
+      );
+      return "error" in result ? answer(c, result) : c.json(result);
+    });
+  }
+
+  if (notificationSettings) {
+    // Notification settings (#413, Notifications rules 4 and 5): a person's
+    // own, and a site's defaults, which its Admin sets.
+    const answer = (c: Context, result: NotificationSettingsError) =>
+      c.json(
+        result,
+        result.error === "no_inbox" || result.error === "role_refused"
+          ? 403
+          : result.error === "not_found"
+            ? 404
+            : result.error === "notification_settings_changed"
+              ? 409
+              : 400,
+      );
+    const siteQuery = (c: Context): string | null | false => {
+      const site = c.req.query("site");
+      if (site === undefined) return null;
+      return UUID.test(site) ? site.toLowerCase() : false;
+    };
+
+    app.get("/api/notification-settings", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const site = siteQuery(c);
+      if (site === false) return c.json({ error: "not_found" }, 404);
+      const result = await notificationSettings.mine(
+        who.identity.person_id,
+        site,
+      );
+      return "error" in result ? answer(c, result) : c.json(result);
+    });
+
+    app.put("/api/notification-settings", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const site = siteQuery(c);
+      if (site === false) return c.json({ error: "not_found" }, 404);
+      const input = parseMySettings(await readBody(c));
+      if (!input) return c.json({ error: "bad_request" }, 400);
+      const result = await notificationSettings.saveMine(
+        who.identity.person_id,
+        site,
+        input,
+      );
+      return "error" in result ? answer(c, result) : c.json(result);
+    });
+
+    app.get("/api/sites/:siteId/notification-defaults", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return c.json({ error: "not_found" }, 404);
+      c.header("Cache-Control", "no-store");
+      const result = await notificationSettings.siteDefaults(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+      );
+      return "error" in result ? answer(c, result) : c.json(result);
+    });
+
+    app.put("/api/sites/:siteId/notification-defaults", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return c.json({ error: "not_found" }, 404);
+      c.header("Cache-Control", "no-store");
+      const body = await readBody(c);
+      const defaults = isObject(body)
+        ? parseSiteNotificationDefaults(body.defaults)
+        : null;
+      if (
+        !isObject(body) ||
+        !isVersion(body.version) ||
+        !defaults ||
+        Object.keys(body).length !== 2
+      )
+        return c.json({ error: "bad_request" }, 400);
+      const result = await notificationSettings.saveSiteDefaults(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        { version: body.version, defaults },
       );
       return "error" in result ? answer(c, result) : c.json(result);
     });

@@ -1,0 +1,342 @@
+import {
+  makesNotification,
+  NOTIFICATION_EVENTS,
+  type NotificationEvent,
+  type NotificationKind,
+} from "./notifications.ts";
+import { isObject } from "./parse.ts";
+import {
+  addDays,
+  isClock,
+  isShiftWorkingOn,
+  type SiteShift,
+} from "./schedule.ts";
+
+/**
+ * Who gets a push or an email, and when (#413, Notifications rules 4 and 5).
+ *
+ * Each person turns push and email on or off per event; the inbox keeps
+ * every notification whatever they choose. A choice they haven't made
+ * follows the site's defaults, which an Admin sets, and a default the Admin
+ * hasn't set follows rule 3. So changing a default doesn't touch anyone who
+ * already chose.
+ *
+ * A person in a crew gets no pushes while none of their crews at that site
+ * is on shift; a person in no crew has no shift-based quiet hours. Anyone
+ * can also set quiet hours of their own, and may opt in to Priority 1 and
+ * on-the-spot Safety at any hour. A held push stays in the inbox.
+ */
+
+/** The events a person chooses for: every one that makes an inbox row (rule 4). */
+export const NOTIFICATION_SETTING_KINDS: readonly NotificationKind[] = (
+  Object.keys(NOTIFICATION_EVENTS) as NotificationKind[]
+).filter(makesNotification);
+
+/** Events the any-hour opt-in lets through quiet hours and off shifts (rule 5). */
+export const ANY_HOUR_KINDS: readonly NotificationKind[] = [
+  "priority_one_created",
+  "safety_on_the_spot",
+];
+
+export function isNotificationSettingKind(
+  value: unknown,
+): value is NotificationKind {
+  return (
+    typeof value === "string" &&
+    (NOTIFICATION_SETTING_KINDS as readonly string[]).includes(value)
+  );
+}
+
+export interface Channels {
+  push: boolean;
+  email: boolean;
+}
+
+/** A person's own choice for one event: the channels they set. */
+export type ChannelChoice = Partial<Channels>;
+export type NotificationChoices = Partial<
+  Record<NotificationKind, ChannelChoice>
+>;
+/** A site's defaults, as its Admin set them. */
+export type SiteNotificationDefaults = Partial<
+  Record<NotificationKind, Channels>
+>;
+
+/** Rule 3's channels: push where it says push, email off for every event. */
+export function ruleThreeChannels(kind: NotificationKind): Channels {
+  const event: NotificationEvent = NOTIFICATION_EVENTS[kind];
+  return { push: event.channels.push, email: false };
+}
+
+/** What a person gets who hasn't chosen: the site's default, else rule 3's. */
+export function siteChannels(
+  kind: NotificationKind,
+  defaults: SiteNotificationDefaults,
+): Channels {
+  return defaults[kind] ?? ruleThreeChannels(kind);
+}
+
+/**
+ * The channels one notification goes out on. Email only where there is a
+ * mail service (rule 1); the inbox always.
+ */
+export function effectiveChannels(
+  kind: NotificationKind,
+  choices: NotificationChoices,
+  defaults: SiteNotificationDefaults,
+  mail: boolean,
+): Channels {
+  const base = siteChannels(kind, defaults);
+  const chosen = choices[kind] ?? {};
+  return {
+    push: chosen.push ?? base.push,
+    email: mail && (chosen.email ?? base.email),
+  };
+}
+
+function isChannelChoice(value: unknown): value is ChannelChoice {
+  if (!isObject(value)) return false;
+  const keys = Object.keys(value);
+  return (
+    keys.length > 0 &&
+    keys.every(
+      (k) => (k === "push" || k === "email") && typeof value[k] === "boolean",
+    )
+  );
+}
+
+/** A person's choices as sent: settable events, each with push and/or email. */
+export function parseNotificationChoices(
+  value: unknown,
+): NotificationChoices | null {
+  if (!isObject(value)) return null;
+  const out: NotificationChoices = {};
+  for (const [kind, choice] of Object.entries(value)) {
+    if (!isNotificationSettingKind(kind) || !isChannelChoice(choice))
+      return null;
+    out[kind] = { ...choice };
+  }
+  return out;
+}
+
+/** A site's defaults as sent: settable events, each with both channels. */
+export function parseSiteNotificationDefaults(
+  value: unknown,
+): SiteNotificationDefaults | null {
+  if (!isObject(value)) return null;
+  const out: SiteNotificationDefaults = {};
+  for (const [kind, channels] of Object.entries(value)) {
+    if (
+      !isNotificationSettingKind(kind) ||
+      !isObject(channels) ||
+      Object.keys(channels).length !== 2 ||
+      typeof channels.push !== "boolean" ||
+      typeof channels.email !== "boolean"
+    )
+      return null;
+    out[kind] = { push: channels.push, email: channels.email };
+  }
+  return out;
+}
+
+/** Whether a choice or default turns email on anywhere. */
+export function choosesEmail(
+  value: NotificationChoices | SiteNotificationDefaults,
+): boolean {
+  return Object.values(value).some((c) => c?.email === true);
+}
+
+/** A person's own quiet hours: `from` up to `to`, in their own time zone. */
+export interface QuietHours {
+  /** `HH:MM`. */
+  from: string;
+  /** `HH:MM`; earlier than `from`, the hours run past midnight. */
+  to: string;
+  /** An IANA time zone, where the person set them. */
+  time_zone: string;
+}
+
+export function isTimeZone(value: unknown): value is string {
+  if (typeof value !== "string" || value === "" || value.length > 64)
+    return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function parseQuietHours(value: unknown): QuietHours | null {
+  if (!isObject(value)) return null;
+  const { from, to, time_zone } = value;
+  if (Object.keys(value).length !== 3) return null;
+  if (!isClock(from) || !isClock(to) || from === to || !isTimeZone(time_zone))
+    return null;
+  return { from, to, time_zone };
+}
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/** The calendar day and `HH:MM` it is at an instant in a time zone. */
+export function localClock(
+  at: Date,
+  timeZone: string,
+): { day: string; clock: string } {
+  let format = formatters.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    formatters.set(timeZone, format);
+  }
+  const parts: Record<string, string> = {};
+  for (const part of format.formatToParts(at)) parts[part.type] = part.value;
+  return {
+    day: `${parts.year}-${parts.month}-${parts.day}`,
+    clock: `${parts.hour}:${parts.minute}`,
+  };
+}
+
+/** Whether `clock` falls in `from` up to `to`, which may run past midnight. */
+export function inClockRange(clock: string, from: string, to: string): boolean {
+  if (from === to) return false;
+  return from < to ? clock >= from && clock < to : clock >= from || clock < to;
+}
+
+export type CrewShift = Pick<
+  SiteShift,
+  | "start_time"
+  | "end_time"
+  | "rotation_kind"
+  | "days_of_week"
+  | "cycle_pattern"
+  | "effective_on"
+>;
+
+/**
+ * Whether a shift is on at a site's day and time. A shift belongs to the day
+ * it begins, so a night shift that began yesterday is on until its end today.
+ */
+export function shiftOnAt(
+  shift: CrewShift,
+  day: string,
+  clock: string,
+): boolean {
+  const { start_time: start, end_time: end } = shift;
+  if (start === end) return isShiftWorkingOn(shift, day);
+  if (start < end)
+    return isShiftWorkingOn(shift, day) && clock >= start && clock < end;
+  return (
+    (isShiftWorkingOn(shift, day) && clock >= start) ||
+    (isShiftWorkingOn(shift, addDays(day, -1)) && clock < end)
+  );
+}
+
+/** What decides whether one person's pushes from one site wait right now. */
+export interface PushQuiet {
+  /** Their own quiet hours, if they set any. */
+  own: QuietHours | null;
+  /**
+   * The shifts of their crews at the site and its time zone; null when they
+   * are in no crew there with a shift (no shift-based quiet hours).
+   */
+  crews: { shifts: readonly CrewShift[]; time_zone: string } | null;
+  /** Their opt-in to Priority 1 and on-the-spot Safety at any hour. */
+  any_hour_urgent: boolean;
+}
+
+export type QuietReason = "off_shift" | "own_hours";
+
+/** Why pushes wait at `now`: off shift first, then the person's own hours. */
+export function quietReason(
+  quiet: Omit<PushQuiet, "any_hour_urgent">,
+  now: Date,
+): QuietReason | null {
+  if (quiet.crews) {
+    const { day, clock } = localClock(now, quiet.crews.time_zone);
+    if (!quiet.crews.shifts.some((s) => shiftOnAt(s, day, clock)))
+      return "off_shift";
+  }
+  if (quiet.own) {
+    const { clock } = localClock(now, quiet.own.time_zone);
+    if (inClockRange(clock, quiet.own.from, quiet.own.to)) return "own_hours";
+  }
+  return null;
+}
+
+/** Whether a push of this event waits in the inbox instead of going now. */
+export function pushHeld(
+  kind: NotificationKind,
+  quiet: PushQuiet,
+  now: Date,
+): boolean {
+  if (quiet.any_hour_urgent && ANY_HOUR_KINDS.includes(kind)) return false;
+  return quietReason(quiet, now) !== null;
+}
+
+/** How far ahead `quietUntil` looks: a crew's longest run of days off fits. */
+export const QUIET_LOOKAHEAD_MINUTES = 29 * 24 * 60;
+
+const MINUTE = 60_000;
+const clockMinutes = (clock: string) =>
+  Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+
+/**
+ * The next minute after `at` when the clock in `timeZone` reads one of
+ * `clocks`. Across a daylight-saving change the jump can miss; then it
+ * walks there minute by minute.
+ */
+function nextClock(at: Date, timeZone: string, clocks: readonly string[]) {
+  const now = clockMinutes(localClock(at, timeZone).clock);
+  let best: { at: Date; clock: string } | null = null;
+  for (const clock of clocks) {
+    const ahead = (clockMinutes(clock) - now + 1440) % 1440 || 1440;
+    const next = new Date(at.getTime() + ahead * MINUTE);
+    if (!best || next < best.at) best = { at: next, clock };
+  }
+  if (!best || localClock(best.at, timeZone).clock === best.clock)
+    return best?.at ?? null;
+  for (let m = 1; m <= 1500; m++) {
+    const step = new Date(at.getTime() + m * MINUTE);
+    if (clocks.includes(localClock(step, timeZone).clock)) return step;
+  }
+  return null;
+}
+
+/**
+ * When pushes start again: the first minute after `now` that is neither off
+ * shift nor in the person's own hours. Null when it isn't quiet now, or
+ * stays quiet past the lookahead. It looks only where quiet can change: a
+ * shift's start or end, a new day at the site, or the ends of own hours.
+ */
+export function quietUntil(
+  quiet: Omit<PushQuiet, "any_hour_urgent">,
+  now: Date,
+): Date | null {
+  if (quietReason(quiet, now) === null) return null;
+  const limit = now.getTime() + QUIET_LOOKAHEAD_MINUTES * MINUTE;
+  let at = new Date(Math.floor(now.getTime() / MINUTE) * MINUTE);
+  const crews = quiet.crews;
+  const own = quiet.own;
+  const crewClocks = crews
+    ? ["00:00", ...crews.shifts.flatMap((s) => [s.start_time, s.end_time])]
+    : [];
+  while (at.getTime() < limit) {
+    const steps = [
+      crews ? nextClock(at, crews.time_zone, crewClocks) : null,
+      own ? nextClock(at, own.time_zone, [own.from, own.to]) : null,
+    ].filter((d): d is Date => d !== null);
+    if (steps.length === 0) return null;
+    at = new Date(Math.min(...steps.map((d) => d.getTime())));
+    if (at.getTime() > limit) return null;
+    if (quietReason(quiet, at) === null) return at;
+  }
+  return null;
+}
