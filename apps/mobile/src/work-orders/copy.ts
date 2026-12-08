@@ -318,8 +318,8 @@ export const workOrderCopy = {
   priorityLevel: t("mobile.work-orders.copy.workOrderCopy.priorityLevel"),
   finishWithin: (target: string) =>
     t("mobile.work-orders.copy.workOrderCopy.finishWithin", { target }),
-  finishByMeta: (n: number, when: string) =>
-    t("mobile.work-orders.copy.workOrderCopy.finishByMeta", { n, when }),
+  finishBy: (when: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.finishBy", { when }),
   priorityChanged: (from: number, to: number) =>
     t("mobile.work-orders.copy.workOrderCopy.priorityChanged", { from, to }),
   usePriority: (n: number) =>

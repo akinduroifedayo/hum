@@ -2712,8 +2712,7 @@ export const mobile = {
   "mobile.work-orders.copy.workOrderCopy.priorityLevel": "Priority",
   "mobile.work-orders.copy.workOrderCopy.finishWithin":
     "Finish within {target}",
-  "mobile.work-orders.copy.workOrderCopy.finishByMeta":
-    "Priority {n} · Finish by {when}",
+  "mobile.work-orders.copy.workOrderCopy.finishBy": "Finish by {when}",
   "mobile.work-orders.copy.workOrderCopy.priorityChanged":
     "Priority changed from {from} to {to}",
   "mobile.work-orders.copy.workOrderCopy.usePriority": "Use Priority {n}",
