@@ -1,0 +1,616 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, it } from "node:test";
+import { createRecord, updateRecord, withActor } from "@hum/db";
+import type { AuditPage, Role } from "@hum/session";
+import type { Change, Receipt } from "@hum/sync";
+import pg from "pg";
+import { dispatchEvents } from "../src/notifications.ts";
+import { runPmSweep } from "../src/pms.ts";
+import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
+import {
+  noCloseOutRequired,
+  readyToSchedule,
+  type SyncHarness,
+  startSyncHarness,
+} from "./sync-harness.ts";
+
+let h: SyncHarness;
+let site: string;
+let other: string;
+let clock: Date;
+const date = (n: number) => new Date(Date.UTC(2026, 9, 1 + n, 12));
+const on = (n: number) => date(n).toISOString().slice(0, 10);
+const people = new Map<Role, { id: string; token: string }>();
+
+// biome-ignore lint/suspicious/noExplicitAny: the helper exercises several HTTP response shapes
+type Answer = Record<string, any>;
+
+async function api(
+  role: Role,
+  method: string,
+  path: string,
+  body?: unknown,
+  status = 200,
+) {
+  const res = await h.app.request(path, {
+    method,
+    headers: {
+      ...h.bearer(people.get(role)?.token ?? ""),
+      "content-type": "application/json",
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const data = (await res.json()) as Answer;
+  assert.equal(res.status, status, JSON.stringify(data));
+  return data;
+}
+
+const list = () => `/api/sites/${site}/pms`;
+const path = (id: string) => `${list()}/${id}`;
+const tolerance = () => `/api/sites/${site}/pm-tolerance`;
+
+async function makeAsset(name: string, siteId = site) {
+  return withActor(h.appPool, h.admin, async (tx) => {
+    const location = await createRecord(tx, "location", {
+      site_id: siteId,
+      name,
+    });
+    return (
+      await createRecord(tx, "asset", {
+        site_id: siteId,
+        location_id: location.id,
+        name: "Sample Pump",
+      })
+    ).id;
+  });
+}
+
+const inputs = (asset: string, overrides: Record<string, unknown> = {}) => ({
+  asset_id: asset,
+  title: "Inspect seals",
+  interval_days: 10,
+  start_on: on(0),
+  lead_days: 4,
+  ...overrides,
+});
+
+async function make(
+  asset: string,
+  overrides: Record<string, unknown> = {},
+  role: Role = "Planner",
+) {
+  return api(role, "POST", list(), inputs(asset, overrides), 201);
+}
+
+async function sweep(day: number) {
+  clock = date(day);
+  return runPmSweep(h.appPool, clock);
+}
+
+async function orderOf(pm: string): Promise<string> {
+  const detail = await api("Planner", "GET", path(pm));
+  assert.ok(detail.open_work_order?.id);
+  return detail.open_work_order.id;
+}
+
+async function move(
+  id: string,
+  kind: string,
+  from: string,
+  role: Role = "Planner",
+  reason?: string,
+) {
+  return api(role, "POST", `/api/work-orders/${id}/${kind}`, {
+    from,
+    ...(reason && { reason }),
+  });
+}
+
+async function start(id: string) {
+  await move(id, "plan", "approved");
+  await readyToSchedule(h.appPool, people.get("Planner")?.id ?? "", id);
+  await move(id, "schedule", "planned");
+  await move(id, "start", "scheduled", "Technician");
+}
+
+function change(
+  table: string,
+  recordId: string,
+  fields: Change["fields"],
+  day: number,
+): Change {
+  return {
+    change_id: randomUUID(),
+    table,
+    record_id: recordId,
+    site_id: site,
+    op: "command",
+    fields,
+    base: {},
+    made_at: date(day).toISOString(),
+    made_offline: true,
+  };
+}
+
+async function push(role: Role, entry: Change): Promise<Receipt> {
+  return (await api(role, "POST", "/api/sync/push", { changes: [entry] }))
+    .receipts[0];
+}
+
+before(async () => {
+  clock = date(5);
+  h = await startSyncHarness({ now: () => clock.getTime() });
+  site = (await h.createSite("Sample Works", [])).id;
+  other = (await h.createSite("Other Works", [])).id;
+  await noCloseOutRequired(h.appPool, site);
+  for (const role of [
+    "Planner",
+    "Team lead",
+    "Supervisor",
+    "Manager",
+    "Admin",
+    "Technician",
+    "Viewer",
+    "Requester",
+  ] as const) {
+    const id = await h.person(`Sample PM ${role}`);
+    await withActor(h.appPool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: id,
+        roles: [role],
+      }),
+    );
+    people.set(role, { id, token: (await h.signIn(id)).token });
+  }
+});
+after(() => h?.close());
+
+it("authorizes each PM action, scopes site records and validates setup and tolerance", async () => {
+  clock = date(5);
+  const asset = await makeAsset("Setup");
+  const otherAsset = await makeAsset("Setup", other);
+  for (const role of [
+    "Technician",
+    "Team lead",
+    "Viewer",
+    "Requester",
+  ] as const) {
+    await api(
+      role,
+      "POST",
+      list(),
+      inputs(asset),
+      role === "Requester" ? 404 : 403,
+    );
+  }
+  await api("Planner", "POST", list(), inputs(otherAsset), 404);
+  const invalid = await api(
+    "Planner",
+    "POST",
+    list(),
+    inputs(asset, { lead_days: 10 }),
+    400,
+  );
+  assert.equal(invalid.field, "lead_days");
+  await api("Manager", "PUT", tolerance(), { pm_tolerance_share: 0.2 }, 403);
+  await api("Admin", "PUT", tolerance(), { pm_tolerance_share: 1 }, 400);
+  await api("Admin", "PUT", tolerance(), { pm_tolerance_share: 0.2 });
+  assert.equal(
+    (await api("Viewer", "GET", tolerance())).pm_tolerance_share,
+    0.2,
+  );
+  await api(
+    "Planner",
+    "POST",
+    list(),
+    inputs(asset, { tolerance_share: 0.3 }),
+    403,
+  );
+  const { pm } = await make(asset, {}, "Manager");
+  assert.equal(pm.mode, "fixed");
+  assert.equal(pm.urgency, "normal");
+  assert.equal(pm.work_type, "preventive");
+  assert.equal(pm.effective_tolerance_share, 0.2);
+  await api(
+    "Planner",
+    "PATCH",
+    path(pm.id),
+    { version: pm.version, tolerance_share: 0.5 },
+    403,
+  );
+  const changed = await api("Admin", "PATCH", path(pm.id), {
+    version: pm.version,
+    tolerance_share: 0.15,
+  });
+  assert.equal(changed.pm.effective_tolerance_share, 0.15);
+  await api(
+    "Planner",
+    "PATCH",
+    path(pm.id),
+    { version: pm.version, title: "Other title" },
+    409,
+  );
+  await api(
+    "Supervisor",
+    "GET",
+    `/api/sites/${other}/pms/${pm.id}`,
+    undefined,
+    404,
+  );
+  await api("Requester", "GET", path(pm.id), undefined, 404);
+  await api(
+    "Admin",
+    "POST",
+    `${path(pm.id)}/skip`,
+    { kind: "skip", cycle_index: 1, reason: "Defer" },
+    403,
+  );
+  await api("Admin", "PUT", tolerance(), { pm_tolerance_share: 0.1 });
+});
+
+it("sweeps at site lead time, catches a past start, and serializes two server processes", async () => {
+  clock = date(5);
+  const asset = await makeAsset("Sweep");
+  const crew = await withActor(h.appPool, h.admin, async (tx) => {
+    return createRecord(tx, "site_crew", { site_id: site, name: "Pump Crew" });
+  });
+  const first = await make(asset, {
+    start_on: on(-20),
+    urgency: "emergency",
+    default_crew_id: crew.id,
+    estimated_hours: 2.5,
+  });
+  const second = await make(asset);
+  assert.equal(first.pm.next_due_on, on(10));
+  assert.equal(first.open_work_order, null);
+  await sweep(5);
+  clock = date(6);
+  // Separate app-login pools model two server processes.
+  const secondProcess = new pg.Pool(h.appPool.options);
+  try {
+    await Promise.all([
+      runPmSweep(h.appPool, clock),
+      runPmSweep(secondProcess, clock),
+    ]);
+  } finally {
+    await secondProcess.end();
+  }
+  await runPmSweep(h.appPool, clock);
+  const result = await h.pool.query(
+    "SELECT * FROM work_order WHERE pm_id = ANY($1::uuid[]) ORDER BY pm_id",
+    [[first.pm.id, second.pm.id]],
+  );
+  assert.equal(result.rows.length, 2);
+  const order = result.rows.find((r) => r.pm_id === first.pm.id);
+  assert.equal(order.status, "approved");
+  assert.equal(order.work_type, "preventive");
+  assert.equal(order.crew_id, crew.id);
+  assert.equal(Number(order.estimated_hours), 2.5);
+  assert.equal(order.pm_cycle_index, 1);
+  assert.equal(
+    (await api("Viewer", "GET", `/api/work-orders/${order.id}`)).work_order.pm
+      .due_on,
+    on(10),
+  );
+  const detail1 = await api("Viewer", "GET", path(first.pm.id));
+  const detail2 = await api("Viewer", "GET", path(second.pm.id));
+  assert.equal(
+    detail1.open_work_order.group_key,
+    detail2.open_work_order.group_key,
+  );
+  assert.notEqual(detail1.open_work_order.id, detail2.open_work_order.id);
+  const priority = await h.pool.query(
+    "SELECT priority FROM work_order WHERE id=$1",
+    [order.id],
+  );
+  assert.equal(priority.rows[0]?.priority, 1);
+  await assert.rejects(
+    withActor(h.appPool, h.admin, (tx) =>
+      tx.client.query(
+        `INSERT INTO work_order(site_id, asset_id, location_id, title, work_type,
+       urgency, priority, target_from, finish_by, pm_id, pm_cycle_index, pm_due_on, pm_version, pm_tolerance_days)
+     SELECT site_id, asset_id, location_id, title, work_type, urgency, priority,
+       target_from, finish_by, pm_id, pm_cycle_index + 1, pm_due_on + 10, pm_version, pm_tolerance_days
+     FROM work_order WHERE id=$1`,
+        [order.id],
+      ),
+    ),
+    { code: "23505", constraint: "work_order_one_open_pm" },
+  );
+});
+
+it("scores early, on time and late, records fixed overdue once, and issues the next order in lead", async () => {
+  const scenarios = [
+    { day: 7, due: 20, rows: ["early"] },
+    { day: 10, due: 20, rows: ["on_time"] },
+    { day: 19, due: 20, rows: ["late"] },
+    { day: 26, due: 30, rows: ["overdue", "late"] },
+  ] as const;
+  for (const scenario of scenarios) {
+    clock = date(6);
+    const { pm } = await make(await makeAsset(`Score ${scenario.day}`));
+    const id = await orderOf(pm.id);
+    await start(id);
+    await sweep(scenario.day);
+    await move(id, "complete", "in_progress", "Technician");
+    const after = await api("Viewer", "GET", path(pm.id));
+    assert.deepEqual(
+      after.outcomes.map((o: { outcome: string }) => o.outcome),
+      scenario.rows,
+    );
+    const current = after.open_work_order?.pm_due_on ?? after.pm.next_due_on;
+    assert.equal(current, on(scenario.due));
+    if (scenario.day >= 19)
+      assert.ok(after.open_work_order, "next order is already in lead");
+    assert.equal(after.outcomes.at(-1).work_order_id, id);
+  }
+});
+
+it("uses floating schedules and keeps the issued work order's tolerance", async () => {
+  clock = date(6);
+  const { pm } = await make(
+    await makeAsset("Floating"),
+    { mode: "floating", tolerance_share: 0.1 },
+    "Admin",
+  );
+  const wo = await orderOf(pm.id);
+  await start(wo);
+  await api("Admin", "PATCH", path(pm.id), {
+    version: pm.version,
+    tolerance_share: 0.5,
+  });
+  clock = date(8);
+  await move(wo, "complete", "in_progress", "Technician");
+  const detail = await api("Viewer", "GET", path(pm.id));
+  assert.equal(detail.outcomes[0].outcome, "early");
+  assert.equal(detail.pm.next_due_on, on(18));
+  const order = await api("Viewer", "GET", `/api/work-orders/${wo}`);
+  assert.equal(order.work_order.pm.on_time_from, on(9));
+  assert.equal(order.work_order.pm.on_time_through, on(11));
+});
+
+it("records a person cancelling as skipped and a skip cancels the issued order", async () => {
+  clock = date(6);
+  const { pm } = await make(await makeAsset("Skip"));
+  const order = await orderOf(pm.id);
+  await move(order, "cancel", "approved", "Planner", "Production run");
+  let detail = await api("Viewer", "GET", path(pm.id));
+  assert.equal(detail.outcomes[0].outcome, "skipped");
+  assert.equal(detail.outcomes[0].reason, "Production run");
+  await sweep(16);
+  const next = await orderOf(pm.id);
+  const skip = { kind: "skip", cycle_index: 2, reason: "Waiting for access" };
+  await api(
+    "Team lead",
+    "POST",
+    `${path(pm.id)}/skip`,
+    { ...skip, reason: " " },
+    400,
+  );
+  await api("Team lead", "POST", `${path(pm.id)}/skip`, skip);
+  detail = await api("Viewer", "GET", path(pm.id));
+  assert.equal(detail.pm.next_due_on, on(30));
+  assert.equal(detail.outcomes[0].reason, skip.reason);
+  assert.equal(
+    (await api("Viewer", "GET", `/api/work-orders/${next}`)).work_order.status,
+    "cancelled",
+  );
+
+  const outcomeId = detail.outcomes[0].id;
+  await assert.rejects(
+    withActor(h.appPool, h.admin, (tx) =>
+      updateRecord(tx, "pm_cycle_outcome", outcomeId, { reason: "Changed" }),
+    ),
+  );
+  await assert.rejects(
+    withActor(h.appPool, h.admin, (tx) =>
+      tx.client.query(
+        `INSERT INTO pm_cycle_outcome(site_id,pm_id,cycle_index,due_on,ended_on,outcome)
+     VALUES ($1,$2,2,$3,$3,'overdue')`,
+        [site, pm.id, on(22)],
+      ),
+    ),
+    { code: "23505" },
+  );
+
+  for (const [table, id] of [
+    ["pm", pm.id],
+    ["asset", pm.asset_id],
+  ]) {
+    const trail = (await api(
+      "Viewer",
+      "GET",
+      `/api/sites/${site}/audit?table=${table}&record=${id}`,
+    )) as AuditPage;
+    const recorded = trail.entries.find(
+      (entry) =>
+        entry.action === "PM cycle outcome recorded" &&
+        JSON.stringify(entry).includes(skip.reason),
+    );
+    assert.ok(recorded, table);
+    assert.ok(JSON.stringify(recorded).includes("Skipped"));
+  }
+  await dispatchEvents(h.appPool);
+  const event = await h.pool.query(
+    `SELECT count(*)::int AS total FROM hum_event e JOIN notification_item i ON i.event_id=e.id
+      WHERE e.kind='pm_cycle_outcome_recorded' AND e.record_id=$1`,
+    [pm.id],
+  );
+  assert.equal(event.rows[0]?.total, 0);
+});
+
+it("records an explicit skip for an out-of-service asset as paused", async () => {
+  clock = date(6);
+  const asset = await makeAsset("Paused skip");
+  const { pm } = await make(asset);
+  const wo = await orderOf(pm.id);
+  await api("Planner", "POST", `/api/assets/${asset}/state`, {
+    from: "in_service",
+    to: "out_of_service",
+    reason: "Line stopped",
+  });
+  const detail = await api("Supervisor", "POST", `${path(pm.id)}/skip`, {
+    cycle_index: 1,
+    reason: "Asset unavailable",
+    because: "asset_not_in_service",
+  });
+  assert.equal(detail.outcomes[0].outcome, "paused");
+  assert.equal(detail.outcomes[0].work_order_id, wo);
+  assert.equal(
+    (await api("Viewer", "GET", `/api/work-orders/${wo}`)).work_order.status,
+    "cancelled",
+  );
+});
+
+it("keeps a finished PM cycle when its work order is reopened for rework", async () => {
+  clock = date(6);
+  const { pm } = await make(await makeAsset("Rework"));
+  const wo = await orderOf(pm.id);
+  await start(wo);
+  clock = date(19);
+  await move(wo, "complete", "in_progress", "Technician");
+  const next = await orderOf(pm.id);
+  await move(wo, "close", "complete", "Supervisor");
+  await move(wo, "reopen", "closed", "Supervisor", "Check the repair");
+  await move(wo, "complete", "in_progress", "Technician");
+  const detail = await api("Viewer", "GET", path(pm.id));
+  assert.equal(detail.open_work_order.id, next);
+  assert.equal(detail.outcomes.length, 1);
+});
+
+it("imports a switched-off PM without issuing work or an event in the import transaction", async () => {
+  clock = date(6);
+  const asset = await makeAsset("Import");
+  const pm = await withActor(h.appPool, h.admin, async (tx) => {
+    await tx.client.query("SELECT set_config('hum.source', 'import', true)");
+    return createRecord(tx, "pm", {
+      ...inputs(asset),
+      site_id: site,
+      switched_off: false,
+    });
+  });
+  assert.equal(
+    (await api("Viewer", "GET", path(pm.id))).pm.state,
+    "switched_off",
+  );
+  assert.equal(
+    (await h.pool.query("SELECT 1 FROM hum_event WHERE record_id=$1", [pm.id]))
+      .rowCount,
+    0,
+  );
+  await sweep(6);
+  await sweep(11);
+  const imported = await api("Viewer", "GET", path(pm.id));
+  assert.equal(imported.open_work_order, null);
+  assert.equal(imported.outcomes[0].outcome, "switched_off");
+  assert.equal(
+    (await h.pool.query("SELECT 1 FROM work_order WHERE pm_id=$1", [pm.id]))
+      .rowCount,
+    0,
+  );
+});
+
+it("applies offline completion and skip once, and pulls the PM and outcomes", async () => {
+  clock = date(6);
+  const { pm } = await make(await makeAsset("Offline"));
+  const order = await orderOf(pm.id);
+  await start(order);
+  await sweep(20);
+  const complete = change(
+    "work_order",
+    order,
+    { kind: "complete", from: "in_progress" },
+    10,
+  );
+  const receipt = await push("Technician", complete);
+  assert.equal(receipt.outcome, "applied", JSON.stringify(receipt));
+  assert.deepEqual(await push("Technician", complete), {
+    ...receipt,
+    replayed: true,
+  });
+  const after = await api("Viewer", "GET", path(pm.id));
+  assert.deepEqual(
+    after.outcomes.map((o: { outcome: string }) => o.outcome),
+    ["overdue", "on_time"],
+  );
+  const skip = change(
+    "pm",
+    pm.id,
+    { kind: "skip", cycle_index: 3, reason: "Line closed" },
+    20,
+  );
+  const skipped = await push("Team lead", skip);
+  assert.equal(skipped.outcome, "applied", JSON.stringify(skipped));
+  assert.deepEqual(await push("Team lead", skip), {
+    ...skipped,
+    replayed: true,
+  });
+  assert.equal(
+    (await push("Team lead", { ...skip, change_id: randomUUID() })).outcome,
+    "refused",
+  );
+  const device = await h.device(people.get("Team lead")?.id ?? "", "pm-sync");
+  await device.engine.pull();
+  assert.ok(device.store.record("pm", pm.id));
+  assert.equal(
+    device.store
+      .records("pm_cycle_outcome")
+      .filter((row) => row.data.pm_id === pm.id).length,
+    3,
+  );
+  const history = await h.pool.query(
+    "SELECT count(*)::int AS n FROM pm_cycle_outcome WHERE pm_id=$1",
+    [pm.id],
+  );
+  assert.equal(history.rows[0]?.n, 3);
+});
+
+it("keeps a late offline completion for review on Cancelled work and Retired assets", async () => {
+  for (const cause of ["cancelled", "retired"] as const) {
+    clock = date(6);
+    const asset = await makeAsset(`Late ${cause}`);
+    const { pm } = await make(asset);
+    const order = await orderOf(pm.id);
+    await start(order);
+    const entry = change(
+      "work_order",
+      order,
+      { kind: "complete", from: "in_progress" },
+      6,
+    );
+    clock = date(8);
+    if (cause === "cancelled")
+      await move(order, "cancel", "in_progress", "Planner", "Line closed");
+    else
+      await api("Admin", "POST", `/api/assets/${asset}/retire`, {
+        reason: "Scrapped",
+        children: "move_up",
+        child_ids: [],
+      });
+    const receipt = await push("Technician", entry);
+    assert.equal(receipt.outcome, "late", JSON.stringify(receipt));
+    if (receipt.outcome !== "late") throw new Error("expected review");
+    const review = await h.pool.query(
+      "SELECT late_reason FROM sync_conflict WHERE id=$1",
+      [receipt.review_id],
+    );
+    assert.equal(review.rows[0]?.late_reason, cause);
+    const accept = change(
+      "sync_conflict",
+      receipt.review_id,
+      { kind: "accept", seen: receipt.record_version },
+      8,
+    );
+    const accepted = await push("Supervisor", accept);
+    assert.equal(accepted.outcome, "applied", JSON.stringify(accepted));
+    clock = new Date(clock.getTime() + REVIEW_UNDO_GRACE_MS + 1);
+    await h.sync.finalizeDue();
+    const after = await api("Viewer", "GET", path(pm.id));
+    assert.deepEqual(
+      after.outcomes.map((o: { outcome: string }) => o.outcome),
+      cause === "cancelled" ? ["skipped"] : [],
+    );
+  }
+});

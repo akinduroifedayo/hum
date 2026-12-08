@@ -34,6 +34,7 @@ describe("sync registry", () => {
         ],
       ],
       ["request", "triageRequests"],
+      ["pm", "skipPmCycle"],
       ["meter_reading", "recordMeterReading"],
     ]);
   });

@@ -141,6 +141,16 @@ const people = (name: string): Shown => {
   };
 };
 
+const toleranceShare = (): Shown => ({
+  name: t("server.pm.tolerance"),
+  show: (value) =>
+    typeof value === "number"
+      ? t("server.pm.tolerance_percent", {
+          value: Number((value * 100).toFixed(6)),
+        })
+      : UNSHOWN,
+});
+
 /** A calendar day (`2026-12-03`): `Thu 3 Dec 2026`. */
 const calendarDay = (name: string): Shown => ({
   name,
@@ -667,6 +677,7 @@ export const AUDIT_COLUMNS = perLanguage(
       ),
       site: {
         ...RECORD,
+        pm_tolerance_share: toleranceShare(),
         ...hidden("organisation_id"),
         name: literal(t("server.audit-columns.AUDIT_COLUMNS.site.name")),
         time_zone: literal(
@@ -1368,6 +1379,72 @@ export const AUDIT_COLUMNS = perLanguage(
           ),
         ),
       },
+      pm: {
+        ...RECORD,
+        work_type: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.work_type"),
+          workTypeLabels,
+        ),
+        ...hidden("site_id", "schedule", "next_check_on", "cycle_index"),
+        asset_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.asset_id"),
+        ),
+        title: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.title"),
+        ),
+        sub_type_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.sub_type_id"),
+        ),
+        mode: oneOf(t("server.pm.mode"), {
+          fixed: t("server.pm.fixed"),
+          floating: t("server.pm.floating"),
+        }),
+        interval_days: count(t("server.pm.interval_days")),
+        start_on: calendarDay(t("server.pm.start_on")),
+        lead_days: count(t("server.pm.lead_days")),
+        estimated_hours: hours,
+        default_crew_id: reference(t("server.pm.default_crew")),
+        urgency: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.urgency"),
+          urgencyLabels,
+        ),
+        tolerance_share: toleranceShare(),
+        switched_off: yesNo(t("server.pm.switch")),
+        next_due_on: calendarDay(t("server.pm.next_due")),
+      },
+      pm_cycle_outcome: {
+        ...hidden(
+          "id",
+          "site_id",
+          "pm_id",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+        ),
+        cycle_index: count(t("server.pm.cycle")),
+        due_on: calendarDay(t("server.pm.due")),
+        ended_on: calendarDay(t("server.pm.ended_on")),
+        work_order_id: reference(t("server.pm.order")),
+        outcome: oneOf(t("server.pm.outcome"), {
+          on_time: t("server.pm.on_time"),
+          early: t("server.pm.early"),
+          late: t("server.pm.late"),
+          overdue: t("server.pm.overdue"),
+          skipped: t("server.pm.skipped"),
+          paused: t("server.pm.paused"),
+          switched_off: t("server.pm.switched_off"),
+        }),
+        reason: {
+          name: t("server.pm.reason"),
+          show: (value, { entry }) =>
+            entry.outcome === "switched_off" && value === "import"
+              ? t("server.pm.imported")
+              : typeof value === "string"
+                ? value
+                : UNSHOWN,
+        },
+      },
       meter: {
         ...RECORD,
         ...hidden("site_id", "asset_id"),
@@ -1760,6 +1837,11 @@ export const AUDIT_COLUMNS = perLanguage(
       },
       work_order: {
         ...RECORD,
+        ...hidden("pm_cycle_ended", "pm_tolerance_days"),
+        pm_id: reference(t("server.pm.record")),
+        pm_cycle_index: count(t("server.pm.cycle")),
+        pm_due_on: calendarDay(t("server.pm.due")),
+        pm_version: count(t("server.pm.version")),
         unplanned: yesNo(t("server.audit-columns.workOrder.unplanned")),
         follow_up_of: reference(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.follow_up_of"),

@@ -23,6 +23,7 @@ import {
 
 /** The table of the record an event is about. */
 export type NotificationRecord =
+  | "pm"
   | "meter_reading"
   | "work_order"
   | "document"
@@ -240,6 +241,13 @@ export const NOTIFICATION_EVENTS = {
     channels: inboxOnly,
     tell: { kind: "mayDo", action: "settleAnyConflict" },
     what: "session.notifications.what.reviewEntryWaiting",
+  },
+  pm_cycle_outcome_recorded: {
+    record: "pm",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.pm.outcome_recorded",
   },
   /** Rule 3, Comments rule 3: a comment mentions me or my crew (`payload.comment_id`, `person_ids`, `crew_ids`). */
   mentioned: {
