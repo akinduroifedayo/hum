@@ -2332,6 +2332,12 @@ export const mobile = {
     "Left in the backlog · {length}",
   "mobile.work-orders.DraftWeekSheet.EditPlacement.label": "{name} · No crew",
   "mobile.work-orders.DraftWeekSheet.EditPlacement.placeholder": "HH:MM",
+  "mobile.work-orders.time.category": "Time category",
+  "mobile.work-orders.time.moreCategories": "More categories",
+  "mobile.work-orders.time.categoryMultiplier": "{name} ×{multiplier}",
+  "mobile.work-orders.time.stopTimer": "Stop timer",
+  "mobile.work-orders.time.stopAndSave": "Stop and save",
+  "mobile.work-orders.time.timerChanged": "This timer has changed.",
   "mobile.work-orders.HoldSection.PhoneHoldPanel.accessibilityLabel":
     "On hold: {reason}, {duration}, {heldByAt}",
   "mobile.work-orders.HoldSection.PhoneHoldPanel": "On hold",
@@ -3653,6 +3659,30 @@ export const mobile = {
     "A planner merged this request before your change arrived. A decided request can’t change.",
   "mobile.requests.mine.decidedRejected":
     "A planner rejected this request before your change arrived. A decided request can’t change.",
+  "mobile.work-orders.otherCost.open": "Add other cost",
+  "mobile.work-orders.otherCost.title": "Other cost",
+  "mobile.work-orders.otherCost.add": "Add",
+  "mobile.work-orders.otherCost.description": "What was it for?",
+  "mobile.work-orders.otherCost.amount": "Amount ({currency})",
+  "mobile.work-orders.otherCost.category": "Category",
+  "mobile.work-orders.otherCost.choose": "Choose a category",
+  "mobile.work-orders.otherCost.receipt": "Receipt (optional)",
+  "mobile.work-orders.otherCost.takePhoto": "Take photo",
+  "mobile.work-orders.otherCost.retake": "Retake",
+  "mobile.work-orders.otherCost.remove": "Remove photo",
+  "mobile.work-orders.otherCost.preview": "Receipt photo preview",
+  "mobile.work-orders.otherCost.receiptQueued": "Receipt queued",
+  "mobile.work-orders.otherCost.receiptUnavailable":
+    "This work order can no longer take a receipt. You can remove the photo.",
+  "mobile.work-orders.otherCost.offline":
+    "No signal. This phone sends your cost when it reconnects.",
+  "mobile.work-orders.otherCost.invalid":
+    "Enter a description, an amount with up to two decimal places, and a category.",
+  "mobile.work-orders.otherCost.unavailable":
+    "This cost can’t be added with the current work order or category.",
+  "mobile.work-orders.otherCost.failed":
+    "Hum couldn’t queue your cost. Tap Add to try again.",
+  "mobile.work-orders.otherCost.queued": "Other cost queued",
   "mobile.inbox.notifications.waitingHeading": "Waiting for you",
   "mobile.inbox.notifications.feedHeading": "Notifications",
   "mobile.inbox.notifications.requests": "Requests",

@@ -302,14 +302,14 @@ function decodeCursor(
 // and every flag when the person starts or stops handling flags (#98).
 // `members-v1`: phones pull the site's members from #157, rows written long
 // before their cursor included.
-function viewEpoch(
+function siteReaderCursorEpoch(
   epoch: string,
   visibility: ReturnType<typeof conflictVisibility>,
   handlesFlags: boolean,
   commentHistory: boolean,
 ): string {
   return epochOf(
-    `${epoch}:conflicts-v2:members-v1:record-keys-v2:comments-v1:${commentHistory}:${visibility}${handlesFlags ? ":flags-all" : ""}`,
+    `${epoch}:conflicts-v2:members-v1:record-keys-v2:comments-v1:labour-setting-v1:${commentHistory}:${visibility}${handlesFlags ? ":flags-all" : ""}`,
   );
 }
 
@@ -1342,18 +1342,14 @@ export function createSyncService({
       ended_at,
       stop_reason,
     } = change.fields;
-    const parsed =
-      kind === "manual" && stop_reason === undefined
-        ? parseTimeEntryInput({ kind, started_at, ended_at })
-        : kind === "start" && stop_reason === undefined
-          ? parseTimeEntryInput({ kind })
-          : kind === "stop"
-            ? parseTimeEntryInput(
-                stop_reason === undefined
-                  ? { kind }
-                  : { kind, reason: stop_reason },
-              )
-            : null;
+    const parsed = parseTimeEntryInput({
+      kind,
+      ...(kind === "manual" ? { started_at, ended_at } : {}),
+      ...(stop_reason === undefined ? {} : { reason: stop_reason }),
+      ...("category" in change.fields
+        ? { category: change.fields.category }
+        : {}),
+    });
     const at = kind === "start" ? started_at : ended_at;
     if (
       !parsed ||
@@ -3353,7 +3349,13 @@ export function createSyncService({
                     : t.table === "site_member" || t.table === "site_guest"
                       ? // A name to pick and show, never an email (#157, #176).
                         `(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")}) || ${PERSON_NAME}`
-                      : `${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")})`
+                      : t.table === "site_labour_setting"
+                        ? `jsonb_build_object('id', x.id, 'site_id', x.site_id,
+                            'version', x.version, 'field_versions', x.field_versions,
+                            'deleted_at', x.deleted_at, 'sync_seq', x.sync_seq,
+                            'categories', x.categories, 'name_keys', x.name_keys,
+                            'labour_cost_open', x.labour_cost_open)`
+                        : `${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")})`
                 }${
                   t.table === "comment_version"
                     ? ` || jsonb_build_object('comment_current', NOT ${params.commentHistory}::boolean)`
@@ -3720,7 +3722,7 @@ export function createSyncService({
         const siteEpoch = (site: string) =>
           requestsOnly(site)
             ? requesterViewEpoch(epoch, who.person_id, linked.get(site) ?? "")
-            : viewEpoch(
+            : siteReaderCursorEpoch(
                 epoch,
                 visibility(site),
                 handlesFlags(site),
