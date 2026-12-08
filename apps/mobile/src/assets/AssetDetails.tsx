@@ -11,7 +11,13 @@ import { spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { typesScreen } from "../asset-types/copy.ts";
-import { CritChip, InfoRow, Section, Tag, TextAction } from "../asset-types/ui";
+import {
+  CritChip,
+  InfoRow,
+  SecondaryAction,
+  Section,
+  Tag,
+} from "../asset-types/ui";
 import { Note } from "../auth/ui";
 import { DocumentsEntry } from "../documents/DocumentsEntry";
 import { inboxCopy } from "../inbox/copy.ts";
@@ -186,7 +192,7 @@ export function AssetDetails({
           body={criticalityCopy.unscoredBody(asset.name)}
           action={
             onScore ? (
-              <TextAction
+              <SecondaryAction
                 label={criticalityCopy.scoreCriticality}
                 onPress={onScore}
               />
