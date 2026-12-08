@@ -387,6 +387,13 @@ describe("what a guest sees (#176)", () => {
     const mine = await workOrder(site);
     const theirs = await workOrder(site, site.otherAsset);
     const kai = await guest(site, "Kai Scope");
+    await withActor(h.pool, h.admin, (tx) =>
+      tx.client.query(
+        `INSERT INTO site_labour_setting (site_id, categories, labour_cost_open)
+         VALUES ($1, hum_default_time_categories(), true)`,
+        [site.id],
+      ),
+    );
 
     // A guest joins as another assigned person, never as the lead.
     const asLead = await call(
@@ -454,6 +461,7 @@ describe("what a guest sees (#176)", () => {
     assert.equal(of("location").length, 1);
     assert.deepEqual(of("site_member"), []);
     assert.deepEqual(of("site_shift"), []);
+    assert.deepEqual(of("site_labour_setting"), []);
     assert.deepEqual(of("work_order_event"), []);
 
     // Taking the work off them changes their view: the phone downloads again

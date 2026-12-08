@@ -214,8 +214,6 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     ops: [],
     writable: [],
   },
-  // Each person's own time (#158, WO rule 8): only ever added, judged by
-  // `applyTimeEntry`, never sent to the Conflict Inbox or the review queue.
   {
     table: "work_order_time",
     scope: "site_id",
@@ -227,6 +225,7 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
       "started_at",
       "ended_at",
       "stop_reason",
+      "category",
     ],
     needs: "startAndCompleteWork",
   },
@@ -316,6 +315,12 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
   // Admins change them on the web only.
   {
     table: "site_other_cost_setting",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+  },
+  {
+    table: "site_labour_setting",
     scope: "site_id",
     ops: [],
     writable: [],
@@ -457,6 +462,22 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     needs: "triageRequests",
     commands: requestCommandAction,
     hidden: ["token_hash", "device_hash", "ip_hash"],
+  },
+  { table: "meter", scope: "site_id", ops: [], writable: [] },
+  {
+    table: "meter_reading",
+    scope: "site_id",
+    ops: ["create"],
+    writable: ["meter_id", "work_order_id", "value", "source", "recorded_at"],
+    needs: "recordMeterReading",
+    addOnly: true,
+  },
+  {
+    table: "meter_decision",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+    addOnly: true,
   },
 ];
 

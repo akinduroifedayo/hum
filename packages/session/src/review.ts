@@ -224,6 +224,7 @@ export const WORK_ORDER_ENTRY_TABLES: readonly string[] = [
   "media",
   ...CHECKLIST_TABLES,
   "work_order_other_cost",
+  "meter_reading",
 ];
 
 /**
@@ -243,6 +244,7 @@ export function acceptEffect(
   recordState: string | null,
   assetRetired = false,
 ): AcceptEffect {
+  if (entry.table_name === "meter_reading") return "attach";
   // A Retired asset wins over Closed (#153): time and files attach, the
   // rest is kept as a note with its fields unchanged (Foundation rule 14's
   // label), and the work order is never reopened.
@@ -418,6 +420,14 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
       },
     ];
   }
+  if (entry.table_name === "meter_reading")
+    return [
+      {
+        field: t("session.meter.value"),
+        was: null,
+        now: entry.fields.value ?? null,
+      },
+    ];
   // Late time (#158, #177): what it does to the time worked, never its ids.
   if (entry.table_name === "work_order_time") {
     const { kind, started_at, ended_at } = entry.fields;

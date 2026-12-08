@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { createRecord, readAuditTrail, withActor } from "@hum/db";
 import {
   parsePeopleView,
   parsePersonWithLink,
   parseRoleChangeAnswer,
   parseSessionView,
+  parseSitesView,
   type Role,
   type RoleChange,
 } from "@hum/session";
@@ -565,6 +567,245 @@ describe("changing roles (#67, Roles rules 6 and 9, Sites rule 11, Foundation ru
       scope: "company",
       role: "Viewer",
       from: null,
+    });
+  });
+
+  it("turning request sign-in off ends the site's Requester roles, and access for those left with none (#287)", async () => {
+    const created = await call("POST", "/api/sites", ada, {
+      name: "Sign-in Off Plant",
+      code: "R02",
+      time_zone: "America/Chicago",
+      currency: "USD",
+    });
+    assert.equal(created.status, 201, await created.clone().text());
+    const { id: site } = (await created.json()) as { id: string };
+    const signIn = async (on: boolean, confirmed = false) => {
+      const res = await call("PATCH", `/api/sites/${site}`, ada, {
+        request_sign_in_required: on,
+        ...(confirmed ? { confirm_requester_shutdown: true } : {}),
+      });
+      assert.equal(res.status, 200, await res.clone().text());
+      return (await res.json()) as {
+        requesters: number;
+        requester_roles_ended?: number;
+      };
+    };
+    const requesters = async () => {
+      const res = await call("GET", "/api/sites", ada);
+      const view = (await res.json()) as {
+        sites: { id: string; requesters: number }[];
+      };
+      return view.sites.find((s) => s.id === site)?.requesters;
+    };
+    const asRequester: RoleChange = {
+      scope: "site",
+      site_id: site,
+      roles: ["Requester"],
+      from: [],
+    };
+    assert.equal((await signIn(true)).requester_roles_ended, undefined);
+    // Jo only requests here; Kim also works at Home; Max's access already ended.
+    const jo = await h.person("Jo Only Requester");
+    const kim = await h.person("Kim Both Places");
+    const max = await h.person("Max Ended Requester");
+    await member(kim, home, ["Technician"]);
+    for (const id of [jo, kim, max]) await changed(ada, id, asRequester);
+    const joCredentials = await signedIn(jo);
+    const kimCredentials = await signedIn(kim);
+    const endMax = await call("POST", `/api/people/${max}/end-access`, ada);
+    assert.equal(endMax.status, 200, await endMax.clone().text());
+    assert.equal(await requesters(), 2);
+
+    const off = await signIn(false, true);
+    assert.equal(off.requester_roles_ended, 2);
+    assert.equal(off.requesters, 0);
+    assert.equal(
+      await count(
+        h.pool,
+        `SELECT count(*) AS n FROM site_member WHERE site_id = $1
+         AND deleted_at IS NULL AND 'Requester' = ANY(roles)`,
+        [site],
+      ),
+      0,
+    );
+    // Jo has no role left anywhere: access ends as End access does.
+    assert.equal(
+      await count(
+        h.pool,
+        "SELECT count(*) AS n FROM person WHERE id = $1 AND access_ended_at IS NOT NULL AND access_ended_by = $2",
+        [jo, h.admin],
+      ),
+      1,
+    );
+    assert.notEqual(
+      (await call("GET", "/api/session", joCredentials)).status,
+      200,
+    );
+    // Kim keeps access and Home; only the Requester role here ended.
+    assert.deepEqual(await rolesBySite(kimCredentials), {
+      [home]: ["Technician"],
+    });
+
+    // Back on restores nobody; off again with no Requesters ends none.
+    await signIn(true);
+    assert.equal(await requesters(), 0);
+    assert.equal((await signIn(false)).requester_roles_ended, 0);
+  });
+
+  it("refuses a stale sign-in shutdown before writing, then accepts explicit confirmation", async () => {
+    const created = await call("POST", "/api/sites", ada, {
+      name: "Request Settings Plant",
+      code: "R04",
+      time_zone: "America/Chicago",
+      currency: "USD",
+    });
+    assert.equal(created.status, 201, await created.clone().text());
+    const { id: site } = (await created.json()) as { id: string };
+    const edit = (body: Record<string, unknown>) =>
+      call("PATCH", `/api/sites/${site}`, ada, body);
+    const read = async () => {
+      const res = await call("GET", "/api/sites", ada);
+      assert.equal(res.status, 200);
+      const found = parseSitesView(await res.json()).sites.find(
+        (record) => record.id === site,
+      );
+      assert.ok(found);
+      return found;
+    };
+    assert.equal((await edit({ request_sign_in_required: true })).status, 200);
+    const before = await read();
+    assert.equal(before.requesters, 0);
+
+    const otherAdmin = await signedIn(h.admin);
+    const person = await h.person("Emery West");
+    await changed(otherAdmin, person, {
+      scope: "site",
+      site_id: site,
+      roles: ["Requester"],
+      from: [],
+    });
+    const credentials = await signedIn(person);
+    const shutdown = {
+      request_sign_in_required: false,
+      request_photo_limit: before.requests.request_photo_limit - 1,
+      name: "Updated Request Settings Plant",
+    };
+    const refused = await edit(shutdown);
+    assert.equal(refused.status, 409, await refused.clone().text());
+    assert.deepEqual(await refused.json(), {
+      error: "requester_confirmation_required",
+      requesters: 1,
+    });
+    assert.equal(
+      (await edit({ ...shutdown, confirm_requester_shutdown: "true" })).status,
+      400,
+    );
+    const stillOn = await read();
+    assert.equal(stillOn.name, before.name);
+    assert.deepEqual(stillOn.requests, before.requests);
+    assert.equal(stillOn.requesters, 1);
+    assert.deepEqual(await rolesBySite(credentials), { [site]: ["Requester"] });
+
+    // The confirmation can outlive another role grant and reports what ended.
+    const another = await h.person("Ari Vale");
+    await changed(otherAdmin, another, {
+      scope: "site",
+      site_id: site,
+      roles: ["Requester"],
+      from: [],
+    });
+    const confirmed = await edit({
+      ...shutdown,
+      confirm_requester_shutdown: true,
+    });
+    assert.equal(confirmed.status, 200, await confirmed.clone().text());
+    const stopped = (await confirmed.json()) as {
+      requester_roles_ended: number;
+    };
+    assert.equal(stopped.requester_roles_ended, 2);
+    const after = await read();
+    assert.equal(after.requests.request_sign_in_required, false);
+    assert.equal(
+      after.requests.request_photo_limit,
+      shutdown.request_photo_limit,
+    );
+    assert.equal(after.name, shutdown.name);
+    assert.equal(after.requesters, 0);
+    assert.equal((await call("GET", "/api/session", credentials)).status, 401);
+  });
+
+  it("sign-in shutdown keeps a Technician role written while it waits for the person lock", async () => {
+    const created = await call("POST", "/api/sites", ada, {
+      name: "Role Change Plant",
+      code: "R03",
+      time_zone: "America/Chicago",
+      currency: "USD",
+    });
+    assert.equal(created.status, 201, await created.clone().text());
+    const { id: site } = (await created.json()) as { id: string };
+    const signIn = (on: boolean) =>
+      call("PATCH", `/api/sites/${site}`, ada, {
+        request_sign_in_required: on,
+        ...(on ? {} : { confirm_requester_shutdown: true }),
+      });
+    assert.equal((await signIn(true)).status, 200);
+    const person = await h.person("Sam Role Change");
+    await changed(ada, person, {
+      scope: "site",
+      site_id: site,
+      roles: ["Requester"],
+      from: [],
+    });
+    const credentials = await signedIn(person);
+
+    async function waitForBlockedBy(blockers: number[]) {
+      const deadline = Date.now() + 5000;
+      do {
+        const { rows } = await h.pool.query<{ pid: number }>(
+          `SELECT pid FROM pg_stat_activity WHERE datname = current_database()
+             AND pg_blocking_pids(pid) && $1::int[]`,
+          [blockers],
+        );
+        const waiter = rows.find(({ pid }) => !blockers.includes(pid));
+        if (waiter) return waiter.pid;
+        await delay(10);
+      } while (Date.now() < deadline);
+      assert.fail("expected the request to wait for the person lock");
+    }
+
+    const pending: ReturnType<typeof call>[] = [];
+    const { edit, off } = await withActor(h.pool, h.admin, async (tx) => {
+      const held = await tx.client.query<{ pid: number }>(
+        "SELECT pg_backend_pid() AS pid FROM person WHERE id = $1 FOR NO KEY UPDATE",
+        [person],
+      );
+      const holder = held.rows[0]?.pid;
+      assert.ok(holder);
+      const edit = change(ada, person, {
+        scope: "site",
+        site_id: site,
+        roles: ["Technician"],
+        from: ["Requester"],
+      });
+      pending.push(edit);
+      const editor = await waitForBlockedBy([holder]);
+      const off = signIn(false);
+      pending.push(off);
+      await waitForBlockedBy([holder, editor]);
+      return { edit, off };
+    }).finally(async () => {
+      // The transaction has committed or rolled back, releasing the lock.
+      await Promise.allSettled(pending);
+    });
+
+    const edited = await edit;
+    assert.equal(edited.status, 200, await edited.clone().text());
+    const stopped = await off;
+    assert.equal(stopped.status, 200, await stopped.clone().text());
+    const result = (await stopped.json()) as { requester_roles_ended: number };
+    assert.equal(result.requester_roles_ended, 0);
+    assert.deepEqual(await rolesBySite(credentials), {
+      [site]: ["Technician"],
     });
   });
 

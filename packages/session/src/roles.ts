@@ -294,6 +294,15 @@ export const permissions = perLanguage(
         specLabel: t("session.roles.permissions.correctOtherCost.specLabel"),
         allowed: ["Supervisor"],
       },
+      recordMeterReading: {
+        specLabel: t("session.meter.record"),
+        specNote: "a guest only on PM work assigned to them",
+        allowed: ["Technician", "Team lead", "Planner", "Supervisor"],
+      },
+      manageMeterReadings: {
+        specLabel: t("session.meter.manage"),
+        allowed: ["Team lead", "Planner", "Supervisor"],
+      },
     }) as const satisfies Record<string, Row>,
 );
 

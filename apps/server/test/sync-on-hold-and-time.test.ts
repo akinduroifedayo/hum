@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { createRecord, withActor } from "@hum/db";
+import { createRecord, setAuditContext, withActor } from "@hum/db";
 import {
+  DEFAULT_TIME_CATEGORIES,
   timeSheet,
   type WorkOrderHold,
   type WorkOrderTime,
@@ -10,6 +11,11 @@ import {
   workOrderTimeOf,
 } from "@hum/session";
 import type { Change, Json, Receipt } from "@hum/sync";
+import { FaultInjectingTransport } from "@hum/sync/testing";
+import {
+  labourSettingOf,
+  logTime,
+} from "../../mobile/src/work-orders/store.ts";
 import { REVIEW_UNDO_GRACE_MS } from "../src/sync.ts";
 import {
   noCloseOutRequired,
@@ -211,6 +217,180 @@ const lateId = (receipt: Receipt): string =>
 
 const ago = (minutes: number) =>
   new Date(Date.now() - minutes * 60_000).toISOString();
+
+test("offline time uses the site's chosen category, and entries from older phones use Normal", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const requestSite = await s.h.createSite(
+    "Request Plant",
+    [s.dana],
+    ["Requester"],
+  );
+  const foreignSite = await s.h.createSite("Other Plant", []);
+  const custom = {
+    key: "callout",
+    name: "Callout",
+    multiplier: "2",
+    retired_at: null,
+    retired_by: null,
+  };
+  await withActor(s.h.pool, s.h.admin, async (tx) => {
+    for (const site of [s.site, requestSite, foreignSite])
+      await createRecord(tx, "site_labour_setting", {
+        site_id: site.id,
+        categories: JSON.stringify([...DEFAULT_TIME_CATEGORIES, custom]),
+      });
+    await setAuditContext(tx, { role: { role: "Admin", company: true } });
+    await tx.client.query(
+      `INSERT INTO labour_rate (site_id, kind, effective_from, rate)
+       SELECT id, 'site_default', (now() AT TIME ZONE time_zone)::date, 40
+       FROM site WHERE id = $1`,
+      [s.site.id],
+    );
+  });
+
+  let offline = false;
+  let faults!: FaultInjectingTransport;
+  const phone = await s.h.device(
+    s.dana,
+    "time",
+    (inner) => {
+      faults = new FaultInjectingTransport(inner);
+      return faults;
+    },
+    undefined,
+    () => offline,
+  );
+  const fallback = labourSettingOf(phone.store, s.site.id);
+  assert.equal(fallback.version, 0);
+  assert.deepEqual(fallback.categories, [...DEFAULT_TIME_CATEGORIES]);
+  await phone.engine.pull();
+  assert.ok(phone.store.record("site", requestSite.id));
+  assert.equal(phone.store.record("site", foreignSite.id), undefined);
+  assert.deepEqual(
+    phone.store.records("site_labour_setting").map((r) => r.site_id),
+    [s.site.id],
+  );
+  const setting = labourSettingOf(phone.store, s.site.id);
+  const selected = setting.categories.find((c) => c.key === custom.key);
+  assert.ok(selected);
+  assert.deepEqual(selected, custom);
+  assert.equal(setting.labour_cost_open, false);
+  assert.equal(labourSettingOf(phone.store, requestSite.id).version, 0);
+  assert.equal(labourSettingOf(phone.store, foreignSite.id).version, 0);
+
+  offline = true;
+  faults.setProfile({ offline });
+  const order = { id: s.order, site_id: s.site.id };
+  const callout = {
+    kind: "manual",
+    started_at: ago(20),
+    ended_at: ago(10),
+    category: selected.key,
+  } as const;
+  const manual = logTime(phone.store, order, s.dana, callout);
+  const start = logTime(phone.store, order, s.dana, {
+    kind: "start",
+    at: ago(9),
+  });
+  const stop = logTime(phone.store, order, s.dana, {
+    kind: "stop",
+    at: ago(5),
+    category: selected.key,
+  });
+  const old = logTime(phone.store, order, s.dana, {
+    kind: "manual",
+    started_at: ago(30),
+    ended_at: ago(25),
+  });
+  assert.ok(manual.ok && start.ok && stop.ok && old.ok);
+  assert.equal(await phone.engine.push(), false);
+  phone.restart();
+  assert.deepEqual(
+    phone.store
+      .outbox()
+      .map(({ change }) => [change.fields.category, change.made_offline]),
+    [
+      [custom.key, true],
+      [undefined, true],
+      [custom.key, true],
+      [undefined, true],
+    ],
+  );
+  offline = false;
+  faults.setProfile({ offline });
+  await phone.engine.syncUntilDrained();
+  assert.deepEqual(phone.store.notApplied(), []);
+  assert.equal(phone.store.pendingCount(), 0);
+
+  const costs = await s.h.pool.query<{
+    time_id: string;
+    category_key: string | null;
+    multiplier: string | null;
+  }>(
+    `SELECT time_id, category_key, multiplier::text FROM work_order_time_cost
+     WHERE work_order_id = $1`,
+    [s.order],
+  );
+  assert.deepEqual(
+    new Map(
+      costs.rows.map((row) => [
+        row.time_id,
+        [row.category_key, row.multiplier],
+      ]),
+    ),
+    new Map([
+      [manual.id, [custom.key, "2.00"]],
+      [start.id, [null, null]],
+      [stop.id, [custom.key, "2.00"]],
+      [old.id, ["normal", "1.00"]],
+    ]),
+  );
+  for (const table of [
+    "labour_rate",
+    "work_order_time_cost",
+    "time_category_multiplier",
+  ])
+    assert.deepEqual(phone.store.records(table), [], table);
+  const pulled = phone.store.record("work_order_time", manual.id);
+  assert.ok(pulled);
+  for (const field of [
+    "category",
+    "category_key",
+    "multiplier",
+    "rate",
+    "amount",
+  ])
+    assert.ok(!(field in pulled.data), field);
+
+  const invalidId = randomUUID();
+  const invalid = await s.time(
+    s.dana,
+    { ...callout, category: "removed" },
+    {
+      record_id: invalidId,
+      made_offline: true,
+    },
+  );
+  assert.equal(
+    invalid.outcome === "refused" && invalid.detail,
+    "work_order_time_category_invalid",
+  );
+  const invalidTime = await s.h.pool.query(
+    "SELECT id FROM work_order_time WHERE id = $1",
+    [invalidId],
+  );
+  assert.equal(invalidTime.rowCount, 0);
+  const startWithCategory = await s.time(s.dana, {
+    kind: "start",
+    started_at: ago(3),
+    category: custom.key,
+  });
+  assert.equal(
+    startWithCategory.outcome === "refused" && startWithCategory.detail,
+    "bad_request",
+  );
+});
 
 test("a phone's hold, made with no signal, stops every timer on Hum where it began; resume and Undo sync as commands", async (t) => {
   const s = await setUp();
@@ -712,7 +892,7 @@ test("late offline time (after Close or Cancel, or after access ended) goes to t
   const entered = { started_at: ago(100), ended_at: ago(90) };
   const afterClose = await s.time(
     s.dana,
-    { kind: "manual", ...entered },
+    { kind: "manual", ...entered, category: "overtime" },
     { record_id: closedId, made_offline: true },
   );
   assert.equal(afterClose.outcome, "late");
@@ -740,6 +920,13 @@ test("late offline time (after Close or Cancel, or after access ended) goes to t
   assert.equal(kept?.created_by, s.dana);
   assert.equal(new Date(kept?.started_at).toISOString(), entered.started_at);
   assert.equal(new Date(kept?.ended_at).toISOString(), entered.ended_at);
+  const cost = await s.h.pool.query(
+    "SELECT category_key, multiplier::text FROM work_order_time_cost WHERE time_id = $1",
+    [closedId],
+  );
+  assert.deepEqual(cost.rows, [
+    { category_key: "overtime", multiplier: "1.50" },
+  ]);
   assert.equal((await s.read()).status, "in_progress");
   const reopened = await s.h.pool.query<{ reason: string }>(
     "SELECT reason FROM work_order_event WHERE work_order_id = $1 AND kind = 'reopened'",

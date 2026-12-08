@@ -43,6 +43,7 @@ function siteDetails(media: SiteDetails["media"]): SiteDetails {
     may_edit: true,
     media,
     requests: DEFAULT_SITE_REQUESTS,
+    requesters: 0,
   };
 }
 

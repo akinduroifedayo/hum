@@ -34,6 +34,10 @@ export function draftOf(saved: SiteRequestSettings): RequestLinksDraft {
   };
 }
 
+export function keepSignIn(draft: RequestLinksDraft): RequestLinksDraft {
+  return { ...draft, request_sign_in_required: true };
+}
+
 function limitProblem(field: LimitField, text: string): string | null {
   const { min, max } = REQUEST_LIMIT_RANGE[field];
   const trimmed = text.trim();

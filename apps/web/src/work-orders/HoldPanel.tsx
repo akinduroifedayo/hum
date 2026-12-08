@@ -11,6 +11,7 @@ import {
 } from "@hum/session";
 import {
   type FormEvent,
+  type ReactNode,
   type RefObject,
   useEffect,
   useId,
@@ -18,7 +19,6 @@ import {
   useState,
 } from "react";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
-import { timeCategoryText } from "../cost-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { holdCopy as words } from "../work-order-hold-copy.ts";
 import {
@@ -29,6 +29,7 @@ import {
 } from "../work-order-hold-model.ts";
 import type { WorkOrdersApi, WorkOrdersResult } from "../work-orders-api.ts";
 import { codeOf } from "../work-orders-model.ts";
+import { TimeCategoryControl } from "./TimeCategoryControl.tsx";
 
 /**
  * Approved Hold panel (DESIGN.md "Hold panel (work order on hold)" &
@@ -90,6 +91,7 @@ export function TimeWorkedStrip({
   onStartTimer,
   onStopTimer,
   onAddTime,
+  entries,
 }: {
   strip: TimeStripView;
   online: boolean;
@@ -99,6 +101,8 @@ export function TimeWorkedStrip({
   onStartTimer: () => void;
   onStopTimer: () => void;
   onAddTime: () => void;
+  /** Each entry's category and its correction (#416, rule 8). */
+  entries?: ReactNode;
 }) {
   const headingId = useId();
   return (
@@ -202,6 +206,8 @@ export function TimeWorkedStrip({
           ))}
         </ul>
       )}
+
+      {entries}
 
       {strip.lateEntries.length > 0 ? (
         <div className="wo-time-late">
@@ -662,76 +668,5 @@ export function TimeEntryDialog({
         </>
       }
     />
-  );
-}
-
-const standardCategories = [
-  { key: NORMAL_CATEGORY, icon: "clock" },
-  { key: "overtime", icon: "timer" },
-  { key: "travel", icon: "pin" },
-] as const;
-
-function TimeCategoryControl({
-  categories,
-  selected,
-  disabled,
-  onChoose,
-}: {
-  categories: TimeCategory[];
-  selected: string;
-  disabled: boolean;
-  onChoose: (key: string) => void;
-}) {
-  const radioName = useId();
-  const extraId = useId();
-  const extra = categories.filter(
-    ({ key }) => !standardCategories.some((standard) => standard.key === key),
-  );
-  return (
-    <fieldset className="wo-time-categories" disabled={disabled}>
-      <legend>{words.timeCategory}</legend>
-      <div className="hum-segmented">
-        {standardCategories.map(({ key, icon }) => {
-          const category = categories.find((option) => option.key === key);
-          if (!category) return null;
-          return (
-            <label key={key}>
-              <input
-                type="radio"
-                name={radioName}
-                value={key}
-                checked={selected === key}
-                onChange={() => onChoose(key)}
-              />
-              <Icon id={icon} size={16} />
-              {timeCategoryText(category)}
-            </label>
-          );
-        })}
-      </div>
-      {extra.length ? (
-        <div className="wo-time-field">
-          <label htmlFor={extraId}>{words.moreTimeCategories}</label>
-          <div className="wo-time-extra-category">
-            <Icon id="clock" size={16} />
-            <select
-              id={extraId}
-              className="hum-input"
-              value={extra.some(({ key }) => selected === key) ? selected : ""}
-              onChange={(event) => onChoose(event.target.value)}
-            >
-              <option value="" disabled>
-                {words.timeCategory}
-              </option>
-              {extra.map((category) => (
-                <option key={category.key} value={category.key}>
-                  {timeCategoryText(category)}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      ) : null}
-    </fieldset>
   );
 }

@@ -164,6 +164,7 @@ import {
 import type { LocationsService } from "./locations.ts";
 import type { MainPhotoFile } from "./main-photo.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
+import type { createMetersService } from "./meters.ts";
 import type { NameplateService } from "./nameplate.ts";
 import type {
   NotificationsError,
@@ -275,6 +276,7 @@ const SITE_STATUS = {
   not_allowed: 403,
   not_found: 404,
   code_taken: 409,
+  requester_confirmation_required: 409,
 } as const satisfies Record<SiteError["error"], ContentfulStatusCode>;
 
 const PEOPLE_STATUS = {
@@ -719,6 +721,7 @@ function readSiteChanges(body: unknown):
       fields: Partial<SiteInput>;
       media: Partial<SiteMediaSettings>;
       requests: Partial<SiteRequestSettings>;
+      confirmRequesterShutdown: boolean;
     }
   | SiteError {
   if (!isObject(body)) return { error: "bad_request" };
@@ -726,8 +729,12 @@ function readSiteChanges(body: unknown):
     ...SITE_FIELDS,
     ...SITE_MEDIA_FIELDS,
     ...SITE_REQUEST_FIELDS,
+    "confirm_requester_shutdown",
   ];
   if (Object.keys(body).some((key) => !fields.includes(key)))
+    return { error: "bad_request" };
+  const confirmed = body.confirm_requester_shutdown;
+  if (confirmed !== undefined && typeof confirmed !== "boolean")
     return { error: "bad_request" };
   const text = readSiteText(body);
   if ("error" in text) return text;
@@ -735,7 +742,12 @@ function readSiteChanges(body: unknown):
   if ("problem" in media) return { error: "invalid_setting", ...media };
   const requests = siteRequestChangesOf(body);
   if ("problem" in requests) return { error: "invalid_setting", ...requests };
-  return { fields: text, media, requests };
+  return {
+    fields: text,
+    media,
+    requests,
+    confirmRequesterShutdown: confirmed === true,
+  };
 }
 
 function readSiteText(
@@ -900,6 +912,7 @@ export function createApp({
     assetTypes?: AssetTypesService;
     /** Without it, the assets routes don't exist. */
     assets?: AssetsService;
+    meters?: ReturnType<typeof createMetersService>;
     /** Without it, the audit trail routes don't exist. */
     audit?: AuditService;
     /** Without it, the QR label routes don't exist. */
@@ -953,6 +966,7 @@ export function createApp({
     people,
     assetTypes,
     assets,
+    meters,
     audit,
     labels,
     conflicts,
@@ -1182,6 +1196,7 @@ export function createApp({
         changes.fields,
         changes.media,
         changes.requests,
+        changes.confirmRequesterShutdown,
       ),
     );
   });
@@ -1465,6 +1480,63 @@ export function createApp({
         await assetTypes.change(req.personId, req.siteId, req.id, patch),
       );
     });
+  }
+
+  if (meters) {
+    const meterRoute =
+      (
+        run: (
+          person: string,
+          site: string,
+          id: string,
+          body: unknown,
+        ) => Promise<object>,
+      ) =>
+      async (c: Context) => {
+        const who = await identify(c);
+        if (!who.ok) return deny(c, who.error, 401);
+        const site = c.req.param("siteId") ?? "",
+          id = c.req.param("id") ?? "";
+        if (!UUID.test(site) || !UUID.test(id))
+          return c.json({ error: "not_found" }, 404);
+        const result = await run(
+          who.identity.person_id,
+          site,
+          id,
+          c.req.method === "GET" ? null : await readBody(c),
+        );
+        if ("error" in result)
+          return c.json(
+            result,
+            result.error === "role_refused"
+              ? 403
+              : result.error === "not_found"
+                ? 404
+                : result.error === "meter_input_invalid"
+                  ? 400
+                  : 409,
+          );
+        return c.json(result);
+      };
+    const list = "/api/sites/:siteId/assets/:id/meters";
+    const detail = "/api/sites/:siteId/meters/:id";
+    app.get(list, meterRoute(meters.list));
+    app.post(`${list}/readings`, meterRoute(meters.recordAsset));
+    app.post(
+      list,
+      meterRoute((person, site, id, body) =>
+        meters.save(person, site, id, true, body),
+      ),
+    );
+    app.get(detail, meterRoute(meters.detail));
+    app.patch(
+      detail,
+      meterRoute((person, site, id, body) =>
+        meters.save(person, site, id, false, body),
+      ),
+    );
+    app.post(`${detail}/readings`, meterRoute(meters.record));
+    app.post(`${detail}/decisions`, meterRoute(meters.decide));
   }
 
   if (assets) {

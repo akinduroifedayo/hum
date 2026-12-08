@@ -17,6 +17,8 @@ import {
   isAssignedTo,
   isLocked,
   type MainPhoto,
+  mayAddOtherCostOn,
+  mayAttachMedia,
   mayMarkCheckOn,
   mayRecordChecklist,
   mayRecordDowntimeOn,
@@ -26,7 +28,6 @@ import {
   NEEDS_DAY_AND_SHIFT,
   type NewWorkOrder,
   type OnTheSpotWork,
-  type PersonStopReason,
   type PlanChanges,
   type Priority,
   type PriorityChange,
@@ -44,6 +45,7 @@ import {
   siteToday,
   spokenText,
   subTypesFor,
+  type TimeCategory,
   type TimeSheet,
   type Urgency,
   unmetChecks,
@@ -112,6 +114,8 @@ import {
   useRecordActivity,
 } from "../audit/ui";
 import { PrimaryButton, TextButton } from "../auth/ui";
+import { TimeEntries } from "../cost/TimeEntries";
+import type { TimeApi } from "../cost/time-api.ts";
 import { WorkOrderDocumentsEntry } from "../documents/WorkOrderDocuments";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import type { PhoneScan } from "../labels/lookup.ts";
@@ -138,6 +142,7 @@ import {
   useShellStatus,
 } from "../shell/ui";
 import { BarButton, ScreenBar } from "../sites/ui";
+import { AddOtherCostSheet, type PhoneOtherCost } from "./AddOtherCostSheet";
 import { Attachments, type PhoneMedia } from "./Attachments";
 import { ChecklistSection, type PhoneChecklist } from "./ChecklistSection";
 import {
@@ -163,6 +168,7 @@ import {
   PhoneHoldUndoBar,
   PhoneTimeStrip,
   PutOnHoldSheet,
+  StopTimerSheet,
 } from "./HoldSection";
 import {
   livePhoneHoldReasons,
@@ -235,6 +241,7 @@ import type {
   DraftIdentity,
   HoldResult,
   MoveResult,
+  PhoneTimeEntry,
   PlanResult,
   TimeResult,
   WorkOrderNode,
@@ -273,6 +280,8 @@ export interface PhoneWorkOrders {
   orders: readonly WorkOrderNode[];
   subTypes: readonly WorkSubType[];
   eventsOf: (id: string) => WorkOrderEvent[];
+  /** The work order's Cost readout, when this person may read money (#416). */
+  costOf?: (id: string, revision: number) => ReactNode;
   assets: readonly WorkAssetRef[];
   assetTypes: readonly { id: string; drawing: string | null }[];
   places: readonly {
@@ -298,6 +307,9 @@ export interface PhoneWorkOrders {
   /** #158: holds, site hold reasons, time sheet, and offline-first hold/time mutations. */
   holds: readonly WorkOrderHold[];
   holdReasons: readonly HoldReason[];
+  timeCategories: readonly TimeCategory[];
+  /** Time worked's live entries and category correction (#416 rule 8). */
+  time?: TimeApi | null;
   timeSheetOf: (workOrderId: string, nowIso: string) => TimeSheet;
   putOnHold: (
     order: { id: string; site_id: string; status: string },
@@ -312,11 +324,9 @@ export interface PhoneWorkOrders {
   }) => "withdrawn" | "queued" | "refused";
   logTime: (
     order: { id: string; site_id: string },
-    entry:
-      | { kind: "start"; at: string }
-      | { kind: "stop"; at: string; reason?: PersonStopReason }
-      | { kind: "manual"; started_at: string; ended_at: string },
+    entry: PhoneTimeEntry,
   ) => TimeResult;
+  otherCost: PhoneOtherCost;
   personName: string;
   downtime: DowntimeActions;
   /** The site's shifts, crews and people as last pulled (#157). */
@@ -789,6 +799,8 @@ type Step =
   | { kind: "plan"; schedule?: "schedule" | "back" }
   | { kind: "hold" }
   | { kind: "manualTime" }
+  | { kind: "stopTimer"; startedAt: string }
+  | { kind: "otherCost" }
   | { kind: "activity" }
   | { kind: "closeOut" }
   | {
@@ -823,6 +835,7 @@ function WorkOrderPage({
   const [step, setStep] = useState<Step>({ kind: openHold ? "hold" : "page" });
   const [nowIso, setNowIso] = useState(() => new Date().toISOString());
   const [showMissingSteps, setShowMissingSteps] = useState(false);
+  const [costRevision, setCostRevision] = useState(0);
   const [holdError, setHoldError] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const [startGuarded, setStartGuarded] = useState(false);
@@ -923,6 +936,15 @@ function WorkOrderPage({
     (other) => other.follow_up_of === order.id && !other.follow_up_step_id,
   );
 
+  const mayAddCost =
+    !data.guest &&
+    !isLocked(order.status) &&
+    mayAddOtherCostOn(order, data.personId, data.schedule.crews, data.roles);
+  const receiptMedia =
+    data.media && mayAttachMedia(data.media.roles, data.media.guest)
+      ? data.media
+      : undefined;
+
   const reopenable =
     order.status === "closed" && mayReopen(order.status, data.may);
   const actions = pageActions(order.status, data.may);
@@ -938,6 +960,9 @@ function WorkOrderPage({
 
   const orderHolds = data.holds.filter((h) => h.work_order_id === order.id);
   const sheet = data.timeSheetOf(order.id, nowIso);
+  const runningSince = sheet.people.find(
+    (person) => person.person_id === data.personId,
+  )?.running;
   const holdViewer = {
     id: data.personId,
     name: data.personName,
@@ -1146,26 +1171,40 @@ function WorkOrderPage({
     );
   };
 
-  const handleTimer = (kind: "start" | "stop") => {
-    if (kind === "start" && todayRow?.start === "start_timer") {
+  const handleStartTimer = () => {
+    if (todayRow?.start === "start_timer") {
       handleTodayStart();
       return;
     }
     const at = new Date().toISOString();
-    const res = data.logTime(
-      order,
-      kind === "start"
-        ? { kind: "start", at }
-        : { kind: "stop", at, reason: "stopped_by_me" },
-    );
+    const res = data.logTime(order, { kind: "start", at });
     if (res.ok) {
       setNowIso(at);
       AccessibilityInfo.announceForAccessibility(
-        kind === "start"
-          ? t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleTimer")
-          : t(
-              "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleTimer.2",
-            ),
+        t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleTimer"),
+      );
+    }
+  };
+
+  const handleStopTimer = (category: string) => {
+    if (
+      step.kind !== "stopTimer" ||
+      step.startedAt !== runningSince ||
+      !timeStrip.myTimer.canStop
+    )
+      return;
+    const at = new Date().toISOString();
+    const res = data.logTime(order, {
+      kind: "stop",
+      at,
+      reason: "stopped_by_me",
+      category,
+    });
+    if (res.ok) {
+      setNowIso(at);
+      setStep({ kind: "page" });
+      AccessibilityInfo.announceForAccessibility(
+        t("mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleTimer.2"),
       );
     }
   };
@@ -1174,15 +1213,23 @@ function WorkOrderPage({
     started_at: string,
     ended_at: string,
     duration: string,
+    category: string,
   ) => {
-    const res = data.logTime(order, { kind: "manual", started_at, ended_at });
+    const res = data.logTime(order, {
+      kind: "manual",
+      started_at,
+      ended_at,
+      category,
+    });
     if (res.ok) {
       setNowIso(new Date().toISOString());
       setStep({ kind: "page" });
       onMessage(
         t(
           "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleManualTime",
-          { duration },
+          {
+            duration,
+          },
         ),
       );
     }
@@ -1401,7 +1448,8 @@ function WorkOrderPage({
           step.kind === "checks" ||
           step.kind === "setBack" ||
           step.kind === "plan" ||
-          step.kind === "confirmFor"
+          step.kind === "confirmFor" ||
+          step.kind === "otherCost"
             ? "no-hide-descendants"
             : "auto"
         }
@@ -1549,6 +1597,9 @@ function WorkOrderPage({
                       events={events}
                       timeZone={data.timeZone}
                     />
+                    {order.version > 0
+                      ? data.costOf?.(order.id, costRevision)
+                      : null}
                     {order.version > 0 ? (
                       <WorkOrderDocumentsEntry
                         workOrderId={order.id}
@@ -1684,10 +1735,44 @@ function WorkOrderPage({
                     <PhoneTimeStrip
                       strip={timeStrip}
                       startGuarded={startGuarded}
-                      onStartTimer={() => handleTimer("start")}
-                      onStopTimer={() => handleTimer("stop")}
+                      onStartTimer={handleStartTimer}
+                      onStopTimer={() => {
+                        if (runningSince)
+                          setStep({
+                            kind: "stopTimer",
+                            startedAt: runningSince,
+                          });
+                      }}
                       onAddTime={() => setStep({ kind: "manualTime" })}
                     />
+                    {order.version > 0 ? (
+                      <TimeEntries
+                        api={data.time ?? null}
+                        workOrderId={order.id}
+                        refreshKey={JSON.stringify(
+                          sheet.people.flatMap(({ intervals }) =>
+                            intervals.filter(
+                              ({ ended_at }) => ended_at !== null,
+                            ),
+                          ),
+                        )}
+                        mayCorrect={data.may("correctTimeCategory")}
+                        online={status.connection === "online"}
+                        locked={isLocked(order.status)}
+                        categories={data.timeCategories}
+                        timeZone={data.timeZone}
+                        onCorrected={() =>
+                          setCostRevision((value) => value + 1)
+                        }
+                      />
+                    ) : null}
+                    {mayAddCost ? (
+                      <TextButton
+                        align="start"
+                        label={t("mobile.work-orders.otherCost.open")}
+                        onPress={() => setStep({ kind: "otherCost" })}
+                      />
+                    ) : null}
                     <ReadinessGroup
                       data={data}
                       order={order}
@@ -1781,6 +1866,19 @@ function WorkOrderPage({
           }}
         </PinnedBarScope>
       </View>
+      {step.kind === "otherCost" ? (
+        <AddOtherCostSheet
+          order={order}
+          cost={data.otherCost}
+          mayAdd={mayAddCost}
+          media={receiptMedia}
+          onClose={back}
+          onSaved={() => {
+            back();
+            onMessage(t("mobile.work-orders.otherCost.queued"));
+          }}
+        />
+      ) : null}
       {step.kind === "sheet" ? (
         <MoveSheet
           order={order}
@@ -1886,7 +1984,17 @@ function WorkOrderPage({
       {step.kind === "manualTime" ? (
         <ManualTimeSheet
           order={order}
+          categories={data.timeCategories}
           onSubmit={handleManualTime}
+          onClose={back}
+        />
+      ) : null}
+      {step.kind === "stopTimer" ? (
+        <StopTimerSheet
+          startedAt={step.startedAt}
+          canStop={timeStrip.myTimer.canStop && runningSince === step.startedAt}
+          categories={data.timeCategories}
+          onSubmit={handleStopTimer}
           onClose={back}
         />
       ) : null}
@@ -4108,6 +4216,7 @@ export function Input({
   onChange,
   multiline,
   keyboard,
+  editable,
 }: {
   label: string;
   help?: string;
@@ -4116,6 +4225,7 @@ export function Input({
   onChange: (text: string) => void;
   multiline?: boolean;
   keyboard?: "decimal-pad" | "email-address";
+  editable?: boolean;
 }) {
   const { colors } = useShell();
   return (
@@ -4126,6 +4236,7 @@ export function Input({
       <TextInput
         accessibilityLabel={spokenText(label)}
         value={value}
+        editable={editable}
         onChangeText={onChange}
         multiline={multiline}
         keyboardType={keyboard}
@@ -4162,6 +4273,7 @@ export function Choice<T extends string | null>({
   error,
   options,
   onChange,
+  disabled,
 }: {
   label: string;
   value: T;
@@ -4169,6 +4281,7 @@ export function Choice<T extends string | null>({
   error?: string | null;
   options: readonly { value: T; label: string; sub?: string }[];
   onChange: (value: T) => void;
+  disabled?: boolean;
 }) {
   const { colors, platform } = useShell();
   const ios = platform === "ios";
@@ -4181,7 +4294,8 @@ export function Choice<T extends string | null>({
       </HumText>
       <Press
         label={`${label}: ${chosen?.label ?? placeholder ?? ""}`}
-        onPress={() => setOpen(!open)}
+        state={{ disabled }}
+        onPress={disabled ? undefined : () => setOpen(!open)}
         style={[
           styles.input,
           styles.inline,
@@ -4220,7 +4334,7 @@ export function Choice<T extends string | null>({
           {error}
         </HumText>
       ) : null}
-      {open ? (
+      {open && !disabled ? (
         <View
           style={[
             styles.groupBox,

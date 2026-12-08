@@ -3,12 +3,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
+import { liveTimeCategories } from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { phoneHoldReasonIcon } from "../src/work-orders/hold-model.ts";
 import {
   holdReasonsOf,
+  labourSettingOf,
   logTime,
   putOnHold,
   resumeWork,
@@ -297,6 +299,73 @@ describe("on hold on the phone, with no signal (#158)", () => {
     const change = store.outbox().at(-1)?.change;
     assert.equal(change?.table, "work_order_time");
     assert.equal(change?.fields.person_id, DANA);
+  });
+
+  it("queues category choices from the phone's last pull on manual time and explicit stops", () => {
+    const store = phone([
+      row("site_labour_setting", {
+        id: SITE,
+        site_id: SITE,
+        categories: [
+          {
+            key: "normal",
+            name: "Normal",
+            multiplier: "1",
+            retired_at: null,
+            retired_by: null,
+          },
+          {
+            key: "standby",
+            name: "Standby",
+            multiplier: "1.25",
+            retired_at: null,
+            retired_by: null,
+          },
+          {
+            key: "travel",
+            name: "Travel",
+            multiplier: "1",
+            retired_at: at("06:00"),
+            retired_by: MARCO,
+          },
+        ],
+      }),
+    ]);
+    const choices = liveTimeCategories(labourSettingOf(store, SITE).categories);
+    assert.deepEqual(
+      choices.map(({ name, multiplier }) => [name, multiplier]),
+      [
+        ["Normal", "1"],
+        ["Standby", "1.25"],
+      ],
+    );
+    const standby = choices.find(({ name }) => name === "Standby");
+    assert.ok(standby);
+    assert.ok(
+      logTime(store, order(store), MARCO, {
+        kind: "manual",
+        started_at: at("07:00"),
+        ended_at: at("08:00"),
+        category: standby.key,
+      }).ok,
+    );
+    assert.ok(
+      logTime(store, order(store), MARCO, {
+        kind: "stop",
+        at: at("09:00"),
+        reason: "stopped_by_me",
+        category: standby.key,
+      }).ok,
+    );
+    assert.deepEqual(
+      store
+        .outbox()
+        .map(({ change }) => [change.fields.kind, change.fields.category]),
+      [
+        ["manual", "standby"],
+        ["stop", "standby"],
+      ],
+    );
   });
 
   it("queues a stop with why it stopped: by the person unless they switched work orders (#161)", () => {

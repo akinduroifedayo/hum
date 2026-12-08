@@ -75,6 +75,7 @@ const tulsa: SiteDetails = {
   may_edit: true,
   media: DEFAULT_SITE_MEDIA,
   requests: DEFAULT_SITE_REQUESTS,
+  requesters: 0,
 };
 
 describe("opening a site (50-12)", () => {

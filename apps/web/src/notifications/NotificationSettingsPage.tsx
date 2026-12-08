@@ -1,11 +1,11 @@
 import {
-  type Channels,
   type MyNotificationSettings,
   type MySettingsInput,
   myNotificationDraft,
   notificationChoicesForSave,
   notificationEventLabel,
   notificationQuietLine,
+  notificationSettingChannels,
   notificationSettingsPath,
   parseMyNotificationSettings,
   parseNotificationSettingsError,
@@ -132,10 +132,10 @@ export function NotificationSettingsPage({
         result.ok &&
         result.value.site_id === siteId
       ) {
-        const { now } = result.value;
+        const { now, push_mode } = result.value;
         setEditor((current) =>
           current?.mode === "mine"
-            ? { ...current, view: { ...current.view, now } }
+            ? { ...current, view: { ...current.view, now, push_mode } }
             : current,
         );
       }
@@ -250,9 +250,11 @@ export function NotificationSettingsPage({
           };
         })
       : (editor?.draft ?? []);
-  const channels: (keyof Channels)[] = editor?.view.mail
-    ? ["push", "email"]
-    : ["push"];
+  const pushMode = editor?.mode === "mine" ? editor.view.push_mode : null;
+  const channels = notificationSettingChannels(
+    editor?.view.mail ?? false,
+    pushMode,
+  );
   return (
     <main className="notif-page">
       <div
@@ -312,6 +314,9 @@ export function NotificationSettingsPage({
           <>
             <div className="notif-settings-editor">
               <div className="notif-settings-channels">
+                {pushMode === "off" ? (
+                  <p role="status">{words.pushOff}</p>
+                ) : null}
                 <table className="notif-settings-matrix">
                   <thead>
                     <tr>

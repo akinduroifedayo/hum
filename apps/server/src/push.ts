@@ -1,5 +1,5 @@
 import { updateRecord, withActor } from "@hum/db";
-import { notificationWhat } from "@hum/session";
+import { isPushMode, notificationWhat, type PushMode } from "@hum/session";
 import type { Pool } from "pg";
 import { heldAt, mayDo, rolesOf } from "./access.ts";
 import type { Identity } from "./auth.ts";
@@ -31,12 +31,7 @@ import { isSealedKey, sealText } from "./push-sealed.ts";
  * gone with their notification after 90 days.
  */
 
-export const pushModes = ["fetch", "sealed", "off"] as const;
-export type PushMode = (typeof pushModes)[number];
-
-export function isPushMode(value: unknown): value is PushMode {
-  return (pushModes as readonly unknown[]).includes(value);
-}
+export { isPushMode, type PushMode, pushModes } from "@hum/session";
 
 /** Sends one packet to the relay Hum Cloud runs. */
 export interface RelayClient {
@@ -68,6 +63,8 @@ export interface PushService {
   unregister(who: Identity): Promise<{ ok: true } | PushError>;
   /** The text behind a wake, for the phone it was sent to. */
   wake(who: Identity, wakeId: string): Promise<WakeView | PushError>;
+  /** The server mode shown to the person on their own notification settings. */
+  modeForPerson(personId: string): Promise<PushMode | null>;
   mode(personId: string): Promise<{ mode: PushMode } | PushError>;
   setMode(
     personId: string,
@@ -128,6 +125,11 @@ export function createPushService({
       [personId],
     );
     return res.rows[0]?.organisation_id ?? null;
+  }
+
+  async function modeForPerson(personId: string): Promise<PushMode | null> {
+    const organisationId = await organisationOf(personId);
+    return organisationId ? serverMode(organisationId) : null;
   }
 
   async function mayChooseMode(personId: string): Promise<boolean> {
@@ -207,6 +209,8 @@ export function createPushService({
   }
 
   return {
+    modeForPerson,
+
     async register(who, { platform, token, sealed_key }) {
       if (who.client !== "phone" || !who.session_id)
         return { error: "not_phone" };
@@ -268,9 +272,8 @@ export function createPushService({
 
     async mode(personId) {
       if (!(await mayChooseMode(personId))) return { error: "forbidden" };
-      const organisationId = await organisationOf(personId);
-      if (!organisationId) return { error: "forbidden" };
-      return { mode: await serverMode(organisationId) };
+      const mode = await modeForPerson(personId);
+      return mode === null ? { error: "forbidden" } : { mode };
     },
 
     async setMode(personId, mode) {

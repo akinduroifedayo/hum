@@ -3,12 +3,15 @@ import {
   type HoldReason,
   holdNoteProblem,
   holdReasonIconOf,
+  liveTimeCategories,
+  NORMAL_CATEGORY,
   spokenText,
+  type TimeCategory,
   type WorkOrder,
   workOrderStatusLabels,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -19,10 +22,12 @@ import {
   View,
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
+import { segmentedLook } from "../primitives";
 import { useBack } from "../shell/back-handler.ts";
-import { useBottomInset } from "../shell/frame";
-import { Icon } from "../shell/icons";
+import { useBottomInset, useSafeWidth } from "../shell/frame";
+import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
+import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import {
   type PhoneHoldPanelView,
@@ -323,7 +328,7 @@ export function PhoneTimeStrip({
  * own line above the title, so it stays on screen (#502); the title still
  * comes first to the screen reader.
  */
-function SheetHeader({
+export function SheetHeader({
   title,
   cancel,
   onClose,
@@ -338,6 +343,7 @@ function SheetHeader({
     <View style={[styles.sheetHeader, large && styles.sheetHeaderStacked]}>
       <HumText
         type="title-section"
+        accessibilityRole="header"
         color={colors.textPrimary}
         style={styles.sheetTitle}
       >
@@ -579,25 +585,273 @@ export function PutOnHoldSheet({
   );
 }
 
+const standardTimeIcons = new Map<string, IconName>([
+  [NORMAL_CATEGORY, "clock"],
+  ["overtime", "timer"],
+  ["travel", "pin"],
+]);
+
+export function TimeCategoryField({
+  categories,
+  selected,
+  current,
+  onChoose,
+}: {
+  categories: readonly TimeCategory[];
+  selected: string;
+  current?: string;
+  onChoose: (key: string) => void;
+}) {
+  const { colors, fontScale, platform, scheme } = useShell();
+  const width = useSafeWidth();
+  const [expanded, setExpanded] = useState(false);
+  const label = t("mobile.work-orders.time.category");
+  const more = t("mobile.work-orders.time.moreCategories");
+  const seg = segmentedLook(colors, scheme, platform);
+  const stacked = fontScale >= largeTextScale || width < 320;
+  const standard = [...standardTimeIcons.keys()].flatMap((key) =>
+    categories.filter((category) => category.key === key),
+  );
+  const extra = categories.filter(({ key }) => !standardTimeIcons.has(key));
+  const chosenExtra = extra.find(({ key }) => key === selected);
+  const caption = ({ name, multiplier }: TimeCategory) =>
+    Number(multiplier) === 1
+      ? name
+      : t("mobile.work-orders.time.categoryMultiplier", { name, multiplier });
+
+  const option = (category: TimeCategory, index: number, segment: boolean) => {
+    const chosen = selected === category.key;
+    const isCurrent = current === category.key;
+    const color = chosen ? colors.textPrimary : colors.textSecondary;
+    return (
+      <Press
+        key={category.key}
+        label={
+          isCurrent
+            ? t("mobile.cost.time.currentOption", {
+                category: caption(category),
+              })
+            : caption(category)
+        }
+        role="radio"
+        state={{ checked: chosen, disabled: isCurrent }}
+        onPress={isCurrent ? undefined : () => onChoose(category.key)}
+        style={[
+          styles.categoryOption,
+          segment
+            ? {
+                flex: stacked ? undefined : 1,
+                justifyContent: stacked ? "flex-start" : "center",
+                minHeight: seg.minHeight,
+                borderRadius: seg.segmentRadius,
+                backgroundColor: chosen ? seg.chosenColor : undefined,
+                boxShadow: chosen ? seg.chosenShadow : undefined,
+              }
+            : {
+                borderRadius: radius.md,
+                borderWidth: 1,
+                borderColor: colors.controlLine,
+                backgroundColor: chosen
+                  ? colors.surfaceSubtle
+                  : colors.surfaceElevated,
+              },
+          segment && seg.material && index > 0
+            ? stacked
+              ? { borderTopWidth: 1, borderTopColor: seg.borderColor }
+              : { borderLeftWidth: 1, borderLeftColor: seg.borderColor }
+            : null,
+        ]}
+      >
+        {chosen && segment && seg.material ? (
+          <Icon name="check" size={16} color={color} />
+        ) : null}
+        <Icon
+          name={standardTimeIcons.get(category.key) ?? "clock"}
+          size={16}
+          color={color}
+        />
+        <HumText type="meta" color={color} style={styles.categoryText}>
+          {isCurrent
+            ? t("mobile.cost.time.currentOption", {
+                category: caption(category),
+              })
+            : caption(category)}
+        </HumText>
+        {chosen && !segment ? (
+          <Icon name="check" size={16} color={color} />
+        ) : null}
+      </Press>
+    );
+  };
+
+  return (
+    <View style={styles.fieldGroup}>
+      <HumText type="meta" color={colors.textSecondary}>
+        {label}
+      </HumText>
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={spokenText(label)}
+        style={[
+          styles.categoryTrack,
+          {
+            flexDirection: stacked ? "column" : "row",
+            padding: seg.padding,
+            borderRadius:
+              stacked && seg.material ? radius.md : seg.borderRadius,
+            borderWidth: seg.borderWidth,
+            borderColor: seg.borderColor,
+            backgroundColor: seg.trackColor,
+          },
+        ]}
+      >
+        {standard.map((category, index) => option(category, index, true))}
+      </View>
+      {extra.length ? (
+        <>
+          <Press
+            label={chosenExtra ? `${more}. ${caption(chosenExtra)}` : more}
+            state={{ expanded }}
+            onPress={() => setExpanded(!expanded)}
+            style={styles.categoryOption}
+          >
+            {chosenExtra ? (
+              <Icon name="clock" size={16} color={colors.textPrimary} />
+            ) : null}
+            <HumText type="body" color={colors.textPrimary} style={styles.flex}>
+              {chosenExtra ? caption(chosenExtra) : more}
+            </HumText>
+            <Icon name="chevron-down" size={16} color={colors.textSecondary} />
+          </Press>
+          {expanded ? (
+            <View
+              accessibilityRole="radiogroup"
+              accessibilityLabel={spokenText(more)}
+              style={styles.fieldGroup}
+            >
+              {extra.map((category, index) => option(category, index, false))}
+            </View>
+          ) : null}
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+function TimeEntrySheet({
+  title,
+  saveLabel,
+  categories,
+  onSubmit,
+  onClose,
+  children,
+  manual = false,
+  disabled = false,
+}: {
+  title: string;
+  saveLabel: string;
+  categories: readonly TimeCategory[];
+  onSubmit: (category: string) => void;
+  onClose: () => void;
+  children: ReactNode;
+  manual?: boolean;
+  disabled?: boolean;
+}) {
+  const { colors, fontScale, platform, reduceMotion } = useShell();
+  const [category, setCategory] = useState(NORMAL_CATEGORY);
+  const live = liveTimeCategories(categories);
+  const selected = live.some(({ key }) => key === category)
+    ? category
+    : NORMAL_CATEGORY;
+
+  useBack(onClose);
+
+  return (
+    <Modal
+      visible
+      transparent
+      animationType={reduceMotion ? "none" : "slide"}
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView
+        behavior={platform === "ios" ? "padding" : undefined}
+        style={styles.sheetBackdrop}
+      >
+        <View
+          accessibilityViewIsModal
+          style={[
+            styles.sheetCard,
+            {
+              backgroundColor: colors.surface,
+              height:
+                fontScale >= largeTextScale ? "88%" : manual ? "72%" : "52%",
+            },
+          ]}
+        >
+          <SheetHeader
+            title={title}
+            cancel={t("mobile.work-orders.HoldSection.ManualTimeSheet.label")}
+            onClose={onClose}
+          />
+          <PinnedBarScope
+            style={styles.timeSheetBody}
+            bar={
+              <PinnedActionBar background={colors.surface}>
+                <PrimaryButton
+                  label={saveLabel}
+                  disabled={disabled}
+                  onPress={() => onSubmit(selected)}
+                />
+              </PinnedActionBar>
+            }
+          >
+            {(clearance) => (
+              <ScrollView
+                contentContainerStyle={[
+                  styles.sheetContent,
+                  styles.timeSheetContent,
+                  clearance === null ? null : { paddingBottom: clearance },
+                ]}
+                keyboardShouldPersistTaps="handled"
+              >
+                {children}
+                <TimeCategoryField
+                  categories={live}
+                  selected={selected}
+                  onChoose={setCategory}
+                />
+              </ScrollView>
+            )}
+          </PinnedBarScope>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
 /** Add-only manual time sheet on phone (works offline). */
 export function ManualTimeSheet({
   order,
+  categories,
   onSubmit,
   onClose,
 }: {
   order: WorkOrder;
-  onSubmit: (startedAt: string, endedAt: string, duration: string) => void;
+  categories: readonly TimeCategory[];
+  onSubmit: (
+    startedAt: string,
+    endedAt: string,
+    duration: string,
+    category: string,
+  ) => void;
   onClose: () => void;
 }) {
   const { colors } = useShell();
-  const bottomInset = useBottomInset();
   const [hours, setHours] = useState("0");
   const [minutes, setMinutes] = useState("30");
   const [error, setError] = useState<string | null>(null);
 
-  useBack(onClose);
-
-  const confirm = () => {
+  const confirm = (category: string) => {
     const parsed = parsePhoneManualTime(
       hours,
       minutes,
@@ -608,98 +862,133 @@ export function ManualTimeSheet({
       return;
     }
     setError(null);
-    onSubmit(parsed.started_at, parsed.ended_at, parsed.duration);
+    onSubmit(parsed.started_at, parsed.ended_at, parsed.duration, category);
   };
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.sheetBackdrop}
-      >
-        <View
-          style={[
-            styles.sheetCard,
-            {
-              backgroundColor: colors.surface,
-              paddingBottom: bottomInset + spacing.md,
-            },
-          ]}
-        >
-          <SheetHeader
-            title={t("mobile.work-orders.HoldSection.ManualTimeSheet", {
-              codeOf: codeOf(order),
-            })}
-            cancel={t("mobile.work-orders.HoldSection.ManualTimeSheet.label")}
-            onClose={onClose}
+    <TimeEntrySheet
+      manual
+      title={t("mobile.work-orders.HoldSection.ManualTimeSheet", {
+        codeOf: codeOf(order),
+      })}
+      saveLabel={t("mobile.work-orders.HoldSection.ManualTimeSheet.label.2")}
+      categories={categories}
+      onSubmit={confirm}
+      onClose={onClose}
+    >
+      <HumText type="body" color={colors.textSecondary}>
+        {t("mobile.work-orders.HoldSection.ManualTimeSheet.2")}
+      </HumText>
+      <View style={styles.manualRow}>
+        <View style={styles.flex}>
+          <HumText type="meta" color={colors.textSecondary}>
+            {t("mobile.work-orders.HoldSection.ManualTimeSheet.3")}
+          </HumText>
+          <TextInput
+            value={hours}
+            onChangeText={(v) => {
+              setHours(v);
+              if (error) setError(null);
+            }}
+            keyboardType="number-pad"
+            style={[
+              styles.numInput,
+              {
+                color: colors.textPrimary,
+                borderColor: colors.controlLine,
+                backgroundColor: colors.surfaceElevated,
+              },
+            ]}
           />
-
-          <View style={styles.sheetContent}>
-            <HumText type="body" color={colors.textSecondary}>
-              {t("mobile.work-orders.HoldSection.ManualTimeSheet.2")}
-            </HumText>
-            <View style={styles.manualRow}>
-              <View style={styles.flex}>
-                <HumText type="meta" color={colors.textSecondary}>
-                  {t("mobile.work-orders.HoldSection.ManualTimeSheet.3")}
-                </HumText>
-                <TextInput
-                  value={hours}
-                  onChangeText={(v) => {
-                    setHours(v);
-                    if (error) setError(null);
-                  }}
-                  keyboardType="number-pad"
-                  style={[
-                    styles.numInput,
-                    {
-                      color: colors.textPrimary,
-                      borderColor: colors.controlLine,
-                      backgroundColor: colors.surfaceElevated,
-                    },
-                  ]}
-                />
-              </View>
-              <View style={styles.flex}>
-                <HumText type="meta" color={colors.textSecondary}>
-                  {t("mobile.work-orders.HoldSection.ManualTimeSheet.4")}
-                </HumText>
-                <TextInput
-                  value={minutes}
-                  onChangeText={(v) => {
-                    setMinutes(v);
-                    if (error) setError(null);
-                  }}
-                  keyboardType="number-pad"
-                  style={[
-                    styles.numInput,
-                    {
-                      color: colors.textPrimary,
-                      borderColor: colors.controlLine,
-                      backgroundColor: colors.surfaceElevated,
-                    },
-                  ]}
-                />
-              </View>
-            </View>
-            {error ? (
-              <HumText type="meta" color={colors.redlineText}>
-                {error}
-              </HumText>
-            ) : null}
-          </View>
-
-          <View style={styles.sheetFooter}>
-            <PrimaryButton
-              label={t(
-                "mobile.work-orders.HoldSection.ManualTimeSheet.label.2",
-              )}
-              onPress={confirm}
-            />
-          </View>
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+        <View style={styles.flex}>
+          <HumText type="meta" color={colors.textSecondary}>
+            {t("mobile.work-orders.HoldSection.ManualTimeSheet.4")}
+          </HumText>
+          <TextInput
+            value={minutes}
+            onChangeText={(v) => {
+              setMinutes(v);
+              if (error) setError(null);
+            }}
+            keyboardType="number-pad"
+            style={[
+              styles.numInput,
+              {
+                color: colors.textPrimary,
+                borderColor: colors.controlLine,
+                backgroundColor: colors.surfaceElevated,
+              },
+            ]}
+          />
+        </View>
+      </View>
+      {error ? (
+        <HumText type="meta" color={colors.redlineText}>
+          {error}
+        </HumText>
+      ) : null}
+    </TimeEntrySheet>
+  );
+}
+
+export function StopTimerSheet({
+  startedAt,
+  canStop,
+  categories,
+  onSubmit,
+  onClose,
+}: {
+  startedAt: string;
+  canStop: boolean;
+  categories: readonly TimeCategory[];
+  onSubmit: (category: string) => void;
+  onClose: () => void;
+}) {
+  const { colors } = useShell();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!canStop) return;
+    const tick = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(tick);
+  }, [canStop]);
+
+  const seconds = Math.max(
+    0,
+    Math.floor((now - Date.parse(startedAt)) / 1_000),
+  );
+  const elapsed = [
+    Math.floor(seconds / 3600),
+    String(Math.floor(seconds / 60) % 60).padStart(2, "0"),
+    String(seconds % 60).padStart(2, "0"),
+  ].join(":");
+
+  return (
+    <TimeEntrySheet
+      title={t("mobile.work-orders.time.stopTimer")}
+      saveLabel={t("mobile.work-orders.time.stopAndSave")}
+      categories={categories}
+      disabled={!canStop}
+      onSubmit={onSubmit}
+      onClose={onClose}
+    >
+      {canStop ? (
+        <View style={styles.elapsed}>
+          <Icon name="timer" size={20} color={colors.textPrimary} />
+          <HumText type="title-page" mono color={colors.textPrimary}>
+            {elapsed}
+          </HumText>
+        </View>
+      ) : (
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          accessibilityLiveRegion="polite"
+        >
+          {t("mobile.work-orders.time.timerChanged")}
+        </HumText>
+      )}
+    </TimeEntrySheet>
   );
 }
 
@@ -933,6 +1222,18 @@ const styles = StyleSheet.create({
   sheetFooter: {
     paddingTop: spacing.sm,
   },
+  timeSheetBody: { marginHorizontal: -spacing.md },
+  timeSheetContent: { paddingHorizontal: spacing.md },
+  categoryTrack: { overflow: "hidden" },
+  categoryOption: {
+    minHeight: 48,
+    padding: spacing.unit,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+  },
+  categoryText: { flexShrink: 1 },
+  elapsed: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   manualRow: {
     flexDirection: "row",
     gap: spacing.sm,

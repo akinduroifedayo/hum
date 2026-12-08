@@ -7,6 +7,7 @@ import {
   draftChanges,
   draftOf,
   isDirty,
+  keepSignIn,
   sortedCodes,
   withCode,
 } from "../src/request-links-model.ts";
@@ -40,6 +41,39 @@ describe("request links settings", () => {
     assert.deepEqual(draftChanges(draft, saved), {
       ok: true,
       changes: { request_sign_in_required: true, request_photo_limit: 3 },
+    });
+  });
+
+  it("is clean after keeping sign-in when only the switch changed", () => {
+    const withSignIn = { ...saved, request_sign_in_required: true };
+    const draft = { ...draftOf(withSignIn), request_sign_in_required: false };
+
+    assert.equal(isDirty(draft, withSignIn), true);
+    const kept = keepSignIn(draft);
+    assert.equal(isDirty(kept, withSignIn), false);
+    assert.deepEqual(draftChanges(kept, withSignIn), { ok: true, changes: {} });
+  });
+
+  it("keeps unsaved limit edits when keeping sign-in", () => {
+    const withSignIn = { ...saved, request_sign_in_required: true };
+    const draft = {
+      ...draftOf(withSignIn),
+      request_sign_in_required: false,
+      request_limit_per_code: " 12 ",
+      request_limit_per_device: " 7 ",
+      request_photo_limit: " 3 ",
+    };
+
+    const kept = keepSignIn(draft);
+    assert.deepEqual(kept, { ...draft, request_sign_in_required: true });
+    assert.equal(isDirty(kept, withSignIn), true);
+    assert.deepEqual(draftChanges(kept, withSignIn), {
+      ok: true,
+      changes: {
+        request_limit_per_code: 12,
+        request_limit_per_device: 7,
+        request_photo_limit: 3,
+      },
     });
   });
 

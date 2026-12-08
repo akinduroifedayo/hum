@@ -69,6 +69,7 @@ export interface PhoneMedia {
   attach: (
     workOrderId: string,
     taken: { kind: MediaKind; uri: string; durationMs: number | null },
+    draft?: { mayQueue: () => boolean },
   ) => Promise<AttachResult>;
   /** Hum's copy of a verified file, sent with the session token; null where it may not be sent. */
   content: (mediaId: string) => Source | null;

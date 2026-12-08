@@ -16,6 +16,8 @@ export const notificationSettingsCopy = {
   channelFor: (channel: string, event: string) =>
     t("session.notificationSettings.channelFor", { channel, event }),
   noMail: t("session.notificationSettings.noMail"),
+  pushOff: t("session.notificationSettings.pushOff"),
+  androidForceStop: t("session.notificationSettings.androidForceStop"),
   reset: t("session.notificationSettings.reset"),
   quietHours: t("session.notificationSettings.quietHours"),
   offShift: t("session.notificationSettings.offShift"),
@@ -64,8 +66,13 @@ const eventLabels: Record<NotificationKind, string> = {
   flag_handled: t("session.notifications.what.flagHandled"),
   request_waiting: t("session.notifications.what.requestWaiting"),
   request_decided: t("session.notifications.what.requestDecided"),
+  requester_message: t("session.notifications.what.requesterMessage"),
   conflict_waiting: t("session.notifications.what.conflictWaiting"),
   review_entry_waiting: t("session.notifications.what.reviewEntryWaiting"),
+  meter_reading_recorded: t("session.meter.recorded"),
+  meter_reading_flagged: t("session.meter.flagged"),
+  meter_reading_confirmed: t("session.meter.confirmed"),
+  meter_reading_voided: t("session.meter.voided"),
 };
 
 export function notificationEventLabel(kind: NotificationKind): string {
@@ -77,6 +84,8 @@ export function notificationQuietLine(
   view: MyNotificationSettings,
   siteZone: string,
 ): string {
+  if (view.push_mode === "off")
+    return t("session.notificationSettings.quietWhenOff");
   const { quiet, until, held } = view.now;
   const zone =
     quiet === "own_hours" ? (view.quiet?.time_zone ?? siteZone) : siteZone;
