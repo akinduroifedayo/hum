@@ -2193,18 +2193,22 @@ td.wo-muted {
   display: grid;
   gap: var(--space-sm);
 }
+/* DESIGN.md:242 and :2026 (#473): an ink label, not cobalt. */
 .wo-guest-invite-link {
   justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
   min-height: 32px;
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--signal-focus);
+  color: var(--text-primary);
   font: inherit;
   font-weight: 600;
 }
-.wo-guest-invite-link::before {
-  content: "+ ";
+.wo-guest-invite .copy-button {
+  justify-self: start;
 }
 .wo-guest-invite-actions {
   display: flex;

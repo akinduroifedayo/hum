@@ -7,11 +7,13 @@ import {
   inviteGuestProblem,
   type SiteGuest,
 } from "@hum/session";
+import { iconSize } from "@hum/tokens";
 import { useState } from "react";
 import type { Result } from "../api-call.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
 import { linkUrl } from "../links.ts";
 import { CopyButton, copyText, LinkField } from "../people/CopyLink.tsx";
+import { Icon } from "../shell/Icon.tsx";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 
 export type InviteGuest = (
@@ -93,6 +95,7 @@ export function GuestInvite({
           disabled={busy}
           onClick={() => setOpen(true)}
         >
+          <Icon id="plus" size={iconSize.compact} />
           {words.inviteGuest}
         </button>
         <p className="at-help">{words.inviteGuestHelp}</p>
@@ -104,8 +107,8 @@ export function GuestInvite({
       {link ? (
         <>
           <LinkField url={link} />
+          {/* Secondary: Save changes stays the dialog's one filled primary (#473). */}
           <CopyButton
-            primary
             label={words.copyInviteLink}
             onCopy={() => copyText(Promise.resolve(link))}
           />
