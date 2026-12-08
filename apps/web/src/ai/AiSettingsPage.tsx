@@ -1,4 +1,3 @@
-import { t } from "@hum/i18n/web";
 import {
   AI_FEATURES,
   AI_MODE_LABELS,
@@ -6,10 +5,15 @@ import {
   type AiMode,
   type AiSettingsView,
   type AiSetupMode,
+  afterFeatureSave,
   aiChoices,
+  aiFeatureRows,
+  aiOverviewCopy,
+  aiSummary,
   currentSite,
   isAiSetupMode,
   type Session,
+  siteToggleRequest,
 } from "@hum/session";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -27,15 +31,12 @@ import {
   type AiFailure,
   type AiLoad,
   aiFailureEffect,
-  aiFeatureRows,
   aiModeRows,
   aiSetupReducer,
-  aiSummary,
   initialAiSetup,
   maySaveSetup,
   savedSecretLine,
   setupRequest,
-  siteToggleRequest,
 } from "../ai-model.ts";
 import { Field, PasswordInput, SheetNote } from "../auth/Field.tsx";
 import { Icon } from "../shell/Icon.tsx";
@@ -180,12 +181,7 @@ export function AiSettingsPage({
       handleFailure(result.error);
       return false;
     }
-    accept(
-      view?.status.kind === "unavailable" &&
-        view.status.reason === "unreachable"
-        ? { ...result.value, status: view.status }
-        : result.value,
-    );
+    accept(afterFeatureSave(view, result.value));
     notify(aiCopy.featureSaved(label, on), true);
     return true;
   };
@@ -516,7 +512,7 @@ function Overview({
           <div className={`ai-banner is-${current}`} role="status">
             {current === "off" ? <Icon id="info" size={16} /> : null}
             <strong>{title}</strong>
-            <span>{summary.note ?? aiCopy.manualWork}</span>
+            <span>{summary.note ?? aiOverviewCopy.manualWork}</span>
           </div>
         ) : null}
         <h2 className="ai-group">{aiCopy.providerGroup}</h2>
@@ -546,8 +542,8 @@ function Overview({
             {summary ? (
               <span>
                 {summary.provider}
-                {summary.provider !== aiCopy.noProvider
-                  ? ` · ${view?.mode === "on" ? t("web.ai.AiSettingsPage.Overview") : summary.mode}`
+                {summary.hasProvider
+                  ? ` · ${view?.mode === "on" ? aiOverviewCopy.humManaged : summary.mode}`
                   : ""}
               </span>
             ) : (
@@ -675,13 +671,15 @@ function FeatureSetting({
           {provider ? (
             <>
               <strong>{aiCopy.dataSent(provider)}</strong>
-              <span>{aiCopy.sends(sends.map(({ label }) => label))}</span>
+              <span>
+                {aiOverviewCopy.sends(sends.map(({ label }) => label))}
+              </span>
             </>
           ) : (
             <span>
               {siteDisabled
-                ? aiCopy.sendsNothingSite
-                : aiCopy.sendsNothingUnavailable}
+                ? aiOverviewCopy.sendsNothingSite
+                : aiOverviewCopy.sendsNothingUnavailable}
             </span>
           )}
           <span>{aiCopy.noTraining}</span>

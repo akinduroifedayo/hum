@@ -18,30 +18,15 @@ export const web = {
   "web.ai-copy.aiCopy.onTitle": "AI is on",
   "web.ai-copy.aiCopy.offTitle": "AI is off for this site",
   "web.ai-copy.aiCopy.unavailableTitle": "AI provider couldn’t be reached",
-  "web.ai-copy.aiCopy.manualWork":
-    "Every feature works with AI off. People can enter close-out fields by hand.",
   "web.ai-copy.aiCopy.atSite": "AI at this site",
   "web.ai-copy.aiCopy.provider": "Provider in use",
   "web.ai-copy.aiCopy.providerGroup": "Provider",
   "web.ai-copy.aiCopy.providerOptions":
     "On · Own key · Own agent · Local model on self-host · Off",
-  "web.ai-copy.aiCopy.noProvider": "None",
-  "web.ai-copy.aiCopy.notConfigured":
-    "Hum’s AI provider isn’t set up for this installation yet, so nothing is sent. Manual work is unaffected.",
-  "web.ai-copy.aiCopy.profileRemoved":
-    "{provider} is no longer offered on this installation, so nothing is sent. Choose another provider.",
-  "web.ai-copy.aiCopy.unreachable":
-    "Close-out and other work are still available by hand.",
   "web.ai-copy.aiCopy.siteChanged": "on",
   "web.ai-copy.aiCopy.siteChanged.2": "off",
   "web.ai-copy.aiCopy.siteChanged.3": "AI turned {value} at this site.",
   "web.ai-copy.aiCopy.features": "Features",
-  "web.ai-copy.aiCopy.sends": "Sends {format}.",
-  "web.ai-copy.aiCopy.sendsNothingOff": "Off. Sends nothing.",
-  "web.ai-copy.aiCopy.sendsNothingSite":
-    "Sends nothing while AI is off at this site.",
-  "web.ai-copy.aiCopy.sendsNothingUnavailable":
-    "Sends nothing while the provider is unavailable.",
   "web.ai-copy.aiCopy.featureSaved": "on",
   "web.ai-copy.aiCopy.featureSaved.2": "off",
   "web.ai-copy.aiCopy.featureSaved.3": "{feature} turned {value}.",
@@ -136,7 +121,6 @@ export const web = {
   "web.ai-copy.aiCopy.checkFailed.local":
     "Hum couldn’t reach {p}. Ask your server operator to check it, then try again.",
   "web.ai-copy.aiCopy.back": "Back to AI",
-  "web.ai.AiSettingsPage.Overview": "Hum-managed",
   "web.asset-types-copy.assets": "asset",
   "web.asset-types-copy.assets.2": "assets",
   "web.asset-types-copy.fields": "field",
@@ -4499,18 +4483,8 @@ export const web = {
   "web.documents-copy.words.sourceNamed.parent": "From {name}",
   "web.documents-copy.words.sourceNamed.asset_type": "From asset type {name}",
   "web.documents-copy.words.sourceNamed.location": "From location {name}",
-  "web.ai.language.native.de": "Deutsch",
-  "web.ai.language.native.en": "English",
-  "web.ai.language.native.es": "Español",
-  "web.ai.language.native.fr": "Français",
-  "web.ai.language.native.it": "Italiano",
-  "web.ai.language.native.nl": "Nederlands",
-  "web.ai.language.native.pl": "Polski",
-  "web.ai.language.native.pt": "Português",
-  "web.ai.language.option": "{native} ({english})",
   "web.ai.recordings.days": "Days kept",
   "web.ai.recordings.daysHelp": "1 to {max} days",
-  "web.ai.recordings.daysProblem": "Enter whole days from 1 to {max}.",
   "web.ai.recordings.heading": "Recordings and language",
   "web.ai.recordings.keepForSetTime": "For a set time",
   "web.ai.recordings.keepForever": "Keep recordings",

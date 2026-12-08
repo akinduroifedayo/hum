@@ -1,8 +1,6 @@
 import { t } from "@hum/i18n/web";
 import type { AiSetupMode } from "@hum/session";
 
-const dataList = new Intl.ListFormat("en", { type: "conjunction" });
-
 export const aiCopy = {
   ai: t("web.ai-copy.aiCopy.ai"),
   settings: t("web.ai-copy.aiCopy.settings"),
@@ -12,16 +10,10 @@ export const aiCopy = {
   onTitle: t("web.ai-copy.aiCopy.onTitle"),
   offTitle: t("web.ai-copy.aiCopy.offTitle"),
   unavailableTitle: t("web.ai-copy.aiCopy.unavailableTitle"),
-  manualWork: t("web.ai-copy.aiCopy.manualWork"),
   atSite: t("web.ai-copy.aiCopy.atSite"),
   provider: t("web.ai-copy.aiCopy.provider"),
   providerGroup: t("web.ai-copy.aiCopy.providerGroup"),
   providerOptions: t("web.ai-copy.aiCopy.providerOptions"),
-  noProvider: t("web.ai-copy.aiCopy.noProvider"),
-  notConfigured: t("web.ai-copy.aiCopy.notConfigured"),
-  profileRemoved: (provider: string) =>
-    t("web.ai-copy.aiCopy.profileRemoved", { provider }),
-  unreachable: t("web.ai-copy.aiCopy.unreachable"),
   siteChanged: (on: boolean) =>
     t("web.ai-copy.aiCopy.siteChanged.3", {
       value: on
@@ -29,11 +21,6 @@ export const aiCopy = {
         : t("web.ai-copy.aiCopy.siteChanged.2"),
     }),
   features: t("web.ai-copy.aiCopy.features"),
-  sends: (kinds: readonly string[]) =>
-    t("web.ai-copy.aiCopy.sends", { format: dataList.format(kinds) }),
-  sendsNothingOff: t("web.ai-copy.aiCopy.sendsNothingOff"),
-  sendsNothingSite: t("web.ai-copy.aiCopy.sendsNothingSite"),
-  sendsNothingUnavailable: t("web.ai-copy.aiCopy.sendsNothingUnavailable"),
   featureSaved: (feature: string, on: boolean) =>
     t("web.ai-copy.aiCopy.featureSaved.3", {
       feature,
@@ -155,7 +142,6 @@ export const aiCopy = {
   },
   days: t("web.ai.recordings.days"),
   daysHelp: (max: number) => t("web.ai.recordings.daysHelp", { max }),
-  daysProblem: (max: number) => t("web.ai.recordings.daysProblem", { max }),
   language: t("web.ai.recordings.language"),
   languageHelp: t("web.ai.recordings.languageHelp"),
   saveRecordings: t("web.ai.recordings.save"),

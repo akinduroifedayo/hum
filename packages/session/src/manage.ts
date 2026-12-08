@@ -4,7 +4,8 @@ export type ManageItem =
   | "Sites & locations"
   | "Locations"
   | "People & roles"
-  | "Audit trail";
+  | "Audit trail"
+  | "AI settings";
 
 /**
  * The Manage group's rows for the roles held at a site, which combine
@@ -17,5 +18,7 @@ export function manageGroup(held: readonly Role[]): ManageItem[] {
   else if (may("editAssetsAndLocations")) items.push("Locations");
   if (may("managePeople")) items.push("People & roles");
   if (may("exportAuditTrail")) items.push("Audit trail");
+  // i18n-ignore: Manage item id. The phone renders the label from its catalog.
+  if (may("editSites")) items.push("AI settings");
   return items;
 }

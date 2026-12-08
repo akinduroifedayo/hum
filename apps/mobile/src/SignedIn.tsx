@@ -37,6 +37,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Alert, AppState, StyleSheet, View } from "react-native";
+import { AiSettingsScreen } from "./ai/AiSettingsScreen";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
 import type { Saved } from "./asset-types/cache.ts";
@@ -1920,6 +1921,18 @@ export function SignedIn({
                 auditRecord?.table === "person" ? auditRecord.id : undefined
               }
               memory={people.current}
+              onChanged={() => refresh.current()}
+              onLost={onLost}
+              onClose={() => setScreen(null)}
+            />
+          ) : null}
+          {visibleManageScreen === "ai" ? (
+            <AiSettingsScreen
+              key={currentSite(session).id}
+              site={currentSite(session)}
+              server={server}
+              token={token}
+              connection={networkDown ? "offline" : connection}
               onChanged={() => refresh.current()}
               onLost={onLost}
               onClose={() => setScreen(null)}

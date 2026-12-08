@@ -1,4 +1,5 @@
 export * from "./ai.ts";
+export * from "./ai-overview.ts";
 export * from "./asset-criticality.ts";
 export * from "./asset-downtime.ts";
 export * from "./asset-lifecycle.ts";
