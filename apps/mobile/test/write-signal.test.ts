@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { httpTransport } from "@hum/sync/device";
 import { assetTypesApi } from "../src/asset-types/api.ts";
+import { authApi } from "../src/auth/api.ts";
 import {
   credentialFetch,
+  humFetch,
   humReplies,
   humWrites,
   observeWrites,
@@ -115,38 +117,81 @@ describe("every way the phone writes moves it", () => {
 
 // Any reply from Hum, a read or an error status included, tells the phone
 // store that Hum was reachable, so work made before it isn't marked made
-// offline (#396). No connection tells it nothing.
+// offline (#396). No connection tells it nothing. A reply counts for the
+// server the call was meant for, never by its address (#406).
 describe("the reply signal (auth/server.ts)", () => {
-  it("tells a server's subscribers about every reply from it, reads and errors included, and nothing with no connection", async () => {
+  const hearing = (server: string) => {
     let told = 0;
-    const stop = humReplies.subscribe(SERVER, () => {
+    const stop = humReplies.subscribe(server, () => {
       told += 1;
     });
-    await observeWrites(answering(200))(`${SERVER}/api/session`, {});
-    await observeWrites(answering(503))(`${SERVER}/api/sync/push`, {
-      method: "POST",
-    });
-    await observeWrites(async () => {
+    return {
+      told: () => told,
+      stop,
+    };
+  };
+
+  it("tells a server's subscribers about every reply sent for it, reads and errors included, and nothing with no connection", async () => {
+    const heard = hearing(SERVER);
+    await credentialFetch(
+      SERVER,
+      false,
+      observeWrites(answering(200)),
+    )(`${SERVER}/api/session`, {});
+    await credentialFetch(
+      SERVER,
+      false,
+      observeWrites(answering(503)),
+    )(`${SERVER}/api/sync/push`, { method: "POST" });
+    await credentialFetch(SERVER, false, async () => {
       throw new TypeError("Network request failed");
-    })(SERVER, {}).catch(() => undefined);
-    stop();
-    await observeWrites(answering(200))(SERVER, {});
-    assert.equal(told, 2);
+    })(`${SERVER}/api/session`, {}).catch(() => undefined);
+    heard.stop();
+    await credentialFetch(
+      SERVER,
+      false,
+      observeWrites(answering(200)),
+    )(`${SERVER}/api/session`, {});
+    assert.equal(heard.told(), 2);
   });
 
-  it("ignores replies from another server, even one whose address starts the same or sits under it", async () => {
-    let told = 0;
-    const stop = humReplies.subscribe(SERVER, () => {
-      told += 1;
-    });
-    await observeWrites(answering(200))(
-      "https://hum.oldplant.example/api/session",
-      {},
-    );
-    await observeWrites(answering(200))(`${SERVER}.evil.example/api`, {});
-    // Another Hum on the same host under a path: its API isn't `${SERVER}/api/`.
-    await observeWrites(answering(200))(`${SERVER}/old-hum/api/session`, {});
-    stop();
-    assert.equal(told, 0);
+  it("ignores replies sent for another server, whatever its address", async () => {
+    const heard = hearing(SERVER);
+    for (const other of [
+      "https://hum.oldplant.example",
+      `${SERVER}.evil.example`,
+      `${SERVER}/old-hum`,
+      `${SERVER}/api/old-hum`,
+    ])
+      await credentialFetch(
+        other,
+        false,
+        observeWrites(answering(200)),
+      )(`${other}/api/session`, {});
+    heard.stop();
+    assert.equal(heard.told(), 0);
+  });
+
+  it("ignores a reply under the active server's /api/ sent for a server the phone left", async () => {
+    const heard = hearing(SERVER);
+    await credentialFetch(
+      "https://hum.oldplant.example",
+      false,
+      observeWrites(answering(204)),
+    )(`${SERVER}/api/session`, { method: "DELETE" });
+    heard.stop();
+    assert.equal(heard.told(), 0);
+  });
+
+  it("counts the active server's API calls, not a saved sign-out to a Hum nested under it, nor a call meant for no server", async () => {
+    globalThis.fetch = answering(204);
+    const heard = hearing(SERVER);
+    await authApi(`${SERVER}/api/old-hum`).signOut("t");
+    await humFetch(`${SERVER}/api/session`, {});
+    assert.equal(heard.told(), 0);
+    await authApi(SERVER).signOut("t");
+    await authApi(SERVER).setupState();
+    heard.stop();
+    assert.equal(heard.told(), 2);
   });
 });
