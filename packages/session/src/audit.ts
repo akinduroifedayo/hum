@@ -18,6 +18,7 @@ export const auditKinds = [
   "Flags",
   "Work orders",
   "Documents",
+  "Comments",
   "Conflicts and review",
   "Settings",
 ] as const;
@@ -54,6 +55,7 @@ export type AuditTable = (typeof auditTables)[number];
 // i18n-ignore: audit activity codes stored in records and compared in code; screens show them through a catalog lookup
 export const auditActivityKinds = {
   asset: [
+    "Comments",
     "Field edits",
     "State and moves",
     "Flags",
@@ -74,7 +76,7 @@ export const auditActivityKinds = {
   site: ["Field edits"],
   organisation: ["Field edits"],
   equipment_flag: ["Flags"],
-  work_order: ["Work", "Conflicts"],
+  work_order: ["Comments", "Work", "Conflicts"],
 } as const satisfies Record<AuditTable, readonly string[]>;
 
 export interface AuditFilter {

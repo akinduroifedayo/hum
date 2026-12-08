@@ -442,6 +442,7 @@ export const session = {
     "Documents and work instructions",
   "session.role-matrix.roleMatrixGroups.name.7": "Work orders and requests",
   "session.role-matrix.roleMatrixGroups.name.8": "Labour and cost",
+  "session.role-matrix.roleMatrixGroups.name.9": "Comments",
   "session.role-matrix.roleMatrixQualifier": "Company level only",
   "session.role-matrix.roleMatrixQualifier.2":
     "Creating a site requires company-level Admin",
@@ -519,6 +520,10 @@ export const session = {
     "Set labour rates, guest rates and time categories",
   "session.roles.permissions.correctTimeCategory.specLabel":
     "Correct a time entry's category, with a reason",
+  "session.roles.permissions.commentOnRecords.specLabel":
+    "Comment on a record and mention people",
+  "session.roles.permissions.messageRequester.specLabel":
+    "Post a message to a requester on their request",
   "session.sample-session.sampleSession.person.name": "Dana Reyes",
   "session.sample-session.sampleSession.sites.name": "Dallas Plant 02",
   "session.sample-session.sampleSession.sites.name.2": "Tulsa Plant 01",
@@ -715,6 +720,7 @@ export const session = {
   "session.code-words.auditKind.documents": "Documents",
   "session.code-words.auditKind.conflictsAndReview": "Conflicts and review",
   "session.code-words.auditKind.settings": "Settings",
+  "session.code-words.auditKind.comments": "Comments",
   "session.code-words.auditSource.person": "Person",
   "session.code-words.auditSource.import": "Import",
   "session.code-words.auditSource.sensorFeed": "Sensor feed",
@@ -731,4 +737,11 @@ export const session = {
   "session.code-words.auditActivity.archive": "Archive",
   "session.code-words.auditActivity.rolesAndAccess": "Roles and access",
   "session.code-words.auditActivity.details": "Details",
+  "session.code-words.auditActivity.comments": "Comments",
+  "session.comments.guest": "Guest",
+  "session.comments.crewSize": {
+    one: "{count} person",
+    other: "{count} people",
+  },
+  "session.comments.carriedFrom": "From request · {place}",
 } as const satisfies Catalog;

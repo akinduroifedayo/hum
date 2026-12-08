@@ -164,12 +164,13 @@ export function parseInviteGuestRequest(
 /**
  * What a guest may do on a work order assigned to them, and nowhere else:
  * read it, and the technician's row (log their own time, add photos and
- * recordings, enter the close-out, start and complete it). The server's
- * grant and the screens' are this one list.
+ * recordings, enter the close-out, start and complete it), and comment on
+ * it (Comments rule 2). The server's grant and the screens' are this one list.
  */
 export const GUEST_WORK_ACTIONS: readonly Action[] = [
   "readSiteRecords",
   "startAndCompleteWork",
+  "commentOnRecords",
 ];
 
 /**

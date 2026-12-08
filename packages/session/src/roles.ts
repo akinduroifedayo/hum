@@ -257,6 +257,25 @@ export const permissions = perLanguage(
         specLabel: t("session.roles.permissions.correctTimeCategory.specLabel"),
         allowed: ["Supervisor"],
       },
+      commentOnRecords: {
+        specLabel: t("session.roles.permissions.commentOnRecords.specLabel"),
+        allowed: [
+          "Technician",
+          "Team lead",
+          "Planner",
+          "Storekeeper",
+          "Supervisor",
+          "Manager",
+          "Admin",
+        ],
+        specRule: "Comments rule 2",
+        specNote: "a guest only on assigned work",
+      },
+      messageRequester: {
+        specLabel: t("session.roles.permissions.messageRequester.specLabel"),
+        allowed: ["Planner"],
+        specRule: "Comments rule 8",
+      },
     }) as const satisfies Record<string, Row>,
 );
 

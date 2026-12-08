@@ -36,6 +36,7 @@ const KIND_NAMES = perLanguage(
     Flags: t("session.code-words.auditKind.flags"),
     "Work orders": t("session.code-words.auditKind.workOrders"),
     Documents: t("session.code-words.auditKind.documents"),
+    Comments: t("session.code-words.auditKind.comments"),
     "Conflicts and review": t(
       "session.code-words.auditKind.conflictsAndReview",
     ),
@@ -59,6 +60,7 @@ const ACTIVITY_NAMES = perLanguage(
     Work: t("session.code-words.auditActivity.work"),
     Documents: t("session.code-words.auditActivity.documents"),
     Conflicts: t("session.code-words.auditActivity.conflicts"),
+    Comments: t("session.code-words.auditActivity.comments"),
     Fields: t("session.code-words.auditActivity.fields"),
     "Defaults and drawing": t(
       "session.code-words.auditActivity.defaultsAndDrawing",
