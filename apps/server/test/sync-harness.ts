@@ -107,6 +107,7 @@ export function services(
   });
   const notifications = createNotificationsService({ pool, now });
   const relay = fakeRelay();
+  const push = createPushService({ pool, notifications, relay });
   return {
     closeOutDrafts,
     auth,
@@ -141,8 +142,9 @@ export function services(
     notificationSettings: createNotificationSettingsService({
       pool,
       ...(now ? { now: () => new Date(now()) } : {}),
+      pushMode: push.modeForPerson,
     }),
-    push: createPushService({ pool, notifications, relay }),
+    push,
     relay,
   };
 }

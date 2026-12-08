@@ -6,6 +6,7 @@ import {
   type MySettingsInput,
   NOTIFICATION_SETTING_KINDS,
   type NotificationSettingsError,
+  type PushMode,
   quietReason,
   quietUntil,
   ruleThreeChannels,
@@ -86,11 +87,13 @@ export function createNotificationSettingsService({
   pool,
   now = () => new Date(),
   mail = () => false,
+  pushMode,
 }: {
   pool: Pool;
   now?: () => Date;
   /** Whether Hum has a mail service (Foundation rule 1). None yet. */
   mail?: () => boolean;
+  pushMode?: (personId: string) => Promise<PushMode | null>;
 }): NotificationSettingsService {
   /** The site the view uses: the one asked for if visible, else their first. */
   async function siteFor(
@@ -153,6 +156,7 @@ export function createNotificationSettingsService({
       version: setting.version,
       site_id: siteId,
       mail: hasMail,
+      push_mode: (await pushMode?.(personId)) ?? null,
       events,
       quiet: setting.own,
       any_hour_urgent: setting.any_hour_urgent,

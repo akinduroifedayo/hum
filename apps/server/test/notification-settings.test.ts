@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createRecord, withActor } from "@hum/db";
-import type { Role, WorkOrder } from "@hum/session";
+import {
+  notificationQuietLine,
+  notificationSettingChannels,
+  parseMyNotificationSettings,
+  type Role,
+  type WorkOrder,
+} from "@hum/session";
 import type { MyNotificationSettings } from "../src/notification-settings.ts";
 import { dispatchEvents } from "../src/notifications.ts";
 import { noCloseOutRequired, startSyncHarness } from "./sync-harness.ts";
@@ -425,4 +431,47 @@ test("own quiet hours hold pushes; the any-hour opt-in lets Priority 1 and on-th
     [s.site.id, urgent.id, s.id("planner")],
   );
   assert.deepEqual(await s.dispatch(ON_SHIFT), [s.id("supervisor")]);
+});
+
+test("personal settings show server-wide push off without clearing saved preferences", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+
+  const initial = await s.mine("dana");
+  assert.equal(initial.push_mode, "fetch");
+  const { push_mode: _, ...legacy } = initial;
+  assert.equal(parseMyNotificationSettings(legacy).push_mode, null);
+
+  const saved = await s.save("dana", {
+    choices: { work_assigned: { push: false } },
+  });
+  assert.equal(saved.status, 200);
+  const off = await s.call("admin", "PUT", "/api/push/mode", { mode: "off" });
+  assert.equal(off.status, 200);
+
+  const view = parseMyNotificationSettings(await s.mine("dana"));
+  assert.equal(view.push_mode, "off");
+  assert.deepEqual(notificationSettingChannels(view.mail, view.push_mode), []);
+  assert.deepEqual(notificationSettingChannels(true, view.push_mode), [
+    "email",
+  ]);
+  assert.equal(
+    notificationQuietLine(view, "Europe/Berlin"),
+    "Quiet hours apply again when push is back on.",
+  );
+  assert.deepEqual(
+    view.events.find((event) => event.kind === "work_assigned")?.chosen,
+    { push: false },
+  );
+
+  const on = await s.call("admin", "PUT", "/api/push/mode", { mode: "sealed" });
+  assert.equal(on.status, 200);
+  const sealed = await s.mine("dana");
+  assert.deepEqual(notificationSettingChannels(sealed.mail, sealed.push_mode), [
+    "push",
+  ]);
+  assert.deepEqual(
+    sealed.events.find((event) => event.kind === "work_assigned")?.chosen,
+    { push: false },
+  );
 });

@@ -362,12 +362,31 @@ export interface CrewView {
   shift: { name: string; start_time: string; end_time: string } | null;
 }
 
+export const pushModes = ["fetch", "sealed", "off"] as const;
+export type PushMode = (typeof pushModes)[number];
+
+export function isPushMode(value: unknown): value is PushMode {
+  return (pushModes as readonly unknown[]).includes(value);
+}
+
+export function notificationSettingChannels(
+  mail: boolean,
+  pushMode?: PushMode | null,
+): Array<keyof Channels> {
+  const channels: Array<keyof Channels> = [];
+  if (pushMode !== "off") channels.push("push");
+  if (mail) channels.push("email");
+  return channels;
+}
+
 export interface MyNotificationSettings {
   version: number;
   /** The site whose defaults and crews this view shows; null with none. */
   site_id: string | null;
   /** Whether Hum has a mail service; without one the Email column is hidden. */
   mail: boolean;
+  /** The self-hosted server mode, when this server reports one. */
+  push_mode: PushMode | null;
   events: NotificationSettingEvent[];
   quiet: QuietHours | null;
   any_hour_urgent: boolean;
@@ -465,7 +484,9 @@ export function parseMyNotificationSettings(
   const view = object(body);
   const now = object(view.now);
   const quiet = view.quiet === null ? null : parseQuietHours(view.quiet);
+  const pushMode = view.push_mode ?? null;
   if (
+    (pushMode !== null && !isPushMode(pushMode)) ||
     !Array.isArray(view.events) ||
     !Array.isArray(view.crews) ||
     (view.quiet !== null && quiet === null) ||
@@ -482,6 +503,7 @@ export function parseMyNotificationSettings(
     site_id: view.site_id === null ? null : str(view.site_id, "site_id"),
     version: count(view.version),
     mail: bool(view.mail, "mail"),
+    push_mode: pushMode,
     events: view.events.map((value: unknown) => {
       const event = object(value);
       if (event.chosen !== null && !isChannelChoice(event.chosen))
