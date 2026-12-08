@@ -86,11 +86,7 @@ export function InboxHome({
         </Section>
       ) : null}
       {feed ? (
-        <Feed
-          feed={feed}
-          timeZone={timeZone}
-          onTarget={onTarget}
-        />
+        <Feed feed={feed} timeZone={timeZone} onTarget={onTarget} />
       ) : null}
     </>
   );

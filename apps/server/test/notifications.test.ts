@@ -860,9 +860,10 @@ test("the open site keeps the list, counts and mark-all to its rows and rows wit
   );
   assert.deepEqual(await all("dana", ""), newest(here, there, nowhere));
 
-  await s.h.pool.query("UPDATE notification SET read_at = now() WHERE id = $1", [
-    there[0],
-  ]);
+  await s.h.pool.query(
+    "UPDATE notification SET read_at = now() WHERE id = $1",
+    [there[0]],
+  );
   assert.deepEqual(
     await all("dana", `?site=${other.id}&filter=unread`),
     newest(there.slice(1), nowhere),

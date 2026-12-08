@@ -178,8 +178,7 @@ export function useNotifications({
     const site = siteRef.current;
     dispatch({ type: "more" });
     void api.list(site.id, filter, next).then((result) => {
-      if (feedRef.current.filter !== filter || siteRef.current !== site)
-        return;
+      if (feedRef.current.filter !== filter || siteRef.current !== site) return;
       if (result.ok) dispatch({ type: "moreLoaded", page: result.value });
       else if (handle(result.error) === "failed")
         dispatch({ type: "moreFailed" });
