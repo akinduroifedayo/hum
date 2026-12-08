@@ -3823,6 +3823,10 @@ export const mobile = {
   "mobile.requests.mine.empty": "Your sent requests appear here.",
   "mobile.requests.mine.thisLabel": "This label",
   "mobile.requests.mine.unread": "Unread update",
+  "mobile.requests.mine.labelPaused":
+    "Requests from this label are paused. Tell your supervisor or the maintenance team.",
+  "mobile.requests.mine.labelRefused":
+    "Hum couldn’t take this request from this label. Your words and photos are still here until you discard them.",
   "mobile.requests.mine.linkedStatus": "Work order status: {status}",
   "mobile.requests.mine.edit": "Edit what's wrong",
   "mobile.requests.mine.description": "What's wrong?",
