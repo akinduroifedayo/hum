@@ -3,19 +3,29 @@ import {
   type PersonDetail,
   type RoleEdit,
   type RoleToggleNotice,
+  roleEditChange,
+  roleEditProblem,
   rolesOfferedAt,
   roleToggleNotice,
   sameRoles,
   toggleSiteRole,
 } from "@hum/session";
 import { nativeSheet, radius, spacing } from "@hum/tokens";
-import { useState } from "react";
-import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { useEffect, useState } from "react";
+import {
+  AccessibilityInfo,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { SheetInsets, useBottomInset } from "../shell/frame";
+import { Icon } from "../shell/icons";
 import { HumText, ShellProvider, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { RoleList } from "./AddPersonSheet";
 import { addPerson, noConnection, roleSheet } from "./copy.ts";
+import { companyRequesterNote, companyRequesterText } from "./model.ts";
 import { ActionRow, Card, SectionTitle } from "./ui";
 
 /**
@@ -57,7 +67,12 @@ export function RolesSheet({
       : undefined;
   const offered =
     edit.scope === "site"
-      ? rolesOfferedAt(person.sign_in_sites, edit.site_id, edit.from)
+      ? rolesOfferedAt(
+          person.sign_in_sites,
+          edit.site_id,
+          edit.from,
+          person.company_role,
+        )
       : COMPANY_ROLES;
   const title =
     edit.scope === "company"
@@ -65,10 +80,28 @@ export function RolesSheet({
       : edit.adding
         ? roleSheet.giveAt(site?.name ?? "")
         : roleSheet.changeAt(site?.name ?? "");
+  // Requester at a site and a company-level role are never held together
+  // (#287): the sheet says so while it is open and doesn't save.
+  const refused = roleEditProblem(person, roleEditChange(edit));
+  const refusal =
+    companyRequesterNote(person, edit) ??
+    (refused ? companyRequesterText(person, refused) : null);
+  useEffect(() => {
+    if (refusal) AccessibilityInfo.announceForAccessibility(refusal);
+  }, [refusal]);
+  const refusalText = refusal ? (
+    <View style={styles.note}>
+      <Icon name="info" size={16} color={colors.textSecondary} />
+      <HumText type="meta" color={colors.textSecondary} style={styles.fill}>
+        {refusal}
+      </HumText>
+    </View>
+  ) : null;
   const changed =
-    edit.scope === "company"
+    !refused &&
+    (edit.scope === "company"
       ? edit.role !== edit.from
-      : edit.roles.length > 0 && !sameRoles(edit.roles, edit.from);
+      : edit.roles.length > 0 && !sameRoles(edit.roles, edit.from));
   const save = (
     <BarButton
       label={roleSheet.save}
@@ -124,6 +157,7 @@ export function RolesSheet({
               title={addPerson.companyRole}
               aside={addPerson.companyApplies}
             />
+            {refusalText}
             <RoleList
               single
               roles={COMPANY_ROLES}
@@ -164,6 +198,7 @@ export function RolesSheet({
                 });
               }}
             />
+            {refusalText}
             {edit.from.length === 0 ? null : (
               <Card>
                 <ActionRow
@@ -217,4 +252,5 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
   },
   section: { gap: spacing.sm },
+  note: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
 });

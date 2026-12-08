@@ -29,6 +29,7 @@ import {
   openPersonPage,
   type PersonPage,
   personPageReducer,
+  requesterClearedBy,
   rolesSummary,
   rolesThatEnd,
   rowMeta,
@@ -226,6 +227,11 @@ describe("Requester in the pickers (#287)", () => {
     assert.deepEqual(offeredHere([D02], T01, ["Requester", "Viewer"]), [
       "Viewer",
     ]);
+    // Never Requester beside a company-level role (#287).
+    assert.deepEqual(
+      offeredHere([D02], D02, ["Requester", "Viewer"], "Viewer"),
+      ["Viewer"],
+    );
     assert.deepEqual(
       editAtSite(
         {
@@ -584,6 +590,26 @@ describe("add person form", () => {
       stale.status.kind === "editing" ? stale.status.problem : null,
       { field: "roles", problem: "requester_no_sign_in" },
     );
+  });
+
+  it("takes Requester away everywhere once a company role is picked (#287)", () => {
+    const form = run(
+      openAddForm(D02, [D02, T01]),
+      { type: "role_toggled", index: 0, role: "Requester" },
+      { type: "site_added", siteId: T01 },
+      { type: "role_toggled", index: 1, role: "Viewer" },
+    );
+    assert.deepEqual(requesterClearedBy(form.values), [0]);
+    const company = run(
+      form,
+      { type: "company_opened" },
+      { type: "company_picked", role: "Viewer" },
+    );
+    assert.deepEqual(company.values.sites, [
+      { site_id: D02, roles: [] },
+      { site_id: T01, roles: ["Viewer"] },
+    ]);
+    assert.deepEqual(requesterClearedBy(company.values), []);
   });
 
   it("shows the server's Requester refusal on the roles (#287)", () => {

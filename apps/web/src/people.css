@@ -757,6 +757,24 @@
 .add-roles-notice:not(:empty) {
   margin-top: var(--space-sm);
 }
+/* Why Save roles is off (#287): a mounted status line whose text changes. */
+.role-refusal {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
+  font-weight: var(--type-body-weight);
+}
+.role-refusal:empty {
+  display: none;
+}
+.role-refusal svg {
+  flex: none;
+  margin-top: 1px;
+}
 .add-remove,
 .add-more-button,
 .text-button {
