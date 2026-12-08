@@ -2383,6 +2383,69 @@ The #411 boards use the existing Sample Cast. Grace Mensah is the Manager on the
 | Closed or access changed | Hide actions the current role or record state forbids. Remove other-cost correction after Close. Apply the new labour visibility immediately, including to filtered rows, totals, correction history and open detail, if access changes. |
 | Long text, narrow web and 200% | Let row titles, categories and asset chips wrap. At narrow widths move metadata beneath the title and stack actions before they would clip. Use four tiles across on wide web, `2 × 2` on phone or narrow web, then one column when text size or width requires it. Keep the total first, preserve the amount label and let ledger entries reflow without sideways scrolling. Respect safe areas, native Back and Reduce Motion. |
 
+**Export time sheets: People picker (#416).** Board `411-03` drew `People` as a single select (`Everyone at Dallas Plant 02 (12)`). It becomes a multi-person picker, so a Manager or Admin can export several chosen people. It reuses the Audit trail **Source filter** menu (checkbox rows, an "everything" row on top, the chip summary rule) and the **Export CSV dialog** rule that the count is always on the button. No new tokens. Web only, like the export on board `411-03`; phones don't export time sheets. Where the board differs from this text, the text wins.
+
+- **Field.** Same field in the `480px` dialog, label `People`, trailing chevron. It reads:
+  - `Everyone at Dallas Plant 02 (12)`: the default, as today.
+  - One person: `Luis Ortega`. Two: `Luis Ortega, Dana Reyes`.
+  - Three or more: `3 people`. Also `2 people` when two names don't fit on one line. The field stays one line and never truncates a name.
+  - None: `Nobody picked`, in `--text-secondary`.
+- **Menu (web).** Clicking the field, or `Enter`, `Space` or `↓` on it, opens a popover under it. Width: the field's width (`280px` minimum). Chrome: the Source filter menu's (`6px` padding, `8px` radius, inset `1px` `--border-strong` line, `--shadow-float`).
+  - Top: search field `Search people`, focused on open.
+  - Then the `Everyone at Dallas Plant 02` row, a hairline, then one row per person, A–Z by name.
+  - The list scrolls inside the menu (`320px` max height). The search field and the footer stay put.
+  - Footer below a hairline: `3 picked` (count in mono), then a text button `Clear`. With `Everyone` on, it reads `Everyone` and `Clear` is hidden.
+- **Person row.** `32px`: checkbox, name in `body`, role in `--text-secondary` (`Luis Ortega · Technician`). On the right, a mono tabular count of that person's entries in the chosen `Period` (`38`).
+  - Guests: the neutral `Guest` login badge and no role, as in People & roles.
+  - People whose access ended but who logged time in the period are listed, with `Access ended` in place of the role. Their time still goes in the time sheets.
+  - People with `0` entries in the period are listed too, with `0` in `--text-secondary`.
+  - A checked row follows the picker rule in *Rollout kit (#296)*: ink border and a check, never Marigold or Porcelain.
+- **How picking works.**
+  - `Everyone` and named people are never on together. With `Everyone` on, ticking a person turns `Everyone` off and picks only that person. Ticking `Everyone` clears the named people.
+  - Unticking the last person leaves `Nobody picked`. It never falls back to `Everyone` without saying so: that would export more than the person meant.
+  - Search filters the rows by name, email or role. It never changes the selection. Picked people stay picked while hidden, and the footer count still includes them. The `Everyone` row hides while a search is active.
+  - `Clear` removes every named person, which leaves `Nobody picked`.
+  - Picks apply as they're made; there's no `Apply` button. `Esc`, a click outside, or `Tab` out of the menu closes it.
+- **`Export N entries` count.**
+  - The primary reads `Export 214 entries`, with N in mono tabular; `Export 1 entry` for one.
+  - N is one current row per time entry, for the picked people and the `Period`. A corrected entry counts once: the same rows the CSV writes.
+  - It refreshes `300ms` after the last change to people or period. While it refreshes, the button reads `Export – entries` and is disabled. The dash is the #411 rule for a pending total. The button keeps its width.
+  - N equals the sum of the picked people's row counts. With `Everyone` on, it's the site total.
+  - Over the background-export threshold, **Background export** applies unchanged.
+- **States.**
+  - **Nobody picked:** `Export 0 entries`, disabled. Under the field: `Pick at least one person, or Everyone.`
+  - **Picked people have no time in the period:** `Export 0 entries`, disabled. Under `Period`: `No time logged by these people in this period.` The picks stay, so the person can widen the period.
+  - **Nobody at the site has labour entries:** the field still opens, with every count at `0`. Under `Period`: `No time logged at Dallas Plant 02 yet.` This follows the state table's rule for export lists: keep the current scope and offer to change it.
+  - **No search match:** `No one matches "kowal"` with a text button `Clear search`. The footer count stays.
+  - **Loading people:** five static `32px` skeleton rows under a working search field, labelled `Loading people`. The field keeps its current summary.
+  - **People didn't load:** in the menu, `People didn't load` with `Try again`. The current selection and the button count stay.
+  - **Count didn't load:** `Export entries`, disabled. Under it: `Couldn't count entries` with `Try again`. It never exports on an unknown count.
+  - **Offline:** the export needs a connection, as in the state table.
+  - **Export failed:** offer a retry, as in the state table.
+  - **Labour access:** row counts and hours follow the exporter's labour access (rule 7). The picker never shows money the role may not see.
+- **Long names and 200% text.**
+  - A person row grows. Name and role wrap to two lines, and the count stays top-right in a fixed `48px` slot (`flex-shrink: 0`).
+  - The field never wraps. It moves to the `N people` form, then to `Everyone` without the site name, before any name would be clipped.
+  - At 200% the dialog becomes the full-screen sheet described next.
+- **Narrow web (below `768px`) and 200%.**
+  - The dialog is a full-screen sheet with a pinned footer: `Cancel` and `Export N entries`.
+  - Tapping `People` pushes a `People` view inside the sheet, with Back. It has a full-width search field, `44px` rows with the same anatomy and order, and a pinned footer with `3 picked`, `Clear` and primary `Done`.
+  - Back and `Done` both keep the picks.
+- **Keyboard and screen reader.**
+  - The field is a button with `aria-haspopup="dialog"` and `aria-expanded`.
+  - Its accessible name always carries the full picks, `People, 3 picked: Luis Ortega, Dana Reyes, Sam Kim`, even while it shows `3 people`.
+  - The menu is a non-modal dialog labelled `People`, holding the search box and a group of checkboxes.
+  - `↓` from search enters the list. `↑`/`↓` move between rows and `Space` toggles one. Typing a letter in the list returns to search with that letter.
+  - `Esc` closes the menu only, never the export dialog, and returns focus to the field.
+  - A polite live region announces `4 people match` after a search and `214 entries` when a new count lands. It doesn't announce every keystroke.
+  - Each row's accessible name: the name, the role or `Guest`, and `38 entries`, plus its checked state.
+- **Motion:** the menu uses the filter popover motion: `150ms` `--ease-out` from `scale(0.95)` and opacity at the trigger, exit `100ms`, opacity only with Reduce Motion. The narrow-web `People` view uses the sheet's existing push.
+- **References (Mobbin, checked 2026-12-08; ideas only, nothing copied):**
+  - [Docusign web, Sharing](https://mobbin.com/screens/ea865523-f3fe-49a9-ae18-f5aa64dec6f9): the selection count stays visible while a search filters the list. Hum uses the `3 picked` footer.
+  - [Zendesk web, Share dashboard](https://mobbin.com/screens/4a5f6ceb-a531-480c-8a62-00108daba55f): search pinned above a checkbox list of people, each with a secondary line. Hum uses search on top and the role beside the name.
+  - [Square web, Add or remove customers](https://mobbin.com/screens/8b317877-df63-4b01-a60d-35c69b10d591): a live count line with the list. Hum puts the count on the export button.
+  - Not used: removable name chips in the field (Asana, Discord). The field would grow with each pick, and the Source filter's summary rule already covers it.
+
 ### Outside agents: proposals and agent settings (#229, #554)
 
 Approved by Ife on 2026-12-08: layout B + A, with the small calls recorded in [Ife's decisions on #554](https://github.com/akinduroifedayo/hum/issues/554) (2026-12-08, 14:00 UTC). Agents in People: [#552](https://github.com/akinduroifedayo/hum/issues/552) (Ife, 2026-12-08). Last activity: [#553](https://github.com/akinduroifedayo/hum/issues/553) (Ife, 2026-12-08, “Changes + key last used”). Rules: AI rules 2, 3, 5, 6 and 7, Notifications rule 13, and the map decisions in #550 (service-account keys on `/api` plus a first MCP server), #551 (grants) and #557 (keys), all folded into #229’s acceptance checks. Terms: GLOSSARY *Agent*, *Service account*, *Proposal*, *Confirm*. Boards: `Shared/hum/design/554/` (`554-00` variants to `554-08` states, light and dark), drawn as HTML on the #296 kit because Paper Desktop wasn’t running. Where a board and this text differ, the text wins: `554-07` drew #552 and #553 as open options, and this section records the decisions. No new tokens.
