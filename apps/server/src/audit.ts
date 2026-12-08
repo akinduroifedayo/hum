@@ -433,8 +433,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
         AND e.after_value ->> 'route' = 'review_queue'
         AND e.after_value ->> 'table_name' IN (
           'work_order_time', 'media', 'checklist_result', 'checklist_signoff')
-        AND ch.change_id = CASE WHEN e.after_value ->> 'change_id' ~ ${uuid}
-          THEN (e.after_value ->> 'change_id')::uuid ELSE NULL END
+        AND ch.change_id = e.after_value ->> 'change_id'
         AND ch.site_id = e.site_id
     ) late_work ON true
     WHERE e.organisation_id = ${org}::uuid
