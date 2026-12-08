@@ -9,6 +9,7 @@ import {
   activeKind,
   type CostKindId,
   costReadout,
+  heldRefreshKey,
   ledgerLines,
   ledgerView,
   toggledKind,
@@ -18,8 +19,9 @@ import { CostReadout } from "./CostReadout.tsx";
 
 /**
  * A work order's Cost section (#416): readout and ledger, read-only. Labour
- * money shows only where the server sends it (rule 7). `refreshKey` changes
- * when the work order or its time changes, so the section reads again.
+ * money shows only where the server sends it (rule 7). A new `refreshKey`
+ * (the work order or its time changed) reads again; null waits for the
+ * detail, and the same key again reads nothing.
  */
 export function CostSection({
   api,
@@ -30,7 +32,7 @@ export function CostSection({
   api: CostApi;
   workOrderId: string;
   timeZone: string;
-  refreshKey: string;
+  refreshKey: string | null;
 }) {
   const headingId = useId();
   const [state, setState] = useState<
@@ -40,9 +42,12 @@ export function CostSection({
   >({ kind: "loading" });
   const [tries, setTries] = useState(0);
   const [selected, setSelected] = useState<CostKindId | null>(null);
+  const [key, setKey] = useState(refreshKey);
+  const nextKey = heldRefreshKey(key, refreshKey);
+  if (nextKey !== key) setKey(nextKey);
   useEffect(() => {
     void tries;
-    void refreshKey;
+    if (key === null) return;
     let live = true;
     void loadWorkOrderCost(api, workOrderId).then((result) => {
       if (live)
@@ -55,7 +60,7 @@ export function CostSection({
     return () => {
       live = false;
     };
-  }, [api, workOrderId, refreshKey, tries]);
+  }, [api, workOrderId, key, tries]);
 
   const view = state.kind === "loaded" ? state.view : null;
   const readout = useMemo(() => view && costReadout(view.cost), [view]);

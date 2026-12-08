@@ -45,6 +45,8 @@ import {
 import { useConflicts } from "../conflicts/useConflicts.ts";
 import type { ConflictsApi } from "../conflicts-api.ts";
 import { fieldReviews, queueOf, reviewOf } from "../conflicts-model.ts";
+import { AssetCostSection } from "../cost/AssetCostSection.tsx";
+import { createCostApi } from "../cost-api.ts";
 import { deviceId, type KeyValueStore } from "../device.ts";
 import { DocumentDialog } from "../documents/DocumentDialog.tsx";
 import { DocumentsSection } from "../documents/DocumentsSection.tsx";
@@ -450,6 +452,7 @@ export function Shell({
   );
   // Request links (#167) are an Admin's, like AI settings.
   const requestLinksApi = useMemo(() => createRequestLinksApi(), []);
+  const costApi = useMemo(() => createCostApi(), []);
   const mayRequestLinks = mayHere(session, "editSites");
   const lostRequestLinks = page === "request-links" && !mayRequestLinks;
   const requestLinksSiteWas = useRef(site.id);
@@ -1501,6 +1504,21 @@ export function Shell({
                           assets.reloadDetail();
                         }}
                         onOpen={openWorkOrder}
+                      />
+                    )
+                  : undefined
+              }
+              assetCost={
+                workOrders
+                  ? (asset) => (
+                      <AssetCostSection
+                        key={`cost:${asset.id}`}
+                        costApi={costApi}
+                        workOrdersApi={workOrders.api}
+                        asset={asset}
+                        assets={assets}
+                        timeZone={site.time_zone}
+                        onOpenWorkOrder={openWorkOrder}
                       />
                     )
                   : undefined

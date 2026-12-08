@@ -175,7 +175,12 @@ export function createRequestSuggestions({
       const key = `${site}/${id}/${source.version}`;
       let job = inFlight.get(key);
       if (!job) {
-        job = generate(site, source).finally(() => inFlight.delete(key));
+        // Look again inside the job: a read that checked before another
+        // read saved its proposal, and reached here after that job ended,
+        // finds the saved row instead of asking the gateway twice.
+        job = (async () =>
+          (await proposalOf(pool, site, source)) ??
+          (await generate(site, source)))().finally(() => inFlight.delete(key));
         inFlight.set(key, job);
       }
       return job;
