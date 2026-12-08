@@ -8,6 +8,7 @@ import {
   parsePersonWithLink,
   parseRoleChangeAnswer,
   parseSessionView,
+  parseSitesView,
   type Role,
   type RoleChange,
 } from "@hum/session";
@@ -578,9 +579,10 @@ describe("changing roles (#67, Roles rules 6 and 9, Sites rule 11, Foundation ru
     });
     assert.equal(created.status, 201, await created.clone().text());
     const { id: site } = (await created.json()) as { id: string };
-    const signIn = async (on: boolean) => {
+    const signIn = async (on: boolean, confirmed = false) => {
       const res = await call("PATCH", `/api/sites/${site}`, ada, {
         request_sign_in_required: on,
+        ...(confirmed ? { confirm_requester_shutdown: true } : {}),
       });
       assert.equal(res.status, 200, await res.clone().text());
       return (await res.json()) as {
@@ -614,7 +616,7 @@ describe("changing roles (#67, Roles rules 6 and 9, Sites rule 11, Foundation ru
     assert.equal(endMax.status, 200, await endMax.clone().text());
     assert.equal(await requesters(), 2);
 
-    const off = await signIn(false);
+    const off = await signIn(false, true);
     assert.equal(off.requester_roles_ended, 2);
     assert.equal(off.requesters, 0);
     assert.equal(
@@ -650,6 +652,88 @@ describe("changing roles (#67, Roles rules 6 and 9, Sites rule 11, Foundation ru
     assert.equal((await signIn(false)).requester_roles_ended, 0);
   });
 
+  it("refuses a stale sign-in shutdown before writing, then accepts explicit confirmation", async () => {
+    const created = await call("POST", "/api/sites", ada, {
+      name: "Request Settings Plant",
+      code: "R04",
+      time_zone: "America/Chicago",
+      currency: "USD",
+    });
+    assert.equal(created.status, 201, await created.clone().text());
+    const { id: site } = (await created.json()) as { id: string };
+    const edit = (body: Record<string, unknown>) =>
+      call("PATCH", `/api/sites/${site}`, ada, body);
+    const read = async () => {
+      const res = await call("GET", "/api/sites", ada);
+      assert.equal(res.status, 200);
+      const found = parseSitesView(await res.json()).sites.find(
+        (record) => record.id === site,
+      );
+      assert.ok(found);
+      return found;
+    };
+    assert.equal((await edit({ request_sign_in_required: true })).status, 200);
+    const before = await read();
+    assert.equal(before.requesters, 0);
+
+    const otherAdmin = await signedIn(h.admin);
+    const person = await h.person("Emery West");
+    await changed(otherAdmin, person, {
+      scope: "site",
+      site_id: site,
+      roles: ["Requester"],
+      from: [],
+    });
+    const credentials = await signedIn(person);
+    const shutdown = {
+      request_sign_in_required: false,
+      request_photo_limit: before.requests.request_photo_limit - 1,
+      name: "Updated Request Settings Plant",
+    };
+    const refused = await edit(shutdown);
+    assert.equal(refused.status, 409, await refused.clone().text());
+    assert.deepEqual(await refused.json(), {
+      error: "requester_confirmation_required",
+      requesters: 1,
+    });
+    assert.equal(
+      (await edit({ ...shutdown, confirm_requester_shutdown: "true" })).status,
+      400,
+    );
+    const stillOn = await read();
+    assert.equal(stillOn.name, before.name);
+    assert.deepEqual(stillOn.requests, before.requests);
+    assert.equal(stillOn.requesters, 1);
+    assert.deepEqual(await rolesBySite(credentials), { [site]: ["Requester"] });
+
+    // The confirmation can outlive another role grant and reports what ended.
+    const another = await h.person("Ari Vale");
+    await changed(otherAdmin, another, {
+      scope: "site",
+      site_id: site,
+      roles: ["Requester"],
+      from: [],
+    });
+    const confirmed = await edit({
+      ...shutdown,
+      confirm_requester_shutdown: true,
+    });
+    assert.equal(confirmed.status, 200, await confirmed.clone().text());
+    const stopped = (await confirmed.json()) as {
+      requester_roles_ended: number;
+    };
+    assert.equal(stopped.requester_roles_ended, 2);
+    const after = await read();
+    assert.equal(after.requests.request_sign_in_required, false);
+    assert.equal(
+      after.requests.request_photo_limit,
+      shutdown.request_photo_limit,
+    );
+    assert.equal(after.name, shutdown.name);
+    assert.equal(after.requesters, 0);
+    assert.equal((await call("GET", "/api/session", credentials)).status, 401);
+  });
+
   it("sign-in shutdown keeps a Technician role written while it waits for the person lock", async () => {
     const created = await call("POST", "/api/sites", ada, {
       name: "Role Change Plant",
@@ -662,6 +746,7 @@ describe("changing roles (#67, Roles rules 6 and 9, Sites rule 11, Foundation ru
     const signIn = (on: boolean) =>
       call("PATCH", `/api/sites/${site}`, ada, {
         request_sign_in_required: on,
+        ...(on ? {} : { confirm_requester_shutdown: true }),
       });
     assert.equal((await signIn(true)).status, 200);
     const person = await h.person("Sam Role Change");

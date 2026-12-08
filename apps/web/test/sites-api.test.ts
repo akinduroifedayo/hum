@@ -128,6 +128,30 @@ describe("sites API client", () => {
     });
   });
 
+  it("reads the live count and carries an explicit confirmation on retry", async () => {
+    const error = { error: "requester_confirmation_required", requesters: 2 };
+    const changes = {
+      request_sign_in_required: false,
+      request_photo_limit: 4,
+    };
+    const refused = server(409, error);
+    assert.deepEqual(await refused.api.edit(tulsa.id, changes), {
+      ok: false,
+      error,
+    });
+    const saved = server(200, { ...tulsa, requester_roles_ended: 3 });
+    const confirmed = { ...changes, confirm_requester_shutdown: true };
+    const result = await saved.api.edit(tulsa.id, confirmed);
+    assert.equal(result.ok && result.value.requester_roles_ended, 3);
+    assert.deepEqual(
+      [...refused.sent, ...saved.sent],
+      [
+        { url: `/api/sites/${tulsa.id}`, method: "PATCH", body: changes },
+        { url: `/api/sites/${tulsa.id}`, method: "PATCH", body: confirmed },
+      ],
+    );
+  });
+
   it("answers a server error for a body it can't read", async () => {
     assert.deepEqual(await server(200, { sites: "nope" }).api.list(), {
       ok: false,

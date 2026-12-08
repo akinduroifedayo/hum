@@ -69,6 +69,11 @@ export interface SitesView {
   may_create: boolean;
 }
 
+/** The sites PATCH body. Confirmation applies to this edit only. */
+export type SitePatch = Partial<
+  SiteInput & SiteMediaSettings & SiteRequestSettings
+> & { confirm_requester_shutdown?: boolean };
+
 /** The `error` of every 4xx answer from the sites API. */
 export type SiteError =
   | { error: "not_allowed" }
@@ -89,6 +94,7 @@ export type SiteError =
   | { error: "bad_request" }
   /** `taken_by` is the holder's name, null when it is not one of the person's sites. */
   | { error: "code_taken"; taken_by: string | null }
+  | { error: "requester_confirmation_required"; requesters: number }
   | { error: "signed_out" }
   | { error: "session_ended" };
 
@@ -372,6 +378,12 @@ export function parseSiteError(body: unknown): SiteError | null {
     case "code_taken":
       return typeof body.taken_by === "string" || body.taken_by === null
         ? { error: "code_taken", taken_by: body.taken_by }
+        : null;
+    case "requester_confirmation_required":
+      return typeof body.requesters === "number" &&
+        Number.isInteger(body.requesters) &&
+        body.requesters > 0
+        ? { error: body.error, requesters: body.requesters }
         : null;
     default:
       return null;

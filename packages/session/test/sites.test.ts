@@ -160,6 +160,16 @@ describe("site errors", () => {
     assert.equal(parseSiteError({ error: "teapot" }), null);
     assert.equal(parseSiteError("nope"), null);
   });
+
+  it("requires a positive integer count with the shutdown refusal", () => {
+    const error = "requester_confirmation_required";
+    assert.deepEqual(parseSiteError({ error, requesters: 2 }), {
+      error,
+      requesters: 2,
+    });
+    for (const requesters of [undefined, "2", 0, -1, 1.5])
+      assert.equal(parseSiteError({ error, requesters }), null);
+  });
 });
 
 describe("site day", () => {

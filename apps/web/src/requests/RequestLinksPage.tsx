@@ -200,7 +200,10 @@ export function RequestLinksPage({
     }
     setSaving(true);
     setOffFailed(null);
-    const result = await sitesApi.edit(site.id, built.changes);
+    const result = await sitesApi.edit(site.id, {
+      ...built.changes,
+      ...(confirmed && turningOff ? { confirm_requester_shutdown: true } : {}),
+    });
     setSaving(false);
     if (result.ok) {
       setAskOff(false);
@@ -220,6 +223,12 @@ export function RequestLinksPage({
       return;
     }
     const { error } = result.error;
+    if (error === "requester_confirmation_required") {
+      const { requesters } = result.error;
+      setLoad((was) => (was.kind === "loaded" ? { ...was, requesters } : was));
+      setAskOff(true);
+      return;
+    }
     const keepsDialog =
       error !== "invalid_setting" &&
       error !== "signed_out" &&
