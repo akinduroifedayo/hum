@@ -1,7 +1,9 @@
 import {
   type AiSettingsError,
   type AiSettingsView,
+  type RecordingDraft,
   recordingDaysProblem,
+  recordingDraftOf,
   type SiteDetails,
   type SiteError,
   type SiteMediaSettings,
@@ -91,6 +93,24 @@ export type Recordings =
   | { kind: "loading" }
   | { kind: "failed" }
   | { kind: "loaded"; saved: SiteMediaSettings };
+
+export function refreshedRecordingDraft(
+  draft: RecordingDraft | null,
+  previous: SiteMediaSettings | null,
+  saved: SiteMediaSettings,
+): RecordingDraft {
+  const next = recordingDraftOf(saved);
+  if (!draft || !previous) return next;
+  const before = recordingDraftOf(previous);
+  const retentionEdited =
+    draft.keep !== before.keep || draft.days !== before.days;
+  return {
+    keep: retentionEdited ? draft.keep : next.keep,
+    days: retentionEdited ? draft.days : next.days,
+    language:
+      draft.language !== before.language ? draft.language : next.language,
+  };
+}
 
 /** The recordings a sites list answer gives `siteId`, or what stops them. */
 export function recordingsOf(

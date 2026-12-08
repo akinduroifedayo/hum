@@ -8,6 +8,7 @@ import {
   DEFAULT_SITE_MEDIA,
   DEFAULT_SITE_REQUESTS,
   recordingDaysProblem,
+  recordingDraftOf,
   roles,
   type SiteDetails,
 } from "@hum/session";
@@ -18,6 +19,7 @@ import {
   lostOf,
   recordingsOf,
   recordingsSaved,
+  refreshedRecordingDraft,
 } from "../src/ai/model.ts";
 import { previewAs } from "../src/shell/session.ts";
 import { sheetGroups } from "../src/shell/sheet.ts";
@@ -286,6 +288,47 @@ describe("AI settings screen model", () => {
       kind: "effect",
       effect: "no_connection",
     });
+  });
+
+  it("shows current server settings after reconnect when there are no edits", () => {
+    const saved = {
+      ...DEFAULT_SITE_MEDIA,
+      recording_keep: "forever" as const,
+      recording_keep_days: 30,
+    };
+    assert.deepEqual(
+      refreshedRecordingDraft(
+        recordingDraftOf(DEFAULT_SITE_MEDIA),
+        DEFAULT_SITE_MEDIA,
+        saved,
+      ),
+      recordingDraftOf(saved),
+    );
+  });
+
+  it("keeps only the fields edited locally when a fresh site read arrives", () => {
+    const before = recordingDraftOf(DEFAULT_SITE_MEDIA);
+    const saved = {
+      ...DEFAULT_SITE_MEDIA,
+      recording_keep: "forever" as const,
+      language: "es" as const,
+    };
+    assert.deepEqual(
+      refreshedRecordingDraft(
+        { ...before, days: "x" },
+        DEFAULT_SITE_MEDIA,
+        saved,
+      ),
+      { ...before, days: "x", language: "es" },
+    );
+    assert.deepEqual(
+      refreshedRecordingDraft(
+        { ...before, language: "fr" },
+        DEFAULT_SITE_MEDIA,
+        saved,
+      ),
+      { ...recordingDraftOf(saved), language: "fr" },
+    );
   });
 
   it("shows refused days under the field and other refusals as effects", () => {

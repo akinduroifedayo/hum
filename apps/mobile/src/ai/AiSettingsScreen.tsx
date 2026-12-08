@@ -13,6 +13,7 @@ import {
   recordingDraftOf,
   recordingKeeps,
   type SiteLanguage,
+  type SiteMediaSettings,
   siteToggleRequest,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
@@ -58,6 +59,7 @@ import {
   type Recordings,
   recordingsOf,
   recordingsSaved,
+  refreshedRecordingDraft,
 } from "./model.ts";
 
 const languages = languageOptions();
@@ -125,6 +127,8 @@ export function AiSettingsScreen({
   }, []);
   // A read answers only when no save landed after it was sent.
   const seq = useRef(0);
+  const recordingSeq = useRef(0);
+  const recordingBaseline = useRef<SiteMediaSettings | null>(null);
 
   const refuse = useCallback(() => {
     seq.current++;
@@ -161,16 +165,19 @@ export function AiSettingsScreen({
   }, [api, site.id, refuse]);
 
   const readRecordings = useCallback(() => {
+    const n = ++recordingSeq.current;
     sites.list().then((answer) => {
-      if (!live.current) return;
+      if (!live.current || n !== recordingSeq.current) return;
       if (answer.kind !== "ok") {
         const gone = lostOf(answer);
         if (gone) return lost.current(gone);
       }
       const next = recordingsOf(answer, site.id);
       if (next.kind !== "effect") {
+        const previous = recordingBaseline.current;
+        recordingBaseline.current = next.saved;
         setRecordings(next);
-        setDraft((was) => was ?? recordingDraftOf(next.saved));
+        setDraft((was) => refreshedRecordingDraft(was, previous, next.saved));
         return;
       }
       if (next.effect === "refused") return refuse();
@@ -186,13 +193,16 @@ export function AiSettingsScreen({
     if (recordings.kind !== "loaded") readRecordings();
   }, [fetchView, readRecordings, recordings.kind]);
 
-  useEffect(fetchView, [fetchView]);
-  useEffect(readRecordings, [readRecordings]);
   useEffect(() => {
-    if (reach !== "unreachable") return;
+    if (connection !== "online") return;
+    fetchView();
+    readRecordings();
+  }, [connection, fetchView, readRecordings]);
+  useEffect(() => {
+    if (connection !== "online" || reach !== "unreachable") return;
     const timer = setInterval(retry, RETRY_MS);
     return () => clearInterval(timer);
-  }, [retry, reach]);
+  }, [connection, retry, reach]);
   useBack(onClose);
 
   const say = (text: string, where: "top" | "recordings") => {
@@ -287,6 +297,8 @@ export function AiSettingsScreen({
     if (answer.kind !== "ok" && lostOf(answer)) return failed(answer, "top");
     const result = recordingsSaved(answer);
     if (result.kind === "saved") {
+      recordingSeq.current++;
+      recordingBaseline.current = result.saved;
       setRecordings({ kind: "loaded", saved: result.saved });
       setDraft(recordingDraftOf(result.saved));
       say(aiCopy.recordingsSaved(site.name), "recordings");
