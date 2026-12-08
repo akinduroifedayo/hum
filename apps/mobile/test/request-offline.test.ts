@@ -172,6 +172,56 @@ test("an offline refusal keeps the report until its sender discards it", (t) => 
   );
 });
 
+test("a photo still being sent stops the discard; the report and photo stay (#606)", (t) => {
+  const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
+  t.after(() => store.close());
+  const report = store.create("request", site, fields);
+  const sent = store.create("media", site, {
+    kind: "photo",
+    request_id: report.record_id,
+  });
+  const waiting = store.create("media", site, {
+    kind: "photo",
+    request_id: report.record_id,
+  });
+  store.applyReceipts([
+    {
+      change_id: report.change_id,
+      outcome: "refused",
+      reason: "invalid",
+      detail: "request_paused",
+    },
+  ]);
+  store.markUploading([sent.change_id]);
+  const request = queuedRequests(store, site, members)[0];
+  assert.ok(request);
+
+  assert.equal(discardQueuedRequest(store, request), false);
+  assert.equal(queuedRequests(store, site, members)[0]?.id, report.record_id);
+  assert.deepEqual(
+    store.notApplied().map(({ change }) => change.change_id),
+    [report.change_id],
+  );
+  assert.deepEqual(
+    store
+      .outbox()
+      .filter(({ change }) => change.table === "media")
+      .map(({ change }) => change.change_id)
+      .sort(),
+    [sent.change_id, waiting.change_id].sort(),
+  );
+
+  store.markQueued([sent.change_id]);
+  const again = queuedRequests(store, site, members)[0];
+  assert.ok(again);
+  assert.equal(discardQueuedRequest(store, again), true);
+  assert.deepEqual(queuedRequests(store, site, members), []);
+  assert.equal(
+    store.outbox().some(({ change }) => change.table === "media"),
+    false,
+  );
+});
+
 test("losing the last site keeps a report until discard, then deletes its photo copy", async (t) => {
   const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
   t.after(() => store.close());

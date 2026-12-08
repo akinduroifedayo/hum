@@ -94,29 +94,52 @@ export function queuedRequests(
   return queued;
 }
 
+/**
+ * Discards a refused report with its photos. A photo still being sent can't
+ * be withdrawn, so the discard stops and changes nothing: the report and its
+ * photo stay until the send ends (#606). Returns whether it discarded.
+ */
 export function discardQueuedRequest(
   store: Pick<
     DeviceStore,
-    "discard" | "notApplied" | "outbox" | "withdraw" | "discardRequestCopy"
+    | "discard"
+    | "discardRequestCopy"
+    | "mayWithdraw"
+    | "notApplied"
+    | "outbox"
+    | "withdraw"
   >,
   request: QueuedRequest,
-): void {
+): boolean {
   if (request.copyPaths) {
     store.discardRequestCopy(request.id);
-    return;
+    return true;
   }
   const refusal = request.refusal;
-  if (!refusal || !("change" in refusal)) return;
+  if (!refusal || !("change" in refusal)) return false;
   const refused = new Set(
     store.notApplied().map(({ change }) => change.change_id),
   );
-  for (const { change } of store.outbox()) {
-    if (change.table !== "media" || change.fields.request_id !== request.id)
-      continue;
-    if (refused.has(change.change_id)) store.discard(change.change_id);
-    else store.withdraw(change.change_id);
+  const photos = store
+    .outbox()
+    .map(({ change }) => change)
+    .filter(
+      (change) =>
+        change.table === "media" && change.fields.request_id === request.id,
+    );
+  if (
+    photos.some(
+      ({ change_id }) =>
+        !refused.has(change_id) && !store.mayWithdraw(change_id),
+    )
+  )
+    return false;
+  for (const { change_id } of photos) {
+    if (refused.has(change_id)) store.discard(change_id);
+    else store.withdraw(change_id);
   }
   store.discard(refusal.change.change_id);
+  return true;
 }
 
 /** Take over sends interrupted in a previous session. A live form hands over only an unanswered POST. */
