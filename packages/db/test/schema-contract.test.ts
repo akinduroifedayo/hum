@@ -27,7 +27,7 @@ describe("schema contract", () => {
     assert.deepEqual(await migrate(pool), []);
   });
 
-  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, locked weeks, checklists, contractor guests, labour rates, time categories and time costs, other costs and their categories, comments and their versions, and the notifications class (events, notifications and their items)", async () => {
+  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, locked weeks, checklists, contractor guests, labour rates, time categories and time costs, other costs and their categories, comments and their versions, the notifications class (events, notifications and their items) and notification settings", async () => {
     const res = await pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' ORDER BY table_name`,
@@ -67,6 +67,7 @@ describe("schema contract", () => {
         "notification_item",
         "organisation",
         "person",
+        "person_notification_setting",
         "planner_week",
         "planner_week_baseline",
         "planner_week_change",
@@ -83,6 +84,7 @@ describe("schema contract", () => {
         "site_hold_reasons",
         "site_labour_setting",
         "site_member",
+        "site_notification_setting",
         "site_other_cost_setting",
         "site_priority_setting",
         "site_shift",
