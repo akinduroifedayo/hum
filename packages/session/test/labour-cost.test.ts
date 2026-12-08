@@ -9,6 +9,7 @@ import {
   parseLabourSettingInput,
   savedTimeCategories,
   type TimeCostRow,
+  workOrderCost,
   workOrderLabour,
 } from "../src/labour-cost.ts";
 import type { Role } from "../src/roles.ts";
@@ -380,5 +381,30 @@ describe("a work order's labour (rules 3, 7 and 8)", () => {
       [opened.lines[0]?.cost, opened.lines[0]?.rate, opened.lines[1]?.no_rate],
       ["60.00", undefined, undefined],
     );
+  });
+
+  it("adds the kinds a reader may see into the work order's cost (rules 6 and 7)", () => {
+    const service = { amount: "120.50", lines: 1 };
+    const full = workOrderCost(labourFor(["Manager"]), { services: service });
+    assert.deepEqual(full, {
+      currency: "EUR",
+      labour: { ms: 5_400_000, lines: 2, amount: "60.00" },
+      parts: { amount: "0.00", lines: 0 },
+      services: service,
+      other: { amount: "0.00", lines: 0 },
+      total: "180.50",
+      excludes_labour: false,
+    });
+    // Without access the total leaves labour out, so subtracting gives nothing.
+    const without = workOrderCost(labourFor(["Technician"]), {
+      services: service,
+    });
+    assert.equal(without.labour.amount, undefined);
+    assert.equal("amount" in without.labour, false);
+    assert.equal(without.labour.ms, 5_400_000);
+    assert.equal(without.total, "120.50");
+    assert.equal(without.excludes_labour, true);
+    // Nothing recorded for parts or services yet: zero, never estimated.
+    assert.equal(workOrderCost(labourFor(["Technician"])).total, "0.00");
   });
 });

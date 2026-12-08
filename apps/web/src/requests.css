@@ -593,13 +593,21 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--signal-focus);
+  /* Ink, not cobalt: a text button is not a functional signal (DESIGN.md, #477). */
+  color: var(--text-primary);
   font: inherit;
+  font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
 .req-text-link:hover {
   text-decoration: underline;
+}
+/* The public status page sits outside .shell, so it needs its own ring (#477). */
+.req-text-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-ring-gap);
 }
 .req-refusal-title {
   margin: 0;

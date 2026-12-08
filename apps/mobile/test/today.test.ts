@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after, describe, it } from "node:test";
+import { after, describe, it, mock } from "node:test";
 import { type Role, siteToday } from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
@@ -52,6 +52,13 @@ const dirs: string[] = [];
 after(() => {
   for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// A fixed clock at midday on the site (#483). On the real clock, tests that
+// look an hour ahead failed between 23:00 and midnight Chicago time, when that
+// hour fell on the next site day.
+const FIXED_NOW = new Date("2026-12-03T18:00:00.000Z");
+mock.timers.enable({ apis: ["Date"], now: FIXED_NOW });
+after(() => mock.timers.reset());
 
 const now = new Date();
 const TODAY = siteToday(now, TZ);
@@ -559,15 +566,11 @@ describe("the product lead's calls on today's list (#161)", () => {
     assert.deepEqual(nextShift.sections.done, []);
   });
 
-  it("shows as done what I marked Complete today, even once Closed, from the status history", ({
-    mock,
-  }) => {
+  it("shows as done what I marked Complete today, even once Closed, from the status history", (t) => {
     // Two minutes into the site's day. Closing after midnight does not move
     // yesterday's completion into today's list.
-    mock.timers.enable({
-      apis: ["Date"],
-      now: new Date("2026-12-07T06:02:00Z"),
-    });
+    mock.timers.setTime(new Date("2026-12-07T06:02:00Z").getTime());
+    t.after(() => mock.timers.setTime(FIXED_NOW.getTime()));
     const store = phone([
       order(CLOSED_TODAY, "WO-1064", { status: "closed", lead_id: MARCO }),
       order(CLOSED_YESTERDAY, "WO-1065", { status: "closed" }),

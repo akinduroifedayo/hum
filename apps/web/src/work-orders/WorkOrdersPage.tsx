@@ -1,6 +1,7 @@
 import {
   type Action,
   checkList,
+  closeOutMay,
   closeOutRole,
   confirmForCandidates,
   currentSite,
@@ -940,9 +941,22 @@ export function WorkOrdersPage({
       onClose={compact ? closeQueue : undefined}
     />
   );
-  const mayHereOrder = order
+  // Start, Complete and confirm-for count every role the person holds,
+  // company level too (sites rule 11), as the phone does.
+  const closeMay = order
+    ? closeOutMay({
+        plan: order,
+        crews: plan.crews,
+        viewer: { id: personId, roles },
+      })
+    : null;
+  const mayOrder = order
     ? mayForOrder(order, may, { personId, roles }, plan.crews)
     : may;
+  const mayHereOrder = (action: Action) =>
+    closeMay && action === "startAndCompleteWork"
+      ? closeMay.complete
+      : mayOrder(action);
   const options =
     order && detail
       ? moveOptions(
@@ -953,20 +967,14 @@ export function WorkOrdersPage({
         )
       : [];
   const planning = order ? mayPlan(order, may) : false;
-  // `may` reads site actions from site roles only (`mayHere`); the phone's
-  // view also counts a company role (#385).
-  const closeRole = order
-    ? closeOutRole(order.status, {
-        complete: mayHereOrder("startAndCompleteWork"),
-        confirmFor: may("confirmCloseOutForTechnician"),
-      })
-    : "read";
+  const closeRole =
+    order && closeMay ? closeOutRole(order.status, closeMay) : "read";
   const confirmation = detail
     ? draftConfirmation(
         detail,
         personId,
         closeRole,
-        may("confirmCloseOutForTechnician"),
+        closeMay?.confirmFor ?? false,
       )
     : { role: closeRole, speakerId: undefined };
   const closing =
