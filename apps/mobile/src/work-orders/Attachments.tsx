@@ -305,8 +305,13 @@ export function Attachments({
     player.play();
   };
   const seek = (row: AttachmentRow, ms: number) => {
+    // Expo keeps an ended Android player seekable, though isLoaded is false.
+    const ended =
+      playingId === row.id &&
+      failedId !== row.id &&
+      playing.playbackState === "ended";
     if (!load(row)) return;
-    if (player.isLoaded) void player.seekTo(ms / 1000);
+    if (player.isLoaded || ended) void player.seekTo(ms / 1000);
     else pendingSeek.current = ms / 1000;
   };
   useEffect(() => {
