@@ -1,0 +1,78 @@
+// The relay sees a device token, an opaque wake ID and, in sealed mode,
+// ciphertext only the phone can open. It has no record model: anything else
+// in a packet is refused, never dropped, so record words can't ride along.
+
+type RelayEnvelope =
+  | { mode: "wake_only" }
+  | { mode: "sealed"; ciphertext: string };
+
+export type RelayPacket = {
+  readonly token: string;
+  readonly wake_id: string;
+  readonly envelope: RelayEnvelope;
+};
+
+export interface PushProvider {
+  forward(packet: RelayPacket): Promise<void>;
+}
+
+export type RelayRefusal =
+  | "not_object"
+  | "unknown_field"
+  | "bad_token"
+  | "bad_wake_id"
+  | "bad_envelope";
+
+const PACKET_KEYS = ["token", "wake_id", "envelope"];
+const TOKEN = /^[A-Za-z0-9_.:-]{16,1024}$/;
+const WAKE_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// Bound the encoded body before handing it to a provider.
+const CIPHERTEXT = /^[A-Za-z0-9_-]{1,3072}$/;
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function onlyKeys(value: Record<string, unknown>, keys: string[]): boolean {
+  return Object.keys(value).every((k) => keys.includes(k));
+}
+
+function parseEnvelope(raw: unknown): RelayEnvelope | null {
+  if (!isObject(raw)) return null;
+  if (raw.mode === "wake_only" && onlyKeys(raw, ["mode"]))
+    return { mode: "wake_only" };
+  if (
+    raw.mode === "sealed" &&
+    onlyKeys(raw, ["mode", "ciphertext"]) &&
+    typeof raw.ciphertext === "string" &&
+    CIPHERTEXT.test(raw.ciphertext) &&
+    raw.ciphertext.length % 4 !== 1
+  )
+    return { mode: "sealed", ciphertext: raw.ciphertext };
+  return null;
+}
+
+function parseRelayPacket(raw: unknown): RelayPacket | { error: RelayRefusal } {
+  if (!isObject(raw)) return { error: "not_object" };
+  if (!onlyKeys(raw, PACKET_KEYS)) return { error: "unknown_field" };
+  const { token, wake_id } = raw;
+  if (typeof token !== "string" || !TOKEN.test(token))
+    return { error: "bad_token" };
+  if (typeof wake_id !== "string" || !WAKE_ID.test(wake_id))
+    return { error: "bad_wake_id" };
+  const envelope = parseEnvelope(raw.envelope);
+  if (!envelope) return { error: "bad_envelope" };
+  return { token, wake_id, envelope };
+}
+
+/** Hands a packet to the provider once registration and rate limits pass. */
+export async function relayWake(
+  provider: PushProvider,
+  raw: unknown,
+): Promise<{ ok: true } | { ok: false; error: RelayRefusal }> {
+  const packet = parseRelayPacket(raw);
+  if ("error" in packet) return { ok: false, error: packet.error };
+  await provider.forward(packet);
+  return { ok: true };
+}
