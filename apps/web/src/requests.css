@@ -603,6 +603,12 @@
 .req-text-link:hover {
   text-decoration: underline;
 }
+/* The public status page sits outside .shell, so it needs its own ring (#477). */
+.req-text-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-ring-gap);
+}
 .req-refusal-title {
   margin: 0;
   font-size: var(--type-body-size);
