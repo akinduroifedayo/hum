@@ -8,9 +8,11 @@ import {
   DeviceStore,
   type MediaParts,
   type MediaTransport,
+  pruneVerifiedFiles,
   SyncEngine,
   type Transport,
   TransportError,
+  uploadMedia,
 } from "../src/device/index.ts";
 import { nodeSqliteDriver } from "../src/device/node-sqlite.ts";
 import type {
@@ -179,14 +181,23 @@ function phone(hum: FakeHum) {
       await handle.close();
     }
   };
+  const deleted: string[] = [];
+  const deleteFile = async (file: string) => {
+    deleted.push(file);
+    await fs.promises.rm(file, { force: true });
+  };
   const open = () => {
     const store = DeviceStore.open(nodeSqliteDriver(dbPath));
     return {
       store,
-      engine: new SyncEngine(store, hum, 50, { transport: hum, readPart }),
+      engine: new SyncEngine(store, hum, 50, {
+        transport: hum,
+        readPart,
+        deleteFile,
+      }),
     };
   };
-  const device = { ...open(), dir };
+  const device = { ...open(), dir, deleted, deleteFile };
   return {
     device,
     restart() {
@@ -201,7 +212,7 @@ function phone(hum: FakeHum) {
       const parts: Uint8Array[] = [];
       for (let at = 0; at < size; at += PART)
         parts.push(bytes.subarray(at, at + PART));
-      return device.store.attachMedia({
+      const { media_id } = device.store.attachMedia({
         siteId: SITE,
         recordTable: "work_order",
         recordId: ORDER,
@@ -215,7 +226,8 @@ function phone(hum: FakeHum) {
           duration_ms: null,
           digest: digest ?? mediaDigest(parts.map((p) => sha256(p))),
         },
-      }).media_id;
+      });
+      return { id: media_id, file };
     },
   };
 }
@@ -261,7 +273,7 @@ describe("a phone's photos and recordings (#160, WO rule 20)", () => {
     await uploader.device.engine.push();
     await uploader.device.engine.uploadMedia();
     // The second file's details reach Hum; its bytes don't, yet.
-    const lost = uploader.take(PART + 10);
+    const lost = uploader.take(PART + 10).id;
     await uploader.device.engine.push();
     hum.missing.add(lost);
     await uploader.device.engine.pull();
@@ -317,7 +329,7 @@ describe("a phone's photos and recordings (#160, WO rule 20)", () => {
   it("resumes after a restart from the parts Hum holds, sending each part once more at most", async () => {
     const hum = new FakeHum();
     const p = phone(hum);
-    const id = p.take(PART * 4);
+    const id = p.take(PART * 4).id;
     await p.device.engine.push();
     hum.loseNextPartReply = true;
     const realPut = hum.putMediaPart.bind(hum);
@@ -345,7 +357,7 @@ describe("a phone's photos and recordings (#160, WO rule 20)", () => {
   it("asks Hum to check a file again when every part is in but the reply that verified it was lost", async () => {
     const hum = new FakeHum();
     const p = phone(hum);
-    const id = p.take(1000);
+    const id = p.take(1000).id;
     await p.device.engine.push();
     hum.loseNextPartReply = true;
     assert.equal(await p.device.engine.uploadMedia(), false);
@@ -388,7 +400,7 @@ describe("a phone's photos and recordings (#160, WO rule 20)", () => {
     const hum = new FakeHum();
     const p = phone(hum);
     await p.device.engine.pull();
-    const id = p.take(1000);
+    const id = p.take(1000).id;
     await p.device.engine.push();
     hum.gone.add(id);
     assert.equal(await p.device.engine.uploadMedia(), true);
@@ -410,3 +422,89 @@ describe("a phone's photos and recordings (#160, WO rule 20)", () => {
     assert.equal(p.device.store.mediaInFlight(), 0);
   });
 });
+
+describe("a phone's copy of a file Hum verified (#282)", () => {
+  const item = (store: DeviceStore, id: string) =>
+    store.mediaOn("work_order", ORDER).find((m) => m.id === id);
+
+  it("deletes the copy once Hum verifies the whole file, and reads it from Hum after", async () => {
+    const hum = new FakeHum();
+    const p = phone(hum);
+    const sent = p.take(PART + 10);
+    await p.device.engine.push();
+    // Its details haven't reached Hum yet.
+    const waiting = p.take(1000);
+    assert.equal(await p.device.engine.uploadMedia(), true);
+
+    assert.ok(hum.verified.has(sent.id));
+    assert.equal(fs.existsSync(sent.file), false);
+    assert.equal(item(p.device.store, sent.id)?.path, null);
+    assert.equal(item(p.device.store, sent.id)?.verified, true);
+    assert.equal(fs.existsSync(waiting.file), true);
+    assert.equal(item(p.device.store, waiting.id)?.path, waiting.file);
+  });
+
+  it("keeps the copy of a file Hum hasn't verified", async () => {
+    const hum = new FakeHum();
+    const p = phone(hum);
+    const bad = p.take(1000, "0".repeat(64));
+    const cut = p.take(PART * 2);
+    await p.device.engine.push();
+    let puts = 0;
+    const realPut = hum.putMediaPart.bind(hum);
+    hum.putMediaPart = async (...args) => {
+      if (args[0] === cut.id && ++puts === 2) {
+        hum.offline = true;
+        throw new TransportError("offline");
+      }
+      return realPut(...args);
+    };
+    assert.equal(await p.device.engine.uploadMedia(), false);
+
+    assert.deepEqual(p.device.deleted, []);
+    for (const { id, file } of [bad, cut]) {
+      assert.equal(fs.existsSync(file), true);
+      assert.equal(item(p.device.store, id)?.path, file);
+      assert.equal(item(p.device.store, id)?.verified, false);
+    }
+  });
+
+  it("finishes after a crash between deleting the copy and forgetting it, and does nothing more on a rerun", async () => {
+    const hum = new FakeHum();
+    const p = phone(hum);
+    const { id, file } = p.take(1000);
+    await p.device.engine.push();
+    // Verified, then the copy deleted and the app stopped before it forgot the path.
+    await uploadOnly(p.device.store, hum, file);
+    assert.equal(item(p.device.store, id)?.verified, true);
+    fs.rmSync(file);
+
+    await pruneVerifiedFiles(p.device.store, p.device.deleteFile);
+    assert.equal(item(p.device.store, id)?.path, null);
+    await pruneVerifiedFiles(p.device.store, p.device.deleteFile);
+    assert.deepEqual(p.device.deleted, [file]);
+  });
+
+  it("keeps the copy for the next round when it can't be deleted", async () => {
+    const hum = new FakeHum();
+    const p = phone(hum);
+    const { id, file } = p.take(1000);
+    await p.device.engine.push();
+    await uploadOnly(p.device.store, hum, file);
+
+    await pruneVerifiedFiles(p.device.store, () =>
+      Promise.reject(new Error("busy")),
+    );
+    assert.equal(item(p.device.store, id)?.path, file);
+    await pruneVerifiedFiles(p.device.store, p.device.deleteFile);
+    assert.equal(item(p.device.store, id)?.path, null);
+    assert.equal(fs.existsSync(file), false);
+  });
+});
+
+/** Uploads with no prune step, as a phone that stopped right after Hum verified. */
+async function uploadOnly(store: DeviceStore, hum: FakeHum, file: string) {
+  await uploadMedia(store, hum, async (_, offset, length) =>
+    new Uint8Array(fs.readFileSync(file).subarray(offset, offset + length)),
+  );
+}
