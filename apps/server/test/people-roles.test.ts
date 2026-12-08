@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { createRecord, readAuditTrail, withActor } from "@hum/db";
 import {
   parsePeopleView,
@@ -647,6 +648,80 @@ describe("changing roles (#67, Roles rules 6 and 9, Sites rule 11, Foundation ru
     await signIn(true);
     assert.equal(await requesters(), 0);
     assert.equal((await signIn(false)).requester_roles_ended, 0);
+  });
+
+  it("sign-in shutdown keeps a Technician role written while it waits for the person lock", async () => {
+    const created = await call("POST", "/api/sites", ada, {
+      name: "Role Change Plant",
+      code: "R03",
+      time_zone: "America/Chicago",
+      currency: "USD",
+    });
+    assert.equal(created.status, 201, await created.clone().text());
+    const { id: site } = (await created.json()) as { id: string };
+    const signIn = (on: boolean) =>
+      call("PATCH", `/api/sites/${site}`, ada, {
+        request_sign_in_required: on,
+      });
+    assert.equal((await signIn(true)).status, 200);
+    const person = await h.person("Sam Role Change");
+    await changed(ada, person, {
+      scope: "site",
+      site_id: site,
+      roles: ["Requester"],
+      from: [],
+    });
+    const credentials = await signedIn(person);
+
+    async function waitForBlockedBy(blockers: number[]) {
+      const deadline = Date.now() + 5000;
+      do {
+        const { rows } = await h.pool.query<{ pid: number }>(
+          `SELECT pid FROM pg_stat_activity WHERE datname = current_database()
+             AND pg_blocking_pids(pid) && $1::int[]`,
+          [blockers],
+        );
+        const waiter = rows.find(({ pid }) => !blockers.includes(pid));
+        if (waiter) return waiter.pid;
+        await delay(10);
+      } while (Date.now() < deadline);
+      assert.fail("expected the request to wait for the person lock");
+    }
+
+    const pending: ReturnType<typeof call>[] = [];
+    const { edit, off } = await withActor(h.pool, h.admin, async (tx) => {
+      const held = await tx.client.query<{ pid: number }>(
+        "SELECT pg_backend_pid() AS pid FROM person WHERE id = $1 FOR NO KEY UPDATE",
+        [person],
+      );
+      const holder = held.rows[0]?.pid;
+      assert.ok(holder);
+      const edit = change(ada, person, {
+        scope: "site",
+        site_id: site,
+        roles: ["Technician"],
+        from: ["Requester"],
+      });
+      pending.push(edit);
+      const editor = await waitForBlockedBy([holder]);
+      const off = signIn(false);
+      pending.push(off);
+      await waitForBlockedBy([holder, editor]);
+      return { edit, off };
+    }).finally(async () => {
+      // The transaction has committed or rolled back, releasing the lock.
+      await Promise.allSettled(pending);
+    });
+
+    const edited = await edit;
+    assert.equal(edited.status, 200, await edited.clone().text());
+    const stopped = await off;
+    assert.equal(stopped.status, 200, await stopped.clone().text());
+    const result = (await stopped.json()) as { requester_roles_ended: number };
+    assert.equal(result.requester_roles_ended, 0);
+    assert.deepEqual(await rolesBySite(credentials), {
+      [site]: ["Technician"],
+    });
   });
 
   it("a membership with no role opens no records and lists no one", async () => {

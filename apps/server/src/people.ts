@@ -502,13 +502,10 @@ export async function endRequesterRoles(
   actorId: string,
   siteId: string,
 ): Promise<number> {
-  const rows = await tx.client.query<{
-    id: string;
-    person_id: string;
-    roles: string[];
-    active: boolean;
-  }>(
-    `SELECT m.id, m.person_id, m.roles, p.access_ended_at IS NULL AS active
+  // The caller holds the site lock. Role removal and access changes can
+  // still run, so read the membership and access after locking the person.
+  const candidates = await tx.client.query<{ person_id: string }>(
+    `SELECT m.person_id
      FROM site_member m JOIN person p ON p.id::text = m.person_id
      WHERE m.site_id = $1 AND m.deleted_at IS NULL
        AND 'Requester' = ANY(m.roles) AND p.deleted_at IS NULL
@@ -516,8 +513,21 @@ export async function endRequesterRoles(
     [siteId],
   );
   let ended = 0;
-  for (const row of rows.rows) {
-    await lockPerson(tx, row.person_id);
+  for (const { person_id: personId } of candidates.rows) {
+    await lockPerson(tx, personId);
+    const { rows } = await tx.client.query<{
+      id: string;
+      roles: string[];
+      active: boolean;
+    }>(
+      `SELECT m.id, m.roles, p.access_ended_at IS NULL AS active
+       FROM person p JOIN site_member m ON m.person_id = p.id::text
+       WHERE m.site_id = $1 AND p.id = $2 AND m.deleted_at IS NULL
+         AND 'Requester' = ANY(m.roles) AND p.deleted_at IS NULL`,
+      [siteId, personId],
+    );
+    const row = rows[0];
+    if (!row) continue;
     // i18n-ignore: a role key, not words
     const rest = row.roles.filter((r) => r !== "Requester");
     if (rest.length === 0)
@@ -540,16 +550,16 @@ export async function endRequesterRoles(
        FROM person p
        LEFT JOIN login l ON l.person_id = p.id AND l.deleted_at IS NULL
        WHERE p.id = $1`,
-      [row.person_id],
+      [personId],
     );
     const person = left.rows[0];
     if (!person || person.company_role !== null || person.sites > 0) continue;
-    await updateRecord(tx, "person", row.person_id, {
+    await updateRecord(tx, "person", personId, {
       access_ended_at: new Date(),
       access_ended_by: actorId,
       access_generation: person.generation + 1,
     });
-    await endOpenSessions(tx, row.person_id, "access_ended");
+    await endOpenSessions(tx, personId, "access_ended");
     if (person.login_id && person.link_kind)
       await updateRecord(tx, "login", person.login_id, NO_LINK);
   }
@@ -638,6 +648,7 @@ async function changeSiteRoles(
   actor: PersonRoles,
   record: PersonRecord,
   change: Extract<RoleChange, { scope: "site" }>,
+  requesterProblem: PeopleError | null,
 ): Promise<PeopleError | null> {
   const site = await tx.client.query(
     `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
@@ -665,8 +676,7 @@ async function changeSiteRoles(
         field: "roles",
         problem: "requester_company_role",
       };
-    const problem = await requesterSitesProblem(tx, [change.site_id]);
-    if (problem) return problem;
+    if (requesterProblem) return requesterProblem;
   }
   if (!row)
     await createRecord(tx, "site_member", {
@@ -1051,6 +1061,22 @@ export function createPeopleService({
         pool,
         actorId,
         async (tx): Promise<PeopleError | null> => {
+          // Site sign-in shutdown locks the site before any person. Keep
+          // that order here and report validation in changeSiteRoles.
+          let requesterProblem: PeopleError | null = null;
+          if (change.scope === "site") {
+            if (change.roles.includes("Requester")) {
+              requesterProblem = await requesterSitesProblem(tx, [
+                change.site_id,
+              ]);
+            } else if (change.roles.length > 0 && change.from.length === 0) {
+              // A new membership also locks its site via the foreign key.
+              await tx.client.query(
+                "SELECT 1 FROM site WHERE id = $1 FOR KEY SHARE",
+                [change.site_id],
+              );
+            }
+          }
           await lockPerson(tx, personId);
           if (change.scope === "company") await lockOrganisation(tx, personId);
           const access = await readPersonAccess(tx.client, actorId, personId);
@@ -1067,7 +1093,14 @@ export function createPeopleService({
           );
           return change.scope === "company"
             ? changeCompanyRole(tx, actor, record, change)
-            : changeSiteRoles(tx, actorId, actor, record, change);
+            : changeSiteRoles(
+                tx,
+                actorId,
+                actor,
+                record,
+                change,
+                requesterProblem,
+              );
         },
       );
       if (done) return done;
