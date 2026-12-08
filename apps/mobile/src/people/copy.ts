@@ -160,6 +160,15 @@ export const addPerson = {
       "mobile.people.copy.addPerson.problems.requesterNoSignIn",
     ),
     requesterAlone: t("mobile.people.copy.addPerson.problems.requesterAlone"),
+    requesterCompanyRole: (name: string) =>
+      t("mobile.people.copy.addPerson.problems.requesterCompanyRole", {
+        name,
+      }),
+    companyRoleRequester: (name: string, site: string) =>
+      t("mobile.people.copy.addPerson.problems.companyRoleRequester", {
+        name,
+        site,
+      }),
     emailTaken: (organisation: string) =>
       t("mobile.people.copy.addPerson.problems.emailTaken", { organisation }),
     failed: t("mobile.people.copy.addPerson.problems.failed"),

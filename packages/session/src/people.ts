@@ -228,7 +228,6 @@ export function toggleSiteRole(held: readonly Role[], role: Role): Role[] {
   return inRoleOrder([...held.filter((r) => r !== "Requester"), role]);
 }
 
-/** Requester with another role at the same site (#287). */
 /**
  * What a pick in the site role picker cleared, for the one polite line under
  * the group (DESIGN.md › Requester in the role picker): picking Requester
@@ -247,8 +246,43 @@ export function roleToggleNotice(
   return held.includes("Requester") ? "requester_cleared" : null;
 }
 
+/** Requester with another role at the same site (#287). */
 export function requesterCombined(held: readonly Role[]): boolean {
   return held.includes("Requester") && held.length > 1;
+}
+
+/**
+ * The first site where they hold Requester, by code. A company-level role
+ * waits until it is removed (#287): it already makes them a member there.
+ */
+export function requesterSite(
+  person: Pick<PersonDetail, "sites">,
+): PersonSite | null {
+  // i18n-ignore: a role key, not words
+  return person.sites.find((s) => s.roles.includes("Requester")) ?? null;
+}
+
+/**
+ * Why a role edit is refused before it is sent (#287): a company-level role
+ * makes them a member of every site (Sites rule 11), so Requester at a site
+ * and a company-level role are never held together.
+ */
+export function roleEditProblem(
+  person: Pick<PersonDetail, "company_role" | "sites">,
+  edit: RoleChange,
+): "requester_company_role" | "company_role_requester" | null {
+  if (edit.scope === "company")
+    return edit.role !== null &&
+      edit.role !== edit.from &&
+      requesterSite(person) !== null
+      ? "company_role_requester"
+      : null;
+  // i18n-ignore: a role key, not words
+  const adding =
+    edit.roles.includes("Requester") && !edit.from.includes("Requester");
+  return adding && person.company_role !== null
+    ? "requester_company_role"
+    : null;
 }
 
 export function sameRoles(a: readonly Role[], b: readonly Role[]): boolean {
@@ -352,6 +386,10 @@ export type PersonProblem =
   | "requester_no_sign_in"
   /** Requester with another role at the same site (#287). */
   | "requester_alone"
+  /** Requester at a site for someone with a company-level role (#287). */
+  | "requester_company_role"
+  /** A company-level role for someone holding Requester at a site (#287). */
+  | "company_role_requester"
   | "duplicate_site";
 
 /** The person already holding an email, for the offer to restore them. */
@@ -586,6 +624,12 @@ export function addPersonProblem(
     return { field: "roles", problem: "requester_no_sign_in" };
   if (request.sites.some((s) => requesterCombined(s.roles)))
     return { field: "roles", problem: "requester_alone" };
+  // i18n-ignore: a role key, not words
+  if (
+    request.company_role &&
+    request.sites.some((s) => s.roles.includes("Requester"))
+  )
+    return { field: "roles", problem: "requester_company_role" };
   const ids = request.sites.map((s) => s.site_id.toLowerCase());
   if (new Set(ids).size !== ids.length)
     return { field: "sites", problem: "duplicate_site" };

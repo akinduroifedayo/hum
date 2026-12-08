@@ -545,6 +545,22 @@ async function changeCompanyRole(
   const current = companyRole(record);
   if (current === change.role) return null;
   if (current !== change.from) return { error: "roles_changed" };
+  // A company-level role waits until their Requester roles are removed: it
+  // already makes them a member of every site (#287, Sites rule 11).
+  if (change.role !== null) {
+    const requester = await tx.client.query(
+      `SELECT 1 FROM site_member
+       WHERE person_id = $1 AND deleted_at IS NULL AND 'Requester' = ANY(roles)
+       LIMIT 1`,
+      [record.id],
+    );
+    if (requester.rowCount)
+      return {
+        error: "invalid",
+        field: "roles",
+        problem: "company_role_requester",
+      };
+  }
   if (current === "Admin" && !(await anotherCompanyAdmin(tx, record.id)))
     return { error: "last_admin" };
   await updateRecord(tx, "person", record.id, { company_role: change.role });
@@ -577,6 +593,13 @@ async function changeSiteRoles(
   // Requester is given only where the site requires sign-in (#287). One they
   // already hold is left to them.
   if (change.roles.includes("Requester") && !current.includes("Requester")) {
+    // A company-level role already makes them a member here.
+    if (companyRole(record))
+      return {
+        error: "invalid",
+        field: "roles",
+        problem: "requester_company_role",
+      };
     const problem = await requesterSitesProblem(tx, [change.site_id]);
     if (problem) return problem;
   }

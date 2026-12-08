@@ -7,12 +7,13 @@ import {
   type PeopleView,
   type PersonDetail,
   type PersonRow,
+  requesterSite,
   roleName,
   type SessionView,
   signInLockedUntil,
 } from "@hum/session";
 import type { PeopleAnswer } from "./api.ts";
-import { linkStep, peopleScreen, personScreen } from "./copy.ts";
+import { addPerson, linkStep, peopleScreen, personScreen } from "./copy.ts";
 
 /**
  * What a people answer means for a screen. `refused`: the person's roles no
@@ -51,6 +52,38 @@ export function outcome<T>(answer: PeopleAnswer<T>): Outcome<T> {
 }
 
 /** The answer refuses Requester at a site that doesn't require sign-in (#287). */
+/** A role edit refused because Requester and a company-level role never mix (#287). */
+export type CompanyRequesterProblem =
+  | "requester_company_role"
+  | "company_role_requester";
+
+/** The problem when the server refused one, else null. */
+export function companyRequesterRefused<T>(
+  answer: PeopleAnswer<T>,
+): CompanyRequesterProblem | null {
+  if (answer.kind !== "refused" || answer.error.error !== "invalid")
+    return null;
+  const { problem } = answer.error;
+  return problem === "requester_company_role" ||
+    problem === "company_role_requester"
+    ? problem
+    : null;
+}
+
+/** The message for that refusal, naming the person and their Requester site. */
+export function companyRequesterText(
+  person: Pick<PersonDetail, "name" | "sites">,
+  problem: CompanyRequesterProblem,
+): string {
+  const name = firstName(person.name);
+  return problem === "requester_company_role"
+    ? addPerson.problems.requesterCompanyRole(name)
+    : addPerson.problems.companyRoleRequester(
+        name,
+        requesterSite(person)?.name ?? "",
+      );
+}
+
 export function requesterRefused<T>(answer: PeopleAnswer<T>): boolean {
   return (
     answer.kind === "refused" &&

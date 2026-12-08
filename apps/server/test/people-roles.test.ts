@@ -515,6 +515,57 @@ describe("changing roles (#67, Roles rules 6 and 9, Sites rule 11, Foundation ru
       added.sites.map((s) => [s.id, s.roles]),
       [[site, ["Requester"]]],
     );
+
+    // A company-level role already makes them a member of every site, so the
+    // two are never held together, either way round (#287).
+    const companyWhileRequester = await change(ada, requester, {
+      scope: "company",
+      role: "Viewer",
+      from: null,
+    });
+    assert.equal(companyWhileRequester.status, 400);
+    assert.deepEqual(await companyWhileRequester.json(), {
+      error: "invalid",
+      field: "roles",
+      problem: "company_role_requester",
+    });
+    const company = await h.person("Uma Company");
+    await changed(ada, company, {
+      scope: "company",
+      role: "Viewer",
+      from: null,
+    });
+    const requesterWhileCompany = await change(ada, company, giveRequester);
+    assert.equal(requesterWhileCompany.status, 400);
+    assert.deepEqual(await requesterWhileCompany.json(), {
+      error: "invalid",
+      field: "roles",
+      problem: "requester_company_role",
+    });
+    const bothInvite = await call("POST", "/api/people", ada, {
+      name: "Lee Both",
+      email: "lee.both@example.test",
+      company_role: "Viewer",
+      sites: [{ site_id: site, roles: ["Requester"] }],
+    });
+    assert.equal(bothInvite.status, 400);
+    assert.deepEqual(await bothInvite.json(), {
+      error: "invalid",
+      field: "roles",
+      problem: "requester_company_role",
+    });
+    // Once Requester is removed, the company-level role is given.
+    await changed(ada, requester, {
+      scope: "site",
+      site_id: site,
+      roles: [],
+      from: ["Requester"],
+    });
+    await changed(ada, requester, {
+      scope: "company",
+      role: "Viewer",
+      from: null,
+    });
   });
 
   it("a membership with no role opens no records and lists no one", async () => {

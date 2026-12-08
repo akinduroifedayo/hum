@@ -2013,6 +2013,10 @@ export const mobile = {
     "Requester is only for sites that require sign-in to make a request.",
   "mobile.people.copy.addPerson.problems.requesterAlone":
     "Requester can’t be combined with another role at the same site. Members can already report a problem.",
+  "mobile.people.copy.addPerson.problems.requesterCompanyRole":
+    "{name} is already a member here through their company role. Members can report problems without the Requester role.",
+  "mobile.people.copy.addPerson.problems.companyRoleRequester":
+    "Remove {name}’s Requester role at {site} first.",
   "mobile.people.copy.addPerson.problems.duplicateSite":
     "Give each site its roles once.",
   "mobile.people.copy.addPerson.problems.emailTaken":

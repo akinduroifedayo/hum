@@ -54,6 +54,8 @@ import {
 } from "./copy.ts";
 import { GuestEndDate } from "./GuestEndDate";
 import {
+  companyRequesterRefused,
+  companyRequesterText,
   endingRoles,
   expiredInvite,
   firstName,
@@ -243,6 +245,12 @@ export function PersonScreen({
       // reload drops Requester from what the sheet offers (#287).
       if (requesterRefused(answer)) {
         setNotice(addPerson.problems.requesterNoSignIn);
+        return load();
+      }
+      // Their roles changed elsewhere since the screen loaded (#287).
+      const mixed = companyRequesterRefused(answer);
+      if (mixed && detail) {
+        setNotice(companyRequesterText(detail, mixed));
         return load();
       }
       if (!settle(result, action)) return;

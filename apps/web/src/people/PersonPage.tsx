@@ -4,12 +4,15 @@ import {
   mayMakeRoleEdit,
   openRoleEdit,
   type PersonDetail,
+  type PersonProblem,
   type PersonWithLink,
   type Role,
   type RoleChangeAnswer,
   type RoleEdit,
   type RoleToggleNotice,
+  requesterSite,
   roleEditChange,
+  roleEditProblem,
   roleName,
   rolesOfferedAt,
   roleToggleNotice,
@@ -118,6 +121,14 @@ function ChangeButton({
   );
 }
 
+/** A refused role edit's message, naming the person and their Requester site. */
+function roleProblemMessage(person: PersonDetail, problem: PersonProblem) {
+  return personProblemMessage("roles", problem, {
+    name: firstName(person.name),
+    site: requesterSite(person)?.name,
+  });
+}
+
 /** The #51 role picker, inline under the row it changes (51-02). */
 function RoleEditor({
   person,
@@ -140,6 +151,14 @@ function RoleEditor({
     setCleared(null);
     onSave(next);
   };
+  // Requester at a site and a company-level role are never held together
+  // (#287): the editor says so and doesn't save.
+  const refused = roleEditProblem(person, roleEditChange(edit));
+  const refusal = refused ? (
+    <p className="person-note" role="status">
+      {roleProblemMessage(person, refused)}
+    </p>
+  ) : null;
   const actions = (save: boolean, canRemoveSiteRoles = false) => (
     <div className="role-editor-actions">
       {canRemoveSiteRoles ? (
@@ -191,7 +210,8 @@ function RoleEditor({
             edit.role ? () => onEdit({ ...edit, role: null }) : undefined
           }
         />
-        {actions(edit.role !== edit.from)}
+        {refusal}
+        {actions(edit.role !== edit.from && !refused)}
       </div>
     );
   const site =
@@ -236,7 +256,8 @@ function RoleEditor({
       {person.company_role && edit.from.length > 0 ? (
         <p className="person-note">{peopleCopy.companyRoleStillApplies}</p>
       ) : null}
-      {actions(edit.roles.length > 0, edit.from.length > 0)}
+      {refusal}
+      {actions(edit.roles.length > 0 && !refused, edit.from.length > 0)}
     </div>
   );
 }
@@ -626,14 +647,19 @@ export function PersonPage({
         if (
           failure.error === "roles_changed" ||
           (failure.error === "invalid" &&
-            failure.problem === "requester_no_sign_in")
+            (failure.problem === "requester_no_sign_in" ||
+              failure.problem === "requester_company_role" ||
+              failure.problem === "company_role_requester"))
         ) {
-          // Sign-in may have been turned off at the site since the page
-          // loaded: reloading drops Requester from what it offers (#287).
+          // Sign-in may have been turned off at the site, or their roles
+          // changed elsewhere, since the page loaded: reloading brings what
+          // it offers up to date (#287).
           notify(
-            failure.error === "invalid"
-              ? personProblemMessage(failure.field, failure.problem)
-              : peopleCopy.staleRoles,
+            failure.error !== "invalid"
+              ? peopleCopy.staleRoles
+              : page.kind === "ready"
+                ? roleProblemMessage(page.person, failure.problem)
+                : personProblemMessage(failure.field, failure.problem),
           );
           void load().then((person) => {
             if (person) onChanged(person);
@@ -648,7 +674,7 @@ export function PersonPage({
         if (result.error.error !== "no_connection") load();
       }
     },
-    [load, notify, onChanged, onFailure, onRolesChanged],
+    [load, notify, onChanged, onFailure, onRolesChanged, page],
   );
 
   const run = (action: Exclude<PersonAction, "roles">) => {

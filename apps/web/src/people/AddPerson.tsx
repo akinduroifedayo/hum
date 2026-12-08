@@ -237,7 +237,9 @@ export function AddPerson({
   };
   const rolesError =
     problem && (problem.field === "roles" || problem.field === "sites")
-      ? personProblemMessage(problem.field, problem.problem)
+      ? personProblemMessage(problem.field, problem.problem, {
+          name: firstName(values.name),
+        })
       : null;
   const holder = taken?.person ?? null;
   const restoring = holder?.access === "ended";

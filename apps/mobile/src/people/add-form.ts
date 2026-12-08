@@ -12,6 +12,7 @@ import {
 import { firstRun } from "../auth/copy.ts";
 import type { PeopleAnswer } from "./api.ts";
 import { addPerson } from "./copy.ts";
+import { firstName } from "./model.ts";
 
 /** The roles given at one site. */
 export interface Grant {
@@ -87,7 +88,11 @@ export function addRequest(state: AddFormState): AddPersonRequest {
   };
 }
 
-function problemText(field: PersonField, problem: PersonProblem): string {
+function problemText(
+  field: PersonField,
+  problem: PersonProblem,
+  name: string,
+): string {
   const p = addPerson.problems;
   switch (problem) {
     case "blank":
@@ -103,6 +108,10 @@ function problemText(field: PersonField, problem: PersonProblem): string {
       return p.requesterNoSignIn;
     case "requester_alone":
       return p.requesterAlone;
+    case "requester_company_role":
+      return p.requesterCompanyRole(firstName(name));
+    case "company_role_requester":
+      return p.companyRoleRequester(firstName(name), "");
     case "duplicate_site":
       return p.duplicateSite;
   }
@@ -137,7 +146,7 @@ function answered(
         ...state,
         problem: {
           field: error.field,
-          text: problemText(error.field, error.problem),
+          text: problemText(error.field, error.problem, state.name),
         },
         status: { kind: "editing" },
       };
@@ -243,7 +252,7 @@ export function reduceAddForm(
           ...state,
           problem: {
             field: found.field,
-            text: problemText(found.field, found.problem),
+            text: problemText(found.field, found.problem, state.name),
           },
           status: { kind: "editing" },
         };

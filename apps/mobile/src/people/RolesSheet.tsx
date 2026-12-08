@@ -3,19 +3,28 @@ import {
   type PersonDetail,
   type RoleEdit,
   type RoleToggleNotice,
+  roleEditChange,
+  roleEditProblem,
   rolesOfferedAt,
   roleToggleNotice,
   sameRoles,
   toggleSiteRole,
 } from "@hum/session";
 import { nativeSheet, radius, spacing } from "@hum/tokens";
-import { useState } from "react";
-import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { useEffect, useState } from "react";
+import {
+  AccessibilityInfo,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { SheetInsets, useBottomInset } from "../shell/frame";
 import { HumText, ShellProvider, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { RoleList } from "./AddPersonSheet";
 import { addPerson, noConnection, roleSheet } from "./copy.ts";
+import { companyRequesterText } from "./model.ts";
 import { ActionRow, Card, SectionTitle } from "./ui";
 
 /**
@@ -65,10 +74,23 @@ export function RolesSheet({
       : edit.adding
         ? roleSheet.giveAt(site?.name ?? "")
         : roleSheet.changeAt(site?.name ?? "");
+  // Requester at a site and a company-level role are never held together
+  // (#287): the sheet says so and doesn't save.
+  const refused = roleEditProblem(person, roleEditChange(edit));
+  const refusal = refused ? companyRequesterText(person, refused) : null;
+  useEffect(() => {
+    if (refusal) AccessibilityInfo.announceForAccessibility(refusal);
+  }, [refusal]);
+  const refusalText = refusal ? (
+    <HumText type="meta" color={colors.textSecondary}>
+      {refusal}
+    </HumText>
+  ) : null;
   const changed =
-    edit.scope === "company"
+    !refused &&
+    (edit.scope === "company"
       ? edit.role !== edit.from
-      : edit.roles.length > 0 && !sameRoles(edit.roles, edit.from);
+      : edit.roles.length > 0 && !sameRoles(edit.roles, edit.from));
   const save = (
     <BarButton
       label={roleSheet.save}
@@ -130,6 +152,7 @@ export function RolesSheet({
               chosen={edit.role ? [edit.role] : []}
               onToggle={(role) => onEdit({ ...edit, role })}
             />
+            {refusalText}
             {edit.role ? (
               <Card>
                 <ActionRow
@@ -164,6 +187,7 @@ export function RolesSheet({
                 });
               }}
             />
+            {refusalText}
             {edit.from.length === 0 ? null : (
               <Card>
                 <ActionRow
