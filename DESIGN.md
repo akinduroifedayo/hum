@@ -2458,11 +2458,11 @@ There are no new tokens. It covers the web export drawn on board `411-03` only. 
 | 10 | Count ready, N ≥ 1 | `Export N entries`, or `Prepare N entries` over the threshold | None |
 
 - **Labour access (rules 7 and 9).** Only Managers and Admins export time sheets (rule 9), and rule 7 always lets them see labour money, so the CSV carries the rate, multiplier and cost. The picker’s row counts are entries, never money. Losing the role is row 1.
-- **Menu states** (from the `Period` answer):
+- **Menu states** (wide menu and narrow `People` view alike):
   - **Loading people:** static skeleton rows (five, `32px`) under a working search field, labelled `Loading people`. This is the DESIGN.md loading rule: a skeleton on the first online load only, then the long-wait loader after `2s`.
   - **People didn’t load:** inside the menu, `People didn’t load` with `Try again`, which asks for the `Period` answer again (the same retry as row 6). The selection stays.
   - **Offline:** at the top of the list, `Offline. Picks still work.` with the web offline glyph (`wifi-off`), spoken once by the menu’s or People view’s own live region. With an answer already held, the list, counts, search and picks all keep working, because they need no request. With no answer held, the list shows only the people already picked (count `–`) under `People need a connection to load.` There is no `Try again`, and search is disabled. On reconnect, the row 2 rule asks for the answer again once, and the loading state shows. Picks never change.
-  - Offline, loading and failure win over search, in that order. A typed query shows them until the list has loaded.
+  - With no answer held, offline, loading and failure win over search, in that order. A typed query shows them until the list has loaded. With an answer held, the offline line sits above search results.
   - **No search match** (only after the list loaded): the section-search empty copy: `No results for “kowal”`, the scope hint `Searching people at Dallas Plant 02.` and `Reset search`. The footer count stays.
 - **Long text and 200% text.** This follows the DESIGN.md *Long text* and *200% text* rows.
   - Names and roles wrap in full, on as many lines as they need (`overflow-wrap: anywhere`), and the row grows.
