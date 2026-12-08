@@ -473,6 +473,7 @@ export function AuthApp() {
           flags={flags}
           workOrders={workOrders}
           documents={documents}
+          hasMeters
           ai={ai}
           email={screen.view.person.email}
           sync={{ kind: "synced" }}

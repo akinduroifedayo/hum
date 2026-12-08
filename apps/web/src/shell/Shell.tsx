@@ -77,6 +77,8 @@ import { RowMenu } from "../locations/RowMenu.tsx";
 import { useAssets } from "../locations/useAssets.ts";
 import { useLocations } from "../locations/useLocations.ts";
 import type { LocationsApi } from "../locations-api.ts";
+import { MeterRail, MeterSummaryLine } from "../meters/MeterScreens.tsx";
+import { useMeters } from "../meters/useMeters.ts";
 import { NotificationSettingsPage } from "../notifications/NotificationSettingsPage.tsx";
 import { NotificationsPage } from "../notifications/NotificationsPage.tsx";
 import { NotificationsPanel } from "../notifications/NotificationsPanel.tsx";
@@ -193,6 +195,7 @@ export function Shell({
   flags: flagsProp,
   workOrders,
   documents,
+  hasMeters = false,
   email,
   sync,
   toast: announced = null,
@@ -225,6 +228,7 @@ export function Shell({
   };
   /** Technical documents (#172): asset, location and asset-type manuals and drawings. */
   documents?: { api: DocumentsApi };
+  hasMeters?: boolean;
   /** The signed-in person's email; the development preview has none. */
   email?: string;
   sync: SyncState;
@@ -550,6 +554,20 @@ export function Shell({
     timeZone: site.time_zone,
     personName: session.person.name,
   });
+  const meterAsset = assets.activeDetail?.ok
+    ? assets.activeDetail.value
+    : assets.activeAsset;
+  const meters = useMeters({
+    session,
+    available: hasMeters,
+    scope: `${assetTypes.identity.organisationId}/${assetTypes.identity.personId}`,
+    site: site.id,
+    asset: meterAsset ?? null,
+    active: settings === "assets" && !assets.form,
+    online: sites.online,
+    onSignedOut: sites.onSitesChanged,
+  });
+  const [detailsAsset, setDetailsAsset] = useState<string | null>(null);
   const mayFlag = flagsProp !== undefined && mayHere(session, "flagEquipment");
   const mayHandleFlags =
     flagsProp !== undefined && mayHere(session, "handleEquipmentFlag");
@@ -946,7 +964,11 @@ export function Shell({
       filterRef={filterRef}
       siteName={site.name}
       onClose={compact ? closeTray : undefined}
-      onOpened={compact ? closeTray : undefined}
+      onOpened={() => {
+        meters.closeMeter();
+        setDetailsAsset(null);
+        if (compact) closeTray();
+      }}
       labelSelection={labelActions.selection}
       top={
         flags.enabled ? (
@@ -981,13 +1003,46 @@ export function Shell({
       }
     />
   );
+  const compactAssetView =
+    inSheet &&
+    meters.actions.read &&
+    meterAsset &&
+    !meters.selected &&
+    !assets.form
+      ? {
+          tab:
+            assets.railTab === "activity"
+              ? ("activity" as const)
+              : detailsAsset === meterAsset.id
+                ? ("details" as const)
+                : ("overview" as const),
+          setTab: (tab: typeof meters.tab) => {
+            setDetailsAsset(tab === "details" ? meterAsset.id : null);
+            assets.setRailTab(tab === "activity" ? "activity" : "details");
+          },
+        }
+      : undefined;
   const rail = flagList ? (
     <FlagRail flags={flags} site={flagSite} />
-  ) : railless ? null : assets.activeAsset ? (
+  ) : railless ? null : meters.selected && meterAsset ? (
+    <MeterRail
+      key={meters.selected.id}
+      asset={meterAsset}
+      meters={meters}
+      timeZone={site.time_zone}
+      compact={inSheet}
+    />
+  ) : assets.activeAsset ? (
     <AssetRail
       asset={assets.activeAsset}
       assets={assets}
       siteName={site.name}
+      compactView={compactAssetView}
+      meters={
+        meters.list.saved ? (
+          <MeterSummaryLine rows={meters.list.saved.value} />
+        ) : null
+      }
       flags={
         flagsApi && loadAssetFlags ? (
           <AssetFlagsCard
@@ -1611,6 +1666,8 @@ export function Shell({
                   : undefined
               }
               mainPhoto={mainPhoto}
+              meters={meters}
+              compactAssetView={compactAssetView?.tab}
               locationDocuments={
                 documents
                   ? (locationId) => (

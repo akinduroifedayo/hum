@@ -1,0 +1,223 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { sampleSession, withRole } from "@hum/session";
+import { flagText, forecastText } from "../src/meters-copy.ts";
+import {
+  filteredReadings,
+  flagPreview,
+  type MeterHistory,
+  type MeterSummary,
+  meterActions,
+  numberInput,
+  type Point,
+  type Reading,
+  readingCounts,
+  rolloverPreview,
+  shiftedDuePoint,
+  usageBars,
+} from "../src/meters-model.ts";
+
+const before = "2026-12-07T15:41:00.000Z";
+const now = "2026-12-08T15:41:00.000Z";
+const last: Point = { id: "last", value: 8412, at: before, adjustment: 0 };
+const meter: MeterSummary = {
+  id: "dial",
+  asset_id: "press",
+  name: "Load cycles",
+  kind: "counter",
+  unit: "cycles",
+  created_at: before,
+  flag_multiple: 3,
+  average_per_day: 41,
+  last_confirmed: last,
+  flagged: 0,
+};
+const reading: Reading = {
+  id: "reading",
+  value: 140,
+  source: "typed",
+  actor_name: "Jo Dial",
+  recorded_at: now,
+  flag: "lower",
+  status: "flagged",
+  late_reason: null,
+};
+
+it("accepts decimal and grouped dial values and leaves blank or malformed input out of previews", () => {
+  assert.equal(numberInput(" 1,284,560.5 "), 1284560.5);
+  assert.equal(numberInput("0"), 0);
+  assert.equal(numberInput("-.5"), -0.5);
+  for (const text of ["", " ", "7.2.1", "4,12", "14 hr", "1e4", "Infinity"])
+    assert.equal(numberInput(text), null, text);
+});
+
+it("previews all three reasons using the confirmed point, elapsed days and configured threshold", () => {
+  assert.equal(flagPreview(meter, 140, now), "lower");
+  assert.equal(
+    flagText("lower", meter, last, 41, 140, now),
+    "Lower than the last confirmed reading (8,412 cycles)",
+  );
+  assert.equal(flagPreview(meter, 8824, now), "high_use");
+  assert.equal(
+    flagText("high_use", meter, last, 41, 8824, now),
+    "412 cycles in 1 day. More than 3 × the usual 41 a day",
+  );
+
+  const hours = {
+    ...meter,
+    kind: "hours" as const,
+    unit: "hr",
+    average_per_day: 2,
+  };
+  assert.equal(flagPreview(hours, 8442, now), "hours_per_day");
+  assert.equal(
+    flagText("hours_per_day", hours, last, 2, 8442, now),
+    "30 hr in 1 day. An hour meter can't run more than 24 hours a day",
+  );
+  assert.equal(
+    flagPreview({ ...hours, average_per_day: null }, 8436, now),
+    null,
+  );
+  assert.equal(flagPreview({ ...meter, flag_multiple: 12 }, 8824, now), null);
+  assert.equal(flagPreview(meter, last.value + 123, now), null);
+  assert.equal(flagPreview(meter, 99_999, before), null);
+  assert.equal(
+    flagPreview({ ...meter, last_confirmed: null }, -1, now),
+    "lower",
+  );
+});
+
+it("shows zero use as a forecast and skips only the multiple check when there is no positive average", () => {
+  assert.equal(forecastText(null, "hr"), "No forecast");
+  assert.equal(forecastText(0, "hr"), "0 hr a day");
+  assert.equal(forecastText(18.64, "hr"), "18.6 hr a day");
+  for (const average_per_day of [null, 0]) {
+    const withoutRate = { ...meter, average_per_day };
+    assert.equal(flagPreview(withoutRate, 99_999, now), null);
+    assert.equal(flagPreview(withoutRate, 140, now), "lower");
+    assert.equal(
+      flagPreview({ ...withoutRate, kind: "hours" }, 8442, now),
+      "hours_per_day",
+    );
+  }
+});
+
+it("keeps the remaining use unchanged across a reset and includes only readings on the new dial", () => {
+  assert.equal(shiftedDuePoint(10_000, 8455, 0), 1545);
+  assert.equal(shiftedDuePoint(10_000, 8455, 140) - 140, 10_000 - 8455);
+  assert.deepEqual(rolloverPreview(last, 8455, 0, now, reading), {
+    before: 43,
+    after: 140,
+    use: 183,
+    counts: true,
+    shift: -8455,
+  });
+  assert.equal(rolloverPreview(last, 8455, 200, now, reading)?.counts, false);
+  assert.equal(
+    rolloverPreview(last, 8455, 0, "2026-12-08T16:00:00.000Z", reading)?.counts,
+    false,
+  );
+  assert.equal(rolloverPreview(last, 8000, 0, now, reading), null);
+});
+
+it("uses the shared role actions for editing, recording and decisions", () => {
+  const roles = [
+    ["Technician", false, true, false, false],
+    ["Team lead", false, true, true, false],
+    ["Planner", true, true, true, false],
+    ["Supervisor", true, true, true, false],
+    ["Storekeeper", true, false, false, false],
+    ["Manager", true, false, false, false],
+    ["Admin", true, false, false, true],
+    ["Viewer", false, false, false, false],
+    ["Requester", false, false, false, false],
+  ] as const;
+  for (const [role, edit, record, manage, flagAt] of roles) {
+    const actions = meterActions(withRole(sampleSession, role), true, false);
+    assert.deepEqual(
+      [
+        actions.read,
+        actions.edit,
+        actions.record,
+        actions.manage,
+        actions.flagAt,
+      ],
+      [role !== "Requester", edit, record, manage, flagAt],
+      role,
+    );
+  }
+  const guest = {
+    ...sampleSession,
+    rolesAt: {},
+    guest: { ends_on: "2026-12-10" },
+  };
+  assert.equal(meterActions(guest, true, false).read, false);
+});
+
+it("hides write entry points offline and at a retired asset while keeping reading access", () => {
+  const supervisor = withRole(sampleSession, "Supervisor");
+  for (const [online, retired] of [
+    [false, false],
+    [true, true],
+  ] as const) {
+    const { read, edit, record, manage, readingMenu } = meterActions(
+      supervisor,
+      online,
+      retired,
+    );
+    assert.deepEqual(
+      [read, edit, record, manage, readingMenu],
+      [true, false, false, false, true],
+    );
+  }
+});
+
+it("counts held readings only in All and keeps void history distinct from flags", () => {
+  const readings: Reading[] = [
+    reading,
+    { ...reading, id: "void", status: "void" },
+    { ...reading, id: "held", status: "held" },
+    { ...reading, id: "confirmed", status: "confirmed" },
+  ];
+  assert.deepEqual(readingCounts(readings), { all: 4, flagged: 1, void: 1 });
+  assert.deepEqual(
+    filteredReadings(readings, "flagged").map((r) => r.id),
+    ["reading"],
+  );
+  assert.deepEqual(
+    filteredReadings(readings, "void").map((r) => r.id),
+    ["void"],
+  );
+  assert.equal(filteredReadings(readings, "all").length, 4);
+});
+
+it("charts adjusted confirmed use and keeps calculable flagged intervals separate", () => {
+  const history: MeterHistory = {
+    meter,
+    readings: [reading, { ...reading, id: "void", status: "void" }],
+    decisions: [],
+    last_confirmed: last,
+    average_per_day: 50,
+    confirmed: [
+      { id: "old", value: 8360, at: "2026-12-06T15:41:00.000Z", adjustment: 0 },
+      { ...last, value: 10, adjustment: -8400 },
+    ],
+  };
+  assert.deepEqual(
+    usageBars(history, Date.parse(now), "America/Chicago").map(
+      ({ rate, flagged }) => [rate, flagged],
+    ),
+    [
+      [50, false],
+      [130, true],
+    ],
+  );
+  assert.deepEqual(
+    usageBars(
+      { ...history, average_per_day: null },
+      Date.parse(now),
+      "America/Chicago",
+    ),
+    [],
+  );
+});
