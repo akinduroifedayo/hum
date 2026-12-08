@@ -154,7 +154,12 @@ import { editLocations, locationsOf } from "./locations/store.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
-import { ownRequests } from "./requests/MyRequests";
+import {
+  MyRequests,
+  MyRequestsEntry,
+  ownRequests,
+  type PhoneMyRequests,
+} from "./requests/MyRequests";
 import {
   requestsOf,
   decisionFields as triageDecisionFields,
@@ -978,12 +983,39 @@ export function SignedIn({
       : null,
   };
 
-  if (!session)
+  const opened = store.current;
+  const onLocalWrite = () => {
+    if (!opened) return;
+    setStoreStatus({ status: "ready", pending: pendingOf(opened) });
+    setRevision((r) => r + 1);
+    lane.current?.sync();
+  };
+  if (!session) {
+    const queued = opened ? queuedRequests(opened, null, new Set()) : [];
     return (
       <ShellProvider platform={platform}>
-        <NoSite onSignOut={confirmSignOut} />
+        <ShellStatusProvider
+          status={liveStatus({
+            ...syncStatus,
+            syncedAt: profile.syncedAt,
+            now: Date.now(),
+            needsReview: queued.filter(
+              (report) => report.sync === "needs_review",
+            ).length,
+          })}
+        >
+          <NoSite
+            onSignOut={confirmSignOut}
+            reports={
+              opened && queued.length
+                ? { store: opened, siteId: null, queued, onWrite: onLocalWrite }
+                : null
+            }
+          />
+        </ShellStatusProvider>
       </ShellProvider>
     );
+  }
   const shown = __DEV__ && role ? previewAs(role, session) : session;
   const typesSite = currentSite(session);
 
@@ -1002,13 +1034,6 @@ export function SignedIn({
     onProfile((p) => ({ ...p, siteCode: code }));
     if (!onDevice) refresh.current();
     return true;
-  };
-  const opened = store.current;
-  const onLocalWrite = () => {
-    if (!opened) return;
-    setStoreStatus({ status: "ready", pending: pendingOf(opened) });
-    setRevision((r) => r + 1);
-    lane.current?.sync();
   };
   const myRequestSite = currentSite(shown);
   const myRequestRoles = shown.rolesAt[myRequestSite.code] ?? [];
@@ -2262,14 +2287,25 @@ export function SignedIn({
 }
 
 /** A person who belongs to no site yet (choosing and joining sites are #65 and #66). */
-function NoSite({ onSignOut }: { onSignOut: () => void }) {
+function NoSite({
+  onSignOut,
+  reports,
+}: {
+  onSignOut: () => void;
+  reports: PhoneMyRequests | null;
+}) {
+  const [showReports, setShowReports] = useState(false);
+  if (showReports && reports)
+    return <MyRequests data={reports} onClose={() => setShowReports(false)} />;
   return (
     <AuthFrame
       title={noSite.title}
       help={noSite.body}
       primary={<PrimaryButton label={signOut.confirm} onPress={onSignOut} />}
     >
-      {null}
+      {reports ? (
+        <MyRequestsEntry unread={false} onOpen={() => setShowReports(true)} />
+      ) : null}
     </AuthFrame>
   );
 }

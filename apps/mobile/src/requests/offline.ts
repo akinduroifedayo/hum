@@ -14,7 +14,7 @@ export interface QueuedRequest {
 /** Before the real request arrives in a pull, the phone shows its own saved report. */
 export function queuedRequests(
   store: Pick<DeviceStore, "outbox" | "recordsWithSync">,
-  siteId: string,
+  siteId: string | null,
   memberSites: ReadonlySet<string>,
 ): QueuedRequest[] {
   const created = new Map(
