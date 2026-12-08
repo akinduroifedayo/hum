@@ -1,5 +1,9 @@
 import { t } from "@hum/i18n/mobile";
-import type { OtherCostCategory, OtherCostInput } from "@hum/session";
+import {
+  type OtherCostCategory,
+  type OtherCostInput,
+  spokenText,
+} from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
@@ -252,8 +256,8 @@ export function AddOtherCostSheet({
                   <View style={styles.actions}>
                     {preview ? (
                       <Image
-                        accessibilityLabel={t(
-                          "mobile.work-orders.otherCost.preview",
+                        accessibilityLabel={spokenText(
+                          t("mobile.work-orders.otherCost.preview"),
                         )}
                         accessible
                         source={{ uri: preview }}

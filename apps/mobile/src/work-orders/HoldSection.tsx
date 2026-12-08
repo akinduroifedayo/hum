@@ -678,7 +678,7 @@ function TimeCategoryField({
       </HumText>
       <View
         accessibilityRole="radiogroup"
-        accessibilityLabel={label}
+        accessibilityLabel={spokenText(label)}
         style={[
           styles.categoryTrack,
           {
@@ -713,7 +713,7 @@ function TimeCategoryField({
           {expanded ? (
             <View
               accessibilityRole="radiogroup"
-              accessibilityLabel={more}
+              accessibilityLabel={spokenText(more)}
               style={styles.fieldGroup}
             >
               {extra.map((category, index) => option(category, index, false))}
