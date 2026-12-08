@@ -561,12 +561,19 @@ export async function applyTimeEntry(
     person_id: personId,
     kind: entry.kind,
   };
+  const category = entry.kind === "start" ? undefined : entry.category;
+  if (
+    category !== undefined &&
+    !(await categoryLive(tx, order.site_id, category))
+  )
+    return { error: "work_order_time_category_invalid" };
   await actAs(tx, held, "startAndCompleteWork", {
     siteId: order.site_id,
     madeAt: options.madeAt ?? null,
   });
 
   if (entry.kind === "manual") {
+    await pickCategory(tx, category);
     const made = await createRecord<RecordFields & Record<string, unknown>>(
       tx,
       "work_order_time",
@@ -639,6 +646,7 @@ export async function applyTimeEntry(
     !afterCompleteStop && mine?.running && at < mine.running
       ? mine.running
       : at;
+  await pickCategory(tx, category);
   const made = await createRecord<RecordFields & Record<string, unknown>>(
     tx,
     "work_order_time",
@@ -649,6 +657,29 @@ export async function applyTimeEntry(
     },
   );
   return { time: readTime(made) };
+}
+
+/** Whether a site offers a time category now (Labour and other cost rule 3). */
+async function categoryLive(
+  tx: ActorTx,
+  siteId: string,
+  key: string,
+): Promise<boolean> {
+  const res = await tx.client.query<{ live: boolean }>(
+    "SELECT hum_time_category_live($1, $2) AS live",
+    [siteId, key],
+  );
+  return res.rows[0]?.live === true;
+}
+
+/**
+ * Hands the person's category to the cost row the next time entry's insert
+ * records (0053); the trigger reads it once and clears it. None is Normal.
+ */
+async function pickCategory(tx: ActorTx, key: string | undefined) {
+  await tx.client.query("SELECT set_config('hum.time_category', $1, true)", [
+    key ?? "",
+  ]);
 }
 
 function readTime(row: Record<string, unknown>): WorkOrderTime {

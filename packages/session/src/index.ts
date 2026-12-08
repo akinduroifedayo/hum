@@ -20,6 +20,7 @@ export * from "./flags.ts";
 export * from "./guests.ts";
 export * from "./hum-mark.ts";
 export * from "./labels.ts";
+export * from "./labour-cost.ts";
 export * from "./locations.ts";
 export * from "./manage.ts";
 export * from "./media.ts";

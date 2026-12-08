@@ -242,6 +242,21 @@ export const permissions = perLanguage(
         allowed: ["Planner", "Supervisor", "Manager", "Admin"],
         specRule: "WO rule 11",
       },
+      // Labour cost (#416): product lead's calls of 2026-12-07.
+      seeLabourCost: {
+        specLabel: t("session.roles.permissions.seeLabourCost.specLabel"),
+        allowed: ["Manager", "Admin"],
+        specNote:
+          "a site's Admin can open labour cost to all readers; Labour and other cost rule 7",
+      },
+      setLabourRates: {
+        specLabel: t("session.roles.permissions.setLabourRates.specLabel"),
+        allowed: ["Admin"],
+      },
+      correctTimeCategory: {
+        specLabel: t("session.roles.permissions.correctTimeCategory.specLabel"),
+        allowed: ["Supervisor"],
+      },
     }) as const satisfies Record<string, Row>,
 );
 

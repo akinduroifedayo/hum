@@ -89,6 +89,10 @@ const LATER: readonly Action[] = [
   "triageRequests",
   "buildChecklists",
   "confirmCloseOutForTechnician",
+  // Labour cost has no screen yet (#416 slice 1 is server only).
+  "seeLabourCost",
+  "setLabourRates",
+  "correctTimeCategory",
 ];
 
 /**
