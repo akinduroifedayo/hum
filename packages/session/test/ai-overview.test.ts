@@ -152,6 +152,25 @@ describe("AI settings overview (#164)", () => {
     });
   });
 
+  it("lists what a feature sends where Intl.ListFormat is missing, as on the phone's Hermes (#501)", (t) => {
+    const intl = Intl as { ListFormat?: unknown };
+    const listFormat = intl.ListFormat;
+    delete intl.ListFormat;
+    t.after(() => {
+      intl.ListFormat = listFormat;
+    });
+    assert.equal(aiOverviewCopy.sends(["request text"]), "Sends request text.");
+    assert.equal(
+      aiOverviewCopy.sends(["request text", "request photos"]),
+      "Sends request text and request photos.",
+    );
+    assert.equal(
+      aiFeatureRows(view()).find((r) => r.feature === "triage_suggestions")
+        ?.detail,
+      "Sends request text, request photos, and asset and location.",
+    );
+  });
+
   it("lists what each feature sends now, and nothing while it or the site is off", () => {
     const rows = aiFeatureRows(
       view({ features: { ...view().features, ask_hum: false } }),

@@ -35,13 +35,23 @@ export const aiOverviewCopy = perLanguage(() => ({
     t("session.ai-overview.profileRemoved", { provider }),
   unreachable: t("session.ai-overview.unreachable"),
   sends: (kinds: readonly string[]) =>
-    t("session.ai-overview.sends", {
-      format: new Intl.ListFormat("en", { type: "conjunction" }).format(kinds),
-    }),
+    t("session.ai-overview.sends", { format: andList(kinds) }),
   sendsNothingOff: t("session.ai-overview.sendsNothingOff"),
   sendsNothingSite: t("session.ai-overview.sendsNothingSite"),
   sendsNothingUnavailable: t("session.ai-overview.sendsNothingUnavailable"),
 }));
+
+// The phone's Hermes has no Intl.ListFormat (#501), so the catalog joins.
+function andList(items: readonly string[]): string {
+  const last = items.at(-1) ?? "";
+  if (items.length < 2) return last;
+  if (items.length === 2)
+    return t("session.ai-overview.listTwo", { first: items[0] ?? "", last });
+  return t("session.ai-overview.listMany", {
+    rest: items.slice(0, -1).join(", "),
+    last,
+  });
+}
 
 /** The lines above the feature rows: mode, provider, and why nothing is sent. */
 export function aiSummary(view: AiSettingsView): {
