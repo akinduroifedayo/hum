@@ -3153,18 +3153,32 @@ export function createApp({
     const answer = (c: Context, result: NotificationsError) =>
       c.json(result, result.error === "no_inbox" ? 403 : 400);
 
+    // `site` keeps to the open site's rows and rows with no site; without
+    // it the inbox spans every site.
+    const siteOf = (value: unknown): string | null | false =>
+      value === undefined
+        ? null
+        : typeof value === "string" && UUID.test(value)
+          ? value.toLowerCase()
+          : false;
+
     app.get("/api/notifications", async (c) => {
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);
       c.header("Cache-Control", "no-store");
       const filter = c.req.query("filter") ?? "all";
       const before = c.req.query("before") ?? null;
-      if (!(notificationFilters as readonly string[]).includes(filter))
+      const site = siteOf(c.req.query("site"));
+      if (
+        !(notificationFilters as readonly string[]).includes(filter) ||
+        site === false
+      )
         return c.json({ error: "bad_request" }, 400);
       const result = await notifications.list(
         who.identity.person_id,
         filter as NotificationFilter,
         before,
+        site,
       );
       return "error" in result ? answer(c, result) : c.json(result);
     });
@@ -3173,7 +3187,9 @@ export function createApp({
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);
       c.header("Cache-Control", "no-store");
-      const result = await notifications.waiting(who.identity.person_id);
+      const site = siteOf(c.req.query("site"));
+      if (site === false) return c.json({ error: "bad_request" }, 400);
+      const result = await notifications.waiting(who.identity.person_id, site);
       return "error" in result ? answer(c, result) : c.json(result);
     });
 
@@ -3184,16 +3200,19 @@ export function createApp({
       const body = await readBody(c);
       const ids = isObject(body) ? body.ids : undefined;
       const all = isObject(body) ? body.all : undefined;
+      const site = siteOf(isObject(body) ? body.site : undefined);
       const which =
-        all === true && ids === undefined
-          ? ({ all: true } as const)
-          : all === undefined &&
-              Array.isArray(ids) &&
-              ids.length > 0 &&
-              ids.length <= 500 &&
-              ids.every((id) => typeof id === "string")
-            ? { ids: ids.map((id: string) => id.toLowerCase()) }
-            : null;
+        site === false || (site !== null && all !== true)
+          ? null
+          : all === true && ids === undefined
+            ? { all: true as const, site }
+            : all === undefined &&
+                Array.isArray(ids) &&
+                ids.length > 0 &&
+                ids.length <= 500 &&
+                ids.every((id) => typeof id === "string")
+              ? { ids: ids.map((id: string) => id.toLowerCase()) }
+              : null;
       if (!which) return c.json({ error: "bad_request" }, 400);
       const result = await notifications.markRead(
         who.identity.person_id,

@@ -113,6 +113,7 @@ import { phoneFlagTip } from "./flags/tip-storage.ts";
 import {
   clashesOf,
   decisionFields,
+  hasInbox,
   inboxOf,
   lateOf,
   type RecentChoices,
@@ -120,6 +121,7 @@ import {
   reviewOf,
   settleFields,
 } from "./inbox/model.ts";
+import { useNotifications } from "./inbox/useNotifications.ts";
 import { lookUpLabel } from "./labels/api.ts";
 import { labelCopy as labelWords } from "./labels/copy.ts";
 import { EditCode } from "./labels/EditCode";
@@ -561,6 +563,16 @@ export function SignedIn({
           },
     [ready, mayReadRecords, siteId, revision, held.join(), personId],
   );
+  // The notification feed (#409), kept here so the Inbox badge counts on every tab.
+  const notifications = useNotifications({
+    server,
+    token,
+    personId,
+    siteId,
+    enabled: session !== null && !guest && hasInbox(held),
+    online: connection === "online" && !networkDown,
+    syncedAt: profile.syncedAt,
+  });
   const [thisDevice, setThisDevice] = useState("");
   useEffect(() => {
     loadDeviceId().then(setThisDevice, () => {});
@@ -1827,6 +1839,20 @@ export function SignedIn({
             inbox={{
               data: inbox,
               requests,
+              feed:
+                !guest && hasInbox(held)
+                  ? {
+                      ...notifications,
+                      online: connection === "online" && !networkDown,
+                      recordOnPhone: (table, id) => {
+                        const found = store.current?.record(table, id);
+                        return (
+                          found !== undefined && found.data.deleted_at == null
+                        );
+                      },
+                      fetchRecord: () => refresh.current(),
+                    }
+                  : undefined,
               deviceId: thisDevice,
               nameOf: (id) =>
                 placeNames.get(id) ??

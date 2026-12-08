@@ -1,5 +1,8 @@
-// Starts Expo for @hum/mobile. `--ios` / `--android` open a simulator or emulator;
-// other flags (for example `--port 8082`) pass through to `expo start`.
+// Starts Expo for @hum/mobile's development build (#546). `--ios` / `--android`
+// build and install it on a simulator, an emulator or, with `--device`, a phone
+// (`expo run:<platform>`), then start Metro. Without them it only starts Metro
+// (`expo start`) for a build that's already installed. Other flags (for example
+// `--port 8082`) pass through.
 import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,14 +47,19 @@ console.log(
   "[dev:mobile] the app checks the server from pnpm dev; keep it running in another terminal.",
 );
 
-// Every argument goes to `expo start`, so --ios, --android, --port and the rest work.
+// `expo run:<platform>` builds and installs the development build, then starts
+// Metro; `expo start` serves one already installed. Other arguments pass through.
+const platform = wantIos ? "ios" : wantAndroid ? "android" : null;
+const rest = process.argv
+  .slice(2)
+  .filter((arg) => arg !== "--ios" && arg !== "--android");
 const expoArgs = [
   "--filter",
   "@hum/mobile",
   "exec",
   "expo",
-  "start",
-  ...process.argv.slice(2),
+  ...(platform ? [`run:${platform}`] : ["start"]),
+  ...rest,
 ];
 
 const expo = spawn("pnpm", expoArgs, { cwd: repoRoot, stdio: "inherit" });

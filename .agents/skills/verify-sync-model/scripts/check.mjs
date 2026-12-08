@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Model-checks Hum's offline sync (model/HumSync.tla) and a work order's files
-// with the Missing mark (model/HumMedia.tla) with TLC.
+// Model-checks Hum's offline sync (model/HumSync.tla), a work order's files
+// with the Missing mark (model/HumMedia.tla) and a PM's schedule (model/HumPm.tla) with TLC.
 //
 //   node .agents/skills/verify-sync-model/scripts/check.mjs            the rules, every slice
 //   node .agents/skills/verify-sync-model/scripts/check.mjs --mutants  each broken variant must break its rule
@@ -37,9 +37,11 @@ const INSTANCES = {
   // A contractor guest whose access ends, is restored and ends again (#177).
   guest: { spec: "HumSync", maxPushes: 2, maxGen: 2 },
   media: { spec: "HumMedia" },
+  // One PM on a time trigger: asset or route, fixed or floating (#516).
+  pm: { spec: "HumPm" },
   full: { spec: "HumSync", maxPushes: 3, maxGen: 1 },
 };
-const DEFAULT_INSTANCES = ["phones", "access", "clash", "guest", "media"];
+const DEFAULT_INSTANCES = ["phones", "access", "clash", "guest", "media", "pm"];
 
 // Each broken variant of the code, the slice that shows it, and the rule it must break.
 const MUTANTS = {
@@ -101,6 +103,101 @@ const MUTANTS = {
     mutant: "no_access_check",
     breaks: ["EndedUploadsNoPart"],
   },
+  // PM schedule (#516): each mutant is a change to packages/session/src/pm-schedule.ts.
+  pm_no_catch_up: {
+    instance: "pm",
+    mutant: "no_catch_up",
+    breaks: ["FixedGridOnce"],
+  },
+  pm_complete_one_step: {
+    instance: "pm",
+    mutant: "complete_one_step",
+    breaks: ["FixedGridOnce", "NeverBehind", "DueEndsOneCycle"],
+  },
+  pm_off_no_advance: {
+    instance: "pm",
+    mutant: "off_no_advance",
+    breaks: ["NeverBehind", "FixedGridOnce", "DueEndsOneCycle"],
+  },
+  pm_switched_off_beats_paused: {
+    instance: "pm",
+    mutant: "switched_off_beats_paused",
+    breaks: ["PausedWinsOverSwitchedOff"],
+  },
+  pm_old_route_outcomes: {
+    instance: "pm",
+    mutant: "old_route_outcomes",
+    breaks: ["PausedWinsOverSwitchedOff"],
+  },
+  pm_second_wo: {
+    instance: "pm",
+    mutant: "second_wo",
+    breaks: ["OneOpenWorkOrder"],
+  },
+  pm_paused_overdue: {
+    instance: "pm",
+    mutant: "paused_overdue",
+    breaks: [
+      "PausedWinsOverOverdue",
+      "OffNeverOverdue",
+      "OffLeftOutOfCompliance",
+    ],
+  },
+  pm_off_overdue: {
+    instance: "pm",
+    mutant: "off_overdue",
+    breaks: ["OffNeverOverdue", "OffLeftOutOfCompliance"],
+  },
+  pm_floating_catch_up: {
+    instance: "pm",
+    mutant: "floating_catch_up",
+    breaks: ["FloatingQuietWhileOpen"],
+  },
+  pm_compliance_counts_paused: {
+    instance: "pm",
+    mutant: "compliance_counts_paused",
+    breaks: ["OffLeftOutOfCompliance"],
+  },
+  pm_off_makes_wo: {
+    instance: "pm",
+    mutant: "off_makes_wo",
+    breaks: ["OffMakesNoWorkOrder"],
+  },
+  pm_skip_not_in_service_counts: {
+    instance: "pm",
+    mutant: "skip_not_in_service_counts",
+    breaks: ["OffLeftOutOfCompliance"],
+  },
+  pm_retire_keeps_wo: {
+    instance: "pm",
+    mutant: "retire_keeps_wo",
+    breaks: ["EndedHasNoWorkOrder"],
+  },
+  pm_skip_keeps_wo: {
+    instance: "pm",
+    mutant: "skip_keeps_wo",
+    breaks: ["OneOutcomePerCycle"],
+  },
+  pm_catch_up_reuses_cycle: {
+    instance: "pm",
+    mutant: "catch_up_reuses_cycle",
+    breaks: ["OneOutcomePerCycle", "WorkOrderCycleScoredWithIt"],
+  },
+  pm_no_roll_forward: {
+    instance: "pm",
+    mutant: "no_roll_forward",
+    breaks: ["NeverBehind"],
+  },
+  pm_skip_floating_from_day: {
+    instance: "pm",
+    mutant: "skip_floating_from_day",
+    breaks: ["DueEndsOneCycle"],
+  },
+  pm_resume_undoes_skip: {
+    instance: "pm",
+    mutant: "resume_undoes_skip",
+    breaks: ["DueEndsOneCycle"],
+  },
 };
 
 // Each witness says something interesting never happens; TLC must find it happening, so the
@@ -120,6 +217,20 @@ const WITNESSES = {
   NeverClearedAfterClose: "media",
   NeverLostForGood: "media",
   NeverClosedAutomatically: "media",
+  NeverOnTime: "pm",
+  NeverEarly: "pm",
+  NeverLate: "pm",
+  NeverOverdue: "pm",
+  NeverSkipped: "pm",
+  NeverPaused: "pm",
+  NeverSwitchedOff: "pm",
+  NeverOverdueTwice: "pm",
+  NeverRouteCancelledAsPaused: "pm",
+  NeverAssetRetiredEnd: "pm",
+  NeverRouteRetiredEnd: "pm",
+  NeverResumedAfterPause: "pm",
+  NeverDueOnStartDay: "pm",
+  NeverResumedAfterPausedSkip: "pm",
 };
 
 // The code the model describes (SKILL.md's coverage table names the functions).
@@ -140,6 +251,7 @@ const COVERED = [
   "apps/server/src/work-orders.ts",
   "apps/server/src/close-out.ts",
   "apps/mobile/src/work-orders/media.ts",
+  "packages/session/src/pm-schedule.ts",
 ];
 
 const here = path.dirname(fileURLToPath(import.meta.url));

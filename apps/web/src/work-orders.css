@@ -2033,6 +2033,44 @@ td.wo-muted {
   margin: 0;
 }
 
+.wo-time-categories {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.wo-time-categories legend {
+  margin-bottom: var(--space-sm);
+}
+
+.wo-time-categories .hum-segmented {
+  flex-wrap: wrap;
+}
+
+.wo-time-categories .hum-segmented label,
+.wo-time-extra-category {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  overflow-wrap: anywhere;
+}
+
+.wo-time-extra-category select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wo-time-categories svg {
+  flex: none;
+}
+
+.skeleton.wo-time-category-skeleton {
+  height: var(--height-input);
+}
+
 .wo-dialog-offline {
   margin: 0;
   padding: 10px 12px;

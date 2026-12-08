@@ -39,13 +39,14 @@ export function observeWrites(fetchImpl: Fetch): Fetch {
     ).toUpperCase();
     if (method === "GET" || method === "HEAD") return res;
 
-    // The Undo timer renews every five seconds without changing Activity.
+    // The Undo timer renews every five seconds without changing Activity,
+    // and reading a notification (#413) changes no record.
     const url = input instanceof Request ? input.url : input;
+    const path = new URL(url, "https://hum.invalid").pathname;
     if (
       method === "POST" &&
-      /^\/api\/conflicts\/[^/]+\/undo-hold$/.test(
-        new URL(url, "https://hum.invalid").pathname,
-      )
+      (/^\/api\/conflicts\/[^/]+\/undo-hold$/.test(path) ||
+        path === "/api/notifications/read")
     )
       return res;
 

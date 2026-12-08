@@ -22,6 +22,7 @@ import {
   stoppedTimersWarning,
   timeStripOf,
 } from "../src/work-order-hold-model.ts";
+import { createWorkOrdersApi } from "../src/work-orders-api.ts";
 
 const SITE = "00000000-0000-4000-8000-000000000001";
 const WO = "00000000-0000-4000-8000-000000000010";
@@ -312,19 +313,21 @@ describe("work-order-hold-model", () => {
   });
 
   it("validates manual time input and maps failures", () => {
-    const ok = parseManualTimeInput("1", "30", "2026-12-06T12:00:00.000Z");
+    const now = "2026-12-06T12:00:00.000Z";
+    const ok = parseManualTimeInput("1", "30", now, "overtime");
     assert.ok(ok);
     assert.equal(ok.duration, "1 h 30 min");
-    assert.equal(ok.started_at, "2026-12-06T10:30:00.000Z");
+    assert.deepEqual(ok.entry, {
+      kind: "manual",
+      started_at: "2026-12-06T10:30:00.000Z",
+      ended_at: now,
+      category: "overtime",
+    });
 
-    assert.equal(
-      parseManualTimeInput("0", "0", "2026-12-06T12:00:00.000Z"),
-      null,
-    );
-    assert.equal(
-      parseManualTimeInput("25", "0", "2026-12-06T12:00:00.000Z"),
-      null,
-    );
+    assert.equal(parseManualTimeInput("0", "0", now, "overtime"), null);
+    assert.equal(parseManualTimeInput("24", "1", now, "overtime"), null);
+
+    assert.equal(parseManualTimeInput("1", "2.5", now, "overtime"), null);
 
     assert.ok(
       holdFailureMessage({ error: "no_connection" }).includes("No connection"),
@@ -334,5 +337,63 @@ describe("work-order-hold-model", () => {
         "no longer offered",
       ),
     );
+  });
+});
+
+it("reads live site categories and sends the selected key when stopping", async () => {
+  const normal = {
+    key: "normal",
+    name: "Standard",
+    multiplier: "1",
+    retired_at: null,
+    retired_by: null,
+  };
+  const travel = { ...normal, key: "travel", name: "Travel" };
+  const standby = {
+    ...normal,
+    key: "standby",
+    name: "Standby",
+    multiplier: "1.25",
+  };
+  const retired = { ...travel, retired_at: "2026-12-06T00:00:00.000Z" };
+  const api = createWorkOrdersApi(async (url, init) => {
+    if (init?.method === "GET") {
+      assert.equal(url, `/api/sites/${SITE}/time-categories`);
+      return Response.json({ categories: [normal, retired, standby] });
+    }
+    assert.equal(url, `/api/work-orders/${WO}/time`);
+    assert.equal(init?.method, "POST");
+    assert.deepEqual(JSON.parse(String(init?.body)), {
+      kind: "stop",
+      reason: "stopped_by_me",
+      category: "standby",
+    });
+    return Response.json({
+      detail: {
+        work_order: makeOrder(),
+        events: [],
+        media: [],
+        time: [],
+        holds: [],
+        late_time: [],
+      },
+    });
+  });
+
+  const categories = await api.timeCategories(SITE);
+  assert.deepEqual(categories, { ok: true, value: [normal, standby] });
+  const saved = await api.logTime(WO, {
+    kind: "stop",
+    reason: "stopped_by_me",
+    category: standby.key,
+  });
+  assert.ok(saved.ok);
+
+  const bad = createWorkOrdersApi(async () =>
+    Response.json({ categories: [retired] }),
+  );
+  assert.deepEqual(await bad.timeCategories(SITE), {
+    ok: false,
+    error: { error: "server_error", status: 200 },
   });
 });
