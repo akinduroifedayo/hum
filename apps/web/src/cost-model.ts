@@ -249,6 +249,18 @@ export function ledgerDays(
   return days;
 }
 
+/**
+ * The key a cost read follows: a new key reads again, while null (still
+ * loading) or the same key keeps the last one, so a reload that changes
+ * nothing never reads twice.
+ */
+export function heldRefreshKey(
+  held: string | null,
+  next: string | null,
+): string | null {
+  return next ?? held;
+}
+
 /** One kind at a time: the same tile again clears it. */
 export function toggledKind(
   current: CostKindId | null,

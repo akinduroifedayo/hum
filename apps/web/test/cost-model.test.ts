@@ -1,16 +1,24 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { LabourLine, OtherCostLine, WorkOrderLabour } from "@hum/session";
+import type {
+  LabourLine,
+  OtherCostLine,
+  WorkOrderDetail,
+  WorkOrderLabour,
+} from "@hum/session";
 import {
   activeKind,
   type CostSummary,
   costReadout,
   formatMoney,
+  heldRefreshKey,
   ledgerDays,
   ledgerLines,
   ledgerView,
   toggledKind,
 } from "../src/cost-model.ts";
+import type { WorkOrdersFailure } from "../src/work-orders-api.ts";
+import { costRefreshKey, type DetailState } from "../src/work-orders-model.ts";
 
 const ZONE = "America/Chicago";
 
@@ -296,5 +304,53 @@ describe("cost filter", () => {
     assert.equal(activeKind("labour", costReadout(supervisor)), null);
     assert.equal(activeKind("other", costReadout(supervisor)), "other");
     assert.equal(activeKind(null, costReadout(manager)), null);
+  });
+});
+
+describe("cost refresh", () => {
+  const loaded = (version: number, time: number): DetailState => ({
+    kind: "loaded",
+    at: "2026-12-07T15:00:00.000Z",
+    detail: {
+      work_order: { version },
+      time: Array.from({ length: time }, () => ({})),
+    } as unknown as WorkOrderDetail,
+  });
+  /** The keys a Cost section reads with, given the detail states in order. */
+  const reads = (states: (DetailState | undefined)[]) => {
+    let held: string | null = null;
+    const out: string[] = [];
+    for (const state of states) {
+      const next = heldRefreshKey(held, costRefreshKey(state));
+      if (next !== held && next !== null) out.push(next);
+      held = next;
+    }
+    return out;
+  };
+
+  it("reads once while a work order's detail loads", () => {
+    assert.deepEqual(reads([undefined, { kind: "loading" }, loaded(4, 2)]), [
+      "4:2",
+    ]);
+  });
+
+  it("skips a reload that changes nothing and reads a real change", () => {
+    const stale: DetailState = {
+      ...(loaded(4, 2) as Extract<DetailState, { kind: "loaded" }>),
+      kind: "stale",
+      failure: { error: "offline" } as unknown as WorkOrdersFailure,
+    };
+    assert.deepEqual(
+      reads([
+        { kind: "loading" },
+        loaded(4, 2),
+        stale,
+        { kind: "loading" },
+        loaded(4, 2),
+        loaded(4, 3),
+        loaded(5, 3),
+      ]),
+      ["4:2", "4:3", "5:3"],
+    );
   });
 });
