@@ -140,6 +140,18 @@
   line-height: var(--helper-line-height);
 }
 
+/* Muted, not amber: the offline line is availability, not record sync (#465). */
+.doc-offline {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+}
+
+.doc-offline svg {
+  flex: none;
+  margin-top: calc((var(--helper-line-height) - 16px) / 2);
+}
+
 .doc-badge {
   flex: 0 0 auto;
   display: inline-flex;

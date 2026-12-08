@@ -496,7 +496,17 @@ describe("Use vN words", () => {
 describe("a document form's send action (#438)", () => {
   it("is hidden offline, so a typed note or picked file waits with no dead button", () => {
     assert.equal(showsSend(false, false), false);
-    assert.equal(words.noteNoConnection, "No connection. Your note is kept.");
+  });
+
+  it("says offline what stays on the page and when to send it, never that it is kept (#465)", () => {
+    assert.equal(
+      words.noteNoConnection,
+      "No connection. Your note stays here. Send it when you're back online.",
+    );
+    assert.equal(
+      words.noConnection,
+      "No connection. Your file and title stay here. Upload them when you're back online.",
+    );
   });
 
   it("shows online, and stays on a send already under way when the connection drops", () => {
