@@ -18,7 +18,13 @@ import {
   siteClock,
   trimCommentDraft,
 } from "@hum/session";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createCaller, humFetch, writeSignal } from "../api-call.ts";
 import { preparePhoto } from "../requests/photo.ts";
 import { type DraftPhoto, partOf, sha256Hex } from "../requests-model.ts";
@@ -36,6 +42,7 @@ type ThreadRows = {
     sees_history: boolean;
   };
   mentionable: Mentionable[];
+  requester?: { email_provided?: boolean };
 };
 
 const call = createCaller(humFetch, (body) =>
@@ -134,7 +141,14 @@ export function useCommentThread(
     comments,
     failed: (state?.key === key && state.failed) || !online,
     online,
-    reload: () => setReload((n) => n + 1),
+    reload: () => {
+      setState((previous) =>
+        previous?.key === key && previous.failed
+          ? { key, rows: previous.rows }
+          : previous,
+      );
+      setReload((n) => n + 1);
+    },
     async write(body: object, parent?: string) {
       const result = await call(
         parent ? `/api/comments/${parent}/versions` : "/api/comments",
@@ -162,6 +176,144 @@ function BrowserCommentPhoto({
     </a>
   ) : (
     <span className="comment-photo-placeholder" aria-hidden="true" />
+  );
+}
+
+function CommentActions({
+  edit,
+  withdraw,
+}: {
+  edit?: () => void;
+  withdraw?: () => void;
+}) {
+  const id = useId();
+  const anchor = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: Event) => {
+      const panel = menu.current;
+      if (panel?.matches(":popover-open") && event.target !== panel)
+        panel.hidePopover();
+    };
+    window.addEventListener("scroll", dismiss, true);
+    window.addEventListener("resize", dismiss);
+    return () => {
+      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("resize", dismiss);
+    };
+  }, [open]);
+  const close = () => {
+    menu.current?.hidePopover();
+    anchor.current?.focus({ preventScroll: true });
+  };
+  return (
+    <>
+      <button
+        ref={anchor}
+        type="button"
+        className="hum-btn hum-btn--secondary comment-actions-trigger"
+        aria-label={t("web.comments.actions")}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        popoverTarget={id}
+      >
+        <Icon id="more" size={16} />
+      </button>
+      <div
+        ref={menu}
+        id={id}
+        popover="auto"
+        className="wo-popover wo-more-menu comment-actions-menu"
+        role="menu"
+        aria-label={t("web.comments.actions")}
+        onBeforeToggle={(event) => {
+          if (event.newState !== "open" || !anchor.current) return;
+          const { top, right, bottom } = anchor.current.getBoundingClientRect();
+          const panel = event.currentTarget;
+          const below = window.innerHeight - bottom;
+          const above = below < 120 && top > below;
+          panel.style.top = above
+            ? "auto"
+            : `calc(${bottom}px + var(--space-unit))`;
+          panel.style.bottom = above
+            ? `calc(${window.innerHeight - top}px + var(--space-unit))`
+            : "auto";
+          panel.style.right = `max(var(--space-sm), ${window.innerWidth - right}px)`;
+          panel.style.maxHeight = `calc(${above ? top : below}px - var(--space-sm))`;
+        }}
+        onToggle={(event) => {
+          const showing = event.newState === "open";
+          setOpen(showing);
+          if (showing)
+            event.currentTarget
+              .querySelector("button")
+              ?.focus({ preventScroll: true });
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Tab") {
+            close();
+            return;
+          }
+          const items = Array.from(
+            event.currentTarget.querySelectorAll("button"),
+          );
+          if (!(event.target instanceof HTMLButtonElement)) return;
+          const index = items.indexOf(event.target);
+          let next: number;
+          switch (event.key) {
+            case "ArrowDown":
+              next = (index + 1) % items.length;
+              break;
+            case "ArrowUp":
+              next = (index - 1 + items.length) % items.length;
+              break;
+            case "Home":
+              next = 0;
+              break;
+            case "End":
+              next = items.length - 1;
+              break;
+            default:
+              return;
+          }
+          event.preventDefault();
+          items[next]?.focus();
+        }}
+      >
+        {edit ? (
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            className="wo-popover-item"
+            onClick={() => {
+              close();
+              edit();
+            }}
+          >
+            <span className="wo-popover-label">{t("web.comments.edit")}</span>
+          </button>
+        ) : null}
+        {withdraw ? (
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            className="wo-popover-item"
+            onClick={() => {
+              close();
+              withdraw();
+            }}
+          >
+            <span className="wo-popover-label">
+              {t("web.comments.withdraw")}
+            </span>
+          </button>
+        ) : null}
+      </div>
+    </>
   );
 }
 
@@ -198,19 +350,7 @@ export function CommentRow({
           </span>
           <time dateTime={comment.madeAt}>{when(comment.madeAt)}</time>
           {edit || withdraw ? (
-            <details className="comment-actions">
-              <summary aria-label={t("web.comments.actions")}>⋯</summary>
-              {edit ? (
-                <button type="button" onClick={edit}>
-                  {t("web.comments.edit")}
-                </button>
-              ) : null}
-              {withdraw ? (
-                <button type="button" onClick={withdraw}>
-                  {t("web.comments.withdraw")}
-                </button>
-              ) : null}
-            </details>
+            <CommentActions edit={edit} withdraw={withdraw} />
           ) : null}
         </div>
         {comment.toRequester ? (
@@ -395,7 +535,7 @@ export function CommentComposer({
   };
   return (
     <form
-      className={`comment-compose${toRequester ? " comment-compose-message" : ""}`}
+      className={`comment-compose${postFields.to_requester ? " comment-compose-message" : ""}`}
       onSubmit={(event) => {
         event.preventDefault();
         void send();
@@ -422,8 +562,14 @@ export function CommentComposer({
           </button>
         </div>
       ) : null}
-      {toRequester ? (
-        <p className="comment-meta">{t("web.comments.reach")}</p>
+      {postFields.to_requester ? (
+        <p className="comment-meta">
+          {t(
+            thread.rows?.requester?.email_provided === false
+              ? "web.comments.reachWithoutEmail"
+              : "web.comments.reachStatusOnly",
+          )}
+        </p>
       ) : null}
       <textarea
         ref={text}
@@ -589,6 +735,23 @@ export function CommentComposer({
             className="hum-btn hum-btn--secondary"
             disabled={busy || !thread.online || (!valid && !saved)}
           >
+            {!saved && !edit ? (
+              <svg
+                className="shell-icon"
+                width={16}
+                height={16}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M22 2 15 22l-4-9-9-4L22 2ZM22 2 11 13" />
+              </svg>
+            ) : null}
             {saved
               ? t("web.comments.retry")
               : edit
@@ -606,8 +769,11 @@ export function CommentComposer({
 export function CommentThreadState({ thread }: { thread: WebThread }) {
   if (thread.failed)
     return (
-      <div className="comment-meta" role="status">
-        {t("web.comments.loadFailed")}
+      <div className="comment-state">
+        <div role="status">
+          <p>{t("web.comments.loadErrorTitle")}</p>
+          <p className="comment-meta">{t("web.comments.draftKept")}</p>
+        </div>
         {thread.online ? (
           <button className="audit-link" type="button" onClick={thread.reload}>
             {t("web.comments.retry")}
@@ -615,15 +781,51 @@ export function CommentThreadState({ thread }: { thread: WebThread }) {
         ) : null}
       </div>
     );
-  if (!thread.rows)
-    return (
-      <p className="comment-meta" role="status">
-        {t("web.comments.loading")}
-      </p>
-    );
+  if (!thread.rows) return <CommentSkeleton key={thread.key} />;
   if (!thread.comments.length)
-    return <p className="comment-meta">{t("web.comments.empty")}</p>;
+    return (
+      <div className="comment-state">
+        <p>{t("web.comments.empty")}</p>
+        <p className="comment-meta">{t("web.comments.emptyPrompt")}</p>
+        <p className="comment-meta">
+          {t(
+            thread.ref.table === "request"
+              ? "web.comments.emptyRequest"
+              : thread.ref.table === "asset"
+                ? "web.comments.emptyAsset"
+                : "web.comments.emptyWorkOrder",
+          )}
+        </p>
+      </div>
+    );
   return null;
+}
+
+function CommentSkeleton() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(true), 300);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!visible) return null;
+  return (
+    <div role="status" aria-label={t("web.comments.loading")}>
+      {[1, 2].map((row) => (
+        <div
+          className="comment-row comment-skeleton"
+          aria-hidden="true"
+          key={row}
+        >
+          <span className="skeleton comment-avatar" />
+          <div className="comment-skeleton-lines">
+            <span className="skeleton" />
+            <span className="skeleton" />
+            <span className="skeleton" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function useCommentControls(thread: WebThread | null) {

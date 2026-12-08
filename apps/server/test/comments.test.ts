@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
-import type { CommentMention, RequestStatus, Role } from "@hum/session";
+import {
+  type CommentMention,
+  labelToken,
+  type RequestStatus,
+  type Role,
+} from "@hum/session";
 import type { Change, Receipt } from "@hum/sync";
 import { FaultInjectingTransport } from "@hum/sync/testing";
 import { PASSWORD, startSyncHarness } from "./sync-harness.ts";
@@ -60,6 +65,7 @@ async function setup(t: TestContext) {
 type Thread = {
   versions: { body: string | null; mentions: CommentMention[] }[];
   comments: unknown[];
+  requester?: { reach: string; email_provided?: boolean };
 };
 const thread = (response: Response) => response.json() as Promise<Thread>;
 
@@ -140,6 +146,40 @@ test("REST comments enforce readers, private requester messages, history and ide
   assert.equal(withdrawn.versions[0]?.body, null);
 
   const messageId = randomUUID();
+  const anonymous = randomUUID();
+  const sent = await h.app.request("/api/public/requests", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      id: anonymous,
+      label: labelToken({ kind: "location", id: location.id }),
+      description: "Water pooling under the conveyor",
+      photos: [],
+    }),
+  });
+  assert.equal(sent.status, 201, await sent.clone().text());
+  const anonymousThread = `/api/comments?table=request&record=${anonymous}`;
+  assert.deepEqual(
+    (await thread(await call(planner, anonymousThread))).requester,
+    {
+      reach: "status_page",
+      email_provided: false,
+    },
+  );
+  assert.deepEqual(
+    (await thread(await call(tech, anonymousThread))).requester,
+    {
+      reach: "status_page",
+    },
+  );
+  assert.deepEqual(
+    (
+      await thread(
+        await call(planner, `/api/comments?table=request&record=${request.id}`),
+      )
+    ).requester,
+    { reach: "status_page" },
+  );
   const message = {
     table: "request",
     record: request.id,

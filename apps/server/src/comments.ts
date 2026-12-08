@@ -245,6 +245,8 @@ export async function readThread(
     args,
   );
   const mayComment = mayDo(held, "commentOnRecords");
+  const mayMessageRequester =
+    ref.table === "request" && mayDo(held, "messageRequester");
   return {
     comments: result.rows.map((r) => r.comment),
     versions: result.rows.flatMap((r) => r.versions),
@@ -252,15 +254,23 @@ export async function readThread(
     carried,
     viewer: {
       may_comment: mayComment,
-      may_message_requester:
-        ref.table === "request" && mayDo(held, "messageRequester"),
+      may_message_requester: mayMessageRequester,
       sees_history: history,
     },
     mentionable: mayComment
       ? await readers(db, parent.site_id, parent.target)
       : [],
     ...(ref.table === "request"
-      ? { requester: { reach: requesterReach(ref) } }
+      ? {
+          requester: {
+            reach: requesterReach(ref),
+            // The anonymous intake form has no email field. Account email is
+            // not a delivery address supplied with a request.
+            ...(mayMessageRequester && parent.created_by.startsWith("request:")
+              ? { email_provided: false }
+              : {}),
+          },
+        }
       : {}),
   };
 }

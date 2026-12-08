@@ -17,7 +17,9 @@ export const web = {
   "web.comments.current": "Now showing",
   "web.comments.version": "Version {number}",
   "web.comments.internal": "Internal",
-  "web.comments.reach": "Shown on the status page.",
+  "web.comments.reachStatusOnly": "Shown on the status page only.",
+  "web.comments.reachWithoutEmail":
+    "Shown on the status page. No email: the requester didn’t give one.",
   "web.comments.write": "Write a comment…",
   "web.comments.canReadRequest": "Can read this request",
   "web.comments.canRead": "Can read {record}",
@@ -38,9 +40,17 @@ export const web = {
   "web.comments.save": "Save edit",
   "web.comments.send": "Send to requester",
   "web.comments.comment": "Comment",
-  "web.comments.loadFailed": "Comments didn’t load.",
+  "web.comments.loadErrorTitle": "Comments didn’t load",
+  "web.comments.draftKept": "Your draft is kept.",
   "web.comments.loading": "Loading comments",
   "web.comments.empty": "No comments yet",
+  "web.comments.emptyPrompt":
+    "Ask a question or tell the next shift what you found.",
+  "web.comments.emptyWorkOrder":
+    "Everyone who can read this work order sees it.",
+  "web.comments.emptyAsset": "Everyone who can read this asset sees it.",
+  "web.comments.emptyRequest":
+    "Everyone who can read this request sees it. The requester sees only messages marked To requester.",
   "web.comments.confirmWithdraw": "Withdraw this comment?",
   "web.comments.details": "Details",
   "web.comments.activity": "Activity",
