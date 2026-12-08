@@ -89,7 +89,14 @@ export function wakeText(view: NotificationView): WakeText {
   const title = [view.code, view.title].filter(Boolean).join(" ");
   return {
     title: clip(title, TITLE_MAX),
-    body: clip(notificationWhat(view.what.kind, view.what.params), BODY_MAX),
+    // A push has no who line, so a mention or comment names its writer here.
+    body: clip(
+      notificationWhat(view.what.kind, {
+        ...view.what.params,
+        who: view.actor?.name ?? null,
+      }),
+      BODY_MAX,
+    ),
   };
 }
 

@@ -425,6 +425,7 @@ export const notificationCopy = {
     equipment_flag: t("mobile.inbox.notifications.nounFlag"),
     document: t("mobile.inbox.notifications.nounDocument"),
     request: t("mobile.inbox.notifications.nounRequest"),
+    asset: t("mobile.inbox.notifications.nounAsset"),
   } as Readonly<Record<string, string>>,
   emptyTitle: t("mobile.inbox.notifications.emptyTitle"),
   emptyBody: t("mobile.inbox.notifications.emptyBody"),
