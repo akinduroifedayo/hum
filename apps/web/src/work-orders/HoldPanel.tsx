@@ -2,6 +2,7 @@ import {
   type HoldableStatus,
   type HoldReason,
   holdNoteProblem,
+  holdReasonIconOf,
   type WorkOrder,
 } from "@hum/session";
 import { type RefObject, useId, useState } from "react";
@@ -10,7 +11,6 @@ import { Icon } from "../shell/Icon.tsx";
 import { holdCopy as words } from "../work-order-hold-copy.ts";
 import {
   type HoldPanelView,
-  holdReasonIcon,
   parseManualTimeInput,
   type TimeStripView,
 } from "../work-order-hold-model.ts";
@@ -295,7 +295,7 @@ export function PutOnHoldDialog({
                       }}
                     />
                     <span className="wo-hold-option-icon" aria-hidden="true">
-                      <Icon id={holdReasonIcon(r.key)} size={18} />
+                      <Icon id={holdReasonIconOf(r)} size={18} />
                     </span>
                     <span className="wo-hold-option-label">{r.name}</span>
                   </label>
@@ -310,14 +310,15 @@ export function PutOnHoldDialog({
             <p className="wo-field-help">{words.reasonListNote(siteName)}</p>
           </fieldset>
 
-          <div className="wo-field">
-            <label htmlFor={noteId} className="wo-field-label">
+          <div className="wo-hold-note-field">
+            <label htmlFor={noteId} className="wo-hold-note-label">
               {words.noteLabel}
             </label>
             <textarea
               id={noteId}
-              className="wo-textarea"
+              className="hum-input wo-hold-note-input"
               rows={3}
+              aria-invalid={noteError ? true : undefined}
               value={note}
               placeholder={words.notePlaceholder}
               onChange={(e) => {

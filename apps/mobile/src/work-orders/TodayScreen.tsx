@@ -543,7 +543,7 @@ function TodayCard({
           {holdText && hold ? (
             <View style={styles.notice}>
               <Icon
-                name={phoneHoldReasonIcon(hold.reason_key)}
+                name={phoneHoldReasonIcon(data.holdReasons, hold.reason_key)}
                 size={16}
                 color={colors.amberText}
               />

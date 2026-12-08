@@ -1,6 +1,8 @@
 import {
   type HoldReason,
+  type HoldReasonIcon,
   type HoldReasonInput,
+  holdReasonIcons,
   holdReasonsProblem,
   MAX_HOLD_REASON_LENGTH,
 } from "@hum/session";
@@ -18,6 +20,8 @@ export interface HoldReasonDraftRow {
   name: string;
   retired: boolean;
   used: number;
+  /** Picked when the row was added (#356); null when none was. Never edited after. */
+  icon_key: HoldReasonIcon | null;
 }
 
 export function draftOfHoldReasons(
@@ -29,6 +33,7 @@ export function draftOfHoldReasons(
     name: r.name,
     retired: r.retired_at !== null,
     used: view.used[r.key] ?? 0,
+    icon_key: r.icon_key,
   }));
 }
 
@@ -52,13 +57,39 @@ export function addHoldReasonRow(
   draft: readonly HoldReasonDraftRow[],
   name: string,
   tempId: string,
+  icon: HoldReasonIcon,
 ): HoldReasonDraftRow[] {
   const trimmed = name.trim();
   if (!trimmed) return [...draft];
   return [
     ...draft,
-    { id: tempId, key: null, name: trimmed, retired: false, used: 0 },
+    {
+      id: tempId,
+      key: null,
+      name: trimmed,
+      retired: false,
+      used: 0,
+      icon_key: icon,
+    },
   ];
+}
+
+/** A draft row as a reason, for its icon (`holdReasonIconOf`). */
+export function draftRowReason(
+  row: HoldReasonDraftRow,
+): Pick<HoldReason, "key" | "icon_key"> {
+  return { key: row.key ?? "", icon_key: row.icon_key };
+}
+
+/** The icons an Admin adding a reason picks from, `hold` first (#356). */
+export function holdReasonIconChoices(): {
+  icon: HoldReasonIcon;
+  label: string;
+}[] {
+  return holdReasonIcons.map((icon) => ({
+    icon,
+    label: words.iconLabels[icon],
+  }));
 }
 
 export function renameHoldReasonRow(
@@ -104,6 +135,7 @@ export function holdReasonsDraftError(
     name: r.name,
     retired_at: r.retired ? "retired" : null,
     retired_by: r.retired ? "admin" : null,
+    icon_key: r.icon_key,
   }));
   const err = holdReasonsProblem(asReasons);
   if (!err) return null;
@@ -125,6 +157,7 @@ export function toHoldReasonsInput(
       key: r.key,
       name: r.name.trim(),
       retired: r.retired,
+      icon_key: r.icon_key,
     })),
   };
 }

@@ -4,11 +4,16 @@ import { emptyPlan } from "../src/schedule.ts";
 import {
   DEFAULT_HOLD_REASONS,
   defaultHoldReasons,
+  holdReasonIconFor,
+  holdReasonIconOf,
+  holdReasonIcons,
   holdReasonsProblem,
   holdRule,
+  isHoldReasonIcon,
   liveHoldReasons,
   mayLogTime,
   parseHoldCommand,
+  parseHoldReasons,
   parseHoldReasonsInput,
   parseTimeEntryInput,
   savedHoldReasons,
@@ -106,12 +111,32 @@ describe("hold reasons (WO rule 9)", () => {
     const saved = savedHoldReasons(
       defaultHoldReasons.reasons,
       [
-        { key: "parts", name: "Waiting for spare parts", retired: false },
-        { key: "machine_access", name: "Machine access", retired: false },
-        { key: "vendor", name: "Vendor", retired: true },
-        { key: "approval", name: "Approval", retired: false },
-        { key: "information", name: "Information", retired: false },
-        { key: null, name: "Permit or lockout", retired: false },
+        {
+          key: "parts",
+          name: "Waiting for spare parts",
+          retired: false,
+          icon_key: null,
+        },
+        {
+          key: "machine_access",
+          name: "Machine access",
+          retired: false,
+          icon_key: null,
+        },
+        { key: "vendor", name: "Vendor", retired: true, icon_key: null },
+        { key: "approval", name: "Approval", retired: false, icon_key: null },
+        {
+          key: "information",
+          name: "Information",
+          retired: false,
+          icon_key: null,
+        },
+        {
+          key: null,
+          name: "Permit or lockout",
+          retired: false,
+          icon_key: null,
+        },
       ],
       { by: PRIYA, at: now, newKey: () => "k-permit" },
     );
@@ -124,6 +149,7 @@ describe("hold reasons (WO rule 9)", () => {
       name: "Vendor",
       retired_at: now,
       retired_by: PRIYA,
+      icon_key: null,
     });
     assert.equal(saved[5]?.key, "k-permit");
 
@@ -134,6 +160,7 @@ describe("hold reasons (WO rule 9)", () => {
         key: r.key,
         name: r.name,
         retired: r.key === "vendor",
+        icon_key: null,
       })),
       { by: MARCO, at: at("10:00"), newKey: () => "unused" },
     );
@@ -142,7 +169,12 @@ describe("hold reasons (WO rule 9)", () => {
     assert.equal(again[2]?.retired_by, PRIYA);
     const restored = savedHoldReasons(
       again,
-      again.map((r) => ({ key: r.key, name: r.name, retired: false })),
+      again.map((r) => ({
+        key: r.key,
+        name: r.name,
+        retired: false,
+        icon_key: null,
+      })),
       { by: MARCO, at: at("10:05"), newKey: () => "unused" },
     );
     assert.ok(!("error" in restored));
@@ -152,7 +184,7 @@ describe("hold reasons (WO rule 9)", () => {
   it("refuses a list with no live reason, a blank or long name, a name twice, or a removed reason", () => {
     const base = defaultHoldReasons.reasons;
     const all = (retired: boolean) =>
-      base.map((r) => ({ key: r.key, name: r.name, retired }));
+      base.map((r) => ({ key: r.key, name: r.name, retired, icon_key: null }));
     const opts = { by: PRIYA, at: at("09:00"), newKey: () => "k-new" };
     assert.deepEqual(savedHoldReasons(base, all(true), opts), {
       error: "hold_reasons_none_live",
@@ -160,7 +192,10 @@ describe("hold reasons (WO rule 9)", () => {
     assert.deepEqual(
       savedHoldReasons(
         base,
-        [...all(false), { key: null, name: "  ", retired: false }],
+        [
+          ...all(false),
+          { key: null, name: "  ", retired: false, icon_key: null },
+        ],
         opts,
       ),
       { error: "invalid", field: "name", problem: "blank" },
@@ -168,7 +203,10 @@ describe("hold reasons (WO rule 9)", () => {
     assert.deepEqual(
       savedHoldReasons(
         base,
-        [...all(false), { key: null, name: "x".repeat(121), retired: false }],
+        [
+          ...all(false),
+          { key: null, name: "x".repeat(121), retired: false, icon_key: null },
+        ],
         opts,
       ),
       { error: "invalid", field: "name", problem: "too_long" },
@@ -176,7 +214,10 @@ describe("hold reasons (WO rule 9)", () => {
     assert.deepEqual(
       savedHoldReasons(
         base,
-        [...all(false), { key: null, name: "vendor", retired: false }],
+        [
+          ...all(false),
+          { key: null, name: "vendor", retired: false, icon_key: null },
+        ],
         opts,
       ),
       { error: "hold_reason_name_taken" },
@@ -193,6 +234,7 @@ describe("hold reasons (WO rule 9)", () => {
           name: "y".repeat(110),
           retired_at: null,
           retired_by: null,
+          icon_key: null,
         },
       ]),
       null,
@@ -207,7 +249,9 @@ describe("hold reasons (WO rule 9)", () => {
       }),
       {
         version: 3,
-        reasons: [{ key: "parts", name: "Parts", retired: false }],
+        reasons: [
+          { key: "parts", name: "Parts", retired: false, icon_key: null },
+        ],
       },
     );
     assert.equal(parseHoldReasonsInput({ version: 1, reasons: [] }), null);
@@ -215,6 +259,162 @@ describe("hold reasons (WO rule 9)", () => {
       parseHoldReasonsInput({ version: 1, reasons: [{ name: 3 }] }),
       null,
     );
+  });
+
+  it("reads an icon an Admin picks for a new reason, from a web that sends one or not (#356)", () => {
+    const read = (row: Record<string, unknown>) =>
+      parseHoldReasonsInput({ version: 1, reasons: [row] });
+    assert.deepEqual(
+      read({ key: null, name: "Crane", retired: false, icon_key: "vendor" })
+        ?.reasons,
+      [{ key: null, name: "Crane", retired: false, icon_key: "vendor" }],
+    );
+    assert.equal(
+      read({ key: null, name: "Crane", retired: false, icon_key: null })
+        ?.reasons[0]?.icon_key,
+      null,
+    );
+    assert.equal(
+      read({ key: null, name: "Crane", retired: false })?.reasons[0]?.icon_key,
+      null,
+    );
+    assert.equal(
+      read({ key: null, name: "Crane", retired: false, icon_key: "rocket" }),
+      null,
+    );
+    assert.equal(
+      read({ key: null, name: "Crane", retired: false, icon_key: 5 }),
+      null,
+    );
+    assert.equal(
+      read({
+        key: null,
+        name: "Crane",
+        retired: false,
+        icon_key: "vendor",
+        colour: "red",
+      }),
+      null,
+    );
+  });
+
+  it("a new reason keeps the icon it was added with; renaming, retiring or restoring never changes it", () => {
+    const base = defaultHoldReasons.reasons;
+    const rows = base.map((r) => ({
+      key: r.key,
+      name: r.name,
+      retired: false,
+      icon_key: null,
+    }));
+    const added = savedHoldReasons(
+      base,
+      [
+        ...rows,
+        { key: null, name: "Crane", retired: false, icon_key: "vendor" },
+      ],
+      { by: PRIYA, at: at("09:00"), newKey: () => "r-crane" },
+    );
+    assert.ok(!("error" in added));
+    if ("error" in added) return;
+    assert.equal(added[5]?.icon_key, "vendor");
+    assert.ok(added.slice(0, 5).every((r) => r.icon_key === null));
+
+    // Renamed and retired, sent with another icon: it keeps its own, and a
+    // starter reason sent with one keeps none.
+    const renamed = savedHoldReasons(
+      added,
+      added.map((r) => ({
+        key: r.key,
+        name: r.key === "r-crane" ? "Waiting for crane" : r.name,
+        retired: r.key === "r-crane",
+        icon_key: "approval" as const,
+      })),
+      { by: MARCO, at: at("10:00"), newKey: () => "unused" },
+    );
+    assert.ok(!("error" in renamed));
+    if ("error" in renamed) return;
+    assert.equal(renamed[5]?.name, "Waiting for crane");
+    assert.equal(renamed[5]?.icon_key, "vendor");
+    assert.equal(renamed[0]?.icon_key, null);
+    const restored = savedHoldReasons(
+      renamed,
+      renamed.map((r) => ({
+        key: r.key,
+        name: r.name,
+        retired: false,
+        icon_key: null,
+      })),
+      { by: MARCO, at: at("10:05"), newKey: () => "unused" },
+    );
+    assert.ok(!("error" in restored));
+    if (!("error" in restored)) assert.equal(restored[5]?.icon_key, "vendor");
+  });
+
+  it("reads a stored list's icons: a known one kept, a missing or unknown one as none picked", () => {
+    const list = parseHoldReasons({
+      reasons: [
+        { key: "parts", name: "Parts", retired_at: null, retired_by: null },
+        {
+          key: "r-crane",
+          name: "Crane",
+          retired_at: null,
+          retired_by: null,
+          icon_key: "machine-access",
+        },
+        {
+          key: "r-new",
+          name: "Newer",
+          retired_at: null,
+          retired_by: null,
+          icon_key: "rocket",
+        },
+      ],
+      version: 4,
+    });
+    assert.deepEqual(
+      list?.reasons.map((r) => r.icon_key),
+      [null, "machine-access", null],
+    );
+    assert.ok(DEFAULT_HOLD_REASONS.every((r) => r.icon_key === null));
+  });
+
+  it("shows each reason's icon: the one picked, else its starter key's, else hold", () => {
+    assert.equal(holdReasonIcons[0], "hold");
+    assert.equal(holdReasonIcons.length, 6);
+    assert.ok(isHoldReasonIcon("machine-access"));
+    assert.ok(!isHoldReasonIcon("machine_access"));
+    assert.ok(!isHoldReasonIcon(null));
+    assert.deepEqual(
+      DEFAULT_HOLD_REASONS.map((r) => holdReasonIconOf(r)),
+      ["part", "machine-access", "vendor", "approval", "information"],
+    );
+    // A picked icon wins over the key's.
+    assert.equal(
+      holdReasonIconOf({ key: "parts", icon_key: "information" }),
+      "information",
+    );
+    assert.equal(holdReasonIconOf({ key: "r-crane", icon_key: null }), "hold");
+    assert.equal(
+      holdReasonIconOf({ key: "constructor", icon_key: null }),
+      "hold",
+    );
+
+    const reasons = [
+      ...DEFAULT_HOLD_REASONS,
+      {
+        key: "r-crane",
+        name: "Crane",
+        retired_at: at("09:00"),
+        retired_by: PRIYA,
+        icon_key: "vendor" as const,
+      },
+    ];
+    // Retired reasons still give their icon to the holds that named them.
+    assert.equal(holdReasonIconFor(reasons, "r-crane"), "vendor");
+    assert.equal(holdReasonIconFor(reasons, "approval"), "approval");
+    // A key the list doesn't have: its starter icon, else hold.
+    assert.equal(holdReasonIconFor([], "machine_access"), "machine-access");
+    assert.equal(holdReasonIconFor(reasons, "r-gone"), "hold");
   });
 });
 

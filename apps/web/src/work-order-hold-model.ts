@@ -3,6 +3,8 @@ import {
   type Action,
   checkList,
   type HoldReason,
+  type HoldReasonIcon,
+  holdReasonIconFor,
   holdRule,
   isHoldable,
   isLocked,
@@ -23,29 +25,10 @@ import {
   type WorkOrderHold,
   type WorkOrderStatus,
 } from "@hum/session";
-import type { IconId } from "./shell-model.ts";
 import { holdCopy as words } from "./work-order-hold-copy.ts";
 import type { WorkOrdersFailure } from "./work-orders-api.ts";
 
 // Pure view models for #158 (On hold with reasons and each person's time).
-
-/** Maps a hold reason key to its brand icon (DESIGN.md "Icons for every status and reason"). */
-export function holdReasonIcon(reasonKey: string): IconId {
-  switch (reasonKey) {
-    case "parts":
-      return "part";
-    case "machine_access":
-      return "machine-access";
-    case "vendor":
-      return "vendor";
-    case "approval":
-      return "approval";
-    case "information":
-      return "information";
-    default:
-      return "hold";
-  }
-}
 
 /**
  * Plain operational duration (`0 min`, `32 min`, `3 h 32 min`, `19 h 0 min` -> `19 h`).
@@ -102,7 +85,7 @@ export interface HoldPanelView {
   holdId: string;
   reasonKey: string;
   reason: string;
-  icon: IconId;
+  icon: HoldReasonIcon;
   heldByAt: string;
   duration: string;
   note: string | null;
@@ -114,6 +97,8 @@ export interface HoldPanelView {
 
 export function holdPanelOf(
   detail: WorkOrderDetail,
+  /** The site's hold reasons, retired ones included, for the reason's icon. */
+  reasons: readonly HoldReason[],
   viewer: { id: string; roles: readonly Role[] },
   may: (action: Action) => boolean,
   crews: readonly Pick<SiteCrew, "id" | "member_ids">[],
@@ -138,7 +123,7 @@ export function holdPanelOf(
     holdId: hold.id,
     reasonKey: hold.reason_key,
     reason: hold.reason,
-    icon: holdReasonIcon(hold.reason_key),
+    icon: holdReasonIconFor(reasons, hold.reason_key),
     heldByAt: words.heldByAt(
       hold.held_by_name,
       siteDayTime(hold.started_at, timeZone),
