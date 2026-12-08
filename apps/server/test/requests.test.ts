@@ -722,12 +722,14 @@ describe("following a request (#167)", () => {
       "decision",
       "description",
       "label",
+      "messages",
       "photos",
       "place",
       "sent_at",
       "site",
     ]);
     assert.deepEqual(Object.keys(res.body.site).sort(), ["name", "time_zone"]);
+    assert.deepEqual(res.body.messages, []);
     assert.deepEqual(res.body.decision, { state: "sent" });
     assert.equal(res.body.label, labelToken(p.child));
     assert.deepEqual(res.body.place.path, [

@@ -1,4 +1,10 @@
-import { auditActivityName, type Session } from "@hum/session";
+import { t } from "@hum/i18n/web";
+import {
+  auditActivityName,
+  type CommentRecordRef,
+  commentActivity,
+  type Session,
+} from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import {
   createContext,
@@ -23,9 +29,18 @@ import {
   maySeeActivity,
   type RecordRef,
   requestKey,
+  shownTime,
   type TrailState,
   trailReducer,
 } from "../audit-model.ts";
+import {
+  CommentComposer,
+  CommentRow,
+  CommentThreadState,
+  useCommentControls,
+  useCommentThread,
+  type WebThread,
+} from "../comments/Thread.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { ActivityEntry } from "./AuditEntry.tsx";
 
@@ -46,6 +61,7 @@ export interface AuditContextValue {
 export const AuditContext = createContext<AuditContextValue | null>(null);
 
 export interface RecordActivityState {
+  thread: WebThread | null;
   table: AuditTable;
   recordId: string;
   label: string;
@@ -89,6 +105,23 @@ export function useRecordActivity(
     writeSignal.current,
   );
 
+  const commentRef: CommentRecordRef | null =
+    allowed &&
+    recordId &&
+    (table === "work_order" || table === "asset" || table === "request")
+      ? { table, id: recordId }
+      : null;
+  const thread = useCommentThread(
+    commentRef,
+    {
+      id: context?.scope.split("/")[1] ?? "",
+      name: context?.session.person.name ?? "",
+      roles: context?.session.rolesAt[context.session.currentSiteCode] ?? [],
+    },
+    context?.scope ?? "",
+    context?.online ?? false,
+    writes,
+  );
   const api = context?.api;
   const scope = context?.scope ?? "";
   const siteId = context?.siteId ?? "";
@@ -161,6 +194,7 @@ export function useRecordActivity(
         : null;
   const { onOpenTrail } = context;
   return {
+    thread,
     table,
     recordId,
     label,
@@ -170,7 +204,8 @@ export function useRecordActivity(
     total:
       shownTotal === null
         ? null
-        : activityTotal(state.activityCounts, kinds, shownTotal),
+        : activityTotal(state.activityCounts, kinds, shownTotal) +
+          (thread?.comments.length ?? 0),
     timeZone: state.timeZone ?? context.timeZone,
     online,
     setKind,
@@ -190,29 +225,54 @@ function KindMenu({ activity }: { activity: RecordActivityState }) {
   if (kinds.length === 0) return null;
   const all = activity.total;
   const label = (k: string | null) => {
-    const n = k === null ? all : (state.activityCounts[k] ?? 0);
+    const n =
+      k === null
+        ? all
+        : k === "Comments"
+          ? (activity.thread?.comments.length ?? 0)
+          : (state.activityCounts[k] ?? 0);
     const name = k === null ? words.all : auditActivityName(k);
     return n === null ? name : `${name} ${n.toLocaleString("en-US")}`;
   };
   return (
-    <label className="audit-chip audit-kind-chip">
-      <span className="audit-chip-text" aria-hidden="true">
-        {words.kindChip(kind === null ? null : auditActivityName(kind))}
-      </span>
-      <select
-        aria-label={words.kind}
-        value={kind ?? ""}
-        onChange={(e) => activity.setKind(e.target.value || null)}
+    <>
+      {activity.thread ? (
+        <fieldset className="comment-kind-chips">
+          <legend className="sr-only">{words.kind}</legend>
+          {[null, ...kinds].map((k) => (
+            <button
+              type="button"
+              key={k ?? ""}
+              className="audit-chip"
+              aria-pressed={kind === k}
+              onClick={() => activity.setKind(k)}
+            >
+              {label(k)}
+            </button>
+          ))}
+        </fieldset>
+      ) : null}
+      <label
+        className={`audit-chip audit-kind-chip${activity.thread ? " comment-kind-menu" : ""}`}
       >
-        <option value="">{label(null)}</option>
-        {kinds.map((k) => (
-          <option key={k} value={k}>
-            {label(k)}
-          </option>
-        ))}
-      </select>
-      <Icon id="chevron-down" size={iconSize.compact} />
-    </label>
+        <span className="audit-chip-text" aria-hidden="true">
+          {words.kindChip(kind === null ? null : auditActivityName(kind))}
+        </span>
+        <select
+          aria-label={words.kind}
+          value={kind ?? ""}
+          onChange={(e) => activity.setKind(e.target.value || null)}
+        >
+          <option value="">{label(null)}</option>
+          {kinds.map((k) => (
+            <option key={k} value={k}>
+              {label(k)}
+            </option>
+          ))}
+        </select>
+        <Icon id="chevron-down" size={iconSize.compact} />
+      </label>
+    </>
   );
 }
 
@@ -230,6 +290,7 @@ export function RecordActivity({
 }) {
   const { state, kind, label } = activity;
   const now = new Date();
+  const controls = useCommentControls(activity.thread);
   const head = (
     <div className="audit-activity-head">
       <KindMenu activity={activity} />
@@ -245,7 +306,50 @@ export function RecordActivity({
       ) : null}
     </div>
   );
-  if (state.status === "loading")
+  const thread = activity.thread;
+  const showComments = thread && (kind === null || kind === "Comments");
+  const combined = commentActivity(
+    kind === "Comments" ? [] : state.entries,
+    showComments ? thread.comments : [],
+    shownTime,
+  );
+  const commentRow = (comment: WebThread["comments"][number]) => (
+    <CommentRow
+      comment={comment}
+      zone={activity.timeZone}
+      key={comment.id}
+      edit={controls.edit(comment)}
+      withdraw={controls.withdraw(comment)}
+    />
+  );
+  const composer = thread ? (
+    <CommentComposer
+      key={`${thread.key}:${controls.editing?.id ?? "new"}:${controls.revision}`}
+      thread={thread}
+      label={label}
+      edit={controls.editing}
+      closeEdit={controls.clear}
+    />
+  ) : null;
+  if (kind === "Comments")
+    return (
+      <>
+        {head}
+        {thread ? <CommentThreadState thread={thread} /> : null}
+        {combined.map((line) =>
+          line.kind === "comment" ? (
+            commentRow(line.comment)
+          ) : line.kind === "carried" ? (
+            <div key={line.comments[0]?.id}>
+              <p className="comment-carried">{line.label}</p>
+              {line.comments.map(commentRow)}
+            </div>
+          ) : null,
+        )}
+        {composer}
+      </>
+    );
+  if (state.status === "loading" && !thread)
     return (
       <>
         {head}
@@ -261,7 +365,7 @@ export function RecordActivity({
         </div>
       </>
     );
-  if (state.status === "failed")
+  if (state.status === "failed" && !thread)
     return (
       <>
         {head}
@@ -279,7 +383,7 @@ export function RecordActivity({
         </div>
       </>
     );
-  if (state.entries.length === 0)
+  if (state.entries.length === 0 && !thread)
     return (
       <>
         {head}
@@ -306,16 +410,34 @@ export function RecordActivity({
   return (
     <>
       {head}
+      {showComments ? <CommentThreadState thread={thread} /> : null}
+      {controls.withdrawError ? (
+        <p role="status" className="comment-meta">
+          {t("web.comments.writeFailed")}
+        </p>
+      ) : null}
       <ol className="audit-activity" aria-label={words.activityLabel(label)}>
-        {state.entries.map((entry) => (
-          <ActivityEntry
-            key={entry.id}
-            entry={entry}
-            timeZone={activity.timeZone}
-            now={now}
-            note={noteOf?.(entry) ?? null}
-          />
-        ))}
+        {combined.map((line) => {
+          if (line.kind === "comment")
+            return <li key={line.comment.id}>{commentRow(line.comment)}</li>;
+          if (line.kind === "carried")
+            return (
+              <li key={line.comments[0]?.id}>
+                <p className="comment-carried">{line.label}</p>
+                {line.comments.map(commentRow)}
+              </li>
+            );
+          const entry = line.entry;
+          return (
+            <ActivityEntry
+              key={entry.id}
+              entry={entry}
+              timeZone={activity.timeZone}
+              now={now}
+              note={noteOf?.(entry) ?? null}
+            />
+          );
+        })}
       </ol>
       {state.nextCursor !== null ? (
         state.more === "failed" ? (
@@ -343,6 +465,7 @@ export function RecordActivity({
           <p className="at-rail-sub">{words.olderOffline}</p>
         )
       ) : null}
+      {composer}
     </>
   );
 }

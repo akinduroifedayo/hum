@@ -214,6 +214,10 @@ export const server = {
   "server.audit.actionOf.create": "Added",
   "server.audit.actionOf.remove": "Removed",
   "server.audit.actionOf.restore": "Restored",
+  "server.audit.comments.messagePosted": "Message to the requester posted",
+  "server.audit.comments.posted": "Comment posted",
+  "server.audit.comments.edited": "Comment edited",
+  "server.audit.comments.withdrawn": "Comment withdrawn",
   "server.audit.actorName": "Hum",
   "server.audit.actorName.2": "Unknown person",
   "server.audit.toView.action": "Added from a nameplate photo",
@@ -472,6 +476,14 @@ export const server = {
     "After the site's keep time",
   "server.audit-columns.AUDIT_COLUMNS.media.purge_reason.deleted": "Deleted",
   "server.audit-columns.AUDIT_COLUMNS.media.missing_reason": "Missing reason",
+  "server.audit-columns.AUDIT_COLUMNS.comment.to_requester":
+    "Message to the requester",
+  "server.audit-columns.AUDIT_COLUMNS.comment_version.kind": "Version",
+  "server.audit-columns.AUDIT_COLUMNS.comment_version.kind.post": "Posted",
+  "server.audit-columns.AUDIT_COLUMNS.comment_version.kind.edit": "Edited",
+  "server.audit-columns.AUDIT_COLUMNS.comment_version.kind.withdraw":
+    "Withdrawn",
+  "server.audit-columns.AUDIT_COLUMNS.comment_version.body": "Comment",
   "server.audit-columns.AUDIT_COLUMNS.document.kind": "Kind",
   "server.audit-columns.AUDIT_COLUMNS.document.kind.technical":
     "Technical document",

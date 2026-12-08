@@ -96,6 +96,17 @@ const exportAudit = { kind: "action", action: "exportAuditTrail" } as const;
 export const ROUTE_RULES = {
   "GET /health": health,
   "GET /api/health": health,
+  "GET /api/comments": { ...readAssigned, requestOwner: true },
+  "POST /api/comments": {
+    kind: "action",
+    action: "commentOnRecords",
+    guest: "assignedWorkOrder",
+  },
+  "POST /api/comments/:id/versions": {
+    kind: "action",
+    action: "commentOnRecords",
+    guest: "assignedWorkOrder",
+  },
   "GET /api/setup": firstRun,
   "POST /api/setup": firstRun,
   "POST /api/auth/sign-in": {

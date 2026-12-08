@@ -100,12 +100,14 @@ export interface MediaItem {
 const MEDIA_PARENT: Readonly<Record<string, string>> = {
   work_order: "work_order_id",
   request: "request_id",
+  comment: "comment_id",
 };
 
 export interface NewMedia {
   siteId: string;
   recordTable: keyof typeof MEDIA_PARENT;
   recordId: string;
+  workOrderId?: string;
   path: string;
   fields: {
     kind: "photo" | "recording";
@@ -851,6 +853,11 @@ export class DeviceStore {
       const mediaId = this.newId();
       const parent = MEDIA_PARENT[media.recordTable];
       if (!parent) throw new Error(`${media.recordTable} takes no media`);
+      if (
+        media.recordTable === "comment" &&
+        (!media.workOrderId || media.fields.kind !== "photo")
+      )
+        throw new Error("A comment attachment needs a work order and a photo");
       const changeId = this.enqueue(
         "create",
         "media",
@@ -859,6 +866,9 @@ export class DeviceStore {
         {
           ...media.fields,
           [parent]: media.recordId,
+          ...(media.recordTable === "comment"
+            ? { work_order_id: media.workOrderId ?? null }
+            : {}),
         },
         {},
       );
@@ -1017,6 +1027,7 @@ export class DeviceStore {
       String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")),
     );
     for (const item of mediaItems(sorted, outbox, files)) {
+      if (table === "work_order" && item.data.comment_id) continue;
       const record = String(item.data[parent]);
       const group = byRecord.get(record);
       if (group) group.push(item);
@@ -1293,6 +1304,31 @@ export class DeviceStore {
           }
           const companyWide = isCompanyWide(table, row);
           const target = companyWide ? "server_record" : into;
+          if (
+            table === "comment_version" &&
+            row.comment_current === true &&
+            typeof row.comment_id === "string" &&
+            typeof row.number === "number"
+          ) {
+            // The server sent only the current version. Forget any earlier
+            // body this device pulled while it was still current.
+            const where = `table_name = 'comment_version' AND site_id = ?
+              AND json_extract(row, '$.comment_id') = ?`;
+            const params = [page.site_id, row.comment_id, row.number];
+            if (
+              this.db.get(
+                `SELECT 1 FROM ${target} WHERE ${where}
+              AND json_extract(row, '$.number') > ?`,
+                params,
+              )
+            )
+              continue;
+            this.db.run(
+              `DELETE FROM ${target} WHERE ${where}
+              AND json_extract(row, '$.number') < ?`,
+              params,
+            );
+          }
           this.db.run(
             `INSERT INTO ${target} (table_name, id, site_id, version, row)
              VALUES (?, ?, ?, ?, ?)
@@ -1367,6 +1403,24 @@ export class DeviceStore {
 
   private serverCopyHolds(entry: OutboxEntry): boolean {
     const { change, receipt } = entry;
+    if (
+      change.table === "comment_version" &&
+      receipt?.outcome === "applied" &&
+      typeof receipt.field_versions.number === "number" &&
+      typeof change.fields.comment_id === "string" &&
+      this.db.get(
+        `SELECT 1 FROM server_record WHERE table_name = 'comment_version'
+          AND site_id = ? AND json_extract(row, '$.comment_id') = ?
+          AND json_extract(row, '$.comment_current') = 1
+          AND json_extract(row, '$.number') >= ?`,
+        [
+          change.site_id,
+          change.fields.comment_id,
+          receipt.field_versions.number,
+        ],
+      )
+    )
+      return true;
     if (change.table === "media" && receipt?.outcome === "late") {
       const review = this.serverRecord("sync_conflict", receipt.review_id);
       const resolution = review?.row.resolution;

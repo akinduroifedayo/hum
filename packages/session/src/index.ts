@@ -15,6 +15,7 @@ export * from "./checklist.ts";
 export * from "./close-out.ts";
 export * from "./close-out-draft.ts";
 export * from "./code-words.ts";
+export * from "./comments.ts";
 export * from "./conflicts.ts";
 export * from "./documents.ts";
 export * from "./flags.ts";

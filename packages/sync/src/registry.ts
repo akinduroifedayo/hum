@@ -363,6 +363,37 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     writable: [],
     addOnly: true,
   },
+  // A comment on a work order, request or asset (#415, Comments rules 1 to
+  // 11): posted as one create that carries its first words. Only ever
+  // added, so it never clashes (rule 5); judged by `applyComment`. Pull
+  // sends a Requester only the messages to them on their own request.
+  {
+    table: "comment",
+    scope: "site_id",
+    ops: ["create"],
+    writable: [
+      "work_order_id",
+      "request_id",
+      "asset_id",
+      "to_requester",
+      "body",
+      "mentions",
+    ],
+    needs: "commentOnRecords",
+    addOnly: true,
+  },
+  // Each later version of a comment: an edit within 15 minutes of the
+  // comment reaching Hum, or a withdrawal at any time (rule 6). Judged by
+  // `applyCommentVersion`; pull sends earlier versions only to Supervisors,
+  // Managers and Admins.
+  {
+    table: "comment_version",
+    scope: "site_id",
+    ops: ["create"],
+    writable: ["comment_id", "kind", "body", "mentions"],
+    needs: "commentOnRecords",
+    addOnly: true,
+  },
   // A photo or recording on a work order (#160): its details only, made once
   // on the phone. Its bytes go up over the media parts route and never sync;
   // Hum stamps it verified there.
@@ -380,6 +411,9 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
       "part_count",
       "duration_ms",
       "digest",
+      // A comment's photo (#415, Comments rule 4): on the comment's work
+      // order, judged by the comment's author and `commentOnRecords`.
+      "comment_id",
     ],
     needs: ATTACH_MEDIA_ACTIONS,
   },

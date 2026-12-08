@@ -932,11 +932,7 @@ function WorkOrderPage({
     data.review("work_order", order.id),
     data.timeZone,
   );
-  const activity = useRecordActivity(
-    data.audit,
-    "work_order",
-    order.version > 0 ? order.id : "",
-  );
+  const activity = useRecordActivity(data.audit, "work_order", order.id);
 
   const orderHolds = data.holds.filter((h) => h.work_order_id === order.id);
   const sheet = data.timeSheetOf(order.id, nowIso);
@@ -1288,7 +1284,8 @@ function WorkOrderPage({
           ? "status"
           : null;
   const barHidden = step.kind === "activity" || (large && pinned === null);
-  const showActivity = data.audit !== null && order.version > 0;
+  const showActivity =
+    activity.thread !== null || (data.audit !== null && order.version > 0);
   const openActivity = () => setStep({ kind: "activity" });
   const openReopen = () =>
     setStep({ kind: "reason", move: "reopen", to: "in_progress" });
@@ -1448,7 +1445,7 @@ function WorkOrderPage({
                   view.current.offset = e.nativeEvent.contentOffset.y;
                 }}
               >
-                {step.kind === "activity" && data.audit ? (
+                {step.kind === "activity" && (data.audit || activity.thread) ? (
                   <ActivityPanel
                     activity={activity}
                     access={data.audit}

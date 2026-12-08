@@ -28,6 +28,7 @@ import {
   lockForDraft,
   readCloseOutSetting,
 } from "./close-out.ts";
+import { workCommentSources } from "./comments.ts";
 
 // Drafting a close-out from a recording (#165; WO rule 11; AI rules 1, 4,
 // 9, 10). When a work order's recording is verified (its draft set drafting
@@ -201,7 +202,7 @@ async function payloadFor(
   if (!recording) return null;
   const photo = await db.query<{ id: string }>(
     `SELECT id FROM media
-     WHERE work_order_id = $1 AND kind = 'photo' AND verified_at IS NOT NULL
+     WHERE work_order_id = $1 AND comment_id IS NULL AND kind = 'photo' AND verified_at IS NOT NULL
        AND deleted_at IS NULL AND purged_at IS NULL AND byte_size <= $2
      ORDER BY created_at DESC, id DESC LIMIT 1`,
     [job.workOrderId, MAX_DRAFT_PHOTO_BYTES],
@@ -242,6 +243,9 @@ async function payloadFor(
     pick_lists: JSON.stringify(offered),
     language: o.language,
     typed: JSON.stringify(await closeOutValuesFor(db, job.workOrderId)),
+    comments: (await workCommentSources(db, job.workOrderId)).map((comment) =>
+      JSON.stringify(comment),
+    ),
   };
 }
 

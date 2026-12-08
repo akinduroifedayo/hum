@@ -3,6 +3,67 @@ import type { Catalog } from "../../index.ts";
 // English words for the web surface, keyed "web.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const web = {
+  "web.comments.photo": "Comment photo",
+  "web.comments.uploading": "Uploading",
+  "web.comments.guest": "Guest",
+  "web.comments.actions": "Comment actions",
+  "web.comments.edit": "Edit",
+  "web.comments.withdraw": "Withdraw",
+  "web.comments.toRequester": "To requester",
+  "web.comments.withdrawn": "Withdrawn by {name} · {time}",
+  "web.comments.edited": "edited",
+  "web.comments.history": "History",
+  "web.comments.historyTitle": "Comment history",
+  "web.comments.current": "Now showing",
+  "web.comments.version": "Version {number}",
+  "web.comments.internal": "Internal",
+  "web.comments.reachStatusOnly": "Shown on the status page only.",
+  "web.comments.reachWithoutEmail":
+    "Shown on the status page. No email: the requester didn’t give one.",
+  "web.comments.write": "Write a comment…",
+  "web.comments.canReadRequest": "Can read this request",
+  "web.comments.canRead": "Can read {record}",
+  "web.comments.removePhoto": "Remove photo",
+  "web.comments.lateEdit":
+    "Your edit wasn’t applied. It reached Hum after the 15 minutes.",
+  "web.comments.uploadFailed":
+    "The comment is posted. The photo upload paused.",
+  "web.comments.writeFailed":
+    "The change didn’t reach Hum. Your draft is kept.",
+  "web.comments.offline": "Connect to Hum to post your comment.",
+  "web.comments.attachPhoto": "Attach a photo",
+  "web.comments.mention": "Mention someone",
+  "web.comments.discard": "Discard",
+  "web.comments.cancel": "Cancel",
+  "web.comments.postNew": "Post as new comment",
+  "web.comments.retry": "Try again",
+  "web.comments.save": "Save edit",
+  "web.comments.send": "Send to requester",
+  "web.comments.comment": "Comment",
+  "web.comments.loadErrorTitle": "Comments didn’t load",
+  "web.comments.draftKept": "Your draft is kept.",
+  "web.comments.loading": "Loading comments",
+  "web.comments.empty": "No comments yet",
+  "web.comments.emptyPrompt":
+    "Ask a question or tell the next shift what you found.",
+  "web.comments.emptyWorkOrder":
+    "Everyone who can read this work order sees it.",
+  "web.comments.emptyAsset": "Everyone who can read this asset sees it.",
+  "web.comments.emptyRequest":
+    "Everyone who can read this request sees it. The requester sees only messages marked To requester.",
+  "web.comments.confirmWithdraw": "Withdraw this comment?",
+  "web.comments.details": "Details",
+  "web.comments.activity": "Activity",
+  "web.comments.messages": "Messages from the maintenance team",
+  "web.comments.message": "Message from the maintenance team",
+  "web.comments.saved": "Saved on device",
+  "web.comments.queued": "Queued",
+  "web.comments.needsReview": "Needs review",
+  "web.comments.editLeft": {
+    one: "Edit · {count} min left",
+    other: "Edit · {count} min left",
+  },
+
   "web.workOrders.unplanned": "Unplanned",
   "web.workOrders.startedBy": "Started on the spot by {name}",
   "web.App.App": "Hum",

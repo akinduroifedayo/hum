@@ -1,5 +1,10 @@
 import { t } from "@hum/i18n/web";
-import { mayHere, roleName, type Session } from "@hum/session";
+import {
+  auditActivityKinds,
+  mayHere,
+  roleName,
+  type Session,
+} from "@hum/session";
 import {
   type AuditEntryView,
   type AuditExport,
@@ -622,6 +627,7 @@ export function isLongValue(value: string | null): boolean {
  * People, Asset types. A crew's or shift's entry is on its site.
  */
 const recordIcons: Record<AuditTable, IconId> = {
+  request: "note",
   asset: "motor",
   location: "pin",
   asset_type: "cube",
@@ -864,6 +870,8 @@ export function exportStrip(
 
 const recordKinds: Partial<Record<string, readonly string[]>> = {
   asset: [
+    // i18n-ignore: Activity filter code rendered through auditActivityName
+    "Comments",
     t("web.audit-model.recordKinds.asset"),
     t("web.audit-model.recordKinds.asset.2"),
     t("web.audit-model.recordKinds.asset.3"),
@@ -891,6 +899,8 @@ const recordKinds: Partial<Record<string, readonly string[]>> = {
 
 /** Every kind for the record type, always shown, even at 0. */
 export function activityKinds(table: AuditTable): readonly string[] {
+  if (table === "work_order" || table === "request")
+    return auditActivityKinds[table];
   return recordKinds[table] ?? [];
 }
 

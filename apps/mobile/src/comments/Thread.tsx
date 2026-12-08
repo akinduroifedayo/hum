@@ -1,0 +1,886 @@
+import { t } from "@hum/i18n/mobile";
+import {
+  type CommentRecordRef,
+  type CommentRow,
+  type CommentTarget,
+  type CommentView,
+  type CommentViewer,
+  can,
+  commentMentionQuery,
+  commentProblem,
+  commentRowOf,
+  commentThread,
+  commentVersionRowOf,
+  mayComment,
+  mayMessageRequester,
+  mentionable,
+  mentionSegments,
+  moveCommentMentions,
+  roleName,
+  siteClock,
+  siteCrewOf,
+  siteGuestPersonOf,
+  sitePersonOf,
+  siteRequestOf,
+  trimCommentDraft,
+} from "@hum/session";
+import type { DeviceStore, MediaItem } from "@hum/sync/device";
+import { nativeTextStyle, radius, spacing } from "@hum/tokens";
+import { createContext, useContext, useEffect, useState } from "react";
+import {
+  Alert,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
+import { TextButton } from "../auth/ui";
+import { Icon } from "../shell/icons";
+import { HumText, Press, useShell } from "../shell/ui";
+import { PhotoCamera } from "../work-orders/Attachments";
+import type { AttachResult } from "../work-orders/media.ts";
+
+export interface PhoneCommentAccess {
+  store: DeviceStore;
+  viewer: CommentViewer;
+  siteId: string;
+  zone: string;
+  write: () => void;
+  attach: (
+    order: string,
+    comment: string,
+    uri: string,
+  ) => Promise<AttachResult>;
+  content: (
+    id: string,
+  ) => { uri: string; headers: Record<string, string> } | null;
+}
+
+export const PhoneComments = createContext<PhoneCommentAccess | null>(null);
+
+export function usePhoneComments(ref: CommentRecordRef | null) {
+  const access = useContext(PhoneComments);
+  const [now, setNow] = useState(Date.now);
+  const id = ref?.id;
+  useEffect(() => {
+    if (!id) return;
+    const tick = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(tick);
+  }, [id]);
+  if (!ref || !access || !id) return null;
+  const { store, viewer, siteId } = access;
+  const local = store.record(ref.table, id);
+  if (!local || local.site_id !== siteId) return null;
+  const target: CommentTarget =
+    ref.table === "work_order"
+      ? {
+          table: "work_order",
+          id,
+          assignee_ids: Array.isArray(local.data.assignee_ids)
+            ? local.data.assignee_ids.filter(
+                (v): v is string => typeof v === "string",
+              )
+            : [],
+        }
+      : { table: ref.table, id };
+  const mayWrite = mayComment(viewer, target);
+  const requestOnly =
+    ref.table === "request" &&
+    !viewer.roles.some((role) => role !== "Requester");
+  const scoped = (table: string) =>
+    store
+      .confirmedRecords(table)
+      .filter((r) => r.site_id === siteId)
+      .map((r) => r.data);
+  const carried =
+    ref.table === "work_order" && !viewer.guest
+      ? scoped("request").flatMap((r) => {
+          const request = siteRequestOf(r);
+          if (!request || request.work_order_id !== id) return [];
+          const asset = request.asset_id
+            ? store.record("asset", request.asset_id)
+            : null;
+          const place =
+            asset?.data.name ??
+            store.record("location", request.location_id)?.data.name;
+          return [
+            {
+              request_id: request.id,
+              place: typeof place === "string" ? place : "",
+            },
+          ];
+        })
+      : [];
+  const isOn = (comment: NonNullable<ReturnType<typeof commentRowOf>>) =>
+    (comment.record.table === ref.table && comment.record.id === ref.id) ||
+    (comment.record.table === "request" &&
+      carried.some((r) => r.request_id === comment.record.id));
+  const comments = scoped("comment")
+    .map(commentRowOf)
+    .filter((row): row is CommentRow => row !== null && isOn(row));
+  const versions = scoped("comment_version")
+    .map(commentVersionRowOf)
+    .filter((row) => row !== null);
+  const states = new Map<string, string>();
+  const refused = store
+    .notApplied()
+    .filter(
+      (entry) =>
+        entry.change.site_id === siteId &&
+        (entry.change.table === "comment" ||
+          entry.change.table === "comment_version"),
+    );
+  const discarding = new Set(
+    store
+      .outbox()
+      .flatMap(({ change, receipt }) =>
+        change.op === "discard" &&
+        receipt?.outcome !== "refused" &&
+        typeof change.fields.change_id === "string"
+          ? [change.fields.change_id]
+          : [],
+      ),
+  );
+  for (const { change, state, receipt } of store.outbox()) {
+    if (
+      change.site_id !== siteId ||
+      change.op !== "create" ||
+      discarding.has(change.change_id)
+    )
+      continue;
+    if (receipt?.outcome === "refused" && change.table === "comment_version")
+      continue;
+    if (receipt?.outcome === "late") continue;
+    const row = {
+      ...change.fields,
+      id: change.record_id,
+      site_id: siteId,
+      made_at: change.made_at,
+      made_offline: change.made_offline,
+      created_by: viewer.id,
+      author_name: viewer.name,
+      author_role:
+        viewer.roles.findLast((role) =>
+          can(
+            role,
+            change.fields.to_requester
+              ? "messageRequester"
+              : "commentOnRecords",
+          ),
+        ) ?? null,
+    };
+    const label =
+      receipt?.outcome === "refused"
+        ? t("mobile.comments.needsReview")
+        : state === "uploading" || receipt?.outcome === "applied"
+          ? t("mobile.comments.uploading")
+          : state === "queued"
+            ? t("mobile.comments.queued")
+            : t("mobile.comments.saved");
+    if (
+      change.table === "comment" &&
+      !comments.some((c) => c.id === change.record_id)
+    ) {
+      const comment = commentRowOf(row);
+      if (comment && isOn(comment)) {
+        comments.push(comment);
+        states.set(comment.id, label);
+      }
+    } else if (
+      change.table === "comment_version" &&
+      !versions.some((v) => v.id === change.record_id)
+    ) {
+      const version = commentVersionRowOf({
+        ...row,
+        number:
+          receipt?.outcome === "applied" ? receipt.field_versions.number : null,
+      });
+      if (version) {
+        versions.push(version);
+        states.set(version.comment_id, label);
+      }
+    }
+  }
+  const ids = new Set(comments.map((c) => c.id));
+  const photos = new Map<string, MediaItem>(
+    comments.flatMap((c) =>
+      store.mediaOn("comment", c.id).map((photo) => [photo.id, photo] as const),
+    ),
+  );
+  const views = commentThread({
+    comments,
+    versions: versions.filter((v) => ids.has(v.comment_id)),
+    media: [...photos.values()].map((photo) => ({
+      id: photo.id,
+      comment_id: String(photo.data.comment_id),
+      verified_at: photo.verified ? "verified" : null,
+      deleted_at: null,
+      purged_at: null,
+      missing: photo.missing,
+    })),
+    viewer,
+    now,
+    carried,
+  }).filter(
+    (comment) => !requestOnly || (comment.toRequester && !comment.withdrawn),
+  );
+  return {
+    ...access,
+    ref,
+    views,
+    states,
+    photos,
+    requestOnly,
+    mayWrite,
+    mayMessage: ref.table === "request" && mayMessageRequester(viewer),
+    refused: refused.filter((r) => !discarding.has(r.change.change_id)),
+    people: mayWrite
+      ? mentionable({
+          record: target,
+          members: scoped("site_member")
+            .map(sitePersonOf)
+            .filter((p) => p !== null),
+          guests: scoped("site_guest")
+            .map(siteGuestPersonOf)
+            .filter((p) => p !== null),
+          crews: scoped("site_crew")
+            .map(siteCrewOf)
+            .filter((c) => c !== null),
+        })
+      : [],
+  };
+}
+
+export type PhoneThread = NonNullable<ReturnType<typeof usePhoneComments>>;
+
+type Editing = { comment: CommentView | null };
+export function usePhoneCommentControls(id?: string) {
+  const [selection, setEditing] = useState<(Editing & { id?: string }) | null>(
+    null,
+  );
+  return {
+    editing: selection?.id === id ? selection : null,
+    start: () => setEditing({ id, comment: null }),
+    edit: (comment: CommentView) => setEditing({ id, comment }),
+    close: () => setEditing(null),
+  };
+}
+type Controls = ReturnType<typeof usePhoneCommentControls>;
+
+export function PhoneCommentRow({
+  thread,
+  comment,
+  controls,
+}: {
+  thread: PhoneThread;
+  comment: CommentView;
+  controls: Controls;
+}) {
+  const { colors } = useShell();
+  const own = comment.author.id === thread.viewer.id && thread.mayWrite;
+  const mayEdit =
+    own && comment.mayEdit && (!comment.toRequester || thread.mayMessage);
+  const [history, setHistory] = useState(false);
+  const stamp = (at: string) => siteClock(at, thread.zone);
+  const status =
+    thread.states.get(comment.id) ??
+    (comment.photos.some(
+      (photo) => thread.photos.get(photo.id)?.sync === "needs_review",
+    )
+      ? t("mobile.comments.needsReview")
+      : null);
+  const retry = (entry: PhoneThread["refused"][number]) => {
+    const draft = entry.change.fields;
+    const fields = {
+      [`${comment.record.table}_id`]: comment.record.id,
+      body: draft.body ?? null,
+      mentions: draft.mentions ?? [],
+      to_requester: comment.toRequester,
+    };
+    if (commentProblem("comment", fields)) return;
+    // A restart between saving the replacement and discarding the refusal
+    // should find the same replacement when the author tries again.
+    const id = entry.change.record_id;
+    if (!thread.store.record("comment", id))
+      thread.store.create("comment", thread.siteId, fields, undefined, id);
+    thread.store.discard(entry.change.change_id);
+    thread.write();
+  };
+  const label = [
+    comment.author.name,
+    comment.author.role
+      ? roleName(comment.author.role)
+      : comment.reachedAt
+        ? t("mobile.comments.guest")
+        : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <View style={[styles.row, { borderColor: colors.hairline }]}>
+      {thread.requestOnly ? null : (
+        <View style={[styles.avatar, { backgroundColor: colors.canvas }]}>
+          <HumText type="meta" color={colors.textPrimary}>
+            {comment.author.name
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((s) => s[0])
+              .join("")}
+          </HumText>
+        </View>
+      )}
+      <View style={styles.body}>
+        <HumText type="body" color={colors.textPrimary}>
+          {thread.requestOnly ? t("mobile.comments.message") : label}
+        </HumText>
+        {!thread.requestOnly && comment.toRequester ? (
+          <HumText type="meta" color={colors.textSecondary}>
+            {t("mobile.comments.toRequester")}
+          </HumText>
+        ) : null}
+        {comment.withdrawn ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {t("mobile.comments.withdrawn", {
+              name: comment.withdrawn.name,
+              time: stamp(comment.withdrawn.at),
+            })}
+          </HumText>
+        ) : (
+          <>
+            <HumText type="body" color={colors.textPrimary}>
+              {mentionSegments(comment.body ?? "", comment.mentions).map(
+                (segment) =>
+                  segment.mention ? (
+                    <HumText
+                      type="body"
+                      key={segment.mention.at}
+                      color={colors.textPrimary}
+                      style={styles.mention}
+                    >
+                      {segment.text}
+                    </HumText>
+                  ) : (
+                    segment.text
+                  ),
+              )}
+            </HumText>
+            {comment.photos.length ? (
+              <View style={styles.photos}>
+                {comment.photos.map((photo) => {
+                  const local = thread.photos.get(photo.id)?.path;
+                  const source = local
+                    ? { uri: local }
+                    : photo.verified
+                      ? thread.content(photo.id)
+                      : null;
+                  return source ? (
+                    <Image
+                      key={photo.id}
+                      source={source}
+                      style={styles.photo}
+                      accessibilityLabel={t("mobile.comments.photo")}
+                    />
+                  ) : (
+                    <View
+                      key={photo.id}
+                      style={[styles.photo, { backgroundColor: colors.canvas }]}
+                    />
+                  );
+                })}
+              </View>
+            ) : null}
+          </>
+        )}
+        <HumText type="meta" mono color={colors.textSecondary}>
+          {[
+            stamp(comment.madeAt),
+            status ??
+              (comment.uploading && !comment.withdrawn
+                ? t("mobile.comments.uploading")
+                : null),
+            comment.edited ? t("mobile.comments.edited") : null,
+            mayEdit && comment.editLeftMs
+              ? t("mobile.comments.editLeft", {
+                  count: Math.ceil(comment.editLeftMs / 60_000),
+                })
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </HumText>
+        {comment.history ? (
+          <TextButton
+            label={t("mobile.comments.history")}
+            onPress={() => setHistory(!history)}
+          />
+        ) : null}
+        {history && comment.history ? (
+          <View style={styles.body}>
+            <HumText type="body" color={colors.textPrimary}>
+              {t("mobile.comments.historyTitle")}
+            </HumText>
+            {comment.history.map((version, i) => (
+              <View
+                key={version.number ?? `${version.kind}:${version.at}`}
+                style={styles.body}
+              >
+                <HumText type="meta" color={colors.textSecondary}>
+                  {i === 0
+                    ? t("mobile.comments.current")
+                    : t("mobile.comments.version", {
+                        number: version.number ?? 0,
+                      })}{" "}
+                  · {stamp(version.at)}
+                </HumText>
+                <HumText type="body" color={colors.textPrimary}>
+                  {version.body ?? t("mobile.comments.withdraw")}
+                </HumText>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        {own && (mayEdit || comment.mayWithdraw) ? (
+          <TextButton
+            label={t("mobile.comments.actions")}
+            onPress={() =>
+              Alert.alert(t("mobile.comments.actions"), undefined, [
+                ...(mayEdit
+                  ? [
+                      {
+                        text: t("mobile.comments.edit"),
+                        onPress: () => controls.edit(comment),
+                      },
+                    ]
+                  : []),
+                ...(comment.mayWithdraw
+                  ? [
+                      {
+                        text: t("mobile.comments.withdraw"),
+                        onPress: () => {
+                          thread.store.create(
+                            "comment_version",
+                            thread.siteId,
+                            { comment_id: comment.id, kind: "withdraw" },
+                          );
+                          thread.write();
+                        },
+                      },
+                    ]
+                  : []),
+                { text: t("mobile.comments.cancel"), style: "cancel" as const },
+              ])
+            }
+          />
+        ) : null}
+        {thread.ref.id === comment.record.id
+          ? thread.refused
+              .filter(
+                (entry) =>
+                  entry.change.fields.comment_id === comment.id ||
+                  entry.change.record_id === comment.id,
+              )
+              .map((entry) => (
+                <View key={entry.change.change_id}>
+                  <HumText type="body" color={colors.textSecondary}>
+                    {entry.detail === "comment_edit_window"
+                      ? t("mobile.comments.lateEdit")
+                      : t("mobile.comments.writeFailed")}
+                  </HumText>
+                  <HumText type="body" color={colors.textSecondary}>
+                    {typeof entry.change.fields.body === "string"
+                      ? entry.change.fields.body
+                      : ""}
+                  </HumText>
+                  {entry.detail === "comment_edit_window" &&
+                  thread.mayWrite &&
+                  (!comment.toRequester || thread.mayMessage) ? (
+                    <TextButton
+                      label={t("mobile.comments.postNew")}
+                      onPress={() => retry(entry)}
+                    />
+                  ) : null}
+                  <TextButton
+                    label={t("mobile.comments.discard")}
+                    onPress={() => {
+                      thread.store.discard(entry.change.change_id);
+                      thread.write();
+                    }}
+                  />
+                </View>
+              ))
+          : null}
+      </View>
+    </View>
+  );
+}
+
+export function PhoneCommentComposer({
+  thread,
+  controls,
+  label,
+}: {
+  thread: PhoneThread;
+  controls: Controls;
+  label: string;
+}) {
+  const { colors, platform } = useShell();
+  if (!thread.mayWrite) return null;
+  return (
+    <>
+      {platform === "android" ? (
+        <Press
+          label={t("mobile.comments.comment")}
+          onPress={controls.start}
+          style={[
+            styles.fab,
+            {
+              backgroundColor: colors.surfaceElevated,
+              borderColor: colors.hairline,
+            },
+          ]}
+        >
+          <Icon name="comment" size={18} color={colors.textPrimary} />
+          <HumText type="body" color={colors.textPrimary}>
+            {t("mobile.comments.comment")}
+          </HumText>
+        </Press>
+      ) : (
+        <TextButton
+          align="start"
+          label={t("mobile.comments.write")}
+          onPress={controls.start}
+        />
+      )}
+      {controls.editing ? (
+        <ComposerSheet
+          key={controls.editing.comment?.id ?? "new"}
+          thread={thread}
+          active={controls.editing}
+          close={controls.close}
+          label={label}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function ComposerSheet({
+  thread,
+  active,
+  close,
+  label,
+}: {
+  thread: PhoneThread;
+  active: Editing;
+  close: () => void;
+  label: string;
+}) {
+  const { colors, platform } = useShell();
+  const edit = active.comment;
+  const [body, setBody] = useState(edit?.body ?? "");
+  const [mentions, setMentions] = useState(edit?.mentions ?? []);
+  const [caret, setCaret] = useState(body.length);
+  const [message, setMessage] = useState(false);
+  const [camera, setCamera] = useState(false);
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const query = commentMentionQuery(body, caret);
+  const picks =
+    query && !mentions.some((m) => m.at === query.start)
+      ? thread.people
+          .filter((m) =>
+            m.name
+              .toLocaleLowerCase()
+              .includes(query.query.toLocaleLowerCase()),
+          )
+          .slice(0, 5)
+      : [];
+  const draft = trimCommentDraft(body, mentions);
+  const fields = {
+    [`${thread.ref.table}_id`]: thread.ref.id,
+    body: draft.body,
+    mentions: draft.mentions.map((m) => ({ ...m })),
+    to_requester: message,
+  };
+  const valid = !commentProblem("comment", fields);
+  const send = async () => {
+    if ((!valid && !saved) || busy) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      if (edit) {
+        thread.store.create("comment_version", thread.siteId, {
+          comment_id: edit.id,
+          kind: "edit",
+          body: fields.body,
+          mentions: fields.mentions,
+        });
+        thread.write();
+        close();
+        return;
+      }
+      const id =
+        saved ??
+        thread.store.create("comment", thread.siteId, fields).record_id;
+      setSaved(id);
+      thread.write();
+      for (const uri of photos) {
+        const result = await thread.attach(thread.ref.id, id, uri);
+        setPhotos((files) => files.filter((file) => file !== uri));
+        if (!result.ok) {
+          setProblem(result.problem);
+          return;
+        }
+      }
+      close();
+    } catch {
+      setProblem(t("mobile.comments.writeFailed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      visible
+      transparent={platform === "android"}
+      presentationStyle={platform === "ios" ? "formSheet" : "overFullScreen"}
+      onRequestClose={close}
+      animationType="slide"
+    >
+      {camera ? (
+        <PhotoCamera
+          onClose={() => setCamera(false)}
+          onTaken={(uri) => {
+            setPhotos((previous) => [...previous, uri]);
+            setCamera(false);
+          }}
+        />
+      ) : (
+        <KeyboardAvoidingView
+          behavior={platform === "ios" ? "padding" : undefined}
+          style={styles.modal}
+        >
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            style={{ backgroundColor: colors.surface }}
+            contentContainerStyle={styles.sheet}
+          >
+            <TextButton label={t("mobile.comments.cancel")} onPress={close} />
+            {thread.mayMessage && !edit && !saved ? (
+              <View style={styles.photos}>
+                <TextButton
+                  label={t("mobile.comments.internal")}
+                  onPress={() => setMessage(false)}
+                />
+                <TextButton
+                  label={t("mobile.comments.toRequester")}
+                  onPress={() => setMessage(true)}
+                />
+              </View>
+            ) : null}
+            {message ? (
+              <HumText type="meta" color={colors.textSecondary}>
+                {t("mobile.comments.reach")}
+              </HumText>
+            ) : null}
+            <TextInput
+              multiline
+              autoFocus
+              editable={!saved && !busy}
+              value={body}
+              onChangeText={(next) => {
+                setMentions(moveCommentMentions(body, next, mentions));
+                setBody(next);
+                setCaret(next.length);
+              }}
+              onSelectionChange={(event) =>
+                setCaret(event.nativeEvent.selection.end)
+              }
+              accessibilityLabel={t("mobile.comments.write")}
+              placeholder={t("mobile.comments.write")}
+              placeholderTextColor={colors.textSecondary}
+              style={[
+                nativeTextStyle(platform, "body"),
+                styles.input,
+                {
+                  color: colors.textPrimary,
+                  borderColor: message ? colors.textPrimary : colors.hairline,
+                },
+              ]}
+            />
+            {query && picks.length ? (
+              <View>
+                <HumText type="meta" color={colors.textSecondary}>
+                  {thread.ref.table === "request"
+                    ? t("mobile.comments.canReadRequest")
+                    : t("mobile.comments.canRead", { record: label })}
+                </HumText>
+                {picks.map((pick) => (
+                  <TextButton
+                    key={pick.id}
+                    label={`${pick.name} · ${pick.detail}`}
+                    onPress={() => {
+                      const word = `@${pick.name} `;
+                      const next =
+                        body.slice(0, query.start) + word + body.slice(caret);
+                      setMentions([
+                        ...moveCommentMentions(body, next, mentions),
+                        {
+                          kind: pick.kind,
+                          id: pick.id,
+                          label: pick.name,
+                          at: query.start,
+                        },
+                      ]);
+                      setCaret(query.start + word.length);
+                      setBody(next);
+                    }}
+                  />
+                ))}
+              </View>
+            ) : null}
+            {photos.map((uri) => (
+              <View key={uri} style={styles.photos}>
+                <Image
+                  source={{ uri }}
+                  style={styles.photo}
+                  accessibilityLabel={t("mobile.comments.photo")}
+                />
+                <TextButton
+                  label={t("mobile.comments.removePhoto")}
+                  onPress={() =>
+                    setPhotos((previous) =>
+                      previous.filter((photo) => photo !== uri),
+                    )
+                  }
+                />
+              </View>
+            ))}
+            {problem ? (
+              <HumText type="body" color={colors.textSecondary}>
+                {problem}
+              </HumText>
+            ) : null}
+            <View style={styles.photos}>
+              {thread.ref.table === "work_order" && !edit ? (
+                <TextButton
+                  label={t("mobile.comments.attachPhoto")}
+                  onPress={() => setCamera(true)}
+                />
+              ) : null}
+              {!edit ? (
+                <TextButton
+                  label={t("mobile.comments.mention")}
+                  onPress={() => {
+                    const next = `${body}${body ? " " : ""}@`;
+                    setBody(next);
+                    setCaret(next.length);
+                  }}
+                />
+              ) : null}
+              {(valid || saved) && !busy ? (
+                <TextButton
+                  label={
+                    saved
+                      ? t("mobile.comments.retry")
+                      : edit
+                        ? t("mobile.comments.save")
+                        : message
+                          ? t("mobile.comments.send")
+                          : t("mobile.comments.comment")
+                  }
+                  onPress={() => void send()}
+                />
+              ) : null}
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      )}
+    </Modal>
+  );
+}
+
+export function PhoneRequesterMessages({
+  record,
+}: {
+  record: CommentRecordRef;
+}) {
+  const { colors } = useShell();
+  const thread = usePhoneComments(record);
+  const controls = usePhoneCommentControls();
+  if (!thread) return null;
+  const messages = thread.views
+    .filter((comment) => comment.toRequester && !comment.withdrawn)
+    .reverse();
+  if (!messages.length) return null;
+  const publicThread = {
+    ...thread,
+    requestOnly: true,
+    mayWrite: false,
+    refused: [],
+  };
+  return (
+    <View style={styles.body}>
+      <HumText type="body" color={colors.textPrimary}>
+        {t("mobile.comments.messages")}
+      </HumText>
+      {messages.map((comment) => (
+        <PhoneCommentRow
+          key={comment.id}
+          thread={publicThread}
+          comment={{ ...comment, history: null }}
+          controls={controls}
+        />
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fab: {
+    alignSelf: "flex-end",
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 48,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.md,
+    gap: spacing.sm,
+  },
+  row: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  avatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  body: { flex: 1, gap: spacing.sm },
+  mention: { fontWeight: "700", textDecorationLine: "underline" },
+  photos: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+    alignItems: "center",
+  },
+  photo: { width: 72, height: 72, borderRadius: radius.sm },
+  modal: { flex: 1, justifyContent: "flex-end" },
+  sheet: { padding: spacing.lg, paddingBottom: spacing.xl, gap: spacing.sm },
+  input: {
+    minHeight: 96,
+    borderWidth: 1,
+    borderRadius: radius.sm,
+    padding: spacing.sm,
+    textAlignVertical: "top",
+  },
+});
