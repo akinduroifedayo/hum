@@ -18,6 +18,15 @@ import { words } from "./documents-copy.ts";
  * hashing and uploading a file, and of showing a list that refreshes.
  */
 
+/**
+ * A form's send action (Upload, Send note) needs a connection, so offline it
+ * is hidden, not greyed (DESIGN.md), and what was typed or picked stays. A
+ * send already under way keeps its button until it settles.
+ */
+export function showsSend(online: boolean, sending: boolean): boolean {
+  return online || sending;
+}
+
 /** Lower-case hex of some bytes. */
 export function hexOf(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");

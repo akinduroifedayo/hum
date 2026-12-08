@@ -832,7 +832,7 @@ function RowScreen({
       ) : null}
       {waiting?.kind === "review" ? (
         <DocumentRow
-          icon={fileIcon(file)}
+          icon={waiting.icon}
           title={copy.review(waiting.version.number)}
           status={[
             {

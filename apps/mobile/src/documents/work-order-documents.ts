@@ -383,7 +383,7 @@ export function rowActions(
 
 /** How a row leads to its waiting version: `Review vN`, or the line asking for a PDF or image. */
 export type WaitingEntry =
-  | { kind: "review"; version: VersionRef }
+  | { kind: "review"; version: VersionRef; icon: "file" | "image" }
   | { kind: "needs_pdf" }
   | null;
 
@@ -392,8 +392,9 @@ export type WaitingEntry =
  * isn't a PDF or image can't be approved, so its approver gets the line
  * asking for one and nothing to review. Otherwise `Review vN` shows only
  * when the waiting version isn't the one already open (`viewing`; on the
- * list, the version the row opens). Hum's answer names the waiting file's
- * type; without it only a row that opens the waiting version knows it.
+ * list, the version the row opens), with the waiting file's own icon. Hum's
+ * answer names the waiting file's type; without it only a row that opens the
+ * waiting version knows it, and the row shows the plain file icon.
  */
 export function waitingEntry(
   row: ReadingRow,
@@ -412,6 +413,8 @@ export function waitingEntry(
     : {
         kind: "review",
         version: { version_id: waiting.version_id, number: waiting.number },
+        icon:
+          type !== null && documentViewOf(type) === "image" ? "image" : "file",
       };
 }
 
