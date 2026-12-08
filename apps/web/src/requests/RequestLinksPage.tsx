@@ -23,6 +23,7 @@ import {
   draftChanges,
   draftOf,
   isDirty,
+  keepSignIn,
   LIMIT_FIELDS,
   type LimitErrors,
   type LimitField,
@@ -543,6 +544,7 @@ export function RequestLinksPage({
           error={offFailed}
           onConfirm={() => void save(true)}
           onCancel={() => {
+            setDraft((was) => (was ? keepSignIn(was) : was));
             setAskOff(false);
             setOffFailed(null);
           }}
@@ -714,6 +716,7 @@ function Confirm({
   onCancel: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   useEffect(() => {
     const dialog = ref.current;
@@ -724,6 +727,9 @@ function Confirm({
     if (dialog && !dialog.open) dialog.showModal();
     return () => returnTo?.focus();
   }, []);
+  useLayoutEffect(() => {
+    if (!busy && error) confirmRef.current?.focus();
+  }, [busy, error]);
   return (
     <dialog
       ref={ref}
@@ -757,6 +763,7 @@ function Confirm({
           {cancel}
         </button>
         <button
+          ref={confirmRef}
           type="button"
           className={
             destructive ? "hum-btn is-destructive" : "hum-btn hum-btn--primary"
