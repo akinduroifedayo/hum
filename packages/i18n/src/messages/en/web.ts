@@ -3986,6 +3986,10 @@ export const web = {
   "web.work-order-hold-copy.holdCopy.minutesLabel": "Minutes",
   "web.work-order-hold-copy.holdCopy.manualTimeInvalid":
     "Enter a duration between 1 minute and 24 hours.",
+  "web.work-order-hold-copy.holdCopy.manualTimeHoursInvalid":
+    "Enter a whole number from 0 to 24.",
+  "web.work-order-hold-copy.holdCopy.manualTimeMinutesInvalid":
+    "Enter a whole number from 0 to 59.",
   "web.work-order-hold-copy.holdCopy.manualTimeSubmit": "Add time",
   "web.work-order-hold-copy.holdCopy.manualTimeToast":
     "Added {duration} to your time worked.",
