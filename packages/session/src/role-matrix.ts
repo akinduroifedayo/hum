@@ -78,6 +78,10 @@ export const roleMatrixGroups = perLanguage(
           "confirmCloseOutForTechnician",
         ],
       },
+      {
+        name: t("session.role-matrix.roleMatrixGroups.name.8"),
+        actions: ["seeLabourCost", "setLabourRates", "correctTimeCategory"],
+      },
     ] as const satisfies readonly {
       name: string;
       actions: readonly Action[];

@@ -22,6 +22,7 @@ import {
 import { createDocumentsService } from "./documents.ts";
 import { createFlagsService } from "./flags.ts";
 import { createLabelsService } from "./labels.ts";
+import { createLabourService } from "./labour.ts";
 import { createLocationsService } from "./locations.ts";
 import { createMediaService } from "./media.ts";
 import {
@@ -147,6 +148,7 @@ const services = databaseUrl
         pool,
         gateway: createAiGateway({ pool, config: aiConfig }),
       }),
+      labour: createLabourService({ pool }),
       weekDrafts: createWeekDrafts({
         pool,
         gateway: createAiGateway({ pool, config: aiConfig }),

@@ -33,6 +33,7 @@ import { createConflictsService } from "../src/conflicts.ts";
 import { createDocumentsService } from "../src/documents.ts";
 import { createFlagsService } from "../src/flags.ts";
 import { createLabelsService } from "../src/labels.ts";
+import { createLabourService } from "../src/labour.ts";
 import { createLocationsService } from "../src/locations.ts";
 import { createMediaService } from "../src/media.ts";
 import { createNameplateService } from "../src/nameplate.ts";
@@ -125,6 +126,7 @@ export function services(
     documents: createDocumentsService({ pool }),
     requests: createRequestsService({ pool, media }),
     nameplate: createNameplateService({ pool }),
+    labour: createLabourService({ pool }),
   };
 }
 
