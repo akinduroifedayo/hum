@@ -69,7 +69,6 @@ const eventLabels: Record<NotificationKind, string> = {
   requester_message: t("session.notifications.what.requesterMessage"),
   conflict_waiting: t("session.notifications.what.conflictWaiting"),
   review_entry_waiting: t("session.notifications.what.reviewEntryWaiting"),
-  requester_message: t("session.notifications.what.requesterMessage"),
   pm_cycle_outcome_recorded: t("session.pm.outcome_recorded"),
   meter_reading_recorded: t("session.meter.recorded"),
   meter_reading_flagged: t("session.meter.flagged"),
