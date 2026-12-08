@@ -1888,7 +1888,7 @@ States:
 
 **Responsive web.**
 - `≥1280px`: as drawn.
-- `768–1279px`: the band wraps to two rows (compliance and Break-in, then Baseline). `Draft week`, `Lock week…` / `Unlock week…` and `Schedule changes` collapse into a `Week options` menu beside `Backlog N`.
+- `768–1279px`: the band wraps to two rows (compliance and Break-in, then Baseline). `Draft week`, `Lock week…` / `Unlock week…` and `Schedule changes` collapse into a `Week options` menu beside `Backlog N`. Its items keep the header's icons: `lock` for the lock actions and `history` for Schedule changes.
 - `<768px` or `200%` zoom: the band uses the phone rows, and sheets and dialogs go full width.
 
 **Dark and motion.**
