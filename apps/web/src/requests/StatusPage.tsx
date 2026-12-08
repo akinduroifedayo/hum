@@ -4,6 +4,7 @@ import {
   requestDescriptionProblem,
   requestLink,
 } from "@hum/session";
+import { iconSize } from "@hum/tokens";
 import { useCallback, useEffect, useId, useState } from "react";
 import { CopyButton, copyText } from "../people/CopyLink.tsx";
 import {
@@ -22,6 +23,7 @@ import {
   timeline,
 } from "../requests-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { Toast, type ToastMessage } from "../shell/Toast.tsx";
 import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { Frame, Guard, PlaceCard } from "./Frame.tsx";
 import { RequestTextField } from "./RequestForm.tsx";
@@ -132,6 +134,7 @@ function RefusedChanges({
   const [busy, setBusy] = useState(false);
   const [connectionFailed, setConnectionFailed] = useState(false);
   const [told, setTold] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
   const textId = useId();
   const read = useCallback(() => {
     api.refusals(token).then((result) => {
@@ -179,6 +182,7 @@ function RefusedChanges({
 
   return (
     <section className="req-refusals" aria-labelledby={`${textId}-title`}>
+      <Toast message={toast} onDone={() => setToast(null)} />
       <div className="req-refusal-meta">
         <h2 id={`${textId}-title`} className="req-label">
           {words.notApplied}
@@ -222,11 +226,25 @@ function RefusedChanges({
               {typed !== undefined ? (
                 <>
                   <p className="hum-type-body req-description">{typed}</p>
-                  <CopyButton
-                    text
-                    label={words.copyText}
-                    onCopy={() => copyText(Promise.resolve(typed))}
-                  />
+                  <button
+                    type="button"
+                    className="req-text-link copy-button"
+                    onClick={() => {
+                      copyText(Promise.resolve(typed)).then((done) => {
+                        if (done)
+                          setToast((last) => ({
+                            id: (last?.id ?? 0) + 1,
+                            text: words.copied,
+                            done: true,
+                          }));
+                      });
+                    }}
+                  >
+                    <span className="copy-label">
+                      <Icon id="copy" size={iconSize.compact} />
+                      {words.copyText}
+                    </span>
+                  </button>
                   <p className="req-label">{words.stillOnRequest}</p>
                   <p className="hum-type-body req-description">
                     {status.description}
@@ -252,7 +270,10 @@ function RefusedChanges({
               </p>
             ) : null}
             {!view.correct ? (
-              <p className="req-muted">{words.refusalPrivate}</p>
+              <>
+                <p className="req-muted">{words.refusalPrivate}</p>
+                <p className="req-muted">{words.refusalLeaves}</p>
+              </>
             ) : null}
             {correcting === refusal.change_id ? (
               <form

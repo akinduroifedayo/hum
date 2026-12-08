@@ -3298,8 +3298,9 @@ export const web = {
   "web.requests-copy.requestsCopy.notAppliedCount": "{count} · newest first",
   "web.requests-copy.requestsCopy.refusalPrivate":
     "Only you see this. Discard keeps the request as it is.",
-  "web.requests-copy.requestsCopy.refusalLeaves":
-    "Leaving this page discards your correction.",
+  "web.requests-copy.requestsCopy.refusalLeavesChange":
+    "Leaving this page discards the change.",
+  "web.requests-copy.requestsCopy.copied": "Copied",
   "web.requests-copy.requestsCopy.refusedText":
     "Hum didn’t apply this: the text must be 1 to 2,000 characters.",
   "web.requests-copy.requestsCopy.refusedDecided":

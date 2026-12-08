@@ -177,7 +177,8 @@ export const requestsCopy = {
   notAppliedCount: (count: number) =>
     t("web.requests-copy.requestsCopy.notAppliedCount", { count }),
   refusalPrivate: t("web.requests-copy.requestsCopy.refusalPrivate"),
-  refusalLeaves: t("web.requests-copy.requestsCopy.refusalLeaves"),
+  refusalLeaves: t("web.requests-copy.requestsCopy.refusalLeavesChange"),
+  copied: t("web.requests-copy.requestsCopy.copied"),
   refusedEditTitle: t("web.requests-copy.requestsCopy.refusedEditTitle"),
   refusedPhotosTitle: t("web.requests-copy.requestsCopy.refusedPhotosTitle"),
   stillOnRequest: t("web.requests-copy.requestsCopy.stillOnRequest"),
