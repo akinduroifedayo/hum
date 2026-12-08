@@ -22,6 +22,7 @@ export type ManageOverlay =
   | "asset-types"
   | "audit"
   | "ai"
+  | "labour"
   | "settings"
   | "notifications";
 export type ScreenId = Exclude<ManageOverlay, "notifications"> | "locations";
@@ -61,6 +62,7 @@ const manageRows: Record<ManageItem, SheetRow> = {
   Locations: { kind: "screen", id: "locations", label: sheet.locations },
   "People & roles": { kind: "screen", id: "people", label: sheet.people },
   "Audit trail": { kind: "screen", id: "audit", label: sheet.audit },
+  "Labour and cost": { kind: "screen", id: "labour", label: sheet.labour },
   "AI settings": { kind: "screen", id: "ai", label: sheet.ai },
 };
 

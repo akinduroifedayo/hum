@@ -428,10 +428,10 @@ New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFi
 
   | Roles at the current site | `Manage` group shows |
   |---|---|
-  | `Admin` (company-level) | `Sites & locations`, `People & roles` (with count), `Asset types` (with count), `Audit trail`, `AI settings` |
-  | `Admin` (site-level) | `Sites & locations`, `People & roles` (with count), `Audit trail`, `AI settings` |
-  | `Manager` (company-level) | `Locations`, `Asset types` (with count), `Audit trail` |
-  | `Manager` (site-level) | `Locations`, `Audit trail` |
+  | `Admin` (company-level) | `Sites & locations`, `People & roles` (with count), `Asset types` (with count), `Audit trail`, `Labour and cost`, `AI settings` |
+  | `Admin` (site-level) | `Sites & locations`, `People & roles` (with count), `Audit trail`, `Labour and cost`, `AI settings` |
+  | `Manager` (company-level) | `Locations`, `Asset types` (with count), `Audit trail`, `Labour and cost` |
+  | `Manager` (site-level) | `Locations`, `Audit trail`, `Labour and cost` |
   | `Planner`, `Storekeeper`, `Supervisor` | `Locations` |
   | `Technician`, `Team lead`, `Viewer`, `Requester` | No `Manage` group (the sheet goes from `Site` straight to `Settings`) |
 
