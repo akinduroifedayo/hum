@@ -1,6 +1,6 @@
 ---
 name: verify-sync-model
-description: "Model-check Hum's offline sync with TLA+ (TLC): each change applies once under its author, the first clash choice to reach Hum stands, a phone whose access ended uploads nothing, a refused change's author can always discard it, a restored person's queue goes to the Review queue, late entries are never dropped or applied silently, the phone's sync state only moves forward, and a work order's files with the Missing mark (WO rule 20). Use when a PR touches the covered sync code or carries the formal-model label, when a sync bug needs every interleaving checked, and at each milestone end."
+description: "Model-check Hum's offline sync with TLA+ (TLC): each change applies once under its author, the first clash choice to reach Hum stands, a phone whose access ended uploads nothing but a guest's queued work kept for review, a refused change's author can always discard it, a restored person's queue goes to the Review queue, late entries are never dropped or applied silently, the phone's sync state only moves forward, and a work order's files with the Missing mark (WO rule 20). Use when a PR touches the covered sync code or carries the formal-model label, when a sync bug needs every interleaving checked, and at each milestone end."
 ---
 
 # Verify the sync model
@@ -20,7 +20,7 @@ It lists the covered files the branch changed. Rerun the model when it lists any
 Needs Java 11 or later (`JAVA` to pick one). The script downloads TLC 1.7.4 once into `<repo>/.hum/tools/` and checks its SHA-256.
 
 ```sh
-node .agents/skills/verify-sync-model/scripts/check.mjs              # the rules on four slices, about 5 minutes
+node .agents/skills/verify-sync-model/scripts/check.mjs              # the rules on five slices, about 5 minutes
 node .agents/skills/verify-sync-model/scripts/check.mjs --mutants    # each broken variant must break its rule, under a minute
 node .agents/skills/verify-sync-model/scripts/check.mjs --witnesses  # the model reaches each case the rules guard, under a minute
 ```
@@ -32,6 +32,7 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | `phones` | edits e1 on phone d1, e2 on phone d2 | saves, the 4-second Saved timer, batches, lost requests and answers, timeouts, app restarts, replays | 3 pushes, access and roles still |
 | `access` | edit e1 and clash choice k1 on d1 | the above, plus access ends once and is restored, roles change, sign-in again, review accept, reject, Undo, finalize, the author discards a refused edit | 3 pushes |
 | `clash` | choice k1 on d1, choice k2 on d2, one clash | the above with two phones choosing | 2 pushes |
+| `guest` | edit e1 on d1, by a contractor guest (#177) | the `access` steps without role changes, access ending up to twice, and the ended guest intake keeping queued work for review | 2 pushes, 2 ends |
 | `media` (`HumMedia.tla`) | one file in 2 parts on one work order | parts sent, stored, lost and resumed, the phone lost for good, access ends and returns, Missing mark by a lead or a technician, Complete, Close by a Supervisor or automatically, late arrival | none needed (396 states) |
 
 ## The rules
@@ -42,7 +43,8 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | `AppliedThroughReceiptOrReview` | A change is written only on arrival or by an accepted late entry. | `late_applied` |
 | `AppliedUnderAuthor` | Every write of a change is made as its author. | `accept_as_reviewer` |
 | `OneChoiceSettles`, `SettledChoiceStays` | One choice settles a clash, and it stays settled. | `no_clash_lock` |
-| `EndedUploadsNothing` | Hum stores nothing from a session whose access ended. | `no_access_check` |
+| `EndedUploadsNothing` | Hum stores nothing from a session whose access ended through a push or a discard. (Before #177: "Hum stores nothing from a session whose access ended". The ended guest intake is the one other way in, and it is held by the next rule and `LateEntryKept`.) | `no_access_check`, `guest_no_access_check` |
+| `EndedKeepsOnlyQueuedWork` | The ended guest intake keeps only work queued before the end now in force, from the session that end closed, and only as a late entry (#177). | `intake_any_session`; `intake_applies` breaks `AppliedThroughReceiptOrReview` |
 | `QueuedBeforeEndIsReviewed` | A change queued before access ended never applies on arrival. | `ignore_stamp` |
 | `LateEntryKept` | A late entry stays in the review queue and applies only when accepted. | `late_dropped` |
 | `PhoneKeepsUntilStored` | The phone keeps a change until Hum stored it, with Hum's receipt. | `forget_unanswered` |
@@ -103,7 +105,9 @@ Sync commit: `1dd52fca8358dd8a1e840f3ab1489d588801a4c8`. `HumSync.tla` was last 
 | `HumSettlesClash`, `HumRefusesSettledFirst` | `conflictCommand` (`sync_conflict` `FOR UPDATE`), `settle`, `settleWith` |
 | `ReviewerAccepts`, `ReviewerRejects`, `ReviewerUndoes` | `review`, `undoReview` |
 | `HumFinalizesAccept`, `HumReopensEntry`, `HumFinalizesReject` | `finalize`, `applyDecision`, `applyAsAuthor`, `settleAsAuthor`, `reopenForLateEntry` |
-| `AdminEndsAccess`, `AdminRestoresAccess`, `AdminChangesRole` | `endAccess` (generation + 1, every session ended), `restore`, `changeRoles` in `apps/server/src/people.ts` |
+| `AdminEndsAccess`, `AdminRestoresAccess`, `AdminChangesRole` | `endAccess` (generation + 1, every session ended), `restore`, `changeRoles` in `apps/server/src/people.ts`; for a guest also `hum_end_guest_access` (`0052_contractor_guests.sql`). `closedBy` is the end that closed each session |
+| `HumKeepsForReview` | `POST /api/sync/ended-guest` (`apps/server/src/app.ts`), `auth.endedGuest` (`apps/server/src/auth.ts`), `pushEndedGuest`, `pushEndedOne` and `endedGuestMay` in `sync.ts`, `hum_ended_guest_site` (`0053_late_work_order_entries.sql`): the session the end now in force closed, a guest's work still assigned at their site, `Change.access` older than the generation, then `routeToReview` |
+| `PhoneKeepsReviewReceipt` | `keepForReview` (`packages/sync/src/device/engine.ts`), `DeviceStore.unansweredChanges`, `applyReceipts`; called from `SignedIn.tsx` when the session check answers `guest_access_ended` |
 | `HumRollsBackDuplicate` | `sync_change.change_id` is the primary key (`packages/db/migrations/0002_sync.sql`); `pushOne` inserts it in the change's transaction |
 
 `HumMedia.tla` describes WO rule 20 as implemented in #160 (PR #277: `media` and `media_part` in `0021_media.sql`, `PUT /api/media/:id/parts/:index` and the Close gate in `apps/server/src/media.ts` and `applyWorkOrderCommand`, the phone uploader in `apps/mobile/src/work-orders/media.ts`) and #278 (PR #285: `0022_media_missing.sql`, `POST /api/media/:id/missing`, and late files attaching on Closed work orders).
@@ -121,6 +125,8 @@ Sync commit: `1dd52fca8358dd8a1e840f3ab1489d588801a4c8`. `HumSync.tla` was last 
 Verified: the rules above, for every order of the listed steps, within each slice's bounds. A run of `clash` at 3 pushes reached 28 million distinct states, and `full` 31 million, with no rule broken before they stopped. Neither finished. Left out, so a pass says nothing about them: the Undo of a clash choice and Undo holds, corrected resends, a discard lost or sent again (the model applies it as one step on Hum) and discards of choices, `seen` field versions, field-level clash creation, the asset Retired, work order Closed or Cancelled and checklist signed-off late reasons, first-result-wins between two add-only checklist results (both are kept; `sync-hostile-checklists.test.ts` covers it), pulls by cursor and site redownloads, more than one record per change, the header pill (`liveStatus`; the model checks each change's own state), role rules on choices, and colliding change ids (they are random UUIDs). For files: one file per work order, Reopen, retention purges and Admin deletes. Liveness is not checked: the rules are safety rules.
 
 Known behavior the rules allow: a change saved after a restore, before the phone's first pull, still carries the old access stamp and goes to the review queue.
+
+The ended guest intake (#177) is modelled for record edits only. A file's create through it keeps the file's metadata as a late entry; no part is taken from an ended session (`EndedUploadsNoPart` in `HumMedia.tla` is unchanged), and an accepted file's bytes go up only after a restore gives the guest a session. Device time past the end (refused) and a stamp the phone never pulled (refused) are endpoint tests (`apps/server/test/late-work-order-entries.test.ts`), as are the database's `hum.review_accept` scoping of accepted entries and the Retired, Complete-unseen and Cancelled-file late reasons.
 
 Contractor guests (#176) use the same ended-access check for sync pushes and media parts. The model abstracts when access ends. The site-local cutoff, final Close transaction and per-work-order assignment scope are exercised by `apps/server/test/contractor-guests.test.ts` and `packages/db/test/contractor-guests.test.ts`.
 
