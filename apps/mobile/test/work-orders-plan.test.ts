@@ -326,11 +326,34 @@ describe("assign and schedule on the phone (#157)", () => {
       planMeta(planned, schedule)?.text,
       "Thu 3 Dec · Day shift · Lead Dana Reyes",
     );
-    // At accessibility text sizes the list row stacks them (#372).
+    // At accessibility text sizes the list row stacks the date, shift and lead.
     assert.equal(
       planMeta(planned, schedule, true)?.text,
-      "Thu 3 Dec\u00a0·\u00a0Day shift\nLead Dana Reyes",
+      "Thu 3 Dec\nDay shift\nLead Dana Reyes",
     );
+    for (const name of [
+      "Night shift",
+      "Maintenance shift",
+      "Maintenance–Packaging shift",
+      "ElectricalMaintenance",
+      "Maintenance · Packaging shift",
+    ]) {
+      const later = { ...planned, scheduled_day: "2026-12-10" };
+      const customSchedule = {
+        ...schedule,
+        shifts: schedule.shifts.map((shift) =>
+          shift.id === DAY ? { ...shift, name } : shift,
+        ),
+      };
+      assert.equal(
+        planMeta(later, customSchedule)?.text,
+        `Thu 10 Dec · ${name} · Lead Dana Reyes`,
+      );
+      assert.equal(
+        planMeta(later, customSchedule, true)?.text,
+        `Thu 10 Dec\n${name}\nLead Dana Reyes`,
+      );
+    }
   });
 
   it("refuses the lead twice or a day with no shift before queuing anything", () => {

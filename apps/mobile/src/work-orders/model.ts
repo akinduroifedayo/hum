@@ -680,16 +680,7 @@ export interface PlanMeta {
   text: string | null;
 }
 
-/** Keeps a "·" on the line of the words around it, so no line ends with one. */
-export function gluedMiddots(text: string): string {
-  return text.replace(/ · /g, "\u00a0·\u00a0");
-}
-
-/**
- * At accessibility text sizes (`large`), one item per line with no "·"
- * between them, and the day-and-shift phrase never wraps at its own "·"
- * (#372).
- */
+/** At accessibility text sizes, the date, shift and lead each start a line. */
 export function planMeta(
   order: WorkOrderPlan & { status: string },
   schedule: PhoneSchedule,
@@ -702,7 +693,7 @@ export function planMeta(
       ? null
       : (namesOf([order.lead_id], schedule.people)[0] ?? null);
   const parts = [
-    day && large ? gluedMiddots(day) : day,
+    day && large ? day.replace(" · ", "\n") : day,
     lead ? words.leadMeta(lead) : null,
   ].filter((p): p is string => p !== null);
   if (!needs && parts.length === 0) return null;
