@@ -852,13 +852,46 @@ export function shiftTimeLine(
 ): string | null {
   const shift = shifts.find((s) => s.id === plan.scheduled_shift_id);
   if (!shift) return null;
-  return `${shiftHoursLabel(shift)} · ${
-    plan.scheduled_start_time === null
-      ? t("session.schedule.shiftTimeLine")
-      : t("session.schedule.shiftTimeLine.2", {
-          scheduled_start_time: plan.scheduled_start_time,
-        })
-  }`;
+  return `${shiftHoursLabel(shift)} · ${startTimeWords(plan)}`;
+}
+
+function startTimeWords(
+  plan: Pick<WorkOrderPlan, "scheduled_start_time">,
+): string {
+  return plan.scheduled_start_time === null
+    ? t("session.schedule.shiftTimeLine")
+    : t("session.schedule.shiftTimeLine.2", {
+        scheduled_start_time: plan.scheduled_start_time,
+      });
+}
+
+/**
+ * Screen-reader text for Day and shift (DESIGN.md, #502): two values, no `·`
+ * and no en dash. `Day, Thu 3 Dec. Shift, Day shift, 06:00 to 14:00, start
+ * time not set.`; the day alone without a shift; null when not scheduled.
+ */
+export function dayAndShiftSpoken(
+  plan: Pick<
+    WorkOrderPlan,
+    "scheduled_day" | "scheduled_shift_id" | "scheduled_start_time"
+  >,
+  shifts: readonly Pick<SiteShift, "id" | "name" | "start_time" | "end_time">[],
+): string | null {
+  if (plan.scheduled_day === null) return null;
+  const day = t("session.schedule.dayAndShiftSpoken.day", {
+    day: dayLabel(plan.scheduled_day),
+  });
+  const shift = shifts.find((s) => s.id === plan.scheduled_shift_id);
+  if (!shift) return day;
+  const hours = `${t("session.schedule.dayAndShiftSpoken.hours", {
+    start: shift.start_time,
+    end: shift.end_time,
+  })}${isOvernight(shift) ? t("session.schedule.shiftHoursLabel") : ""}`;
+  return `${day} ${t("session.schedule.dayAndShiftSpoken.shift", {
+    shift: shift.name,
+    hours,
+    start: startTimeWords(plan),
+  })}`;
 }
 
 /** Names for ids, in the order given, skipping anyone the list doesn't hold. */
