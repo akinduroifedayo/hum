@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
+import { parsePushData } from "@hum/session";
 import {
   type PushProvider,
+  providerMessage,
   type RelayPacket,
   relayWake,
 } from "../src/push-relay.ts";
@@ -175,5 +177,60 @@ describe("push relay ingress", () => {
       assert.deepEqual(result, { ok: false, error: "not_object" });
       assert.deepEqual(sent, []);
     }
+  });
+});
+
+describe("provider message", () => {
+  const wake_id = "0d8f6b2e-41a7-4c3e-9b0a-5f2d7e1c8a64";
+
+  it("gives APNs the placeholder alert the extension rewrites", () => {
+    const message = providerMessage({
+      platform: "ios",
+      token: TOKEN,
+      wake_id,
+      envelope: { mode: "sealed", ciphertext: "q7Xk-2_bPz0aVw" },
+    });
+    assert.deepEqual(message, {
+      platform: "ios",
+      token: TOKEN,
+      headers: { "apns-push-type": "alert", "apns-priority": "10" },
+      payload: {
+        aps: {
+          alert: { title: "Hum", body: "New activity in Hum" },
+          "mutable-content": 1,
+          "thread-id": "hum",
+          sound: "default",
+        },
+        hum_wake: wake_id,
+        hum_sealed: "q7Xk-2_bPz0aVw",
+      },
+    });
+    assert.deepEqual(
+      parsePushData(message.platform === "ios" ? message.payload : null),
+      { wakeId: wake_id, sealed: "q7Xk-2_bPz0aVw" },
+    );
+  });
+
+  it("gives FCM a data-only message at high priority", () => {
+    const message = providerMessage({
+      platform: "android",
+      token: "fcm-device_01:APA91bHq.Zx",
+      wake_id,
+      envelope: { mode: "wake_only" },
+    });
+    assert.deepEqual(message, {
+      platform: "android",
+      message: {
+        token: "fcm-device_01:APA91bHq.Zx",
+        data: { hum_wake: wake_id },
+        android: { priority: "high" },
+      },
+    });
+    assert.deepEqual(
+      parsePushData(
+        message.platform === "android" ? message.message.data : null,
+      ),
+      { wakeId: wake_id, sealed: null },
+    );
   });
 });
