@@ -177,14 +177,14 @@ describe("the reply signal (auth/server.ts)", () => {
     await credentialFetch(
       "https://hum.oldplant.example",
       false,
-      observeWrites(answering(204)),
+      observeWrites(answering(200)),
     )(`${SERVER}/api/session`, { method: "DELETE" });
     heard.stop();
     assert.equal(heard.told(), 0);
   });
 
   it("counts the active server's API calls, not a saved sign-out to a Hum nested under it, nor a call meant for no server", async () => {
-    globalThis.fetch = answering(204);
+    globalThis.fetch = answering(200);
     const heard = hearing(SERVER);
     await authApi(`${SERVER}/api/old-hum`).signOut("t");
     await humFetch(`${SERVER}/api/session`, {});
