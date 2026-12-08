@@ -62,6 +62,7 @@ const manageRows: Record<ManageItem, SheetRow> = {
   Locations: { kind: "screen", id: "locations", label: sheet.locations },
   "People & roles": { kind: "screen", id: "people", label: sheet.people },
   "Audit trail": { kind: "screen", id: "audit", label: sheet.audit },
+  "Labour and cost": { kind: "screen", id: "labour", label: sheet.labour },
   "AI settings": { kind: "screen", id: "ai", label: sheet.ai },
 };
 
@@ -111,17 +112,6 @@ export function sheetGroups(
   const manage = manageGroup(
     session.rolesAt[session.currentSiteCode] ?? [],
   ).map((item) => manageRows[item]);
-  // Labour and cost (#416): a Manager or Admin, as on the web (#583).
-  if (mayHere(session, "seeLabourCost")) {
-    const ai = manage.findIndex(
-      (row) => row.kind === "screen" && row.id === "ai",
-    );
-    manage.splice(ai === -1 ? manage.length : ai, 0, {
-      kind: "screen",
-      id: "labour",
-      label: sheet.labour,
-    });
-  }
   if (editor) {
     // After Sites or Locations, before People & roles and Audit trail (54-19).
     const at = manage.findIndex(
