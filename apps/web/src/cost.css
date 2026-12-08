@@ -2,6 +2,8 @@
    kind filter and ledger. Reused by the asset roll-up. */
 .cost-section {
   container: cost / inline-size;
+  /* A ledger row's kind-icon column: the 16px icon with room to centre. */
+  --cost-icon-column: 20px;
   border-top: 1px solid var(--border-hairline);
   padding-top: var(--space-lg);
   display: flex;
@@ -214,7 +216,7 @@ button.cost-tile:focus-visible {
 }
 .cost-row {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) 96px;
+  grid-template-columns: var(--cost-icon-column) minmax(0, 1fr) 96px;
   align-items: start;
   gap: var(--space-md);
   padding: var(--space-md) 0;
@@ -293,7 +295,7 @@ button.cost-tile:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .cost-row {
-    grid-template-columns: 20px minmax(0, 1fr) auto;
+    grid-template-columns: var(--cost-icon-column) minmax(0, 1fr) auto;
   }
 }
 @container cost (width < 16rem) {
@@ -437,8 +439,9 @@ button.cost-tile:focus-visible {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* Source lines start under the group's text: past the icon column and gap. */
 .asset-cost-lines {
-  margin-inline-start: calc(20px + var(--space-md));
+  margin-inline-start: calc(var(--cost-icon-column) + var(--space-md));
   border-top: 0;
 }
 .asset-cost-lines[hidden] {
