@@ -614,6 +614,56 @@ describe("triage from a phone (#168, WO rule 21)", () => {
     assert.equal(sends, 1);
   });
 
+  it("asks the gateway once when a second read finds nothing saved and its job already ended", async () => {
+    const id = await sent("Gearbox oil leak under the conveyor drive.");
+    let sends = 0;
+    // The second pool read of saved proposals (one reader's first look)
+    // waits until the other reader has finished and saved its proposal,
+    // which is the order that sent two gateway calls under load.
+    let looks = 0;
+    let firstDone: () => void = () => {};
+    const done = new Promise<void>((resolve) => {
+      firstDone = resolve;
+    });
+    const pool = new Proxy(h.pool, {
+      get(target, name, receiver) {
+        if (name !== "query") return Reflect.get(target, name, receiver);
+        return async (...args: Parameters<typeof target.query>) => {
+          const result = await (target.query as (...a: unknown[]) => unknown)(
+            ...args,
+          );
+          const sql = typeof args[0] === "string" ? args[0] : "";
+          if (/FROM request_suggestion p/.test(sql) && ++looks === 2)
+            await done;
+          return result;
+        };
+      },
+    });
+    const service = createRequestSuggestions({
+      pool,
+      gateway: {
+        ready: async () => true,
+        async send() {
+          sends++;
+          return {
+            sent: true,
+            status: 200,
+            body: { value: "high", reason: "Oil on the floor near a walkway." },
+          };
+        },
+      },
+    });
+    const planner = ids.planner as string;
+    const first = service.read(planner, site, id);
+    const second = service.read(ids.lena as string, site, id);
+    const a = await first;
+    firstDone();
+    const b = await second;
+    assert.ok("suggestion" in a && a.suggestion);
+    assert.deepEqual(b, a);
+    assert.equal(sends, 1);
+  });
+
   it("lets a Planner merge the suggested related request in the same decision", async () => {
     await openOrder();
     const related = await sent("Bearing check, purple witness marks vibrate.");
