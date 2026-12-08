@@ -294,6 +294,32 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     needs: "startAndCompleteWork",
     addOnly: true,
   },
+  // An other cost on a work order (#416, rule 5): only ever added, from a
+  // phone with no signal too, judged by `applyOtherCost`. One after Close or
+  // Cancel waits in the review queue. A Supervisor's correction is online only.
+  {
+    table: "work_order_other_cost",
+    scope: "site_id",
+    ops: ["create"],
+    writable: [
+      "work_order_id",
+      "description",
+      "amount",
+      "category_key",
+      "receipt_media_id",
+      "recorded_at",
+    ],
+    needs: "addOtherCost",
+    addOnly: true,
+  },
+  // A site's other-cost categories (#416), so a phone offers them offline.
+  // Admins change them on the web only.
+  {
+    table: "site_other_cost_setting",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+  },
   // A site's close-out fields per work type and its lists (#162), so a
   // phone checks and offers them offline. Admins change them on the web only.
   {

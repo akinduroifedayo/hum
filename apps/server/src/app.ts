@@ -65,6 +65,9 @@ import {
   parseLabourRateInput,
   parseLabourSettingInput,
   parseNewRequest,
+  parseOtherCostCategoriesInput,
+  parseOtherCostCorrection,
+  parseOtherCostInput,
   parsePriorityChange,
   parsePrioritySetting,
   parseReadinessCommand,
@@ -144,6 +147,7 @@ import type { LabelsService } from "./labels.ts";
 import {
   type LabourError,
   type LabourService,
+  parseCostPeriod,
   parseTimeSheetQuery,
 } from "./labour.ts";
 import type { LocationsService } from "./locations.ts";
@@ -206,6 +210,19 @@ const LABOUR_STATUS: Record<LabourError["error"], ContentfulStatusCode> = {
   time_category_not_correctable: 409,
   time_category_role_refused: 403,
   work_order_time_category_invalid: 409,
+  other_cost_categories_changed: 409,
+  other_cost_categories_none_live: 409,
+  other_cost_category_name_taken: 409,
+  other_cost_category_kept: 409,
+  other_cost_invalid: 409,
+  other_cost_category_invalid: 409,
+  other_cost_receipt_invalid: 409,
+  other_cost_role_refused: 403,
+  other_cost_changed: 409,
+  other_cost_unchanged: 409,
+  work_order_locked: 409,
+  work_order_not_assigned: 403,
+  id_taken: 409,
 };
 
 type SetupText = Exclude<
@@ -2643,6 +2660,78 @@ export function createApp({
       if (!input) return c.json({ error: "bad_request" }, 400);
       if ("error" in input) return c.json(input, 400);
       const result = await labour.correct(req.personId, req.id, input);
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
+    // Other cost (#416, rules 5 and 6).
+    app.get("/api/sites/:siteId/other-cost-categories", async (c) => {
+      const req = await labourRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const result = await labour.otherCostCategories(req.personId, req.id);
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
+    app.put("/api/sites/:siteId/other-cost-categories", async (c) => {
+      const req = await labourRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const input = parseOtherCostCategoriesInput(await readBody(c));
+      if (!input) return c.json({ error: "bad_request" }, 400);
+      const result = await labour.saveOtherCostCategories(
+        req.personId,
+        req.id,
+        input,
+      );
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
+    app.get("/api/work-orders/:id/other-costs", async (c) => {
+      const req = await labourRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await labour.otherCosts(req.personId, req.id);
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
+    app.post("/api/work-orders/:id/other-costs", async (c) => {
+      const req = await labourRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const body = await readBody(c);
+      const { id, ...rest } = isObject(body) ? body : {};
+      const input = parseOtherCostInput(rest);
+      if (typeof id !== "string" || !UUID.test(id) || !input)
+        return c.json({ error: "bad_request" }, 400);
+      if ("error" in input) return c.json(input, 400);
+      const result = await labour.addOtherCost(req.personId, req.id, {
+        ...input,
+        id: id.toLowerCase(),
+      });
+      return "error" in result ? labourError(c, result) : c.json(result, 201);
+    });
+
+    app.post("/api/other-costs/:id/correct", async (c) => {
+      const req = await labourRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const input = parseOtherCostCorrection(await readBody(c));
+      if (!input) return c.json({ error: "bad_request" }, 400);
+      if ("error" in input) return c.json(input, 400);
+      const result = await labour.correctOtherCost(req.personId, req.id, input);
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
+    app.get("/api/assets/:id/cost", async (c) => {
+      const req = await labourRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const period = parseCostPeriod(c.req.query());
+      if (!period) return c.json({ error: "bad_request" }, 400);
+      const result = await labour.assetCost(req.personId, req.id, period);
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
+    app.get("/api/locations/:id/cost", async (c) => {
+      const req = await labourRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const period = parseCostPeriod(c.req.query());
+      if (!period) return c.json({ error: "bad_request" }, 400);
+      const result = await labour.locationCost(req.personId, req.id, period);
       return "error" in result ? labourError(c, result) : c.json(result);
     });
   }

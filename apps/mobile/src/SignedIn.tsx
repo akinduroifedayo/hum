@@ -1671,7 +1671,8 @@ export function SignedIn({
         (item) =>
           item.kind === "not_applied" &&
           (item.refusal.change.table === "checklist_result" ||
-            item.refusal.change.table === "checklist_signoff"),
+            item.refusal.change.table === "checklist_signoff" ||
+            item.refusal.change.table === "work_order_other_cost"),
       ).length,
     syncedAt: profile.syncedAt,
     now: Date.now(),

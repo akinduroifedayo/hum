@@ -1605,6 +1605,7 @@ export const mobile = {
   "mobile.inbox.copy.NOUNS.asset": "asset",
   "mobile.inbox.copy.NOUNS.work_order": "work order",
   "mobile.inbox.copy.NOUNS.checklist_result": "checklist result",
+  "mobile.inbox.copy.NOUNS.work_order_other_cost": "other cost",
   "mobile.inbox.copy.NOUNS.checklist_signoff": "checklist sign-off",
   "mobile.inbox.copy.NOUNS.asset_downtime": "downtime record",
   "mobile.inbox.copy.noun": "record",

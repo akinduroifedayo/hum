@@ -194,6 +194,7 @@ const NOUNS: Record<string, string> = {
   work_order: t("mobile.inbox.copy.NOUNS.work_order"),
   checklist_result: t("mobile.inbox.copy.NOUNS.checklist_result"),
   checklist_signoff: t("mobile.inbox.copy.NOUNS.checklist_signoff"),
+  work_order_other_cost: t("mobile.inbox.copy.NOUNS.work_order_other_cost"),
   asset_downtime: t("mobile.inbox.copy.NOUNS.asset_downtime"),
 };
 
@@ -304,7 +305,8 @@ export function notAppliedReason(
   const shown = { reason: refusal.reason, detail: refusal.detail ?? null };
   if (
     refusal.change.table === "checklist_result" ||
-    refusal.change.table === "checklist_signoff"
+    refusal.change.table === "checklist_signoff" ||
+    refusal.change.table === "work_order_other_cost"
   ) {
     if (refusal.detail === "checklist_step_removed")
       return workOrderCopy.why.stepRemoved;

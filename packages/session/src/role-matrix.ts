@@ -80,7 +80,13 @@ export const roleMatrixGroups = perLanguage(
       },
       {
         name: t("session.role-matrix.roleMatrixGroups.name.8"),
-        actions: ["seeLabourCost", "setLabourRates", "correctTimeCategory"],
+        actions: [
+          "seeLabourCost",
+          "setLabourRates",
+          "correctTimeCategory",
+          "addOtherCost",
+          "correctOtherCost",
+        ],
       },
     ] as const satisfies readonly {
       name: string;

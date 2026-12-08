@@ -401,12 +401,14 @@ export interface TimeCostRow {
   created_at: string;
 }
 
-function hundredths(value: string): bigint {
+/** A decimal money text in whole cents. */
+export function hundredths(value: string): bigint {
   const [whole = "0", part = ""] = value.split(".");
   return BigInt(whole) * 100n + BigInt(part.padEnd(2, "0").slice(0, 2));
 }
 
-function money(cents: bigint): string {
+/** Whole cents as a decimal money text with two places. */
+export function money(cents: bigint): string {
   const sign = cents < 0n ? "-" : "";
   const abs = cents < 0n ? -cents : cents;
   return `${sign}${abs / 100n}.${(abs % 100n).toString().padStart(2, "0")}`;

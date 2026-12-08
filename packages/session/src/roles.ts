@@ -257,6 +257,17 @@ export const permissions = perLanguage(
         specLabel: t("session.roles.permissions.correctTimeCategory.specLabel"),
         allowed: ["Supervisor"],
       },
+      // Other cost (#416, Labour and other cost rule 5).
+      addOtherCost: {
+        specLabel: t("session.roles.permissions.addOtherCost.specLabel"),
+        allowed: ["Technician", "Team lead", "Planner", "Supervisor"],
+        specNote:
+          "on assigned work only its lead, other technicians and crew members",
+      },
+      correctOtherCost: {
+        specLabel: t("session.roles.permissions.correctOtherCost.specLabel"),
+        allowed: ["Supervisor"],
+      },
     }) as const satisfies Record<string, Row>,
 );
 

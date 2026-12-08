@@ -1505,6 +1505,54 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.work_order_time_cost.reason"),
         ),
       },
+      // Other cost (#416): `otherCostCategoryFields` and `otherCostFields`
+      // in `audit.ts` word these entries.
+      site_other_cost_setting: {
+        ...RECORD,
+        ...hidden("site_id", "name_keys"),
+        categories: composed(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.site_other_cost_setting.categories",
+          ),
+        ),
+      },
+      work_order_other_cost: {
+        ...hidden(
+          "id",
+          "site_id",
+          "work_order_id",
+          "kind",
+          "replaces_id",
+          "category_name",
+          "category_message_key",
+          "recorded_at",
+          "made_offline",
+          "actor_name",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+        ),
+        description: literal(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.description",
+          ),
+        ),
+        amount: composed(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.amount"),
+        ),
+        category_key: composed(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.category",
+          ),
+        ),
+        receipt_media_id: composed(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.receipt"),
+        ),
+        reason: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.reason"),
+        ),
+      },
       // Triage decisions (#168); a request's create isn't in the trail.
       request: {
         ...RECORD,

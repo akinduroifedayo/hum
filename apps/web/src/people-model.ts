@@ -93,6 +93,9 @@ const LATER: readonly Action[] = [
   "seeLabourCost",
   "setLabourRates",
   "correctTimeCategory",
+  // Other cost has no screen yet (#416 slice 3 is server and sync only).
+  "addOtherCost",
+  "correctOtherCost",
 ];
 
 /**
