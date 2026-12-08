@@ -28,6 +28,7 @@ import {
   addFormReducer,
   addRequest,
   openAddForm,
+  requesterClearedBy,
   rolesSummary,
   shortDay,
   sitesLeft,
@@ -198,7 +199,7 @@ export function AddPerson({
   // The one line under a site's roles saying what the last pick cleared
   // (#287); it goes at the next change, submit or cancel.
   const [cleared, setCleared] = useState<{
-    index: number;
+    indexes: readonly number[];
     notice: RoleToggleNotice;
   } | null>(null);
   const change = (event: Parameters<typeof addFormReducer>[1]) => {
@@ -206,15 +207,20 @@ export function AddPerson({
       event.type === "role_toggled"
         ? roleToggleNotice(values.sites[event.index]?.roles ?? [], event.role)
         : null;
+    // A company-level role takes Requester away at every site (#287).
+    const companyCleared =
+      event.type === "company_picked" ? requesterClearedBy(values) : [];
     setCleared(
       notice && event.type === "role_toggled"
-        ? { index: event.index, notice }
-        : null,
+        ? { indexes: [event.index], notice }
+        : companyCleared.length > 0
+          ? { indexes: companyCleared, notice: "requester_cleared" }
+          : null,
     );
     dispatch(event);
   };
   const noticeAt = (index: number, siteId: string) =>
-    cleared?.index !== index
+    !cleared?.indexes.includes(index)
       ? null
       : cleared.notice === "others_cleared"
         ? peopleCopy.othersCleared(siteName(siteId))
@@ -245,6 +251,8 @@ export function AddPerson({
   const restoring = holder?.access === "ended";
   const left = sitesLeft(sites, values);
   const siteName = (id: string) => sites.find((s) => s.id === id)?.name ?? "";
+  const offeredAt = (siteId: string) =>
+    rolesOfferedAt(signInSites, siteId, [], values.companyRole ?? null);
 
   return (
     <form
@@ -340,12 +348,10 @@ export function AddPerson({
                 </div>
                 <RolePicker
                   title={peopleCopy.rolesAt(siteName(row.site_id))}
-                  aside={peopleCopy.siteRolesAside(
-                    rolesOfferedAt(signInSites, row.site_id),
-                  )}
+                  aside={peopleCopy.siteRolesAside(offeredAt(row.site_id))}
                   type="checkbox"
                   name={`roles-${index}`}
-                  roles={rolesOfferedAt(signInSites, row.site_id)}
+                  roles={offeredAt(row.site_id)}
                   picked={row.roles}
                   notice={noticeAt(index, row.site_id)}
                   onPick={(role) =>

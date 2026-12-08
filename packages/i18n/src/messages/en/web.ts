@@ -2930,6 +2930,11 @@ export const web = {
     "{name} is already a member here through their company role. Members can report problems without the Requester role.",
   "web.people-copy.problems.company_role_requester":
     "Remove {name}’s Requester role at {site} first.",
+  "web.people-copy.problems.company_role_requester_more": {
+    one: "Remove {name}’s Requester roles at {site} and 1 other site first.",
+    other:
+      "Remove {name}’s Requester roles at {site} and {count} other sites first.",
+  },
   "web.people-copy.problems.duplicate_site": "Pick each site once.",
   "web.planner-week-copy.plannerWeekCopy.title": "Planner’s week",
   "web.planner-week-copy.plannerWeekCopy.tabLabel": "Planner’s week",

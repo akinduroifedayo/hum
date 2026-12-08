@@ -13,12 +13,16 @@ import {
   type AddFormState,
   addRequest,
   newAddForm,
+  offeredAtSite,
   reduceAddForm,
+  requesterGrants,
 } from "../src/people/add-form.ts";
 import { peopleApi } from "../src/people/api.ts";
 import * as copy from "../src/people/copy.ts";
 import {
   clock,
+  companyRequesterNote,
+  companyRequesterText,
   endingRoles,
   expiredInvite,
   filterPeople,
@@ -146,6 +150,73 @@ describe("role sheet words (#67)", () => {
       copy.roleSheet.changeCompany,
       copy.roleSheet.lastAdmin,
     ]);
+  });
+});
+
+describe("Requester and a company role in the sheets (#287)", () => {
+  const site = (
+    id: string,
+    code: string,
+    roles: PersonDetail["sites"][number]["roles"],
+  ) => ({
+    id,
+    code,
+    name: code === "D02" ? "Dallas Plant 02" : "Tulsa Plant 01",
+    roles,
+    may_edit: true,
+  });
+  it("notes why Requester isn't offered to someone with a company role", () => {
+    const uma = { ...sam, name: "Uma Brooks", sign_in_sites: [D02] };
+    assert.equal(
+      companyRequesterNote(uma, { scope: "site", site_id: D02, from: [] }),
+      "Uma is already a member here through their company role. Members can report problems without the Requester role.",
+    );
+    assert.equal(
+      companyRequesterNote(uma, { scope: "site", site_id: T01, from: [] }),
+      null,
+    );
+    // Someone who held both before the rule keeps Requester, so no note.
+    assert.equal(
+      companyRequesterNote(uma, {
+        scope: "site",
+        site_id: D02,
+        from: ["Requester"],
+      }),
+      null,
+    );
+    assert.equal(companyRequesterNote(uma, { scope: "company" }), null);
+  });
+
+  it("opens the company sheet saying which Requester roles go first", () => {
+    const jo = {
+      ...sam,
+      name: "Jo Mensah",
+      company_role: null,
+      sites: [site(D02, "D02", ["Requester"]), site(T01, "T01", [])],
+    };
+    assert.equal(
+      companyRequesterNote(jo, { scope: "company" }),
+      "Remove Jo’s Requester role at Dallas Plant 02 first.",
+    );
+    const two = {
+      ...jo,
+      sites: [site(D02, "D02", ["Requester"]), site(T01, "T01", ["Requester"])],
+    };
+    assert.equal(
+      companyRequesterText(two, "company_role_requester"),
+      "Remove Jo’s Requester roles at Dallas Plant 02 and 1 other site first.",
+    );
+    const three = {
+      ...two,
+      sites: [
+        ...two.sites,
+        { ...site("s3", "H03", ["Requester"]), name: "Houston 03" },
+      ],
+    };
+    assert.equal(
+      companyRequesterText(three, "company_role_requester"),
+      "Remove Jo’s Requester roles at Dallas Plant 02 and 2 other sites first.",
+    );
   });
 });
 
@@ -543,6 +614,34 @@ describe("add person form (51-17, 51-27, 51-35)", () => {
       field: "roles",
       text: "Requester is only for sites that require sign-in to make a request.",
     });
+  });
+
+  it("takes Requester away everywhere once a company role is picked (#287)", () => {
+    const form = run(
+      [
+        { type: "role", index: 0, role: "Requester" },
+        { type: "add-site", siteId: T01 },
+        { type: "role", index: 1, role: "Viewer" },
+      ],
+      newAddForm("Northfield Foods", D02, [D02, T01]),
+    );
+    assert.deepEqual(requesterGrants(form), [0]);
+    assert.equal(offeredAtSite(form, D02)[0], "Requester");
+    const company = run(
+      [
+        { type: "company", open: true },
+        { type: "company-role", role: "Viewer" },
+      ],
+      form,
+    );
+    assert.deepEqual(company.grants, [
+      { siteId: D02, roles: [] },
+      { siteId: T01, roles: ["Viewer"] },
+    ]);
+    assert.equal(offeredAtSite(company, D02).includes("Requester"), false);
+    // Closing the company role offers Requester again.
+    const closed = run([{ type: "company", open: false }], company);
+    assert.equal(offeredAtSite(closed, D02)[0], "Requester");
   });
 
   it("clears a field's message when that field changes", () => {

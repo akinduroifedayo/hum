@@ -57,14 +57,19 @@ export const COMPANY_ROLES: readonly Role[] = roles.filter(
  * request (Roles rule 7, Foundation rule 10, DESIGN *People*); elsewhere
  * requesters have no account. `signInSites` is the view's `sign_in_sites`.
  * A person who already holds Requester there is offered it, so it can be
- * taken away.
+ * taken away. Someone with a company-level role is a member everywhere, so
+ * Requester isn't offered to them (#287, DESIGN *Requester and a
+ * company-level role*).
  */
 export function rolesOfferedAt(
   signInSites: readonly string[],
   siteId: string,
   held: readonly Role[] = [],
+  companyRole: Role | null = null,
 ): readonly Role[] {
-  return signInSites.includes(siteId) || held.includes("Requester")
+  // i18n-ignore: a role key, not words
+  if (held.includes("Requester")) return roles;
+  return signInSites.includes(siteId) && companyRole === null
     ? roles
     : COMPANY_ROLES;
 }
@@ -252,14 +257,14 @@ export function requesterCombined(held: readonly Role[]): boolean {
 }
 
 /**
- * The first site where they hold Requester, by code. A company-level role
- * waits until it is removed (#287): it already makes them a member there.
+ * The sites where they hold Requester, by code. A company-level role waits
+ * until these are removed (#287): it already makes them a member there.
  */
-export function requesterSite(
+export function requesterSites(
   person: Pick<PersonDetail, "sites">,
-): PersonSite | null {
+): PersonSite[] {
   // i18n-ignore: a role key, not words
-  return person.sites.find((s) => s.roles.includes("Requester")) ?? null;
+  return person.sites.filter((s) => s.roles.includes("Requester"));
 }
 
 /**
@@ -274,7 +279,7 @@ export function roleEditProblem(
   if (edit.scope === "company")
     return edit.role !== null &&
       edit.role !== edit.from &&
-      requesterSite(person) !== null
+      requesterSites(person).length > 0
       ? "company_role_requester"
       : null;
   // i18n-ignore: a role key, not words

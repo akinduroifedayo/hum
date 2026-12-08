@@ -10,7 +10,7 @@ import {
   type RoleChangeAnswer,
   type RoleEdit,
   type RoleToggleNotice,
-  requesterSite,
+  requesterSites,
   roleEditChange,
   roleEditProblem,
   roleName,
@@ -121,12 +121,31 @@ function ChangeButton({
   );
 }
 
-/** A refused role edit's message, naming the person and their Requester site. */
+/** A refused role edit's message, naming the person and their Requester sites. */
 function roleProblemMessage(person: PersonDetail, problem: PersonProblem) {
+  const [site, ...others] = requesterSites(person);
   return personProblemMessage("roles", problem, {
     name: firstName(person.name),
-    site: requesterSite(person)?.name,
+    site: site?.name,
+    others: others.length,
   });
+}
+
+/**
+ * Why Save roles is off (#287): one mounted status line whose text changes,
+ * so it is announced (DESIGN *Requester and a company-level role*).
+ */
+function RoleRefusal({ text }: { text: string | null }) {
+  return (
+    <p className="role-refusal" role="status">
+      {text ? (
+        <>
+          <Icon id="info" size={iconSize.small} />
+          <span>{text}</span>
+        </>
+      ) : null}
+    </p>
+  );
 }
 
 /** The #51 role picker, inline under the row it changes (51-02). */
@@ -152,13 +171,8 @@ function RoleEditor({
     onSave(next);
   };
   // Requester at a site and a company-level role are never held together
-  // (#287): the editor says so and doesn't save.
+  // (#287): the editor says so up front and doesn't save.
   const refused = roleEditProblem(person, roleEditChange(edit));
-  const refusal = refused ? (
-    <p className="person-note" role="status">
-      {roleProblemMessage(person, refused)}
-    </p>
-  ) : null;
   const actions = (save: boolean, canRemoveSiteRoles = false) => (
     <div className="role-editor-actions">
       {canRemoveSiteRoles ? (
@@ -198,6 +212,13 @@ function RoleEditor({
   if (edit.scope === "company")
     return (
       <div className="role-editor">
+        <RoleRefusal
+          text={
+            requesterSites(person).length > 0
+              ? roleProblemMessage(person, "company_role_requester")
+              : null
+          }
+        />
         <RolePicker
           title={peopleCopy.companyRole}
           aside={peopleCopy.companyRoleAside}
@@ -210,7 +231,6 @@ function RoleEditor({
             edit.role ? () => onEdit({ ...edit, role: null }) : undefined
           }
         />
-        {refusal}
         {actions(edit.role !== edit.from && !refused)}
       </div>
     );
@@ -218,7 +238,18 @@ function RoleEditor({
     person.sites.find((s) => s.id === edit.site_id) ??
     person.addable_sites.find((s) => s.id === edit.site_id);
   if (!site) return null;
-  const offered = rolesOfferedAt(person.sign_in_sites, site.id, edit.from);
+  const offered = rolesOfferedAt(
+    person.sign_in_sites,
+    site.id,
+    edit.from,
+    person.company_role,
+  );
+  // Requester isn't offered to someone with a company-level role; the note
+  // says why while the editor is open, and a stale pick is refused too.
+  const companyMember =
+    person.company_role !== null &&
+    person.sign_in_sites.includes(site.id) &&
+    !offered.includes("Requester"); // i18n-ignore: a role key, not words
   return (
     <div className="role-editor">
       {edit.adding ? (
@@ -256,7 +287,13 @@ function RoleEditor({
       {person.company_role && edit.from.length > 0 ? (
         <p className="person-note">{peopleCopy.companyRoleStillApplies}</p>
       ) : null}
-      {refusal}
+      <RoleRefusal
+        text={
+          companyMember || refused === "requester_company_role"
+            ? roleProblemMessage(person, "requester_company_role")
+            : null
+        }
+      />
       {actions(edit.roles.length > 0 && !refused, edit.from.length > 0)}
     </div>
   );

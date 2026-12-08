@@ -242,22 +242,29 @@ const problems: Partial<Record<PersonProblem, string>> = {
 
 /**
  * The message for a problem with one of the add form's fields, or with a role
- * edit. `who` names the person, and the site where they hold Requester (#287).
+ * edit. `who` names the person, the first site where they hold Requester and
+ * how many other sites they hold it at (#287).
  */
 export function personProblemMessage(
   field: PersonField,
   problem: PersonProblem,
-  who: { name: string; site?: string } = { name: "" },
+  who: { name: string; site?: string; others?: number } = { name: "" },
 ): string {
   if (problem === "requester_company_role")
     return t("web.people-copy.problems.requester_company_role", {
       name: who.name,
     });
   if (problem === "company_role_requester")
-    return t("web.people-copy.problems.company_role_requester", {
-      name: who.name,
-      site: who.site ?? "",
-    });
+    return who.others
+      ? t("web.people-copy.problems.company_role_requester_more", {
+          name: who.name,
+          site: who.site ?? "",
+          count: who.others,
+        })
+      : t("web.people-copy.problems.company_role_requester", {
+          name: who.name,
+          site: who.site ?? "",
+        });
   if (problem === "blank") return blank[field] ?? "";
   if (problem === "too_long" || problem === "bad_email")
     return setupProblemMessage("admin.email", problem) ?? "";

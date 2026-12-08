@@ -7,7 +7,7 @@ import {
   type PeopleView,
   type PersonDetail,
   type PersonRow,
-  requesterSite,
+  requesterSites,
   roleName,
   type SessionView,
   signInLockedUntil,
@@ -70,18 +70,47 @@ export function companyRequesterRefused<T>(
     : null;
 }
 
-/** The message for that refusal, naming the person and their Requester site. */
+/** The message for that refusal, naming the person and their Requester sites. */
 export function companyRequesterText(
   person: Pick<PersonDetail, "name" | "sites">,
   problem: CompanyRequesterProblem,
 ): string {
   const name = firstName(person.name);
+  const [site, ...others] = requesterSites(person);
   return problem === "requester_company_role"
     ? addPerson.problems.requesterCompanyRole(name)
     : addPerson.problems.companyRoleRequester(
         name,
-        requesterSite(person)?.name ?? "",
+        site?.name ?? "",
+        others.length,
       );
+}
+
+/**
+ * The note a role sheet shows while it is open (#287, DESIGN *Requester and a
+ * company-level role*): at a sign-in site, why Requester isn't offered to
+ * someone with a company-level role; in the company sheet, that their
+ * Requester roles go first. Null when neither applies.
+ */
+export function companyRequesterNote(
+  person: Pick<
+    PersonDetail,
+    "name" | "sites" | "company_role" | "sign_in_sites"
+  >,
+  edit:
+    | { scope: "company" }
+    | { scope: "site"; site_id: string; from: readonly string[] },
+): string | null {
+  if (edit.scope === "company")
+    return requesterSites(person).length > 0
+      ? companyRequesterText(person, "company_role_requester")
+      : null;
+  return person.company_role !== null &&
+    person.sign_in_sites.includes(edit.site_id) &&
+    // i18n-ignore: a role key, not words
+    !edit.from.includes("Requester")
+    ? companyRequesterText(person, "requester_company_role")
+    : null;
 }
 
 export function requesterRefused<T>(answer: PeopleAnswer<T>): boolean {

@@ -77,6 +77,32 @@ export function newAddForm(
   };
 }
 
+/** The company-level role the form will save, if any. */
+export function pickedCompanyRole(state: AddFormState): Role | null {
+  return state.companyOpen ? state.companyRole : null;
+}
+
+/** What one site offers here: never `Requester` beside a company role (#287). */
+export function offeredAtSite(
+  state: AddFormState,
+  siteId: string,
+): readonly Role[] {
+  return rolesOfferedAt(
+    state.signInSites,
+    siteId,
+    [],
+    pickedCompanyRole(state),
+  );
+}
+
+/** The site rows that hold `Requester` now: a company-role pick clears them. */
+export function requesterGrants(state: AddFormState): number[] {
+  return state.grants.flatMap((g, i) =>
+    // i18n-ignore: a role key, not words
+    g.roles.includes("Requester") ? [i] : [],
+  );
+}
+
 export function addRequest(state: AddFormState): AddPersonRequest {
   return {
     name: state.name.trim(),
@@ -207,7 +233,7 @@ export function reduceAddForm(
       };
     case "site": {
       // A site that doesn't require sign-in takes Requester away (#287).
-      const offered = rolesOfferedAt(state.signInSites, event.siteId);
+      const offered = offeredAtSite(state, event.siteId);
       return editGrant(state, event.index, (g) => ({
         siteId: event.siteId,
         roles: g.roles.filter((r) => offered.includes(r)),
@@ -238,12 +264,19 @@ export function reduceAddForm(
         companyRole: event.open ? state.companyRole : null,
         problem: null,
       };
-    case "company-role":
+    case "company-role": {
+      const companyRole = state.companyRole === event.role ? null : event.role;
+      // A company-level role already makes them a member of every site, so
+      // Requester goes everywhere (#287).
+      const next = { ...state, companyRole, problem: null };
       return {
-        ...state,
-        companyRole: state.companyRole === event.role ? null : event.role,
-        problem: null,
+        ...next,
+        grants: next.grants.map((g) => {
+          const offered = offeredAtSite(next, g.siteId);
+          return { ...g, roles: g.roles.filter((r) => offered.includes(r)) };
+        }),
       };
+    }
     case "save": {
       if (state.status.kind === "taken") return state;
       const found = addPersonProblem(addRequest(state), state.signInSites);

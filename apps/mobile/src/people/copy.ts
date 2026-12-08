@@ -164,11 +164,17 @@ export const addPerson = {
       t("mobile.people.copy.addPerson.problems.requesterCompanyRole", {
         name,
       }),
-    companyRoleRequester: (name: string, site: string) =>
-      t("mobile.people.copy.addPerson.problems.companyRoleRequester", {
-        name,
-        site,
-      }),
+    companyRoleRequester: (name: string, site: string, others = 0) =>
+      others > 0
+        ? t("mobile.people.copy.addPerson.problems.companyRoleRequesterMore", {
+            name,
+            site,
+            count: others,
+          })
+        : t("mobile.people.copy.addPerson.problems.companyRoleRequester", {
+            name,
+            site,
+          }),
     emailTaken: (organisation: string) =>
       t("mobile.people.copy.addPerson.problems.emailTaken", { organisation }),
     failed: t("mobile.people.copy.addPerson.problems.failed"),

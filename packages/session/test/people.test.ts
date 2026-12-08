@@ -24,7 +24,7 @@ import {
   personAccess,
   ROLE_SUMMARIES,
   requesterCombined,
-  requesterSite,
+  requesterSites,
   requesterWithoutSignIn,
   roleEditProblem,
   rolesOfferedAt,
@@ -131,6 +131,12 @@ describe("roles on the add form", () => {
     // One they hold stays on offer, so it can be taken away.
     assert.deepEqual(rolesOfferedAt([], SITE, ["Requester"]), roles);
     assert.deepEqual(rolesOfferedAt([], SITE, ["Viewer"]), COMPANY_ROLES);
+    // A company-level role already makes them a member here (#287).
+    assert.deepEqual(rolesOfferedAt([SITE], SITE, [], "Viewer"), COMPANY_ROLES);
+    assert.deepEqual(
+      rolesOfferedAt([SITE], SITE, ["Requester"], "Viewer"),
+      roles,
+    );
   });
 
   it("names the sites given Requester without sign-in", () => {
@@ -597,8 +603,23 @@ describe("a role change (#67)", () => {
     });
     const requester = { company_role: null, sites: [site(["Requester"])] };
     const company = { company_role: "Viewer" as const, sites: [] };
-    assert.equal(requesterSite(requester)?.code, "D02");
-    assert.equal(requesterSite(company), null);
+    assert.deepEqual(
+      requesterSites(requester).map((s) => s.code),
+      ["D02"],
+    );
+    assert.deepEqual(requesterSites(company), []);
+    const two = {
+      company_role: null,
+      sites: [
+        site(["Requester"]),
+        { ...site(["Technician"]), id: OTHER_SITE, code: "D03" },
+        { ...site(["Requester"]), id: "s3", code: "D04" },
+      ],
+    };
+    assert.deepEqual(
+      requesterSites(two).map((s) => s.code),
+      ["D02", "D04"],
+    );
     assert.equal(
       roleEditProblem(requester, {
         scope: "company",
