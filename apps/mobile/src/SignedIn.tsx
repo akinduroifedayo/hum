@@ -1254,16 +1254,40 @@ export function SignedIn({
     if ("problem" in prepared)
       return { tone: "redline", body: prepared.problem };
     const label = labelToken(report.ref);
+    const localReport = { label_token: label, description };
     let saved = false;
     try {
-      const reply =
-        connection === "online"
-          ? await reportApi.send({ id, label, description, photos: [] })
-          : { kind: "unreachable" as const };
+      const online = connection === "online";
+      if (online) {
+        opened.keepRequestCopy(site.id, id, localReport, prepared.photos);
+        saved = true;
+      }
+      const reply = online
+        ? await reportApi.send({
+            id,
+            label,
+            description,
+            photos: prepared.photos.map(({ id, fields }) => ({
+              id,
+              byte_size: fields.byte_size,
+              part_size: fields.part_size,
+              digest: fields.digest,
+            })),
+          })
+        : { kind: "unreachable" as const };
       if (reply.kind === "refused") {
         const failure = reply.error;
-        if (failure.error === "signed_out" || failure.error === "session_ended")
+        if (
+          failure.error === "signed_out" ||
+          failure.error === "session_ended"
+        ) {
           onLost(failure.error);
+          return { tone: "redline", body: t("mobile.requests.report.failed") };
+        }
+        if (failure.error !== "no_access") {
+          opened.discardRequestCopy(id);
+          saved = false;
+        }
         if (failure.error === "paused")
           return {
             tone: "redline",
@@ -1293,14 +1317,9 @@ export function SignedIn({
         }
         return { tone: "redline", body: t("mobile.requests.report.failed") };
       }
-      opened.saveRequest(
-        site.id,
-        id,
-        prepared.photos,
-        reply.kind === "unreachable"
-          ? { label_token: label, description }
-          : undefined,
-      );
+      if (reply.kind === "unreachable")
+        opened.saveRequest(site.id, id, prepared.photos, localReport);
+      else opened.requestCopyReceived(id);
       saved = true;
       onLocalWrite();
       return null;

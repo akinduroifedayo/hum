@@ -397,7 +397,12 @@ function QueuedRequestPage({
   onDiscard: () => void;
 }) {
   const { colors } = useShell();
-  const { refusal, sync } = request;
+  const { copyPaths, refusal, sync } = request;
+  const paths =
+    copyPaths ??
+    store
+      .mediaOn("request", request.id)
+      .flatMap(({ path }) => (path ? [path] : []));
   const status = recordPill(
     sync === "synced" ? null : { ...stateTag(sync), reason: null },
   );
@@ -426,24 +431,29 @@ function QueuedRequestPage({
             : words.labelRefused}
         </HumText>
       ) : null}
+      {copyPaths ? (
+        <HumText type="body" color={colors.textPrimary}>
+          {t(
+            copyPaths.length
+              ? "mobile.requests.report.photosKept"
+              : "mobile.requests.report.wordsKept",
+          )}
+        </HumText>
+      ) : null}
       <HumText selectable type="body" color={colors.textPrimary}>
         {request.description}
       </HumText>
       <View style={styles.photos}>
-        {store
-          .mediaOn("request", request.id)
-          .map(({ id, path }) =>
-            path ? (
-              <Image
-                key={id}
-                accessibilityLabel={spokenText(workOrderCopy.aPhoto)}
-                source={{ uri: path }}
-                style={styles.thumbnail}
-              />
-            ) : null,
-          )}
+        {paths.map((path) => (
+          <Image
+            key={path}
+            accessibilityLabel={spokenText(workOrderCopy.aPhoto)}
+            source={{ uri: path }}
+            style={styles.thumbnail}
+          />
+        ))}
       </View>
-      {refusal ? (
+      {refusal || copyPaths ? (
         <WideButton tone="text" label={inboxCopy.discard} onPress={onDiscard} />
       ) : null}
     </View>

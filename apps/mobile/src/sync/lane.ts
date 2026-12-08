@@ -301,7 +301,9 @@ export function syncLane(options: {
       const pulled =
         (await engine.push(signal, answered === "online")) &&
         (await engine.uploadMedia(signal)) &&
-        (await engine.pull(signal));
+        (await engine.pull(signal)) &&
+        (store.mediaToUpload().length === 0 ||
+          (await engine.uploadMedia(signal)));
       outcome = pulled
         ? { kind: "synced" }
         : lastError

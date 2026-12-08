@@ -9,11 +9,12 @@ export interface QueuedRequest {
   formerSite: boolean;
   sync: SyncState;
   refusal: RefusedChange | null;
+  copyPaths?: readonly string[];
 }
 
 /** Before the real request arrives in a pull, the phone shows its own saved report. */
 export function queuedRequests(
-  store: Pick<DeviceStore, "outbox" | "recordsWithSync">,
+  store: Pick<DeviceStore, "outbox" | "recordsWithSync" | "requestCopies">,
   siteId: string | null,
   memberSites: ReadonlySet<string>,
 ): QueuedRequest[] {
@@ -28,41 +29,68 @@ export function queuedRequests(
       )
       .map(({ change }) => [change.record_id, change.made_at]),
   );
-  if (!created.size) return [];
-
-  return store
-    .recordsWithSync("request")
-    .flatMap(({ record, sync, refusal }) => {
-      const madeAt = created.get(record.id);
-      const { description, label_token } = record.data;
-      if (
-        record.version !== 0 ||
-        !madeAt ||
-        typeof description !== "string" ||
-        typeof label_token !== "string"
-      )
-        return [];
-      const label = parseLabelToken(label_token);
-      return label
-        ? [
-            {
-              id: record.id,
-              label,
-              description,
-              madeAt,
-              formerSite: record.site_id !== siteId,
-              sync,
-              refusal,
-            },
-          ]
-        : [];
-    });
+  const records = store.recordsWithSync("request");
+  const confirmed = new Set(
+    records
+      .filter(({ record }) => record.version > 0)
+      .map(({ record }) => record.id),
+  );
+  const queued = records.flatMap<QueuedRequest>(({ record, sync, refusal }) => {
+    const madeAt = created.get(record.id);
+    const { description, label_token } = record.data;
+    if (
+      record.version !== 0 ||
+      !madeAt ||
+      typeof description !== "string" ||
+      typeof label_token !== "string"
+    )
+      return [];
+    const label = parseLabelToken(label_token);
+    return label
+      ? [
+          {
+            id: record.id,
+            label,
+            description,
+            madeAt,
+            formerSite: record.site_id !== siteId,
+            sync,
+            refusal,
+          },
+        ]
+      : [];
+  });
+  for (const copy of store.requestCopies()) {
+    const formerSite = !memberSites.has(copy.site_id);
+    if (!formerSite && (copy.site_id !== siteId || confirmed.has(copy.id)))
+      continue;
+    const label = parseLabelToken(copy.label_token);
+    if (label)
+      queued.push({
+        id: copy.id,
+        label,
+        description: copy.description,
+        madeAt: copy.made_at,
+        formerSite,
+        sync: formerSite ? "needs_review" : "queued",
+        refusal: null,
+        copyPaths: copy.paths,
+      });
+  }
+  return queued;
 }
 
 export function discardQueuedRequest(
-  store: Pick<DeviceStore, "discard" | "notApplied" | "outbox" | "withdraw">,
+  store: Pick<
+    DeviceStore,
+    "discard" | "notApplied" | "outbox" | "withdraw" | "discardRequestCopy"
+  >,
   request: QueuedRequest,
 ): void {
+  if (request.copyPaths) {
+    store.discardRequestCopy(request.id);
+    return;
+  }
   const refusal = request.refusal;
   if (!refusal) return;
   const refused = new Set(

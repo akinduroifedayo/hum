@@ -122,6 +122,19 @@ export interface NewMedia {
   };
 }
 
+interface RequestPhotoCopy extends Pick<NewMedia, "path" | "fields"> {
+  id?: string;
+}
+
+interface RequestCopy {
+  id: string;
+  site_id: string;
+  label_token: string;
+  description: string;
+  made_at: string;
+  paths: string[];
+}
+
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = FULL;
@@ -165,6 +178,14 @@ CREATE INDEX IF NOT EXISTS redownload_record_site ON redownload_record (site_id)
 CREATE TABLE IF NOT EXISTS sync_meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS request_copy (
+  id TEXT PRIMARY KEY,
+  site_id TEXT NOT NULL,
+  label_token TEXT NOT NULL,
+  description TEXT NOT NULL,
+  made_at TEXT NOT NULL,
+  awaiting_receipt INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS media_file (
   media_id TEXT PRIMARY KEY,
@@ -866,28 +887,27 @@ export class DeviceStore {
     return this.db.transaction(() => this.insertMedia(media));
   }
 
-  /** Saves an offline report and its prepared photos together. An online report already exists in Hum. */
-  saveRequest(
+  /** Saves the report and original photos before the first online send. */
+  keepRequestCopy(
     siteId: string,
     requestId: string,
-    photos: readonly Pick<NewMedia, "path" | "fields">[],
-    offlineReport?: { label_token: string; description: string },
+    report: { label_token: string; description: string },
+    photos: readonly (RequestPhotoCopy & { id: string })[],
   ): void {
     this.db.transaction(() => {
-      if (offlineReport)
-        this.enqueue(
-          "create",
-          "request",
+      this.db.run(
+        `INSERT INTO request_copy (id, site_id, label_token, description, made_at)
+         VALUES (?, ?, ?, ?, ?)`,
+        [
           requestId,
           siteId,
-          offlineReport,
-          {},
-          {
-            made_offline: true,
-          },
-        );
+          report.label_token,
+          report.description,
+          new Date().toISOString(),
+        ],
+      );
       for (const photo of photos)
-        this.insertMedia({
+        this.insertMediaCopy(photo.id, {
           ...photo,
           siteId,
           recordTable: "request",
@@ -896,11 +916,107 @@ export class DeviceStore {
     });
   }
 
-  private insertMedia(media: NewMedia): {
+  requestCopies(): RequestCopy[] {
+    return this.db
+      .all<Omit<RequestCopy, "paths">>(
+        `SELECT c.* FROM request_copy c
+       WHERE c.awaiting_receipt = 1 OR EXISTS (
+         SELECT 1 FROM media_file f WHERE f.record_table = 'request'
+         AND f.record_id = c.id AND f.site_id = c.site_id
+         AND f.path <> '' AND f.state <> 'verified'
+         AND f.failure IS NOT 'request_discarded')`,
+      )
+      .map((copy) => ({
+        ...copy,
+        paths: this.db
+          .all<{ path: string }>(
+            `SELECT path FROM media_file WHERE record_table = 'request'
+         AND record_id = ? AND site_id = ? AND path <> '' AND state <> 'verified'
+         AND failure IS NOT 'request_discarded' ORDER BY rowid`,
+            [copy.id, copy.site_id],
+          )
+          .map(({ path }) => path),
+      }));
+  }
+
+  requestCopyReceived(requestId: string): void {
+    this.db.transaction(() => {
+      this.db.run("UPDATE request_copy SET awaiting_receipt = 0 WHERE id = ?", [
+        requestId,
+      ]);
+      this.db.run(
+        `DELETE FROM request_copy WHERE id = ? AND NOT EXISTS (
+           SELECT 1 FROM media_file WHERE record_table = 'request'
+           AND record_id = request_copy.id AND site_id = request_copy.site_id
+           AND path <> '' AND state <> 'verified'
+         )`,
+        [requestId],
+      );
+    });
+  }
+
+  discardRequestCopy(requestId: string): void {
+    this.db.transaction(() => {
+      this.db.run(
+        `UPDATE media_file SET state = 'gone', failure = 'request_discarded'
+         WHERE record_table = 'request' AND record_id = ?
+         AND state <> 'verified'
+         AND EXISTS (SELECT 1 FROM request_copy c WHERE c.id = media_file.record_id
+           AND c.site_id = media_file.site_id)`,
+        [requestId],
+      );
+      this.db.run("DELETE FROM request_copy WHERE id = ?", [requestId]);
+    });
+  }
+
+  /** Saves an offline report and its prepared photos together. */
+  saveRequest(
+    siteId: string,
+    requestId: string,
+    photos: readonly RequestPhotoCopy[],
+    offlineReport: { label_token: string; description: string },
+  ): void {
+    this.db.transaction(() => {
+      this.db.run("DELETE FROM request_copy WHERE id = ? AND site_id = ?", [
+        requestId,
+        siteId,
+      ]);
+      this.enqueue(
+        "create",
+        "request",
+        requestId,
+        siteId,
+        offlineReport,
+        {},
+        { made_offline: true },
+      );
+      for (const photo of photos) {
+        if (photo.id)
+          this.db.run(
+            `DELETE FROM media_file WHERE media_id = ? AND record_table = 'request'
+             AND record_id = ? AND site_id = ? AND path = ?`,
+            [photo.id, requestId, siteId, photo.path],
+          );
+        this.insertMedia(
+          {
+            ...photo,
+            siteId,
+            recordTable: "request",
+            recordId: requestId,
+          },
+          photo.id,
+        );
+      }
+    });
+  }
+
+  private insertMedia(
+    media: NewMedia,
+    mediaId = this.newId(),
+  ): {
     media_id: string;
     change_id: string;
   } {
-    const mediaId = this.newId();
     const parent = MEDIA_PARENT[media.recordTable];
     if (!parent) throw new Error(`${media.recordTable} takes no media`);
     if (
@@ -922,6 +1038,11 @@ export class DeviceStore {
       },
       {},
     );
+    this.insertMediaCopy(mediaId, media);
+    return { media_id: mediaId, change_id: changeId };
+  }
+
+  private insertMediaCopy(mediaId: string, media: NewMedia): void {
     this.db.run(
       `INSERT INTO media_file (media_id, site_id, record_table, record_id, path,
          byte_size, part_size, part_count, digest)
@@ -938,7 +1059,6 @@ export class DeviceStore {
         media.fields.digest,
       ],
     );
-    return { media_id: mediaId, change_id: changeId };
   }
 
   /** A record's live photos and recordings, oldest first. */
@@ -1025,6 +1145,17 @@ export class DeviceStore {
       );
       this.db.run(
         "UPDATE media_file SET path = '' WHERE media_id = ? AND (state = 'verified' OR failure = 'request_discarded')",
+        [mediaId],
+      );
+      this.db.run(
+        `DELETE FROM request_copy WHERE id = (
+           SELECT record_id FROM media_file
+           WHERE media_id = ? AND record_table = 'request'
+         ) AND awaiting_receipt = 0 AND NOT EXISTS (
+           SELECT 1 FROM media_file
+           WHERE record_table = 'request' AND record_id = request_copy.id
+           AND site_id = request_copy.site_id AND path <> '' AND state <> 'verified'
+         )`,
         [mediaId],
       );
     });

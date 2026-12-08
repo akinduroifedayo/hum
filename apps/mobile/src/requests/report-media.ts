@@ -7,7 +7,7 @@ import { workOrderCopy } from "../work-orders/copy.ts";
 import { type FileLimit, fileDigest, planFile } from "../work-orders/media.ts";
 import { readPart } from "../work-orders/media-files.ts";
 
-type PreparedPhoto = Pick<NewMedia, "path" | "fields">;
+type PreparedPhoto = Pick<NewMedia, "path" | "fields"> & { id: string };
 
 /** Stages each image before submitting. Until the queue commits, the form owns the original files. */
 export async function prepareReportPhotos(
@@ -38,7 +38,8 @@ export async function prepareReportPhotos(
         discard();
         return { problem: plan.problem };
       }
-      const file = new File(folder, `${newDeviceId()}-${source.name}`);
+      const id = newDeviceId();
+      const file = new File(folder, `${id}-${source.name}`);
       staged.push(file);
       await source.copy(file);
       const digest = await fileDigest(
@@ -48,6 +49,7 @@ export async function prepareReportPhotos(
         readPart,
       );
       photos.push({
+        id,
         path: file.uri,
         fields: {
           kind: "photo",

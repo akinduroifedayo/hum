@@ -174,3 +174,98 @@ test("losing the last site keeps a report until discard, then deletes its photo 
   assert.deepEqual(copies, [path]);
   assert.deepEqual(store.discardedReportCopies(), []);
 });
+
+test("an online report keeps unverified photo copies after access is lost", async (t) => {
+  const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => false);
+  t.after(() => store.close());
+  const id = randomUUID();
+  const path = "/phone/original.jpg";
+  const photo = {
+    id: randomUUID(),
+    path,
+    fields: {
+      kind: "photo" as const,
+      mime_type: "image/jpeg",
+      byte_size: 64,
+      part_size: 64,
+      part_count: 1,
+      duration_ms: null,
+      digest: "digest",
+    },
+  };
+  store.applyPull({ sites: [site, otherSite], pages: [] });
+  store.keepRequestCopy(site, id, fields, [photo]);
+  assert.deepEqual(store.outbox(), []);
+  assert.deepEqual(queuedRequests(store, site, members)[0]?.copyPaths, [path]);
+  store.requestCopyReceived(id);
+  store.applyPull({
+    sites: [site, otherSite],
+    pages: [
+      {
+        site_id: site,
+        cursor: "received",
+        more: false,
+        rows: [
+          {
+            table: "request",
+            row: { id, version: 1, field_versions: {}, description },
+          },
+          {
+            table: "media",
+            row: {
+              id: photo.id,
+              version: 1,
+              field_versions: {},
+              request_id: id,
+              kind: "photo",
+            },
+          },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(queuedRequests(store, site, members), []);
+  assert.equal(store.mediaToUpload()[0]?.media_id, photo.id);
+  store.applyPull({ sites: [otherSite], pages: [] });
+  const copy = queuedRequests(store, otherSite, new Set([otherSite]))[0];
+  assert.ok(copy);
+  assert.equal(copy.id, id);
+  assert.equal(copy.description, description);
+  assert.equal(copy.sync, "needs_review");
+  assert.deepEqual(copy.copyPaths, [path]);
+  assert.deepEqual(store.mediaToUpload(), []);
+  discardQueuedRequest(store, copy);
+  const deleted: string[] = [];
+  await pruneVerifiedFiles(store, async (file) => {
+    deleted.push(file);
+  });
+  assert.deepEqual(deleted, [path]);
+  assert.deepEqual(queuedRequests(store, otherSite, new Set([otherSite])), []);
+});
+
+test("a lost online answer queues the same photo ID with the offline report", (t) => {
+  const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
+  t.after(() => store.close());
+  const id = randomUUID();
+  const photo = {
+    id: randomUUID(),
+    path: "/phone/awaiting.jpg",
+    fields: {
+      kind: "photo" as const,
+      mime_type: "image/jpeg",
+      byte_size: 64,
+      part_size: 64,
+      part_count: 1,
+      duration_ms: null,
+      digest: "digest",
+    },
+  };
+  store.keepRequestCopy(site, id, fields, [photo]);
+  store.saveRequest(site, id, [photo], fields);
+  assert.deepEqual(store.requestCopies(), []);
+  assert.deepEqual(
+    store.outbox().map(({ change }) => change.record_id),
+    [id, photo.id],
+  );
+  assert.equal(store.mediaOn("request", id)[0]?.path, photo.path);
+});

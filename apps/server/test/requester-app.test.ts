@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import {
   createRecord,
@@ -360,4 +360,88 @@ it("enforces online limits immediately and converges with a queued retry of the 
   assert.notEqual(online.device_hash, publicReport.device_hash);
   assert.equal(online.ip_hash, publicReport.ip_hash);
   assert.notEqual(online.ip_hash, offline.ip_hash);
+});
+
+it("keeps original photo upload and a lost-answer replay valid after triage", async () => {
+  const planner = await h.signIn(await h.person("Parker Planner"));
+  const newLabel = await withActor(h.pool, h.admin, async (tx) => {
+    await createRecord(tx, "site_member", {
+      site_id: site,
+      person_id: planner.person_id,
+      roles: ["Planner"],
+    });
+    return createRecord(tx, "location", {
+      site_id: site,
+      name: "Triage test bay",
+    });
+  });
+  const bytes = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0xff, 0xd9]);
+  const partHash = createHash("sha256").update(bytes).digest();
+  const photo = {
+    id: randomUUID(),
+    byte_size: bytes.length,
+    part_size: 64 * 1024,
+    digest: createHash("sha256").update(partHash).digest("hex"),
+  };
+  const input = {
+    ...report({ kind: "location", id: newLabel.id }),
+    photos: [photo],
+  };
+  const created = await send(input, coworker);
+  assert.equal(created.status, 201);
+  const decision = await h.app.request(
+    `http://hum.test/api/requests/${input.id}/decision`,
+    {
+      method: "POST",
+      headers: {
+        ...h.bearer(planner.token),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ kind: "reject", reason: "Already scheduled" }),
+    },
+  );
+  assert.equal(decision.status, 200);
+  const queued = queuedReport(input);
+  assert.equal((await push(queued, coworker)).outcome, "applied");
+  const media: Change = {
+    ...queued,
+    change_id: randomUUID(),
+    table: "media",
+    record_id: photo.id,
+    fields: {
+      request_id: input.id,
+      kind: "photo",
+      mime_type: "image/jpeg",
+      byte_size: photo.byte_size,
+      part_size: photo.part_size,
+      part_count: 1,
+      digest: photo.digest,
+      duration_ms: null,
+    },
+  };
+  assert.equal((await push(media, coworker)).outcome, "applied");
+  assert.equal(
+    (
+      await push(
+        { ...media, change_id: randomUUID(), record_id: randomUUID() },
+        coworker,
+      )
+    ).outcome,
+    "refused",
+  );
+  const uploaded = await h.app.request(
+    `http://hum.test/api/media/${photo.id}/parts/0`,
+    {
+      method: "PUT",
+      headers: {
+        ...h.bearer(coworker.token),
+        "content-type": "application/octet-stream",
+        "x-hum-part-sha256": partHash.toString("hex"),
+      },
+      body: bytes,
+    },
+  );
+  assert.equal(uploaded.status, 200, await uploaded.clone().text());
+  const receipt = await objectBody(uploaded);
+  assert.equal(typeof receipt.verified_at, "string");
 });

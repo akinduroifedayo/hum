@@ -3830,6 +3830,8 @@ export const mobile = {
   "mobile.requests.report.savedFirst":
     "Saved on this phone first. It sends even with no signal.",
   "mobile.requests.report.addPhoto": "Add photo",
+  "mobile.requests.report.photosKept": "These photos are still on this phone.",
+  "mobile.requests.report.wordsKept": "Your words are still on this phone.",
   "mobile.requests.report.sending": "Sending request",
   "mobile.requests.report.sendFrom": "Send from {time}",
   "mobile.requests.report.failed": "Couldn’t send the request. Try again.",
