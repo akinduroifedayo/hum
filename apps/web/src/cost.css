@@ -488,7 +488,7 @@ button.cost-tile:focus-visible {
   overflow-wrap: anywhere;
 }
 .cost-row-history p {
-  margin-block: var(--space-sm) var(--space-xs);
+  margin-block: var(--space-sm) calc(var(--space-unit) / 2);
 }
 a.cost-receipt {
   color: inherit;
