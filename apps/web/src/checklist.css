@@ -110,7 +110,7 @@
 .cl-kind {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
   padding: var(--space-sm);
   border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);

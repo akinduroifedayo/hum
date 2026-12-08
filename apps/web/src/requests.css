@@ -579,13 +579,13 @@
 }
 .req-refusal-values {
   display: grid;
-  gap: var(--space-xs);
+  gap: var(--space-unit);
   align-items: start;
   justify-items: start;
   width: 100%;
   padding: var(--space-md);
   border-radius: var(--radius-sm);
-  background: var(--bg-recess);
+  background: var(--bg-tray);
 }
 .req-text-link {
   display: inline-flex;
