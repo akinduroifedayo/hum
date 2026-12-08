@@ -4,6 +4,7 @@ import {
   crewProblem,
   cycleSummary,
   dayAndShift,
+  dayAndShiftSpoken,
   dayLabel,
   emptyPlan,
   isAssignedTo,
@@ -370,5 +371,32 @@ describe("a work order's plan (WO rules 7 and 8)", () => {
       shiftTimeLine({ ...plan, scheduled_start_time: "07:30" }, [dayShift]),
       "06:00–14:00 · starts 07:30",
     );
+  });
+
+  it("speaks the day and shift as two values, with no dot or dash (#502)", () => {
+    const plan = {
+      ...emptyPlan,
+      scheduled_day: "2026-12-03",
+      scheduled_shift_id: DAY_ID,
+    };
+    assert.equal(
+      dayAndShiftSpoken(plan, [dayShift]),
+      "Day, Thu 3 Dec. Shift, Day shift, 06:00 to 14:00, start time not set.",
+    );
+    assert.equal(
+      dayAndShiftSpoken({ ...plan, scheduled_start_time: "07:30" }, [dayShift]),
+      "Day, Thu 3 Dec. Shift, Day shift, 06:00 to 14:00, starts 07:30.",
+    );
+    assert.equal(
+      dayAndShiftSpoken({ ...plan, scheduled_shift_id: NIGHT_ID }, [
+        nightShift,
+      ]),
+      "Day, Thu 3 Dec. Shift, Night shift, 18:00 to 06:00 next day, start time not set.",
+    );
+    assert.equal(
+      dayAndShiftSpoken({ ...plan, scheduled_shift_id: null }, [dayShift]),
+      "Day, Thu 3 Dec.",
+    );
+    assert.equal(dayAndShiftSpoken(emptyPlan, [dayShift]), null);
   });
 });

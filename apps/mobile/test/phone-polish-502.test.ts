@@ -89,15 +89,29 @@ describe("phone polish from iPhone batch 5 (#502)", () => {
       true,
     );
     assert.deepEqual(unscheduled.dayShiftParts, [unscheduled.dayShift]);
+    // DESIGN.md *Screen-reader text for Day and shift* (#508): one label,
+    // two values, no `·` and no en dash.
+    assert.equal(
+      view.daySpoken,
+      `Day, Tue 8 Dec. Shift, ${LONG}, 06:00 to 14:00, start time not set.`,
+    );
+    assert.equal(unscheduled.daySpoken, "Day and shift, Not scheduled yet.");
+    for (const spoken of [view.daySpoken, unscheduled.daySpoken]) {
+      assert.ok(!/[·–]/.test(spoken), spoken);
+    }
     const screen = read("../src/work-orders/WorkOrdersScreen.tsx");
     const day = screen.slice(
       screen.indexOf('key="day"'),
       screen.indexOf('key="duration"'),
     );
     assert.match(day, /parts=\{plan\.dayShiftParts\}/);
+    assert.match(day, /spoken=\{plan\.daySpoken\}/);
     const fact = screen.slice(screen.indexOf("function Fact("));
     const body = fact.slice(0, fact.indexOf("\n}\n"));
     assert.match(body, /<MetaLine\s+parts=\{parts\}/);
+    // The label, value and hours line are one stop, read as `spoken`.
+    assert.match(body, /accessible=\{spoken !== undefined\}/);
+    assert.match(body, /accessibilityLabel=\{spoken\}/);
   });
 
   it("keeps a hold sheet's Cancel on screen at accessibility sizes", () => {
