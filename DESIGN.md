@@ -2385,7 +2385,7 @@ The #411 boards use the existing Sample Cast. Grace Mensah is the Manager on the
 
 **Export time sheets: People picker (#416).** Board `411-03` drew `People` as a single select (`Everyone at Dallas Plant 02 (12)`). It becomes a multi-person picker, so a Manager or Admin can export several chosen people. It reuses three existing rules:
 
-- the Audit trail **Source filter** menu: checkbox rows, an "everything" row on top, the chip summary rule
+- the Audit trail **Source filter** menu: checkbox rows, its `All sources` row on top (here `Everyone at Dallas Plant 02`), the chip summary rule
 - the **Export CSV dialog**: the count is always on the button
 - **Background export**: large exports are prepared in the background
 
@@ -2393,8 +2393,8 @@ There are no new tokens. Like the export on board `411-03`, it is web only: phon
 
 - **Field.** It keeps the dialog's field: label `People`, trailing chevron. It is always one line and never truncates a name. It reads:
   - `Everyone at Dallas Plant 02 (12)`: the default, as today.
-  - One person: `Luis Ortega`. If that name doesn't fit on one line, `1 person`.
-  - Two people: `Luis Ortega, Dana Reyes`. If they don't fit on one line, `2 people`.
+  - One person: `Marco Vélez`. If that name doesn't fit on one line, `1 person`.
+  - Two people: `Marco Vélez, Dana Reyes`. If they don't fit on one line, `2 people`.
   - Three or more: `3 people`.
   - None: `Nobody picked`, in `--text-secondary`.
   - With `Everyone` on, the field drops the site name (`Everyone (12)`) before the site name would be clipped. That fallback applies only to `Everyone`.
@@ -2406,7 +2406,7 @@ There are no new tokens. Like the export on board `411-03`, it is web only: phon
   - The list scrolls inside the menu at `320px` max height. The search field and footer stay put.
   - Footer below a hairline: `3 picked` (count in mono) and a text button `Clear`. With `Everyone` on, it reads `Everyone` and `Clear` is hidden.
   - The popover belongs to the export dialog: it stays inside the dialog's focus scope, and the dialog stays open while it is open.
-- **Person row.** At least `32px` tall: checkbox, name in `body`, then the role in `--text-secondary` (`Luis Ortega · Technician`). On the right, a mono tabular count of that person's entries in the chosen `Period` (`38`).
+- **Person row.** At least `32px` tall: checkbox, name in `body`, then the role in `--text-secondary` (`Marco Vélez · Technician`). On the right, a mono tabular count of that person's entries in the chosen `Period` (`38`).
   - Guests: the neutral `Guest` login badge and no role, as in People & roles.
   - Ended access: people whose access ended but who logged time in the period are listed with `Access ended` in place of the role. Their time is still in the time sheets.
   - Zero entries: people with `0` entries in the period are listed with `0` in `--text-secondary`. A picked person stays listed with `0` after a `Period` change, so they can be unticked.
@@ -2430,31 +2430,32 @@ There are no new tokens. Like the export on board `411-03`, it is web only: phon
 - **States.** One message shows under the primary at a time. When several apply, the first in this list wins.
   1. **Offline:** primary disabled, with its last label. The message reads `Exporting time sheets needs a connection.` It is the #411 offline rule.
   2. **Nobody picked:** `Export 0 entries`, disabled. The message, shown under the `People` field instead: `Pick at least one person, or Everyone.`
-  3. **Counting:** `Export – entries`, disabled, with `Counting entries…`.
-  4. **Count didn't load:** `Export – entries`, disabled. The message reads `Couldn't count entries.` with a text button `Try again` beside it. Hum never exports on an unknown count.
+  3. **Counting:** `Export – entries`, disabled, with `Counting entries…`. This is also the state when the dialog first opens, until the first count arrives.
+  4. **Count didn't load:** `Export – entries`, disabled. The message reads `Couldn't count entries.` with a text button `Try again` beside it. A failed count always ends the counting state, even when the people list failed too. Hum never exports on an unknown count.
   5. **Nobody at the site has labour entries:** `Export 0 entries`, disabled. The message, shown under `Period`: `No time logged at Dallas Plant 02 yet.` The field still opens, with every count at `0`. This keeps the current scope and offers to change it, as the #411 state table says.
   6. **The picked people have no time in the period:** `Export 0 entries`, disabled. The message, shown under `Period`: `No time logged by these people in this period.` The picks stay, so the person can widen the period.
-  7. **Export failed** (a small export, after `Export` is pressed): the dialog stays open with its scope. Under the primary, in `--signal-redline-text` with the circle-bang icon: `The export didn't download. Nothing changed in Hum.` The primary turns into `Try again`.
+  7. **Export failed** (a small export, after `Export` is pressed): the dialog stays open with its scope. Under the primary, in `--signal-redline-text` with the circle-bang icon: `The export didn't download. Nothing changed in Hum.` The primary keeps its label (`Export 214 entries`) and is the retry: pressing it again runs the same export. The count stays on the button, as the Export CSV dialog requires.
   - **No search match:** inside the menu, the section-search empty copy: `No results for “kowal”`, the scope hint `Searching people at Dallas Plant 02.`, and `Reset search`. The footer count stays.
-  - **Loading people:** five static skeleton rows (`32px`) under a working search field, labelled `Loading people`. The field keeps its summary and the primary keeps the count for the current scope.
+  - **Loading people:** five static skeleton rows (`32px`) under a working search field, labelled `Loading people`. The field keeps its summary. The primary shows the count for the current scope once it has one; before the first count it is in the counting state.
   - **People didn't load:** inside the menu, `People didn't load` with `Try again`. The selection stays. The primary keeps its count only while nothing in the scope has changed since that count arrived; otherwise it shows the recount state.
-  - **Labour access (rule 7):** row counts are entries and hours, never money. Rule 7 applies to the CSV too. When the site doesn't open labour cost to the exporter, the CSV leaves out the rate, multiplier and cost columns, as in *Excluding labour* above. The picker shows no money.
+  - **Labour access (rules 7 and 9):** only Managers and Admins export time sheets (rule 9). Rule 7 always lets them see labour money, so the CSV carries the rate, multiplier and cost. Hum checks the person's current role again when the export runs and when a background file is downloaded. If the person may no longer export, nothing downloads, and the message reads `You no longer have access to time sheets.` The picker's row counts are entries, never money.
 - **Long names and 200% text.**
   - Person rows grow: name and role wrap to two lines. The count sits top-right in a slot that is at least `48px` and widens to fit the count (`flex-shrink: 0`). It never clips or wraps.
   - At 200% text the dialog becomes the full-screen sheet below.
 - **Narrow web (below `768px`) and 200%.**
   - The dialog is a full-screen sheet with a pinned footer: `Cancel` and the primary (`Export N entries` or `Prepare N entries`).
   - Tapping `People` pushes a `People` view inside the sheet. It has a full-width search field, then rows at least `44px` tall that grow with text, with the same anatomy and order. Its own pinned footer replaces the export footer while the view is open: `3 picked`, `Clear` and a primary `Done`. `Done` is the view's only filled button.
+  - Focus: on opening, focus goes to the view's search field. The Tab order is Back, search, the list (one row in the Tab order, as on wide web), `Reset search` or `Try again` when shown, `Clear` when shown, then `Done`. `Esc` acts as Back.
   - Back and `Done` both keep the picks and return to the sheet, with focus on the `People` field.
 - **Keyboard and screen reader.**
   - **Field:** a button with `aria-haspopup="dialog"` and `aria-expanded`. Its accessible name always carries the full state:
     - `People, Everyone at Dallas Plant 02, 12 people`
-    - `People, 3 picked: Luis Ortega, Dana Reyes, Sam Kim`
+    - `People, 3 picked: Marco Vélez, Dana Reyes, Sam Kim`
     - `People, nobody picked`
   - **Menu:** a non-modal dialog labelled `People`. It holds the search box, then a group of native checkboxes (`role="checkbox"` with `aria-checked` where custom), then the footer.
-  - **Tab order:** search, the checked-or-first row of the list, `Clear`. Within the list, only one row is in the Tab order at a time. `Shift+Tab` goes back the same way.
+  - **Tab order:** only controls that are shown take part. The order is search, then the list, then `Reset search` or `Try again` when shown, then `Clear` when shown. In the list, one row is in the Tab order at a time: the first checked row that is shown, else the first row. `Shift+Tab` goes back the same way. If the focused control disappears (a row hidden by search, or `Clear` hidden when `Everyone` is ticked), focus moves to the search field.
   - **Keys in the list:** `↓` from search enters the list, and `↑` and `↓` move between rows. `Space` toggles the row. Typing a letter returns to search with that letter.
-  - **Leaving the menu:** `Tab` from `Clear` or `Shift+Tab` from search closes the menu and moves focus to the field. `Esc` closes the menu only, never the export dialog, and returns focus to the field. A click outside the menu closes it.
+  - **Leaving the menu:** `Tab` from the last control shown, or `Shift+Tab` from search, closes the menu and moves focus to the field. `Esc` closes the menu only, never the export dialog, and returns focus to the field. A click outside the menu closes it.
   - **Row names:** the name, the role or `Guest` or `Access ended`, then `38 entries`. The checked state comes from the checkbox. The `Everyone` row reads `Everyone at Dallas Plant 02, 214 entries`.
   - **Announcements:** a polite live region says `4 people match` after a search settles, and `214 entries` or `Couldn't count entries` when a count lands. It never speaks on every keystroke.
 - **Motion:**
