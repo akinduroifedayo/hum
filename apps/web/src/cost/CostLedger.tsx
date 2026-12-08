@@ -149,7 +149,7 @@ export function CostRow({
       <span className="cost-row-icon">
         <Icon id={COST_KIND_ICONS[line.kind]} size={16} />
       </span>
-      <span className="cost-row-text">
+      <div className="cost-row-text">
         <span className="cost-row-title">
           {line.kind === "labour" ? line.person : line.description}
         </span>
@@ -186,7 +186,7 @@ export function CostRow({
             receiptIds={receiptIds}
           />
         ) : null}
-      </span>
+      </div>
       <span className="cost-row-amount">
         {line.kind === "labour" && line.noRate ? (
           <span className="cost-no-rate">
@@ -236,42 +236,37 @@ function CorrectionHistory({
   timeZone: string;
   receiptIds: ReadonlySet<string> | undefined;
 }) {
-  const latest = changes.at(-1);
-  if (!latest) return null;
-  const note = (change: OtherCostChange) =>
-    words.correction(
-      change.by_name,
-      siteClock(change.at, timeZone),
-      change.reason,
-      formatMoney(change.was.amount),
-    );
   return (
-    <details className="cost-row-history">
-      <summary>{note(latest)}</summary>
-      <ul aria-label={words.correctionHistory}>
-        {changes
-          .slice()
-          .reverse()
-          .map((change) => (
-            <li key={change.id}>
-              <p>{note(change)}</p>
-              <span className="cost-row-meta">
-                <del>{change.was.description}</del>
-                <del>{change.was.category_name}</del>
-                {change.was.receipt_media_id ? (
-                  <Receipt
-                    url={
-                      receiptIds?.has(change.was.receipt_media_id)
-                        ? mediaContentPath(change.was.receipt_media_id)
-                        : null
-                    }
-                  />
-                ) : null}
-              </span>
-            </li>
-          ))}
-      </ul>
-    </details>
+    <ul className="cost-row-history" aria-label={words.correctionHistory}>
+      {[...changes].reverse().map((change) => (
+        <li key={change.id}>
+          <p>
+            {words.correction(
+              change.by_name,
+              siteClock(change.at, timeZone),
+              change.reason,
+            )}
+          </p>
+          <div className="cost-row-meta">
+            <Icon id="history" size={14} />
+            <del>{change.was.description}</del>
+            <del>{change.was.category_name}</del>
+            <del className="wo-mono-reading">
+              {formatMoney(change.was.amount)}
+            </del>
+            {change.was.receipt_media_id ? (
+              <Receipt
+                url={
+                  receiptIds?.has(change.was.receipt_media_id)
+                    ? mediaContentPath(change.was.receipt_media_id)
+                    : null
+                }
+              />
+            ) : null}
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 

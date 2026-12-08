@@ -4761,8 +4761,7 @@ export const web = {
   "web.cost.receiptUnreadable": "Hum couldn’t read this photo. Choose another.",
   "web.cost.receiptUploadFailed":
     "The receipt didn’t upload. Try saving again or choose another photo.",
-  "web.cost.correction":
-    "Corrected by {name} · {at} · “{reason}” · was {amount}",
+  "web.cost.correction": "Corrected by {name} · {at} · “{reason}”",
   "web.cost.correctionHistory": "Correction history",
   "web.cost.receipt": "Receipt",
   "web.cost.timerRunning": "Timer running",

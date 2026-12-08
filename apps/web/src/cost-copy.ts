@@ -61,8 +61,8 @@ export const costCopy = {
   receiptPreparing: t("web.cost.receiptPreparing"),
   receiptUnreadable: t("web.cost.receiptUnreadable"),
   receiptUploadFailed: t("web.cost.receiptUploadFailed"),
-  correction: (name: string, at: string, reason: string, amount: string) =>
-    t("web.cost.correction", { name, at, reason, amount }),
+  correction: (name: string, at: string, reason: string) =>
+    t("web.cost.correction", { name, at, reason }),
   correctionHistory: t("web.cost.correctionHistory"),
   receipt: t("web.cost.receipt"),
   timerRunning: t("web.cost.timerRunning"),
