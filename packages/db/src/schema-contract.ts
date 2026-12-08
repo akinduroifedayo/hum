@@ -13,6 +13,17 @@ export const EXEMPT_TABLES: ReadonlyArray<string> = [
   "sync_epoch",
 ];
 
+/**
+ * The notifications class (#413, Notifications rule 11): outside the audit
+ * trail and the keep-forever rule. No record stamps, no audit triggers, and
+ * rows are deleted after their keep time (`hum_prune_notifications()`, 0055).
+ */
+export const NOTIFICATION_TABLES: ReadonlyArray<string> = [
+  "hum_event",
+  "notification",
+  "notification_item",
+];
+
 type Column = { type: string; nullable: boolean };
 
 const RECORD_COLUMNS: Record<string, Column> = {
@@ -111,7 +122,8 @@ export async function checkSchemaContract(
 
   const violations: Violation[] = [];
   for (const table of tables) {
-    if (EXEMPT_TABLES.includes(table)) continue;
+    if (EXEMPT_TABLES.includes(table) || NOTIFICATION_TABLES.includes(table))
+      continue;
     const cols = new Map(
       columns.rows
         .filter((c) => c.table_name === table)

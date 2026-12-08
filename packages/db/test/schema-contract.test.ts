@@ -27,7 +27,7 @@ describe("schema contract", () => {
     assert.deepEqual(await migrate(pool), []);
   });
 
-  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, locked weeks, checklists, contractor guests, and labour rates, time categories and time costs", async () => {
+  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, locked weeks, checklists, contractor guests, labour rates, time categories and time costs, and the notifications class (events, notifications and their items)", async () => {
     const res = await pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' ORDER BY table_name`,
@@ -54,12 +54,15 @@ describe("schema contract", () => {
         "document_version",
         "equipment_flag",
         "equipment_flag_photo",
+        "hum_event",
         "label_print",
         "labour_rate",
         "location",
         "login",
         "media",
         "media_part",
+        "notification",
+        "notification_item",
         "organisation",
         "person",
         "planner_week",
