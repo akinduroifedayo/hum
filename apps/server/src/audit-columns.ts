@@ -1367,6 +1367,74 @@ export const AUDIT_COLUMNS = perLanguage(
           ),
         ),
       },
+      meter: {
+        ...RECORD,
+        ...hidden("site_id", "asset_id"),
+        name: literal(t("server.meter.name")),
+        unit: {
+          ...literal(t("server.meter.unit")),
+          words: { hr: t("server.meter.hours") },
+          show: (value: unknown) =>
+            value === "hr"
+              ? t("server.meter.hours")
+              : typeof value === "string"
+                ? value
+                : UNSHOWN,
+        },
+        kind: oneOf(t("server.meter.kind"), {
+          hours: t("server.meter.hours"),
+          counter: t("server.meter.counter"),
+        }),
+        flag_multiple: count(t("server.meter.flag_multiple")),
+      },
+      meter_reading: {
+        ...hidden(
+          "id",
+          "site_id",
+          "work_order_id",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+          "held",
+        ),
+        meter_id: reference(t("server.meter.name")),
+        value: count(t("server.meter.value")),
+        source: oneOf(t("server.meter.source"), {
+          typed: t("server.meter.typed"),
+          scanned: t("server.meter.scanned"),
+          route_checkpoint: t("server.meter.route_checkpoint"),
+          sensor: t("server.meter.sensor"),
+        }),
+        recorded_at: siteTime(t("server.meter.recorded_at")),
+        flag: oneOf(t("server.meter.flag"), {
+          lower: t("server.meter.lower"),
+          high_use: t("server.meter.high_use"),
+          hours_per_day: t("server.meter.hours_per_day"),
+        }),
+      },
+      meter_decision: {
+        ...hidden(
+          "id",
+          "site_id",
+          "kind",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+        ),
+        flag: oneOf(t("server.meter.flag"), {
+          lower: t("server.meter.lower"),
+          high_use: t("server.meter.high_use"),
+          hours_per_day: t("server.meter.hours_per_day"),
+        }),
+        meter_id: reference(t("server.meter.name")),
+        reading_id: reference(t("server.meter.value")),
+        reason: literal(t("server.meter.reason")),
+        effective_at: siteTime(t("server.meter.effective_at")),
+        old_final: count(t("server.meter.old_final")),
+        new_start: count(t("server.meter.new_start")),
+      },
       checklist_result: {
         ...hidden(
           "id",

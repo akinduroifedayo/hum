@@ -26,6 +26,7 @@ import { createLabelsService } from "./labels.ts";
 import { createLabourService } from "./labour.ts";
 import { createLocationsService } from "./locations.ts";
 import { createMediaService } from "./media.ts";
+import { createMetersService } from "./meters.ts";
 import {
   createNameplateProofs,
   createNameplateService,
@@ -153,6 +154,7 @@ const services = databaseUrl
       sites: createSitesService({ pool }),
       locations: createLocationsService({ pool }),
       assetTypes: createAssetTypesService({ pool }),
+      meters: createMetersService(pool),
       assets: createAssetsService({ pool, proofs: nameplateProofs }),
       audit: createAuditService({ pool }),
       conflicts: createConflictsService({ pool }),

@@ -20,6 +20,7 @@ export const auditKinds = [
   "Documents",
   "Comments",
   "Conflicts and review",
+  "Readings",
   "Settings",
 ] as const;
 export type AuditKind = (typeof auditKinds)[number];
@@ -56,6 +57,7 @@ export type AuditTable = (typeof auditTables)[number];
 // i18n-ignore: audit activity codes stored in records and compared in code; screens show them through a catalog lookup
 export const auditActivityKinds = {
   asset: [
+    "Readings",
     "Comments",
     "Field edits",
     "State and moves",

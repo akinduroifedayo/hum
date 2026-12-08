@@ -1,0 +1,282 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, it } from "node:test";
+import { createRecord, withActor } from "@hum/db";
+import type { Role } from "@hum/session";
+import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
+
+let h: SyncHarness, site: string, asset: string;
+const tokens = new Map<Role, string>();
+const firstDay = Date.now() - 26 * 86_400_000;
+const day = (n: number) => new Date(firstDay + n * 86_400_000).toISOString();
+async function api(
+  role: Role,
+  method: string,
+  path: string,
+  body?: unknown,
+  status = 200,
+) {
+  const response = await h.app.request(path, {
+    method,
+    headers: {
+      ...h.bearer(tokens.get(role) ?? ""),
+      "content-type": "application/json",
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  // biome-ignore lint/suspicious/noExplicitAny: assertions exercise several distinct HTTP response shapes
+  const result = (await response.json()) as Record<string, any>;
+  assert.equal(response.status, status, JSON.stringify(result));
+  return result;
+}
+before(async () => {
+  h = await startSyncHarness();
+  site = (await h.createSite("Birch Works", [])).id;
+  for (const role of [
+    "Technician",
+    "Team lead",
+    "Supervisor",
+    "Admin",
+    "Planner",
+    "Requester",
+    "Viewer",
+  ] as const) {
+    const person = await h.person(`Dial ${role}`);
+    tokens.set(role, (await h.signIn(person)).token);
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: person,
+        roles: [role],
+      }),
+    );
+  }
+  asset = await withActor(h.pool, h.admin, async (tx) => {
+    const loc = await createRecord(tx, "location", {
+      site_id: site,
+      name: "Packing",
+    });
+    return (
+      await createRecord(tx, "asset", {
+        site_id: site,
+        name: "Press P1",
+        location_id: loc.id,
+      })
+    ).id;
+  });
+});
+after(() => h?.close());
+const list = () => `/api/sites/${site}/assets/${asset}/meters`;
+const path = (meter: string) => `/api/sites/${site}/meters/${meter}`;
+const add = async (kind = "hours") =>
+  (
+    await api("Planner", "POST", list(), {
+      name: "Feed dial",
+      kind,
+      unit: kind === "hours" ? "hr" : "cycles",
+    })
+  ).meter.id as string;
+const take = async (
+  meter: string,
+  value: number,
+  d: number,
+  source = "typed",
+) => {
+  const id = randomUUID();
+  await api("Technician", "POST", `${path(meter)}/readings`, {
+    id,
+    value,
+    recorded_at: day(d),
+    source,
+  });
+  return id;
+};
+const decide = (
+  meter: string,
+  input: unknown,
+  status = 200,
+  role: Role = "Team lead",
+) => api(role, "POST", `${path(meter)}/decisions`, input, status);
+
+it("scopes meters and readings to an asset, its site, and the role table", async () => {
+  await api("Technician", "POST", list(), { name: "Run", kind: "hours" }, 403);
+  await api(
+    "Planner",
+    "POST",
+    list(),
+    { name: "Run", kind: "hours", flag_multiple: 3 },
+    403,
+  );
+  const meter = await add();
+  assert.equal(
+    (await api("Viewer", "GET", path(meter))).meter.flag_multiple,
+    3,
+  );
+  await api("Requester", "GET", path(meter), undefined, 403);
+  await api("Admin", "PATCH", path(meter), { flag_multiple: 4 });
+  await api("Planner", "PATCH", path(meter), {
+    kind: "counter",
+    unit: "cycles",
+  });
+  const reading = await take(meter, -1, 1, "scanned");
+  await api("Planner", "PATCH", path(meter), { unit: "turns" }, 409);
+  await api("Planner", "PATCH", path(meter), { name: "Pump cycles" });
+  await decide(meter, { kind: "confirm", reading_id: reading }, 403, "Admin");
+  await decide(
+    meter,
+    { kind: "confirm", reading_id: reading },
+    403,
+    "Technician",
+  );
+  await decide(meter, { kind: "confirm", reading_id: reading });
+  assert.equal(
+    (await api("Viewer", "GET", list())).meters.find(
+      (m: { id: string }) => m.id === meter,
+    ).last_confirmed.value,
+    -1,
+  );
+  const other = (await h.createSite("North Annex", [])).id;
+  await api(
+    "Supervisor",
+    "GET",
+    `/api/sites/${other}/meters/${meter}`,
+    undefined,
+    404,
+  );
+  await decide(
+    await add(),
+    { kind: "void", reading_id: reading, reason: "Wrong dial" },
+    404,
+  );
+});
+
+it("checks hour and multiple limits against confirmed history and recomputes after a void", async () => {
+  const m = await add();
+  await take(m, 0, 0);
+  assert.equal((await api("Viewer", "GET", path(m))).average_per_day, null);
+  await take(m, 50, 10);
+  await take(m, 45, 11);
+  await take(m, 75, 11);
+  const spike = await take(m, 68, 11);
+  let history = await api("Viewer", "GET", path(m));
+  assert.deepEqual(
+    history.readings.map((r: { flag: string | null }) => r.flag),
+    [null, null, "lower", "hours_per_day", "high_use"],
+  );
+  assert.equal(history.average_per_day, 5);
+  await decide(m, { kind: "confirm", reading_id: spike });
+  await decide(m, { kind: "void", reading_id: spike, reason: " " }, 400);
+  await decide(m, {
+    kind: "void",
+    reading_id: spike,
+    reason: "Read adjacent dial",
+  });
+  await take(m, 65, 11);
+  history = await api("Viewer", "GET", path(m));
+  assert.equal(history.readings.length, 6);
+  assert.equal(history.last_confirmed.value, 65);
+  assert.equal(history.average_per_day, 65 / 11);
+  assert.equal(history.decisions.at(-1).actor_name, "Dial Team lead");
+  const trail = await api(
+    "Admin",
+    "GET",
+    `/api/sites/${site}/audit?table=asset&record=${asset}&activity=Readings`,
+  );
+  const entry = trail.entries.find(
+    (e: { action: string }) => e.action === "Meter reading voided",
+  );
+  assert.ok(entry);
+  assert.ok(
+    entry.fields.some((f: { after: string }) => f.after === "Feed dial"),
+  );
+  assert.ok(entry.fields.some((f: { after: string }) => f.after === "68 hr"));
+  assert.ok(
+    entry.fields.some(
+      (f: { after: string }) => f.after === "Read adjacent dial",
+    ),
+  );
+});
+
+it("normalizes usage through a replacement and counts the checked reading on the new dial", async () => {
+  const m = await add("counter");
+  await take(m, 9700, 0);
+  await take(m, 9800, 10);
+  const waiting = await take(m, 50, 25);
+  await decide(m, {
+    kind: "replacement",
+    reading_id: waiting,
+    old_final: 9900,
+    new_start: 0,
+    effective_at: day(20),
+  });
+  const h = await api("Viewer", "GET", path(m));
+  assert.equal(h.rollover_adjustment, -9900);
+  assert.equal(h.last_confirmed.value, 50);
+  assert.equal(h.average_per_day, 10);
+  assert.equal(h.decisions[0].kind, "replacement");
+  await take(m, 80, 24);
+  const backdated = await api("Viewer", "GET", path(m));
+  assert.equal(
+    backdated.readings.find((r: { value: number }) => r.value === 80).flag,
+    null,
+  );
+  assert.equal(backdated.last_confirmed.value, 50);
+});
+
+it("skips the multiple for zero use or a sparse 30-day window, and applies the configured multiple", async () => {
+  const m = await add("counter");
+  await take(m, 0, -60);
+  await take(m, 100, 0);
+  assert.equal((await api("Viewer", "GET", path(m))).average_per_day, null);
+  await take(m, 100, 1);
+  assert.equal((await api("Viewer", "GET", path(m))).average_per_day, 0);
+  await take(m, 200, 2);
+  await api("Admin", "PATCH", path(m), { flag_multiple: 2 });
+  await take(m, 301, 3);
+  const h = await api("Viewer", "GET", path(m));
+  assert.equal(h.last_confirmed.value, 200);
+  assert.equal(h.readings.at(-1).flag, "high_use");
+});
+
+it("saves all dials on an asset together and applies the recording grant to a starting reading", async () => {
+  const starting = {
+    id: randomUUID(),
+    source: "typed",
+    recorded_at: day(0),
+    value: 0,
+  };
+  const fields = {
+    name: "Bearing cycles",
+    kind: "counter",
+    unit: "cycles",
+    starting_reading: starting,
+  };
+  await api("Admin", "POST", list(), fields, 403);
+  const m = (await api("Planner", "POST", list(), fields)).meter.id;
+  const other = await add("counter");
+  const readings = [m, other].map((meter_id) => ({
+    ...starting,
+    id: randomUUID(),
+    meter_id,
+    value: 10,
+    recorded_at: day(1),
+  }));
+  await api(
+    "Technician",
+    "POST",
+    `${list()}/readings`,
+    {
+      readings: [
+        ...readings,
+        { ...starting, meter_id: "ffffffff-ffff-ffff-ffff-ffffffffffff" },
+      ],
+    },
+    404,
+  );
+  assert.equal((await api("Viewer", "GET", path(m))).readings.length, 1);
+  assert.equal((await api("Viewer", "GET", path(other))).readings.length, 0);
+  await api("Technician", "POST", `${list()}/readings`, { readings });
+  await api("Technician", "POST", `${list()}/readings`, { readings });
+  assert.equal((await api("Viewer", "GET", path(m))).readings.length, 2);
+  assert.equal((await api("Viewer", "GET", path(other))).readings.length, 1);
+});
