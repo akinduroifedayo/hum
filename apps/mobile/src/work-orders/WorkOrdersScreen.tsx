@@ -944,6 +944,7 @@ function WorkOrderPage({
   const holdPanel = phoneHoldPanelOf(
     order,
     orderHolds,
+    data.holdReasons,
     sheet,
     holdViewer,
     data.may,

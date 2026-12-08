@@ -10,6 +10,7 @@ import { forReader } from "@hum/i18n/server";
 import {
   defaultHoldReasons,
   type HoldCommand,
+  type HoldReason,
   type HoldReasonInput,
   type HoldReasons,
   type HoldReasonsError,
@@ -116,6 +117,14 @@ export async function holdReasonUses(
   return Object.fromEntries(res.rows.map((r) => [r.reason_key, Number(r.n)]));
 }
 
+/**
+ * A reason as its row keeps it: a reason with no picked icon stores no
+ * `icon_key`, the shape every reason had before #356.
+ */
+function storedHoldReason({ icon_key, ...rest }: HoldReason) {
+  return icon_key === null ? rest : { ...rest, icon_key };
+}
+
 /** An Admin saves the whole list, from the version they saw. */
 export async function saveHoldReasons(
   tx: ActorTx,
@@ -148,7 +157,7 @@ export async function saveHoldReasons(
     });
   }
   await actAs(tx, held, "editSites");
-  const reasons = JSON.stringify(saved);
+  const reasons = JSON.stringify(saved.map(storedHoldReason));
   if (row) await updateRecord(tx, "site_hold_reasons", row.id, { reasons });
   else
     await createRecord(tx, "site_hold_reasons", { site_id: siteId, reasons });

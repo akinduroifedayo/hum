@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 import {
   type Action,
   can,
+  DEFAULT_HOLD_REASONS,
+  type HoldReason,
   type Role,
   timeSheet,
   type WorkOrder,
@@ -116,6 +118,7 @@ describe("mobile hold-model", () => {
     const panel = phoneHoldPanelOf(
       order,
       [hold],
+      DEFAULT_HOLD_REASONS,
       sheet,
       viewer,
       mayOf(viewer.roles),
@@ -149,6 +152,35 @@ describe("mobile hold-model", () => {
     assert.ok(strip.myTimer.stoppedByHoldLine?.includes("Waiting for parts"));
   });
 
+  it("shows a held reason's picked icon on the panel (#356)", () => {
+    const now = "2026-12-06T11:15:00.000Z";
+    const crane = { ...hold, reason_key: "r-crane", reason: "Crane" };
+    const sheet = timeSheet(entries, [crane], now);
+    const viewer = { id: DANA, roles: ["Technician"] as Role[] };
+    const picked: HoldReason = {
+      key: "r-crane",
+      name: "Crane",
+      retired_at: null,
+      retired_by: null,
+      icon_key: "vendor",
+    };
+    const panelWith = (list: readonly HoldReason[]) =>
+      phoneHoldPanelOf(
+        order,
+        [crane],
+        list,
+        sheet,
+        viewer,
+        mayOf(viewer.roles),
+        [],
+        "UTC",
+        now,
+      );
+    assert.equal(panelWith([picked])?.icon, "vendor");
+    assert.equal(panelWith([{ ...picked, icon_key: null }])?.icon, "hold");
+    assert.equal(panelWith([])?.icon, "hold");
+  });
+
   it("checks phone permissions, timer stop warnings, toast copy, and manual duration", () => {
     const inProgress = { ...order, status: "in_progress" as const };
     const dana = { id: DANA, roles: ["Technician"] as Role[] };
@@ -174,7 +206,7 @@ describe("mobile hold-model", () => {
       "On hold · Waiting for parts. 2 timers stopped at 13:12.",
     );
 
-    assert.equal(phoneHoldReasonIcon("vendor"), "vendor");
+    assert.equal(phoneHoldReasonIcon([], "vendor"), "vendor");
     assert.equal(formatPhoneDuration(45 * 60_000), "45 min");
     const manual = parsePhoneManualTime("0", "45", "2026-12-06T12:00:00.000Z");
     assert.equal(manual?.duration, "45 min");

@@ -595,8 +595,27 @@ export function WorkOrdersPage({
     : false;
 
   const holdPanel = detail
-    ? holdPanelOf(detail, holdViewer, may, plan.crews, site.time_zone, nowIso)
+    ? holdPanelOf(
+        detail,
+        holdReasons,
+        holdViewer,
+        may,
+        plan.crews,
+        site.time_zone,
+        nowIso,
+      )
     : null;
+
+  // A held work order's panel shows its reason's picked icon (#356), so read
+  // the site's list once when the first held one shows; the Put on hold
+  // dialog still reads it again each time it opens.
+  const holdReasonsReadFor = useRef<string | null>(null);
+  const showsHold = holdPanel !== null;
+  useEffect(() => {
+    if (!showsHold || holdReasonsReadFor.current === site.id) return;
+    holdReasonsReadFor.current = site.id;
+    void refreshHoldReasons();
+  }, [showsHold, site.id, refreshHoldReasons]);
 
   const timeStrip = detail
     ? timeStripOf(

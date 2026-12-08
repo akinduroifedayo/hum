@@ -1,5 +1,10 @@
 import { t } from "@hum/i18n/web";
-import { currentSite, type Session } from "@hum/session";
+import {
+  currentSite,
+  type HoldReasonIcon,
+  holdReasonIconOf,
+  type Session,
+} from "@hum/session";
 import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -15,7 +20,9 @@ import { holdReasonsCopy as words } from "../hold-reasons-copy.ts";
 import {
   addHoldReasonRow,
   draftOfHoldReasons,
+  draftRowReason,
   type HoldReasonDraftRow,
+  holdReasonIconChoices,
   holdReasonsDraftError,
   holdReasonsFailureMessage,
   isHoldReasonsDirty,
@@ -28,7 +35,6 @@ import { Icon } from "../shell/Icon.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
-import { holdReasonIcon } from "../work-order-hold-model.ts";
 import type { SiteHoldReasonsView, WorkOrdersApi } from "../work-orders-api.ts";
 
 export interface HoldReasonsPageProps {
@@ -80,6 +86,8 @@ export function HoldReasonsPage({
   const site = currentSite(session);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [newName, setNewName] = useState("");
+  /** The icon picked for the reason being added (#356), `hold` until changed. */
+  const [newIcon, setNewIcon] = useState<HoldReasonIcon>("hold");
   const [phase, setPhase] = useState<Phase>("idle");
   const [errorText, setErrorText] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -90,6 +98,7 @@ export function HoldReasonsPage({
   const nextTempId = useRef(1);
   const drawerId = useId();
   const addId = useId();
+  const iconName = useId();
   const rowId = useId();
   const drawerRef = useRef<HTMLElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -165,8 +174,9 @@ export function HoldReasonsPage({
     event.preventDefault();
     if (!loaded || !newName.trim()) return;
     const tempId = `new-${nextTempId.current++}`;
-    updateDraft(addHoldReasonRow(loaded.draft, newName, tempId));
+    updateDraft(addHoldReasonRow(loaded.draft, newName, tempId, newIcon));
     setNewName("");
+    setNewIcon("hold");
   };
 
   const save = async () => {
@@ -402,15 +412,51 @@ export function HoldReasonsPage({
                       placeholder={words.addPlaceholder}
                       onChange={(e) => setNewName(e.target.value)}
                     />
-                    <button
-                      type="submit"
-                      className="hum-btn hum-btn--secondary"
-                      disabled={!newName.trim() || phase === "saving"}
-                    >
-                      <Icon id="plus" size={16} />
-                      {words.addButton}
-                    </button>
                   </div>
+                  <fieldset
+                    className="wo-hold-add-icons"
+                    disabled={phase === "saving"}
+                  >
+                    <legend className="wo-field-label">
+                      {words.iconLegend}
+                    </legend>
+                    <div className="wo-hold-add-icon-row">
+                      {holdReasonIconChoices().map(({ icon, label }) => (
+                        <label
+                          key={icon}
+                          className={`wo-hold-add-icon${newIcon === icon ? " is-selected" : ""}`}
+                          title={label}
+                        >
+                          <input
+                            type="radio"
+                            name={iconName}
+                            value={icon}
+                            checked={newIcon === icon}
+                            onChange={() => setNewIcon(icon)}
+                          />
+                          <Icon id={icon} size={20} />
+                          <span className="sr-only">{label}</span>
+                        </label>
+                      ))}
+                    </div>
+                    {/* Screen readers already hear the checked radio's name. */}
+                    <p className="wo-hold-add-icon-name" aria-hidden="true">
+                      {
+                        holdReasonIconChoices().find(
+                          ({ icon }) => icon === newIcon,
+                        )?.label
+                      }
+                    </p>
+                  </fieldset>
+                  {/* Name, then icon, then Add: the order a keyboard reaches them. */}
+                  <button
+                    type="submit"
+                    className="hum-btn hum-btn--secondary wo-hold-add-submit"
+                    disabled={!newName.trim() || phase === "saving"}
+                  >
+                    <Icon id="plus" size={16} />
+                    {words.addButton}
+                  </button>
                 </form>
 
                 <section className="wo-hold-settings-group">
@@ -427,7 +473,10 @@ export function HoldReasonsPage({
                           className="wo-hold-option-icon wo-hold-row-icon"
                           aria-hidden="true"
                         >
-                          <Icon id={holdReasonIcon(row.key ?? "")} size={18} />
+                          <Icon
+                            id={holdReasonIconOf(draftRowReason(row))}
+                            size={18}
+                          />
                         </span>
                       );
                       if (renaming?.id === row.id)
@@ -559,7 +608,7 @@ export function HoldReasonsPage({
                             aria-hidden="true"
                           >
                             <Icon
-                              id={holdReasonIcon(row.key ?? "")}
+                              id={holdReasonIconOf(draftRowReason(row))}
                               size={18}
                             />
                           </span>
