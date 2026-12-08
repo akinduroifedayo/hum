@@ -25,6 +25,7 @@ function servedRoutes(): string[] {
       ai: unused,
       flags: unused,
       workOrders: unused,
+      pms: unused,
       media: unused,
       documents: unused,
       requestSuggestions: unused,

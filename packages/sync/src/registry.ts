@@ -463,6 +463,22 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     commands: requestCommandAction,
     hidden: ["token_hash", "device_hash", "ip_hash"],
   },
+  {
+    table: "pm",
+    scope: "site_id",
+    hidden: ["schedule", "next_check_on"],
+    ops: ["command"],
+    writable: [],
+    needs: "skipPmCycle",
+    commands: { skip: "skipPmCycle" },
+  },
+  {
+    table: "pm_cycle_outcome",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+    addOnly: true,
+  },
   { table: "meter", scope: "site_id", ops: [], writable: [] },
   {
     table: "meter_reading",

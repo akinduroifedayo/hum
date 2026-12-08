@@ -43,6 +43,7 @@ import { createNotificationsService } from "../src/notification-inbox.ts";
 import { createNotificationSettingsService } from "../src/notification-settings.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
+import { createPmsService } from "../src/pms.ts";
 import { createPushService, type RelayClient } from "../src/push.ts";
 import type { RelayPacket } from "../src/push-relay.ts";
 import { createRequestsService } from "../src/requests.ts";
@@ -121,6 +122,7 @@ export function services(
     sites: createSitesService({ pool }),
     locations: createLocationsService({ pool }),
     meters: createMetersService(pool),
+    pms: createPmsService(pool, now),
     assets: createAssetsService({ pool }),
     comments: createCommentsService(pool),
     conflicts: createConflictsService({ pool, now }),

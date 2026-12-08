@@ -90,7 +90,7 @@ export interface AuditFilter {
   actor?: string;
   /** A record id. With `table`, this is that record's Activity. */
   record?: string;
-  table?: AuditTable;
+  table?: AuditTable | "pm";
   kind?: AuditKind;
   /** Comma-separated `AuditSource` values. */
   source?: string;
@@ -314,8 +314,9 @@ export function parseAuditFilter(value: unknown): AuditFilter | null {
         filter[key] = raw.toLowerCase();
         break;
       case "table":
-        if (!(auditTables as readonly string[]).includes(raw)) return null;
-        filter.table = raw as AuditTable;
+        if (raw !== "pm" && !(auditTables as readonly string[]).includes(raw))
+          return null;
+        filter.table = raw as NonNullable<AuditFilter["table"]>;
         break;
       case "kind":
         if (!(auditKinds as readonly string[]).includes(raw)) return null;

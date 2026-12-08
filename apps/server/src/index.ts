@@ -36,6 +36,7 @@ import { createNotificationsService } from "./notification-inbox.ts";
 import { createNotificationSettingsService } from "./notification-settings.ts";
 import { dispatchEvents, pruneNotifications } from "./notifications.ts";
 import { createPeopleService } from "./people.ts";
+import { createPmsService, runPmSweep } from "./pms.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
@@ -158,6 +159,7 @@ const services = databaseUrl
       locations: createLocationsService({ pool }),
       assetTypes: createAssetTypesService({ pool }),
       meters: createMetersService(pool),
+      pms: createPmsService(pool),
       assets: createAssetsService({ pool, proofs: nameplateProofs }),
       audit: createAuditService({ pool }),
       conflicts: createConflictsService({ pool }),
@@ -248,6 +250,21 @@ const guestSweep = services
   : undefined;
 void endGuests();
 
+let sweepingPms = false;
+const sweepPms = async () => {
+  if (!services || sweepingPms) return;
+  sweepingPms = true;
+  try {
+    await runPmSweep(pool, new Date());
+  } catch (err) {
+    console.error("could not issue scheduled PM work:", err);
+  } finally {
+    sweepingPms = false;
+  }
+};
+const pmSweep = services ? setInterval(sweepPms, 60 * 1000).unref() : undefined;
+void sweepPms();
+
 // Notifications (#413): events become inbox rows within a second, and
 // rows past their 90 days go once at start, then daily (rule 11). New rows
 // that may push go to the relay on a self-hosted server (#414); Hum Cloud's
@@ -306,6 +323,7 @@ function shutdown() {
   clearInterval(reviewFinalizer);
   clearInterval(retentionSweep);
   clearInterval(guestSweep);
+  clearInterval(pmSweep);
   clearInterval(notificationDispatch);
   clearInterval(notificationPrune);
   server.close(() => {
