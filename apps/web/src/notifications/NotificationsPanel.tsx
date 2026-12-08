@@ -1,3 +1,4 @@
+import { notificationSettingsCopy } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { NotificationView } from "../notifications-api.ts";
@@ -38,6 +39,7 @@ export function NotificationsPanel({
   onOpenFullList,
   onOpenRow,
   onOpenWaiting,
+  onOpenSettings,
 }: {
   open: boolean;
   notifications: Notifications;
@@ -47,6 +49,7 @@ export function NotificationsPanel({
   onOpenFullList: () => void;
   onOpenRow: (row: NotificationView) => void;
   onOpenWaiting: (key: WaitingView["key"]) => void;
+  onOpenSettings?: () => void;
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLElement>(null);
@@ -119,6 +122,16 @@ export function NotificationsPanel({
           {words.title}
         </h2>
         {failed ? null : <MarkAllRead notifications={notifications} />}
+        {onOpenSettings ? (
+          <button
+            type="button"
+            className="notif-icon-btn"
+            aria-label={notificationSettingsCopy.settings}
+            onClick={onOpenSettings}
+          >
+            <Icon id="gear" size={iconSize.small} />
+          </button>
+        ) : null}
         <button
           type="button"
           className="notif-icon-btn"
@@ -134,6 +147,7 @@ export function NotificationsPanel({
           timeZone={timeZone}
           onOpenRow={onOpenRow}
           onOpenWaiting={onOpenWaiting}
+          onOpenSettings={onOpenSettings}
         />
       </div>
       {failed ? null : (

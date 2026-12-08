@@ -1,4 +1,8 @@
-import { type NotificationFilter, notificationFilters } from "@hum/session";
+import {
+  type NotificationFilter,
+  notificationFilters,
+  notificationSettingsCopy,
+} from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import { useId, useState } from "react";
 import type { NotificationView } from "../notifications-api.ts";
@@ -225,11 +229,13 @@ export function NotificationList({
   timeZone,
   onOpenRow,
   onOpenWaiting,
+  onOpenSettings,
 }: {
   notifications: Notifications;
   timeZone: string;
   onOpenRow: (row: NotificationView) => void;
   onOpenWaiting: (key: WaitingView["key"]) => void;
+  onOpenSettings?: () => void;
 }) {
   const { feed } = n;
   const ids = useId();
@@ -278,6 +284,15 @@ export function NotificationList({
               <p className="notif-empty-body">
                 {words.emptyBody} {words.emptyWaiting}
               </p>
+              {onOpenSettings ? (
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={onOpenSettings}
+                >
+                  {notificationSettingsCopy.choose}
+                </button>
+              ) : null}
             </div>
           ) : (
             groups.map((group) => (

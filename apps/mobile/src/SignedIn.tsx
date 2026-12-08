@@ -14,6 +14,7 @@ import {
   type LabelRecord,
   labelRecordsUnder,
   mayHere,
+  notificationSettingsCopy,
   pickableAssetTypes,
   type Role,
   roles,
@@ -120,6 +121,10 @@ import {
   reviewOf,
   settleFields,
 } from "./inbox/model.ts";
+import {
+  NotificationSettingsMenu,
+  NotificationSettingsScreen,
+} from "./inbox/NotificationSettingsScreen";
 import { useNotifications } from "./inbox/useNotifications.ts";
 import { lookUpLabel } from "./labels/api.ts";
 import { labelCopy as labelWords } from "./labels/copy.ts";
@@ -275,6 +280,9 @@ export function SignedIn({
   const [role, setRole] = useState<Role | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [screen, setScreen] = useState<ManageOverlay | null>(null);
+  const [notificationBack, setNotificationBack] = useState<"settings" | null>(
+    null,
+  );
   const [auditRecord, setAuditRecord] = useState<RecordPick | null>(null);
   const [labelScreen, setLabelScreen] = useState<
     | {
@@ -507,7 +515,11 @@ export function SignedIn({
         ).flatMap((g) =>
           g.rows.flatMap((r) => (r.kind === "screen" ? [r.id] : [])),
         );
-  const lostScreen = screen !== null && !offered.some((id) => id === screen);
+  const lostScreen =
+    screen !== null &&
+    !offered.some(
+      (id) => id === (screen === "notifications" ? "settings" : screen),
+    );
   useEffect(() => {
     if (lostScreen) setScreen(null);
   }, [lostScreen]);
@@ -1834,6 +1846,10 @@ export function SignedIn({
                         );
                       },
                       fetchRecord: () => refresh.current(),
+                      openSettings: () => {
+                        setNotificationBack(null);
+                        setScreen("notifications");
+                      },
                     }
                   : undefined,
               deviceId: thisDevice,
@@ -1994,6 +2010,32 @@ export function SignedIn({
               onChanged={() => refresh.current()}
               onLost={onLost}
               onClose={() => setScreen(null)}
+            />
+          ) : null}
+          {visibleManageScreen === "settings" ? (
+            <NotificationSettingsMenu
+              onOpen={() => {
+                setNotificationBack("settings");
+                setScreen("notifications");
+              }}
+              onClose={() => setScreen(null)}
+            />
+          ) : null}
+          {visibleManageScreen === "notifications" ? (
+            <NotificationSettingsScreen
+              key={`${server}|${personId}|${currentSite(session).id}`}
+              server={server}
+              token={token}
+              siteId={currentSite(session).id}
+              timeZone={currentSite(session).time_zone}
+              online={connection === "online" && !networkDown}
+              returnLabel={
+                notificationBack
+                  ? notificationSettingsCopy.settings
+                  : notificationSettingsCopy.back
+              }
+              onClose={() => setScreen(notificationBack)}
+              onLost={onLost}
             />
           ) : null}
           {visibleManageScreen === "ai" ? (

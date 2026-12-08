@@ -18,12 +18,14 @@ export function NotificationsPage({
   onBack,
   onOpenRow,
   onOpenWaiting,
+  onOpenSettings,
 }: {
   notifications: Notifications;
   timeZone: string;
   onBack: () => void;
   onOpenRow: (row: NotificationView) => void;
   onOpenWaiting: (key: WaitingView["key"]) => void;
+  onOpenSettings?: () => void;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => headingRef.current?.focus(), []);
@@ -51,6 +53,7 @@ export function NotificationsPage({
           timeZone={timeZone}
           onOpenRow={onOpenRow}
           onOpenWaiting={onOpenWaiting}
+          onOpenSettings={onOpenSettings}
         />
       </div>
     </main>

@@ -2,6 +2,7 @@ import {
   currentRole,
   currentSite,
   mayHere,
+  notificationSettingsCopy,
   roleName,
   type Session,
 } from "@hum/session";
@@ -191,6 +192,7 @@ function AccountMenu({
   line,
   children,
   onSignOut,
+  onNotificationSettings,
   onClose,
 }: {
   id: string;
@@ -202,6 +204,7 @@ function AccountMenu({
   line: string;
   children?: ReactNode;
   onSignOut: () => void;
+  onNotificationSettings?: () => void;
   onClose: (refocus: boolean) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -252,6 +255,16 @@ function AccountMenu({
       <p className="account-name">{name}</p>
       {email ? <p className="account-email">{email}</p> : null}
       <p className="account-line">{line}</p>
+      {onNotificationSettings ? (
+        <button
+          type="button"
+          className="account-notifications"
+          onClick={onNotificationSettings}
+        >
+          <Icon id="bell" size={16} />
+          {notificationSettingsCopy.title}
+        </button>
+      ) : null}
       <button type="button" className="account-sign-out" onClick={onSignOut}>
         <Icon id="sign-out" size={16} />
         {copy.signOut}
@@ -281,6 +294,7 @@ export function GuestDock({
   page: GuestPage;
   labels: Record<GuestPage, string>;
   narrowStatus?: ReactNode;
+  onNotificationSettings?: () => void;
   onPage: (page: GuestPage) => void;
 }) {
   const site = currentSite(session);
@@ -379,7 +393,9 @@ export type ShellPage =
   | "request-links"
   | "crews"
   | "conflicts"
-  | "notifications";
+  | "notifications"
+  | "notification-settings"
+  | "notification-defaults";
 
 /** The sidebar's `Notifications` item (#413): every signed-in person except a Requester. */
 export interface DockBell {
@@ -405,12 +421,14 @@ export function Dock({
   onSignOut,
   inbox,
   bell = null,
+  onNotificationSettings,
   narrowStatus,
 }: {
   /** The Conflict Inbox destination, for roles that have one (Foundation rule 14). */
   inbox: boolean;
   bell?: DockBell | null;
   narrowStatus?: ReactNode;
+  onNotificationSettings?: () => void;
   session: Session;
   organisation: string;
   email?: string;
@@ -429,7 +447,8 @@ export function Dock({
     page !== "assets" &&
     page !== "work-orders" &&
     page !== "conflicts" &&
-    page !== "notifications";
+    page !== "notifications" &&
+    page !== "notification-settings";
   const [tip, setTip] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -526,6 +545,14 @@ export function Dock({
           setMenuOpen(false);
           onSignOut();
         }}
+        onNotificationSettings={
+          onNotificationSettings
+            ? () => {
+                setMenuOpen(false);
+                onNotificationSettings();
+              }
+            : undefined
+        }
         onClose={closeMenu}
       >
         {children}
@@ -535,7 +562,7 @@ export function Dock({
   if (nav === "bar") {
     const more = [...moreModules.map(moduleAt), ...below];
     const title =
-      page === "notifications"
+      page === "notifications" || page === "notification-settings"
         ? notificationsCopy.title
         : ([...modules.map(moduleAt), ...below].find((d) => d.current)?.label ??
           manageLabel);
