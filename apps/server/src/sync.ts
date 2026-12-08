@@ -312,6 +312,20 @@ function guestViewEpoch(epoch: string, assigned: string): string {
   return epochOf(`${epoch}:guest-v3:${assigned}`);
 }
 
+/**
+ * A Requester's view (#287): their own requests and the work orders those
+ * became, by id. When a request is approved or merged into a work order the
+ * epoch changes, so the phone downloads the site again and the work order's
+ * status arrives even if the work order itself did not change.
+ */
+function requesterViewEpoch(
+  epoch: string,
+  personId: string,
+  linked: string,
+): string {
+  return epochOf(`${epoch}:requester-v3:${personId}:${linked}`);
+}
+
 function epochOf(view: string): string {
   const hex = createHash("sha256").update(view).digest("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
@@ -770,6 +784,57 @@ const GUEST_PULL: Readonly<
     base: "hum_conflict_view(x, $5::text, false)",
   },
 };
+
+/** A read-only projection in a restricted pull, kept on the phone as `name`. */
+interface RestrictedView {
+  name: string;
+  from: string;
+  where: string;
+  row: string;
+}
+
+/**
+ * What a Requester's phone keeps beside their own requests (#287, product
+ * lead's calls 3 and 4): every label at the site, as the public form shows
+ * it to anyone who scans (name, code and the places above it, never a photo,
+ * type or anything else), so the form fills offline and My requests names
+ * each request's place; and the status of the work orders their requests
+ * became (WO rule 3), nothing else of them. The phone keeps these as
+ * `request_label` and `request_work_order`, apart from the `asset`,
+ * `location` and `work_order` records a member reads, so no record page or
+ * list opens from them.
+ */
+const REQUESTER_VIEWS: readonly RestrictedView[] = [
+  {
+    name: "request_label",
+    from: "location",
+    where: "x.site_id = $1",
+    row: `jsonb_build_object('id', x.id, 'site_id', x.site_id, 'kind', 'location',
+      'name', x.name, 'name_message_key', x.name_message_key, 'code', x.code,
+      'parent_id', x.parent_id, 'location_id', NULL,
+      'requests_paused', x.requests_paused, 'deleted_at', x.deleted_at,
+      'version', x.version, 'field_versions', '{}'::jsonb)`,
+  },
+  {
+    name: "request_label",
+    from: "asset",
+    where: "x.site_id = $1",
+    row: `jsonb_build_object('id', x.id, 'site_id', x.site_id, 'kind', 'asset',
+      'name', x.name, 'name_message_key', NULL, 'code', x.code,
+      'parent_id', x.parent_id, 'location_id', x.location_id,
+      'requests_paused', x.requests_paused, 'deleted_at', x.deleted_at,
+      'version', x.version, 'field_versions', '{}'::jsonb)`,
+  },
+  {
+    name: "request_work_order",
+    from: "work_order",
+    where: `x.site_id = $1 AND x.id IN (SELECT r.work_order_id FROM request r
+      WHERE r.site_id = $1 AND r.created_by = $5::text AND r.deleted_at IS NULL)`,
+    row: `jsonb_build_object('id', x.id, 'site_id', x.site_id, 'status', x.status,
+      'deleted_at', x.deleted_at, 'version', x.version,
+      'field_versions', '{}'::jsonb)`,
+  },
+];
 
 async function setReason(tx: ActorTx, reason: string): Promise<void> {
   await tx.client.query("SELECT set_config('hum.reason', $1, true)", [reason]);
@@ -3172,6 +3237,8 @@ export function createSyncService({
     scope: Readonly<
       Record<string, { where: string; row?: string; base?: string }>
     >,
+    /** Read-only projections a phone keeps under their own table names. */
+    views: readonly RestrictedView[] = [],
   ) => {
     const parts = registry
       .filter((t) => t.table in scope)
@@ -3187,6 +3254,11 @@ export function createSyncService({
          WHERE ${pick.where} AND x.sync_txid >= $2::xid8
            AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)`;
       });
+    for (const view of views)
+      parts.push(`SELECT '${view.name}' AS table_name, x.sync_seq, ${view.row} AS row
+         FROM ${ident(view.from)} x
+         WHERE ${view.where} AND x.sync_txid >= $2::xid8
+           AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)`);
     if (projectsConflicts)
       parts.push(`SELECT 'sync_refusal_ack' AS table_name, ch.sync_seq,
         jsonb_build_object('id', hum_refusal_target(ch), 'version', 1, 'field_versions', '{}'::jsonb) AS row
@@ -3204,30 +3276,33 @@ export function createSyncService({
     alias: string,
   ) => `${alias}.to_requester AND EXISTS (SELECT 1 FROM request r
     WHERE r.id = ${alias}.request_id AND r.deleted_at IS NULL AND r.created_by = $5::text)`;
-  const requesterPageSql = restrictedPageSql({
-    comment: {
-      where: `x.site_id = $1 AND ${requesterComments("x")}`,
-    },
-    // Send the body-free latest withdrawal too, to clear a previously cached message.
-    comment_version: {
-      where: `x.site_id = $1 AND EXISTS (SELECT 1 FROM comment c
+  const requesterPageSql = restrictedPageSql(
+    {
+      comment: {
+        where: `x.site_id = $1 AND ${requesterComments("x")}`,
+      },
+      // Send the body-free latest withdrawal too, to clear a previously cached message.
+      comment_version: {
+        where: `x.site_id = $1 AND EXISTS (SELECT 1 FROM comment c
       WHERE c.id = x.comment_id AND ${requesterComments("c")})
       AND ${latestCommentVersion("x")}`,
-      row: "jsonb_build_object('comment_current', true)",
-    },
-    site: {
-      where: "x.id = $1",
-      base: `jsonb_build_object('id', x.id, 'code', x.code, 'name', x.name,
+        row: "jsonb_build_object('comment_current', true)",
+      },
+      site: {
+        where: "x.id = $1",
+        base: `jsonb_build_object('id', x.id, 'code', x.code, 'name', x.name,
         'time_zone', x.time_zone, 'currency', x.currency, 'version', x.version,
         'field_versions', '{}'::jsonb, 'max_file_bytes', x.max_file_bytes,
         'request_photo_limit', x.request_photo_limit, 'deleted_at', x.deleted_at)`,
+      },
+      request: { where: "x.site_id = $1 AND x.created_by = $5::text" },
+      media: {
+        where:
+          "x.site_id = $1 AND EXISTS (SELECT 1 FROM request r WHERE r.id = x.request_id AND r.created_by = $5::text)",
+      },
     },
-    request: { where: "x.site_id = $1 AND x.created_by = $5::text" },
-    media: {
-      where:
-        "x.site_id = $1 AND EXISTS (SELECT 1 FROM request r WHERE r.id = x.request_id AND r.created_by = $5::text)",
-    },
-  });
+    REQUESTER_VIEWS,
+  );
 
   /** The next page of a guest's or Requester's restricted site view. */
   async function readRestrictedPage(
@@ -3483,9 +3558,26 @@ export function createSyncService({
           !readsSite(site) && heldAt(roles, site).site.includes("Requester");
         const commentHistory = (site: string) =>
           seesCommentHistory({ roles: heldList(heldAt(roles, site)) });
+        // Only a person who holds Requester somewhere needs their linked work.
+        const requesterSites = [...roles.sites.keys()].filter(requestsOnly);
+        const linkedRes = await client.query<{
+          site_id: string;
+          linked: string;
+        }>(
+          `SELECT site_id::text,
+                  string_agg(DISTINCT work_order_id::text, ',' ORDER BY work_order_id::text) AS linked
+           FROM request
+           WHERE site_id = ANY($2::uuid[]) AND created_by = $1
+             AND work_order_id IS NOT NULL AND deleted_at IS NULL
+           GROUP BY site_id`,
+          [who.person_id, requesterSites],
+        );
+        const linked = new Map(
+          linkedRes.rows.map((r) => [r.site_id, r.linked] as const),
+        );
         const siteEpoch = (site: string) =>
           requestsOnly(site)
-            ? epochOf(`${epoch}:requester-v2:${who.person_id}`)
+            ? requesterViewEpoch(epoch, who.person_id, linked.get(site) ?? "")
             : viewEpoch(
                 epoch,
                 visibility(site),
