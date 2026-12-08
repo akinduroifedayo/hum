@@ -316,6 +316,21 @@ describe("assign and schedule on the phone (#157)", () => {
       ownTime: "Each person logs their own time",
       plannerNote: null,
     });
+    const schedule = {
+      shifts: shiftsOf(store, SITE),
+      crews: crewsOf(store, SITE),
+      people: sitePeopleOf(store, SITE),
+    };
+    const planned = order ?? { ...emptyPlan, status: "planned" };
+    assert.equal(
+      planMeta(planned, schedule)?.text,
+      "Thu 3 Dec · Day shift · Lead Dana Reyes",
+    );
+    // At accessibility text sizes the list row stacks them (#372).
+    assert.equal(
+      planMeta(planned, schedule, true)?.text,
+      "Thu 3 Dec · Day shift\nLead Dana Reyes",
+    );
   });
 
   it("refuses the lead twice or a day with no shift before queuing anything", () => {

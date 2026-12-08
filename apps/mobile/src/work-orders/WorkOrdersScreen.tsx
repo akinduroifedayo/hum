@@ -666,7 +666,10 @@ export function WorkOrdersList({
                       ),
                     )}
                   </HumText>
-                  <PlanMetaLine meta={planMeta(w, data.schedule)} />
+                  <PlanMetaLine
+                    meta={planMeta(w, data.schedule, large)}
+                    large={large}
+                  />
                   <SyncTag order={w} style={styles.syncLine} />
                 </View>
                 <View style={large ? styles.rowEndStacked : styles.rowEnd}>
@@ -3914,17 +3917,23 @@ function FieldError({
   );
 }
 
-function PlanMetaLine({ meta }: { meta: PlanMeta | null }) {
+function PlanMetaLine({
+  meta,
+  large = false,
+}: {
+  meta: PlanMeta | null;
+  large?: boolean;
+}) {
   const { colors } = useShell();
   if (meta === null) return null;
   const text = meta.text ? (
     <HumText type="body" color={colors.textSecondary}>
-      {meta.needsDayAndShift ? `· ${meta.text}` : meta.text}
+      {meta.needsDayAndShift && !large ? `· ${meta.text}` : meta.text}
     </HumText>
   ) : null;
   if (!meta.needsDayAndShift) return text;
   return (
-    <View style={styles.metaRow}>
+    <View style={large ? styles.metaStack : styles.metaRow}>
       <Warning type="body">{NEEDS_DAY_AND_SHIFT}</Warning>
       {text}
     </View>
@@ -4342,6 +4351,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     flexShrink: 1,
+  },
+  metaStack: {
+    alignItems: "flex-start",
+    gap: spacing.unit,
   },
   metaRow: {
     flexDirection: "row",

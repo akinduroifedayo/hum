@@ -558,7 +558,7 @@ function SiteRow({
   const body = (
     <>
       {/* The hairline mono site badge for every site, open or not (#372). */}
-      <CodeTile code={site.code} current={false} />
+      <CodeTile code={site.code} current={false} hairline />
       <View style={styles.siteText}>
         <HumText type="body-large" color={colors.textPrimary}>
           {site.name}

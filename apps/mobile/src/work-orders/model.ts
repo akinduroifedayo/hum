@@ -680,9 +680,11 @@ export interface PlanMeta {
   text: string | null;
 }
 
+/** At accessibility text sizes (`large`), one item per line with no "·" (#372). */
 export function planMeta(
   order: WorkOrderPlan & { status: string },
   schedule: PhoneSchedule,
+  large = false,
 ): PlanMeta | null {
   const needs = needsDayAndShift(order);
   const day = needs ? null : dayAndShift(order, schedule.shifts);
@@ -696,7 +698,7 @@ export function planMeta(
   if (!needs && parts.length === 0) return null;
   return {
     needsDayAndShift: needs,
-    text: parts.length > 0 ? parts.join(" · ") : null,
+    text: parts.length > 0 ? metaLine(parts, large) : null,
   };
 }
 
