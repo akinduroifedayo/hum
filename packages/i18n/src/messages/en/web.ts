@@ -3276,12 +3276,12 @@ export const web = {
   "web.requests-copy.requestsCopy.reportAgain":
     "Still happening? Report it again",
   "web.requests-copy.requestsCopy.youWrote": "What you wrote",
-  "web.requests-copy.requestsCopy.notApplied": "Not applied · yours",
+  "web.requests-copy.requestsCopy.notApplied": "Not applied",
   "web.requests-copy.requestsCopy.needsReview": "Needs review",
-  "web.requests-copy.requestsCopy.whatYouEntered": "What you entered",
+  "web.requests-copy.requestsCopy.whatYouEntered": "You entered",
   "web.requests-copy.requestsCopy.enteredPhoto": "A photo",
   "web.requests-copy.requestsCopy.enteredRecording": "A recording",
-  "web.requests-copy.requestsCopy.copyText": "Copy text",
+  "web.requests-copy.requestsCopy.copyText": "Copy what you entered",
   "web.requests-copy.requestsCopy.correctAndResend": "Correct and resend",
   "web.requests-copy.requestsCopy.resend": "Resend",
   "web.requests-copy.requestsCopy.cancel": "Cancel",
@@ -3293,7 +3293,13 @@ export const web = {
     "Hum couldn’t do that. Check your connection and try again.",
   "web.requests-copy.requestsCopy.sendNewRequest":
     "If something has changed, send a new request.",
-  "web.requests-copy.requestsCopy.sendNewRequestLink": "Send a new request",
+  "web.requests-copy.requestsCopy.sendNewRequestLink": "New request for {name}",
+  "web.requests-copy.requestsCopy.notSavedAt": "Not saved · {at}",
+  "web.requests-copy.requestsCopy.notAppliedCount": "{count} · newest first",
+  "web.requests-copy.requestsCopy.refusalPrivate":
+    "Only you see this. Discard keeps the request as it is.",
+  "web.requests-copy.requestsCopy.refusalLeaves":
+    "Leaving this page discards your correction.",
   "web.requests-copy.requestsCopy.refusedText":
     "Hum didn’t apply this: the text must be 1 to 2,000 characters.",
   "web.requests-copy.requestsCopy.refusedDecided":

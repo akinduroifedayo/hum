@@ -170,7 +170,14 @@ export const requestsCopy = {
   resent: t("web.requests-copy.requestsCopy.resent"),
   actionFailed: t("web.requests-copy.requestsCopy.actionFailed"),
   sendNewRequest: t("web.requests-copy.requestsCopy.sendNewRequest"),
-  sendNewRequestLink: t("web.requests-copy.requestsCopy.sendNewRequestLink"),
+  sendNewRequestLink: (name: string) =>
+    t("web.requests-copy.requestsCopy.sendNewRequestLink", { name }),
+  notSavedAt: (at: string) =>
+    t("web.requests-copy.requestsCopy.notSavedAt", { at }),
+  notAppliedCount: (count: number) =>
+    t("web.requests-copy.requestsCopy.notAppliedCount", { count }),
+  refusalPrivate: t("web.requests-copy.requestsCopy.refusalPrivate"),
+  refusalLeaves: t("web.requests-copy.requestsCopy.refusalLeaves"),
   refusedEditTitle: t("web.requests-copy.requestsCopy.refusedEditTitle"),
   refusedPhotosTitle: t("web.requests-copy.requestsCopy.refusedPhotosTitle"),
   stillOnRequest: t("web.requests-copy.requestsCopy.stillOnRequest"),

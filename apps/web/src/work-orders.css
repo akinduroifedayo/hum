@@ -2155,6 +2155,12 @@ td.wo-muted {
 .wo-asset-plate p {
   margin: 0;
 }
+.wo-asset-plate-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+}
 .wo-asset-plate-name {
   font-weight: 600;
   overflow-wrap: anywhere;

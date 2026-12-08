@@ -289,7 +289,7 @@ function viewEpoch(
 
 /** A guest's view (#176): the work orders assigned to them, by id. */
 function guestViewEpoch(epoch: string, assigned: string): string {
-  return epochOf(`${epoch}:guest-v1:${assigned}`);
+  return epochOf(`${epoch}:guest-v2:${assigned}`);
 }
 
 function epochOf(view: string): string {
@@ -668,7 +668,9 @@ const PERSON_NAME = `(SELECT jsonb_build_object('person_name', p.name,
   FROM person p WHERE p.id::text = x.person_id::text)`;
 const GUEST_ASSIGNED = `(SELECT w.id FROM work_order w
   WHERE w.site_id = $1 AND w.assignee_ids ? $5::text)`;
-const GUEST_PULL: Readonly<Record<string, { where: string; row?: string }>> = {
+const GUEST_PULL: Readonly<
+  Record<string, { where: string; row?: string; base?: string }>
+> = {
   site: { where: "x.id = $1" },
   site_guest: {
     where: "x.site_id = $1 AND x.person_id::text = $5",
@@ -701,6 +703,18 @@ const GUEST_PULL: Readonly<Record<string, { where: string; row?: string }>> = {
   closeout_draft: { where: `x.site_id = $1 AND x.id IN ${GUEST_ASSIGNED}` },
   closeout_ai_field: {
     where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}`,
+  },
+  sync_conflict: {
+    where: `x.site_id = $1 AND x.client_person_id::text = $5::text
+      AND x.route = 'review_queue' AND EXISTS (
+        SELECT 1 FROM sync_change ch
+        WHERE ch.change_id = x.change_id
+          AND (CASE WHEN x.table_name IN ('work_order', 'work_order_closeout')
+            THEN x.record_id::text
+            ELSE ch.payload -> 'fields' ->> 'work_order_id' END)
+             IN (SELECT w.id::text FROM work_order w
+                 WHERE w.site_id = $1 AND w.assignee_ids ? $5::text))`,
+    base: "hum_conflict_view(x, $5::text, false)",
   },
 };
 

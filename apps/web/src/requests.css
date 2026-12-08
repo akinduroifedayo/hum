@@ -573,8 +573,33 @@
   gap: var(--space-md);
   color: var(--text-secondary);
 }
-.req-refusal-meta time {
+.req-refusal-meta time,
+.req-refusal-meta span:not(.req-refusal-pill) {
   font-family: var(--font-mono);
+}
+.req-refusal-values {
+  display: grid;
+  gap: var(--space-xs);
+  align-items: start;
+  justify-items: start;
+  width: 100%;
+  padding: var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--bg-recess);
+}
+.req-text-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--signal-focus);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.req-text-link:hover {
+  text-decoration: underline;
 }
 .req-refusal-title {
   margin: 0;

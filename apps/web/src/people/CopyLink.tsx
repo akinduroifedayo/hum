@@ -33,11 +33,13 @@ export async function copyText(text: Promise<string>): Promise<boolean> {
 export function CopyButton({
   label,
   primary = false,
+  text = false,
   busy = false,
   onCopy,
 }: {
   label: string;
   primary?: boolean;
+  text?: boolean;
   busy?: boolean;
   /** Resolves true once the text is on the clipboard. */
   onCopy: () => Promise<boolean>;
@@ -53,7 +55,7 @@ export function CopyButton({
     <>
       <button
         type="button"
-        className={`hum-btn ${primary ? "hum-btn--primary" : "hum-btn--secondary"} copy-button`}
+        className={`${text ? "req-text-link" : primary ? "hum-btn hum-btn--primary" : "hum-btn hum-btn--secondary"} copy-button`}
         aria-busy={busy}
         onClick={() => {
           if (busy) return;

@@ -179,9 +179,14 @@ function RefusedChanges({
 
   return (
     <section className="req-refusals" aria-labelledby={`${textId}-title`}>
-      <h2 id={`${textId}-title`} className="req-label">
-        {words.notApplied}
-      </h2>
+      <div className="req-refusal-meta">
+        <h2 id={`${textId}-title`} className="req-label">
+          {words.notApplied}
+        </h2>
+        {held.refusals.length > 1 ? (
+          <span>{words.notAppliedCount(held.refusals.length)}</span>
+        ) : null}
+      </div>
       {told ? (
         <p className="req-muted" role="status">
           {told}
@@ -201,7 +206,9 @@ function RefusedChanges({
             <div className="req-refusal-meta">
               <span className="req-refusal-pill">{words.needsReview}</span>
               <time dateTime={refusal.received_at}>
-                {stampText(refusal.received_at, status.site.time_zone)}
+                {words.notSavedAt(
+                  stampText(refusal.received_at, status.site.time_zone),
+                )}
               </time>
             </div>
             <h2 className="req-refusal-title">
@@ -210,40 +217,42 @@ function RefusedChanges({
                 : words.refusedEditTitle}
             </h2>
             <p className="hum-type-body">{reason}</p>
-            <p className="req-label">{words.whatYouEntered}</p>
-            {typed !== undefined ? (
-              <>
-                {/* Plain, selectable text: readable and copyable as typed. */}
-                <p className="hum-type-body req-description">{typed}</p>
-                <CopyButton
-                  label={words.copyText}
-                  onCopy={() => copyText(Promise.resolve(typed))}
-                />
-              </>
-            ) : (
-              <p className="hum-type-body">
-                {refusal.fields.kind === "recording"
-                  ? words.enteredRecording
-                  : words.enteredPhoto}
-              </p>
-            )}
+            <div className="req-refusal-values">
+              <p className="req-label">{words.whatYouEntered}</p>
+              {typed !== undefined ? (
+                <>
+                  <p className="hum-type-body req-description">{typed}</p>
+                  <CopyButton
+                    text
+                    label={words.copyText}
+                    onCopy={() => copyText(Promise.resolve(typed))}
+                  />
+                  <p className="req-label">{words.stillOnRequest}</p>
+                  <p className="hum-type-body req-description">
+                    {status.description}
+                  </p>
+                </>
+              ) : (
+                <p className="hum-type-body">
+                  {refusal.fields.kind === "recording"
+                    ? words.enteredRecording
+                    : words.enteredPhoto}
+                </p>
+              )}
+            </div>
             {view.newRequest ? (
               <p className="req-muted">
                 {words.sendNewRequest}{" "}
                 <a
+                  className="req-text-link"
                   href={`${LABEL_PATH_PREFIX}${encodeURIComponent(status.label)}`}
                 >
-                  {words.sendNewRequestLink}
+                  {words.sendNewRequestLink(status.place.name)}
                 </a>
               </p>
             ) : null}
-            {typed !== undefined ? (
-              <div>
-                <p className="req-label">{words.stillOnRequest}</p>
-                <p className="hum-type-body req-description">
-                  {status.description}
-                </p>
-              </div>
+            {!view.correct ? (
+              <p className="req-muted">{words.refusalPrivate}</p>
             ) : null}
             {correcting === refusal.change_id ? (
               <form
@@ -271,6 +280,7 @@ function RefusedChanges({
                   readOnly={busy}
                   onChange={setDraft}
                 />
+                <p className="req-muted">{words.refusalLeaves}</p>
                 {connectionFailed ? (
                   <p role="status" className="req-muted">
                     {words.refusedConnection}

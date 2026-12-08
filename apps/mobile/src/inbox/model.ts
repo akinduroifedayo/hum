@@ -519,7 +519,7 @@ export function inboxOf(
       items: [],
       needsReview: 0,
       review: [],
-      sent: [],
+      sent: lateItems(store, siteId, personId, false, now, recent).sent,
       discardOnly: false,
     };
   const local = choices(store);
