@@ -22,10 +22,12 @@ export interface FeedState {
 
 export interface FeedShelf {
   read(): SavedNotifications | null;
-  write(saved: SavedNotifications): Promise<void>;
+  write(saved: SavedNotifications): void;
 }
 
 export interface NotificationFeed {
+  /** Only the open feed can replace its site's saved copy. */
+  setActive(active: boolean): void;
   state(): FeedState;
   subscribe(listener: () => void): () => void;
   /** Loads the newest page; Hum is told the read marks it hasn't heard first. */
@@ -52,10 +54,13 @@ export function notificationFeed(options: {
   const { siteId } = options;
   const now = options.now ?? Date.now;
   const listeners = new Set<() => void>();
+  const readShelf = () => {
+    const saved = options.shelf.read();
+    return saved?.siteId === siteId ? saved : null;
+  };
+  let active = true;
   let state: FeedState = {
-    saved: ((saved) => (saved?.siteId === siteId ? saved : null))(
-      options.shelf.read(),
-    ),
+    saved: readShelf(),
     loading: false,
     loadingSince: null,
     failed: false,
@@ -69,13 +74,13 @@ export function notificationFeed(options: {
     for (const listener of listeners) listener();
   };
   const keep = (saved: SavedNotifications) => {
+    options.shelf.write(saved);
     set({ saved });
-    void options.shelf.write(saved);
   };
 
   /** Tells Hum the read marks it hasn't heard; they stay on the phone if it can't take them. */
   async function tell(): Promise<void> {
-    if (telling) return;
+    if (!active || telling) return;
     telling = true;
     try {
       for (;;) {
@@ -83,7 +88,7 @@ export function notificationFeed(options: {
         if (pending.length === 0) return;
         const batch = pending.slice(0, MAX_READ_IDS);
         const answer = await options.api.markRead(batch);
-        if (answer.kind === "unreachable") return;
+        if (!active || answer.kind === "unreachable") return;
         // A refusal won't change on a retry: drop those marks, keep the rows read here.
         const sent = new Set(batch);
         const saved = state.saved;
@@ -101,7 +106,9 @@ export function notificationFeed(options: {
   async function load(): Promise<void> {
     set({ loading: true, loadingSince: now() });
     await tell();
+    if (!active) return;
     const answer = await options.api.list(siteId);
+    if (!active) return;
     if (answer.kind === "ok") {
       keep(
         freshList(
@@ -123,12 +130,17 @@ export function notificationFeed(options: {
   }
 
   return {
+    setActive(next) {
+      active = next;
+      if (active) set({ saved: readShelf() ?? state.saved });
+    },
     state: () => state,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     refresh() {
+      if (!active) return Promise.resolve();
       if (!loading)
         loading = load().finally(() => {
           loading = null;
@@ -137,7 +149,7 @@ export function notificationFeed(options: {
     },
     markRead(ids) {
       const saved = state.saved;
-      if (!saved || ids.length === 0) return;
+      if (!active || !saved || ids.length === 0) return;
       const marking = new Set(
         ids.filter((id) => saved.rows.some((r) => r.id === id && r.unread)),
       );

@@ -9,7 +9,7 @@ import {
 /** Where a person's notification list waits for the next time Hum can't be reached. */
 export interface NotificationShelf {
   read(): SavedNotifications | null;
-  write(saved: SavedNotifications): Promise<void>;
+  write(saved: SavedNotifications): void;
 }
 
 /**
@@ -44,12 +44,12 @@ export function phoneNotificationShelf(
         return null;
       }
     },
-    async write(saved) {
+    write(saved) {
       if (!folder) return;
       try {
         const part = new File(folder, `${NAME}.part`);
         if (part.exists) part.delete();
-        await part.write(savedText(saved));
+        part.writeSync(savedText(saved));
         part.moveSync(new File(folder, NAME), { overwrite: true });
       } catch (err) {
         console.warn("notification list not kept:", err);

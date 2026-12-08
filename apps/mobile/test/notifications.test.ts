@@ -471,7 +471,7 @@ function memoryShelf(
   let text = start ? savedText({ siteId, ...start }) : null;
   return {
     read: () => parseSaved(text, siteId),
-    write: async (saved: SavedNotifications) => {
+    write: (saved: SavedNotifications) => {
       text = savedText(saved);
     },
     get text() {
@@ -620,6 +620,40 @@ describe("the notification list on the phone", () => {
     assert.deepEqual(reads, [["n1"], ["n1"]]);
     assert.deepEqual(feed.state().saved?.pendingRead, []);
     assert.equal(feed.state().saved?.rows[0]?.unread, false);
+  });
+
+  it("keeps an offline read mark after returning to a site with a load in flight", async () => {
+    const shelf = memoryShelf({ savedAt: 1, rows: [row()], pendingRead: [] });
+    let finishList!: (
+      value: Awaited<ReturnType<NotificationsApi["list"]>>,
+    ) => void;
+    const oldList = new Promise<Awaited<ReturnType<NotificationsApi["list"]>>>(
+      (resolve) => {
+        finishList = resolve;
+      },
+    );
+    const { api } = fakeApi({
+      list: () => ({ kind: "unreachable" }),
+      markRead: () => ({ kind: "unreachable" }),
+    });
+    const oldFeed = notificationFeed({
+      api: { ...api, list: () => oldList },
+      siteId: "s1",
+      shelf,
+    });
+    const refreshing = oldFeed.refresh();
+    await Promise.resolve();
+    oldFeed.setActive(false);
+
+    const reopened = notificationFeed({ api, siteId: "s1", shelf });
+    reopened.setActive(true);
+    reopened.markRead(["n1"]);
+    finishList({ kind: "ok", value: { notifications: [row()], next: null } });
+    await refreshing;
+
+    const relaunched = notificationFeed({ api, siteId: "s1", shelf });
+    assert.deepEqual(relaunched.state().saved?.pendingRead, ["n1"]);
+    assert.equal(relaunched.state().saved?.rows[0]?.unread, false);
   });
 
   it("lays a mark Hum hasn't taken yet over a fresh list", async () => {
