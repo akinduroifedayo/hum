@@ -8,6 +8,7 @@ export interface Meter {
   unit: string;
   kind: "hours" | "counter";
   flag_multiple: number;
+  created_at: Date;
 }
 export type Flag = "lower" | "hours_per_day" | "high_use";
 export type ReadingStatus = "held" | "flagged" | "confirmed" | "void";

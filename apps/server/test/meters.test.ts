@@ -369,3 +369,56 @@ it("saves all dials on an asset together and applies the recording grant to a st
   assert.equal((await api("Viewer", "GET", path(m))).readings.length, 2);
   assert.equal((await api("Viewer", "GET", path(other))).readings.length, 1);
 });
+
+it("reads the meter's added date and the real review reason for a late reading", async () => {
+  const retired = await withActor(h.pool, h.admin, async (tx) => {
+    const place = await createRecord(tx, "location", {
+      site_id: site,
+      name: "Finishing",
+    });
+    return createRecord(tx, "asset", {
+      site_id: site,
+      name: "Press P2",
+      location_id: place.id,
+    });
+  });
+  const meters = `/api/sites/${site}/assets/${retired.id}/meters`;
+  const meter = (
+    await api("Planner", "POST", meters, { name: "Belt hours", kind: "hours" })
+  ).meter.id as string;
+  await api("Admin", "POST", `/api/assets/${retired.id}/retire`, {
+    reason: "Replaced by Press P3",
+    children: "move_up",
+    child_ids: [],
+  });
+  const reading = randomUUID();
+  const { receipts } = await api("Technician", "POST", "/api/sync/push", {
+    changes: [
+      {
+        change_id: randomUUID(),
+        site_id: site,
+        table: "meter_reading",
+        record_id: reading,
+        op: "create",
+        base: {},
+        made_at: day(5),
+        fields: {
+          meter_id: meter,
+          value: 42,
+          source: "typed",
+          recorded_at: day(5),
+        },
+      },
+    ],
+  });
+  assert.equal(receipts[0].outcome, "late");
+  const history = await api("Viewer", "GET", path(meter));
+  assert.ok(Number.isFinite(Date.parse(history.meter.created_at)));
+  assert.equal(
+    (await api("Viewer", "GET", meters)).meters[0].created_at,
+    history.meter.created_at,
+  );
+  assert.equal(history.readings[0].id, reading);
+  assert.equal(history.readings[0].late_reason, "retired");
+  assert.equal(history.readings[0].status, "confirmed");
+});
