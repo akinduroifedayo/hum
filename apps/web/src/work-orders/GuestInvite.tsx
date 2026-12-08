@@ -155,10 +155,11 @@ export function GuestInvite({
               />
             )}
           </Row>
+          {/* Save changes stays the dialog's one filled button in every state (#477). */}
           <div className="wo-guest-invite-actions">
             <button
               type="button"
-              className="hum-btn hum-btn--primary"
+              className="hum-btn hum-btn--secondary"
               aria-busy={sending}
               disabled={busy || sending}
               onClick={() => void send()}
@@ -167,7 +168,7 @@ export function GuestInvite({
             </button>
             <button
               type="button"
-              className="hum-btn hum-btn--secondary"
+              className="wo-guest-invite-link"
               disabled={sending}
               onClick={() => setOpen(false)}
             >

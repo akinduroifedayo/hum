@@ -2198,7 +2198,8 @@ td.wo-muted {
   justify-self: start;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-xs);
+  /* 8px like the other icon-and-label pairs; --space-xs is not a token (#477). */
+  gap: var(--space-sm);
   min-height: 32px;
   padding: 0;
   border: 0;

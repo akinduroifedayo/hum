@@ -593,8 +593,10 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--signal-focus);
+  /* Ink, not cobalt: a text button is not a functional signal (DESIGN.md, #477). */
+  color: var(--text-primary);
   font: inherit;
+  font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
