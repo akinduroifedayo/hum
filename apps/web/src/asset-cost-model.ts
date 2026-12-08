@@ -175,6 +175,8 @@ export interface RollupView {
   months: RollupMonth[];
   /** Groups left after this page: `Show more` while above 0. */
   more: number;
+  /** Source lines under the filters, on every page. */
+  lines: number;
   /** `Labour · 7 lines` while a kind is selected. */
   chip: string | null;
   /** What shows in place of an empty ledger. */
@@ -233,6 +235,7 @@ export function rollupView(input: {
   return {
     months,
     more: matching.length - page.length,
+    lines,
     chip:
       filter.kind === null
         ? null

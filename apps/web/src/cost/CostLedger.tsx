@@ -69,7 +69,7 @@ export function CostLedger({
   );
 }
 
-function CostRow({ line }: { line: LedgerLine }) {
+export function CostRow({ line }: { line: LedgerLine }) {
   return (
     <li className="cost-row">
       <span className="cost-row-icon">

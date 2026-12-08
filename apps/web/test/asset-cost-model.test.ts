@@ -256,6 +256,8 @@ describe("asset cost filters", () => {
     const other = view({ scope: null, kind: "other" });
     assert.deepEqual(keys(other), ["w2:other", "w1:other"]);
     assert.equal(other.chip, "Other · 3 lines");
+    assert.equal(other.lines, 3);
+    assert.equal(view({ scope: null, kind: null }).lines, 5);
   });
 
   it("says why the ledger is empty", () => {
