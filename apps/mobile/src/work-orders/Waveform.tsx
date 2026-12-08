@@ -71,7 +71,10 @@ export function Waveform({
       onResponderTerminate={() => onScrub(null)}
     >
       {bars.heights.length === 0 ? (
-        <View style={[styles.flat, { backgroundColor: colors.textMuted }]}>
+        <View
+          style={[styles.flat, { backgroundColor: colors.textMuted }]}
+          pointerEvents="none"
+        >
           <View
             style={[
               styles.flatPlayed,

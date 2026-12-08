@@ -670,7 +670,7 @@ describe("a recording's waveform (#282, AI rule 9)", () => {
     assert.equal((await asked(speakerToken, photo)).status, 404);
   });
 
-  it("keeps the peaks out of pulls, file details and the audit trail", async () => {
+  it("keeps the peaks out of pulls, file details and permanent logs", async () => {
     const pulled = await call(as("Supervisor"), "POST", "/api/sync/pull", {
       cursors: {},
     });
@@ -702,12 +702,48 @@ describe("a recording's waveform (#282, AI rule 9)", () => {
       audited.rows.map((r) => r.peaks),
       ["[redacted]"],
     );
+    const logged = await h.pool.query<{ fields: Record<string, unknown> }>(
+      "SELECT payload -> 'fields' AS fields FROM sync_change WHERE record_id = $1",
+      [recording],
+    );
+    assert.equal(logged.rows.length, 1);
+    assert.equal(logged.rows[0]?.fields.kind, "recording");
+    assert.ok(!("peaks" in logged.rows[0].fields));
+  });
+
+  it("routes a late recording to Review without retaining or exposing its peaks", async () => {
+    const cancelled = await workOrder(s.id, s.asset);
+    const response = await call(
+      as("Planner"),
+      "POST",
+      `/api/work-orders/${cancelled}/cancel`,
+      { from: "approved", reason: "Duplicate of another job" },
+    );
+    assert.equal(response.status, 200);
+    const { id, receipt } = await attach(
+      speakerToken,
+      s.id,
+      cancelled,
+      fileOf(randomBytes(10)),
+      { kind: "recording", peaks },
+    );
+    assert.equal(receipt.outcome, "late", JSON.stringify(receipt));
+    const reviewed = await h.pool.query<{ fields: Record<string, unknown> }>(
+      `SELECT hum_conflict_view(c, $2, true) -> 'entry_fields' AS fields
+       FROM sync_conflict c WHERE c.record_id = $1`,
+      [id, people.get("Supervisor")],
+    );
+    assert.equal(reviewed.rows.length, 1);
+    assert.equal(reviewed.rows[0]?.fields.kind, "recording");
+    assert.ok(!("peaks" in reviewed.rows[0].fields));
   });
 
   it("refuses peaks that aren't 48 numbers from 0 to 1, or on a photo, and any later change", async () => {
     for (const over of [
       { kind: "recording", peaks: peaks.slice(1) },
       { kind: "recording", peaks: [...peaks.slice(1), 1.5] },
+      { kind: "recording", peaks: { value: 0.5 } },
+      { kind: "recording", peaks: [...peaks.slice(1), "invalid"] },
       { kind: "photo", peaks },
     ]) {
       const sent = await attach(
@@ -726,10 +762,12 @@ describe("a recording's waveform (#282, AI rule 9)", () => {
       );
     }
     await assert.rejects(
-      h.pool.query("UPDATE media SET peaks = $2 WHERE id = $1", [
-        bare,
-        JSON.stringify(peaks),
-      ]),
+      withActor(h.pool, speaker, (tx) =>
+        tx.client.query("UPDATE media SET peaks = $2 WHERE id = $1", [
+          bare,
+          JSON.stringify(peaks),
+        ]),
+      ),
       /media_fixed/,
     );
   });
