@@ -238,6 +238,95 @@ it("skips the multiple for zero use or a sparse 30-day window, and applies the c
   assert.equal(h.readings.at(-1).flag, "high_use");
 });
 
+it("serializes retries, refuses another author and makes only recording sync-writable", async () => {
+  const m = await add("counter"),
+    reading = randomUUID();
+  const fields = {
+    meter_id: m,
+    value: 8,
+    source: "route_checkpoint",
+    recorded_at: day(2),
+  };
+  const push = async (
+    role: Role,
+    table: string,
+    op: string,
+    values: object,
+    record: string = reading,
+  ) => {
+    const { receipts } = await api(role, "POST", "/api/sync/push", {
+      changes: [
+        {
+          change_id: randomUUID(),
+          site_id: site,
+          table,
+          record_id: record,
+          op,
+          base: {},
+          fields: values,
+          made_at: day(2),
+        },
+      ],
+    });
+    return receipts[0];
+  };
+  const retries = await Promise.all(
+    Array.from({ length: 4 }, () =>
+      push("Technician", "meter_reading", "create", fields),
+    ),
+  );
+  assert.ok(
+    retries.every((r) => r.outcome === "applied" && r.conflicts.length === 0),
+  );
+  assert.equal(
+    (await push("Supervisor", "meter_reading", "create", fields)).detail,
+    "id_taken",
+  );
+  assert.equal(
+    (
+      await push("Supervisor", "meter_reading", "create", {
+        ...fields,
+        value: 100,
+      })
+    ).outcome,
+    "refused",
+  );
+  assert.equal(
+    (
+      await push("Supervisor", "meter_decision", "create", {
+        kind: "confirm",
+        reading_id: reading,
+      })
+    ).reason,
+    "op_not_allowed",
+  );
+  assert.equal(
+    (await push("Supervisor", "meter_reading", "update", { value: 0 })).reason,
+    "op_not_allowed",
+  );
+  assert.equal(
+    (await push("Admin", "meter", "update", { flag_multiple: 2 }, m)).reason,
+    "op_not_allowed",
+  );
+  assert.equal(
+    (
+      await h.pool.query(
+        "SELECT 1 FROM hum_event WHERE site_id=$1 AND record_id=$2 AND kind='meter_reading_recorded'",
+        [site, reading],
+      )
+    ).rowCount,
+    1,
+  );
+  await assert.rejects(
+    withActor(h.appPool, h.admin, (tx) =>
+      tx.client.query("UPDATE meter_reading SET value=7 WHERE id=$1", [
+        reading,
+      ]),
+    ),
+    /add.only|only.*added|cannot be changed/i,
+  );
+});
+
 it("saves all dials on an asset together and applies the recording grant to a starting reading", async () => {
   const starting = {
     id: randomUUID(),

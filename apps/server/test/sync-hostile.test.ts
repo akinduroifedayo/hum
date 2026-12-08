@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import { type Site, updateRecord, withActor } from "@hum/db";
+import { createRecord, type Site, updateRecord, withActor } from "@hum/db";
 import type { Json, Receipt } from "@hum/sync";
 import type { Transport } from "@hum/sync/device";
 import { FaultInjectingTransport } from "@hum/sync/testing";
@@ -42,11 +42,35 @@ describe("hostile offline sync on the site table", () => {
   let ADA: string;
   let BEN: string;
   const sites: Site[] = [];
+  let meterId: string;
+  let meterSite: string;
 
   before(async () => {
     h = await startSyncHarness({ registry: WRITABLE_SITES });
     ADA = await h.person("Ada Tech");
     BEN = await h.person("Ben Tech");
+    meterSite = (await h.createSite("Dial works", [ADA, BEN], ["Technician"]))
+      .id;
+    meterId = await withActor(h.pool, h.admin, async (tx) => {
+      const loc = await createRecord(tx, "location", {
+        site_id: meterSite,
+        name: "Finishing",
+      });
+      const asset = await createRecord(tx, "asset", {
+        site_id: meterSite,
+        location_id: loc.id,
+        name: "Press",
+      });
+      return (
+        await createRecord(tx, "meter", {
+          site_id: meterSite,
+          asset_id: asset.id,
+          name: "Strokes",
+          kind: "counter",
+          unit: "cycles",
+        })
+      ).id;
+    });
     for (let i = 1; i <= SITE_COUNT; i++)
       sites.push(
         await h.createSite(`Plant ${String(i).padStart(2, "0")}`, [ADA, BEN]),
@@ -153,6 +177,21 @@ describe("hostile offline sync on the site table", () => {
     }
     for (let k = 1; k <= 21; k++)
       for (const n of range(...OWN_EDITS)) {
+        if (k === 21 && n >= 48) {
+          const phone = phones[n - 48] as HostileDevice;
+          const entry = phone.device.store.create("meter_reading", meterSite, {
+            meter_id: meterId,
+            value: n,
+            source: "scanned",
+            recorded_at: new Date().toISOString(),
+          });
+          made.push(entry.change_id);
+          if (made.length % 50 === 0) {
+            phone.device.restart();
+            offlineKills++;
+          }
+          continue;
+        }
         const owner = phones[n % 3] as HostileDevice;
         const field = (["name", "time_zone", "currency"] as const)[k % 3];
         const round = Math.floor(k / 3);
@@ -244,6 +283,10 @@ describe("hostile offline sync on the site table", () => {
       `SELECT record_id, (after_value ->> 'version')::int AS version, after_value
        FROM audit_entry WHERE table_name = 'site'`,
     );
+    const meterWrites = changes.rows.filter(
+      (r) => r.payload.fields.meter_id === meterId,
+    ).length;
+    assert.equal(meterWrites, 3);
     const versionOf = new Map(
       audit.rows.map((r) => [`${r.record_id}/${r.version}`, r.after_value]),
     );
@@ -253,6 +296,24 @@ describe("hostile offline sync on the site table", () => {
       const change = byId.get(id);
       if (!change) {
         lost += 1;
+        continue;
+      }
+      if (change.payload.fields.meter_id === meterId) {
+        const kept = await h.pool.query(
+          "SELECT value,source,recorded_at FROM meter_reading WHERE site_id=$1 AND meter_id=$2 AND id=$3",
+          [meterSite, meterId, change.record_id],
+        );
+        assert.equal(kept.rowCount, 1);
+        assert.equal(kept.rows[0].value, change.payload.fields.value);
+        assert.equal(kept.rows[0].source, change.payload.fields.source);
+        assert.equal(
+          kept.rows[0].recorded_at.toISOString(),
+          change.payload.fields.recorded_at,
+        );
+        assert.equal(change.response.outcome, "applied");
+        assert.ok(
+          !conflicts.rows.some((c) => c.record_id === change.record_id),
+        );
         continue;
       }
       const receipt = change.response;
@@ -305,15 +366,22 @@ describe("hostile offline sync on the site table", () => {
               (SELECT count(*) FROM audit_entry WHERE table_name = 'site' AND action = 'update') AS updates
        FROM site`,
     );
-    assert.equal(Number(versions.rows[0]?.total), serverEdits + written);
-    assert.equal(Number(versions.rows[0]?.updates), serverEdits + written);
+    assert.equal(
+      Number(versions.rows[0]?.total),
+      serverEdits + written - meterWrites,
+    );
+    assert.equal(
+      Number(versions.rows[0]?.updates),
+      serverEdits + written - meterWrites,
+    );
 
     const serverSites = await h.pool.query<{ row: Record<string, Json> }>(
       "SELECT to_jsonb(s) - 'sync_txid' AS row FROM site s WHERE id = ANY ($1) ORDER BY id",
-      [sites.map((x) => x.id)],
+      [[...sites.map((x) => x.id), meterSite]],
     );
     const snapshot = (p: HostileDevice) =>
       JSON.stringify({
+        readings: p.device.store.records("meter_reading").map((r) => r.data),
         sites: p.device.store.records("site").map((r) => r.data),
         conflicts: conflictsHeld(p.device.store).markers,
       });
@@ -388,7 +456,7 @@ describe("hostile offline sync on the site table", () => {
             expectedConflicts.merged
           }`,
           own_edit_conflicts: conflictsAt(...OWN_EDITS),
-          writes_vs_versions: `${written + serverEdits}/${versions.rows[0]?.total}`,
+          writes_vs_versions: `${written + serverEdits - meterWrites}/${versions.rows[0]?.total}`,
           phones_converged:
             snapshot(a) === snapshot(b) && snapshot(b) === snapshot(c),
           outbox_after_sync: phones.map((p) => p.device.store.outbox().length),
