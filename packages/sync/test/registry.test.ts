@@ -20,6 +20,7 @@ describe("sync registry", () => {
       ["work_order_closeout", "startAndCompleteWork"],
       ["checklist_result", "startAndCompleteWork"],
       ["checklist_signoff", "startAndCompleteWork"],
+      ["work_order_other_cost", "addOtherCost"],
       [
         "media",
         [
