@@ -390,8 +390,8 @@ export function createNotificationsService({
            WHERE p.id = $1 AND s.deleted_at IS NULL`,
           [personId],
         )
-      )
-        .rows.map((r) => r.id)
+      ).rows
+        .map((r) => r.id)
         .filter((id) => site === null || id === site.toLowerCase());
       const where = (action: Parameters<typeof mayDo>[1]) =>
         sites.filter((site) => mayDo(heldAt(person, site), action));

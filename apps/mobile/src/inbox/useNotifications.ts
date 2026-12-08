@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -65,6 +66,10 @@ export function useNotifications(options: {
         : null,
     [enabled, server, token, personId, siteId],
   );
+  useLayoutEffect(() => {
+    feed?.setActive(true);
+    return () => feed?.setActive(false);
+  }, [feed]);
   const source = feed ?? noFeed;
   const state = useSyncExternalStore(source.subscribe, source.state);
 

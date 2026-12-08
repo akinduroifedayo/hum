@@ -3206,13 +3206,13 @@ export function createApp({
           ? null
           : all === true && ids === undefined
             ? { all: true as const, site }
-          : all === undefined &&
-              Array.isArray(ids) &&
-              ids.length > 0 &&
-              ids.length <= 500 &&
-              ids.every((id) => typeof id === "string")
-            ? { ids: ids.map((id: string) => id.toLowerCase()) }
-            : null;
+            : all === undefined &&
+                Array.isArray(ids) &&
+                ids.length > 0 &&
+                ids.length <= 500 &&
+                ids.every((id) => typeof id === "string")
+              ? { ids: ids.map((id: string) => id.toLowerCase()) }
+              : null;
       if (!which) return c.json({ error: "bad_request" }, 400);
       const result = await notifications.markRead(
         who.identity.person_id,
