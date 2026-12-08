@@ -33,16 +33,22 @@ export function labourHidden(
   return summary.excludes_labour || summary.labour.amount === undefined;
 }
 
-/** `1284.5` → `1,284.50`, from the decimal text without floating point. */
+/**
+ * `1284.5` → `1,284.50`, from the decimal text without floating point. A
+ * third place rounds half up, away from zero: `12.345` → `12.35`.
+ */
 export function formatMoney(amount: string): string {
   const negative = amount.startsWith("-");
   const [whole = "0", part = ""] = (negative ? amount.slice(1) : amount).split(
     ".",
   );
-  const grouped = whole
-    .replace(/^0+(?=\d)/, "")
-    .replace(/\B(?=(\d{3})+$)/g, ",");
-  return `${negative ? "-" : ""}${grouped}.${part.padEnd(2, "0").slice(0, 2)}`;
+  const cents =
+    BigInt(whole || "0") * 100n +
+    BigInt(part.padEnd(2, "0").slice(0, 2)) +
+    ((part[2] ?? "0") >= "5" ? 1n : 0n);
+  const grouped = (cents / 100n).toString().replace(/\B(?=(\d{3})+$)/g, ",");
+  const sign = negative && cents > 0n ? "-" : "";
+  return `${sign}${grouped}.${(cents % 100n).toString().padStart(2, "0")}`;
 }
 
 export interface CostTile {
@@ -157,10 +163,17 @@ export interface LedgerDay {
   lines: LedgerLine[];
 }
 
-function categoryText(category: { name: string; multiplier: string }) {
+/**
+ * A time category as Time writes it (DESIGN.md "Time"): the name, with its
+ * multiplier when different from ×1, `Overtime × 1.5`.
+ */
+export function timeCategoryText(category: {
+  name: string;
+  multiplier: string;
+}): string {
   return Number(category.multiplier) === 1
     ? category.name
-    : words.categoryMultiplier(category.name, category.multiplier);
+    : words.timeCategory(category.name, category.multiplier);
 }
 
 /**
@@ -181,7 +194,7 @@ export function ledgerLines(input: {
             key: line.time_id ?? `${line.person_id}@${line.started_at}`,
             at: line.started_at,
             person: line.person_name,
-            category: line.category ? categoryText(line.category) : null,
+            category: line.category ? timeCategoryText(line.category) : null,
             hours: running ? words.timerRunning : formatDuration(line.ms),
             running,
             amount:
@@ -241,6 +254,18 @@ export function ledgerDays(
       });
   }
   return days;
+}
+
+/**
+ * The key a cost read follows: a new key reads again, while null (still
+ * loading) or the same key keeps the last one, so a reload that changes
+ * nothing never reads twice.
+ */
+export function heldRefreshKey(
+  held: string | null,
+  next: string | null,
+): string | null {
+  return next ?? held;
 }
 
 /** One kind at a time: the same tile again clears it. */

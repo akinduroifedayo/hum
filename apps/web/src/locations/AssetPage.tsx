@@ -225,6 +225,7 @@ export function AssetPage({
   labelSelection,
   documents,
   work,
+  cost,
   mainPhoto,
 }: {
   asset: AssetRow;
@@ -232,6 +233,7 @@ export function AssetPage({
   labelSelection?: LabelSelection;
   documents?: ReactNode;
   work?: ReactNode;
+  cost?: ReactNode;
   mainPhoto?: MainPhotoAccess;
 }) {
   const [page, setPage] = useState(0);
@@ -515,6 +517,7 @@ export function AssetPage({
       </section>
       {documents}
       {work}
+      {cost}
       <MovedOut place={{ kind: "asset", id: row.id }} assets={assets} />
     </div>
   );

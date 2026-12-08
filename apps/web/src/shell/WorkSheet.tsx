@@ -111,6 +111,7 @@ export function WorkSheet({
   labels,
   onFlag,
   assetWork,
+  assetCost,
   assetDocuments,
   locationDocuments,
   mainPhoto,
@@ -144,6 +145,7 @@ export function WorkSheet({
     near_asset_id: string | null;
   }) => void;
   assetWork?: (asset: AssetRow) => ReactNode;
+  assetCost?: (asset: AssetRow) => ReactNode;
   assetDocuments?: (asset: AssetRow) => ReactNode;
   locationDocuments?: (locationId: string) => ReactNode;
   mainPhoto?: MainPhotoAccess;
@@ -506,6 +508,7 @@ export function WorkSheet({
             labelSelection={labels?.selection}
             documents={assetDocuments?.(asset)}
             work={assetWork?.(asset)}
+            cost={assetCost?.(asset)}
             mainPhoto={mainPhoto}
           />
         ) : load.kind === "loading" ? (

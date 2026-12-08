@@ -1,16 +1,25 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { LabourLine, OtherCostLine, WorkOrderLabour } from "@hum/session";
+import type {
+  LabourLine,
+  OtherCostLine,
+  WorkOrderDetail,
+  WorkOrderLabour,
+} from "@hum/session";
 import {
   activeKind,
   type CostSummary,
   costReadout,
   formatMoney,
+  heldRefreshKey,
   ledgerDays,
   ledgerLines,
   ledgerView,
+  timeCategoryText,
   toggledKind,
 } from "../src/cost-model.ts";
+import type { WorkOrdersFailure } from "../src/work-orders-api.ts";
+import { costRefreshKey, type DetailState } from "../src/work-orders-model.ts";
 
 const ZONE = "America/Chicago";
 
@@ -82,6 +91,24 @@ describe("formatMoney", () => {
     assert.equal(formatMoney("1234567.891"), "1,234,567.89");
     assert.equal(formatMoney("-40.00"), "-40.00");
     assert.equal(formatMoney("007.10"), "7.10");
+  });
+
+  it("rounds a third place half up on the decimal text", () => {
+    assert.equal(formatMoney("12.345"), "12.35");
+    assert.equal(formatMoney("12.344"), "12.34");
+    assert.equal(formatMoney("12.3449"), "12.34");
+    assert.equal(formatMoney("0.005"), "0.01");
+    assert.equal(formatMoney("999.995"), "1,000.00");
+    assert.equal(
+      formatMoney("9007199254740993.995"),
+      "9,007,199,254,740,994.00",
+    );
+  });
+
+  it("rounds a negative away from zero and never shows minus zero", () => {
+    assert.equal(formatMoney("-12.345"), "-12.35");
+    assert.equal(formatMoney("-0.004"), "0.00");
+    assert.equal(formatMoney("-0.00"), "0.00");
   });
 });
 
@@ -180,7 +207,7 @@ describe("cost ledger", () => {
       key: "t1",
       at: "2026-12-07T14:00:00.000Z",
       person: "Marco Vélez",
-      category: "Overtime ×1.5",
+      category: "Overtime × 1.5",
       hours: "2 h 30 min",
       running: false,
       amount: "112.50",
@@ -278,5 +305,70 @@ describe("cost filter", () => {
     assert.equal(activeKind("labour", costReadout(supervisor)), null);
     assert.equal(activeKind("other", costReadout(supervisor)), "other");
     assert.equal(activeKind(null, costReadout(manager)), null);
+  });
+});
+
+describe("cost refresh", () => {
+  const loaded = (version: number, time: number): DetailState => ({
+    kind: "loaded",
+    at: "2026-12-07T15:00:00.000Z",
+    detail: {
+      work_order: { version },
+      time: Array.from({ length: time }, () => ({})),
+    } as unknown as WorkOrderDetail,
+  });
+  /** The keys a Cost section reads with, given the detail states in order. */
+  const reads = (states: (DetailState | undefined)[]) => {
+    let held: string | null = null;
+    const out: string[] = [];
+    for (const state of states) {
+      const next = heldRefreshKey(held, costRefreshKey(state));
+      if (next !== held && next !== null) out.push(next);
+      held = next;
+    }
+    return out;
+  };
+
+  it("reads once while a work order's detail loads", () => {
+    assert.deepEqual(reads([undefined, { kind: "loading" }, loaded(4, 2)]), [
+      "4:2",
+    ]);
+  });
+
+  it("skips a reload that changes nothing and reads a real change", () => {
+    const stale: DetailState = {
+      ...(loaded(4, 2) as Extract<DetailState, { kind: "loaded" }>),
+      kind: "stale",
+      failure: { error: "offline" } as unknown as WorkOrdersFailure,
+    };
+    assert.deepEqual(
+      reads([
+        { kind: "loading" },
+        loaded(4, 2),
+        stale,
+        { kind: "loading" },
+        loaded(4, 2),
+        loaded(4, 3),
+        loaded(5, 3),
+      ]),
+      ["4:2", "4:3", "5:3"],
+    );
+  });
+});
+
+describe("time category text", () => {
+  it("writes the multiplier the way Time does, only when it isn't ×1", () => {
+    assert.equal(
+      timeCategoryText({ name: "Overtime", multiplier: "1.5" }),
+      "Overtime × 1.5",
+    );
+    assert.equal(
+      timeCategoryText({ name: "Travel", multiplier: "1" }),
+      "Travel",
+    );
+    assert.equal(
+      timeCategoryText({ name: "Normal", multiplier: "1.00" }),
+      "Normal",
+    );
   });
 });

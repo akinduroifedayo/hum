@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   createCostApi,
+  loadAssetCost,
   loadWorkOrderCost,
+  parseAssetCost,
   parseOtherCosts,
   parseWorkOrderCost,
   parseWorkOrderLabour,
@@ -251,5 +253,130 @@ describe("cost API client", () => {
       ok: false,
       error: { error: "no_connection" },
     });
+  });
+});
+
+const ASSET = "00000000-0000-4000-8000-0000000000e1";
+const PERIOD = { from: "2026-01-01", to: "2026-12-08" };
+const assetPath = `/api/assets/${ASSET}/cost?from=2026-01-01&to=2026-12-08`;
+
+const managerAsset = {
+  ...managerCost,
+  from: "2026-01-01",
+  to: "2026-12-08",
+  direct: { amount: "0.00", lines: 0 },
+  work_orders: 1,
+};
+const supervisorAsset = {
+  ...supervisorCost,
+  from: "2026-01-01",
+  to: "2026-12-08",
+  direct: { amount: "0.00", lines: 0 },
+  work_orders: 1,
+};
+
+describe("asset cost", () => {
+  it("reads an asset's period cost for a Manager", async () => {
+    const { api, sent } = server({
+      [assetPath]: { status: 200, body: managerAsset },
+    });
+    assert.deepEqual(await api.assetCost(ASSET, PERIOD), {
+      ok: true,
+      value: managerAsset,
+    });
+    assert.deepEqual(sent, [assetPath]);
+  });
+
+  it("keeps labour money out of an asset's cost when labour is left out", () => {
+    assert.deepEqual(parseAssetCost(supervisorAsset), supervisorAsset);
+    const leaked = parseAssetCost({
+      ...supervisorAsset,
+      labour: { ...supervisorAsset.labour, amount: "112.50" },
+    });
+    assert.equal(leaked?.labour.amount, undefined);
+    assert.equal(leaked?.excludes_labour, true);
+    assert.equal(leaked?.labour.ms, 9_000_000);
+    const missing = parseAssetCost({
+      ...supervisorAsset,
+      excludes_labour: false,
+    });
+    assert.equal(missing?.excludes_labour, true);
+  });
+
+  it("refuses an asset cost that doesn't read", () => {
+    assert.equal(parseAssetCost(managerCost), null);
+    assert.equal(parseAssetCost({ ...managerAsset, from: "1 Jan" }), null);
+    assert.equal(parseAssetCost({ ...managerAsset, direct: null }), null);
+    assert.equal(parseAssetCost({ ...managerAsset, work_orders: -1 }), null);
+  });
+
+  const order = { id: ORDER, code: "WO-1039", asset_id: ASSET };
+  const orderRoutes = {
+    [`/api/work-orders/${ORDER}/labour`]: {
+      status: 200,
+      body: {
+        currency: "USD",
+        lines: [labourLine],
+        total_ms: 9_000_000,
+        total_cost: "112.50",
+        excludes_labour: false,
+      },
+    },
+    [`/api/work-orders/${ORDER}/other-costs`]: {
+      status: 200,
+      body: { currency: "USD", lines: [otherLine], may: {} },
+    },
+  };
+
+  it("loads the period cost and each work order's lines", async () => {
+    const { api, sent } = server({
+      [assetPath]: { status: 200, body: managerAsset },
+      ...orderRoutes,
+    });
+    const result = await loadAssetCost(
+      api,
+      async () => ({ ok: true, value: [order] }),
+      ASSET,
+      PERIOD,
+    );
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.equal(result.value.cost.total, "152.50");
+      assert.equal(result.value.orders[0]?.order.code, "WO-1039");
+      assert.equal(result.value.orders[0]?.labour.lines.length, 1);
+      assert.equal(result.value.orders[0]?.other.length, 1);
+    }
+    assert.equal(sent.length, 3);
+  });
+
+  it("reads no lines for a period with no work order in it", async () => {
+    const { api, sent } = server({
+      [assetPath]: { status: 200, body: { ...managerAsset, work_orders: 0 } },
+    });
+    const result = await loadAssetCost(
+      api,
+      async () => ({ ok: true, value: [order] }),
+      ASSET,
+      PERIOD,
+    );
+    assert.deepEqual(result.ok && result.value.orders, []);
+    assert.deepEqual(sent, [assetPath]);
+  });
+
+  it("fails the whole view when any read fails", async () => {
+    const { api } = server({
+      [assetPath]: { status: 200, body: managerAsset },
+      [`/api/work-orders/${ORDER}/labour`]: orderRoutes[
+        `/api/work-orders/${ORDER}/labour`
+      ] as { status: number; body: unknown },
+    });
+    const list = async () => ({ ok: true as const, value: [order] });
+    assert.deepEqual(await loadAssetCost(api, list, ASSET, PERIOD), {
+      ok: false,
+    });
+    assert.deepEqual(
+      await loadAssetCost(api, async () => ({ ok: false }), ASSET, PERIOD),
+      { ok: false },
+    );
   });
 });

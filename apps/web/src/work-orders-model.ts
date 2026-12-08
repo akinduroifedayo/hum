@@ -407,6 +407,16 @@ export function detailAfter(
   return { kind: "failed", failure: result.error, tried: now };
 }
 
+/**
+ * When the Cost section reads again (#416): the work order's version and its
+ * time count (time entries don't bump the version), once the detail has
+ * loaded. Null while it loads, so the list row's stand-in never reads.
+ */
+export function costRefreshKey(state: DetailState | undefined): string | null {
+  if (state?.kind !== "loaded" && state?.kind !== "stale") return null;
+  return `${state.detail.work_order.version}:${state.detail.time.length}`;
+}
+
 export function shownDetail(
   state: DetailState | undefined,
   row: WorkOrder | undefined,

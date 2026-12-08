@@ -122,6 +122,7 @@ import {
   cardDayAndShift,
   clockTime,
   codeOf,
+  costRefreshKey,
   humPriority,
   listPlanCells,
   type MoveOption,
@@ -1451,8 +1452,7 @@ export function WorkOrdersPage({
                   api={costApi}
                   workOrderId={order.id}
                   timeZone={site.time_zone}
-                  // Time entries don't bump the version; their count does.
-                  refreshKey={`${order.version}:${detail.time.length}`}
+                  refreshKey={costRefreshKey(state)}
                 />
               }
               subTypes={subTypes}
