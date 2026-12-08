@@ -4,6 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import { dayIn, type Role } from "@hum/session";
 import {
+  noonZone,
   PASSWORD,
   type SyncHarness,
   startSyncHarness,
@@ -58,7 +59,9 @@ async function call(who: string, method: string, path: string, body?: unknown) {
 const id = (who: string) => ids.get(who) as string;
 const minutesAgo = (n: number) =>
   new Date(Date.now() - n * 60_000).toISOString();
-const today = () => dayIn("Europe/Berlin", new Date());
+// A zone at midday, so "today" holds for the whole run (#608).
+const zone = noonZone();
+const today = () => dayIn(zone, new Date());
 const shift = (day: string, days: number) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000)
     .toISOString()
@@ -73,7 +76,7 @@ before(async () => {
     ids.set(who, await h.person(name));
     tokens.set(who, (await h.signIn(id(who))).token);
   }
-  const made = await h.createSite("Lakeside Plant", []);
+  const made = await h.createSite("Lakeside Plant", [], undefined, zone);
   site = made.id;
   const asset = await withActor(h.pool, h.admin, async (tx) => {
     for (const [who, [, role]] of Object.entries(staff))
@@ -270,8 +273,8 @@ describe("labour cost sheets (#416)", () => {
       "Person",
       "Work order",
       "Work order title",
-      "Started (Europe/Berlin)",
-      "Ended (Europe/Berlin)",
+      `Started (${zone})`,
+      `Ended (${zone})`,
       "Category",
       "Hours",
       "Rate (EUR an hour)",

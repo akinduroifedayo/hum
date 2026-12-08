@@ -7,6 +7,7 @@ import { forReader } from "@hum/i18n/server";
 import { dayIn, type Role } from "@hum/session";
 import {
   noCloseOutRequired,
+  noonZone,
   readyToSchedule,
   type SyncHarness,
   startSyncHarness,
@@ -21,6 +22,8 @@ import {
 type Answer = Record<string, any>;
 
 let h: SyncHarness;
+// A zone at midday, so "today" holds for the whole run (#608).
+const zone = noonZone();
 const tokens = new Map<string, string>();
 const ids = new Map<string, string>();
 
@@ -83,7 +86,7 @@ before(async () => {
     ids.set(who, await h.person(name));
     tokens.set(who, (await h.signIn(id(who))).token);
   }
-  site = (await h.createSite("Lakeside Plant", [])).id;
+  site = (await h.createSite("Lakeside Plant", [], undefined, zone)).id;
   await noCloseOutRequired(h.pool, site);
   await withActor(h.pool, h.admin, async (tx) => {
     for (const [who, [, role]] of Object.entries(staff))
@@ -386,10 +389,10 @@ describe("cost roll-ups (#416, rule 6)", () => {
   let conveyorWo: string;
   let lineWo: string;
   let boilerWo: string;
-  const berlin = (offset: number) =>
-    dayIn("Europe/Berlin", new Date(Date.now() + offset * 86_400_000));
+  const siteDay = (offset: number) =>
+    dayIn(zone, new Date(Date.now() + offset * 86_400_000));
   const period = () =>
-    new URLSearchParams({ from: berlin(-1), to: berlin(1) }).toString();
+    new URLSearchParams({ from: siteDay(-1), to: siteDay(1) }).toString();
 
   before(async () => {
     const asset = (key: string) => ({
@@ -426,7 +429,7 @@ describe("cost roll-ups (#416, rule 6)", () => {
       {
         target: { kind: "site_default" },
         rate: "60",
-        from: berlin(0),
+        from: siteDay(0),
       },
     );
     assert.equal(rate.status, 200, JSON.stringify(rate.body));
