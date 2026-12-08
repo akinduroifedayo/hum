@@ -83,6 +83,24 @@ describe("formatMoney", () => {
     assert.equal(formatMoney("-40.00"), "-40.00");
     assert.equal(formatMoney("007.10"), "7.10");
   });
+
+  it("rounds a third place half up on the decimal text", () => {
+    assert.equal(formatMoney("12.345"), "12.35");
+    assert.equal(formatMoney("12.344"), "12.34");
+    assert.equal(formatMoney("12.3449"), "12.34");
+    assert.equal(formatMoney("0.005"), "0.01");
+    assert.equal(formatMoney("999.995"), "1,000.00");
+    assert.equal(
+      formatMoney("9007199254740993.995"),
+      "9,007,199,254,740,994.00",
+    );
+  });
+
+  it("rounds a negative away from zero and never shows minus zero", () => {
+    assert.equal(formatMoney("-12.345"), "-12.35");
+    assert.equal(formatMoney("-0.004"), "0.00");
+    assert.equal(formatMoney("-0.00"), "0.00");
+  });
 });
 
 describe("cost readout", () => {

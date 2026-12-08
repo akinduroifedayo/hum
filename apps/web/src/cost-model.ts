@@ -33,16 +33,22 @@ export function labourHidden(
   return summary.excludes_labour || summary.labour.amount === undefined;
 }
 
-/** `1284.5` → `1,284.50`, from the decimal text without floating point. */
+/**
+ * `1284.5` → `1,284.50`, from the decimal text without floating point. A
+ * third place rounds half up, away from zero: `12.345` → `12.35`.
+ */
 export function formatMoney(amount: string): string {
   const negative = amount.startsWith("-");
   const [whole = "0", part = ""] = (negative ? amount.slice(1) : amount).split(
     ".",
   );
-  const grouped = whole
-    .replace(/^0+(?=\d)/, "")
-    .replace(/\B(?=(\d{3})+$)/g, ",");
-  return `${negative ? "-" : ""}${grouped}.${part.padEnd(2, "0").slice(0, 2)}`;
+  const cents =
+    BigInt(whole || "0") * 100n +
+    BigInt(part.padEnd(2, "0").slice(0, 2)) +
+    ((part[2] ?? "0") >= "5" ? 1n : 0n);
+  const grouped = (cents / 100n).toString().replace(/\B(?=(\d{3})+$)/g, ",");
+  const sign = negative && cents > 0n ? "-" : "";
+  return `${sign}${grouped}.${(cents % 100n).toString().padStart(2, "0")}`;
 }
 
 export interface CostTile {
