@@ -1135,7 +1135,7 @@ export const web = {
   "web.guest-copy.guestCopy.accessBody":
     "You see only the work orders assigned to you. Your access ends after {day}, or when your last assigned work order is closed.",
   "web.guest-copy.guestCopy.timeWorked": "Time worked",
-  "web.guest-copy.guestCopy.photos": "Photos",
+  "web.guest-copy.guestCopy.photos": "Photos and recordings",
   "web.guest-copy.guestCopy.noPhotos": "No floor photos yet",
   "web.guest-copy.guestCopy.addPhoto": "Add photo",
   "web.guest-copy.guestCopy.photoAdded": "Photo uploaded and verified",
