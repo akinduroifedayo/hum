@@ -269,6 +269,32 @@ export function workOrderPill(
   return { ...stateTag(sync), reason: null };
 }
 
+/**
+ * A recording row's mono time (DESIGN.md *Recording row*): `0:12 / 0:40`
+ * while it plays or waits paused part way, else its length. `player` is the
+ * player's status when this row is the one loaded, else null.
+ */
+export function playbackText(
+  length: string,
+  player: {
+    currentTime: number;
+    duration: number;
+    didJustFinish: boolean;
+  } | null,
+): string {
+  if (
+    !player ||
+    player.currentTime <= 0 ||
+    player.didJustFinish ||
+    player.currentTime >= player.duration
+  )
+    return length;
+  return words.playbackPosition(
+    durationText(Math.floor(player.currentTime) * 1000),
+    length,
+  );
+}
+
 /** What assistive tech hears when a recording stops: `Stopped, 42 seconds`. */
 export function stoppedText(ms: number): string {
   return words.stoppedAfter(Math.max(0, Math.round(ms / 1000)));
