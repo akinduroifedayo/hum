@@ -79,8 +79,7 @@ export function meterActions(
     edit: write && edit,
     record: write && record,
     manage: write && manage,
-    // Activity is a read and remains available when a write is unavailable.
-    readingMenu: read && manage,
+    mayCheck: read && manage,
     startingReading: record,
     flagAt: (session.rolesAt[session.currentSiteCode] ?? []).includes("Admin"),
   };

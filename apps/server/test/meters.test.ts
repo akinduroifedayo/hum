@@ -98,6 +98,26 @@ const decide = (
   role: Role = "Team lead",
 ) => api(role, "POST", `${path(meter)}/decisions`, input, status);
 
+it("opens one reading's Activity and its decisions for meter readers", async () => {
+  const meter = await add();
+  const reading = await take(meter, -1, 1);
+  await take(meter, 0, 2);
+  await decide(meter, { kind: "confirm", reading_id: reading });
+  const activity = `/api/sites/${site}/audit?table=meter_reading&record=${reading}`;
+  for (const role of ["Supervisor", "Technician", "Viewer"] as const) {
+    const trail = await api(role, "GET", activity);
+    assert.equal(trail.total, 2);
+    assert.deepEqual(
+      trail.entries.map((e: { action: string }) => e.action),
+      ["Flagged reading confirmed", "Meter reading flagged"],
+    );
+  }
+  await api("Requester", "GET", activity, undefined, 404);
+  const siteTrail = `/api/sites/${site}/audit?record=${reading}`;
+  await api("Supervisor", "GET", siteTrail, undefined, 403);
+  assert.equal((await api("Admin", "GET", siteTrail)).total, 2);
+});
+
 it("scopes meters and readings to an asset, its site, and the role table", async () => {
   await api("Technician", "POST", list(), { name: "Run", kind: "hours" }, 403);
   await api(

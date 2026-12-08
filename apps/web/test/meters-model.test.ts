@@ -160,13 +160,13 @@ it("hides write entry points offline and at a retired asset while keeping readin
     [false, false],
     [true, true],
   ] as const) {
-    const { read, edit, record, manage, readingMenu } = meterActions(
+    const { read, edit, record, manage, mayCheck } = meterActions(
       supervisor,
       online,
       retired,
     );
     assert.deepEqual(
-      [read, edit, record, manage, readingMenu],
+      [read, edit, record, manage, mayCheck],
       [true, false, false, false, true],
     );
   }

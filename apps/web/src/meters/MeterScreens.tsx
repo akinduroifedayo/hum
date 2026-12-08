@@ -4,20 +4,13 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
-  useContext,
   useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { ActivityEntry } from "../audit/AuditEntry.tsx";
-import {
-  AuditContext,
-  RecordActivity,
-  useRecordActivity,
-} from "../audit/RecordActivity.tsx";
-import type { AuditEntryView } from "../audit-api.ts";
+import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import {
   deltaText,
   flagSentence,
@@ -587,9 +580,9 @@ function CheckNote({
           ) : null}
         </div>
       ))}
-      {!meters.online && meters.actions.readingMenu ? (
+      {!meters.online && meters.actions.mayCheck ? (
         <p>{t("web.meters.checkOffline")}</p>
-      ) : !meters.actions.readingMenu ? (
+      ) : !meters.actions.mayCheck ? (
         <p>{t("web.meters.checkRoles")}</p>
       ) : null}
     </section>
@@ -677,7 +670,7 @@ function HistoryRow({
         ) : null}
       </td>
       <td className="meter-log-menu">
-        {meters.actions.readingMenu && reading.status !== "void" ? (
+        {reading.status !== "void" ? (
           <Overflow label={t("web.meters.readingActions", { reading: value })}>
             {(close) => (
               <>
@@ -1019,7 +1012,6 @@ export function MeterRail({
                 key={meters.activityReading}
                 id={meters.activityReading}
                 meters={meters}
-                timeZone={timeZone}
               />
             ) : (
               <RecordActivity activity={activity} />
@@ -1075,52 +1067,14 @@ export function MeterRail({
   );
 }
 
-function ReadingActivity({
-  id,
-  meters,
-  timeZone,
-}: {
-  id: string;
-  meters: Meters;
-  timeZone: string;
-}) {
-  const context = useContext(AuditContext);
-  const [entries, setEntries] = useState<AuditEntryView[]>();
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+function ReadingActivity({ id, meters }: { id: string; meters: Meters }) {
   const history = meters.detail.saved?.value;
-  useEffect(() => {
-    void attempt;
-    if (!context?.online) return;
-    let live = true;
-    const records = [
-      id,
-      ...(history?.decisions ?? [])
-        .filter((d) => d.reading_id === id)
-        .map((d) => d.id),
-    ];
-    // The audit API's untyped record filter also matches a fact's original ID.
-    void Promise.all(
-      records.map((record) =>
-        context.api.page(context.siteId, { record, kind: "Readings" }),
-      ),
-    ).then((results) => {
-      if (!live) return;
-      if (results.some((result) => !result.ok)) {
-        setFailed(true);
-        return;
-      }
-      setEntries(
-        results
-          .flatMap((result) => (result.ok ? result.value.entries : []))
-          .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)),
-      );
-      setFailed(false);
-    });
-    return () => {
-      live = false;
-    };
-  }, [attempt, context, history, id]);
+  const reading = history?.readings.find((row) => row.id === id);
+  const label =
+    reading && history
+      ? readingText(reading.value, history.meter.unit)
+      : meterTitle(meters);
+  const activity = useRecordActivity("meter_reading", id, label);
   return (
     <>
       <button
@@ -1130,30 +1084,7 @@ function ReadingActivity({
       >
         {t("web.meters.allReadingsActivity")}
       </button>
-      <LoadingState
-        loaded={!!entries}
-        failed={failed}
-        online={meters.online}
-        retry={() => {
-          setFailed(false);
-          setAttempt((n) => n + 1);
-        }}
-        timeZone={timeZone}
-      />
-      {entries?.length ? (
-        <ol className="audit-activity">
-          {entries.map((entry) => (
-            <ActivityEntry
-              key={entry.id}
-              entry={entry}
-              timeZone={timeZone}
-              now={new Date()}
-            />
-          ))}
-        </ol>
-      ) : entries ? (
-        <p>{t("web.meters.noReadingActivity")}</p>
-      ) : null}
+      {activity ? <RecordActivity activity={activity} /> : null}
     </>
   );
 }

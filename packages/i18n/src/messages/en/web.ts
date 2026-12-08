@@ -4987,7 +4987,6 @@ export const web = {
   "web.meters.voidReading": "Void reading…",
   "web.meters.showActivity": "Show in Activity",
   "web.meters.allReadingsActivity": "All readings activity",
-  "web.meters.noReadingActivity": "No activity for this reading yet.",
   "web.meters.thisReading": "This reading",
   "web.meters.beforeIt": "Last confirmed before it",
   "web.meters.readingMeta": "{when} · {name} · {source}",
