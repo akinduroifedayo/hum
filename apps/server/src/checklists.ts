@@ -90,12 +90,16 @@ type Locked = Pick<
 >;
 
 /** The work order, locked, as the person may see it; or why not. */
-async function lockOrder(
+export async function lockOrder(
   tx: ActorTx,
   personId: string,
   id: string,
   siteId?: string,
-): Promise<{ order: Locked; held: HeldRoles } | ChecklistError> {
+): Promise<
+  | { order: Locked; held: HeldRoles }
+  | { error: "wrong_site" }
+  | { error: "not_found" }
+> {
   const found = await tx.client.query<Locked>(
     `SELECT w.site_id, w.status, w.code, w.asset_id, w.location_id, w.lead_id,
             w.assignee_ids, w.crew_id

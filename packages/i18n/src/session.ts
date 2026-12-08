@@ -13,6 +13,7 @@ type RecordKey = Extract<
   | "session.review.LATE_ENTRY_REOPEN_REASON"
   | `session.work-order-time.DEFAULT_HOLD_REASONS${string}`
   | `session.labour-cost.DEFAULT_TIME_CATEGORIES.${string}`
+  | `session.other-cost.DEFAULT_OTHER_COST_CATEGORIES.${string}`
   | `session.close-out.FAILURE.${string}`
   | `session.close-out.ROUTINE.${string}`
   | `session.close-out.DEFAULT_PICK_LISTS.improvement.${string}`
@@ -22,7 +23,7 @@ function isRecordKey(key: unknown): key is RecordKey {
   return (
     typeof key === "string" &&
     Object.hasOwn(session, key) &&
-    /^(?:session\.records\.(?:automaticClose|unplacedAssets|nameplatePhoto)$|session\.review\.LATE_ENTRY_REOPEN_REASON$|session\.work-order-time\.DEFAULT_HOLD_REASONS(?:\.|$)|session\.labour-cost\.DEFAULT_TIME_CATEGORIES\.|session\.close-out\.(?:FAILURE|ROUTINE|DEFAULT_PICK_LISTS\.improvement)\.)/.test(
+    /^(?:session\.records\.(?:automaticClose|unplacedAssets|nameplatePhoto)$|session\.review\.LATE_ENTRY_REOPEN_REASON$|session\.work-order-time\.DEFAULT_HOLD_REASONS(?:\.|$)|session\.labour-cost\.DEFAULT_TIME_CATEGORIES\.|session\.other-cost\.DEFAULT_OTHER_COST_CATEGORIES\.|session\.close-out\.(?:FAILURE|ROUTINE|DEFAULT_PICK_LISTS\.improvement)\.)/.test(
       key,
     )
   );

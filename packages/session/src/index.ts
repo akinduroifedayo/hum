@@ -29,6 +29,7 @@ export * from "./media.ts";
 export * from "./nameplate.ts";
 export * from "./nameplate-draft.ts";
 export * from "./notifications.ts";
+export * from "./other-cost.ts";
 export * from "./people.ts";
 export * from "./planner-week.ts";
 export * from "./region-currency.ts";

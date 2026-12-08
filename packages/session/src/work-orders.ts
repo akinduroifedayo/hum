@@ -274,6 +274,13 @@ export const WORK_ORDER_REFUSALS = [
   "checklist_template_kept",
   "checklist_template_retired",
   "checklist_template_name_taken",
+  // Other cost (#416).
+  "other_cost_invalid",
+  "other_cost_category_invalid",
+  "other_cost_receipt_invalid",
+  "other_cost_role_refused",
+  "other_cost_changed",
+  "other_cost_unchanged",
 ] as const;
 export type WorkOrderRefusal = (typeof WORK_ORDER_REFUSALS)[number];
 

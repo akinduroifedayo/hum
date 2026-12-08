@@ -166,12 +166,12 @@ export async function saveHoldReasons(
 
 export async function holdsOf(
   db: Db,
-  workOrderId: string,
+  orders: string | readonly string[],
 ): Promise<WorkOrderHold[]> {
   const res = await db.query(
-    `SELECT * FROM work_order_hold WHERE work_order_id = $1
+    `SELECT * FROM work_order_hold WHERE work_order_id = ANY($1::uuid[])
      ORDER BY started_at, created_at, id`,
-    [workOrderId],
+    [typeof orders === "string" ? [orders] : orders],
   );
   return res.rows
     .map(workOrderHoldOf)
@@ -180,14 +180,15 @@ export async function holdsOf(
 
 export async function timeOf(
   db: Db,
-  workOrderId: string,
+  orders: string | readonly string[],
   person?: string,
 ): Promise<WorkOrderTime[]> {
+  const ids = typeof orders === "string" ? [orders] : orders;
   const res = await db.query(
-    `SELECT * FROM work_order_time WHERE work_order_id = $1
+    `SELECT * FROM work_order_time WHERE work_order_id = ANY($1::uuid[])
      ${person ? "AND person_id = $2" : ""}
      ORDER BY coalesce(started_at, ended_at), created_at, id`,
-    person ? [workOrderId, person] : [workOrderId],
+    person ? [ids, person] : [ids],
   );
   return res.rows
     .map(workOrderTimeOf)

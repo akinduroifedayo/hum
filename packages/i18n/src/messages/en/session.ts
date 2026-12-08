@@ -552,6 +552,10 @@ export const session = {
     "Comment on a record and mention people",
   "session.roles.permissions.messageRequester.specLabel":
     "Post a message to a requester on their request",
+  "session.roles.permissions.addOtherCost.specLabel":
+    "Add an other cost to a work order",
+  "session.roles.permissions.correctOtherCost.specLabel":
+    "Correct an other cost, with a reason, before Close",
   "session.sample-session.sampleSession.person.name": "Dana Reyes",
   "session.sample-session.sampleSession.sites.name": "Dallas Plant 02",
   "session.sample-session.sampleSession.sites.name.2": "Tulsa Plant 01",
@@ -652,6 +656,11 @@ export const session = {
   "session.labour-cost.DEFAULT_TIME_CATEGORIES.normal": "Normal",
   "session.labour-cost.DEFAULT_TIME_CATEGORIES.overtime": "Overtime",
   "session.labour-cost.DEFAULT_TIME_CATEGORIES.travel": "Travel",
+  "session.other-cost.DEFAULT_OTHER_COST_CATEGORIES.equipment_hire":
+    "Equipment hire",
+  "session.other-cost.DEFAULT_OTHER_COST_CATEGORIES.travel": "Travel",
+  "session.other-cost.DEFAULT_OTHER_COST_CATEGORIES.consumables": "Consumables",
+  "session.other-cost.DEFAULT_OTHER_COST_CATEGORIES.other": "Other",
   "session.work-order-time.DEFAULT_HOLD_REASONS": "Waiting for parts",
   "session.work-order-time.DEFAULT_HOLD_REASONS.2": "Machine access",
   "session.work-order-time.DEFAULT_HOLD_REASONS.3": "Vendor",

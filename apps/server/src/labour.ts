@@ -4,23 +4,39 @@ import { currentLocale } from "@hum/i18n";
 import { forReader, t } from "@hum/i18n/server";
 import {
   type CategoryCorrection,
+  costInPeriod,
   dayIn,
   defaultLabourSetting,
+  isDay,
+  isLocked,
   type LabourLine,
   type LabourRateInput,
   type LabourSetting,
   type LabourSettingError,
   type LabourSettingInput,
   labourAccess,
+  mayAddOtherCostOn,
+  type OtherCostCategories,
+  type OtherCostCategoriesError,
+  type OtherCostCategoryInput,
+  type OtherCostCorrection,
+  type OtherCostInput,
+  type OtherCostLine,
+  otherCostKind,
+  otherCostLines,
+  type PeriodCost,
   parseLabourSetting,
   type RateSource,
+  savedOtherCostCategories,
   savedTimeCategories,
   type TimeCostRow,
   timeSheet,
   type WorkOrderCost,
   type WorkOrderLabour,
+  type WorkOrderStatus,
   workOrderCost,
   workOrderLabour,
+  workOrderPlanOf,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -34,6 +50,14 @@ import {
   workOrderVisibleTo,
 } from "./access.ts";
 import { csvCell } from "./csv.ts";
+import {
+  applyOtherCost,
+  assetTreeWorkOrders,
+  locationTreeWorkOrders,
+  otherCostRows,
+  readOtherCostCategories,
+} from "./other-cost.ts";
+import { crewsOf } from "./schedule.ts";
 import {
   holdsOf,
   restoreUneditedNames,
@@ -59,6 +83,15 @@ const LABOUR_REFUSALS = [
   "time_category_not_correctable",
   "time_category_role_refused",
   "work_order_time_category_invalid",
+  // Other cost (0055).
+  "other_cost_invalid",
+  "other_cost_category_invalid",
+  "other_cost_category_kept",
+  "other_cost_receipt_invalid",
+  "other_cost_role_refused",
+  "other_cost_changed",
+  "other_cost_unchanged",
+  "work_order_locked",
 ] as const;
 type LabourRefusal = (typeof LABOUR_REFUSALS)[number];
 
@@ -66,8 +99,12 @@ export type LabourError =
   | { error: "not_found" }
   | { error: "role_refused" }
   | { error: "labour_changed" }
+  | { error: "other_cost_categories_changed" }
+  | { error: "work_order_not_assigned" }
+  | { error: "id_taken" }
   | { error: LabourRefusal }
-  | LabourSettingError;
+  | LabourSettingError
+  | OtherCostCategoriesError;
 
 function refusalOf(err: unknown): { error: LabourRefusal } | null {
   if (!(err instanceof Error)) return null;
@@ -160,6 +197,59 @@ export interface LabourService {
     siteId: string,
     query: TimeSheetQuery,
   ): Promise<string | LabourError>;
+  /** The categories a person picks an other cost's from (rule 5). */
+  otherCostCategories(
+    personId: string,
+    siteId: string,
+  ): Promise<OtherCostCategories | LabourError>;
+  /** An Admin saves the whole list, keys kept (rule 5). */
+  saveOtherCostCategories(
+    personId: string,
+    siteId: string,
+    input: { version: number; categories: OtherCostCategoryInput[] },
+  ): Promise<OtherCostCategories | LabourError>;
+  /** A work order's other costs, for everyone who reads the site (rule 5). */
+  otherCosts(
+    personId: string,
+    workOrderId: string,
+  ): Promise<OtherCosts | LabourError>;
+  addOtherCost(
+    personId: string,
+    workOrderId: string,
+    input: OtherCostInput & { id: string },
+  ): Promise<OtherCosts | LabourError>;
+  /** A Supervisor's correction of a line, with a reason, before Close. */
+  correctOtherCost(
+    personId: string,
+    lineId: string,
+    input: OtherCostCorrection,
+  ): Promise<OtherCosts | LabourError>;
+  /** An asset's cost in a period: its work orders and its children's (rule 6). */
+  assetCost(
+    personId: string,
+    assetId: string,
+    period: CostPeriod,
+  ): Promise<PeriodCost | LabourError>;
+  /** A location's cost in a period: every work order in its tree (rule 6). */
+  locationCost(
+    personId: string,
+    locationId: string,
+    period: CostPeriod,
+  ): Promise<PeriodCost | LabourError>;
+}
+
+/** A work order's other costs and what the reader may do with them. */
+export interface OtherCosts {
+  currency: string;
+  lines: OtherCostLine[];
+  categories: OtherCostCategories["categories"];
+  may: { add: boolean; correct: boolean };
+}
+
+/** Days in the site's time zone, both included. */
+export interface CostPeriod {
+  from: string;
+  to: string;
 }
 
 /** Days in the site's time zone, both included, and optionally one person. */
@@ -169,7 +259,6 @@ export interface TimeSheetQuery {
   person: string | null;
 }
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The longest period one export covers. */
 const MAX_TIME_SHEET_DAYS = 366;
@@ -180,15 +269,26 @@ export function parseTimeSheetQuery(query: {
   to?: string;
   person?: string;
 }): TimeSheetQuery | null {
-  const { from, to, person } = query;
-  if (!from || !to || !DAY.test(from) || !DAY.test(to)) return null;
+  const period = parseCostPeriod(query);
+  const { person } = query;
+  if (!period) return null;
+  if (person !== undefined && !ID.test(person)) return null;
+  return { ...period, person: person?.toLowerCase() ?? null };
+}
+
+/** A period from the URL, a year at most, or null when it doesn't read. */
+export function parseCostPeriod(query: {
+  from?: string;
+  to?: string;
+}): CostPeriod | null {
+  const { from, to } = query;
+  if (!isDay(from) || !isDay(to)) return null;
   const start = Date.parse(`${from}T00:00:00Z`);
   const end = Date.parse(`${to}T00:00:00Z`);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end < start)
     return null;
   if (end - start > MAX_TIME_SHEET_DAYS * 86_400_000) return null;
-  if (person !== undefined && !ID.test(person)) return null;
-  return { from, to, person: person?.toLowerCase() ?? null };
+  return { from, to };
 }
 
 interface SiteRow {
@@ -258,19 +358,20 @@ async function siteLabour(
   };
 }
 
-async function costRows(db: Db, workOrderId: string): Promise<TimeCostRow[]> {
+async function costRows(db: Db, orders: string | readonly string[]) {
   const res = await db.query<
     Omit<TimeCostRow, "worked_at" | "created_at"> & {
+      work_order_id: string;
       worked_at: Date;
       created_at: Date;
     }
   >(
-    `SELECT id, time_id, kind, worked_at, rate::text AS rate, rate_source,
+    `SELECT id, work_order_id, time_id, kind, worked_at, rate::text AS rate, rate_source,
             category_key, multiplier::text AS multiplier, replaces_id, reason,
             actor_name, created_by, created_at
-     FROM work_order_time_cost WHERE work_order_id = $1
+     FROM work_order_time_cost WHERE work_order_id = ANY($1::uuid[])
      ORDER BY created_at, id`,
-    [workOrderId],
+    [typeof orders === "string" ? [orders] : orders],
   );
   return res.rows.map((r) => ({
     ...r,
@@ -307,7 +408,6 @@ async function labourOf(
     await holdsOf(db, workOrderId),
     new Date().toISOString(),
   );
-  // A guest sees no other people on the work (#176).
   if (held.guest)
     sheet.people = sheet.people.filter((p) => p.person_id === personId);
   const names = await db.query<{ id: string; name: string }>(
@@ -324,6 +424,53 @@ async function labourOf(
   });
 }
 
+/** A work order's other costs as one person reads them, or null when they can't. */
+async function otherCostsOf(
+  db: Db,
+  personId: string,
+  workOrderId: string,
+): Promise<OtherCosts | null> {
+  const found = await db.query(
+    `SELECT w.site_id, w.status, w.lead_id, w.assignee_ids, w.crew_id, s.currency
+     FROM work_order w JOIN site s ON s.id = w.site_id
+     WHERE w.id = $2 AND w.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+    [personId, workOrderId],
+  );
+  const order = found.rows[0];
+  if (!order) return null;
+  const held = await rolesAt(db, personId, order.site_id);
+  if (!mayDo(held, "readSiteRecords")) return null;
+  const open = !isLocked(order.status);
+  return {
+    currency: order.currency,
+    lines: otherCostLines(await otherCostRows(db, [workOrderId])),
+    categories: (await readOtherCostCategories(db, order.site_id)).categories,
+    may: {
+      add:
+        open &&
+        mayAddOtherCostOn(
+          workOrderPlanOf(order),
+          personId,
+          await crewsOf(db, order.site_id),
+          heldList(held),
+        ),
+      correct: open && mayDo(held, "correctOtherCost"),
+    },
+  };
+}
+
+function byOrder<T extends { work_order_id: string }>(
+  rows: readonly T[],
+): Map<string, T[]> {
+  const grouped = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = grouped.get(row.work_order_id);
+    if (group) group.push(row);
+    else grouped.set(row.work_order_id, [row]);
+  }
+  return grouped;
+}
+
 export function createLabourService({ pool }: { pool: Pool }): LabourService {
   /** The site and the person's roles there, when they read it. */
   async function at(personId: string, siteId: string) {
@@ -332,6 +479,49 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     const held = await rolesAt(pool, personId, siteId);
     if (!mayDo(held, "readSiteRecords")) return null;
     return { site, held };
+  }
+
+  /**
+   * The cost of some of a site's work orders in a period, by kind (rule
+   * 6): labour's money only with rule 7's access, else left out and flagged.
+   */
+  async function periodCost(
+    personId: string,
+    siteId: string,
+    workOrderIds: readonly string[],
+    period: CostPeriod,
+  ): Promise<PeriodCost | LabourError> {
+    const found = await at(personId, siteId);
+    if (!found) return { error: "not_found" };
+    const setting = await readLabourSetting(pool, siteId);
+    const access = labourAccess(
+      { roles: heldList(found.held) },
+      setting.labour_cost_open,
+    );
+    const times = byOrder(await timeOf(pool, workOrderIds));
+    const holds = byOrder(await holdsOf(pool, workOrderIds));
+    const costs = byOrder(await costRows(pool, workOrderIds));
+    const other = byOrder(await otherCostRows(pool, workOrderIds));
+    const now = new Date().toISOString();
+    const names = new Map<string, string>();
+    const workOrders = workOrderIds.map((id) => ({
+      labour: workOrderLabour({
+        sheet: timeSheet(times.get(id) ?? [], holds.get(id) ?? [], now),
+        costs: costs.get(id) ?? [],
+        categories: setting.categories,
+        names,
+        currency: found.site.currency,
+        access,
+      }),
+      other: otherCostLines(other.get(id) ?? []),
+    }));
+    return costInPeriod({
+      currency: found.site.currency,
+      timeZone: found.site.time_zone,
+      ...period,
+      access,
+      workOrders,
+    });
   }
 
   async function write<T>(
@@ -352,6 +542,10 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
         return { error: "time_category_changed" };
       if (code === "23505" && constraint === "site_labour_setting_once")
         return { error: "labour_changed" };
+      if (code === "23505" && constraint === "work_order_other_cost_replaces")
+        return { error: "other_cost_changed" };
+      if (code === "23505" && constraint === "site_other_cost_setting_once")
+        return { error: "other_cost_categories_changed" };
       throw err;
     }
   }
@@ -487,8 +681,182 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
 
     async cost(personId, workOrderId) {
       const labour = await labourOf(pool, personId, workOrderId);
-      // Parts, services and other cost have no records yet (milestone 4, rule 5).
-      return labour ? workOrderCost(labour) : { error: "not_found" };
+      if (!labour) return { error: "not_found" };
+      // Parts and services have no records yet (milestone 4).
+      const other = otherCostLines(await otherCostRows(pool, [workOrderId]));
+      return workOrderCost(labour, { other: otherCostKind(other) });
+    },
+
+    async otherCostCategories(personId, siteId) {
+      if (!(await at(personId, siteId))) return { error: "not_found" };
+      return readOtherCostCategories(pool, siteId);
+    },
+
+    async saveOtherCostCategories(personId, siteId, input) {
+      const found = await at(personId, siteId);
+      if (!found) return { error: "not_found" };
+      if (!mayDo(found.held, "editSites")) return { error: "role_refused" };
+      return write(personId, async (tx) => {
+        const row = await tx.client.query<{ id: string; version: number }>(
+          `SELECT id, version FROM site_other_cost_setting
+           WHERE site_id = $1 AND deleted_at IS NULL FOR UPDATE`,
+          [siteId],
+        );
+        const existing = row.rows[0];
+        if ((existing?.version ?? 0) !== input.version)
+          return { error: "other_cost_categories_changed" };
+        const before = await readOtherCostCategories(tx.client, siteId);
+        const saved = savedOtherCostCategories(
+          before.categories,
+          input.categories,
+          {
+            by: tx.actor,
+            at: new Date().toISOString(),
+            newKey: () => `c-${randomUUID().slice(0, 8)}`,
+          },
+        );
+        if ("error" in saved) return saved;
+        if (currentLocale() !== "en") {
+          await forReader("en", async () => {
+            const canonical = await readOtherCostCategories(tx.client, siteId);
+            await setEditedStarterNames(
+              tx,
+              restoreUneditedNames(
+                saved,
+                before.categories,
+                canonical.categories,
+              ),
+            );
+          });
+        }
+        await actAs(tx, found.held, "editSites");
+        const fields = { categories: JSON.stringify(saved) };
+        if (existing)
+          await updateRecord(
+            tx,
+            "site_other_cost_setting",
+            existing.id,
+            fields,
+          );
+        else
+          await createRecord(tx, "site_other_cost_setting", {
+            site_id: siteId,
+            ...fields,
+          });
+        return readOtherCostCategories(tx.client, siteId);
+      });
+    },
+
+    async otherCosts(personId, workOrderId) {
+      return (
+        (await otherCostsOf(pool, personId, workOrderId)) ?? {
+          error: "not_found",
+        }
+      );
+    },
+
+    async addOtherCost(personId, workOrderId, input) {
+      return write(personId, async (tx) => {
+        const result = await applyOtherCost(tx, personId, {
+          ...input,
+          work_order_id: workOrderId,
+        });
+        if (result)
+          return { error: result === "wrong_site" ? "not_found" : result };
+        const view = await otherCostsOf(tx.client, personId, workOrderId);
+        if (!view) throw new Error("other cost's work order does not read");
+        return view;
+      });
+    },
+
+    async correctOtherCost(personId, lineId, input) {
+      const found = await pool.query<{
+        site_id: string;
+        work_order_id: string;
+      }>(
+        `SELECT c.site_id, c.work_order_id
+         FROM work_order_other_cost c JOIN site s ON s.id = c.site_id
+         WHERE c.id = $2 AND c.kind = 'added' AND ${siteVisibleTo("$1")}`,
+        [personId, lineId],
+      );
+      const line = found.rows[0];
+      if (!line) return { error: "not_found" };
+      const held = await rolesAt(pool, personId, line.site_id);
+      if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+      if (!mayDo(held, "correctOtherCost")) return { error: "role_refused" };
+      return write(personId, async (tx) => {
+        const order = await tx.client.query<{ status: WorkOrderStatus }>(
+          "SELECT status FROM work_order WHERE id = $1 FOR NO KEY UPDATE",
+          [line.work_order_id],
+        );
+        if (isLocked(order.rows[0]?.status ?? "closed"))
+          return { error: "work_order_locked" };
+        // The row the Supervisor saw must still be the line's newest.
+        const current = otherCostLines(
+          await otherCostRows(tx.client, [line.work_order_id]),
+        ).find((l) => l.id === lineId);
+        if (current?.cost_id !== input.replaces)
+          return { error: "other_cost_changed" };
+        await actAs(tx, held, "correctOtherCost", {
+          siteId: line.site_id,
+          madeAt: null,
+        });
+        await tx.client.query(
+          `INSERT INTO work_order_other_cost (id, site_id, work_order_id, kind, replaces_id,
+             description, amount, category_key, receipt_media_id, reason)
+           VALUES ($1, $2, $3, 'corrected', $4, $5, $6, $7, $8, $9)`,
+          [
+            randomUUID(),
+            line.site_id,
+            line.work_order_id,
+            input.replaces,
+            input.description,
+            input.amount,
+            input.category_key,
+            input.receipt_media_id,
+            input.reason,
+          ],
+        );
+        const view = await otherCostsOf(
+          tx.client,
+          personId,
+          line.work_order_id,
+        );
+        if (!view) throw new Error("corrected work order does not read");
+        return view;
+      });
+    },
+
+    async assetCost(personId, assetId, period) {
+      const found = await pool.query<{ site_id: string }>(
+        `SELECT a.site_id FROM asset a JOIN site s ON s.id = a.site_id
+         WHERE a.id = $2 AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+        [personId, assetId],
+      );
+      const asset = found.rows[0];
+      if (!asset) return { error: "not_found" };
+      return periodCost(
+        personId,
+        asset.site_id,
+        await assetTreeWorkOrders(pool, assetId),
+        period,
+      );
+    },
+
+    async locationCost(personId, locationId, period) {
+      const found = await pool.query<{ site_id: string }>(
+        `SELECT l.site_id FROM location l JOIN site s ON s.id = l.site_id
+         WHERE l.id = $2 AND l.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+        [personId, locationId],
+      );
+      const place = found.rows[0];
+      if (!place) return { error: "not_found" };
+      return periodCost(
+        personId,
+        place.site_id,
+        await locationTreeWorkOrders(pool, locationId),
+        period,
+      );
     },
 
     async timeSheetCsv(personId, siteId, query) {

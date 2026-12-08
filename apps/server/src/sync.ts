@@ -32,6 +32,7 @@ import {
   parseFlagCommand,
   parseHoldCommand,
   parseLateChoice,
+  parseOtherCostInput,
   parsePriorityChange,
   parseReadinessCommand,
   parseTimeEntryInput,
@@ -41,6 +42,7 @@ import {
   requestDescriptionProblem,
   seesCommentHistory,
   titleProblem,
+  WORK_ORDER_ENTRY_TABLES,
 } from "@hum/session";
 import {
   type Change,
@@ -120,6 +122,7 @@ import {
   type createNameplateProofs,
   processNameplateProofs,
 } from "./nameplate.ts";
+import { applyOtherCost } from "./other-cost.ts";
 import { applyTriageDecision, type TriageCommandError } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
 import { applyTimeEntry, switchTimersForStart } from "./work-order-time.ts";
@@ -466,6 +469,7 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
   ...CHECKLIST_TABLES,
   "comment",
   "comment_version",
+  "work_order_other_cost",
   // A new file for a Closed or Cancelled work order, one on a Retired asset,
   // or one queued before its author's access ended (#177, WO rule 18). The
   // bytes of a file already attached and marked Missing are not an entry:
@@ -475,8 +479,7 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
 
 /**
  * The work order an entry belongs to (#177), or null: a work order's own
- * field edits, its close-out, and time, checklist entries and files made
- * for it. Its commands are judged by their authority, and a stale or
+ * field edits, its close-out, time, checklist entries, files and other costs. Its commands are judged by their authority, and a stale or
  * locked one is refused (WO rule 21).
  */
 function entryWorkOrderOf(table: string, change: Change): string | null {
@@ -486,9 +489,7 @@ function entryWorkOrderOf(table: string, change: Change): string | null {
   if (table === "work_order_closeout") return change.record_id;
   if (table === "media" && change.fields.comment_id != null) return null;
   const order = change.fields.work_order_id;
-  return (table === "work_order_time" ||
-    table === "media" ||
-    CHECKLIST_TABLES.includes(table)) &&
+  return WORK_ORDER_ENTRY_TABLES.includes(table) &&
     change.op === "create" &&
     typeof order === "string" &&
     UUID_TEXT.test(order)
@@ -1123,6 +1124,8 @@ export function createSyncService({
       return timeEntry(tx, who, change, late);
     if (change.op === "create" && CHECKLIST_TABLES.includes(entry.table))
       return checklistEntry(tx, who, entry, change, late);
+    if (change.op === "create" && entry.table === "work_order_other_cost")
+      return otherCostEntry(tx, who, change, late);
     if (change.op === "create" && entry.table === "asset_downtime") {
       const input = newAssetDowntimeOf(change.fields);
       if (!input) return refuse(change, "invalid", "downtime_times_invalid");
@@ -1342,6 +1345,48 @@ export function createSyncService({
     }
     if ("error" in result)
       return commandRefusal(change, result as WorkOrderCommandError);
+    return {
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: 1,
+      field_versions: {},
+      conflicts: [],
+    };
+  }
+
+  /**
+   * An other cost from a device (#416, rule 5): only ever added, never a
+   * clash, judged by `applyOtherCost`. One that arrives after Close or
+   * Cancel waited in the review queue; `late` is an accepted one.
+   */
+  async function otherCostEntry(
+    tx: ActorTx,
+    who: Identity,
+    change: Change,
+    late: boolean,
+  ): Promise<Receipt> {
+    const { work_order_id, ...rest } = change.fields;
+    if (typeof work_order_id !== "string" || !UUID_TEXT.test(work_order_id))
+      return refuse(change, "invalid", "bad_request");
+    const input = parseOtherCostInput(rest);
+    if (!input || "error" in input)
+      return refuse(change, "invalid", "bad_request");
+    const result = await applyOtherCost(
+      tx,
+      who.person_id,
+      {
+        ...input,
+        id: change.record_id,
+        work_order_id: work_order_id.toLowerCase(),
+      },
+      {
+        siteId: change.site_id,
+        madeAt: deviceTime(change.made_at),
+        offline: change.made_offline === true,
+        late,
+      },
+    );
+    if (result) return commandRefusal(change, { error: result });
     return {
       change_id: change.change_id,
       outcome: "applied",
@@ -3105,7 +3150,9 @@ export function createSyncService({
                 }${
                   t.table === "comment_version"
                     ? ` || jsonb_build_object('comment_current', NOT ${params.commentHistory}::boolean)`
-                    : ""
+                    : t.table === "work_order_other_cost"
+                      ? " || jsonb_build_object('amount', x.amount::text)"
+                      : ""
                 } AS row
          FROM ${ident(t.table)} x
          ${where(t)}`,

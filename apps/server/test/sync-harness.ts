@@ -264,6 +264,7 @@ export async function startSyncHarness(
       name: string,
       wrap: (t: Transport & MediaTransport) => Transport = (t) => t,
       readPart?: ReadPart,
+      isOffline?: () => boolean,
     ): Promise<Device> {
       const session = await harness.signIn(person);
       const dbPath = path.join(tmp, `${name}.sqlite`);
@@ -273,7 +274,7 @@ export async function startSyncHarness(
         readPart,
       };
       const open = () => {
-        const store = DeviceStore.open(nodeSqliteDriver(dbPath));
+        const store = DeviceStore.open(nodeSqliteDriver(dbPath), isOffline);
         stores.push(store);
         return { store, engine: new SyncEngine(store, transport, 50, media) };
       };
