@@ -1590,7 +1590,6 @@ export function Shell({
                       <AssetCostSection
                         key={`cost:${asset.id}`}
                         costApi={costApi}
-                        workOrdersApi={workOrders.api}
                         asset={asset}
                         assets={assets}
                         timeZone={site.time_zone}
