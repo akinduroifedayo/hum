@@ -2112,7 +2112,7 @@ Approved by Ife on 2026-12-07 (relayed by the product lead: “I agree with ever
   - The push title is code + record title (`WO-1051 Boiler B-1 low water trip`). The body says what happened (`Priority 1 created`, `Luis Ortega mentioned you`).
   - Comment text, notes, photos and costs never go in a push or a staff email. The one exception is the requester email below.
   - A request pushed by an automation rule’s *notify* action is titled `New request · <asset or location>`.
-  - A self-hosted push that can’t fetch its text in time says `New activity in Hum` (rule 10).
+  - A self-hosted push that can’t fetch its text in time says `New activity in Hum` (rule 10; see *Push from a self-hosted Hum (#414)*).
   - Tapping a push before the record is on the phone shows `WO-1042 isn’t on this phone yet`, `Hum is fetching it. It opens here by itself when it arrives.`, a `Fetching · WO-1042` sync pill and `Back to Inbox` (rule 9).
   - Staff email: one event per email, with the same title and a button to open the record (sign-in needed).
   - Requester email (rule 8 exception), **only if the requester gave an email** (rule 3): the request state, plus any *To requester* message word for word, with a link to the status page (no sign-in). Without an email address, a Requester follows updates on the status page. Signed-in Requesters also see the decision and unread mark in `My requests`.
@@ -2127,7 +2127,7 @@ Approved by Ife on 2026-12-07 (relayed by the product lead: “I agree with ever
     - With no mail service, the Email column is hidden and the line `Email comes when your Admin sets up mail.` shows.
   - **Manage › Notifications (Admin):**
     - The same matrix as site defaults, starting from rule 3: push where rule 3 says push and inbox, and Email off for every event. Changing a default doesn’t touch anyone who already chose.
-    - **Push from this server** (self-hosted only): `Fetch text from this server` (default), `Sealed text`, or `Off`, as radio cards with the selected card on a `1.5px` ink ring.
+    - **Push from this server** (self-hosted only): `Fetch text from this server` (default), `Sealed text`, or `Off`, as radio cards with the selected card on a `1.5px` ink ring. Behaviour, relay status and states: *Push from a self-hosted Hum (#414)*.
     - **Delivery log:** sent, delivered and failed, kept 90 days, opened with `Open log`.
   - **Switches:** “on” is an **ink** track (`--text-primary`; Porcelain in dark), never the platform green, because green means a state (Functional Signal Rule). Android uses Material 3 switches in the same ink.
 - **States (board `409-04`, all on phones and web):**
@@ -2146,6 +2146,37 @@ Approved by Ife on 2026-12-07 (relayed by the product lead: “I agree with ever
   - use red for unread;
   - use the platform-green switch;
   - add a second inbox or a bell popover on phones.
+
+### Push from a self-hosted Hum (#414)
+
+Spec: Notifications rule 10, Scope row *Notifications* (“no readable record content leaves a self-hosted install”). Builds on *Notifications (#409)*. Boards `409-02` (lock screen with the placeholder and sealed text) and `409-03` (the Admin cards) already draw what you see. This section adds the behaviour and states those boards don’t show. Hum Cloud installs never show any of it: no card, no placeholder.
+
+- **What reaches the phone, by mode:**
+  - **Fetch text from this server (default):** the relay delivers a wake-up with no record content. iOS: a notification service extension fetches the text from the phone’s own server and rewrites the push before it shows. Android: a data message, then the app fetches and posts a local notification. Fetched in time, the push looks exactly like a Hum Cloud push (`409-02`, rule 8 copy).
+  - **Not fetched in time** (an install reachable only on site or over VPN, poor signal, or a server that doesn’t answer in time): the **placeholder**. Title `Hum`, body `New activity in Hum`. No site, code, title, count or person, on iOS or Android (`409-02` *Self-hosted · fetch failed*). The Android shade header is drawn by the system (`Hum · now`). It adds no site name, because the placeholder carries none.
+  - **Sealed text:** the short text (code, title, what happened) travels encrypted inside the push. The phone decrypts it with its own key and shows the same words as a Hum Cloud push. No fetch, so it works off site and over VPN. A phone that has no key yet (just signed in, or reinstalled before its key registered) shows the placeholder until it has one.
+  - **Off:** no pushes. Inbox, badges and email work as before.
+- **Placeholders never pile up:** one placeholder per phone per server. A new one replaces the last silently (iOS: same `apns-collapse-id` and `thread-id`; Android: same notification id, `setOnlyAlertOnce`), so the shade never shows a stack of identical `New activity in Hum` rows. A placeholder makes a sound or vibration only once until it’s opened or cleared. Pushes that did fetch their text show as their own rows beside it.
+- **Late text:** iOS leaves a delivered placeholder as it is. On Android, if the fetch finishes while the placeholder is still in the shade, the app replaces it in place with the real text, with no new sound. Either way, the inbox has the detail once the phone connects (rule 10).
+- **Tapping the placeholder** opens the `Inbox` tab at the top of the feed, not a record (it doesn’t name one). Online, the feed refreshes as usual. Offline, the inbox shows its offline state (`Showing what this phone had at 13:20. New notifications come when it reconnects.`). Tapping a fetched or sealed push opens its record, with the *isn’t on this phone yet* screen when needed (rule 9, `409-02`).
+- **Screen readers:** VoiceOver and TalkBack read the placeholder as `Hum, New activity in Hum`. Never add hidden text that names a record.
+- **Admin › Manage › Notifications › Push from this server (`409-03`):** the three radio cards keep their drawn copy. Changes under the cards:
+  - Under the group, a line says the scope: `Applies to every site on this server.` The mode belongs to the install (the relay registers each install), not to a site.
+  - **Relay status** under the cards: one line with a status dot, no tint unless something is wrong.
+    - `Connected to Hum's push relay · last push 09:41` (emerald dot, time in mono).
+    - `Registering this server with Hum's push relay…` (cobalt dot, static in Reduce Motion).
+    - `Can't reach Hum's push relay. Pushes wait in the inbox, and Hum keeps trying.` (amber dot and amber tint banner, the same anatomy as the limit banner). Add `Check that this server can reach the internet.` and `Try again`.
+    - `Hum's push relay is holding some pushes from this server (rate limit). The inbox has them.` (amber).
+  - **Switching to Off** confirms first (web `480px` dialog, iOS bottom confirm sheet, Android Material 3 system dialog): `Turn off push from this server?` / `Nobody on this server gets pushes on their phone. Inbox and email still work, and you can turn push back on here.` Buttons `Keep push` + `Turn off push` (primary, not destructive: nothing is lost).
+  - **Switching between Fetch and Sealed** needs no dialog. The toast says what changes: `Pushes now carry sealed text. Phones get their key the next time they open Hum.` or `Pushes now fetch their text from this server.`
+  - **Offline (web or phone):** the cards stay in place at `45%` disabled with a `No connection` note (*Actions that need a connection*).
+- **Each person’s settings when the server’s push is Off** (*Your account › Notifications*, phones *Settings › Notifications*): the `Push` column (web) or the `Push` rows (phones) are hidden, as the Email column is without mail. The line reads `Your Admin has turned off push on this server. Your inbox keeps every notification.` Quiet hours stay visible but read `Quiet hours apply again when push is back on.`
+- **Android force-stop caveat (phones, self-hosted, Fetch or Sealed):** a footnote under the phone’s *Settings › Notifications* list: `If Hum is force-stopped in Android settings, pushes stop until you open Hum again.` (`meta`, `--text-secondary`). iOS shows no such line.
+- **Delivery log (rule 11):** placeholder rows read `Delivered · placeholder (the phone couldn't reach this server in time)` when the phone reports a failed fetch. Otherwise the sent, delivered and failed statuses stay as before.
+- **Long text / 200%:** the radio cards stack their text under the radio, and the relay status line wraps after the dot. The placeholder is short by design and never truncates.
+- **Captures for the build PR:** iPhone lock screen and Android shade, light and dark, each with a fetched push, the placeholder and a sealed push. Also two placeholders replacing one another (still one row), the Admin card with each relay status, the Off dialog on all three platforms, a person’s settings with push Off, and the Android footnote.
+- **Do:** keep the placeholder identical everywhere; let the inbox be where the detail lives; say why a push looked empty (the Fetch card copy and the delivery log).
+- **Don’t:** put a site, code, count or name in the placeholder; stack placeholders; show this card or the caveat on Hum Cloud; use red for the relay status (it’s a delivery state, not a record error).
 
 ### Comments, mentions and messages to the requester (#410)
 
