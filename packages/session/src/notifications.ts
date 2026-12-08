@@ -213,6 +213,14 @@ export const NOTIFICATION_EVENTS = {
     what: "session.notifications.what.requestDecided",
     statusPage: true,
   },
+  requester_message: {
+    record: "request",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "requester" },
+    what: "session.notifications.what.requesterMessage",
+    statusPage: true,
+  },
   /** Rule 3: a change of mine needs review, or my conflict is waiting. */
   conflict_waiting: {
     record: "sync_conflict",
