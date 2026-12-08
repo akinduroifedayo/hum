@@ -572,3 +572,57 @@ export function workOrderLabour(input: {
     excludes_labour: !access.cost,
   };
 }
+
+// A work order's cost (rule 6): labour, parts, services and other cost.
+
+/** One kind of cost on a work order: its amount and how many lines make it. */
+export interface CostKind {
+  amount: string;
+  lines: number;
+}
+
+export interface WorkOrderCost {
+  currency: string;
+  /** Hours for every reader; the amount only with labour access (rule 7). */
+  labour: { ms: number; lines: number; amount?: string };
+  parts: CostKind;
+  services: CostKind;
+  other: CostKind;
+  /** The kinds this reader may see, added up. */
+  total: string;
+  /** Rule 7: the total leaves labour out, so labour can't be worked out from it. */
+  excludes_labour: boolean;
+}
+
+/**
+ * A work order's cost from its labour as the reader sees it and its other
+ * kinds. Parts and services come from purchasing and stock (milestone 4) and
+ * other cost from rule 5; until they exist they are empty, never estimated.
+ */
+export function workOrderCost(
+  labour: WorkOrderLabour,
+  kinds: { parts?: CostKind; services?: CostKind; other?: CostKind } = {},
+): WorkOrderCost {
+  const none: CostKind = { amount: money(0n), lines: 0 };
+  const parts = kinds.parts ?? none;
+  const services = kinds.services ?? none;
+  const other = kinds.other ?? none;
+  const labourAmount = labour.excludes_labour ? undefined : labour.total_cost;
+  const total = [parts, services, other].reduce(
+    (sum, kind) => sum + hundredths(kind.amount),
+    labourAmount === undefined ? 0n : hundredths(labourAmount),
+  );
+  return {
+    currency: labour.currency,
+    labour: {
+      ms: labour.total_ms,
+      lines: labour.lines.length,
+      ...(labourAmount === undefined ? {} : { amount: labourAmount }),
+    },
+    parts,
+    services,
+    other,
+    total: money(total),
+    excludes_labour: labourAmount === undefined,
+  };
+}
