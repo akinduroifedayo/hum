@@ -442,6 +442,7 @@ export function currentCosts(
 export interface CategoryChange {
   id: string;
   from_category: string | null;
+  from_category_key?: string;
   to_category: string | null;
   reason: string;
   by_name: string;
@@ -520,11 +521,11 @@ export function workOrderLabour(input: {
         row?.replaces_id;
         row = byId.get(row.replaces_id)
       ) {
+        const previousKey = byId.get(row.replaces_id)?.category_key;
         corrections.unshift({
           id: row.id,
-          from_category: nameOf(
-            byId.get(row.replaces_id)?.category_key ?? null,
-          ),
+          from_category: nameOf(previousKey ?? null),
+          ...(previousKey ? { from_category_key: previousKey } : {}),
           to_category: nameOf(row.category_key),
           reason: row.reason ?? "",
           by_name: row.actor_name,

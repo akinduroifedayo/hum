@@ -1843,6 +1843,14 @@ td.wo-muted {
   border-bottom: 1px solid var(--border-hairline);
 }
 
+@media (max-width: 767px) {
+  .wo-time-entries .wo-time-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-sm);
+  }
+}
+
 .wo-time-person {
   display: flex;
   align-items: center;
@@ -2056,6 +2064,16 @@ td.wo-muted {
   align-items: center;
   gap: var(--space-sm);
   overflow-wrap: anywhere;
+}
+
+.wo-time-categories label:has(input:disabled),
+.wo-time-categories label input:disabled {
+  cursor: default;
+}
+
+.wo-time-current {
+  display: block;
+  font-weight: 400;
 }
 
 .wo-time-extra-category select {

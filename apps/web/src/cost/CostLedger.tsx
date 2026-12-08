@@ -4,7 +4,7 @@ import {
   type OtherCostLine,
   siteClock,
 } from "@hum/session";
-import { useId, useRef } from "react";
+import { type ReactNode, useId, useRef } from "react";
 import { costCopy as words } from "../cost-copy.ts";
 import {
   formatMoney,
@@ -12,6 +12,7 @@ import {
   type LedgerView,
 } from "../cost-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { timeCategoryIcon } from "../work-orders/TimeCategoryControl.tsx";
 import { mediaContentPath } from "../work-orders-api.ts";
 import { COST_KIND_ICONS } from "./CostReadout.tsx";
 
@@ -231,6 +232,21 @@ function Receipt({ url }: { url: string | null }) {
   );
 }
 
+export function TimeCategoryChip({
+  categoryKey,
+  children,
+}: {
+  categoryKey: string;
+  children: ReactNode;
+}) {
+  return (
+    <span className="cost-category-chip cost-category-icon">
+      <Icon id={timeCategoryIcon(categoryKey)} size={14} />
+      <span>{children}</span>
+    </span>
+  );
+}
+
 /**
  * A time category's corrections, newest first: who, when and why, over the
  * struck original (rule 8). No money, so Time shows it too.
@@ -256,7 +272,13 @@ export function CategoryHistory({
           {change.from_category ? (
             <div className="cost-row-meta">
               <Icon id="history" size={14} />
-              <del>{change.from_category}</del>
+              <del className="cost-category-icon">
+                <Icon
+                  id={timeCategoryIcon(change.from_category_key ?? "")}
+                  size={14}
+                />
+                <span>{change.from_category}</span>
+              </del>
             </div>
           ) : null}
         </li>

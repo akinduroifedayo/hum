@@ -5,10 +5,9 @@ import {
 } from "@hum/session";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
-import { CategoryHistory } from "../cost/CostLedger.tsx";
+import { CategoryHistory, TimeCategoryChip } from "../cost/CostLedger.tsx";
 import type { CostApi, TimeCategoryFailure } from "../cost-api.ts";
 import { costCopy as words } from "../cost-copy.ts";
-import { timeCategoryText } from "../cost-model.ts";
 import {
   categoryCorrection,
   correctionProblem,
@@ -18,6 +17,7 @@ import {
   timeEntryRows,
 } from "../time-category-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
+import { TimeCategoryControl } from "./TimeCategoryControl.tsx";
 
 /**
  * Time entries under Time worked with their category and its history, and a
@@ -98,7 +98,9 @@ export function TimeEntries({
               <div className="cost-row-text">
                 <span className="wo-time-person">
                   <span className="wo-time-person-name">{row.personName}</span>
-                  <span className="cost-category-chip">{row.category}</span>
+                  <TimeCategoryChip categoryKey={row.categoryKey}>
+                    {row.category}
+                  </TimeCategoryChip>
                 </span>
                 {row.corrections.length > 0 ? (
                   <CategoryHistory
@@ -210,7 +212,8 @@ function CorrectCategoryDialog({
   const refused =
     failure !== null &&
     refreshesEntry(failure) &&
-    failure !== "time_category_changed";
+    failure !== "time_category_changed" &&
+    failure !== "work_order_time_category_invalid";
   const blocked = stale || refused || !Array.isArray(categories);
   let problem: string | null = null;
   if (stale) problem = words.timeChanged;
@@ -266,38 +269,26 @@ function CorrectCategoryDialog({
         <>
           <p className="cost-row-meta">
             <span>{entry.personName}</span>
-            <span className="cost-category-chip">{entry.category}</span>
+            <TimeCategoryChip categoryKey={entry.categoryKey}>
+              {entry.category}
+            </TimeCategoryChip>
             <span className="wo-mono-reading">{entry.duration}</span>
           </p>
-          <Row
-            label={words.category}
+          <TimeCategoryControl
+            categories={live}
+            selected={category}
+            current={entry.categoryKey}
+            disabled={disabled || !online}
             error={
               tried || failure === "work_order_time_category_invalid"
                 ? categoryError
                 : null
             }
-          >
-            {(control) => (
-              <select
-                {...control}
-                className="hum-input at-input"
-                required
-                disabled={disabled}
-                value={category}
-                onChange={(event) => {
-                  setCategory(event.target.value);
-                  setFailure(null);
-                }}
-              >
-                <option value="">{words.chooseCategory}</option>
-                {live.map((item) => (
-                  <option key={item.key} value={item.key}>
-                    {timeCategoryText(item)}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Row>
+            onChoose={(key) => {
+              setCategory(key);
+              setFailure(null);
+            }}
+          />
           <Row
             label={words.reason}
             error={tried || failure === "invalid" ? reasonError : null}
@@ -342,7 +333,9 @@ function CorrectCategoryDialog({
             <button
               type="submit"
               className="hum-btn hum-btn--primary"
-              disabled={disabled || !online}
+              disabled={
+                disabled || !online || Boolean(categoryError || reasonError)
+              }
             >
               {saving ? words.saving : words.save}
             </button>

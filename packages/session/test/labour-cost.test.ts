@@ -342,6 +342,7 @@ describe("a work order's labour (rules 3, 7 and 8)", () => {
       {
         id: corrected.id,
         from_category: "Overtime",
+        from_category_key: "overtime",
         to_category: "Travel",
         reason: "Drive to the Northside warehouse",
         by_name: "Sam Kim",

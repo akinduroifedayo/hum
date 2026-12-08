@@ -232,6 +232,9 @@ function categoryChangeOf(value: unknown): CategoryChange | null {
   return {
     id: value.id,
     from_category: value.from_category,
+    ...(isText(value.from_category_key)
+      ? { from_category_key: value.from_category_key }
+      : {}),
     to_category: value.to_category,
     reason: value.reason,
     by_name: value.by_name,
