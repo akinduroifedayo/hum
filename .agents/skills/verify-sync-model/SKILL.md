@@ -84,7 +84,7 @@ When a PR changes what a covered step does on purpose:
 
 ## Coverage
 
-Sync commit: `1dd52fca8358dd8a1e840f3ab1489d588801a4c8`. `HumSync.tla` was last confirmed to describe the code below at this commit. `--touches <sync commit>` lists what changed since.
+Sync commit: `a8eea0baf433d2f2be5c0ffdc5898208c2edbea6`. `HumSync.tla` was last confirmed to describe the code below at this commit. `--touches <sync commit>` lists what changed since.
 
 | Model action | Code |
 | --- | --- |
