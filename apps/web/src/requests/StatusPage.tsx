@@ -269,11 +269,9 @@ function RefusedChanges({
                 </a>
               </p>
             ) : null}
+            {/* Hum keeps the refusal, so only an unsent correction is lost on leaving. */}
             {!view.correct ? (
-              <>
-                <p className="req-muted">{words.refusalPrivate}</p>
-                <p className="req-muted">{words.refusalLeaves}</p>
-              </>
+              <p className="req-muted">{words.refusalPrivate}</p>
             ) : null}
             {correcting === refusal.change_id ? (
               <form
