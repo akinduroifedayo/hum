@@ -216,6 +216,7 @@ export interface PmStep {
 
 export type PmScheduleErrorCode =
   | PmPlanError
+  | "trigger_out_of_range"
   | "day_behind"
   | "no_meter"
   | "no_open_work_order"
@@ -664,12 +665,29 @@ function score(
 
 /** A new PM's first due point: one interval from its start, moved on by whole intervals until it is not behind `now`. */
 function firstDue(start: number, interval: number, now: number) {
-  const k = Math.max(0, Math.ceil((now - start) / interval) - 1);
-  let from = start + k * interval;
-  // Settle any float error: the earliest whole step whose due point isn't behind now.
-  while (from > start && from >= now) from -= interval;
-  while (from + interval < now) from += interval;
-  return { start: from, next: from + interval };
+  const distance = now - start;
+  const intervals = Number.isFinite(distance)
+    ? distance / interval
+    : now / interval - start / interval;
+  const steps = Math.max(0, Math.ceil(intervals) - 1);
+  const advance = steps * interval;
+  let from = Number.isFinite(advance)
+    ? start + advance
+    : now - (intervals - steps) * interval;
+  if (!Number.isFinite(from)) throw new PmScheduleError("trigger_out_of_range");
+  while (from > start && from >= now) {
+    const previous = Math.max(start, from - interval);
+    if (previous === from) throw new PmScheduleError("trigger_out_of_range");
+    from = previous;
+  }
+  let next = from + interval;
+  while (next < now && next > from) {
+    from = next;
+    next = from + interval;
+  }
+  if (!Number.isFinite(next) || next <= from)
+    throw new PmScheduleError("trigger_out_of_range");
+  return { start: from, next };
 }
 
 /** The next fixed step strictly ahead of `now`, from a due point (PM rule 3, Never behind). */

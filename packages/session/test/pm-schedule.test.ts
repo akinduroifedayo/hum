@@ -686,6 +686,35 @@ describe("Switched off (#516; GLOSSARY, Ife's decision on #520)", () => {
 });
 
 describe("never behind and one cycle per due point (#516, verifier on #567)", () => {
+  it("finds a finite first due reading across an overflowing distance", () => {
+    const p = new Plant();
+    const limit = Number.MAX_VALUE;
+    p.asset("pump-1", limit);
+    p.add("hours", {
+      kind: "asset",
+      time: null,
+      meter: meter(limit, -limit),
+      asset_ids: ["pump-1"],
+    });
+    assert.equal(p.pm("hours").meter_start, 0);
+    assert.equal(p.pm("hours").meter_due, limit);
+  });
+
+  it("refuses a meter interval too small to make a representable next step", () => {
+    const p = new Plant();
+    p.asset("pump-1", 1e30);
+    assert.throws(
+      () =>
+        p.add("hours", {
+          kind: "asset",
+          time: null,
+          meter: meter(1, 1e30),
+          asset_ids: ["pump-1"],
+        }),
+      { code: "trigger_out_of_range" },
+    );
+  });
+
   it("a skip-ahead on a paused floating PM holds when the asset returns (PM rules 8 and 9, model trace)", () => {
     const p = new Plant();
     p.asset("pump-1");
