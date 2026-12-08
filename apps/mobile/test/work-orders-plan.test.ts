@@ -308,6 +308,7 @@ describe("assign and schedule on the phone (#157)", () => {
     );
     assert.deepEqual(view, {
       dayShift: "Thu 3 Dec · Day shift",
+      dayShiftParts: ["Thu 3 Dec", "Day shift"],
       needsDayAndShift: false,
       hours: "06:00–14:00 · start time not set",
       duration: "2.5 h",

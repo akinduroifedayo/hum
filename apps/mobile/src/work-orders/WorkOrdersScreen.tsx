@@ -1729,6 +1729,7 @@ function WorkOrderPage({
                         key="day"
                         label={words.dayAndShift}
                         value={plan.dayShift}
+                        parts={plan.dayShiftParts}
                         sub={plan.hours}
                         warn={plan.needsDayAndShift}
                       />
@@ -3941,15 +3942,19 @@ function PlanMetaLine({
 function Fact({
   label,
   value,
+  parts,
   sub,
   warn = false,
 }: {
   label: string;
   value: string;
+  /** Separate values in one fact: spoken apart, stacked at large text (#502). */
+  parts?: readonly string[];
   sub?: string | null;
   warn?: boolean;
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
   return (
     <View style={styles.row}>
       <View style={styles.fill}>
@@ -3959,8 +3964,12 @@ function Fact({
         {warn ? (
           <Warning type="body-large">{value}</Warning>
         ) : (
-          <HumText type="body-large" color={colors.textPrimary}>
-            {value}
+          <HumText
+            type="body-large"
+            color={colors.textPrimary}
+            accessibilityLabel={parts?.join(", ")}
+          >
+            {parts ? metaLine(parts, large) : value}
           </HumText>
         )}
         {sub ? (

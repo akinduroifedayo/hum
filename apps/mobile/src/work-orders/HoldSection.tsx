@@ -21,6 +21,7 @@ import { PrimaryButton, TextButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
+import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import {
   type PhoneHoldPanelView,
@@ -318,6 +319,36 @@ export function PhoneTimeStrip({
 }
 
 /**
+ * A hold sheet's title and Cancel. At accessibility sizes Cancel sits on its
+ * own line above the title, so it stays on screen (#502); the title still
+ * comes first to the screen reader.
+ */
+function SheetHeader({
+  title,
+  cancel,
+  onClose,
+}: {
+  title: string;
+  cancel: string;
+  onClose: () => void;
+}) {
+  const { colors, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
+  return (
+    <View style={[styles.sheetHeader, large && styles.sheetHeaderStacked]}>
+      <HumText
+        type="title-section"
+        color={colors.textPrimary}
+        style={styles.sheetTitle}
+      >
+        {title}
+      </HumText>
+      <TextButton label={cancel} onPress={onClose} />
+    </View>
+  );
+}
+
+/**
  * Put on hold modal sheet (#144-23 / #145-15).
  * Requires a reason, optional note, names running timers that stop,
  * preserves selections on failure with Retry, and works offline.
@@ -381,17 +412,13 @@ export function PutOnHoldSheet({
             },
           ]}
         >
-          <View style={styles.sheetHeader}>
-            <HumText type="title-section" color={colors.textPrimary}>
-              {t("mobile.work-orders.HoldSection.PutOnHoldSheet", {
-                codeOf: codeOf(order),
-              })}
-            </HumText>
-            <TextButton
-              label={t("mobile.work-orders.HoldSection.PutOnHoldSheet.label")}
-              onPress={onClose}
-            />
-          </View>
+          <SheetHeader
+            title={t("mobile.work-orders.HoldSection.PutOnHoldSheet", {
+              codeOf: codeOf(order),
+            })}
+            cancel={t("mobile.work-orders.HoldSection.PutOnHoldSheet.label")}
+            onClose={onClose}
+          />
 
           <ScrollView
             style={styles.sheetScroll}
@@ -595,17 +622,13 @@ export function ManualTimeSheet({
             },
           ]}
         >
-          <View style={styles.sheetHeader}>
-            <HumText type="title-section" color={colors.textPrimary}>
-              {t("mobile.work-orders.HoldSection.ManualTimeSheet", {
-                codeOf: codeOf(order),
-              })}
-            </HumText>
-            <TextButton
-              label={t("mobile.work-orders.HoldSection.ManualTimeSheet.label")}
-              onPress={onClose}
-            />
-          </View>
+          <SheetHeader
+            title={t("mobile.work-orders.HoldSection.ManualTimeSheet", {
+              codeOf: codeOf(order),
+            })}
+            cancel={t("mobile.work-orders.HoldSection.ManualTimeSheet.label")}
+            onClose={onClose}
+          />
 
           <View style={styles.sheetContent}>
             <HumText type="body" color={colors.textSecondary}>
@@ -846,7 +869,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: spacing.sm,
     marginBottom: spacing.sm,
+  },
+  sheetHeaderStacked: {
+    flexDirection: "column-reverse",
+    alignItems: "flex-end",
+    gap: 0,
+  },
+  sheetTitle: {
+    flexShrink: 1,
+    alignSelf: "stretch",
   },
   sheetScroll: {
     flexGrow: 0,

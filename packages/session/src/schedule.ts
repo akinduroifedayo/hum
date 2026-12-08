@@ -831,11 +831,18 @@ export function dayAndShift(
   plan: Pick<WorkOrderPlan, "scheduled_day" | "scheduled_shift_id">,
   shifts: readonly Pick<SiteShift, "id" | "name">[],
 ): string | null {
+  return dayAndShiftParts(plan, shifts)?.join(" · ") ?? null;
+}
+
+/** `["Thu 3 Dec", "Day shift"]`, or the day alone; null when not scheduled. */
+export function dayAndShiftParts(
+  plan: Pick<WorkOrderPlan, "scheduled_day" | "scheduled_shift_id">,
+  shifts: readonly Pick<SiteShift, "id" | "name">[],
+): string[] | null {
   if (plan.scheduled_day === null) return null;
   const shift = shifts.find((s) => s.id === plan.scheduled_shift_id);
-  return shift
-    ? `${dayLabel(plan.scheduled_day)} · ${shift.name}`
-    : dayLabel(plan.scheduled_day);
+  const day = dayLabel(plan.scheduled_day);
+  return shift ? [day, shift.name] : [day];
 }
 
 /** `06:00–14:00 · start time not set`, or `06:00–14:00 · starts 07:30`. */

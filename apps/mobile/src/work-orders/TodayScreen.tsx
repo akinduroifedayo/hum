@@ -33,7 +33,7 @@ import { workOrderPill } from "./media.ts";
 import { codeOf, metaLine, placeParts, unbroken } from "./model.ts";
 import { OnTheSpotSheet } from "./OnTheSpotSheet";
 import { promptTodayStart, todayStartChanged } from "./TodayStart";
-import type { TodayRow } from "./today.ts";
+import { type TodayRow, todaySummaryParts } from "./today.ts";
 import {
   type PhoneWorkOrders,
   StatusChip,
@@ -63,7 +63,8 @@ export function TodayScreen({
   onCloseOnSpot: () => void;
   showOnSpotLink: boolean;
 }) {
-  const { colors } = useShell();
+  const { colors, fontScale } = useShell();
+  const large = fontScale >= largeTextScale;
   const status = useShellStatus();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -127,16 +128,16 @@ export function TodayScreen({
     (sum, row) => sum + (row.order.estimated_hours ?? 0),
     0,
   );
-  const summary = [
-    dayLabel(shift?.day ?? today),
-    shift?.shift.name,
-    shift?.crew.name,
-    count > 0
-      ? `${count} ${count === 1 ? "job" : "jobs"}${hours > 0 ? `, ${Number(hours.toFixed(1))} h` : ""}`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const summary = metaLine(
+    todaySummaryParts({
+      day: shift?.day ?? today,
+      shift: shift?.shift.name,
+      crew: shift?.crew.name,
+      count,
+      hours,
+    }),
+    large,
+  );
   const offline = status.connection === "offline";
   const savedAt =
     source.lastSyncedAt === null
