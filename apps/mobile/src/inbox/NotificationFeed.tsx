@@ -1,4 +1,9 @@
-import { type NotificationFilter, type Role, spokenText } from "@hum/session";
+import {
+  type NotificationFilter,
+  notificationSettingsCopy,
+  type Role,
+  spokenText,
+} from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -49,6 +54,7 @@ export interface PhoneNotifications {
    * this runs a sync; the fetching screen opens the record once it lands.
    */
   fetchRecord: () => void;
+  openSettings?: () => void;
 }
 
 export type InboxList = "requests" | "conflicts";
@@ -272,7 +278,14 @@ function Feed({
           icon="bell"
           title={copy.emptyTitle}
           body={copy.emptyBody}
-          action={null}
+          action={
+            feed.openSettings
+              ? {
+                  label: notificationSettingsCopy.choose,
+                  onPress: feed.openSettings,
+                }
+              : null
+          }
         />
       ) : (
         sections.map((section) => (
