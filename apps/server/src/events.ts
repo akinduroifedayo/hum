@@ -50,7 +50,7 @@ export async function emitEvent(
      SELECT s.organisation_id, s.id, $2, $3, $4::uuid, a.actor,
             (SELECT p.id FROM person p WHERE p.id::text = a.actor),
             NULLIF(current_setting('hum.actor_role', true), ''),
-            a.source, current_setting('hum.made_offline', true) = 'true', $5::jsonb
+            a.source, coalesce(current_setting('hum.made_offline', true) = 'true', false), $5::jsonb
      FROM site s,
           (SELECT coalesce(current_setting('hum.actor', true), '') AS actor,
                   coalesce(NULLIF(current_setting('hum.source', true), ''), 'person') AS source) a
