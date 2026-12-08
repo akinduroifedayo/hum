@@ -25,13 +25,15 @@ export interface HoldReasons {
   version: number;
 }
 
+// DESIGN.md *Hold reasons* names (#372). The shorter names before them
+// (`.2`-`.5`) stay in the catalog for sites and holds that kept them.
 export const DEFAULT_HOLD_REASONS: readonly HoldReason[] = perLanguage(() =>
   [
     ["parts", t("session.work-order-time.DEFAULT_HOLD_REASONS")],
-    ["machine_access", t("session.work-order-time.DEFAULT_HOLD_REASONS.2")],
-    ["vendor", t("session.work-order-time.DEFAULT_HOLD_REASONS.3")],
-    ["approval", t("session.work-order-time.DEFAULT_HOLD_REASONS.4")],
-    ["information", t("session.work-order-time.DEFAULT_HOLD_REASONS.5")],
+    ["machine_access", t("session.work-order-time.DEFAULT_HOLD_REASONS.6")],
+    ["vendor", t("session.work-order-time.DEFAULT_HOLD_REASONS.7")],
+    ["approval", t("session.work-order-time.DEFAULT_HOLD_REASONS.8")],
+    ["information", t("session.work-order-time.DEFAULT_HOLD_REASONS.9")],
   ].map(([key, name]) => ({
     key: key as string,
     name: name as string,

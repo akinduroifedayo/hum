@@ -624,6 +624,11 @@ export const session = {
   "session.work-order-time.DEFAULT_HOLD_REASONS.3": "Vendor",
   "session.work-order-time.DEFAULT_HOLD_REASONS.4": "Approval",
   "session.work-order-time.DEFAULT_HOLD_REASONS.5": "Information",
+  "session.work-order-time.DEFAULT_HOLD_REASONS.6":
+    "Waiting for machine access",
+  "session.work-order-time.DEFAULT_HOLD_REASONS.7": "Waiting for vendor",
+  "session.work-order-time.DEFAULT_HOLD_REASONS.8": "Waiting for approval",
+  "session.work-order-time.DEFAULT_HOLD_REASONS.9": "Waiting for information",
   "session.work-orders.workTypeLabels.breakdown": "Breakdown",
   "session.work-orders.workTypeLabels.corrective": "Corrective",
   "session.work-orders.workTypeLabels.preventive": "Preventive",

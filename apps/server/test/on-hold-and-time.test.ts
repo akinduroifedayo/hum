@@ -149,10 +149,10 @@ test("hold reasons: everyone reads the site's list, defaults first; an Admin add
     first.body.reasons?.map((r) => r.name),
     [
       "Waiting for parts",
-      "Machine access",
-      "Vendor",
-      "Approval",
-      "Information",
+      "Waiting for machine access",
+      "Waiting for vendor",
+      "Waiting for approval",
+      "Waiting for information",
     ],
   );
 

@@ -150,6 +150,14 @@ test("upgrade preserves legacy records byte-for-byte for rollback and translates
   const seeds = (await db.pool.query("SELECT * FROM hum_starter_messages()"))
     .rows;
   const expected = [
+    // The names before #372 stay seeded, so lists and holds that kept one
+    // stay keyed; the current defaults are seeded beside them.
+    ...[
+      ["machine_access", "Machine access"],
+      ["vendor", "Vendor"],
+      ["approval", "Approval"],
+      ["information", "Information"],
+    ].map(([key, name]) => ["hold", "hold", key, name]),
     ...DEFAULT_HOLD_REASONS.map(({ key, name }) => ["hold", "hold", key, name]),
     ...Object.entries(DEFAULT_PICK_LISTS).flatMap(([kind, lists]) =>
       Object.entries(lists).flatMap(([field, entries]) =>
@@ -207,6 +215,124 @@ test("upgrade preserves legacy records byte-for-byte for rollback and translates
       "Late offline entry",
     );
   });
+});
+
+test("hold reasons seed DESIGN.md's names; lists and holds that kept the old names keep them and their keys (#372)", async (t) => {
+  const db = await freshDatabase();
+  t.after(() => db.close());
+  const legacyNames: Record<string, string> = {
+    machine_access: "Machine access",
+    vendor: "Vendor",
+    approval: "Approval",
+    information: "Information",
+  };
+  const { fresh, kept } = await withActor(
+    db.pool,
+    "sample-admin",
+    async (tx) => {
+      const org = await createRecord(tx, "organisation", {
+        name: "Example Works",
+      });
+      const site = async (name: string, code: string) => {
+        const s = await createRecord(tx, "site", {
+          organisation_id: org.id,
+          name,
+          code,
+          time_zone: "UTC",
+          currency: "USD",
+        });
+        const hall = await createRecord(tx, "location", {
+          site_id: s.id,
+          name: "West Hall",
+        });
+        const order = await createRecord(tx, "work_order", {
+          site_id: s.id,
+          location_id: hall.id,
+          title: "Inspect pump",
+          work_type: "breakdown",
+          status: "approved",
+          urgency: "high",
+          priority: 1,
+          target_from: new Date(),
+          finish_by: new Date(Date.now() + 3_600_000),
+        });
+        return { site: s, order };
+      };
+      const hold = (at: { site: { id: string }; order: { id: string } }) =>
+        createRecord(tx, "work_order_hold", {
+          site_id: at.site.id,
+          work_order_id: at.order.id,
+          reason_key: "vendor",
+          reason: "",
+          from_status: "approved",
+          held_by_name: "",
+          started_at: new Date(),
+        });
+      const fresh = await site("West Plant", "WP");
+      const kept = await site("East Plant", "EP");
+      // A list saved with the names shipped before #372.
+      await createRecord(tx, "site_hold_reasons", {
+        site_id: kept.site.id,
+        reasons: JSON.stringify(
+          DEFAULT_HOLD_REASONS.map((r) => ({
+            ...r,
+            name: legacyNames[r.key] ?? r.name,
+          })),
+        ),
+      });
+      await hold(fresh);
+      await hold(kept);
+      return { fresh: fresh.site.id, kept: kept.site.id };
+    },
+  );
+
+  const defaults = (
+    await db.pool.query("SELECT hum_default_hold_reasons() AS r")
+  ).rows[0].r as { key: string; name: string }[];
+  assert.deepEqual(
+    defaults.map((r) => r.name),
+    [
+      "Waiting for parts",
+      "Waiting for machine access",
+      "Waiting for vendor",
+      "Waiting for approval",
+      "Waiting for information",
+    ],
+  );
+  assert.deepEqual(
+    defaults.map((r) => [r.key, r.name]),
+    DEFAULT_HOLD_REASONS.map((r) => [r.key, r.name]),
+  );
+
+  const holds = (
+    await db.pool.query(
+      "SELECT site_id, reason, reason_message_key FROM work_order_hold",
+    )
+  ).rows;
+  const holdAt = (site: string) => holds.find((h) => h.site_id === site);
+  assert.equal(holdAt(fresh)?.reason, "Waiting for vendor");
+  assert.equal(
+    recordText(holdAt(fresh)?.reason_message_key, ""),
+    "Waiting for vendor",
+  );
+  assert.equal(holdAt(kept)?.reason, "Vendor");
+  assert.equal(recordText(holdAt(kept)?.reason_message_key, ""), "Vendor");
+
+  const row = (
+    await db.pool.query(
+      "SELECT name_keys FROM site_hold_reasons WHERE site_id = $1",
+      [kept],
+    )
+  ).rows[0];
+  for (const [key, name] of Object.entries(legacyNames))
+    assert.equal(recordText(row.name_keys[key], ""), name);
+  const history = (
+    await db.pool.query(
+      "SELECT hum_historical_name_keys(true, $1, 'infinity') AS k",
+      [kept],
+    )
+  ).rows[0].k;
+  assert.deepEqual(history, row.name_keys);
 });
 
 test("historical settings audit shows actual edits and uses each revision's starter keys", async (t) => {
@@ -283,7 +409,7 @@ test("historical settings audit shows actual edits and uses each revision's star
   const parts = pseudo("Waiting for parts");
   const retired = pseudo("{name} (retired)").replace("{name}", parts);
   assert.deepEqual(await fields(holds.id), [
-    [[pseudo("Vendor"), "Outside service"]],
+    [[pseudo("Waiting for vendor"), "Outside service"]],
     [[parts, retired]],
     [[retired, parts]],
     [[parts, "Custom delivery"]],
@@ -314,7 +440,7 @@ test("an Admin can save translated defaults, rename one and rename it back, whil
       const { reasons, version } = await get();
       assert.equal(
         reasons.find((r) => r.key === "approval")?.name,
-        pseudo("Approval"),
+        pseudo("Waiting for approval"),
       );
       const response = await h.app.request(route, {
         method: "PUT",
@@ -362,7 +488,7 @@ test("an Admin can save translated defaults, rename one and rename it back, whil
   );
   assert.equal(
     words?.find((r) => r.key === "approval")?.name,
-    pseudo("Approval"),
+    pseudo("Waiting for approval"),
   );
 });
 

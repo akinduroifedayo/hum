@@ -91,10 +91,10 @@ describe("hold reasons (WO rule 9)", () => {
       liveHoldReasons(defaultHoldReasons.reasons).map((r) => r.name),
       [
         "Waiting for parts",
-        "Machine access",
-        "Vendor",
-        "Approval",
-        "Information",
+        "Waiting for machine access",
+        "Waiting for vendor",
+        "Waiting for approval",
+        "Waiting for information",
       ],
     );
     assert.equal(defaultHoldReasons.version, 0);
@@ -176,7 +176,10 @@ describe("hold reasons (WO rule 9)", () => {
     assert.deepEqual(
       savedHoldReasons(
         base,
-        [...all(false), { key: null, name: "vendor", retired: false }],
+        [
+          ...all(false),
+          { key: null, name: "waiting for vendor", retired: false },
+        ],
         opts,
       ),
       { error: "hold_reason_name_taken" },
