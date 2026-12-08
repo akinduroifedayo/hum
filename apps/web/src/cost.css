@@ -256,6 +256,14 @@ button.cost-tile:focus-visible {
   font-size: 11px;
   font-weight: 600;
 }
+.cost-category-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+}
+.cost-category-icon svg {
+  flex: none;
+}
 .cost-receipt {
   display: inline-flex;
 }

@@ -1,9 +1,10 @@
 import {
+  type CategoryChange,
   type OtherCostChange,
   type OtherCostLine,
   siteClock,
 } from "@hum/session";
-import { useId, useRef } from "react";
+import { type ReactNode, useId, useRef } from "react";
 import { costCopy as words } from "../cost-copy.ts";
 import {
   formatMoney,
@@ -11,6 +12,7 @@ import {
   type LedgerView,
 } from "../cost-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { timeCategoryIcon } from "../work-orders/TimeCategoryControl.tsx";
 import { mediaContentPath } from "../work-orders-api.ts";
 import { COST_KIND_ICONS } from "./CostReadout.tsx";
 
@@ -157,7 +159,9 @@ export function CostRow({
           {line.kind === "labour" ? (
             <>
               {line.category ? (
-                <span className="cost-category-chip">{line.category}</span>
+                <TimeCategoryChip categoryKey={line.categoryKey ?? ""}>
+                  {line.category}
+                </TimeCategoryChip>
               ) : null}
               <span className={line.running ? undefined : "wo-mono-reading"}>
                 {line.hours}
@@ -179,6 +183,9 @@ export function CostRow({
             </>
           )}
         </span>
+        {line.kind === "labour" && timeZone && line.corrections.length > 0 ? (
+          <CategoryHistory changes={line.corrections} timeZone={timeZone} />
+        ) : null}
         {other && timeZone && other.corrections.length > 0 ? (
           <CorrectionHistory
             changes={other.corrections}
@@ -224,6 +231,61 @@ function Receipt({ url }: { url: string | null }) {
     <span className="cost-receipt" role="img" aria-label={words.receipt}>
       <Icon id="receipt" size={14} />
     </span>
+  );
+}
+
+export function TimeCategoryChip({
+  categoryKey,
+  children,
+}: {
+  categoryKey: string;
+  children: ReactNode;
+}) {
+  return (
+    <span className="cost-category-chip cost-category-icon">
+      <Icon id={timeCategoryIcon(categoryKey)} size={14} />
+      <span>{children}</span>
+    </span>
+  );
+}
+
+/**
+ * A time category's corrections, newest first: who, when and why, over the
+ * struck original (rule 8). No money, so Time shows it too.
+ */
+export function CategoryHistory({
+  changes,
+  timeZone,
+}: {
+  changes: readonly CategoryChange[];
+  timeZone: string;
+}) {
+  return (
+    <ul className="cost-row-history" aria-label={words.correctionHistory}>
+      {[...changes].reverse().map((change) => (
+        <li key={change.id}>
+          <p>
+            {words.correction(
+              change.by_name,
+              siteClock(change.at, timeZone),
+              change.reason,
+            )}
+          </p>
+          {change.from_category ? (
+            <div className="cost-row-meta">
+              <Icon id="history" size={14} />
+              <del className="cost-category-icon">
+                <Icon
+                  id={timeCategoryIcon(change.from_category_key ?? "")}
+                  size={14}
+                />
+                <span>{change.from_category}</span>
+              </del>
+            </div>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 
