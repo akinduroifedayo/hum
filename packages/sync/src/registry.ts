@@ -458,6 +458,22 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     commands: requestCommandAction,
     hidden: ["token_hash", "device_hash", "ip_hash"],
   },
+  { table: "meter", scope: "site_id", ops: [], writable: [] },
+  {
+    table: "meter_reading",
+    scope: "site_id",
+    ops: ["create"],
+    writable: ["meter_id", "work_order_id", "value", "source", "recorded_at"],
+    needs: "recordMeterReading",
+    addOnly: true,
+  },
+  {
+    table: "meter_decision",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+    addOnly: true,
+  },
 ];
 
 export function needsFor(

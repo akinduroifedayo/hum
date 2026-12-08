@@ -37,6 +37,7 @@ import { createLabelsService } from "../src/labels.ts";
 import { createLabourService } from "../src/labour.ts";
 import { createLocationsService } from "../src/locations.ts";
 import { createMediaService } from "../src/media.ts";
+import { createMetersService } from "../src/meters.ts";
 import { createNameplateService } from "../src/nameplate.ts";
 import { createNotificationsService } from "../src/notification-inbox.ts";
 import { createNotificationSettingsService } from "../src/notification-settings.ts";
@@ -118,6 +119,7 @@ export function services(
     }),
     sites: createSitesService({ pool }),
     locations: createLocationsService({ pool }),
+    meters: createMetersService(pool),
     assets: createAssetsService({ pool }),
     comments: createCommentsService(pool),
     conflicts: createConflictsService({ pool, now }),

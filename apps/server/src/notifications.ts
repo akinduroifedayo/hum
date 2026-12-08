@@ -143,6 +143,7 @@ async function recipientsOf(
     }
     // Requesters and conflict authors are told elsewhere (status page,
     // Waiting for you), never by an inbox row.
+    case "none":
     case "requester":
     case "author":
       return [];
@@ -150,6 +151,7 @@ async function recipientsOf(
 }
 
 const RECORD_TABLES: Record<NotificationRecord, string> = {
+  meter_reading: "meter_reading",
   work_order: "work_order",
   request: "request",
   equipment_flag: "equipment_flag",

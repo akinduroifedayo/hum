@@ -119,6 +119,11 @@ import {
 } from "./events.ts";
 import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
 import {
+  parseMeterReading,
+  recordMeterReading,
+  settleLateReading,
+} from "./meters.ts";
+import {
   type createNameplateProofs,
   processNameplateProofs,
 } from "./nameplate.ts";
@@ -164,7 +169,8 @@ export interface SyncService {
    * (#177, Roles rule 8), sent with the session their access ended: each
    * change made for a work order still assigned to them, of a kind a guest
    * makes there (no files: their bytes can't follow), queued before the end,
-   * goes whole to the review queue and nowhere else. Its receipt names the
+   * goes whole to the review queue. A meter reading is also recorded as a
+   * held physical fact, excluded from forecasts until accepted. Its receipt names the
    * entry only, never the record. Every other change gets no receipt and
    * stays on the phone.
    */
@@ -309,7 +315,7 @@ function viewEpoch(
 
 /** A guest's view (#176): the work orders assigned to them, by id. */
 function guestViewEpoch(epoch: string, assigned: string): string {
-  return epochOf(`${epoch}:guest-v3:${assigned}`);
+  return epochOf(`${epoch}:guest-v4:${assigned}`);
 }
 
 /**
@@ -440,6 +446,7 @@ type ConflictRecord = {
   client_device_id: string;
   status: "open" | "resolved";
   resolution: string | null;
+  reject_reason: string | null;
   resolved_by: string | null;
   resolved_at: Date | null;
   resolved_change_id: string | null;
@@ -484,6 +491,7 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
   "comment",
   "comment_version",
   "work_order_other_cost",
+  "meter_reading",
   // A new file for a Closed or Cancelled work order, one on a Retired asset,
   // or one queued before its author's access ended (#177, WO rule 18). The
   // bytes of a file already attached and marked Missing are not an entry:
@@ -668,6 +676,17 @@ async function guestWorkOrderOf(
     return typeof value === "string" && UUID_TEXT.test(value) ? value : null;
   };
   switch (change.table) {
+    case "meter_reading": {
+      const meter = field("meter_id"),
+        order = field("work_order_id");
+      if (change.op !== "create" || !meter || !order) return null;
+      const found = await tx.client.query(
+        `SELECT 1 FROM work_order w JOIN meter m ON m.asset_id=w.asset_id AND m.site_id=w.site_id
+         WHERE w.id=$1 AND w.site_id=$2 AND m.id=$3 AND w.work_type='preventive' AND w.deleted_at IS NULL AND m.deleted_at IS NULL`,
+        [order, change.site_id, meter],
+      );
+      return found.rowCount ? order : null;
+    }
     case "work_order":
       return change.op === "command" ? change.record_id : null;
     case "work_order_closeout":
@@ -729,6 +748,15 @@ const GUEST_PULL: Readonly<
   Record<string, { where: string; row?: string; base?: string }>
 > = {
   site: { where: "x.id = $1" },
+  meter: {
+    where: `x.site_id=$1 AND EXISTS (SELECT 1 FROM work_order w WHERE w.site_id=$1 AND w.asset_id=x.asset_id AND w.work_type='preventive' AND w.assignee_ids ? $5::text)`,
+  },
+  meter_decision: {
+    where: `x.site_id=$1 AND EXISTS (SELECT 1 FROM meter_reading r WHERE r.site_id=x.site_id AND r.id=x.reading_id AND r.created_by=$5::text AND r.work_order_id IN ${GUEST_ASSIGNED})`,
+  },
+  meter_reading: {
+    where: `x.site_id=$1 AND x.created_by=$5::text AND x.work_order_id IN ${GUEST_ASSIGNED}`,
+  },
   site_guest: {
     where: "x.site_id = $1 AND x.person_id::text = $5",
     row: PERSON_NAME,
@@ -2065,6 +2093,28 @@ export function createSyncService({
     author: Author,
   ): Promise<Lateness> {
     if (!LATE_TABLES.has(entry.table)) return null;
+    if (entry.table === "meter_reading") {
+      // An ended guest's fact stays held even when its asset has retired.
+      if (
+        (await rolesForChange(tx, who, change)).guest &&
+        (await queuedBeforeAccessEnded(tx, who, change, author))
+      )
+        return { reason: "access_ended", at: await accessEndedAt(tx, who) };
+      if (!entryWorkOrderOf(entry.table, change)) {
+        const meter = change.fields.meter_id;
+        if (typeof meter === "string" && UUID_TEXT.test(meter)) {
+          const asset = await tx.client.query<{ retired_at: Date | null }>(
+            `SELECT CASE WHEN a.state='retired' THEN coalesce(
+               (SELECT max(e.created_at) FROM asset_event e WHERE e.asset_id=a.id AND e.site_id=a.site_id AND e.to_state='retired'),a.updated_at) END AS retired_at
+             FROM meter m JOIN asset a ON a.id=m.asset_id AND a.site_id=m.site_id
+             WHERE m.site_id=$1 AND m.id=$2 FOR SHARE OF a`,
+            [change.site_id, meter],
+          );
+          const at = asset.rows[0]?.retired_at;
+          if (at) return { reason: "retired", at };
+        }
+      }
+    }
     if (
       entry.table === "asset" &&
       change.op !== "create" &&
@@ -2164,9 +2214,9 @@ export function createSyncService({
   }
 
   /**
-   * Keeps the whole change as one late entry in the review queue, written
-   * nowhere else: no field, and no clash even if it would clash (WO rule
-   * 18). It notes what the record held for the entry's fields then.
+   * Keeps the whole change as one late entry with no field clash. Most wait
+   * for acceptance before they are written. A physical reading already
+   * exists when routed here (WO rule 18).
    */
   async function routeToReview(
     tx: ActorTx,
@@ -2186,6 +2236,7 @@ export function createSyncService({
     if (
       record &&
       change.op === "create" &&
+      entry.table !== "meter_reading" &&
       entry.table !== "work_order_closeout"
     )
       return refuse(change, "invalid", "record_already_exists");
@@ -2252,7 +2303,11 @@ export function createSyncService({
     if (!sent) return refuse(change, "unknown_record");
     const choice = parseLateChoice(conflict.late_choice);
     let resolution: "accepted" | "noted" | "rejected" = "rejected";
-    if (command.kind === "accept") {
+    if (entry.table === "meter_reading") {
+      // The review queue's own grant decides the late entry. Only finalization
+      // releases or voids its physical fact, after the normal Undo period.
+      resolution = command.kind === "accept" ? "accepted" : "rejected";
+    } else if (command.kind === "accept") {
       await lockBeforeReviewRecord(tx, entry, conflict, sent);
       const found = await tx.client.query<{ row: JsonRow }>(
         `SELECT to_jsonb(t) AS row FROM ${ident(entry.table)} t
@@ -2518,6 +2573,7 @@ export function createSyncService({
         return false;
       const reviewer = conflict.resolved_by ?? "";
       if (
+        conflict.table_name !== "meter_reading" &&
         conflict.resolution === "accepted" &&
         !(await applyDecision(tx, conflict, reviewer))
       ) {
@@ -2527,6 +2583,22 @@ export function createSyncService({
       await tx.client.query("SELECT set_config('hum.actor', $1, true)", [
         reviewer,
       ]);
+      if (conflict.table_name === "meter_reading") {
+        const actorTx = { client: tx.client, actor: reviewer };
+        const held = await rolesAt(tx.client, reviewer, conflict.site_id);
+        await actAs(actorTx, held, "settleAnyConflict");
+        if (
+          !(await settleLateReading(
+            actorTx,
+            conflict.site_id,
+            conflict.record_id,
+            conflict.resolution === "rejected" ? conflict.reject_reason : null,
+          ))
+        ) {
+          await reopen(tx, conflict.id);
+          return true;
+        }
+      }
       await updateRecord(tx, "sync_conflict", conflict.id, {
         undo_until: null,
         undo_held_until: null,
@@ -2907,7 +2979,11 @@ export function createSyncService({
       }
     } else if (needs !== "membership") {
       const held = await rolesForChange(tx, who, change);
-      if (!mayDo(held, needs)) return refuse(change, "not_allowed");
+      if (
+        !(held.guest && entry.table === "meter_reading") &&
+        !mayDo(held, needs)
+      )
+        return refuse(change, "not_allowed");
       await actAs(tx, held, needs, {
         siteId: change.site_id,
         madeAt: deviceTime(change.made_at),
@@ -2921,6 +2997,12 @@ export function createSyncService({
     );
     if (unwritable) return refuse(change, "field_not_writable", unwritable);
     const late = await lateness(tx, who, entry, change, author);
+    if (entry.table === "meter_reading") {
+      const heldGuest =
+        late?.reason === "access_ended" &&
+        (await rolesForChange(tx, who, change)).guest === true;
+      return fileReading(tx, who, entry, change, late, heldGuest);
+    }
     if (late) return routeToReview(tx, who, entry, change, late);
 
     await tx.client.query("SAVEPOINT apply_change");
@@ -3058,7 +3140,11 @@ export function createSyncService({
       const needs = isCommentPhoto(change)
         ? "commentOnRecords"
         : needsFor(entry, change.op);
-      if (needs === "membership" || !mayDo(guest, needs)) return null;
+      if (
+        needs === "membership" ||
+        (entry.table !== "meter_reading" && !mayDo(guest, needs))
+      )
+        return null;
       const unwritable = Object.keys(change.fields).some(
         (f) =>
           !entry.writable.includes(f) &&
@@ -3087,6 +3173,49 @@ export function createSyncService({
     return assigned.rows.length ? entry : null;
   }
 
+  async function fileReading(
+    tx: ActorTx,
+    who: Identity,
+    entry: SyncedTable,
+    change: Change,
+    late: Lateness,
+    held: boolean,
+  ): Promise<Receipt> {
+    const input = parseMeterReading(
+      change.record_id,
+      change.fields,
+      deviceTime(change.made_at),
+    );
+    if (!input) return refuse(change, "invalid", "meter_input_invalid");
+    const result = await recordMeterReading(tx, change.site_id, input, held);
+    if ("error" in result)
+      return refuse(
+        change,
+        result.error === "role_refused"
+          ? "not_allowed"
+          : result.error === "not_found"
+            ? "unknown_record"
+            : "invalid",
+        result.error,
+      );
+    if (!result.created) {
+      const existing = await tx.client.query<{ id: string }>(
+        `SELECT id FROM sync_conflict WHERE site_id=$1 AND table_name='meter_reading' AND record_id=$2
+         AND client_person_id=$3 AND route='review_queue'`,
+        [change.site_id, input.id, who.person_id],
+      );
+      if (existing.rows[0])
+        return bareLate(change.change_id, existing.rows[0].id);
+    } else if (late) return routeToReview(tx, who, entry, change, late);
+    return {
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: 1,
+      field_versions: {},
+      conflicts: [],
+    };
+  }
+
   async function pushEndedOne(
     who: EndedGuest,
     change: Change,
@@ -3103,8 +3232,8 @@ export function createSyncService({
       }>(
         `SELECT p.access_generation, p.access_ended_at,
                 hum_ended_guest_site($2::uuid) AS site_id
-         FROM person p WHERE p.id = $1 FOR SHARE`,
-        [who.person_id, who.session_id],
+         FROM person p JOIN auth_session a ON a.person_id=p.id AND a.id=$2 AND a.device_id=$3 WHERE p.id = $1 FOR SHARE OF p`,
+        [who.person_id, who.session_id, who.device_id],
       );
       const person = author.rows[0];
       if (!person?.access_ended_at || person.site_id !== who.site_id)
@@ -3130,6 +3259,15 @@ export function createSyncService({
         made.getTime() > person.access_ended_at.getTime() + DEVICE_SKEW_MS
       )
         return null;
+      if (change.table === "meter_reading") {
+        const input = parseMeterReading(change.record_id, change.fields, made);
+        if (
+          !input ||
+          change.access === undefined ||
+          +input.recorded_at > +person.access_ended_at + DEVICE_SKEW_MS
+        )
+          return null;
+      }
       const entry = await endedGuestMay(tx, who, change);
       if (!entry) return null;
       await setAuditContext(tx, {
@@ -3140,10 +3278,14 @@ export function createSyncService({
           madeOffline: change.made_offline,
         },
       });
-      const routed = await routeToReview(tx, who, entry, change, {
+      const late = {
         reason: "access_ended",
         at: person.access_ended_at,
-      });
+      } as const;
+      const routed =
+        entry.table === "meter_reading"
+          ? await fileReading(tx, who, entry, change, late, true)
+          : await routeToReview(tx, who, entry, change, late);
       if (routed.outcome !== "late") return null;
       const receipt = bareLate(change.change_id, routed.review_id);
       await tx.client.query(
