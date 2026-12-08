@@ -2390,6 +2390,16 @@ export function createApp({
       return c.body(new Uint8Array(bytes), range ? 206 : 200);
     });
 
+    // A recording's waveform (#282), only for the people who may play it
+    // (AI rule 9); pull never sends peaks.
+    app.get("/api/media/:id/peaks", async (c) => {
+      c.header("Cache-Control", "no-store");
+      const req = await mediaRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await media.peaks(req.personId, req.id);
+      return "error" in result ? mediaError(c, result) : c.json(result);
+    });
+
     app.post("/api/media/:id/missing", async (c) => {
       const req = await mediaRequest(c);
       if ("answer" in req) return req.answer;

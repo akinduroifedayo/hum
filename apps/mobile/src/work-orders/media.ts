@@ -9,6 +9,7 @@ import {
   mayPlayRecording,
   mediaOf,
   partCountOf,
+  peaksOf,
   type Role,
   siteClock,
   type WorkOrderStatus,
@@ -89,6 +90,8 @@ export type Taken = (
   path: string;
   byteSize: number;
   durationMs: number | null;
+  /** A recording's 48 peaks from its meter levels (#282); none for a photo. */
+  peaks?: number[] | null;
 };
 
 export type AttachResult =
@@ -138,6 +141,9 @@ export async function attachTaken(
       part_count: plan.part_count,
       duration_ms: taken.kind === "recording" ? taken.durationMs : null,
       digest,
+      ...(taken.kind === "recording" && taken.peaks
+        ? { peaks: taken.peaks }
+        : {}),
     },
   });
   return { ok: true, media_id };
@@ -171,6 +177,14 @@ export interface AttachmentRow {
   verified: boolean;
   /** `0:42` for a recording. */
   length: string | null;
+  /** A recording's saved length, shown until the audio loads. */
+  durationMs: number | null;
+  /**
+   * A recording's waveform as this phone sent it (#282), while Hum's copy of
+   * the row hasn't come back; Hum's copy never carries it, so after that the
+   * page asks Hum for it.
+   */
+  peaks: number[] | null;
   /** AI rule 9: the speaker and the site's Supervisors, Managers and Admins. */
   mayPlay: boolean;
   pill: Pill;
@@ -225,6 +239,8 @@ export function attachmentsOf(
         path: item.path,
         verified: item.verified,
         length,
+        durationMs: recording ? (media.duration_ms ?? null) : null,
+        peaks: recording ? peaksOf(item.data.peaks) : null,
         mayPlay:
           recording &&
           (item.path !== null || item.verified) &&

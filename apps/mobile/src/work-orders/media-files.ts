@@ -37,6 +37,7 @@ export async function attachFile(
     kind: MediaKind;
     uri: string;
     durationMs: number | null;
+    peaks?: number[] | null;
   },
   site: FileLimit,
 ): Promise<AttachResult> {

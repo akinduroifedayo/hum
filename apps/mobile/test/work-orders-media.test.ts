@@ -197,6 +197,55 @@ describe("a photo or recording's file on the phone (#160, Doc rule 9)", () => {
     store.close();
   });
 
+  it("sends a recording's 48 peaks with its details, and none for a photo (#282)", async () => {
+    const store = phone();
+    const peaks = Array.from({ length: 48 }, (_, i) => (i % 5) / 5);
+    const { file, bytes } = fileOf(2000);
+    const made = await attachTaken(
+      store,
+      {
+        siteId: SITE,
+        workOrderId: ORDER,
+        kind: "recording",
+        path: file,
+        byteSize: bytes.length,
+        durationMs: 8_000,
+        peaks,
+      },
+      DALLAS,
+      readPart,
+    );
+    assert.ok(made.ok);
+    const shot = fileOf(2000);
+    await attachTaken(
+      store,
+      {
+        siteId: SITE,
+        workOrderId: ORDER,
+        kind: "photo",
+        path: shot.file,
+        byteSize: shot.bytes.length,
+        durationMs: null,
+        peaks,
+      },
+      DALLAS,
+      readPart,
+    );
+    const [recording, photo] = store.outbox();
+    assert.deepEqual(recording?.change.fields.peaks, peaks);
+    assert.equal(photo?.change.fields.kind, "photo");
+    assert.ok(!("peaks" in (photo?.change.fields ?? {})));
+    const row = attachmentsOf(
+      store.mediaOn("work_order", ORDER),
+      { roles: ["Technician"], personId: ME },
+      "in_progress",
+      DALLAS,
+    ).rows.find((r) => r.kind === "recording");
+    assert.deepEqual(row?.peaks, peaks);
+    assert.equal(row?.durationMs, 8_000);
+    store.close();
+  });
+
   it("stores nothing for a file over the site's limit", async () => {
     const store = phone();
     const { file } = fileOf(2000);
@@ -293,6 +342,14 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
       .rows[0];
     assert.equal(photoRow?.mayPlay, false);
     assert.equal(photoRow?.length, null);
+  });
+
+  it("draws no waveform from peaks that aren’t 48 numbers from 0 to 1 (#282)", () => {
+    const remote = item({ data: { peaks: [0.5] } });
+    const row = attachmentsOf([remote], who("Admin"), "in_progress", DALLAS)
+      .rows[0];
+    assert.equal(row?.peaks, null);
+    assert.equal(row?.durationMs, 42_000);
   });
 
   it("shows each file's own state, with Needs review in plain words", () => {

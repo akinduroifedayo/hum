@@ -24,6 +24,7 @@ import {
   parsePrioritySetting,
   parseWorkOrderDetail,
   parseWorkOrdersView,
+  peaksOf,
   type ReadinessCheckName,
   SessionViewError,
   type TimeEntryInput,
@@ -279,6 +280,42 @@ export type DeleteRecordingResult = api.Result<
 /** A photo's or recording's bytes; Hum checks who may load them. */
 export function mediaContentPath(mediaId: string): string {
   return `/api/media/${encodeURIComponent(mediaId)}/content`;
+}
+
+const askedPeaks = new Map<string, Promise<number[] | null>>();
+
+/**
+ * #282: a recording's 48 waveform peaks, or null when it has none or this
+ * person may not play it (Hum answers them only to those who may; AI rule 9).
+ * Each recording is asked once per page load: its peaks never change. No
+ * connection or a server error drops the answer so the next render asks again.
+ */
+export function mediaPeaks(
+  mediaId: string,
+  fetchImpl: api.Fetch = api.humFetch,
+): Promise<number[] | null> {
+  const known = fetchImpl === api.humFetch ? askedPeaks.get(mediaId) : null;
+  if (known) return known;
+  const answer = fetchImpl(`/api/media/${encodeURIComponent(mediaId)}/peaks`, {
+    method: "GET",
+    credentials: "same-origin",
+  })
+    .then(async (res) => {
+      if (res.status >= 500) askedPeaks.delete(mediaId);
+      if (!res.ok) return null;
+      const body: unknown = await res.json();
+      return peaksOf(
+        typeof body === "object" && body !== null && "peaks" in body
+          ? body.peaks
+          : null,
+      );
+    })
+    .catch(() => {
+      askedPeaks.delete(mediaId);
+      return null;
+    });
+  if (fetchImpl === api.humFetch) askedPeaks.set(mediaId, answer);
+  return answer;
 }
 
 function parseDeleteError(

@@ -92,6 +92,7 @@ describe("photos and recordings on the work sheet (#160)", () => {
       const item = mediaItemOf(recording(), viewer([role]), "complete");
       assert.equal(item.loads, false, role);
       assert.equal(item.length, "0:42");
+      assert.equal(item.durationMs, 42_000);
       assert.equal(
         item.note,
         "Only the speaker and the site’s Supervisors, Managers and Admins can play this recording.",

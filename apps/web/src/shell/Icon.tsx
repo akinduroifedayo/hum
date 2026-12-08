@@ -278,6 +278,8 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M5.5 11a6.5 6.5 0 0 0 10.4 5.2M18.5 11a6.5 6.5 0 0 1-.6 2.7M12 17.5V21" />
     </>
   ),
+  play: <path d="M8 5.5v13l10.5-6.5z" />,
+  "pause-bars": <path d="M9 5.5v13M15 5.5v13" />,
   ban: (
     <>
       <circle cx="12" cy="12" r="8" />

@@ -46,6 +46,7 @@ export * from "./sites.ts";
 export * from "./spoken.ts";
 export * from "./today.ts";
 export * from "./triage.ts";
+export * from "./waveform.ts";
 export * from "./week-draft.ts";
 export * from "./week-lock.ts";
 export * from "./work-order-documents.ts";

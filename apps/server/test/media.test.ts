@@ -618,6 +618,145 @@ describe("keeping recordings for the site's time (AI rule 9)", () => {
   });
 });
 
+describe("a recording's waveform (#282, AI rule 9)", () => {
+  let s: { id: string; asset: string };
+  let order: string;
+  let recording: string;
+  let bare: string;
+  let photo: string;
+  const peaks = Array.from({ length: 48 }, (_, i) => (i % 10) / 10);
+
+  before(async () => {
+    s = await site("Waveform Plant");
+    order = await workOrder(s.id, s.asset);
+    const file = fileOf(randomBytes(2000));
+    const sent = await attach(speakerToken, s.id, order, file, {
+      kind: "recording",
+      peaks,
+    });
+    assert.equal(sent.receipt.outcome, "applied");
+    recording = sent.id;
+    await upload(speakerToken, recording, file);
+    const bareFile = fileOf(randomBytes(2000));
+    bare = (
+      await attach(speakerToken, s.id, order, bareFile, { kind: "recording" })
+    ).id;
+    await upload(speakerToken, bare, bareFile);
+    const photoFile = fileOf(randomBytes(2000));
+    photo = (await attach(speakerToken, s.id, order, photoFile)).id;
+    await upload(speakerToken, photo, photoFile);
+  });
+
+  it("answers the peaks only to the people who may play the recording", async () => {
+    const asked = (token: string, id: string) =>
+      call(token, "GET", `/api/media/${id}/peaks`);
+    const own = await asked(speakerToken, recording);
+    assert.equal(own.status, 200);
+    assert.deepEqual((own.body as { peaks?: unknown }).peaks, peaks);
+    for (const role of roles) {
+      const res = await asked(as(role), recording);
+      const expected =
+        role === "Requester"
+          ? 404
+          : ["Supervisor", "Manager", "Admin"].includes(role)
+            ? 200
+            : 403;
+      assert.equal(res.status, expected, role);
+      if (expected !== 200) assert.ok(!("peaks" in (res.body as object)), role);
+    }
+    const none = await asked(speakerToken, bare);
+    assert.equal(none.status, 200);
+    assert.equal((none.body as { peaks?: unknown }).peaks, null);
+    assert.equal((await asked(speakerToken, photo)).status, 404);
+  });
+
+  it("keeps the peaks out of pulls, file details and the audit trail", async () => {
+    const pulled = await call(as("Supervisor"), "POST", "/api/sync/pull", {
+      cursors: {},
+    });
+    const rows = (
+      pulled.body as unknown as {
+        pages: Array<{
+          rows: Array<{ table: string; row: Record<string, unknown> }>;
+        }>;
+      }
+    ).pages.flatMap((p) => p.rows);
+    const mine = rows.find(
+      (r) => r.table === "media" && r.row.id === recording,
+    );
+    assert.ok(mine, "the recording's details are pulled");
+    assert.ok(!("peaks" in (mine?.row ?? {})));
+    const detail = await call(
+      as("Supervisor"),
+      "GET",
+      `/api/work-orders/${order}`,
+    );
+    assert.equal(detail.status, 200);
+    assert.ok(!JSON.stringify(detail.body).includes('"peaks"'));
+    const audited = await h.pool.query<{ peaks: unknown }>(
+      `SELECT after_value -> 'peaks' AS peaks FROM audit_entry
+       WHERE table_name = 'media' AND record_id = $1 AND action = 'create'`,
+      [recording],
+    );
+    assert.deepEqual(
+      audited.rows.map((r) => r.peaks),
+      ["[redacted]"],
+    );
+  });
+
+  it("refuses peaks that aren't 48 numbers from 0 to 1, or on a photo, and any later change", async () => {
+    for (const over of [
+      { kind: "recording", peaks: peaks.slice(1) },
+      { kind: "recording", peaks: [...peaks.slice(1), 1.5] },
+      { kind: "photo", peaks },
+    ]) {
+      const sent = await attach(
+        speakerToken,
+        s.id,
+        order,
+        fileOf(randomBytes(500)),
+        over,
+      );
+      assert.notEqual(sent.receipt.outcome, "applied", JSON.stringify(over));
+      assert.equal(
+        await count(h.pool, "SELECT count(*) AS n FROM media WHERE id = $1", [
+          sent.id,
+        ]),
+        0,
+      );
+    }
+    await assert.rejects(
+      h.pool.query("UPDATE media SET peaks = $2 WHERE id = $1", [
+        bare,
+        JSON.stringify(peaks),
+      ]),
+      /media_fixed/,
+    );
+  });
+
+  it("clears the peaks when the recording is deleted", async () => {
+    const deleted = await call(
+      as("Admin"),
+      "POST",
+      `/api/media/${recording}/delete`,
+      {},
+    );
+    assert.equal(deleted.status, 200);
+    assert.equal(
+      await count(
+        h.pool,
+        "SELECT count(*) AS n FROM media WHERE id = $1 AND peaks IS NOT NULL",
+        [recording],
+      ),
+      0,
+    );
+    assert.equal(
+      (await call(speakerToken, "GET", `/api/media/${recording}/peaks`)).status,
+      410,
+    );
+  });
+});
+
 describe("bytes stay out of the audit trail and out of pulls", () => {
   it("redacts part bytes, writes no entry when they are cleared and pulls file details only", async () => {
     assert.equal(

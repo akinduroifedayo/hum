@@ -1035,6 +1035,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "missing_by",
           "missing_by_name",
           "missing_by_role",
+          "peaks",
         ),
         kind: oneOf(t("server.audit-columns.AUDIT_COLUMNS.media.kind"), {
           photo: t("server.audit-columns.AUDIT_COLUMNS.media.kind.photo"),

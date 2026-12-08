@@ -231,7 +231,7 @@ export async function readThread(
         (SELECT jsonb_agg(to_jsonb(v) - 'sync_txid' ORDER BY v.number)
          FROM comment_version v WHERE v.comment_id = c.id
          AND (${history ? "true" : latestCommentVersion("v")})) AS versions,
-        coalesce((SELECT jsonb_agg(to_jsonb(m) - 'sync_txid' ORDER BY m.created_at, m.id)
+        coalesce((SELECT jsonb_agg(to_jsonb(m) - 'sync_txid' - 'peaks' ORDER BY m.created_at, m.id)
           FROM media m WHERE m.comment_id = c.id AND m.deleted_at IS NULL AND m.purged_at IS NULL), '[]') AS media
        FROM comment c WHERE ${selection}
        ${

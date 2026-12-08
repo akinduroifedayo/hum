@@ -2599,6 +2599,9 @@ export const web = {
     "Hum couldn’t delete this recording. Try again.",
   "web.media-copy.mediaCopy.noConnection":
     "No connection. Nothing is deleted until Hum answers; the web keeps nothing on this computer.",
+  "web.media-copy.mediaCopy.playVoiceNote": "Play voice note, {length}",
+  "web.media-copy.mediaCopy.pauseVoiceNote": "Pause voice note",
+  "web.media-copy.mediaCopy.playbackPosition": "{position} / {length}",
   "web.media-copy.mediaCopy.markMissing": "Mark missing…",
   "web.media-copy.mediaCopy.markTitle": "Mark this {kind} missing?",
   "web.media-copy.mediaCopy.markIntro":
