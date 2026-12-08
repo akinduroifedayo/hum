@@ -3999,6 +3999,17 @@ export const web = {
     "Hold couldn't be undone because something changed since. Use Resume work instead.",
   "web.work-order-hold-copy.holdCopy.resumedToast":
     "{code} resumed · back to {workOrderStatusLabels}.",
+  "web.work-order-hold-copy.holdCopy.stopTimeTitle": "Stop timer for {code}",
+  "web.work-order-hold-copy.holdCopy.stopTimeIntro":
+    "Choose a category for the time you worked.",
+  "web.work-order-hold-copy.holdCopy.timeCategory": "Time category",
+  "web.work-order-hold-copy.holdCopy.moreTimeCategories": "More categories",
+  "web.work-order-hold-copy.holdCopy.timeCategoriesLoading":
+    "Loading time categories…",
+  "web.work-order-hold-copy.holdCopy.timeCategoriesFailed":
+    "Time categories didn’t load.",
+  "web.work-order-hold-copy.holdCopy.timeCategoryUnavailable":
+    "This time category is no longer available. Choose another category.",
   "web.work-order-hold-copy.holdCopy.manualTimeTitle": "Add time to {code}",
   "web.work-order-hold-copy.holdCopy.manualTimeIntro":
     "Add a stretch of your own time worked. Time entries are add-only and never overwrite earlier entries.",

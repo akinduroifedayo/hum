@@ -1,11 +1,11 @@
 ---
 name: verify-sync-model
-description: "Model-check Hum's offline sync with TLA+ (TLC): each change applies once under its author, the first clash choice to reach Hum stands, a phone whose access ended uploads nothing but a guest's queued work kept for review, a refused change's author can always discard it, a restored person's queue goes to the Review queue, late entries are never dropped or applied silently, the phone's sync state only moves forward, and a work order's files with the Missing mark (WO rule 20). Use when a PR touches the covered sync code or carries the formal-model label, when a sync bug needs every interleaving checked, and at each milestone end."
+description: "Model-check Hum's offline sync with TLA+ (TLC): each change applies once under its author, the first clash choice to reach Hum stands, a phone whose access ended uploads nothing but a guest's queued work kept for review, a refused change's author can always discard it, a restored person's queue goes to the Review queue, late entries are never dropped or applied silently, the phone's sync state only moves forward, a work order's files with the Missing mark (WO rule 20), and a PM's schedule (#516): one open work order, one outcome per cycle and per due point, never behind, fixed catch-up, paused over switched off over overdue, and paused or switched-off cycles left out of compliance. Use when a PR touches the covered sync code or carries the formal-model label, when a sync bug needs every interleaving checked, and at each milestone end."
 ---
 
 # Verify the sync model
 
-`model/HumSync.tla` is a TLA+ model of Hum's offline sync: phones that queue changes and push them over a network that drops requests and answers, Hum's `pushOne` transactions, an Admin ending and restoring access or changing roles, and a Supervisor deciding late entries. `model/HumMedia.tla` models one work order file: resumable part uploads, a phone lost for good, the Missing mark, Complete, Close (by a Supervisor, or by Hum when the work type closes automatically, WO rule 10) and a late arrival (WO rule 20). TLC checks every order of those steps within the bounds below. Paths are relative to this skill's folder unless they start with `apps/` or `packages/`.
+`model/HumSync.tla` is a TLA+ model of Hum's offline sync: phones that queue changes and push them over a network that drops requests and answers, Hum's `pushOne` transactions, an Admin ending and restoring access or changing roles, and a Supervisor deciding late entries. `model/HumMedia.tla` models one work order file: resumable part uploads, a phone lost for good, the Missing mark, Complete, Close (by a Supervisor, or by Hum when the work type closes automatically, WO rule 10) and a late arrival (WO rule 20). `model/HumPm.tla` models one PM's schedule (#516) as `packages/session/src/pm-schedule.ts` works it out: an asset PM or a two-asset route, fixed or floating, on a time trigger, with days passing, Complete, Skip by a person or as asset not in service, assets paused, returned and Retired, and the PM switched off and on. TLC checks every order of those steps within the bounds below. Paths are relative to this skill's folder unless they start with `apps/` or `packages/`.
 
 ## When a change needs it
 
@@ -20,7 +20,7 @@ It lists the covered files the branch changed. Rerun the model when it lists any
 Needs Java 11 or later (`JAVA` to pick one). The script downloads TLC 1.7.4 once into `<repo>/.hum/tools/` and checks its SHA-256.
 
 ```sh
-node .agents/skills/verify-sync-model/scripts/check.mjs              # the rules on five slices, about 5 minutes
+node .agents/skills/verify-sync-model/scripts/check.mjs              # the rules on six slices, about 5 minutes
 node .agents/skills/verify-sync-model/scripts/check.mjs --mutants    # each broken variant must break its rule, under a minute
 node .agents/skills/verify-sync-model/scripts/check.mjs --witnesses  # the model reaches each case the rules guard, under a minute
 ```
@@ -34,6 +34,7 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | `clash` | choice k1 on d1, choice k2 on d2, one clash | the above with two phones choosing | 2 pushes |
 | `guest` | edit e1 on d1, by a contractor guest (#177) | the `access` steps without role changes, access ending up to twice, and the ended guest intake keeping queued work for review | 2 pushes, 2 ends |
 | `media` (`HumMedia.tla`) | one file in 2 parts on one work order | parts sent, stored, lost and resumed, the phone lost for good, access ends and returns, Missing mark by a lead or a technician, Complete, Close by a Supervisor or automatically, late arrival | none needed (396 states) |
+| `pm` (`HumPm.tla`) | one PM: an asset PM on a1 or a route over a1 and a2, fixed or floating, every 3 days with 1 day's lead, set up on day 0 from a start of day 0, day -4 (off the grid) or day -6 (due on day 0) | a day passing, Complete, Skip (by a person or as asset not in service), each asset paused, returned or Retired, switch off and on | days 0 to 7, cycles up to 4 (about 245,000 distinct states, under a minute) |
 
 ## The rules
 
@@ -59,6 +60,24 @@ Exit 0 means every slice passed, every mutant was caught and every witness was r
 | `LateFileAttaches` (media) | A file that arrives after Close attaches. | `refuse_late_file` |
 | `ArrivalKeepsStatus` (media) | A file's arrival never reopens the work order; it changes the status only to close Complete work whose type closes automatically. | `reopen_on_arrival` |
 | `EndedUploadsNoPart` (media) | Hum stores no part from a session whose access ended. | `media_no_access_check` |
+
+| Rule (in `HumPm.tla`) | In plain words | Mutant that breaks it |
+| --- | --- | --- |
+| `OneOpenWorkOrder` | A PM has at most one open work order, and never makes a second for a cycle (PM rule 5). | `second_wo` |
+| `OffMakesNoWorkOrder` | A paused or switched-off PM makes no work order (PM rule 9). | `off_makes_wo` |
+| `OneOutcomePerCycle` | Every cycle ends in exactly one outcome: none scored twice, none lost. | `skip_keeps_wo`, `catch_up_reuses_cycle` |
+| `WorkOrderCycleScoredWithIt` | A cycle that had a work order is scored with it, and one without is never scored as having one. | `catch_up_reuses_cycle` (with `OneOutcomePerCycle`) |
+| `NeverBehind` | No work order is made for a due point already passed, at set-up or after; with none open the next due point is ahead (PM rule 3). | `no_roll_forward`, `off_no_advance` |
+| `DueEndsOneCycle` | No due point ever ends two cycles (a998b95, #567): a floating PM back in service never pulls back a due point a skip-ahead moved past. | `skip_floating_from_day`, `resume_undoes_skip` |
+| `FixedGridOnce` | A fixed PM records every grid point it passes once, the open work order's own included: no gaps, no doubles, nothing off the grid (PM rules 3, 5). | `no_catch_up`, `complete_one_step` |
+| `PausedWinsOverOverdue` | A due point passing while the asset is paused is paused, never overdue (PM rule 9). | `paused_overdue` |
+| `PausedWinsOverSwitchedOff` | Paused wins over switched off, for the cycle and for each route checkpoint (#520, a998b95). | `switched_off_beats_paused`, `old_route_outcomes` |
+| `OffNeverOverdue` | A due point passing while switched off is switched off, never overdue. | `off_overdue` |
+| `FloatingQuietWhileOpen` | A floating PM records nothing while its work order is open (PM rule 5). | `floating_catch_up` |
+| `OffLeftOutOfCompliance` | Paused and switched-off cycles, cycles cancelled as paused, skips as asset not in service while paused, and checkpoints on a paused asset are left out of compliance's `due`; everything else is in it (PM rule 7). | `compliance_counts_paused`, `skip_not_in_service_counts` |
+| `EndedHasNoWorkOrder` | A PM ends, its asset or every route asset Retired, with its work order cancelled (PM rule 9). | `retire_keeps_wo` |
+
+The PM mutants are keyed `pm_<name>` in `MUTANTS`. `old_route_outcomes` is the code before a998b95, which recorded a paused route checkpoint as switched off when the PM was switched off, and `no_roll_forward` is `startPm` before it, which kept a start point in the past. The PM witnesses: each of the seven outcomes, two overdue due points, a route cancelled as paused, an asset PM and a route ended by Retired, a work order after a pause, a set-up due on day 0 and `NeverResumedAfterPausedSkip`, a floating PM skipped as paused and then back in service. `resume_undoes_skip` is `resume` before #567, which restarted from the return day after that skip and brought back a due point already ended.
 
 `OneChoiceSettles` catches `no_clash_lock` first; `SettledChoiceStays` guards the same code. Removing only the receipt check in `pushOne` breaks no rule: the `sync_change` primary key rolls the second copy back (`HumRollsBackDuplicate`), so `no_dedupe_or_key` removes both.
 
@@ -120,9 +139,25 @@ Sync commit: `a8eea0baf433d2f2be5c0ffdc5898208c2edbea6`. `HumSync.tla` was last 
 | `SupervisorCloses` | `applyWorkOrderCommand`'s Close gate (`apps/server/src/work-orders.ts`) and the `hum_b_work_order_media_gate` trigger (`0022_media_missing.sql`), waiting only for live files neither verified nor Missing |
 | `SomeoneMarksMissing` | `POST /api/media/:id/missing` (`markMissing` in `apps/server/src/media.ts`, `mayMarkMediaMissing` in `apps/server/src/permissions.ts`) and `hum_media_rules` (`packages/db/migrations/0022_media_missing.sql`) |
 
+`HumPm.tla` describes `packages/session/src/pm-schedule.ts` at `76fa8a50cce88cebb0222e7110c2c7fcc5723dc1` (#516). Each action is one `stepPm` call, on the PM's current day (`advanceTo` evaluates every day between, so a later event is `Tick`s and then the event).
+
+| Model action | Code |
+| --- | --- |
+| `Init` | `startPm`, `firstDue`, then `evaluate` |
+| `Tick` | `advanceTo`, `evaluate` (fixed catch-up, the off loop and `advanceAfterOff`, `createWorkOrder` at the lead point) |
+| `Complete` | `complete`, `score`, `advanceAfterCompletion` (`stepAhead`) |
+| `Skip` | `skip`, `advanceAfterSkip` |
+| `SetAsset` | `assetState`, `cancelAsPaused`, `cancelRouteAsPaused`, `resume` |
+| `SwitchOff`, `SwitchOn` | `switchOff`, `switchOn`, `resume` |
+| the records' outcomes | `offOutcome`, `routeOutcomes`, `record`; compliance's `due` is `pmCompliance` |
+
 ## Scope
 
 Verified: the rules above, for every order of the listed steps, within each slice's bounds. A run of `clash` at 3 pushes reached 28 million distinct states, and `full` 31 million, with no rule broken before they stopped. Neither finished. Left out, so a pass says nothing about them: the Undo of a clash choice and Undo holds, corrected resends, a discard lost or sent again (the model applies it as one step on Hum) and discards of choices, `seen` field versions, field-level clash creation, the asset Retired, work order Closed or Cancelled and checklist signed-off late reasons, first-result-wins between two add-only checklist results (both are kept; `sync-hostile-checklists.test.ts` covers it), pulls by cursor and site redownloads, more than one record per change, the header pill (`liveStatus`; the model checks each change's own state), role rules on choices, and colliding change ids (they are random UUIDs). For files: one file per work order, Reopen, retention purges and Admin deletes. Liveness is not checked: the rules are safety rules.
+
+For PMs: the time trigger only. Meter and combined PMs (`governing`, `meterShift`, `completionReadingConfirmed`, the combined branches of `advanceAfter*` and `resume`), `needs_attention`, reasons and causes (`switched_off_reason`), `updateOpen` effects, plan edits, more than two assets and the tolerance as a share are left out. Out of service and In storage are one state, paused, as `isPaused` treats them.
+
+`DueEndsOneCycle` is checked against every due point ever ended. With a time trigger only, neither mode ends a due point twice. The case the rule was written for, a combined PM whose other trigger kept its due point through a paused cycle before a998b95, needs a meter and is not in the model; the unit tests and the simulation cover it.
 
 Known behavior the rules allow: a change saved after a restore, before the phone's first pull, still carries the old access stamp and goes to the review queue.
 

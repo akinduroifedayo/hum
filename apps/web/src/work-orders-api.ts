@@ -13,19 +13,23 @@ import {
   type HoldReasons,
   type HoldReasonsError,
   isWorkOrderRefusal,
+  liveTimeCategories,
   type Media,
   mediaOf,
+  NORMAL_CATEGORY,
   type PlanChanges,
   type Priority,
   type PrioritySetting,
   parseAssetWorkView,
   parseCloseOutSetting,
   parseHoldReasons,
+  parseLabourSetting,
   parsePrioritySetting,
   parseWorkOrderDetail,
   parseWorkOrdersView,
   type ReadinessCheckName,
   SessionViewError,
+  type TimeCategory,
   type TimeEntryInput,
   type Urgency,
   type WorkOrderChanges,
@@ -153,6 +157,10 @@ export interface WorkOrdersApi {
     id: string,
     entry: TimeEntryInput,
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  timeCategories(
+    siteId: string,
+    signal?: AbortSignal,
+  ): Promise<WorkOrdersResult<TimeCategory[]>>;
   /** #158 / #151: site hold reasons and usage counts; saving needs an Admin. */
   holdReasons(siteId: string): Promise<HoldReasonsResult>;
   saveHoldReasons(
@@ -511,6 +519,19 @@ export function createWorkOrdersApi(
         `${orderPath(id)}/time`,
         { method: "POST", body: entry },
         timeDetail,
+      ),
+    timeCategories: (siteId, signal) =>
+      call(
+        `/api/sites/${encodeURIComponent(siteId)}/time-categories`,
+        { method: "GET", signal },
+        parsed((body) => {
+          const setting = parseLabourSetting(body);
+          if (!setting) return null;
+          const categories = liveTimeCategories(setting.categories);
+          return categories.some((category) => category.key === NORMAL_CATEGORY)
+            ? categories
+            : null;
+        }),
       ),
     holdReasons: (siteId) =>
       callHoldReasons(

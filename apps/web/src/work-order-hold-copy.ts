@@ -132,7 +132,20 @@ export const holdCopy = {
       workOrderStatusLabels: workOrderStatusLabels[from],
     }),
 
-  // Manual time dialog
+  stopTimeTitle: (code: string) =>
+    t("web.work-order-hold-copy.holdCopy.stopTimeTitle", { code }),
+  stopTimeIntro: t("web.work-order-hold-copy.holdCopy.stopTimeIntro"),
+  timeCategory: t("web.work-order-hold-copy.holdCopy.timeCategory"),
+  moreTimeCategories: t("web.work-order-hold-copy.holdCopy.moreTimeCategories"),
+  timeCategoriesLoading: t(
+    "web.work-order-hold-copy.holdCopy.timeCategoriesLoading",
+  ),
+  timeCategoriesFailed: t(
+    "web.work-order-hold-copy.holdCopy.timeCategoriesFailed",
+  ),
+  timeCategoryUnavailable: t(
+    "web.work-order-hold-copy.holdCopy.timeCategoryUnavailable",
+  ),
   manualTimeTitle: (code: string) =>
     t("web.work-order-hold-copy.holdCopy.manualTimeTitle", { code }),
   manualTimeIntro: t("web.work-order-hold-copy.holdCopy.manualTimeIntro"),
