@@ -5,6 +5,7 @@ import { createAssetTypesApi } from "../src/asset-types-api.ts";
 import { activityAsk, activityFilter, requestKey } from "../src/audit-model.ts";
 import { createConflictsApi } from "../src/conflicts-api.ts";
 import { createPeopleApi } from "../src/people-api.ts";
+import { createWorkOrdersApi } from "../src/work-orders-api.ts";
 
 // Activity used to load again only when each screen passed and bumped a
 // `version` (#232, #247, #254). Now Hum's answer to any write moves the one
@@ -14,6 +15,8 @@ const SCOPE = "org-1/person-1/site-1/regular";
 const TYPE = "00000000-0000-4000-8000-0000000000a1";
 const OWEN = "00000000-0000-4000-8000-0000000000c1";
 const SITE = "00000000-0000-4000-8000-000000000d02";
+const ORDER = "00000000-0000-4000-8000-0000000000e1";
+const RECORDING = "00000000-0000-4000-8000-0000000000f1";
 
 const answering =
   (status: number, body: unknown = {}): typeof fetch =>
@@ -116,7 +119,7 @@ describe("the write signal (api-call.ts)", () => {
 });
 
 describe("a record's Activity asks again after a write (#247, #254)", () => {
-  const ask = (table: "asset_type" | "person", id: string) =>
+  const ask = (table: "asset_type" | "person" | "work_order", id: string) =>
     activityAsk(
       requestKey(SCOPE, activityFilter(table, id, null)),
       writeSignal.current(),
@@ -142,6 +145,18 @@ describe("a record's Activity asks again after a write (#247, #254)", () => {
       from: null,
     });
     assert.notEqual(ask("person", OWEN), before);
+  });
+
+  // A file's entries show on its work order's Activity, though the write
+  // names the file and leaves the work order's version alone (#282).
+  it("deleting a recording changes its work order's Activity ask (#282)", async () => {
+    globalThis.fetch = answering(200, { ok: true });
+    const before = ask("work_order", ORDER);
+    assert.deepEqual(await createWorkOrdersApi().deleteRecording(RECORDING), {
+      ok: true,
+      value: true,
+    });
+    assert.notEqual(ask("work_order", ORDER), before);
   });
 
   it("reading the record leaves its Activity's ask alone", async () => {
