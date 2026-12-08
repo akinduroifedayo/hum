@@ -27,13 +27,16 @@ import {
   codeOf,
   humGave,
   mayReopen,
+  metaLine,
   moveRows,
   newPriorityOf,
   newWorkOrderOf,
   noWorkOrdersOf,
   pageActions,
   placeOf,
+  placeParts,
   priorityMeta,
+  priorityParts,
   reasonScreenOf,
   refusalWhy,
   refusedCardOf,
@@ -665,6 +668,48 @@ describe("the work order page on the phone (144-20 to 144-32)", () => {
     for (const word of place.split(" "))
       assert.ok(!word.includes("-"), `${word} has a breaking hyphen`);
     store.close();
+  });
+
+  it("puts each meta item on its own line at accessibility sizes, with no separator (#372)", () => {
+    const parts = [
+      ...placeParts(
+        { asset_id: FAN, location_id: "line-3" },
+        [{ id: FAN, name: "Cooling Fan F-304", code: "AST-0001" }],
+        [],
+      ),
+      ...priorityParts(
+        { priority: 3, finish_by: "2026-12-08T08:00:00Z" },
+        "America/Chicago",
+      ),
+    ];
+    assert.deepEqual(parts, [
+      "AST-0001",
+      "Cooling Fan F-304",
+      "Priority 3",
+      "Finish by Tue 8 Dec, 02:00",
+    ]);
+    assert.equal(
+      metaLine(parts, false),
+      "AST-0001 · Cooling Fan F-304 · Priority 3 · Finish by Tue 8 Dec, 02:00",
+    );
+    const large = metaLine(parts, true);
+    assert.deepEqual(large.split("\n"), parts);
+    assert.ok(!large.includes("·"), "no separator at accessibility sizes");
+    assert.deepEqual(
+      placeParts(
+        { asset_id: null, location_id: "line-3" },
+        [],
+        [{ id: "line-3", name: "Line 3" }],
+      ),
+      ["Line 3"],
+    );
+    assert.equal(
+      priorityMeta(
+        { priority: 3, finish_by: "2026-12-08T08:00:00Z" },
+        "America/Chicago",
+      ),
+      "Priority 3 · Finish by Tue 8 Dec, 02:00",
+    );
   });
 });
 

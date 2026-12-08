@@ -190,6 +190,7 @@ import {
   humGave,
   type MoveRow,
   mayReopen,
+  metaLine,
   moveRows,
   newPriorityOf,
   newWorkOrderOf,
@@ -199,11 +200,12 @@ import {
   type PriorityCard as PriorityCardView,
   pageActions,
   placeOf,
+  placeParts,
   planFormOf,
   planMeta,
   planSaveResult,
   planViewOf,
-  priorityMeta,
+  priorityParts,
   type RefusedCard as RefusedCardView,
   reasonScreenOf,
   refusedCardOf,
@@ -655,7 +657,13 @@ export function WorkOrdersList({
                   {stopped ? <StoppedSignal /> : null}
                   <HumText type="body" color={colors.textSecondary}>
                     {unbroken(
-                      `${placeIn(data, w)} · ${words.priority(w.priority)}`,
+                      metaLine(
+                        [
+                          ...placeParts(w, data.assets, data.places),
+                          words.priority(w.priority),
+                        ],
+                        large,
+                      ),
                     )}
                   </HumText>
                   <PlanMetaLine meta={planMeta(w, data.schedule)} />
@@ -1478,7 +1486,13 @@ function WorkOrderPage({
                           style={styles.shrink}
                         >
                           {unbroken(
-                            `${placeIn(data, order)} · ${priorityMeta(order, data.timeZone)}`,
+                            metaLine(
+                              [
+                                ...placeParts(order, data.assets, data.places),
+                                ...priorityParts(order, data.timeZone),
+                              ],
+                              large,
+                            ),
                           )}
                         </HumText>
                       </WorkAssetPlate>
