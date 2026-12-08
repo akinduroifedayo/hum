@@ -3,6 +3,57 @@ import type { Catalog } from "../../index.ts";
 // English words for the mobile surface, keyed "mobile.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const mobile = {
+  "mobile.comments.photo": "Comment photo",
+  "mobile.comments.uploading": "Uploading",
+  "mobile.comments.guest": "Guest",
+  "mobile.comments.actions": "Comment actions",
+  "mobile.comments.edit": "Edit",
+  "mobile.comments.withdraw": "Withdraw",
+  "mobile.comments.toRequester": "To requester",
+  "mobile.comments.withdrawn": "Withdrawn by {name} · {time}",
+  "mobile.comments.edited": "edited",
+  "mobile.comments.history": "History",
+  "mobile.comments.historyTitle": "Comment history",
+  "mobile.comments.current": "Now showing",
+  "mobile.comments.version": "Version {number}",
+  "mobile.comments.internal": "Internal",
+  "mobile.comments.reach": "Shown on the status page.",
+  "mobile.comments.write": "Write a comment…",
+  "mobile.comments.canReadRequest": "Can read this request",
+  "mobile.comments.canRead": "Can read {record}",
+  "mobile.comments.removePhoto": "Remove photo",
+  "mobile.comments.lateEdit":
+    "Your edit wasn’t applied. It reached Hum after the 15 minutes.",
+  "mobile.comments.uploadFailed":
+    "The comment is posted. The photo upload paused.",
+  "mobile.comments.writeFailed":
+    "The change didn’t reach Hum. Your draft is kept.",
+  "mobile.comments.offline": "Connect to Hum to post your comment.",
+  "mobile.comments.attachPhoto": "Attach a photo",
+  "mobile.comments.mention": "Mention someone",
+  "mobile.comments.discard": "Discard",
+  "mobile.comments.cancel": "Cancel",
+  "mobile.comments.postNew": "Post as new comment",
+  "mobile.comments.retry": "Try again",
+  "mobile.comments.save": "Save edit",
+  "mobile.comments.send": "Send to requester",
+  "mobile.comments.comment": "Comment",
+  "mobile.comments.loadFailed": "Comments didn’t load.",
+  "mobile.comments.loading": "Loading comments",
+  "mobile.comments.empty": "No comments yet",
+  "mobile.comments.confirmWithdraw": "Withdraw this comment?",
+  "mobile.comments.details": "Details",
+  "mobile.comments.activity": "Activity",
+  "mobile.comments.messages": "Messages from the maintenance team",
+  "mobile.comments.message": "Message from the maintenance team",
+  "mobile.comments.saved": "Saved on device",
+  "mobile.comments.queued": "Queued",
+  "mobile.comments.needsReview": "Needs review",
+  "mobile.comments.editLeft": {
+    one: "Edit · {count} min left",
+    other: "Edit · {count} min left",
+  },
+
   "mobile.onTheSpot.titleBreakdown": "Start a Breakdown now",
   "mobile.onTheSpot.titleSafety": "Start Safety work now",
   "mobile.onTheSpot.subtitle": "Skips triage. Flagged Unplanned.",
@@ -2122,6 +2173,52 @@ export const mobile = {
   "mobile.shell.copy.sheet.locations": "Locations",
   "mobile.shell.copy.sheet.assetTypes": "Asset types",
   "mobile.shell.copy.sheet.audit": "Audit trail",
+  "mobile.shell.copy.sheet.ai": "AI settings",
+  "mobile.ai.title": "AI settings",
+  "mobile.ai.manage": "Manage",
+  "mobile.ai.back": "Back",
+  "mobile.ai.onTitle": "AI is on",
+  "mobile.ai.offTitle": "AI is off for this site",
+  "mobile.ai.unavailableTitle": "AI provider couldn’t be reached",
+  "mobile.ai.tryAgain": "Try again",
+  "mobile.ai.providerGroup": "Provider",
+  "mobile.ai.atSite": "AI at this site",
+  "mobile.ai.provider": "Provider in use",
+  "mobile.ai.noTraining": "Customer data is never used for model training.",
+  "mobile.ai.webOnly":
+    "Provider setup is on the web. Open Hum in a browser to choose or change the provider.",
+  "mobile.ai.features": "Features",
+  "mobile.ai.turnedOn": "on",
+  "mobile.ai.turnedOff": "off",
+  "mobile.ai.siteChanged": "AI turned {value} at this site.",
+  "mobile.ai.featureSaved": "{feature} turned {value}.",
+  "mobile.ai.loading": "Loading AI settings",
+  "mobile.ai.loadFailed": "Couldn’t load AI settings",
+  "mobile.ai.offlineBody":
+    "Connect to change AI settings. You can still read them here.",
+  "mobile.ai.offlineLoad": "Connect to load AI settings.",
+  "mobile.ai.serverError": "Hum couldn’t save that. Try again.",
+  "mobile.ai.refusedTitle": "Your role changed",
+  "mobile.ai.refusedBody":
+    "You no longer manage AI settings at {site}. Ask an Admin there if you need access.",
+  "mobile.ai.staleBody":
+    "Another Admin changed AI settings. Review the latest settings, then save again.",
+  "mobile.ai.recordings.retention": "Recording retention",
+  "mobile.ai.recordings.retentionDetail":
+    "Voice notes on work orders. The transcript stays on the record.",
+  "mobile.ai.recordings.keepForSetTime": "For a set time",
+  "mobile.ai.recordings.keepForever": "Keep recordings",
+  "mobile.ai.recordings.keepUntilConfirmed":
+    "Delete once the draft is confirmed",
+  "mobile.ai.recordings.days": "Days kept",
+  "mobile.ai.recordings.daysHelp": "1 to {max} days",
+  "mobile.ai.recordings.language": "Site language",
+  "mobile.ai.recordings.languageHelp":
+    "Hum drafts close-out fields in this language. People can speak in any language; the original transcript is kept.",
+  "mobile.ai.recordings.save": "Save",
+  "mobile.ai.recordings.saving": "Saving…",
+  "mobile.ai.recordings.saved": "Recording settings saved for {site}.",
+  "mobile.ai.recordings.loadFailed": "Couldn’t load recording settings.",
   "mobile.shell.copy.sheet.assetTypesNote":
     "Company-level Manager and Admin can create and change asset types.",
   "mobile.shell.copy.sheet.allSites": "all sites",
@@ -2250,8 +2347,6 @@ export const mobile = {
   "mobile.work-orders.HoldSection.PutOnHoldSheet.placeholder":
     "Supplier ETA, permit number, or context",
   "mobile.work-orders.HoldSection.PutOnHoldSheet.label.2": "Retry",
-  "mobile.work-orders.HoldSection.PutOnHoldSheet.label.3":
-    "Put on hold · {name}",
   "mobile.work-orders.HoldSection.PutOnHoldSheet.label.4": "Put on hold",
   "mobile.work-orders.HoldSection.ManualTimeSheet.confirm":
     "Enter a duration between 1 minute and 24 hours.",
@@ -2712,8 +2807,7 @@ export const mobile = {
   "mobile.work-orders.copy.workOrderCopy.priorityLevel": "Priority",
   "mobile.work-orders.copy.workOrderCopy.finishWithin":
     "Finish within {target}",
-  "mobile.work-orders.copy.workOrderCopy.finishByMeta":
-    "Priority {n} · Finish by {when}",
+  "mobile.work-orders.copy.workOrderCopy.finishBy": "Finish by {when}",
   "mobile.work-orders.copy.workOrderCopy.priorityChanged":
     "Priority changed from {from} to {to}",
   "mobile.work-orders.copy.workOrderCopy.usePriority": "Use Priority {n}",

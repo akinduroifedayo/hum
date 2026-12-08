@@ -11,6 +11,7 @@ import { useState } from "react";
 import { Image, Linking, StyleSheet, TextInput, View } from "react-native";
 import { WideButton } from "../asset-types/ui";
 import { TextButton } from "../auth/ui";
+import { PhoneRequesterMessages } from "../comments/Thread";
 import { flagCopy } from "../flags/copy.ts";
 import { inboxCopy } from "../inbox/copy.ts";
 import { HumText, useShell } from "../shell/ui";
@@ -98,6 +99,7 @@ export function MyRequests({
           label={words.title}
           onPress={() => setOpened(null)}
         />
+        <PhoneRequesterMessages record={{ table: "request", id: request.id }} />
         <RequestPage
           key={request.id}
           {...{ store, request, server, canEdit, photoLimit, onWrite, onPhoto }}

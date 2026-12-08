@@ -33,6 +33,7 @@ import {
   useState,
 } from "react";
 import { Row } from "../asset-types/TypeDialogs.tsx";
+import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import type { Layout } from "../shell-model.ts";
@@ -411,6 +412,7 @@ export function TriagePage({
 
   const rail = current ? (
     <RequestRail
+      key={current.id}
       request={current}
       waiting={queue.waiting}
       orders={orders}
@@ -1296,6 +1298,8 @@ function RequestRail({
   onOpenOrder: (id: string) => void;
   onOpenRequest: (id: string) => void;
 }) {
+  const [tab, setTab] = useState<"detail" | "activity">("detail");
+  const activity = useRecordActivity("request", request.id, place);
   const open = openWorkOn(orders, request.asset_id);
   const history = historyOn(orders, request.asset_id, now);
   const others = waitingOn(waiting, request);
@@ -1322,61 +1326,85 @@ function RequestRail({
     );
   return (
     <div className="wo-rail-inner">
+      {activity ? (
+        <div className="comment-mode rail-head">
+          <button
+            type="button"
+            aria-pressed={tab === "detail"}
+            onClick={() => setTab("detail")}
+          >
+            {t("web.comments.details")}
+          </button>
+          <button
+            type="button"
+            aria-pressed={tab === "activity"}
+            onClick={() => setTab("activity")}
+          >
+            {activity.total === null
+              ? t("web.comments.activity")
+              : `${t("web.comments.activity")} · ${activity.total}`}
+          </button>
+        </div>
+      ) : null}
       <div className="rail-body">
-        <dl className="asset-rail-items">
-          {asset ? (
-            <div>
-              <dt>{words.railAsset}</dt>
-              <dd className="triage-title-text">
-                {asset.name}
-                <RequestAssetMeta asset={asset} place={place} />
-              </dd>
-            </div>
-          ) : null}
-          {asset ? null : (
-            <div>
-              <dt>{words.railPlace}</dt>
-              <dd>{place}</dd>
-            </div>
-          )}
-          {asset ? (
-            <>
+        {tab === "activity" && activity ? (
+          <RecordActivity activity={activity} />
+        ) : (
+          <dl className="asset-rail-items">
+            {asset ? (
               <div>
-                <dt>{words.railOpenWork}</dt>
-                <dd>{orderList(open)}</dd>
-              </div>
-              <div>
-                <dt>{words.railWaiting}</dt>
-                <dd>
-                  {others.length === 0 ? (
-                    words.railNone
-                  ) : (
-                    <ul className="triage-rail-list">
-                      {others.map((r) => (
-                        <li key={r.id} className="triage-rail-item">
-                          <button
-                            type="button"
-                            className="wo-link"
-                            onClick={() => onOpenRequest(r.id)}
-                          >
-                            {r.description}
-                          </button>
-                          <span className="at-help">
-                            {ago(r.created_at, now)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                <dt>{words.railAsset}</dt>
+                <dd className="triage-title-text">
+                  {asset.name}
+                  <RequestAssetMeta asset={asset} place={place} />
                 </dd>
               </div>
+            ) : null}
+            {asset ? null : (
               <div>
-                <dt>{words.railHistory}</dt>
-                <dd>{orderList(history)}</dd>
+                <dt>{words.railPlace}</dt>
+                <dd>{place}</dd>
               </div>
-            </>
-          ) : null}
-        </dl>
+            )}
+            {asset ? (
+              <>
+                <div>
+                  <dt>{words.railOpenWork}</dt>
+                  <dd>{orderList(open)}</dd>
+                </div>
+                <div>
+                  <dt>{words.railWaiting}</dt>
+                  <dd>
+                    {others.length === 0 ? (
+                      words.railNone
+                    ) : (
+                      <ul className="triage-rail-list">
+                        {others.map((r) => (
+                          <li key={r.id} className="triage-rail-item">
+                            <button
+                              type="button"
+                              className="wo-link"
+                              onClick={() => onOpenRequest(r.id)}
+                            >
+                              {r.description}
+                            </button>
+                            <span className="at-help">
+                              {ago(r.created_at, now)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{words.railHistory}</dt>
+                  <dd>{orderList(history)}</dd>
+                </div>
+              </>
+            ) : null}
+          </dl>
+        )}
       </div>
     </div>
   );

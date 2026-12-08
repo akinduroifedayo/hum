@@ -579,13 +579,18 @@
 }
 .req-refusal-values {
   display: grid;
-  gap: var(--space-xs);
+  gap: var(--space-unit);
   align-items: start;
   justify-items: start;
   width: 100%;
   padding: var(--space-md);
   border-radius: var(--radius-sm);
-  background: var(--bg-recess);
+  background: var(--bg-tray);
+}
+/* Quieter than the ink 600 "Copy what you entered" action (#485). */
+.req-refusal-values > .req-label {
+  color: var(--text-secondary);
+  font-weight: 500;
 }
 .req-text-link {
   display: inline-flex;

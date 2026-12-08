@@ -1,4 +1,5 @@
 export * from "./ai.ts";
+export * from "./ai-overview.ts";
 export * from "./asset-criticality.ts";
 export * from "./asset-downtime.ts";
 export * from "./asset-lifecycle.ts";
@@ -14,6 +15,7 @@ export * from "./checklist.ts";
 export * from "./close-out.ts";
 export * from "./close-out-draft.ts";
 export * from "./code-words.ts";
+export * from "./comments.ts";
 export * from "./conflicts.ts";
 export * from "./documents.ts";
 export * from "./flags.ts";

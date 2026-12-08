@@ -104,7 +104,7 @@ describe("site & account sheet", () => {
         ["Storekeeper", ["Locations"]],
         ["Supervisor", ["Locations"]],
         ["Manager", ["Locations", "Audit trail"]],
-        ["Admin", ["Sites", "People & roles", "Audit trail"]],
+        ["Admin", ["Sites", "People & roles", "Audit trail", "AI settings"]],
       ],
     );
     assert.deepEqual(

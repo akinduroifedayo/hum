@@ -315,13 +315,23 @@ export function Banner({
   );
 }
 
-export function NoConnectionBanner({ inset = false }: { inset?: boolean }) {
+/** No connection, then what waits for one: the sites line unless `body` says otherwise. */
+export function NoConnectionBanner({
+  inset = false,
+  body = noConnection.body,
+  action,
+}: {
+  inset?: boolean;
+  body?: string;
+  action?: { label: string; onPress: () => void };
+}) {
   return (
     <Banner
       icon="no-connection"
       lead={noConnection.title}
-      body={noConnection.body}
+      body={body}
       inset={inset}
+      action={action}
     />
   );
 }

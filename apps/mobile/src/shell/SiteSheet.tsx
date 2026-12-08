@@ -28,6 +28,7 @@ const linkIcons: Record<LinkId | ScreenId, IconName> = {
   "asset-types": "layers",
   people: "people",
   audit: "clock",
+  ai: "sliders",
   settings: "sliders",
 };
 
@@ -232,7 +233,8 @@ function IconTile({ name }: { name: IconName }) {
   );
 }
 
-function Radio({ chosen }: { chosen: boolean }) {
+/** Android's radio mark at the end of a sheet row. */
+export function Radio({ chosen }: { chosen: boolean }) {
   const { colors } = useShell();
   const color = chosen ? colors.textPrimary : colors.textSecondary;
   return (

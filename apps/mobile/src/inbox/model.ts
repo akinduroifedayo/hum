@@ -148,6 +148,7 @@ function entryOrderId(
   fields?: Record<string, unknown>,
 ): string | null {
   if (table === "work_order" || table === "work_order_closeout") return id;
+  if (table === "media" && fields?.comment_id) return null;
   return WORK_ORDER_ENTRY_TABLES.includes(table) &&
     typeof fields?.work_order_id === "string"
     ? fields.work_order_id
@@ -161,6 +162,20 @@ function entryRecord(
   id: string,
   fields: Record<string, unknown>,
 ): RecordRef | null {
+  if (
+    table === "comment" ||
+    table === "comment_version" ||
+    (table === "media" && fields.comment_id)
+  ) {
+    const comment =
+      table === "comment_version" && typeof fields.comment_id === "string"
+        ? (store.record("comment", fields.comment_id)?.data ?? fields)
+        : fields;
+    for (const parent of ["work_order", "request", "asset"] as const) {
+      const key = comment[`${parent}_id`];
+      if (typeof key === "string") return recordRef(store, parent, key);
+    }
+  }
   const orderId = entryOrderId(table, id, fields);
   return orderId
     ? recordRef(store, "work_order", orderId)
@@ -549,7 +564,12 @@ export function inboxOf(
   }
   for (const refusal of store.notApplied()) {
     const { change } = refusal;
-    if (change.site_id !== siteId) continue;
+    if (
+      change.site_id !== siteId ||
+      change.table === "comment" ||
+      change.table === "comment_version"
+    )
+      continue;
     if (
       change.table === "sync_conflict" &&
       refusal.reason === "settled_first"

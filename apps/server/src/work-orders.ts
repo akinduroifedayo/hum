@@ -317,7 +317,7 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
        WHERE e.table_name = 'media' AND e.record_id = m.id
          AND e.before_value ->> 'missing_at' IS NOT NULL
          AND e.after_value ->> 'missing_at' IS NULL) AS arrived_after_missing
-     FROM media m WHERE m.work_order_id = $1 AND m.deleted_at IS NULL
+     FROM media m WHERE m.work_order_id = $1 AND m.comment_id IS NULL AND m.deleted_at IS NULL
      ORDER BY m.created_at, m.id`,
     [id],
   );

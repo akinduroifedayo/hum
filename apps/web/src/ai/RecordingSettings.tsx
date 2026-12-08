@@ -1,18 +1,17 @@
 import {
+  languageOptions,
   MAX_RECORDING_KEEP_DAYS,
+  type RecordingDraft,
   type RecordingKeep,
+  recordingChanges,
+  recordingDaysProblem,
+  recordingDraftOf,
   recordingKeeps,
   type SiteLanguage,
   type SiteMediaSettings,
 } from "@hum/session";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { aiCopy } from "../ai-copy.ts";
-import {
-  languageOptions,
-  type RecordingDraft,
-  recordingChanges,
-  recordingDraftOf,
-} from "../ai-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { SitesApi } from "../sites-api.ts";
 
@@ -114,7 +113,7 @@ export function RecordingSettings({
       "field" in result.error &&
       result.error.field === "recording_keep_days"
     ) {
-      setDaysError(aiCopy.daysProblem(MAX_RECORDING_KEEP_DAYS));
+      setDaysError(recordingDaysProblem());
       return;
     }
     refuse(error);

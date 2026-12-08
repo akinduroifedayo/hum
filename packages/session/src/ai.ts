@@ -64,6 +64,10 @@ export const AI_FEATURES: Record<
         label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.6"),
       },
       {
+        field: "comments",
+        label: t("session.ai.structuredCloseOut.comments"),
+      },
+      {
         field: "typed",
         label: t("session.ai.AI_FEATURES.structured_close_out.sends.label.7"),
       },

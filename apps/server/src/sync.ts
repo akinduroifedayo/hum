@@ -14,6 +14,7 @@ import {
   acceptEffect,
   CHECKLIST_TABLES,
   type ConflictCommand,
+  commentProblem,
   correctionFor,
   type FlagCommand,
   isNoteEffect,
@@ -38,6 +39,7 @@ import {
   parseWorkOrderMove,
   planFields,
   requestDescriptionProblem,
+  seesCommentHistory,
   titleProblem,
 } from "@hum/session";
 import {
@@ -93,6 +95,13 @@ import {
   checkCloseOutEdit,
   NO_DRAFTING,
 } from "./close-out.ts";
+import {
+  applyComment,
+  applyCommentVersion,
+  commentId,
+  commentOwner,
+  latestCommentVersion,
+} from "./comments.ts";
 import {
   conflictVisibility,
   holdUndo,
@@ -288,15 +297,16 @@ function viewEpoch(
   epoch: string,
   visibility: ReturnType<typeof conflictVisibility>,
   handlesFlags: boolean,
+  commentHistory: boolean,
 ): string {
   return epochOf(
-    `${epoch}:conflicts-v2:members-v1:record-keys-v2:${visibility}${handlesFlags ? ":flags-all" : ""}`,
+    `${epoch}:conflicts-v2:members-v1:record-keys-v2:comments-v1:${commentHistory}:${visibility}${handlesFlags ? ":flags-all" : ""}`,
   );
 }
 
 /** A guest's view (#176): the work orders assigned to them, by id. */
 function guestViewEpoch(epoch: string, assigned: string): string {
-  return epochOf(`${epoch}:guest-v2:${assigned}`);
+  return epochOf(`${epoch}:guest-v3:${assigned}`);
 }
 
 function epochOf(view: string): string {
@@ -454,6 +464,8 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
   // A checklist result after the sign-off, Close or Cancel, and a sign-off
   // after Close or Cancel (#171).
   ...CHECKLIST_TABLES,
+  "comment",
+  "comment_version",
   // A new file for a Closed or Cancelled work order, one on a Retired asset,
   // or one queued before its author's access ended (#177, WO rule 18). The
   // bytes of a file already attached and marked Missing are not an entry:
@@ -472,6 +484,7 @@ function entryWorkOrderOf(table: string, change: Change): string | null {
     return change.op === "update" ? change.record_id : null;
   // A close-out's edits and its confirms alike (#162).
   if (table === "work_order_closeout") return change.record_id;
+  if (table === "media" && change.fields.comment_id != null) return null;
   const order = change.fields.work_order_id;
   return (table === "work_order_time" ||
     table === "media" ||
@@ -622,7 +635,19 @@ interface Author {
  * or recording. Null for every other change, so a guest's grant never
  * reaches it.
  */
-function guestWorkOrderOf(change: Change): string | null {
+function isCommentPhoto(change: Change): boolean {
+  return (
+    change.table === "media" &&
+    change.op === "create" &&
+    change.fields.comment_id != null
+  );
+}
+
+async function guestWorkOrderOf(
+  tx: ActorTx,
+  change: Change,
+  person = tx.actor,
+): Promise<string | null> {
   const field = (name: string) => {
     const value = change.fields[name];
     return typeof value === "string" && UUID_TEXT.test(value) ? value : null;
@@ -632,6 +657,15 @@ function guestWorkOrderOf(change: Change): string | null {
       return change.op === "command" ? change.record_id : null;
     case "work_order_closeout":
       return change.op === "discard" ? null : change.record_id;
+    case "comment_version": {
+      const id = field("comment_id");
+      if (change.op !== "create" || !id) return null;
+      const parent = await commentOwner(tx.client, id);
+      return parent?.created_by === person && parent.site_id === change.site_id
+        ? parent.work_order_id
+        : null;
+    }
+    case "comment":
     case "work_order_time":
     case "media":
       return change.op === "create" ? field("work_order_id") : null;
@@ -649,7 +683,7 @@ async function rolesForChange(
   who: Identity,
   change: Change,
 ): Promise<HeldRoles> {
-  const order = guestWorkOrderOf(change);
+  const order = await guestWorkOrderOf(tx, change);
   if (order) {
     const found = await tx.client.query(
       "SELECT 1 FROM work_order WHERE id = $1 AND site_id = $2",
@@ -701,6 +735,13 @@ const GUEST_PULL: Readonly<
       WHERE w.site_id = $1 AND w.assignee_ids ? $5::text)`,
   },
   media: { where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}` },
+  comment: { where: `x.site_id = $1 AND x.work_order_id IN ${GUEST_ASSIGNED}` },
+  comment_version: {
+    where: `x.site_id = $1 AND EXISTS (SELECT 1 FROM comment c
+    WHERE c.id = x.comment_id AND c.work_order_id IN ${GUEST_ASSIGNED})
+    AND ${latestCommentVersion("x")}`,
+    row: "jsonb_build_object('comment_current', true)",
+  },
   work_order_time: {
     where: `x.site_id = $1 AND x.person_id::text = $5
       AND x.work_order_id IN ${GUEST_ASSIGNED}`,
@@ -719,6 +760,9 @@ const GUEST_PULL: Readonly<
         WHERE ch.change_id = x.change_id
           AND (CASE WHEN x.table_name IN ('work_order', 'work_order_closeout')
             THEN x.record_id::text
+            WHEN x.table_name = 'comment_version' THEN
+              (SELECT c.work_order_id::text FROM comment c
+               WHERE c.id::text = ch.payload -> 'fields' ->> 'comment_id')
             ELSE ch.payload -> 'fields' ->> 'work_order_id' END)
              IN (SELECT w.id::text FROM work_order w
                  WHERE w.site_id = $1 AND w.assignee_ids ? $5::text))`,
@@ -1043,6 +1087,38 @@ export function createSyncService({
       entry.table === "work_order"
     )
       return createAndStart(tx, who, change, change.on_the_spot);
+    if (
+      change.op === "create" &&
+      (entry.table === "comment" || entry.table === "comment_version")
+    ) {
+      const write =
+        entry.table === "comment" ? applyComment : applyCommentVersion;
+      const result = await write(tx, {
+        id: change.record_id.toLowerCase(),
+        site: change.site_id,
+        fields: change.fields,
+        madeAt: deviceTime(change.made_at),
+        offline: change.made_offline === true,
+      });
+      if ("error" in result)
+        return refuse(
+          change,
+          result.error === "role_refused"
+            ? "not_allowed"
+            : result.error === "not_found"
+              ? "unknown_record"
+              : "invalid",
+          result.detail,
+        );
+      return {
+        change_id: change.change_id,
+        outcome: "applied",
+        record_version: 1,
+        field_versions:
+          entry.table === "comment_version" ? { number: result.number } : {},
+        conflicts: [],
+      };
+    }
     if (change.op === "create" && entry.table === "work_order_time")
       return timeEntry(tx, who, change, late);
     if (change.op === "create" && CHECKLIST_TABLES.includes(entry.table))
@@ -2433,7 +2509,9 @@ export function createSyncService({
     },
   ): Promise<Receipt | null> {
     const author = conflict.client_person_id;
-    const guestOrder = lateGuest ? guestWorkOrderOf(sent) : null;
+    const guestOrder = lateGuest
+      ? await guestWorkOrderOf(tx, sent, author)
+      : null;
     const authorHeld = guestOrder
       ? await rolesOnWorkOrder(tx.client, author, {
           id: guestOrder,
@@ -2454,7 +2532,9 @@ export function createSyncService({
     const needs =
       sent.op === "command"
         ? parsed && entry.commands?.[parsed.kind]
-        : needsFor(entry, sent.op);
+        : isCommentPhoto(sent)
+          ? "commentOnRecords"
+          : needsFor(entry, sent.op);
     if (!needs) return refuse(decision, "invalid", "bad_request");
     if (needs !== "membership" && !mayDo(authorHeld, needs))
       return refuse(decision, "not_allowed", "author_not_allowed");
@@ -2669,7 +2749,9 @@ export function createSyncService({
       return entry.table === "sync_conflict"
         ? conflictCommand(tx, who, change, author)
         : command(tx, who, entry, change, author);
-    const needs = needsFor(entry, change.op);
+    const needs = isCommentPhoto(change)
+      ? "commentOnRecords"
+      : needsFor(entry, change.op);
     const requestPhoto =
       entry.table === "media" &&
       change.op === "create" &&
@@ -2830,7 +2912,22 @@ export function createSyncService({
     who: EndedGuest,
     change: Change,
   ): Promise<SyncedTable | null> {
-    const order = guestWorkOrderOf(change);
+    let order = await guestWorkOrderOf(tx, change);
+    if (!order && change.table === "comment_version") {
+      const id = commentId(change.fields.comment_id);
+      const prior =
+        id &&
+        (
+          await tx.client.query<{ work_order_id: string }>(
+            `SELECT payload -> 'fields' ->> 'work_order_id' AS work_order_id
+         FROM sync_change WHERE table_name = 'comment' AND record_id = $1
+           AND site_id = $2 AND person_id = $3 AND outcome = 'late'
+         ORDER BY sync_seq DESC LIMIT 1`,
+            [id, who.site_id, who.person_id],
+          )
+        ).rows[0]?.work_order_id;
+      order = commentId(prior);
+    }
     const entry = tables.get(change.table);
     if (
       !order ||
@@ -2848,7 +2945,9 @@ export function createSyncService({
       const needs = parsed && entry.commands?.[parsed.kind];
       if (!needs || !mayDo(guest, needs)) return null;
     } else {
-      const needs = needsFor(entry, change.op);
+      const needs = isCommentPhoto(change)
+        ? "commentOnRecords"
+        : needsFor(entry, change.op);
       if (needs === "membership" || !mayDo(guest, needs)) return null;
       const unwritable = Object.keys(change.fields).some(
         (f) =>
@@ -2856,6 +2955,13 @@ export function createSyncService({
           !(change.op === "create" && entry.createOnly?.includes(f)),
       );
       if (unwritable) return null;
+      if (entry.table === "comment" || entry.table === "comment_version") {
+        if (
+          commentProblem(entry.table, change.fields) ||
+          change.fields.to_requester === true
+        )
+          return null;
+      }
       if (
         entry.table === "work_order_time" &&
         change.fields.person_id !== who.person_id
@@ -2954,6 +3060,7 @@ export function createSyncService({
   const FLAG_TABLES = new Set(["equipment_flag", "equipment_flag_photo"]);
   const projectsFlags = registry.some((t) => FLAG_TABLES.has(t.table));
   const projectsPhotos = tables.has(PHOTO_TABLE);
+  const projectsComments = tables.has("comment_version");
   const params = (() => {
     let n = 4;
     const person = projectsConflicts || projectsFlags ? `$${++n}` : "";
@@ -2961,7 +3068,8 @@ export function createSyncService({
     const seesDetails = projectsConflicts ? `$${++n}` : "";
     const handles = projectsFlags ? `$${++n}` : "";
     const photos = projectsPhotos ? `$${++n}` : "";
-    return { person, seesAll, seesDetails, handles, photos };
+    const commentHistory = projectsComments ? `$${++n}` : "";
+    return { person, seesAll, seesDetails, handles, photos, commentHistory };
   })();
   const pageSql = (() => {
     const where = (t: SyncedTable) =>
@@ -2969,6 +3077,10 @@ export function createSyncService({
            AND ($3::bigint IS NULL OR x.sync_seq > $3::bigint)${
              FLAG_TABLES.has(t.table)
                ? `\n           AND (${params.handles}::boolean OR x.created_by = ${params.person}::text)`
+               : ""
+           }${
+             t.table === "comment_version"
+               ? ` AND (${params.commentHistory}::boolean OR ${latestCommentVersion("x")})`
                : ""
            }`;
     const parts = registry.map((t) =>
@@ -2990,6 +3102,10 @@ export function createSyncService({
                       ? // A name to pick and show, never an email (#157, #176).
                         `(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")}) || ${PERSON_NAME}`
                       : `${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")})`
+                }${
+                  t.table === "comment_version"
+                    ? ` || jsonb_build_object('comment_current', NOT ${params.commentHistory}::boolean)`
+                    : ""
                 } AS row
          FROM ${ident(t.table)} x
          ${where(t)}`,
@@ -3037,7 +3153,21 @@ export function createSyncService({
 
   const guestPageSql = restrictedPageSql(GUEST_PULL);
   // A Requester keeps their own requests and attachment metadata on their phone.
+  const requesterComments = (
+    alias: string,
+  ) => `${alias}.to_requester AND EXISTS (SELECT 1 FROM request r
+    WHERE r.id = ${alias}.request_id AND r.deleted_at IS NULL AND r.created_by = $5::text)`;
   const requesterPageSql = restrictedPageSql({
+    comment: {
+      where: `x.site_id = $1 AND ${requesterComments("x")}`,
+    },
+    // Send the body-free latest withdrawal too, to clear a previously cached message.
+    comment_version: {
+      where: `x.site_id = $1 AND EXISTS (SELECT 1 FROM comment c
+      WHERE c.id = x.comment_id AND ${requesterComments("c")})
+      AND ${latestCommentVersion("x")}`,
+      row: "jsonb_build_object('comment_current', true)",
+    },
     site: {
       where: "x.id = $1",
       base: `jsonb_build_object('id', x.id, 'code', x.code, 'name', x.name,
@@ -3108,6 +3238,7 @@ export function createSyncService({
       personId: string;
       visibility: ReturnType<typeof conflictVisibility>;
       handlesFlags: boolean;
+      commentHistory: boolean;
     },
     photos: number,
   ): Promise<{ page: PullPage; photos: number }> {
@@ -3126,6 +3257,7 @@ export function createSyncService({
         : []),
       ...(projectsFlags ? [viewer.handlesFlags] : []),
       ...(projectsPhotos ? [photos] : []),
+      ...(projectsComments ? [viewer.commentHistory] : []),
     ]);
     const sentinel = res.rows.findIndex(
       (r) => r.table_name === PHOTO_TABLE && r.row === null,
@@ -3302,10 +3434,17 @@ export function createSyncService({
           mayDo(heldAt(roles, site), "readSiteRecords");
         const requestsOnly = (site: string) =>
           !readsSite(site) && heldAt(roles, site).site.includes("Requester");
+        const commentHistory = (site: string) =>
+          seesCommentHistory({ roles: heldList(heldAt(roles, site)) });
         const siteEpoch = (site: string) =>
           requestsOnly(site)
-            ? epochOf(`${epoch}:requester-v1:${who.person_id}`)
-            : viewEpoch(epoch, visibility(site), handlesFlags(site));
+            ? epochOf(`${epoch}:requester-v2:${who.person_id}`)
+            : viewEpoch(
+                epoch,
+                visibility(site),
+                handlesFlags(site),
+                commentHistory(site),
+              );
         const foreign = [...cursors]
           .filter(([site, c]) => c.epoch !== siteEpoch(site))
           .map(([site]) => site);
@@ -3349,6 +3488,7 @@ export function createSyncService({
               personId: who.person_id,
               visibility: visibility(site),
               handlesFlags: handlesFlags(site),
+              commentHistory: commentHistory(site),
             },
             photos,
           );

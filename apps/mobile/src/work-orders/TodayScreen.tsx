@@ -30,7 +30,7 @@ import {
   phoneHoldReasonIcon,
 } from "./hold-model.ts";
 import { workOrderPill } from "./media.ts";
-import { codeOf, placeOf, unbroken } from "./model.ts";
+import { codeOf, metaLine, placeParts, unbroken } from "./model.ts";
 import { OnTheSpotSheet } from "./OnTheSpotSheet";
 import { promptTodayStart, todayStartChanged } from "./TodayStart";
 import type { TodayRow } from "./today.ts";
@@ -415,7 +415,7 @@ function TodayCard({
   const title = unbroken(order.title);
   const asset = data.assets.find((a) => a.id === order.asset_id);
   const stopped = asset?.downtime?.restarted_at === null;
-  const place = placeOf(order, data.assets, data.places);
+  const place = placeParts(order, data.assets, data.places);
   const hold =
     order.status === "on_hold"
       ? openHold(data.holds.filter((h) => h.work_order_id === order.id))
@@ -438,21 +438,22 @@ function TodayCard({
     : null;
   const duration =
     order.estimated_hours === null ? null : `${order.estimated_hours} h`;
-  const meta = row.completed_at
-    ? t("mobile.work-orders.TodayScreen.TodayCard.meta", {
-        siteDayTime: siteDayTime(row.completed_at, data.timeZone),
-      })
+  const metaParts = row.completed_at
+    ? [
+        t("mobile.work-orders.TodayScreen.TodayCard.meta", {
+          siteDayTime: siteDayTime(row.completed_at, data.timeZone),
+        }),
+      ]
     : featured
       ? place
       : [
-          place,
+          ...place,
           t("mobile.work-orders.TodayScreen.TodayCard.meta.2", {
             priority: order.priority,
           }),
           duration,
-        ]
-          .filter(Boolean)
-          .join(" · ");
+        ].filter((p): p is string => Boolean(p));
+  const meta = metaLine(metaParts, large);
   const timerLine = active
     ? [
         timer.state === "stopped" && timer.reason === "switched"
@@ -483,7 +484,7 @@ function TodayCard({
     code,
     title,
     workOrderStatusLabels[order.status],
-    meta,
+    metaLine(metaParts, false),
     order.scheduled_start_time,
     carried,
     holdText,

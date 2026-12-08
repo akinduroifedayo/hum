@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import { DEFAULT_PICK_LISTS, draftOffer } from "@hum/session";
@@ -28,6 +29,39 @@ describe("drafting a close-out from a recording (#165)", () => {
 
   it("drafts once the recording is verified, as Hum, sending only what the Admin sees listed", async () => {
     const wo = await f.inProgress();
+    const linked = randomUUID();
+    assert.equal(
+      (
+        await f.call("Dana", "POST", "/api/comments", {
+          id: linked,
+          table: "work_order",
+          record: wo,
+          body: "Look at the worn seal",
+        })
+      ).status,
+      201,
+    );
+    const withdrawn = randomUUID();
+    assert.equal(
+      (
+        await f.call("Dana", "POST", "/api/comments", {
+          id: withdrawn,
+          table: "work_order",
+          record: wo,
+          body: "Earlier observation",
+        })
+      ).status,
+      201,
+    );
+    assert.equal(
+      (
+        await f.call("Dana", "POST", `/api/comments/${withdrawn}/versions`, {
+          id: randomUUID(),
+          kind: "withdraw",
+        })
+      ).status,
+      201,
+    );
     await f.record(wo, { kind: "photo", size: 2000 });
     const before = f.sent.length;
     const note = await f.record(wo, { upload: false });
@@ -51,9 +85,11 @@ describe("drafting a close-out from a recording (#165)", () => {
     });
 
     const request = f.sent.at(-1);
+    assert.ok(request);
     assert.equal(request?.feature, "structured_close_out");
     assert.deepEqual(Object.keys(request?.data ?? {}).sort(), [
       "asset",
+      "comments",
       "language",
       "photos",
       "pick_lists",
@@ -61,6 +97,13 @@ describe("drafting a close-out from a recording (#165)", () => {
       "typed",
       "work_type",
     ]);
+    const sources = (request.data.comments as string[]).map(
+      (source) => JSON.parse(source) as { id: string; body: string },
+    );
+    assert.deepEqual(
+      sources.map(({ id, body }) => [id, body]),
+      [[linked, "Look at the worn seal"]],
+    );
     assert.equal(request?.data.work_type, "breakdown");
     assert.equal(request?.data.language, "en");
     assert.equal(request?.data.asset, "Case Packer CP-04 · Line 3");

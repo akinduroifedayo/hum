@@ -399,7 +399,7 @@
   color: var(--text-secondary);
 }
 .review-chip {
-  margin-inline-start: var(--space-xs);
+  margin-inline-start: var(--space-sm);
   vertical-align: middle;
 }
 .inbox-sheet-title {

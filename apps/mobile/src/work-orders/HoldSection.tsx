@@ -348,8 +348,6 @@ export function PutOnHoldSheet({
 
   useBack(onClose);
 
-  const chosen = reasons.find((r) => r.key === reasonKey) ?? null;
-
   const confirm = () => {
     if (!reasonKey) {
       setReasonError(
@@ -540,13 +538,7 @@ export function PutOnHoldSheet({
 
           <View style={styles.sheetFooter}>
             <PrimaryButton
-              label={
-                chosen
-                  ? t("mobile.work-orders.HoldSection.PutOnHoldSheet.label.3", {
-                      name: chosen.name,
-                    })
-                  : t("mobile.work-orders.HoldSection.PutOnHoldSheet.label.4")
-              }
+              label={t("mobile.work-orders.HoldSection.PutOnHoldSheet.label.4")}
               onPress={confirm}
             />
           </View>

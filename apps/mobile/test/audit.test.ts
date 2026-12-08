@@ -347,6 +347,7 @@ describe("audit entries", () => {
       ]),
       [
         ["All", 6],
+        ["Comments", 0],
         ["Field edits", 4],
         ["State and moves", 0],
         ["Flags", 0],
@@ -357,7 +358,7 @@ describe("audit entries", () => {
     );
     assert.deepEqual(
       kindChips("work_order", {}, 3).map((c) => c.label),
-      ["All", "Work", "Conflicts"],
+      ["All", "Comments", "Work", "Conflicts"],
     );
     assert.deepEqual(
       kindChips("person", {}, 2).map((c) => c.label),
@@ -366,6 +367,10 @@ describe("audit entries", () => {
     assert.deepEqual(
       kindChips("asset_type", {}, 0).map((c) => c.label),
       ["All", "Fields", "Defaults and drawing", "Archive", "Documents"],
+    );
+    assert.deepEqual(
+      kindChips("request", { Comments: 2 }, 3).map((c) => c.label),
+      ["All", "Comments", "Work"],
     );
     assert.equal(validKind("person", "Flags"), null);
     assert.equal(validKind("asset", "Flags"), "Flags");

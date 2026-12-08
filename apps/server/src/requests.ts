@@ -43,6 +43,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { requesterMessages } from "./comments.ts";
 import { emitEvent } from "./events.ts";
 import {
   type MainPhotoFile,
@@ -754,6 +755,7 @@ export function createRequestsService({
         description: r.description,
         sent_at: r.created_at.toISOString(),
         photos: photos.rows,
+        messages: await requesterMessages(pool, r.id),
         decision: decisionOf(r),
       };
     },
