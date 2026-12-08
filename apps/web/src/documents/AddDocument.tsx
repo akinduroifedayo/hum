@@ -255,7 +255,8 @@ export function AddDocument({
           </p>
         ) : null}
         {showsSend(online, sending) ? null : (
-          <p className="doc-muted" role="status">
+          <p className="doc-muted doc-offline" role="status">
+            <Icon id="wifi-off" size={16} />
             {words.noConnection}
           </p>
         )}

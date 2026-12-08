@@ -759,7 +759,8 @@ function NoteForm({
         {problem ?? words.noteHelp}
       </p>
       {showsSend(online, sending) ? null : (
-        <p className="doc-muted" role="status">
+        <p className="doc-muted doc-offline" role="status">
+          <Icon id="wifi-off" size={16} />
           {words.noteNoConnection}
         </p>
       )}
