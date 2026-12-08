@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/mobile";
 import {
   type HoldReason,
   holdNoteProblem,
+  holdReasonIconOf,
   type WorkOrder,
   workOrderStatusLabels,
 } from "@hum/session";
@@ -25,7 +26,6 @@ import {
   type PhoneHoldPanelView,
   type PhoneTimeStripView,
   parsePhoneManualTime,
-  phoneHoldReasonIcon,
 } from "./hold-model.ts";
 import { codeOf } from "./model.ts";
 
@@ -451,7 +451,7 @@ export function PutOnHoldSheet({
                     ]}
                   >
                     <Icon
-                      name={phoneHoldReasonIcon(r.key)}
+                      name={holdReasonIconOf(r)}
                       size={18}
                       color={
                         selected ? colors.textPrimary : colors.textSecondary

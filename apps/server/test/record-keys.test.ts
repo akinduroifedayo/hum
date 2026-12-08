@@ -15,6 +15,7 @@ import {
   DEFAULT_CLOSE_OUT_RULES,
   DEFAULT_HOLD_REASONS,
   DEFAULT_PICK_LISTS,
+  type HoldReason,
   parseCloseOutSetting,
   parseHoldReasons,
   workOrderEventOf,
@@ -22,6 +23,14 @@ import {
 } from "@hum/session";
 import { migrate, migrationsDir } from "../../../packages/db/src/migrate.ts";
 import { startSyncHarness } from "./sync-harness.ts";
+
+// A reason as the app before 0046 stored it: four keys, no icon (#356).
+const legacyReason = ({ key, name, retired_at, retired_by }: HoldReason) => ({
+  key,
+  name,
+  retired_at,
+  retired_by,
+});
 
 function legacyMigrationDirectory(
   t: TestContext,
@@ -79,7 +88,7 @@ test("upgrade preserves legacy records byte-for-byte for rollback and translates
       rules: JSON.stringify(DEFAULT_CLOSE_OUT_RULES),
       lists: JSON.stringify(lists),
     });
-    const reasons = DEFAULT_HOLD_REASONS.map((r) => ({ ...r }));
+    const reasons = DEFAULT_HOLD_REASONS.map(legacyReason);
     const custom = { ...reasons[0], key: "r-custom", name: "Custom" };
     const holds = await createRecord(tx, "site_hold_reasons", {
       site_id: site.id,
@@ -345,7 +354,7 @@ test("historical settings audit shows actual edits and uses each revision's star
 
   const { holds, closeout } = await withActor(h.pool, h.admin, async (tx) => {
     const reasons = DEFAULT_HOLD_REASONS.map((reason) => ({
-      ...reason,
+      ...legacyReason(reason),
       name: reason.key === "vendor" ? "Outside service" : reason.name,
     }));
     const holds = await createRecord(tx, "site_hold_reasons", {

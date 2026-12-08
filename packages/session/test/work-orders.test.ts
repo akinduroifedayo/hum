@@ -421,6 +421,7 @@ describe("a phone's queued commands", () => {
         name: "Waiting for parts",
         retired_at: null,
         retired_by: null,
+        icon_key: null,
       },
     ];
     const hold = (hold_id: string) => ({

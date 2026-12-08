@@ -1929,6 +1929,31 @@ td.wo-muted {
   font-size: 13px;
 }
 
+/* #487: Put on hold dialog form. 16px between the reason list and the note. */
+.wo-dialog-form {
+  display: grid;
+  gap: 16px;
+}
+
+.wo-hold-note-field {
+  display: grid;
+  gap: 8px;
+}
+
+.wo-hold-note-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.wo-hold-note-input {
+  width: 100%;
+  height: auto;
+  min-height: 72px;
+  padding-block: var(--space-sm);
+  resize: vertical;
+}
+
 .wo-hold-reasons-fieldset {
   border: 0;
   margin: 0;
@@ -2025,6 +2050,98 @@ td.wo-muted {
 .wo-hold-add-row {
   display: flex;
   gap: 8px;
+}
+
+/* #356: the icon an Admin picks for a reason being added. */
+.wo-hold-add-icons {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.wo-hold-add-icons legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.wo-hold-add-icon-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wo-hold-add-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  border: 1px solid var(--border-control);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.wo-hold-add-icon:hover {
+  color: var(--text-primary);
+}
+
+/* The 2px selected border is the 1px border plus a 1px inset ring, so the
+   square never changes size. */
+.wo-hold-add-icon.is-selected {
+  border-color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--text-primary);
+  background: var(--bg-tray);
+  color: var(--text-primary);
+}
+
+.wo-hold-add-icon input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* While saving, the whole group is disabled at 50%. */
+.wo-hold-add-icons:disabled {
+  opacity: 0.5;
+}
+
+/* The hidden input covers the whole square. */
+.wo-hold-add-icons:disabled input {
+  cursor: not-allowed;
+}
+
+/* The standard focus ring and gap, as on .hum-btn. */
+.wo-hold-add-icon:has(input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-ring-gap);
+}
+
+.wo-hold-add-icon.is-selected:has(input:focus-visible) {
+  box-shadow:
+    inset 0 0 0 1px var(--text-primary),
+    0 0 0 2px var(--focus-ring-gap);
+}
+
+.wo-hold-add-icon-name {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.wo-hold-add-submit {
+  align-self: flex-start;
+  margin-top: 6px;
 }
 
 .wo-hold-settings-group {

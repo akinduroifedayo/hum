@@ -6,6 +6,7 @@ import { after, describe, it } from "node:test";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
+import { phoneHoldReasonIcon } from "../src/work-orders/hold-model.ts";
 import {
   holdReasonsOf,
   logTime,
@@ -140,6 +141,50 @@ describe("on hold on the phone, with no signal (#158)", () => {
       ok: false,
       problem: "reason_not_offered",
     });
+  });
+
+  it("shows the icon an Admin picked for a pulled reason, else its key's or hold (#356)", () => {
+    const store = phone([
+      row("site_hold_reasons", {
+        id: "4e450000-0000-4000-8000-000000000002",
+        site_id: SITE,
+        reasons: [
+          { key: "parts", name: "Parts", retired_at: null, retired_by: null },
+          {
+            key: "r-crane",
+            name: "Waiting for crane",
+            retired_at: null,
+            retired_by: null,
+            icon_key: "machine-access",
+          },
+          {
+            key: "r-scaffold",
+            name: "Scaffold",
+            retired_at: at("06:00"),
+            retired_by: MARCO,
+            icon_key: "approval",
+          },
+          // An icon from a newer Hum this phone doesn't know.
+          {
+            key: "r-new",
+            name: "Newer",
+            retired_at: null,
+            retired_by: null,
+            icon_key: "rocket",
+          },
+        ],
+      }),
+    ]);
+    const reasons = holdReasonsOf(store, SITE).reasons;
+    assert.deepEqual(
+      reasons.map((r) => r.icon_key),
+      [null, "machine-access", "approval", null],
+    );
+    assert.equal(phoneHoldReasonIcon(reasons, "r-crane"), "machine-access");
+    assert.equal(phoneHoldReasonIcon(reasons, "r-scaffold"), "approval");
+    assert.equal(phoneHoldReasonIcon(reasons, "parts"), "part");
+    assert.equal(phoneHoldReasonIcon(reasons, "r-new"), "hold");
+    assert.equal(phoneHoldReasonIcon(reasons, "information"), "information");
   });
 
   it("queues a hold: the work order shows On hold, and every running timer stops where it began", () => {

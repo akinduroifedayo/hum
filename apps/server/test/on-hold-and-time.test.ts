@@ -234,6 +234,110 @@ test("hold reasons: everyone reads the site's list, defaults first; an Admin add
   assert.equal(detail.body.holds?.[0]?.reason, "Waiting for spare parts");
 });
 
+test("hold reason icons: an Admin adding a reason picks its icon, which a rename never changes; unpicked reasons store none (#356)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const path = `/api/sites/${s.site.id}/hold-reasons`;
+  const stored = async () =>
+    (
+      await s.h.pool.query<{ reasons: Record<string, unknown>[] }>(
+        "SELECT reasons FROM site_hold_reasons WHERE site_id = $1",
+        [s.site.id],
+      )
+    ).rows[0]?.reasons ?? [];
+
+  const first = await s.call("Admin", "GET", path);
+  assert.ok(first.body.reasons?.every((r) => r.icon_key === null));
+  const rows = (first.body.reasons ?? []).map((r) => ({
+    key: r.key,
+    name: r.name,
+    retired: false,
+  }));
+
+  // An unknown icon is refused whole, and nothing is saved.
+  const rocket = await s.call("Admin", "PUT", path, {
+    version: 0,
+    reasons: [
+      ...rows,
+      {
+        key: null,
+        name: "Waiting for crane",
+        retired: false,
+        icon_key: "rocket",
+      },
+    ],
+  });
+  assert.equal(rocket.status, 400);
+  assert.equal(rocket.body.error, "bad_request");
+  assert.deepEqual(await stored(), []);
+
+  // A starter reason sent with an icon keeps none; the new one keeps its own.
+  const added = await s.call("Admin", "PUT", path, {
+    version: 0,
+    reasons: [
+      { ...rows[0], icon_key: "information" },
+      ...rows.slice(1),
+      {
+        key: null,
+        name: "Waiting for crane",
+        retired: false,
+        icon_key: "vendor",
+      },
+      { key: null, name: "Scaffold", retired: false, icon_key: null },
+    ],
+  });
+  assert.equal(added.status, 200);
+  assert.deepEqual(
+    added.body.reasons?.map((r) => r.icon_key),
+    [null, null, null, null, null, "vendor", null],
+  );
+  const crane = added.body.reasons?.[5]?.key as string;
+  const read = await s.call("Dana", "GET", path);
+  assert.equal(read.body.reasons?.[5]?.icon_key, "vendor");
+
+  // Stored, only the picked reason carries an icon: the rest keep the four
+  // fields every reason had before.
+  const row = await stored();
+  assert.deepEqual(
+    row.map((r) => Object.keys(r).sort()),
+    [
+      ...Array(5).fill(["key", "name", "retired_at", "retired_by"]),
+      ["icon_key", "key", "name", "retired_at", "retired_by"],
+      ["key", "name", "retired_at", "retired_by"],
+    ],
+  );
+  assert.equal(row[5]?.icon_key, "vendor");
+
+  // Renamed and retired, sent with another icon: it keeps its own.
+  const renamed = await s.call("Admin", "PUT", path, {
+    version: 1,
+    reasons: (added.body.reasons ?? []).map((r) => ({
+      key: r.key,
+      name: r.key === crane ? "Crane on site" : r.name,
+      retired: r.key === crane,
+      icon_key: "approval",
+    })),
+  });
+  assert.equal(renamed.status, 200);
+  const after = renamed.body.reasons?.find((r) => r.key === crane);
+  assert.equal(after?.name, "Crane on site");
+  assert.equal(after?.icon_key, "vendor");
+  assert.notEqual(after?.retired_at, null);
+  assert.deepEqual(
+    renamed.body.reasons?.map((r) => r.icon_key),
+    [null, null, null, null, null, "vendor", null],
+  );
+
+  // A phone pulls the picked icon with the list.
+  const phone = await s.h.device(s.id("Dana"), "dana-phone");
+  await phone.engine.syncUntilDrained();
+  const pulled = phone.store
+    .records("site_hold_reasons")
+    .find((r) => r.site_id === s.site.id);
+  const reasons = pulled?.data.reasons as Record<string, unknown>[] | undefined;
+  assert.equal(reasons?.find((r) => r.key === crane)?.icon_key, "vendor");
+});
+
 test("putting on hold stops every running timer, counts hold time apart, and resuming goes back to the status it left with every timer still stopped until each person starts their own", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());

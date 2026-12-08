@@ -17,6 +17,59 @@ export interface HoldReason {
   /** Retired: not offered for new holds, kept on old ones. Never removed. */
   retired_at: string | null;
   retired_by: string | null;
+  /**
+   * The icon an Admin picked when adding it (#356), or null when none was
+   * picked (the starter five and reasons from before #356). Never changes.
+   */
+  icon_key: HoldReasonIcon | null;
+}
+
+// Hold reason icons (DESIGN.md "Icons for every status and reason", #356):
+// the set an Admin picks from when adding a reason, `hold` first.
+export const holdReasonIcons = [
+  "hold",
+  "part",
+  "machine-access",
+  "vendor",
+  "approval",
+  "information",
+] as const;
+export type HoldReasonIcon = (typeof holdReasonIcons)[number];
+
+export function isHoldReasonIcon(value: unknown): value is HoldReasonIcon {
+  return (
+    typeof value === "string" &&
+    (holdReasonIcons as readonly string[]).includes(value)
+  );
+}
+
+/** The icon each starter reason shows without a picked one. */
+const STARTER_HOLD_REASON_ICONS: ReadonlyMap<string, HoldReasonIcon> = new Map([
+  ["parts", "part"],
+  ["machine_access", "machine-access"],
+  ["vendor", "vendor"],
+  ["approval", "approval"],
+  ["information", "information"],
+]);
+
+function inferredHoldReasonIcon(key: string): HoldReasonIcon {
+  return STARTER_HOLD_REASON_ICONS.get(key) ?? "hold";
+}
+
+/** A reason's icon: the one picked, else its starter key's, else `hold`. */
+export function holdReasonIconOf(
+  reason: Pick<HoldReason, "key" | "icon_key">,
+): HoldReasonIcon {
+  return reason.icon_key ?? inferredHoldReasonIcon(reason.key);
+}
+
+/** The icon for a hold's reason key, looked up in the site's list (retired ones included). */
+export function holdReasonIconFor(
+  reasons: readonly HoldReason[],
+  key: string,
+): HoldReasonIcon {
+  const reason = reasons.find((r) => r.key === key);
+  return reason ? holdReasonIconOf(reason) : inferredHoldReasonIcon(key);
 }
 
 export interface HoldReasons {
@@ -39,6 +92,7 @@ export const DEFAULT_HOLD_REASONS: readonly HoldReason[] = perLanguage(() =>
     name: name as string,
     retired_at: null,
     retired_by: null,
+    icon_key: null,
   })),
 );
 
@@ -92,6 +146,8 @@ export interface HoldReasonInput {
   key: string | null;
   name: string;
   retired: boolean;
+  /** The picked icon; only a new row's counts (an existing reason keeps its own). */
+  icon_key: HoldReasonIcon | null;
 }
 
 export function parseHoldReasonsInput(
@@ -111,7 +167,17 @@ export function parseHoldReasonsInput(
     return null;
   const out: HoldReasonInput[] = [];
   for (const r of reasons) {
-    if (!isObject(r) || !exactKeys(r, ["key", "name", "retired"])) return null;
+    // A web from before #356 sends no icon.
+    if (
+      !isObject(r) ||
+      !(
+        exactKeys(r, ["key", "name", "retired"]) ||
+        exactKeys(r, ["key", "name", "retired", "icon_key"])
+      )
+    )
+      return null;
+    const icon = r.icon_key ?? null;
+    if (icon !== null && !isHoldReasonIcon(icon)) return null;
     if (r.key !== null && (typeof r.key !== "string" || !KEY.test(r.key)))
       return null;
     if (
@@ -121,7 +187,7 @@ export function parseHoldReasonsInput(
       typeof r.retired !== "boolean"
     )
       return null;
-    out.push({ key: r.key, name: r.name, retired: r.retired });
+    out.push({ key: r.key, name: r.name, retired: r.retired, icon_key: icon });
   }
   return { version, reasons: out };
 }
@@ -151,7 +217,13 @@ export function savedHoldReasons(
         ? { retired_at: old.retired_at, retired_by: old.retired_by }
         : { retired_at: stamp.at, retired_by: stamp.by }
       : { retired_at: null, retired_by: null };
-    return { key: r.key ?? stamp.newKey(), name: r.name.trim(), ...retired };
+    return {
+      key: r.key ?? stamp.newKey(),
+      name: r.name.trim(),
+      ...retired,
+      // Picked once, when added: a rename, retire or restore keeps it.
+      icon_key: old ? old.icon_key : r.icon_key,
+    };
   });
   for (const r of input) {
     const problem = nameProblem(r.name);
@@ -162,13 +234,15 @@ export function savedHoldReasons(
 
 function holdReasonOf(value: unknown): HoldReason | null {
   if (!isObject(value)) return null;
-  const { key, name, retired_at, retired_by } = value;
+  const { key, name, retired_at, retired_by, icon_key } = value;
   if (typeof key !== "string" || typeof name !== "string") return null;
   return {
     key,
     name,
     retired_at: typeof retired_at === "string" ? retired_at : null,
     retired_by: typeof retired_by === "string" ? retired_by : null,
+    // An icon this Hum doesn't know (a newer Hum's) reads as none picked.
+    icon_key: isHoldReasonIcon(icon_key) ? icon_key : null,
   };
 }
 

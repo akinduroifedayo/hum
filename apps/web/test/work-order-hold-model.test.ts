@@ -10,12 +10,11 @@ import type {
   WorkOrderHold,
   WorkOrderTime,
 } from "@hum/session";
-import { can } from "@hum/session";
+import { can, DEFAULT_HOLD_REASONS, type HoldReason } from "@hum/session";
 import {
   formatDuration,
   holdFailureMessage,
   holdPanelOf,
-  holdReasonIcon,
   mayHoldOrder,
   mayLogTimeOnOrder,
   mayResumeOrder,
@@ -116,14 +115,7 @@ function makeTime(overrides: Partial<WorkOrderTime> = {}): WorkOrderTime {
 }
 
 describe("work-order-hold-model", () => {
-  it("maps hold reason keys to brand icons and formats durations", () => {
-    assert.equal(holdReasonIcon("parts"), "part");
-    assert.equal(holdReasonIcon("machine_access"), "machine-access");
-    assert.equal(holdReasonIcon("vendor"), "vendor");
-    assert.equal(holdReasonIcon("approval"), "approval");
-    assert.equal(holdReasonIcon("information"), "information");
-    assert.equal(holdReasonIcon("custom-123"), "hold");
-
+  it("formats durations", () => {
     assert.equal(formatDuration(0), "0 min");
     assert.equal(formatDuration(32 * 60_000), "32 min");
     assert.equal(formatDuration(2 * 3_600_000), "2 h");
@@ -214,6 +206,7 @@ describe("work-order-hold-model", () => {
 
     const panel = holdPanelOf(
       detail,
+      DEFAULT_HOLD_REASONS,
       viewer,
       mayOf(viewer.roles),
       crews,
@@ -244,6 +237,48 @@ describe("work-order-hold-model", () => {
     assert.ok(
       strip.myTimer.stoppedByHoldLine?.includes("put on hold by Dana Reyes"),
     );
+  });
+
+  it("shows the icon the held reason's Admin picked, else its key's or hold (#356)", () => {
+    const viewer = { id: DANA, roles: ["Technician"] as Role[] };
+    const now = "2026-12-06T12:30:00.000Z";
+    const crane: HoldReason = {
+      key: "r-crane",
+      name: "Waiting for crane",
+      retired_at: "2026-12-06T11:00:00.000Z",
+      retired_by: DANA,
+      icon_key: "vendor",
+    };
+    const panelFor = (reasonKey: string, reasons: readonly HoldReason[]) => {
+      const detail: WorkOrderDetail = {
+        work_order: makeOrder({ status: "on_hold" }),
+        events: [],
+        media: [],
+        holds: [makeHold({ reason_key: reasonKey, reason: "Held" })],
+        time: [],
+        late_time: [],
+        closeout: null,
+        late_closeout: [],
+      };
+      return holdPanelOf(
+        detail,
+        reasons,
+        viewer,
+        mayOf(viewer.roles),
+        crews,
+        "UTC",
+        now,
+      );
+    };
+    // A retired reason keeps its picked icon on the hold that gave it.
+    assert.equal(panelFor("r-crane", [crane])?.icon, "vendor");
+    // No picked icon: the starter key's, else hold, listed or not.
+    assert.equal(
+      panelFor("r-crane", [{ ...crane, icon_key: null }])?.icon,
+      "hold",
+    );
+    assert.equal(panelFor("machine_access", [])?.icon, "machine-access");
+    assert.equal(panelFor("r-gone", [crane])?.icon, "hold");
   });
 
   it("names running timers that will stop when putting on hold", () => {
