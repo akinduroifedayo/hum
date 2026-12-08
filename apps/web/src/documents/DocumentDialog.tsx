@@ -18,7 +18,7 @@ import {
 import { humFetch } from "../api-call.ts";
 import type { DocumentsApi, DocumentsFailure } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
-import { contentPath, showsNewestTag } from "../documents-model.ts";
+import { contentPath, showsNewestTag, showsSend } from "../documents-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
   type Approval,
@@ -348,6 +348,7 @@ export function DocumentDialog({
             ) : null}
             {panel === "note" && newest ? (
               <NoteForm
+                online={online}
                 onSend={async (note) => {
                   const result = await api.note(documentId, {
                     version_id: file?.id ?? newest.id,
@@ -709,9 +710,11 @@ function History({
 }
 
 function NoteForm({
+  online,
   onSend,
   onCancel,
 }: {
+  online: boolean;
   /** Answers the problem to show, or null once sent. */
   onSend: (note: string) => Promise<string | null>;
   onCancel: () => void;
@@ -755,6 +758,11 @@ function NoteForm({
       >
         {problem ?? words.noteHelp}
       </p>
+      {showsSend(online, sending) ? null : (
+        <p className="doc-muted" role="status">
+          {words.noteNoConnection}
+        </p>
+      )}
       <div className="doc-dialog-actions">
         <button
           type="button"
@@ -763,9 +771,11 @@ function NoteForm({
         >
           {words.cancel}
         </button>
-        <button type="submit" className="hum-btn" disabled={sending}>
-          {words.sendNote}
-        </button>
+        {showsSend(online, sending) ? (
+          <button type="submit" className="hum-btn" disabled={sending}>
+            {words.sendNote}
+          </button>
+        ) : null}
       </div>
     </form>
   );

@@ -88,6 +88,7 @@ export const words = {
     t("web.documents-copy.words.uploading", { percent }),
   uploadFailed: t("web.documents-copy.words.uploadFailed"),
   noConnection: t("web.documents-copy.words.noConnection"),
+  noteNoConnection: t("web.documents-copy.words.noteNoConnection"),
   added: (title: string) => t("web.documents-copy.words.added", { title }),
   newVersionAdded: (n: number) =>
     t("web.documents-copy.words.newVersionAdded", { n }),

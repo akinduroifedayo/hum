@@ -24,6 +24,7 @@ import {
   rowActionOf,
   shownList,
   showsNewestTag,
+  showsSend,
   type UploadPorts,
   uploadFile,
 } from "../src/documents-model.ts";
@@ -489,5 +490,17 @@ describe("Use vN words", () => {
     );
     assert.equal(words.keepVersion(2), "Keep v2");
     assert.equal(words.use(3), "Use v3");
+  });
+});
+
+describe("a document form's send action (#438)", () => {
+  it("is hidden offline, so a typed note or picked file waits with no dead button", () => {
+    assert.equal(showsSend(false, false), false);
+    assert.equal(words.noteNoConnection, "No connection. Your note is kept.");
+  });
+
+  it("shows online, and stays on a send already under way when the connection drops", () => {
+    assert.equal(showsSend(true, false), true);
+    assert.equal(showsSend(false, true), true);
   });
 });
