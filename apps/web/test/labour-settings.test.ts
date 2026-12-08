@@ -10,15 +10,18 @@ import {
 } from "@hum/session";
 import {
   createLabourApi,
+  type LabourPerson,
   type LabourRate,
   type SiteLabour,
 } from "../src/labour-api.ts";
 import {
   calendarWeekEnding,
+  exportAction,
   labourInput,
   labourPermissions,
   personRates,
   rateDates,
+  rosterRole,
   validPeriod,
 } from "../src/labour-model.ts";
 
@@ -33,6 +36,7 @@ const snapshot: SiteLabour = {
       person_id: person,
       name: "Sample Mechanic",
       guest: false,
+      roles: ["Technician"],
       rate: "40.00",
       source: "person",
     },
@@ -214,6 +218,69 @@ test("time sheet failures never hand off a download, and header-only CSV keeps t
   assert.equal(result.value.empty, true);
 });
 
+test("the roster reads each person's site roles, and an older server's people without any", async () => {
+  const sam = {
+    ...snapshot.people[0],
+    person_id: "00000000-0000-4000-8000-000000000124",
+    name: "Sample Supervisor",
+    roles: ["Supervisor", "Planner", "Wizard"],
+  };
+  const guest = {
+    ...snapshot.people[0],
+    person_id: "00000000-0000-4000-8000-000000000125",
+    name: "Sample Guest",
+    guest: true,
+    roles: [],
+  };
+  const { roles: _, ...older } = snapshot.people[0] ?? {};
+  const api = createLabourApi(async () =>
+    Response.json({ ...snapshot, people: [sam, guest, older] }),
+  );
+  const result = await api.read("site-a", signal);
+  assert.ok(result.ok);
+  const [supervisor, contractor, noRoles] = result.value.people;
+  assert.deepEqual(supervisor?.roles, ["Supervisor", "Planner"]);
+  assert.deepEqual(noRoles?.roles, []);
+  assert.equal(supervisor && rosterRole(supervisor), "Planner, Supervisor");
+  assert.equal(contractor && rosterRole(contractor), "Guest");
+  assert.equal(noRoles && rosterRole(noRoles), "");
+});
+
+test("the export button counts the scope's entries, and still exports when the count is unknown", async () => {
+  const scope = { from: "2026-12-01", to: "2026-12-08", person };
+  const calls: string[] = [];
+  const counts = [{ entries: 3 }, { entries: -1 }];
+  const api = createLabourApi(async (url, init) => {
+    calls.push(String(url));
+    assert.equal(init?.method, "GET");
+    assert.equal(init?.signal, signal);
+    return Response.json(counts.shift());
+  });
+  assert.deepEqual(await api.timeSheetCount("site-a", scope, signal), {
+    ok: true,
+    value: 3,
+  });
+  assert.equal(
+    (await api.timeSheetCount("site-a", { ...scope, person: null }, signal)).ok,
+    false,
+  );
+  assert.deepEqual(calls, [
+    `/api/sites/site-a/time-sheet/count?from=2026-12-01&to=2026-12-08&person=${person}`,
+    "/api/sites/site-a/time-sheet/count?from=2026-12-01&to=2026-12-08",
+  ]);
+  assert.deepEqual(exportAction(3), {
+    label: "Export 3 entries",
+    empty: false,
+  });
+  assert.deepEqual(exportAction(1), { label: "Export 1 entry", empty: false });
+  assert.deepEqual(exportAction("counting"), {
+    label: "Export — entries",
+    empty: false,
+  });
+  assert.deepEqual(exportAction(0), { label: "Export 0 entries", empty: true });
+  assert.deepEqual(exportAction(null), { label: "Export", empty: false });
+});
+
 test("rate dates use the site's day, the closest future date and the latest row on that date", () => {
   const today = dayIn(snapshot.time_zone, new Date("2026-12-09T02:00:00Z"));
   assert.equal(today, "2026-12-08");
@@ -241,13 +308,14 @@ test("rate dates use the site's day, the closest future date and the latest row 
 });
 
 test("a scheduled guest default reaches guests without their own rate", () => {
-  const guest = {
+  const guest: LabourPerson = {
     person_id: person,
     name: "Sample Guest",
     guest: true,
+    roles: [],
     rate: "0",
     source: "none",
-  } as const;
+  };
   const own = {
     kind: "person",
     person_id: person,

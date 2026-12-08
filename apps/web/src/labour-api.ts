@@ -1,5 +1,6 @@
 import {
   isRate,
+  isRole,
   type LabourRateInput,
   type LabourRateTarget,
   type LabourSetting,
@@ -9,6 +10,7 @@ import {
   parseLabourSetting,
   parseOtherCostCategories,
   type RateSource,
+  type Role,
 } from "@hum/session";
 import { createCaller, type Fetch, humFetch, type Result } from "./api-call.ts";
 
@@ -16,6 +18,8 @@ export interface LabourPerson {
   person_id: string;
   name: string;
   guest: boolean;
+  /** The person's roles at the site, none for a guest. */
+  roles: Role[];
   rate: string;
   source: RateSource;
 }
@@ -97,6 +101,12 @@ function readPerson(value: unknown): LabourPerson {
     person_id: value.person_id,
     name: value.name,
     guest: value.guest,
+    // An older server sends no roles; the roster then shows none.
+    roles: Array.isArray(value.roles)
+      ? value.roles.filter(
+          (role): role is Role => typeof role === "string" && isRole(role),
+        )
+      : [],
     rate: value.rate,
     source: value.source,
   };
@@ -155,6 +165,23 @@ function readOther(value: unknown): OtherCostCategories {
   return categories;
 }
 
+function timeSheetQuery({ from, to, person }: TimeSheetScope) {
+  const query = new URLSearchParams({ from, to });
+  if (person !== null) query.set("person", person);
+  return query;
+}
+
+function readCount(value: unknown): number {
+  if (
+    !object(value) ||
+    typeof value.entries !== "number" ||
+    !Number.isInteger(value.entries) ||
+    value.entries < 0
+  )
+    throw new Error();
+  return value.entries;
+}
+
 export function createLabourApi(fetchImpl: Fetch = humFetch) {
   const call = createCaller(fetchImpl, readError);
   const sitePath = (site: string) => `/api/sites/${encodeURIComponent(site)}`;
@@ -198,16 +225,23 @@ export function createLabourApi(fetchImpl: Fetch = humFetch) {
         readOther,
       );
     },
+    /** How many entries the time sheet for this scope holds (rule 9). */
+    timeSheetCount(site: string, scope: TimeSheetScope, signal: AbortSignal) {
+      return call(
+        `/api/sites/${encodeURIComponent(site)}/time-sheet/count?${timeSheetQuery(scope)}`,
+        { method: "GET", signal },
+        readCount,
+      );
+    },
     async timeSheet(
       site: string,
-      { from, to, person }: TimeSheetScope,
+      scope: TimeSheetScope,
       signal: AbortSignal,
     ): Promise<LabourResult<{ blob: Blob; name: string; empty: boolean }>> {
-      const query = new URLSearchParams({ from, to });
-      if (person !== null) query.set("person", person);
+      const { from, to } = scope;
       try {
         const response = await fetchImpl(
-          `/api/sites/${encodeURIComponent(site)}/time-sheet?${query}`,
+          `/api/sites/${encodeURIComponent(site)}/time-sheet?${timeSheetQuery(scope)}`,
           {
             method: "GET",
             credentials: "same-origin",
