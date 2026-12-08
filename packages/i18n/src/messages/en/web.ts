@@ -4696,7 +4696,7 @@ export const web = {
   "web.cost.receipt": "Receipt",
   "web.cost.timerRunning": "Timer running",
   "web.cost.notCosted": "Not costed yet",
-  "web.cost.categoryMultiplier": "{name} ×{multiplier}",
+  "web.cost.timeCategory": "{name} × {multiplier}",
   "web.cost.loading": "Loading cost",
   "web.cost.loadFailed": "Cost didn’t load",
   "web.cost.tryAgain": "Try again",

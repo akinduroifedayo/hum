@@ -15,6 +15,7 @@ import {
   ledgerDays,
   ledgerLines,
   ledgerView,
+  timeCategoryText,
   toggledKind,
 } from "../src/cost-model.ts";
 import type { WorkOrdersFailure } from "../src/work-orders-api.ts";
@@ -206,7 +207,7 @@ describe("cost ledger", () => {
       key: "t1",
       at: "2026-12-07T14:00:00.000Z",
       person: "Marco Vélez",
-      category: "Overtime ×1.5",
+      category: "Overtime × 1.5",
       hours: "2 h 30 min",
       running: false,
       amount: "112.50",
@@ -351,6 +352,23 @@ describe("cost refresh", () => {
         loaded(5, 3),
       ]),
       ["4:2", "4:3", "5:3"],
+    );
+  });
+});
+
+describe("time category text", () => {
+  it("writes the multiplier the way Time does, only when it isn't ×1", () => {
+    assert.equal(
+      timeCategoryText({ name: "Overtime", multiplier: "1.5" }),
+      "Overtime × 1.5",
+    );
+    assert.equal(
+      timeCategoryText({ name: "Travel", multiplier: "1" }),
+      "Travel",
+    );
+    assert.equal(
+      timeCategoryText({ name: "Normal", multiplier: "1.00" }),
+      "Normal",
     );
   });
 });

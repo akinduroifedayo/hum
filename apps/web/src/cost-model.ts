@@ -163,10 +163,17 @@ export interface LedgerDay {
   lines: LedgerLine[];
 }
 
-function categoryText(category: { name: string; multiplier: string }) {
+/**
+ * A time category as Time writes it (DESIGN.md "Time"): the name, with its
+ * multiplier when different from ×1, `Overtime × 1.5`.
+ */
+export function timeCategoryText(category: {
+  name: string;
+  multiplier: string;
+}): string {
   return Number(category.multiplier) === 1
     ? category.name
-    : words.categoryMultiplier(category.name, category.multiplier);
+    : words.timeCategory(category.name, category.multiplier);
 }
 
 /**
@@ -187,7 +194,7 @@ export function ledgerLines(input: {
             key: line.time_id ?? `${line.person_id}@${line.started_at}`,
             at: line.started_at,
             person: line.person_name,
-            category: line.category ? categoryText(line.category) : null,
+            category: line.category ? timeCategoryText(line.category) : null,
             hours: running ? words.timerRunning : formatDuration(line.ms),
             running,
             amount:

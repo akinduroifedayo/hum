@@ -3,16 +3,16 @@
 .cost-section {
   container: cost / inline-size;
   border-top: 1px solid var(--border-hairline);
-  padding-top: 16px;
+  padding-top: var(--space-lg);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-md);
 }
 
 .cost-readout {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-md);
 }
 
 .cost-total {
@@ -20,7 +20,7 @@
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: var(--space-unit) var(--space-md);
 }
 .cost-total-figure {
   font-size: 26px;
@@ -34,7 +34,7 @@
 .cost-total-label {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-sm);
   font-size: 12px;
   color: var(--text-secondary);
 }
@@ -75,16 +75,16 @@
   border: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-sm);
 }
 .cost-tile {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: var(--space-unit);
   min-width: 0;
   box-sizing: border-box;
-  padding: 10px 12px;
+  padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
   background: var(--bg-sheet);
@@ -109,11 +109,11 @@ button.cost-tile:focus-visible {
   background: var(--bg-elevated);
   box-shadow: inset 0 0 0 2px var(--text-primary);
 }
-/* Unselected tiles soften toward 55% while one kind filters; their words and
-   focus ring keep full contrast. */
+/* Unselected tiles soften while one kind filters: a 55% border on the tray
+   fill. Their words and focus ring keep full contrast. */
 .cost-readout.is-filtered button.cost-tile:not([aria-pressed="true"]) {
   border-color: color-mix(in srgb, var(--border-hairline) 55%, transparent);
-  background: transparent;
+  background: var(--bg-tray);
 }
 .cost-readout.is-filtered
   button.cost-tile:not([aria-pressed="true"])
@@ -123,7 +123,7 @@ button.cost-tile:focus-visible {
 .cost-tile-name {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-sm);
   width: 100%;
   font-size: 12px;
   font-weight: 600;
@@ -161,15 +161,15 @@ button.cost-tile:focus-visible {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
 }
 .cost-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-sm);
   min-height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--space-md);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
   background: var(--bg-sheet);
@@ -186,7 +186,7 @@ button.cost-tile:focus-visible {
 
 .cost-empty {
   margin: 0;
-  padding: 12px 0;
+  padding: var(--space-md) 0;
   font-size: 13px;
   color: var(--text-secondary);
 }
@@ -197,11 +197,11 @@ button.cost-tile:focus-visible {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-sm);
 }
 .cost-day-head {
   margin: 0;
-  padding: 6px 0;
+  padding: var(--space-sm) 0;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
@@ -216,20 +216,20 @@ button.cost-tile:focus-visible {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) 96px;
   align-items: start;
-  gap: 10px;
-  padding: 10px 0;
+  gap: var(--space-md);
+  padding: var(--space-md) 0;
   border-bottom: 1px solid var(--border-hairline);
 }
 .cost-row-icon {
   display: inline-flex;
   justify-content: center;
-  padding-top: 2px;
+  padding-top: calc(var(--space-unit) / 2);
   color: var(--text-secondary);
 }
 .cost-row-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: calc(var(--space-unit) / 2);
   min-width: 0;
 }
 .cost-row-title {
@@ -241,13 +241,13 @@ button.cost-tile:focus-visible {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-sm);
   font-size: 12px;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
 .cost-category-chip {
-  padding: 1px 6px;
+  padding: 0 var(--space-unit);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
@@ -266,7 +266,7 @@ button.cost-tile:focus-visible {
 .cost-no-rate {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-unit);
   font-size: 12px;
   font-weight: 600;
   color: var(--signal-amber-text);
@@ -280,7 +280,7 @@ button.cost-tile:focus-visible {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--space-md);
 }
 .cost-failed p {
   margin: 0;

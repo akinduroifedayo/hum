@@ -30,8 +30,8 @@ export const costCopy = {
   receipt: t("web.cost.receipt"),
   timerRunning: t("web.cost.timerRunning"),
   notCosted: t("web.cost.notCosted"),
-  categoryMultiplier: (name: string, multiplier: string) =>
-    t("web.cost.categoryMultiplier", { name, multiplier }),
+  timeCategory: (name: string, multiplier: string) =>
+    t("web.cost.timeCategory", { name, multiplier }),
   loading: t("web.cost.loading"),
   loadFailed: t("web.cost.loadFailed"),
   tryAgain: t("web.cost.tryAgain"),
