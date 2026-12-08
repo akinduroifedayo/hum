@@ -48,7 +48,7 @@ export function VoiceNote({
   const [failed, setFailed] = useState(false);
   /** The person pressed play: only then is a load error a play failure. */
   const asked = useRef(false);
-  const durationMs = savedMs ?? loadedMs ?? 0;
+  const durationMs = loadedMs ?? savedMs ?? 0;
 
   useEffect(() => {
     let current = true;
