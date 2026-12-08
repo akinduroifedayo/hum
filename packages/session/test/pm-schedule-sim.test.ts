@@ -49,6 +49,13 @@ interface Watch {
   open: number | null;
   cycles: Set<number>;
   created: Set<number>;
+  /** The last ended cycle's due points: one cycle covers both triggers, so neither ends a second one. */
+  due: {
+    day: number | null;
+    reading: number | null;
+    endDay: number | null;
+    endReading: number | null;
+  };
 }
 
 function check(id: string, w: Watch, step: PmStep) {
@@ -83,6 +90,27 @@ function check(id: string, w: Watch, step: PmStep) {
   for (const r of step.records) {
     assert.ok(!w.cycles.has(r.cycle), `${id}: cycle ${r.cycle} scored twice`);
     w.cycles.add(r.cycle);
+    // A due point may come round again only as a trigger restarted from the
+    // day or reading the last cycle ended at, with nothing moved since.
+    const { time, meter } = step.state.plan;
+    if (r.due_day !== null && r.due_day === w.due.day)
+      assert.equal(
+        r.due_day - (time?.interval_days ?? 0),
+        w.due.endDay,
+        `${id}: due day ${r.due_day} ended twice`,
+      );
+    if (r.due_reading !== null && r.due_reading === w.due.reading)
+      assert.equal(
+        r.due_reading - (meter?.interval ?? 0),
+        w.due.endReading,
+        `${id}: due reading ${r.due_reading} ended twice`,
+      );
+    w.due = {
+      day: r.due_day,
+      reading: r.due_reading,
+      endDay: r.day,
+      endReading: r.reading,
+    };
     if (!r.work_order) {
       assert.ok(!w.created.has(r.cycle), `${id}: cycle ${r.cycle} had a WO`);
     } else if (r.cause !== "work_order") {
@@ -168,7 +196,11 @@ it("500 PMs over two years keep one outcome per cycle, one work order at a time,
         ? {
             interval_days,
             lead_days: Math.min(interval_days - 1, pick([0, 1, 3, 5, 7, 14])),
-            start_day: Math.floor(rand() * 60),
+            // Some PMs are set up from a service long before Hum knew them.
+            start_day:
+              rand() < 0.3
+                ? -Math.floor(rand() * 800)
+                : Math.floor(rand() * 60),
             tolerance_share: pick([0.05, 0.1, 0.2]),
           }
         : null,
@@ -176,7 +208,9 @@ it("500 PMs over two years keep one outcome per cycle, one work order at a time,
         ? {
             interval,
             lead_share: pick([0, 0.1, 0.2]),
-            start_reading: readings[first] as number,
+            start_reading:
+              (readings[first] as number) -
+              (rand() < 0.3 ? Math.floor(rand() * 6000) : 0),
             tolerance_share: pick([0.05, 0.1, 0.2]),
           }
         : null,
@@ -188,7 +222,13 @@ it("500 PMs over two years keep one outcome per cycle, one work order at a time,
       reading: hasMeter ? (readings[first] as number) : null,
       assets,
     });
-    const w: Watch = { open: null, cycles: new Set(), created: new Set() };
+    assert.deepEqual(step.records, [], `${id}: a backlog at set-up`);
+    const w: Watch = {
+      open: null,
+      cycles: new Set(),
+      created: new Set(),
+      due: { day: null, reading: null, endDay: null, endReading: null },
+    };
     pms.set(id, step.state);
     watch.set(id, w);
     records.set(id, []);

@@ -685,6 +685,232 @@ describe("Switched off (#516; GLOSSARY, Ife's decision on #520)", () => {
   });
 });
 
+describe("never behind and one cycle per due point (#516, verifier on #567)", () => {
+  it("a start point already passed is due at its next point, with no backlog (PM rules 3 and 5)", () => {
+    const p = new Plant();
+    p.day = 365;
+    p.asset("pump-1");
+    p.asset("pump-2", 9700);
+    p.asset("pump-3");
+    p.assets["pump-3"] = "out_of_service";
+    p.add("fixed", {
+      kind: "asset",
+      time: monthly(0),
+      meter: null,
+      asset_ids: ["pump-1"],
+    });
+    p.add("floating", {
+      kind: "asset",
+      mode: "floating",
+      time: monthly(0),
+      meter: null,
+      asset_ids: ["pump-1"],
+    });
+    p.add("hours", {
+      kind: "asset",
+      time: null,
+      meter: meter(500, 0),
+      asset_ids: ["pump-2"],
+    });
+    p.add("paused", {
+      kind: "asset",
+      time: monthly(0),
+      meter: null,
+      asset_ids: ["pump-3"],
+    });
+    for (const id of ["fixed", "floating", "hours", "paused"]) {
+      assert.deepEqual(p.records.get(id), [], `${id}: no backlog`);
+      assert.deepEqual(p.effects.get(id), [], `${id}: no work order yet`);
+    }
+    assert.equal(p.pm("fixed").time_due, 390);
+    assert.equal(p.pm("floating").time_due, 390);
+    assert.equal(p.pm("hours").meter_due, 10000);
+    assert.equal(p.pm("paused").time_due, 390);
+
+    // A due point that is today stays today.
+    p.day = 360;
+    p.add("today", {
+      kind: "asset",
+      time: monthly(0),
+      meter: null,
+      asset_ids: ["pump-1"],
+    });
+    assert.equal(p.pm("today").time_due, 360);
+    assert.equal(p.pm("today").open?.cycle, 1);
+  });
+
+  it("a combined PM paused past its time due point restarts the meter, so the meter doesn't end the cycle again", () => {
+    const p = new Plant();
+    p.asset("compressor-1", 0);
+    p.add("service", {
+      kind: "asset",
+      time: {
+        interval_days: 90,
+        lead_days: 9,
+        start_day: 0,
+        tolerance_share: 0.1,
+      },
+      meter: meter(500, 0),
+      asset_ids: ["compressor-1"],
+    });
+    p.setAsset("compressor-1", "out_of_service", 1);
+    p.read("compressor-1", 60, 450);
+    p.tick(91);
+    p.read("compressor-1", 100, 600);
+    assert.deepEqual(
+      p.records.get("service")?.map((r) => [r.governing, r.outcome]),
+      [["time", "paused"]],
+    );
+    assert.equal(p.pm("service").time_due, 180);
+    assert.equal(p.pm("service").meter_due, 950);
+  });
+
+  it("a combined PM switched off past its meter due point restarts the time trigger", () => {
+    const p = new Plant();
+    p.asset("compressor-1", 0);
+    p.add("service", {
+      kind: "asset",
+      time: {
+        interval_days: 90,
+        lead_days: 9,
+        start_day: 0,
+        tolerance_share: 0.1,
+      },
+      meter: meter(500, 0),
+      asset_ids: ["compressor-1"],
+    });
+    p.step("service", { type: "switch_off", day: 1, reason: "Seasonal line" });
+    p.read("compressor-1", 30, 520);
+    p.tick(91);
+    assert.deepEqual(
+      p.records.get("service")?.map((r) => [r.governing, r.outcome, r.reason]),
+      [["meter", "switched_off", "Seasonal line"]],
+    );
+    assert.equal(p.pm("service").meter_due, 1000);
+    assert.equal(p.pm("service").time_due, 120);
+  });
+
+  it("a floating combined PM switched off records one cycle and restarts both triggers on switch on", () => {
+    const p = new Plant();
+    p.asset("compressor-1", 0);
+    p.add("service", {
+      kind: "asset",
+      mode: "floating",
+      time: {
+        interval_days: 90,
+        lead_days: 9,
+        start_day: 0,
+        tolerance_share: 0.1,
+      },
+      meter: meter(500, 0),
+      asset_ids: ["compressor-1"],
+    });
+    p.step("service", { type: "switch_off", day: 1, reason: "Seasonal line" });
+    p.tick(91);
+    p.read("compressor-1", 100, 600);
+    assert.equal(p.records.get("service")?.length, 1);
+    p.step("service", { type: "switch_on", day: 120 });
+    assert.equal(p.pm("service").time_due, 210);
+    assert.equal(p.pm("service").meter_due, 1100);
+  });
+
+  it("a route switched off keeps a paused checkpoint paused (PM rule 9)", () => {
+    const p = new Plant();
+    p.asset("pump-1");
+    p.asset("pump-2");
+    p.add("row", {
+      kind: "route",
+      time: monthly(0),
+      meter: null,
+      asset_ids: ["pump-1", "pump-2"],
+    });
+    p.step("row", { type: "switch_off", day: 1, reason: "Seasonal line" });
+    p.setAsset("pump-2", "out_of_service", 2);
+    p.tick(31);
+    assert.deepEqual(
+      p.last("row").checkpoints.map((c) => [c.asset_id, c.outcome]),
+      [
+        ["pump-1", "switched_off"],
+        ["pump-2", "paused"],
+      ],
+    );
+  });
+
+  it("a confirmed reading leaves a fixed combined PM's meter grid alone when the meter governed", () => {
+    const p = new Plant();
+    p.asset("compressor-1", 0);
+    p.add("service", {
+      kind: "asset",
+      time: {
+        interval_days: 90,
+        lead_days: 9,
+        start_day: 0,
+        tolerance_share: 0.1,
+      },
+      meter: meter(500, 0),
+      asset_ids: ["compressor-1"],
+    });
+    p.read("compressor-1", 60, 450);
+    p.step("service", { type: "complete", day: 60 });
+    assert.equal(p.pm("service").meter_due, 1000);
+    p.step("service", { type: "completion_reading_confirmed", reading: 600 });
+    assert.equal(p.pm("service").meter_due, 1000);
+  });
+
+  it("refuses part days and readings that aren't numbers, and completing an ended PM", () => {
+    const p = new Plant();
+    p.asset("pump-1", 0);
+    p.add("hours", {
+      kind: "asset",
+      time: null,
+      meter: meter(500, 0),
+      asset_ids: ["pump-1"],
+    });
+    throwsCode(
+      () => p.step("hours", { type: "advance", day: 1.5 }),
+      "not_whole_days",
+    );
+    throwsCode(
+      () => p.step("hours", { type: "advance", day: Number.NaN }),
+      "not_whole_days",
+    );
+    throwsCode(
+      () => p.step("hours", { type: "advance", day: 2, reading: Number.NaN }),
+      "not_a_number",
+    );
+    throwsCode(
+      () => p.step("hours", { type: "meter_shift", delta: Number.NaN }),
+      "not_a_number",
+    );
+    assert.equal(
+      pmPlanError({
+        kind: "asset",
+        mode: "fixed",
+        time: null,
+        meter: meter(Number.NaN, 0),
+        asset_ids: ["pump-1"],
+      }),
+      "interval_not_positive",
+    );
+    assert.equal(
+      pmPlanError({
+        kind: "asset",
+        mode: "fixed",
+        time: null,
+        meter: meter(500, Number.NaN),
+        asset_ids: ["pump-1"],
+      }),
+      "not_a_number",
+    );
+    p.read("pump-1", 10, 460);
+    p.setAsset("pump-1", "retired", 11);
+    throwsCode(
+      () => p.step("hours", { type: "complete", day: 12 }),
+      "pm_ended",
+    );
+  });
+});
+
 describe("the engine's shape (#516)", () => {
   it("never changes the state it is given", () => {
     const p = new Plant();
