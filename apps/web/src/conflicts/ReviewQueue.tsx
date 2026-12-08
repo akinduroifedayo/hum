@@ -1,6 +1,7 @@
 import {
   MAX_REJECT_REASON_LENGTH,
   rejectReasonProblem,
+  WORK_ORDER_ENTRY_TABLES,
   wasNowOf,
 } from "@hum/session";
 import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
@@ -40,6 +41,7 @@ const WHY_CHOICES: ReadonlyArray<[WhyLateFilter, string]> = [
   ["access_ended", copy.afterAccessEnded],
   ["closed", copy.afterClosed],
   ["cancelled", copy.afterCancelled],
+  ["completed", copy.afterCompleted],
 ];
 
 const RECORD_CHOICES: ReadonlyArray<[RecordFilter, string]> = [
@@ -229,14 +231,18 @@ export function ReviewTimeline({
       at: entry.late_at,
       title:
         entry.late_reason === "retired"
-          ? retirement
-            ? copy.byRetirer(retirement.actor, recordName(item))
-            : copy.assetWasRetired(recordName(item))
+          ? WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
+            ? copy.workOrderAssetRetired(recordName(item))
+            : retirement
+              ? copy.byRetirer(retirement.actor, recordName(item))
+              : copy.assetWasRetired(recordName(item))
           : entry.late_reason === "closed"
             ? copy.workOrderWas(recordName(item), "closed")
             : entry.late_reason === "cancelled"
               ? copy.workOrderWas(recordName(item), "cancelled")
-              : copy.authorAccessEnded(name),
+              : entry.late_reason === "completed"
+                ? copy.workOrderCompleted(recordName(item))
+                : copy.authorAccessEnded(name),
       detail: retirement?.reason ? `“${retirement.reason}”` : null,
     },
     {
@@ -405,12 +411,16 @@ export function ReviewSheet({
       <LateChip />
       <h2 id={`late-${entry.id}`} className="inbox-sheet-title">
         {entry.late_reason === "retired"
-          ? copy.lateTitleRetired(copy.noun(entry.table_name))
+          ? WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
+            ? copy.lateTitleAssetRetired
+            : copy.lateTitleRetired(copy.noun(entry.table_name))
           : entry.late_reason === "closed"
             ? copy.lateTitleLocked("closed")
             : entry.late_reason === "cancelled"
               ? copy.lateTitleLocked("cancelled")
-              : copy.lateTitleAccess(name)}
+              : entry.late_reason === "completed"
+                ? copy.lateTitleCompleted(name)
+                : copy.lateTitleAccess(name)}
       </h2>
       <p className="inbox-who-line">
         {picked

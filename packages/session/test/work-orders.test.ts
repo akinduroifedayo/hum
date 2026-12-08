@@ -607,6 +607,61 @@ describe("late entries on work orders (WO rule 18)", () => {
     assert.equal(acceptEffect(closed, "cancelled"), "attach_as_note");
   });
 
+  it("attaches to a work order on a Retired asset, even a Closed one, and never reopens it (#177, #153)", () => {
+    const on = (table_name: string) =>
+      ({ late_reason: "retired", table_name }) as const;
+    assert.equal(acceptEffect(on("work_order_time"), "closed"), "attach");
+    assert.equal(acceptEffect(on("media"), "closed"), "attach");
+    assert.equal(acceptEffect(on("work_order"), "closed"), "attach_as_note");
+    assert.equal(
+      acceptEffect(on("work_order_closeout"), "in_progress"),
+      "attach_as_note",
+    );
+    assert.equal(
+      acceptEffect(on("checklist_result"), "closed"),
+      "attach_as_note",
+    );
+    // An asset's own fields stay a note, as before (#57).
+    assert.equal(acceptEffect(on("asset"), "retired"), "keep_as_note");
+  });
+
+  it("applies an entry made before Complete was seen, after a reopen once Closed (#177)", () => {
+    const completed = {
+      late_reason: "completed",
+      table_name: "work_order_closeout",
+    } as const;
+    assert.equal(acceptEffect(completed, "complete"), "apply");
+    assert.equal(acceptEffect(completed, "closed"), "reopen_then_apply");
+    assert.equal(acceptEffect(completed, "cancelled"), "attach_as_note");
+  });
+
+  it("attaches time and files to a Cancelled work order with the status unchanged (#177)", () => {
+    const time = {
+      late_reason: "cancelled",
+      table_name: "work_order_time",
+    } as const;
+    assert.equal(acceptEffect(time, "cancelled"), "attach");
+    assert.equal(acceptEffect(time, "closed"), "reopen_then_apply");
+    const file = { late_reason: "cancelled", table_name: "media" } as const;
+    assert.equal(acceptEffect(file, "cancelled"), "attach");
+    assert.equal(
+      acceptEffect({ late_reason: "access_ended", table_name: "media" }, "in_progress"),
+      "apply",
+    );
+  });
+
+  it("shows a late file as what it is, never its digest or parts (#177)", () => {
+    const entry = {
+      table_name: "media",
+      op: "create",
+      fields: { kind: "recording", digest: "ab12", part_count: 3 },
+      late_was: null,
+    } as unknown as Parameters<typeof wasNowOf>[0];
+    assert.deepEqual(wasNowOf(entry), [
+      { field: "File", was: null, now: "Recording attached" },
+    ]);
+  });
+
   it("shows a late status move as Was and Now", () => {
     const entry = {
       table_name: "work_order",

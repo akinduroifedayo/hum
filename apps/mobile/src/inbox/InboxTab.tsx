@@ -11,6 +11,7 @@ import {
   MAX_REJECT_REASON_LENGTH,
   parseConflictCommand,
   rejectReasonProblem,
+  WORK_ORDER_ENTRY_TABLES,
   wasNowOf,
 } from "@hum/session";
 import type { Json } from "@hum/sync";
@@ -597,14 +598,18 @@ function LateSheet({
           accessibilityRole="header"
         >
           {entry.late_reason === "retired"
-            ? copy.lateTitleRetired(noun(entry.table_name))
+            ? WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
+              ? copy.lateTitleAssetRetired
+              : copy.lateTitleRetired(noun(entry.table_name))
             : entry.late_reason === "closed"
               ? copy.lateTitleLocked("closed")
               : entry.late_reason === "cancelled"
                 ? copy.lateTitleLocked("cancelled")
-                : entry.late_reason === "signed_off"
-                  ? copy.resultAfterSignOff
-                  : copy.lateTitleAccess(name)}
+                : entry.late_reason === "completed"
+                  ? copy.lateTitleCompleted(name)
+                  : entry.late_reason === "signed_off"
+                    ? copy.resultAfterSignOff
+                    : copy.lateTitleAccess(name)}
         </HumText>
         <HumText type="body" color={colors.textSecondary}>
           {picked
@@ -765,6 +770,7 @@ function LateSheet({
                   keep_as_note: copy.keepAsNote,
                   attach_as_note: copy.acceptAndAttach,
                   reopen_then_apply: copy.acceptAndReopen,
+                  attach: copy.acceptAndAttach,
                   apply: copy.accept,
                 }[acceptEffectOf(item)]
               }

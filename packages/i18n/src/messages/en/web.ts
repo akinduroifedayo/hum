@@ -1813,6 +1813,16 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.afterClosed": "After it was Closed",
   "web.conflicts-copy.conflictsCopy.afterCancelled": "After it was Cancelled",
   "web.conflicts-copy.conflictsCopy.afterSignedOff": "Recorded after sign-off",
+  "web.conflicts-copy.conflictsCopy.afterCompleted":
+    "Before they saw it marked Complete",
+  "web.conflicts-copy.conflictsCopy.lateTitleCompleted":
+    "Made before {name} saw this work order marked Complete",
+  "web.conflicts-copy.conflictsCopy.workOrderCompleted":
+    "{name} was marked Complete",
+  "web.conflicts-copy.conflictsCopy.lateTitleAssetRetired":
+    "Arrived after this work order’s asset was Retired",
+  "web.conflicts-copy.conflictsCopy.workOrderAssetRetired":
+    "{name}’s asset was Retired",
   "web.conflicts-copy.conflictsCopy.workOrders": "Work orders",
   "web.conflicts-copy.conflictsCopy.lateTitleRetired":
     "Arrived after this {noun} was Retired",

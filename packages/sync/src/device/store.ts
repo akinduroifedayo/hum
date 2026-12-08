@@ -1164,6 +1164,21 @@ export class DeviceStore {
     );
   }
 
+  /**
+   * Changes Hum hasn't answered, oldest first, leaving out any in a try:
+   * what a guest's phone hands to the review queue once their access ended
+   * (#177, `keepForReview`).
+   */
+  unansweredChanges(limit: number): Change[] {
+    return this.db
+      .all<{ change_id: string; change: string }>(
+        "SELECT change_id, change FROM outbox WHERE state <> 'sent' ORDER BY seq",
+      )
+      .filter((row) => !this.sending.has(row.change_id))
+      .slice(0, limit)
+      .map((row) => JSON.parse(row.change) as Change);
+  }
+
   applyReceipts(receipts: Receipt[]): void {
     this.db.transaction(() => {
       this.heardFromHum();
@@ -1425,6 +1440,7 @@ export class DeviceStore {
       ...(on_the_spot ? { on_the_spot } : {}),
       ...(reason === undefined ? {} : { reason }),
       ...this.access(),
+      ...this.seenStatus(op, table, recordId, fields),
     };
     this.db.run(
       `INSERT INTO outbox (change_id, table_name, record_id, change, state)
@@ -1446,6 +1462,36 @@ export class DeviceStore {
     if (!row) return null;
     const sites: unknown = JSON.parse(row.value);
     return Array.isArray(sites) && sites.includes(siteId);
+  }
+
+  /**
+   * For an entry on a work order (its field edits and close-out, and time,
+   * checklist entries and files made for it), the field version of the
+   * work order's status this device holds (#177). Hum compares it with its
+   * own to tell whether someone else's Complete reached this device first.
+   */
+  private seenStatus(
+    op: Op,
+    table: string,
+    recordId: string,
+    fields: Record<string, Json>,
+  ): { seen_status?: number } {
+    const order =
+      table === "work_order" || table === "work_order_closeout"
+        ? op === "create" && table === "work_order"
+          ? null
+          : recordId
+        : typeof fields.work_order_id === "string"
+          ? fields.work_order_id
+          : null;
+    if (order === null) return {};
+    const row = this.db.get<{ row: string }>(
+      "SELECT row FROM server_record WHERE table_name = 'work_order' AND id = ?",
+      [order],
+    );
+    if (!row) return {};
+    const versions = (JSON.parse(row.row) as ServerRow).field_versions ?? {};
+    return { seen_status: versions.status ?? 1 };
   }
 
   private access(): { access?: number } {

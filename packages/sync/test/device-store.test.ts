@@ -111,6 +111,62 @@ it("reads the pulled copy of an edited record and excludes a pulled tombstone", 
   }
 });
 
+it("stamps an entry on a work order with the status version this phone showed (#177)", () => {
+  const store = seededStore();
+  const ORDER = "4d2a0c1e-7b3f-4e8a-9c6d-2f1e0a9b8c7d";
+  try {
+    store.applyPull(
+      pullOf([
+        SITE,
+        [
+          {
+            table: "work_order",
+            row: {
+              id: ORDER,
+              site_id: SITE,
+              title: "Realign conveyor drive",
+              status: "complete",
+              version: 6,
+              field_versions: { status: 6 },
+            },
+          },
+        ],
+      ]),
+    );
+    store.create("work_order_time", SITE, {
+      work_order_id: ORDER,
+      person_id: ORG,
+      kind: "start",
+      started_at: "2026-12-07T09:00:00.000Z",
+    });
+    store.create(
+      "work_order_closeout",
+      SITE,
+      { note: "Belt replaced" },
+      undefined,
+      ORDER,
+    );
+    // Nothing to compare for a record with no work order, or one this
+    // phone never pulled: Hum takes it as seen.
+    store.create("work_order_time", SITE, {
+      work_order_id: OTHER_SITE,
+      person_id: ORG,
+      kind: "start",
+      started_at: "2026-12-07T09:00:00.000Z",
+    });
+    assert.deepEqual(
+      store.outbox().map((e) => [e.change.table, e.change.seen_status]),
+      [
+        ["work_order_time", 6],
+        ["work_order_closeout", 6],
+        ["work_order_time", undefined],
+      ],
+    );
+  } finally {
+    store.close();
+  }
+});
+
 function applied(
   change: Change,
   recordVersion: number,

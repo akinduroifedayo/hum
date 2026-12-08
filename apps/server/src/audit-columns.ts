@@ -985,6 +985,9 @@ export const AUDIT_COLUMNS = perLanguage(
             cancelled: t(
               "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.cancelled",
             ),
+            completed: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.completed",
+            ),
             signed_off: t(
               "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.signed_off",
             ),

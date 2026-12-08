@@ -21,6 +21,8 @@ import {
  * - `sync`: each change needs what its table's `SYNC_REGISTRY` entry names.
  * - `public`: no session; `why` says what stands in for one.
  * - `identity`: a session, answering only about the signed-in person.
+ * - `endedGuest`: the session Hum ended with a contractor guest's access
+ *   (#177); it reads nothing and writes only review queue entries.
  */
 export type RouteRule =
   | { kind: "action"; action: Action; guest?: "assignedWorkOrder" }
@@ -33,7 +35,8 @@ export type RouteRule =
   | { kind: "roles"; roles: readonly Role[]; why: string }
   | { kind: "sync" }
   | { kind: "public"; why: string }
-  | { kind: "identity"; why: string };
+  | { kind: "identity"; why: string }
+  | { kind: "endedGuest"; why: string };
 
 const health = { kind: "public", why: "health check, no data" } as const;
 const firstRun = {
@@ -403,4 +406,8 @@ export const ROUTE_RULES = {
   },
   "POST /api/sync/pull": read,
   "POST /api/sync/push": { kind: "sync" },
+  "POST /api/sync/ended-guest": {
+    kind: "endedGuest",
+    why: "the session Hum ended with the guest's access; each change must be the guest grant's work on a work order still assigned to them, and goes only to the review queue",
+  },
 } as const satisfies Record<string, RouteRule>;

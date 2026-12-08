@@ -160,6 +160,15 @@ export interface ConflictsService {
   ): Promise<{ left_ms: number; held: boolean } | UndoHoldError>;
 }
 
+/** The work order a time entry or file was made for, by its sent change (#158, #177). */
+const ENTRY_WORK_ORDER_SQL = `(
+    SELECT jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title,
+                              'state', w.status, 'version', 0,
+                              'field_versions', '{}'::jsonb)
+    FROM sync_change ch
+    JOIN work_order w ON w.id::text = ch.payload -> 'fields' ->> 'work_order_id'
+    WHERE ch.change_id = c.change_id AND w.site_id = c.site_id)`;
+
 const RECORD_SQL = `CASE c.table_name
   WHEN 'asset' THEN (SELECT to_jsonb(a) FROM asset a WHERE a.id = c.record_id AND a.site_id = c.site_id)
   WHEN 'location' THEN (SELECT to_jsonb(l) FROM location l WHERE l.id = c.record_id AND l.site_id = c.site_id)
@@ -172,13 +181,8 @@ const RECORD_SQL = `CASE c.table_name
     FROM work_order w
     LEFT JOIN work_order_closeout co ON co.id = w.id AND co.site_id = w.site_id
     WHERE w.id = c.record_id AND w.site_id = c.site_id)
-  WHEN 'work_order_time' THEN (
-    SELECT jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title,
-                              'state', w.status, 'version', 0,
-                              'field_versions', '{}'::jsonb)
-    FROM sync_change ch
-    JOIN work_order w ON w.id::text = ch.payload -> 'fields' ->> 'work_order_id'
-    WHERE ch.change_id = c.change_id AND w.site_id = c.site_id)
+  WHEN 'work_order_time' THEN ${ENTRY_WORK_ORDER_SQL}
+  WHEN 'media' THEN ${ENTRY_WORK_ORDER_SQL}
   WHEN 'request' THEN (
     SELECT jsonb_build_object('name', r.description, 'state', r.state,
                               'location_id', r.location_id, 'version', r.version)

@@ -1,5 +1,5 @@
 export type { SqlDriver, SqlValue } from "./driver.ts";
-export { SyncEngine } from "./engine.ts";
+export { keepForReview, SyncEngine } from "./engine.ts";
 export {
   type MediaParts,
   type MediaTransport,

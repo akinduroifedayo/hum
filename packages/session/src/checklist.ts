@@ -293,6 +293,7 @@ const LATE_REASONS: readonly LateReason[] = [
   "access_ended",
   "closed",
   "cancelled",
+  "completed",
   "signed_off",
 ];
 

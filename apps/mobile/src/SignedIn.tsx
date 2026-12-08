@@ -22,7 +22,11 @@ import {
   siteMediaOf,
   siteToday,
 } from "@hum/session";
-import { type DeviceStore, httpTransport } from "@hum/sync/device";
+import {
+  type DeviceStore,
+  httpTransport,
+  keepForReview,
+} from "@hum/sync/device";
 import type { NativePlatform } from "@hum/tokens";
 import { useNetworkState } from "expo-network";
 import {
@@ -352,13 +356,14 @@ export function SignedIn({
       token,
       send: credentialFetch(server, devBuild),
     });
+    const transport = httpTransport({
+      baseUrl: server,
+      token: () => token,
+      fetch: credentialFetch(server, devBuild),
+    });
     const started = syncLane({
       store: opened,
-      transport: httpTransport({
-        baseUrl: server,
-        token: () => token,
-        fetch: credentialFetch(server, devBuild),
-      }),
+      transport,
       readPart,
       linkUp: linkUp.current,
       active:
@@ -408,7 +413,16 @@ export function SignedIn({
             answer.error.error === "guest_access_ended"
           ) {
             started.retire();
-            lost({ guest_access_ended: answer.error.reason });
+            const reason = answer.error.reason;
+            // Queued assigned work goes to the Review queue before the gate
+            // shows (#177); the rest, and every file's bytes, stay here.
+            void keepForReview(opened, (request) =>
+              transport.pushEndedGuest(request),
+            )
+              .catch((err: unknown) =>
+                console.error("could not keep queued work for review:", err),
+              )
+              .finally(() => lost({ guest_access_ended: reason }));
           }
           move({ type: "answer", answer });
         });

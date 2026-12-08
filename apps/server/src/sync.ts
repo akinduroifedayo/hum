@@ -121,6 +121,11 @@ export class AccessEnded extends Error {
   override name = "AccessEnded";
 }
 
+/** A guest whose access Hum ended, as the session it ended names them (#177). */
+export interface EndedGuest extends Identity {
+  site_id: string;
+}
+
 export interface SyncService {
   /** Applies each change once, in order, each in its own transaction. */
   push(who: Identity, changes: Change[]): Promise<Receipt[]>;
@@ -133,6 +138,16 @@ export interface SyncService {
    * many it made final or opened again.
    */
   finalizeDue(): Promise<number>;
+  /**
+   * Keeps the queued assigned work of a guest whose access ended on its own
+   * (#177, Roles rule 8), sent with the session their access ended: each
+   * change made for a work order still assigned to them, of a kind a guest
+   * makes there (no files: their bytes can't follow), queued before the end,
+   * goes whole to the review queue and nowhere else. Its receipt names the
+   * entry only, never the record. Every other change gets no receipt and
+   * stays on the phone.
+   */
+  pushEndedGuest(who: EndedGuest, changes: Change[]): Promise<Receipt[]>;
   /**
    * Pauses or resumes the Undo time of the person's pending late entry
    * decision from the browser that made it, like a clash choice's hold.
@@ -153,6 +168,13 @@ export { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS };
 /** The actor that opens a late entry again when its accepted change no longer applies. */
 
 const REVIEW_ACTOR = "system:review-queue";
+
+/**
+ * How far past the end of a guest's access their device's clock may put a
+ * queued change before the ended guest intake refuses it (#177): phone
+ * clocks disagree by minutes (WO rule 18's own allowance).
+ */
+const DEVICE_SKEW_MS = 5 * 60 * 1000;
 
 /** How many due decisions one call makes final, so a backlog never holds up a sync. */
 const FINALIZE_BATCH = 50;
@@ -423,7 +445,32 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
   // A checklist result after the sign-off, Close or Cancel, and a sign-off
   // after Close or Cancel (#171).
   ...CHECKLIST_TABLES,
+  // A file for a Cancelled work order, one on a Retired asset, or one queued
+  // before its author's access ended (#177). A Closed one still attaches
+  // (WO rule 20).
+  "media",
 ]);
+
+/**
+ * The work order an entry belongs to (#177), or null: a work order's own
+ * field edits, its close-out, and time, checklist entries and files made
+ * for it. Its commands are judged by their authority, and a stale or
+ * locked one is refused (WO rule 21).
+ */
+function entryWorkOrderOf(table: string, change: Change): string | null {
+  if (table === "work_order") return change.op === "update" ? change.record_id : null;
+  // A close-out's edits and its confirms alike (#162).
+  if (table === "work_order_closeout") return change.record_id;
+  const order = change.fields.work_order_id;
+  return (table === "work_order_time" ||
+    table === "media" ||
+    CHECKLIST_TABLES.includes(table)) &&
+    change.op === "create" &&
+    typeof order === "string" &&
+    UUID_TEXT.test(order)
+    ? order
+    : null;
+}
 
 interface RecordCommand {
   kind: string;
@@ -1761,9 +1808,11 @@ export function createSyncService({
 
   /**
    * Why a change is late (WO rule 18), judged when it reached Hum: its asset
-   * is Retired (restoring one is the only change a Retired asset takes), or
-   * it was queued before the author's access ended. The asset's row lock
-   * orders this against a retire.
+   * is Retired (restoring one is the only change a Retired asset takes); an
+   * entry's work order is on a Retired asset, Closed or Cancelled, or was
+   * marked Complete by someone else after the device last saw its status
+   * (#177); or it was queued before the author's access ended. The asset's
+   * and the work order's row locks order this against a retire or a move.
    */
   async function lateness(
     tx: ActorTx,
@@ -1790,30 +1839,62 @@ export function createSyncService({
       const retiredAt = asset.rows[0]?.retired_at;
       if (retiredAt) return { reason: "retired", at: retiredAt };
     }
-    const orderId =
-      (entry.table === "work_order" && change.op === "update") ||
-      // A close-out's edits and its confirms alike (#162).
-      entry.table === "work_order_closeout"
-        ? change.record_id
-        : (entry.table === "work_order_time" ||
-              CHECKLIST_TABLES.includes(entry.table)) &&
-            change.op === "create" &&
-            typeof change.fields.work_order_id === "string" &&
-            UUID_TEXT.test(change.fields.work_order_id)
-          ? change.fields.work_order_id
-          : null;
+    const orderId = entryWorkOrderOf(entry.table, change);
     if (orderId !== null) {
       const order = await tx.client.query<{
         status: string;
         status_since: Date;
+        status_version: number;
+        asset_id: string | null;
       }>(
-        `SELECT status, status_since FROM work_order
+        `SELECT status, status_since, asset_id,
+                coalesce((field_versions ->> 'status')::int, 1) AS status_version
+         FROM work_order
          WHERE id = $1 AND site_id = $2 FOR NO KEY UPDATE`,
         [orderId, change.site_id],
       );
       const locked = order.rows[0];
-      if (locked?.status === "closed" || locked?.status === "cancelled")
+      // Its asset Retired wins over Closed (#153): accepting attaches and
+      // never reopens. The asset's row is share-locked against a retire.
+      if (locked?.asset_id) {
+        const asset = await tx.client.query<{ retired_at: Date | null }>(
+          `SELECT CASE WHEN a.state = 'retired' THEN coalesce(
+                    (SELECT max(e.created_at) FROM asset_event e
+                     WHERE e.asset_id = a.id AND e.to_state = 'retired'),
+                    a.updated_at) END AS retired_at
+           FROM asset a WHERE a.id = $1 FOR SHARE`,
+          [locked.asset_id],
+        );
+        const retiredAt = asset.rows[0]?.retired_at;
+        if (retiredAt) return { reason: "retired", at: retiredAt };
+      }
+      // A file still attaches to a Closed work order (WO rule 20).
+      if (
+        locked?.status === "cancelled" ||
+        (locked?.status === "closed" && entry.table !== "media")
+      )
         return { reason: locked.status, at: locked.status_since };
+      // Complete stays editable, so only an entry made before the device
+      // saw someone else's Complete is late (WO rule 18). A file attaches.
+      if (
+        locked?.status === "complete" &&
+        entry.table !== "media" &&
+        change.seen_status !== undefined &&
+        change.seen_status < locked.status_version
+      ) {
+        const completed = await tx.client.query<{
+          created_by: string;
+          created_at: Date;
+        }>(
+          `SELECT created_by, created_at FROM work_order_event
+           WHERE work_order_id = $1 AND to_status = 'complete'
+           ORDER BY sync_seq DESC LIMIT 1`,
+          [orderId],
+        );
+        const by = completed.rows[0];
+        if (by && by.created_by !== who.person_id)
+          return { reason: "completed", at: by.created_at };
+      }
       // A result that reaches Hum after the sign-off (WO rule 22); a replay
       // of a result Hum already holds is answered by its authority.
       if (entry.table === "checklist_result" && locked) {
@@ -2025,6 +2106,7 @@ export function createSyncService({
     }
     if (
       entry.table !== "work_order_time" &&
+      entry.table !== "media" &&
       !CHECKLIST_TABLES.includes(entry.table)
     )
       return lifecycleOf(record);
@@ -2240,8 +2322,55 @@ export function createSyncService({
       effect: Exclude<AcceptEffect, "keep_as_note" | "attach_as_note">;
     },
   ): Promise<Receipt | null> {
+    // `hum.review_accept` names this entry only while its accept is written
+    // (`hum_accepting` in 0053): the database lets an accepted entry through
+    // where a bare review row never does, and a guest's entry is judged by
+    // their grant on the work order it was made for, even after their access
+    // ended (Roles rule 8). A rollback to the caller's savepoint clears it.
+    const guest = await tx.client.query<{ guest: boolean }>(
+      "SELECT hum_is_guest($1) AS guest",
+      [conflict.client_person_id],
+    );
+    const lateGuest = guest.rows[0]?.guest === true;
+    const accepting = (id: string) =>
+      tx.client.query("SELECT set_config('hum.review_accept', $1, true)", [id]);
+    await accepting(conflict.id);
+    const refusal = await applyAsAuthorWith(tx, who, held, entry, conflict, {
+      sent,
+      decision,
+      effect,
+      lateGuest,
+    });
+    await accepting("");
+    return refusal;
+  }
+
+  async function applyAsAuthorWith(
+    tx: ActorTx,
+    who: Identity,
+    held: HeldRoles,
+    entry: WritableTable,
+    conflict: ConflictRecord,
+    {
+      sent,
+      decision,
+      effect,
+      lateGuest,
+    }: {
+      sent: Change;
+      decision: Change;
+      effect: Exclude<AcceptEffect, "keep_as_note" | "attach_as_note">;
+      lateGuest: boolean;
+    },
+  ): Promise<Receipt | null> {
     const author = conflict.client_person_id;
-    const authorHeld = await rolesAt(tx.client, author, conflict.site_id);
+    const guestOrder = lateGuest ? guestWorkOrderOf(sent) : null;
+    const authorHeld = guestOrder
+      ? await rolesOnWorkOrder(tx.client, author, {
+          id: guestOrder,
+          site_id: conflict.site_id,
+        })
+      : await rolesAt(tx.client, author, conflict.site_id);
     const choice = parseLateChoice(conflict.late_choice);
     if (choice)
       return settleAsAuthor(tx, who, held, entry, conflict, choice, {
@@ -2262,10 +2391,7 @@ export function createSyncService({
       return refuse(decision, "not_allowed", "author_not_allowed");
     if (effect === "reopen_then_apply") {
       const orderId =
-        entry.table === "work_order_time" ||
-        CHECKLIST_TABLES.includes(entry.table)
-          ? String(sent.fields.work_order_id)
-          : conflict.record_id;
+        entryWorkOrderOf(entry.table, sent) ?? conflict.record_id;
       const reopened = await reopenForLateEntry(
         tx,
         who,
@@ -2567,6 +2693,151 @@ export function createSyncService({
     });
   }
 
+  /** A late receipt that names the review entry and nothing of the record. */
+  function bareLate(changeId: string, reviewId: string): Receipt {
+    return {
+      change_id: changeId,
+      outcome: "late",
+      review_id: reviewId,
+      record_version: 0,
+      field_versions: {},
+      conflicts: [],
+    };
+  }
+
+  /**
+   * Whether an ended guest's change is work a guest makes on a work order
+   * still assigned to them at their site: a move, a close-out edit or
+   * confirm, their own time, or a photo or recording (`guestWorkOrderOf`),
+   * with only the fields and the command row a guest's grant allows. A
+   * file's create keeps only what Hum stores of it (kind, size, digest,
+   * parts); its bytes stay on the phone, and no part is taken until a
+   * restore gives the guest a session again (`EndedUploadsNoPart`).
+   */
+  async function endedGuestMay(
+    tx: ActorTx,
+    who: EndedGuest,
+    change: Change,
+  ): Promise<SyncedTable | null> {
+    const order = guestWorkOrderOf(change);
+    const entry = tables.get(change.table);
+    if (
+      !order ||
+      change.site_id !== who.site_id ||
+      change.resends !== undefined ||
+      change.on_the_spot ||
+      !entry ||
+      !("needs" in entry) ||
+      !entry.ops.includes(change.op)
+    )
+      return null;
+    const guest: HeldRoles = { company: null, site: [], guest: true };
+    if (change.op === "command") {
+      const parsed = recordCommand(entry.table, change.fields, drafting);
+      const needs = parsed && entry.commands?.[parsed.kind];
+      if (!needs || !mayDo(guest, needs)) return null;
+    } else {
+      const needs = needsFor(entry, change.op);
+      if (needs === "membership" || !mayDo(guest, needs)) return null;
+      const unwritable = Object.keys(change.fields).some(
+        (f) =>
+          !entry.writable.includes(f) &&
+          !(change.op === "create" && entry.createOnly?.includes(f)),
+      );
+      if (unwritable) return null;
+      if (
+        entry.table === "work_order_time" &&
+        change.fields.person_id !== who.person_id
+      )
+        return null;
+    }
+    const assigned = await tx.client.query(
+      `SELECT 1 FROM work_order
+       WHERE id = $1 AND site_id = $2 AND assignee_ids ? $3::text
+       FOR NO KEY UPDATE`,
+      [order, who.site_id, who.person_id],
+    );
+    return assigned.rows.length ? entry : null;
+  }
+
+  async function pushEndedOne(
+    who: EndedGuest,
+    change: Change,
+  ): Promise<Receipt | null> {
+    return withActor(pool, who.person_id, async (tx) => {
+      await lockChange(tx, change.change_id);
+      // Their person row shared, as a push holds it: a restore or another
+      // end waits for this change. Then the session is judged again under
+      // that lock: still closed by the end now in force, at the same site.
+      const author = await tx.client.query<{
+        access_generation: number;
+        access_ended_at: Date | null;
+        site_id: string | null;
+      }>(
+        `SELECT p.access_generation, p.access_ended_at,
+                hum_ended_guest_site($2::uuid) AS site_id
+         FROM person p WHERE p.id = $1 FOR SHARE`,
+        [who.person_id, who.session_id],
+      );
+      const person = author.rows[0];
+      if (!person?.access_ended_at || person.site_id !== who.site_id)
+        return null;
+      const stored = await storedChange(tx, change.change_id);
+      if (stored) {
+        const kept = stored.response;
+        return stored.person_id === who.person_id &&
+          stored.device_id === who.device_id &&
+          kept.outcome === "late"
+          ? { ...bareLate(kept.change_id, kept.review_id), replayed: true }
+          : null;
+      }
+      // Queued before the end: a stamp from the generation the end began
+      // can't come from this phone, and a device time clearly past the end
+      // is refused. The device's time only refuses; it never makes an
+      // entry count, and the trail keeps it apart from Hum's receipt.
+      const made = deviceTime(change.made_at);
+      if (
+        (change.access !== undefined &&
+          change.access >= person.access_generation) ||
+        made === null ||
+        made.getTime() > person.access_ended_at.getTime() + DEVICE_SKEW_MS
+      )
+        return null;
+      const entry = await endedGuestMay(tx, who, change);
+      if (!entry) return null;
+      await setAuditContext(tx, {
+        device: {
+          id: who.device_id,
+          changeId: change.change_id,
+          madeAt: deviceTime(change.made_at),
+          madeOffline: change.made_offline,
+        },
+      });
+      const routed = await routeToReview(tx, who, entry, change, {
+        reason: "access_ended",
+        at: person.access_ended_at,
+      });
+      if (routed.outcome !== "late") return null;
+      const receipt = bareLate(change.change_id, routed.review_id);
+      await tx.client.query(
+        `INSERT INTO sync_change (change_id, site_id, device_id, person_id,
+                                  table_name, record_id, outcome, response, payload)
+         VALUES ($1, $2, $3, $4, $5, $6, 'late', $7, $8)`,
+        [
+          change.change_id,
+          change.site_id,
+          who.device_id,
+          who.person_id,
+          change.table,
+          change.record_id,
+          JSON.stringify(receipt),
+          JSON.stringify(change),
+        ],
+      );
+      return receipt;
+    });
+  }
+
   const projectsConflicts = tables.has("sync_conflict");
   // Flags and their photos show to their raiser and to handlers (#98).
   const FLAG_TABLES = new Set(["equipment_flag", "equipment_flag_photo"]);
@@ -2802,6 +3073,15 @@ export function createSyncService({
       await finalizeDue();
       const receipts: Receipt[] = [];
       for (const change of changes) receipts.push(await pushOne(who, change));
+      return receipts;
+    },
+
+    async pushEndedGuest(who, changes) {
+      const receipts: Receipt[] = [];
+      for (const change of changes) {
+        const receipt = await pushEndedOne(who, change);
+        if (receipt) receipts.push(receipt);
+      }
       return receipts;
     },
 

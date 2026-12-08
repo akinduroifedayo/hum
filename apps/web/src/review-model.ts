@@ -52,6 +52,7 @@ const WHY_LATE: Record<LateReason, string> = {
   access_ended: copy.afterAccessEnded,
   closed: copy.afterClosed,
   cancelled: copy.afterCancelled,
+  completed: copy.afterCompleted,
   signed_off: copy.afterSignedOff,
 };
 
@@ -63,6 +64,7 @@ const ACCEPT_LABELS: Record<AcceptEffect, string> = {
   keep_as_note: copy.keepAsNote,
   attach_as_note: copy.acceptAndAttach,
   reopen_then_apply: copy.acceptAndReopen,
+  attach: copy.acceptAndAttach,
   apply: copy.accept,
 };
 

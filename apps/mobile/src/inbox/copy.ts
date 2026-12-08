@@ -62,6 +62,11 @@ export const inboxCopy = {
   afterAccessEnded: t("mobile.inbox.copy.inboxCopy.afterAccessEnded"),
   afterClosed: t("mobile.inbox.copy.inboxCopy.afterClosed"),
   afterCancelled: t("mobile.inbox.copy.inboxCopy.afterCancelled"),
+  lateTitleCompleted: (name: string) =>
+    t("mobile.inbox.copy.inboxCopy.lateTitleCompleted", { name }),
+  lateTitleAssetRetired: t(
+    "mobile.inbox.copy.inboxCopy.lateTitleAssetRetired",
+  ),
   lateTitleLocked: (status: "closed" | "cancelled") =>
     t("mobile.inbox.copy.inboxCopy.lateTitleLocked", {
       status:

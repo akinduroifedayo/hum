@@ -456,6 +456,8 @@ export const server = {
     "After it was Closed",
   "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.cancelled":
     "After it was Cancelled",
+  "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.completed":
+    "Before the author saw it marked Complete",
   "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.signed_off":
     "After the checklist was signed off",
   "server.audit-columns.AUDIT_COLUMNS.sync_conflict.reject_reason": "Reason",

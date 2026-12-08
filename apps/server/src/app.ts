@@ -2993,6 +2993,25 @@ export function createApp({
       }),
     ),
   );
+  // A guest whose access Hum ended keeps their queued assigned work in the
+  // review queue (#177, Roles rule 8). The ended session's token is taken
+  // here and nowhere else: it reads nothing and writes only late entries.
+  app.post("/api/sync/ended-guest", async (c) => {
+    const token = bearer(c);
+    const who = token ? await auth.endedGuest(token) : null;
+    if (!who) return deny(c, { error: "signed_out" }, 401);
+    try {
+      const { changes } = parsePushRequest(await c.req.json());
+      const response: PushResponse = {
+        receipts: await sync.pushEndedGuest(who, changes),
+      };
+      return c.json(response);
+    } catch (err) {
+      if (err instanceof ProtocolError || err instanceof SyntaxError)
+        return c.json({ error: err.message }, 400);
+      throw err;
+    }
+  });
   app.post(
     "/api/sync/pull",
     syncRoute(

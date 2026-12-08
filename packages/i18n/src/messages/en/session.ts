@@ -417,6 +417,9 @@ export const session = {
   "session.review.wasNowOf.priority": "Priority {p}",
   "session.review.wasNowOf.now.4": "Met",
   "session.review.wasNowOf.now.5": "Not met",
+  "session.review.wasNowOf.field.file": "File",
+  "session.review.wasNowOf.now.photo": "Photo attached",
+  "session.review.wasNowOf.now.recording": "Recording attached",
   "session.role-matrix.roleMatrixCopy.people": "People",
   "session.role-matrix.roleMatrixCopy.title": "What each role may do",
   "session.role-matrix.roleMatrixCopy.description":

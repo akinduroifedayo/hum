@@ -1,8 +1,38 @@
+import {
+  MAX_CHANGES_PER_PUSH,
+  type PushRequest,
+  type PushResponse,
+} from "../protocol.ts";
 import { type MediaTransport, type ReadPart, uploadMedia } from "./media.ts";
 import type { DeviceStore } from "./store.ts";
 import { type Transport, TransportError } from "./transport.ts";
 
 const MAX_FLAG_PHOTOS_PER_PUSH = 2;
+
+/**
+ * Hands a guest's unanswered changes to Hum once their access ended (#177,
+ * Roles rule 8), through the session that end closed. Hum keeps the queued
+ * assigned work as review entries and answers only those, each with a
+ * receipt that names the entry; every other change stays on the phone, and
+ * so do the bytes of every photo and recording. False when Hum couldn't be
+ * reached or refused the token: nothing changes on the phone.
+ */
+export async function keepForReview(
+  store: DeviceStore,
+  send: (request: PushRequest) => Promise<PushResponse>,
+): Promise<boolean> {
+  const changes = store.unansweredChanges(MAX_CHANGES_PER_PUSH);
+  if (changes.length === 0) return true;
+  let answer: PushResponse;
+  try {
+    answer = await send({ changes });
+  } catch (err) {
+    if (err instanceof TransportError) return false;
+    throw err;
+  }
+  store.applyReceipts(answer.receipts.filter((r) => r.outcome === "late"));
+  return true;
+}
 
 /**
  * Moves changes between the device store and the server. Every step is safe
