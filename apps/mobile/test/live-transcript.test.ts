@@ -195,9 +195,31 @@ describe("when the live words can't show (#408)", () => {
     assert.deepEqual(last(), { kind: "off", settings: false });
   });
 
-  it("treats iOS's not-allowed on an on-device session as a missing model", async () => {
+  it("listens over the network when online and the on-device model is missing", async () => {
+    const fake = fakeRecognizer();
+    const { preview, last } = run(fake, { online: true });
+    await preview.begin();
+    fake.emit({ kind: "error", code: "not-allowed" });
+    fake.emit({ kind: "end" });
+    assert.deepEqual(fake.starts.at(-1), { lang: "en-US", onDevice: false });
+    fake.emit({ kind: "result", transcript: "Belt tension", final: false });
+    assert.deepEqual(last(), { kind: "listening", text: "Belt tension" });
+  });
+
+  it("stops the preview quietly when a restart throws", async () => {
     const fake = fakeRecognizer();
     const { preview, last } = run(fake);
+    await preview.begin();
+    fake.recognizer.start = () => {
+      throw new Error("recognizer gone");
+    };
+    fake.emit({ kind: "end" });
+    assert.deepEqual(last(), HIDDEN);
+  });
+
+  it("treats iOS's not-allowed on an on-device session as a missing model when offline", async () => {
+    const fake = fakeRecognizer();
+    const { preview, last } = run(fake, { online: false });
     await preview.begin();
     fake.emit({ kind: "error", code: "not-allowed" });
     assert.deepEqual(last(), { kind: "needs_connection" });

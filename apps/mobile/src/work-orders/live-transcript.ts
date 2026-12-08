@@ -141,6 +141,8 @@ export function livePreview(
   let live = false;
   let restarts = 0;
   let words = new LiveWords();
+  let fellBack = false;
+  let onNetwork = false;
 
   const run = (onDevice: boolean) => {
     recognizer.start({ lang: phone.lang, onDevice }, (event) => {
@@ -153,13 +155,25 @@ export function livePreview(
         return;
       }
       if (event.kind === "error") {
+        // Phone-level on-device support can still lack this language's
+        // model (iOS says not-allowed): online, listen over the network.
+        if (
+          onDevice &&
+          event.code === "not-allowed" &&
+          !fellBack &&
+          phone.online()
+        ) {
+          fellBack = true;
+          onNetwork = true;
+          return;
+        }
         const preview = previewOfError(event.code, {
           onDevice,
           ios: phone.ios,
         });
         if (preview) {
           live = false;
-          recognizer.abort();
+          guard(() => recognizer.abort());
           show(preview);
         }
         return;
@@ -172,14 +186,29 @@ export function livePreview(
       }
       restarts += 1;
       words.restart();
-      run(onDevice);
+      guard(() => run(onDevice && !onNetwork));
     });
+  };
+
+  // Runs inside the recognizer's own callbacks: a throw there never reaches
+  // the recording; the preview just stops.
+  const guard = (step: () => void) => {
+    try {
+      step();
+    } catch {
+      if (live) {
+        live = false;
+        show(HIDDEN);
+      }
+    }
   };
 
   return {
     async begin(): Promise<void> {
       live = true;
       restarts = 0;
+      fellBack = false;
+      onNetwork = false;
       words = new LiveWords();
       let plan: ReturnType<typeof recognitionPlan>;
       try {
