@@ -528,7 +528,14 @@ describe("export", () => {
 
 describe("record Activity", () => {
   it("lists every kind for the record type", () => {
+    assert.deepEqual(activityKinds("work_order"), [
+      "Comments",
+      "Work",
+      "Conflicts",
+    ]);
+    assert.deepEqual(activityKinds("request"), ["Comments", "Work"]);
     assert.deepEqual(activityKinds("asset"), [
+      "Comments",
       "Field edits",
       "State and moves",
       "Flags",

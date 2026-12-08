@@ -190,6 +190,7 @@ import {
   humGave,
   type MoveRow,
   mayReopen,
+  metaLine,
   moveRows,
   newPriorityOf,
   newWorkOrderOf,
@@ -199,11 +200,12 @@ import {
   type PriorityCard as PriorityCardView,
   pageActions,
   placeOf,
+  placeParts,
   planFormOf,
   planMeta,
   planSaveResult,
   planViewOf,
-  priorityMeta,
+  priorityParts,
   type RefusedCard as RefusedCardView,
   reasonScreenOf,
   refusedCardOf,
@@ -655,10 +657,19 @@ export function WorkOrdersList({
                   {stopped ? <StoppedSignal /> : null}
                   <HumText type="body" color={colors.textSecondary}>
                     {unbroken(
-                      `${placeIn(data, w)} · ${words.priority(w.priority)}`,
+                      metaLine(
+                        [
+                          ...placeParts(w, data.assets, data.places),
+                          words.priority(w.priority),
+                        ],
+                        large,
+                      ),
                     )}
                   </HumText>
-                  <PlanMetaLine meta={planMeta(w, data.schedule)} />
+                  <PlanMetaLine
+                    meta={planMeta(w, data.schedule, large)}
+                    large={large}
+                  />
                   <SyncTag order={w} style={styles.syncLine} />
                 </View>
                 <View style={large ? styles.rowEndStacked : styles.rowEnd}>
@@ -921,11 +932,7 @@ function WorkOrderPage({
     data.review("work_order", order.id),
     data.timeZone,
   );
-  const activity = useRecordActivity(
-    data.audit,
-    "work_order",
-    order.version > 0 ? order.id : "",
-  );
+  const activity = useRecordActivity(data.audit, "work_order", order.id);
 
   const orderHolds = data.holds.filter((h) => h.work_order_id === order.id);
   const sheet = data.timeSheetOf(order.id, nowIso);
@@ -1277,7 +1284,8 @@ function WorkOrderPage({
           ? "status"
           : null;
   const barHidden = step.kind === "activity" || (large && pinned === null);
-  const showActivity = data.audit !== null && order.version > 0;
+  const showActivity =
+    activity.thread !== null || (data.audit !== null && order.version > 0);
   const openActivity = () => setStep({ kind: "activity" });
   const openReopen = () =>
     setStep({ kind: "reason", move: "reopen", to: "in_progress" });
@@ -1437,7 +1445,7 @@ function WorkOrderPage({
                   view.current.offset = e.nativeEvent.contentOffset.y;
                 }}
               >
-                {step.kind === "activity" && data.audit ? (
+                {step.kind === "activity" && (data.audit || activity.thread) ? (
                   <ActivityPanel
                     activity={activity}
                     access={data.audit}
@@ -1479,7 +1487,13 @@ function WorkOrderPage({
                           style={styles.shrink}
                         >
                           {unbroken(
-                            `${placeIn(data, order)} · ${priorityMeta(order, data.timeZone)}`,
+                            metaLine(
+                              [
+                                ...placeParts(order, data.assets, data.places),
+                                ...priorityParts(order, data.timeZone),
+                              ],
+                              large,
+                            ),
                           )}
                         </HumText>
                       </WorkAssetPlate>
@@ -3901,17 +3915,23 @@ function FieldError({
   );
 }
 
-function PlanMetaLine({ meta }: { meta: PlanMeta | null }) {
+function PlanMetaLine({
+  meta,
+  large = false,
+}: {
+  meta: PlanMeta | null;
+  large?: boolean;
+}) {
   const { colors } = useShell();
   if (meta === null) return null;
   const text = meta.text ? (
     <HumText type="body" color={colors.textSecondary}>
-      {meta.needsDayAndShift ? `· ${meta.text}` : meta.text}
+      {meta.needsDayAndShift && !large ? `· ${meta.text}` : meta.text}
     </HumText>
   ) : null;
   if (!meta.needsDayAndShift) return text;
   return (
-    <View style={styles.metaRow}>
+    <View style={large ? styles.metaStack : styles.metaRow}>
       <Warning type="body">{NEEDS_DAY_AND_SHIFT}</Warning>
       {text}
     </View>
@@ -4329,6 +4349,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     flexShrink: 1,
+  },
+  metaStack: {
+    alignItems: "flex-start",
+    gap: spacing.unit,
   },
   metaRow: {
     flexDirection: "row",

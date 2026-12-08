@@ -642,7 +642,7 @@ export const AUTO_CLOSE_REASON = englishRecordText(
 /** WO rule 20: a live photo or recording on it that Hum hasn't verified and no one marked Missing. */
 export async function mediaUploading(db: Db, id: string): Promise<boolean> {
   const res = await db.query(
-    `SELECT 1 FROM media WHERE work_order_id = $1 AND deleted_at IS NULL
+    `SELECT 1 FROM media WHERE work_order_id = $1 AND comment_id IS NULL AND deleted_at IS NULL
        AND purged_at IS NULL AND verified_at IS NULL AND missing_at IS NULL LIMIT 1`,
     [id],
   );

@@ -17,7 +17,7 @@ import { crewsOf } from "./schedule.ts";
 // Other cost (#416; Labour and other cost rule 5): one-off lines on a work
 // order, added from the API and from phones through sync alike, through one
 // authority under the work order's row lock (`applyOtherCost`). The
-// database keeps every rule too (`0056_other_cost.sql`).
+// database keeps every rule too (`0057_other_cost.sql`).
 
 type Db = Pool | PoolClient;
 

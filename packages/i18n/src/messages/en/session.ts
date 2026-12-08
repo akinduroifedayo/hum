@@ -47,6 +47,32 @@ export const session = {
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",
   "session.ai.AI_MODE_LABELS.local": "Local model",
   "session.ai.AI_MODE_LABELS.off": "Off",
+  "session.ai-overview.humManaged": "Hum-managed",
+  "session.ai-overview.noProvider": "None",
+  "session.ai-overview.manualWork":
+    "Every feature works with AI off. People can enter close-out fields by hand.",
+  "session.ai-overview.notConfigured":
+    "Hum’s AI provider isn’t set up for this installation yet, so nothing is sent. Manual work is unaffected.",
+  "session.ai-overview.profileRemoved":
+    "{provider} is no longer offered on this installation, so nothing is sent. Choose another provider.",
+  "session.ai-overview.unreachable":
+    "Close-out and other work are still available by hand.",
+  "session.ai-overview.sends": "Sends {format}.",
+  "session.ai-overview.sendsNothingOff": "Off. Sends nothing.",
+  "session.ai-overview.sendsNothingSite":
+    "Sends nothing while AI is off at this site.",
+  "session.ai-overview.sendsNothingUnavailable":
+    "Sends nothing while the provider is unavailable.",
+  "session.ai-overview.daysProblem": "Enter whole days from 1 to {max}.",
+  "session.ai-overview.native.de": "Deutsch",
+  "session.ai-overview.native.en": "English",
+  "session.ai-overview.native.es": "Español",
+  "session.ai-overview.native.fr": "Français",
+  "session.ai-overview.native.it": "Italiano",
+  "session.ai-overview.native.nl": "Nederlands",
+  "session.ai-overview.native.pl": "Polski",
+  "session.ai-overview.native.pt": "Português",
+  "session.ai-overview.languageOption": "{native} ({english})",
   "session.asset-criticality.criticalityText":
     "Crit {criticalityLevel}: {join}",
   "session.asset-lifecycle.assetChildrenDescription.children": {
@@ -442,6 +468,7 @@ export const session = {
     "Documents and work instructions",
   "session.role-matrix.roleMatrixGroups.name.7": "Work orders and requests",
   "session.role-matrix.roleMatrixGroups.name.8": "Labour and cost",
+  "session.role-matrix.roleMatrixGroups.name.9": "Comments",
   "session.role-matrix.roleMatrixQualifier": "Company level only",
   "session.role-matrix.roleMatrixQualifier.2":
     "Creating a site requires company-level Admin",
@@ -519,6 +546,10 @@ export const session = {
     "Set labour rates, guest rates and time categories",
   "session.roles.permissions.correctTimeCategory.specLabel":
     "Correct a time entry's category, with a reason",
+  "session.roles.permissions.commentOnRecords.specLabel":
+    "Comment on a record and mention people",
+  "session.roles.permissions.messageRequester.specLabel":
+    "Post a message to a requester on their request",
   "session.roles.permissions.addOtherCost.specLabel":
     "Add an other cost to a work order",
   "session.roles.permissions.correctOtherCost.specLabel":
@@ -633,6 +664,11 @@ export const session = {
   "session.work-order-time.DEFAULT_HOLD_REASONS.3": "Vendor",
   "session.work-order-time.DEFAULT_HOLD_REASONS.4": "Approval",
   "session.work-order-time.DEFAULT_HOLD_REASONS.5": "Information",
+  "session.work-order-time.DEFAULT_HOLD_REASONS.6":
+    "Waiting for machine access",
+  "session.work-order-time.DEFAULT_HOLD_REASONS.7": "Waiting for vendor",
+  "session.work-order-time.DEFAULT_HOLD_REASONS.8": "Waiting for approval",
+  "session.work-order-time.DEFAULT_HOLD_REASONS.9": "Waiting for information",
   "session.work-orders.workTypeLabels.breakdown": "Breakdown",
   "session.work-orders.workTypeLabels.corrective": "Corrective",
   "session.work-orders.workTypeLabels.preventive": "Preventive",
@@ -640,6 +676,10 @@ export const session = {
   "session.work-orders.workTypeLabels.safety": "Safety",
   "session.work-orders.workTypeLabels.improvement": "Improvement",
   "session.ai.AI_FEATURES.structured_close_out.label": "Structured close-out",
+  "session.review.comment": "Comment",
+  "session.review.commentWithdrawn": "Withdraw comment",
+  "session.ai.structuredCloseOut.comments":
+    "current comments linked to the work order",
   "session.ai.AI_FEATURES.structured_close_out.sends.label": "the recording",
   "session.ai.AI_FEATURES.structured_close_out.sends.label.2":
     "selected close-out photo",
@@ -724,6 +764,7 @@ export const session = {
   "session.code-words.auditKind.documents": "Documents",
   "session.code-words.auditKind.conflictsAndReview": "Conflicts and review",
   "session.code-words.auditKind.settings": "Settings",
+  "session.code-words.auditKind.comments": "Comments",
   "session.code-words.auditSource.person": "Person",
   "session.code-words.auditSource.import": "Import",
   "session.code-words.auditSource.sensorFeed": "Sensor feed",
@@ -740,4 +781,11 @@ export const session = {
   "session.code-words.auditActivity.archive": "Archive",
   "session.code-words.auditActivity.rolesAndAccess": "Roles and access",
   "session.code-words.auditActivity.details": "Details",
+  "session.code-words.auditActivity.comments": "Comments",
+  "session.comments.guest": "Guest",
+  "session.comments.crewSize": {
+    one: "{count} person",
+    other: "{count} people",
+  },
+  "session.comments.carriedFrom": "From request · {place}",
 } as const satisfies Catalog;

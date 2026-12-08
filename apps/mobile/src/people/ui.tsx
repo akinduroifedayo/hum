@@ -207,18 +207,30 @@ export function Chips({ chips, muted }: { chips: Chip[]; muted?: boolean }) {
   );
 }
 
-/** The site code tile: filled for the open site, outlined otherwise. */
+/**
+ * The site code tile: filled for the open site, outlined otherwise. With
+ * `hairline`, the mono site badge with a hairline edge in both themes, as
+ * the web's site tile (#372).
+ */
 export function CodeTile({
   code,
   current,
+  hairline = false,
 }: {
   code: string;
   current: boolean;
+  hairline?: boolean;
 }) {
   const { colors, scheme } = useShell();
   const tile = codeTile(colors, scheme, current);
   return (
-    <View style={[styles.codeTile, tile.style]}>
+    <View
+      style={[
+        styles.codeTile,
+        tile.style,
+        hairline && { borderColor: colors.hairline },
+      ]}
+    >
       <HumText type="meta" mono color={tile.fg} style={styles.strong}>
         {code}
       </HumText>

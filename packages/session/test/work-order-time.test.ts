@@ -96,10 +96,10 @@ describe("hold reasons (WO rule 9)", () => {
       liveHoldReasons(defaultHoldReasons.reasons).map((r) => r.name),
       [
         "Waiting for parts",
-        "Machine access",
-        "Vendor",
-        "Approval",
-        "Information",
+        "Waiting for machine access",
+        "Waiting for vendor",
+        "Waiting for approval",
+        "Waiting for information",
       ],
     );
     assert.equal(defaultHoldReasons.version, 0);
@@ -216,7 +216,12 @@ describe("hold reasons (WO rule 9)", () => {
         base,
         [
           ...all(false),
-          { key: null, name: "vendor", retired: false, icon_key: null },
+          {
+            key: null,
+            name: "waiting for vendor",
+            retired: false,
+            icon_key: null,
+          },
         ],
         opts,
       ),

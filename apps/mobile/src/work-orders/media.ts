@@ -79,7 +79,10 @@ export async function fileDigest(
   return mediaDigest(hashes);
 }
 
-export type Taken = ({ workOrderId: string } | { requestId: string }) & {
+export type Taken = (
+  | { workOrderId: string; commentId?: string }
+  | { requestId: string }
+) & {
   siteId: string;
   kind: MediaKind;
   /** The file in the person's media folder. */
@@ -117,8 +120,15 @@ export async function attachTaken(
   }
   const { media_id } = store.attachMedia({
     siteId: taken.siteId,
-    recordTable: "requestId" in taken ? "request" : "work_order",
-    recordId: "requestId" in taken ? taken.requestId : taken.workOrderId,
+    ...("requestId" in taken
+      ? { recordTable: "request", recordId: taken.requestId }
+      : taken.commentId
+        ? {
+            recordTable: "comment",
+            recordId: taken.commentId,
+            workOrderId: taken.workOrderId,
+          }
+        : { recordTable: "work_order", recordId: taken.workOrderId }),
     path: taken.path,
     fields: {
       kind: taken.kind,

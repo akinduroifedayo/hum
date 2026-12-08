@@ -13,6 +13,7 @@ import { createAssetsService } from "./assets.ts";
 import { createAuditService } from "./audit.ts";
 import { createAuthService, sweepGuests } from "./auth.ts";
 import { createCloseOutDrafts } from "./close-out-draft.ts";
+import { createCommentsService } from "./comments.ts";
 import { createConflictsService } from "./conflicts.ts";
 import {
   databaseLocation,
@@ -144,6 +145,7 @@ const services = databaseUrl
       media,
       documents: createDocumentsService({ pool }),
       requests: createRequestsService({ pool, media }),
+      comments: createCommentsService(pool),
       requestSuggestions: createRequestSuggestions({
         pool,
         gateway: createAiGateway({ pool, config: aiConfig }),

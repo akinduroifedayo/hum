@@ -63,6 +63,7 @@ import {
   readinessStateWords,
   roleName,
   roles,
+  seesCommentHistory,
   targetText,
   urgencies,
   urgencyLabels,
@@ -251,6 +252,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'site_other_cost_setting' THEN 'Settings' WHEN 'work_order_other_cost' THEN 'Work orders'
   WHEN 'sync_conflict' THEN 'Conflicts and review'
   WHEN 'sync_change' THEN 'Conflicts and review'
+  WHEN 'comment' THEN 'Comments' WHEN 'comment_version' THEN 'Comments'
   WHEN 'equipment_flag' THEN 'Flags'
   WHEN 'work_order' THEN 'Work orders' WHEN 'media' THEN 'Work orders'
   WHEN 'work_order_time' THEN 'Work orders' WHEN 'work_order_closeout' THEN 'Work orders'
@@ -267,6 +269,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
 // i18n-ignore: SQL syntax and audit codes
 const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
+  WHEN e.table_name IN ('comment', 'comment_version') THEN 'Comments'
   WHEN e.table_name IN ('work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
@@ -399,6 +402,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
   const uuid = sql.add(UUID_RE);
   const me = sql.add(viewer.personId);
   const seesAll = sql.add(mayDo(viewer.held, "settleAnyConflict"));
+  const comments = sql.add(
+    seesCommentHistory({ roles: heldList(viewer.held) }),
+  );
   const handles = sql.add(mayDo(viewer.held, "handleEquipmentFlag"));
   const editsSiteDocuments = sql.add(mayDo(viewer.held, "editDocuments"));
   const editsCompanyDocuments = sql.add(
@@ -489,6 +495,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
             OR (e.site_id = ${site}::uuid AND e.table_name = 'closeout_draft' AND e.action = 'update'
                 AND e.after_value ->> 'state' = 'dismissed'
                 AND e.before_value ->> 'state' IS DISTINCT FROM 'dismissed'))
+        OR (e.site_id = ${site}::uuid AND e.table_name IN ('comment', 'comment_version')
+            AND ${comments}::boolean)
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person',
                                                    'document', 'document_version', 'document_note'))
@@ -569,11 +577,15 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
     const record = sql.add(filter.record);
     if (filter.table) {
       const table = sql.add(filter.table);
-      c.record = `((e.subject_table = ${table} AND e.subject_id = ${record})
+      c.record = `(e.table_name NOT IN ('comment', 'comment_version')
+        AND NOT (e.table_name = 'media' AND e.after_value ->> 'comment_id' IS NOT NULL)
+        AND ((e.subject_table = ${table} AND e.subject_id = ${record})
         ${
-          filter.table === "work_order"
-            ? `OR (e.table_name = 'asset_downtime' AND ${record} = e.after_value ->> 'work_order_id')`
-            : ""
+          filter.table === "request"
+            ? `OR (e.table_name = 'request' AND e.record_id::text = ${record})`
+            : filter.table === "work_order"
+              ? `OR (e.table_name = 'asset_downtime' AND ${record} = e.after_value ->> 'work_order_id')`
+              : ""
         }
         ${
           filter.table === "location"
@@ -591,7 +603,7 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
                                      e.before_value ->> 'asset_id'))
                OR (e.table_name = 'work_order' AND ${record} = e.after_value ->> 'asset_id')`
             : ""
-        })`;
+        }))`;
     } else
       c.record = `(e.subject_id = ${record} OR e.record_id::text = ${record})`;
   }
@@ -1797,6 +1809,15 @@ function actionOf(row: Row, viewer: Viewer): string {
     if (only([...schedule, ...people])) return t("server.audit.actionOf.5");
   }
   switch (row.table_name) {
+    case "comment":
+      return after.to_requester === true
+        ? t("server.audit.comments.messagePosted")
+        : t("server.audit.comments.posted");
+    case "comment_version":
+      if (after.kind === "withdraw")
+        return t("server.audit.comments.withdrawn");
+      if (after.kind === "edit") return t("server.audit.comments.edited");
+      return t("server.audit.comments.posted");
     case "equipment_flag":
       if (row.action === "create") return t("server.audit.actionOf.6");
       if (changed.has("status")) {
@@ -2224,6 +2245,7 @@ async function recordProblem(
     case "asset":
     case "location":
     case "work_order":
+    case "request":
       return one(`SELECT 1 FROM ${table} WHERE id = $1 AND site_id = $2`, [
         id,
         viewer.siteId,

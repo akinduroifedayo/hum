@@ -37,6 +37,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Alert, AppState, StyleSheet, View } from "react-native";
+import { AiSettingsScreen } from "./ai/AiSettingsScreen";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
 import type { Saved } from "./asset-types/cache.ts";
@@ -91,6 +92,7 @@ import {
   wasRecordingOffline,
 } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
+import { type PhoneCommentAccess, PhoneComments } from "./comments/Thread";
 import { DocumentsAccess } from "./documents/DocumentsEntry";
 import { documentKeeper } from "./documents/document-shelf.ts";
 import { assetFlagsOf, flagPhotoSource } from "./flags/api.ts";
@@ -1613,6 +1615,7 @@ export function SignedIn({
     opened && requestsData
       ? {
           data: requestsData,
+          audit: recordAudit,
           suggestions: requestSuggestions,
           orders: workOrderData.orders,
           placeOf: (request) => {
@@ -1680,6 +1683,47 @@ export function SignedIn({
   const shellStatus = preview?.status ?? live;
   const visibleManageScreen =
     lostScreen || (screen === "audit" && !recordAudit) ? null : screen;
+
+  const commentAccess: PhoneCommentAccess | null = opened
+    ? {
+        store: opened,
+        viewer: {
+          id: personId,
+          name: shown.person.name,
+          roles: shown.rolesAt[shown.currentSiteCode] ?? [],
+          guest,
+        },
+        siteId: currentSite(shown).id,
+        zone: currentSite(shown).time_zone,
+        write: onLocalWrite,
+        attach: async (workOrderId, commentId, uri) => {
+          const result = await attachFile(
+            opened,
+            server,
+            personId,
+            {
+              workOrderId,
+              commentId,
+              uri,
+              kind: "photo",
+              durationMs: null,
+              siteId: currentSite(shown).id,
+            },
+            fileLimit(opened),
+          );
+          if (result.ok) onLocalWrite();
+          return result;
+        },
+        content: (id) =>
+          mayCarryCredentials(server, devBuild)
+            ? {
+                uri: `${server}/api/media/${encodeURIComponent(id)}/content`,
+                // i18n-ignore: HTTP authorization scheme
+                headers: { authorization: `Bearer ${token}` },
+              }
+            : null,
+      }
+    : null;
 
   const content = (
     <ShellProvider platform={platform}>
@@ -1926,6 +1970,18 @@ export function SignedIn({
               onClose={() => setScreen(null)}
             />
           ) : null}
+          {visibleManageScreen === "ai" ? (
+            <AiSettingsScreen
+              key={currentSite(session).id}
+              site={currentSite(session)}
+              server={server}
+              token={token}
+              connection={networkDown ? "offline" : connection}
+              onChanged={() => refresh.current()}
+              onLost={onLost}
+              onClose={() => setScreen(null)}
+            />
+          ) : null}
           {visibleManageScreen === "audit" && recordAudit ? (
             <AuditTrailScreen
               key={`${recordAudit.scope.siteId}|${auditFrom?.record.id ?? ""}`}
@@ -2020,7 +2076,9 @@ export function SignedIn({
         online={connection === "online"}
         onChanged={() => lane.current?.sync()}
       >
-        {content}
+        <PhoneComments.Provider value={commentAccess}>
+          {content}
+        </PhoneComments.Provider>
       </PictureAccess>
     </DocumentsAccess>
   );

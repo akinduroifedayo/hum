@@ -215,7 +215,6 @@ function RoleEditor({
 
 function RolesSection({
   person,
-  openSiteId,
   online,
   editing,
   busy,
@@ -224,7 +223,6 @@ function RolesSection({
   onCancel,
 }: {
   person: PersonDetail;
-  openSiteId: string;
   online: boolean;
   editing: RoleEdit | null;
   busy: boolean;
@@ -300,10 +298,8 @@ function RolesSection({
             );
             return (
               <li key={s.id} className="site-role-row">
-                <span
-                  className={`site-tile${s.id === openSiteId ? " is-strong" : ""}`}
-                  aria-hidden="true"
-                >
+                {/* The hairline mono site badge for every site (#372). */}
+                <span className="site-tile" aria-hidden="true">
                   {s.code}
                 </span>
                 <span className="site-role-name">{s.name}</span>
@@ -812,7 +808,6 @@ export function PersonPage({
       {person.guest ? null : (
         <RolesSection
           person={person}
-          openSiteId={site.id}
           online={online}
           editing={page.editing}
           busy={busy === "roles"}

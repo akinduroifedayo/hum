@@ -468,6 +468,7 @@ export interface RequestStatus {
   sent_at: string;
   photos: { id: string; verified: boolean }[];
   decision: RequestDecision;
+  messages?: { id: string; body: string; sent_at: string; edited: boolean }[];
 }
 
 function decisionOf(body: unknown): RequestDecision {
@@ -512,6 +513,18 @@ export function parseRequestStatus(body: unknown): RequestStatus {
       return { id: str(p.id, `photos[${i}].id`), verified: p.verified };
     }),
     decision: decisionOf(body.decision),
+    messages: Array.isArray(body.messages)
+      ? body.messages.map((message, i) => {
+          if (!isObject(message) || typeof message.edited !== "boolean")
+            throw new SessionViewError(`messages[${i}] is not a message`);
+          return {
+            id: str(message.id, `messages[${i}].id`),
+            body: str(message.body, `messages[${i}].body`),
+            sent_at: time(message.sent_at, `messages[${i}].sent_at`),
+            edited: message.edited,
+          };
+        })
+      : [],
   };
 }
 

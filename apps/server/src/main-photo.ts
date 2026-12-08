@@ -35,7 +35,7 @@ export async function mainPhotoFile(
      FROM asset a
      LEFT JOIN media m ON a.main_photo ->> 'kind' = 'media'
        AND m.id = (a.main_photo ->> 'id')::uuid AND m.verified_at IS NOT NULL
-       AND m.purged_at IS NULL AND m.deleted_at IS NULL
+       AND m.comment_id IS NULL AND m.purged_at IS NULL AND m.deleted_at IS NULL
      LEFT JOIN document_version v ON a.main_photo ->> 'kind' = 'document_version'
        AND v.id = (a.main_photo ->> 'id')::uuid AND v.verified_at IS NOT NULL
        AND v.deleted_at IS NULL AND EXISTS (

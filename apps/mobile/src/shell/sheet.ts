@@ -15,7 +15,7 @@ import { sheet, sheetLinks } from "./copy.ts";
 
 export type LinkId = keyof typeof sheetLinks;
 
-export type ManageOverlay = "sites" | "people" | "asset-types" | "audit";
+export type ManageOverlay = "sites" | "people" | "asset-types" | "audit" | "ai";
 export type ScreenId = ManageOverlay | "locations";
 
 export type SheetRow =
@@ -53,6 +53,7 @@ const manageRows: Record<ManageItem, SheetRow> = {
   Locations: { kind: "screen", id: "locations", label: sheet.locations },
   "People & roles": { kind: "screen", id: "people", label: sheet.people },
   "Audit trail": { kind: "screen", id: "audit", label: sheet.audit },
+  "AI settings": { kind: "screen", id: "ai", label: sheet.ai },
 };
 
 export function accountLine(session: Session): string {

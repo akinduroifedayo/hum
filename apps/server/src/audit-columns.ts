@@ -1010,6 +1010,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "site_id",
           "work_order_id",
           "request_id",
+          "comment_id",
           "mime_type",
           "part_size",
           "part_count",
@@ -1047,6 +1048,61 @@ export const AUDIT_COLUMNS = perLanguage(
         ),
         missing_reason: literal(
           t("server.audit-columns.AUDIT_COLUMNS.media.missing_reason"),
+        ),
+      },
+      // Comments (#415): the thread entry and each version of its words.
+      // Who sees these entries is the trail's rule (Comments rule 6).
+      comment: {
+        ...hidden(
+          "id",
+          "site_id",
+          "work_order_id",
+          "request_id",
+          "asset_id",
+          "author_name",
+          "author_role",
+          "made_at",
+          "made_offline",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+        ),
+        to_requester: yesNo(
+          t("server.audit-columns.AUDIT_COLUMNS.comment.to_requester"),
+        ),
+      },
+      comment_version: {
+        ...hidden(
+          "id",
+          "site_id",
+          "comment_id",
+          "number",
+          "mentions",
+          "author_name",
+          "made_at",
+          "made_offline",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+        ),
+        kind: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.comment_version.kind"),
+          {
+            post: t(
+              "server.audit-columns.AUDIT_COLUMNS.comment_version.kind.post",
+            ),
+            edit: t(
+              "server.audit-columns.AUDIT_COLUMNS.comment_version.kind.edit",
+            ),
+            withdraw: t(
+              "server.audit-columns.AUDIT_COLUMNS.comment_version.kind.withdraw",
+            ),
+          },
+        ),
+        body: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.comment_version.body"),
         ),
       },
       document: {

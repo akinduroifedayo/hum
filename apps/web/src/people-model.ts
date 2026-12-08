@@ -93,6 +93,9 @@ const LATER: readonly Action[] = [
   "seeLabourCost",
   "setLabourRates",
   "correctTimeCategory",
+  // Comments have no screen yet (#415 phase 1 is server only).
+  "commentOnRecords",
+  "messageRequester",
   // Other cost has no screen yet (#416 slice 3 is server and sync only).
   "addOtherCost",
   "correctOtherCost",

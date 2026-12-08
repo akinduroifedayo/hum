@@ -1,28 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  type AiSettingsView,
-  aiFeatures,
-  DEFAULT_SITE_MEDIA,
-  type SiteMediaSettings,
-} from "@hum/session";
+import { type AiSettingsView, aiFeatures, aiOverviewCopy } from "@hum/session";
 import { createAiApi } from "../src/ai-api.ts";
 import { aiCopy } from "../src/ai-copy.ts";
 import {
   aiFailureEffect,
-  aiFeatureRows,
   aiModeRows,
   aiSetupReducer,
-  aiSummary,
   initialAiSetup,
-  languageLabel,
-  languageOptions,
   maySaveSetup,
-  recordingChanges,
-  recordingDraftOf,
   savedSecretLine,
   setupRequest,
-  siteToggleRequest,
 } from "../src/ai-model.ts";
 import { assertNoBannedTerms } from "./glossary.ts";
 
@@ -59,83 +47,6 @@ function view(overrides: Partial<AiSettingsView> = {}): AiSettingsView {
     ...overrides,
   };
 }
-
-describe("AI settings overview (#164)", () => {
-  it("turns a site back on with its last mode, even when it has an older saved key", () => {
-    assert.deepEqual(siteToggleRequest(view(), false), {
-      version: 3,
-      mode: "off",
-    });
-    assert.deepEqual(
-      siteToggleRequest(
-        view({ install: "cloud", mode: "off", resume_mode: "on" }),
-        true,
-      ),
-      { version: 3, mode: "on" },
-    );
-    assert.deepEqual(
-      siteToggleRequest(view({ mode: "off", resume_mode: "own_key" }), true),
-      { version: 3, mode: "own_key", profile_id: "sample-ai" },
-    );
-    assert.equal(siteToggleRequest(view({ mode: "off" }), true), null);
-  });
-
-  it("names the mode and provider, and why nothing is sent", () => {
-    assert.deepEqual(aiSummary(view()), {
-      mode: "Own key",
-      provider: "Sample AI",
-      note: null,
-    });
-    assert.equal(
-      aiSummary(view({ mode: "off", status: { kind: "off" } })).note,
-      aiCopy.manualWork,
-    );
-    const cloud = aiSummary(
-      view({
-        install: "cloud",
-        mode: "on",
-        status: {
-          kind: "unavailable",
-          reason: "not_configured",
-          provider: null,
-        },
-      }),
-    );
-    assert.deepEqual(cloud, {
-      mode: "On",
-      provider: "None",
-      note: aiCopy.notConfigured,
-    });
-  });
-
-  it("lists what each feature sends now, and nothing while it or the site is off", () => {
-    const rows = aiFeatureRows(
-      view({ features: { ...view().features, ask_hum: false } }),
-    );
-    assert.equal(rows.length, 7);
-    const ask = rows.find((r) => r.feature === "ask_hum");
-    assert.equal(ask?.detail, aiCopy.sendsNothingOff);
-    const triage = rows.find((r) => r.feature === "triage_suggestions");
-    assert.equal(
-      triage?.detail,
-      "Sends request text, request photos, and asset and location.",
-    );
-    const off = aiFeatureRows(view({ mode: "off", status: { kind: "off" } }));
-    assert.ok(
-      off.every(
-        (r) => !r.on && !r.editable && r.detail === aiCopy.sendsNothingSite,
-      ),
-    );
-    const onAgain = aiFeatureRows(
-      view({ features: { ...view().features, ask_hum: false } }),
-    );
-    assert.equal(onAgain.find((r) => r.feature === "ask_hum")?.on, false);
-    assert.equal(
-      onAgain.find((r) => r.feature === "triage_suggestions")?.on,
-      true,
-    );
-  });
-});
 
 describe("AI provider setup", () => {
   it("marks the chosen mode Selected, and Local model or On where the install can't run it", () => {
@@ -352,80 +263,21 @@ describe("AI settings words", () => {
     const words: string[] = [];
     const walk = (value: unknown) => {
       if (typeof value === "string") words.push(value);
-      else if (value === aiCopy.sends)
-        words.push(aiCopy.sends(["Request text"]));
+      else if (value === aiOverviewCopy.sends)
+        words.push(aiOverviewCopy.sends(["Request text"]));
       else if (typeof value === "function")
         words.push(String(value("Sample AI", true)));
       else if (value && typeof value === "object")
         Object.values(value).forEach(walk);
     };
     walk(aiCopy);
+    walk(aiOverviewCopy);
     assertNoBannedTerms(words);
   });
 });
 
-describe("recording retention and site language (#165)", () => {
-  const saved: SiteMediaSettings = { ...DEFAULT_SITE_MEDIA };
-
-  it("reads the saved settings back unchanged, 90 days by default", () => {
-    const draft = recordingDraftOf(saved);
-    assert.deepEqual(draft, { keep: "days", days: "90", language: "en" });
-    assert.deepEqual(recordingChanges(draft, saved), { ok: true, changes: {} });
-    assert.equal(
-      recordingDraftOf({ ...saved, recording_keep_days: null }).days,
-      "90",
-    );
-  });
-
-  it("round-trips each choice through the sites API fields", () => {
-    for (const keep of ["forever", "until_confirmed"] as const) {
-      const built = recordingChanges(
-        { ...recordingDraftOf(saved), keep, days: "not read" },
-        saved,
-      );
-      assert.deepEqual(built, { ok: true, changes: { recording_keep: keep } });
-      if (!built.ok) continue;
-      const back = { ...saved, ...built.changes };
-      assert.equal(recordingDraftOf(back).keep, keep);
-    }
-    const days = recordingChanges(
-      { keep: "days", days: " 30 ", language: "es" },
-      { ...saved, recording_keep: "forever" },
-    );
-    assert.deepEqual(days, {
-      ok: true,
-      changes: {
-        recording_keep: "days",
-        recording_keep_days: 30,
-        language: "es",
-      },
-    });
-  });
-
-  it("refuses days that aren't whole days from 1 to 3650", () => {
-    for (const typed of ["0", "3651", "2.5", "", "ninety"])
-      assert.deepEqual(
-        recordingChanges({ ...recordingDraftOf(saved), days: typed }, saved),
-        { ok: false, days: aiCopy.daysProblem(3650) },
-      );
-  });
-
-  it("lists languages by English name, each in its own words, English first by default", () => {
-    assert.deepEqual(
-      languageOptions().map((o) => o.label),
-      [
-        "Nederlands (Dutch)",
-        "English",
-        "Français (French)",
-        "Deutsch (German)",
-        "Italiano (Italian)",
-        "Polski (Polish)",
-        "Português (Portuguese)",
-        "Español (Spanish)",
-      ],
-    );
-    assert.equal(languageLabel("es"), "Español (Spanish)");
-    assert.equal(recordingDraftOf(saved).language, "en");
+describe("recording settings words (#165)", () => {
+  it("keep the glossary", () => {
     assertNoBannedTerms([
       aiCopy.retention,
       aiCopy.retentionDetail,

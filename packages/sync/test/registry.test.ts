@@ -21,6 +21,8 @@ describe("sync registry", () => {
       ["checklist_result", "startAndCompleteWork"],
       ["checklist_signoff", "startAndCompleteWork"],
       ["work_order_other_cost", "addOtherCost"],
+      ["comment", "commentOnRecords"],
+      ["comment_version", "commentOnRecords"],
       [
         "media",
         [

@@ -49,7 +49,12 @@ function parseRowLabel(raw: string): {
     return { label, level: "company", rule: rest.join("; ") || undefined };
   }
   if (qualifier === "assets rule 8") return { label, rule: qualifier };
-  const workOrderRule = /^(?:(.+), )?(WO rule \d+(?:, #\d+)?)$/.exec(qualifier);
+  // "a guest only on assigned work; Comments rule 2": a note, then its rule.
+  const [ruled] = rest;
+  if (scope && rest.length === 1 && ruled && /^Comments rule \d+$/.test(ruled))
+    return { label, note: scope, rule: ruled };
+  const workOrderRule =
+    /^(?:(.+), )?((?:WO|Comments) rule \d+(?:, #\d+)?)$/.exec(qualifier);
   // A row with no rule keeps its whole qualifier as a note (#157's Crews & shifts row).
   if (!workOrderRule) return { label, note: qualifier };
   return { label, note: workOrderRule[1], rule: workOrderRule[2] };

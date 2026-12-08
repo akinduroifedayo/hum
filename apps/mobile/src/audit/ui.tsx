@@ -3,6 +3,7 @@ import {
   auditDisplayFields,
   auditEntryTitle,
   auditSourceName,
+  commentActivity,
   humMarkTiles,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
@@ -23,6 +24,13 @@ import {
   View,
 } from "react-native";
 import { OptionSheet } from "../asset-types/ui";
+import {
+  PhoneCommentComposer,
+  PhoneCommentRow,
+  type PhoneThread,
+  usePhoneCommentControls,
+  usePhoneComments,
+} from "../comments/Thread";
 import { stateTag } from "../locations/view.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
@@ -803,6 +811,7 @@ export function Chip({
 
 /** A record's Activity, loaded from Hum's trail and remembered for no connection. */
 export interface RecordActivity extends Pages {
+  thread: PhoneThread | null;
   table: AuditTable;
   recordId: string;
   kind: string | null;
@@ -823,6 +832,12 @@ export function useRecordActivity(
   recordId: string,
 ): RecordActivity {
   const [kind, setKind] = useState<string | null>(null);
+  const thread = usePhoneComments(
+    recordId &&
+      (table === "work_order" || table === "asset" || table === "request")
+      ? { table, id: recordId }
+      : null,
+  );
   const filter = useMemo(
     () => ({ table, record: recordId, ...(kind ? { activity: kind } : {}) }),
     [table, recordId, kind],
@@ -849,10 +864,12 @@ export function useRecordActivity(
   );
   return {
     ...pages,
+    thread,
     table,
     recordId,
     kind,
-    all,
+    all:
+      all === null && !thread ? null : (all ?? 0) + (thread?.views.length ?? 0),
     local,
     setKind: (next) => setKind(validKind(table, next)),
   };
@@ -885,7 +902,7 @@ export function ActivityPanel({
   noteOf,
 }: {
   activity: RecordActivity;
-  access: AuditAccess;
+  access: AuditAccess | null;
   /** The record's name, for the empty kind sentence and the trail link. */
   name: string;
   code?: string | null;
@@ -894,23 +911,52 @@ export function ActivityPanel({
   const { colors } = useShell();
   const now = new Date();
   const [open, setOpen] = useState<AuditEntryView | null>(null);
-  const { trail: t, load, older, local, kind } = activity;
-  const zone = access.timeZone;
-  const showSkeleton = useDelayed(t === null && load === "asking");
+  const { trail: t, load, older, local, kind, thread } = activity;
+  const controls = usePhoneCommentControls(thread?.ref.id);
+  const zone = access?.timeZone ?? thread?.zone ?? "UTC";
+  const online = access?.online ?? false;
+  const showSkeleton = useDelayed(
+    t === null && load === "asking" && kind !== "Comments",
+  );
   const chips = kindChips(
     activity.table,
-    t?.activityCounts ?? {},
+    {
+      ...(t?.activityCounts ?? {}),
+      ...(thread ? { Comments: thread.views.length } : {}),
+    },
     activity.all ?? 0,
   );
   const stale = t !== null && (load === "unreachable" || load === "failed");
-  const footer = t ? trailFooter(t, older, access.online) : null;
+  const footer =
+    t && kind !== "Comments" ? trailFooter(t, older, online) : null;
+  const merged = commentActivity(
+    kind === "Comments" ? [] : (t?.entries ?? []),
+    thread && (kind === null || kind === "Comments") ? thread.views : [],
+    (entry) => (entry.clockAhead ? entry.receivedAt : entry.madeAt),
+  );
+  const commentRow = (comment: PhoneThread["views"][number]) =>
+    thread ? (
+      <PhoneCommentRow
+        key={comment.id}
+        thread={thread}
+        comment={comment}
+        controls={controls}
+      />
+    ) : null;
 
   return (
     <View style={styles.panel}>
-      {chips.length > 1 && t ? (
+      {chips.length > 1 && (t || thread) ? (
         <KindFilter chips={chips} value={kind} onChange={activity.setKind} />
       ) : null}
-      {stale ? (
+      {thread ? (
+        <PhoneCommentComposer
+          thread={thread}
+          controls={controls}
+          label={code ?? name}
+        />
+      ) : null}
+      {stale && kind !== "Comments" ? (
         <Banner
           icon={load === "unreachable" ? "no-connection" : "alert"}
           lead={
@@ -918,13 +964,13 @@ export function ActivityPanel({
           }
           body={trail.showingLoaded(clockText(t.loadedAt, zone))}
           action={
-            access.online
+            online
               ? { label: trail.tryAgain, onPress: activity.retry }
               : undefined
           }
         />
       ) : null}
-      {local.length > 0 ? (
+      {kind !== "Comments" && local.length > 0 ? (
         <View style={styles.group}>
           <HumText
             type="meta"
@@ -944,7 +990,7 @@ export function ActivityPanel({
           ))}
         </View>
       ) : null}
-      {local.length > 0 && t ? (
+      {kind !== "Comments" && local.length > 0 && t ? (
         <HumText
           type="meta"
           color={colors.textSecondary}
@@ -954,7 +1000,7 @@ export function ActivityPanel({
           {activityCopy.inHum(clockText(t.loadedAt, zone))}
         </HumText>
       ) : null}
-      {t === null ? (
+      {kind !== "Comments" && t === null && access && !thread ? (
         load === "asking" ? (
           showSkeleton ? (
             <EntrySkeleton rows={3} />
@@ -964,7 +1010,7 @@ export function ActivityPanel({
             <HumText type="body" color={colors.textSecondary}>
               {load === "failed" ? trail.errorBody : activityCopy.noCache}
             </HumText>
-            {load === "failed" && access.online ? (
+            {load === "failed" && online ? (
               <Press
                 label={trail.tryAgain}
                 onPress={activity.retry}
@@ -981,14 +1027,27 @@ export function ActivityPanel({
             ) : null}
           </View>
         )
-      ) : t.entries.length === 0 && kind !== null ? (
+      ) : null}
+      {merged.length === 0 && kind !== null && (t || kind === "Comments") ? (
         <EmptyKind
           kind={kind}
           name={name}
           onShowAll={() => activity.setKind(null)}
         />
-      ) : (
-        t.entries.map((e) => (
+      ) : null}
+      {merged.map((line) => {
+        if (line.kind === "comment") return commentRow(line.comment);
+        if (line.kind === "carried")
+          return (
+            <View key={line.comments[0]?.id}>
+              <HumText type="meta" color={colors.textSecondary}>
+                {line.label}
+              </HumText>
+              {line.comments.map(commentRow)}
+            </View>
+          );
+        const e = line.entry;
+        return (
           <EntryRow
             key={e.id}
             entry={e}
@@ -998,8 +1057,8 @@ export function ActivityPanel({
             note={noteOf?.(e) ?? null}
             onPress={() => setOpen(e)}
           />
-        ))
-      )}
+        );
+      })}
       {footer ? (
         <TrailFooter
           footer={footer}
@@ -1007,7 +1066,7 @@ export function ActivityPanel({
           onRetry={activity.retry}
         />
       ) : null}
-      {access.onOpenTrail && access.online ? (
+      {access?.onOpenTrail && online ? (
         <Press
           label={activityCopy.openTrail}
           onPress={() =>
@@ -1025,7 +1084,7 @@ export function ActivityPanel({
           </HumText>
         </Press>
       ) : null}
-      {open ? (
+      {open && access ? (
         <EntryScreen
           entry={open}
           siteName={access.siteName}

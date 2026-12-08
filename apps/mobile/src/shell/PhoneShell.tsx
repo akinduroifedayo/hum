@@ -42,6 +42,7 @@ import { type InboxActions, InboxTab } from "../inbox/InboxTab";
 import { hasInbox, type Inbox } from "../inbox/model.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { BackButton } from "../people/ui";
+import { buttonLook } from "../primitives.ts";
 import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import { cancelReasonOf, noWorkOrdersOf } from "../work-orders/model.ts";
@@ -683,18 +684,20 @@ function MessageCard({
   message: Message;
   onAction: () => void;
 }) {
-  const { colors, scheme, platform, fontScale } = useShell();
+  const { colors, scheme, platform, fontScale, motion } = useShell();
   const { width } = useWindowDimensions();
   const ios = platform === "ios";
   const dark = scheme === "dark";
   const snack = dark ? humTheme.light : humTheme.dark;
+  // iOS: the message beside one outlined action (DESIGN.md *Toasts*), the
+  // standard secondary; Android keeps the M3 snackbar's text action.
+  const outline = buttonLook(colors, scheme, "secondary", "default", motion);
   const look = ios
     ? {
         bg: colors.surface,
         text: colors.textPrimary,
         body: colors.textSecondary,
-        // An ink action, as every inline action; Android keeps the M3 snackbar's.
-        action: colors.textPrimary,
+        action: outline.color,
       }
     : {
         bg: dark ? snack.surfaceSubtle : snack.surfaceElevated,
@@ -763,6 +766,12 @@ function MessageCard({
           styles.messageAction,
           stacked && styles.messageActionStacked,
           { minWidth: target, minHeight: target },
+          ios && {
+            backgroundColor: outline.backgroundColor,
+            borderColor: outline.borderColor,
+            borderWidth: outline.borderWidth,
+            borderRadius: radius.md,
+          },
         ]}
       >
         <HumText type="body" color={look.action} style={styles.selectedLabel}>

@@ -167,7 +167,8 @@ export interface ConflictsService {
 /** The work order a time entry or file was made for, by its sent change (#158, #177). */
 const ENTRY_WORK_ORDER_SQL = `(
     SELECT jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title,
-                              'state', w.status, 'asset_retired', a.state = 'retired', 'version', 0,
+                              'state', CASE WHEN ch.payload -> 'fields' ->> 'comment_id' IS NULL THEN w.status END,
+                              'asset_retired', ch.payload -> 'fields' ->> 'comment_id' IS NULL AND a.state = 'retired', 'version', 0,
                               'field_versions', '{}'::jsonb)
     FROM sync_change ch
     JOIN work_order w ON w.id::text = ch.payload -> 'fields' ->> 'work_order_id'
