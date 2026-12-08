@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, type RecordFields, withActor } from "@hum/db";
@@ -617,10 +618,16 @@ describe("triage from a phone (#168, WO rule 21)", () => {
   it("asks the gateway once when a second read finds nothing saved and its job already ended", async () => {
     const id = await sent("Gearbox oil leak under the conveyor drive.");
     let sends = 0;
-    // The second pool read of saved proposals (one reader's first look)
-    // waits until the other reader has finished and saved its proposal,
-    // which is the order that sent two gateway calls under load.
-    let looks = 0;
+    // Lena's first look at saved proposals finds nothing, and its answer
+    // waits until the Planner's read has saved its proposal and its job has
+    // ended: the order that sent two gateway calls under load. The Planner's
+    // gateway call waits for that look, so the look always runs before the
+    // save, whichever pool connection answers first.
+    const lena = new AsyncLocalStorage<{ looks: number }>();
+    let lenaLooked: () => void = () => {};
+    const looked = new Promise<void>((resolve) => {
+      lenaLooked = resolve;
+    });
     let firstDone: () => void = () => {};
     const done = new Promise<void>((resolve) => {
       firstDone = resolve;
@@ -633,8 +640,12 @@ describe("triage from a phone (#168, WO rule 21)", () => {
             ...args,
           );
           const sql = typeof args[0] === "string" ? args[0] : "";
-          if (/FROM request_suggestion p/.test(sql) && ++looks === 2)
-            await done;
+          const reader = lena.getStore();
+          if (reader && /FROM request_suggestion p/.test(sql))
+            if (++reader.looks === 1) {
+              lenaLooked();
+              await done;
+            }
           return result;
         };
       },
@@ -645,6 +656,7 @@ describe("triage from a phone (#168, WO rule 21)", () => {
         ready: async () => true,
         async send() {
           sends++;
+          await looked;
           return {
             sent: true,
             status: 200,
@@ -655,7 +667,9 @@ describe("triage from a phone (#168, WO rule 21)", () => {
     });
     const planner = ids.planner as string;
     const first = service.read(planner, site, id);
-    const second = service.read(ids.lena as string, site, id);
+    const second = lena.run({ looks: 0 }, () =>
+      service.read(ids.lena as string, site, id),
+    );
     const a = await first;
     firstDone();
     const b = await second;
