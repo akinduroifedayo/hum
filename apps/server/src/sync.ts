@@ -447,9 +447,10 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
   // A checklist result after the sign-off, Close or Cancel, and a sign-off
   // after Close or Cancel (#171).
   ...CHECKLIST_TABLES,
-  // A file for a Cancelled work order, one on a Retired asset, or one queued
-  // before its author's access ended (#177). A Closed one still attaches
-  // (WO rule 20).
+  // A new file for a Closed or Cancelled work order, one on a Retired asset,
+  // or one queued before its author's access ended (#177, WO rule 18). The
+  // bytes of a file already attached and marked Missing are not an entry:
+  // they attach over the parts route (WO rule 20).
   "media",
 ]);
 

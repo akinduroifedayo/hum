@@ -28,9 +28,15 @@ type Ending = "close" | "cancel";
 
 /**
  * Dana takes a photo on a work order with no signal; meanwhile it is closed
- * or cancelled on the web; then the phone syncs several times over.
+ * or cancelled on the web; then the phone syncs several times over. With
+ * `missingFirst` the photo's metadata reaches Hum before the phone loses
+ * signal, and a Supervisor marks the file Missing before the ending.
  */
-async function photoAfter(t: TestContext, ending: Ending) {
+async function photoAfter(
+  t: TestContext,
+  ending: Ending,
+  { missingFirst = false } = {},
+) {
   let now = Date.now();
   const h = await startSyncHarness({ now: () => now });
   const files = fs.mkdtempSync(path.join(os.tmpdir(), "hum-media-locked-"));
@@ -108,6 +114,24 @@ async function photoAfter(t: TestContext, ending: Ending) {
 
   const plannerToken = (await h.signIn(planner)).token;
   const supervisorToken = (await h.signIn(supervisor)).token;
+  if (missingFirst) {
+    // The metadata goes up; the bytes never leave before the phone is lost.
+    faults?.setProfile({ offline: false });
+    assert.ok(await phone.engine.push(), "metadata pushed");
+    faults?.setProfile({ offline: true });
+    const marked = await h.app.request(
+      `http://hum.test/api/media/${media_id}/missing`,
+      {
+        method: "POST",
+        headers: {
+          ...h.bearer(supervisorToken),
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ reason: "Phone left in the van" }),
+      },
+    );
+    assert.equal(marked.status, 200, await marked.text());
+  }
   const moves =
     ending === "close"
       ? ([
@@ -214,3 +238,49 @@ for (const ending of ["close", "cancel"] as const) {
     assert.equal(phone.store.mediaOn("work_order", order)[0]?.id, media_id);
   });
 }
+
+// Rule 20: a file already on the work order and marked Missing is not a late
+// entry. Its bytes attach after Close, the audit trail clears the mark, and
+// nothing goes to Review or reopens.
+test("an attached Missing photo's bytes after close attach, clear the mark and leave the status alone", async (t) => {
+  const { h, phone, order, media_id, statusNow } = await photoAfter(
+    t,
+    "close",
+    { missingFirst: true },
+  );
+  const row = await h.pool.query<{ verified: boolean; marked: boolean }>(
+    `SELECT verified_at IS NOT NULL AS verified, missing_at IS NOT NULL AS marked
+     FROM media WHERE id = $1`,
+    [media_id],
+  );
+  assert.deepEqual(row.rows[0], { verified: true, marked: false });
+  assert.equal(await statusNow(), "closed");
+  assert.equal(
+    (
+      await h.pool.query(
+        "SELECT 1 FROM sync_conflict WHERE table_name = 'media' AND record_id = $1",
+        [media_id],
+      )
+    ).rowCount,
+    0,
+    "nothing waits in Review",
+  );
+  const cleared = await h.pool.query<{ n: string }>(
+    `SELECT count(*) AS n FROM audit_entry
+     WHERE table_name = 'media' AND record_id = $1
+       AND before_value ->> 'missing_at' IS NOT NULL
+       AND after_value ->> 'missing_at' IS NULL`,
+    [media_id],
+  );
+  assert.equal(
+    Number(cleared.rows[0]?.n),
+    1,
+    "the mark clears in the audit trail",
+  );
+  const reopened = await h.pool.query<{ n: string }>(
+    "SELECT count(*) AS n FROM work_order_event WHERE work_order_id = $1 AND from_status = 'closed'",
+    [order],
+  );
+  assert.equal(Number(reopened.rows[0]?.n), 0, "nothing reopens");
+  assert.equal(phone.store.mediaOn("work_order", order)[0]?.id, media_id);
+});
