@@ -23,9 +23,8 @@ export async function attachFile(
   store: DeviceStore,
   server: string,
   personId: string,
-  taken: {
+  taken: ({ workOrderId: string } | { requestId: string }) & {
     siteId: string;
-    workOrderId: string;
     kind: MediaKind;
     uri: string;
     durationMs: number | null;
@@ -44,8 +43,7 @@ export async function attachFile(
   const result = await attachTaken(
     store,
     {
-      siteId: taken.siteId,
-      workOrderId: taken.workOrderId,
+      ...taken,
       kind: taken.kind,
       path: kept.uri,
       byteSize: kept.size,

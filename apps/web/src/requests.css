@@ -557,10 +557,28 @@
   overflow-wrap: anywhere;
 }
 /* A sender's refused changes on their request (#304). */
+.req-status-main {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-md);
+}
 .req-refusals {
   display: grid;
   gap: var(--space-sm);
-  margin-block: var(--space-md);
+}
+.req-refusal-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  color: var(--text-secondary);
+}
+.req-refusal-meta time {
+  font-family: var(--font-mono);
+}
+.req-refusal-title {
+  margin: 0;
+  font-size: var(--type-body-size);
 }
 .req-refusal {
   display: grid;
@@ -569,6 +587,7 @@
   padding: var(--space-md);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
+  background: var(--bg-sheet);
 }
 .req-refusal-pill {
   padding: 2px var(--space-sm);

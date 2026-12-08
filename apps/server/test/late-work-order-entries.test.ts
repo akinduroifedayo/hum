@@ -125,9 +125,10 @@ async function review(reviewId: string) {
     status: string;
     resolution: string | null;
     late_reason: string;
-  }>("SELECT status, resolution, late_reason FROM sync_conflict WHERE id = $1", [
-    reviewId,
-  ]);
+  }>(
+    "SELECT status, resolution, late_reason FROM sync_conflict WHERE id = $1",
+    [reviewId],
+  );
   return res.rows[0];
 }
 
@@ -375,10 +376,10 @@ describe("an entry on a work order whose asset is Retired (#177, #153)", () => {
     });
     assert.equal((await review(noteReview))?.resolution, "noted");
     assert.equal(
-      await rows("SELECT 1 FROM work_order_time WHERE id = $1 AND created_by = $2", [
-        time.record_id,
-        id("Dana"),
-      ]),
+      await rows(
+        "SELECT 1 FROM work_order_time WHERE id = $1 AND created_by = $2",
+        [time.record_id, id("Dana")],
+      ),
       1,
     );
     assert.equal((await order(wo)).status, "closed");
@@ -398,6 +399,32 @@ describe("an entry on a work order whose asset is Retired (#177, #153)", () => {
       0,
       "the late close-out stays a note",
     );
+  });
+
+  it("does not reopen Closed work when its asset retires while a late entry waits", async () => {
+    const site = await plant("Asset Retires During Review");
+    const wo = await workOrder(site);
+    await started(wo);
+    await move("Dana", wo, "complete", { from: "in_progress" });
+    await move("Supervisor", wo, "close", { from: "complete" });
+
+    const time = manualTime(site, wo, id("Dana"));
+    const timeReview = lateId(await push(as("Dana"), time));
+    assert.equal((await review(timeReview))?.late_reason, "closed");
+
+    await retire(site.asset);
+    const accepted = await decide(timeReview, { kind: "accept", seen: 0 });
+    assert.notEqual(accepted.outcome, "refused", JSON.stringify(accepted));
+    await pastUndo();
+
+    assert.equal((await review(timeReview))?.resolution, "accepted");
+    assert.equal(
+      await rows("SELECT 1 FROM work_order_time WHERE id = $1", [
+        time.record_id,
+      ]),
+      1,
+    );
+    assert.equal((await order(wo)).status, "closed");
   });
 
   it("keeps the reviewer's reason for a rejected entry and writes nothing", async () => {
@@ -511,7 +538,10 @@ describe("a file for a Cancelled work order (#177, WO rule 20)", () => {
       /work_order_locked/,
     );
     // Nor can the author send its parts before Hum keeps the file.
-    assert.notEqual((await upload(as("Dana"), photo.record_id, file))?.status, 200);
+    assert.notEqual(
+      (await upload(as("Dana"), photo.record_id, file))?.status,
+      200,
+    );
 
     await decide(entry, { kind: "accept", seen: 0 });
     await pastUndo();
@@ -546,7 +576,10 @@ describe("a guest's queued work after their access ended (#177, Roles rule 8)", 
     const queuedAt = await generation();
 
     // Made on Kai's phone with no signal, before the end.
-    const time = changeOf({ ...manualTime(site, mine, kai.id), access: queuedAt });
+    const time = changeOf({
+      ...manualTime(site, mine, kai.id),
+      access: queuedAt,
+    });
     const file = fileOf(randomBytes(PART + 10));
     const photo = changeOf({ ...photoOf(site, mine, file), access: queuedAt });
     const elsewhere = changeOf({

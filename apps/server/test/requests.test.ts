@@ -820,7 +820,7 @@ describe("following a request (#167)", () => {
       withActor(h.pool, planner, (tx) =>
         updateRecord(tx, "request", body.id, { description: "Changed" }),
       ),
-      /request_fixed/,
+      /request_decided/,
     );
   });
 

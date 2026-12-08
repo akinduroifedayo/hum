@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -32,13 +31,8 @@ type Ending = "close" | "cancel";
  * or cancelled on the web; then the phone syncs several times over.
  */
 async function photoAfter(t: TestContext, ending: Ending) {
-  // Hum's clock, moved past a review decision's Undo time by `pastUndo`.
-  let skew = 0;
-  const h = await startSyncHarness({ now: () => Date.now() + skew });
-  const pastUndo = async () => {
-    skew += REVIEW_UNDO_GRACE_MS + 1;
-    await h.sync.finalizeDue();
-  };
+  let now = Date.now();
+  const h = await startSyncHarness({ now: () => now });
   const files = fs.mkdtempSync(path.join(os.tmpdir(), "hum-media-locked-"));
   t.after(async () => {
     fs.rmSync(files, { recursive: true, force: true });
@@ -157,98 +151,66 @@ async function photoAfter(t: TestContext, ending: Ending) {
         [order],
       )
     ).rows[0]?.status;
-  return {
-    h,
-    phone,
-    order,
-    media_id,
-    file,
-    statusNow,
-    pastUndo,
-    supervisorToken,
-    siteId: site.id,
+  const accept = async (reviewId: string) => {
+    const reviewer = await h.device(supervisor, "Sam Kim");
+    await reviewer.engine.syncUntilDrained();
+    reviewer.store.command("sync_conflict", reviewId, {
+      kind: "accept",
+      seen: 0,
+    });
+    await reviewer.engine.syncUntilDrained();
+    now += REVIEW_UNDO_GRACE_MS + 1;
+    assert.equal(await h.sync.finalizeDue(), 1);
   };
+  return { h, phone, order, media_id, file, statusNow, accept };
 }
 
-// WO rule 20 (#278): a file that reaches a Closed work order late attaches
-// and verifies; the work order stays Closed.
-test("a photo taken offline on a work order closed meanwhile attaches and verifies, and the work order stays Closed", async (t) => {
-  const { h, phone, order, media_id, statusNow } = await photoAfter(t, "close");
-  const [photo] = phone.store.mediaOn("work_order", order);
-  assert.equal(photo?.id, media_id);
-  assert.equal(photo?.verified, true);
-  assert.equal(photo?.sync, "synced");
-  assert.equal(phone.store.recordSyncState("work_order", order), "synced");
-  const held = await h.pool.query<{ verified: boolean }>(
-    "SELECT verified_at IS NOT NULL AS verified FROM media WHERE id = $1",
-    [media_id],
-  );
-  assert.equal(held.rows[0]?.verified, true);
-  assert.equal(await statusNow(), "closed");
-});
+// Rule 18 applies to a new attachment whose metadata wasn't already on the
+// work order. The separate Missing-file tests exercise rule 20's bytes path.
+for (const ending of ["close", "cancel"] as const) {
+  test(`a new offline photo after ${ending} waits for Review and keeps its file until acceptance`, async (t) => {
+    const { h, phone, order, media_id, file, statusNow, accept } =
+      await photoAfter(t, ending);
+    const before = await h.pool.query<{
+      id: string;
+      late_reason: string;
+      route: string;
+    }>(
+      "SELECT id, late_reason, route FROM sync_conflict WHERE table_name = 'media' AND record_id = $1",
+      [media_id],
+    );
+    const queued = before.rows[0];
+    assert(queued, "the new attachment is waiting in Review");
+    const locked = ending === "close" ? "closed" : "cancelled";
+    assert.equal(queued.late_reason, locked);
+    assert.equal(queued.route, "review_queue");
+    assert.equal(await statusNow(), locked);
+    assert.ok(fs.existsSync(file), "the originating device still has the file");
+    assert.equal(
+      (await h.pool.query("SELECT 1 FROM media WHERE id = $1", [media_id]))
+        .rowCount,
+      0,
+    );
 
-// WO rule 18 (#177): a photo taken with no signal on a work order cancelled
-// meanwhile is a late entry. It waits in the review queue with its bytes on
-// the phone; Hum keeps no file until a Supervisor accepts, and then the
-// phone sends its parts and the work order stays Cancelled.
-test("a photo taken offline on a work order cancelled meanwhile waits in review, then attaches with the status unchanged", async (t) => {
-  const {
-    h,
-    phone,
-    order,
-    media_id,
-    file,
-    statusNow,
-    pastUndo,
-    supervisorToken,
-    siteId,
-  } = await photoAfter(t, "cancel");
-  const kept = phone.store.mediaOn("work_order", order);
-  assert.equal(kept.length, 1, "the photo still shows on the work order");
-  assert.equal(kept[0]?.id, media_id);
-  assert.equal(kept[0]?.path, file, "the phone still knows its file");
-  assert.ok(fs.existsSync(file), "the file is still on the phone");
-  assert.equal(
-    (await h.pool.query("SELECT 1 FROM media WHERE id = $1", [media_id]))
-      .rowCount,
-    0,
-    "nothing is kept before a decision",
-  );
-  const entry = await h.pool.query<{ id: string; late_reason: string }>(
-    `SELECT id, late_reason FROM sync_conflict
-     WHERE route = 'review_queue' AND table_name = 'media' AND record_id = $1`,
-    [media_id],
-  );
-  assert.equal(entry.rows[0]?.late_reason, "cancelled");
-
-  phone.restart();
-  assert.equal(phone.store.mediaOn("work_order", order).length, 1);
-
-  const decided = await h.httpTransport(supervisorToken).push({
-    changes: [
-      {
-        change_id: randomUUID(),
-        table: "sync_conflict",
-        record_id: entry.rows[0]?.id as string,
-        site_id: siteId,
-        op: "command",
-        fields: { kind: "accept", seen: 0 },
-        base: {},
-        made_at: new Date().toISOString(),
-      },
-    ],
-  });
-  assert.notEqual(decided.receipts[0]?.outcome, "refused");
-  await pastUndo();
-
-  for (let round = 0; round < 2; round++) {
+    assert.equal(
+      phone.store.mediaOn("work_order", order)[0]?.sync,
+      "needs_review",
+    );
+    phone.restart();
+    assert.equal(phone.store.mediaOn("work_order", order)[0]?.path, file);
+    await accept(queued.id);
     await phone.engine.syncUntilDrained();
     await phone.engine.uploadMedia();
-  }
-  const held = await h.pool.query<{ verified: boolean }>(
-    "SELECT verified_at IS NOT NULL AS verified FROM media WHERE id = $1",
-    [media_id],
-  );
-  assert.equal(held.rows[0]?.verified, true, "its bytes followed the accept");
-  assert.equal(await statusNow(), "cancelled");
-});
+    await phone.engine.syncUntilDrained();
+    const after = await h.pool.query<{ verified: boolean }>(
+      "SELECT verified_at IS NOT NULL AS verified FROM media WHERE id = $1",
+      [media_id],
+    );
+    assert.equal(after.rows[0]?.verified, true);
+    assert.equal(
+      await statusNow(),
+      ending === "close" ? "in_progress" : "cancelled",
+    );
+    assert.equal(phone.store.mediaOn("work_order", order)[0]?.id, media_id);
+  });
+}

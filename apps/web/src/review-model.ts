@@ -72,7 +72,11 @@ const ACCEPT_LABELS: Record<AcceptEffect, string> = {
 };
 
 function effectOf(item: ReviewItem): AcceptEffect {
-  return acceptEffect(item.entry, item.record?.state ?? null);
+  return acceptEffect(
+    item.entry,
+    item.record?.state ?? null,
+    item.record?.asset_retired,
+  );
 }
 
 export function acceptLabel(item: ReviewItem): string {
@@ -147,8 +151,7 @@ function onRecord(item: ReviewEntry, table: string, id: string): boolean {
 
 function lateCard(entry: ReviewDetail): LateCard {
   const made = entry.client_made_at ?? entry.client_received_at;
-  const madeAhead =
-    Date.parse(made) > Date.parse(entry.client_received_at);
+  const madeAhead = Date.parse(made) > Date.parse(entry.client_received_at);
   return {
     id: entry.id,
     why: whyLate(entry.late_reason),

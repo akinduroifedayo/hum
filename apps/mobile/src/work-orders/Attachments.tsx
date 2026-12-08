@@ -583,7 +583,7 @@ function MissingLines({
 }
 
 /** The camera, taking a photo to a file rather than base64 (flags' camera, #98). */
-function PhotoCamera({
+export function PhotoCamera({
   onTaken,
   onClose,
 }: {

@@ -4576,4 +4576,17 @@ export const web = {
   "web.closeOut.draft.trying": "Trying again…",
   "web.closeOut.draft.typeFields": "Type the fields",
   "web.closeOut.waitingForYou": "Waiting for you to confirm",
+  "web.requests-copy.requestsCopy.refusedEditTitle":
+    "Your change to what’s wrong wasn’t saved",
+  "web.requests-copy.requestsCopy.refusedPhotosTitle":
+    "Your photo wasn’t saved",
+  "web.requests-copy.requestsCopy.stillOnRequest": "Still on the request",
+  "web.requests-copy.requestsCopy.refusedConnection":
+    "No connection. Your correction is still on this page. Try again before you leave.",
+  "web.requests-copy.requestsCopy.editApproved":
+    "A planner approved this request before your change arrived. A decided request can’t change.",
+  "web.requests-copy.requestsCopy.editMerged":
+    "A planner merged this request before your change arrived. A decided request can’t change.",
+  "web.requests-copy.requestsCopy.editRejected":
+    "A planner rejected this request before your change arrived. A decided request can’t change.",
 } as const satisfies Catalog;

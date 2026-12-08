@@ -99,6 +99,7 @@ export interface MediaItem {
 /** The field a media row names its record by, per record table. */
 const MEDIA_PARENT: Readonly<Record<string, string>> = {
   work_order: "work_order_id",
+  request: "request_id",
 };
 
 export interface NewMedia {
@@ -415,7 +416,10 @@ function mediaItems(
     const refused = entries.findLast((e) => e.receipt?.outcome === "refused");
     const verified = Boolean(row.verified_at) || file?.state === "verified";
     const missing = verified ? null : mediaMissingOf(row);
-    const own = syncStateOf(entries, false);
+    const own = syncStateOf(
+      entries,
+      !verified && entries.some((e) => e.receipt?.outcome === "late"),
+    );
     items.push({
       id,
       data: row,
@@ -916,7 +920,8 @@ export class DeviceStore {
            AND (EXISTS (SELECT 1 FROM server_record r
                         WHERE r.table_name = 'media' AND r.id = f.media_id)
                 OR EXISTS (SELECT 1 FROM outbox o
-                           WHERE o.table_name = 'media' AND o.record_id = f.media_id))`,
+                           WHERE o.table_name = 'media' AND o.record_id = f.media_id
+                             AND json_extract(o.receipt, '$.outcome') IS NOT 'late'))`,
       )?.n ?? 0
     );
   }
@@ -1346,6 +1351,15 @@ export class DeviceStore {
 
   private serverCopyHolds(entry: OutboxEntry): boolean {
     const { change, receipt } = entry;
+    if (change.table === "media" && receipt?.outcome === "late") {
+      const review = this.serverRecord("sync_conflict", receipt.review_id);
+      const resolution = review?.row.resolution;
+      return (
+        Boolean(
+          resolution && resolution !== "accepted" && !review?.row.undo_until,
+        ) || this.serverRecord("media", change.record_id) !== undefined
+      );
+    }
     return (
       receipt !== null &&
       receipt.outcome !== "refused" &&

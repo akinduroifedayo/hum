@@ -370,6 +370,7 @@ function LateRow({
     closed: copy.editToClosed,
     cancelled: copy.editToCancelled,
     access_ended: copy.afterAccessEnded,
+    completed: copy.afterCompleted,
     signed_off: copy.resultAfterSignOff,
   }[entry.late_reason];
   const received = timeText(entry.client_received_at, new Date(), timeZone);
@@ -706,6 +707,7 @@ function LateSheet({
               closed: copy.closedAt,
               cancelled: copy.cancelledAt,
               access_ended: copy.accessEndedAt,
+              completed: copy.completedAt,
               signed_off: copy.signedOffAt,
             }[entry.late_reason]
           }

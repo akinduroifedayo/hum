@@ -15,6 +15,7 @@ import {
   parseConflictRow,
   parseReviewRow,
   type ReviewDetail,
+  type ReviewMarker,
   type ReviewRow,
   type Role,
   UNDO_MS,
@@ -26,7 +27,6 @@ import type { Json } from "@hum/sync";
 import type { DeviceStore, OutboxState, RefusedChange } from "@hum/sync/device";
 import { decidedFirst } from "../requests/model.ts";
 import { readingInputOf } from "../work-orders/checklist.ts";
-import { inboxCopy as copy } from "./copy.ts";
 
 /** What the Inbox needs of the phone's sync store. */
 export type InboxStore = Pick<
@@ -98,6 +98,7 @@ export interface LateItem {
   /** The record's state and version now, as this phone last pulled it. */
   now: {
     state: string | null;
+    assetRetired?: boolean;
     version: number;
     fields?: Record<string, unknown>;
   };
@@ -141,6 +142,18 @@ function recordRef(
   };
 }
 
+function entryOrderId(
+  table: string,
+  id: string,
+  fields?: Record<string, unknown>,
+): string | null {
+  if (table === "work_order" || table === "work_order_closeout") return id;
+  return WORK_ORDER_ENTRY_TABLES.includes(table) &&
+    typeof fields?.work_order_id === "string"
+    ? fields.work_order_id
+    : null;
+}
+
 /** Entries belonging to a work order link back to that work order. */
 function entryRecord(
   store: InboxStore,
@@ -148,11 +161,9 @@ function entryRecord(
   id: string,
   fields: Record<string, unknown>,
 ): RecordRef | null {
-  if (table === "work_order_closeout")
-    return recordRef(store, "work_order", id);
-  return (table === "checklist_result" || table === "checklist_signoff") &&
-    typeof fields.work_order_id === "string"
-    ? recordRef(store, "work_order", fields.work_order_id)
+  const orderId = entryOrderId(table, id, fields);
+  return orderId
+    ? recordRef(store, "work_order", orderId)
     : recordRef(store, table, id);
 }
 
@@ -310,6 +321,15 @@ function lateItems(
     const entry = parseReviewRow(row.data);
     if (!entry?.detail || entry.site_id !== siteId) continue;
     const target = store.record(entry.table_name, entry.record_id);
+    const orderId = entryOrderId(
+      entry.table_name,
+      entry.record_id,
+      entry.fields,
+    );
+    const order = orderId ? store.record("work_order", orderId) : undefined;
+    const assetId = order?.data.asset_id;
+    const asset =
+      typeof assetId === "string" ? store.record("asset", assetId) : undefined;
     const decision =
       entry.status === "open"
         ? (local.pending.get(entry.id) ?? null)
@@ -325,11 +345,14 @@ function lateItems(
       ),
       now: {
         state:
-          typeof target?.data.state === "string"
-            ? target.data.state
-            : typeof target?.data.status === "string"
-              ? target.data.status
-              : null,
+          typeof order?.data.status === "string"
+            ? order.data.status
+            : typeof target?.data.state === "string"
+              ? target.data.state
+              : typeof target?.data.status === "string"
+                ? target.data.status
+                : null,
+        ...(asset?.data.state === "retired" ? { assetRetired: true } : {}),
         version: target?.version ?? 0,
         ...(target ? { fields: target.data } : {}),
       },
@@ -349,7 +372,7 @@ function lateItems(
 }
 
 export function acceptEffectOf(item: LateItem): AcceptEffect {
-  return acceptEffect(item.entry, item.now.state);
+  return acceptEffect(item.entry, item.now.state, item.now.assetRetired);
 }
 
 export function acceptsAsNote(item: LateItem): boolean {
@@ -389,38 +412,24 @@ export function decisionFields(
     : { kind: "reject", reason: decision.reason.trim() };
 }
 
-/** Why a late entry waits, in the review queue's words (#57, #177). */
-export function lateReasonWords(reason: LateReason): string {
-  return {
-    retired: copy.afterRetired,
-    access_ended: copy.afterAccessEnded,
-    closed: copy.afterClosed,
-    cancelled: copy.afterCancelled,
-    completed: copy.afterCompleted,
-    signed_off: copy.afterSignedOff,
-  }[reason];
-}
-
-/**
- * Whether a late entry shows on this record: its own, or for a work order
- * its time, close-out, checklist entries and files (#177). Only an entry's
- * author and reviewers hold its fields, so a marker shows by record alone.
- */
-function onRecord(entry: ReviewRow, table: string, id: string): boolean {
-  if (entry.table_name === table && entry.record_id === id) return true;
+/** Show the record's own entries and entries belonging to its work order. */
+function onRecord(
+  entry: ReviewMarker & { fields?: Record<string, unknown> },
+  table: string,
+  id: string,
+): boolean {
   return (
-    table === "work_order" &&
-    WORK_ORDER_ENTRY_TABLES.includes(entry.table_name) &&
-    entry.detail &&
-    entry.fields.work_order_id === id
+    (entry.table_name === table && entry.record_id === id) ||
+    (table === "work_order" &&
+      entryOrderId(entry.table_name, entry.record_id, entry.fields) === id)
   );
 }
 
 /** One open late entry as its record shows it (#153). */
 export interface LateCard {
   id: string;
-  why: string;
-  name: string;
+  why: LateReason;
+  name: string | null;
   /** The device's time, never later than Hum's receipt (Foundation rule 13). */
   made: { at: string; clockAhead: boolean };
   received: string;
@@ -466,8 +475,8 @@ export function lateOf(
         ? [
             {
               id: entry.id,
-              why: lateReasonWords(entry.late_reason),
-              name: entry.client_name ?? copy.someone,
+              why: entry.late_reason,
+              name: entry.client_name,
               made: madeAt(entry.client_made_at, entry.client_received_at),
               received: entry.client_received_at,
               rows: wasNowOf(entry),

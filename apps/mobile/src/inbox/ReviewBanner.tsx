@@ -4,7 +4,12 @@ import { WideButton } from "../asset-types/ui";
 import { timeText } from "../audit/model.ts";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
-import { inboxCopy, reviewTitle, settleInInbox } from "./copy.ts";
+import {
+  inboxCopy,
+  lateReasonWords,
+  reviewTitle,
+  settleInInbox,
+} from "./copy.ts";
 import type { LateCard } from "./model.ts";
 
 export interface LateOnRecord {
@@ -123,7 +128,7 @@ function LateEntryCard({
       ]}
     >
       <HumText type="meta" color={colors.textSecondary}>
-        {card.why}
+        {lateReasonWords(card.why)}
       </HumText>
       {card.rows.map((row) => (
         <HumText
@@ -138,7 +143,7 @@ function LateEntryCard({
       ))}
       <HumText type="meta" color={colors.textMuted}>
         {inboxCopy.lateBody(
-          card.name,
+          card.name ?? inboxCopy.someone,
           `${at(card.made.at)}${card.made.clockAhead ? ` · ${inboxCopy.clockAhead}` : ""}`,
           at(card.received),
           false,

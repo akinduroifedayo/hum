@@ -240,23 +240,25 @@ export type AcceptEffect =
 export function acceptEffect(
   entry: Pick<ReviewDetail, "late_reason" | "table_name">,
   recordState: string | null,
+  assetRetired = false,
 ): AcceptEffect {
   // A Retired asset wins over Closed (#153): time and files attach, the
   // rest is kept as a note, and the work order is never reopened.
   if (
-    entry.late_reason === "retired" &&
+    (entry.late_reason === "retired" || assetRetired) &&
     WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
   )
     return entry.table_name === "work_order_time" ||
       entry.table_name === "media"
       ? "attach"
       : "attach_as_note";
-  // A file attaches to a Closed or Cancelled work order with its status
-  // unchanged (WO rule 20).
+  // An accepted new file reopens Closed work, and attaches to Cancelled work.
   if (entry.table_name === "media")
-    return recordState === "closed" || recordState === "cancelled"
-      ? "attach"
-      : "apply";
+    return recordState === "closed"
+      ? "reopen_then_apply"
+      : recordState === "cancelled"
+        ? "attach"
+        : "apply";
   // Late time is judged by its work order's status: filed as entered,
   // after a reopen when the work order is Closed (#158, WO rule 18).
   if (entry.table_name === "work_order_time")
@@ -419,7 +421,9 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
       typeof started_at === "string" && typeof ended_at === "string"
         ? Math.max(
             0,
-            Math.round((Date.parse(ended_at) - Date.parse(started_at)) / 60_000),
+            Math.round(
+              (Date.parse(ended_at) - Date.parse(started_at)) / 60_000,
+            ),
           )
         : null;
     return [

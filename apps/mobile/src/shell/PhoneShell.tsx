@@ -807,6 +807,7 @@ export interface PhoneShellProps {
   /** Photos Hum keeps on an asset from flags, which every reader sees (#98). */
   keptPhotos?: Pick<AssetFlagsSource, "keptOf" | "remotePhoto" | "photoOf">;
   workOrders?: PhoneWorkOrders;
+  ownRequests?: ReactNode;
 }
 
 export function PhoneShell(props: PhoneShellProps) {
@@ -837,6 +838,7 @@ function Frame({
   flags,
   keptPhotos,
   workOrders,
+  ownRequests,
 }: PhoneShellProps) {
   const { colors, scheme, platform, fontScale } = useShell();
   const status = useShellStatus();
@@ -1268,6 +1270,7 @@ function Frame({
                   <HeaderTitle {...headerProps} />
                 </View>
               )}
+              {tab === "today" ? ownRequests : null}
               {tab === "today" ? (
                 workOrders ? (
                   todaySource ? (
@@ -1306,7 +1309,7 @@ function Frame({
                       />
                     </>
                   )
-                ) : noRead ? (
+                ) : noRead && !ownRequests ? (
                   <NoWorkOrders icon="today" {...noRead} />
                 ) : null
               ) : tab === "account" && guest ? (

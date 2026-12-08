@@ -767,6 +767,8 @@ export function createRequestsService({
       );
       const r = found.rows[0];
       if (!r) return null;
+      const held = await rolesAt(pool, personId, r.site_id);
+      const mayCorrect = heldList(held).some((role) => role !== "Viewer");
       // The Conflict Inbox's rule for a refusal still waiting: no discard
       // or corrected resend of it yet (`hum_refusal_target`).
       const refused = await pool.query<{
@@ -820,6 +822,7 @@ export function createRequestsService({
             detail: ch.detail,
             received_at: ch.received_at.toISOString(),
             correctable:
+              mayCorrect &&
               ch.table_name === "request" &&
               ch.op === "update" &&
               r.state === "sent" &&

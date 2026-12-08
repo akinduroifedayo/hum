@@ -62,6 +62,7 @@ export interface ReviewEntry {
     version: number;
     /** The work order an entry belongs to (#177): it shows on that work order. */
     work_order_id?: string | null;
+    asset_retired?: boolean;
   } | null;
 }
 
@@ -181,6 +182,7 @@ function parseReview(value: unknown): ReviewEntry | null {
         ? record.current_fields
         : {},
       version: Number(record.version ?? 0),
+      asset_retired: record.asset_retired === true,
       work_order_id:
         typeof record.work_order_id === "string" ? record.work_order_id : null,
     },

@@ -646,7 +646,7 @@ describe("late entries on the phone (#77)", () => {
       cards: [
         {
           id: LATE,
-          why: "After it was Retired",
+          why: "retired",
           name: "Pia Planner",
           made: { at: "2026-12-04T09:00:00.000Z", clockAhead: false },
           received: "2026-12-04T10:00:00.000Z",
@@ -728,7 +728,7 @@ describe("late entries on the phone (#77)", () => {
     assert.deepEqual(late?.cards, [
       {
         id: LATE,
-        why: "After it was Retired",
+        why: "retired",
         name: "Pia Planner",
         made: { at: "2026-12-04T10:00:00.000Z", clockAhead: true },
         received: "2026-12-04T10:00:00.000Z",

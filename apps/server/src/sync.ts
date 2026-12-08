@@ -61,6 +61,7 @@ import {
   actAs,
   type HeldRoles,
   heldAt,
+  heldList,
   mayDo,
   personRoles,
   rolesAt,
@@ -459,7 +460,8 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
  * locked one is refused (WO rule 21).
  */
 function entryWorkOrderOf(table: string, change: Change): string | null {
-  if (table === "work_order") return change.op === "update" ? change.record_id : null;
+  if (table === "work_order")
+    return change.op === "update" ? change.record_id : null;
   // A close-out's edits and its confirms alike (#162).
   if (table === "work_order_closeout") return change.record_id;
   const order = change.fields.work_order_id;
@@ -1589,7 +1591,9 @@ export function createSyncService({
     if (
       !isDeepStrictEqual(kept, record[conflict.field] ?? null) &&
       entry.needs !== "membership" &&
-      !mayDo(held, entry.needs)
+      !(entry.table === "request"
+        ? mayDo(held, "settleAnyConflict")
+        : mayDo(held, entry.needs))
     )
       return refuse(change, "not_allowed");
     await settleWith(tx, conflict, record, {
@@ -1869,17 +1873,12 @@ export function createSyncService({
         const retiredAt = asset.rows[0]?.retired_at;
         if (retiredAt) return { reason: "retired", at: retiredAt };
       }
-      // A file still attaches to a Closed work order (WO rule 20).
-      if (
-        locked?.status === "cancelled" ||
-        (locked?.status === "closed" && entry.table !== "media")
-      )
+      if (locked?.status === "cancelled" || locked?.status === "closed")
         return { reason: locked.status, at: locked.status_since };
       // Complete stays editable, so only an entry made before the device
-      // saw someone else's Complete is late (WO rule 18). A file attaches.
+      // saw someone else's Complete is late (WO rule 18).
       if (
         locked?.status === "complete" &&
-        entry.table !== "media" &&
         change.seen_status !== undefined &&
         change.seen_status < locked.status_version
       ) {
@@ -2018,13 +2017,19 @@ export function createSyncService({
         [conflict.record_id, conflict.site_id],
       );
       const record = found.rows[0]?.row;
-      const state = await reviewStateOf(tx, entry, sent, record);
+      const { state, assetRetired } = await reviewStateOf(
+        tx,
+        entry,
+        sent,
+        record,
+      );
       const effect = acceptEffect(
         {
           late_reason: conflict.late_reason ?? "retired",
           table_name: conflict.table_name,
         },
         state,
+        assetRetired,
       );
       if (
         conflict.late_reason !== "retired" &&
@@ -2097,27 +2102,27 @@ export function createSyncService({
     entry: WritableTable,
     sent: Change,
     record: JsonRow | undefined,
-  ): Promise<string | null> {
-    if (entry.table === "work_order_closeout") {
-      const order = await tx.client.query<{ status: string }>(
-        "SELECT status FROM work_order WHERE id = $1 AND site_id = $2 FOR NO KEY UPDATE",
-        [sent.record_id, sent.site_id],
-      );
-      return order.rows[0]?.status ?? null;
-    }
-    if (
-      entry.table !== "work_order_time" &&
-      entry.table !== "media" &&
-      !CHECKLIST_TABLES.includes(entry.table)
-    )
-      return lifecycleOf(record);
-    const orderId = sent.fields.work_order_id;
-    if (typeof orderId !== "string" || !UUID_TEXT.test(orderId)) return null;
-    const order = await tx.client.query<{ status: string }>(
-      "SELECT status FROM work_order WHERE id = $1 AND site_id = $2 FOR NO KEY UPDATE",
+  ): Promise<{ state: string | null; assetRetired: boolean }> {
+    const orderId = entryWorkOrderOf(entry.table, sent);
+    if (!orderId) return { state: lifecycleOf(record), assetRetired: false };
+    const order = await tx.client.query<{
+      status: string;
+      asset_id: string | null;
+    }>(
+      "SELECT status, asset_id FROM work_order WHERE id = $1 AND site_id = $2 FOR NO KEY UPDATE",
       [orderId, sent.site_id],
     );
-    return order.rows[0]?.status ?? null;
+    const current = order.rows[0];
+    const asset = current?.asset_id
+      ? await tx.client.query<{ state: string }>(
+          "SELECT state FROM asset WHERE id = $1 AND site_id = $2 FOR SHARE",
+          [current.asset_id, sent.site_id],
+        )
+      : null;
+    return {
+      state: current?.status ?? null,
+      assetRetired: asset?.rows[0]?.state === "retired",
+    };
   }
 
   async function lockBeforeReviewRecord(
@@ -2215,13 +2220,19 @@ export function createSyncService({
         [conflict.record_id, conflict.site_id],
       );
       const record = found.rows[0]?.row;
-      const state = await reviewStateOf(tx, entry, sent, record);
+      const { state, assetRetired } = await reviewStateOf(
+        tx,
+        entry,
+        sent,
+        record,
+      );
       const effect = acceptEffect(
         {
           late_reason: conflict.late_reason ?? "retired",
           table_name: conflict.table_name,
         },
         state,
+        assetRetired,
       );
       const applies =
         (record?.version ?? 0) === command.seen &&
@@ -2391,8 +2402,7 @@ export function createSyncService({
     if (needs !== "membership" && !mayDo(authorHeld, needs))
       return refuse(decision, "not_allowed", "author_not_allowed");
     if (effect === "reopen_then_apply") {
-      const orderId =
-        entryWorkOrderOf(entry.table, sent) ?? conflict.record_id;
+      const orderId = entryWorkOrderOf(entry.table, sent) ?? conflict.record_id;
       const reopened = await reopenForLateEntry(
         tx,
         who,
@@ -2603,22 +2613,49 @@ export function createSyncService({
         ? conflictCommand(tx, who, change, author)
         : command(tx, who, entry, change, author);
     const needs = needsFor(entry, change.op);
-    if (entry.table === "request" && change.op === "update") {
-      // A signed-in Requester edits their own request (#304, Foundation
-      // rule 14): only its sender, whatever their role; the database lets
-      // it change only while Sent (`request_decided`).
-      const own = await tx.client.query(
-        "SELECT 1 FROM request WHERE id = $1 AND site_id = $2 AND created_by = $3",
-        [change.record_id, change.site_id, who.person_id],
+    const requestPhoto =
+      entry.table === "media" &&
+      change.op === "create" &&
+      typeof change.fields.request_id === "string";
+    if ((entry.table === "request" && change.op === "update") || requestPhoto) {
+      // Hold the request's state through the edit and conflict check. A
+      // decided request must refuse even when the edit's base is stale.
+      const requestId = requestPhoto
+        ? change.fields.request_id
+        : change.record_id;
+      if (typeof requestId !== "string" || !UUID_TEXT.test(requestId))
+        return refuse(change, "invalid", "bad_request");
+      const own = await tx.client.query<{ state: string }>(
+        `SELECT state FROM request
+         WHERE id = $1 AND site_id = $2 AND created_by = $3 AND deleted_at IS NULL
+         FOR NO KEY UPDATE`,
+        [requestId, change.site_id, who.person_id],
       );
-      if (!own.rows.length) return refuse(change, "not_allowed");
-      const text = change.fields.description;
-      if (
-        typeof text !== "string" ||
-        text !== text.trim() ||
-        requestDescriptionProblem(text) !== null
-      )
-        return refuse(change, "invalid", "request_description_invalid");
+      if (!own.rows[0]) return refuse(change, "not_allowed");
+      const requestRoles = await rolesAt(
+        tx.client,
+        who.person_id,
+        change.site_id,
+      );
+      if (!heldList(requestRoles).some((role) => role !== "Viewer"))
+        return refuse(change, "not_allowed");
+      if (own.rows[0].state !== "sent")
+        return refuse(change, "invalid", "request_decided");
+      if (requestPhoto) {
+        if (
+          change.fields.work_order_id != null ||
+          change.fields.kind !== "photo"
+        )
+          return refuse(change, "invalid", "media_request_photo");
+      } else {
+        const description = change.fields.description;
+        if (
+          typeof description !== "string" ||
+          description !== description.trim() ||
+          requestDescriptionProblem(description) !== null
+        )
+          return refuse(change, "invalid", "request_description_invalid");
+      }
     } else if (needs !== "membership") {
       const held = await rolesForChange(tx, who, change);
       if (!mayDo(held, needs)) return refuse(change, "not_allowed");
@@ -2911,13 +2948,19 @@ export function createSyncService({
     return `${parts.join("\nUNION ALL\n")}\nORDER BY sync_seq LIMIT $4`;
   })();
 
-  // A guest's page (#176): only GUEST_PULL's tables and rows, as it says.
-  const guestPageSql = (() => {
+  const restrictedPageSql = (
+    scope: Readonly<
+      Record<string, { where: string; row?: string; base?: string }>
+    >,
+  ) => {
     const parts = registry
-      .filter((t) => t.table in GUEST_PULL)
+      .filter((t) => t.table in scope)
       .map((t) => {
-        const pick = GUEST_PULL[t.table] as { where: string; row?: string };
-        const base = `(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")})`;
+        const pick = scope[t.table];
+        if (!pick) throw new Error("restricted pull table missing");
+        const base =
+          pick.base ??
+          `(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")})`;
         const row = `${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}${base}${pick.row ? ` || ${pick.row}` : ""}`;
         return `SELECT '${t.table}' AS table_name, x.sync_seq, ${row} AS row
          FROM ${ident(t.table)} x
@@ -2933,27 +2976,45 @@ export function createSyncService({
           AND hum_refusal_target(ch) IS NOT NULL`);
     // i18n-ignore: SQL keyword
     return `${parts.join("\nUNION ALL\n")}\nORDER BY sync_seq LIMIT $4`;
-  })();
+  };
 
-  /** A guest's next page of their site. */
-  async function readGuestPage(
+  const guestPageSql = restrictedPageSql(GUEST_PULL);
+  // A Requester keeps their own requests and attachment metadata on their phone.
+  const requesterPageSql = restrictedPageSql({
+    site: {
+      where: "x.id = $1",
+      base: `jsonb_build_object('id', x.id, 'code', x.code, 'name', x.name,
+        'time_zone', x.time_zone, 'currency', x.currency, 'version', x.version,
+        'field_versions', '{}'::jsonb, 'max_file_bytes', x.max_file_bytes,
+        'request_photo_limit', x.request_photo_limit, 'deleted_at', x.deleted_at)`,
+    },
+    request: { where: "x.site_id = $1 AND x.created_by = $5::text" },
+    media: {
+      where:
+        "x.site_id = $1 AND EXISTS (SELECT 1 FROM request r WHERE r.id = x.request_id AND r.created_by = $5::text)",
+    },
+  });
+
+  /** The next page of a guest's or Requester's restricted site view. */
+  async function readRestrictedPage(
+    sql: string,
     db: PoolClient,
     epoch: string,
     siteId: string,
     cursor: Cursor,
     xmin: bigint,
-    guestId: string,
+    personId: string,
   ): Promise<PullPage> {
     const res = await db.query<{
       table_name: string;
       sync_seq: string;
       row: ServerRow;
-    }>(guestPageSql, [
+    }>(sql, [
       siteId,
       String(cursor.txidFloor),
       cursor.after,
       pageSize + 1,
-      guestId,
+      personId,
     ]);
     const more = res.rows.length > pageSize;
     const rows = res.rows.slice(0, pageSize);
@@ -3150,7 +3211,8 @@ export function createSyncService({
           const xmin = BigInt(snapshot.rows[0]?.xmin ?? "0");
           const pages = site
             ? [
-                await readGuestPage(
+                await readRestrictedPage(
+                  guestPageSql,
                   client,
                   guestEpoch,
                   site.site_id,
@@ -3179,8 +3241,14 @@ export function createSyncService({
           conflictVisibility(heldAt(roles, site));
         const handlesFlags = (site: string) =>
           mayDo(heldAt(roles, site), "handleEquipmentFlag");
+        const readsSite = (site: string) =>
+          mayDo(heldAt(roles, site), "readSiteRecords");
+        const requestsOnly = (site: string) =>
+          !readsSite(site) && heldAt(roles, site).site.includes("Requester");
         const siteEpoch = (site: string) =>
-          viewEpoch(epoch, visibility(site), handlesFlags(site));
+          requestsOnly(site)
+            ? epochOf(`${epoch}:requester-v1:${who.person_id}`)
+            : viewEpoch(epoch, visibility(site), handlesFlags(site));
         const foreign = [...cursors]
           .filter(([site, c]) => c.epoch !== siteEpoch(site))
           .map(([site]) => site);
@@ -3196,10 +3264,24 @@ export function createSyncService({
         );
         const sites = visible.rows
           .map(({ site_id }) => site_id)
-          .filter((site) => mayDo(heldAt(roles, site), "readSiteRecords"));
+          .filter((site) => readsSite(site) || requestsOnly(site));
         const pages: PullPage[] = [];
         let photos = photoPageLimit;
         for (const site of sites) {
+          if (requestsOnly(site)) {
+            pages.push(
+              await readRestrictedPage(
+                requesterPageSql,
+                client,
+                siteEpoch(site),
+                site,
+                cursors.get(site)?.cursor ?? START,
+                xmin,
+                who.person_id,
+              ),
+            );
+            continue;
+          }
           const read = await readPage(
             client,
             siteEpoch(site),
@@ -3221,7 +3303,9 @@ export function createSyncService({
           [who.person_id],
         );
         await client.query("COMMIT");
-        const drafts = await Promise.all(sites.map((site) => drafting(site)));
+        const drafts = await Promise.all(
+          sites.map((site) => readsSite(site) && drafting(site)),
+        );
         return {
           sites,
           pages,

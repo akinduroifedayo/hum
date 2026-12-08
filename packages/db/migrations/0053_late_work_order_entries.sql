@@ -2,8 +2,8 @@
 -- more ways an entry is late: its work order was marked Complete by someone
 -- else before the author's device saw it (`completed`), its work order's
 -- asset is Retired (`retired`, judged before Closed), and a file made for a
--- work order that is Cancelled, on a Retired asset, or queued before its
--- author's access ended. Nothing here writes a late entry: it waits in the
+-- work order that is Closed, Cancelled, on a Retired asset, or queued before
+-- its author's access ended. Nothing here writes a late entry: it waits in the
 -- review queue until a Supervisor, Manager or Admin accepts it.
 
 ALTER TABLE sync_conflict DROP CONSTRAINT sync_conflict_late_reason_check;
@@ -16,7 +16,7 @@ ALTER TABLE sync_conflict ADD CONSTRAINT sync_conflict_late_reason_check
 -- Supervisor's, Manager's or Admin's accept (`applyAsAuthor`), and only an
 -- entry still open (the decision's check) or accepted counts: a pending
 -- entry, a rejected one or a bare review row lets nothing through.
-CREATE FUNCTION hum_accepting(tbl text, id uuid, who text) RETURNS boolean
+CREATE FUNCTION hum_accepting(tbl text, target uuid, who text) RETURNS boolean
 LANGUAGE sql STABLE AS $$
   SELECT EXISTS (
     SELECT 1 FROM sync_conflict c
@@ -24,7 +24,7 @@ LANGUAGE sql STABLE AS $$
       AND c.route = 'review_queue'
       AND (c.status = 'open' OR c.resolution = 'accepted')
       AND c.client_person_id = who
-      AND (tbl IS NULL OR (c.table_name = tbl AND c.record_id = id)))
+      AND (tbl IS NULL OR (c.table_name = tbl AND c.record_id = target)))
 $$;
 
 -- Whether `who` acts as a guest on work at `site`: a guest whose access
@@ -64,10 +64,9 @@ LANGUAGE sql STABLE AS $$
         AND a.before_value ->> 'access_ended_at' IS NULL)
 $$;
 
--- As 0026, with one change: a file for a Cancelled work order is taken only
--- while Hum writes its author's accepted late entry for that file, with the
--- status unchanged (WO rule 18; a Closed one still takes any file and an
--- already attached Missing file still arrives by its parts, WO rule 20).
+-- A new file for a Closed or Cancelled work order is taken only during
+-- review acceptance (WO rule 18). An already attached Missing file still
+-- arrives by its parts (WO rule 20).
 CREATE OR REPLACE FUNCTION hum_media_rules() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -97,7 +96,7 @@ BEGIN
       IF NOT FOUND OR orders.deleted_at IS NOT NULL OR orders.site_id <> NEW.site_id THEN
         RAISE EXCEPTION 'media_work_order_missing';
       END IF;
-      IF orders.status = 'cancelled'
+      IF orders.status IN ('closed', 'cancelled')
          AND NOT hum_accepting('media', NEW.id, actor) THEN
         RAISE EXCEPTION 'work_order_locked';
       END IF;

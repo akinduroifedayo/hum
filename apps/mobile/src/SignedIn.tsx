@@ -139,6 +139,7 @@ import { editLocations, locationsOf } from "./locations/store.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
+import { MyRequests, ownRequests } from "./requests/MyRequests";
 import {
   requestsOf,
   decisionFields as triageDecisionFields,
@@ -967,6 +968,17 @@ export function SignedIn({
     setRevision((r) => r + 1);
     lane.current?.sync();
   };
+  const myRequestSite = currentSite(shown);
+  const myRequestRoles = shown.rolesAt[myRequestSite.code] ?? [];
+  const requester = myRequestRoles.includes("Requester");
+  const mayShowMyRequests =
+    !shown.guest && (requester || myRequestRoles.includes("Viewer"));
+  const photoLimit = opened?.record("site", myRequestSite.id)?.data
+    .request_photo_limit;
+  const myRequests =
+    opened && mayShowMyRequests
+      ? ownRequests(opened, myRequestSite.id, personId)
+      : null;
   const openRecord = (
     record: LabelRecord,
     via: LabelVia,
@@ -1705,6 +1717,38 @@ export function SignedIn({
             locations={locations}
             flags={flags}
             workOrders={workOrders}
+            ownRequests={
+              opened && myRequests && (requester || myRequests.length > 0) ? (
+                <MyRequests
+                  key={myRequestSite.id}
+                  store={opened}
+                  requests={myRequests}
+                  server={server}
+                  canEdit={requester}
+                  photoLimit={
+                    typeof photoLimit === "number" ? photoLimit : null
+                  }
+                  onWrite={onLocalWrite}
+                  onPhoto={async (requestId, uri) => {
+                    const result = await attachFile(
+                      opened,
+                      server,
+                      personId,
+                      {
+                        requestId,
+                        uri,
+                        kind: "photo",
+                        durationMs: null,
+                        siteId: myRequestSite.id,
+                      },
+                      fileLimit(opened),
+                    );
+                    if (result.ok) onLocalWrite();
+                    return result.ok ? null : result.problem;
+                  }}
+                />
+              ) : null
+            }
             keptPhotos={
               opened
                 ? {

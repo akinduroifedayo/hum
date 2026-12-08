@@ -338,9 +338,7 @@ function parseChange(value: unknown, path: string): Change {
       : {}),
     ...(resends === undefined ? {} : { resends }),
     ...(access === undefined ? {} : { access: access as number }),
-    ...(seenStatus === undefined
-      ? {}
-      : { seen_status: seenStatus as number }),
+    ...(seenStatus === undefined ? {} : { seen_status: seenStatus as number }),
     ...(reason === undefined ? {} : { reason }),
   };
 }

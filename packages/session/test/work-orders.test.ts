@@ -645,7 +645,10 @@ describe("late entries on work orders (WO rule 18)", () => {
     const file = { late_reason: "cancelled", table_name: "media" } as const;
     assert.equal(acceptEffect(file, "cancelled"), "attach");
     assert.equal(
-      acceptEffect({ late_reason: "access_ended", table_name: "media" }, "in_progress"),
+      acceptEffect(
+        { late_reason: "access_ended", table_name: "media" },
+        "in_progress",
+      ),
       "apply",
     );
   });

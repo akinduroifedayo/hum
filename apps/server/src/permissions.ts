@@ -25,11 +25,17 @@ import {
  *   (#177); it reads nothing and writes only review queue entries.
  */
 export type RouteRule =
-  | { kind: "action"; action: Action; guest?: "assignedWorkOrder" }
+  | {
+      kind: "action";
+      action: Action;
+      guest?: "assignedWorkOrder";
+      requestOwner?: true;
+    }
   | {
       kind: "anyOf";
       actions: readonly [Action, ...Action[]];
       guest?: "assignedWorkOrder";
+      requestOwner?: true;
       why: string;
     }
   | { kind: "roles"; roles: readonly Role[]; why: string }
@@ -355,14 +361,15 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "editSites",
   },
-  "GET /api/media/:id/parts": readAssigned,
+  "GET /api/media/:id/parts": { ...readAssigned, requestOwner: true },
   "PUT /api/media/:id/parts/:index": {
     kind: "anyOf",
     actions: ATTACH_MEDIA_ACTIONS,
     guest: "assignedWorkOrder",
-    why: "only the file's author on work where they may attach it (#160, #176)",
+    requestOwner: true,
+    why: "only the author of a file on permitted work or their own request (#160, #176, #304)",
   },
-  "GET /api/media/:id/content": readAssigned,
+  "GET /api/media/:id/content": { ...readAssigned, requestOwner: true },
   "POST /api/media/:id/missing": {
     kind: "roles",
     roles: MARK_MEDIA_MISSING_ROLES,
@@ -408,7 +415,10 @@ export const ROUTE_RULES = {
     kind: "identity",
     why: "the signed-in sender's own refused changes on their own request (#304); the link alone shows none",
   },
-  "POST /api/sync/pull": read,
+  "POST /api/sync/pull": {
+    kind: "identity",
+    why: "only records the signed-in person may read, their assigned guest work or their own requests",
+  },
   "POST /api/sync/push": { kind: "sync" },
   "POST /api/sync/ended-guest": {
     kind: "endedGuest",

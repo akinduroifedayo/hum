@@ -100,7 +100,7 @@ Sync commit: `1dd52fca8358dd8a1e840f3ab1489d588801a4c8`. `HumSync.tla` was last 
 | `HumSignsOutPush` | `pushOne` in `apps/server/src/sync.ts`: person row `FOR SHARE`, session row, `AccessEnded` |
 | `HumReplaysReceipt` | `pushOne`: `lockChange`, `storedChange` |
 | `HumAppliesEdit`, `HumRefusesEdit` | `decide` (role check before `lateness`), `apply`; an add-only checklist result or sign-off (#171) is one insert under its client id in `checklistEntry` (`applyChecklistResult`/`applyChecklistSignoff` in `apps/server/src/checklists.ts`), the same receipt as any create; a work order create also runs `workOrderCreateAction` as its author |
-| `HumDiscardsRefusal` | `discard` and `waitingRefusal` in `sync.ts` (no role check); the author's own refusals in `list` (`apps/server/src/conflicts.ts`) and `inboxOf` (`apps/mobile/src/inbox/model.ts`, `discardOnly`) for any role |
+| `HumDiscardsRefusal` | `discard` and `waitingRefusal` in `sync.ts` (no role check); the author's own refusals in `list` (`apps/server/src/conflicts.ts`), `inboxOf` (`apps/mobile/src/inbox/model.ts`, `discardOnly`) for the Viewer exception, and the Requester’s own request |
 | `HumQueuesLateEntry` | `lateness` (including a checklist result after the sign-off, `signed_off`), `queuedBeforeAccessEnded`, `routeToReview`; `choiceIsLate`, `routeLateChoice` |
 | `HumSettlesClash`, `HumRefusesSettledFirst` | `conflictCommand` (`sync_conflict` `FOR UPDATE`), `settle`, `settleWith` |
 | `ReviewerAccepts`, `ReviewerRejects`, `ReviewerUndoes` | `review`, `undoReview` |
@@ -110,12 +110,12 @@ Sync commit: `1dd52fca8358dd8a1e840f3ab1489d588801a4c8`. `HumSync.tla` was last 
 | `PhoneKeepsReviewReceipt` | `keepForReview` (`packages/sync/src/device/engine.ts`), `DeviceStore.unansweredChanges`, `applyReceipts`; called from `SignedIn.tsx` when the session check answers `guest_access_ended` |
 | `HumRollsBackDuplicate` | `sync_change.change_id` is the primary key (`packages/db/migrations/0002_sync.sql`); `pushOne` inserts it in the change's transaction |
 
-`HumMedia.tla` describes WO rule 20 as implemented in #160 (PR #277: `media` and `media_part` in `0021_media.sql`, `PUT /api/media/:id/parts/:index` and the Close gate in `apps/server/src/media.ts` and `applyWorkOrderCommand`, the phone uploader in `apps/mobile/src/work-orders/media.ts`) and #278 (PR #285: `0022_media_missing.sql`, `POST /api/media/:id/missing`, and late files attaching on Closed work orders).
+`HumMedia.tla` describes WO rule 20 as implemented in #160 (PR #277: `media` and `media_part` in `0021_media.sql`, `PUT /api/media/:id/parts/:index` and the Close gate in `apps/server/src/media.ts` and `applyWorkOrderCommand`, the phone uploader in `apps/mobile/src/work-orders/media.ts`) and #278 (PR #285: `0022_media_missing.sql`, `POST /api/media/:id/missing`, and bytes for an already attached Missing file arriving after Close). New attachment metadata after Close or Cancel follows the late-entry model and #177 integration tests.
 
 | Model action | Code |
 | --- | --- |
 | `PhoneSendsPart`, `PhoneGetsAnswer`, `PhoneGetsNoAnswer` | the phone uploader (`apps/mobile/src/work-orders/media.ts`), which resumes from the parts Hum holds |
-| `HumStoresPart`, `HumVerifiesFile` | `PUT /api/media/:id/parts/:index` in `apps/server/src/media.ts` (idempotent; the last part checks the digest, stamps `verified_at`, and clears any Missing mark in the same audited update); late creates on Closed work orders attach (`0022_media_missing.sql`) |
+| `HumStoresPart`, `HumVerifiesFile` | `PUT /api/media/:id/parts/:index` in `apps/server/src/media.ts` (idempotent; the last part checks the digest, stamps `verified_at`, and clears any Missing mark in the same audited update); an already attached Missing file accepts bytes after Close without reopening the work order |
 | `TechCompletes` | the move to Complete in `applyWorkOrderCommand` (`apps/server/src/work-orders.ts`), then `closeIfAutomatic` (`apps/server/src/close-out.ts`, #162) in the same transaction; `HumVerifiesFile` and `SomeoneMarksMissing` end with it too |
 | `SupervisorCloses` | `applyWorkOrderCommand`'s Close gate (`apps/server/src/work-orders.ts`) and the `hum_b_work_order_media_gate` trigger (`0022_media_missing.sql`), waiting only for live files neither verified nor Missing |
 | `SomeoneMarksMissing` | `POST /api/media/:id/missing` (`markMissing` in `apps/server/src/media.ts`, `mayMarkMediaMissing` in `apps/server/src/permissions.ts`) and `hum_media_rules` (`packages/db/migrations/0022_media_missing.sql`) |

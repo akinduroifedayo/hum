@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
-import { createRecord, withActor } from "@hum/db";
+import { createRecord, updateRecord, withActor } from "@hum/db";
 import { labelToken, type Role } from "@hum/session";
 import { type Change, mediaDigest, type Receipt, sha256 } from "@hum/sync";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
@@ -95,6 +95,7 @@ before(async () => {
   for (const [role, name] of [
     ["Requester", "Rosa Diaz"],
     ["Planner", "Priya Nair"],
+    ["Supervisor", "Sam Kim"],
     ["Viewer", "Vic Moreno"],
   ] as const) {
     people.set(role, await h.person(name));
@@ -160,7 +161,7 @@ describe("a Requester's refused changes show on their request, to them only (#30
       fields: {
         request_id: request.id,
         kind: "photo",
-        mime_type: "image/jpeg",
+        mime_type: "invalid/photo",
         byte_size: bytes.length,
         part_size: 64 * 1024,
         part_count: 1,
@@ -171,7 +172,11 @@ describe("a Requester's refused changes show on their request, to them only (#30
     assert.equal(photo.outcome, "refused");
 
     const path = `/api/public/requests/${request.token}/refusals`;
-    assert.equal((await call("GET", path)).status, 401, "the link is not enough");
+    assert.equal(
+      (await call("GET", path)).status,
+      401,
+      "the link is not enough",
+    );
     assert.equal((await call("GET", path, tokens.get("Viewer"))).status, 404);
     assert.equal((await call("GET", path, tokens.get("Planner"))).status, 404);
     const status = await call("GET", `/api/public/requests/${request.token}`);
@@ -218,8 +223,135 @@ describe("a Requester's refused changes show on their request, to them only (#30
     assert.deepEqual(after.body.refusals, []);
   });
 
+  it("pulls only the Requester's own records and resends a photo against the new site limit", async () => {
+    const request = await sent();
+    const outsider = randomUUID();
+    const other = await call(
+      "POST",
+      "/api/public/requests",
+      tokens.get("Planner"),
+      {
+        id: outsider,
+        label: labelToken({ kind: "asset", id: packer }),
+        description: "A separate request",
+        photos: [],
+      },
+    );
+    assert.equal(other.status, 201);
+    const setLimit = (limit: number) =>
+      withActor(h.pool, h.admin, (tx) =>
+        updateRecord(tx, "site", site, { request_photo_limit: limit }),
+      );
+    await setLimit(1);
+    try {
+      const bytes = randomBytes(1024);
+      const file = (id: string, owner = request.id) =>
+        ({
+          table: "media",
+          record_id: id,
+          op: "create",
+          fields: {
+            request_id: owner,
+            kind: "photo",
+            mime_type: "image/jpeg",
+            byte_size: bytes.length,
+            part_size: 64 * 1024,
+            part_count: 1,
+            duration_ms: null,
+            digest: mediaDigest([sha256(bytes)]),
+          },
+        }) as const;
+      const kept = randomUUID();
+      assert.equal((await push("Requester", file(kept))).outcome, "applied");
+      const id = randomUUID();
+      const refused = await push("Requester", file(id));
+      assert.deepEqual(
+        refused.outcome === "refused"
+          ? [refused.reason, refused.detail]
+          : refused.outcome,
+        ["invalid", "request_too_many_photos"],
+      );
+      assert.equal(
+        (await push("Viewer", file(randomUUID()))).outcome,
+        "refused",
+      );
+      await setLimit(2);
+      const resent = await push("Requester", {
+        ...file(id),
+        resends: refused.change_id,
+      });
+      assert.equal(resent.outcome, "applied");
+      const requester = tokens.get("Requester") as string;
+      const photo = await h.app.request(
+        `http://hum.test/api/media/${id}/parts/0`,
+        {
+          method: "PUT",
+          headers: {
+            ...h.bearer(requester),
+            "content-type": "application/octet-stream",
+            "x-hum-part-sha256": Buffer.from(sha256(bytes)).toString("hex"),
+          },
+          body: bytes,
+        },
+      );
+      assert.equal(photo.status, 200, await photo.text());
+      const pull = await h.httpTransport(requester).pull({ cursors: {} });
+      const rows = pull.pages.flatMap(({ rows }) => rows);
+      assert.deepEqual([...new Set(rows.map(({ table }) => table))].sort(), [
+        "media",
+        "request",
+        "site",
+        "sync_refusal_ack",
+      ]);
+      assert.ok(
+        rows.some(
+          ({ table, row }) => table === "request" && row.id === request.id,
+        ),
+      );
+      assert.ok(
+        rows.every(({ row }) => row.id !== outsider && !("token_hash" in row)),
+      );
+    } finally {
+      await setLimit(5);
+    }
+  });
+
+  it("lets a Supervisor settle a request clash without permission to triage requests", async () => {
+    const request = await sent();
+    const first = await push("Requester", edit(request.id, "Belt rattling"));
+    assert.equal(first.outcome, "applied");
+    const stale = await push(
+      "Requester",
+      edit(request.id, "Belt worked loose"),
+    );
+    assert.equal(stale.outcome, "conflict");
+    const clash = stale.conflicts[0];
+    assert.ok(clash);
+    const settled = await push("Supervisor", {
+      table: "sync_conflict",
+      record_id: clash.id,
+      op: "command",
+      fields: {
+        kind: "settle",
+        keep: "device",
+        seen: first.field_versions.description ?? 0,
+      },
+    });
+    assert.equal(settled.outcome, "applied", JSON.stringify(settled));
+    const authoritative = await call(
+      "GET",
+      `/api/public/requests/${request.token}`,
+    );
+    assert.equal(authoritative.body.description, "Belt worked loose");
+  });
+
   it("is Discard only once the request is decided, and keeps what they typed", async () => {
     const request = await sent();
+    const first = await push(
+      "Requester",
+      edit(request.id, "Belt caught on the infeed"),
+    );
+    assert.equal(first.outcome, "applied");
     const rejected = await call(
       "POST",
       `/api/requests/${request.id}/decision`,
@@ -249,6 +381,41 @@ describe("a Requester's refused changes show on their request, to them only (#30
       "SELECT description FROM request WHERE id = $1",
       [request.id],
     );
-    assert.equal(kept.rows[0]?.description, "Belt slipping on the infeed");
+    assert.equal(kept.rows[0]?.description, "Belt caught on the infeed");
+  });
+
+  it("keeps a former Requester's refused words when their site role becomes Viewer", async () => {
+    const request = await sent();
+    const path = `/api/public/requests/${request.token}/refusals`;
+    const refused = await push("Requester", edit(request.id, " "));
+    assert.equal(refused.outcome, "refused");
+    const person = people.get("Requester");
+    await withActor(h.pool, h.admin, async (tx) => {
+      const membership = await tx.client.query<{ id: string }>(
+        "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+        [site, person],
+      );
+      await updateRecord(tx, "site_member", membership.rows[0]?.id as string, {
+        roles: ["Viewer"],
+      });
+    });
+    const roleRefusal = await push(
+      "Requester",
+      edit(request.id, "Belt flap is loose"),
+    );
+    assert.deepEqual(
+      roleRefusal.outcome === "refused"
+        ? roleRefusal.reason
+        : roleRefusal.outcome,
+      "not_allowed",
+    );
+    const mine = await call("GET", path, tokens.get("Requester"));
+    assert.deepEqual(
+      mine.body.refusals.map((r: Answer) => [r.fields, r.correctable]),
+      [
+        [{ description: " " }, false],
+        [{ description: "Belt flap is loose" }, false],
+      ],
+    );
   });
 });

@@ -325,7 +325,10 @@ describe("the web review queue (#77)", () => {
       ],
     );
     assert.equal(
-      acceptLabel({ entry: entries.review[0]?.entry as never, record: onOrder }),
+      acceptLabel({
+        entry: entries.review[0]?.entry as never,
+        record: onOrder,
+      }),
       "Accept & attach (status unchanged)",
       "Retired wins over Closed",
     );
