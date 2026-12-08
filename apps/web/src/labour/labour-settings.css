@@ -1,3 +1,7 @@
+.shell:not(.is-narrow) > .labour-sheet {
+  grid-column: 2 / -1;
+}
+
 .labour-sheet .sheet-head {
   justify-content: space-between;
   height: auto;
@@ -131,5 +135,50 @@
 @media (max-width: 1050px) {
   .labour-columns {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .labour-body {
+    padding: var(--space-lg);
+  }
+
+  .labour-rate-table table {
+    table-layout: fixed;
+  }
+
+  .labour-rate-table :is(td, th) {
+    padding-inline: var(--space-unit);
+    vertical-align: top;
+  }
+
+  .labour-rate-table thead th {
+    overflow-wrap: normal;
+  }
+
+  .labour-rate-table thead th:nth-child(1) {
+    width: 24%;
+  }
+
+  .labour-rate-table thead th:nth-child(2) {
+    width: 19%;
+  }
+
+  .labour-rate-table thead th:nth-child(3) {
+    width: 18%;
+  }
+
+  .labour-rate-table thead th:nth-child(4) {
+    width: 23%;
+  }
+
+  .labour-rate-table .labour-rate-action .hum-btn {
+    min-inline-size: 0;
+    padding-inline: var(--space-sm);
+  }
+
+  .labour-rate-table .cost-no-rate {
+    display: inline-flex;
+    white-space: normal;
   }
 }

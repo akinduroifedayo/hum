@@ -432,7 +432,7 @@ export function LabourSettingsPage({
                               {scheduled(next)}
                             </td>
                             {edit ? (
-                              <td>
+                              <td className="labour-rate-action">
                                 <Button
                                   label={t("web.labour.changeRate", {
                                     name: person.name,
