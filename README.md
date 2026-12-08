@@ -9,8 +9,7 @@ Right now the repo is a skeleton: a server, a web page and a phone app that only
 - Node.js 22.18 or newer
 - pnpm 10 (`corepack enable` picks up the pinned version)
 - PostgreSQL 16, from Homebrew (`brew install postgresql@16`) or Docker
-- For the phone app on a real phone: the free Expo Go app from the App Store or Google Play (it runs Expo SDK 58). Nothing else to install on the computer.
-- Only for a simulator: Xcode for the iOS Simulator, Android Studio for the Android Emulator
+- For the phone app: Hum's own development build (see "Run the phone app"). Building it needs Android Studio for Android, or Xcode on a Mac for iPhone and the iOS Simulator. An iPhone also needs a paid Apple Developer Program membership.
 
 ## Run Hum locally
 
@@ -152,13 +151,54 @@ AI is off by default on self-host and on by default on Hum Cloud. Every feature 
 
 ## Run the phone app
 
-### On your own phone, with Expo Go
+### On your own phone, with a development build
 
-The free Expo Go app runs the app on an iPhone or an Android phone, with no paid account, no store listing and no Xcode or Android Studio.
+Hum runs on a phone as its own app, a *development build*: Hum with Expo's developer menu added. You build and install it once. After that it loads the latest code from your computer over Wi-Fi, and saving a file reloads it. Build it again only when a native library, `app.json` or the Expo SDK changes. (Hum uses native modules, such as speech recognition, that a generic app from the store can't load.)
 
-1. Install Expo Go from the App Store (iPhone) or Google Play (Android).
-2. Put the phone on the same Wi-Fi as the computer.
-3. Start the server so the phone can reach it. It listens on 127.0.0.1 by default, so open it to the network:
+**Android (no paid account):**
+
+1. Install Android Studio and open it once, so it installs the Android SDK. Put `platform-tools` (`adb`) on your PATH.
+2. On the phone, turn on Developer options and USB debugging (Settings › About phone › tap Build number seven times, then Settings › System › Developer options). Plug the phone into the computer and accept the prompt on the phone.
+3. Build and install Hum on it. This takes several minutes the first time:
+
+   ```sh
+   pnpm dev:mobile:android --device
+   ```
+
+   Pick your phone from the list. When it's done, Hum opens on the phone and you can unplug it.
+
+**iPhone (Apple Developer Program, $99 a year):**
+
+iPhones install Hum over the air with Apple's free **TestFlight** app: no cable, and testers need no Mac. Every step marked **(membership)** works only once the Apple Developer Program membership is active. The account holder enrols in it; nobody else signs up, pays or makes Apple accounts for them. Until the membership is active, test on the iOS Simulator (below).
+
+*Once, by the account holder:*
+
+1. Enrol at [developer.apple.com/programs](https://developer.apple.com/programs/) with your own Apple ID. Apple can take a day or two to approve it.
+2. **(membership)** Sign in to [App Store Connect](https://appstoreconnect.apple.com) and add the app: Apps › **+** › New App, platform iOS, name Hum, bundle ID `com.hum.app`. If that bundle ID isn't in the list, add it first under Certificates, Identifiers & Profiles › Identifiers on [developer.apple.com](https://developer.apple.com/account).
+3. **(membership)** Invite testers. For people on your own team, add their email under Users and Access, then add them to the app's TestFlight tab as internal testers (up to 100, no Apple review). For anyone else, make an external testing group in the TestFlight tab. Apple reviews the first build for an external group, which usually takes about a day.
+
+*Each time you want to send testers a new version, on a Mac:*
+
+1. Install Xcode from the App Store and open it once. **(membership)** In Xcode › Settings › Accounts, add the Apple ID that holds the membership.
+2. From `apps/mobile`, generate the iPhone project (it isn't kept in git), then open it in Xcode:
+
+   ```sh
+   pnpm exec expo prebuild --platform ios
+   open ios/Hum.xcworkspace
+   ```
+
+3. **(membership)** In Xcode, pick the Hum target › Signing & Capabilities › Team, and choose the membership's team. Raise the Build number (General tab) above the last one you uploaded.
+4. **(membership)** Choose Product › Archive. When it finishes, the Organizer window opens: click Distribute App and choose the option that uploads to TestFlight (Xcode's wording changes between versions). If it asks about encryption, Hum uses only the standard encryption built into iOS (HTTPS).
+5. After Apple finishes processing (often 10 to 30 minutes), testers get an email or a TestFlight notification. They open TestFlight on the iPhone and tap Install.
+
+A TestFlight build is a normal release build. It has no developer menu and doesn't load code from your computer. On the sign-in screen, tap Server › Change and enter your Hum server's `https://` address: a release build sends passwords only over HTTPS, so it can't sign in to `pnpm dev` on your laptop. Hum makes no cloud builds (see `AGENTS.md`), so every upload is archived on a Mac.
+
+*To work on the code on your own iPhone (developers):* **(membership)** turn on Developer Mode on the iPhone (Settings › Privacy & Security › Developer Mode; the phone restarts), plug it into the Mac and tap Trust, then run `pnpm dev:mobile:ios --device`. Pick your iPhone from the list and, if Xcode asks, the membership's team. You can unplug the phone once Hum opens. This development build loads code from your computer, like the Android one.
+
+**Then, every day, with a development build (Android, or an iPhone set up for code work):**
+
+1. Put the phone on the same Wi-Fi as the computer.
+2. Start the server so the phone can reach it. It listens on 127.0.0.1 by default, so open it to the network:
 
    ```sh
    HOST=0.0.0.0 pnpm dev
@@ -166,7 +206,7 @@ The free Expo Go app runs the app on an iPhone or an Android phone, with no paid
 
    The phone sends its session token over plain HTTP here, so do this only on a network you trust.
 
-4. In another terminal, start the phone app with your computer's LAN address. On a Mac this finds it from the interface that carries the default route, whatever that interface is called:
+3. In another terminal, start the phone app with your computer's LAN address. On a Mac this finds it from the interface that carries the default route, whatever that interface is called:
 
    ```sh
    EXPO_PUBLIC_API_URL="http://$(ipconfig getifaddr "$(route -n get default | awk '/interface:/{print $2}')"):4000" pnpm dev:mobile
@@ -174,15 +214,13 @@ The free Expo Go app runs the app on an iPhone or an Android phone, with no paid
 
    Elsewhere, put the address in by hand: `EXPO_PUBLIC_API_URL=http://192.168.1.20:4000 pnpm dev:mobile`.
 
-   It may warn that the iOS Simulator or Android tools are missing. A real phone doesn't need them.
-
    If another program holds port 8081, Expo offers 8082 instead, and the QR code follows it. You can also pick the port yourself by adding `--port 8082` to the command.
 
-5. Scan the QR code it prints. On an iPhone use the Camera app. On Android use the scanner in Expo Go.
+4. Scan the QR code it prints with the phone's camera. It opens in Hum. You can also open Hum and pick your computer from its list.
 
 The site & account sheet's `Development` group shows whether the phone reaches the server and whether its local store opened.
 
-Expo Go from the stores runs only the newest Expo SDK, and Hum is on SDK 58. When Expo Go moves to a newer SDK, the app stops opening in it until the repo moves too. Make that one deliberate SDK upgrade of every Expo dependency together, from `apps/mobile`:
+Hum is on Expo SDK 58. Upgrade the SDK deliberately, every Expo dependency together, never one package at a time. From `apps/mobile`:
 
 ```sh
 pnpm exec expo install expo@^<new SDK>.0.0 --fix
@@ -190,17 +228,19 @@ pnpm exec expo install --fix
 pnpm dlx expo-doctor@latest
 ```
 
-Then fix what breaks, and update the SDK number here and in `AGENTS.md`.
+Then fix what breaks, update the SDK number here and in `AGENTS.md`, and build the development build again.
 
 ### In a simulator
 
 With `pnpm dev` running in another terminal:
 
 ```sh
-pnpm dev:mobile          # Expo dev server; press i or a to open a simulator
-pnpm dev:mobile:ios      # opens the iOS Simulator
-pnpm dev:mobile:android  # opens the Android Emulator
+pnpm dev:mobile:ios      # builds Hum for the iOS Simulator if needed, installs it and opens it
+pnpm dev:mobile:android  # the same for the Android Emulator
+pnpm dev:mobile          # only the Expo dev server, for a development build that's already installed
 ```
+
+The first run builds the app natively and takes several minutes. Later runs reuse the build until a native library, `app.json` or the SDK changes.
 
 In a simulator the app calls `http://127.0.0.1:4000` on iOS and `http://10.0.2.2:4000` on Android, so no extra setup is needed.
 
