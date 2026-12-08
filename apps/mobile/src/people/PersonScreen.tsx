@@ -389,11 +389,10 @@ export function PersonScreen({
               />
             )}
             {detail && ended ? (
-              <Ended detail={detail} siteId={site.id} />
+              <Ended detail={detail} />
             ) : detail ? (
               <Current
                 detail={detail}
-                siteId={site.id}
                 live={live}
                 working={working}
                 shared={shared}
@@ -544,13 +543,11 @@ function LockCard({
 
 function SiteRow({
   site,
-  current,
   chips,
   muted,
   onChange,
 }: {
   site: { code: string; name: string };
-  current: boolean;
   chips: ReturnType<typeof siteChips>;
   muted?: boolean;
   /** Opens the role sheet; only for an Admin at this site, online. */
@@ -560,7 +557,8 @@ function SiteRow({
   const label = [site.name, ...chips.map((c) => c.label)].join(", ");
   const body = (
     <>
-      <CodeTile code={site.code} current={current} />
+      {/* The hairline mono site badge for every site, open or not (#372). */}
+      <CodeTile code={site.code} current={false} />
       <View style={styles.siteText}>
         <HumText type="body-large" color={colors.textPrimary}>
           {site.name}
@@ -649,7 +647,6 @@ function CompanyRow({
 
 function Current({
   detail,
-  siteId,
   live,
   working,
   shared,
@@ -658,7 +655,6 @@ function Current({
   onEdit,
 }: {
   detail: PersonDetail;
-  siteId: string;
   live: boolean;
   working: Working;
   shared: boolean;
@@ -759,7 +755,6 @@ function Current({
               <SiteRow
                 key={site.id}
                 site={site}
-                current={site.id === siteId}
                 chips={siteChips(detail, site.roles)}
                 onChange={
                   live && site.may_edit
@@ -841,7 +836,7 @@ function EndAccessAction({
   );
 }
 
-function Ended({ detail, siteId }: { detail: PersonDetail; siteId: string }) {
+function Ended({ detail }: { detail: PersonDetail }) {
   const { colors, scheme } = useShell();
   const first = firstName(detail.name);
   return (
@@ -898,7 +893,6 @@ function Ended({ detail, siteId }: { detail: PersonDetail; siteId: string }) {
               <SiteRow
                 key={site.id}
                 site={site}
-                current={site.id === siteId}
                 chips={site.roles.map((label) => ({ label, inherited: false }))}
                 muted
               />
