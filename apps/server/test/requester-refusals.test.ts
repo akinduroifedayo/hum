@@ -300,6 +300,7 @@ describe("a Requester's refused changes show on their request, to them only (#30
       assert.deepEqual([...new Set(rows.map(({ table }) => table))].sort(), [
         "media",
         "request",
+        "request_label",
         "site",
         "sync_refusal_ack",
       ]);
