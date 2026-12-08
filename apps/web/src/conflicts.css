@@ -984,6 +984,53 @@ kbd {
   flex: 1;
   font-weight: 600;
 }
+.late-entries .late-banner {
+  margin-bottom: var(--space-sm);
+}
+.late-cards {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-md);
+  padding: 0;
+  list-style: none;
+}
+.late-card {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+}
+.late-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.late-card-why {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.late-card-rows {
+  margin: var(--space-sm) 0 0;
+}
+.late-card-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.late-card-row dt {
+  min-width: 8rem;
+  color: var(--text-secondary);
+}
+.late-card-row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.late-card-times {
+  margin: var(--space-sm) 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
 
 .inbox-chip:focus-visible,
 .inbox-segment:focus-visible,

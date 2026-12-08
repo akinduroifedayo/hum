@@ -23,9 +23,12 @@ export interface HeldRoles {
 /** The actor that ends a guest's access on their end date or last Close. */
 export const GUEST_ACCESS_ACTOR = "system:guest-access";
 
-/** SQL: the work order `w` lists `person` as a guest whose access stands. */
+/**
+ * SQL: the work order `w` lists `person` as a guest whose access stands, or
+ * whose accepted late entry Hum is writing now (`hum_guest_on_work`, #177).
+ */
 export function guestAssigned(w: string, person: string): string {
-  return `(${w}.assignee_ids ? (${person})::text AND hum_site_guest(${w}.site_id, (${person})::text))`;
+  return `(${w}.assignee_ids ? (${person})::text AND hum_guest_on_work(${w}.site_id, (${person})::text))`;
 }
 
 /** SQL: `person` may reach work order `w` at site `s`: as a reader of the site, or as a guest on it. */

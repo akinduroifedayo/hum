@@ -36,6 +36,42 @@ function parsePublicError(body: unknown): PublicError | null {
     : null;
 }
 
+/** One of the signed-in sender's refused changes on their request (#304). */
+export interface RequestRefusal {
+  change_id: string;
+  table_name: "request" | "media";
+  record_id: string;
+  op: string;
+  fields: { description?: string; kind?: string };
+  reason: string;
+  detail: string | null;
+  received_at: string;
+  correctable: boolean;
+}
+
+export interface RequestRefusals {
+  request_id: string;
+  site_id: string;
+  state: "sent" | "approved" | "merged" | "rejected";
+  description_version: number;
+  refusals: RequestRefusal[];
+}
+
+/** A change the request page sends for its sender: a discard or a corrected resend. */
+export interface RequestChange {
+  table: "request" | "media";
+  record_id: string;
+  site_id: string;
+  op: "update" | "discard";
+  fields: Record<string, unknown>;
+  base: Record<string, number>;
+  resends?: string;
+}
+
+export type RequestReceipt =
+  | { change_id: string; outcome: "applied" | "merged" | "conflict" | "late" }
+  | { change_id: string; outcome: "refused"; reason: string; detail?: string };
+
 export interface RequestsApi {
   label(token: string): Promise<api.Result<PublicLabel, PublicError>>;
   send(body: NewRequest): Promise<api.Result<RequestSent, RequestSendError>>;
@@ -46,6 +82,96 @@ export interface RequestsApi {
     bytes: Uint8Array,
   ): Promise<api.Result<MediaParts, PublicError>>;
   status(token: string): Promise<api.Result<RequestStatus, PublicError>>;
+  /**
+   * The signed-in sender's refused changes on the request (#304); an error
+   * for anyone else, signed out included: the link alone shows none.
+   */
+  refusals(token: string): Promise<api.Result<RequestRefusals, PublicError>>;
+  /** One discard or corrected resend, through `POST /api/sync/push`, as the phone sends it. */
+  push(change: RequestChange): Promise<api.Result<RequestReceipt, PublicError>>;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+function parseRefusal(value: unknown): RequestRefusal | null {
+  if (!isObject(value)) return null;
+  const { change_id, table_name, record_id, op, reason } = value;
+  if (
+    typeof change_id !== "string" ||
+    (table_name !== "request" && table_name !== "media") ||
+    typeof record_id !== "string" ||
+    typeof op !== "string" ||
+    typeof reason !== "string"
+  )
+    return null;
+  const fields = isObject(value.fields) ? value.fields : {};
+  return {
+    change_id,
+    table_name,
+    record_id,
+    op,
+    fields: {
+      ...(typeof fields.description === "string"
+        ? { description: fields.description }
+        : {}),
+      ...(typeof fields.kind === "string" ? { kind: fields.kind } : {}),
+    },
+    reason,
+    detail: typeof value.detail === "string" ? value.detail : null,
+    received_at: String(value.received_at ?? ""),
+    correctable: value.correctable === true,
+  };
+}
+
+export function parseRequestRefusals(body: unknown): RequestRefusals | null {
+  if (!isObject(body) || !Array.isArray(body.refusals)) return null;
+  const { request_id, site_id, state } = body;
+  if (
+    typeof request_id !== "string" ||
+    typeof site_id !== "string" ||
+    (state !== "sent" &&
+      state !== "approved" &&
+      state !== "merged" &&
+      state !== "rejected")
+  )
+    return null;
+  return {
+    request_id,
+    site_id,
+    state,
+    description_version: Number(body.description_version ?? 1),
+    refusals: body.refusals.flatMap((r) => {
+      const refusal = parseRefusal(r);
+      return refusal ? [refusal] : [];
+    }),
+  };
+}
+
+/** A parse the caller turns into `server_error` when Hum's answer isn't the shape. */
+function required<T>(value: T | null): T {
+  // i18n-ignore: a developer's error, never shown
+  if (value === null) throw new Error("unexpected answer");
+  return value;
+}
+
+function parsePushReceipt(body: unknown): RequestReceipt | null {
+  if (!isObject(body) || !Array.isArray(body.receipts)) return null;
+  const receipt = body.receipts[0];
+  if (!isObject(receipt) || typeof receipt.change_id !== "string") return null;
+  if (receipt.outcome === "refused")
+    return {
+      change_id: receipt.change_id,
+      outcome: "refused",
+      reason: String(receipt.reason ?? ""),
+      ...(typeof receipt.detail === "string" ? { detail: receipt.detail } : {}),
+    };
+  return receipt.outcome === "applied" ||
+    receipt.outcome === "merged" ||
+    receipt.outcome === "conflict" ||
+    receipt.outcome === "late"
+    ? { change_id: receipt.change_id, outcome: receipt.outcome }
+    : null;
 }
 
 const enc = encodeURIComponent;
@@ -78,6 +204,30 @@ export function createRequestsApi(
         `/api/public/requests/${enc(token)}`,
         { method: "GET" },
         parseRequestStatus,
+      ),
+    refusals: (token) =>
+      call(
+        `/api/public/requests/${enc(token)}/refusals`,
+        { method: "GET" },
+        (body) => required(parseRequestRefusals(body)),
+      ),
+    push: (change) =>
+      call(
+        "/api/sync/push",
+        {
+          method: "POST",
+          body: {
+            changes: [
+              {
+                change_id: crypto.randomUUID(),
+                made_at: new Date().toISOString(),
+                made_offline: false,
+                ...change,
+              },
+            ],
+          },
+        },
+        (body) => required(parsePushReceipt(body)),
       ),
     async putPart(request, photo, index, bytes) {
       let res: Response;

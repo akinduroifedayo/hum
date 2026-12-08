@@ -74,7 +74,14 @@ export function httpTransport(options: {
   baseUrl: string;
   token: () => string | null;
   fetch?: Fetch;
-}): Transport & MediaTransport {
+}): Transport &
+  MediaTransport & {
+    /** An ended guest's queued work, to the review queue only (#177). */
+    pushEndedGuest(
+      request: PushRequest,
+      signal?: AbortSignal,
+    ): Promise<PushResponse>;
+  } {
   const baseUrl = options.baseUrl.replace(/\/+$/, "");
   const send = options.fetch ?? ((url, init) => fetch(url, init));
   const call = async <T>(
@@ -130,6 +137,8 @@ export function httpTransport(options: {
       call<PushResponse>("POST", "/api/sync/push", request, signal),
     pull: (request, signal) =>
       call<PullResponse>("POST", "/api/sync/pull", request, signal),
+    pushEndedGuest: (request, signal) =>
+      call<PushResponse>("POST", "/api/sync/ended-guest", request, signal),
     mediaParts: (id, signal) =>
       call<MediaParts>("GET", media(id), undefined, signal),
     putMediaPart: (id, index, bytes, sha256, signal) =>

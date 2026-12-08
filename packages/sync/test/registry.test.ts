@@ -153,11 +153,12 @@ describe("sync registry", () => {
     }
   });
 
-  it("a request changes on devices only by a Planner's whole triage command, and its secrets never ride a pull (#167, #168)", () => {
+  it("a request changes on devices by a Planner's whole triage command or its sender's text edit, and its secrets never ride a pull (#167, #168, #304)", () => {
     const request = SYNC_REGISTRY.find((t) => t.table === "request");
     assert.ok(request && "needs" in request);
-    assert.deepEqual(request.ops, ["command"]);
-    assert.deepEqual(request.writable, []);
+    assert.deepEqual(request.ops, ["command", "update"]);
+    // Only the description; `decide` checks the sender and that it is Sent.
+    assert.deepEqual(request.writable, ["description"]);
     assert.deepEqual(request.commands, {
       approve: "triageRequests",
       merge: "triageRequests",

@@ -1,7 +1,7 @@
 import type { FieldReview } from "@hum/session";
 import { createContext, useContext } from "react";
 import { conflictsCopy as copy } from "../conflicts-copy.ts";
-import type { LateOnRecord } from "../review-model.ts";
+import type { LateCard, LateOnRecord } from "../review-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { LateChip, NeedsReviewPill } from "./SheetParts.tsx";
 
@@ -50,40 +50,109 @@ export function ReviewBanner({ table, id }: { table: string; id: string }) {
       {review ? (
         <ClashBanner review={review} onSettle={context.onSettle} />
       ) : null}
-      <LateBanner late={context.late(table, id)} onOpen={context.onSettle} />
+      <LateBanner
+        late={context.late(table, id)}
+        onOpen={context.onSettle}
+        timeZone={context.timeZone}
+      />
     </>
+  );
+}
+
+function clock(iso: string, timeZone: string): string {
+  const time = new Date(iso);
+  if (!Number.isFinite(time.getTime())) return copy.timeUnavailable;
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(time);
+}
+
+function shownValue(value: unknown): string {
+  if (value === null || value === undefined || value === "") return copy.none;
+  if (typeof value === "object" && "text" in value)
+    return String((value as { text: unknown }).text);
+  return typeof value === "object" ? copy.none : String(value);
+}
+
+/**
+ * A late entry under the work order's status (#153): the amber chip, what
+ * was entered, why it is late, and the device's time apart from Hum's.
+ */
+function LateEntryCard({
+  card,
+  timeZone,
+}: {
+  card: LateCard;
+  timeZone: string;
+}) {
+  return (
+    <li className="late-card">
+      <div className="late-card-head">
+        <LateChip />
+        <span className="late-card-why">{card.why}</span>
+      </div>
+      <dl className="late-card-rows">
+        {card.rows.map((row) => (
+          <div key={row.field} className="late-card-row">
+            <dt>{row.field}</dt>
+            <dd>{shownValue(row.now)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="late-card-times">
+        {copy.madeOnDevice(clock(card.made, timeZone))}
+        {card.madeAhead ? ` · ${copy.clockAhead}` : ""}
+        {" · "}
+        {copy.reachedHum(clock(card.received, timeZone))}
+      </p>
+    </li>
   );
 }
 
 function LateBanner({
   late,
   onOpen,
+  timeZone,
 }: {
   late: LateOnRecord | null;
   onOpen: (itemId: string) => void;
+  timeZone: string;
 }) {
   if (!late) return null;
   const { itemId, rejected } = late;
   return (
     <>
       {late.open > 0 ? (
-        <div className="late-banner" role="status">
-          <Icon id="timer" size={16} />
-          <span className="late-banner-title">
-            {late.open === 1
-              ? copy.lateWaiting
-              : copy.lateWaitingMany(late.open)}
-          </span>
-          {itemId !== null ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={() => onOpen(itemId)}
-            >
-              {copy.openInReviewQueue}
-            </button>
+        <section className="late-entries" aria-label={copy.lateEntry}>
+          <div className="late-banner" role="status">
+            <Icon id="timer" size={16} />
+            <span className="late-banner-title">
+              {late.open === 1
+                ? copy.lateWaiting
+                : copy.lateWaitingMany(late.open)}
+            </span>
+            {itemId !== null ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => onOpen(itemId)}
+              >
+                {copy.openInReviewQueue}
+              </button>
+            ) : null}
+          </div>
+          {late.cards.length > 0 ? (
+            <ul className="late-cards">
+              {late.cards.map((card) => (
+                <LateEntryCard key={card.id} card={card} timeZone={timeZone} />
+              ))}
+            </ul>
           ) : null}
-        </div>
+        </section>
       ) : null}
       {rejected ? (
         <div className="late-banner" role="status">

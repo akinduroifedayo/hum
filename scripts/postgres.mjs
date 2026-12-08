@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { teardownCluster } from "./postgres-teardown.mjs";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -107,14 +108,14 @@ export async function startEphemeralPostgres() {
     if (stopped) return;
     stopped = true;
     process.removeListener("exit", stop);
-    stopCluster(binDir, dataDir, "immediate");
-    fs.rmSync(rootDir, { recursive: true, force: true });
+    teardownCluster(binDir, rootDir);
   };
   process.once("exit", stop);
   spawn(
     process.execPath,
     [
       path.join(repoRoot, "scripts", "postgres-watchdog.mjs"),
+      "--detach",
       String(process.pid),
       binDir,
       rootDir,

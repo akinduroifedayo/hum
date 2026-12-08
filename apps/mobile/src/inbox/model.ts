@@ -9,13 +9,19 @@ import {
   fieldReviewsOf,
   isNoteEffect,
   type Keep,
+  type LateReason,
   MAX_CHECKLIST_NOTE,
   parseConflictCommand,
   parseConflictRow,
   parseReviewRow,
   type ReviewDetail,
+  type ReviewMarker,
+  type ReviewRow,
   type Role,
   UNDO_MS,
+  type WasNow,
+  WORK_ORDER_ENTRY_TABLES,
+  wasNowOf,
 } from "@hum/session";
 import type { Json } from "@hum/sync";
 import type { DeviceStore, OutboxState, RefusedChange } from "@hum/sync/device";
@@ -92,6 +98,7 @@ export interface LateItem {
   /** The record's state and version now, as this phone last pulled it. */
   now: {
     state: string | null;
+    assetRetired?: boolean;
     version: number;
     fields?: Record<string, unknown>;
   };
@@ -135,6 +142,18 @@ function recordRef(
   };
 }
 
+function entryOrderId(
+  table: string,
+  id: string,
+  fields?: Record<string, unknown>,
+): string | null {
+  if (table === "work_order" || table === "work_order_closeout") return id;
+  return WORK_ORDER_ENTRY_TABLES.includes(table) &&
+    typeof fields?.work_order_id === "string"
+    ? fields.work_order_id
+    : null;
+}
+
 /** Entries belonging to a work order link back to that work order. */
 function entryRecord(
   store: InboxStore,
@@ -142,11 +161,9 @@ function entryRecord(
   id: string,
   fields: Record<string, unknown>,
 ): RecordRef | null {
-  if (table === "work_order_closeout")
-    return recordRef(store, "work_order", id);
-  return (table === "checklist_result" || table === "checklist_signoff") &&
-    typeof fields.work_order_id === "string"
-    ? recordRef(store, "work_order", fields.work_order_id)
+  const orderId = entryOrderId(table, id, fields);
+  return orderId
+    ? recordRef(store, "work_order", orderId)
     : recordRef(store, table, id);
 }
 
@@ -304,6 +321,15 @@ function lateItems(
     const entry = parseReviewRow(row.data);
     if (!entry?.detail || entry.site_id !== siteId) continue;
     const target = store.record(entry.table_name, entry.record_id);
+    const orderId = entryOrderId(
+      entry.table_name,
+      entry.record_id,
+      entry.fields,
+    );
+    const order = orderId ? store.record("work_order", orderId) : undefined;
+    const assetId = order?.data.asset_id;
+    const asset =
+      typeof assetId === "string" ? store.record("asset", assetId) : undefined;
     const decision =
       entry.status === "open"
         ? (local.pending.get(entry.id) ?? null)
@@ -319,11 +345,14 @@ function lateItems(
       ),
       now: {
         state:
-          typeof target?.data.state === "string"
-            ? target.data.state
-            : typeof target?.data.status === "string"
-              ? target.data.status
-              : null,
+          typeof order?.data.status === "string"
+            ? order.data.status
+            : typeof target?.data.state === "string"
+              ? target.data.state
+              : typeof target?.data.status === "string"
+                ? target.data.status
+                : null,
+        ...(asset?.data.state === "retired" ? { assetRetired: true } : {}),
         version: target?.version ?? 0,
         ...(target ? { fields: target.data } : {}),
       },
@@ -343,7 +372,7 @@ function lateItems(
 }
 
 export function acceptEffectOf(item: LateItem): AcceptEffect {
-  return acceptEffect(item.entry, item.now.state);
+  return acceptEffect(item.entry, item.now.state, item.now.assetRetired);
 }
 
 export function acceptsAsNote(item: LateItem): boolean {
@@ -383,31 +412,55 @@ export function decisionFields(
     : { kind: "reject", reason: decision.reason.trim() };
 }
 
+/** Show the record's own entries and entries belonging to its work order. */
+function onRecord(
+  entry: ReviewMarker & { fields?: Record<string, unknown> },
+  table: string,
+  id: string,
+): boolean {
+  return (
+    (entry.table_name === table && entry.record_id === id) ||
+    (table === "work_order" &&
+      entryOrderId(entry.table_name, entry.record_id, entry.fields) === id)
+  );
+}
+
+/** One open late entry as its record shows it (#153). */
+export interface LateCard {
+  id: string;
+  why: LateReason;
+  name: string | null;
+  /** The device's time, never later than Hum's receipt (Foundation rule 13). */
+  made: { at: string; clockAhead: boolean };
+  received: string;
+  rows: WasNow[];
+}
+
 export function lateOf(
   store: Pick<InboxStore, "records">,
   inbox: Inbox,
   table: string,
   id: string,
-): { open: number; itemId: string | null; rejected: string | null } | null {
+): {
+  open: number;
+  itemId: string | null;
+  rejected: string | null;
+  cards: LateCard[];
+} | null {
   const open = store
     .records("sync_conflict")
     .map((r) => parseReviewRow(r.data))
     .filter(
-      (e) =>
-        e !== null &&
-        e.status === "open" &&
-        e.table_name === table &&
-        e.record_id === id,
+      (e): e is ReviewRow =>
+        e !== null && e.status === "open" && onRecord(e, table, id),
     );
   const decidable = inbox.review.find(
-    (i) =>
-      i.entry.table_name === table && i.entry.record_id === id && !i.decision,
+    (i) => onRecord(i.entry, table, id) && !i.decision,
   );
   const rejected = inbox.sent
     .filter(
       (i) =>
-        i.entry.table_name === table &&
-        i.entry.record_id === id &&
+        onRecord(i.entry, table, id) &&
         i.entry.resolution === "rejected" &&
         !i.entry.pending,
     )
@@ -417,6 +470,20 @@ export function lateOf(
     open: open.length,
     itemId: decidable?.id ?? null,
     rejected: rejected?.entry.reject_reason ?? null,
+    cards: open.flatMap((entry) =>
+      entry.detail
+        ? [
+            {
+              id: entry.id,
+              why: entry.late_reason,
+              name: entry.client_name,
+              made: madeAt(entry.client_made_at, entry.client_received_at),
+              received: entry.client_received_at,
+              rows: wasNowOf(entry),
+            },
+          ]
+        : [],
+    ),
   };
 }
 
@@ -452,7 +519,7 @@ export function inboxOf(
       items: [],
       needsReview: 0,
       review: [],
-      sent: [],
+      sent: lateItems(store, siteId, personId, false, now, recent).sent,
       discardOnly: false,
     };
   const local = choices(store);

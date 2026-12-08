@@ -1494,6 +1494,17 @@ export const mobile = {
   "mobile.inbox.copy.inboxCopy.afterAccessEnded": "After access ended",
   "mobile.inbox.copy.inboxCopy.afterClosed": "After it was Closed",
   "mobile.inbox.copy.inboxCopy.afterCancelled": "After it was Cancelled",
+  "mobile.inbox.copy.inboxCopy.completedAt": "Marked Complete",
+  "mobile.inbox.copy.inboxCopy.afterCompleted":
+    "Before they saw it marked Complete",
+  "mobile.inbox.copy.inboxCopy.afterSignedOff": "Recorded after sign-off",
+  "mobile.inbox.copy.inboxCopy.someone": "Someone",
+  "mobile.inbox.copy.inboxCopy.discardedKept":
+    "Change discarded. Hum kept what it has.",
+  "mobile.inbox.copy.inboxCopy.lateTitleCompleted":
+    "Made before {name} saw this work order marked Complete",
+  "mobile.inbox.copy.inboxCopy.lateTitleAssetRetired":
+    "Arrived after this work order’s asset was Retired",
   "mobile.inbox.copy.inboxCopy.lateTitleLocked":
     "Arrived after this work order was {status}",
   "mobile.inbox.copy.inboxCopy.lateTitleRetired":
@@ -3500,4 +3511,29 @@ export const mobile = {
     "v{number} waiting for approval",
   "mobile.documents.reviewVersion": "Review v{number}",
   "mobile.documents.DocumentViewer.pdfPage": "PDF page",
+  "mobile.requests.mine.title": "My requests",
+  "mobile.requests.mine.empty": "Your sent requests appear here.",
+  "mobile.requests.mine.edit": "Edit what's wrong",
+  "mobile.requests.mine.description": "What's wrong?",
+  "mobile.requests.mine.entered": "You entered",
+  "mobile.requests.mine.current": "Still on the request",
+  "mobile.requests.mine.badText":
+    "Check the request description and try again.",
+  "mobile.requests.mine.unavailable":
+    "Hum couldn’t apply this change. You can discard it.",
+  "mobile.requests.mine.photoLimit": "{count} of {limit} photos for this site",
+  "mobile.requests.mine.waiting": "Your corrected change is waiting to send",
+  "mobile.requests.mine.canClose":
+    "This phone sends it when it connects. You can close the app.",
+  "mobile.requests.mine.newRequest": "Send a new request",
+  "mobile.requests.mine.sent": "Sent",
+  "mobile.requests.mine.approved": "Approved",
+  "mobile.requests.mine.merged": "Merged",
+  "mobile.requests.mine.rejected": "Rejected",
+  "mobile.requests.mine.decidedApproved":
+    "A planner approved this request before your change arrived. A decided request can’t change.",
+  "mobile.requests.mine.decidedMerged":
+    "A planner merged this request before your change arrived. A decided request can’t change.",
+  "mobile.requests.mine.decidedRejected":
+    "A planner rejected this request before your change arrived. A decided request can’t change.",
 } as const satisfies Catalog;

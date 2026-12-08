@@ -139,6 +139,49 @@ export function FormPage({
   );
 }
 
+/**
+ * The request's `What's wrong?` field: the form's, and the one a sender
+ * corrects a refused edit in on their request page (#304).
+ */
+export function RequestTextField({
+  id,
+  value,
+  readOnly = false,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  readOnly?: boolean;
+  onChange: (text: string) => void;
+}) {
+  const tooLong = textProblem(value);
+  const over = tooLong?.kind === "too_long" ? tooLong.over : 0;
+  return (
+    <div className="req-section">
+      <label htmlFor={id} className="req-label">
+        {words.whatsWrong} <span className="req-muted">{words.required}</span>
+      </label>
+      <textarea
+        id={id}
+        className="hum-input req-text"
+        value={value}
+        required
+        readOnly={readOnly}
+        rows={4}
+        placeholder={words.whatsWrongHint}
+        aria-invalid={over > 0 || undefined}
+        aria-describedby={over > 0 ? `${id}-error` : undefined}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {over > 0 ? (
+        <p id={`${id}-error`} className="hum-field-error" role="alert">
+          {words.tooLong(MAX_REQUEST_TEXT, over)}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function DraftForm({
   info,
   token,
@@ -164,8 +207,6 @@ function DraftForm({
   const sending = form.kind === "sending";
   const held = draft.photos.length + draft.preparing;
   const full = held >= info.photo_limit;
-  const tooLong = textProblem(draft.text);
-  const over = tooLong?.kind === "too_long" ? tooLong.over : 0;
   const ready = maySend(form, now);
   const until = blockedUntil(form);
   const blocked = until !== null && now < until;
@@ -187,28 +228,12 @@ function DraftForm({
         photoSrc={`/api/public/labels/${encodeURIComponent(token)}/photo`}
       />
 
-      <div className="req-section">
-        <label htmlFor={textId} className="req-label">
-          {words.whatsWrong} <span className="req-muted">{words.required}</span>
-        </label>
-        <textarea
-          id={textId}
-          className="hum-input req-text"
-          value={draft.text}
-          required
-          readOnly={sending}
-          rows={4}
-          placeholder={words.whatsWrongHint}
-          aria-invalid={over > 0 || undefined}
-          aria-describedby={over > 0 ? `${textId}-error` : undefined}
-          onChange={(event) => onText(event.target.value)}
-        />
-        {over > 0 ? (
-          <p id={`${textId}-error`} className="hum-field-error" role="alert">
-            {words.tooLong(MAX_REQUEST_TEXT, over)}
-          </p>
-        ) : null}
-      </div>
+      <RequestTextField
+        id={textId}
+        value={draft.text}
+        readOnly={sending}
+        onChange={onText}
+      />
 
       <fieldset className="req-section" disabled={sending}>
         <legend className="req-label-row">

@@ -21,19 +21,28 @@ import {
  * - `sync`: each change needs what its table's `SYNC_REGISTRY` entry names.
  * - `public`: no session; `why` says what stands in for one.
  * - `identity`: a session, answering only about the signed-in person.
+ * - `endedGuest`: the session Hum ended with a contractor guest's access
+ *   (#177); it reads nothing and writes only review queue entries.
  */
 export type RouteRule =
-  | { kind: "action"; action: Action; guest?: "assignedWorkOrder" }
+  | {
+      kind: "action";
+      action: Action;
+      guest?: "assignedWorkOrder";
+      requestOwner?: true;
+    }
   | {
       kind: "anyOf";
       actions: readonly [Action, ...Action[]];
       guest?: "assignedWorkOrder";
+      requestOwner?: true;
       why: string;
     }
   | { kind: "roles"; roles: readonly Role[]; why: string }
   | { kind: "sync" }
   | { kind: "public"; why: string }
-  | { kind: "identity"; why: string };
+  | { kind: "identity"; why: string }
+  | { kind: "endedGuest"; why: string };
 
 const health = { kind: "public", why: "health check, no data" } as const;
 const firstRun = {
@@ -313,6 +322,11 @@ export const ROUTE_RULES = {
   },
   // Hours for every reader; money only by rule 7; a guest sees their own time.
   "GET /api/work-orders/:id/labour": readAssigned,
+  "GET /api/work-orders/:id/cost": readAssigned,
+  "GET /api/sites/:siteId/time-sheet": {
+    kind: "action",
+    action: "seeLabourCost",
+  },
   "POST /api/work-order-time/:id/category": {
     kind: "action",
     action: "correctTimeCategory",
@@ -370,14 +384,15 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "editSites",
   },
-  "GET /api/media/:id/parts": readAssigned,
+  "GET /api/media/:id/parts": { ...readAssigned, requestOwner: true },
   "PUT /api/media/:id/parts/:index": {
     kind: "anyOf",
     actions: ATTACH_MEDIA_ACTIONS,
     guest: "assignedWorkOrder",
-    why: "only the file's author on work where they may attach it (#160, #176)",
+    requestOwner: true,
+    why: "only the author of a file on permitted work or their own request (#160, #176, #304)",
   },
-  "GET /api/media/:id/content": readAssigned,
+  "GET /api/media/:id/content": { ...readAssigned, requestOwner: true },
   "POST /api/media/:id/missing": {
     kind: "roles",
     roles: MARK_MEDIA_MISSING_ROLES,
@@ -419,6 +434,17 @@ export const ROUTE_RULES = {
     kind: "identity",
     why: "the signed-in person's own assigned work, at sites they read (Doc rule 7)",
   },
-  "POST /api/sync/pull": read,
+  "GET /api/public/requests/:token/refusals": {
+    kind: "identity",
+    why: "the signed-in sender's own refused changes on their own request (#304); the link alone shows none",
+  },
+  "POST /api/sync/pull": {
+    kind: "identity",
+    why: "only records the signed-in person may read, their assigned guest work or their own requests",
+  },
   "POST /api/sync/push": { kind: "sync" },
+  "POST /api/sync/ended-guest": {
+    kind: "endedGuest",
+    why: "the session Hum ended with the guest's access; each change must be the guest grant's work on a work order still assigned to them, and goes only to the review queue",
+  },
 } as const satisfies Record<string, RouteRule>;

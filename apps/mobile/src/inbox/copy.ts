@@ -1,5 +1,9 @@
 import { t } from "@hum/i18n/mobile";
-import { type ConflictDetail, conflictFieldLabel } from "@hum/session";
+import {
+  type ConflictDetail,
+  conflictFieldLabel,
+  type LateReason,
+} from "@hum/session";
 import type { RefusedChange } from "@hum/sync/device";
 import { assetRefusal } from "../assets/copy.ts";
 import { refusalText } from "../locations/copy.ts";
@@ -62,6 +66,14 @@ export const inboxCopy = {
   afterAccessEnded: t("mobile.inbox.copy.inboxCopy.afterAccessEnded"),
   afterClosed: t("mobile.inbox.copy.inboxCopy.afterClosed"),
   afterCancelled: t("mobile.inbox.copy.inboxCopy.afterCancelled"),
+  afterCompleted: t("mobile.inbox.copy.inboxCopy.afterCompleted"),
+  completedAt: t("mobile.inbox.copy.inboxCopy.completedAt"),
+  someone: t("mobile.inbox.copy.inboxCopy.someone"),
+  discardedKept: t("mobile.inbox.copy.inboxCopy.discardedKept"),
+  afterSignedOff: t("mobile.inbox.copy.inboxCopy.afterSignedOff"),
+  lateTitleCompleted: (name: string) =>
+    t("mobile.inbox.copy.inboxCopy.lateTitleCompleted", { name }),
+  lateTitleAssetRetired: t("mobile.inbox.copy.inboxCopy.lateTitleAssetRetired"),
   lateTitleLocked: (status: "closed" | "cancelled") =>
     t("mobile.inbox.copy.inboxCopy.lateTitleLocked", {
       status:
@@ -355,3 +367,14 @@ export const clashCopy = {
   clashed: t("mobile.inbox.copy.clashCopy.clashed"),
   review: t("mobile.inbox.copy.clashCopy.review"),
 } as const;
+
+export function lateReasonWords(reason: LateReason): string {
+  return {
+    retired: inboxCopy.afterRetired,
+    access_ended: inboxCopy.afterAccessEnded,
+    closed: inboxCopy.afterClosed,
+    cancelled: inboxCopy.afterCancelled,
+    completed: inboxCopy.afterCompleted,
+    signed_off: inboxCopy.afterSignedOff,
+  }[reason];
+}

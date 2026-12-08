@@ -556,6 +556,90 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* A sender's refused changes on their request (#304). */
+.req-status-main {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-md);
+}
+.req-refusals {
+  display: grid;
+  gap: var(--space-sm);
+}
+.req-refusal-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  color: var(--text-secondary);
+}
+.req-refusal-meta time,
+.req-refusal-meta span:not(.req-refusal-pill) {
+  font-family: var(--font-mono);
+}
+.req-refusal-values {
+  display: grid;
+  gap: var(--space-xs);
+  align-items: start;
+  justify-items: start;
+  width: 100%;
+  padding: var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--bg-recess);
+}
+.req-text-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  /* Ink, not cobalt: a text button is not a functional signal (DESIGN.md, #477). */
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.req-text-link:hover {
+  text-decoration: underline;
+}
+/* The public status page sits outside .shell, so it needs its own ring (#477). */
+.req-text-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-ring-gap);
+}
+.req-refusal-title {
+  margin: 0;
+  font-size: var(--type-body-size);
+}
+.req-refusal {
+  display: grid;
+  gap: var(--space-sm);
+  justify-items: start;
+  padding: var(--space-md);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+}
+.req-refusal-pill {
+  padding: 2px var(--space-sm);
+  border-radius: var(--radius-sm);
+  background: var(--signal-redline-bg);
+  color: var(--signal-redline-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.req-refusal form {
+  display: grid;
+  gap: var(--space-sm);
+  width: 100%;
+}
+.req-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
 .req-timeline {
   display: grid;
   margin: 0;

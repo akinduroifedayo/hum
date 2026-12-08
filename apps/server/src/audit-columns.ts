@@ -985,6 +985,9 @@ export const AUDIT_COLUMNS = perLanguage(
             cancelled: t(
               "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.cancelled",
             ),
+            completed: t(
+              "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.completed",
+            ),
             signed_off: t(
               "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.signed_off",
             ),
@@ -1412,6 +1415,94 @@ export const AUDIT_COLUMNS = perLanguage(
               "server.audit-columns.AUDIT_COLUMNS.work_order_time.stop_reason.completed",
             ),
           },
+        ),
+      },
+      // Labour cost (#416). Rates show only to those rule 7 lets see them:
+      // `labourFields` in `audit.ts` words these entries for each reader.
+      site_labour_setting: {
+        ...RECORD,
+        ...hidden("site_id", "name_keys"),
+        labour_cost_open: yesNo(
+          t("server.audit-columns.AUDIT_COLUMNS.site_labour_setting.open"),
+        ),
+        categories: composed(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.site_labour_setting.categories",
+          ),
+        ),
+      },
+      labour_rate: {
+        ...hidden(
+          "id",
+          "site_id",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+          "set_by_name",
+        ),
+        kind: oneOf(t("server.audit-columns.AUDIT_COLUMNS.labour_rate.kind"), {
+          person: t(
+            "server.audit-columns.AUDIT_COLUMNS.labour_rate.kind.person",
+          ),
+          site_default: t(
+            "server.audit-columns.AUDIT_COLUMNS.labour_rate.kind.site_default",
+          ),
+          guest_default: t(
+            "server.audit-columns.AUDIT_COLUMNS.labour_rate.kind.guest_default",
+          ),
+        }),
+        person_id: person(
+          t("server.audit-columns.AUDIT_COLUMNS.labour_rate.person_id"),
+        ),
+        rate: composed(
+          t("server.audit-columns.AUDIT_COLUMNS.labour_rate.rate"),
+        ),
+        effective_from: calendarDay(
+          t("server.audit-columns.AUDIT_COLUMNS.labour_rate.effective_from"),
+        ),
+      },
+      // Only a Supervisor's correction is in the trail (0054).
+      work_order_time_cost: {
+        ...hidden(
+          "id",
+          "site_id",
+          "work_order_id",
+          "time_id",
+          "replaces_id",
+          "worked_at",
+          "multiplier",
+          "actor_name",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+        ),
+        person_id: person(
+          t(
+            "server.audit-columns.AUDIT_COLUMNS.work_order_time_cost.person_id",
+          ),
+        ),
+        kind: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_time_cost.kind"),
+          {
+            recorded: t(
+              "server.audit-columns.AUDIT_COLUMNS.work_order_time_cost.kind.recorded",
+            ),
+            corrected: t(
+              "server.audit-columns.AUDIT_COLUMNS.work_order_time_cost.kind.corrected",
+            ),
+          },
+        ),
+        rate: composed(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_time_cost.rate"),
+        ),
+        rate_source: "hidden",
+        category_key: composed(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_time_cost.category"),
+        ),
+        reason: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order_time_cost.reason"),
         ),
       },
       // Triage decisions (#168); a request's create isn't in the trail.

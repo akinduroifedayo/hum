@@ -340,8 +340,24 @@ async function readGuestDetail(
   guestId: string,
 ): Promise<WorkOrderDetail> {
   const full = await readDetail(db, id);
+  const rejected = await db.query<{ id: string; reason: string }>(
+    `SELECT c.id, c.reject_reason AS reason
+     FROM work_order w
+     JOIN sync_conflict c ON c.site_id = w.site_id
+     JOIN sync_change ch ON ch.change_id = c.change_id
+     WHERE w.id = $1 AND w.assignee_ids ? $2::text
+       AND c.client_person_id = $2::text AND c.route = 'review_queue'
+       AND c.resolution = 'rejected' AND c.undo_until IS NULL
+       AND c.reject_reason IS NOT NULL
+       AND (CASE WHEN c.table_name IN ('work_order', 'work_order_closeout')
+                 THEN c.record_id::text
+                 ELSE ch.payload -> 'fields' ->> 'work_order_id' END) = w.id::text
+     ORDER BY c.resolved_at DESC, c.id`,
+    [id, guestId],
+  );
   return {
     ...full,
+    guest_rejections: rejected.rows,
     work_order: guestView(full.work_order, guestId),
     events: [],
     holds: [],

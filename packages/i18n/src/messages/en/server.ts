@@ -456,6 +456,8 @@ export const server = {
     "After it was Closed",
   "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.cancelled":
     "After it was Cancelled",
+  "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.completed":
+    "Before the author saw it marked Complete",
   "server.audit-columns.AUDIT_COLUMNS.sync_conflict.late_reason.signed_off":
     "After the checklist was signed off",
   "server.audit-columns.AUDIT_COLUMNS.sync_conflict.reject_reason": "Reason",
@@ -650,4 +652,58 @@ export const server = {
   "server.database-login.databaseUnreachableMessage": "Hum won't start: {line}",
   "server.database-login.databaseUnreachableMessage.2":
     'Hum won\'t start: it could not check its database login on {at}, database "{database}" ({error}).',
+  "server.audit-columns.labourHidden": "Hidden",
+  "server.audit-columns.AUDIT_COLUMNS.site_labour_setting.open":
+    "Labour cost open to everyone who reads the site",
+  "server.audit-columns.AUDIT_COLUMNS.site_labour_setting.categories":
+    "Time categories",
+  "server.audit-columns.AUDIT_COLUMNS.labour_rate.kind": "Rate for",
+  "server.audit-columns.AUDIT_COLUMNS.labour_rate.kind.person": "A person",
+  "server.audit-columns.AUDIT_COLUMNS.labour_rate.kind.site_default":
+    "Site default",
+  "server.audit-columns.AUDIT_COLUMNS.labour_rate.kind.guest_default":
+    "Default guest rate",
+  "server.audit-columns.AUDIT_COLUMNS.labour_rate.person_id": "Person",
+  "server.audit-columns.AUDIT_COLUMNS.labour_rate.rate": "Hourly rate",
+  "server.audit-columns.AUDIT_COLUMNS.labour_rate.effective_from": "From",
+  "server.audit-columns.AUDIT_COLUMNS.work_order_time_cost.person_id":
+    "Whose time",
+  "server.audit-columns.AUDIT_COLUMNS.work_order_time_cost.kind": "Cost entry",
+  "server.audit-columns.AUDIT_COLUMNS.work_order_time_cost.kind.recorded":
+    "Recorded",
+  "server.audit-columns.AUDIT_COLUMNS.work_order_time_cost.kind.corrected":
+    "Corrected",
+  "server.audit-columns.AUDIT_COLUMNS.work_order_time_cost.rate": "Hourly rate",
+  "server.audit-columns.AUDIT_COLUMNS.work_order_time_cost.category":
+    "Time category",
+  "server.audit-columns.AUDIT_COLUMNS.work_order_time_cost.reason": "Reason",
+  "server.audit.labour.opened":
+    "Labour cost opened to everyone who reads the site",
+  "server.audit.labour.closed": "Labour cost closed to Managers and Admins",
+  "server.audit.labour.categoriesChanged": "Time categories changed",
+  "server.audit.labour.category": "{name} × {multiplier}",
+  "server.audit.labour.categoryRetired": "{name} × {multiplier} (retired)",
+  "server.audit.labour.categoryName": "Time category",
+  "server.audit.labour.rateSet": "Labour rate set",
+  "server.audit.labour.rateEnded": "Labour rate ended",
+  "server.audit.labour.defaultRateSet": "Default labour rate set",
+  "server.audit.labour.defaultRateEnded": "Default labour rate ended",
+  "server.audit.labour.guestRateSet": "Default guest rate set",
+  "server.audit.labour.guestRateEnded": "Default guest rate ended",
+  "server.audit.labour.rate": "{rate} {currency} an hour",
+  "server.audit.labour.noRate": "None from this day",
+  "server.audit.labour.corrected": "Time category corrected",
+  "server.labour.timeSheet.person": "Person",
+  "server.labour.timeSheet.workOrder": "Work order",
+  "server.labour.timeSheet.title": "Work order title",
+  "server.labour.timeSheet.started": "Started ({timeZone})",
+  "server.labour.timeSheet.ended": "Ended ({timeZone})",
+  "server.labour.timeSheet.category": "Category",
+  "server.labour.timeSheet.hours": "Hours",
+  "server.labour.timeSheet.rate": "Rate ({currency} an hour)",
+  "server.labour.timeSheet.multiplier": "Multiplier",
+  "server.labour.timeSheet.cost": "Cost ({currency})",
+  "server.labour.timeSheet.noRate": "No rate",
+  "server.labour.timeSheet.yes": "Yes",
+  "server.labour.timeSheet.no": "No",
 } as const satisfies Catalog;

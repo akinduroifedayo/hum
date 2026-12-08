@@ -1,16 +1,32 @@
 import {
   LABEL_PATH_PREFIX,
   type RequestStatus,
+  requestDescriptionProblem,
   requestLink,
 } from "@hum/session";
-import { useCallback, useEffect, useState } from "react";
+import { iconSize } from "@hum/tokens";
+import { useCallback, useEffect, useId, useState } from "react";
 import { CopyButton, copyText } from "../people/CopyLink.tsx";
-import { photoUrl, type RequestsApi } from "../requests-api.ts";
+import {
+  photoUrl,
+  type RequestChange,
+  type RequestRefusal,
+  type RequestRefusals,
+  type RequestsApi,
+} from "../requests-api.ts";
 import { requestsCopy as words } from "../requests-copy.ts";
-import { shownLink, stampText, timeline } from "../requests-model.ts";
+import {
+  type RequestRefusalKind,
+  requestRefusalView,
+  shownLink,
+  stampText,
+  timeline,
+} from "../requests-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { Toast, type ToastMessage } from "../shell/Toast.tsx";
 import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { Frame, Guard, PlaceCard } from "./Frame.tsx";
+import { RequestTextField } from "./RequestForm.tsx";
 import { RequestStatePill } from "./StatePill.tsx";
 
 type Load =
@@ -90,11 +106,287 @@ export function StatusPage({
         </Frame>
       );
     case "loaded":
-      return token ? <Status status={load.status} token={token} /> : null;
+      return token ? (
+        <Status status={load.status} token={token} api={api} onChanged={read} />
+      ) : null;
   }
 }
 
-function Status({ status, token }: { status: RequestStatus; token: string }) {
+/**
+ * The sender's own refused changes on this request (#304, Foundation rule
+ * 14): only when they are signed in as its sender; the link alone shows
+ * none. Correct and resend uses the form's own text field; Discard always.
+ */
+function RefusedChanges({
+  api,
+  token,
+  status,
+  onChanged,
+}: {
+  api: RequestsApi;
+  token: string;
+  status: RequestStatus;
+  onChanged: () => void;
+}) {
+  const [held, setHeld] = useState<RequestRefusals | null>(null);
+  const [correcting, setCorrecting] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [connectionFailed, setConnectionFailed] = useState(false);
+  const [told, setTold] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const textId = useId();
+  const read = useCallback(() => {
+    api.refusals(token).then((result) => {
+      setHeld(result.ok ? result.value : null);
+    });
+  }, [api, token]);
+  useEffect(read, [read]);
+  if (!held || held.refusals.length === 0)
+    return told ? (
+      <p className="req-muted" role="status">
+        {told}
+      </p>
+    ) : null;
+
+  const act = async (
+    refusal: RequestRefusal,
+    change: Omit<RequestChange, "table" | "record_id" | "site_id">,
+    done: string,
+  ) => {
+    setBusy(true);
+    setConnectionFailed(false);
+    const result = await api.push({
+      table: refusal.table_name,
+      record_id: refusal.record_id,
+      site_id: held.site_id,
+      ...change,
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setConnectionFailed(result.error.error === "no_connection");
+      if (result.error.error !== "no_connection") setTold(words.actionFailed);
+      return;
+    }
+    if (result.value.outcome === "refused") {
+      setTold(words.actionFailed);
+      setCorrecting(null);
+      read();
+      return;
+    }
+    setCorrecting(null);
+    setTold(done);
+    read();
+    onChanged();
+  };
+
+  return (
+    <section className="req-refusals" aria-labelledby={`${textId}-title`}>
+      <Toast message={toast} onDone={() => setToast(null)} />
+      <div className="req-refusal-meta">
+        <h2 id={`${textId}-title`} className="req-label">
+          {words.notApplied}
+        </h2>
+        {held.refusals.length > 1 ? (
+          <span>{words.notAppliedCount(held.refusals.length)}</span>
+        ) : null}
+      </div>
+      {told ? (
+        <p className="req-muted" role="status">
+          {told}
+        </p>
+      ) : null}
+      {[...held.refusals].reverse().map((refusal) => {
+        const view = requestRefusalView(refusal, held.state);
+        const typed = refusal.fields.description;
+        const formId = `${textId}-${refusal.change_id}`;
+        const state = status.decision.state;
+        const reason =
+          view.kind === "decided" && state !== "sent"
+            ? words.decidedEdit[state]
+            : refusalWords[view.kind];
+        return (
+          <article key={refusal.change_id} className="req-refusal">
+            <div className="req-refusal-meta">
+              <span className="req-refusal-pill">{words.needsReview}</span>
+              <time dateTime={refusal.received_at}>
+                {words.notSavedAt(
+                  stampText(refusal.received_at, status.site.time_zone),
+                )}
+              </time>
+            </div>
+            <h2 className="req-refusal-title">
+              {typed === undefined
+                ? words.refusedPhotosTitle
+                : words.refusedEditTitle}
+            </h2>
+            <p className="hum-type-body">{reason}</p>
+            <div className="req-refusal-values">
+              <p className="req-label">{words.whatYouEntered}</p>
+              {typed !== undefined ? (
+                <>
+                  <p className="hum-type-body req-description">{typed}</p>
+                  <button
+                    type="button"
+                    className="req-text-link copy-button"
+                    onClick={() => {
+                      copyText(Promise.resolve(typed)).then((done) => {
+                        if (done)
+                          setToast((last) => ({
+                            id: (last?.id ?? 0) + 1,
+                            text: words.copied,
+                            done: true,
+                          }));
+                      });
+                    }}
+                  >
+                    <span className="copy-label">
+                      <Icon id="copy" size={iconSize.compact} />
+                      {words.copyText}
+                    </span>
+                  </button>
+                  <p className="req-label">{words.stillOnRequest}</p>
+                  <p className="hum-type-body req-description">
+                    {status.description}
+                  </p>
+                </>
+              ) : (
+                <p className="hum-type-body">
+                  {refusal.fields.kind === "recording"
+                    ? words.enteredRecording
+                    : words.enteredPhoto}
+                </p>
+              )}
+            </div>
+            {view.newRequest ? (
+              <p className="req-muted">
+                {words.sendNewRequest}{" "}
+                <a
+                  className="req-text-link"
+                  href={`${LABEL_PATH_PREFIX}${encodeURIComponent(status.label)}`}
+                >
+                  {words.sendNewRequestLink(status.place.name)}
+                </a>
+              </p>
+            ) : null}
+            {/* Hum keeps the refusal, so only an unsent correction is lost on leaving. */}
+            {!view.correct ? (
+              <p className="req-muted">{words.refusalPrivate}</p>
+            ) : null}
+            {correcting === refusal.change_id ? (
+              <form
+                id={formId}
+                noValidate
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const text = draft.trim();
+                  if (requestDescriptionProblem(text) !== null) return;
+                  void act(
+                    refusal,
+                    {
+                      op: "update",
+                      fields: { description: text },
+                      base: { description: held.description_version },
+                      resends: refusal.change_id,
+                    },
+                    words.resent,
+                  );
+                }}
+              >
+                <RequestTextField
+                  id={`${formId}-description`}
+                  value={draft}
+                  readOnly={busy}
+                  onChange={setDraft}
+                />
+                <p className="req-muted">{words.refusalLeaves}</p>
+                {connectionFailed ? (
+                  <p role="status" className="req-muted">
+                    {words.refusedConnection}
+                  </p>
+                ) : null}
+                <div className="req-actions">
+                  <button
+                    type="submit"
+                    className="hum-btn hum-btn--primary"
+                    disabled={busy || requestDescriptionProblem(draft) !== null}
+                  >
+                    {connectionFailed ? words.tryAgain : words.resend}
+                  </button>
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={() => {
+                      setConnectionFailed(false);
+                      setCorrecting(null);
+                    }}
+                  >
+                    {words.cancel}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="req-actions">
+                {view.correct ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--primary"
+                    disabled={busy}
+                    onClick={() => {
+                      setDraft(typed ?? "");
+                      setConnectionFailed(false);
+                      setCorrecting(refusal.change_id);
+                    }}
+                  >
+                    {words.correctAndResend}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(
+                      refusal,
+                      {
+                        op: "discard",
+                        fields: { change_id: refusal.change_id },
+                        base: {},
+                      },
+                      words.discarded,
+                    )
+                  }
+                >
+                  {words.discard}
+                </button>
+              </div>
+            )}
+          </article>
+        );
+      })}
+    </section>
+  );
+}
+
+const refusalWords: Record<RequestRefusalKind, string> = {
+  text: words.refusedText,
+  decided: words.refusedDecided,
+  role: words.refusedRole,
+  gone: words.refusedGone,
+  other: words.refusedOther,
+};
+
+function Status({
+  status,
+  token,
+  api,
+  onChanged,
+}: {
+  status: RequestStatus;
+  token: string;
+  api: RequestsApi;
+  onChanged: () => void;
+}) {
   const { decision, site } = status;
   const zone = site.time_zone;
   const url = requestLink(window.location.origin, token);
@@ -112,79 +404,87 @@ function Status({ status, token }: { status: RequestStatus; token: string }) {
           <p className="req-muted">{words.anyoneWithLink}</p>
         </div>
       </aside>
-      <section className="req-card" aria-labelledby="req-status-title">
-        <RequestStatePill
-          state={decision.state}
-          label={words.states[decision.state]}
+      <div className="req-status-main">
+        <RefusedChanges
+          api={api}
+          token={token}
+          status={status}
+          onChanged={onChanged}
         />
-        <h1 id="req-status-title" className="req-title">
-          {words.headline[decision.state]}
-        </h1>
-        {decision.state === "rejected" ? (
-          <div className="req-reason">
-            <blockquote>{decision.reason}</blockquote>
-            <p className="req-muted">
-              {words.rejectedAt(stamp(decision.decided_at), site.name)}
-            </p>
-            <a
-              className="hum-btn hum-btn--secondary"
-              href={`${LABEL_PATH_PREFIX}${encodeURIComponent(status.label)}`}
-            >
-              {words.reportAgain}
-            </a>
-          </div>
-        ) : decision.state === "approved" || decision.state === "merged" ? (
-          <div className="req-work">
-            <span className="req-label">{words.workStatus}</span>
-            <StatusPill status={decision.work_order_status} />
-          </div>
-        ) : null}
+        <section className="req-card" aria-labelledby="req-status-title">
+          <RequestStatePill
+            state={decision.state}
+            label={words.states[decision.state]}
+          />
+          <h1 id="req-status-title" className="req-title">
+            {words.headline[decision.state]}
+          </h1>
+          {decision.state === "rejected" ? (
+            <div className="req-reason">
+              <blockquote>{decision.reason}</blockquote>
+              <p className="req-muted">
+                {words.rejectedAt(stamp(decision.decided_at), site.name)}
+              </p>
+              <a
+                className="hum-btn hum-btn--secondary"
+                href={`${LABEL_PATH_PREFIX}${encodeURIComponent(status.label)}`}
+              >
+                {words.reportAgain}
+              </a>
+            </div>
+          ) : decision.state === "approved" || decision.state === "merged" ? (
+            <div className="req-work">
+              <span className="req-label">{words.workStatus}</span>
+              <StatusPill status={decision.work_order_status} />
+            </div>
+          ) : null}
 
-        <p className="req-label">{words.requestAbout}</p>
-        <PlaceCard place={status.place} />
+          <p className="req-label">{words.requestAbout}</p>
+          <PlaceCard place={status.place} />
 
-        <p className="req-label">{words.youWrote}</p>
-        <p className="hum-type-body req-description">{status.description}</p>
+          <p className="req-label">{words.youWrote}</p>
+          <p className="hum-type-body req-description">{status.description}</p>
 
-        {status.photos.length > 0 ? (
-          <>
-            <p className="req-label">{words.photos}</p>
-            <ul className="req-photos">
-              {status.photos.map((photo, i) => (
-                <li key={photo.id} className="req-photo">
-                  {photo.verified ? (
-                    <img
-                      src={photoUrl(token, photo.id)}
-                      alt={words.photoOf(i + 1, status.photos.length)}
-                    />
-                  ) : (
-                    <span className="req-photo-pending">
-                      <Icon id="clock" size={16} />
-                      {words.photoUploading}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : null}
+          {status.photos.length > 0 ? (
+            <>
+              <p className="req-label">{words.photos}</p>
+              <ul className="req-photos">
+                {status.photos.map((photo, i) => (
+                  <li key={photo.id} className="req-photo">
+                    {photo.verified ? (
+                      <img
+                        src={photoUrl(token, photo.id)}
+                        alt={words.photoOf(i + 1, status.photos.length)}
+                      />
+                    ) : (
+                      <span className="req-photo-pending">
+                        <Icon id="clock" size={16} />
+                        {words.photoUploading}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
 
-        <h2 className="req-label">{words.timeline}</h2>
-        <ol className="req-timeline">
-          {timeline(status).map((step) => (
-            <li
-              key={step.state}
-              className={`is-${step.state}${step.current ? " is-current" : ""}`}
-              aria-current={step.current ? "step" : undefined}
-            >
-              <span className="req-dot" aria-hidden="true" />
-              <span className="req-step">{words.states[step.state]}</span>
-              <time dateTime={step.at}>{stamp(step.at)}</time>
-            </li>
-          ))}
-        </ol>
-        <p className="req-muted">{words.timesAre(site.name)}</p>
-      </section>
+          <h2 className="req-label">{words.timeline}</h2>
+          <ol className="req-timeline">
+            {timeline(status).map((step) => (
+              <li
+                key={step.state}
+                className={`is-${step.state}${step.current ? " is-current" : ""}`}
+                aria-current={step.current ? "step" : undefined}
+              >
+                <span className="req-dot" aria-hidden="true" />
+                <span className="req-step">{words.states[step.state]}</span>
+                <time dateTime={step.at}>{stamp(step.at)}</time>
+              </li>
+            ))}
+          </ol>
+          <p className="req-muted">{words.timesAre(site.name)}</p>
+        </section>
+      </div>
     </Frame>
   );
 }

@@ -90,6 +90,38 @@ export type RequestsError =
   | { error: "not_allowed" }
   | { error: "bad_request" };
 
+/** One refused change on a request, as its sender sees it (#304). */
+export interface RequestRefusal {
+  change_id: string;
+  table_name: "request" | "media";
+  record_id: string;
+  op: string;
+  /** What they entered: the request's text, or a photo; never a file's digest. */
+  fields: { description?: string; kind?: string };
+  reason: string;
+  detail: string | null;
+  received_at: string;
+  /**
+   * Correct and resend: a text edit refused for its value, on a request
+   * still Sent. A role refusal, a request gone or decided is Discard only.
+   */
+  correctable: boolean;
+}
+
+export interface RequestRefusals {
+  request_id: string;
+  site_id: string;
+  state: "sent" | "approved" | "merged" | "rejected";
+  /** The description's field version now: a corrected resend's base. */
+  description_version: number;
+  refusals: RequestRefusal[];
+}
+
+/** Refusals of a value the sender can correct; any other is Discard only. */
+const CORRECTABLE_DETAILS: ReadonlySet<string> = new Set([
+  "request_description_invalid",
+]);
+
 export interface RequestsService {
   /** What opening a label comes to for this caller. */
   label(personId: string | null, ref: LabelRef): Promise<PublicLabel>;
@@ -108,6 +140,13 @@ export interface RequestsService {
   ): Promise<RequestSent | RequestSendError>;
   /** The request a token names, or null for any token Hum doesn't hold. */
   status(token: string): Promise<RequestStatus | null>;
+  /**
+   * The signed-in sender's own refused changes on the request a token
+   * names (#304, Foundation rule 14), still waiting for them to correct
+   * or discard. Null when the token names no request, or the person isn't
+   * its sender or no longer reaches its site: the token alone shows none.
+   */
+  refusals(personId: string, token: string): Promise<RequestRefusals | null>;
   photoParts(token: string, id: string): Promise<MediaParts | MediaError>;
   putPhotoPart(
     token: string,
@@ -709,6 +748,88 @@ export function createRequestsService({
         sent_at: r.created_at.toISOString(),
         photos: photos.rows,
         decision: decisionOf(r),
+      };
+    },
+
+    async refusals(personId, token) {
+      const found = await pool.query<{
+        id: string;
+        site_id: string;
+        state: RequestRefusals["state"];
+        description_version: number;
+      }>(
+        `SELECT r.id::text, r.site_id::text, r.state,
+                coalesce((r.field_versions ->> 'description')::int, 1) AS description_version
+         FROM request r JOIN site s ON s.id = r.site_id
+         WHERE r.token_hash = $1 AND r.deleted_at IS NULL
+           AND r.created_by = $2::text AND ${siteVisibleTo("$3")}`,
+        [sha256Hex(token), personId, personId],
+      );
+      const r = found.rows[0];
+      if (!r) return null;
+      const held = await rolesAt(pool, personId, r.site_id);
+      const mayCorrect = heldList(held).some((role) => role !== "Viewer");
+      // The Conflict Inbox's rule for a refusal still waiting: no discard
+      // or corrected resend of it yet (`hum_refusal_target`).
+      const refused = await pool.query<{
+        change_id: string;
+        table_name: "request" | "media";
+        record_id: string;
+        op: string;
+        fields: Record<string, unknown>;
+        reason: string;
+        detail: string | null;
+        received_at: Date;
+      }>(
+        `SELECT ch.change_id, ch.table_name, ch.record_id::text, ch.payload ->> 'op' AS op,
+                ch.payload -> 'fields' AS fields, ch.response ->> 'reason' AS reason,
+                ch.response ->> 'detail' AS detail, ch.created_at AS received_at
+         FROM sync_change ch
+         WHERE ch.site_id = $1 AND ch.person_id = $2 AND ch.outcome = 'refused'
+           AND ch.payload ->> 'op' IN ('create', 'update', 'command')
+           AND ch.response ->> 'detail' IS DISTINCT FROM 'not_resendable'
+           AND ((ch.table_name = 'request' AND ch.record_id = $3::uuid)
+                OR (ch.table_name = 'media'
+                    AND ch.payload -> 'fields' ->> 'request_id' = $3::text))
+           AND NOT EXISTS (
+             SELECT 1 FROM sync_change action
+             WHERE action.site_id = ch.site_id AND action.person_id = ch.person_id
+               AND action.table_name = ch.table_name AND action.record_id = ch.record_id
+               AND hum_refusal_target(action) = ch.change_id)
+         ORDER BY ch.created_at, ch.change_id`,
+        [r.site_id, personId, r.id],
+      );
+      return {
+        request_id: r.id,
+        site_id: r.site_id,
+        state: r.state,
+        description_version: r.description_version,
+        refusals: refused.rows.map((ch) => {
+          const text = ch.fields?.description;
+          const kind = ch.fields?.kind;
+          return {
+            change_id: ch.change_id,
+            table_name: ch.table_name,
+            record_id: ch.record_id,
+            op: ch.op,
+            fields:
+              ch.table_name === "media"
+                ? { kind: typeof kind === "string" ? kind : "photo" }
+                : typeof text === "string"
+                  ? { description: text }
+                  : {},
+            reason: ch.reason,
+            detail: ch.detail,
+            received_at: ch.received_at.toISOString(),
+            correctable:
+              mayCorrect &&
+              ch.table_name === "request" &&
+              ch.op === "update" &&
+              r.state === "sent" &&
+              ch.reason === "invalid" &&
+              CORRECTABLE_DETAILS.has(ch.detail ?? ""),
+          };
+        }),
       };
     },
 
