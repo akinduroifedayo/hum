@@ -548,6 +548,23 @@
   text-align: left;
   width: 100%;
   cursor: pointer;
+  container: pw-tile / inline-size;
+}
+
+/* A narrow tile drops its hours under the code rather than past its edge. */
+.pw-tile .pw-card-top {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+/* A tile too tight for icon + word (16px + 4px + `Break-in` at 12px/600,
+   about 65px of content) keeps only the icon. The query measures the content
+   box, inside the tile's padding. Its accessible name still ends
+   "break-in work" (breakInTileName). */
+@container pw-tile (width < 4.1rem) {
+  .wk-tile-breakin-text {
+    display: none;
+  }
 }
 
 .pw-tile:hover {
