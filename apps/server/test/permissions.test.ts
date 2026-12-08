@@ -79,7 +79,13 @@ describe("every server action has an explicit permission rule (#67)", () => {
         method === "GET" ||
         path === "/api/setup" ||
         path?.startsWith("/api/auth/") ||
-        path === "/api/links/:token";
+        path === "/api/links/:token" ||
+        // A read sent as POST (#177, #304). It writes nothing the caller
+        // asks for: before reading it finishes Review choices whose undo
+        // window has passed (Conflict Inbox "Undo"; the server timer does the
+        // same, and the reviewer already made the choice), and it refreshes
+        // the session's last-seen time as every signed-in route does.
+        route === "POST /api/sync/pull";
       assert.ok(exempt, `${route} writes with no role rule`);
     }
   });

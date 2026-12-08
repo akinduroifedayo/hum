@@ -23,7 +23,10 @@ Changes == CASE Instance = "phones" -> {"e1", "e2"}  \* two phones through fault
              [] Instance = "access" -> {"e1", "k1"}  \* access ends and is restored, roles change
              [] Instance = "clash"  -> {"k1", "k2"}  \* two phones choose on one clash
              [] Instance = "chart"  -> {"e1"}        \* small enough to draw
+             [] Instance = "guest"  -> {"e1"}        \* a contractor guest's access ends twice (#177)
              [] Instance = "full"   -> {"e1", "e2", "k1", "k2"}
+\* The author is a contractor guest only in the guest slice: the ended guest intake takes their queued work.
+Guest == Instance = "guest"
 Edits == Changes \cap {"e1", "e2"}
 Choices == Changes \cap {"k1", "k2"}
 Owner(c) == IF c \in {"e1", "k1"} THEN "d1" ELSE "d2"
@@ -61,9 +64,13 @@ VARIABLES
   pulled,     \* the phone's pulled copy holds the change's write
   discarded,  \* the author discarded the refused change (WO rule 21, #259)
   queuedAtEnd,      \* history: changes queued and unanswered when access ended
-  storedWhileEnded  \* history: Hum stored a change for an ended session
+  storedWhileEnded, \* history: Hum stored a change for an ended session through a push or a discard
+  closedBy,   \* the generation whose end closed each phone's session (0 while it was never closed)
+  intake,     \* history: changes Hum kept through the ended guest intake (#177)
+  intakeBad   \* history: the intake kept one not queued before the end, or from an earlier end's session
 
-hum == <<gen, ended, session, role, resolvedBy, queuedAtEnd>>
+gi == <<closedBy, intake, intakeBad>>
+hum == <<gen, ended, session, role, resolvedBy, queuedAtEnd, gi>>
 rec == <<stored, storedBy, applied, appliedAs, review, storedWhileEnded, discarded>>
 net == <<reqs, pushes>>
 phone == <<signedIn, meta, outbox, st, rcpt, stamp, sending, answering, heard, phase, waitReq, pulled>>
@@ -83,6 +90,7 @@ Init ==
   /\ sending = [d \in Devices |-> {}] /\ answering = [d \in Devices |-> TRUE]
   /\ heard = [d \in Devices |-> FALSE] /\ phase = [d \in Devices |-> "idle"]
   /\ waitReq = [d \in Devices |-> 0] /\ pulled = [c \in Changes |-> FALSE]
+  /\ closedBy = [d \in Devices |-> 0] /\ intake = {} /\ intakeBad = FALSE
 
 (* --- What the code checks, with the mutant that removes each check --- *)
 
@@ -164,7 +172,7 @@ HumSettlesClash == \E r \in 1..Len(reqs) :
   /\ c \in Choices /\ ~Late(c) /\ ClashOpen
   /\ Store(r, "applied") /\ Write(c)
   /\ resolvedBy' = c
-  /\ UNCHANGED <<gen, ended, session, role, queuedAtEnd, review, discarded, pushes, phone>>
+  /\ UNCHANGED <<gen, ended, session, role, queuedAtEnd, gi, review, discarded, pushes, phone>>
 
 HumRefusesSettledFirst == \E r \in 1..Len(reqs) :
   LET c == Cur(r) IN
@@ -182,6 +190,39 @@ HumDiscardsRefusal(c) ==
   /\ storedWhileEnded' = (storedWhileEnded \/ ended \/ session[d] # "live")
   /\ IF Mutant = "discard_applies_edit" THEN Write(c) ELSE UNCHANGED <<applied, appliedAs>>
   /\ UNCHANGED <<hum, stored, storedBy, review, net, phone>>
+
+(* --- The ended guest intake (#177): POST /api/sync/ended-guest --- *)
+
+\* hum_ended_guest_site: the session the end now in force closed.
+ClosedByThisEnd(d) == session[d] = "ended" /\ (closedBy[d] = gen \/ Mutant = "intake_any_session")
+\* pushEndedOne: Change.access older than the generation the end began. A phone
+\* whose session this end closed only ever pulled older ones, so here it never
+\* refuses; it guards a stamp the phone didn't get from Hum (endpoint test).
+QueuedBeforeEnd(c) == stamp[c] < gen
+
+\* sync.pushEndedOne, one transaction per change: a guest's unanswered queued
+\* work becomes one late entry, written nowhere else (routeToReview). The
+\* phone holds the change in its store; the answer may be lost.
+HumKeepsForReview == \E c \in Edits :
+  LET d == Owner(c) IN
+  /\ Guest /\ ended /\ ClosedByThisEnd(d) /\ QueuedBeforeEnd(c)
+  /\ st[c] \in {"saved", "queued", "uploading"} /\ stored[c] = "none"
+  /\ stored' = [stored EXCEPT ![c] = "late"]
+  /\ storedBy' = [storedBy EXCEPT ![c] = d]
+  /\ review' = [review EXCEPT ![c] = "open"]
+  /\ IF Mutant = "intake_applies" THEN Write(c) ELSE UNCHANGED <<applied, appliedAs>>
+  /\ intake' = intake \cup {c}
+  /\ intakeBad' = (intakeBad \/ closedBy[d] # gen \/ stamp[c] >= gen)
+  /\ UNCHANGED <<gen, ended, session, role, resolvedBy, queuedAtEnd, closedBy,
+                 storedWhileEnded, discarded, net, phone>>
+
+\* keepForReview: applyReceipts takes the late receipt Hum gave or replays.
+PhoneKeepsReviewReceipt == \E c \in Edits :
+  /\ c \in intake /\ stored[c] = "late"
+  /\ st[c] \in {"saved", "queued", "uploading"} /\ c \notin sending[Owner(c)]
+  /\ st' = [st EXCEPT ![c] = "sent"]
+  /\ rcpt' = [rcpt EXCEPT ![c] = "late"]
+  /\ UNCHANGED <<hum, rec, net, signedIn, meta, outbox, stamp, sending, answering, heard, phase, waitReq, pulled>>
 
 HumAnswersPush == \E r \in 1..Len(reqs) :
   /\ reqs[r].st = "working" /\ reqs[r].i > Len(reqs[r].batch)
@@ -218,7 +259,7 @@ HumFinalizesAccept == \E c \in Changes :
   /\ applied' = [applied EXCEPT ![c] = @ + 1]
   /\ appliedAs' = [appliedAs EXCEPT ![c] = IF Mutant = "accept_as_reviewer" THEN "S" ELSE "P"]
   /\ resolvedBy' = IF c \in Choices THEN c ELSE resolvedBy
-  /\ UNCHANGED <<gen, ended, session, role, queuedAtEnd, stored, storedBy, storedWhileEnded, discarded, net, phone>>
+  /\ UNCHANGED <<gen, ended, session, role, queuedAtEnd, gi, stored, storedBy, storedWhileEnded, discarded, net, phone>>
 
 \* reopenForLateEntry: the accepted change no longer applies.
 HumReopensEntry == \E c \in Changes :
@@ -233,23 +274,26 @@ HumFinalizesReject == \E c \in Changes :
 
 (* --- An Admin ends or restores access, or changes roles (people.ts) --- *)
 
+\* Any end of access, an Admin's or (for a guest) the end date or the last Close:
+\* every live session ends, and that end is the one now in force (closedBy).
 AdminEndsAccess ==
   /\ AdminActs /\ ~ended /\ gen < MaxGen
   /\ ended' = TRUE /\ gen' = gen + 1
   /\ session' = [d \in Devices |-> "ended"]
+  /\ closedBy' = [d \in Devices |-> IF session[d] = "live" THEN gen + 1 ELSE closedBy[d]]
   /\ queuedAtEnd' = queuedAtEnd \cup
        {c \in Changes : st[c] \in {"saved", "queued", "uploading"} /\ stored[c] = "none"}
-  /\ UNCHANGED <<role, resolvedBy, rec, net, phone>>
+  /\ UNCHANGED <<role, resolvedBy, intake, intakeBad, rec, net, phone>>
 
 AdminRestoresAccess ==
   /\ ended /\ ended' = FALSE
-  /\ UNCHANGED <<gen, session, role, resolvedBy, queuedAtEnd, rec, net, phone>>
+  /\ UNCHANGED <<gen, session, role, resolvedBy, queuedAtEnd, gi, rec, net, phone>>
 
 \* Roles gate edits only here, so a slice with no edits keeps them still.
 AdminChangesRole ==
-  /\ AdminActs /\ Edits # {} /\ ~Drawn
+  /\ AdminActs /\ Edits # {} /\ ~Drawn /\ ~Guest
   /\ role' = IF role = "edit" THEN "none" ELSE "edit"
-  /\ UNCHANGED <<gen, ended, session, resolvedBy, queuedAtEnd, rec, net, phone>>
+  /\ UNCHANGED <<gen, ended, session, resolvedBy, queuedAtEnd, gi, rec, net, phone>>
 
 (* --- The phone: DeviceStore, SyncEngine and the sync lane --- *)
 
@@ -380,7 +424,7 @@ YouSignIn == \E d \in Devices :
   /\ session' = [session EXCEPT ![d] = "live"]
   /\ signedIn' = [signedIn EXCEPT ![d] = TRUE]
   /\ Reopen(d)
-  /\ UNCHANGED <<gen, ended, role, resolvedBy, queuedAtEnd, rec, net, meta, outbox, rcpt, stamp, answering, pulled>>
+  /\ UNCHANGED <<gen, ended, role, resolvedBy, queuedAtEnd, gi, rec, net, meta, outbox, rcpt, stamp, answering, pulled>>
 
 Next ==
   \/ YouSave \/ SavedTimerFires \/ LaneStarts \/ LaneSendsBatch \/ LaneEndsPush
@@ -392,6 +436,7 @@ Next ==
   \/ ReviewerAccepts \/ ReviewerRejects \/ ReviewerUndoes
   \/ HumFinalizesAccept \/ HumReopensEntry \/ HumFinalizesReject
   \/ AdminEndsAccess \/ AdminRestoresAccess \/ AdminChangesRole
+  \/ HumKeepsForReview \/ PhoneKeepsReviewReceipt
 
 Spec == Init /\ [][Next]_vars
 
@@ -406,8 +451,11 @@ AppliedThroughReceiptOrReview ==
 AppliedUnderAuthor == \A c \in Changes : applied[c] > 0 => appliedAs[c] = "P"
 \* The first choice to reach Hum stands: one choice settles the clash.
 OneChoiceSettles == Cardinality({k \in Choices : applied[k] > 0}) <= 1
-\* A phone whose access ended uploads nothing.
+\* A phone whose access ended uploads nothing through a push or a discard.
 EndedUploadsNothing == ~storedWhileEnded
+\* The ended guest intake keeps only work queued before the end now in force,
+\* from the session that end closed (#177); LateEntryKept keeps it unapplied.
+EndedKeepsOnlyQueuedWork == ~intakeBad
 \* A change queued before access ended never applies on arrival.
 QueuedBeforeEndIsReviewed == \A c \in queuedAtEnd : stored[c] # "applied"
 \* A late entry is never dropped, and never applied without a decision.
@@ -456,4 +504,6 @@ NeverEditRefused == ~\E c \in Edits : stored[c] = "refused"
 NeverSettledFirst == ~\E k \in Choices : stored[k] = "refused"
 NeverLateChoice == ~\E k \in Choices : stored[k] = "late"
 NeverDiscardedAsViewer == ~\E c \in Edits : discarded[c] /\ role = "none"
+NeverKeptForReview == intake = {}
+NeverKeptAfterSecondEnd == ~\E c \in intake : gen = 2 /\ review[c] = "accepted"
 =============================================================================

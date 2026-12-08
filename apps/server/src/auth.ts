@@ -72,6 +72,14 @@ export interface AuthService {
   view(personId: string): Promise<SessionView>;
   /** Ends the token's session, if it is still open. */
   signOut(token: string): Promise<void>;
+  /**
+   * The guest a token names when the end of their access now in force (the
+   * end date, their last Close or an Admin's) closed this very session
+   * (#177). Null for any other token: a live one, one from an earlier end a
+   * restore undid, a staff session. It gives no session and no read: only
+   * the ended guest intake takes it, and checks it again as it writes.
+   */
+  endedGuest(token: string): Promise<(Identity & { site_id: string }) | null>;
 }
 
 /** Actors for server-side events with no person behind them. */
@@ -576,6 +584,39 @@ export function createAuthService({ pool }: { pool: Pool }): AuthService {
       if (!session || session.ended_reason) return;
       if (session.idle) await endSession(SESSIONS_ACTOR, session.id, "idle");
       else await endSession(session.person_id, session.id, "signed_out");
+    },
+
+    async endedGuest(token) {
+      const session = await findSession(token);
+      if (!session?.guest) return null;
+      // Past the end date and not yet swept: end it now, as every route does.
+      if (session.guest_expired && !session.removed)
+        await endGuestAccess(pool, session.person_id, "end_date");
+      // Any end of their access counts, an Admin's too, but only the
+      // session that end closed (`hum_ended_guest_site`, 0053).
+      const found = await pool.query<{
+        id: string;
+        person_id: string;
+        device_id: string;
+        client: Client;
+        site_id: string;
+      }>(
+        `SELECT s.id, s.person_id, s.device_id, s.client,
+                hum_ended_guest_site(s.id) AS site_id
+         FROM auth_session s
+         WHERE s.token_hash = $1 AND hum_ended_guest_site(s.id) IS NOT NULL`,
+        [hashToken(token)],
+      );
+      const ended = found.rows[0];
+      return ended
+        ? {
+            session_id: ended.id,
+            person_id: ended.person_id,
+            device_id: ended.device_id,
+            client: ended.client,
+            site_id: ended.site_id,
+          }
+        : null;
     },
   };
 }

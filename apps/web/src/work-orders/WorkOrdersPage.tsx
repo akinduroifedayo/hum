@@ -73,6 +73,7 @@ import { WorkOrderDocuments } from "../documents/WorkOrderDocuments.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
 import { createGuestsApi } from "../guest-api.ts";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
+import { AssetStatePill } from "../locations/AssetStatePill.tsx";
 import { mediaCopy } from "../media-copy.ts";
 import {
   closeWaits,
@@ -1158,6 +1159,7 @@ export function WorkOrdersPage({
       tab={railTab}
       timeZone={site.time_zone}
       placeText={placeText(order)}
+      assetRetired={selectedAsset?.state === "retired"}
       onTab={setRailTab}
       compact={compact}
     />
@@ -1430,7 +1432,12 @@ export function WorkOrdersPage({
                       slot="work"
                     />
                     <div>
-                      <p className="wo-asset-plate-name">{asset.name}</p>
+                      <div className="wo-asset-plate-label">
+                        <p className="wo-asset-plate-name">{asset.name}</p>
+                        {asset.state === "retired" ? (
+                          <AssetStatePill state="retired" />
+                        ) : null}
+                      </div>
                       <p className="wo-asset-plate-meta">
                         {[asset.code, placeById.get(asset.location_id)?.name]
                           .filter(Boolean)
@@ -2729,6 +2736,7 @@ function WorkOrderRail({
   tab,
   timeZone,
   placeText,
+  assetRetired,
   compact,
   onTab,
 }: {
@@ -2740,6 +2748,7 @@ function WorkOrderRail({
   tab: "details" | "activity";
   timeZone: string;
   placeText: string;
+  assetRetired: boolean;
   compact: boolean;
   onTab: (tab: "details" | "activity") => void;
 }) {
@@ -2768,7 +2777,10 @@ function WorkOrderRail({
           {urgencyLabels[order.urgency]}
         </RailValue>
         <RailValue label={order.asset_id ? words.asset : words.location}>
-          {placeText}
+          <span className="wo-asset-plate-label">
+            {placeText}
+            {assetRetired ? <AssetStatePill state="retired" /> : null}
+          </span>
         </RailValue>
         <RailValue label={words.estimatedDuration}>
           {order.estimated_hours === null

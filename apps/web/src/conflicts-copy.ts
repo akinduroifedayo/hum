@@ -172,6 +172,17 @@ export const conflictsCopy = {
   afterClosed: t("web.conflicts-copy.conflictsCopy.afterClosed"),
   afterCancelled: t("web.conflicts-copy.conflictsCopy.afterCancelled"),
   afterSignedOff: t("web.conflicts-copy.conflictsCopy.afterSignedOff"),
+  afterCompleted: t("web.conflicts-copy.conflictsCopy.afterCompleted"),
+  discardedKept: t("web.conflicts-copy.conflictsCopy.discardedKept"),
+  lateTitleCompleted: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.lateTitleCompleted", { name }),
+  workOrderCompleted: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.workOrderCompleted", { name }),
+  lateTitleAssetRetired: t(
+    "web.conflicts-copy.conflictsCopy.lateTitleAssetRetired",
+  ),
+  workOrderAssetRetired: (name: string) =>
+    t("web.conflicts-copy.conflictsCopy.workOrderAssetRetired", { name }),
   workOrders: t("web.conflicts-copy.conflictsCopy.workOrders"),
   rowWhy: (why: string, name: string) => `${why} · ${name}`,
   lateTitleRetired: (noun: string) =>

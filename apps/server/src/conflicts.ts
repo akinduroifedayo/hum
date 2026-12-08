@@ -5,6 +5,7 @@ import {
   UNDO_GRACE_MS,
   UNDO_HOLD_MS,
   UNDO_MS,
+  WORK_ORDER_ENTRY_TABLES,
 } from "@hum/session";
 import type { Pool } from "pg";
 import { type HeldRoles, mayDo, rolesAt } from "./access.ts";
@@ -126,6 +127,9 @@ export interface ReviewEntry {
     current_fields: Record<string, unknown>;
     /** The record's version now: what an accept sends as `seen`. */
     version: number;
+    /** The work order an entry belongs to (#177): it shows on that work order. */
+    work_order_id: string | null;
+    asset_retired: boolean;
   } | null;
 }
 
@@ -160,25 +164,33 @@ export interface ConflictsService {
   ): Promise<{ left_ms: number; held: boolean } | UndoHoldError>;
 }
 
+/** The work order a time entry or file was made for, by its sent change (#158, #177). */
+const ENTRY_WORK_ORDER_SQL = `(
+    SELECT jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title,
+                              'state', w.status, 'asset_retired', a.state = 'retired', 'version', 0,
+                              'field_versions', '{}'::jsonb)
+    FROM sync_change ch
+    JOIN work_order w ON w.id::text = ch.payload -> 'fields' ->> 'work_order_id'
+    LEFT JOIN asset a ON a.id = w.asset_id AND a.site_id = w.site_id
+    WHERE ch.change_id = c.change_id AND w.site_id = c.site_id)`;
+
 const RECORD_SQL = `CASE c.table_name
   WHEN 'asset' THEN (SELECT to_jsonb(a) FROM asset a WHERE a.id = c.record_id AND a.site_id = c.site_id)
   WHEN 'location' THEN (SELECT to_jsonb(l) FROM location l WHERE l.id = c.record_id AND l.site_id = c.site_id)
   WHEN 'work_order' THEN (
-    SELECT to_jsonb(w) || jsonb_build_object('name', w.title, 'state', w.status)
-    FROM work_order w WHERE w.id = c.record_id AND w.site_id = c.site_id)
+    SELECT to_jsonb(w) || jsonb_build_object('name', w.title, 'state', w.status, 'asset_retired', a.state = 'retired')
+    FROM work_order w LEFT JOIN asset a ON a.id = w.asset_id AND a.site_id = w.site_id WHERE w.id = c.record_id AND w.site_id = c.site_id)
   WHEN 'work_order_closeout' THEN (
     SELECT coalesce(to_jsonb(co), jsonb_build_object('version', 0, 'field_versions', '{}'::jsonb))
-      || jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title, 'state', w.status)
+      || jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title, 'state', w.status, 'asset_retired', a.state = 'retired')
     FROM work_order w
+    LEFT JOIN asset a ON a.id = w.asset_id AND a.site_id = w.site_id
     LEFT JOIN work_order_closeout co ON co.id = w.id AND co.site_id = w.site_id
     WHERE w.id = c.record_id AND w.site_id = c.site_id)
-  WHEN 'work_order_time' THEN (
-    SELECT jsonb_build_object('id', w.id, 'code', w.code, 'name', w.title,
-                              'state', w.status, 'version', 0,
-                              'field_versions', '{}'::jsonb)
-    FROM sync_change ch
-    JOIN work_order w ON w.id::text = ch.payload -> 'fields' ->> 'work_order_id'
-    WHERE ch.change_id = c.change_id AND w.site_id = c.site_id)
+  WHEN 'work_order_time' THEN ${ENTRY_WORK_ORDER_SQL}
+  WHEN 'media' THEN ${ENTRY_WORK_ORDER_SQL}
+  WHEN 'checklist_result' THEN ${ENTRY_WORK_ORDER_SQL}
+  WHEN 'checklist_signoff' THEN ${ENTRY_WORK_ORDER_SQL}
   WHEN 'request' THEN (
     SELECT jsonb_build_object('name', r.description, 'state', r.state,
                               'location_id', r.location_id, 'version', r.version)
@@ -381,6 +393,12 @@ export function createConflictsService({
                       .map((field) => [field, record[field]]),
                   ),
                   version: Number(record.version ?? 0),
+                  asset_retired: record.asset_retired === true,
+                  work_order_id:
+                    WORK_ORDER_ENTRY_TABLES.includes(String(row.table_name)) &&
+                    typeof record.id === "string"
+                      ? record.id
+                      : null,
                 }
               : null,
         })),

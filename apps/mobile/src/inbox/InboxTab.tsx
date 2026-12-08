@@ -11,6 +11,7 @@ import {
   MAX_REJECT_REASON_LENGTH,
   parseConflictCommand,
   rejectReasonProblem,
+  WORK_ORDER_ENTRY_TABLES,
   wasNowOf,
 } from "@hum/session";
 import type { Json } from "@hum/sync";
@@ -130,6 +131,21 @@ export function InboxTab({
   const requestRow = requests?.data.rows.find(
     (r) => requestItemId(r.request.id) === openId,
   );
+  // A Viewer's last Discard (#259, #304): say what happened, then let it go.
+  const [told, setTold] = useState<string | null>(null);
+  useEffect(() => {
+    if (told === null) return;
+    const timer = setTimeout(() => setTold(null), TOLD_MS);
+    return () => clearTimeout(timer);
+  }, [told]);
+  const discarded = () => {
+    if (
+      inbox.discardOnly &&
+      inbox.items.filter((i) => i.kind === "not_applied").length <= 1
+    )
+      setTold(copy.discardedKept);
+  };
+  const notice = told ? <ToldNotice text={told} /> : null;
 
   if (requests && requestRow)
     return (
@@ -187,6 +203,7 @@ export function InboxTab({
             show={show}
             actions={actions}
             onDone={() => onOpen(null)}
+            onDiscarded={discarded}
           />
         ) : (
           <SettledFirstSheet
@@ -207,16 +224,20 @@ export function InboxTab({
     (requests?.data.rows.length ?? 0) === 0
   )
     return (
-      <EmptyState
-        icon="check"
-        title={copy.emptyTitle}
-        body={copy.emptyBody}
-        action={null}
-      />
+      <>
+        {notice}
+        <EmptyState
+          icon="check"
+          title={copy.emptyTitle}
+          body={copy.emptyBody}
+          action={null}
+        />
+      </>
     );
 
   return (
     <>
+      {notice}
       {requests ? (
         <RequestsSection requests={requests} now={now} onOpen={onOpen} />
       ) : null}
@@ -349,6 +370,7 @@ function LateRow({
     closed: copy.editToClosed,
     cancelled: copy.editToCancelled,
     access_ended: copy.afterAccessEnded,
+    completed: copy.afterCompleted,
     signed_off: copy.resultAfterSignOff,
   }[entry.late_reason];
   const received = timeText(entry.client_received_at, new Date(), timeZone);
@@ -597,14 +619,18 @@ function LateSheet({
           accessibilityRole="header"
         >
           {entry.late_reason === "retired"
-            ? copy.lateTitleRetired(noun(entry.table_name))
+            ? WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
+              ? copy.lateTitleAssetRetired
+              : copy.lateTitleRetired(noun(entry.table_name))
             : entry.late_reason === "closed"
               ? copy.lateTitleLocked("closed")
               : entry.late_reason === "cancelled"
                 ? copy.lateTitleLocked("cancelled")
-                : entry.late_reason === "signed_off"
-                  ? copy.resultAfterSignOff
-                  : copy.lateTitleAccess(name)}
+                : entry.late_reason === "completed"
+                  ? copy.lateTitleCompleted(name)
+                  : entry.late_reason === "signed_off"
+                    ? copy.resultAfterSignOff
+                    : copy.lateTitleAccess(name)}
         </HumText>
         <HumText type="body" color={colors.textSecondary}>
           {picked
@@ -681,6 +707,7 @@ function LateSheet({
               closed: copy.closedAt,
               cancelled: copy.cancelledAt,
               access_ended: copy.accessEndedAt,
+              completed: copy.completedAt,
               signed_off: copy.signedOffAt,
             }[entry.late_reason]
           }
@@ -765,6 +792,7 @@ function LateSheet({
                   keep_as_note: copy.keepAsNote,
                   attach_as_note: copy.acceptAndAttach,
                   reopen_then_apply: copy.acceptAndReopen,
+                  attach: copy.acceptAndAttach,
                   apply: copy.accept,
                 }[acceptEffectOf(item)]
               }
@@ -1459,18 +1487,39 @@ function Footer({ text }: { text: string }) {
   );
 }
 
+/** How long the phone says a Viewer's last Discard happened. */
+const TOLD_MS = 4000;
+
+/** A short message read out politely, like the web's toast (#304). */
+function ToldNotice({ text }: { text: string }) {
+  const { colors } = useShell();
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      accessibilityRole="alert"
+      style={[styles.told, { backgroundColor: colors.surfaceSubtle }]}
+    >
+      <HumText type="body" color={colors.textPrimary}>
+        {text}
+      </HumText>
+    </View>
+  );
+}
+
 function NotAppliedSheet({
   item,
   discardOnly,
   show,
   actions,
   onDone,
+  onDiscarded,
 }: {
   item: Extract<InboxItem, { kind: "not_applied" }>;
   discardOnly: boolean;
   show: (value: unknown) => string;
   actions: InboxActions;
   onDone: () => void;
+  onDiscarded?: () => void;
 }) {
   const { colors } = useShell();
   const { refusal } = item;
@@ -1544,6 +1593,7 @@ function NotAppliedSheet({
           <InfoRow
             label={copy.yourDecision}
             value={decisionText(change.fields)}
+            plain={discardOnly}
           />
         </Section>
       ) : null}
@@ -1552,6 +1602,8 @@ function NotAppliedSheet({
           {entered.map(([field, value]) => (
             <InfoRow
               key={field}
+              // Discard-only (#259, #304): plain text, never a button.
+              plain={discardOnly}
               label={labelOf(field)}
               value={
                 field === "outcome" && checklistEntry
@@ -1625,6 +1677,7 @@ function NotAppliedSheet({
               label={copy.discard}
               onPress={() => {
                 actions.discard(change.change_id);
+                onDiscarded?.();
                 onDone();
               }}
             />
@@ -1724,6 +1777,11 @@ function SettledFirstSheet({
 
 const styles = StyleSheet.create({
   page: { gap: spacing.md },
+  told: {
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+  },
   lateSection: {
     marginTop: spacing.sm,
     borderRadius: 12,

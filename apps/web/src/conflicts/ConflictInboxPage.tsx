@@ -459,12 +459,18 @@ export function ConflictInboxPage({
 
   const actOnRefusal = async (change: InboxChange) => {
     if (busy || !online) return;
+    // A Viewer's last Discard ends their minimal Inbox (#259, #304): say so.
+    const lastForViewer =
+      change.op === "discard" &&
+      view?.may_settle_own === false &&
+      (view?.refused.length ?? 0) <= 1;
     setBusy(true);
     const receipt = await send(change);
     setBusy(false);
     if (!receipt)
       notify(copy.offline(clock(new Date().toISOString(), timeZone)));
     else if (receipt.outcome === "refused") notify(copy.failed);
+    else if (lastForViewer) notify(copy.discardedKept);
   };
 
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});

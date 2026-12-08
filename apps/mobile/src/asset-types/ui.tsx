@@ -289,6 +289,7 @@ export function InfoRow({
   menu,
   spoken,
   onPress,
+  plain = false,
 }: {
   label: string;
   detail?: string;
@@ -298,6 +299,11 @@ export function InfoRow({
   menu?: { label: string; onPress: () => void };
   spoken?: string;
   onPress?: () => void;
+  /**
+   * Text only (#304): no press state and no button for VoiceOver or
+   * TalkBack, read as its label and value. For a row nothing can act on.
+   */
+  plain?: boolean;
 }) {
   const { colors, platform, fontScale } = useShell();
   const ios = platform === "ios";
@@ -331,6 +337,23 @@ export function InfoRow({
     </>
   );
   const label_ = spoken ?? [label, detail, value].filter(Boolean).join(", ");
+  if (plain)
+    return (
+      <View style={styles.rowWrap}>
+        <View
+          accessible
+          accessibilityLabel={label_}
+          accessibilityRole="text"
+          style={[
+            styles.row,
+            styles.fill,
+            { minHeight: ios ? 56 : 66, paddingRight: spacing.lg },
+          ]}
+        >
+          {body}
+        </View>
+      </View>
+    );
   return (
     <View style={styles.rowWrap}>
       <Press

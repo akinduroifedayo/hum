@@ -4,6 +4,9 @@ import {
   isNoteEffect,
   type LateReason,
   type ReviewDetail,
+  type WasNow,
+  WORK_ORDER_ENTRY_TABLES,
+  wasNowOf,
 } from "@hum/session";
 import type {
   ConflictsView,
@@ -52,6 +55,7 @@ const WHY_LATE: Record<LateReason, string> = {
   access_ended: copy.afterAccessEnded,
   closed: copy.afterClosed,
   cancelled: copy.afterCancelled,
+  completed: copy.afterCompleted,
   signed_off: copy.afterSignedOff,
 };
 
@@ -63,11 +67,16 @@ const ACCEPT_LABELS: Record<AcceptEffect, string> = {
   keep_as_note: copy.keepAsNote,
   attach_as_note: copy.acceptAndAttach,
   reopen_then_apply: copy.acceptAndReopen,
+  attach: copy.acceptAndAttach,
   apply: copy.accept,
 };
 
 function effectOf(item: ReviewItem): AcceptEffect {
-  return acceptEffect(item.entry, item.record?.state ?? null);
+  return acceptEffect(
+    item.entry,
+    item.record?.state ?? null,
+    item.record?.asset_retired,
+  );
 }
 
 export function acceptLabel(item: ReviewItem): string {
@@ -106,10 +115,52 @@ export function decisionRefusalText(
   return reason === "settled_first" ? copy.settledFirstPill : copy.reviewFailed;
 }
 
+/**
+ * One late entry as a record shows it (#153): what was entered, why it is
+ * late, when it was recorded on the device and when Hum received it. A
+ * device clock ahead of receipt shows the receipt (Foundation rule 13).
+ */
+export interface LateCard {
+  id: string;
+  why: string;
+  name: string;
+  made: string;
+  received: string;
+  madeAhead: boolean;
+  rows: WasNow[];
+}
+
 export interface LateOnRecord {
   open: number;
   itemId: string | null;
   rejected: { by: string; reason: string } | null;
+  /** The open entries this person may read: their own, or every one for a reviewer. */
+  cards: LateCard[];
+}
+
+/** Whether a late entry shows on this record: its own, or for a work order its time, close-out and files (#177). */
+function onRecord(item: ReviewEntry, table: string, id: string): boolean {
+  if (item.entry.table_name === table && item.entry.record_id === id)
+    return true;
+  return (
+    table === "work_order" &&
+    WORK_ORDER_ENTRY_TABLES.includes(item.entry.table_name) &&
+    item.record?.work_order_id === id
+  );
+}
+
+function lateCard(entry: ReviewDetail): LateCard {
+  const made = entry.client_made_at ?? entry.client_received_at;
+  const madeAhead = Date.parse(made) > Date.parse(entry.client_received_at);
+  return {
+    id: entry.id,
+    why: whyLate(entry.late_reason),
+    name: entry.client_name ?? copy.someone,
+    made: madeAhead ? entry.client_received_at : made,
+    received: entry.client_received_at,
+    madeAhead,
+    rows: wasNowOf(entry),
+  };
 }
 
 export function lateOf(
@@ -118,8 +169,8 @@ export function lateOf(
   table: string,
   id: string,
 ): LateOnRecord | null {
-  const entries = (view?.review ?? []).filter(
-    ({ entry }) => entry.table_name === table && entry.record_id === id,
+  const entries = (view?.review ?? []).filter((item) =>
+    onRecord(item, table, id),
   );
   const open = entries.filter(
     ({ entry }) => entry.status === "open" || (entry.detail && entry.pending),
@@ -149,5 +200,12 @@ export function lateOf(
           reason: rejected.reject_reason,
         }
       : null,
+    cards: open.flatMap(({ entry }) =>
+      entry.detail &&
+      entry.status === "open" &&
+      (view?.sees_all || entry.client_person_id === personId)
+        ? [lateCard(entry)]
+        : [],
+    ),
   };
 }

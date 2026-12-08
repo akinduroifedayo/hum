@@ -55,6 +55,13 @@ export interface Change {
    */
   access?: number;
   /**
+   * For an entry on a work order, the field version of its `status` the
+   * device showed when the change was made (#177). Lower than Hum's while
+   * someone else marked it Complete: the author hadn't seen Complete, so the
+   * entry arrives late (WO rule 18). Absent: Hum takes it as seen.
+   */
+  seen_status?: number;
+  /**
    * Why a work order moves in a locked week (#175): on an update of its
    * placement only, 1 to 500 characters after trimming. The week's change
    * record keeps it, as `PATCH /api/work-orders/:id` does online.
@@ -309,6 +316,12 @@ function parseChange(value: unknown, path: string): Change {
     (!Number.isSafeInteger(access) || (access as number) < 0)
   )
     fail(`${path}.access`, "must be a whole number, 0 or more");
+  const seenStatus = value.seen_status;
+  if (
+    seenStatus !== undefined &&
+    (!Number.isSafeInteger(seenStatus) || (seenStatus as number) < 0)
+  )
+    fail(`${path}.seen_status`, "must be a whole number, 0 or more");
   return {
     change_id: text(value.change_id, `${path}.change_id`),
     table,
@@ -325,6 +338,7 @@ function parseChange(value: unknown, path: string): Change {
       : {}),
     ...(resends === undefined ? {} : { resends }),
     ...(access === undefined ? {} : { access: access as number }),
+    ...(seenStatus === undefined ? {} : { seen_status: seenStatus as number }),
     ...(reason === undefined ? {} : { reason }),
   };
 }

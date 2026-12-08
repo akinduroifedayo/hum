@@ -17,6 +17,7 @@ import {
 } from "react";
 import { draftOpen } from "../close-out-draft-model.ts";
 import { closeOutTimeRows } from "../close-out-model.ts";
+import { conflictsCopy } from "../conflicts-copy.ts";
 import type { GuestsApi } from "../guest-api.ts";
 import { guestCopy } from "../guest-copy.ts";
 import {
@@ -28,6 +29,7 @@ import {
 import { preparePhoto } from "../requests/photo.ts";
 import type { DraftPhoto } from "../requests-model.ts";
 import { GuestDock, type GuestPage } from "../shell/Dock.tsx";
+import { Icon } from "../shell/Icon.tsx";
 import { useLayout, useNav } from "../shell/Shell.tsx";
 import { StatusBar } from "../shell/StatusBar.tsx";
 import { Toast, type ToastMessage } from "../shell/Toast.tsx";
@@ -501,6 +503,19 @@ function Work({
       </header>
       {order.status === "complete" ? (
         <p className="guest-note">{guestCopy.waiting}</p>
+      ) : null}
+      {value.guest_rejections?.length ? (
+        <details className="wo-note is-redline">
+          <summary className="guest-group-title">
+            <Icon id="alert" size={16} />
+            {conflictsCopy.needsReview}
+          </summary>
+          <ul>
+            {value.guest_rejections.map(({ id, reason }) => (
+              <li key={id}>{reason}</li>
+            ))}
+          </ul>
+        </details>
       ) : null}
       {order.description ? (
         <p className="guest-body">{order.description}</p>

@@ -99,6 +99,7 @@ export interface MediaItem {
 /** The field a media row names its record by, per record table. */
 const MEDIA_PARENT: Readonly<Record<string, string>> = {
   work_order: "work_order_id",
+  request: "request_id",
 };
 
 export interface NewMedia {
@@ -415,7 +416,10 @@ function mediaItems(
     const refused = entries.findLast((e) => e.receipt?.outcome === "refused");
     const verified = Boolean(row.verified_at) || file?.state === "verified";
     const missing = verified ? null : mediaMissingOf(row);
-    const own = syncStateOf(entries, false);
+    const own = syncStateOf(
+      entries,
+      !verified && entries.some((e) => e.receipt?.outcome === "late"),
+    );
     items.push({
       id,
       data: row,
@@ -917,7 +921,8 @@ export class DeviceStore {
            AND (EXISTS (SELECT 1 FROM server_record r
                         WHERE r.table_name = 'media' AND r.id = f.media_id)
                 OR EXISTS (SELECT 1 FROM outbox o
-                           WHERE o.table_name = 'media' AND o.record_id = f.media_id))`,
+                           WHERE o.table_name = 'media' AND o.record_id = f.media_id
+                             AND json_extract(o.receipt, '$.outcome') IS NOT 'late'))`,
       )?.n ?? 0
     );
   }
@@ -1180,6 +1185,21 @@ export class DeviceStore {
     );
   }
 
+  /**
+   * Changes Hum hasn't answered, oldest first, leaving out any in a try:
+   * what a guest's phone hands to the review queue once their access ended
+   * (#177, `keepForReview`).
+   */
+  unansweredChanges(limit: number): Change[] {
+    return this.db
+      .all<{ change_id: string; change: string }>(
+        "SELECT change_id, change FROM outbox WHERE state <> 'sent' ORDER BY seq",
+      )
+      .filter((row) => !this.sending.has(row.change_id))
+      .slice(0, limit)
+      .map((row) => JSON.parse(row.change) as Change);
+  }
+
   applyReceipts(receipts: Receipt[]): void {
     this.db.transaction(() => {
       this.heardFromHum();
@@ -1347,6 +1367,15 @@ export class DeviceStore {
 
   private serverCopyHolds(entry: OutboxEntry): boolean {
     const { change, receipt } = entry;
+    if (change.table === "media" && receipt?.outcome === "late") {
+      const review = this.serverRecord("sync_conflict", receipt.review_id);
+      const resolution = review?.row.resolution;
+      return (
+        Boolean(
+          resolution && resolution !== "accepted" && !review?.row.undo_until,
+        ) || this.serverRecord("media", change.record_id) !== undefined
+      );
+    }
     return (
       receipt !== null &&
       receipt.outcome !== "refused" &&
@@ -1441,6 +1470,7 @@ export class DeviceStore {
       ...(on_the_spot ? { on_the_spot } : {}),
       ...(reason === undefined ? {} : { reason }),
       ...this.access(),
+      ...this.seenStatus(op, table, recordId, fields),
     };
     this.db.run(
       `INSERT INTO outbox (change_id, table_name, record_id, change, state)
@@ -1462,6 +1492,36 @@ export class DeviceStore {
     if (!row) return null;
     const sites: unknown = JSON.parse(row.value);
     return Array.isArray(sites) && sites.includes(siteId);
+  }
+
+  /**
+   * For an entry on a work order (its field edits and close-out, and time,
+   * checklist entries and files made for it), the field version of the
+   * work order's status this device holds (#177). Hum compares it with its
+   * own to tell whether someone else's Complete reached this device first.
+   */
+  private seenStatus(
+    op: Op,
+    table: string,
+    recordId: string,
+    fields: Record<string, Json>,
+  ): { seen_status?: number } {
+    const order =
+      table === "work_order" || table === "work_order_closeout"
+        ? op === "create" && table === "work_order"
+          ? null
+          : recordId
+        : typeof fields.work_order_id === "string"
+          ? fields.work_order_id
+          : null;
+    if (order === null) return {};
+    const row = this.db.get<{ row: string }>(
+      "SELECT row FROM server_record WHERE table_name = 'work_order' AND id = ?",
+      [order],
+    );
+    if (!row) return {};
+    const versions = (JSON.parse(row.row) as ServerRow).field_versions ?? {};
+    return { seen_status: versions.status ?? 1 };
   }
 
   private access(): { access?: number } {

@@ -580,6 +580,8 @@ export interface WorkOrderDetail {
   closeout: CloseOut | null;
   /** Close-out edits and confirms that arrived late, until decided (#162). */
   late_closeout: LateCloseOut[];
+  /** For an assigned guest, their own finalized review decisions. */
+  guest_rejections?: { id: string; reason: string }[];
   /** Hum's AI draft of the close-out, or null (#165). Hum always sends it. */
   closeout_draft?: CloseOutDraft | null;
   /** Every decision on a drafted field, oldest first (AI rule 6). */
@@ -606,6 +608,16 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
       : closeOutDraftOf(body.closeout_draft);
   if (body.closeout_draft && !draft) return null;
   const aiFields = listOf(body.closeout_ai_fields ?? [], closeOutAiFieldOf);
+  const guestRejections =
+    body.guest_rejections === undefined
+      ? undefined
+      : listOf(body.guest_rejections, (row) =>
+          isObject(row) &&
+          typeof row.id === "string" &&
+          typeof row.reason === "string"
+            ? { id: row.id, reason: row.reason }
+            : null,
+        );
   return order &&
     events &&
     media &&
@@ -613,7 +625,8 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
     time &&
     lateTime &&
     lateCloseOut &&
-    aiFields
+    aiFields &&
+    guestRejections !== null
     ? {
         work_order: order,
         events,
@@ -625,6 +638,7 @@ export function parseWorkOrderDetail(body: unknown): WorkOrderDetail | null {
         late_closeout: lateCloseOut,
         closeout_draft: draft,
         closeout_ai_fields: aiFields,
+        ...(guestRejections ? { guest_rejections: guestRejections } : {}),
       }
     : null;
 }

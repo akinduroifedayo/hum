@@ -79,15 +79,14 @@ export async function fileDigest(
   return mediaDigest(hashes);
 }
 
-export interface Taken {
+export type Taken = ({ workOrderId: string } | { requestId: string }) & {
   siteId: string;
-  workOrderId: string;
   kind: MediaKind;
   /** The file in the person's media folder. */
   path: string;
   byteSize: number;
   durationMs: number | null;
-}
+};
 
 export type AttachResult =
   | { ok: true; media_id: string }
@@ -118,8 +117,8 @@ export async function attachTaken(
   }
   const { media_id } = store.attachMedia({
     siteId: taken.siteId,
-    recordTable: "work_order",
-    recordId: taken.workOrderId,
+    recordTable: "requestId" in taken ? "request" : "work_order",
+    recordId: "requestId" in taken ? taken.requestId : taken.workOrderId,
     path: taken.path,
     fields: {
       kind: taken.kind,

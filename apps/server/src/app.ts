@@ -2544,6 +2544,20 @@ export function createApp({
     });
   }
 
+  // The sender's own refused changes on their request (#304): the token
+  // names the request, the session must be its sender's. Knowing the link
+  // is not enough, and nobody else learns that any exist.
+  app.get("/api/public/requests/:token/refusals", async (c) => {
+    const who = await identify(c, "passive");
+    if (!who.ok) return deny(c, who.error, 401);
+    const token = c.req.param("token");
+    const found =
+      requests && isRequestToken(token)
+        ? await requests.refusals(who.identity.person_id, token)
+        : null;
+    return found ? c.json(found) : c.json({ error: "not_found" }, 404);
+  });
+
   if (labour) {
     const labourError = (c: Context, error: LabourError) =>
       c.json(error, LABOUR_STATUS[error.error]);
@@ -3080,6 +3094,25 @@ export function createApp({
       }),
     ),
   );
+  // A guest whose access Hum ended keeps their queued assigned work in the
+  // review queue (#177, Roles rule 8). The ended session's token is taken
+  // here and nowhere else: it reads nothing and writes only late entries.
+  app.post("/api/sync/ended-guest", async (c) => {
+    const token = bearer(c);
+    const who = token ? await auth.endedGuest(token) : null;
+    if (!who) return deny(c, { error: "signed_out" }, 401);
+    try {
+      const { changes } = parsePushRequest(await c.req.json());
+      const response: PushResponse = {
+        receipts: await sync.pushEndedGuest(who, changes),
+      };
+      return c.json(response);
+    } catch (err) {
+      if (err instanceof ProtocolError || err instanceof SyntaxError)
+        return c.json({ error: err.message }, 400);
+      throw err;
+    }
+  });
   app.post(
     "/api/sync/pull",
     syncRoute(

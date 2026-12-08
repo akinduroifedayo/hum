@@ -1813,6 +1813,18 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.afterClosed": "After it was Closed",
   "web.conflicts-copy.conflictsCopy.afterCancelled": "After it was Cancelled",
   "web.conflicts-copy.conflictsCopy.afterSignedOff": "Recorded after sign-off",
+  "web.conflicts-copy.conflictsCopy.discardedKept":
+    "Change discarded. Hum kept what it has.",
+  "web.conflicts-copy.conflictsCopy.afterCompleted":
+    "Before they saw it marked Complete",
+  "web.conflicts-copy.conflictsCopy.lateTitleCompleted":
+    "Made before {name} saw this work order marked Complete",
+  "web.conflicts-copy.conflictsCopy.workOrderCompleted":
+    "{name} was marked Complete",
+  "web.conflicts-copy.conflictsCopy.lateTitleAssetRetired":
+    "Arrived after this work order’s asset was Retired",
+  "web.conflicts-copy.conflictsCopy.workOrderAssetRetired":
+    "{name}’s asset was Retired",
   "web.conflicts-copy.conflictsCopy.workOrders": "Work orders",
   "web.conflicts-copy.conflictsCopy.lateTitleRetired":
     "Arrived after this {noun} was Retired",
@@ -3266,6 +3278,41 @@ export const web = {
   "web.requests-copy.requestsCopy.reportAgain":
     "Still happening? Report it again",
   "web.requests-copy.requestsCopy.youWrote": "What you wrote",
+  "web.requests-copy.requestsCopy.notApplied": "Not applied",
+  "web.requests-copy.requestsCopy.needsReview": "Needs review",
+  "web.requests-copy.requestsCopy.whatYouEntered": "You entered",
+  "web.requests-copy.requestsCopy.enteredPhoto": "A photo",
+  "web.requests-copy.requestsCopy.enteredRecording": "A recording",
+  "web.requests-copy.requestsCopy.copyText": "Copy what you entered",
+  "web.requests-copy.requestsCopy.correctAndResend": "Correct and resend",
+  "web.requests-copy.requestsCopy.resend": "Resend",
+  "web.requests-copy.requestsCopy.cancel": "Cancel",
+  "web.requests-copy.requestsCopy.discard": "Discard",
+  "web.requests-copy.requestsCopy.discarded":
+    "Change discarded. Hum kept what it has.",
+  "web.requests-copy.requestsCopy.resent": "Sent again. Hum applied it.",
+  "web.requests-copy.requestsCopy.actionFailed":
+    "Hum couldn’t do that. Check your connection and try again.",
+  "web.requests-copy.requestsCopy.sendNewRequest":
+    "If something has changed, send a new request.",
+  "web.requests-copy.requestsCopy.sendNewRequestLink": "New request for {name}",
+  "web.requests-copy.requestsCopy.notSavedAt": "Not saved · {at}",
+  "web.requests-copy.requestsCopy.notAppliedCount": "{count} · newest first",
+  "web.requests-copy.requestsCopy.refusalPrivate":
+    "Only you see this. Discard keeps the request as it is.",
+  "web.requests-copy.requestsCopy.refusalLeavesChange":
+    "Leaving this page discards the change.",
+  "web.requests-copy.requestsCopy.copied": "Copied",
+  "web.requests-copy.requestsCopy.refusedText":
+    "Hum didn’t apply this: the text must be 1 to 2,000 characters.",
+  "web.requests-copy.requestsCopy.refusedDecided":
+    "Hum didn’t apply this: the request was already decided, so it no longer changes.",
+  "web.requests-copy.requestsCopy.refusedRole":
+    "Hum didn’t apply this: your role no longer allows this change.",
+  "web.requests-copy.requestsCopy.refusedGone":
+    "Hum didn’t apply this: the request is no longer there.",
+  "web.requests-copy.requestsCopy.refusedOther":
+    "Hum didn’t apply this change.",
   "web.requests-copy.requestsCopy.photos": "Photos",
   "web.requests-copy.requestsCopy.photoUploading": "Photo still uploading",
   "web.requests-copy.requestsCopy.photoOf": "Photo {n} of {total}",
@@ -4538,4 +4585,17 @@ export const web = {
   "web.closeOut.draft.trying": "Trying again…",
   "web.closeOut.draft.typeFields": "Type the fields",
   "web.closeOut.waitingForYou": "Waiting for you to confirm",
+  "web.requests-copy.requestsCopy.refusedEditTitle":
+    "Your change to what’s wrong wasn’t saved",
+  "web.requests-copy.requestsCopy.refusedPhotosTitle":
+    "Your photo wasn’t saved",
+  "web.requests-copy.requestsCopy.stillOnRequest": "Still on the request",
+  "web.requests-copy.requestsCopy.refusedConnection":
+    "No connection. Your correction is still on this page. Try again before you leave.",
+  "web.requests-copy.requestsCopy.editApproved":
+    "A planner approved this request before your change arrived. A decided request can’t change.",
+  "web.requests-copy.requestsCopy.editMerged":
+    "A planner merged this request before your change arrived. A decided request can’t change.",
+  "web.requests-copy.requestsCopy.editRejected":
+    "A planner rejected this request before your change arrived. A decided request can’t change.",
 } as const satisfies Catalog;

@@ -84,6 +84,7 @@ export interface MediaService {
 interface MediaRow {
   id: string;
   site_id: string;
+  own_request: boolean;
   work_order_id: string | null;
   kind: MediaKind;
   mime_type: string;
@@ -112,7 +113,7 @@ function refusal(err: unknown): MediaError | null {
 
 /**
  * The file, if the person may see its site's records, or it is on a work
- * order assigned to them as a guest (#176). A guest holds no role, so what
+ * order assigned to them as a guest (#176), or on their own request (#304). A guest holds no role, so what
  * the file lets roles do (play anyone's recording, mark Missing, delete)
  * stays closed to them.
  */
@@ -125,7 +126,9 @@ async function visible(
   const found = await db.query<MediaRow>(
     `SELECT m.id, m.site_id, m.work_order_id, m.kind, m.mime_type, m.byte_size, m.part_size,
             m.part_count, m.digest, m.verified_at, m.purged_at, m.deleted_at,
-            m.missing_at, m.missing_by, m.missing_reason, m.created_by
+            m.missing_at, m.missing_by, m.missing_reason, m.created_by,
+            EXISTS (SELECT 1 FROM request r WHERE r.id = m.request_id
+                    AND r.created_by = $1::text AND r.deleted_at IS NULL) AS own_request
      FROM media m JOIN site s ON s.id = m.site_id
      WHERE m.id = $2::uuid
        AND (${siteVisibleTo("$1")} OR EXISTS (
@@ -141,7 +144,9 @@ async function visible(
         site_id: row.site_id,
       })
     : await rolesAt(db, personId, row.site_id);
-  return mayDo(held, "readSiteRecords") ? { row, roles: heldList(held) } : null;
+  return mayDo(held, "readSiteRecords") || row.own_request
+    ? { row, roles: heldList(held) }
+    : null;
 }
 
 async function received(db: Db, id: string): Promise<number[]> {

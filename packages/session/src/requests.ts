@@ -277,6 +277,20 @@ export type NewRequestProblem =
 const DIGEST = /^[0-9a-f]{64}$/;
 
 /**
+ * Why a request's text can't be kept, or null: trimmed, it is 1 to
+ * MAX_REQUEST_TEXT characters with no NUL. The form, a send and a sender's
+ * later edit (#304) all judge it so.
+ */
+export function requestDescriptionProblem(
+  text: string,
+): "blank" | "too_long" | null {
+  if (text.includes("\0")) return "blank";
+  const trimmed = text.trim();
+  if (trimmed === "") return "blank";
+  return trimmed.length > MAX_REQUEST_TEXT ? "too_long" : null;
+}
+
+/**
  * Reads a create's body at the boundary: ids are UUIDs, the text is trimmed
  * and 1 to MAX_REQUEST_TEXT characters, photos are well formed. The photo
  * count and size limits are the site's, so the server checks those next.

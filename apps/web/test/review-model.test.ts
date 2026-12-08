@@ -192,12 +192,23 @@ describe("the web review queue (#77)", () => {
         "asset",
         PUMP,
       ),
-      { open: 1, itemId: null, rejected: null },
+      { open: 1, itemId: null, rejected: null, cards: [] },
     );
     assert.deepEqual(lateOf(queue, "x", "asset", PUMP), {
       open: 1,
       itemId: "r1",
       rejected: null,
+      cards: [
+        {
+          id: "r1",
+          why: "After it was Retired",
+          name: "Pia Planner",
+          made: "2026-12-04T09:00:00Z",
+          received: "2026-12-04T10:00:00Z",
+          madeAhead: false,
+          rows: [{ field: "Make", was: "Old make", now: "New make" }],
+        },
+      ],
     });
     const rejected = view(
       [
@@ -218,6 +229,7 @@ describe("the web review queue (#77)", () => {
       open: 0,
       itemId: null,
       rejected: { by: "Sam Supervisor", reason: "Scrapped" },
+      cards: [],
     });
     const pending = view(
       [
@@ -237,7 +249,101 @@ describe("the web review queue (#77)", () => {
       open: 1,
       itemId: null,
       rejected: null,
+      cards: [],
     });
     assert.equal(lateOf(rejected, "someone-else", "asset", PUMP), null);
+  });
+
+  it("shows a work order its late time, close-out and files, with the device's time apart from Hum's (#177, #153)", () => {
+    const ORDER = "2d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6";
+    const onOrder = { ...retiredPump, state: "closed", work_order_id: ORDER };
+    const entries = view(
+      [
+        {
+          entry: detail("t1", {
+            table_name: "work_order_time",
+            record_id: "3d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6",
+            op: "create",
+            late_was: null,
+            fields: {
+              work_order_id: ORDER,
+              kind: "manual",
+              started_at: "2026-12-04T08:00:00Z",
+              ended_at: "2026-12-04T08:45:00Z",
+            },
+            // The phone's clock was ahead of Hum's.
+            client_made_at: "2026-12-04T10:30:00Z",
+          }),
+          record: onOrder,
+        },
+        {
+          entry: detail("c1", {
+            table_name: "work_order_closeout",
+            record_id: ORDER,
+            late_reason: "completed",
+            late_was: null,
+            fields: { note: "Belt replaced" },
+            client_person_id: "someone-else",
+          }),
+          record: onOrder,
+        },
+        {
+          entry: detail("o1", {
+            table_name: "work_order_time",
+            record_id: "4d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6",
+          }),
+          record: { ...onOrder, work_order_id: "another-order" },
+        },
+      ],
+      false,
+    );
+    const late = lateOf(entries, PIA, "work_order", ORDER);
+    assert.equal(late?.open, 2, "the other work order's entry stays there");
+    // Pia reads her own entry only; she doesn't work the queue.
+    assert.deepEqual(late?.cards, [
+      {
+        id: "t1",
+        why: "After it was Retired",
+        name: "Pia Planner",
+        made: "2026-12-04T10:00:00Z",
+        received: "2026-12-04T10:00:00Z",
+        madeAhead: true,
+        rows: [{ field: "Time worked", was: null, now: "45 min added" }],
+      },
+    ]);
+    const reviewer = lateOf(
+      { ...entries, sees_all: true },
+      "x",
+      "work_order",
+      ORDER,
+    );
+    assert.deepEqual(
+      reviewer?.cards.map((c) => [c.id, c.why]),
+      [
+        ["t1", "After it was Retired"],
+        ["c1", "Before they saw it marked Complete"],
+      ],
+    );
+    assert.equal(
+      acceptLabel({
+        entry: entries.review[0]?.entry as never,
+        record: onOrder,
+      }),
+      "Accept & attach (status unchanged)",
+      "Retired wins over Closed",
+    );
+    // A field edit on it stays a note (Foundation rule 14).
+    assert.equal(
+      acceptLabel({
+        entry: detail("e1", {
+          table_name: "work_order",
+          record_id: ORDER,
+          late_reason: "retired",
+          fields: { description: "Offline field note" },
+        }) as never,
+        record: onOrder,
+      }),
+      "Keep as note (fields unchanged)",
+    );
   });
 });

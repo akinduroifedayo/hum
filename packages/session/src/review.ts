@@ -19,12 +19,17 @@ import {
   readinessStateWords,
 } from "./work-order-readiness.ts";
 
-/** `signed_off`: a checklist result that reached Hum after the sign-off (WO rule 22). */
+/**
+ * `signed_off`: a checklist result that reached Hum after the sign-off (WO
+ * rule 22). `completed`: an entry made before its author's device saw
+ * someone else mark the work order Complete (WO rule 18, #177).
+ */
 export type LateReason =
   | "retired"
   | "access_ended"
   | "closed"
   | "cancelled"
+  | "completed"
   | "signed_off";
 
 const LATE_REASONS: readonly LateReason[] = [
@@ -32,6 +37,7 @@ const LATE_REASONS: readonly LateReason[] = [
   "access_ended",
   "closed",
   "cancelled",
+  "completed",
   "signed_off",
 ];
 
@@ -207,20 +213,61 @@ export const CHECKLIST_TABLES: readonly string[] = [
   "checklist_signoff",
 ];
 
+/**
+ * Entries that belong to one work order (#177): judged by the work order's
+ * status, and by its asset when the asset is Retired.
+ */
+export const WORK_ORDER_ENTRY_TABLES: readonly string[] = [
+  "work_order",
+  "work_order_closeout",
+  "work_order_time",
+  "media",
+  ...CHECKLIST_TABLES,
+];
+
+/**
+ * `attach` writes the entry and leaves the status and any PM cycle outcome
+ * as they are (WO rule 18): time and files on a Cancelled work order, or on
+ * a work order whose asset is Retired.
+ */
 export type AcceptEffect =
   | "keep_as_note"
   | "attach_as_note"
   | "reopen_then_apply"
+  | "attach"
   | "apply";
 
 export function acceptEffect(
   entry: Pick<ReviewDetail, "late_reason" | "table_name">,
   recordState: string | null,
+  assetRetired = false,
 ): AcceptEffect {
+  // A Retired asset wins over Closed (#153): time and files attach, the
+  // rest is kept as a note with its fields unchanged (Foundation rule 14's
+  // label), and the work order is never reopened.
+  if (
+    (entry.late_reason === "retired" || assetRetired) &&
+    WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
+  )
+    return entry.table_name === "work_order_time" ||
+      entry.table_name === "media"
+      ? "attach"
+      : "keep_as_note";
+  // An accepted new file reopens Closed work, and attaches to Cancelled work.
+  if (entry.table_name === "media")
+    return recordState === "closed"
+      ? "reopen_then_apply"
+      : recordState === "cancelled"
+        ? "attach"
+        : "apply";
   // Late time is judged by its work order's status: filed as entered,
   // after a reopen when the work order is Closed (#158, WO rule 18).
   if (entry.table_name === "work_order_time")
-    return recordState === "closed" ? "reopen_then_apply" : "apply";
+    return recordState === "closed"
+      ? "reopen_then_apply"
+      : recordState === "cancelled"
+        ? "attach"
+        : "apply";
   // A checklist result or sign-off, likewise; one on a Cancelled work order
   // is kept as a note (#171).
   if (CHECKLIST_TABLES.includes(entry.table_name))
@@ -243,8 +290,8 @@ export function acceptEffect(
     (entry.table_name === "asset" && recordState === "retired")
   )
     return "keep_as_note";
-  if (onWorkOrder && entry.late_reason === "closed" && recordState === "closed")
-    return "reopen_then_apply";
+  // Closed now, whatever made it late: accepting reopens it first.
+  if (onWorkOrder && recordState === "closed") return "reopen_then_apply";
   return "apply";
 }
 
@@ -368,6 +415,45 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
       },
     ];
   }
+  // Late time (#158, #177): what it does to the time worked, never its ids.
+  if (entry.table_name === "work_order_time") {
+    const { kind, started_at, ended_at } = entry.fields;
+    const minutes =
+      typeof started_at === "string" && typeof ended_at === "string"
+        ? Math.max(
+            0,
+            Math.round(
+              (Date.parse(ended_at) - Date.parse(started_at)) / 60_000,
+            ),
+          )
+        : null;
+    return [
+      {
+        field: t("session.review.wasNowOf.field.time"),
+        was: null,
+        now:
+          kind === "start"
+            ? t("session.review.wasNowOf.now.timerStarted")
+            : kind === "stop"
+              ? t("session.review.wasNowOf.now.timerStopped")
+              : t("session.review.wasNowOf.now.timeAdded", {
+                  minutes: minutes ?? 0,
+                }),
+      },
+    ];
+  }
+  // A late photo or recording (#177): what it is, never its digest or parts.
+  if (entry.table_name === "media")
+    return [
+      {
+        field: t("session.review.wasNowOf.field.file"),
+        was: null,
+        now:
+          entry.fields.kind === "recording"
+            ? t("session.review.wasNowOf.now.recording")
+            : t("session.review.wasNowOf.now.photo"),
+      },
+    ];
   if (entry.table_name === "checklist_signoff")
     return [
       {

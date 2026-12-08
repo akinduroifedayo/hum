@@ -329,12 +329,13 @@ describe("who marks a file Missing (WO rule 20)", () => {
 
     await toComplete(order);
     assert.equal((await close(order)).status, 200);
-    // A file that reaches a Closed work order attaches, but isn't marked there.
+    // New attachment metadata waits in Review after Close. There is no
+    // attached file to mark until the reviewer accepts it (#177).
     const late = await attach(s.id, order, fileOf(randomBytes(1000)));
-    assert.equal(late.receipt.outcome, "applied");
+    assert.equal(late.receipt.outcome, "late");
     const closed = await mark(as("Admin"), late.id, "Lost");
-    assert.equal(closed.status, 409);
-    assert.equal(closed.body.error, "work_order_locked");
+    assert.equal(closed.status, 404);
+    assert.equal(closed.body.error, "not_found");
 
     const cancelled = await workOrder(s.id, s.asset);
     const waiting = await attach(s.id, cancelled, fileOf(randomBytes(1000)));

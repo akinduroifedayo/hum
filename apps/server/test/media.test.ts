@@ -324,7 +324,7 @@ describe("who attaches, and where (#160)", () => {
     assert.equal(fits.receipt.outcome, "applied");
   });
 
-  it("refuses a file on a Cancelled work order", async () => {
+  it("sends a new file on a Cancelled work order to Review (#177, WO rule 18)", async () => {
     const s = await site("Locked Plant");
     const order = await workOrder(s.id, s.asset);
     await call(as("Planner"), "POST", `/api/work-orders/${order}/cancel`, {
@@ -337,7 +337,7 @@ describe("who attaches, and where (#160)", () => {
       order,
       fileOf(randomBytes(10)),
     );
-    assert.equal("detail" in receipt && receipt.detail, "work_order_locked");
+    assert.equal(receipt.outcome, "late", JSON.stringify(receipt));
   });
 });
 

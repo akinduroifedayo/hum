@@ -387,6 +387,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).kind
+           WHEN late_work.order_id IS NOT NULL THEN 'work_order'
            WHEN e.table_name = 'sync_conflict' THEN
              CASE e.after_value ->> 'table_name'
                WHEN 'work_order_closeout' THEN 'work_order'
@@ -412,6 +413,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).id::text
+           WHEN late_work.order_id IS NOT NULL THEN late_work.order_id
            WHEN e.table_name = 'sync_conflict' THEN e.after_value ->> 'record_id'
            WHEN e.table_name = 'sync_change' THEN coalesce(
              (SELECT x.record_id::text FROM sync_conflict x
@@ -424,6 +426,16 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
          AND (e.before_value IS NULL OR k.value IS DISTINCT FROM e.before_value -> k.key)
       ) AS changed
     FROM audit_entry e
+    LEFT JOIN LATERAL (
+      SELECT ch.payload -> 'fields' ->> 'work_order_id' AS order_id
+      FROM sync_change ch
+      WHERE e.table_name = 'sync_conflict'
+        AND e.after_value ->> 'route' = 'review_queue'
+        AND e.after_value ->> 'table_name' IN (
+          'work_order_time', 'media', 'checklist_result', 'checklist_signoff')
+        AND ch.change_id = e.after_value ->> 'change_id'
+        AND ch.site_id = e.site_id
+    ) late_work ON true
     WHERE e.organisation_id = ${org}::uuid
       AND (e.table_name <> 'document_note'
         OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean

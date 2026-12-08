@@ -34,10 +34,12 @@ const INSTANCES = {
   phones: { spec: "HumSync", maxPushes: 3, maxGen: 0 },
   access: { spec: "HumSync", maxPushes: 3, maxGen: 1 },
   clash: { spec: "HumSync", maxPushes: 2, maxGen: 1 },
+  // A contractor guest whose access ends, is restored and ends again (#177).
+  guest: { spec: "HumSync", maxPushes: 2, maxGen: 2 },
   media: { spec: "HumMedia" },
   full: { spec: "HumSync", maxPushes: 3, maxGen: 1 },
 };
-const DEFAULT_INSTANCES = ["phones", "access", "clash", "media"];
+const DEFAULT_INSTANCES = ["phones", "access", "clash", "guest", "media"];
 
 // Each broken variant of the code, the slice that shows it, and the rule it must break.
 const MUTANTS = {
@@ -81,6 +83,19 @@ const MUTANTS = {
     instance: "media",
     breaks: ["NoCloseWhileUploading"],
   },
+  intake_any_session: {
+    instance: "guest",
+    breaks: ["EndedKeepsOnlyQueuedWork"],
+  },
+  intake_applies: {
+    instance: "guest",
+    breaks: ["AppliedThroughReceiptOrReview", "LateEntryKept"],
+  },
+  guest_no_access_check: {
+    instance: "guest",
+    mutant: "no_access_check",
+    breaks: ["EndedUploadsNothing"],
+  },
   media_no_access_check: {
     instance: "media",
     mutant: "no_access_check",
@@ -99,6 +114,8 @@ const WITNESSES = {
   NeverDiscardedAsViewer: "access",
   NeverSettledFirst: "clash",
   NeverLateChoice: "clash",
+  NeverKeptForReview: "guest",
+  NeverKeptAfterSecondEnd: "guest",
   NeverClosedWhileMissing: "media",
   NeverClearedAfterClose: "media",
   NeverLostForGood: "media",
@@ -109,6 +126,8 @@ const WITNESSES = {
 const COVERED = [
   "apps/server/src/sync.ts",
   "apps/server/src/people.ts",
+  "apps/server/src/auth.ts",
+  "packages/db/migrations/0053_late_work_order_entries.sql",
   "apps/server/src/conflicts.ts",
   "apps/mobile/src/inbox/model.ts",
   "packages/sync/src/protocol.ts",
