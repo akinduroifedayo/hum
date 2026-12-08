@@ -30,6 +30,7 @@ import {
   createNameplateService,
   processNameplateProofs,
 } from "./nameplate.ts";
+import { dispatchEvents, pruneNotifications } from "./notifications.ts";
 import { createPeopleService } from "./people.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
@@ -215,6 +216,34 @@ const guestSweep = services
   : undefined;
 void endGuests();
 
+// Notifications (#413): events become inbox rows within a second, and
+// rows past their 90 days go once at start, then daily (rule 11). Push
+// delivery of the new rows comes in a later slice.
+let dispatching = false;
+const dispatchNotifications = async () => {
+  if (!services || dispatching) return;
+  dispatching = true;
+  try {
+    await dispatchEvents(pool);
+  } catch (err) {
+    console.error("could not dispatch notifications:", err);
+  } finally {
+    dispatching = false;
+  }
+};
+const notificationDispatch = services
+  ? setInterval(dispatchNotifications, 1000).unref()
+  : undefined;
+const pruneOld = () =>
+  services &&
+  pruneNotifications(pool).catch((err) =>
+    console.error("could not remove old notifications:", err),
+  );
+const notificationPrune = services
+  ? setInterval(pruneOld, 24 * 60 * 60 * 1000).unref()
+  : undefined;
+void pruneOld();
+
 const server = serve(
   {
     fetch: createApp({
@@ -238,6 +267,8 @@ function shutdown() {
   clearInterval(reviewFinalizer);
   clearInterval(retentionSweep);
   clearInterval(guestSweep);
+  clearInterval(notificationDispatch);
+  clearInterval(notificationPrune);
   server.close(() => {
     pool.end().finally(() => process.exit(0));
   });
