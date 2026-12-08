@@ -1,5 +1,5 @@
 import type { MediaKind } from "@hum/session";
-import type { DeviceStore, ReadPart } from "@hum/sync/device";
+import type { DeleteFile, DeviceStore, ReadPart } from "@hum/sync/device";
 import { Directory, File, FileMode, Paths } from "expo-file-system";
 import { mediaFolderName } from "../sync/person-store.ts";
 import { type AttachResult, attachTaken, type FileLimit } from "./media.ts";
@@ -15,9 +15,15 @@ export const readPart: ReadPart = async (path, offset, length) => {
   }
 };
 
+/** Deletes a file on this phone once Hum verified it (#282); one already gone is fine. */
+export const deleteFile: DeleteFile = async (path) => {
+  const file = new File(path);
+  if (file.exists) file.delete();
+};
+
 /**
  * Keeps a photo or recording in the person's own media folder (Foundation
- * rule 8), then attaches it. A file the site won't take is removed again.
+ * rule 8) until Hum verifies it, then attaches it. A file the site won't take is removed again.
  */
 export async function attachFile(
   store: DeviceStore,

@@ -1997,6 +1997,8 @@ export const web = {
     "Upload stopped. Your file and title are kept. Try again to send the rest.",
   "web.documents-copy.words.noConnection":
     "No connection. Your file and title are kept.",
+  "web.documents-copy.words.noteNoConnection":
+    "No connection. Your note is kept.",
   "web.documents-copy.words.added": "{title} added",
   "web.documents-copy.words.newVersionAdded":
     "v{n} uploaded. It is now the newest.",

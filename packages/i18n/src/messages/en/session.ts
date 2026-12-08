@@ -441,6 +441,7 @@ export const session = {
   "session.role-matrix.roleMatrixGroups.name.6":
     "Documents and work instructions",
   "session.role-matrix.roleMatrixGroups.name.7": "Work orders and requests",
+  "session.role-matrix.roleMatrixGroups.name.8": "Labour and cost",
   "session.role-matrix.roleMatrixQualifier": "Company level only",
   "session.role-matrix.roleMatrixQualifier.2":
     "Creating a site requires company-level Admin",
@@ -512,6 +513,12 @@ export const session = {
     "Build checklists and save checklist templates",
   "session.roles.permissions.confirmCloseOutForTechnician.specLabel":
     "Confirm a close-out for a technician who cannot",
+  "session.roles.permissions.seeLabourCost.specLabel":
+    "See labour rates and labour cost; export time sheets",
+  "session.roles.permissions.setLabourRates.specLabel":
+    "Set labour rates, guest rates and time categories",
+  "session.roles.permissions.correctTimeCategory.specLabel":
+    "Correct a time entry's category, with a reason",
   "session.sample-session.sampleSession.person.name": "Dana Reyes",
   "session.sample-session.sampleSession.sites.name": "Dallas Plant 02",
   "session.sample-session.sampleSession.sites.name.2": "Tulsa Plant 01",
@@ -609,6 +616,9 @@ export const session = {
   "session.work-order-readiness.readinessStateWords": "Doesn't apply",
   "session.work-order-readiness.readinessStateWords.2": "Met",
   "session.work-order-readiness.readinessStateWords.3": "Not met",
+  "session.labour-cost.DEFAULT_TIME_CATEGORIES.normal": "Normal",
+  "session.labour-cost.DEFAULT_TIME_CATEGORIES.overtime": "Overtime",
+  "session.labour-cost.DEFAULT_TIME_CATEGORIES.travel": "Travel",
   "session.work-order-time.DEFAULT_HOLD_REASONS": "Waiting for parts",
   "session.work-order-time.DEFAULT_HOLD_REASONS.2": "Machine access",
   "session.work-order-time.DEFAULT_HOLD_REASONS.3": "Vendor",

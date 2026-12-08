@@ -308,6 +308,24 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "editSites",
   },
+  // Labour cost (#416). Rates and money follow rule 7 (`labourAccess`).
+  "GET /api/sites/:siteId/time-categories": read,
+  "GET /api/sites/:siteId/labour": {
+    kind: "anyOf",
+    actions: ["seeLabourCost", "setLabourRates"],
+    why: "a Manager or Admin reads the site's rates; an Admin also sets them (Labour and other cost rules 1 and 7)",
+  },
+  "PUT /api/sites/:siteId/labour": { kind: "action", action: "setLabourRates" },
+  "POST /api/sites/:siteId/labour-rates": {
+    kind: "action",
+    action: "setLabourRates",
+  },
+  // Hours for every reader; money only by rule 7; a guest sees their own time.
+  "GET /api/work-orders/:id/labour": readAssigned,
+  "POST /api/work-order-time/:id/category": {
+    kind: "action",
+    action: "correctTimeCategory",
+  },
   "PUT /api/work-orders/:id/readiness/:check": {
     kind: "action",
     action: "chooseReadinessChecks",

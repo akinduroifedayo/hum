@@ -514,34 +514,53 @@ export const MAX_TIME_ENTRY_MS = 24 * 60 * 60 * 1000;
 
 export type TimeEntryInput =
   | { kind: "start"; at?: string }
-  | { kind: "stop"; at?: string; reason?: PersonStopReason }
-  | { kind: "manual"; started_at: string; ended_at: string };
+  | {
+      kind: "stop";
+      at?: string;
+      reason?: PersonStopReason;
+      /** The time category (#416); none is Normal. */
+      category?: string;
+    }
+  | { kind: "manual"; started_at: string; ended_at: string; category?: string };
 
 /**
  * A time entry from the API: a timer start or stop (Hum's clock), or a
  * stretch added by hand, ending after it starts and at most 24 hours long.
+ * A stop or a stretch may name its time category (#416).
  */
 export function parseTimeEntryInput(value: unknown): TimeEntryInput | null {
   if (!isObject(value)) return null;
   const { kind } = value;
-  if (kind === "start" || kind === "stop") {
-    if (exactKeys(value, ["kind"])) return { kind };
+  const category =
+    typeof value.category === "string" && KEY.test(value.category)
+      ? value.category
+      : undefined;
+  if ("category" in value && (kind === "start" || category === undefined))
+    return null;
+  const keys = (names: string[]) =>
+    exactKeys(value, category === undefined ? names : [...names, "category"]);
+  if (kind === "start") return keys(["kind"]) ? { kind } : null;
+  if (kind === "stop") {
+    const withCategory = category === undefined ? {} : { category };
+    if (keys(["kind"])) return { kind, ...withCategory };
     const reason = personStopReasons.find((r) => r === value.reason);
-    return kind === "stop" && reason && exactKeys(value, ["kind", "reason"])
-      ? { kind, reason }
+    return reason && keys(["kind", "reason"])
+      ? { kind, reason, ...withCategory }
       : null;
   }
-  if (
-    kind !== "manual" ||
-    !exactKeys(value, ["kind", "started_at", "ended_at"])
-  )
+  if (kind !== "manual" || !keys(["kind", "started_at", "ended_at"]))
     return null;
   const started = time(value.started_at);
   const ended = time(value.ended_at);
   if (!started || !ended) return null;
   const length = Date.parse(ended) - Date.parse(started);
   if (length <= 0 || length > MAX_TIME_ENTRY_MS) return null;
-  return { kind, started_at: started, ended_at: ended };
+  return {
+    kind,
+    started_at: started,
+    ended_at: ended,
+    ...(category === undefined ? {} : { category }),
+  };
 }
 
 /**
@@ -576,6 +595,13 @@ export interface TimeInterval {
   stop_reason: StopReason | null;
   /** It overlaps a hold: kept exactly as entered, never trimmed (#158). */
   while_on_hold: boolean;
+  /**
+   * The entries its cost reads (#416): the start fixes the rate, the stop
+   * the category. Time added by hand is one entry, so both are its id. Null
+   * for a stop still queued on a phone.
+   */
+  start_id: string | null;
+  stop_id: string | null;
 }
 
 export interface PersonTime {
@@ -600,13 +626,20 @@ export interface TimeSheet {
 const ms = (iso: string) => Date.parse(iso);
 
 type Mark =
-  | { at: number; createdAt: number; kind: "start"; initial: boolean }
+  | {
+      at: number;
+      createdAt: number;
+      kind: "start";
+      initial: boolean;
+      id: string;
+    }
   | {
       at: number;
       createdAt: number;
       kind: "stop";
       hold: string | null;
       reason: StopReason;
+      id: string | null;
     };
 
 // The initial on-the-spot timer precedes every stop. A regular resume can follow a switch.
@@ -657,6 +690,7 @@ export function timeSheet(
             createdAt: ms(e.created_at),
             kind: "start",
             initial: e.id === e.work_order_id,
+            id: e.id,
           });
         if (e.kind === "stop" && e.ended_at) {
           if (e.hold_id !== null && undone.has(e.hold_id)) continue;
@@ -666,6 +700,7 @@ export function timeSheet(
             kind: "stop",
             hold: e.hold_id,
             reason: e.stop_reason ?? (e.hold_id ? "hold" : "stopped_by_me"),
+            id: e.id,
           });
         }
       }
@@ -677,6 +712,7 @@ export function timeSheet(
             kind: "stop",
             hold: h.id,
             reason: "hold",
+            id: null,
           });
       for (const at of completions)
         marks.push({
@@ -685,6 +721,7 @@ export function timeSheet(
           kind: "stop",
           hold: null,
           reason: "completed",
+          id: null,
         });
       marks.sort(
         (a, b) =>
@@ -698,11 +735,17 @@ export function timeSheet(
         to: number | null;
         hold: string | null;
         reason: StopReason | null;
+        startId: string;
+        stopId: string | null;
       }> = [];
       let running: number | null = null;
+      let runningId = "";
       for (const m of marks) {
         if (m.kind === "start") {
-          if (running === null) running = m.at;
+          if (running === null) {
+            running = m.at;
+            runningId = m.id;
+          }
           continue;
         }
         if (running !== null) {
@@ -711,6 +754,8 @@ export function timeSheet(
             to: Math.max(m.at, running),
             hold: m.hold,
             reason: m.reason,
+            startId: runningId,
+            stopId: m.id,
           });
           running = null;
           continue;
@@ -726,10 +771,18 @@ export function timeSheet(
           last.to = m.at;
           last.hold = null;
           last.reason = m.reason;
+          last.stopId = m.id;
         }
       }
       if (running !== null)
-        timers.push({ from: running, to: null, hold: null, reason: null });
+        timers.push({
+          from: running,
+          to: null,
+          hold: null,
+          reason: null,
+          startId: runningId,
+          stopId: null,
+        });
 
       const intervals: TimeInterval[] = [
         ...timers.map((t) => ({
@@ -739,6 +792,8 @@ export function timeSheet(
           stopped_by_hold: t.hold,
           stop_reason: t.reason,
           while_on_hold: onHold(t.from, t.to ?? nowMs),
+          start_id: t.startId,
+          stop_id: t.stopId,
         })),
         ...own
           .filter((e) => e.kind === "manual")
@@ -752,6 +807,8 @@ export function timeSheet(
               ms(e.started_at as string),
               ms(e.ended_at as string),
             ),
+            start_id: e.id,
+            stop_id: e.id,
           })),
       ].sort((a, b) => ms(a.started_at) - ms(b.started_at));
 

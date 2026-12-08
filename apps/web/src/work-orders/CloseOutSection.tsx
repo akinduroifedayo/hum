@@ -787,7 +787,7 @@ function TimeRows({
               {row.label}
               <span className="co-muted"> · {row.detail}</span>
             </span>
-            <span className="co-time-value wo-mono">{row.value}</span>
+            <span className="co-time-value wo-mono-reading">{row.value}</span>
           </li>
         ))}
       </ul>

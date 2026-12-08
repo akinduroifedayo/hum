@@ -11,6 +11,7 @@ import {
   type PreparedFile,
   percentOf,
   prepareFile,
+  showsSend,
   type UploadPorts,
   uploadFile,
 } from "../documents-model.ts";
@@ -253,7 +254,7 @@ export function AddDocument({
             {phase.message}
           </p>
         ) : null}
-        {online || sending ? null : (
+        {showsSend(online, sending) ? null : (
           <p className="doc-muted" role="status">
             {words.noConnection}
           </p>
@@ -267,7 +268,7 @@ export function AddDocument({
           >
             {words.cancel}
           </button>
-          {online || sending ? (
+          {showsSend(online, sending) ? (
             <button
               type="submit"
               className="hum-btn"

@@ -500,6 +500,11 @@ export const workOrderCopy = {
   playVoiceNote: (length: string) =>
     t("mobile.work-orders.copy.workOrderCopy.playVoiceNote", { length }),
   pauseVoiceNote: t("mobile.work-orders.copy.workOrderCopy.pauseVoiceNote"),
+  playbackPosition: (position: string, length: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.playbackPosition", {
+      position,
+      length,
+    }),
   uploadingVerified: (verified: number, total: number) =>
     t("mobile.work-orders.copy.workOrderCopy.uploadingVerified.3", {
       verified,

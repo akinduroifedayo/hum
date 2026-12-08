@@ -647,6 +647,11 @@ export function PlannerWeekPage({
         : item === "unlock"
           ? weekCopy.unlockWeek
           : weekCopy.scheduleChanges(scheduleChangesCount(weekView));
+  /** The same icon in the wide header and in Week options; Draft week has none. */
+  const weekActionIcon = (item: keyof typeof weekActions) =>
+    item === "draft" ? null : (
+      <Icon id={item === "changes" ? "history" : "lock"} size={16} />
+    );
   const optionItems = headerItems.filter(
     (item): item is keyof typeof weekActions => item in weekActions,
   );
@@ -870,12 +875,7 @@ export function PlannerWeekPage({
                 disabled={item === "draft" && draft.state.kind === "preparing"}
                 onClick={weekActions[item]}
               >
-                {item === "draft" ? null : (
-                  <Icon
-                    id={item === "changes" ? "history" : "lock"}
-                    size={16}
-                  />
-                )}
+                {weekActionIcon(item)}
                 {weekActionLabel(item)}
                 {item === "draft" ? <ProposalMark /> : null}
               </button>
@@ -908,6 +908,7 @@ export function PlannerWeekPage({
                           weekActions[item]();
                         }}
                       >
+                        {weekActionIcon(item)}
                         {weekActionLabel(item)}
                         {item === "draft" ? <ProposalMark /> : null}
                       </button>

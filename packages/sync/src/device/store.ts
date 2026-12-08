@@ -87,7 +87,7 @@ export interface MediaItem {
   data: Record<string, Json>;
   verified: boolean;
   sync: SyncState;
-  /** The file on this device, if it was taken here. */
+  /** The file on this device, if it was taken here and Hum hasn't verified it yet. */
   path: string | null;
   acked: number;
   refusal: RefusedChange | null;
@@ -432,7 +432,8 @@ function mediaItems(
             : verified || (missing && file?.state !== "sending")
               ? "synced"
               : "uploading",
-      path: file?.path ?? null,
+      // An empty path: Hum verified it and this device deleted its copy (#282).
+      path: file?.path || null,
       acked: file?.acked ?? 0,
       refusal: refused ? refusalOf(refused) : null,
       failure: file?.state === "failed" ? file.failure : null,
@@ -937,6 +938,21 @@ export class DeviceStore {
          state = CASE WHEN ? THEN 'verified' ELSE state END
        WHERE media_id = ? AND state = 'sending'`,
       [answer.received, answer.verified ? 1 : 0, mediaId],
+    );
+  }
+
+  /** Files Hum verified whose copy is still on this device (#282). */
+  verifiedCopies(): { media_id: string; path: string }[] {
+    return this.db.all<{ media_id: string; path: string }>(
+      "SELECT media_id, path FROM media_file WHERE state = 'verified' AND path <> '' ORDER BY rowid",
+    );
+  }
+
+  /** Forgets a verified file's copy once it is deleted: it reads from Hum from now on (#282). */
+  copyDeleted(mediaId: string): void {
+    this.db.run(
+      "UPDATE media_file SET path = '' WHERE media_id = ? AND state = 'verified'",
+      [mediaId],
     );
   }
 

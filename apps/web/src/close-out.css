@@ -19,9 +19,10 @@
 .co-head h2 {
   margin: 0;
 }
-.co-head h2:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+/* #403: headings take focus from code only (tabindex=-1); no ring. Controls keep theirs. */
+.co-head h2[tabindex="-1"]:focus,
+.co-panel-title[tabindex="-1"]:focus {
+  outline: none;
 }
 .co-needs,
 .co-count,
@@ -316,10 +317,6 @@
 }
 .co-panel-title {
   margin: 0;
-}
-.co-panel-title:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 .co-panel .co-field {
   max-width: 480px;

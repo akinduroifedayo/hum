@@ -3,11 +3,23 @@ import {
   type PushRequest,
   type PushResponse,
 } from "../protocol.ts";
-import { type MediaTransport, type ReadPart, uploadMedia } from "./media.ts";
+import {
+  type DeleteFile,
+  type MediaTransport,
+  pruneVerifiedFiles,
+  type ReadPart,
+  uploadMedia,
+} from "./media.ts";
 import type { DeviceStore } from "./store.ts";
 import { type Transport, TransportError } from "./transport.ts";
 
 const MAX_FLAG_PHOTOS_PER_PUSH = 2;
+
+interface EngineMedia {
+  transport: MediaTransport;
+  readPart: ReadPart;
+  deleteFile?: DeleteFile;
+}
 
 /**
  * Hands a guest's unanswered changes to Hum once their access ended (#177,
@@ -43,16 +55,17 @@ export class SyncEngine {
   private readonly store: DeviceStore;
   private readonly transport: Transport;
   private readonly batchSize: number;
-  private readonly media:
-    | { transport: MediaTransport; readPart: ReadPart }
-    | undefined;
+  private readonly media: EngineMedia | undefined;
 
-  /** With `media`, it also uploads the files of photos and recordings (#160). */
+  /**
+   * With `media`, it also uploads the files of photos and recordings (#160),
+   * and with its `deleteFile`, deletes each copy Hum verified (#282).
+   */
   constructor(
     store: DeviceStore,
     transport: Transport,
     batchSize = 50,
-    media?: { transport: MediaTransport; readPart: ReadPart },
+    media?: EngineMedia,
   ) {
     this.store = store;
     this.transport = transport;
@@ -62,16 +75,20 @@ export class SyncEngine {
 
   /**
    * Sends the files of photos and recordings whose details Hum holds, after
-   * a push. False when the connection failed.
+   * a push, then deletes the copies Hum verified. False when the connection
+   * failed.
    */
   async uploadMedia(signal?: AbortSignal): Promise<boolean> {
     if (!this.media || signal?.aborted) return !signal?.aborted;
-    return uploadMedia(
+    const sent = await uploadMedia(
       this.store,
       this.media.transport,
       this.media.readPart,
       signal,
     );
+    if (this.media.deleteFile && !signal?.aborted)
+      await pruneVerifiedFiles(this.store, this.media.deleteFile);
+    return sent;
   }
 
   /**

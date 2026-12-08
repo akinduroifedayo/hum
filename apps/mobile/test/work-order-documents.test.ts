@@ -568,6 +568,7 @@ describe("actions by role and connection", () => {
       assert.deepEqual(waitingEntry(after, true, "loto-v3"), {
         kind: "review",
         version: { version_id: "loto-v4", number: 4 },
+        icon: "file",
       });
     });
 
@@ -674,9 +675,33 @@ describe("actions by role and connection", () => {
       assert.deepEqual(waitingEntry(row, true), {
         kind: "review",
         version: { version_id: "loto-v3", number: 3 },
+        icon: "file",
       });
       assert.equal(waitingEntry(row, true, "loto-v3"), null);
       assert.equal(copy.review(3), "Review v3");
+    });
+
+    it("shows the waiting version's own file icon, not the open version's", () => {
+      const waiting = row?.waiting;
+      assert.ok(row && waiting);
+      const waitingAs = (mime_type: string | undefined) =>
+        waitingEntry({ ...row, waiting: { ...waiting, mime_type } }, true);
+      assert.equal(row.open.mime_type, "application/pdf");
+      assert.equal(waitingAs("image/png")?.kind, "review");
+      assert.deepEqual(waitingAs("image/png"), {
+        kind: "review",
+        version: { version_id: "loto-v3", number: 3 },
+        icon: "image",
+      });
+      assert.equal(
+        (waitingAs("application/pdf") as { icon?: string } | null)?.icon,
+        "file",
+      );
+      // An older answer that omits the type: the plain file icon.
+      assert.equal(
+        (waitingAs(undefined) as { icon?: string } | null)?.icon,
+        "file",
+      );
     });
 
     it("is hidden offline and when nothing waits", () => {

@@ -2876,6 +2876,8 @@ export const mobile = {
   "mobile.work-orders.copy.workOrderCopy.playVoiceNote":
     "Play voice note, {length}",
   "mobile.work-orders.copy.workOrderCopy.pauseVoiceNote": "Pause voice note",
+  "mobile.work-orders.copy.workOrderCopy.playbackPosition":
+    "{position} / {length}",
   "mobile.work-orders.copy.workOrderCopy.uploadingVerified": "file",
   "mobile.work-orders.copy.workOrderCopy.uploadingVerified.2": "files",
   "mobile.work-orders.copy.workOrderCopy.uploadingVerified.3":

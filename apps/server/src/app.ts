@@ -48,6 +48,7 @@ import {
   parseAddPersonRequest,
   parseAssetCommand,
   parseAuditFilter,
+  parseCategoryCorrection,
   parseChecklistResultInput,
   parseChecklistSignoffInput,
   parseChecklistStepChanges,
@@ -61,6 +62,8 @@ import {
   parseInviteGuestRequest,
   parseLabelPrintRequest,
   parseLabelToken,
+  parseLabourRateInput,
+  parseLabourSettingInput,
   parseNewRequest,
   parsePriorityChange,
   parsePrioritySetting,
@@ -138,6 +141,7 @@ import {
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import type { LabelsService } from "./labels.ts";
+import type { LabourError, LabourService } from "./labour.ts";
 import type { LocationsService } from "./locations.ts";
 import type { MainPhotoFile } from "./main-photo.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
@@ -181,6 +185,24 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const MAX_EMAIL = 320;
 const MAX_PASSWORD = 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const LABOUR_STATUS: Record<LabourError["error"], ContentfulStatusCode> = {
+  not_found: 404,
+  role_refused: 403,
+  invalid: 400,
+  labour_changed: 409,
+  labour_rate_backdated: 400,
+  labour_rate_person_invalid: 400,
+  labour_rate_role_refused: 403,
+  time_category_name_taken: 409,
+  time_category_normal_kept: 409,
+  time_category_kept: 409,
+  time_category_changed: 409,
+  time_category_unchanged: 409,
+  time_category_not_correctable: 409,
+  time_category_role_refused: 403,
+  work_order_time_category_invalid: 409,
+};
 
 type SetupText = Exclude<
   SetupField,
@@ -835,6 +857,8 @@ export function createApp({
     requestSuggestions?: ReturnType<typeof createRequestSuggestions>;
     /** Without it, the Draft week routes don't exist. */
     weekDrafts?: WeekDraftsService;
+    /** Without it, the labour cost routes don't exist (#416). */
+    labour?: LabourService;
     /** Without it, the nameplate reading routes don't exist. */
     nameplate?: NameplateService;
     /** Without it, no site drafts close-outs and Try again answers AI off (#165). */
@@ -871,6 +895,7 @@ export function createApp({
     requestSuggestions,
     weekDrafts,
     nameplate,
+    labour,
   } = services;
 
   app.use("/api/*", csrf());
@@ -2532,6 +2557,68 @@ export function createApp({
         : null;
     return found ? c.json(found) : c.json({ error: "not_found" }, 404);
   });
+
+  if (labour) {
+    const labourError = (c: Context, error: LabourError) =>
+      c.json(error, LABOUR_STATUS[error.error]);
+    const labourRequest = async (c: Context, param: string) => {
+      const who = await identify(c);
+      if (!who.ok) return { answer: deny(c, who.error, 401) };
+      const id = c.req.param(param);
+      if (!id || !UUID.test(id))
+        return { answer: labourError(c, { error: "not_found" }) };
+      return { personId: who.identity.person_id, id: id.toLowerCase() };
+    };
+
+    app.get("/api/sites/:siteId/time-categories", async (c) => {
+      const req = await labourRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const result = await labour.categories(req.personId, req.id);
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
+    app.get("/api/sites/:siteId/labour", async (c) => {
+      const req = await labourRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const result = await labour.site(req.personId, req.id);
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
+    app.put("/api/sites/:siteId/labour", async (c) => {
+      const req = await labourRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const input = parseLabourSettingInput(await readBody(c));
+      if (!input) return c.json({ error: "bad_request" }, 400);
+      const result = await labour.saveSetting(req.personId, req.id, input);
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
+    app.post("/api/sites/:siteId/labour-rates", async (c) => {
+      const req = await labourRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const input = parseLabourRateInput(await readBody(c));
+      if (!input) return c.json({ error: "bad_request" }, 400);
+      const result = await labour.setRate(req.personId, req.id, input);
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
+    app.get("/api/work-orders/:id/labour", async (c) => {
+      const req = await labourRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await labour.workOrder(req.personId, req.id);
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
+    app.post("/api/work-order-time/:id/category", async (c) => {
+      const req = await labourRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const input = parseCategoryCorrection(await readBody(c));
+      if (!input) return c.json({ error: "bad_request" }, 400);
+      if ("error" in input) return c.json(input, 400);
+      const result = await labour.correct(req.personId, req.id, input);
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+  }
 
   if (requests) {
     const requestsError = (c: Context, error: RequestsError) =>

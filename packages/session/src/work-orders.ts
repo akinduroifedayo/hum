@@ -241,6 +241,8 @@ export const WORK_ORDER_REFUSALS = [
   "work_order_time_invalid",
   "work_order_time_kept",
   "work_order_time_not_own",
+  // Labour cost (#416): a stop or added time naming a category the site doesn't offer.
+  "work_order_time_category_invalid",
   // Close-out by hand (#162).
   "work_order_closeout_no_checklist",
   "work_order_closeout_incomplete",

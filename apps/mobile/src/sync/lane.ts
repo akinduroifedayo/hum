@@ -1,4 +1,5 @@
 import {
+  type DeleteFile,
   type DeviceStore,
   type MediaParts,
   type MediaTransport,
@@ -84,6 +85,8 @@ export function syncLane(options: {
   transport: Transport & MediaTransport;
   /** Reads a photo's or recording's file; without it no files upload (#160). */
   readPart?: ReadPart;
+  /** Deletes a file's copy once Hum verifies it; without it copies stay (#282). */
+  deleteFile?: DeleteFile;
   linkUp: boolean;
   active: boolean;
   onStatus: (status: LaneStatus) => void;
@@ -225,6 +228,7 @@ export function syncLane(options: {
   const media = options.readPart
     ? {
         readPart: options.readPart,
+        deleteFile: options.deleteFile,
         transport: {
           async mediaParts(id: string) {
             sendingFile();
