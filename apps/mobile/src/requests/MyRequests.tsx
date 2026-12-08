@@ -412,27 +412,6 @@ function RequestPage({
 
   return (
     <View style={styles.list}>
-      <View style={[styles.card, palette]}>
-        <HumText
-          type="title-section"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-        >
-          {place?.name ?? words.thisLabel}
-        </HumText>
-        {place?.code ? <LabelCode code={place.code} /> : null}
-        <View style={styles.trailingLarge}>
-          <RowPill pill={decisionPill(request.state)} />
-        </View>
-        {status ? (
-          <HumText type="body" color={colors.textSecondary}>
-            {t("mobile.requests.mine.linkedStatus", {
-              status: workOrderStatusLabels[status],
-            })}
-          </HumText>
-        ) : null}
-      </View>
-      <PhoneRequesterMessages record={{ table: "request", id: request.id }} />
       {notice ? (
         <HumText
           accessibilityLiveRegion="polite"
@@ -640,6 +619,24 @@ function RequestPage({
         </View>
       ) : null}
       <View style={[styles.card, palette]}>
+        <HumText
+          type="title-section"
+          color={colors.textPrimary}
+          accessibilityRole="header"
+        >
+          {place?.name ?? words.thisLabel}
+        </HumText>
+        {place?.code ? <LabelCode code={place.code} /> : null}
+        <View style={styles.trailingLarge}>
+          <RowPill pill={decisionPill(request.state)} />
+        </View>
+        {status ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {t("mobile.requests.mine.linkedStatus", {
+              status: workOrderStatusLabels[status],
+            })}
+          </HumText>
+        ) : null}
         <HumText selectable type="body" color={colors.textPrimary}>
           {request.description}
         </HumText>
@@ -669,6 +666,7 @@ function RequestPage({
           />
         ) : null}
       </View>
+      <PhoneRequesterMessages record={{ table: "request", id: request.id }} />
       {camera ? (
         <PhotoCamera
           onClose={() => setCamera(false)}
