@@ -155,6 +155,8 @@ At each milestone end, before the milestone check:
 
 - A **design proposal** (a new screen, pattern or look that `DESIGN.md` doesn't already settle) goes to the product lead with its image, and Ife sees it before anyone builds it. A redraw that only applies the locked `DESIGN.md` goes straight to the builder.
 - The QA lead runs **release checks** (physical phones, spoken screen readers, store builds) when the product lead calls them.
+- **Design before build (Ife, 2026-12-08).** A ticket with new or changed screens starts only once its `DESIGN.md` section is merged on `main`. If the section is missing or incomplete, the lane takes its next ticket and tells the product lead, who asks the design lead.
+- **Design version in every screen PR (Ife, 2026-12-08).** A PR that changes screens names, in its description, the `DESIGN.md` sections it follows and the `main` commit it read them at: `Design: DESIGN.md <section> @ <sha>`. Before posting a verdict, the verifier runs `git diff <sha>..origin/main -- DESIGN.md`. If a named section has changed, the PR is brought up to date before merge.
 
 ### Machine limits (Ife, 2026-12-06)
 
