@@ -31,10 +31,14 @@ import {
   criticalityLevels,
   DEFAULT_HOLD_REASONS,
   defaultCloseOutSetting,
+  defaultLabourSetting,
   defaultPrioritySetting,
   firstNameOf,
   type HoldReason,
   isRole,
+  type LabourAccess,
+  type LabourSetting,
+  labourAccess,
   type NameplateLedgerField,
   nameplateAiLine,
   nameplateAiSummary,
@@ -44,6 +48,7 @@ import {
   type ProposalField,
   parseCloseOutSetting,
   parseHoldReasons,
+  parseLabourSetting,
   parseNameplateLedger,
   parsePrioritySetting,
   pickLists,
@@ -65,6 +70,7 @@ import type { Pool, PoolClient } from "pg";
 import {
   actAs,
   type HeldRoles,
+  heldList,
   mayDo,
   mayManagePeople,
   rolesAt,
@@ -80,6 +86,10 @@ import {
   showValue,
 } from "./audit-columns.ts";
 import { AUTO_CLOSE_ACTOR } from "./close-out.ts";
+import { csvCell } from "./csv.ts";
+import { readLabourSetting } from "./labour.ts";
+
+export { csvCell };
 
 /**
  * The audit trail (#74, Foundation rule 13): a site's trail and each
@@ -154,7 +164,7 @@ const DOCUMENT_OWNER_SQL = `hum_document_owner(CASE WHEN e.table_name = 'documen
 /** A site's settings and locked weeks (#175): their entries are about the site. */
 // i18n-ignore: SQL syntax and audit codes
 const SITE_SETTING_SQL =
-  "('site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week')";
+  "('site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate')";
 
 const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
@@ -168,7 +178,16 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "site_shift",
   "site_crew",
   "planner_week",
+  "site_labour_setting",
+  "labour_rate",
+  "work_order_time_cost",
   ...DOCUMENT_TABLES,
+];
+/** Labour cost entries (#416): worded for each reader by rule 7. */
+const LABOUR_TABLES = [
+  "site_labour_setting",
+  "labour_rate",
+  "work_order_time_cost",
 ];
 /** Columns that are bookkeeping, never a field of the change. */
 const INTERNAL = [
@@ -222,6 +241,8 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'site_priority_setting' THEN 'Settings' WHEN 'site_hold_reasons' THEN 'Settings'
   WHEN 'site_closeout_setting' THEN 'Settings'
   WHEN 'site_shift' THEN 'Settings' WHEN 'site_crew' THEN 'Settings'
+  WHEN 'site_labour_setting' THEN 'Settings' WHEN 'labour_rate' THEN 'Settings'
+  WHEN 'work_order_time_cost' THEN 'Work orders'
   WHEN 'sync_conflict' THEN 'Conflicts and review'
   WHEN 'sync_change' THEN 'Conflicts and review'
   WHEN 'equipment_flag' THEN 'Flags'
@@ -242,7 +263,7 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff',
-                        'closeout_draft', 'closeout_ai_field') THEN 'Work'
+                        'closeout_draft', 'closeout_ai_field', 'work_order_time_cost') THEN 'Work'
   WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN 'Documents'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
@@ -270,6 +291,10 @@ interface Viewer {
   held: HeldRoles;
   /** Manages people at the site: sees emails and sign-in entries. */
   people: boolean;
+  /** What labour money they may see here (rule 7), the site's currency and categories. */
+  labour: LabourAccess;
+  currency: string;
+  labourSetting: LabourSetting;
 }
 
 const mayReadCompanyDocumentNotes = ({ company }: HeldRoles) =>
@@ -382,7 +407,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
            WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff',
-                                 'closeout_draft', 'closeout_ai_field') THEN 'work_order'
+                                 'closeout_draft', 'closeout_ai_field', 'work_order_time_cost') THEN 'work_order'
            WHEN e.table_name = 'asset_downtime' THEN 'asset'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
@@ -407,7 +432,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ${SITE_SETTING_SQL}
              THEN e.after_value ->> 'site_id'
            WHEN e.table_name IN ('media', 'work_order_time', 'checklist_step', 'checklist_result',
-                                 'checklist_signoff', 'closeout_ai_field') THEN e.after_value ->> 'work_order_id'
+                                 'checklist_signoff', 'closeout_ai_field', 'work_order_time_cost')
+             THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name = 'asset_downtime' THEN e.after_value ->> 'asset_id'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN e.after_value ->> 'work_order_id'
@@ -432,7 +458,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'site_guest', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
                                  'asset_downtime', 'document', 'document_version', 'document_note',
-                                 'closeout_ai_field')
+                                 'closeout_ai_field', 'site_labour_setting', 'labour_rate',
+                                 'work_order_time_cost')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
             -- An AI draft shows only when a person dismisses it (#165): its
@@ -1379,6 +1406,142 @@ function holdReasonFields(row: Row): AuditField[] {
   return fields;
 }
 
+/** A labour setting snapshot; before the site's first save, the defaults. */
+function labourSettingOf(value: Record<string, unknown> | null): LabourSetting {
+  return (value && parseLabourSetting(value)) ?? defaultLabourSetting;
+}
+
+function labourAction(row: Row): string {
+  const after = row.after_value;
+  switch (row.table_name) {
+    case "site_labour_setting": {
+      const was = labourSettingOf(row.before_value).labour_cost_open;
+      const now = after.labour_cost_open === true;
+      if (was === now) return t("server.audit.labour.categoriesChanged");
+      return now
+        ? t("server.audit.labour.opened")
+        : t("server.audit.labour.closed");
+    }
+    case "labour_rate": {
+      const ended = after.rate === null;
+      if (after.kind === "site_default")
+        return ended
+          ? t("server.audit.labour.defaultRateEnded")
+          : t("server.audit.labour.defaultRateSet");
+      if (after.kind === "guest_default")
+        return ended
+          ? t("server.audit.labour.guestRateEnded")
+          : t("server.audit.labour.guestRateSet");
+      return ended
+        ? t("server.audit.labour.rateEnded")
+        : t("server.audit.labour.rateSet");
+    }
+    default:
+      return t("server.audit.labour.corrected");
+  }
+}
+
+/**
+ * Labour cost entries (#416) as this reader may see them (rule 7): a rate
+ * shows only to those who may see rates, and as Hidden to everyone else.
+ */
+function labourFields(
+  row: Row,
+  context: ShowContext,
+  viewer: Viewer,
+): AuditField[] {
+  const show = (column: string, value: unknown) =>
+    showValue(row.table_name, column, value, context);
+  const after = row.after_value;
+  if (row.table_name === "site_labour_setting") {
+    const was = labourSettingOf(row.before_value);
+    const now = labourSettingOf(after);
+    const fields: AuditField[] = [];
+    if (was.labour_cost_open !== now.labour_cost_open)
+      fields.push({
+        name: columnName(row.table_name, "labour_cost_open"),
+        before: show("labour_cost_open", was.labour_cost_open),
+        after: show("labour_cost_open", now.labour_cost_open),
+      });
+    const state = (c: LabourSetting["categories"][number]) =>
+      c.retired_at === null
+        ? t("server.audit.labour.category", {
+            name: c.name,
+            multiplier: c.multiplier,
+          })
+        : t("server.audit.labour.categoryRetired", {
+            name: c.name,
+            multiplier: c.multiplier,
+          });
+    const old = new Map(was.categories.map((c) => [c.key, c]));
+    for (const c of now.categories) {
+      const prior = old.get(c.key);
+      if (!prior || state(prior) !== state(c))
+        fields.push({
+          name: t("server.audit.labour.categoryName"),
+          before: prior ? state(prior) : null,
+          after: state(c),
+        });
+    }
+    return fields;
+  }
+  const rateWords = (value: unknown) =>
+    !viewer.labour.rates
+      ? t("server.audit-columns.labourHidden")
+      : // A snapshot keeps the numeric rate as a JSON number.
+        typeof value === "string" || typeof value === "number"
+        ? t("server.audit.labour.rate", {
+            rate: Number(value).toFixed(2),
+            currency: viewer.currency,
+          })
+        : t("server.audit.labour.noRate");
+  if (row.table_name === "labour_rate")
+    return [
+      ...(after.kind === "person"
+        ? [
+            {
+              name: columnName(row.table_name, "person_id"),
+              before: null,
+              after: show("person_id", after.person_id),
+            },
+          ]
+        : []),
+      {
+        name: columnName(row.table_name, "rate"),
+        before: null,
+        after: rateWords(after.rate),
+      },
+      {
+        name: columnName(row.table_name, "effective_from"),
+        before: null,
+        after: show("effective_from", after.effective_from),
+      },
+    ];
+  // A Supervisor's correction (rule 8): the category it was and is now.
+  const category = (value: unknown) =>
+    typeof value === "string"
+      ? (viewer.labourSetting.categories.find((c) => c.key === value)?.name ??
+        notAvailable())
+      : null;
+  return [
+    {
+      name: columnName(row.table_name, "person_id"),
+      before: null,
+      after: show("person_id", after.person_id),
+    },
+    {
+      name: columnName(row.table_name, "category_key"),
+      before: category(row.before_value?.category_key),
+      after: category(after.category_key),
+    },
+    {
+      name: columnName(row.table_name, "reason"),
+      before: null,
+      after: show("reason", after.reason),
+    },
+  ];
+}
+
 const onOff = (value: unknown) =>
   value === false ? t("server.audit.onOff") : t("server.audit.onOff.2");
 
@@ -1647,6 +1810,10 @@ function actionOf(row: Row, viewer: Viewer): string {
       return t("server.audit.actionOf.55");
     case "site_hold_reasons":
       return t("server.audit.actionOf.56");
+    case "site_labour_setting":
+    case "labour_rate":
+    case "work_order_time_cost":
+      return labourAction(row);
     case "asset_downtime":
       if (row.action === "create") return t("server.audit.actionOf.57");
       if (
@@ -1869,7 +2036,9 @@ function toView(
     ...(clash ? { clash: true as const } : {}),
     fields: clash
       ? [clashField(row, context)]
-      : fieldsOf(row, context, viewer.people),
+      : LABOUR_TABLES.includes(row.table_name)
+        ? labourFields(row, context, viewer)
+        : fieldsOf(row, context, viewer.people),
     actorId: row.created_by,
     actorName: actorName(row),
     actorRole: role && isRole(role) ? role : null,
@@ -1909,8 +2078,9 @@ async function readViewer(
     organisation_name: string;
     name: string;
     time_zone: string;
+    currency: string;
   }>(
-    `SELECT s.organisation_id::text, o.name AS organisation_name, s.name, s.time_zone
+    `SELECT s.organisation_id::text, o.name AS organisation_name, s.name, s.time_zone, s.currency
      FROM site s JOIN organisation o ON o.id = s.organisation_id
      WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
     [personId, siteId],
@@ -1919,6 +2089,7 @@ async function readViewer(
   if (!site) return NOT_FOUND;
   const held = await rolesAt(db, personId, siteId);
   if (!mayDo(held, "readSiteRecords")) return NOT_FOUND;
+  const labourSetting = await readLabourSetting(db, siteId);
   return {
     personId,
     siteId,
@@ -1928,6 +2099,12 @@ async function readViewer(
     timeZone: site.time_zone,
     held,
     people: mayManagePeople(held),
+    labour: labourAccess(
+      { roles: heldList(held), ...(held.guest ? { guest: true } : {}) },
+      labourSetting.labour_cost_open,
+    ),
+    currency: site.currency,
+    labourSetting,
   };
 }
 
@@ -1969,15 +2146,6 @@ async function recordProblem(
     case "equipment_flag":
       return NOT_FOUND;
   }
-}
-
-const CSV_FORMULA = /^(?:[\t\r\n]|\s*[=+\-@])/;
-
-/** One CSV cell: always quoted, and never read as a formula by a spreadsheet. */
-export function csvCell(value: string | null): string {
-  const text = value ?? "";
-  const safe = CSV_FORMULA.test(text) ? `'${text}` : text;
-  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 const csvNameplateDecision = perLanguage(

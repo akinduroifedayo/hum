@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
 import { currentLocale } from "@hum/i18n";
-import { forReader } from "@hum/i18n/server";
+import { forReader, t } from "@hum/i18n/server";
 import {
   type CategoryCorrection,
   dayIn,
   defaultLabourSetting,
+  type LabourLine,
   type LabourRateInput,
   type LabourSetting,
   type LabourSettingError,
@@ -16,7 +17,9 @@ import {
   savedTimeCategories,
   type TimeCostRow,
   timeSheet,
+  type WorkOrderCost,
   type WorkOrderLabour,
+  workOrderCost,
   workOrderLabour,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
@@ -30,6 +33,7 @@ import {
   siteVisibleTo,
   workOrderVisibleTo,
 } from "./access.ts";
+import { csvCell } from "./csv.ts";
 import {
   holdsOf,
   restoreUneditedNames,
@@ -145,6 +149,46 @@ export interface LabourService {
     timeId: string,
     input: CategoryCorrection,
   ): Promise<WorkOrderLabour | LabourError>;
+  /** A work order's cost by kind, labour only by rule 7 (rule 6). */
+  cost(
+    personId: string,
+    workOrderId: string,
+  ): Promise<WorkOrderCost | LabourError>;
+  /** A site's time sheet as CSV, for a Manager or Admin (rule 9). */
+  timeSheetCsv(
+    personId: string,
+    siteId: string,
+    query: TimeSheetQuery,
+  ): Promise<string | LabourError>;
+}
+
+/** Days in the site's time zone, both included, and optionally one person. */
+export interface TimeSheetQuery {
+  from: string;
+  to: string;
+  person: string | null;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The longest period one export covers. */
+const MAX_TIME_SHEET_DAYS = 366;
+
+/** The time sheet's query from the URL, or null when it doesn't read. */
+export function parseTimeSheetQuery(query: {
+  from?: string;
+  to?: string;
+  person?: string;
+}): TimeSheetQuery | null {
+  const { from, to, person } = query;
+  if (!from || !to || !DAY.test(from) || !DAY.test(to)) return null;
+  const start = Date.parse(`${from}T00:00:00Z`);
+  const end = Date.parse(`${to}T00:00:00Z`);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start)
+    return null;
+  if (end - start > MAX_TIME_SHEET_DAYS * 86_400_000) return null;
+  if (person !== undefined && !ID.test(person)) return null;
+  return { from, to, person: person?.toLowerCase() ?? null };
 }
 
 interface SiteRow {
@@ -440,5 +484,127 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
         return labour;
       });
     },
+
+    async cost(personId, workOrderId) {
+      const labour = await labourOf(pool, personId, workOrderId);
+      // Parts, services and other cost have no records yet (milestone 4, rule 5).
+      return labour ? workOrderCost(labour) : { error: "not_found" };
+    },
+
+    async timeSheetCsv(personId, siteId, query) {
+      const found = await at(personId, siteId);
+      if (!found) return { error: "not_found" };
+      // Rule 9: Managers and Admins; opening labour cost doesn't extend it.
+      if (!mayDo(found.held, "seeLabourCost")) return { error: "role_refused" };
+      return timeSheetCsv(pool, siteId, found.site, found.held, query);
+    },
   };
+}
+
+/**
+ * One row per finished stretch of time that started in the period, with its
+ * category, hours, rate, multiplier and cost as recorded (rule 9). The No
+ * rate column is the Admin's only (DESIGN.md, #411).
+ */
+async function timeSheetCsv(
+  db: Db,
+  siteId: string,
+  site: SiteRow,
+  held: HeldRoles,
+  query: TimeSheetQuery,
+): Promise<string> {
+  const zone = site.time_zone;
+  const access = labourAccess({ roles: heldList(held) }, false);
+  const setting = await readLabourSetting(db, siteId);
+  const orders = await db.query<{ id: string; code: string; title: string }>(
+    `SELECT w.id, w.code, w.title FROM work_order w
+     WHERE w.site_id = $1 AND w.deleted_at IS NULL AND EXISTS (
+       SELECT 1 FROM work_order_time t
+       WHERE t.work_order_id = w.id AND t.started_at IS NOT NULL
+         AND t.started_at >= ($2::date::timestamp AT TIME ZONE $4)
+         AND t.started_at < (($3::date + 1)::timestamp AT TIME ZONE $4))
+     ORDER BY w.code`,
+    [siteId, query.from, query.to, zone],
+  );
+  const now = new Date().toISOString();
+  const rows: { code: string; title: string; line: LabourLine }[] = [];
+  for (const order of orders.rows) {
+    const sheet = timeSheet(
+      await timeOf(db, order.id),
+      await holdsOf(db, order.id),
+      now,
+    );
+    const names = await db.query<{ id: string; name: string }>(
+      "SELECT id, name FROM person WHERE id = ANY($1::uuid[])",
+      [sheet.people.map((p) => p.person_id)],
+    );
+    const labour = workOrderLabour({
+      sheet,
+      costs: await costRows(db, order.id),
+      names: new Map(names.rows.map((p) => [p.id, p.name])),
+      categories: setting.categories,
+      currency: site.currency,
+      access,
+    });
+    for (const line of labour.lines) {
+      if (line.ended_at === null) continue;
+      const day = dayIn(zone, new Date(line.started_at));
+      if (day < query.from || day > query.to) continue;
+      if (query.person !== null && line.person_id !== query.person) continue;
+      rows.push({ code: order.code, title: order.title, line });
+    }
+  }
+  rows.sort(
+    (a, b) =>
+      a.line.person_name.localeCompare(b.line.person_name) ||
+      a.line.person_id.localeCompare(b.line.person_id) ||
+      Date.parse(a.line.started_at) - Date.parse(b.line.started_at),
+  );
+  const clock = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const header = [
+    t("server.labour.timeSheet.person"),
+    t("server.labour.timeSheet.workOrder"),
+    t("server.labour.timeSheet.title"),
+    t("server.labour.timeSheet.started", { timeZone: zone }),
+    t("server.labour.timeSheet.ended", { timeZone: zone }),
+    t("server.labour.timeSheet.category"),
+    t("server.labour.timeSheet.hours"),
+    t("server.labour.timeSheet.rate", { currency: site.currency }),
+    t("server.labour.timeSheet.multiplier"),
+    t("server.labour.timeSheet.cost", { currency: site.currency }),
+    ...(access.no_rate ? [t("server.labour.timeSheet.noRate")] : []),
+  ];
+  const lines = [header.map(csvCell).join(",")];
+  for (const { code, title, line } of rows)
+    lines.push(
+      [
+        line.person_name,
+        code,
+        title,
+        clock.format(new Date(line.started_at)),
+        clock.format(new Date(line.ended_at ?? line.started_at)),
+        line.category?.name ?? "",
+        (line.ms / 3_600_000).toFixed(2),
+        line.rate ?? "",
+        line.category?.multiplier ?? "",
+        line.cost ?? "",
+        ...(access.no_rate
+          ? [
+              line.no_rate
+                ? t("server.labour.timeSheet.yes")
+                : t("server.labour.timeSheet.no"),
+            ]
+          : []),
+      ]
+        .map((v) => csvCell(v))
+        .join(","),
+    );
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
 }

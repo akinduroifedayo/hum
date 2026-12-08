@@ -141,7 +141,11 @@ import {
 import { type FlagsService, readNewFlag } from "./flags.ts";
 import type { DatabaseCheck, HealthResponse } from "./health.ts";
 import type { LabelsService } from "./labels.ts";
-import type { LabourError, LabourService } from "./labour.ts";
+import {
+  type LabourError,
+  type LabourService,
+  parseTimeSheetQuery,
+} from "./labour.ts";
 import type { LocationsService } from "./locations.ts";
 import type { MainPhotoFile } from "./main-photo.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
@@ -2593,6 +2597,29 @@ export function createApp({
       if ("answer" in req) return req.answer;
       const result = await labour.workOrder(req.personId, req.id);
       return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
+    app.get("/api/work-orders/:id/cost", async (c) => {
+      const req = await labourRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await labour.cost(req.personId, req.id);
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
+    app.get("/api/sites/:siteId/time-sheet", async (c) => {
+      const req = await labourRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const query = parseTimeSheetQuery(c.req.query());
+      if (!query) return c.json({ error: "bad_request" }, 400);
+      const result = await labour.timeSheetCsv(req.personId, req.id, query);
+      if (typeof result !== "string") return labourError(c, result);
+      c.header("Content-Type", "text/csv; charset=utf-8");
+      c.header(
+        "Content-Disposition",
+        `attachment; filename="hum-time-sheet-${query.from}-${query.to}.csv"`,
+      );
+      c.header("Cache-Control", "no-store");
+      return c.body(result, 200);
     });
 
     app.post("/api/work-order-time/:id/category", async (c) => {
