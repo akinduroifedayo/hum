@@ -568,6 +568,87 @@ describe("changing roles (#67, Roles rules 6 and 9, Sites rule 11, Foundation ru
     });
   });
 
+  it("turning request sign-in off ends the site's Requester roles, and access for those left with none (#287)", async () => {
+    const created = await call("POST", "/api/sites", ada, {
+      name: "Sign-in Off Plant",
+      code: "R02",
+      time_zone: "America/Chicago",
+      currency: "USD",
+    });
+    assert.equal(created.status, 201, await created.clone().text());
+    const { id: site } = (await created.json()) as { id: string };
+    const signIn = async (on: boolean) => {
+      const res = await call("PATCH", `/api/sites/${site}`, ada, {
+        request_sign_in_required: on,
+      });
+      assert.equal(res.status, 200, await res.clone().text());
+      return (await res.json()) as {
+        requesters: number;
+        requester_roles_ended?: number;
+      };
+    };
+    const requesters = async () => {
+      const res = await call("GET", "/api/sites", ada);
+      const view = (await res.json()) as {
+        sites: { id: string; requesters: number }[];
+      };
+      return view.sites.find((s) => s.id === site)?.requesters;
+    };
+    const asRequester: RoleChange = {
+      scope: "site",
+      site_id: site,
+      roles: ["Requester"],
+      from: [],
+    };
+    assert.equal((await signIn(true)).requester_roles_ended, undefined);
+    // Jo only requests here; Kim also works at Home; Max's access already ended.
+    const jo = await h.person("Jo Only Requester");
+    const kim = await h.person("Kim Both Places");
+    const max = await h.person("Max Ended Requester");
+    await member(kim, home, ["Technician"]);
+    for (const id of [jo, kim, max]) await changed(ada, id, asRequester);
+    const joCredentials = await signedIn(jo);
+    const kimCredentials = await signedIn(kim);
+    const endMax = await call("POST", `/api/people/${max}/end-access`, ada);
+    assert.equal(endMax.status, 200, await endMax.clone().text());
+    assert.equal(await requesters(), 2);
+
+    const off = await signIn(false);
+    assert.equal(off.requester_roles_ended, 2);
+    assert.equal(off.requesters, 0);
+    assert.equal(
+      await count(
+        h.pool,
+        `SELECT count(*) AS n FROM site_member WHERE site_id = $1
+         AND deleted_at IS NULL AND 'Requester' = ANY(roles)`,
+        [site],
+      ),
+      0,
+    );
+    // Jo has no role left anywhere: access ends as End access does.
+    assert.equal(
+      await count(
+        h.pool,
+        "SELECT count(*) AS n FROM person WHERE id = $1 AND access_ended_at IS NOT NULL AND access_ended_by = $2",
+        [jo, h.admin],
+      ),
+      1,
+    );
+    assert.notEqual(
+      (await call("GET", "/api/session", joCredentials)).status,
+      200,
+    );
+    // Kim keeps access and Home; only the Requester role here ended.
+    assert.deepEqual(await rolesBySite(kimCredentials), {
+      [home]: ["Technician"],
+    });
+
+    // Back on restores nobody; off again with no Requesters ends none.
+    await signIn(true);
+    assert.equal(await requesters(), 0);
+    assert.equal((await signIn(false)).requester_roles_ended, 0);
+  });
+
   it("a membership with no role opens no records and lists no one", async () => {
     const oz = await h.person("Oz Grant");
     await member(oz, tulsa, []);

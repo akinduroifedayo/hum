@@ -39,7 +39,7 @@ import { sitesCopy } from "../sites-copy.ts";
 type Load =
   | { kind: "loading" }
   | { kind: "failed" }
-  | { kind: "loaded"; saved: SiteRequestSettings };
+  | { kind: "loaded"; saved: SiteRequestSettings; requesters: number };
 
 type Codes =
   | { kind: "loading" }
@@ -105,6 +105,9 @@ export function RequestLinksPage({
   const [codes, setCodes] = useState<Codes>({ kind: "loading" });
   const [showCodes, setShowCodes] = useState(false);
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  // Turning sign-in off with Requesters here asks first (#287).
+  const [askOff, setAskOff] = useState(false);
+  const [offFailed, setOffFailed] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -130,7 +133,11 @@ export function RequestLinksPage({
       }
       const found = result.value.sites.find((s) => s.id === site.id);
       if (!found) return refuse("not_found");
-      setLoad({ kind: "loaded", saved: found.requests });
+      setLoad({
+        kind: "loaded",
+        saved: found.requests,
+        requesters: found.requesters,
+      });
       setDraft((was) => was ?? draftOf(found.requests));
     });
     api.codes(site.id).then((result) => {
@@ -172,7 +179,8 @@ export function RequestLinksPage({
         }
       : undefined;
 
-  const save = async () => {
+  const requesters = load.kind === "loaded" ? load.requesters : 0;
+  const save = async (confirmed = false) => {
     if (!saved || !draft) return;
     const built = draftChanges(draft, saved);
     if (!built.ok) {
@@ -182,16 +190,42 @@ export function RequestLinksPage({
     setErrors({});
     setFailed(null);
     if (Object.keys(built.changes).length === 0) return;
+    const turningOff =
+      saved.request_sign_in_required && !draft.request_sign_in_required;
+    if (turningOff && requesters > 0 && !confirmed) {
+      setOffFailed(null);
+      setAskOff(true);
+      return;
+    }
     setSaving(true);
+    setOffFailed(null);
     const result = await sitesApi.edit(site.id, built.changes);
     setSaving(false);
     if (result.ok) {
-      setLoad({ kind: "loaded", saved: result.value.requests });
+      setAskOff(false);
+      setLoad({
+        kind: "loaded",
+        saved: result.value.requests,
+        requesters: result.value.requesters,
+      });
       setDraft(draftOf(result.value.requests));
-      notify(words.saved(site.name), true);
+      const ended = result.value.requester_roles_ended;
+      notify(
+        ended === undefined
+          ? words.saved(site.name)
+          : words.signInOffToast(site.name, ended),
+        true,
+      );
       return;
     }
     const { error } = result.error;
+    if (confirmed && error !== "invalid_setting") {
+      // The dialog stays open with the reason; nothing changed (#287).
+      refuse(error);
+      setOffFailed(words.signInOffFailed);
+      return;
+    }
+    setAskOff(false);
     if (error === "invalid_setting" && "field" in result.error) {
       const field = result.error.field;
       if (field in REQUEST_LIMIT_RANGE) {
@@ -493,6 +527,22 @@ export function RequestLinksPage({
           )}
         </div>
       </main>
+      {askOff ? (
+        <Confirm
+          title={words.signInOffTitle(site.name)}
+          body={words.signInOffBody(requesters)}
+          confirm={words.turnOffSignIn}
+          cancel={words.keepSignIn}
+          destructive
+          busy={saving}
+          error={offFailed}
+          onConfirm={() => void save(true)}
+          onCancel={() => {
+            setAskOff(false);
+            setOffFailed(null);
+          }}
+        />
+      ) : null}
       {leaving ? (
         <Confirm
           title={words.leaveTitle}
@@ -641,6 +691,8 @@ function Confirm({
   confirm,
   cancel,
   busy = false,
+  destructive = false,
+  error = null,
   onConfirm,
   onCancel,
 }: {
@@ -649,6 +701,10 @@ function Confirm({
   confirm: string;
   cancel: string;
   busy?: boolean;
+  /** Fills the confirm button red, as *End access* does. */
+  destructive?: boolean;
+  /** Why the last try failed; the dialog stays open. */
+  error?: string | null;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -677,6 +733,11 @@ function Confirm({
         {title}
       </h2>
       <p className="hum-type-body">{body}</p>
+      {error ? (
+        <p className="hum-field-error" role="alert">
+          {error}
+        </p>
+      ) : null}
       <div className="lbl-code-actions">
         <button
           type="button"
@@ -688,11 +749,16 @@ function Confirm({
         </button>
         <button
           type="button"
-          className="hum-btn hum-btn--primary"
+          className={
+            destructive ? "hum-btn is-destructive" : "hum-btn hum-btn--primary"
+          }
           aria-busy={busy}
           disabled={busy}
           onClick={onConfirm}
         >
+          {busy && destructive ? (
+            <span className="hum-spinner" aria-hidden="true" />
+          ) : null}
           {confirm}
         </button>
       </div>

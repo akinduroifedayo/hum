@@ -32,6 +32,7 @@ const site: SiteDetails = {
   may_edit: true,
   media: DEFAULT_SITE_MEDIA,
   requests: DEFAULT_SITE_REQUESTS,
+  requesters: 0,
 };
 
 const input = {

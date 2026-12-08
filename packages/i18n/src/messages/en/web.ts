@@ -3167,6 +3167,23 @@ export const web = {
   "web.readiness-copy.readinessCopy.noConnection":
     "No connection. Readiness changes need Hum.",
   "web.request-links-copy.requestLinksCopy.requestLinks": "Request links",
+  "web.request-links-copy.requestLinksCopy.signInOffTitle":
+    "Turn off sign-in for requests at {site}?",
+  "web.request-links-copy.requestLinksCopy.signInOffBody": {
+    one: "1 requester will stop signing in here. Their requests stay, and they can still follow them by link or email.",
+    other:
+      "{n} requesters will stop signing in here. Their requests stay, and they can still follow them by link or email.",
+  },
+  "web.request-links-copy.requestLinksCopy.keepSignIn": "Keep sign-in",
+  "web.request-links-copy.requestLinksCopy.turnOffSignIn": "Turn off sign-in",
+  "web.request-links-copy.requestLinksCopy.signInOffFailed":
+    "Couldn’t turn off sign-in. Nothing changed. Try again.",
+  "web.request-links-copy.requestLinksCopy.signInOffToast": {
+    one: "Sign-in is off at {site}. 1 requester role ended.",
+    other: "Sign-in is off at {site}. {n} requester roles ended.",
+  },
+  "web.request-links-copy.requestLinksCopy.noSignInToast":
+    "Requests at {site} no longer need sign-in.",
   "web.request-links-copy.requestLinksCopy.scope":
     "Changes apply to new requests at {site}. Requests already sent keep going.",
   "web.request-links-copy.requestLinksCopy.requireSignIn": "Require sign-in",

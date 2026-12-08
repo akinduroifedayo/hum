@@ -492,6 +492,71 @@ function siteGuestOf(row: {
 }
 
 /**
+ * Turning sign-in off at a site ends every Requester role there (#287, DESIGN
+ * *Turning off "Require sign-in" at a site with Requesters*). Someone left with
+ * no role anywhere loses access as *End access* does. Returns how many roles
+ * ended for people who still had access.
+ */
+export async function endRequesterRoles(
+  tx: ActorTx,
+  actorId: string,
+  siteId: string,
+): Promise<number> {
+  const rows = await tx.client.query<{
+    id: string;
+    person_id: string;
+    roles: string[];
+    active: boolean;
+  }>(
+    `SELECT m.id, m.person_id, m.roles, p.access_ended_at IS NULL AS active
+     FROM site_member m JOIN person p ON p.id::text = m.person_id
+     WHERE m.site_id = $1 AND m.deleted_at IS NULL
+       AND 'Requester' = ANY(m.roles) AND p.deleted_at IS NULL
+     ORDER BY m.person_id`,
+    [siteId],
+  );
+  let ended = 0;
+  for (const row of rows.rows) {
+    await lockPerson(tx, row.person_id);
+    // i18n-ignore: a role key, not words
+    const rest = row.roles.filter((r) => r !== "Requester");
+    if (rest.length === 0)
+      await removeRecord(tx, "site_member", row.id, { roles: [] });
+    else await updateRecord(tx, "site_member", row.id, { roles: rest });
+    if (!row.active) continue;
+    ended += 1;
+    const left = await tx.client.query<{
+      company_role: string | null;
+      sites: number;
+      login_id: string | null;
+      link_kind: string | null;
+      generation: number;
+    }>(
+      `SELECT p.company_role, p.access_generation AS generation,
+              l.id AS login_id, l.link_kind,
+              (SELECT count(*)::int FROM site_member m
+               WHERE m.person_id = p.id::text AND m.deleted_at IS NULL
+                 AND cardinality(m.roles) > 0) AS sites
+       FROM person p
+       LEFT JOIN login l ON l.person_id = p.id AND l.deleted_at IS NULL
+       WHERE p.id = $1`,
+      [row.person_id],
+    );
+    const person = left.rows[0];
+    if (!person || person.company_role !== null || person.sites > 0) continue;
+    await updateRecord(tx, "person", row.person_id, {
+      access_ended_at: new Date(),
+      access_ended_by: actorId,
+      access_generation: person.generation + 1,
+    });
+    await endOpenSessions(tx, row.person_id, "access_ended");
+    if (person.login_id && person.link_kind)
+      await updateRecord(tx, "login", person.login_id, NO_LINK);
+  }
+  return ended;
+}
+
+/**
  * Locks the person, so every change to one person runs one at a time. Not
  * FOR UPDATE: a failed sign-in holding the email's lock references the
  * person, and must not wait on a change that waits on that lock.

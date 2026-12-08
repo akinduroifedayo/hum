@@ -23,6 +23,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { endRequesterRoles } from "./people.ts";
 
 export interface SitesService {
   list(personId: string): Promise<SitesView>;
@@ -51,6 +52,7 @@ async function readSites(
       time_zone: string;
       currency: string;
       people: number;
+      requesters: number;
       created_at: Date;
       creator: string | null;
       max_file_bytes: string;
@@ -65,7 +67,13 @@ async function readSites(
             s.request_limit_per_device, s.request_photo_limit,
             creator.name AS creator,
             (SELECT count(*)::int FROM site_member m
-             WHERE m.site_id = s.id AND m.deleted_at IS NULL) AS people
+             WHERE m.site_id = s.id AND m.deleted_at IS NULL) AS people,
+            (SELECT count(*)::int FROM site_member m
+             JOIN person p ON p.id::text = m.person_id
+             WHERE m.site_id = s.id AND m.deleted_at IS NULL
+               AND 'Requester' = ANY(m.roles)
+               AND p.deleted_at IS NULL AND p.access_ended_at IS NULL)
+              AS requesters
      FROM site s
      LEFT JOIN person creator ON creator.id::text = s.created_by
      WHERE ${siteVisibleTo("$1")} AND ($2::uuid IS NULL OR s.id = $2::uuid)
@@ -241,6 +249,13 @@ export function createSitesService({ pool }: { pool: Pool }): SitesService {
                 changed[field] = value;
             if (Object.keys(changed).length > 0)
               await updateRecord(tx, "site", current.id, changed);
+            // Sign-in going off ends the Requester roles here (#287); the
+            // count is the one at this moment, not what the dialog showed.
+            if (changed.request_sign_in_required === false) {
+              const ended = await endRequesterRoles(tx, personId, current.id);
+              const site = await readSite(tx.client, personId, current.id);
+              return { ...site, requester_roles_ended: ended };
+            }
             return readSite(tx.client, personId, current.id);
           },
         );

@@ -82,4 +82,35 @@ describe("request copy", () => {
     assert.match(requestLinksCopy.pauseBody, /still opens the record/);
     assert.equal(requestLinksCopy.codeCounts(124, 3), "124 active · 3 paused");
   });
+
+  it("asks before sign-in goes off, with the count and no names (#287)", () => {
+    const c = requestLinksCopy;
+    assert.equal(
+      c.signInOffTitle("Dallas Plant 02"),
+      "Turn off sign-in for requests at Dallas Plant 02?",
+    );
+    assert.equal(
+      c.signInOffBody(1),
+      "1 requester will stop signing in here. Their requests stay, and they can still follow them by link or email.",
+    );
+    assert.match(c.signInOffBody(1204), /^1,204 requesters will stop/);
+    assert.equal(c.keepSignIn, "Keep sign-in");
+    assert.equal(c.turnOffSignIn, "Turn off sign-in");
+    assert.equal(
+      c.signInOffFailed,
+      "Couldn’t turn off sign-in. Nothing changed. Try again.",
+    );
+    assert.equal(
+      c.signInOffToast("Dallas Plant 02", 1),
+      "Sign-in is off at Dallas Plant 02. 1 requester role ended.",
+    );
+    assert.equal(
+      c.signInOffToast("Dallas Plant 02", 3),
+      "Sign-in is off at Dallas Plant 02. 3 requester roles ended.",
+    );
+    assert.equal(
+      c.signInOffToast("Dallas Plant 02", 0),
+      "Requests at Dallas Plant 02 no longer need sign-in.",
+    );
+  });
 });
