@@ -16,7 +16,7 @@ export ANDROID_AVD_HOME="$ROOT/android-home/avds" ANDROID_USER_HOME="$ROOT/andro
 export GRADLE_USER_HOME="$ROOT/android-home/gradle"
 mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
 export ANDROID_ADB_SERVER_PORT=5684               # any free port, used by every adb call below
-EMU=5686                                          # emulator console port; the serial is emulator-$EMU
+EMU=5580                                          # console port: even, 5554–5682 (-port's range adb scans); serial emulator-$EMU
 adb_run() { "$ANDROID_HOME/platform-tools/adb" -P "$ANDROID_ADB_SERVER_PORT" "$@"; }
 ad() { adb_run -s "emulator-$EMU" "$@"; }
 ```

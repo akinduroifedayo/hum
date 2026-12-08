@@ -74,7 +74,7 @@ Prove the device runs this checkout's JavaScript, and save it as `$EV/ios-instal
 } > "$EV/ios-installed.txt"
 ```
 
-The two hashes must match. To tie them to the source independently, `CI=1 EXPO_PUBLIC_API_URL=$API pnpm exec expo export --platform ios --output-dir "$ROOT/export"` produces `_expo/static/js/ios/index-*.hbc`; record its hash too and say whether it matches.
+The two hashes must match. That ties the device to this checkout, because the Release build above ran from it. Don't compare either hash with an `expo export`: its `_expo/static/js/ios/index-*.hbc` comes from a different build path and never matches the Xcode `main.jsbundle`, even from the same source.
 
 ## Drive and capture
 
