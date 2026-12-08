@@ -736,3 +736,57 @@ export type RequesterReach = "status_page";
 export function requesterReach(_request: { id: string }): RequesterReach {
   return "status_page";
 }
+
+/** Keep mention offsets in UTF-16 when a person changes the surrounding text. */
+export function moveCommentMentions(
+  before: string,
+  after: string,
+  mentions: readonly CommentMention[],
+): CommentMention[] {
+  if (before === after) return [...mentions];
+  let start = 0;
+  while (start < before.length && before[start] === after[start]) start++;
+  let end = before.length;
+  let nextEnd = after.length;
+  while (
+    end > start &&
+    nextEnd > start &&
+    before[end - 1] === after[nextEnd - 1]
+  ) {
+    end--;
+    nextEnd--;
+  }
+  return mentions.flatMap((mention) => {
+    if (mention.at + mention.label.length + 1 <= start) return [mention];
+    if (mention.at >= end)
+      return [{ ...mention, at: mention.at + nextEnd - end }];
+    return [];
+  });
+}
+
+export function commentMentionQuery(body: string, caret: number) {
+  const before = body.slice(0, caret);
+  const match = /(?:^|\s)@([^@\n]*)$/.exec(before);
+  return match
+    ? { start: caret - (match[1]?.length ?? 0) - 1, query: match[1] ?? "" }
+    : null;
+}
+
+/** Composer field values keep their offsets when whitespace is removed at either end. */
+export function trimCommentDraft(
+  body: string,
+  mentions: readonly CommentMention[],
+) {
+  const trimmed = body.trim();
+  const start = body.length - body.trimStart().length;
+  return {
+    body: trimmed,
+    mentions: mentions.flatMap((mention) => {
+      const at = mention.at - start;
+      return at >= 0 &&
+        trimmed.slice(at, at + mention.label.length + 1) === `@${mention.label}`
+        ? [{ ...mention, at }]
+        : [];
+    }),
+  };
+}

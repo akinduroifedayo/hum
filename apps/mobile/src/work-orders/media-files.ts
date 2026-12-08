@@ -29,7 +29,10 @@ export async function attachFile(
   store: DeviceStore,
   server: string,
   personId: string,
-  taken: ({ workOrderId: string } | { requestId: string }) & {
+  taken: (
+    | { workOrderId: string; commentId?: string }
+    | { requestId: string }
+  ) & {
     siteId: string;
     kind: MediaKind;
     uri: string;

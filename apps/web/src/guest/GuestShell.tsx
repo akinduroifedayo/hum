@@ -17,6 +17,7 @@ import {
 } from "react";
 import { draftOpen } from "../close-out-draft-model.ts";
 import { closeOutTimeRows } from "../close-out-model.ts";
+import { GuestCommentActivity } from "../comments/Thread.tsx";
 import { conflictsCopy } from "../conflicts-copy.ts";
 import type { GuestsApi } from "../guest-api.ts";
 import { guestCopy } from "../guest-copy.ts";
@@ -546,6 +547,15 @@ function Work({
           ))}
         </div>
       </section>
+
+      <GuestCommentActivity
+        record={order.id}
+        personId={personId}
+        name={session.person.name}
+        label={order.code ?? order.title}
+        zone={site.time_zone}
+        online={online}
+      />
 
       <section className="guest-group" aria-label={guestCopy.photos}>
         <UploadCard detail={value} />

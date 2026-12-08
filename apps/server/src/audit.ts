@@ -478,8 +478,6 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'asset_downtime', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'site_labour_setting', 'labour_rate',
                                  'work_order_time_cost')
-            OR (e.site_id = ${site}::uuid AND e.table_name IN ('comment', 'comment_version')
-                AND ${comments}::boolean)
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
             -- An AI draft shows only when a person dismisses it (#165): its
@@ -487,6 +485,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
             OR (e.site_id = ${site}::uuid AND e.table_name = 'closeout_draft' AND e.action = 'update'
                 AND e.after_value ->> 'state' = 'dismissed'
                 AND e.before_value ->> 'state' IS DISTINCT FROM 'dismissed'))
+        OR (e.site_id = ${site}::uuid AND e.table_name IN ('comment', 'comment_version')
+            AND ${comments}::boolean)
         OR (e.table_name = 'site' AND e.record_id = ${site}::uuid)
         OR (e.site_id IS NULL AND e.table_name IN ('asset_type', 'organisation', 'person',
                                                    'document', 'document_version', 'document_note'))

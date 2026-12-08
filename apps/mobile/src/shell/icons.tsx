@@ -340,6 +340,7 @@ const glyphs = {
     strokeWidth: 2,
     shapes: [{ d: "M5 10v4M8.5 7v10M12 4v16M15.5 8v8M19 10.5v3" }],
   },
+  comment: { shapes: [{ d: "M5 5h14v11H9l-4 3zM8 9h8M8 12h6" }] },
   camera: {
     strokeWidth: 1.8,
     shapes: [

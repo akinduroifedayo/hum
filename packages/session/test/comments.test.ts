@@ -16,8 +16,10 @@ import {
   mayMessageRequester,
   mentionable,
   mentionSegments,
+  moveCommentMentions,
   requesterReach,
   seesCommentHistory,
+  trimCommentDraft,
   visibleVersions,
 } from "../src/comments.ts";
 import type { SiteCrew, SitePerson } from "../src/schedule.ts";
@@ -694,4 +696,30 @@ test("rows parse from the database's shape and refuse malformed ones", () => {
   assert.equal(commentVersionRowOf({ ...v, body: "words" }), null);
   assert.equal(commentVersionRowOf({ ...v, kind: "edit" }), null);
   assert.equal(commentVersionRowOf({ ...v, mentions: "not json" }), null);
+});
+
+test("keeps selected mentions when editing around them and trimming a draft", () => {
+  const mention = {
+    kind: "person" as const,
+    id: "00000000-0000-4000-8000-000000000001",
+    label: "Dana",
+    at: 2,
+  };
+  const draft = trimCommentDraft("  @Dana please check  ", [mention]);
+  assert.equal(draft.body, "@Dana please check");
+  assert.equal(draft.mentions[0]?.at, 0);
+  const shifted = moveCommentMentions(
+    draft.body,
+    "💬 @Dana please check",
+    draft.mentions,
+  );
+  assert.equal(shifted[0]?.at, 3);
+  assert.deepEqual(
+    moveCommentMentions(
+      "💬 @Dana please check",
+      "💬 @Dara please check",
+      shifted,
+    ),
+    [],
+  );
 });

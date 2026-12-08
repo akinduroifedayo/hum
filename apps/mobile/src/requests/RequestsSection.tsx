@@ -22,6 +22,12 @@ import { StyleSheet, View } from "react-native";
 import { InfoRow, Section, WideButton } from "../asset-types/ui";
 import { AssetPicture } from "../assets/picture";
 import { timeText } from "../audit/model.ts";
+import {
+  ActivityPanel,
+  type AuditAccess,
+  activityTabLabel,
+  useRecordActivity,
+} from "../audit/ui";
 import { newDeviceId } from "../auth/device-id.ts";
 import { RowPill } from "../locations/LocationRow";
 import { stateTag } from "../locations/view.ts";
@@ -44,6 +50,7 @@ import {
 /** What the Inbox's Requests section needs from the signed-in phone. */
 export interface PhoneRequests extends TriageContext {
   data: RequestsInbox;
+  audit?: AuditAccess | null;
   suggestions: Readonly<Record<string, RequestSuggestion | undefined>>;
   orders: readonly TriageOrder[];
   placeOf: (request: SiteRequest) => string;
@@ -199,6 +206,12 @@ export function RequestSheet({
 }) {
   const { colors } = useShell();
   const { request, queued } = row;
+  const [showActivity, setShowActivity] = useState(false);
+  const activity = useRecordActivity(
+    requests.audit ?? null,
+    "request",
+    request.id,
+  );
   const [panel, setPanel] = useState<Panel>(null);
   const [title, setTitle] = useState(() =>
     titleFromRequest(request.description),
@@ -265,6 +278,22 @@ export function RequestSheet({
     setPanel(next);
   };
 
+  if (showActivity)
+    return (
+      <View style={styles.sheet}>
+        <WideButton
+          tone="text"
+          label={t("mobile.comments.details")}
+          onPress={() => setShowActivity(false)}
+        />
+        <ActivityPanel
+          activity={activity}
+          access={requests.audit ?? null}
+          name={requests.placeOf(request)}
+        />
+      </View>
+    );
+
   const picture = requests.pictureOf?.(request) ?? null;
   return (
     <View style={styles.sheet}>
@@ -294,6 +323,14 @@ export function RequestSheet({
           </HumText>
         ) : null}
       </View>
+
+      {activity.thread ? (
+        <WideButton
+          tone="text"
+          label={activityTabLabel(activity)}
+          onPress={() => setShowActivity(true)}
+        />
+      ) : null}
 
       {!queued && (suggestion?.urgency || match) ? (
         <View style={[styles.suggestion, { borderColor: colors.hairline }]}>

@@ -1,0 +1,724 @@
+import { t } from "@hum/i18n/web";
+import {
+  type CarriedFrom,
+  type CommentRecordRef,
+  type CommentView,
+  type CommentViewer,
+  commentMentionQuery,
+  commentProblem,
+  commentRowOf,
+  commentThread,
+  commentVersionRowOf,
+  type Mentionable,
+  mediaOf,
+  mentionSegments,
+  moveCommentMentions,
+  partCountOf,
+  roleName,
+  siteClock,
+  trimCommentDraft,
+} from "@hum/session";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createCaller, humFetch, writeSignal } from "../api-call.ts";
+import { preparePhoto } from "../requests/photo.ts";
+import { type DraftPhoto, partOf, sha256Hex } from "../requests-model.ts";
+import { Icon } from "../shell/Icon.tsx";
+import "./comments.css";
+
+type ThreadRows = {
+  comments: unknown[];
+  versions: unknown[];
+  media: unknown[];
+  carried: CarriedFrom[];
+  viewer: {
+    may_comment: boolean;
+    may_message_requester: boolean;
+    sees_history: boolean;
+  };
+  mentionable: Mentionable[];
+};
+
+const call = createCaller(humFetch, (body) =>
+  body &&
+  typeof body === "object" &&
+  "error" in body &&
+  typeof body.error === "string"
+    ? { error: body.error }
+    : null,
+);
+function parseThread(value: unknown) {
+  const v = value as Partial<ThreadRows> | null;
+  if (
+    !v ||
+    !Array.isArray(v.comments) ||
+    !Array.isArray(v.versions) ||
+    !Array.isArray(v.media) ||
+    !Array.isArray(v.carried) ||
+    !Array.isArray(v.mentionable) ||
+    typeof v.viewer?.may_comment !== "boolean"
+  )
+    throw new Error("Invalid comment thread");
+  return v as ThreadRows;
+}
+
+export function useCommentThread(
+  ref: CommentRecordRef | null,
+  viewer: CommentViewer,
+  scope: string,
+  online: boolean,
+  writes: number,
+) {
+  const id = ref?.id;
+  const table = ref?.table;
+  const key = `${scope}:${table}:${id}`;
+  const [state, setState] = useState<{
+    key: string;
+    rows: ThreadRows | null;
+    failed?: boolean;
+  }>();
+  const [reload, setReload] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const current = useRef(key);
+  current.current = key;
+  useEffect(() => {
+    if (!id || !table || !online) return;
+    const controller = new AbortController();
+    void call(
+      `/api/comments?table=${table}&record=${encodeURIComponent(id)}`,
+      { method: "GET", signal: controller.signal },
+      parseThread,
+    ).then((result) => {
+      if (controller.signal.aborted || current.current !== key) return;
+      if (result.ok) setState({ key, rows: result.value });
+      else
+        setState((previous) => ({
+          key,
+          rows: previous?.key === key ? previous.rows : null,
+          failed: true,
+        }));
+    });
+    return () => controller.abort();
+  }, [id, table, key, reload, online, writes]);
+  useEffect(() => {
+    if (!id) return;
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [id]);
+  if (!ref) return null;
+  const rows = state?.key === key ? state.rows : null;
+  const comments = rows
+    ? commentThread({
+        comments: rows.comments.map(commentRowOf).filter((r) => r !== null),
+        versions: rows.versions
+          .map(commentVersionRowOf)
+          .filter((r) => r !== null),
+        media: rows.media.flatMap((raw) => {
+          const media = mediaOf(raw);
+          return media &&
+            raw &&
+            typeof raw === "object" &&
+            "comment_id" in raw &&
+            typeof raw.comment_id === "string"
+            ? [{ ...media, comment_id: raw.comment_id }]
+            : [];
+        }),
+        carried: rows.carried,
+        viewer,
+        now,
+      })
+    : [];
+  return {
+    key,
+    ref,
+    rows,
+    comments,
+    failed: (state?.key === key && state.failed) || !online,
+    online,
+    reload: () => setReload((n) => n + 1),
+    async write(body: object, parent?: string) {
+      const result = await call(
+        parent ? `/api/comments/${parent}/versions` : "/api/comments",
+        { method: "POST", body },
+        parseThread,
+      );
+      if (result.ok && current.current === key)
+        setState({ key, rows: result.value });
+      return result;
+    },
+  };
+}
+
+export type WebThread = NonNullable<ReturnType<typeof useCommentThread>>;
+
+function BrowserCommentPhoto({
+  photo,
+}: {
+  photo: CommentView["photos"][number];
+}) {
+  const url = `/api/media/${photo.id}/content`;
+  return photo.verified ? (
+    <a href={url} target="_blank" rel="noreferrer">
+      <img src={url} alt={t("web.comments.photo")} loading="lazy" />
+    </a>
+  ) : (
+    <span className="comment-photo-placeholder" aria-hidden="true" />
+  );
+}
+
+export function CommentRow({
+  comment,
+  zone,
+  edit,
+  withdraw,
+}: {
+  comment: CommentView;
+  zone: string;
+  edit?: () => void;
+  withdraw?: () => void;
+}) {
+  const when = (at: string) => siteClock(at, zone);
+  return (
+    <article className="comment-row" id={`comment-${comment.id}`}>
+      <div className="comment-avatar" aria-hidden="true">
+        {comment.author.name
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((s) => s[0])
+          .join("")}
+      </div>
+      <div className="comment-content">
+        <div className="comment-title">
+          <span>
+            {[
+              comment.author.name,
+              comment.author.role
+                ? roleName(comment.author.role)
+                : t("web.comments.guest"),
+            ].join(" · ")}
+          </span>
+          <time dateTime={comment.madeAt}>{when(comment.madeAt)}</time>
+          {edit || withdraw ? (
+            <details className="comment-actions">
+              <summary aria-label={t("web.comments.actions")}>⋯</summary>
+              {edit ? (
+                <button type="button" onClick={edit}>
+                  {t("web.comments.edit")}
+                </button>
+              ) : null}
+              {withdraw ? (
+                <button type="button" onClick={withdraw}>
+                  {t("web.comments.withdraw")}
+                </button>
+              ) : null}
+            </details>
+          ) : null}
+        </div>
+        {comment.toRequester ? (
+          <div className="comment-meta">{t("web.comments.toRequester")}</div>
+        ) : null}
+        {comment.withdrawn ? (
+          <p className="comment-meta">
+            {t("web.comments.withdrawn", {
+              name: comment.withdrawn.name,
+              time: when(comment.withdrawn.at),
+            })}
+          </p>
+        ) : (
+          <>
+            <p className="comment-text">
+              {mentionSegments(comment.body ?? "", comment.mentions).map(
+                (segment) =>
+                  segment.mention ? (
+                    <strong key={segment.mention.at}>{segment.text}</strong>
+                  ) : (
+                    segment.text
+                  ),
+              )}
+            </p>
+            {comment.photos.length ? (
+              <div className="comment-photos">
+                {comment.photos.map((photo) => (
+                  <BrowserCommentPhoto photo={photo} key={photo.id} />
+                ))}
+              </div>
+            ) : null}
+          </>
+        )}
+        <div className="comment-meta">
+          {[
+            comment.uploading && !comment.withdrawn
+              ? t("web.comments.uploading")
+              : null,
+            comment.edited ? t("web.comments.edited") : null,
+            edit && comment.editLeftMs
+              ? t("web.comments.editLeft", {
+                  count: Math.ceil(comment.editLeftMs / 60_000),
+                })
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          {comment.history ? (
+            <details>
+              <summary>{t("web.comments.history")}</summary>
+              <h4>{t("web.comments.historyTitle")}</h4>
+              {comment.history.map((version, i) => (
+                <div key={version.number ?? `${version.kind}:${version.at}`}>
+                  {i === 0
+                    ? t("web.comments.current")
+                    : t("web.comments.version", {
+                        number: version.number ?? 0,
+                      })}{" "}
+                  · {when(version.at)}
+                  <p className="comment-text">
+                    {version.body ?? t("web.comments.withdraw")}
+                  </p>
+                </div>
+              ))}
+            </details>
+          ) : null}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+async function uploadPhotos(photos: readonly DraftPhoto[]) {
+  for (const photo of photos) {
+    const bytes = new Uint8Array(await photo.file.arrayBuffer());
+    const path = `/api/media/${photo.id}/parts`;
+    for (
+      let index = 0;
+      index < partCountOf(photo.byte_size, photo.part_size);
+      index++
+    ) {
+      const part = partOf(bytes, index, photo.part_size);
+      const response = await humFetch(`${path}/${index}`, {
+        method: "PUT",
+        headers: {
+          "content-type": "application/octet-stream",
+          "x-hum-part-sha256": await sha256Hex(part),
+        },
+        body: part as Uint8Array<ArrayBuffer>,
+      });
+      if (!response.ok) throw new Error("Comment photo upload refused");
+    }
+  }
+}
+
+export function CommentComposer({
+  thread,
+  label,
+  edit,
+  closeEdit,
+}: {
+  thread: WebThread;
+  label: string;
+  edit: CommentView | null;
+  closeEdit: () => void;
+}) {
+  const [body, setBody] = useState(edit?.body ?? "");
+  const [mentions, setMentions] = useState(edit?.mentions ?? []);
+  const [toRequester, setToRequester] = useState(false);
+  const [caret, setCaret] = useState(body.length);
+  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [id] = useState(() => crypto.randomUUID());
+  const text = useRef<HTMLTextAreaElement>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const ref = thread.ref;
+  const candidate = commentMentionQuery(body, caret);
+  const picks =
+    candidate && !mentions.some((m) => m.at === candidate.start)
+      ? (thread.rows?.mentionable
+          .filter((m) =>
+            m.name
+              .toLocaleLowerCase()
+              .includes(candidate.query.toLocaleLowerCase()),
+          )
+          .slice(0, 8) ?? [])
+      : [];
+  const change = (next: string, at: number) => {
+    setMentions(moveCommentMentions(body, next, mentions));
+    setBody(next);
+    setCaret(at);
+  };
+  const draft = trimCommentDraft(body, mentions);
+  const postFields = {
+    [`${ref.table}_id`]: ref.id,
+    ...draft,
+    to_requester: edit?.toRequester ?? toRequester,
+  };
+  const valid = !commentProblem("comment", postFields);
+  const mayPost = thread.rows?.viewer.may_comment;
+  if (!mayPost) return null;
+  const send = async (asNew = false) => {
+    if ((!valid && !saved) || !thread.online || busy) return;
+    setBusy(true);
+    setFailure(null);
+    try {
+      if (!saved) {
+        const result =
+          edit && !asNew
+            ? await thread.write({ ...draft, id, kind: "edit" }, edit.id)
+            : await thread.write({
+                ...draft,
+                id,
+                table: ref.table,
+                record: ref.id,
+                to_requester: postFields.to_requester,
+                photos: photos.map(({ id, byte_size, part_size, digest }) => ({
+                  id,
+                  byte_size,
+                  part_size,
+                  digest,
+                  mime_type: "image/jpeg",
+                  part_count: partCountOf(byte_size, part_size),
+                })),
+              });
+        if (!result.ok) {
+          setFailure(result.error.error);
+          return;
+        }
+        setSaved(true);
+      }
+      await uploadPhotos(photos);
+      thread.reload();
+      closeEdit();
+    } catch {
+      setFailure("upload");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      className={`comment-compose${toRequester ? " comment-compose-message" : ""}`}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void send();
+      }}
+    >
+      {edit ? <p>{t("web.comments.edit")}</p> : null}
+      {thread.rows?.viewer.may_message_requester && !edit ? (
+        <div className="comment-mode">
+          <button
+            type="button"
+            aria-pressed={!toRequester}
+            onClick={() => setToRequester(false)}
+            disabled={busy || saved}
+          >
+            {t("web.comments.internal")}
+          </button>
+          <button
+            type="button"
+            aria-pressed={toRequester}
+            onClick={() => setToRequester(true)}
+            disabled={busy || saved}
+          >
+            {t("web.comments.toRequester")}
+          </button>
+        </div>
+      ) : null}
+      {toRequester ? (
+        <p className="comment-meta">{t("web.comments.reach")}</p>
+      ) : null}
+      <textarea
+        ref={text}
+        value={body}
+        onChange={(event) =>
+          change(event.target.value, event.target.selectionStart)
+        }
+        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+            event.preventDefault();
+            void send();
+          }
+        }}
+        readOnly={busy || saved}
+        aria-label={t("web.comments.write")}
+        placeholder={t("web.comments.write")}
+      />
+      {candidate && picks.length ? (
+        <div className="comment-picks">
+          <p>
+            {ref.table === "request"
+              ? t("web.comments.canReadRequest")
+              : t("web.comments.canRead", { record: label })}
+          </p>
+          {picks.map((pick) => (
+            <button
+              type="button"
+              key={pick.id}
+              onClick={() => {
+                const token = `@${pick.name} `;
+                const next =
+                  body.slice(0, candidate.start) + token + body.slice(caret);
+                const at = candidate.start + token.length;
+                setMentions([
+                  ...moveCommentMentions(body, next, mentions),
+                  {
+                    kind: pick.kind,
+                    id: pick.id,
+                    label: pick.name,
+                    at: candidate.start,
+                  },
+                ]);
+                setBody(next);
+                setCaret(at);
+                requestAnimationFrame(() => {
+                  text.current?.focus();
+                  text.current?.setSelectionRange(at, at);
+                });
+              }}
+            >
+              {pick.name}
+              <small>{pick.detail}</small>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {photos.map((photo) => (
+        <div key={photo.id} className="comment-meta">
+          {photo.name}{" "}
+          <button
+            type="button"
+            disabled={busy || saved}
+            onClick={() =>
+              setPhotos((previous) => previous.filter((p) => p.id !== photo.id))
+            }
+          >
+            {t("web.comments.removePhoto")}
+          </button>
+        </div>
+      ))}
+      {failure ? (
+        <div role="status" className="comment-meta">
+          {failure === "comment_edit_window"
+            ? t("web.comments.lateEdit")
+            : failure === "upload"
+              ? t("web.comments.uploadFailed")
+              : t("web.comments.writeFailed")}
+        </div>
+      ) : null}
+      {!thread.online ? (
+        <p className="comment-meta">{t("web.comments.offline")}</p>
+      ) : null}
+      <div className="comment-tools">
+        {ref.table === "work_order" && !edit ? (
+          <>
+            <input
+              ref={file}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={async (event) => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                setBusy(true);
+                try {
+                  const result = await Promise.all(
+                    files.map((photo) =>
+                      preparePhoto(photo, crypto.randomUUID()),
+                    ),
+                  );
+                  setPhotos((previous) => [
+                    ...previous,
+                    ...result.filter((p) => p !== null),
+                  ]);
+                  if (result.some((p) => p === null)) setFailure("photo");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={busy || saved}
+              aria-label={t("web.comments.attachPhoto")}
+              onClick={() => file.current?.click()}
+            >
+              <Icon id="paperclip" size={16} />
+            </button>
+          </>
+        ) : null}
+        <button
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          disabled={busy || saved}
+          aria-label={t("web.comments.mention")}
+          onClick={() => {
+            change(
+              `${body}${body && !/\s$/.test(body) ? " " : ""}@`,
+              body.length + (body && !/\s$/.test(body) ? 2 : 1),
+            );
+            text.current?.focus();
+          }}
+        >
+          <span aria-hidden="true">@</span>
+        </button>
+        {edit ? (
+          <button
+            type="button"
+            className="audit-link"
+            onClick={closeEdit}
+            disabled={busy}
+          >
+            {failure === "comment_edit_window"
+              ? t("web.comments.discard")
+              : t("web.comments.cancel")}
+          </button>
+        ) : null}
+        {failure === "comment_edit_window" ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            onClick={() => void send(true)}
+            disabled={busy || !thread.online}
+          >
+            {t("web.comments.postNew")}
+          </button>
+        ) : (
+          <button
+            type="submit"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy || !thread.online || (!valid && !saved)}
+          >
+            {saved
+              ? t("web.comments.retry")
+              : edit
+                ? t("web.comments.save")
+                : toRequester
+                  ? t("web.comments.send")
+                  : t("web.comments.comment")}
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+export function CommentThreadState({ thread }: { thread: WebThread }) {
+  if (thread.failed)
+    return (
+      <div className="comment-meta" role="status">
+        {t("web.comments.loadFailed")}
+        {thread.online ? (
+          <button className="audit-link" type="button" onClick={thread.reload}>
+            {t("web.comments.retry")}
+          </button>
+        ) : null}
+      </div>
+    );
+  if (!thread.rows)
+    return (
+      <p className="comment-meta" role="status">
+        {t("web.comments.loading")}
+      </p>
+    );
+  if (!thread.comments.length)
+    return <p className="comment-meta">{t("web.comments.empty")}</p>;
+  return null;
+}
+
+export function useCommentControls(thread: WebThread | null) {
+  const [selection, setEditing] = useState<{
+    key: string;
+    comment: CommentView;
+  } | null>(null);
+  const editing =
+    selection?.key === thread?.key ? (selection?.comment ?? null) : null;
+  const [revision, setRevision] = useState(0);
+  const [withdrawError, setWithdrawError] = useState(false);
+  const mayWrite = Boolean(thread?.rows?.viewer.may_comment && thread.online);
+  return {
+    editing,
+    revision,
+    withdrawError,
+    clear: () => {
+      setEditing(null);
+      setRevision((n) => n + 1);
+    },
+    edit: (comment: CommentView) =>
+      thread &&
+      mayWrite &&
+      comment.mayEdit &&
+      (!comment.toRequester || thread.rows?.viewer.may_message_requester)
+        ? () => setEditing({ key: thread.key, comment })
+        : undefined,
+    withdraw: (comment: CommentView) =>
+      thread && mayWrite && comment.mayWithdraw
+        ? async () => {
+            if (!window.confirm(t("web.comments.confirmWithdraw"))) return;
+            const result = await thread.write(
+              { id: crypto.randomUUID(), kind: "withdraw" },
+              comment.id,
+            );
+            setWithdrawError(!result.ok);
+            if (result.ok && editing?.id === comment.id) setEditing(null);
+          }
+        : undefined,
+  };
+}
+
+export function GuestCommentActivity({
+  record,
+  personId,
+  name,
+  label,
+  zone,
+  online,
+}: {
+  record: string;
+  personId: string;
+  name: string;
+  label: string;
+  zone: string;
+  online: boolean;
+}) {
+  const writes = useSyncExternalStore(
+    writeSignal.subscribe,
+    writeSignal.current,
+  );
+  const thread = useCommentThread(
+    { table: "work_order", id: record },
+    { id: personId, name, roles: [], guest: true },
+    personId,
+    online,
+    writes,
+  );
+  const controls = useCommentControls(thread);
+  if (!thread) return null;
+  return (
+    <section className="guest-group">
+      <h2 className="guest-group-title">{t("web.comments.activity")}</h2>
+      <CommentThreadState thread={thread} />
+      {thread.comments.map((comment) => (
+        <CommentRow
+          key={comment.id}
+          comment={comment}
+          zone={zone}
+          edit={controls.edit(comment)}
+          withdraw={controls.withdraw(comment)}
+        />
+      ))}
+      {controls.withdrawError ? (
+        <p className="comment-meta" role="status">
+          {t("web.comments.writeFailed")}
+        </p>
+      ) : null}
+      <CommentComposer
+        key={`${thread.key}:${controls.editing?.id ?? "new"}:${controls.revision}`}
+        thread={thread}
+        label={label}
+        edit={controls.editing}
+        closeEdit={controls.clear}
+      />
+    </section>
+  );
+}

@@ -43,6 +43,9 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M5 8.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5M10 12.5h4" />
     </>
   ),
+  paperclip: (
+    <path d="M8 13.5 15 6.5a3 3 0 0 1 4.2 4.2l-9.5 9.5a4.5 4.5 0 0 1-6.4-6.4l9-9M6 16l8-8" />
+  ),
   doc: (
     <>
       <rect x="5" y="3" width="14" height="18" rx="2" />

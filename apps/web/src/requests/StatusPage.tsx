@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   LABEL_PATH_PREFIX,
   type RequestStatus,
@@ -468,6 +469,20 @@ function Status({
             </>
           ) : null}
 
+          {status.messages?.length ? (
+            <section>
+              <h2 className="req-label">{t("web.comments.messages")}</h2>
+              {status.messages.map((message) => (
+                <article key={message.id}>
+                  <p className="comment-text">{message.body}</p>
+                  <p className="req-muted">
+                    {stamp(message.sent_at)}
+                    {message.edited ? ` · ${t("web.comments.edited")}` : ""}
+                  </p>
+                </article>
+              ))}
+            </section>
+          ) : null}
           <h2 className="req-label">{words.timeline}</h2>
           <ol className="req-timeline">
             {timeline(status).map((step) => (
