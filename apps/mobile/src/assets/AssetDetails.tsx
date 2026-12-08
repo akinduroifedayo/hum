@@ -166,8 +166,11 @@ export function AssetDetails({
   onState,
   onScore,
   mark,
+  cost,
 }: {
   asset: AssetNode;
+  /** The asset's Cost readout for its period (#416). */
+  cost?: ReactNode;
   type?: AssetType;
   mark?: (field: string) => ReactNode;
   location?: { path: string; onOpen: () => void };
@@ -270,6 +273,7 @@ export function AssetDetails({
           ))}
         </Section>
       ) : null}
+      {cost ? <Section bare>{cost}</Section> : null}
       <Section title={copy.place}>
         <InfoRow
           label={copy.location}

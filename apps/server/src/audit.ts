@@ -174,6 +174,9 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
   "sync_conflict",
   "asset_downtime",
+  "meter",
+  "meter_reading",
+  "meter_decision",
   "site_ai_setting",
   "site_priority_setting",
   // A decided request's entry belongs to its work order's Activity (#168).
@@ -259,6 +262,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'checklist_step' THEN 'Work orders' WHEN 'checklist_result' THEN 'Work orders'
   WHEN 'checklist_signoff' THEN 'Work orders' WHEN 'checklist_template' THEN 'Work orders'
   WHEN 'closeout_draft' THEN 'Work orders' WHEN 'closeout_ai_field' THEN 'Work orders'
+  WHEN 'meter' THEN 'Readings' WHEN 'meter_reading' THEN 'Readings' WHEN 'meter_decision' THEN 'Readings'
   WHEN 'asset_downtime' THEN 'Assets'
   WHEN 'request' THEN 'Work orders' WHEN 'planner_week' THEN 'Work orders'
   WHEN 'document' THEN 'Documents' WHEN 'document_version' THEN 'Documents'
@@ -268,6 +272,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
 /** The Activity kind of an entry; `changed` is its changed columns. */
 // i18n-ignore: SQL syntax and audit codes
 const ACTIVITY_SQL = `CASE
+  WHEN e.table_name IN ('meter','meter_reading','meter_decision') THEN 'Readings'
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('comment', 'comment_version') THEN 'Comments'
   WHEN e.table_name IN ('work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
@@ -422,7 +427,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'checklist_step', 'checklist_result', 'checklist_signoff',
                                  'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                                  'work_order_other_cost') THEN 'work_order'
-           WHEN e.table_name = 'asset_downtime' THEN 'asset'
+           WHEN e.table_name IN ('asset_downtime','meter','meter_reading','meter_decision') THEN 'asset'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).kind
@@ -450,7 +455,9 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'checklist_signoff', 'closeout_ai_field', 'work_order_time_cost',
                                  'work_order_other_cost')
              THEN e.after_value ->> 'work_order_id'
-           WHEN e.table_name = 'asset_downtime' THEN e.after_value ->> 'asset_id'
+           WHEN e.table_name IN ('asset_downtime','meter') THEN e.after_value ->> 'asset_id'
+           WHEN e.table_name IN ('meter_reading','meter_decision') THEN
+             (SELECT m.asset_id::text FROM meter m WHERE m.id=(e.after_value ->> 'meter_id')::uuid AND m.site_id=e.site_id)
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).id::text
@@ -484,7 +491,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       AND ((e.site_id = ${site}::uuid
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'site_guest', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
-                                 'asset_downtime', 'document', 'document_version', 'document_note',
+                                 'asset_downtime', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'site_labour_setting', 'labour_rate',
                                  'work_order_time_cost', 'site_other_cost_setting',
                                  'work_order_other_cost')
@@ -830,6 +837,10 @@ async function readNames(
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM work_sub_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_shift WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_crew WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM meter WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT r.id::text, NULL, concat(r.value, ' ', m.unit), NULL, NULL
+       FROM meter_reading r JOIN meter m ON m.site_id=r.site_id AND m.id=r.meter_id
+       WHERE r.id = ANY ($1::uuid[]) AND r.site_id = $2
      UNION ALL SELECT id::text, NULL, title, NULL, NULL FROM checklist_step WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM checklist_template WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT m.id::text, w.code, w.title, NULL, NULL
@@ -1938,6 +1949,31 @@ function actionOf(row: Row, viewer: Viewer): string {
       return after.kind === "corrected"
         ? t("server.audit.otherCost.corrected")
         : t("server.audit.otherCost.added");
+    case "meter":
+      return row.action === "create"
+        ? t("server.meter.added")
+        : t("server.meter.edited");
+    case "meter_reading":
+      return after.held
+        ? t("server.meter.held")
+        : after.flag
+          ? t("server.meter.flagged")
+          : t("server.meter.recorded");
+    case "meter_decision":
+      switch (after.kind) {
+        case "confirm":
+          return t("server.meter.confirm");
+        case "void":
+          return t("server.meter.void");
+        case "rollover":
+          return t("server.meter.rollover");
+        case "replacement":
+          return t("server.meter.replacement");
+        default:
+          return after.flag
+            ? t("server.meter.flagged")
+            : t("server.meter.release");
+      }
     case "asset_downtime":
       if (row.action === "create") return t("server.audit.actionOf.57");
       if (

@@ -14,6 +14,7 @@ import {
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import { actAs, heldList, mayDo, rolesAt, rolesOnWorkOrder } from "./access.ts";
+import { emitEvent } from "./events.ts";
 
 type Db = Pool | PoolClient;
 type Fields = Readonly<Record<string, unknown>>;
@@ -433,6 +434,14 @@ async function applyEntry(
       offline,
     ],
   );
+  if (ref.table === "request" && toRequester && kind !== "withdraw") {
+    await emitEvent(tx, {
+      kind: "requester_message",
+      siteId: site,
+      recordId: ref.id,
+      payload: { version_id: id },
+    });
+  }
   for (const photo of photos) {
     await tx.client.query(
       `INSERT INTO media (id, site_id, work_order_id, comment_id, kind, mime_type,

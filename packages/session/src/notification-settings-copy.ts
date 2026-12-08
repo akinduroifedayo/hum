@@ -66,8 +66,13 @@ const eventLabels: Record<NotificationKind, string> = {
   flag_handled: t("session.notifications.what.flagHandled"),
   request_waiting: t("session.notifications.what.requestWaiting"),
   request_decided: t("session.notifications.what.requestDecided"),
+  requester_message: t("session.notifications.what.requesterMessage"),
   conflict_waiting: t("session.notifications.what.conflictWaiting"),
   review_entry_waiting: t("session.notifications.what.reviewEntryWaiting"),
+  meter_reading_recorded: t("session.meter.recorded"),
+  meter_reading_flagged: t("session.meter.flagged"),
+  meter_reading_confirmed: t("session.meter.confirmed"),
+  meter_reading_voided: t("session.meter.voided"),
 };
 
 export function notificationEventLabel(kind: NotificationKind): string {

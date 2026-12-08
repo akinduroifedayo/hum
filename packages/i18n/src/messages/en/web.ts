@@ -3167,6 +3167,23 @@ export const web = {
   "web.readiness-copy.readinessCopy.noConnection":
     "No connection. Readiness changes need Hum.",
   "web.request-links-copy.requestLinksCopy.requestLinks": "Request links",
+  "web.request-links-copy.requestLinksCopy.signInOffTitle":
+    "Turn off sign-in for requests at {site}?",
+  "web.request-links-copy.requestLinksCopy.signInOffBody": {
+    one: "1 requester will stop signing in here. Their requests stay, and they can still follow them by link or email.",
+    other:
+      "{n} requesters will stop signing in here. Their requests stay, and they can still follow them by link or email.",
+  },
+  "web.request-links-copy.requestLinksCopy.keepSignIn": "Keep sign-in",
+  "web.request-links-copy.requestLinksCopy.turnOffSignIn": "Turn off sign-in",
+  "web.request-links-copy.requestLinksCopy.signInOffFailed":
+    "Couldn’t turn off sign-in. Nothing changed. Try again.",
+  "web.request-links-copy.requestLinksCopy.signInOffToast": {
+    one: "Sign-in is off at {site}. 1 requester role ended.",
+    other: "Sign-in is off at {site}. {n} requester roles ended.",
+  },
+  "web.request-links-copy.requestLinksCopy.noSignInToast":
+    "Requests at {site} no longer need sign-in.",
   "web.request-links-copy.requestLinksCopy.scope":
     "Changes apply to new requests at {site}. Requests already sent keep going.",
   "web.request-links-copy.requestLinksCopy.requireSignIn": "Require sign-in",
@@ -4704,6 +4721,48 @@ export const web = {
   "web.cost.noRate": "No rate",
   "web.cost.noCost": "No cost yet",
   "web.cost.ledger": "Cost lines",
+  "web.cost.addOther": "Add other cost",
+  "web.cost.correctOther": "Correct other cost",
+  "web.cost.correct": "Correct",
+  "web.cost.otherActions": "Actions for {description}",
+  "web.cost.addIntro": "Record money spent outside Hum on this work order.",
+  "web.cost.correctIntro":
+    "Hum keeps the previous cost and your reason in history.",
+  "web.cost.description": "What was it for?",
+  "web.cost.amount": "Amount ({currency})",
+  "web.cost.category": "Category",
+  "web.cost.chooseCategory": "Choose a category",
+  "web.cost.reason": "Reason for correction",
+  "web.cost.cancel": "Cancel",
+  "web.cost.save": "Save correction",
+  "web.cost.saving": "Saving…",
+  "web.cost.descriptionInvalid":
+    "Enter a description up to {count} characters.",
+  "web.cost.amountInvalid":
+    "Enter an amount with up to 10 whole digits and 2 decimal places.",
+  "web.cost.categoryInvalid": "Choose an available category.",
+  "web.cost.reasonInvalid": "Enter a reason up to {count} characters.",
+  "web.cost.saveFailed": "The cost didn’t save. Try again.",
+  "web.cost.retrySame":
+    "Hum didn’t confirm the save. Try again with the same details.",
+  "web.cost.offline": "Reconnect to save this cost.",
+  "web.cost.stopped": "This work order no longer allows this change.",
+  "web.cost.changed":
+    "This cost has changed. Reopen the current cost to correct it.",
+  "web.cost.unchanged":
+    "Change the description, amount, category or receipt before saving.",
+  "web.cost.receiptInvalid":
+    "Hum couldn’t use this receipt. Remove or replace it.",
+  "web.cost.optionalReceipt": "Receipt (optional)",
+  "web.cost.chooseReceipt": "Choose photo",
+  "web.cost.retakeReceipt": "Replace photo",
+  "web.cost.removeReceipt": "Remove photo",
+  "web.cost.receiptPreparing": "Preparing photo…",
+  "web.cost.receiptUnreadable": "Hum couldn’t read this photo. Choose another.",
+  "web.cost.receiptUploadFailed":
+    "The receipt didn’t upload. Try saving again or choose another photo.",
+  "web.cost.correction": "Corrected by {name} · {at} · “{reason}”",
+  "web.cost.correctionHistory": "Correction history",
   "web.cost.receipt": "Receipt",
   "web.cost.timerRunning": "Timer running",
   "web.cost.notCosted": "Not costed yet",
@@ -4729,6 +4788,103 @@ export const web = {
   "web.cost.showMore": "Show more",
   "web.cost.noAssetLines": "No cost lines for {asset}",
   "web.cost.openWorkOrder": "Open {code}",
+  "web.cost.timeEntries": "Time entries",
+  "web.cost.timeEntriesFailed": "Time entries didn’t load.",
+  "web.cost.correctCategory": "Correct category",
+  "web.cost.correctCategoryFor": "Correct category for {name}, {duration}",
+  "web.cost.correctCategoryIntro":
+    "Hum keeps the original category and your reason in history. The cost uses the rate in force when the work was done.",
+  "web.cost.categoriesLoading": "Loading categories…",
+  "web.cost.categoriesFailed": "Categories didn’t load.",
+  "web.cost.timeChanged":
+    "This time entry has changed. Reopen it to correct the current category.",
+  "web.cost.timeUnchanged": "Choose a different category before saving.",
+  "web.cost.timeStopped": "This time entry can no longer be corrected.",
+  "web.cost.timeOffline": "Reconnect to save this correction.",
+  "web.cost.timeSaveFailed": "The correction didn’t save. Try again.",
+  "web.labour.title": "Labour and cost",
+  "web.labour.export": "Export time sheets",
+  "web.labour.siteDefault": "Site default rate",
+  "web.labour.guestDefault": "Default guest rate",
+  "web.labour.otherCategories": "Other cost categories",
+  "web.labour.open": "Who sees labour money",
+  "web.labour.openLabel": "Open labour cost to everyone who can read this site",
+  "web.labour.fixed":
+    "Costs already recorded never change. Pick today or a later date in the site’s time zone.",
+  "web.labour.offline":
+    "No connection. Connect to Hum to load settings, save changes or export.",
+  "web.labour.signedOut":
+    "Your session ended. Sign in again to use labour and cost.",
+  "web.labour.refused":
+    "Labour and cost is unavailable with your current access at this site.",
+  "web.labour.backdated":
+    "Choose today or a later date in the site’s time zone.",
+  "web.labour.personUnavailable":
+    "This person is no longer eligible for a rate at this site.",
+  "web.labour.nameTaken":
+    "A category already uses that name. Pick a different name.",
+  "web.labour.keepOther": "Keep at least one other cost category available.",
+  "web.labour.categoryInvalid":
+    "Enter a category name of up to 120 characters. Time multipliers must be above 0 and at most 10, with up to two decimal places.",
+  "web.labour.tryAgain": "Hum couldn’t complete the request. Try again.",
+  "web.labour.scheduled": "{rate} from {date}",
+  "web.labour.useDefault": "Use default rate",
+  "web.labour.unset": "Not set",
+  "web.labour.siteCurrency": "{site} · {currency}",
+  "web.labour.retry": "Try again",
+  "web.labour.loading": "Loading…",
+  "web.labour.rates": "Labour rates",
+  "web.labour.noPeople": "There are no people or guests listed at this site.",
+  "web.labour.person": "Person",
+  "web.labour.hourly": "Rate per hour",
+  "web.labour.from": "From",
+  "web.labour.next": "Next change",
+  "web.labour.actions": "Actions",
+  "web.labour.guest": "Guest · contractor",
+  "web.labour.noRate": "No rate",
+  "web.labour.changeRate": "Change rate for {name}",
+  "web.labour.edit": "Edit",
+  "web.labour.defaultNext": "Next change · {change}",
+  "web.labour.timeCategories": "Time categories",
+  "web.labour.retired": "Retired",
+  "web.labour.default": "Default",
+  "web.labour.multiplierValue": "× {value}",
+  "web.labour.editCategory": "Edit {name}",
+  "web.labour.addCategory": "Add category",
+  "web.labour.visibilityOn":
+    "Site readers can see labour cost. Rates and time sheet exports are limited to Managers and Admins.",
+  "web.labour.visibilityOff":
+    "Only Managers and Admins see labour rates and cost. Other readers see totals excluding labour.",
+  "web.labour.editVisibility": "Edit visibility",
+  "web.labour.newRate": "New rate per hour ({currency})",
+  "web.labour.appliesFrom": "Applies from",
+  "web.labour.clearDefault": "End this default rate",
+  "web.labour.categoryName": "Category name",
+  "web.labour.multiplier": "Multiplier",
+  "web.labour.retire": "Retire this category",
+  "web.labour.people": "People",
+  "web.labour.everyone": "Everyone at {site} ({count})",
+  "web.labour.period": "Period",
+  "web.labour.through": "Through",
+  "web.labour.csvHelp":
+    "CSV, one row per finished time entry, with person, date, work order, category, hours, rate, multiplier and cost. Corrected entries show once, as corrected. Use this export for time and cost reporting.",
+  "web.labour.stale":
+    "These settings changed while you were editing. Reload the saved settings and reopen the edit.",
+  "web.labour.reloadFailed":
+    "Hum couldn’t reload the saved settings. Try again.",
+  "web.labour.periodInvalid":
+    "Choose a valid start and end date no more than 366 days apart.",
+  "web.labour.emptyExport":
+    "There are no finished time entries for this scope. Change the people or dates and try again.",
+  "web.labour.rateInvalid":
+    "Enter an hourly rate of zero or more with up to two decimal places, and an effective date.",
+  "web.labour.download": "Download CSV",
+  "web.labour.saveRate": "Save rate",
+  "web.labour.save": "Save",
+  "web.labour.cancel": "Cancel",
+  "web.labour.reload": "Reload settings",
+  "web.labour.working": "Working…",
+  "web.labour.peopleCount": { one: "{count} person", other: "{count} people" },
   "web.notifications.title": "Notifications",
   "web.notifications.bellLabel": "Notifications, {unread} unread",
   "web.notifications.close": "Close",

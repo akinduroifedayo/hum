@@ -5,8 +5,7 @@ import {
   type SiteDetails,
   type SiteError,
   type SiteInput,
-  type SiteMediaSettings,
-  type SiteRequestSettings,
+  type SitePatch,
   type SitesView,
 } from "@hum/session";
 import * as api from "./api-call.ts";
@@ -19,12 +18,7 @@ export interface SitesApi {
   list(): Promise<SitesResult<SitesView>>;
   create(input: SiteInput): Promise<SitesResult<SiteDetails>>;
   /** Site fields, and an Admin's request (#167), recording and language (#165) settings. */
-  edit(
-    id: string,
-    input: Partial<SiteInput> &
-      Partial<SiteRequestSettings> &
-      Partial<SiteMediaSettings>,
-  ): Promise<SitesResult<SiteDetails>>;
+  edit(id: string, input: SitePatch): Promise<SitesResult<SiteDetails>>;
 }
 
 export function createSitesApi(fetchImpl: api.Fetch = api.humFetch): SitesApi {

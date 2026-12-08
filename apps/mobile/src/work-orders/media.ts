@@ -104,6 +104,7 @@ export async function attachTaken(
   taken: Taken,
   site: FileLimit,
   readPart: ReadPart,
+  mayQueue?: () => boolean,
 ): Promise<AttachResult> {
   const plan = planFile(taken.kind, taken.byteSize, site);
   if (!plan.ok) return plan;
@@ -118,6 +119,8 @@ export async function attachTaken(
   } catch {
     return { ok: false, problem: words.notSaved(noun(taken.kind)) };
   }
+  if (mayQueue && !mayQueue())
+    return { ok: false, problem: words.notSaved(noun(taken.kind)) };
   const { media_id } = store.attachMedia({
     siteId: taken.siteId,
     ...("requestId" in taken

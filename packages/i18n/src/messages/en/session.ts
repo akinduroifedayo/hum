@@ -3,6 +3,15 @@ import type { Catalog } from "../../index.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.meter.value": "Meter reading",
+  "session.meter.record": "Record a meter reading",
+  "session.meter.manage":
+    "Confirm a flagged reading, record a meter rollover or replacement, void a reading",
+  "session.meter.readings": "Readings",
+  "session.meter.recorded": "Meter reading recorded",
+  "session.meter.flagged": "Meter reading flagged",
+  "session.meter.confirmed": "Meter reading confirmed",
+  "session.meter.voided": "Meter reading voided",
   "session.audit.display.edited": "Edited",
   "session.audit.display.priorityGiven": "Priority given",
   "session.audit.display.finishBy": "Finish by",
@@ -821,6 +830,7 @@ export const session = {
   "session.notifications.what.flagHandled": "Your flag was handled",
   "session.notifications.what.requestWaiting": "New request",
   "session.notifications.what.requestDecided": "Your request was decided",
+  "session.notifications.what.requesterMessage": "New message on your request",
   "session.notifications.what.conflictWaiting":
     "Your change is waiting for you",
   "session.notifications.what.reviewEntryWaiting":

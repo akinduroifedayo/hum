@@ -23,6 +23,7 @@ import {
 
 /** The table of the record an event is about. */
 export type NotificationRecord =
+  | "meter_reading"
   | "work_order"
   | "document"
   | "request"
@@ -38,6 +39,7 @@ export type NotificationQueue = "requests" | "conflicts" | "review";
  */
 export type RecipientRule =
   /** The people the change newly put on the work: `payload.person_ids` and the members of `payload.crew_id`. */
+  | { kind: "none" }
   | { kind: "assigned" }
   /** The work's lead, its other technicians and its crew's members. */
   | { kind: "workPeople" }
@@ -211,6 +213,14 @@ export const NOTIFICATION_EVENTS = {
     what: "session.notifications.what.requestDecided",
     statusPage: true,
   },
+  requester_message: {
+    record: "request",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "requester" },
+    what: "session.notifications.what.requesterMessage",
+    statusPage: true,
+  },
   /** Rule 3: a change of mine needs review, or my conflict is waiting. */
   conflict_waiting: {
     record: "sync_conflict",
@@ -226,6 +236,34 @@ export const NOTIFICATION_EVENTS = {
     channels: inboxOnly,
     tell: { kind: "mayDo", action: "settleAnyConflict" },
     what: "session.notifications.what.reviewEntryWaiting",
+  },
+  meter_reading_recorded: {
+    record: "meter_reading",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.meter.recorded",
+  },
+  meter_reading_flagged: {
+    record: "meter_reading",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.meter.flagged",
+  },
+  meter_reading_confirmed: {
+    record: "meter_reading",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.meter.confirmed",
+  },
+  meter_reading_voided: {
+    record: "meter_reading",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.meter.voided",
   },
 } as const satisfies Record<string, NotificationEvent>;
 

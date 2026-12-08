@@ -17,6 +17,7 @@ import {
   latestEvent,
   type MediaKind,
   mainPhotoPath,
+  mayAttachMedia,
   mayHere,
   mayRecordChecklist,
   mayRecordDowntimeOn,
@@ -159,6 +160,7 @@ import {
   TimeEntryDialog,
   TimeWorkedStrip,
 } from "./HoldPanel.tsx";
+import { TimeEntries } from "./TimeCategoryCorrection.tsx";
 import { useChecklist } from "./useChecklist.ts";
 import { useWorkOrders } from "./useWorkOrders.ts";
 import {
@@ -294,6 +296,8 @@ export function WorkOrdersPage({
   );
 
   const [shown, setShown] = useState<WorkOrderView>("open");
+  // A category correction writes no time row, so it moves the cost key itself.
+  const [categoryFixes, setCategoryFixes] = useState(0);
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<Priority[]>([]);
   const [selected, setSelected] = useState<string | null>(opening);
@@ -1467,7 +1471,16 @@ export function WorkOrdersPage({
                   api={costApi}
                   workOrderId={order.id}
                   timeZone={site.time_zone}
-                  refreshKey={costRefreshKey(state)}
+                  refreshKey={withFixes(costRefreshKey(state), categoryFixes)}
+                  locked={isLocked(order.status)}
+                  online={online}
+                  media={detail.media}
+                  uploadReceipt={
+                    mayAttachMedia(roles)
+                      ? (photo) => guestsApi.addPhoto(site.id, order.id, photo)
+                      : undefined
+                  }
+                  onReceiptSaved={() => loadDetail(order.id)}
                 />
               }
               subTypes={subTypes}
@@ -1549,6 +1562,20 @@ export function WorkOrdersPage({
               onStartTimer={() => void startTimer()}
               onStopTimer={() => openTimeEntry("stop")}
               onAddTime={() => openTimeEntry("manual")}
+              timeEntries={
+                <TimeEntries
+                  key={`time-${order.id}`}
+                  api={costApi}
+                  workOrderId={order.id}
+                  siteId={site.id}
+                  timeZone={site.time_zone}
+                  refreshKey={withFixes(costRefreshKey(state), categoryFixes)}
+                  mayCorrect={may("correctTimeCategory")}
+                  online={online}
+                  readCategories={api.timeCategories}
+                  onCorrected={() => setCategoryFixes((n) => n + 1)}
+                />
+              }
             />
           ) : state?.kind === "failed" ? (
             <OpenFailed
@@ -1634,6 +1661,10 @@ export function WorkOrdersPage({
       </div>
     </>
   );
+}
+
+function withFixes(key: string | null, fixes: number): string | null {
+  return key === null ? null : `${key}:${fixes}`;
 }
 
 function NeedsSchedule() {
@@ -2156,6 +2187,7 @@ function WorkOrderSheet({
   onStartTimer,
   onStopTimer,
   onAddTime,
+  timeEntries,
   closing,
   closeOut,
   cost,
@@ -2200,6 +2232,7 @@ function WorkOrderSheet({
   onStartTimer: () => void;
   onStopTimer: () => void;
   onAddTime: () => void;
+  timeEntries: ReactNode;
 }) {
   const order = detail.work_order;
   const header = priorityHeader(order, timeZone);
@@ -2279,6 +2312,7 @@ function WorkOrderSheet({
               onStartTimer={onStartTimer}
               onStopTimer={onStopTimer}
               onAddTime={onAddTime}
+              entries={timeEntries}
             />
           ) : null}
           {cost}

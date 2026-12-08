@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   currencyLabel,
   currentSite,
@@ -69,6 +70,7 @@ export interface SitesPageProps {
   onRequestLinks?: () => void;
   /** Opens Settings › Crews & shifts for the open site; absent when the person may not. */
   onCrews?: () => void;
+  onLabour?: () => void;
   onNotificationDefaults?: () => void;
 }
 
@@ -89,6 +91,7 @@ export function SettingsTray({
   onCloseOut,
   onRequestLinks,
   onCrews,
+  onLabour,
   onNotificationDefaults,
   onClose,
 }: {
@@ -117,6 +120,7 @@ export function SettingsTray({
   onRequestLinks?: () => void;
   /** Opens Settings › Crews & shifts (#157); absent when the person may not. */
   onCrews?: () => void;
+  onLabour?: () => void;
   onNotificationDefaults?: () => void;
   onClose?: () => void;
 }) {
@@ -193,9 +197,16 @@ export function SettingsTray({
         onCloseOut ||
         onRequestLinks ||
         onCrews ||
+        onLabour ||
         onNotificationDefaults ||
         current !== "sites" ? (
           <p className="settings-group site-name">{siteName}</p>
+        ) : null}
+        {onLabour ? (
+          <button type="button" className="settings-item" onClick={onLabour}>
+            <Icon id="clock" size={iconSize.small} />
+            {t("web.labour.title")}
+          </button>
         ) : null}
         {onAi || current === "ai"
           ? item(
@@ -435,6 +446,7 @@ export function SitesPage({
   onCloseOut,
   onRequestLinks,
   onCrews,
+  onLabour,
   onNotificationDefaults,
 }: SitesPageProps) {
   const compact = layout === "compact";
@@ -531,6 +543,7 @@ export function SitesPage({
       onCloseOut={onCloseOut}
       onRequestLinks={onRequestLinks}
       onCrews={onCrews}
+      onLabour={onLabour}
       onNotificationDefaults={onNotificationDefaults}
       onClose={
         compact

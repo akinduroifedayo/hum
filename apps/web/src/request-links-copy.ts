@@ -24,6 +24,25 @@ export const requestLinksCopy = {
   discard: t("web.request-links-copy.requestLinksCopy.discard"),
   saved: (site: string) =>
     t("web.request-links-copy.requestLinksCopy.saved", { site }),
+  // Turning sign-in off ends the site's Requester roles (#287).
+  signInOffTitle: (site: string) =>
+    t("web.request-links-copy.requestLinksCopy.signInOffTitle", { site }),
+  signInOffBody: (requesters: number) =>
+    t("web.request-links-copy.requestLinksCopy.signInOffBody", {
+      count: requesters,
+      n: requesters.toLocaleString("en-US"),
+    }),
+  keepSignIn: t("web.request-links-copy.requestLinksCopy.keepSignIn"),
+  turnOffSignIn: t("web.request-links-copy.requestLinksCopy.turnOffSignIn"),
+  signInOffFailed: t("web.request-links-copy.requestLinksCopy.signInOffFailed"),
+  signInOffToast: (site: string, ended: number) =>
+    ended === 0
+      ? t("web.request-links-copy.requestLinksCopy.noSignInToast", { site })
+      : t("web.request-links-copy.requestLinksCopy.signInOffToast", {
+          site,
+          count: ended,
+          n: ended.toLocaleString("en-US"),
+        }),
   qrCodes: t("web.request-links-copy.requestLinksCopy.qrCodes"),
   codeCounts: (active: number, paused: number) =>
     t("web.request-links-copy.requestLinksCopy.codeCounts", { active, paused }),

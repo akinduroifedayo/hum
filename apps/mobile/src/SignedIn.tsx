@@ -89,11 +89,16 @@ import {
 import {
   deviceId as loadDeviceId,
   markRecordingOffline,
+  phoneRequestReadMarks,
   phoneVoicePreference,
   wasRecordingOffline,
 } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
 import { type PhoneCommentAccess, PhoneComments } from "./comments/Thread";
+import { AssetCostRollup } from "./cost/AssetCostRollup";
+import { costApi } from "./cost/api.ts";
+import { CostPanel } from "./cost/CostPanel";
+import { timeApi } from "./cost/time-api.ts";
 import { DocumentsAccess } from "./documents/DocumentsEntry";
 import { documentKeeper } from "./documents/document-shelf.ts";
 import { assetFlagsOf, flagPhotoSource } from "./flags/api.ts";
@@ -142,18 +147,20 @@ import {
 import { PrintScreen } from "./labels/PrintScreen";
 import { type PhonePrint, printRecord } from "./labels/print.ts";
 import { ScanScreen } from "./labels/ScanScreen";
+import { LabourSettingsScreen } from "./labour/LabourSettingsScreen";
 import type { AssetsData } from "./locations/AssetsTab";
 import { refusalText } from "./locations/copy.ts";
 import { editLocations, locationsOf } from "./locations/store.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
-import { MyRequests, ownRequests } from "./requests/MyRequests";
+import { ownRequests } from "./requests/MyRequests";
 import {
   requestsOf,
   decisionFields as triageDecisionFields,
 } from "./requests/model.ts";
 import type { PhoneRequests } from "./requests/RequestsSection";
+import { requestUpdates } from "./requests/unread.ts";
 import { useSuggestions } from "./requests/useSuggestions.ts";
 import type { StoreStatus } from "./shell/copy";
 import { DevGroup } from "./shell/DevGroup";
@@ -186,6 +193,7 @@ import {
 } from "./work-orders/guest-invite.ts";
 import { attachFile, deleteFile, readPart } from "./work-orders/media-files.ts";
 import { emptySchedule } from "./work-orders/model.ts";
+import { addOtherCost, otherCostChoices } from "./work-orders/other-cost.ts";
 import {
   changeReadiness,
   closeOutDraftShown,
@@ -205,6 +213,7 @@ import {
   editWorkOrder,
   eventsOf,
   holdReasonsOf,
+  labourSettingOf,
   lateCloseOutShown,
   logTime,
   moveWithCloseOut,
@@ -587,6 +596,10 @@ export function SignedIn({
   useEffect(() => {
     loadDeviceId().then(setThisDevice, () => {});
   }, []);
+  // Money is read live per session and kept in memory only (#416); a new
+  // token or server makes a new reader so old answers can't land.
+  const costReader = useMemo(() => costApi(server, token), [server, token]);
+  const timeReader = useMemo(() => timeApi(server, token), [server, token]);
   const typesScope = `${server}|${personId}|${siteId}`;
   const typeCache = useMemo(
     () => (siteId ? phoneTypesCache({ server, personId, siteId }) : null),
@@ -1006,6 +1019,16 @@ export function SignedIn({
     opened && mayShowMyRequests
       ? ownRequests(opened, myRequestSite.id, personId)
       : null;
+  const requestRead = phoneRequestReadMarks(server, personId);
+  const myRequestUpdates =
+    opened && requester
+      ? requestUpdates(opened, myRequestSite.id, personId)
+      : null;
+  const unreadRequests = new Set(
+    [...(myRequestUpdates ?? [])]
+      .filter(([id, updates]) => requestRead.unread(id, updates))
+      .map(([id]) => id),
+  );
   const openRecord = (
     record: LabelRecord,
     via: LabelVia,
@@ -1342,6 +1365,18 @@ export function SignedIn({
           orders: workOrderData.orders,
           subTypes,
           eventsOf: (id) => eventsOf(opened, id, workOrderData.pending),
+          costOf: (id, revision) => (
+            <CostPanel
+              key={`${held.join("|")}#${id}`}
+              refreshKey={`${profile.syncedAt}/${revision}`}
+              api={costReader}
+              scope={
+                siteId ? { record: "work_order", id, siteId, personId } : null
+              }
+              timeZone={currentSite(session).time_zone}
+              online={connection === "online" && !networkDown}
+            />
+          ),
           assets: assetNodes,
           assetTypes: types ?? [],
           places: nodes.map((node) => ({
@@ -1372,6 +1407,8 @@ export function SignedIn({
             written(changeReadiness(opened, id, command)),
           holds: workOrderData.holds,
           holdReasons: holdReasonsOf(opened, currentSite(session).id).reasons,
+          timeCategories: labourSettingOf(opened, currentSite(session).id)
+            .categories,
           timeSheetOf: (id, nowIso) =>
             timeSheetOf(opened, id, workOrderData.holds, nowIso),
           putOnHold: (order, reasonKey, note) =>
@@ -1388,6 +1425,19 @@ export function SignedIn({
           },
           logTime: (order, entry) =>
             written(logTime(opened, order, personId, entry)),
+          time: guest ? null : timeReader,
+          otherCost: {
+            currency: currentSite(shown).currency,
+            categories: otherCostChoices(opened, currentSite(shown).id),
+            add: (order, input) =>
+              written(
+                addOtherCost(opened, order, input, new Date().toISOString(), {
+                  id: personId,
+                  roles: workRoles,
+                  crews: schedule.crews,
+                }),
+              ),
+          },
           personName: session.person.name,
           downtime: {
             record: (input) => {
@@ -1435,7 +1485,7 @@ export function SignedIn({
             guest,
             personId,
             limit: fileLimit(opened),
-            attach: async (id, taken) => {
+            attach: async (id, taken, draft) => {
               const result = await attachFile(
                 opened,
                 server,
@@ -1446,6 +1496,7 @@ export function SignedIn({
                   workOrderId: id,
                 },
                 fileLimit(opened),
+                draft,
               );
               if (
                 result.ok &&
@@ -1785,39 +1836,69 @@ export function SignedIn({
             onSignOut={confirmSignOut}
             onRetrySync={() => lane.current?.sync("try-again")}
             locations={locations}
+            assetCost={
+              siteId
+                ? (id, openOrder) => (
+                    <AssetCostRollup
+                      key={`${held.join("|")}#${siteId}/${personId}/${id}`}
+                      api={costReader}
+                      asset={{ id, name: flagTree.get(id)?.name ?? "" }}
+                      siteId={siteId}
+                      personId={personId}
+                      timeZone={currentSite(session).time_zone}
+                      online={connection === "online" && !networkDown}
+                      onOpenWorkOrder={openOrder}
+                      hasWorkOrder={(id) =>
+                        workOrders?.orders.some((order) => order.id === id) ??
+                        false
+                      }
+                      tree={{
+                        children: (of) => flagTree.children(of),
+                        parents: (of) => flagTree.parents(of),
+                        name: (of) => flagTree.get(of)?.name ?? "",
+                      }}
+                    />
+                  )
+                : undefined
+            }
             flags={flags}
             workOrders={workOrders}
             ownRequests={
-              opened && myRequests && (requester || myRequests.length > 0) ? (
-                <MyRequests
-                  key={myRequestSite.id}
-                  store={opened}
-                  requests={myRequests}
-                  server={server}
-                  canEdit={requester}
-                  photoLimit={
-                    typeof photoLimit === "number" ? photoLimit : null
+              opened && myRequests && (requester || myRequests.length > 0)
+                ? {
+                    store: opened,
+                    siteId: myRequestSite.id,
+                    requests: myRequests,
+                    unread: unreadRequests,
+                    onRead: (id) => {
+                      if (!unreadRequests.has(id)) return;
+                      requestRead.markRead(id, myRequestUpdates?.get(id) ?? []);
+                      setRevision((value) => value + 1);
+                    },
+                    server,
+                    canEdit: requester,
+                    photoLimit:
+                      typeof photoLimit === "number" ? photoLimit : null,
+                    onWrite: onLocalWrite,
+                    onPhoto: async (requestId, uri) => {
+                      const result = await attachFile(
+                        opened,
+                        server,
+                        personId,
+                        {
+                          requestId,
+                          uri,
+                          kind: "photo",
+                          durationMs: null,
+                          siteId: myRequestSite.id,
+                        },
+                        fileLimit(opened),
+                      );
+                      if (result.ok) onLocalWrite();
+                      return result.ok ? null : result.problem;
+                    },
                   }
-                  onWrite={onLocalWrite}
-                  onPhoto={async (requestId, uri) => {
-                    const result = await attachFile(
-                      opened,
-                      server,
-                      personId,
-                      {
-                        requestId,
-                        uri,
-                        kind: "photo",
-                        durationMs: null,
-                        siteId: myRequestSite.id,
-                      },
-                      fileLimit(opened),
-                    );
-                    if (result.ok) onLocalWrite();
-                    return result.ok ? null : result.problem;
-                  }}
-                />
-              ) : null
+                : null
             }
             keptPhotos={
               opened
@@ -2041,6 +2122,18 @@ export function SignedIn({
           {visibleManageScreen === "ai" ? (
             <AiSettingsScreen
               key={currentSite(session).id}
+              site={currentSite(session)}
+              server={server}
+              token={token}
+              connection={networkDown ? "offline" : connection}
+              onChanged={() => refresh.current()}
+              onLost={onLost}
+              onClose={() => setScreen(null)}
+            />
+          ) : null}
+          {visibleManageScreen === "labour" ? (
+            <LabourSettingsScreen
+              key={`${currentSite(session).id}|${personId}|${held.join(",")}`}
               site={currentSite(session)}
               server={server}
               token={token}

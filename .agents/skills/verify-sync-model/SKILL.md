@@ -163,6 +163,8 @@ Known behavior the rules allow: a change saved after a restore, before the phone
 
 The ended guest intake (#177) is modelled for record edits only. A file's create through it keeps the file's metadata as a late entry; no part is taken from an ended session (`EndedUploadsNoPart` in `HumMedia.tla` is unchanged), and an accepted file's bytes go up only after a restore gives the guest a session. Device time past the end (refused) and a stamp the phone never pulled (refused) are endpoint tests (`apps/server/test/late-work-order-entries.test.ts`), as are the database's `hum.review_accept` scoping of accepted entries and the Retired, Complete-unseen and Cancelled-file late reasons.
 
+Meter recordings (#517) use the same receipt and retry rules. For an ended guest, the held reading and its review entry are saved together. In the model, “applied” means the reading can affect meter history. The held reading does not count until the review is finalized, and a rejection adds a void decision without applying the reading. `apps/server/test/late-work-order-entries.test.ts` covers those transitions. Readings arriving on a retired asset can take effect before the Supervisor’s decision, outside this access-ended model. The server’s hostile sync and meter endpoint tests cover readings and retries.
+
 Contractor guests (#176) use the same ended-access check for sync pushes and media parts. The model abstracts when access ends. The site-local cutoff, final Close transaction and per-work-order assignment scope are exercised by `apps/server/test/contractor-guests.test.ts` and `packages/db/test/contractor-guests.test.ts`.
 
 ## Chart

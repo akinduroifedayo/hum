@@ -188,7 +188,11 @@ async function plant(name: string): Promise<Plant> {
   });
 }
 
-async function workOrder(site: Plant, asset = site.asset): Promise<string> {
+async function workOrder(
+  site: Plant,
+  asset = site.asset,
+  workType = "corrective",
+): Promise<string> {
   const made = await call(
     as("Planner"),
     "POST",
@@ -197,7 +201,7 @@ async function workOrder(site: Plant, asset = site.asset): Promise<string> {
       asset_id: asset,
       location_id: null,
       title: "Realign conveyor drive",
-      work_type: "corrective",
+      work_type: workType,
       urgency: "normal",
     },
   );
@@ -340,6 +344,48 @@ before(async () => {
 after(() => h.close());
 
 describe("an entry on a work order whose asset is Retired (#177, #153)", () => {
+  it("records a retired asset's physical reading on arrival and keeps it when a Supervisor rejects it", async () => {
+    const site = await plant("Rebuilt Pressworks");
+    const { id: meter } = await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "meter", {
+        site_id: site.id,
+        asset_id: site.asset,
+        name: "Strokes",
+        kind: "counter",
+        unit: "strokes",
+      }),
+    );
+    await retire(site.asset);
+    const entry = await push(as("Dana"), {
+      site_id: site.id,
+      table: "meter_reading",
+      record_id: randomUUID(),
+      op: "create",
+      fields: { meter_id: meter, source: "typed", value: 25 },
+    });
+    const reviewId = lateId(entry);
+    const detail = async () =>
+      (
+        await call(
+          as("Supervisor"),
+          "GET",
+          `/api/sites/${site.id}/meters/${meter}`,
+        )
+      ).body;
+    assert.equal((await detail()).last_confirmed.value, 25);
+    assert.equal((await review(reviewId))?.late_reason, "retired");
+    assert.equal(
+      (await decide(reviewId, { kind: "reject", reason: "Different machine" }))
+        .outcome,
+      "applied",
+    );
+    await pastUndo();
+    const history = await detail();
+    assert.equal(history.last_confirmed, null);
+    assert.equal(history.readings[0].status, "void");
+    assert.equal(history.decisions[0].reason, "Different machine");
+  });
+
   it("waits in review, then attaches time to the Closed work order without reopening it", async () => {
     const site = await plant("Retired Plant");
     const wo = await workOrder(site);
@@ -553,6 +599,140 @@ describe("a file for a Cancelled work order (#177, WO rule 20)", () => {
 });
 
 describe("a guest's queued work after their access ended (#177, Roles rule 8)", () => {
+  it("holds only assigned PM readings from the ended guest, then releases or voids each after Undo", async () => {
+    const site = await plant("Dial works");
+    const pm = await workOrder(site, site.asset, "preventive");
+    const repair = await workOrder(site);
+    const kai = await guest(site, "Kai Dial");
+    for (const wo of [pm, repair])
+      assert.equal(
+        (
+          await call(as("Planner"), "PATCH", `/api/work-orders/${wo}`, {
+            lead_id: id("Dana"),
+            assignee_ids: [kai.id],
+          })
+        ).status,
+        200,
+      );
+    const meters = await withActor(h.pool, h.admin, async (tx) => {
+      const make = (asset: string) =>
+        createRecord(tx, "meter", {
+          site_id: site.id,
+          asset_id: asset,
+          name: "Cycles",
+          kind: "counter",
+          unit: "cycles",
+        });
+      return [
+        (await make(site.asset)).id,
+        (await make(site.otherAsset)).id,
+      ] as const;
+    });
+    const [meter, other] = meters;
+    const take = (m: string, w: string, value: number) =>
+      changeOf({
+        op: "create",
+        table: "meter_reading",
+        site_id: site.id,
+        record_id: randomUUID(),
+        access: 0,
+        fields: { meter_id: m, work_order_id: w, value, source: "typed" },
+      });
+    assert.equal(
+      (await push(kai.token, take(meter, repair, 0))).outcome,
+      "refused",
+    );
+    assert.equal(
+      (await push(kai.token, take(meter, pm, 10))).outcome,
+      "applied",
+    );
+    const keep = take(meter, pm, 14),
+      reject = take(meter, pm, 20);
+    assert.equal(
+      (await call(as("Admin"), "POST", `/api/people/${kai.id}/end-access`, {}))
+        .status,
+      200,
+    );
+    const ended = await h.auth.endedGuest(kai.token);
+    assert.ok(ended);
+    assert.deepEqual(
+      await h.sync.pushEndedGuest({ ...ended, device_id: randomUUID() }, [
+        keep,
+      ]),
+      [],
+    );
+    assert.deepEqual(
+      await h.sync.pushEndedGuest({ ...ended, person_id: id("Dana") }, [keep]),
+      [],
+    );
+    const answer = await intake(kai.token, [
+      keep,
+      reject,
+      take(other, pm, 2),
+      take(meter, repair, 5),
+      { ...take(meter, pm, 2), table: "meter_decision" },
+    ]);
+    assert.equal(answer.status, 200);
+    const receipts = answer.body.receipts as Receipt[];
+    assert.deepEqual(
+      receipts.map((r) => r.change_id),
+      [keep.change_id, reject.change_id],
+    );
+    const detail = async () =>
+      (
+        await call(
+          as("Supervisor"),
+          "GET",
+          `/api/sites/${site.id}/meters/${meter}`,
+        )
+      ).body;
+    let history = await detail();
+    assert.equal(history.confirmed.length, 1);
+    assert.equal(
+      history.readings.filter((r: { status: string }) => r.status === "held")
+        .length,
+      2,
+    );
+    assert.equal(
+      (await intake(kai.token, [keep])).body.receipts[0].replayed,
+      true,
+    );
+    assert.equal(
+      (await decide(lateId(receipts[0]), { kind: "accept", seen: 0 })).outcome,
+      "applied",
+    );
+    assert.equal(
+      (
+        await decide(lateId(receipts[1]), {
+          kind: "reject",
+          reason: "Wrong dial",
+        })
+      ).outcome,
+      "applied",
+    );
+    assert.equal((await detail()).confirmed.length, 1);
+    await pastUndo();
+    history = await detail();
+    assert.deepEqual(
+      history.confirmed.map((r: { value: number }) => r.value),
+      [10, 14],
+    );
+    assert.equal(
+      history.readings.find((r: { id: string }) => r.id === reject.record_id)
+        .status,
+      "void",
+    );
+    assert.equal(
+      history.decisions.find((d: { kind: string }) => d.kind === "void").reason,
+      "Wrong dial",
+    );
+    assert.ok(
+      history.decisions.every(
+        (d: { created_by: string }) => d.created_by === id("Supervisor"),
+      ),
+    );
+  });
+
   it("an Admin's end: the old token reads nothing and keeps only queued assigned work, in review", async () => {
     const site = await plant("Guest Plant");
     const mine = await workOrder(site);
