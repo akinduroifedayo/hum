@@ -27,6 +27,9 @@ export type ReadPart = (
   length: number,
 ) => Promise<Uint8Array>;
 
+/** Deletes a file on the device; a file already gone is fine. */
+export type DeleteFile = (path: string) => Promise<void>;
+
 /** Answers that end a file's upload with Needs review: its bytes can't make the file it described. */
 const FAILED = new Set([
   "media_digest_mismatch",
@@ -119,4 +122,24 @@ export async function uploadMedia(
     }
   }
   return true;
+}
+
+/**
+ * Deletes this device's copy of each file Hum verified (#282): from then on
+ * it reads from Hum. The copy goes before its path, so a rerun after a stop
+ * at any point finishes the job. A copy that won't delete waits for the next
+ * round.
+ */
+export async function pruneVerifiedFiles(
+  store: DeviceStore,
+  deleteFile: DeleteFile,
+): Promise<void> {
+  for (const { media_id, path } of store.verifiedCopies()) {
+    try {
+      await deleteFile(path);
+    } catch {
+      continue;
+    }
+    store.copyDeleted(media_id);
+  }
 }

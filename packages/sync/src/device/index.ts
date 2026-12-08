@@ -1,8 +1,10 @@
 export type { SqlDriver, SqlValue } from "./driver.ts";
 export { SyncEngine } from "./engine.ts";
 export {
+  type DeleteFile,
   type MediaParts,
   type MediaTransport,
+  pruneVerifiedFiles,
   type ReadPart,
   uploadMedia,
 } from "./media.ts";

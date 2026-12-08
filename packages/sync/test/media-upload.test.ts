@@ -504,7 +504,10 @@ describe("a phone's copy of a file Hum verified (#282)", () => {
 
 /** Uploads with no prune step, as a phone that stopped right after Hum verified. */
 async function uploadOnly(store: DeviceStore, hum: FakeHum, file: string) {
-  await uploadMedia(store, hum, async (_, offset, length) =>
-    new Uint8Array(fs.readFileSync(file).subarray(offset, offset + length)),
+  await uploadMedia(
+    store,
+    hum,
+    async (_, offset, length) =>
+      new Uint8Array(fs.readFileSync(file).subarray(offset, offset + length)),
   );
 }

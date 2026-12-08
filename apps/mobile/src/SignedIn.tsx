@@ -170,7 +170,7 @@ import {
   guestInviteOutcome,
   inviteGuestApi,
 } from "./work-orders/guest-invite.ts";
-import { attachFile, readPart } from "./work-orders/media-files.ts";
+import { attachFile, deleteFile, readPart } from "./work-orders/media-files.ts";
 import { emptySchedule } from "./work-orders/model.ts";
 import {
   changeReadiness,
@@ -360,6 +360,7 @@ export function SignedIn({
         fetch: credentialFetch(server, devBuild),
       }),
       readPart,
+      deleteFile,
       linkUp: linkUp.current,
       active:
         AppState.currentState == null || AppState.currentState === "active",
