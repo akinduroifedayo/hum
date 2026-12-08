@@ -1498,10 +1498,26 @@ export class DeviceStore {
       this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM sync_redownload WHERE site_id = ?", [site_id]);
     }
-    // Answered changes are kept on the server; unsent ones stay until answered.
+    // A refused offline report and its photos stay on this phone until the
+    // sender discards them, even after they lose the site (#287).
     this.db.run(
-      `DELETE FROM outbox WHERE state = 'sent' AND json_extract(change, '$.site_id')
-         NOT IN (SELECT value FROM json_each(?))`,
+      `DELETE FROM outbox AS detached
+       WHERE state = 'sent' AND json_extract(change, '$.site_id')
+         NOT IN (SELECT value FROM json_each(?))
+       AND NOT EXISTS (
+         SELECT 1 FROM outbox AS report
+         WHERE report.table_name = 'request'
+           AND json_extract(report.change, '$.op') = 'create'
+           AND json_extract(report.change, '$.made_offline') = 1
+           AND json_extract(report.receipt, '$.outcome') = 'refused'
+           AND (
+             detached.seq = report.seq
+             OR (detached.table_name = 'media'
+               AND json_extract(detached.receipt, '$.outcome') = 'refused'
+               AND json_extract(detached.change, '$.fields.request_id') = report.record_id
+               AND json_extract(detached.change, '$.site_id') = json_extract(report.change, '$.site_id'))
+           )
+       )`,
       [JSON.stringify(sites)],
     );
   }

@@ -159,6 +159,7 @@ import {
   requestsOf,
   decisionFields as triageDecisionFields,
 } from "./requests/model.ts";
+import { queuedRequests } from "./requests/offline.ts";
 import type { PhoneRequests } from "./requests/RequestsSection";
 import { requestUpdates } from "./requests/unread.ts";
 import { useSuggestions } from "./requests/useSuggestions.ts";
@@ -1020,6 +1021,14 @@ export function SignedIn({
     opened && mayShowMyRequests
       ? ownRequests(opened, myRequestSite.id, personId)
       : null;
+  const myQueuedRequests =
+    opened && !shown.guest
+      ? queuedRequests(
+          opened,
+          myRequestSite.id,
+          new Set(shown.sites.map(({ id }) => id)),
+        )
+      : [];
   const requestRead = phoneRequestReadMarks(server, personId);
   const myRequestUpdates =
     opened && requester
@@ -1869,11 +1878,13 @@ export function SignedIn({
             flags={flags}
             workOrders={workOrders}
             ownRequests={
-              opened && myRequests && (requester || myRequests.length > 0)
+              opened &&
+              (requester || myRequests?.length || myQueuedRequests.length)
                 ? {
                     store: opened,
                     siteId: myRequestSite.id,
-                    requests: myRequests,
+                    requests: myRequests ?? [],
+                    queued: myQueuedRequests,
                     unread: unreadRequests,
                     onRead: (id) => {
                       if (!unreadRequests.has(id)) return;
