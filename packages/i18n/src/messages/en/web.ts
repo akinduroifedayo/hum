@@ -2916,6 +2916,10 @@ export const web = {
   "web.people-copy.blank.email": "Enter their email.",
   "web.people-copy.problems.no_role": "Pick at least one role.",
   "web.people-copy.problems.bad_role": "Pick roles from the list.",
+  "web.people-copy.problems.requester_no_sign_in":
+    "Requester is only for sites that require sign-in to make a request.",
+  "web.people-copy.problems.requester_alone":
+    "Requester can’t be combined with another role at the same site. Members can already report a problem.",
   "web.people-copy.problems.duplicate_site": "Pick each site once.",
   "web.planner-week-copy.plannerWeekCopy.title": "Planner’s week",
   "web.planner-week-copy.plannerWeekCopy.tabLabel": "Planner’s week",

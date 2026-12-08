@@ -1,10 +1,11 @@
 import {
-  ADD_FORM_ROLES,
+  COMPANY_ROLES,
   initials,
   type PersonWithLink,
   ROLE_SUMMARIES,
   type Role,
   roleName,
+  rolesOfferedAt,
   type TakenPerson,
 } from "@hum/session";
 import {
@@ -57,6 +58,7 @@ export function AddPersonSheet({
   sites,
   openSiteId,
   mayGiveCompanyRole,
+  signInSites,
   api,
   live,
   onUnreachable,
@@ -71,6 +73,8 @@ export function AddPersonSheet({
   sites: SiteChoice[];
   openSiteId: string;
   mayGiveCompanyRole: boolean;
+  /** The view's `sign_in_sites`: where Requester is offered (#287). */
+  signInSites: readonly string[];
   api: PeopleApi;
   live: boolean;
   onUnreachable: () => void;
@@ -90,6 +94,7 @@ export function AddPersonSheet({
       sites.some((s) => s.id === openSiteId)
         ? openSiteId
         : (sites[0]?.id ?? openSiteId),
+      signInSites,
     ),
   );
   const [picking, setPicking] = useState<number | null>(null);
@@ -268,6 +273,10 @@ export function AddPersonSheet({
                         aside={addPerson.pickOneOrMore}
                       />
                       <RoleList
+                        roles={rolesOfferedAt(
+                          signInSites,
+                          grants[0]?.siteId ?? "",
+                        )}
                         chosen={grants[0]?.roles ?? []}
                         onToggle={(role) =>
                           dispatch({ type: "role", index: 0, role })
@@ -292,6 +301,7 @@ export function AddPersonSheet({
                             aside={addPerson.pickOneOrMore}
                           />
                           <RoleList
+                            roles={rolesOfferedAt(signInSites, grant.siteId)}
                             chosen={grant.roles}
                             onToggle={(role) =>
                               dispatch({ type: "role", index, role })
@@ -317,6 +327,7 @@ export function AddPersonSheet({
                         />
                         <RoleList
                           single
+                          roles={COMPANY_ROLES}
                           chosen={state.companyRole ? [state.companyRole] : []}
                           onToggle={(role) =>
                             dispatch({ type: "company-role", role })
@@ -407,10 +418,13 @@ function FieldError({ text }: { text: string }) {
  * marks, never Marigold, which only fills the one primary.
  */
 export function RoleList({
+  roles,
   chosen,
   single = false,
   onToggle,
 }: {
+  /** What this place offers: `rolesOfferedAt` for a site, `COMPANY_ROLES` for the company. */
+  roles: readonly Role[];
   chosen: readonly Role[];
   single?: boolean;
   onToggle: (role: Role) => void;
@@ -425,7 +439,7 @@ export function RoleList({
         single && platform === "android" ? addPerson.companyRole : undefined
       }
     >
-      {ADD_FORM_ROLES.map((role) => {
+      {roles.map((role) => {
         const on = chosen.includes(role);
         return (
           <Press

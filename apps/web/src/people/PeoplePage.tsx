@@ -1,5 +1,4 @@
 import {
-  ADD_FORM_ROLES,
   currentSite,
   type PersonAccess,
   type PersonDetail,
@@ -33,6 +32,7 @@ import {
   type FailureEffect,
   failureEffect,
   filterPeople,
+  filterRoles,
   NO_FILTER,
   onlyYou,
   type PeopleFilter,
@@ -275,7 +275,7 @@ function PeopleTray({
                     label={peopleCopy.role}
                     value={filter.role}
                     options={[
-                      ...ADD_FORM_ROLES.map((r) => ({
+                      ...filterRoles(view).map((r) => ({
                         value: r,
                         label: r,
                       })),
@@ -602,6 +602,7 @@ export function PeoplePage({
         sites={sites}
         organisation={organisation}
         mayGiveCompanyRole={view?.may_give_company_role ?? false}
+        signInSites={view?.sign_in_sites ?? []}
         online={online}
         api={api}
         onDone={onAddDone}

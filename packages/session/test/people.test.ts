@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SessionViewError } from "../src/auth.ts";
 import {
-  ADD_FORM_ROLES,
   type AddPersonRequest,
   addPersonProblem,
+  COMPANY_ROLES,
   inRoleOrder,
   LINK_TOKEN_BYTES,
   linkTokenFromBytes,
@@ -23,8 +23,12 @@ import {
   parseRoleChangeAnswer,
   personAccess,
   ROLE_SUMMARIES,
+  requesterCombined,
+  requesterWithoutSignIn,
+  rolesOfferedAt,
   sameRoles,
   signInLockedUntil,
+  toggleSiteRole,
   withPerson,
 } from "../src/people.ts";
 import { roles } from "../src/roles.ts";
@@ -75,6 +79,7 @@ const detail: PersonDetail = {
   may_end: true,
   may_edit_company_role: true,
   addable_sites: [],
+  sign_in_sites: [OTHER_SITE],
 };
 
 const request: AddPersonRequest = {
@@ -106,13 +111,37 @@ describe("access state", () => {
 });
 
 describe("roles on the add form", () => {
-  it("offers every built-in role but Requester, in the spec's order", () => {
+  it("offers every built-in role but Requester as a company role, in the spec's order", () => {
     assert.deepEqual(
-      ADD_FORM_ROLES,
+      COMPANY_ROLES,
       roles.filter((r) => r !== "Requester"),
     );
-    assert.equal(ADD_FORM_ROLES[0], "Viewer");
-    assert.equal(ADD_FORM_ROLES.at(-1), "Admin");
+    assert.equal(COMPANY_ROLES[0], "Viewer");
+    assert.equal(COMPANY_ROLES.at(-1), "Admin");
+  });
+
+  it("offers Requester only at a site that requires sign-in (#287)", () => {
+    assert.deepEqual(rolesOfferedAt([SITE], SITE), roles);
+    assert.equal(rolesOfferedAt([SITE], SITE)[0], "Requester");
+    assert.deepEqual(rolesOfferedAt([SITE], OTHER_SITE), COMPANY_ROLES);
+    assert.deepEqual(rolesOfferedAt([], SITE), COMPANY_ROLES);
+    // One they hold stays on offer, so it can be taken away.
+    assert.deepEqual(rolesOfferedAt([], SITE, ["Requester"]), roles);
+    assert.deepEqual(rolesOfferedAt([], SITE, ["Viewer"]), COMPANY_ROLES);
+  });
+
+  it("names the sites given Requester without sign-in", () => {
+    assert.deepEqual(
+      requesterWithoutSignIn(
+        [
+          { site_id: SITE, roles: ["Requester"] },
+          { site_id: OTHER_SITE.toUpperCase(), roles: ["Requester", "Viewer"] },
+          { site_id: "a", roles: ["Viewer"] },
+        ],
+        [SITE],
+      ),
+      [OTHER_SITE],
+    );
   });
 
   it("has the approved one-liner for each role", () => {
@@ -227,9 +256,9 @@ describe("add a person: the request", () => {
       [{ sites: [] }, "roles", "no_role"],
       [{ sites: [{ site_id: SITE, roles: [] }] }, "roles", "no_role"],
       [
-        { sites: [{ site_id: SITE, roles: ["Requester"] }] },
+        { sites: [{ site_id: OTHER_SITE, roles: ["Requester"] }] },
         "roles",
-        "bad_role",
+        "requester_no_sign_in",
       ],
       [{ sites: [], company_role: "Requester" }, "roles", "bad_role"],
       [
@@ -245,23 +274,26 @@ describe("add a person: the request", () => {
     ];
     for (const [change, field, problem] of cases)
       assert.deepEqual(
-        addPersonProblem({ ...request, ...change }),
+        addPersonProblem({ ...request, ...change }, [SITE]),
         { field, problem },
         JSON.stringify(change),
       );
-    assert.equal(addPersonProblem(request), null);
+    assert.equal(addPersonProblem(request, []), null);
     assert.equal(
-      addPersonProblem({ ...request, sites: [], company_role: "Admin" }),
+      addPersonProblem({ ...request, sites: [], company_role: "Admin" }, []),
       null,
     );
     assert.equal(
-      addPersonProblem({
-        ...request,
-        sites: [
-          { site_id: SITE, roles: ["Viewer"] },
-          { site_id: OTHER_SITE, roles: [] },
-        ],
-      }),
+      addPersonProblem(
+        {
+          ...request,
+          sites: [
+            { site_id: SITE, roles: ["Viewer"] },
+            { site_id: OTHER_SITE, roles: [] },
+          ],
+        },
+        [],
+      ),
       null,
     );
   });
@@ -269,7 +301,11 @@ describe("add a person: the request", () => {
 
 describe("people answers", () => {
   it("reads the list, a person and a new link", () => {
-    const view = { people: [row], may_give_company_role: false };
+    const view = {
+      people: [row],
+      may_give_company_role: false,
+      sign_in_sites: [SITE],
+    };
     assert.deepEqual(parsePeopleView(JSON.parse(JSON.stringify(view))), view);
     assert.deepEqual(
       parsePersonDetail(JSON.parse(JSON.stringify(detail))),
@@ -420,6 +456,7 @@ describe("a locked sign-in (#191)", () => {
     const view = {
       people: [{ ...row, locked_until: until }, other],
       may_give_company_role: false,
+      sign_in_sites: [],
     };
     const next = withPerson(view, { ...detail, id: row.id, access: "active" });
     assert.deepEqual(next.people[0], {
@@ -471,7 +508,57 @@ describe("a role change (#67)", () => {
     );
   });
 
-  it("refuses Requester and unknown roles as invalid, and off-shape bodies", () => {
+  it("leaves Requester at a site to the server, which reads the site's sign-in switch (#287)", () => {
+    assert.deepEqual(
+      parseRoleChange({
+        scope: "site",
+        site_id: SITE,
+        roles: ["Requester"],
+        from: ["Viewer"],
+      }),
+      { scope: "site", site_id: SITE, roles: ["Requester"], from: ["Viewer"] },
+    );
+  });
+
+  it("refuses Requester with another role at the same site (#287)", () => {
+    assert.deepEqual(
+      parseRoleChange({
+        scope: "site",
+        site_id: SITE,
+        roles: ["Viewer", "Requester"],
+        from: [],
+      }),
+      { error: "invalid", field: "roles", problem: "requester_alone" },
+    );
+    assert.deepEqual(
+      addPersonProblem(
+        {
+          ...request,
+          sites: [{ site_id: SITE, roles: ["Requester", "Viewer"] }],
+        },
+        [SITE],
+      ),
+      { field: "roles", problem: "requester_alone" },
+    );
+  });
+
+  it("keeps Requester alone when a site's roles are tapped (#287)", () => {
+    assert.deepEqual(toggleSiteRole(["Viewer", "Technician"], "Requester"), [
+      "Requester",
+    ]);
+    assert.deepEqual(toggleSiteRole(["Requester"], "Technician"), [
+      "Technician",
+    ]);
+    assert.deepEqual(toggleSiteRole(["Technician"], "Viewer"), [
+      "Viewer",
+      "Technician",
+    ]);
+    assert.deepEqual(toggleSiteRole(["Requester"], "Requester"), []);
+    assert.equal(requesterCombined(["Requester", "Viewer"]), true);
+    assert.equal(requesterCombined(["Requester"]), false);
+  });
+
+  it("refuses a company-level Requester and unknown roles as invalid, and off-shape bodies", () => {
     const badRole = { error: "invalid", field: "roles", problem: "bad_role" };
     assert.deepEqual(
       parseRoleChange({ scope: "company", role: "Requester", from: null }),
@@ -526,10 +613,12 @@ describe("a role change (#67)", () => {
     const old = JSON.parse(JSON.stringify(detail));
     delete old.may_edit_company_role;
     delete old.addable_sites;
+    delete old.sign_in_sites;
     delete old.sites[0].may_edit;
     const read = parsePersonDetail(old);
     assert.equal(read.may_edit_company_role, false);
     assert.deepEqual(read.addable_sites, []);
+    assert.deepEqual(read.sign_in_sites, []);
     assert.equal(read.sites[0]?.may_edit, false);
   });
 });

@@ -2,6 +2,7 @@ import {
   type Action,
   type AddPersonRequest,
   addPersonProblem,
+  COMPANY_ROLES,
   can,
   type IssuedLink,
   level,
@@ -20,7 +21,10 @@ import {
   type RoleChangeAnswer,
   type RoleEdit,
   roleName,
+  roles,
+  rolesOfferedAt,
   type TakenPerson,
+  toggleSiteRole,
 } from "@hum/session";
 import type { PeopleFailure, PeopleResult } from "./people-api.ts";
 import { peopleCopy } from "./people-copy.ts";
@@ -59,6 +63,16 @@ export function filterPeople(
           : p.roles.includes(filter.role) || p.company_role === filter.role)) &&
       (filter.access === "all" || p.access === filter.access),
   );
+}
+
+/**
+ * The roles the list's Role filter offers: Requester only once someone here
+ * holds it, since only sites that require sign-in have Requesters (#287).
+ */
+export function filterRoles(view: Pick<PeopleView, "people">): readonly Role[] {
+  return view.people.some((p) => p.roles.includes("Requester"))
+    ? roles
+    : COMPANY_ROLES;
 }
 
 /** Nobody but the signed-in person yet (51-06). */
@@ -383,6 +397,8 @@ export type AddStatus =
 export interface AddForm {
   values: AddValues;
   status: AddStatus;
+  /** The view's `sign_in_sites`: where Requester is offered (#287). */
+  signInSites: readonly string[];
 }
 
 export type AddEvent =
@@ -405,7 +421,10 @@ const editing = (
   note: AddNote | null = null,
 ): AddStatus => ({ kind: "editing", problem, taken, note });
 
-export function openAddForm(siteId: string): AddForm {
+export function openAddForm(
+  siteId: string,
+  signInSites: readonly string[] = [],
+): AddForm {
   return {
     values: {
       name: "",
@@ -414,6 +433,30 @@ export function openAddForm(siteId: string): AddForm {
       companyRole: undefined,
     },
     status: editing(),
+    signInSites,
+  };
+}
+
+/** Roles picked at one site, less any the site doesn't offer (#287). */
+export function offeredHere(
+  signInSites: readonly string[],
+  siteId: string,
+  picked: readonly Role[],
+): Role[] {
+  const offered = rolesOfferedAt(signInSites, siteId);
+  return picked.filter((r) => offered.includes(r));
+}
+
+/** A role edit moved to another site, keeping only roles offered there. */
+export function editAtSite(
+  edit: Extract<RoleEdit, { scope: "site" }>,
+  siteId: string,
+  signInSites: readonly string[],
+): RoleEdit {
+  return {
+    ...edit,
+    site_id: siteId,
+    roles: offeredHere(signInSites, siteId, edit.roles),
   };
 }
 
@@ -471,6 +514,7 @@ function editValues(
 ): AddForm {
   if (form.status.kind !== "editing") return form;
   return {
+    ...form,
     values,
     status: editing(null, keepTaken ? form.status.taken : null),
   };
@@ -491,7 +535,12 @@ export function addFormReducer(form: AddForm, event: AddEvent): AddForm {
         {
           ...values,
           sites: values.sites.map((s, i) =>
-            i === event.index ? { ...s, site_id: event.siteId } : s,
+            i === event.index
+              ? {
+                  site_id: event.siteId,
+                  roles: offeredHere(form.signInSites, event.siteId, s.roles),
+                }
+              : s,
           ),
         },
         true,
@@ -506,9 +555,7 @@ export function addFormReducer(form: AddForm, event: AddEvent): AddForm {
               ? s
               : {
                   ...s,
-                  roles: s.roles.includes(event.role)
-                    ? s.roles.filter((r) => r !== event.role)
-                    : [...s.roles, event.role],
+                  roles: toggleSiteRole(s.roles, event.role),
                 },
           ),
         },
@@ -546,7 +593,7 @@ export function addFormReducer(form: AddForm, event: AddEvent): AddForm {
       return editValues(form, { ...values, companyRole: undefined }, true);
     case "submitted": {
       if (status.kind !== "editing") return form;
-      const problem = addPersonProblem(addRequest(values));
+      const problem = addPersonProblem(addRequest(values), form.signInSites);
       if (problem) return { ...form, status: editing(problem, status.taken) };
       if (status.taken) return form;
       if (!event.online)

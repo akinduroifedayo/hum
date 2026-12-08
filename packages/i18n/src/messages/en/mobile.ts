@@ -2003,6 +2003,10 @@ export const mobile = {
   "mobile.people.copy.addPerson.problems.nameBlank": "Enter their full name.",
   "mobile.people.copy.addPerson.problems.emailBlank": "Enter their email.",
   "mobile.people.copy.addPerson.problems.noRole": "Pick at least one role.",
+  "mobile.people.copy.addPerson.problems.requesterNoSignIn":
+    "Requester is only for sites that require sign-in to make a request.",
+  "mobile.people.copy.addPerson.problems.requesterAlone":
+    "Requester can’t be combined with another role at the same site. Members can already report a problem.",
   "mobile.people.copy.addPerson.problems.duplicateSite":
     "Give each site its roles once.",
   "mobile.people.copy.addPerson.problems.emailTaken":

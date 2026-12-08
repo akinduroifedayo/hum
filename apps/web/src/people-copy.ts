@@ -226,6 +226,8 @@ const blank: Partial<Record<PersonField, string>> = {
 const problems: Partial<Record<PersonProblem, string>> = {
   no_role: t("web.people-copy.problems.no_role"),
   bad_role: t("web.people-copy.problems.bad_role"),
+  requester_no_sign_in: t("web.people-copy.problems.requester_no_sign_in"),
+  requester_alone: t("web.people-copy.problems.requester_alone"),
   duplicate_site: t("web.people-copy.problems.duplicate_site"),
 };
 

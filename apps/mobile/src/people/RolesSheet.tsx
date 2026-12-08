@@ -1,8 +1,10 @@
 import {
-  inRoleOrder,
+  COMPANY_ROLES,
   type PersonDetail,
   type RoleEdit,
+  rolesOfferedAt,
   sameRoles,
+  toggleSiteRole,
 } from "@hum/session";
 import { nativeSheet, radius, spacing } from "@hum/tokens";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
@@ -111,6 +113,7 @@ export function RolesSheet({
             />
             <RoleList
               single
+              roles={COMPANY_ROLES}
               chosen={edit.role ? [edit.role] : []}
               onToggle={(role) => onEdit({ ...edit, role })}
             />
@@ -131,13 +134,16 @@ export function RolesSheet({
               aside={addPerson.pickOneOrMore}
             />
             <RoleList
+              roles={rolesOfferedAt(
+                person.sign_in_sites,
+                edit.site_id,
+                edit.from,
+              )}
               chosen={edit.roles}
               onToggle={(role) =>
                 onEdit({
                   ...edit,
-                  roles: edit.roles.includes(role)
-                    ? edit.roles.filter((r) => r !== role)
-                    : inRoleOrder([...edit.roles, role]),
+                  roles: toggleSiteRole(edit.roles, role),
                 })
               }
             />

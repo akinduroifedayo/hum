@@ -1,6 +1,8 @@
 import {
+  COMPANY_ROLES,
   initials,
   type PersonWithLink,
+  rolesOfferedAt,
   type Site,
   type TakenPerson,
 } from "@hum/session";
@@ -118,6 +120,7 @@ export function AddPerson({
   sites,
   organisation,
   mayGiveCompanyRole,
+  signInSites,
   online,
   api,
   onDone,
@@ -129,6 +132,8 @@ export function AddPerson({
   sites: readonly Site[];
   organisation: string;
   mayGiveCompanyRole: boolean;
+  /** The view's `sign_in_sites`: where Requester is offered (#287). */
+  signInSites: readonly string[];
   online: boolean;
   api: PeopleApi;
   onDone: (outcome: AddOutcome) => void;
@@ -138,7 +143,9 @@ export function AddPerson({
   const titleId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const sending = useRef(false);
-  const [form, dispatch] = useReducer(addFormReducer, site.id, openAddForm);
+  const [form, dispatch] = useReducer(addFormReducer, undefined, () =>
+    openAddForm(site.id, signInSites),
+  );
   const { values, status } = form;
   const editing = status.kind === "editing" ? status : null;
   const problem = editing?.problem ?? null;
@@ -299,6 +306,7 @@ export function AddPerson({
                   aside={peopleCopy.pickOneOrMore}
                   type="checkbox"
                   name={`roles-${index}`}
+                  roles={rolesOfferedAt(signInSites, row.site_id)}
                   picked={row.roles}
                   onPick={(role) =>
                     dispatch({ type: "role_toggled", index, role })
@@ -317,6 +325,7 @@ export function AddPerson({
                 aside={peopleCopy.appliesEverywhere}
                 type="radio"
                 name="company-role"
+                roles={COMPANY_ROLES}
                 picked={values.companyRole ? [values.companyRole] : []}
                 onPick={(role) => dispatch({ type: "company_picked", role })}
                 onRemove={() => dispatch({ type: "company_removed" })}

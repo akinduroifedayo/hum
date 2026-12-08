@@ -432,6 +432,7 @@ export function PeopleScreen({
           sites={sites}
           openSiteId={site.id}
           mayGiveCompanyRole={list.view.may_give_company_role}
+          signInSites={list.view.sign_in_sites}
           api={api}
           live={live}
           onUnreachable={unreachable}

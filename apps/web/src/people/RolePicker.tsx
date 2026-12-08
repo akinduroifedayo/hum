@@ -1,10 +1,4 @@
-import {
-  ADD_FORM_ROLES,
-  ROLE_SUMMARIES,
-  type Role,
-  roleName,
-  type Site,
-} from "@hum/session";
+import { ROLE_SUMMARIES, type Role, roleName, type Site } from "@hum/session";
 import { iconSize } from "@hum/tokens";
 import { Field } from "../auth/Field.tsx";
 import { peopleCopy } from "../people-copy.ts";
@@ -53,6 +47,7 @@ export function RolePicker({
   aside,
   type,
   name,
+  roles,
   picked,
   onPick,
   onRemove,
@@ -61,6 +56,8 @@ export function RolePicker({
   aside: string;
   type: "checkbox" | "radio";
   name: string;
+  /** What this place offers: `rolesOfferedAt` for a site, `COMPANY_ROLES` for the company. */
+  roles: readonly Role[];
   picked: readonly Role[];
   onPick: (role: Role) => void;
   onRemove?: () => void;
@@ -72,7 +69,7 @@ export function RolePicker({
         <span className="add-roles-aside">{aside}</span>
       </legend>
       <div className="add-roles-grid">
-        {ADD_FORM_ROLES.map((role) => (
+        {roles.map((role) => (
           <label key={role} className="add-role">
             <input
               type={type}

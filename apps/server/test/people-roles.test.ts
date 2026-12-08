@@ -4,6 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { createRecord, readAuditTrail, withActor } from "@hum/db";
 import {
   parsePeopleView,
+  parsePersonWithLink,
   parseRoleChangeAnswer,
   parseSessionView,
   type Role,
@@ -427,16 +428,93 @@ describe("changing roles (#67, Roles rules 6 and 9, Sites rule 11, Foundation ru
     assert.deepEqual(await res.json(), { error: "access_ended" });
   });
 
-  it("refuses off-shape changes and Requester before any work", async () => {
+  it("refuses off-shape changes and a company-level Requester", async () => {
     const ned = await h.person("Ned Fox");
     for (const body of [
       { scope: "site", site_id: home, roles: ["Planner"] },
       { scope: "company", role: "Owner", from: null },
-      { scope: "site", site_id: home, roles: ["Requester"], from: [] },
+      { scope: "company", role: "Requester", from: null },
     ]) {
       const res = await call("PATCH", `/api/people/${ned}/roles`, ada, body);
       assert.equal(res.status, 400);
     }
+  });
+
+  it("adds a Requester only at a site that requires request sign-in", async () => {
+    const created = await call("POST", "/api/sites", ada, {
+      name: "Request Sign-in Plant",
+      code: "R01",
+      time_zone: "America/Chicago",
+      currency: "USD",
+    });
+    assert.equal(created.status, 201, await created.clone().text());
+    const { id: site } = (await created.json()) as { id: string };
+    const requester = await h.person("Jo Requester");
+    const giveRequester: RoleChange = {
+      scope: "site",
+      site_id: site,
+      roles: ["Requester"],
+      from: [],
+    };
+    const refused = await change(ada, requester, giveRequester);
+    assert.equal(refused.status, 400);
+    assert.deepEqual(await refused.json(), {
+      error: "invalid",
+      field: "roles",
+      problem: "requester_no_sign_in",
+    });
+    assert.deepEqual(await memberTrail(requester), []);
+
+    const enabled = await call("PATCH", `/api/sites/${site}`, ada, {
+      request_sign_in_required: true,
+    });
+    assert.equal(enabled.status, 200, await enabled.clone().text());
+    const person = await changed(ada, requester, giveRequester);
+    assert.deepEqual(
+      person?.sites.map((s) => [s.id, s.roles]),
+      [[site, ["Requester"]]],
+    );
+    assert.equal(person?.sign_in_sites.includes(site), true);
+
+    // Requester stands alone at a site: any member can already report.
+    const mixed = await change(ada, requester, {
+      scope: "site",
+      site_id: site,
+      roles: ["Requester", "Viewer"],
+      from: ["Requester"],
+    });
+    assert.equal(mixed.status, 400);
+    assert.deepEqual(await mixed.json(), {
+      error: "invalid",
+      field: "roles",
+      problem: "requester_alone",
+    });
+    const mixedInvite = await call("POST", "/api/people", ada, {
+      name: "Lee Mixed",
+      email: "lee.mixed@example.test",
+      company_role: null,
+      sites: [{ site_id: site, roles: ["Requester", "Viewer"] }],
+    });
+    assert.equal(mixedInvite.status, 400);
+    assert.deepEqual(await mixedInvite.json(), {
+      error: "invalid",
+      field: "roles",
+      problem: "requester_alone",
+    });
+
+    const invited = await call("POST", "/api/people", ada, {
+      name: "Kim Requester",
+      email: "kim.requester@example.test",
+      company_role: null,
+      sites: [{ site_id: site, roles: ["Requester"] }],
+    });
+    assert.equal(invited.status, 201, await invited.clone().text());
+    const added = parsePersonWithLink(await invited.json()).person;
+    assert.equal(added.access, "invited");
+    assert.deepEqual(
+      added.sites.map((s) => [s.id, s.roles]),
+      [[site, ["Requester"]]],
+    );
   });
 
   it("a membership with no role opens no records and lists no one", async () => {

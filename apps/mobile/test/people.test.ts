@@ -30,6 +30,7 @@ import {
   newPeopleMemory,
   outcome,
   placeLine,
+  requesterRefused,
   rowMeta,
   shareableLink,
   shortDate,
@@ -82,6 +83,7 @@ const sam: PersonDetail = {
   may_end: true,
   may_edit_company_role: true,
   addable_sites: [],
+  sign_in_sites: [],
 };
 
 const grace: PersonWithLink = {
@@ -166,7 +168,7 @@ describe("people API client", () => {
       await peopleApi(SERVER, "t-1", answer(200, view)).list(D02),
       {
         kind: "ok",
-        value: view,
+        value: { ...view, sign_in_sites: [] },
       },
     );
     assert.equal(calls[0]?.url, `${SERVER}/api/people?site=${D02}`);
@@ -256,6 +258,17 @@ describe("what a people answer means", () => {
       "roles_changed",
     ])
       assert.deepEqual(refused(error), { kind: "stale" });
+  });
+
+  it("knows the server refusing Requester at a site without sign-in (#287)", () => {
+    const answer = (problem: string) =>
+      ({
+        kind: "refused",
+        error: { error: "invalid", field: "roles", problem },
+      }) as never;
+    assert.equal(requesterRefused(answer("requester_no_sign_in")), true);
+    assert.equal(requesterRefused(answer("bad_role")), false);
+    assert.equal(requesterRefused({ kind: "unreachable" }), false);
   });
 
   it("explains a change that would leave no company-level Admin (#67)", () => {
@@ -501,6 +514,34 @@ describe("add person form (51-17, 51-27, 51-35)", () => {
     assert.deepEqual(noRole.problem, {
       field: "roles",
       text: "Pick at least one role.",
+    });
+  });
+
+  it("offers Requester only at a site that requires sign-in (#287)", () => {
+    const form = run(
+      [
+        { type: "typed", field: "name", value: "Grace Mensah" },
+        {
+          type: "typed",
+          field: "email",
+          value: "grace.mensah@northfieldfoods.example",
+        },
+        { type: "role", index: 0, role: "Viewer" },
+        { type: "role", index: 0, role: "Requester" },
+      ],
+      newAddForm("Northfield Foods", D02, [D02]),
+    );
+    // Requester stands alone at a site: picking it clears Viewer.
+    assert.deepEqual(addRequest(form).sites, [
+      { site_id: D02, roles: ["Requester"] },
+    ]);
+    assert.equal(run([{ type: "save" }], form).status.kind, "saving");
+    const moved = run([{ type: "site", index: 0, siteId: T01 }], form);
+    assert.deepEqual(addRequest(moved).sites, []);
+    const stale = run([{ type: "save" }], { ...form, signInSites: [] });
+    assert.deepEqual(stale.problem, {
+      field: "roles",
+      text: "Requester is only for sites that require sign-in to make a request.",
     });
   });
 

@@ -1,4 +1,5 @@
 import {
+  COMPANY_ROLES,
   dayWithYear,
   mayMakeRoleEdit,
   openRoleEdit,
@@ -9,10 +10,12 @@ import {
   type RoleEdit,
   roleEditChange,
   roleName,
+  rolesOfferedAt,
   type Site,
   signInLockedUntil,
   siteClock,
   siteToday,
+  toggleSiteRole,
 } from "@hum/session";
 import { iconSize, peopleStyle } from "@hum/tokens";
 import {
@@ -27,9 +30,14 @@ import {
 import { firstName } from "../device.ts";
 import { linkUrl } from "../links.ts";
 import type { PeopleApi, PeopleFailure, PeopleResult } from "../people-api.ts";
-import { peopleCopy, refusedAction } from "../people-copy.ts";
+import {
+  peopleCopy,
+  personProblemMessage,
+  refusedAction,
+} from "../people-copy.ts";
 import {
   abilities,
+  editAtSite,
   openPersonPage,
   type PersonAction,
   personPageReducer,
@@ -168,6 +176,7 @@ function RoleEditor({
           aside={peopleCopy.companyRoleAside}
           type="radio"
           name={`company-role-${person.id}`}
+          roles={COMPANY_ROLES}
           picked={edit.role ? [edit.role] : []}
           onPick={(role) => onEdit({ ...edit, role })}
           onRemove={
@@ -187,7 +196,9 @@ function RoleEditor({
         <SitePicker
           value={edit.site_id}
           sites={person.addable_sites}
-          onPick={(site_id) => onEdit({ ...edit, site_id })}
+          onPick={(site_id) =>
+            onEdit(editAtSite(edit, site_id, person.sign_in_sites))
+          }
         />
       ) : null}
       <RolePicker
@@ -195,13 +206,12 @@ function RoleEditor({
         aside={peopleCopy.pickOneOrMore}
         type="checkbox"
         name={`roles-${person.id}-${site.id}`}
+        roles={rolesOfferedAt(person.sign_in_sites, site.id, edit.from)}
         picked={edit.roles}
         onPick={(role) =>
           onEdit({
             ...edit,
-            roles: edit.roles.includes(role)
-              ? edit.roles.filter((r) => r !== role)
-              : [...edit.roles, role],
+            roles: toggleSiteRole(edit.roles, role),
           })
         }
       />
@@ -594,8 +604,19 @@ export function PersonPage({
         } else
           onChanged("person" in value ? (value.person as PersonDetail) : value);
       } else {
-        if (result.error.error === "roles_changed") {
-          notify(peopleCopy.staleRoles);
+        const failure = result.error;
+        if (
+          failure.error === "roles_changed" ||
+          (failure.error === "invalid" &&
+            failure.problem === "requester_no_sign_in")
+        ) {
+          // Sign-in may have been turned off at the site since the page
+          // loaded: reloading drops Requester from what it offers (#287).
+          notify(
+            failure.error === "invalid"
+              ? personProblemMessage(failure.field, failure.problem)
+              : peopleCopy.staleRoles,
+          );
           void load().then((person) => {
             if (person) onChanged(person);
           });

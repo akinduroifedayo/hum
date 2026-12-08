@@ -16,11 +16,14 @@ import {
   addFormReducer,
   addRequest,
   clockTime,
+  editAtSite,
   failureEffect,
   filterPeople,
+  filterRoles,
   mayManagePeople,
   mayStart,
   NO_FILTER,
+  offeredHere,
   onlyYou,
   openAddForm,
   openPersonPage,
@@ -101,6 +104,7 @@ const lenaPage: PersonDetail = {
   may_end: true,
   may_edit_company_role: true,
   addable_sites: [],
+  sign_in_sites: [],
 };
 
 const link = {
@@ -186,12 +190,55 @@ describe("people list", () => {
 
   it("shows the first-admin empty state only when nobody else is here", () => {
     assert.equal(
-      onlyYou({ people: [priya], may_give_company_role: true }),
+      onlyYou({
+        people: [priya],
+        may_give_company_role: true,
+        sign_in_sites: [],
+      }),
       true,
     );
     assert.equal(
-      onlyYou({ people: [priya, lena], may_give_company_role: true }),
+      onlyYou({
+        people: [priya, lena],
+        may_give_company_role: true,
+        sign_in_sites: [],
+      }),
       false,
+    );
+  });
+});
+
+describe("Requester in the pickers (#287)", () => {
+  it("filters the list by Requester only once someone holds it", () => {
+    assert.equal(
+      filterRoles({ people: [lena, owen] }).includes("Requester"),
+      false,
+    );
+    const rhea = row({ id: "rhea", roles: ["Requester"] });
+    assert.equal(filterRoles({ people: [lena, rhea] })[0], "Requester");
+  });
+
+  it("keeps only roles a site offers when the site changes", () => {
+    assert.deepEqual(offeredHere([D02], D02, ["Requester", "Viewer"]), [
+      "Requester",
+      "Viewer",
+    ]);
+    assert.deepEqual(offeredHere([D02], T01, ["Requester", "Viewer"]), [
+      "Viewer",
+    ]);
+    assert.deepEqual(
+      editAtSite(
+        {
+          scope: "site",
+          site_id: D02,
+          roles: ["Requester"],
+          from: [],
+          adding: true,
+        },
+        T01,
+        [D02],
+      ),
+      { scope: "site", site_id: T01, roles: [], from: [], adding: true },
     );
   });
 });
@@ -508,6 +555,54 @@ describe("add person form", () => {
     const sites = [{ id: D02 }, { id: T01 }];
     assert.deepEqual(sitesLeft(sites, filled.values), [{ id: T01 }]);
     assert.equal(run(filled, { type: "site_added", siteId: D02 }), filled);
+  });
+
+  it("offers Requester only at a site that requires sign-in (#287)", () => {
+    const form = run(
+      openAddForm(D02, [D02]),
+      { type: "edited", field: "name", value: "Grace Mensah" },
+      {
+        type: "edited",
+        field: "email",
+        value: "grace.mensah@northfieldfoods.example",
+      },
+      { type: "role_toggled", index: 0, role: "Viewer" },
+      { type: "role_toggled", index: 0, role: "Requester" },
+    );
+    // Requester stands alone at a site: picking it clears Viewer.
+    assert.deepEqual(form.values.sites[0]?.roles, ["Requester"]);
+    const moved = run(form, { type: "site_picked", index: 0, siteId: T01 });
+    assert.deepEqual(moved.values.sites[0], { site_id: T01, roles: [] });
+    const sent = run(form, { type: "submitted", online: true });
+    assert.equal(sent.status.kind, "adding");
+    // A form that lost track of the switch is stopped before it sends.
+    const stale = run(
+      { ...form, signInSites: [] },
+      { type: "submitted", online: true },
+    );
+    assert.deepEqual(
+      stale.status.kind === "editing" ? stale.status.problem : null,
+      { field: "roles", problem: "requester_no_sign_in" },
+    );
+  });
+
+  it("shows the server's Requester refusal on the roles (#287)", () => {
+    const adding = run(filled, { type: "submitted", online: true });
+    const refused = run(adding, {
+      type: "answered",
+      result: {
+        ok: false,
+        error: {
+          error: "invalid",
+          field: "roles",
+          problem: "requester_no_sign_in",
+        },
+      },
+    });
+    assert.deepEqual(
+      refused.status.kind === "editing" ? refused.status.problem : null,
+      { field: "roles", problem: "requester_no_sign_in" },
+    );
   });
 
   it("checks the form before it sends, in form order", () => {
