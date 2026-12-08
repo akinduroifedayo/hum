@@ -11,8 +11,8 @@ import { Fragment, jsx } from "react/jsx-runtime";
  * - Text with a `·`, a range or a lone dash keeps its visible words in an
  *   `aria-hidden` span, and screen readers read `spokenText` of it from an
  *   `sr-only` span beside it instead: commas and "to", never "dot".
- * - `aria-label`, `aria-valuetext`, `alt` and `title` are read through
- *   `spokenText`.
+ * - `aria-label`, `aria-valuetext` and `alt` are read through `spokenText`;
+ *   a `title` tooltip is visible on hover and keeps its words.
  *
  * Fragments get the same pass as elements, so `<> · {name}</>` is covered.
  * An `option` can't hold a span, so its spoken words go in `aria-label`.
@@ -55,12 +55,8 @@ function plainTextOf(children: unknown): string | null {
 
 type Props = Record<string, unknown>;
 
-const spokenAttributes = [
-  "aria-label",
-  "aria-valuetext",
-  "alt",
-  "title",
-] as const;
+// `title` is a tooltip people see on hover, so it keeps its visible words.
+const spokenAttributes = ["aria-label", "aria-valuetext", "alt"] as const;
 
 const plainText = new Set([
   "optgroup",

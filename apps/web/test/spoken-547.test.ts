@@ -73,7 +73,7 @@ describe("web screen-reader text for ·-joined lines (#547)", () => {
     assert.equal(option.children, "P-101 · Pump");
   });
 
-  it("reads aria-label, aria-valuetext, alt and title through spokenText", () => {
+  it("reads aria-label, aria-valuetext and alt through spokenText, never a visible title", () => {
     const props = withSpoken("button", {
       "aria-label": "Mon–Fri · Crew A",
       "aria-valuetext": "3 · 5",
@@ -81,7 +81,7 @@ describe("web screen-reader text for ·-joined lines (#547)", () => {
     });
     assert.equal(props["aria-label"], "Mon to Fri, Crew A");
     assert.equal(props["aria-valuetext"], "3, 5");
-    assert.equal(props.title, "Wk 50, Dec 7 to 13");
+    assert.equal(props.title, "Wk 50 · Dec 7–13");
     assert.equal(withSpoken("img", { alt: "Pump · P-101" }).alt, "Pump, P-101");
   });
 
