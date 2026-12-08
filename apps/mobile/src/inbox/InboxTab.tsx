@@ -131,6 +131,21 @@ export function InboxTab({
   const requestRow = requests?.data.rows.find(
     (r) => requestItemId(r.request.id) === openId,
   );
+  // A Viewer's last Discard (#259, #304): say what happened, then let it go.
+  const [told, setTold] = useState<string | null>(null);
+  useEffect(() => {
+    if (told === null) return;
+    const timer = setTimeout(() => setTold(null), TOLD_MS);
+    return () => clearTimeout(timer);
+  }, [told]);
+  const discarded = () => {
+    if (
+      inbox.discardOnly &&
+      inbox.items.filter((i) => i.kind === "not_applied").length <= 1
+    )
+      setTold(copy.discardedKept);
+  };
+  const notice = told ? <ToldNotice text={told} /> : null;
 
   if (requests && requestRow)
     return (
@@ -188,6 +203,7 @@ export function InboxTab({
             show={show}
             actions={actions}
             onDone={() => onOpen(null)}
+            onDiscarded={discarded}
           />
         ) : (
           <SettledFirstSheet
@@ -208,16 +224,20 @@ export function InboxTab({
     (requests?.data.rows.length ?? 0) === 0
   )
     return (
-      <EmptyState
-        icon="check"
-        title={copy.emptyTitle}
-        body={copy.emptyBody}
-        action={null}
-      />
+      <>
+        {notice}
+        <EmptyState
+          icon="check"
+          title={copy.emptyTitle}
+          body={copy.emptyBody}
+          action={null}
+        />
+      </>
     );
 
   return (
     <>
+      {notice}
       {requests ? (
         <RequestsSection requests={requests} now={now} onOpen={onOpen} />
       ) : null}
@@ -1465,18 +1485,39 @@ function Footer({ text }: { text: string }) {
   );
 }
 
+/** How long the phone says a Viewer's last Discard happened. */
+const TOLD_MS = 4000;
+
+/** A short message read out politely, like the web's toast (#304). */
+function ToldNotice({ text }: { text: string }) {
+  const { colors } = useShell();
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      accessibilityRole="alert"
+      style={[styles.told, { backgroundColor: colors.surfaceSubtle }]}
+    >
+      <HumText type="body" color={colors.textPrimary}>
+        {text}
+      </HumText>
+    </View>
+  );
+}
+
 function NotAppliedSheet({
   item,
   discardOnly,
   show,
   actions,
   onDone,
+  onDiscarded,
 }: {
   item: Extract<InboxItem, { kind: "not_applied" }>;
   discardOnly: boolean;
   show: (value: unknown) => string;
   actions: InboxActions;
   onDone: () => void;
+  onDiscarded?: () => void;
 }) {
   const { colors } = useShell();
   const { refusal } = item;
@@ -1550,6 +1591,7 @@ function NotAppliedSheet({
           <InfoRow
             label={copy.yourDecision}
             value={decisionText(change.fields)}
+            plain={discardOnly}
           />
         </Section>
       ) : null}
@@ -1558,6 +1600,8 @@ function NotAppliedSheet({
           {entered.map(([field, value]) => (
             <InfoRow
               key={field}
+              // Discard-only (#259, #304): plain text, never a button.
+              plain={discardOnly}
               label={labelOf(field)}
               value={
                 field === "outcome" && checklistEntry
@@ -1631,6 +1675,7 @@ function NotAppliedSheet({
               label={copy.discard}
               onPress={() => {
                 actions.discard(change.change_id);
+                onDiscarded?.();
                 onDone();
               }}
             />
@@ -1730,6 +1775,11 @@ function SettledFirstSheet({
 
 const styles = StyleSheet.create({
   page: { gap: spacing.md },
+  told: {
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+  },
   lateSection: {
     marginTop: spacing.sm,
     borderRadius: 12,

@@ -64,6 +64,7 @@ export const inboxCopy = {
   afterCancelled: t("mobile.inbox.copy.inboxCopy.afterCancelled"),
   afterCompleted: t("mobile.inbox.copy.inboxCopy.afterCompleted"),
   someone: t("mobile.inbox.copy.inboxCopy.someone"),
+  discardedKept: t("mobile.inbox.copy.inboxCopy.discardedKept"),
   afterSignedOff: t("mobile.inbox.copy.inboxCopy.afterSignedOff"),
   lateTitleCompleted: (name: string) =>
     t("mobile.inbox.copy.inboxCopy.lateTitleCompleted", { name }),

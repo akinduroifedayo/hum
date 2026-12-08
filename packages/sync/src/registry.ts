@@ -389,8 +389,10 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
   {
     table: "request",
     scope: "site_id",
-    ops: ["command"],
-    writable: [],
+    // A signed-in sender edits their own request's text while it is Sent
+    // (#304): `decide` lets only its sender, whatever their role.
+    ops: ["command", "update"],
+    writable: ["description"],
     needs: "triageRequests",
     commands: requestCommandAction,
     hidden: ["token_hash", "device_hash", "ip_hash"],

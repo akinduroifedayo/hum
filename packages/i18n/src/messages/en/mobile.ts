@@ -1498,6 +1498,8 @@ export const mobile = {
     "Before they saw it marked Complete",
   "mobile.inbox.copy.inboxCopy.afterSignedOff": "Recorded after sign-off",
   "mobile.inbox.copy.inboxCopy.someone": "Someone",
+  "mobile.inbox.copy.inboxCopy.discardedKept":
+    "Change discarded. Hum kept what it has.",
   "mobile.inbox.copy.inboxCopy.lateTitleCompleted":
     "Made before {name} saw this work order marked Complete",
   "mobile.inbox.copy.inboxCopy.lateTitleAssetRetired":

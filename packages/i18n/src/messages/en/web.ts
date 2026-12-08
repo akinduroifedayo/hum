@@ -1813,6 +1813,8 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.afterClosed": "After it was Closed",
   "web.conflicts-copy.conflictsCopy.afterCancelled": "After it was Cancelled",
   "web.conflicts-copy.conflictsCopy.afterSignedOff": "Recorded after sign-off",
+  "web.conflicts-copy.conflictsCopy.discardedKept":
+    "Change discarded. Hum kept what it has.",
   "web.conflicts-copy.conflictsCopy.afterCompleted":
     "Before they saw it marked Complete",
   "web.conflicts-copy.conflictsCopy.lateTitleCompleted":
@@ -3274,6 +3276,34 @@ export const web = {
   "web.requests-copy.requestsCopy.reportAgain":
     "Still happening? Report it again",
   "web.requests-copy.requestsCopy.youWrote": "What you wrote",
+  "web.requests-copy.requestsCopy.notApplied": "Not applied · yours",
+  "web.requests-copy.requestsCopy.needsReview": "Needs review",
+  "web.requests-copy.requestsCopy.whatYouEntered": "What you entered",
+  "web.requests-copy.requestsCopy.enteredPhoto": "A photo",
+  "web.requests-copy.requestsCopy.enteredRecording": "A recording",
+  "web.requests-copy.requestsCopy.copyText": "Copy text",
+  "web.requests-copy.requestsCopy.correctAndResend": "Correct and resend",
+  "web.requests-copy.requestsCopy.resend": "Resend",
+  "web.requests-copy.requestsCopy.cancel": "Cancel",
+  "web.requests-copy.requestsCopy.discard": "Discard",
+  "web.requests-copy.requestsCopy.discarded":
+    "Change discarded. Hum kept what it has.",
+  "web.requests-copy.requestsCopy.resent": "Sent again. Hum applied it.",
+  "web.requests-copy.requestsCopy.actionFailed":
+    "Hum couldn’t do that. Check your connection and try again.",
+  "web.requests-copy.requestsCopy.sendNewRequest":
+    "If something has changed, send a new request.",
+  "web.requests-copy.requestsCopy.sendNewRequestLink": "Send a new request",
+  "web.requests-copy.requestsCopy.refusedText":
+    "Hum didn’t apply this: the text must be 1 to 2,000 characters.",
+  "web.requests-copy.requestsCopy.refusedDecided":
+    "Hum didn’t apply this: the request was already decided, so it no longer changes.",
+  "web.requests-copy.requestsCopy.refusedRole":
+    "Hum didn’t apply this: your role no longer allows this change.",
+  "web.requests-copy.requestsCopy.refusedGone":
+    "Hum didn’t apply this: the request is no longer there.",
+  "web.requests-copy.requestsCopy.refusedOther":
+    "Hum didn’t apply this change.",
   "web.requests-copy.requestsCopy.photos": "Photos",
   "web.requests-copy.requestsCopy.photoUploading": "Photo still uploading",
   "web.requests-copy.requestsCopy.photoOf": "Photo {n} of {total}",

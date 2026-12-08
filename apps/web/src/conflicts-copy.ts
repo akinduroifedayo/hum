@@ -173,6 +173,7 @@ export const conflictsCopy = {
   afterCancelled: t("web.conflicts-copy.conflictsCopy.afterCancelled"),
   afterSignedOff: t("web.conflicts-copy.conflictsCopy.afterSignedOff"),
   afterCompleted: t("web.conflicts-copy.conflictsCopy.afterCompleted"),
+  discardedKept: t("web.conflicts-copy.conflictsCopy.discardedKept"),
   lateTitleCompleted: (name: string) =>
     t("web.conflicts-copy.conflictsCopy.lateTitleCompleted", { name }),
   workOrderCompleted: (name: string) =>

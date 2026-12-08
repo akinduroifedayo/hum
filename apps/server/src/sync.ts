@@ -36,6 +36,7 @@ import {
   parseTimeEntryInput,
   parseTriageDecision,
   parseWorkOrderMove,
+  requestDescriptionProblem,
   titleProblem,
 } from "@hum/session";
 import {
@@ -2602,7 +2603,23 @@ export function createSyncService({
         ? conflictCommand(tx, who, change, author)
         : command(tx, who, entry, change, author);
     const needs = needsFor(entry, change.op);
-    if (needs !== "membership") {
+    if (entry.table === "request" && change.op === "update") {
+      // A signed-in Requester edits their own request (#304, Foundation
+      // rule 14): only its sender, whatever their role; the database lets
+      // it change only while Sent (`request_decided`).
+      const own = await tx.client.query(
+        "SELECT 1 FROM request WHERE id = $1 AND site_id = $2 AND created_by = $3",
+        [change.record_id, change.site_id, who.person_id],
+      );
+      if (!own.rows.length) return refuse(change, "not_allowed");
+      const text = change.fields.description;
+      if (
+        typeof text !== "string" ||
+        text !== text.trim() ||
+        requestDescriptionProblem(text) !== null
+      )
+        return refuse(change, "invalid", "request_description_invalid");
+    } else if (needs !== "membership") {
       const held = await rolesForChange(tx, who, change);
       if (!mayDo(held, needs)) return refuse(change, "not_allowed");
       await actAs(tx, held, needs, {

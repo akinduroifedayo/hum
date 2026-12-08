@@ -404,6 +404,10 @@ export const ROUTE_RULES = {
     kind: "identity",
     why: "the signed-in person's own assigned work, at sites they read (Doc rule 7)",
   },
+  "GET /api/public/requests/:token/refusals": {
+    kind: "identity",
+    why: "the signed-in sender's own refused changes on their own request (#304); the link alone shows none",
+  },
   "POST /api/sync/pull": read,
   "POST /api/sync/push": { kind: "sync" },
   "POST /api/sync/ended-guest": {

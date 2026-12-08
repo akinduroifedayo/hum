@@ -556,6 +556,38 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* A sender's refused changes on their request (#304). */
+.req-refusals {
+  display: grid;
+  gap: var(--space-sm);
+  margin-block: var(--space-md);
+}
+.req-refusal {
+  display: grid;
+  gap: var(--space-sm);
+  justify-items: start;
+  padding: var(--space-md);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+}
+.req-refusal-pill {
+  padding: 2px var(--space-sm);
+  border-radius: var(--radius-sm);
+  background: var(--signal-redline-bg);
+  color: var(--signal-redline-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.req-refusal form {
+  display: grid;
+  gap: var(--space-sm);
+  width: 100%;
+}
+.req-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
 .req-timeline {
   display: grid;
   margin: 0;

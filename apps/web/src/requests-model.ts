@@ -13,6 +13,46 @@ import {
   siteClock,
 } from "@hum/session";
 import type { Failure } from "./api-call.ts";
+import type { RequestRefusal, RequestRefusals } from "./requests-api.ts";
+
+/** Why a sender's change on their request wasn't applied, as the page says it (#304). */
+export type RequestRefusalKind = "text" | "decided" | "role" | "gone" | "other";
+
+const ROLE_REFUSALS: ReadonlySet<string> = new Set([
+  "not_allowed",
+  "op_not_allowed",
+  "field_not_writable",
+  "not_a_member",
+]);
+
+/**
+ * What the request page offers for one refused change (#304, WO rule 21):
+ * Correct and resend only for text Hum refused for its value while the
+ * request is still Sent; Discard always. Once decided (WO rule 3) the typed
+ * text stays readable, with a way to send a new request from the same label.
+ */
+export function requestRefusalView(
+  refusal: RequestRefusal,
+  state: RequestRefusals["state"],
+): { kind: RequestRefusalKind; correct: boolean; newRequest: boolean } {
+  const decided = state !== "sent";
+  const kind: RequestRefusalKind =
+    refusal.detail === "request_decided" || (decided && refusal.op === "update")
+      ? "decided"
+      : refusal.detail === "request_description_invalid"
+        ? "text"
+        : ROLE_REFUSALS.has(refusal.reason)
+          ? "role"
+          : refusal.reason === "unknown_record" ||
+              refusal.reason === "wrong_site"
+            ? "gone"
+            : "other";
+  return {
+    kind,
+    correct: refusal.correctable && !decided && kind === "text",
+    newRequest: decided,
+  };
+}
 
 /**
  * The public request form at `/q/<label>` and the status page at

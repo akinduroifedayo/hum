@@ -2519,6 +2519,20 @@ export function createApp({
     });
   }
 
+  // The sender's own refused changes on their request (#304): the token
+  // names the request, the session must be its sender's. Knowing the link
+  // is not enough, and nobody else learns that any exist.
+  app.get("/api/public/requests/:token/refusals", async (c) => {
+    const who = await identify(c, "passive");
+    if (!who.ok) return deny(c, who.error, 401);
+    const token = c.req.param("token");
+    const found =
+      requests && isRequestToken(token)
+        ? await requests.refusals(who.identity.person_id, token)
+        : null;
+    return found ? c.json(found) : c.json({ error: "not_found" }, 404);
+  });
+
   if (requests) {
     const requestsError = (c: Context, error: RequestsError) =>
       c.json(error, REQUESTS_STATUS[error.error]);

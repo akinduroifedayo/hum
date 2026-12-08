@@ -1,16 +1,30 @@
 import {
   LABEL_PATH_PREFIX,
   type RequestStatus,
+  requestDescriptionProblem,
   requestLink,
 } from "@hum/session";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { CopyButton, copyText } from "../people/CopyLink.tsx";
-import { photoUrl, type RequestsApi } from "../requests-api.ts";
+import {
+  photoUrl,
+  type RequestChange,
+  type RequestRefusal,
+  type RequestRefusals,
+  type RequestsApi,
+} from "../requests-api.ts";
 import { requestsCopy as words } from "../requests-copy.ts";
-import { shownLink, stampText, timeline } from "../requests-model.ts";
+import {
+  type RequestRefusalKind,
+  requestRefusalView,
+  shownLink,
+  stampText,
+  timeline,
+} from "../requests-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
 import { Frame, Guard, PlaceCard } from "./Frame.tsx";
+import { RequestTextField } from "./RequestForm.tsx";
 import { RequestStatePill } from "./StatePill.tsx";
 
 type Load =
@@ -90,11 +104,223 @@ export function StatusPage({
         </Frame>
       );
     case "loaded":
-      return token ? <Status status={load.status} token={token} /> : null;
+      return token ? (
+        <Status
+          status={load.status}
+          token={token}
+          api={api}
+          onChanged={read}
+        />
+      ) : null;
   }
 }
 
-function Status({ status, token }: { status: RequestStatus; token: string }) {
+/**
+ * The sender's own refused changes on this request (#304, Foundation rule
+ * 14): only when they are signed in as its sender; the link alone shows
+ * none. Correct and resend uses the form's own text field; Discard always.
+ */
+function RefusedChanges({
+  api,
+  token,
+  label,
+  onChanged,
+}: {
+  api: RequestsApi;
+  token: string;
+  label: string;
+  onChanged: () => void;
+}) {
+  const [held, setHeld] = useState<RequestRefusals | null>(null);
+  const [correcting, setCorrecting] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [told, setTold] = useState<string | null>(null);
+  const textId = useId();
+  const read = useCallback(() => {
+    api.refusals(token).then((result) => {
+      setHeld(result.ok ? result.value : null);
+    });
+  }, [api, token]);
+  useEffect(read, [read]);
+  if (!held || held.refusals.length === 0)
+    return told ? (
+      <p className="req-muted" role="status">
+        {told}
+      </p>
+    ) : null;
+
+  const act = async (
+    refusal: RequestRefusal,
+    change: Omit<RequestChange, "table" | "record_id" | "site_id">,
+    done: string,
+  ) => {
+    setBusy(true);
+    const result = await api.push({
+      table: refusal.table_name,
+      record_id: refusal.record_id,
+      site_id: held.site_id,
+      ...change,
+    });
+    setBusy(false);
+    if (!result.ok || result.value.outcome === "refused") {
+      setTold(words.actionFailed);
+      read();
+      return;
+    }
+    setCorrecting(null);
+    setTold(done);
+    read();
+    onChanged();
+  };
+
+  return (
+    <section className="req-refusals" aria-labelledby={`${textId}-title`}>
+      <h2 id={`${textId}-title`} className="req-label">
+        {words.notApplied}
+      </h2>
+      {told ? (
+        <p className="req-muted" role="status">
+          {told}
+        </p>
+      ) : null}
+      {held.refusals.map((refusal) => {
+        const view = requestRefusalView(refusal, held.state);
+        const typed = refusal.fields.description;
+        return (
+          <article key={refusal.change_id} className="req-refusal">
+            <span className="req-refusal-pill">{words.needsReview}</span>
+            <p className="hum-type-body">{refusalWords[view.kind]}</p>
+            <p className="req-label">{words.whatYouEntered}</p>
+            {typed !== undefined ? (
+              <>
+                {/* Plain, selectable text: readable and copyable as typed. */}
+                <p className="hum-type-body req-description">{typed}</p>
+                <CopyButton
+                  label={words.copyText}
+                  onCopy={() => copyText(Promise.resolve(typed))}
+                />
+              </>
+            ) : (
+              <p className="hum-type-body">
+                {refusal.fields.kind === "recording"
+                  ? words.enteredRecording
+                  : words.enteredPhoto}
+              </p>
+            )}
+            {view.newRequest ? (
+              <p className="req-muted">
+                {words.sendNewRequest}{" "}
+                <a
+                  href={`${LABEL_PATH_PREFIX}${encodeURIComponent(label)}`}
+                >
+                  {words.sendNewRequestLink}
+                </a>
+              </p>
+            ) : null}
+            {correcting === refusal.change_id ? (
+              <form
+                noValidate
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const text = draft.trim();
+                  if (requestDescriptionProblem(text) !== null) return;
+                  void act(
+                    refusal,
+                    {
+                      op: "update",
+                      fields: { description: text },
+                      base: { description: held.description_version },
+                      resends: refusal.change_id,
+                    },
+                    words.resent,
+                  );
+                }}
+              >
+                <RequestTextField
+                  id={`${textId}-${refusal.change_id}`}
+                  value={draft}
+                  readOnly={busy}
+                  onChange={setDraft}
+                />
+                <div className="req-actions">
+                  <button
+                    type="submit"
+                    className="hum-btn hum-btn--primary"
+                    disabled={busy || requestDescriptionProblem(draft) !== null}
+                  >
+                    {words.resend}
+                  </button>
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={() => setCorrecting(null)}
+                  >
+                    {words.cancel}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="req-actions">
+                {view.correct ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--primary"
+                    disabled={busy}
+                    onClick={() => {
+                      setDraft(typed ?? "");
+                      setCorrecting(refusal.change_id);
+                    }}
+                  >
+                    {words.correctAndResend}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(
+                      refusal,
+                      {
+                        op: "discard",
+                        fields: { change_id: refusal.change_id },
+                        base: {},
+                      },
+                      words.discarded,
+                    )
+                  }
+                >
+                  {words.discard}
+                </button>
+              </div>
+            )}
+          </article>
+        );
+      })}
+    </section>
+  );
+}
+
+const refusalWords: Record<RequestRefusalKind, string> = {
+  text: words.refusedText,
+  decided: words.refusedDecided,
+  role: words.refusedRole,
+  gone: words.refusedGone,
+  other: words.refusedOther,
+};
+
+function Status({
+  status,
+  token,
+  api,
+  onChanged,
+}: {
+  status: RequestStatus;
+  token: string;
+  api: RequestsApi;
+  onChanged: () => void;
+}) {
   const { decision, site } = status;
   const zone = site.time_zone;
   const url = requestLink(window.location.origin, token);
@@ -145,6 +371,13 @@ function Status({ status, token }: { status: RequestStatus; token: string }) {
 
         <p className="req-label">{words.youWrote}</p>
         <p className="hum-type-body req-description">{status.description}</p>
+
+        <RefusedChanges
+          api={api}
+          token={token}
+          label={status.label}
+          onChanged={onChanged}
+        />
 
         {status.photos.length > 0 ? (
           <>
