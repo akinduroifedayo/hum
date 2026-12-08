@@ -839,6 +839,10 @@ export const session = {
     "Your change is waiting for you",
   "session.notifications.what.reviewEntryWaiting":
     "New entry in the review queue",
+  "session.notifications.what.mentioned": "Mentioned you",
+  "session.notifications.what.mentionedBy": "{who} mentioned you",
+  "session.notifications.what.commented": "Commented",
+  "session.notifications.what.commentedBy": "{who} commented",
   "session.notificationSettings.title": "Notifications",
   "session.notificationSettings.settings": "Settings",
   "session.notificationSettings.siteDefaults": "Site defaults",
@@ -918,4 +922,7 @@ export const session = {
     "Priority 1 work order created",
   "session.notificationSettings.events.document":
     "Document marked Needs update",
+  "session.notificationSettings.events.mentioned": "I’m mentioned",
+  "session.notificationSettings.events.commented":
+    "Someone comments on work I’m on",
 } as const satisfies Catalog;

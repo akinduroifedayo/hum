@@ -28,7 +28,8 @@ export type NotificationRecord =
   | "document"
   | "request"
   | "equipment_flag"
-  | "sync_conflict";
+  | "sync_conflict"
+  | "asset";
 
 /** The Waiting for you row a queue event counts under (rule 4). */
 export type NotificationQueue = "requests" | "conflicts" | "review";
@@ -38,8 +39,8 @@ export type NotificationQueue = "requests" | "conflicts" | "review";
  * record as it is when it sends, drops the actor and tells each person once.
  */
 export type RecipientRule =
-  /** The people the change newly put on the work: `payload.person_ids` and the members of `payload.crew_id`. */
   | { kind: "none" }
+  /** The people the change newly put on the work: `payload.person_ids` and the members of `payload.crew_id`. */
   | { kind: "assigned" }
   /** The work's lead, its other technicians and its crew's members. */
   | { kind: "workPeople" }
@@ -52,7 +53,9 @@ export type RecipientRule =
   /** The person who sent the request. */
   | { kind: "requester" }
   /** The person who made the change (the sync conflict's author). */
-  | { kind: "author" };
+  | { kind: "author" }
+  /** The people a comment mentions: `payload.person_ids` and the members of `payload.crew_ids` at the site. */
+  | { kind: "mentioned" };
 
 export interface NotificationChannels {
   inbox: boolean;
@@ -63,7 +66,8 @@ export interface NotificationChannels {
 type CatalogKey = Parameters<typeof t>[0];
 
 export interface NotificationEvent {
-  record: NotificationRecord;
+  /** The record's table, or the tables it may be (the event then names its own). */
+  record: NotificationRecord | readonly NotificationRecord[];
   queue: NotificationQueue | null;
   channels: NotificationChannels;
   tell: RecipientRule;
@@ -237,6 +241,23 @@ export const NOTIFICATION_EVENTS = {
     tell: { kind: "mayDo", action: "settleAnyConflict" },
     what: "session.notifications.what.reviewEntryWaiting",
   },
+  /** Rule 3, Comments rule 3: a comment mentions me or my crew (`payload.comment_id`, `person_ids`, `crew_ids`). */
+  mentioned: {
+    record: ["work_order", "request", "asset"],
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "mentioned" },
+    what: "session.notifications.what.mentioned",
+    mention: true,
+  },
+  /** Rule 3: someone comments on work I'm on (`payload.skip_person_ids` are told by `mentioned`). */
+  work_commented: {
+    record: "work_order",
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "workPeople" },
+    what: "session.notifications.what.commented",
+  },
   meter_reading_recorded: {
     record: "meter_reading",
     queue: null,
@@ -283,7 +304,7 @@ export function makesNotification(kind: NotificationKind): boolean {
   return event.queue === null && event.channels.inbox;
 }
 
-/** Kinds the Mentions filter shows. None until comments come (Comments rule 3). */
+/** Kinds the Mentions filter shows: a comment that mentions the reader (Comments rule 3). */
 export const MENTION_KINDS: readonly NotificationKind[] = (
   Object.keys(NOTIFICATION_EVENTS) as NotificationKind[]
 ).filter((kind) => {
@@ -301,6 +322,8 @@ export interface NotificationWhatParams {
   day?: string | null;
   /** work_rescheduled: the new shift's name. */
   shift?: string | null;
+  /** mentioned, work_commented: who wrote it, for a push body that has no who line. */
+  who?: string | null;
 }
 
 /** What happened, in the reader's words: `Assigned to you`, `Moved back to Approved`. */
@@ -329,6 +352,14 @@ export function notificationWhat(
         : t("session.notifications.what.rescheduledDay", {
             day: dayLabel(params.day),
           });
+    case "mentioned":
+      return params.who
+        ? t("session.notifications.what.mentionedBy", { who: params.who })
+        : t("session.notifications.what.mentioned");
+    case "work_commented":
+      return params.who
+        ? t("session.notifications.what.commentedBy", { who: params.who })
+        : t("session.notifications.what.commented");
     default:
       return t(NOTIFICATION_EVENTS[kind].what);
   }
