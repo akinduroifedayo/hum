@@ -343,3 +343,24 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+
+-- A comment photo belongs to that thread and cannot become a public label image.
+CREATE OR REPLACE FUNCTION hum_asset_photo_sources(target uuid)
+RETURNS TABLE (kind text, id uuid, added_at timestamptz)
+LANGUAGE sql STABLE AS $$
+  SELECT 'media', m.id, m.verified_at
+  FROM asset a
+  JOIN work_order w ON w.asset_id = a.id AND w.site_id = a.site_id
+  JOIN media m ON m.work_order_id = w.id AND m.site_id = a.site_id
+  WHERE a.id = target AND m.comment_id IS NULL AND m.kind = 'photo' AND m.verified_at IS NOT NULL
+    AND m.purged_at IS NULL AND m.deleted_at IS NULL
+  UNION ALL
+  SELECT 'document_version', v.id, v.verified_at
+  FROM asset a
+  JOIN document d ON d.asset_id = a.id AND d.site_id = a.site_id
+  JOIN document_version v ON v.document_id = d.id
+  WHERE a.id = target AND v.verified_at IS NOT NULL AND v.deleted_at IS NULL
+    AND d.archived_at IS NULL AND d.deleted_at IS NULL
+    AND lower(v.mime_type) IN ('image/jpeg', 'image/png', 'image/webp', 'image/gif')
+$$;

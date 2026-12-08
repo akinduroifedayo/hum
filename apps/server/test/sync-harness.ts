@@ -29,6 +29,7 @@ import { createAssetsService } from "../src/assets.ts";
 import { createAuditService } from "../src/audit.ts";
 import { createAuthService } from "../src/auth.ts";
 import { createCloseOutDrafts } from "../src/close-out-draft.ts";
+import { createCommentsService } from "../src/comments.ts";
 import { createConflictsService } from "../src/conflicts.ts";
 import { createDocumentsService } from "../src/documents.ts";
 import { createFlagsService } from "../src/flags.ts";
@@ -112,6 +113,7 @@ export function services(
     sites: createSitesService({ pool }),
     locations: createLocationsService({ pool }),
     assets: createAssetsService({ pool }),
+    comments: createCommentsService(pool),
     conflicts: createConflictsService({ pool, now }),
     audit: createAuditService({ pool }),
     people: createPeopleService({ pool, auth }),

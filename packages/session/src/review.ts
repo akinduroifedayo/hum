@@ -442,6 +442,17 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
       },
     ];
   }
+  if (entry.table_name === "comment" || entry.table_name === "comment_version")
+    return [
+      {
+        field: t("session.review.comment"),
+        was: null,
+        now:
+          typeof entry.fields.body === "string"
+            ? entry.fields.body
+            : t("session.review.commentWithdrawn"),
+      },
+    ];
   // A late photo or recording (#177): what it is, never its digest or parts.
   if (entry.table_name === "media")
     return [

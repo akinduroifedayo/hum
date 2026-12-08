@@ -1,0 +1,516 @@
+import { isDeepStrictEqual } from "node:util";
+import { type ActorTx, withActor } from "@hum/db";
+import {
+  COMMENT_TABLES,
+  type CommentMention,
+  type CommentRecordRef,
+  type CommentTarget,
+  commentMentionsOf,
+  commentProblem,
+  isRole,
+  mentionable,
+  requesterReach,
+  seesCommentHistory,
+} from "@hum/session";
+import pg, { type Pool, type PoolClient } from "pg";
+import { actAs, heldList, mayDo, rolesAt, rolesOnWorkOrder } from "./access.ts";
+
+type Db = Pool | PoolClient;
+type Fields = Readonly<Record<string, unknown>>;
+type EntryTable = "comment" | "comment_version";
+type ErrorCode =
+  | "not_found"
+  | "role_refused"
+  | "invalid"
+  | "comment_edit_window";
+type CommentError = { error: ErrorCode; detail?: string };
+const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+
+export function commentId(value: unknown): string | null {
+  return typeof value === "string" && UUID.test(value)
+    ? value.toLowerCase()
+    : null;
+}
+
+export function commentRecord(
+  table: unknown,
+  id: unknown,
+): CommentRecordRef | null {
+  const key = commentId(id);
+  for (const candidate of COMMENT_TABLES)
+    if (candidate === table && key) return { table: candidate, id: key };
+  return null;
+}
+
+export function commentParent(fields: Fields): CommentRecordRef | null {
+  for (const table of COMMENT_TABLES) {
+    const ref = commentRecord(table, fields[`${table}_id`]);
+    if (ref) return ref;
+  }
+  return null;
+}
+
+export async function commentOwner(db: Db, id: string) {
+  const { rows } = await db.query<{
+    id: string;
+    site_id: string;
+    work_order_id: string | null;
+    request_id: string | null;
+    asset_id: string | null;
+    to_requester: boolean;
+    created_by: string;
+  }>("SELECT * FROM comment WHERE id = $1", [id]);
+  return rows[0];
+}
+
+async function targetOf(db: Db, ref: CommentRecordRef) {
+  const { rows } = await db.query<{
+    site_id: string;
+    assignee_ids: string[] | null;
+    created_by: string;
+  }>(
+    `SELECT r.site_id, r.created_by,
+      ${ref.table === "work_order" ? "r.assignee_ids" : "NULL"} AS assignee_ids
+    FROM ${ref.table} r JOIN site s ON s.id = r.site_id
+    WHERE r.id = $1 AND r.deleted_at IS NULL AND s.deleted_at IS NULL`,
+    [ref.id],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  const target: CommentTarget =
+    ref.table === "work_order"
+      ? { ...ref, table: "work_order", assignee_ids: row.assignee_ids ?? [] }
+      : { ...ref, table: ref.table };
+  return { ...row, target };
+}
+
+async function readers(db: Db, site: string, record: CommentTarget) {
+  const { rows } = await db.query<{
+    id: string;
+    name: string;
+    company_role: string | null;
+    roles: string[] | null;
+    guest: boolean;
+  }>(
+    `SELECT p.id, p.name, p.company_role, m.roles,
+        hum_site_guest(s.id, p.id::text) AS guest
+      FROM site s JOIN person p ON p.organisation_id = s.organisation_id
+      LEFT JOIN site_member m ON m.site_id = s.id AND m.person_id = p.id::text AND m.deleted_at IS NULL
+      WHERE s.id = $1 AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
+        AND (p.company_role IS NOT NULL OR m.id IS NOT NULL
+          OR hum_site_guest(s.id, p.id::text))`,
+    [site],
+  );
+  const crews = await db.query<{
+    id: string;
+    name: string;
+    member_ids: string[];
+    archived_at: null;
+  }>(
+    "SELECT id, name, member_ids, archived_at FROM site_crew WHERE site_id = $1 AND deleted_at IS NULL AND archived_at IS NULL",
+    [site],
+  );
+  const people = rows.map(({ id, name, company_role, roles, guest }) => ({
+    id,
+    name,
+    roles: [
+      ...new Set(
+        [...(company_role ? [company_role] : []), ...(roles ?? [])].filter(
+          isRole,
+        ),
+      ),
+    ],
+    active: true,
+    ...(guest ? { guest: true as const } : {}),
+  }));
+  return mentionable({
+    members: people.filter((p) => !p.guest),
+    guests: people.filter((p) => p.guest),
+    crews: crews.rows,
+    record,
+  });
+}
+
+async function keptMentions(
+  db: Db,
+  site: string,
+  target: CommentTarget,
+  value: unknown,
+) {
+  const given = commentMentionsOf(value) ?? [];
+  if (given.length === 0) return given;
+  const allowed = new Set(
+    (await readers(db, site, target)).map((m) => `${m.kind}:${m.id}`),
+  );
+  return given.filter((m) => allowed.has(`${m.kind}:${m.id}`));
+}
+
+export function latestCommentVersion(row: string): string {
+  return `NOT EXISTS (SELECT 1 FROM comment_version later
+    WHERE later.comment_id = ${row}.comment_id AND later.number > ${row}.number)`;
+}
+
+export async function requesterMessages(db: Db, request: string) {
+  const { rows } = await db.query<{
+    id: string;
+    body: string;
+    sent_at: string;
+    edited: boolean;
+  }>(
+    `SELECT c.id, v.body, c.made_at::text AS sent_at, v.number > 1 AS edited
+     FROM comment c JOIN comment_version v ON v.comment_id = c.id
+     WHERE c.request_id = $1 AND c.to_requester AND v.kind <> 'withdraw'
+       AND ${latestCommentVersion("v")} ORDER BY c.made_at, c.id`,
+    [request],
+  );
+  return rows;
+}
+
+export async function workCommentSources(db: Db, workOrder: string) {
+  const { rows } = await db.query<{
+    id: string;
+    author: string;
+    made_at: string;
+    body: string;
+  }>(
+    `SELECT c.id, c.author_name AS author, c.made_at::text, v.body
+     FROM comment c JOIN comment_version v ON v.comment_id = c.id
+     WHERE (c.work_order_id = $1 OR c.request_id IN
+       (SELECT id FROM request WHERE work_order_id = $1 AND deleted_at IS NULL))
+       AND v.kind <> 'withdraw' AND ${latestCommentVersion("v")}
+     ORDER BY c.made_at, c.id`,
+    [workOrder],
+  );
+  return rows;
+}
+
+export async function readThread(
+  db: Db,
+  person: string,
+  ref: CommentRecordRef,
+) {
+  const parent = await targetOf(db, ref);
+  if (!parent) return { error: "not_found" } as const;
+  const held =
+    ref.table === "work_order"
+      ? await rolesOnWorkOrder(db, person, {
+          id: ref.id,
+          site_id: parent.site_id,
+        })
+      : await rolesAt(db, person, parent.site_id);
+  const reads = mayDo(held, "readSiteRecords");
+  const requester =
+    !reads &&
+    ref.table === "request" &&
+    parent.created_by === person &&
+    held.site.includes("Requester");
+  if (!reads && !requester) return { error: "not_found" } as const;
+  const history = seesCommentHistory({
+    roles: heldList(held),
+    guest: held.guest,
+  });
+  const carried =
+    ref.table === "work_order" && !held.guest
+      ? (
+          await db.query<{ request_id: string; place: string }>(
+            `SELECT r.id AS request_id, coalesce(a.name, l.name) AS place
+       FROM request r JOIN location l ON l.id = r.location_id
+       LEFT JOIN asset a ON a.id = r.asset_id WHERE r.work_order_id = $1 AND r.deleted_at IS NULL`,
+            [ref.id],
+          )
+        ).rows
+      : [];
+  const selection = `c.site_id = $1 AND (c.${ref.table}_id = $2 OR c.request_id = ANY($3::uuid[]))`;
+  const args = [parent.site_id, ref.id, carried.map((r) => r.request_id)];
+  const result = await db.query<{
+    comment: Fields;
+    versions: Fields[];
+    media: Fields[];
+  }>(
+    `SELECT to_jsonb(c) - 'sync_txid' AS comment,
+        (SELECT jsonb_agg(to_jsonb(v) - 'sync_txid' ORDER BY v.number)
+         FROM comment_version v WHERE v.comment_id = c.id
+         AND (${history ? "true" : latestCommentVersion("v")})) AS versions,
+        coalesce((SELECT jsonb_agg(to_jsonb(m) - 'sync_txid' ORDER BY m.created_at, m.id)
+          FROM media m WHERE m.comment_id = c.id AND m.deleted_at IS NULL AND m.purged_at IS NULL), '[]') AS media
+       FROM comment c WHERE ${selection}
+       ${
+         requester
+           ? `AND c.to_requester AND EXISTS (
+         SELECT 1 FROM comment_version v WHERE v.comment_id = c.id
+           AND v.kind <> 'withdraw' AND ${latestCommentVersion("v")})`
+           : ""
+       }
+       ORDER BY c.made_at, c.id`,
+    args,
+  );
+  const mayComment = mayDo(held, "commentOnRecords");
+  return {
+    comments: result.rows.map((r) => r.comment),
+    versions: result.rows.flatMap((r) => r.versions),
+    media: result.rows.flatMap((r) => r.media),
+    carried,
+    viewer: {
+      may_comment: mayComment,
+      may_message_requester:
+        ref.table === "request" && mayDo(held, "messageRequester"),
+      sees_history: history,
+    },
+    mentionable: mayComment
+      ? await readers(db, parent.site_id, parent.target)
+      : [],
+    ...(ref.table === "request"
+      ? { requester: { reach: requesterReach(ref) } }
+      : {}),
+  };
+}
+
+type Photo = {
+  id: string;
+  mime_type: "image/jpeg";
+  byte_size: number;
+  part_size: number;
+  part_count: number;
+  digest: string;
+};
+
+export function commentPhotos(value: unknown): Photo[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) return null;
+  const photos: Photo[] = [];
+  for (const item of value) {
+    if (item === null || typeof item !== "object") return null;
+    const { mime_type, byte_size, part_size, part_count, digest } = item;
+    const id = commentId(item.id);
+    if (
+      !id ||
+      photos.some((photo) => photo.id === id) ||
+      mime_type !== "image/jpeg" ||
+      !Number.isSafeInteger(byte_size) ||
+      !Number.isSafeInteger(part_size) ||
+      !Number.isSafeInteger(part_count) ||
+      typeof digest !== "string" ||
+      !/^[a-f\d]{64}$/.test(digest)
+    )
+      return null;
+    photos.push({ id, mime_type, byte_size, part_size, part_count, digest });
+  }
+  return photos;
+}
+
+async function applyEntry(
+  tx: ActorTx,
+  table: EntryTable,
+  input: {
+    id: string;
+    site: string;
+    fields: Fields;
+    madeAt: Date | null;
+    offline: boolean;
+    photos?: Photo[];
+  },
+): Promise<(CommentRecordRef & { number: number }) | CommentError> {
+  const { id, site, fields, madeAt, offline, photos = [] } = input;
+  const problem = commentProblem(table, fields);
+  if (problem) return { error: "invalid", detail: problem };
+  const posted = table === "comment";
+  const owner = posted
+    ? null
+    : await commentOwner(tx.client, String(fields.comment_id));
+  const ref = commentParent(owner ?? fields);
+  if (!ref || (!posted && owner?.site_id !== site))
+    return { error: "not_found" };
+  const parent = await targetOf(tx.client, ref);
+  if (!parent || parent.site_id !== site) return { error: "not_found" };
+  const held =
+    ref.table === "work_order"
+      ? await rolesOnWorkOrder(tx.client, tx.actor, {
+          id: ref.id,
+          site_id: site,
+        })
+      : await rolesAt(tx.client, tx.actor, site);
+  const toRequester = posted
+    ? fields.to_requester === true
+    : owner?.to_requester === true;
+  const action =
+    toRequester && (posted || fields.kind === "edit")
+      ? "messageRequester"
+      : "commentOnRecords";
+  if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+  if (!mayDo(held, action)) return { error: "role_refused" };
+  if (owner && owner.created_by !== tx.actor)
+    return { error: "role_refused", detail: "comment_not_author" };
+  if (photos.length && ref.table !== "work_order")
+    return { error: "invalid", detail: "media_comment_missing" };
+
+  await tx.client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('comment-id:' || $1, 0))",
+    [id],
+  );
+  const comment = posted ? await commentOwner(tx.client, id) : owner;
+  const kind = posted ? "post" : fields.kind;
+  const body = kind === "withdraw" ? null : fields.body;
+  const mentions =
+    kind === "withdraw"
+      ? []
+      : await keptMentions(tx.client, site, parent.target, fields.mentions);
+  const existing = await tx.client.query<{
+    comment_id: string;
+    number: number;
+    site_id: string;
+    kind: string;
+    body: string | null;
+    mentions: CommentMention[];
+    created_by: string;
+  }>(
+    "SELECT comment_id, site_id, number, kind, body, mentions, created_by FROM comment_version WHERE id = $1",
+    [id],
+  );
+  const version = existing.rows[0];
+  const commentKey = posted ? id : String(fields.comment_id).toLowerCase();
+  if (version || (posted && comment)) {
+    if (
+      version?.comment_id !== commentKey ||
+      version.site_id !== site ||
+      version.created_by !== tx.actor ||
+      version.kind !== kind ||
+      version.body !== body ||
+      !isDeepStrictEqual(version.mentions, mentions) ||
+      (posted &&
+        (comment?.to_requester !== toRequester ||
+          !isDeepStrictEqual(commentParent(comment), ref)))
+    )
+      return { error: "invalid", detail: "id_taken" };
+    if (posted && input.photos !== undefined) {
+      const saved = await tx.client.query<Photo>(
+        `SELECT id, mime_type, byte_size::double precision AS byte_size,
+          part_size, part_count, digest FROM media WHERE comment_id = $1 ORDER BY id`,
+        [id],
+      );
+      if (
+        !isDeepStrictEqual(
+          saved.rows,
+          [...photos].sort((a, b) => a.id.localeCompare(b.id)),
+        )
+      )
+        return { error: "invalid", detail: "id_taken" };
+    }
+    return { ...ref, number: version.number };
+  }
+  if (held.guest)
+    await tx.client.query(
+      "SELECT set_config('hum.actor_role', '', true), set_config('hum.actor_company_role', '', true)",
+    );
+  else await actAs(tx, held, action, { siteId: site, madeAt });
+  if (posted) {
+    await tx.client.query(
+      `INSERT INTO comment (id, site_id, ${ref.table}_id, to_requester, made_at, made_offline)
+      VALUES ($1, $2, $3, $4, $5, $6)`,
+      [id, site, ref.id, toRequester, madeAt, offline],
+    );
+  }
+  const inserted = await tx.client.query<{ number: number }>(
+    `INSERT INTO comment_version (id, site_id, comment_id, kind, body, mentions, made_at, made_offline)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING number`,
+    [
+      id,
+      site,
+      commentKey,
+      kind,
+      body,
+      JSON.stringify(mentions),
+      madeAt,
+      offline,
+    ],
+  );
+  for (const photo of photos) {
+    await tx.client.query(
+      `INSERT INTO media (id, site_id, work_order_id, comment_id, kind, mime_type,
+      byte_size, part_size, part_count, digest) VALUES ($1, $2, $3, $4, 'photo', $5, $6, $7, $8, $9)`,
+      [
+        photo.id,
+        site,
+        ref.id,
+        id,
+        photo.mime_type,
+        photo.byte_size,
+        photo.part_size,
+        photo.part_count,
+        photo.digest,
+      ],
+    );
+  }
+  return { ...ref, number: inserted.rows[0]?.number ?? 1 };
+}
+
+type EntryInput = Parameters<typeof applyEntry>[2];
+export const applyComment = (tx: ActorTx, input: EntryInput) =>
+  applyEntry(tx, "comment", input);
+export const applyCommentVersion = (tx: ActorTx, input: EntryInput) =>
+  applyEntry(tx, "comment_version", input);
+
+export function createCommentsService(pool: Pool) {
+  async function write(
+    person: string,
+    table: EntryTable,
+    ref: CommentRecordRef,
+    input: Omit<EntryInput, "site" | "madeAt" | "offline">,
+  ) {
+    try {
+      return await withActor(pool, person, async (tx) => {
+        const parent = await targetOf(tx.client, ref);
+        if (!parent) return { error: "not_found" } as const;
+        const result = await applyEntry(tx, table, {
+          ...input,
+          site: parent.site_id,
+          madeAt: null,
+          offline: false,
+        });
+        return "error" in result
+          ? result
+          : readThread(tx.client, person, result);
+      });
+    } catch (err) {
+      if (!(err instanceof pg.DatabaseError)) throw err;
+      if (err.message === "comment_edit_window")
+        return { error: "comment_edit_window" } as const;
+      if (err.code === "P0001")
+        return { error: "invalid", detail: err.message } as const;
+      if (err.code === "23505")
+        return { error: "invalid", detail: "id_taken" } as const;
+      if (err.code?.startsWith("22") || err.code?.startsWith("23"))
+        return {
+          error: "invalid",
+          detail: err.constraint ?? "bad_request",
+        } as const;
+      throw err;
+    }
+  }
+  return {
+    read: (person: string, ref: CommentRecordRef) =>
+      readThread(pool, person, ref),
+    post: (
+      person: string,
+      ref: CommentRecordRef,
+      id: string,
+      fields: Fields,
+      photos: Photo[],
+    ) =>
+      write(person, "comment", ref, {
+        id,
+        fields: { ...fields, [`${ref.table}_id`]: ref.id },
+        photos,
+      }),
+    async version(person: string, key: string, id: string, fields: Fields) {
+      const comment = await commentOwner(pool, key);
+      const ref = comment ? commentParent(comment) : null;
+      if (!ref) return { error: "not_found" } as const;
+      return write(person, "comment_version", ref, {
+        id,
+        fields: { ...fields, comment_id: key },
+      });
+    },
+  };
+}
+
+export type CommentsService = ReturnType<typeof createCommentsService>;

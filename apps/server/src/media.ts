@@ -85,6 +85,7 @@ interface MediaRow {
   id: string;
   site_id: string;
   own_request: boolean;
+  comment_id: string | null;
   work_order_id: string | null;
   kind: MediaKind;
   mime_type: string;
@@ -124,7 +125,7 @@ async function visible(
   lock = "",
 ): Promise<{ row: MediaRow; roles: ReturnType<typeof heldList> } | null> {
   const found = await db.query<MediaRow>(
-    `SELECT m.id, m.site_id, m.work_order_id, m.kind, m.mime_type, m.byte_size, m.part_size,
+    `SELECT m.id, m.site_id, m.work_order_id, m.comment_id, m.kind, m.mime_type, m.byte_size, m.part_size,
             m.part_count, m.digest, m.verified_at, m.purged_at, m.deleted_at,
             m.missing_at, m.missing_by, m.missing_reason, m.created_by,
             EXISTS (SELECT 1 FROM request r WHERE r.id = m.request_id
@@ -190,7 +191,8 @@ async function lockOrderOf(tx: ActorTx, row: MediaRow): Promise<void> {
  * leave its Complete work order free to close automatically (WO rule 10).
  */
 async function closeWhenFree(tx: ActorTx, row: MediaRow): Promise<void> {
-  if (row.work_order_id) await closeIfAutomatic(tx, row.work_order_id);
+  if (row.work_order_id && !row.comment_id)
+    await closeIfAutomatic(tx, row.work_order_id);
 }
 
 /** Close-out drafting (#165), told of each recording Hum verifies. */
@@ -344,7 +346,7 @@ export function createMediaService({
           );
           if (!found) return { error: "not_found" } as const;
           const { row, roles } = found;
-          if (!mayMarkMediaMissing(roles))
+          if (row.comment_id || !mayMarkMediaMissing(roles))
             return { error: "not_allowed" } as const;
           if (row.deleted_at || row.purged_at)
             return { error: "media_gone" } as const;

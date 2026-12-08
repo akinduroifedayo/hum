@@ -128,6 +128,12 @@ import type { AuditService } from "./audit.ts";
 import type { AuthService, Identity } from "./auth.ts";
 import { type ChecklistError, readTemplateChanges } from "./checklists.ts";
 import type { CloseOutDraftsService } from "./close-out-draft.ts";
+import {
+  type CommentsService,
+  commentId,
+  commentPhotos,
+  commentRecord,
+} from "./comments.ts";
 import type { ConflictsService } from "./conflicts.ts";
 import {
   type DocumentsService,
@@ -858,6 +864,7 @@ export function createApp({
     documents?: DocumentsService;
     /** Without it, the request routes don't exist. */
     requests?: RequestsService;
+    comments?: CommentsService;
     requestSuggestions?: ReturnType<typeof createRequestSuggestions>;
     /** Without it, the Draft week routes don't exist. */
     weekDrafts?: WeekDraftsService;
@@ -896,6 +903,7 @@ export function createApp({
     media,
     documents,
     requests,
+    comments,
     requestSuggestions,
     weekDrafts,
     nameplate,
@@ -940,6 +948,67 @@ export function createApp({
       };
     if (!fromHeader && activity === "active") setSessionCookie(c, token);
     return found;
+  }
+
+  if (comments) {
+    const status = {
+      not_found: 404,
+      role_refused: 403,
+      invalid: 400,
+      comment_edit_window: 409,
+    } as const;
+    app.get("/api/comments", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const ref = commentRecord(c.req.query("table"), c.req.query("record"));
+      if (!ref) return c.json({ error: "bad_request" }, 400);
+      c.header("Cache-Control", "no-store");
+      const result = await comments.read(who.identity.person_id, ref);
+      return result.error !== undefined
+        ? c.json(result, status[result.error])
+        : c.json(result);
+    });
+    app.post("/api/comments", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const body = await readBody(c);
+      if (!isObject(body)) return c.json({ error: "bad_request" }, 400);
+      const ref = commentRecord(body.table, body.record);
+      const id = commentId(body.id);
+      const photos = commentPhotos(body.photos);
+      if (!ref || !id || !photos) return c.json({ error: "bad_request" }, 400);
+      const result = await comments.post(
+        who.identity.person_id,
+        ref,
+        id,
+        {
+          body: body.body,
+          mentions: body.mentions,
+          to_requester: body.to_requester,
+        },
+        photos,
+      );
+      return result.error !== undefined
+        ? c.json(result, status[result.error])
+        : c.json(result, 201);
+    });
+    app.post("/api/comments/:id/versions", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const body = await readBody(c);
+      const key = commentId(c.req.param("id"));
+      if (!key || !isObject(body)) return c.json({ error: "bad_request" }, 400);
+      const id = commentId(body.id);
+      if (!id) return c.json({ error: "bad_request" }, 400);
+      const result = await comments.version(who.identity.person_id, key, id, {
+        kind: body.kind,
+        body: body.body,
+        mentions: body.mentions,
+      });
+      return result.error !== undefined
+        ? c.json(result, status[result.error])
+        : c.json(result, 201);
+    });
   }
 
   app.get("/api/setup", async (c) =>
@@ -2724,6 +2793,7 @@ export function createApp({
 
     app.get("/api/public/requests/:token", async (c) => {
       const token = c.req.param("token");
+      c.header("Cache-Control", "no-store");
       const found = isRequestToken(token) ? await requests.status(token) : null;
       return found ? c.json(found) : c.json({ error: "not_found" }, 404);
     });

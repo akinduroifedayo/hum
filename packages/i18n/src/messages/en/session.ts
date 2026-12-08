@@ -636,6 +636,10 @@ export const session = {
   "session.work-orders.workTypeLabels.safety": "Safety",
   "session.work-orders.workTypeLabels.improvement": "Improvement",
   "session.ai.AI_FEATURES.structured_close_out.label": "Structured close-out",
+  "session.review.comment": "Comment",
+  "session.review.commentWithdrawn": "Withdraw comment",
+  "session.ai.structuredCloseOut.comments":
+    "current comments linked to the work order",
   "session.ai.AI_FEATURES.structured_close_out.sends.label": "the recording",
   "session.ai.AI_FEATURES.structured_close_out.sends.label.2":
     "selected close-out photo",
