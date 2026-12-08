@@ -3999,6 +3999,17 @@ export const web = {
     "Hold couldn't be undone because something changed since. Use Resume work instead.",
   "web.work-order-hold-copy.holdCopy.resumedToast":
     "{code} resumed · back to {workOrderStatusLabels}.",
+  "web.work-order-hold-copy.holdCopy.stopTimeTitle": "Stop timer for {code}",
+  "web.work-order-hold-copy.holdCopy.stopTimeIntro":
+    "Choose a category for the time you worked.",
+  "web.work-order-hold-copy.holdCopy.timeCategory": "Time category",
+  "web.work-order-hold-copy.holdCopy.moreTimeCategories": "More categories",
+  "web.work-order-hold-copy.holdCopy.timeCategoriesLoading":
+    "Loading time categories…",
+  "web.work-order-hold-copy.holdCopy.timeCategoriesFailed":
+    "Time categories didn’t load.",
+  "web.work-order-hold-copy.holdCopy.timeCategoryUnavailable":
+    "This time category is no longer available. Choose another category.",
   "web.work-order-hold-copy.holdCopy.manualTimeTitle": "Add time to {code}",
   "web.work-order-hold-copy.holdCopy.manualTimeIntro":
     "Add a stretch of your own time worked. Time entries are add-only and never overwrite earlier entries.",
@@ -4801,4 +4812,45 @@ export const web = {
   "web.labour.reload": "Reload settings",
   "web.labour.working": "Working…",
   "web.labour.peopleCount": { one: "{count} person", other: "{count} people" },
+  "web.notifications.title": "Notifications",
+  "web.notifications.bellLabel": "Notifications, {unread} unread",
+  "web.notifications.close": "Close",
+  "web.notifications.markAllRead": "Mark all read",
+  "web.notifications.filterLabel": "Filter notifications",
+  "web.notifications.filter.all": "All",
+  "web.notifications.filter.unread": "Unread",
+  "web.notifications.filter.unreadCount": "Unread · {unread}",
+  "web.notifications.filter.mentions": "Mentions",
+  "web.notifications.waiting": "Waiting for you",
+  "web.notifications.requests": "Requests",
+  "web.notifications.waitingSub": "{count} waiting · oldest {age}",
+  "web.notifications.needReview": {
+    one: "{count} needs review",
+    other: "{count} need review",
+  },
+  "web.notifications.nothingToReview": "Nothing to review",
+  "web.notifications.today": "Today",
+  "web.notifications.earlier": "Earlier",
+  "web.notifications.yesterday": "Yesterday",
+  "web.notifications.updates": {
+    one: "{count} update",
+    other: "{count} updates",
+  },
+  "web.notifications.who": "{name}, {role}",
+  "web.notifications.unread": "Unread",
+  "web.notifications.everyDevice": "Reading one marks it read on every device",
+  "web.notifications.openFullList": "Open full list",
+  "web.notifications.back": "Back",
+  "web.notifications.emptyTitle": "You’re up to date",
+  "web.notifications.emptyBody":
+    "Work assigned to you, mentions and changes to your work orders show here.",
+  "web.notifications.emptyWaiting":
+    "Requests and conflicts keep their counts in Waiting for you.",
+  "web.notifications.loading": "Loading notifications",
+  "web.notifications.loadFailed": "Notifications didn’t load",
+  "web.notifications.loadFailedBody": "Hum couldn’t reach the list.",
+  "web.notifications.tryAgain": "Try again",
+  "web.notifications.loadOlder": "Load older notifications",
+  "web.notifications.loadingOlder": "Loading…",
+  "web.notifications.olderFailed": "Couldn’t load older notifications.",
 } as const satisfies Catalog;

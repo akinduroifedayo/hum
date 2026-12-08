@@ -450,7 +450,22 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M14 3.5v4.5h4.5M8 12.5h8M8 16.5h5" />
     </>
   ),
+  bell: (
+    <>
+      <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z" />
+      <path d="M10 21.25h4" />
+    </>
+  ),
+  downtime: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M10 9v6M14 9v6" />
+    </>
+  ),
 };
+
+/** Kit icons drawn at the heavier stroke (DESIGN.md, Notifications #409; brand/icons). */
+const heavy = new Set<IconId>(["bell", "downtime"]);
 
 export function Icon({ id, size = 18 }: { id: IconId; size?: number }) {
   return (
@@ -461,7 +476,7 @@ export function Icon({ id, size = 18 }: { id: IconId; size?: number }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={id.startsWith("status-") ? 1.75 : 1.5}
+      strokeWidth={id.startsWith("status-") || heavy.has(id) ? 1.75 : 1.5}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

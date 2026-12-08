@@ -1,0 +1,58 @@
+import { iconSize } from "@hum/tokens";
+import { useEffect, useRef } from "react";
+import type { NotificationView } from "../notifications-api.ts";
+import { notificationsCopy as words } from "../notifications-copy.ts";
+import type { WaitingView } from "../notifications-model.ts";
+import { Icon } from "../shell/Icon.tsx";
+import { NotificationList } from "./NotificationList.tsx";
+import { MarkAllRead } from "./NotificationsPanel.tsx";
+import type { Notifications } from "./useNotifications.ts";
+
+/**
+ * The full list as a page: `Open full list` from the panel, or the header
+ * bell below 768px. `Back` returns to where the person was.
+ */
+export function NotificationsPage({
+  notifications,
+  timeZone,
+  onBack,
+  onOpenRow,
+  onOpenWaiting,
+}: {
+  notifications: Notifications;
+  timeZone: string;
+  onBack: () => void;
+  onOpenRow: (row: NotificationView) => void;
+  onOpenWaiting: (key: WaitingView["key"]) => void;
+}) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => headingRef.current?.focus(), []);
+  return (
+    <main className="notif-page">
+      <div className="notif-page-column">
+        <button
+          type="button"
+          className="notif-text-btn notif-back"
+          onClick={onBack}
+        >
+          <Icon id="chevron-right" size={iconSize.compact} />
+          {words.back}
+        </button>
+        <header className="notif-panel-head notif-page-head">
+          <h1 ref={headingRef} className="notif-title-text" tabIndex={-1}>
+            {words.title}
+          </h1>
+          {notifications.feed.load === "failed" ? null : (
+            <MarkAllRead notifications={notifications} />
+          )}
+        </header>
+        <NotificationList
+          notifications={notifications}
+          timeZone={timeZone}
+          onOpenRow={onOpenRow}
+          onOpenWaiting={onOpenWaiting}
+        />
+      </div>
+    </main>
+  );
+}

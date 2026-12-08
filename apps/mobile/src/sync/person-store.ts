@@ -34,6 +34,14 @@ export function documentsFolderName(server: string, personId: string): string {
   return `hum-documents-${shortHash(server)}-${personId.replace(/[^A-Za-z0-9-]/g, "")}`;
 }
 
+/** The folder a person's saved notification list lives in, by the same rule (#413). */
+export function notificationsFolderName(
+  server: string,
+  personId: string,
+): string {
+  return `hum-notifications-${shortHash(server)}-${personId.replace(/[^A-Za-z0-9-]/g, "")}`;
+}
+
 /**
  * How a 401 ended the token: the session ended, a guest's access ended
  * (#176; the app asks Hum why), or any other 401, signed out.

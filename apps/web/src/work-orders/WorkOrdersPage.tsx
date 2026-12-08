@@ -35,6 +35,7 @@ import {
   siteStepTime,
   siteToday,
   stepperOf,
+  type TimeEntryInput,
   unmetChecks,
   urgencyLabels,
   type WorkOrder,
@@ -154,8 +155,8 @@ import {
 } from "./CloseOutSection.tsx";
 import {
   HoldPanel,
-  ManualTimeDialog,
   PutOnHoldDialog,
+  TimeEntryDialog,
   TimeWorkedStrip,
 } from "./HoldPanel.tsx";
 import { useChecklist } from "./useChecklist.ts";
@@ -208,6 +209,9 @@ export interface WorkOrdersPageProps {
   onRefused: () => void;
   opening: string | null;
   onOpened: () => void;
+  /** Notifications › Waiting for you › Requests (#413): open the Requests board once. */
+  requestsOpening?: boolean;
+  onRequestsOpened?: () => void;
   onOpenAsset: (id: string) => void;
   onDowntimeChanged: () => void;
   /** Opens Settings › Crews & shifts, read-only for most roles (#157). */
@@ -232,6 +236,8 @@ export function WorkOrdersPage({
   onRefused,
   opening,
   onOpened,
+  requestsOpening = false,
+  onRequestsOpened,
   onOpenAsset,
   onDowntimeChanged,
   onCrews,
@@ -312,9 +318,12 @@ export function WorkOrdersPage({
   const [holdDialogOpen, setHoldDialogOpen] = useState(false);
   const [holdBusy, setHoldBusy] = useState(false);
   const [holdError, setHoldError] = useState<string | null>(null);
-  const [manualTimeOpen, setManualTimeOpen] = useState(false);
-  const [timeBusy, setTimeBusy] = useState(false);
-  const [timeError, setTimeError] = useState<string | null>(null);
+  const [timeEntry, setTimeEntry] = useState<{
+    kind: "manual" | "stop";
+    orderId: string;
+    siteId: string;
+  } | null>(null);
+  const [startTimerBusy, setStartTimerBusy] = useState(false);
   const [startGuarded, setStartGuarded] = useState(false);
   /** The work order whose close-out is open in the sheet (#162, W1). */
   const [closingOut, setClosingOut] = useState<string | null>(null);
@@ -357,9 +366,16 @@ export function WorkOrdersPage({
 
   useEffect(() => {
     if (opening === null) return;
+    setBoard("work_orders");
     setSelected(opening);
     onOpened();
   }, [opening, onOpened]);
+
+  useEffect(() => {
+    if (!requestsOpening) return;
+    setBoard("requests");
+    onRequestsOpened?.();
+  }, [requestsOpening, onRequestsOpened]);
 
   useEffect(() => {
     setPopover(false);
@@ -367,8 +383,7 @@ export function WorkOrdersPage({
     setMoveProblem(null);
     setHoldDialogOpen(false);
     setHoldError(null);
-    setManualTimeOpen(false);
-    setTimeError(null);
+    setTimeEntry(null);
     setClosingOut(null);
     setMissingChecklistFor(null);
     if (selected !== null) loadDetail(selected);
@@ -725,52 +740,52 @@ export function WorkOrdersPage({
     if (refusalReloads(result.error)) refused();
   };
 
-  const handleTimer = async (kind: "start" | "stop") => {
-    if (!order || timeBusy) return;
-    setTimeBusy(true);
+  const startTimer = async () => {
+    if (!order || startTimerBusy) return;
+    setStartTimerBusy(true);
     setMoveProblem(null);
-    const result = await works.logTime(
-      order.id,
-      kind === "start"
-        ? { kind: "start" }
-        : { kind: "stop", reason: "stopped_by_me" },
-    );
-    setTimeBusy(false);
+    const result = await works.logTime(order.id, { kind: "start" });
+    setStartTimerBusy(false);
     if (result.ok) {
       setNowIso(new Date().toISOString());
-      setAnnouncement(
-        kind === "start"
-          ? holdCopy.timerStartedAnnouncement
-          : holdCopy.timerStoppedAnnouncement,
-      );
+      setAnnouncement(holdCopy.timerStartedAnnouncement);
       return;
     }
     setMoveProblem(holdFailureMessage(result.error));
     if (refusalReloads(result.error)) refused();
   };
 
-  const handleManualTime = async (
-    startedAt: string,
-    endedAt: string,
-    duration: string,
+  const openTimeEntry = (kind: "manual" | "stop") => {
+    if (
+      !online ||
+      !order ||
+      order.site_id !== site.id ||
+      startTimerBusy ||
+      !timeStrip?.myTimer.canLog ||
+      (kind === "stop" && !timeStrip.myTimer.canStop)
+    )
+      return;
+    if (kind === "stop") setMoveProblem(null);
+    setTimeEntry({ kind, orderId: order.id, siteId: site.id });
+  };
+
+  const saveTimeEntry = async (
+    orderId: string,
+    entry: Extract<TimeEntryInput, { kind: "manual" | "stop" }>,
+    duration?: string,
   ) => {
-    if (!order || timeBusy) return;
-    setTimeBusy(true);
-    setTimeError(null);
-    const result = await works.logTime(order.id, {
-      kind: "manual",
-      started_at: startedAt,
-      ended_at: endedAt,
-    });
-    setTimeBusy(false);
+    const result = await works.logTime(orderId, entry);
     if (result.ok) {
       setNowIso(new Date().toISOString());
-      setManualTimeOpen(false);
-      notify(holdCopy.manualTimeToast(duration), true);
-      return;
+      if (entry.kind === "stop") {
+        setAnnouncement(holdCopy.timerStoppedAnnouncement);
+      } else if (duration !== undefined) {
+        notify(holdCopy.manualTimeToast(duration), true);
+      }
+    } else if (refusalReloads(result.error)) {
+      refused();
     }
-    setTimeError(holdFailureMessage(result.error));
-    if (refusalReloads(result.error)) refused();
+    return result;
   };
 
   const closeQueue = () => {
@@ -1528,15 +1543,12 @@ export function WorkOrdersPage({
               onCrews={onCrews}
               holdPanel={holdPanel}
               timeStrip={timeStrip}
-              timeBusy={timeBusy}
+              timeBusy={startTimerBusy}
               startButtonRef={startButtonRef}
               startGuarded={startGuarded}
-              onStartTimer={() => void handleTimer("start")}
-              onStopTimer={() => void handleTimer("stop")}
-              onAddTime={() => {
-                setTimeError(null);
-                setManualTimeOpen(true);
-              }}
+              onStartTimer={() => void startTimer()}
+              onStopTimer={() => openTimeEntry("stop")}
+              onAddTime={() => openTimeEntry("manual")}
             />
           ) : state?.kind === "failed" ? (
             <OpenFailed
@@ -1592,16 +1604,29 @@ export function WorkOrdersPage({
           onClose={() => setHoldDialogOpen(false)}
         />
       ) : null}
-      {manualTimeOpen && order ? (
-        <ManualTimeDialog
+      {timeEntry &&
+      order &&
+      timeEntry.orderId === order.id &&
+      timeEntry.siteId === site.id ? (
+        <TimeEntryDialog
+          key={`${site.id}/${order.id}/${timeEntry.kind}`}
+          kind={timeEntry.kind}
           order={order}
           online={online}
-          busy={timeBusy}
-          error={timeError}
-          onSubmit={(startedAt, endedAt, duration) =>
-            void handleManualTime(startedAt, endedAt, duration)
+          unavailable={
+            isLocked(order.status)
+              ? holdCopy.lockedError
+              : !timeStrip?.myTimer.canLog
+                ? holdCopy.roleRefusedError
+                : timeEntry.kind === "stop" && !timeStrip.myTimer.canStop
+                  ? holdCopy.timerNotRunning
+                  : null
           }
-          onClose={() => setManualTimeOpen(false)}
+          readCategories={api.timeCategories}
+          onSave={(entry, duration) => saveTimeEntry(order.id, entry, duration)}
+          onClose={() =>
+            setTimeEntry((current) => (current === timeEntry ? null : current))
+          }
         />
       ) : null}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
