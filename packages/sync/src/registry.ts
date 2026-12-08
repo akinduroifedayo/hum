@@ -453,17 +453,17 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     hidden: ["peaks"],
     needs: ATTACH_MEDIA_ACTIONS,
   },
-  // A request from a label (#167): made on the public form, never by a
-  // device. Its link's hash and the sender's hashes stay on the server. A
-  // Planner's approve, merge or reject comes only as a whole command (#168),
-  // queued on a phone with no signal; the first to reach Hum stands.
+  // A request from a label (#167, #287). Sync creates are only for a
+  // Requester's offline report. Link and sender hashes stay on the server.
+  // A Planner's approve, merge or reject is a whole command (#168).
   {
     table: "request",
     scope: "site_id",
     // A signed-in sender edits their own request's text while it is Sent
     // (#304): `decide` checks the sender and their current role.
-    ops: ["command", "update"],
+    ops: ["create", "command", "update"],
     writable: ["description"],
+    createOnly: ["label_token"],
     needs: "triageRequests",
     commands: requestCommandAction,
     hidden: ["token_hash", "device_hash", "ip_hash"],
