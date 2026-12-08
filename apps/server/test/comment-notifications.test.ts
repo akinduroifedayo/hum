@@ -299,7 +299,6 @@ test("a comment's mentions reach each person and crew member once, never its aut
   assert.equal(owens.notifications[0]?.title, order.title);
   assert.equal(owens.notifications[0]?.code, order.code);
   assert.equal(owens.notifications[0]?.actor?.name, "Dana Reyes");
-  // A push has no who line, so its body names the writer.
   assert.equal(
     wakeText(owens.notifications[0] as NotificationView).body,
     "Dana Reyes mentioned you",
