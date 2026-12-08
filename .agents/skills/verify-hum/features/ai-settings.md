@@ -29,7 +29,8 @@ Preconditions: Ada signed in on the phone at the fixture's site, online.
 3. Under `Features`, each switch is disabled while the site is off and shows what it sends, or why it sends nothing. With the site on, switch one, hear or see `<feature> turned off.`, then restore it.
 4. Under `Recording retention`, pick `Delete once the draft is confirmed` and Save. Then pick `For a set time`, type `0` and Save (`Enter whole days from 1 to 3650.` under the field), type `30` and Save (`Recording settings saved for <site>.`). Compare with the site's `media` in `GET /api/sites`. Change `Site language` through its picker and Save.
 5. Turn on airplane mode: the no-connection banner says `Connect to change AI settings. You can still read them here.` and every switch, choice and Save is disabled. Back online, the screen reads Hum again within about 5 seconds.
-6. At large text sizes, `Provider in use` stacks its value and detail under the label, and nothing is clipped.
+6. `Provider in use` stacks the provider's full name and training disclosure under the label at every text size. At large text sizes, the switch sits below the full-width feature label and description, and nothing is clipped.
+7. Delay the initial online reply. The banner, two provider rows, and six feature rows show static loading placeholders. Accessibility announces `Loading AI settings`. With no connection, the offline note appears in place of the placeholders.
 
 ## Gotchas
 

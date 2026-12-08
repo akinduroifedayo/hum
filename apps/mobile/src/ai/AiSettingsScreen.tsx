@@ -3,6 +3,7 @@ import {
   type AiSettingsView,
   afterFeatureSave,
   aiFeatureRows,
+  aiFeatures,
   aiOverviewCopy,
   aiSummary,
   languageLabel,
@@ -16,10 +17,11 @@ import {
   type SiteMediaSettings,
   siteToggleRequest,
 } from "@hum/session";
-import { spacing } from "@hum/tokens";
+import { radius, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
+  type DimensionValue,
   ScrollView,
   StyleSheet,
   Switch,
@@ -378,15 +380,8 @@ export function AiSettingsScreen({
             action={{ label: aiCopy.tryAgain, onPress: retry }}
           />
         ) : null}
-        {load.kind === "loading" ? (
-          <HumText
-            type="body"
-            color={colors.textMuted}
-            accessibilityLiveRegion="polite"
-            style={styles.padded}
-          >
-            {aiCopy.loading}
-          </HumText>
+        {load.kind === "loading" && connected ? (
+          <SettingsSkeleton stacked={large} />
         ) : null}
         {view && summary ? (
           <>
@@ -412,6 +407,7 @@ export function AiSettingsScreen({
                 label={aiCopy.atSite}
                 value={view.mode !== "off"}
                 disabled={busy}
+                stacked={large}
                 onChange={toggleSite}
               />
               <ValueRow
@@ -422,7 +418,6 @@ export function AiSettingsScreen({
                     : summary.provider
                 }
                 detail={aiCopy.noTraining}
-                stacked={large}
               />
             </SheetSection>
             <SheetSection title={aiCopy.features}>
@@ -433,6 +428,7 @@ export function AiSettingsScreen({
                   detail={row.detail}
                   value={row.on}
                   disabled={busy || !row.editable}
+                  stacked={large}
                   onChange={(on) => toggleFeature(row, on)}
                 />
               ))}
@@ -568,18 +564,25 @@ function SwitchRow({
   detail,
   value,
   disabled,
+  stacked,
   onChange,
 }: {
   label: string;
   detail?: string;
   value: boolean;
   disabled: boolean;
+  stacked: boolean;
   onChange: (on: boolean) => void;
 }) {
   const { colors, platform } = useShell();
   return (
-    <View style={[styles.row, { minHeight: touchTarget[platform].size + 8 }]}>
-      <View style={styles.rowText}>
+    <View
+      style={[
+        stacked ? styles.stackedRow : styles.row,
+        { minHeight: touchTarget[platform].size + 8 },
+      ]}
+    >
+      <View style={stacked ? undefined : styles.rowText}>
         <HumText type="body-large" color={colors.textPrimary}>
           {label}
         </HumText>
@@ -595,53 +598,95 @@ function SwitchRow({
         value={value}
         disabled={disabled}
         onValueChange={onChange}
+        style={stacked ? styles.leadingSwitch : undefined}
         trackColor={{ true: colors.ctaPrimaryBg, false: colors.hairlineStrong }}
       />
     </View>
   );
 }
 
-/** A label and its value; at large text the value and detail sit under the label. */
 function ValueRow({
   label,
   value,
   detail,
-  stacked,
 }: {
   label: string;
   value: string;
   detail: string;
-  stacked: boolean;
 }) {
   const { colors, platform } = useShell();
-  const valueText = (
-    <HumText
-      type="body-large"
-      color={colors.textSecondary}
-      style={stacked ? null : styles.value}
-    >
-      {value}
-    </HumText>
-  );
   return (
     <View
       accessible
       accessibilityLabel={`${label}, ${value}, ${detail}`}
-      style={[
-        stacked ? styles.stackedRow : styles.row,
-        { minHeight: touchTarget[platform].size + 8 },
-      ]}
+      style={[styles.stackedRow, { minHeight: touchTarget[platform].size + 8 }]}
     >
-      <View style={styles.rowText}>
-        <HumText type="body-large" color={colors.textPrimary}>
-          {label}
-        </HumText>
-        {stacked ? valueText : null}
-        <HumText type="body" color={colors.textSecondary}>
-          {detail}
-        </HumText>
+      <HumText type="body-large" color={colors.textPrimary}>
+        {label}
+      </HumText>
+      <HumText type="body-large" color={colors.textSecondary}>
+        {value}
+      </HumText>
+      <HumText type="body" color={colors.textSecondary}>
+        {detail}
+      </HumText>
+    </View>
+  );
+}
+
+function SettingsSkeleton({ stacked }: { stacked: boolean }) {
+  const { colors, platform } = useShell();
+  const bar = (width: DimensionValue) => (
+    <View
+      style={[
+        styles.skeletonBar,
+        { width, backgroundColor: colors.surfaceSubtle },
+      ]}
+    />
+  );
+  const rowHeight = { minHeight: touchTarget[platform].size + 8 };
+  const switchRow = [stacked ? styles.stackedRow : styles.row, rowHeight];
+  return (
+    <View
+      accessible
+      accessibilityLabel={aiCopy.loading}
+      accessibilityLiveRegion="polite"
+      accessibilityState={{ busy: true }}
+    >
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={styles.skeletonGroups}
+      >
+        <View style={[styles.stackedRow, { backgroundColor: colors.surface }]}>
+          {bar("50%")}
+          {bar("75%")}
+        </View>
+        <SheetSection title={aiCopy.providerGroup} first>
+          <View style={switchRow}>
+            <View style={stacked ? undefined : styles.rowText}>
+              {bar("55%")}
+            </View>
+            {bar(spacing["2xl"])}
+          </View>
+          <View style={[styles.stackedRow, rowHeight]}>
+            {bar("35%")}
+            {bar("60%")}
+            {bar("80%")}
+          </View>
+        </SheetSection>
+        <SheetSection title={aiCopy.features}>
+          {aiFeatures.map((feature) => (
+            <View key={feature} style={switchRow}>
+              <View style={[!stacked && styles.rowText, styles.skeletonLines]}>
+                {bar("60%")}
+                {bar("85%")}
+              </View>
+              {bar(spacing["2xl"])}
+            </View>
+          ))}
+        </SheetSection>
       </View>
-      {stacked ? null : valueText}
     </View>
   );
 }
@@ -664,7 +709,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     justifyContent: "center",
+    gap: spacing.unit,
   },
   rowText: { flex: 1, flexShrink: 1 },
-  value: { flexShrink: 1, maxWidth: "50%", textAlign: "right" },
+  leadingSwitch: { alignSelf: "flex-start" },
+  skeletonGroups: { gap: spacing.lg },
+  skeletonLines: { gap: spacing.unit },
+  skeletonBar: { height: spacing.sm, borderRadius: radius.xs },
 });
