@@ -2393,6 +2393,7 @@ There are no new tokens. It covers the web export drawn on board `411-03` only. 
 
 - **Field.** It keeps the dialog’s field: label `People`, trailing chevron. It is always one line and never truncates a name. It reads:
   - `Everyone at Dallas Plant 02 (12)`: the default, as today.
+  - The number is how many people are in the current `Period` answer’s list, so it can change with the `Period`. It refreshes when that answer lands. With no current answer (pending, failed, or offline with none held), the field reads `Everyone at Dallas Plant 02` with no number, and the accessible name drops the headcount. `Everyone` stays selected either way.
   - One person: `Marco Vélez`. If that name doesn’t fit on one line, `1 person`.
   - Two people: `Marco Vélez, Dana Reyes`. If they don’t fit on one line, `2 people`.
   - Three or more: `3 people`.
@@ -2469,7 +2470,7 @@ There are no new tokens. It covers the web export drawn on board `411-03` only. 
   - Back and `Done` both keep the picks and return to the sheet, with focus on the `People` field.
 - **Keyboard and screen reader.**
   - **Field (wide web, with the popover):** a button with `aria-haspopup="dialog"` and `aria-expanded`. On narrow web and at 200% it is the plain navigating button described above. Its accessible name always carries the full state:
-    - `People, Everyone at Dallas Plant 02, 12 people`
+    - `People, Everyone at Dallas Plant 02, 12 people` (with no current answer: `People, Everyone at Dallas Plant 02`)
     - `People, 3 picked: Marco Vélez, Dana Reyes, Sam Kim`
     - `People, nobody picked`
   - **Menu:** a non-modal dialog labelled `People`. It holds the search box, then a group of native checkboxes, then the footer. The group is labelled by the field’s visible `People` label (`aria-labelledby`).
