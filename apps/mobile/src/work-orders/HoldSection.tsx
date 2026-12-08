@@ -343,7 +343,11 @@ function SheetHeader({
       >
         {title}
       </HumText>
-      <TextButton label={cancel} onPress={onClose} />
+      <TextButton
+        label={cancel}
+        onPress={onClose}
+        align={large ? "end" : "center"}
+      />
     </View>
   );
 }

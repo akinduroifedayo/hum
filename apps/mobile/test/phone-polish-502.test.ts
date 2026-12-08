@@ -108,6 +108,8 @@ describe("phone polish from iPhone batch 5 (#502)", () => {
     assert.match(body, /fontScale >= largeTextScale/);
     assert.match(body, /large && styles\.sheetHeaderStacked/);
     assert.match(body, /style=\{styles\.sheetTitle\}/);
+    // Trailing on its own row: TextButton's own alignSelf beats alignItems.
+    assert.match(body, /align=\{large \? "end" : "center"\}/);
     const styles = hold.slice(hold.indexOf("  sheetHeaderStacked: {"));
     assert.match(
       styles.slice(0, styles.indexOf("},")),
