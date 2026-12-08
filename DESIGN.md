@@ -2406,7 +2406,7 @@ There are no new tokens. Like the export on board `411-03`, it is web only: phon
   - The list scrolls inside the menu at `320px` max height. The search field and footer stay put.
   - Footer below a hairline: `3 picked` (count in mono) and a text button `Clear`. With `Everyone` on, it reads `Everyone` and `Clear` is hidden.
   - The popover belongs to the export dialog: it stays inside the dialog’s focus scope, and the dialog stays open while it is open.
-- **Person row.** At least `32px` tall: checkbox, name in `body`, then the role in `--text-secondary` (`Marco Vélez · Technician`). On the right, a mono tabular count of that person’s entries in the chosen `Period` (`38`).
+- **Person row.** At least `32px` tall: checkbox, name in `body`, then the role in `--text-secondary` (`Marco Vélez · Technician`). On the right, a mono tabular count of that person’s entries in the chosen `Period` (`38`). It comes from the current scope’s count answer. Until that answer lands, or if it failed, the count shows `–` in `--text-secondary`, spoken as `entry count unavailable`. `0` means a confirmed zero only.
   - Guests: the neutral `Guest` login badge and no role, as in People & roles.
   - Ended access: people whose access ended but who logged time in the period are listed with `Access ended` in place of the role. Their time is still in the time sheets.
   - Zero entries: people with `0` entries in the period are listed with `0` in `--text-secondary`. A picked person stays listed with `0` after a `Period` change, so they can be unticked.
@@ -2423,31 +2423,32 @@ There are no new tokens. Like the export on board `411-03`, it is web only: phon
 - **`Export N entries` count.**
   - The primary reads `Export 214 entries`, with N in mono tabular, and `Export 1 entry` for one.
   - N is one current row per time entry for the picked people and `Period`. A corrected entry counts once, so N matches the rows the CSV writes. N equals the sum of the picked people’s row counts, and with `Everyone` on it is the site total. The row counts and N always come from the same answer, so they change together.
-  - **Recount:** the count is tied to one scope (people + `Period`). On opening, and on any change to people or `Period`, the primary is disabled at once. Hum asks for a new count `300ms` after the last change and uses only the answer for the latest scope; older answers are dropped. A count is never shown for a scope other than the current one.
+  - **Recount:** the count is tied to one scope (people + `Period`). On opening, and on any change to people or `Period`, the primary is disabled at once. With nobody picked, no count request is sent. Hum asks for a new count `300ms` after the last change and uses only the answer for the latest scope; older answers are dropped. A count is never shown for a scope other than the current one.
   - **Large export:** above the background-export threshold, the primary reads `Prepare 12,480 entries`, on wide and narrow web alike. Everything else follows **Background export**, with these words changed for time sheets:
     - Dialog body: `This is a large export, so Hum prepares it in the background. You can keep working or leave this page; you’ll get a download link here when the file is ready. Time entries stay in Hum after you export.`
     - The status chip and tray strip replace `Export time sheets` in the Manage › Labour and cost header.
     - Strip: `Preparing your export of 12,480 time entries`. Toast: `Time sheet export is ready` + `Download`.
     - The link-expired strip reads `Prepare it again with the same people and period.`
-- **Primary and message states.** The table sets the primary and the one export message. The first row that applies wins, and only one export message shows at a time, wherever its row places it.
+- **Primary and message states.** The table is the single source for the primary and the one export message, both shown and spoken. The first row that applies wins, and only one export message shows at a time, wherever its row places it.
 
 | # | When | Primary | Export message (where) |
 |---|---|---|---|
-| 1 | Role may no longer export (checked on export, on background download and whenever access changes) | — | The #411 *Closed or access changed* rule applies at once. The dialog closes, `Export time sheets`, the preparing strip and any download link are hidden, and a toast reads `You no longer have access to time sheets.` |
-| 2 | No connection | Hidden, as DESIGN.md hides write actions offline (not greyed). `Cancel` stays. | `Exporting time sheets needs a connection.` with the web offline glyph (`wifi-off`), under the fields. When the connection returns, the count request runs again (row 4). |
+| 1 | Role may no longer export (checked on export, on background download and whenever access changes) | — | The #411 *Closed or access changed* rule applies at once. The dialog closes, `Export time sheets`, the preparing strip and any download link are hidden, and a toast reads `You no longer have access to time sheets.` This covers late background job updates too: a job that becomes ready or fails after the role is lost raises no strip, toast, `Download` or `Try again`. |
+| 2 | No connection | Hidden, as DESIGN.md hides write actions offline (not greyed). `Cancel` stays. | `Exporting time sheets needs a connection.` with the web offline glyph (`wifi-off`), under the fields. When the connection returns, a count that was pending or failed for the current scope is asked for again once (row 4). A count already answered for the scope stands. |
 | 3 | Nobody picked | `Export 0 entries`, disabled | `Pick at least one person, or Everyone.` (under `People`) |
 | 4 | Count pending (on opening, or a scope change) | `Export – entries`, disabled, same width. The dash is the #411 rule for a pending total. | `Counting entries…` in `--text-secondary` (under the primary) |
-| 5 | Count failed for the current scope | `Export – entries`, disabled | `Couldn’t count entries.` + text button `Try again` (under the primary). This stays until `Try again` or a new scope, whatever the people request does. |
+| 5 | Count failed for the current scope | `Export – entries`, disabled | `Couldn’t count entries.` + text button `Try again` (under the primary). This stays until `Try again`, a new scope or a reconnect (row 2), whatever the people request does. |
 | 6 | Count is 0 and the site has no labour entries at all | `Export 0 entries`, disabled | `No time logged at Dallas Plant 02 yet.` (under `Period`). The field still opens, with every count at `0`. This keeps the scope and offers to change it, as in the #411 state table. |
 | 7 | Count is 0 for the picked people in this `Period` | `Export 0 entries`, disabled | `No time logged by these people in this period.` (under `Period`). The picks stay, so the period can be widened. |
-| 8 | Small export failed after pressing the primary | `Export 214 entries`, enabled. Pressing it again is the retry, and the count stays on the button. | `The export didn’t download. Nothing changed in Hum.` in `--signal-redline-text` with the circle-bang icon (under the primary). Cleared by a new scope or a retry. |
+| 8 | Small export failed after pressing the primary | The row 9 label for the current scope (`Export 214 entries`, `Export 1 entry`), enabled. Pressing it again is the retry, and it exports the current scope. | `The export didn’t download. Nothing changed in Hum.` in `--signal-redline-text` with the circle-bang icon (under the primary). Cleared by a new scope or a retry. A failure from an export started before the scope changed is ignored. |
 | 9 | Count ready, N ≥ 1 | `Export N entries`, or `Prepare N entries` over the threshold | None |
 
 - **Labour access (rules 7 and 9).** Only Managers and Admins export time sheets (rule 9), and rule 7 always lets them see labour money, so the CSV carries the rate, multiplier and cost. The picker’s row counts are entries, never money. Losing the role is row 1.
 - **Menu states** (people request; these never touch the primary):
   - **Loading people:** static skeleton rows (five, `32px`) under a working search field, labelled `Loading people`. This is the DESIGN.md loading rule: a skeleton on the first online load only, then the long-wait loader after `2s`.
   - **People didn’t load:** inside the menu, `People didn’t load` with `Try again`. The selection stays.
-  - **No search match:** the section-search empty copy: `No results for “kowal”`, the scope hint `Searching people at Dallas Plant 02.` and `Reset search`. The footer count stays.
+  - Loading and failure win over search. A typed query shows them until the list has loaded.
+  - **No search match** (only after the list loaded): the section-search empty copy: `No results for “kowal”`, the scope hint `Searching people at Dallas Plant 02.` and `Reset search`. The footer count stays.
 - **Long text and 200% text.** This follows the DESIGN.md *Long text* and *200% text* rows.
   - Names and roles wrap in full, on as many lines as they need (`overflow-wrap: anywhere`), and the row grows.
   - The count sits top-right in a slot at least `48px` wide that widens to fit (`flex-shrink: 0`). It never clips or wraps.
@@ -2455,12 +2456,12 @@ There are no new tokens. Like the export on board `411-03`, it is web only: phon
   - At 200% text the dialog becomes the full-screen sheet below.
 - **Narrow web (below `768px`) and 200%.**
   - The dialog is a full-screen sheet with a pinned footer: `Cancel` and the primary from the table.
-  - Tapping `People` pushes a `People` view inside the sheet. It has a full-width search field, then rows at least `44px` tall that grow with text, with the same anatomy and order. Its own pinned footer replaces the export footer while the view is open: `3 picked`, `Clear` and a primary `Done`. `Done` is the view’s only filled button.
+  - Here the `People` field is a plain button that navigates within the sheet; it has no `aria-haspopup`. Tapping it pushes a `People` view inside the sheet, titled and labelled `People`. While that view is open, the export view is out of the focus and accessibility order (`inert`) until Back or `Done`. It has a full-width search field, then rows at least `44px` tall that grow with text, with the same anatomy and order. Its own pinned footer replaces the export footer while the view is open: `3 picked`, `Clear` and a primary `Done`. `Done` is the view’s only filled button.
   - The list scrolls between the search field and the pinned footer. The footer sits above the on-screen keyboard and the bottom safe area, so it is never covered.
   - **Focus:** on opening, focus goes to the search field. Tab order: Back, search, every checkbox shown, `Reset search` or `Try again` when shown, `Clear` when shown, then `Done`. `Esc` acts as Back.
   - Back and `Done` both keep the picks and return to the sheet, with focus on the `People` field.
 - **Keyboard and screen reader.**
-  - **Field:** a button with `aria-haspopup="dialog"` and `aria-expanded`. Its accessible name always carries the full state:
+  - **Field (wide web, with the popover):** a button with `aria-haspopup="dialog"` and `aria-expanded`. On narrow web and at 200% it is the plain navigating button described above. Its accessible name always carries the full state:
     - `People, Everyone at Dallas Plant 02, 12 people`
     - `People, 3 picked: Marco Vélez, Dana Reyes, Sam Kim`
     - `People, nobody picked`
@@ -2468,7 +2469,7 @@ There are no new tokens. Like the export on board `411-03`, it is web only: phon
   - **Tab order:** only controls that are shown take part. Search, then every checkbox shown, top to bottom, then `Reset search` or `Try again` when shown, then `Clear` when shown. An empty list is skipped. `Shift+Tab` goes back the same way. `Space` toggles a checkbox. `↑` and `↓` also move between checkboxes as a shortcut, never the only way. If the focused control disappears (a row hidden by search, or `Clear` hidden when `Everyone` is ticked), focus moves to the search field.
   - **Leaving the menu:** `Tab` from the last control shown, or `Shift+Tab` from search, closes the menu and moves focus to the field. `Esc` closes the menu only, never the export dialog, and returns focus to the field. A click outside the menu closes it.
   - **Row names:** the name, the role or `Guest` or `Access ended`, then `38 entries`. The checked state comes from the checkbox. The `Everyone` row reads `Everyone at Dallas Plant 02, 214 entries`.
-  - **Announcements:** a polite live region says `4 people match` after a search settles, and `214 entries` or `Couldn’t count entries` when a count lands. It never speaks on every keystroke.
+  - **Announcements:** a polite live region says `4 people match` after a search settles. For the export state it speaks only the winning table row: the new label (`214 entries`) or that row’s message (`Couldn’t count entries`). When a higher row wins (offline, nobody picked, access lost), a count that lands is not announced. It never speaks on every keystroke.
 - **Motion:**
   - The menu uses the filter popover motion: `150ms` `--ease-out` from `scale(0.95)` and opacity at the trigger, exit `100ms`. With Reduce Motion it uses opacity only.
   - The narrow-web `People` view uses the sheet’s existing push.
