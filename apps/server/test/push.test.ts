@@ -1,0 +1,422 @@
+import assert from "node:assert/strict";
+import {
+  createDecipheriv,
+  createECDH,
+  hkdfSync,
+  randomUUID,
+} from "node:crypto";
+import { test } from "node:test";
+import { createRecord, withActor } from "@hum/db";
+import type { WorkOrder } from "@hum/session";
+import { dispatchEvents } from "../src/notifications.ts";
+import { createHttpRelayClient } from "../src/push.ts";
+import { sealedInfo } from "../src/push-sealed.ts";
+import {
+  noCloseOutRequired,
+  PASSWORD,
+  startSyncHarness,
+} from "./sync-harness.ts";
+
+// Push from a self-hosted Hum (#414, Notifications rule 10): a signed-in
+// phone registers its token, each new notification becomes a wake the relay
+// carries, and the text stays on this server unless the Admin picks sealed
+// text. Sample: Northfield Foods, Dallas Plant 02.
+
+const TOKEN = "apns-token-0123456789abcdef";
+
+async function setUp() {
+  const h = await startSyncHarness();
+  const site = await h.createSite("Dallas Plant 02", [], ["Viewer"]);
+  await noCloseOutRequired(h.pool, site.id);
+  const planner = await h.person("Priya Nair");
+  const dana = await h.person("Dana Reyes");
+  const rita = await h.person("Rita Requester");
+  const motor = await withActor(h.pool, h.admin, async (tx) => {
+    for (const [person, roles] of [
+      [planner, ["Planner"]],
+      [dana, ["Technician"]],
+      [rita, ["Requester"]],
+    ] as const)
+      await createRecord(tx, "site_member", {
+        site_id: site.id,
+        person_id: person,
+        roles,
+      });
+    const line = await createRecord(tx, "location", {
+      site_id: site.id,
+      name: "Line 3",
+    });
+    return createRecord(tx, "asset", {
+      site_id: site.id,
+      name: "Drive Motor M-304",
+      location_id: line.id,
+    });
+  });
+  const plannerToken = (await h.signIn(planner)).token;
+  const danaPhone = (await h.signIn(dana)).token;
+
+  const request = async (
+    token: string,
+    method: string,
+    path: string,
+    body?: unknown,
+  ) => {
+    const res = await h.app.request(`http://hum.test${path}`, {
+      method,
+      headers: {
+        ...h.bearer(token),
+        ...(method === "GET" ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const text = await res.text();
+    return {
+      status: res.status,
+      // biome-ignore lint/suspicious/noExplicitAny: test answers vary by route
+      body: (text ? JSON.parse(text) : null) as any,
+    };
+  };
+
+  /** Plans a new order for Dana, dispatches, and pushes what came of it. */
+  const assignDana = async (title: string) => {
+    const made = await request(
+      plannerToken,
+      "POST",
+      `/api/sites/${site.id}/work-orders`,
+      {
+        asset_id: motor.id,
+        location_id: null,
+        title,
+        work_type: "corrective",
+        sub_type_id: null,
+        description: null,
+        estimated_hours: 2,
+        urgency: "normal",
+      },
+    );
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const order = made.body.work_order as WorkOrder;
+    const planned = await request(
+      plannerToken,
+      "PATCH",
+      `/api/work-orders/${order.id}`,
+      { lead_id: dana },
+    );
+    assert.equal(planned.status, 200, JSON.stringify(planned.body));
+    const candidates = await dispatchEvents(h.appPool);
+    const pushed = await h.push.send(candidates);
+    return { order, candidates, pushed };
+  };
+
+  return { h, site, planner, dana, rita, request, assignDana, danaPhone };
+}
+
+/** The phone's side of sealed text: opens a body with its private key. */
+function open(privateKey: Buffer, wakeId: string, sealed: string): string {
+  const raw = Buffer.from(sealed, "base64url");
+  const ephemeral = raw.subarray(0, 65);
+  const iv = raw.subarray(65, 77);
+  const tag = raw.subarray(raw.length - 16);
+  const body = raw.subarray(77, raw.length - 16);
+  const ecdh = createECDH("prime256v1");
+  ecdh.setPrivateKey(privateKey);
+  const secret = ecdh.computeSecret(ephemeral);
+  const key = Buffer.from(
+    hkdfSync("sha256", secret, ephemeral, sealedInfo(wakeId), 32),
+  );
+  const decipher = createDecipheriv("aes-256-gcm", key, iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(body), decipher.final()]).toString(
+    "utf8",
+  );
+}
+
+test("a phone registers its token; a fetch wake carries no record words and only that session reads it", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+
+  const registered = await s.request(s.danaPhone, "POST", "/api/push/device", {
+    platform: "ios",
+    token: TOKEN,
+  });
+  assert.deepEqual([registered.status, registered.body], [200, { ok: true }]);
+
+  const { candidates, pushed } = await s.assignDana(
+    "Replace bearing on Drive Motor M-304",
+  );
+  assert.equal(candidates.length, 1);
+  assert.deepEqual(pushed, { sent: 1, failed: 0 });
+  const [packet] = s.h.relay.packets;
+  assert.ok(packet);
+  assert.deepEqual(Object.keys(packet).sort(), [
+    "envelope",
+    "platform",
+    "token",
+    "wake_id",
+  ]);
+  assert.equal(packet.platform, "ios");
+  assert.equal(packet.token, TOKEN);
+  assert.deepEqual(packet.envelope, { mode: "wake_only" });
+  assert.doesNotMatch(JSON.stringify(packet), /bearing|M-304|Dallas/i);
+
+  const wake = await s.request(
+    s.danaPhone,
+    "GET",
+    `/api/push/wakes/${packet.wake_id}`,
+  );
+  assert.equal(wake.status, 200, JSON.stringify(wake.body));
+  assert.equal(wake.body.wake_id, packet.wake_id);
+  assert.match(wake.body.text.title, /Replace bearing on Drive Motor M-304/);
+  assert.ok(wake.body.text.body.length > 0);
+  assert.equal(
+    wake.body.notification.id,
+    candidates[0]?.notification_id,
+    "the wake opens the notification it was made for",
+  );
+  const fetched = await s.h.pool.query(
+    "SELECT outcome, fetched_at FROM push_wake WHERE id = $1",
+    [packet.wake_id],
+  );
+  assert.equal(fetched.rows[0]?.outcome, "sent");
+  assert.ok(fetched.rows[0]?.fetched_at);
+
+  // Another session of the same person, and a stranger, both get nothing.
+  const tablet = (await s.h.signIn(s.dana)).token;
+  for (const token of [tablet, (await s.h.signIn(s.planner)).token]) {
+    const other = await s.request(
+      token,
+      "GET",
+      `/api/push/wakes/${packet.wake_id}`,
+    );
+    assert.deepEqual([other.status, other.body], [404, { error: "not_found" }]);
+  }
+  const junk = await s.request(s.danaPhone, "GET", "/api/push/wakes/nope");
+  assert.equal(junk.status, 404);
+
+  const audit = await s.h.pool.query(
+    "SELECT 1 FROM audit_entry WHERE table_name IN ('push_device', 'push_wake')",
+  );
+  assert.equal(audit.rowCount, 0, "push devices and wakes are not audited");
+});
+
+test("registering refuses a web session, a Requester, a bad token or key, and extra fields", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+
+  const web = await s.h.auth.signIn({
+    email: "dana.reyes@example.test",
+    password: PASSWORD,
+    client: "web",
+    device_id: randomUUID(),
+  });
+  assert.ok(web.ok);
+  {
+    const res = await s.request(web.token, "POST", "/api/push/device", {
+      platform: "ios",
+      token: TOKEN,
+    });
+    assert.deepEqual([res.status, res.body], [403, { error: "not_phone" }]);
+  }
+
+  const ritaPhone = (await s.h.signIn(s.rita)).token;
+  const requester = await s.request(ritaPhone, "POST", "/api/push/device", {
+    platform: "android",
+    token: TOKEN,
+  });
+  assert.deepEqual(
+    [requester.status, requester.body],
+    [403, { error: "no_inbox" }],
+  );
+
+  for (const body of [
+    { platform: "web", token: TOKEN },
+    { platform: "ios", token: "short" },
+    { platform: "ios", token: TOKEN, sealed_key: "not-a-key" },
+    // 87 base64url characters that are not a point on the curve.
+    { platform: "ios", token: TOKEN, sealed_key: `BA${"A".repeat(85)}` },
+    { platform: "ios", token: TOKEN, name: "Dana's phone" },
+  ]) {
+    const res = await s.request(s.danaPhone, "POST", "/api/push/device", body);
+    assert.deepEqual(
+      [res.status, res.body],
+      [400, { error: "bad_request" }],
+      JSON.stringify(body),
+    );
+  }
+  const none = await s.h.pool.query("SELECT 1 FROM push_device");
+  assert.equal(none.rowCount, 0);
+});
+
+test("sealed text opens only with the phone's key and that wake; a phone with no key still gets a fetch wake", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+
+  const set = await s.request(
+    (await s.h.signIn(s.h.admin)).token,
+    "PUT",
+    "/api/push/mode",
+    { mode: "sealed" },
+  );
+  assert.deepEqual([set.status, set.body], [200, { mode: "sealed" }]);
+
+  const phoneKey = createECDH("prime256v1");
+  phoneKey.generateKeys();
+  const sealedKey = phoneKey.getPublicKey().toString("base64url");
+  const withKey = await s.request(s.danaPhone, "POST", "/api/push/device", {
+    platform: "android",
+    token: TOKEN,
+    sealed_key: sealedKey,
+  });
+  assert.equal(withKey.status, 200, JSON.stringify(withKey.body));
+  const oldPhone = (await s.h.signIn(s.dana)).token;
+  const noKey = await s.request(oldPhone, "POST", "/api/push/device", {
+    platform: "ios",
+    token: `${TOKEN}-old`,
+  });
+  assert.equal(noKey.status, 200, JSON.stringify(noKey.body));
+  const devices = await s.h.pool.query(
+    `SELECT d.platform, s.deleted_at, s.ended_reason FROM push_device d
+     JOIN auth_session s ON s.id = d.auth_session_id`,
+  );
+  assert.equal(devices.rowCount, 2, JSON.stringify(devices.rows));
+
+  const { order, pushed } = await s.assignDana("Grease conveyor C-12 bearings");
+  assert.deepEqual(pushed, { sent: 2, failed: 0 });
+  const sealed = s.h.relay.packets.find((p) => p.platform === "android");
+  const plain = s.h.relay.packets.find((p) => p.platform === "ios");
+  assert.ok(sealed && plain);
+  assert.deepEqual(plain.envelope, { mode: "wake_only" });
+  assert.equal(sealed.envelope.mode, "sealed");
+  const ciphertext =
+    sealed.envelope.mode === "sealed" ? sealed.envelope.ciphertext : "";
+  assert.doesNotMatch(ciphertext, /Grease|C-12/);
+
+  const text = JSON.parse(
+    open(phoneKey.getPrivateKey(), sealed.wake_id, ciphertext),
+  );
+  assert.match(text.title, /Grease conveyor C-12 bearings/);
+  assert.equal(text.record_table, "work_order");
+  assert.equal(text.record_id, order.id);
+  assert.throws(
+    () => open(phoneKey.getPrivateKey(), plain.wake_id, ciphertext),
+    "a sealed body opens only for the wake it came with",
+  );
+  const stranger = createECDH("prime256v1");
+  stranger.generateKeys();
+  assert.throws(() =>
+    open(stranger.getPrivateKey(), sealed.wake_id, ciphertext),
+  );
+});
+
+test("only a company Admin sees and sets the mode, the change is audited, and off sends nothing", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const admin = (await s.h.signIn(s.h.admin)).token;
+
+  const read = await s.request(admin, "GET", "/api/push/mode");
+  assert.deepEqual([read.status, read.body], [200, { mode: "fetch" }]);
+  for (const token of [s.danaPhone, (await s.h.signIn(s.planner)).token]) {
+    const get = await s.request(token, "GET", "/api/push/mode");
+    assert.deepEqual([get.status, get.body], [403, { error: "forbidden" }]);
+    const put = await s.request(token, "PUT", "/api/push/mode", {
+      mode: "off",
+    });
+    assert.deepEqual([put.status, put.body], [403, { error: "forbidden" }]);
+  }
+  for (const body of [{ mode: "loud" }, { mode: "off", also: 1 }, {}]) {
+    const bad = await s.request(admin, "PUT", "/api/push/mode", body);
+    assert.equal(bad.status, 400, JSON.stringify(body));
+  }
+
+  const off = await s.request(admin, "PUT", "/api/push/mode", { mode: "off" });
+  assert.deepEqual([off.status, off.body], [200, { mode: "off" }]);
+  const again = await s.request(admin, "PUT", "/api/push/mode", {
+    mode: "off",
+  });
+  assert.equal(again.status, 200);
+  const audit = await s.h.pool.query<{ created_by: string }>(
+    `SELECT created_by FROM audit_entry
+     WHERE table_name = 'organisation' AND action = 'update'
+       AND before_value->>'push_from_server' IS DISTINCT FROM after_value->>'push_from_server'`,
+  );
+  assert.equal(audit.rowCount, 1, "one change, one audit entry");
+  assert.equal(audit.rows[0]?.created_by, s.h.admin);
+
+  await s.request(s.danaPhone, "POST", "/api/push/device", {
+    platform: "ios",
+    token: TOKEN,
+  });
+  const { candidates, pushed } = await s.assignDana("Check guard on press P-7");
+  assert.equal(candidates.length, 1);
+  assert.deepEqual(pushed, { sent: 0, failed: 0 });
+  assert.equal(s.h.relay.packets.length, 0);
+});
+
+test("an unregistered or signed-out phone gets no push; a refused packet counts as failed", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+
+  await s.request(s.danaPhone, "POST", "/api/push/device", {
+    platform: "ios",
+    token: TOKEN,
+  });
+  const left = await s.request(s.danaPhone, "DELETE", "/api/push/device");
+  assert.deepEqual([left.status, left.body], [200, { ok: true }]);
+  assert.deepEqual((await s.assignDana("Swap fuse F-2")).pushed, {
+    sent: 0,
+    failed: 0,
+  });
+
+  // Registering again picks the same session's device back up.
+  await s.request(s.danaPhone, "POST", "/api/push/device", {
+    platform: "ios",
+    token: TOKEN,
+  });
+  s.h.relay.ok = false;
+  assert.deepEqual((await s.assignDana("Swap fuse F-3")).pushed, {
+    sent: 0,
+    failed: 1,
+  });
+  const outcomes = await s.h.pool.query(
+    "SELECT outcome FROM push_wake ORDER BY created_at",
+  );
+  assert.deepEqual(
+    outcomes.rows.map((r) => r.outcome),
+    ["failed"],
+  );
+
+  s.h.relay.ok = true;
+  const out = await s.request(s.danaPhone, "POST", "/api/auth/sign-out");
+  assert.ok(out.status < 300, JSON.stringify(out.body));
+  assert.deepEqual((await s.assignDana("Swap fuse F-4")).pushed, {
+    sent: 0,
+    failed: 0,
+  });
+});
+
+test("the relay client posts one packet to /v1/wake with the install's key", async () => {
+  const seen: Array<{ url: string; init: RequestInit | undefined }> = [];
+  const relay = createHttpRelayClient({
+    url: "https://relay.hum.test/base",
+    key: "install-key",
+    fetchImpl: async (url, init) => {
+      seen.push({ url: String(url), init });
+      return new Response(null, { status: seen.length === 1 ? 202 : 429 });
+    },
+  });
+  const packet = {
+    platform: "ios" as const,
+    token: TOKEN,
+    wake_id: randomUUID(),
+    envelope: { mode: "wake_only" as const },
+  };
+  assert.equal(await relay.send(packet), true);
+  assert.equal(await relay.send(packet), false, "a refusal is not sent");
+  assert.equal(seen[0]?.url, "https://relay.hum.test/base/v1/wake");
+  assert.equal(seen[0]?.init?.method, "POST");
+  assert.deepEqual(seen[0]?.init?.headers, {
+    authorization: "Bearer install-key",
+    "content-type": "application/json",
+  });
+  assert.deepEqual(JSON.parse(String(seen[0]?.init?.body)), packet);
+});

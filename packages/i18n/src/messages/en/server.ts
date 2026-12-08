@@ -361,6 +361,13 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.organisation.units": "Units",
   "server.audit-columns.AUDIT_COLUMNS.organisation.units.us": "US",
   "server.audit-columns.AUDIT_COLUMNS.organisation.units.metric": "Metric",
+  "server.audit-columns.AUDIT_COLUMNS.organisation.push_from_server":
+    "Push from this server",
+  "server.audit-columns.AUDIT_COLUMNS.organisation.push_from_server.fetch":
+    "Fetch text from this server",
+  "server.audit-columns.AUDIT_COLUMNS.organisation.push_from_server.sealed":
+    "Sealed text",
+  "server.audit-columns.AUDIT_COLUMNS.organisation.push_from_server.off": "Off",
   "server.audit-columns.AUDIT_COLUMNS.person.name": "Name",
   "server.audit-columns.AUDIT_COLUMNS.person.company_role": "Company role",
   "server.audit-columns.AUDIT_COLUMNS.site.name": "Name",

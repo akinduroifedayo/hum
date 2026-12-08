@@ -28,7 +28,12 @@ async function relayed(raw: unknown) {
 describe("push relay ingress", () => {
   it("forwards a wake-only packet as exactly its three fields", async () => {
     const wake_id = randomUUID();
-    const raw = { token: TOKEN, wake_id, envelope: { mode: "wake_only" } };
+    const raw = {
+      platform: "ios",
+      token: TOKEN,
+      wake_id,
+      envelope: { mode: "wake_only" },
+    };
     const { result, sent } = await relayed(JSON.parse(JSON.stringify(raw)));
     assert.deepEqual(result, { ok: true });
     assert.deepEqual(sent, [raw]);
@@ -36,6 +41,7 @@ describe("push relay ingress", () => {
 
   it("forwards a sealed packet with its ciphertext untouched", async () => {
     const raw = {
+      platform: "android",
       token: "fcm-device_01:APA91bHq.Zx",
       wake_id: randomUUID(),
       envelope: { mode: "sealed", ciphertext: "q7Xk-2_bPz0aVw" },
@@ -53,6 +59,7 @@ describe("push relay ingress", () => {
       JSON.parse('{"__proto__": {"title": "Pump 3"}}'),
     ]) {
       const { result, sent } = await relayed({
+        platform: "ios",
         token: TOKEN,
         wake_id: randomUUID(),
         envelope: { mode: "wake_only" },
@@ -75,11 +82,25 @@ describe("push relay ingress", () => {
       null,
     ]) {
       const { result, sent } = await relayed({
+        platform: "ios",
         token: TOKEN,
         wake_id,
         envelope: { mode: "wake_only" },
       });
       assert.deepEqual(result, { ok: false, error: "bad_wake_id" });
+      assert.deepEqual(sent, []);
+    }
+  });
+
+  it("refuses a platform other than Apple's or Google's", async () => {
+    for (const platform of ["web", "IOS", "", null, undefined, 1]) {
+      const { result, sent } = await relayed({
+        platform,
+        token: TOKEN,
+        wake_id: randomUUID(),
+        envelope: { mode: "wake_only" },
+      });
+      assert.deepEqual(result, { ok: false, error: "bad_platform" });
       assert.deepEqual(sent, []);
     }
   });
@@ -95,6 +116,7 @@ describe("push relay ingress", () => {
       undefined,
     ]) {
       const { result, sent } = await relayed({
+        platform: "ios",
         token,
         wake_id: randomUUID(),
         envelope: { mode: "wake_only" },
@@ -116,6 +138,7 @@ describe("push relay ingress", () => {
       undefined,
     ]) {
       const { result, sent } = await relayed({
+        platform: "ios",
         token: TOKEN,
         wake_id: randomUUID(),
         envelope,
@@ -136,6 +159,7 @@ describe("push relay ingress", () => {
       42,
     ]) {
       const { result, sent } = await relayed({
+        platform: "ios",
         token: TOKEN,
         wake_id: randomUUID(),
         envelope: { mode: "sealed", ciphertext },

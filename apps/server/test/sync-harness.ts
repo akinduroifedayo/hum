@@ -42,6 +42,8 @@ import { createNotificationsService } from "../src/notification-inbox.ts";
 import { createNotificationSettingsService } from "../src/notification-settings.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
+import { createPushService, type RelayClient } from "../src/push.ts";
+import type { RelayPacket } from "../src/push-relay.ts";
 import { createRequestsService } from "../src/requests.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
@@ -102,6 +104,8 @@ export function services(
     pool,
     drafts: closeOutDrafts,
   });
+  const notifications = createNotificationsService({ pool, now });
+  const relay = fakeRelay();
   return {
     closeOutDrafts,
     auth,
@@ -131,12 +135,32 @@ export function services(
     requests: createRequestsService({ pool, media }),
     nameplate: createNameplateService({ pool }),
     labour: createLabourService({ pool }),
-    notifications: createNotificationsService({ pool, now }),
+    notifications,
     notificationSettings: createNotificationSettingsService({
       pool,
       ...(now ? { now: () => new Date(now()) } : {}),
     }),
+    push: createPushService({ pool, notifications, relay }),
+    relay,
   };
+}
+
+/** A relay that keeps every packet it is handed; `ok` false makes it refuse. */
+export interface FakeRelay extends RelayClient {
+  packets: RelayPacket[];
+  ok: boolean;
+}
+
+function fakeRelay(): FakeRelay {
+  const relay: FakeRelay = {
+    packets: [],
+    ok: true,
+    async send(packet) {
+      relay.packets.push(packet);
+      return relay.ok;
+    },
+  };
+  return relay;
 }
 
 /**
@@ -156,7 +180,7 @@ export async function startSyncHarness(
 ) {
   const db = await freshDatabase(options.migrationDirectory);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hum-sync-server-"));
-  const { auth, sync, ...rest } = services(
+  const { auth, sync, relay, ...rest } = services(
     db.appPool,
     options.registry,
     options.pageSize,
@@ -192,6 +216,9 @@ export async function startSyncHarness(
     auth,
     sync,
     closeOutDrafts: rest.closeOutDrafts,
+    push: rest.push,
+    /** What the self-hosted push handed the relay (#414). */
+    relay,
     /** The organisation's first Admin, who set it up. */
     admin,
 

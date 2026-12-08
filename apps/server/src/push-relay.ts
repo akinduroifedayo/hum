@@ -1,12 +1,16 @@
-// The relay sees a device token, an opaque wake ID and, in sealed mode,
-// ciphertext only the phone can open. It has no record model: anything else
+// The relay sees a platform, a device token, an opaque wake ID and, in
+// sealed mode, ciphertext only the phone can open. It has no record model: anything else
 // in a packet is refused, never dropped, so record words can't ride along.
 
 type RelayEnvelope =
   | { mode: "wake_only" }
   | { mode: "sealed"; ciphertext: string };
 
+export type PushPlatform = "ios" | "android";
+
 export type RelayPacket = {
+  /** Which push service delivers it: Apple's or Google's. */
+  readonly platform: PushPlatform;
   readonly token: string;
   readonly wake_id: string;
   readonly envelope: RelayEnvelope;
@@ -19,12 +23,13 @@ export interface PushProvider {
 export type RelayRefusal =
   | "not_object"
   | "unknown_field"
+  | "bad_platform"
   | "bad_token"
   | "bad_wake_id"
   | "bad_envelope";
 
-const PACKET_KEYS = ["token", "wake_id", "envelope"];
-const TOKEN = /^[A-Za-z0-9_.:-]{16,1024}$/;
+const PACKET_KEYS = ["platform", "token", "wake_id", "envelope"];
+export const RELAY_TOKEN = /^[A-Za-z0-9_.:-]{16,1024}$/;
 const WAKE_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // Bound the encoded body before handing it to a provider.
@@ -56,14 +61,16 @@ function parseEnvelope(raw: unknown): RelayEnvelope | null {
 function parseRelayPacket(raw: unknown): RelayPacket | { error: RelayRefusal } {
   if (!isObject(raw)) return { error: "not_object" };
   if (!onlyKeys(raw, PACKET_KEYS)) return { error: "unknown_field" };
-  const { token, wake_id } = raw;
-  if (typeof token !== "string" || !TOKEN.test(token))
+  const { platform, token, wake_id } = raw;
+  if (platform !== "ios" && platform !== "android")
+    return { error: "bad_platform" };
+  if (typeof token !== "string" || !RELAY_TOKEN.test(token))
     return { error: "bad_token" };
   if (typeof wake_id !== "string" || !WAKE_ID.test(wake_id))
     return { error: "bad_wake_id" };
   const envelope = parseEnvelope(raw.envelope);
   if (!envelope) return { error: "bad_envelope" };
-  return { token, wake_id, envelope };
+  return { platform, token, wake_id, envelope };
 }
 
 /** Hands a packet to the provider once registration and rate limits pass. */

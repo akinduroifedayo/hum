@@ -27,7 +27,7 @@ describe("schema contract", () => {
     assert.deepEqual(await migrate(pool), []);
   });
 
-  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, locked weeks, checklists, contractor guests, labour rates, time categories and time costs, other costs and their categories, comments and their versions, the notifications class (events, notifications and their items) and notification settings", async () => {
+  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, locked weeks, checklists, contractor guests, labour rates, time categories and time costs, other costs and their categories, comments and their versions, the notifications class (events, notifications and their items, push devices and wakes) and notification settings", async () => {
     const res = await pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' ORDER BY table_name`,
@@ -72,6 +72,8 @@ describe("schema contract", () => {
         "planner_week_baseline",
         "planner_week_change",
         "planner_week_event",
+        "push_device",
+        "push_wake",
         "request",
         "request_suggestion",
         "schema_migration",
