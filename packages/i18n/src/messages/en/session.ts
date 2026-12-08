@@ -585,6 +585,10 @@ export const session = {
   "session.schedule.NEEDS_DAY_AND_SHIFT": "Needs a day and shift",
   "session.schedule.shiftTimeLine": "start time not set",
   "session.schedule.shiftTimeLine.2": "starts {scheduled_start_time}",
+  "session.schedule.dayAndShiftSpoken.day": "Day, {day}.",
+  "session.schedule.dayAndShiftSpoken.shift":
+    "Shift, {shift}, {hours}, {start}.",
+  "session.schedule.dayAndShiftSpoken.hours": "{start} to {end}",
   "session.sites.MONTHS": "Jan",
   "session.sites.MONTHS.2": "Feb",
   "session.sites.MONTHS.3": "Mar",

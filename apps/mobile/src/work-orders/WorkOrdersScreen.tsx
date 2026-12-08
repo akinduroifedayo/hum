@@ -1731,6 +1731,7 @@ function WorkOrderPage({
                         label={words.dayAndShift}
                         value={plan.dayShift}
                         parts={plan.dayShiftParts}
+                        spoken={plan.daySpoken}
                         sub={plan.hours}
                         warn={plan.needsDayAndShift}
                       />
@@ -3944,6 +3945,7 @@ function Fact({
   label,
   value,
   parts,
+  spoken,
   sub,
   warn = false,
 }: {
@@ -3951,12 +3953,18 @@ function Fact({
   value: string;
   /** Separate values in one fact: spoken apart, stacked at large text (#502). */
   parts?: readonly string[];
+  /** The whole fact as one screen-reader stop, with no `·` or dash (#502). */
+  spoken?: string;
   sub?: string | null;
   warn?: boolean;
 }) {
   const { colors } = useShell();
   return (
-    <View style={styles.row}>
+    <View
+      style={styles.row}
+      accessible={spoken !== undefined}
+      accessibilityLabel={spoken}
+    >
       <View style={styles.fill}>
         <HumText type="body" color={colors.textSecondary}>
           {label}
