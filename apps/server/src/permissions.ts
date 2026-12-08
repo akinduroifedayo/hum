@@ -342,6 +342,24 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "correctTimeCategory",
   },
+  // Other cost (#416, rule 5): everyone who reads the site sees it.
+  "GET /api/sites/:siteId/other-cost-categories": read,
+  "PUT /api/sites/:siteId/other-cost-categories": {
+    kind: "action",
+    action: "editSites",
+  },
+  "GET /api/work-orders/:id/other-costs": read,
+  "POST /api/work-orders/:id/other-costs": {
+    kind: "action",
+    action: "addOtherCost",
+  },
+  "POST /api/other-costs/:id/correct": {
+    kind: "action",
+    action: "correctOtherCost",
+  },
+  // Rule 6: by kind, labour's money only by rule 7.
+  "GET /api/assets/:id/cost": read,
+  "GET /api/locations/:id/cost": read,
   "PUT /api/work-orders/:id/readiness/:check": {
     kind: "action",
     action: "chooseReadinessChecks",

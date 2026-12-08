@@ -223,6 +223,7 @@ export const WORK_ORDER_ENTRY_TABLES: readonly string[] = [
   "work_order_time",
   "media",
   ...CHECKLIST_TABLES,
+  "work_order_other_cost",
 ];
 
 /**
@@ -268,9 +269,11 @@ export function acceptEffect(
       : recordState === "cancelled"
         ? "attach"
         : "apply";
-  // A checklist result or sign-off, likewise; one on a Cancelled work order
-  // is kept as a note (#171).
-  if (CHECKLIST_TABLES.includes(entry.table_name))
+  // Checklist entries and other costs on Cancelled work stay as notes.
+  if (
+    CHECKLIST_TABLES.includes(entry.table_name) ||
+    entry.table_name === "work_order_other_cost"
+  )
     return recordState === "closed"
       ? "reopen_then_apply"
       : recordState === "cancelled"

@@ -30,6 +30,7 @@ import {
   conflictFieldLabel,
   criticalityLevels,
   DEFAULT_HOLD_REASONS,
+  DEFAULT_OTHER_COST_CATEGORIES,
   defaultCloseOutSetting,
   defaultLabourSetting,
   defaultPrioritySetting,
@@ -44,12 +45,14 @@ import {
   nameplateAiSummary,
   nameplateFieldId,
   nameplateWasRead,
+  type OtherCostCategory,
   type PickEntry,
   type ProposalField,
   parseCloseOutSetting,
   parseHoldReasons,
   parseLabourSetting,
   parseNameplateLedger,
+  parseOtherCostCategories,
   parsePrioritySetting,
   pickLists,
   priorities,
@@ -165,7 +168,7 @@ const DOCUMENT_OWNER_SQL = `hum_document_owner(CASE WHEN e.table_name = 'documen
 /** A site's settings and locked weeks (#175): their entries are about the site. */
 // i18n-ignore: SQL syntax and audit codes
 const SITE_SETTING_SQL =
-  "('site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate')";
+  "('site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting')";
 
 const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
@@ -182,6 +185,8 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "site_labour_setting",
   "labour_rate",
   "work_order_time_cost",
+  "site_other_cost_setting",
+  "work_order_other_cost",
   ...DOCUMENT_TABLES,
 ];
 /** Labour cost entries (#416): worded for each reader by rule 7. */
@@ -244,6 +249,7 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'site_shift' THEN 'Settings' WHEN 'site_crew' THEN 'Settings'
   WHEN 'site_labour_setting' THEN 'Settings' WHEN 'labour_rate' THEN 'Settings'
   WHEN 'work_order_time_cost' THEN 'Work orders'
+  WHEN 'site_other_cost_setting' THEN 'Settings' WHEN 'work_order_other_cost' THEN 'Work orders'
   WHEN 'sync_conflict' THEN 'Conflicts and review'
   WHEN 'sync_change' THEN 'Conflicts and review'
   WHEN 'comment' THEN 'Comments' WHEN 'comment_version' THEN 'Comments'
@@ -266,7 +272,8 @@ const ACTIVITY_SQL = `CASE
   WHEN e.table_name IN ('comment', 'comment_version') THEN 'Comments'
   WHEN e.table_name IN ('work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff',
-                        'closeout_draft', 'closeout_ai_field', 'work_order_time_cost') THEN 'Work'
+                        'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
+                        'work_order_other_cost') THEN 'Work'
   WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN 'Documents'
   WHEN e.table_name = 'asset' AND e.action = 'update' AND cardinality(e.changed) > 0
        AND e.changed <@ ARRAY['state', 'location_id', 'parent_id'] THEN 'State and moves'
@@ -413,7 +420,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
            WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff',
-                                 'closeout_draft', 'closeout_ai_field', 'work_order_time_cost') THEN 'work_order'
+                                 'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
+                                 'work_order_other_cost') THEN 'work_order'
            WHEN e.table_name = 'asset_downtime' THEN 'asset'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
@@ -439,7 +447,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
            WHEN e.table_name IN ${SITE_SETTING_SQL}
              THEN e.after_value ->> 'site_id'
            WHEN e.table_name IN ('media', 'work_order_time', 'checklist_step', 'checklist_result',
-                                 'checklist_signoff', 'closeout_ai_field', 'work_order_time_cost')
+                                 'checklist_signoff', 'closeout_ai_field', 'work_order_time_cost',
+                                 'work_order_other_cost')
              THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name = 'asset_downtime' THEN e.after_value ->> 'asset_id'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
@@ -477,7 +486,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
                                  'asset_downtime', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'site_labour_setting', 'labour_rate',
-                                 'work_order_time_cost')
+                                 'work_order_time_cost', 'site_other_cost_setting',
+                                 'work_order_other_cost')
             OR (e.site_id = ${site}::uuid AND e.table_name = 'request' AND e.action = 'update'
                 AND e.before_value ->> 'state' IS DISTINCT FROM e.after_value ->> 'state')
             -- An AI draft shows only when a person dismisses it (#165): its
@@ -1100,6 +1110,10 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
   if (row.table_name === "site_ai_setting") return aiFields(row, show);
   if (row.table_name === "site_priority_setting") return priorityFields(row);
   if (row.table_name === "site_hold_reasons") return holdReasonFields(row);
+  if (row.table_name === "site_other_cost_setting")
+    return otherCostCategoryFields(row);
+  if (row.table_name === "work_order_other_cost")
+    return otherCostFields(row, show);
   if (row.table_name === "site_closeout_setting")
     return closeOutSettingFields(row);
   if (row.table_name === "site_member")
@@ -1427,6 +1441,77 @@ function holdReasonFields(row: Row): AuditField[] {
         after: state(r),
       });
   }
+  return fields;
+}
+
+/** Each other-cost category added, renamed, retired or restored (#416). */
+function otherCostCategoryFields(row: Row): AuditField[] {
+  const read = (value: Record<string, unknown> | null) =>
+    (value && parseOtherCostCategories(value)?.categories) ?? [
+      ...DEFAULT_OTHER_COST_CATEGORIES,
+    ];
+  const was = new Map(read(row.before_value).map((c) => [c.key, c]));
+  const fields: AuditField[] = [];
+  const state = (c: OtherCostCategory) =>
+    c.retired_at === null
+      ? c.name
+      : t("server.audit.holdReasonFields.state", { name: c.name });
+  for (const c of read(row.after_value)) {
+    const old = was.get(c.key);
+    if (!old || state(old) !== state(c))
+      fields.push({
+        name: t("server.audit.otherCost.categoryName"),
+        before: old ? state(old) : null,
+        after: state(c),
+      });
+  }
+  return fields;
+}
+
+/**
+ * An other cost added, or a Supervisor's correction with what the line was
+ * (rule 5): the category as it was named when saved.
+ */
+function otherCostFields(row: Row, show: Show): AuditField[] {
+  const before = row.before_value;
+  const after = row.after_value;
+  const fields: AuditField[] = [];
+  const amount = (value: unknown) =>
+    typeof value === "string" || typeof value === "number"
+      ? Number(value).toFixed(2)
+      : null;
+  const pairs: [string, (v: Record<string, unknown>) => string | null][] = [
+    ["description", (v) => show("description", v.description)],
+    ["amount", (v) => amount(v.amount)],
+    [
+      "category_key",
+      (v) =>
+        recordText(
+          v.category_message_key,
+          typeof v.category_name === "string" ? v.category_name : null,
+        ),
+    ],
+    [
+      "receipt_media_id",
+      (v) => (v.receipt_media_id ? t("server.audit.otherCost.receipt") : null),
+    ],
+  ];
+  for (const [column, words] of pairs) {
+    const now = words(after);
+    const was = before ? words(before) : null;
+    if (before ? was === now : now === null) continue;
+    fields.push({
+      name: columnName(row.table_name, column),
+      before: was,
+      after: now,
+    });
+  }
+  if (after.reason)
+    fields.push({
+      name: columnName(row.table_name, "reason"),
+      before: null,
+      after: show("reason", after.reason),
+    });
   return fields;
 }
 
@@ -1847,6 +1932,12 @@ function actionOf(row: Row, viewer: Viewer): string {
     case "labour_rate":
     case "work_order_time_cost":
       return labourAction(row);
+    case "site_other_cost_setting":
+      return t("server.audit.otherCost.categoriesChanged");
+    case "work_order_other_cost":
+      return after.kind === "corrected"
+        ? t("server.audit.otherCost.corrected")
+        : t("server.audit.otherCost.added");
     case "asset_downtime":
       if (row.action === "create") return t("server.audit.actionOf.57");
       if (

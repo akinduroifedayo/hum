@@ -705,6 +705,21 @@ export const server = {
   "server.audit.labour.rate": "{rate} {currency} an hour",
   "server.audit.labour.noRate": "None from this day",
   "server.audit.labour.corrected": "Time category corrected",
+  "server.audit-columns.AUDIT_COLUMNS.site_other_cost_setting.categories":
+    "Other cost categories",
+  "server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.description":
+    "Description",
+  "server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.amount": "Amount",
+  "server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.category":
+    "Category",
+  "server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.receipt":
+    "Receipt photo",
+  "server.audit-columns.AUDIT_COLUMNS.work_order_other_cost.reason": "Reason",
+  "server.audit.otherCost.categoryName": "Other cost category",
+  "server.audit.otherCost.categoriesChanged": "Other cost categories changed",
+  "server.audit.otherCost.added": "Other cost added",
+  "server.audit.otherCost.corrected": "Other cost corrected",
+  "server.audit.otherCost.receipt": "Attached",
   "server.labour.timeSheet.person": "Person",
   "server.labour.timeSheet.workOrder": "Work order",
   "server.labour.timeSheet.title": "Work order title",
