@@ -30,6 +30,7 @@ import {
   createNameplateService,
   processNameplateProofs,
 } from "./nameplate.ts";
+import { createNotificationsService } from "./notification-inbox.ts";
 import { dispatchEvents, pruneNotifications } from "./notifications.ts";
 import { createPeopleService } from "./people.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
@@ -165,6 +166,7 @@ const services = databaseUrl
       people: createPeopleService({ pool, auth }),
       labels: createLabelsService({ pool, fonts: labelFonts }),
       closeOutDrafts,
+      notifications: createNotificationsService({ pool }),
     }
   : undefined;
 

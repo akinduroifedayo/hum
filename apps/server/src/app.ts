@@ -41,9 +41,11 @@ import {
   type MediaError,
   type MediaRefusal,
   type NameplateError,
+  type NotificationFilter,
   newAssetDowntimeOf,
   newStepFields,
   normalisePassword,
+  notificationFilters,
   type PeopleError,
   parseAddPersonRequest,
   parseAssetCommand,
@@ -150,6 +152,10 @@ import type { LocationsService } from "./locations.ts";
 import type { MainPhotoFile } from "./main-photo.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
 import type { NameplateService } from "./nameplate.ts";
+import type {
+  NotificationsError,
+  NotificationsService,
+} from "./notification-inbox.ts";
 import { DUMMY_HASH, verifyPassword } from "./passwords.ts";
 import type { PeopleService } from "./people.ts";
 import {
@@ -867,6 +873,8 @@ export function createApp({
     nameplate?: NameplateService;
     /** Without it, no site drafts close-outs and Try again answers AI off (#165). */
     closeOutDrafts?: CloseOutDraftsService;
+    /** Without it, the notification inbox routes don't exist (#413). */
+    notifications?: NotificationsService;
   };
 }) {
   const app = new Hono();
@@ -900,6 +908,7 @@ export function createApp({
     weekDrafts,
     nameplate,
     labour,
+    notifications,
   } = services;
 
   app.use("/api/*", csrf());
@@ -2940,6 +2949,62 @@ export function createApp({
       c.header("X-Hum-Labels", String(result.labels));
       c.header("X-Hum-Pages", String(result.pages));
       return c.body(result.pdf as Uint8Array<ArrayBuffer>, 200);
+    });
+  }
+
+  if (notifications) {
+    // The inbox (#413). Every signed-in person but a Requester has one
+    // (Notifications rule 1); a Requester is answered 403.
+    const answer = (c: Context, result: NotificationsError) =>
+      c.json(result, result.error === "no_inbox" ? 403 : 400);
+
+    app.get("/api/notifications", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const filter = c.req.query("filter") ?? "all";
+      const before = c.req.query("before") ?? null;
+      if (!(notificationFilters as readonly string[]).includes(filter))
+        return c.json({ error: "bad_request" }, 400);
+      const result = await notifications.list(
+        who.identity.person_id,
+        filter as NotificationFilter,
+        before,
+      );
+      return "error" in result ? answer(c, result) : c.json(result);
+    });
+
+    app.get("/api/notifications/waiting", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const result = await notifications.waiting(who.identity.person_id);
+      return "error" in result ? answer(c, result) : c.json(result);
+    });
+
+    app.post("/api/notifications/read", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const body = await readBody(c);
+      const ids = isObject(body) ? body.ids : undefined;
+      const all = isObject(body) ? body.all : undefined;
+      const which =
+        all === true && ids === undefined
+          ? ({ all: true } as const)
+          : all === undefined &&
+              Array.isArray(ids) &&
+              ids.length > 0 &&
+              ids.length <= 500 &&
+              ids.every((id) => typeof id === "string")
+            ? { ids: ids.map((id: string) => id.toLowerCase()) }
+            : null;
+      if (!which) return c.json({ error: "bad_request" }, 400);
+      const result = await notifications.markRead(
+        who.identity.person_id,
+        which,
+      );
+      return "error" in result ? answer(c, result) : c.json(result);
     });
   }
 
