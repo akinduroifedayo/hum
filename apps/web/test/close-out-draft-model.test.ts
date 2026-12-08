@@ -6,6 +6,7 @@ import {
   type CloseOutDraft,
   type CloseOutValues,
   closeOutMissing,
+  closeOutRowsView,
   DEFAULT_CLOSE_OUT_RULES,
   DEFAULT_PICK_LISTS,
   type DraftProposal,
@@ -172,7 +173,10 @@ describe("the proposal block", () => {
     if (view?.kind !== "ready") throw new Error("expected a ready proposal");
     const rows = closeOutSummary(
       typedCause,
-      closeOutLayout("corrective", rule, typedCause),
+      closeOutLayout(
+        "corrective",
+        closeOutRowsView({ rule, closeOut: typedCause, workedMs: 0 }),
+      ),
       {},
       view.rows.map((row) => row.field),
     );
@@ -470,7 +474,10 @@ describe("after confirming", () => {
   it("puts the lines on the read-only rows, none on a typed field", () => {
     const rows = closeOutSummary(
       saved,
-      closeOutLayout("corrective", rule, saved),
+      closeOutLayout(
+        "corrective",
+        closeOutRowsView({ rule, closeOut: saved, workedMs: 0 }),
+      ),
       provenanceLines(saved, entries),
     );
     assert.deepEqual(

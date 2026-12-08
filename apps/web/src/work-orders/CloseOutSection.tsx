@@ -1,10 +1,12 @@
 import { t } from "@hum/i18n/web";
 import {
   type ChecklistState,
+  type CloseOutRole,
   type CloseOutSetting,
   type ConfirmReason,
   closeOutFieldLabels,
   closeOutMissing,
+  closeOutRowsView,
   closeOutRuleFor,
   confirmReasonLabels,
   confirmReasons,
@@ -40,7 +42,6 @@ import {
   afterCompleteLine,
   type CloseOutDraft,
   type CloseOutErrorField,
-  type CloseOutRole,
   type CloseOutTimeRow,
   changePartRow,
   checkCloseOut,
@@ -54,7 +55,6 @@ import {
   draftOfCloseOut,
   firstName,
   lateCloseOutLines,
-  needsConfirm,
   pickChoices,
   recordedLine,
   removePartRow,
@@ -189,8 +189,11 @@ export function CloseOutEditor({
   );
   const lists = known?.lists[order.work_type] ?? null;
   const values = valuesOfDraft(draft);
-  const layout = closeOutLayout(order.work_type, rule, values);
   const workedMs = workedMsOf(detail, nowIso);
+  const layout = closeOutLayout(
+    order.work_type,
+    closeOutRowsView({ rule, closeOut: values, workedMs }),
+  );
   // Typing after Complete (Dismiss and type instead) saves and confirms, with no move.
   const completed = order.status === "complete";
   const pending = webDraftPending(detail);
@@ -846,7 +849,12 @@ export function CloseOutSummary({
     order.work_type,
   );
   const closeOut = detail.closeout;
-  const layout = closeOutLayout(order.work_type, rule, closeOut);
+  const rowsView = closeOutRowsView({
+    rule,
+    closeOut,
+    workedMs: workedMsOf(detail, nowIso),
+  });
+  const layout = closeOutLayout(order.work_type, rowsView);
   const provenance: Partial<Record<ProvenanceField, string>> = provenanceLines(
     closeOut,
     detail.closeout_ai_fields,
@@ -856,8 +864,7 @@ export function CloseOutSummary({
   const confirmed = confirmedLine(closeOut, timeZone);
   const pending = draftHoldsClose(detail.closeout_draft?.state);
   const waiting =
-    !isLocked(order.status) &&
-    (pending || needsConfirm(closeOut, rule, workedMsOf(detail, nowIso)));
+    !isLocked(order.status) && (pending || rowsView.state.unconfirmed);
   const late = lateCloseOutLines(detail.late_closeout);
   const candidates = speakerId
     ? peopleOnWork.filter((c) => c.id === speakerId)

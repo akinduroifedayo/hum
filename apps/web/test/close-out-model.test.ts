@@ -3,7 +3,10 @@ import { describe, it } from "node:test";
 import {
   type ChecklistStep,
   type CloseOut,
+  type CloseOutRule,
+  type CloseOutValues,
   checklistState,
+  closeOutRowsView,
   DEFAULT_CLOSE_OUT_RULES,
   DEFAULT_PICK_LISTS,
   emptyCloseOut,
@@ -19,18 +22,15 @@ import {
   closeOutChanges,
   closeOutLayout,
   closeOutRefusal,
-  closeOutRole,
   closeOutSummary,
   closeOutTimeRows,
   confirmedLine,
   confirmForCommand,
   confirmForError,
-  confirmForPeople,
   draftOfCloseOut,
   firstName,
   isCloseOutDirty,
   lateCloseOutLines,
-  needsConfirm,
   pickChoices,
   recordedLine,
   removePartRow,
@@ -54,6 +54,15 @@ const rule = DEFAULT_CLOSE_OUT_RULES.corrective;
 let n = 0;
 const newId = () => `row-${++n}`;
 const HOUR = 3_600_000;
+const layoutOf = (
+  workType: "corrective" | "preventive",
+  of: CloseOutRule,
+  values: CloseOutValues | null,
+) =>
+  closeOutLayout(
+    workType,
+    closeOutRowsView({ rule: of, closeOut: values, workedMs: HOUR }),
+  );
 
 describe("close-out draft", () => {
   it("starts empty with no parts answer, and reads a saved close-out back", () => {
@@ -141,7 +150,7 @@ describe("close-out draft", () => {
 
 describe("close-out layout", () => {
   it("shows failure fields with a pick count on Corrective work", () => {
-    const layout = closeOutLayout("corrective", rule, null);
+    const layout = layoutOf("corrective", rule, null);
     assert.equal(layout.failure, true);
     assert.equal(layout.pickCount, "0 of 3 required");
     assert.equal(
@@ -151,7 +160,7 @@ describe("close-out layout", () => {
   });
 
   it("shows checklist and time with no failure fields on Preventive work", () => {
-    const layout = closeOutLayout(
+    const layout = layoutOf(
       "preventive",
       DEFAULT_CLOSE_OUT_RULES.preventive,
       null,
@@ -159,6 +168,24 @@ describe("close-out layout", () => {
     assert.equal(layout.failure, false);
     assert.equal(layout.checklist, true);
     assert.equal(layout.pickCount, null);
+  });
+
+  it("shows the whole failure group on routine work once any of it holds a value", () => {
+    const layout = layoutOf("preventive", DEFAULT_CLOSE_OUT_RULES.preventive, {
+      ...emptyCloseOut(ORDER, SITE),
+      cause: { key: "wear", text: "Wear" },
+    });
+    assert.equal(layout.failure, true);
+    assert.equal(layout.pickCount, null);
+  });
+
+  it("counts the required picks filled", () => {
+    const layout = layoutOf("corrective", rule, {
+      ...emptyCloseOut(ORDER, SITE),
+      problem: { key: "leaking", text: "Leaking" },
+      remedy: { key: "replaced", text: "Replaced" },
+    });
+    assert.equal(layout.pickCount, "2 of 3 required");
   });
 
   it("names the auto-close or the supervisor who closes it after", () => {
@@ -170,7 +197,7 @@ describe("close-out layout", () => {
         active: true,
       },
     ];
-    const layout = closeOutLayout("corrective", rule, null);
+    const layout = layoutOf("corrective", rule, null);
     assert.equal(
       afterCompleteLine(layout, people, MARCO),
       "Sam Kim reviews and closes it after.",
@@ -179,7 +206,7 @@ describe("close-out layout", () => {
       afterCompleteLine(layout, [], MARCO),
       "A supervisor reviews and closes it after.",
     );
-    const auto = closeOutLayout(
+    const auto = layoutOf(
       "preventive",
       { ...DEFAULT_CLOSE_OUT_RULES.preventive, close_automatically: true },
       null,
@@ -362,21 +389,8 @@ describe("checking before Complete", () => {
     assert.equal(refused(false), check(false)?.title);
   });
 
-  it("waits for a confirm only when a typed field is required", () => {
+  it("sends back the five values Hum holds as seen", () => {
     const co = emptyCloseOut(ORDER, SITE);
-    assert.equal(needsConfirm(co, rule, HOUR), true);
-    assert.equal(
-      needsConfirm(
-        { ...co, confirmed_at: "2026-12-10T09:12:00.000Z" },
-        rule,
-        HOUR,
-      ),
-      false,
-    );
-    assert.equal(
-      needsConfirm(null, DEFAULT_CLOSE_OUT_RULES.preventive, HOUR),
-      false,
-    );
     assert.deepEqual(Object.keys(seenOf(co)).sort(), [
       "cause",
       "note",
@@ -388,18 +402,6 @@ describe("checking before Complete", () => {
 });
 
 describe("who types and who confirms", () => {
-  const yes = () => true;
-  const no = () => false;
-  it("lets whoever may Complete type, others in Q8's roles confirm, and locks Closed work", () => {
-    assert.equal(closeOutRole({ status: "in_progress" }, yes, yes), "edit");
-    assert.equal(
-      closeOutRole({ status: "in_progress" }, no, yes),
-      "confirm_for",
-    );
-    assert.equal(closeOutRole({ status: "in_progress" }, no, no), "read");
-    assert.equal(closeOutRole({ status: "closed" }, yes, yes), "read");
-  });
-
   it("addresses the technician and names them for other viewers when known", () => {
     assert.equal(
       waitingForConfirmation("edit", "Marco Vélez"),
@@ -415,23 +417,7 @@ describe("who types and who confirms", () => {
     );
   });
 
-  it("offers the lead first, then others on it and anyone who logged time, never the viewer", () => {
-    const people = [
-      { id: MARCO, name: "Marco Vélez" },
-      { id: DANA, name: "Dana Reyes" },
-      { id: SAM, name: "Sam Kim" },
-    ];
-    const found = confirmForPeople(
-      { lead_id: MARCO, assignee_ids: [SAM], crew_id: null },
-      [{ person_id: DANA }, { person_id: MARCO }],
-      [],
-      people,
-      SAM,
-    );
-    assert.deepEqual(
-      found.map((p) => p.name),
-      ["Marco Vélez", "Dana Reyes"],
-    );
+  it("shortens a name to its first word", () => {
     assert.equal(firstName("Marco Vélez"), "Marco");
   });
 
@@ -462,7 +448,7 @@ describe("read-only rows", () => {
       confirmed_for_name: "Dana Reyes",
       confirm_reason: "has_left",
     };
-    const rows = closeOutSummary(co, closeOutLayout("corrective", rule, co));
+    const rows = closeOutSummary(co, layoutOf("corrective", rule, co));
     assert.deepEqual(
       rows.map((r) => r.value),
       ["Leaking", "Not given", "Not given", "Seal kit × 2"],

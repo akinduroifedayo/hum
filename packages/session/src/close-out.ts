@@ -1275,14 +1275,18 @@ export type CloseOutMode =
   /** WO rule 18: entries that reached Hum after Close or Cancel, in review. */
   | { kind: "late"; entries: LateCloseOut[] };
 
-export interface CloseOutView {
-  mode: CloseOutMode;
+/** What a close-out shows whoever reads it: its rows and what they still need. */
+export interface CloseOutRowsView {
   rows: CloseOutRow[];
   /** Required fields still empty, and the first of them to go to. */
   summary: { missing: number; first: CloseOutRowField | null };
   state: CloseOutState;
   /** WO rule 10: Closed once Complete with its close-out confirmed. */
   closeAutomatically: boolean;
+}
+
+export interface CloseOutView extends CloseOutRowsView {
+  mode: CloseOutMode;
 }
 
 const FAILURE_FIELDS: readonly CloseOutField[] = [
@@ -1293,48 +1297,17 @@ const FAILURE_FIELDS: readonly CloseOutField[] = [
 ];
 
 /**
- * The person to confirm for: the lead, else the first other technician,
- * else the first person who logged time, never the viewer.
+ * The rows a close-out shows. Failure work shows problem, cause, remedy and
+ * parts; routine work its checklist and an optional note. Time always shows
+ * (it comes from people's timers), and so does any field that already holds
+ * a value.
  */
-function technicianOf(
-  plan: Pick<WorkOrderPlan, "lead_id" | "assignee_ids">,
-  timePersonIds: readonly string[],
-  people: readonly { id: string; name: string }[],
-  viewerId: string,
-): { id: string; name: string } | null {
-  const ids = [plan.lead_id, ...plan.assignee_ids, ...timePersonIds];
-  for (const pid of ids) {
-    if (pid === null || pid === viewerId) continue;
-    const person = people.find((p) => p.id === pid);
-    if (person) return { id: person.id, name: person.name };
-  }
-  return null;
-}
-
-/**
- * The close-out as a screen shows it. Failure work shows problem, cause,
- * remedy and parts; routine work its checklist and an optional note. Time
- * always shows (it comes from people's timers), and so does any field that
- * already holds a value. A person who may type it edits it; a Planner,
- * Supervisor, Manager or Admin who may not waits for the technician and may
- * confirm in their place (Q8); Closed and Cancelled work reads only, or
- * late while an entry that arrived after it is in review.
- */
-export function closeOutView(input: {
-  status: WorkOrderStatus;
-  workType: string;
-  plan: Pick<WorkOrderPlan, "lead_id" | "assignee_ids" | "crew_id">;
-  crews: readonly Pick<SiteCrew, "id" | "member_ids">[];
-  /** `guest`: a guest on work assigned to them (#176). */
-  viewer: { id: string; roles: readonly Role[]; guest?: boolean };
-  people: readonly { id: string; name: string }[];
-  timePersonIds: readonly string[];
-  setting: Pick<CloseOutSetting, "rules">;
-  closeOut: CloseOut | null;
+export function closeOutRowsView(input: {
+  rule: CloseOutRule;
+  closeOut: CloseOutValues | null;
   workedMs: number;
-  late?: readonly LateCloseOut[];
-}): CloseOutView {
-  const rule = closeOutRuleFor(input.setting, input.workType);
+}): CloseOutRowsView {
+  const { rule } = input;
   // The view has no checklist: its row shows from the rule, and Hum and
   // the screen holding the checklist judge it.
   const state = closeOutMissing({
@@ -1365,8 +1338,134 @@ export function closeOutView(input: {
       };
     });
   const missingRows = rows.filter((r) => r.missing);
+  return {
+    rows,
+    summary: {
+      missing: missingRows.length,
+      first: missingRows[0]?.field ?? null,
+    },
+    state,
+    closeAutomatically: rule.close_automatically,
+  };
+}
 
+/** Who a close-out is for: typing it, confirming it for someone, or reading it. */
+export type CloseOutRole = "edit" | "confirm_for" | "read";
+
+/**
+ * Typing is for whoever may Complete this work order (WO rule 8); a
+ * Planner, Supervisor, Manager or Admin who may not confirms in the
+ * technician's place (Q8), never types. Closed and Cancelled work reads
+ * only.
+ */
+export function closeOutRole(
+  status: WorkOrderStatus,
+  may: { complete: boolean; confirmFor: boolean },
+): CloseOutRole {
+  if (isLocked(status)) return "read";
+  if (may.complete) return "edit";
+  return may.confirmFor ? "confirm_for" : "read";
+}
+
+/** Each person among `ids` once, by name, never the viewer. */
+function namedOnce(
+  ids: readonly (string | null)[],
+  people: readonly { id: string; name: string }[],
+  viewerId: string,
+): { id: string; name: string }[] {
+  const seen = new Set<string>();
+  const out: { id: string; name: string }[] = [];
+  for (const pid of ids) {
+    if (pid === null || pid === viewerId || seen.has(pid)) continue;
+    seen.add(pid);
+    const person = people.find((p) => p.id === pid);
+    if (person) out.push({ id: person.id, name: person.name });
+  }
+  return out;
+}
+
+/**
+ * The people someone may confirm a close-out for (Q8): the lead, the
+ * others on it, anyone who logged time, then its crew, each once and never
+ * the viewer.
+ */
+export function confirmForCandidates(input: {
+  plan: Pick<WorkOrderPlan, "lead_id" | "assignee_ids" | "crew_id">;
+  crews: readonly Pick<SiteCrew, "id" | "member_ids">[];
+  timePersonIds: readonly string[];
+  people: readonly { id: string; name: string }[];
+  viewerId: string;
+}): { id: string; name: string }[] {
+  const { plan } = input;
+  const crew = input.crews.find((c) => c.id === plan.crew_id);
+  return namedOnce(
+    [
+      plan.lead_id,
+      ...plan.assignee_ids,
+      ...input.timePersonIds,
+      ...(crew?.member_ids ?? []),
+    ],
+    input.people,
+    input.viewerId,
+  );
+}
+
+/**
+ * The person the view waits for: the lead, else the first other
+ * technician, else the first person who logged time, never the viewer.
+ * Unlike `confirmForCandidates` it leaves the crew out, so work held only
+ * by a crew reads only.
+ */
+function technicianOf(
+  plan: Pick<WorkOrderPlan, "lead_id" | "assignee_ids">,
+  timePersonIds: readonly string[],
+  people: readonly { id: string; name: string }[],
+  viewerId: string,
+): { id: string; name: string } | null {
+  return (
+    namedOnce(
+      [plan.lead_id, ...plan.assignee_ids, ...timePersonIds],
+      people,
+      viewerId,
+    )[0] ?? null
+  );
+}
+
+/**
+ * The close-out as a screen shows it (`closeOutRowsView`) and who it is
+ * for (`closeOutRole`): a person who may type it edits it; a Planner,
+ * Supervisor, Manager or Admin who may not waits for the technician and may
+ * confirm in their place (Q8); Closed and Cancelled work reads only, or
+ * late while an entry that arrived after it is in review.
+ */
+export function closeOutView(input: {
+  status: WorkOrderStatus;
+  workType: string;
+  plan: Pick<WorkOrderPlan, "lead_id" | "assignee_ids" | "crew_id">;
+  crews: readonly Pick<SiteCrew, "id" | "member_ids">[];
+  /** `guest`: a guest on work assigned to them (#176). */
+  viewer: { id: string; roles: readonly Role[]; guest?: boolean };
+  people: readonly { id: string; name: string }[];
+  timePersonIds: readonly string[];
+  setting: Pick<CloseOutSetting, "rules">;
+  closeOut: CloseOut | null;
+  workedMs: number;
+  late?: readonly LateCloseOut[];
+}): CloseOutView {
+  const shown = closeOutRowsView({
+    rule: closeOutRuleFor(input.setting, input.workType),
+    closeOut: input.closeOut,
+    workedMs: input.workedMs,
+  });
   const { viewer } = input;
+  const role = closeOutRole(input.status, {
+    complete:
+      viewerMay(viewer, "startAndCompleteWork") &&
+      mayWorkOn(input.plan, viewer.id, input.crews, viewer.roles),
+    confirmFor: viewer.roles.some((r) =>
+      can(r, "confirmCloseOutForTechnician"),
+    ),
+  });
   const openLate = (input.late ?? []).filter((e) => e.status === "open");
   const technician = technicianOf(
     input.plan,
@@ -1378,23 +1477,10 @@ export function closeOutView(input: {
     ? openLate.length > 0
       ? { kind: "late", entries: openLate }
       : { kind: "read_only" }
-    : viewerMay(viewer, "startAndCompleteWork") &&
-        mayWorkOn(input.plan, viewer.id, input.crews, viewer.roles)
+    : role === "edit"
       ? { kind: "edit" }
-      : state.unconfirmed &&
-          technician !== null &&
-          viewer.roles.some((r) => can(r, "confirmCloseOutForTechnician"))
+      : role === "confirm_for" && shown.state.unconfirmed && technician !== null
         ? { kind: "waiting_for", technician }
         : { kind: "read_only" };
-
-  return {
-    mode,
-    rows,
-    summary: {
-      missing: missingRows.length,
-      first: missingRows[0]?.field ?? null,
-    },
-    state,
-    closeAutomatically: rule.close_automatically,
-  };
+  return { mode, ...shown };
 }

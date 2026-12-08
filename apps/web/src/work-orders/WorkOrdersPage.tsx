@@ -1,6 +1,8 @@
 import {
   type Action,
   checkList,
+  closeOutRole,
+  confirmForCandidates,
   currentSite,
   defaultHoldReasons,
   type HoldableStatus,
@@ -64,11 +66,7 @@ import {
   stepAnchor,
 } from "../checklist-model.ts";
 import { draftConfirmation, draftOpen } from "../close-out-draft-model.ts";
-import {
-  closeOutRole,
-  closeOutTimeRows,
-  confirmForPeople,
-} from "../close-out-model.ts";
+import { closeOutTimeRows } from "../close-out-model.ts";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { WorkOrderDocuments } from "../documents/WorkOrderDocuments.tsx";
@@ -954,7 +952,14 @@ export function WorkOrdersPage({
         )
       : [];
   const planning = order ? mayPlan(order, may) : false;
-  const closeRole = order ? closeOutRole(order, mayHereOrder, may) : "read";
+  // `may` reads site actions from site roles only (`mayHere`); the phone's
+  // view also counts a company role (#385).
+  const closeRole = order
+    ? closeOutRole(order.status, {
+        complete: mayHereOrder("startAndCompleteWork"),
+        confirmFor: may("confirmCloseOutForTechnician"),
+      })
+    : "read";
   const confirmation = detail
     ? draftConfirmation(
         detail,
@@ -1041,13 +1046,13 @@ export function WorkOrdersPage({
           confirmation.role === "edit" && order.status === "complete"
         }
         onPanel={onConfirmPanel}
-        candidates={confirmForPeople(
-          order,
-          detail.time,
-          plan.crews,
-          plan.people,
-          personId,
-        )}
+        candidates={confirmForCandidates({
+          plan: order,
+          crews: plan.crews,
+          timePersonIds: detail.time.map((entry) => entry.person_id),
+          people: plan.people,
+          viewerId: personId,
+        })}
       />
     ) : null;
   const raiseFollowUp =
