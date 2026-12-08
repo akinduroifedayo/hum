@@ -150,22 +150,23 @@ export function createPushService({
       [candidate.person_id],
     );
     if (devices.rows.length === 0) return { sent: 0, failed: 0 };
-    let text: string | null = null;
-    if (mode === "sealed" && devices.rows.some((d) => d.sealed_key)) {
-      // The same check as the inbox (rule 7): no text for a record the
-      // person can no longer read.
-      const view = await notifications.get(
-        candidate.person_id,
-        candidate.notification_id,
-      );
-      if (!view || "error" in view) return { sent: 0, failed: 0 };
-      text = JSON.stringify({
-        ...wakeText(view),
-        notification_id: view.id,
-        record_table: view.record_table,
-        record_id: view.record_id,
-      });
-    }
+    // Access can change between dispatch and the relay, including for a wake
+    // with no readable text. Use the same record check as the inbox.
+    const view = await notifications.get(
+      candidate.person_id,
+      candidate.notification_id,
+    );
+    if (!view || "error" in view) return { sent: 0, failed: 0 };
+
+    const text =
+      mode === "sealed" && devices.rows.some((d) => d.sealed_key)
+        ? JSON.stringify({
+            ...wakeText(view),
+            notification_id: view.id,
+            record_table: view.record_table,
+            record_id: view.record_id,
+          })
+        : null;
     let sent = 0;
     let failed = 0;
     for (const device of devices.rows) {

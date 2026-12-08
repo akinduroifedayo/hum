@@ -6,7 +6,7 @@ import {
   randomUUID,
 } from "node:crypto";
 import { test } from "node:test";
-import { createRecord, withActor } from "@hum/db";
+import { createRecord, removeRecord, withActor } from "@hum/db";
 import type { WorkOrder } from "@hum/session";
 import { dispatchEvents } from "../src/notifications.ts";
 import { createHttpRelayClient } from "../src/push.ts";
@@ -77,8 +77,7 @@ async function setUp() {
     };
   };
 
-  /** Plans a new order for Dana, dispatches, and pushes what came of it. */
-  const assignDana = async (title: string) => {
+  const queueDana = async (title: string) => {
     const made = await request(
       plannerToken,
       "POST",
@@ -103,12 +102,26 @@ async function setUp() {
       { lead_id: dana },
     );
     assert.equal(planned.status, 200, JSON.stringify(planned.body));
-    const candidates = await dispatchEvents(h.appPool);
+    return { order, candidates: await dispatchEvents(h.appPool) };
+  };
+
+  const assignDana = async (title: string) => {
+    const { order, candidates } = await queueDana(title);
     const pushed = await h.push.send(candidates);
     return { order, candidates, pushed };
   };
 
-  return { h, site, planner, dana, rita, request, assignDana, danaPhone };
+  return {
+    h,
+    site,
+    planner,
+    dana,
+    rita,
+    request,
+    queueDana,
+    assignDana,
+    danaPhone,
+  };
 }
 
 /** The phone's side of sealed text: opens a body with its private key. */
@@ -392,6 +405,38 @@ test("an unregistered or signed-out phone gets no push; a refused packet counts 
     sent: 0,
     failed: 0,
   });
+});
+
+test("a fetch wake stays off the relay when the recipient loses record access after dispatch", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const registration = await s.request(
+    s.danaPhone,
+    "POST",
+    "/api/push/device",
+    {
+      platform: "ios",
+      token: TOKEN,
+    },
+  );
+  assert.equal(registration.status, 200);
+
+  const { candidates } = await s.queueDana("Inspect guard latch");
+  assert.equal(candidates.length, 1);
+
+  await withActor(s.h.pool, s.h.admin, async (tx) => {
+    const {
+      rows: [membership],
+    } = await tx.client.query<{ id: string }>(
+      "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+      [s.site.id, s.dana],
+    );
+    assert.ok(membership);
+    await removeRecord(tx, "site_member", membership.id, { roles: [] });
+  });
+
+  assert.deepEqual(await s.h.push.send(candidates), { sent: 0, failed: 0 });
+  assert.deepEqual(s.h.relay.packets, []);
 });
 
 test("the relay client posts one packet to /v1/wake with the install's key", async () => {
