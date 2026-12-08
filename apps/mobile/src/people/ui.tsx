@@ -1,4 +1,5 @@
 import type { PersonAccess } from "@hum/session";
+import { spokenText } from "@hum/session";
 import {
   controlHeight,
   iconSize,
@@ -308,7 +309,7 @@ export function Card({
   return (
     <View
       accessibilityRole={radioGroup ? "radiogroup" : undefined}
-      accessibilityLabel={radioGroup}
+      accessibilityLabel={spokenText(radioGroup)}
       style={[
         styles.card,
         {

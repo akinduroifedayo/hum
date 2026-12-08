@@ -1,3 +1,4 @@
+import { spokenText } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { NotificationFeedbackType, notificationAsync } from "expo-haptics";
 import { useRef, useState } from "react";
@@ -116,7 +117,7 @@ function SlideTrack({
     <View
       accessible
       accessibilityRole="button"
-      accessibilityLabel={words.completeA11y(code)}
+      accessibilityLabel={spokenText(words.completeA11y(code))}
       accessibilityHint={words.slideHint}
       accessibilityState={{ disabled }}
       accessibilityActions={[{ name: "activate" }]}

@@ -3,6 +3,7 @@ import {
   MAX_NAMEPLATE_PHOTO_CHARS,
   type NameplateKey,
   type NotReadReason,
+  spokenText,
   type UnreadableReason,
 } from "@hum/session";
 import { humTheme, radius, spacing } from "@hum/tokens";
@@ -234,8 +235,10 @@ export function NameplatePanel({
               ]}
             >
               <Image
-                accessibilityLabel={t(
-                  "mobile.assets.NameplatePanel.NameplatePanel.accessibilityLabel",
+                accessibilityLabel={spokenText(
+                  t(
+                    "mobile.assets.NameplatePanel.NameplatePanel.accessibilityLabel",
+                  ),
                 )}
                 source={{ uri: photo.uri }}
                 resizeMode="stretch"
@@ -435,8 +438,10 @@ function NameplateCamera({
       >
         {photo ? (
           <Image
-            accessibilityLabel={t(
-              "mobile.assets.NameplatePanel.NameplateCamera.accessibilityLabel",
+            accessibilityLabel={spokenText(
+              t(
+                "mobile.assets.NameplatePanel.NameplateCamera.accessibilityLabel",
+              ),
             )}
             source={{ uri: photo.uri }}
             resizeMode="contain"

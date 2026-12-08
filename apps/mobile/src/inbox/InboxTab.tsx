@@ -11,6 +11,7 @@ import {
   MAX_REJECT_REASON_LENGTH,
   parseConflictCommand,
   rejectReasonProblem,
+  spokenText,
   WORK_ORDER_ENTRY_TABLES,
   wasNowOf,
 } from "@hum/session";
@@ -741,7 +742,7 @@ function LateSheet({
             {reasonLabel}
           </HumText>
           <CorrectedField
-            accessibilityLabel={reasonLabel}
+            accessibilityLabel={spokenText(reasonLabel)}
             value={reason}
             onChange={(t) => setReason(t)}
             problem={error}
@@ -1176,7 +1177,7 @@ function CorrectedField({
   return (
     <View style={styles.field}>
       <TextInput
-        accessibilityLabel={accessibilityLabel}
+        accessibilityLabel={spokenText(accessibilityLabel)}
         value={value}
         onChangeText={onChange}
         placeholder={
@@ -1630,7 +1631,7 @@ function NotAppliedSheet({
                   setProblem(null);
                 }}
                 problem={null}
-                accessibilityLabel={labelOf(f)}
+                accessibilityLabel={spokenText(labelOf(f))}
                 date={correctionFor(change.table, f) === "date"}
                 numeric={checklistEntry && f === "reading"}
               />

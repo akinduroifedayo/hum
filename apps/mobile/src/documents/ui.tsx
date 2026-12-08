@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/mobile";
+import { spokenText } from "@hum/session";
 import { disabledOpacity, nativeTextStyle, radius, spacing } from "@hum/tokens";
 import { requireOptionalNativeModule } from "expo";
 import { Asset } from "expo-asset";
@@ -343,7 +344,7 @@ export function DocumentField({
         {label}
       </HumText>
       <TextInput
-        accessibilityLabel={label}
+        accessibilityLabel={spokenText(label)}
         value={value}
         onChangeText={setValue}
         editable={editable}

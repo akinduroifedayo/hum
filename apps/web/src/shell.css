@@ -1071,3 +1071,8 @@ button.sync-pill {
     animation: shell-fade-in var(--duration-fade) linear both;
   }
 }
+
+/* A ·-joined line's spoken words (#547) stay out of copied text. */
+.sr-spoken {
+  user-select: none;
+}

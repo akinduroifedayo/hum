@@ -18,6 +18,7 @@ import {
   retiredChildrenLine,
   retirement,
   retirePlan,
+  spokenText,
   whenParts,
 } from "@hum/session";
 import { nativeTextStyle, radius, spacing } from "@hum/tokens";
@@ -367,7 +368,7 @@ function MoveSearch({
         placeholder={words.findPlace}
         placeholderTextColor={colors.textMuted}
         selectionColor={colors.focus}
-        accessibilityLabel={words.findPlace}
+        accessibilityLabel={spokenText(words.findPlace)}
         style={[
           styles.searchInput,
           {

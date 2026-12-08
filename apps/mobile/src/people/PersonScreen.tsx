@@ -10,6 +10,7 @@ import {
   roleName,
   siteClock,
   siteToday,
+  spokenText,
 } from "@hum/session";
 import {
   controlHeight,
@@ -577,7 +578,11 @@ function SiteRow({
   );
   if (!onChange)
     return (
-      <View accessible accessibilityLabel={label} style={styles.siteRow}>
+      <View
+        accessible
+        accessibilityLabel={spokenText(label)}
+        style={styles.siteRow}
+      >
         {body}
       </View>
     );

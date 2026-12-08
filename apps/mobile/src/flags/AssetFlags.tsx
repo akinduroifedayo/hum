@@ -1,4 +1,4 @@
-import { flagsOnAsset, keptPhotosOn } from "@hum/session";
+import { flagsOnAsset, keptPhotosOn, spokenText } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useEffect, useState } from "react";
 import {
@@ -87,7 +87,7 @@ export function AssetFlags({
             <Image
               source={p.image}
               style={styles.photo}
-              accessibilityLabel={words.keptPhotoAlt}
+              accessibilityLabel={spokenText(words.keptPhotoAlt)}
             />
           </View>
         ))}

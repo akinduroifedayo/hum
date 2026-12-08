@@ -4,6 +4,7 @@ import {
   requestDescriptionProblem,
   type SiteRequest,
   siteRequestOf,
+  spokenText,
 } from "@hum/session";
 import type { DeviceStore, RefusedChange } from "@hum/sync/device";
 import { radius, spacing } from "@hum/tokens";
@@ -304,7 +305,7 @@ function RequestPage({
                     return (
                       <View key={change.change_id}>
                         <Image
-                          accessibilityLabel={workOrderCopy.aPhoto}
+                          accessibilityLabel={spokenText(workOrderCopy.aPhoto)}
                           source={{ uri: file?.path ?? "" }}
                           style={styles.thumbnail}
                         />
@@ -374,7 +375,7 @@ function RequestPage({
       {edit && mayEdit ? (
         <View style={[styles.card, palette]}>
           <TextInput
-            accessibilityLabel={words.description}
+            accessibilityLabel={spokenText(words.description)}
             multiline
             value={edit.text}
             onChangeText={(text) => setEdit({ ...edit, text })}

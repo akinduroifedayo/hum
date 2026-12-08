@@ -1,4 +1,4 @@
-import { currentSite, roleName, type Session } from "@hum/session";
+import { currentSite, roleName, type Session, spokenText } from "@hum/session";
 import { radius, shadows, spacing } from "@hum/tokens";
 import {
   Children,
@@ -51,7 +51,9 @@ export function SheetSection({
       <View
         accessible={false}
         accessibilityRole={radioGroup ? "radiogroup" : undefined}
-        accessibilityLabel={radioGroup ? (title ?? undefined) : undefined}
+        accessibilityLabel={spokenText(
+          radioGroup ? (title ?? undefined) : undefined,
+        )}
         style={[
           styles.flatSection,
           !first && {
@@ -89,7 +91,7 @@ export function SheetSection({
           type="meta"
           color={colors.textMuted}
           accessibilityRole="header"
-          accessibilityLabel={title}
+          accessibilityLabel={spokenText(title)}
           style={styles.sectionTitle}
         >
           {title.toUpperCase()}

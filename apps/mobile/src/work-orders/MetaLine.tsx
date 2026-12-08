@@ -1,3 +1,4 @@
+import { spokenParts } from "@hum/session";
 import type { NativeTypeRole } from "@hum/tokens";
 import { useState } from "react";
 import type { StyleProp, TextStyle } from "react-native";
@@ -32,7 +33,7 @@ export function MetaLine({
       type={type}
       color={color}
       style={style}
-      accessibilityLabel={parts.join(", ")}
+      accessibilityLabel={spokenParts(parts)}
       onTextLayout={
         stacked
           ? undefined

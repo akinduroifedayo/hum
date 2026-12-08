@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { createElement } from "react";
+import { spokenLabel } from "../src/shell/spoken.ts";
+
+// Screen-reader text for every ·-joined line (#547; DESIGN.md Plan block ›
+// Screen-reader text for Day and shift): the visible text stays, and the
+// screen reader hears commas and "to", never "dot" or "en dash".
+
+const src = new URL("../src/", import.meta.url);
+const sources = (readdirSync(src, { recursive: true }) as string[])
+  .filter((rel) => /\.tsx?$/.test(rel))
+  .map((rel) => ({ rel, text: readFileSync(new URL(rel, src), "utf8") }));
+// The token sample screen is a design reference, never shown in the app.
+const app = sources.filter(({ rel }) => rel !== "TokensSample.tsx");
+
+describe("screen-reader text for ·-joined lines (#547)", () => {
+  it("reads a text's own · line, range or stacked parts through the helper", () => {
+    assert.equal(
+      spokenLabel(undefined, "Tue 8 Dec · Day shift · 06:00–14:00"),
+      "Tue 8 Dec, Day shift, 06:00 to 14:00",
+    );
+    assert.equal(
+      spokenLabel(undefined, [
+        "Wk 50",
+        " · ",
+        createElement("Text", null, "Dec 7–13"),
+      ]),
+      "Wk 50, Dec 7 to 13",
+    );
+    assert.equal(
+      spokenLabel(undefined, "Tue 8 Dec\nCrew A"),
+      "Tue 8 Dec, Crew A",
+    );
+    // Plain text keeps the visible words; a label given is read through the helper.
+    assert.equal(spokenLabel(undefined, "Crew A"), undefined);
+    assert.equal(
+      spokenLabel("Stopped 06:02 · Restarted –", "x"),
+      "Stopped 06:02, Restarted none",
+    );
+  });
+
+  it("puts every text through HumText, which applies the helper", () => {
+    const ui = app.find(({ rel }) => rel === "shell/ui.tsx")?.text ?? "";
+    assert.match(
+      ui,
+      /accessibilityLabel=\{spokenLabel\(accessibilityLabel, children\)\}/,
+    );
+    assert.match(
+      ui,
+      /accessibilityRole=\{role\}\s+accessibilityLabel=\{spokenText\(label\)\}/,
+    );
+    const rawText = app.filter(
+      ({ rel, text }) =>
+        rel !== "shell/ui.tsx" &&
+        /import\s*\{[^}]*\bText\b[^}]*\}\s*from\s*"react-native"/.test(text),
+    );
+    assert.deepEqual(
+      rawText.map(({ rel }) => rel),
+      [],
+    );
+  });
+
+  it("builds every screen-reader label with the helper, so a new · line can't skip it", () => {
+    const bare: string[] = [];
+    for (const { rel, text } of app) {
+      for (const m of text.matchAll(/accessibilityLabel(=\{|:)\s*/g)) {
+        const after = text.slice((m.index ?? 0) + m[0].length);
+        if (!/^spoken(Text|Parts|Label)\(/.test(after)) {
+          const line = text.slice(0, m.index).split("\n").length;
+          bare.push(`${rel}:${line}`);
+        }
+      }
+      for (const m of text.matchAll(/accessibilityLabel="([^"]*)"/g))
+        if (/[·–→]/.test(m[1] ?? "")) bare.push(`${rel}: "${m[1]}"`);
+    }
+    assert.deepEqual(bare, []);
+  });
+});

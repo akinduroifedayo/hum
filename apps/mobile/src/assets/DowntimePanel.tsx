@@ -9,6 +9,7 @@ import {
   siteDateTimeInput,
   siteInstantOf,
   siteStepTime,
+  spokenText,
 } from "@hum/session";
 import { useState } from "react";
 import {
@@ -198,7 +199,7 @@ function DowntimeForm({
         {label}
       </HumText>
       <TextInput
-        accessibilityLabel={label}
+        accessibilityLabel={spokenText(label)}
         editable={editable}
         value={value}
         onChangeText={onChangeText}

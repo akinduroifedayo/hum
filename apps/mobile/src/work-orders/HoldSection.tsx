@@ -3,6 +3,7 @@ import {
   type HoldReason,
   holdNoteProblem,
   holdReasonIconOf,
+  spokenText,
   type WorkOrder,
   workOrderStatusLabels,
 } from "@hum/session";
@@ -47,13 +48,12 @@ export function PhoneHoldPanel({ panel }: { panel: PhoneHoldPanelView }) {
         },
       ]}
       accessibilityRole="summary"
-      accessibilityLabel={t(
-        "mobile.work-orders.HoldSection.PhoneHoldPanel.accessibilityLabel",
-        {
+      accessibilityLabel={spokenText(
+        t("mobile.work-orders.HoldSection.PhoneHoldPanel.accessibilityLabel", {
           reason: panel.reason,
           duration: panel.duration,
           heldByAt: panel.heldByAt,
-        },
+        }),
       )}
     >
       <View style={styles.holdHead}>

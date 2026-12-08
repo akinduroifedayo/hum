@@ -22,6 +22,7 @@ import {
   siteGuestPersonOf,
   sitePersonOf,
   siteRequestOf,
+  spokenText,
   trimCommentDraft,
 } from "@hum/session";
 import type { DeviceStore, MediaItem } from "@hum/sync/device";
@@ -381,7 +382,9 @@ export function PhoneCommentRow({
                       key={photo.id}
                       source={source}
                       style={styles.photo}
-                      accessibilityLabel={t("mobile.comments.photo")}
+                      accessibilityLabel={spokenText(
+                        t("mobile.comments.photo"),
+                      )}
                     />
                   ) : (
                     <View
@@ -701,7 +704,7 @@ function ComposerSheet({
               onSelectionChange={(event) =>
                 setCaret(event.nativeEvent.selection.end)
               }
-              accessibilityLabel={t("mobile.comments.write")}
+              accessibilityLabel={spokenText(t("mobile.comments.write"))}
               placeholder={t("mobile.comments.write")}
               placeholderTextColor={colors.textSecondary}
               style={[
@@ -749,7 +752,7 @@ function ComposerSheet({
                 <Image
                   source={{ uri }}
                   style={styles.photo}
-                  accessibilityLabel={t("mobile.comments.photo")}
+                  accessibilityLabel={spokenText(t("mobile.comments.photo"))}
                 />
                 <TextButton
                   label={t("mobile.comments.removePhoto")}

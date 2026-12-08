@@ -1,3 +1,4 @@
+import { spokenText } from "@hum/session";
 import {
   disabledOpacity,
   humTheme,
@@ -213,7 +214,7 @@ function Bar({
           type={ios ? "title-section" : "title-page"}
           color={placeholder ? colors.textMuted : colors.textPrimary}
           accessibilityRole="header"
-          accessibilityLabel={placeholder}
+          accessibilityLabel={spokenText(placeholder)}
           lines={{ normal: 1, large: 1 }}
           maxScale={ios ? 1 : undefined}
           style={[styles.fill, ios ? styles.centre : styles.androidTitle]}

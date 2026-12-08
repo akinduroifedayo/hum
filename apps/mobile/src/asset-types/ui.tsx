@@ -1,4 +1,5 @@
 import type { CriticalityLevel } from "@hum/session";
+import { spokenText } from "@hum/session";
 import {
   assetPicture,
   disabledOpacity,
@@ -205,7 +206,7 @@ export function Section({
             type="meta"
             color={colors.textMuted}
             accessibilityRole="header"
-            accessibilityLabel={title}
+            accessibilityLabel={spokenText(title)}
             style={styles.fill}
           >
             {title.toUpperCase()}
@@ -376,7 +377,7 @@ export function InfoRow({
       <View style={styles.rowWrap}>
         <View
           accessible
-          accessibilityLabel={label_}
+          accessibilityLabel={spokenText(label_)}
           accessibilityRole="text"
           style={[
             styles.row,
@@ -491,7 +492,7 @@ export function Segments<T extends string>({
   return (
     <View
       accessibilityRole={ios ? "tablist" : "radiogroup"}
-      accessibilityLabel={label}
+      accessibilityLabel={spokenText(label)}
       style={[
         styles.track,
         stacked && styles.trackStacked,
@@ -558,7 +559,7 @@ export function SkeletonRows({ rows = 8 }: { rows?: number }) {
   return (
     <View
       accessible
-      accessibilityLabel={typesScreen.loading}
+      accessibilityLabel={spokenText(typesScreen.loading)}
       accessibilityState={{ busy: true }}
       style={
         ios

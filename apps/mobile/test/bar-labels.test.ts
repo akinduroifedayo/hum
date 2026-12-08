@@ -59,7 +59,7 @@ describe("bar and toolbar labels at every text size (#263)", () => {
     for (const bar of [topBar, tools]) assert.doesNotMatch(bar, /<HumText/);
     assert.match(topBar, /<BarText label="scanTitle"/);
     assert.match(topBar, /<BarText label="scanSite"/);
-    assert.match(topBar, /accessibilityLabel=\{title\}/);
+    assert.match(topBar, /accessibilityLabel=\{spokenText\(title\)\}/);
     assert.match(topBar, /accessibilityShowsLargeContentViewer=\{ios\}/);
     assert.match(
       topBar,

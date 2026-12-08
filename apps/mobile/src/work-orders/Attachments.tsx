@@ -1,4 +1,9 @@
-import { durationText, type MediaKind, type Role } from "@hum/session";
+import {
+  durationText,
+  type MediaKind,
+  type Role,
+  spokenText,
+} from "@hum/session";
 import type { MediaItem } from "@hum/sync/device";
 import { radius, spacing } from "@hum/tokens";
 import {
@@ -436,7 +441,7 @@ export function Attachments({
               <View
                 key={row.id}
                 accessible
-                accessibilityLabel={row.label}
+                accessibilityLabel={spokenText(row.label)}
                 style={styles.thumbSlot}
               >
                 {source ? (
@@ -532,7 +537,7 @@ export function Attachments({
                 <View
                   style={styles.fill}
                   accessible
-                  accessibilityLabel={row.label}
+                  accessibilityLabel={spokenText(row.label)}
                 >
                   <HumText type="body-large" color={colors.textPrimary}>
                     {words.voiceNote}

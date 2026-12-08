@@ -1,4 +1,4 @@
-import { humMarkAt } from "@hum/session";
+import { humMarkAt, spokenText } from "@hum/session";
 import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { useShell } from "./ui";
@@ -43,7 +43,7 @@ export function HumMarkTile({
     <View
       accessible={label !== undefined}
       accessibilityRole={label !== undefined ? "image" : undefined}
-      accessibilityLabel={label}
+      accessibilityLabel={spokenText(label)}
       importantForAccessibility={label !== undefined ? "yes" : "no"}
       style={{
         width: size,

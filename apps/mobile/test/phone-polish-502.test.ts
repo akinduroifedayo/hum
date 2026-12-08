@@ -65,7 +65,7 @@ describe("phone polish from iPhone batch 5 (#502)", () => {
     // Measures only the joined text, and again when the text changes.
     assert.match(meta, /measured\?\.text === joined \? measured\.lines : null/);
     assert.match(meta, /stacked\s+\? undefined/);
-    assert.match(meta, /accessibilityLabel=\{parts\.join\(", "\)\}/);
+    assert.match(meta, /accessibilityLabel=\{spokenParts\(parts\)\}/);
     assert.match(meta, /\{metaLine\(parts, stacked\)\}/);
   });
 
@@ -111,7 +111,7 @@ describe("phone polish from iPhone batch 5 (#502)", () => {
     assert.match(body, /<MetaLine\s+parts=\{parts\}/);
     // The label, value and hours line are one stop, read as `spoken`.
     assert.match(body, /accessible=\{spoken !== undefined\}/);
-    assert.match(body, /accessibilityLabel=\{spoken\}/);
+    assert.match(body, /accessibilityLabel=\{spokenText\(spoken\)\}/);
   });
 
   it("keeps a hold sheet's Cancel on screen at accessibility sizes", () => {

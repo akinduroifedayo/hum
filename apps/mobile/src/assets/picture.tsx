@@ -4,6 +4,7 @@ import {
   type MainPhoto,
   mainPhotoPath,
   pictureRenditionPath,
+  spokenText,
 } from "@hum/session";
 import { assetPicture } from "@hum/tokens";
 import {
@@ -190,7 +191,7 @@ export function AssetPicture({
       style={[styles.slot, box, muted ? styles.muted : null]}
       accessible={showPhoto && !canOpen}
       accessibilityRole={showPhoto && !canOpen ? "image" : undefined}
-      accessibilityLabel={showPhoto && !canOpen ? label : undefined}
+      accessibilityLabel={spokenText(showPhoto && !canOpen ? label : undefined)}
       importantForAccessibility={
         showPhoto && !canOpen ? "yes" : "no-hide-descendants"
       }
@@ -264,7 +265,7 @@ export function AssetPicture({
             <Image
               source={original ?? source}
               resizeMode="contain"
-              accessibilityLabel={label}
+              accessibilityLabel={spokenText(label)}
               style={styles.fullImage}
             />
           </SafeAreaView>

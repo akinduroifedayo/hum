@@ -3,6 +3,7 @@ import {
   codeProblem,
   type LabelRecord,
   normaliseCode,
+  spokenText,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
@@ -48,7 +49,7 @@ export function EditCode({
             {record.name}
           </HumText>
           <TextInput
-            accessibilityLabel={words.code}
+            accessibilityLabel={spokenText(words.code)}
             autoCapitalize="characters"
             autoCorrect={false}
             value={draft}

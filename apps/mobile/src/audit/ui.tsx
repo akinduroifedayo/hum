@@ -5,6 +5,7 @@ import {
   auditSourceName,
   commentActivity,
   humMarkTiles,
+  spokenText,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import {
@@ -275,13 +276,15 @@ export function WasNow({
   return (
     <View
       accessible
-      accessibilityLabel={[
-        label || clash || mark ? fieldLabel : null,
-        showBefore ? `${was} ${field.before ?? entryCopy.empty}` : null,
-        `${now} ${field.after ?? entryCopy.empty}`,
-      ]
-        .filter(Boolean)
-        .join(", ")}
+      accessibilityLabel={spokenText(
+        [
+          label || clash || mark ? fieldLabel : null,
+          showBefore ? `${was} ${field.before ?? entryCopy.empty}` : null,
+          `${now} ${field.after ?? entryCopy.empty}`,
+        ]
+          .filter(Boolean)
+          .join(", "),
+      )}
       style={styles.wasNow}
     >
       {label || clash || mark ? (
@@ -518,7 +521,7 @@ export function EntrySkeleton({ rows = 3 }: { rows?: number }) {
   return (
     <View
       accessible
-      accessibilityLabel={trail.loadingOlder}
+      accessibilityLabel={spokenText(trail.loadingOlder)}
       accessibilityState={{ busy: true }}
     >
       {Array.from({ length: rows }, (_, i) => (
@@ -687,7 +690,7 @@ export function KindFilter({
       horizontal
       showsHorizontalScrollIndicator={false}
       accessibilityRole="radiogroup"
-      accessibilityLabel={activityCopy.kinds}
+      accessibilityLabel={spokenText(activityCopy.kinds)}
       contentContainerStyle={styles.chipRow}
     >
       {chips.map((chip) => (
@@ -1405,7 +1408,7 @@ export function EntryScreen({
           <View
             style={[styles.lockNote, { borderTopColor: colors.hairline }]}
             accessible
-            accessibilityLabel={entryCopy.lock}
+            accessibilityLabel={spokenText(entryCopy.lock)}
           >
             <Icon name="lock" size={16} color={colors.textMuted} />
             <HumText
