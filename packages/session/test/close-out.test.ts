@@ -5,7 +5,9 @@ import {
   closeOutChangesProblem,
   closeOutMissing,
   closeOutOf,
+  closeOutRole,
   closeOutView,
+  confirmForCandidates,
   confirmProblem,
   DEFAULT_CLOSE_OUT_RULES,
   DEFAULT_PICK_LISTS,
@@ -752,6 +754,57 @@ describe("the close-out a screen shows (#162 boards)", () => {
         late: [{ ...entry, status: "resolved", resolution: "noted" }],
       }).mode.kind,
       "read_only",
+    );
+  });
+
+  it("lets whoever may Complete type, others in Q8's roles confirm, and locks Closed work", () => {
+    const may = (complete: boolean, confirmFor: boolean) => ({
+      complete,
+      confirmFor,
+    });
+    assert.equal(closeOutRole("in_progress", may(true, true)), "edit");
+    assert.equal(closeOutRole("in_progress", may(false, true)), "confirm_for");
+    assert.equal(closeOutRole("in_progress", may(false, false)), "read");
+    assert.equal(closeOutRole("closed", may(true, true)), "read");
+    assert.equal(closeOutRole("cancelled", may(false, true)), "read");
+  });
+
+  it("offers the lead, others on it, anyone who logged time, then the crew, each once and never the viewer", () => {
+    const found = confirmForCandidates({
+      plan: { lead_id: MARCO, assignee_ids: [SAM], crew_id: "crew-a" },
+      crews: [{ id: "crew-a", member_ids: [PRIYA, DANA] }],
+      timePersonIds: [DANA, MARCO],
+      people,
+      viewerId: SAM,
+    });
+    assert.deepEqual(
+      found.map((p) => p.name),
+      ["Marco Vélez", "Dana Reyes", "Priya Nair"],
+    );
+  });
+
+  it("waits for no one on work only a crew holds, though the crew may be confirmed for", () => {
+    const crewOnly = { lead_id: null, assignee_ids: [], crew_id: "crew-a" };
+    const crews = [{ id: "crew-a", member_ids: [DANA] }];
+    assert.equal(
+      view({
+        plan: crewOnly,
+        crews,
+        viewer: { id: PRIYA, roles: ["Planner"] },
+        timePersonIds: [],
+        closeOut: filled(),
+      }).mode.kind,
+      "read_only",
+    );
+    assert.deepEqual(
+      confirmForCandidates({
+        plan: crewOnly,
+        crews,
+        timePersonIds: [],
+        people,
+        viewerId: PRIYA,
+      }),
+      [{ id: DANA, name: "Dana Reyes" }],
     );
   });
 

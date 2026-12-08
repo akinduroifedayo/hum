@@ -2,6 +2,7 @@ import {
   type CloseOutDraft as AiDraft,
   type CloseOutAiField,
   type CloseOutCommand,
+  type CloseOutRole,
   type CloseOutState,
   type CloseOutValues,
   type ConfirmReason,
@@ -24,7 +25,6 @@ import {
   type WorkOrderDetail,
 } from "@hum/session";
 import { closeOutCopy as words } from "./close-out-copy.ts";
-import type { CloseOutRole } from "./close-out-model.ts";
 import { nameplateCopy } from "./nameplate-copy.ts";
 
 // Close-out from a spoken note on the web (#165; AI rules 4, 6 and 9; DESIGN

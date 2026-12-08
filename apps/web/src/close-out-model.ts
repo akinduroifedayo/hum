@@ -4,7 +4,9 @@ import {
   type CloseOut,
   type CloseOutChanges,
   type CloseOutCommand,
-  type CloseOutField,
+  type CloseOutRole,
+  type CloseOutRowField,
+  type CloseOutRowsView,
   type CloseOutRule,
   type CloseOutValueField,
   type CloseOutValues,
@@ -16,7 +18,6 @@ import {
   closeOutMissing,
   confirmProblem,
   confirmReasonLabels,
-  isLocked,
   type LateCloseOut,
   OTHER_KEY,
   type PartUsed,
@@ -28,13 +29,10 @@ import {
   type ProposalField,
   pickLists,
   pickOptions,
-  type SiteCrew,
   type SitePerson,
   siteClock,
   timeSheet,
-  type WorkOrder,
   type WorkOrderDetail,
-  type WorkOrderTime,
   type WorkType,
   workTypeLabels,
 } from "@hum/session";
@@ -47,7 +45,8 @@ import type { WorkOrdersFailure } from "./work-orders-api.ts";
 // Close-out by hand on the web (#162; WO rules 10, 11, 18 and 23): what the
 // sheet shows and checks before Complete, who may type or confirm, and the
 // rows read-only viewers and late entries see. Hum's own rules come from
-// `@hum/session` (`closeOutMissing`, `closeOutChangesProblem`).
+// `@hum/session` (`closeOutRowsView`, `closeOutRole`, `confirmForCandidates`,
+// `closeOutMissing`, `closeOutChangesProblem`); this module words them.
 
 /** A typed part row; the quantity stays text until it is checked. */
 export interface PartRow {
@@ -219,15 +218,14 @@ export function isCloseOutDirty(
 
 // What the section shows.
 
-const PICKED: readonly CloseOutField[] = ["problem", "cause", "remedy"];
-const FAILURE: readonly CloseOutField[] = [...PICKED, "parts"];
+const PICKED: readonly CloseOutRowField[] = ["problem", "cause", "remedy"];
+const FAILURE: readonly CloseOutRowField[] = [...PICKED, "parts"];
 
 export interface CloseOutLayout {
   typeLabel: string;
   /** Problem, cause, remedy and parts used: hidden on routine work (WO rule 10, #145-13). */
   failure: boolean;
   checklist: boolean;
-  required: Record<CloseOutField, boolean>;
   /** `Corrective needs problem, cause, remedy, parts used and time worked`. */
   needs: string;
   /** `2 of 3 required`, or null when no pick is required. */
@@ -235,42 +233,35 @@ export interface CloseOutLayout {
   autoClose: boolean;
 }
 
-const hasAny = (values: CloseOutValues | null) =>
-  values !== null &&
-  (values.problem !== null ||
-    values.cause !== null ||
-    values.remedy !== null ||
-    values.parts_used !== null);
-
+/**
+ * The section's words over the shared rows. The web shows problem, cause,
+ * remedy and parts as one group whenever any of them shows, where the
+ * phone shows each row on its own.
+ */
 export function closeOutLayout(
   workType: WorkType,
-  rule: CloseOutRule,
-  values: CloseOutValues | null,
+  view: Pick<CloseOutRowsView, "rows" | "closeAutomatically">,
 ): CloseOutLayout {
-  const required = Object.fromEntries(
-    closeOutFields.map((f) => [f, rule.required.includes(f)]),
-  ) as Record<CloseOutField, boolean>;
-  const picksRequired = PICKED.filter((f) => required[f]);
-  const filled = picksRequired.filter(
-    (f) => values?.[f as PickList] != null,
-  ).length;
+  const shows = (f: CloseOutRowField) => view.rows.some((r) => r.field === f);
+  const required = view.rows.filter((r) => r.required);
+  const picksRequired = required.filter((r) => PICKED.includes(r.field));
+  const filled = picksRequired.filter((r) => !r.missing).length;
   const typeLabel = workTypeLabels[workType];
   return {
     typeLabel,
-    failure: FAILURE.some((f) => required[f]) || hasAny(values),
-    checklist: required.checklist,
-    required,
+    failure: FAILURE.some(shows),
+    checklist: shows("checklist"),
     needs: words.needs(
       typeLabel,
       closeOutFields
-        .filter((f) => required[f])
+        .filter((f) => required.some((r) => r.field === f))
         .map((f) => closeOutFieldLabels[f].toLowerCase()),
     ),
     pickCount:
       picksRequired.length > 0
         ? words.pickCount(filled, picksRequired.length)
         : null,
-    autoClose: rule.close_automatically,
+    autoClose: view.closeAutomatically,
   };
 }
 
@@ -449,15 +440,6 @@ function checklistBlockFor(
   return block ? { gap: "blank_required", ...block } : null;
 }
 
-/** Whether Hum waits for a confirm before Complete (WO rule 11): a typed field is required and nobody confirmed. */
-export function needsConfirm(
-  closeOut: CloseOut | null,
-  rule: CloseOutRule,
-  workedMs: number,
-): boolean {
-  return closeOutMissing({ closeOut, rule, workedMs }).unconfirmed;
-}
-
 /** The values Hum holds, for a confirm's `seen`. */
 export function seenOf(closeOut: CloseOut | null): CloseOutValues {
   if (!closeOut) return { ...EMPTY };
@@ -535,52 +517,6 @@ export function workedMsOf(detail: WorkOrderDetail, nowIso: string): number {
 }
 
 // Who types, who confirms in someone's place (WO rule 8, Q8).
-
-export type CloseOutRole = "edit" | "confirm_for" | "read";
-
-/**
- * Typing is for whoever may Complete this work order (WO rule 8, via the
- * order's own role rows); a Planner, Supervisor, Manager or Admin who can't
- * type confirms in the technician's place, never edits.
- */
-export function closeOutRole(
-  order: Pick<WorkOrder, "status">,
-  mayOnOrder: (action: "startAndCompleteWork") => boolean,
-  may: (action: "confirmCloseOutForTechnician") => boolean,
-): CloseOutRole {
-  if (isLocked(order.status)) return "read";
-  if (mayOnOrder("startAndCompleteWork")) return "edit";
-  return may("confirmCloseOutForTechnician") ? "confirm_for" : "read";
-}
-
-/**
- * The people Hum lets someone confirm for: the lead, the others on it, its
- * crew, and anyone who logged time on it, lead first; never the viewer.
- */
-export function confirmForPeople(
-  order: Pick<WorkOrder, "lead_id" | "assignee_ids" | "crew_id">,
-  time: readonly Pick<WorkOrderTime, "person_id">[],
-  crews: readonly Pick<SiteCrew, "id" | "member_ids">[],
-  people: readonly Pick<SitePerson, "id" | "name">[],
-  viewerId: string,
-): { id: string; name: string }[] {
-  const crew = crews.find((c) => c.id === order.crew_id);
-  const ids = [
-    ...(order.lead_id ? [order.lead_id] : []),
-    ...order.assignee_ids,
-    ...time.map((t) => t.person_id),
-    ...(crew?.member_ids ?? []),
-  ];
-  const seen = new Set<string>();
-  const out: { id: string; name: string }[] = [];
-  for (const id of ids) {
-    if (id === viewerId || seen.has(id)) continue;
-    seen.add(id);
-    const name = people.find((p) => p.id === id)?.name;
-    if (name) out.push({ id, name });
-  }
-  return out;
-}
 
 export function waitingForConfirmation(
   role: CloseOutRole,
