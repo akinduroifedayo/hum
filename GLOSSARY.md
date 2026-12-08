@@ -171,11 +171,14 @@ A cycle of a fixed PM whose due point arrived while the previous work order was 
 **Paused**:
 A PM cycle that fell due while its asset was Out of service or In storage. No work order is made and it is left out of PM compliance. Paused wins over overdue.
 
+**Switched off**:
+A PM that a planner, supervisor, manager or admin turned off by hand, with a reason. It makes no work orders, and its cycles are left out of PM compliance but listed beside it with who, when and why. Paused comes from the asset's state; Switched off comes from a person.
+
 **Open (PM work order)**:
 Not yet Complete and not Cancelled.
 
 **PM compliance**:
-The share of due PM cycles completed inside their tolerance window. Early, late, skipped and overdue cycles do not count as on time; paused cycles are left out.
+The share of due PM cycles completed inside their tolerance window. Early, late, skipped and overdue cycles do not count as on time; paused and switched-off cycles are left out.
 
 **Out of service**:
 An asset state that pauses its PMs until the asset returns to In service. In storage pauses them too.
