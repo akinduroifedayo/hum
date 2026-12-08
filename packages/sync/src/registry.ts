@@ -445,7 +445,12 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
       // A comment's photo (#415, Comments rule 4): on the comment's work
       // order, judged by the comment's author and `commentOnRecords`.
       "comment_id",
+      // A recording's waveform (#282): 48 amplitudes, sent up once. Pull
+      // never sends them back (AI rule 9); `/api/media/:id/peaks` answers
+      // them to the people who may play the recording.
+      "peaks",
     ],
+    hidden: ["peaks"],
     needs: ATTACH_MEDIA_ACTIONS,
   },
   // A request from a label (#167): made on the public form, never by a

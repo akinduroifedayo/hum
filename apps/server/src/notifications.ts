@@ -114,6 +114,12 @@ async function recipientsOf(
       ];
       return all.filter((p) => !skip.has(p));
     }
+    case "mentioned":
+      if (!siteId) return [];
+      return [
+        ...textList(event.payload.person_ids),
+        ...(await crewMembers(db, siteId, textList(event.payload.crew_ids))),
+      ];
     case "siteRoles":
     case "mayDo": {
       if (!siteId && rule.kind === "siteRoles") return [];
@@ -158,6 +164,7 @@ const RECORD_TABLES: Record<NotificationRecord, string> = {
   equipment_flag: "equipment_flag",
   sync_conflict: "sync_conflict",
   document: "document",
+  asset: "asset",
 };
 
 function tableOf(table: string): string {
@@ -218,6 +225,15 @@ export async function canRead(
       return (
         !!request && mayDo(heldAt(person, request.site_id), "readSiteRecords")
       );
+    }
+    case "asset": {
+      const res = await db.query<{ site_id: string }>(
+        `SELECT a.site_id FROM asset a JOIN site s ON s.id = a.site_id
+         WHERE a.id = $1 AND a.deleted_at IS NULL AND s.deleted_at IS NULL`,
+        [recordId],
+      );
+      const asset = res.rows[0];
+      return !!asset && mayDo(heldAt(person, asset.site_id), "readSiteRecords");
     }
     case "sync_conflict": {
       const res = await db.query<{ site_id: string; author: string }>(

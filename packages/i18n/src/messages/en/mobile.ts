@@ -3177,6 +3177,10 @@ export const mobile = {
   "mobile.work-orders.copy.workOrderCopy.stoppedAfter.3":
     "Stopped, {seconds} {value}",
   "mobile.work-orders.copy.workOrderCopy.voiceNoteRow": "Voice note, {length}",
+  "mobile.work-orders.copy.workOrderCopy.restrictedRecording":
+    "Recording {length}",
+  "mobile.work-orders.copy.workOrderCopy.recordingPermission":
+    "Only the speaker and the site’s Supervisors, Managers and Admins can play this recording.",
   "mobile.work-orders.copy.workOrderCopy.playVoiceNote":
     "Play voice note, {length}",
   "mobile.work-orders.copy.workOrderCopy.pauseVoiceNote": "Pause voice note",
@@ -3903,6 +3907,7 @@ export const mobile = {
   "mobile.inbox.notifications.nounFlag": "Equipment flag",
   "mobile.inbox.notifications.nounDocument": "Document",
   "mobile.inbox.notifications.nounRequest": "Request",
+  "mobile.inbox.notifications.nounAsset": "Asset",
   "mobile.inbox.notifications.emptyTitle": "You’re up to date",
   "mobile.inbox.notifications.emptyBody":
     "Work assigned to you, mentions and changes to your work orders show here.",

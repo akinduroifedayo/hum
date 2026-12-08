@@ -40,6 +40,8 @@ export type IconId =
   | "clock"
   | "image-off"
   | "mic-off"
+  | "play"
+  | "pause-bars"
   | "ban"
   | "person-plus"
   | "link-off"
@@ -89,7 +91,9 @@ export type IconId =
   | "eye-off"
   | "receipt"
   | "bell"
-  | "downtime";
+  | "downtime"
+  | "at"
+  | "comment";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";

@@ -605,6 +605,10 @@ export const session = {
   "session.spoken.separator": ", ",
   "session.spoken.to": "to",
   "session.spoken.none": "none",
+  "session.waveform.waveformLabel": "Voice note",
+  "session.waveform.waveformValueText": "{position} seconds of {duration}",
+  "session.waveform.waveformFailure.text": "Couldn’t play this recording.",
+  "session.waveform.waveformFailure.retry": "Try again",
   "session.sites.MONTHS": "Jan",
   "session.sites.MONTHS.2": "Feb",
   "session.sites.MONTHS.3": "Mar",
@@ -839,6 +843,10 @@ export const session = {
     "Your change is waiting for you",
   "session.notifications.what.reviewEntryWaiting":
     "New entry in the review queue",
+  "session.notifications.what.mentioned": "Mentioned you",
+  "session.notifications.what.mentionedBy": "{who} mentioned you",
+  "session.notifications.what.commented": "Commented",
+  "session.notifications.what.commentedBy": "{who} commented",
   "session.notificationSettings.title": "Notifications",
   "session.notificationSettings.settings": "Settings",
   "session.notificationSettings.siteDefaults": "Site defaults",
@@ -918,4 +926,7 @@ export const session = {
     "Priority 1 work order created",
   "session.notificationSettings.events.document":
     "Document marked Needs update",
+  "session.notificationSettings.events.mentioned": "I’m mentioned",
+  "session.notificationSettings.events.commented":
+    "Someone comments on work I’m on",
 } as const satisfies Catalog;

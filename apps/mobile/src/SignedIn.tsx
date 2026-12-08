@@ -194,6 +194,7 @@ import {
 import { attachFile, deleteFile, readPart } from "./work-orders/media-files.ts";
 import { emptySchedule } from "./work-orders/model.ts";
 import { addOtherCost, otherCostChoices } from "./work-orders/other-cost.ts";
+import { peaksApi } from "./work-orders/peaks-api.ts";
 import {
   changeReadiness,
   closeOutDraftShown,
@@ -1521,6 +1522,10 @@ export function SignedIn({
                     },
                   }
                 : null,
+            peaks: (id) =>
+              mayCarryCredentials(server, devBuild)
+                ? peaksApi(server, token)(id)
+                : Promise.resolve(null),
           },
           checklist: {
             read: (order) =>

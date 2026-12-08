@@ -435,6 +435,7 @@ export const ROUTE_RULES = {
     why: "only the author of a file on permitted work or their own request (#160, #176, #304)",
   },
   "GET /api/media/:id/content": { ...readAssigned, requestOwner: true },
+  "GET /api/media/:id/peaks": { ...readAssigned, requestOwner: true },
   "POST /api/media/:id/missing": {
     kind: "roles",
     roles: MARK_MEDIA_MISSING_ROLES,

@@ -197,6 +197,55 @@ describe("a photo or recording's file on the phone (#160, Doc rule 9)", () => {
     store.close();
   });
 
+  it("sends a recording's 48 peaks with its details, and none for a photo (#282)", async () => {
+    const store = phone();
+    const peaks = Array.from({ length: 48 }, (_, i) => (i % 5) / 5);
+    const { file, bytes } = fileOf(2000);
+    const made = await attachTaken(
+      store,
+      {
+        siteId: SITE,
+        workOrderId: ORDER,
+        kind: "recording",
+        path: file,
+        byteSize: bytes.length,
+        durationMs: 8_000,
+        peaks,
+      },
+      DALLAS,
+      readPart,
+    );
+    assert.ok(made.ok);
+    const shot = fileOf(2000);
+    await attachTaken(
+      store,
+      {
+        siteId: SITE,
+        workOrderId: ORDER,
+        kind: "photo",
+        path: shot.file,
+        byteSize: shot.bytes.length,
+        durationMs: null,
+        peaks,
+      },
+      DALLAS,
+      readPart,
+    );
+    const [recording, photo] = store.outbox();
+    assert.deepEqual(recording?.change.fields.peaks, peaks);
+    assert.equal(photo?.change.fields.kind, "photo");
+    assert.ok(!("peaks" in (photo?.change.fields ?? {})));
+    const row = attachmentsOf(
+      store.mediaOn("work_order", ORDER),
+      { roles: ["Technician"], personId: ME },
+      "in_progress",
+      DALLAS,
+    ).rows.find((r) => r.kind === "recording");
+    assert.deepEqual(row?.peaks, peaks);
+    assert.equal(row?.durationMs, 8_000);
+    store.close();
+  });
+
   it("stores nothing for a file over the site's limit", async () => {
     const store = phone();
     const { file } = fileOf(2000);
@@ -260,13 +309,18 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
   });
 
   it("lets the speaker and the site's Supervisors, Managers and Admins play a recording, and shows the rest its length only", () => {
-    const sams = item({ verified: true, sync: "synced" });
+    const peaks = Array.from({ length: 48 }, () => 0.5);
+    const sams = item({ verified: true, sync: "synced", data: { peaks } });
     const row = (role: Role, personId = ME) =>
       attachmentsOf([sams], who(role, personId), "complete", DALLAS).rows[0];
     assert.equal(row("Technician")?.length, "0:42");
     assert.equal(row("Technician")?.mayPlay, false);
+    assert.equal(row("Technician")?.playRestricted, true);
+    assert.equal(row("Technician")?.peaks, null);
+    assert.match(row("Technician")?.label ?? "", /^Recording 0:42/);
     assert.equal(row("Planner")?.mayPlay, false);
     assert.equal(row("Technician", SAM)?.mayPlay, true);
+    assert.deepEqual(row("Technician", SAM)?.peaks, peaks);
     for (const role of ["Supervisor", "Manager", "Admin"] as const)
       assert.equal(row(role)?.mayPlay, true);
   });
@@ -293,6 +347,14 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
       .rows[0];
     assert.equal(photoRow?.mayPlay, false);
     assert.equal(photoRow?.length, null);
+  });
+
+  it("draws no waveform from peaks that aren’t 48 numbers from 0 to 1 (#282)", () => {
+    const remote = item({ data: { peaks: [0.5] } });
+    const row = attachmentsOf([remote], who("Admin"), "in_progress", DALLAS)
+      .rows[0];
+    assert.equal(row?.peaks, null);
+    assert.equal(row?.durationMs, 42_000);
   });
 
   it("shows each file's own state, with Needs review in plain words", () => {
@@ -377,7 +439,7 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
     assert.equal(sending?.pill.label, "Uploading");
     assert.equal(
       sending?.label,
-      "Voice note, 0:42, Uploading, Marked missing by Sam Kim, Supervisor · 15:40, “Phone lost on the line”",
+      "Recording 0:42, Uploading, Marked missing by Sam Kim, Supervisor · 15:40, “Phone lost on the line”",
     );
     assert.equal(row({ sync: "synced", verified: true })?.missing, null);
   });
@@ -484,7 +546,8 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
     assert.equal(playbackText("0:40", at(12.7)), "0:12 / 0:40");
     assert.equal(playbackText("0:40", at(39.9)), "0:39 / 0:40");
     assert.equal(playbackText("0:40", at(40.2, true)), "0:40");
-    assert.equal(playbackText("0:40", at(40.2)), "0:40");
+    assert.equal(playbackText("0:40", at(40.2)), "0:40 / 0:40");
+    assert.equal(playbackText("0:40", at(40.3)), "0:40");
   });
 
   it("keeps out the words the glossary bans", () => {

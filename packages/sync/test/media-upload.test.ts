@@ -205,9 +205,13 @@ function phone(hum: FakeHum) {
       Object.assign(device, open());
     },
     /** Takes a file of `size` bytes and attaches it to the work order. */
-    take(size: number, digest?: string) {
+    take(size: number, digest?: string, peaks?: number[]) {
       const bytes = randomBytes(size);
-      const file = path.join(dir, `${randomBytes(6).toString("hex")}.jpg`);
+      const extension = peaks ? "m4a" : "jpg";
+      const file = path.join(
+        dir,
+        `${randomBytes(6).toString("hex")}.${extension}`,
+      );
       fs.writeFileSync(file, bytes);
       const parts: Uint8Array[] = [];
       for (let at = 0; at < size; at += PART)
@@ -218,13 +222,14 @@ function phone(hum: FakeHum) {
         recordId: ORDER,
         path: file,
         fields: {
-          kind: "photo",
-          mime_type: "image/jpeg",
+          kind: peaks ? "recording" : "photo",
+          mime_type: peaks ? "audio/mp4" : "image/jpeg",
           byte_size: size,
           part_size: PART,
           part_count: parts.length,
-          duration_ms: null,
+          duration_ms: peaks ? 4_000 : null,
           digest: digest ?? mediaDigest(parts.map((p) => sha256(p))),
+          ...(peaks ? { peaks } : {}),
         },
       });
       return { id: media_id, file };
@@ -498,6 +503,26 @@ describe("a phone's copy of a file Hum verified (#282)", () => {
     assert.equal(item(p.device.store, id)?.path, file);
     await pruneVerifiedFiles(p.device.store, p.device.deleteFile);
     assert.equal(item(p.device.store, id)?.path, null);
+    assert.equal(fs.existsSync(file), false);
+  });
+
+  it("forgets the verified copy's waveform even when the follow-up pull cannot run", async () => {
+    const hum = new FakeHum();
+    const p = phone(hum);
+    const peaks = Array.from({ length: 48 }, () => 0.5);
+    const { id, file } = p.take(1000, undefined, peaks);
+    await p.device.engine.push();
+    const storedFields = () =>
+      p.device.store.outbox().find(({ change }) => change.record_id === id)
+        ?.change.fields;
+    assert.deepEqual(storedFields()?.peaks, peaks);
+    await uploadOnly(p.device.store, hum, file);
+    hum.offline = true;
+
+    await pruneVerifiedFiles(p.device.store, p.device.deleteFile);
+
+    assert.equal(storedFields()?.kind, "recording");
+    assert.equal(storedFields()?.peaks, undefined);
     assert.equal(fs.existsSync(file), false);
   });
 });

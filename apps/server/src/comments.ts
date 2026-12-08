@@ -14,7 +14,7 @@ import {
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
 import { actAs, heldList, mayDo, rolesAt, rolesOnWorkOrder } from "./access.ts";
-import { emitEvent } from "./events.ts";
+import { crewMembers, emitEvent } from "./events.ts";
 
 type Db = Pool | PoolClient;
 type Fields = Readonly<Record<string, unknown>>;
@@ -232,7 +232,7 @@ export async function readThread(
         (SELECT jsonb_agg(to_jsonb(v) - 'sync_txid' ORDER BY v.number)
          FROM comment_version v WHERE v.comment_id = c.id
          AND (${history ? "true" : latestCommentVersion("v")})) AS versions,
-        coalesce((SELECT jsonb_agg(to_jsonb(m) - 'sync_txid' ORDER BY m.created_at, m.id)
+        coalesce((SELECT jsonb_agg(to_jsonb(m) - 'sync_txid' - 'peaks' ORDER BY m.created_at, m.id)
           FROM media m WHERE m.comment_id = c.id AND m.deleted_at IS NULL AND m.purged_at IS NULL), '[]') AS media
        FROM comment c WHERE ${selection}
        ${
@@ -413,6 +413,13 @@ async function applyEntry(
       "SELECT set_config('hum.actor_role', '', true), set_config('hum.actor_company_role', '', true)",
     );
   else await actAs(tx, held, action, { siteId: site, madeAt });
+  const before =
+    kind === "edit"
+      ? await tx.client.query<{ mentions: CommentMention[] }>(
+          "SELECT mentions FROM comment_version WHERE comment_id = $1 ORDER BY number DESC LIMIT 1",
+          [commentKey],
+        )
+      : null;
   if (posted) {
     await tx.client.query(
       `INSERT INTO comment (id, site_id, ${ref.table}_id, to_requester, made_at, made_offline)
@@ -441,6 +448,47 @@ async function applyEntry(
       recordId: ref.id,
       payload: { version_id: id },
     });
+  }
+  // Comments rule 3 and Notifications rule 3: a mention tells who it names,
+  // an edit only those it adds; a post on work tells the rest of its people.
+  // A message to the requester tells no staff (ids only, never the words).
+  if (!toRequester && (kind === "post" || kind === "edit")) {
+    const had = new Set(
+      (before?.rows[0]?.mentions ?? []).map((m) => `${m.kind}:${m.id}`),
+    );
+    const added = mentions.filter((m) => !had.has(`${m.kind}:${m.id}`));
+    const named = (of: CommentMention["kind"]) =>
+      added.filter((m) => m.kind === of).map((m) => m.id);
+    const personIds = named("person");
+    const crewIds = named("crew");
+    if (added.length > 0) {
+      await emitEvent(tx, {
+        kind: "mentioned",
+        recordTable: ref.table,
+        siteId: site,
+        recordId: ref.id,
+        payload: {
+          comment_id: commentKey,
+          person_ids: personIds,
+          crew_ids: crewIds,
+        },
+      });
+    }
+    if (kind === "post" && ref.table === "work_order") {
+      const skip = [
+        ...personIds,
+        ...(await crewMembers(tx.client, site, crewIds)),
+      ];
+      await emitEvent(tx, {
+        kind: "work_commented",
+        siteId: site,
+        recordId: ref.id,
+        payload: {
+          comment_id: commentKey,
+          skip_person_ids: [...new Set(skip)],
+        },
+      });
+    }
   }
   for (const photo of photos) {
     await tx.client.query(

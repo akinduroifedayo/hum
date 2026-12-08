@@ -203,6 +203,8 @@ describe("rows", () => {
     assert.equal(kindIcon("priority_one_created"), "alert");
     assert.equal(kindIcon("equipment_flagged"), "flag");
     assert.equal(kindIcon("work_moved_back"), "history");
+    assert.equal(kindIcon("mentioned"), "at");
+    assert.equal(kindIcon("work_commented"), "comment");
   });
 });
 
@@ -293,6 +295,12 @@ describe("opening the record", () => {
         row({ record_table: "equipment_flag", kind: "flag_handled" }),
       ),
       { kind: "flags", list: "yours" },
+    );
+    assert.deepEqual(
+      recordTarget(
+        row({ record_table: "asset", record_id: "a1", kind: "mentioned" }),
+      ),
+      { kind: "asset", id: "a1" },
     );
     assert.equal(recordTarget(row({ record_table: "request" })), null);
   });
