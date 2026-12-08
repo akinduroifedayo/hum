@@ -41,6 +41,11 @@ export const brandGlyphs = {
       { d: "M8.5 10.5h7M8.5 14h7M8.5 17.5h4" },
     ],
   },
+  // A notification's on-the-spot Breakdown or Safety lane (#409).
+  downtime: {
+    strokeWidth: 1.75,
+    shapes: [{ circle: [12, 12, 8.5] }, { d: "M10 9v6M14 9v6" }],
+  },
   // A static spinner: Draft week's preparing row never loops it.
   sync: {
     strokeWidth: 1.75,

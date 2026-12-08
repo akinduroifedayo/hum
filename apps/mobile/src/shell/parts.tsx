@@ -19,7 +19,7 @@ import {
   pill,
   touchTarget,
 } from "./layout.ts";
-import { syncPill, type Tone } from "./sync.ts";
+import { type SyncPill, syncPill, type Tone } from "./sync.ts";
 import { HumText, Press, useShell, useShellStatus } from "./ui";
 
 export function toneColors(colors: HumColors, tone: Tone) {
@@ -80,11 +80,18 @@ export function BarText({
  * bar's layout rule in `layout.ts`. A long press shows the full label: the
  * Large Content Viewer on iOS, a toast on Android.
  */
-export function BarPill({ fit }: { fit: PillFit }) {
+export function BarPill({
+  fit,
+  pill: shown,
+}: {
+  fit: PillFit;
+  /** A screen's own state in the pill's place, such as `Fetching · WO-1042` (#409 rule 9). */
+  pill?: SyncPill | undefined;
+}) {
   const { colors, platform, fontScale } = useShell();
   const status = useShellStatus();
   const ios = platform === "ios";
-  const p = syncPill(status.sync);
+  const p = shown ?? syncPill(status.sync);
   const c = toneColors(colors, p.tone);
   const borderRadius = ios ? radius.pill : radius.md;
   const scale = barScale(platform, "pill", fontScale);

@@ -11,6 +11,7 @@ import "./assets.css";
 import "./audit.css";
 import "./labels.css";
 import "./conflicts.css";
+import "./notifications.css";
 import "./flags.css";
 import "./work-orders.css";
 import "./cost.css";

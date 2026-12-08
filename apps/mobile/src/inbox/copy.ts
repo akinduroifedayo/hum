@@ -380,3 +380,67 @@ export function lateReasonWords(reason: LateReason): string {
     signed_off: inboxCopy.afterSignedOff,
   }[reason];
 }
+
+/** Every word the Inbox's notification part shows (DESIGN.md "Notifications (#409)"). */
+export const notificationCopy = {
+  waitingHeading: t("mobile.inbox.notifications.waitingHeading"),
+  feedHeading: t("mobile.inbox.notifications.feedHeading"),
+  requests: t("mobile.inbox.notifications.requests"),
+  conflicts: t("mobile.inbox.notifications.conflicts"),
+  waitingLine: (count: number, age: string) =>
+    t("mobile.inbox.notifications.waitingLine", { count, age }),
+  needReview: (count: number) =>
+    t("mobile.inbox.notifications.needReview", { count }),
+  nothingToReview: t("mobile.inbox.notifications.nothingToReview"),
+  ageMinutes: (count: number) =>
+    t("mobile.inbox.notifications.ageMinutes", { count }),
+  ageHours: (count: number) =>
+    t("mobile.inbox.notifications.ageHours", { count }),
+  ageDays: (count: number) =>
+    t("mobile.inbox.notifications.ageDays", { count }),
+  today: t("mobile.inbox.notifications.today"),
+  earlier: t("mobile.inbox.notifications.earlier"),
+  filters: {
+    all: t("mobile.inbox.notifications.filterAll"),
+    unread: t("mobile.inbox.notifications.filterUnread"),
+    mentions: t("mobile.inbox.notifications.filterMentions"),
+  },
+  filterLabel: t("mobile.inbox.notifications.filterLabel"),
+  markAllRead: t("mobile.inbox.notifications.markAllRead"),
+  updatesLatest: (count: number, what: string) =>
+    t("mobile.inbox.notifications.updatesLatest", { count, what }),
+  updatesWithin: (count: number, minutes: number) =>
+    t("mobile.inbox.notifications.updatesWithin", {
+      count,
+      span: t("mobile.inbox.notifications.minutes", { count: minutes }),
+    }),
+  hum: t("mobile.inbox.notifications.hum"),
+  whoRole: (name: string, role: string) =>
+    t("mobile.inbox.notifications.whoRole", { name, role }),
+  unread: t("mobile.inbox.notifications.unread"),
+  showUpdates: t("mobile.inbox.notifications.showUpdates"),
+  hideUpdates: t("mobile.inbox.notifications.hideUpdates"),
+  nouns: {
+    work_order: t("mobile.inbox.notifications.nounWorkOrder"),
+    equipment_flag: t("mobile.inbox.notifications.nounFlag"),
+    document: t("mobile.inbox.notifications.nounDocument"),
+    request: t("mobile.inbox.notifications.nounRequest"),
+  } as Readonly<Record<string, string>>,
+  emptyTitle: t("mobile.inbox.notifications.emptyTitle"),
+  emptyBody: t("mobile.inbox.notifications.emptyBody"),
+  offline: (time: string) => t("mobile.inbox.notifications.offline", { time }),
+  offlineNothingSaved: t("mobile.inbox.notifications.offlineNothingSaved"),
+  errorTitle: t("mobile.inbox.notifications.errorTitle"),
+  errorBody: t("mobile.inbox.notifications.errorBody"),
+  tryAgain: t("mobile.inbox.notifications.tryAgain"),
+  snackbar: t("mobile.inbox.notifications.snackbar"),
+  loading: t("mobile.inbox.notifications.loading"),
+  fetchingTitle: (code: string) =>
+    t("mobile.inbox.notifications.fetchingTitle", { code }),
+  fetchingBody: t("mobile.inbox.notifications.fetchingBody"),
+  fetchingPill: (code: string) =>
+    t("mobile.inbox.notifications.fetchingPill", { code }),
+  fetchingWord: t("mobile.inbox.notifications.fetchingWord"),
+  backToInbox: t("mobile.inbox.notifications.backToInbox"),
+  inbox: t("mobile.inbox.notifications.inbox"),
+} as const;

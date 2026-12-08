@@ -209,6 +209,9 @@ export interface WorkOrdersPageProps {
   onRefused: () => void;
   opening: string | null;
   onOpened: () => void;
+  /** Notifications › Waiting for you › Requests (#413): open the Requests board once. */
+  requestsOpening?: boolean;
+  onRequestsOpened?: () => void;
   onOpenAsset: (id: string) => void;
   onDowntimeChanged: () => void;
   /** Opens Settings › Crews & shifts, read-only for most roles (#157). */
@@ -233,6 +236,8 @@ export function WorkOrdersPage({
   onRefused,
   opening,
   onOpened,
+  requestsOpening = false,
+  onRequestsOpened,
   onOpenAsset,
   onDowntimeChanged,
   onCrews,
@@ -361,9 +366,16 @@ export function WorkOrdersPage({
 
   useEffect(() => {
     if (opening === null) return;
+    setBoard("work_orders");
     setSelected(opening);
     onOpened();
   }, [opening, onOpened]);
+
+  useEffect(() => {
+    if (!requestsOpening) return;
+    setBoard("requests");
+    onRequestsOpened?.();
+  }, [requestsOpening, onRequestsOpened]);
 
   useEffect(() => {
     setPopover(false);

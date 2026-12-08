@@ -17,6 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { notificationsCopy } from "../notifications-copy.ts";
 import {
   barModules,
   copy,
@@ -377,7 +378,20 @@ export type ShellPage =
   | "close-out"
   | "request-links"
   | "crews"
-  | "conflicts";
+  | "conflicts"
+  | "notifications";
+
+/** The sidebar's `Notifications` item (#413): every signed-in person except a Requester. */
+export interface DockBell {
+  /** `3`, `50+`, or null at 0. */
+  badge: string | null;
+  /** The panel is open beside the sidebar. */
+  open: boolean;
+  /** The panel's id while it is open. */
+  controls: string;
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  onPress: () => void;
+}
 
 export function Dock({
   session,
@@ -390,10 +404,12 @@ export function Dock({
   onSwitchSite,
   onSignOut,
   inbox,
+  bell = null,
   narrowStatus,
 }: {
   /** The Conflict Inbox destination, for roles that have one (Foundation rule 14). */
   inbox: boolean;
+  bell?: DockBell | null;
   narrowStatus?: ReactNode;
   session: Session;
   organisation: string;
@@ -410,7 +426,10 @@ export function Dock({
   const role = currentRole(session);
   const admin = managesSites(session);
   const managing =
-    page !== "assets" && page !== "work-orders" && page !== "conflicts";
+    page !== "assets" &&
+    page !== "work-orders" &&
+    page !== "conflicts" &&
+    page !== "notifications";
   const [tip, setTip] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -516,8 +535,10 @@ export function Dock({
   if (nav === "bar") {
     const more = [...moreModules.map(moduleAt), ...below];
     const title =
-      [...modules.map(moduleAt), ...below].find((d) => d.current)?.label ??
-      manageLabel;
+      page === "notifications"
+        ? notificationsCopy.title
+        : ([...modules.map(moduleAt), ...below].find((d) => d.current)?.label ??
+          manageLabel);
     return (
       <>
         <header className="shell-narrow-head" data-theme="dark">
@@ -526,6 +547,27 @@ export function Dock({
           </div>
           <span className="narrow-title">{title}</span>
           {narrowStatus}
+          {bell ? (
+            <button
+              ref={bell.buttonRef}
+              type="button"
+              className={`notif-head-bell${page === "notifications" ? " is-active" : ""}`}
+              aria-label={
+                bell.badge
+                  ? notificationsCopy.bellLabel(bell.badge)
+                  : notificationsCopy.title
+              }
+              aria-current={page === "notifications" ? "page" : undefined}
+              onClick={bell.onPress}
+            >
+              <Icon id="bell" size={20} />
+              {bell.badge ? (
+                <span className="notif-badge" aria-hidden="true">
+                  {bell.badge}
+                </span>
+              ) : null}
+            </button>
+          ) : null}
           <button
             ref={badgeRef}
             type="button"
@@ -647,13 +689,41 @@ export function Dock({
           ))}
         </ul>
         <div className="dock-bottom">
-          {below.map((d, i) => tile(d, modules.length + 1 + i))}
+          {bell ? (
+            <DockButton
+              tooltip={{ title: notificationsCopy.title }}
+              label={
+                bell.badge ? notificationsCopy.bellLabel(bell.badge) : undefined
+              }
+              className={`dock-tile${page === "notifications" ? " is-active" : ""}`}
+              current={page === "notifications"}
+              order={modules.length + 1}
+              navItem
+              buttonRef={bell.buttonRef}
+              expanded={bell.open}
+              controls={bell.open ? bell.controls : undefined}
+              {...tipFor("notifications")}
+              tipOpen={tip === "notifications" && !bell.open}
+              onPress={bell.onPress}
+            >
+              <Icon id="bell" size={20} />
+              <span className="dock-label">{notificationsCopy.title}</span>
+              {bell.badge ? (
+                <span className="notif-badge" aria-hidden="true">
+                  {bell.badge}
+                </span>
+              ) : null}
+            </DockButton>
+          ) : null}
+          {below.map((d, i) =>
+            tile(d, modules.length + 1 + (bell ? 1 : 0) + i),
+          )}
           <div ref={menuAnchorRef} className="dock-account">
             <DockButton
               tooltip={{ title: person.name }}
               label={copy.accountLabel(person.name)}
               className="dock-avatar"
-              order={modules.length + 1 + below.length}
+              order={modules.length + 1 + (bell ? 1 : 0) + below.length}
               expanded={menuOpen}
               controls={menuOpen ? menuId : undefined}
               {...tipFor("account")}
