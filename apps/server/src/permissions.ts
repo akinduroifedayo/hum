@@ -376,6 +376,7 @@ export const ROUTE_RULES = {
   },
   // Rule 6: by kind, labour's money only by rule 7.
   "GET /api/assets/:id/cost": read,
+  "GET /api/assets/:id/cost/lines": read,
   "GET /api/locations/:id/cost": read,
   "PUT /api/work-orders/:id/readiness/:check": {
     kind: "action",

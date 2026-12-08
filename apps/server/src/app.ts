@@ -57,6 +57,7 @@ import {
   parseCloseOutChanges,
   parseCloseOutCommand,
   parseCloseOutSettingInput,
+  parseCostLinesQuery,
   parseDowntimeCommand,
   parseFlagCommand,
   parseHoldCommand,
@@ -2989,6 +2990,21 @@ export function createApp({
       const period = parseCostPeriod(c.req.query());
       if (!period) return c.json({ error: "bad_request" }, 400);
       const result = await labour.assetCost(req.personId, req.id, period);
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
+    app.get("/api/assets/:id/cost/lines", async (c) => {
+      const req = await labourRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const period = parseCostPeriod(c.req.query());
+      const query = parseCostLinesQuery(c.req.query());
+      if (!period || !query) return c.json({ error: "bad_request" }, 400);
+      const result = await labour.assetCostLines(
+        req.personId,
+        req.id,
+        period,
+        query,
+      );
       return "error" in result ? labourError(c, result) : c.json(result);
     });
 

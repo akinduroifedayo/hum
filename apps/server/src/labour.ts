@@ -3,6 +3,9 @@ import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
 import { currentLocale } from "@hum/i18n";
 import { forReader, t } from "@hum/i18n/server";
 import {
+  type AssetCostLines,
+  type AssetCostLinesQuery,
+  assetCostLines,
   type CategoryCorrection,
   costInPeriod,
   dayIn,
@@ -241,6 +244,13 @@ export interface LabourService {
     assetId: string,
     period: CostPeriod,
   ): Promise<PeriodCost | LabourError>;
+  /** The lines behind an asset's period cost, a page of groups at a time. */
+  assetCostLines(
+    personId: string,
+    assetId: string,
+    period: CostPeriod,
+    query: AssetCostLinesQuery,
+  ): Promise<AssetCostLines | LabourError>;
   /** A location's cost in a period: every work order in its tree (rule 6). */
   locationCost(
     personId: string,
@@ -395,6 +405,49 @@ async function costRows(db: Db, orders: string | readonly string[]) {
   }));
 }
 
+/**
+ * The live work orders in an asset's tree with a line in the period's site
+ * days, each with the asset in scope it counts under: the asset itself, or
+ * the child whose branch holds it. Time only counts when labour shows.
+ */
+async function periodWorkOrders(
+  db: Db,
+  assetId: string,
+  period: CostPeriod,
+  timeZone: string,
+  labour: boolean,
+) {
+  const res = await db.query<{
+    id: string;
+    code: string;
+    asset_id: string;
+    scope: string;
+  }>(
+    `WITH RECURSIVE tree AS (
+       SELECT id, id AS scope FROM asset WHERE id = $1
+       UNION
+       SELECT a.id, CASE WHEN tree.id = $1 THEN a.id ELSE tree.scope END
+       FROM asset a JOIN tree ON a.parent_id = tree.id
+       WHERE a.deleted_at IS NULL),
+     bounds AS (
+       SELECT $2::date::timestamp AT TIME ZONE $4::text AS lo,
+              ($3::date + 1)::timestamp AT TIME ZONE $4::text AS hi)
+     SELECT w.id, w.code, w.asset_id, tree.scope
+     FROM work_order w JOIN tree ON tree.id = w.asset_id, bounds
+     WHERE w.deleted_at IS NULL
+       AND (($5::boolean AND EXISTS (
+              SELECT 1 FROM work_order_time t WHERE t.work_order_id = w.id
+              AND t.started_at >= bounds.lo AND t.started_at < bounds.hi))
+         OR EXISTS (
+              SELECT 1 FROM work_order_other_cost o WHERE o.work_order_id = w.id
+              AND o.kind = 'added'
+              AND o.recorded_at >= bounds.lo AND o.recorded_at < bounds.hi))
+     ORDER BY w.id`,
+    [assetId, period.from, period.to, timeZone, labour],
+  );
+  return res.rows;
+}
+
 /** A work order's labour as `personId` may see it (rule 7), or null when they can't. */
 async function labourOf(
   db: Db,
@@ -494,6 +547,16 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     const held = await rolesAt(pool, personId, siteId);
     if (!mayDo(held, "readSiteRecords")) return null;
     return { site, held };
+  }
+
+  /** A live asset's site, when the person sees it. */
+  async function assetSite(personId: string, assetId: string) {
+    const found = await pool.query<{ site_id: string }>(
+      `SELECT a.site_id FROM asset a JOIN site s ON s.id = a.site_id
+       WHERE a.id = $2 AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+      [personId, assetId],
+    );
+    return found.rows[0]?.site_id ?? null;
   }
 
   /**
@@ -852,19 +915,73 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     },
 
     async assetCost(personId, assetId, period) {
-      const found = await pool.query<{ site_id: string }>(
-        `SELECT a.site_id FROM asset a JOIN site s ON s.id = a.site_id
-         WHERE a.id = $2 AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
-        [personId, assetId],
-      );
-      const asset = found.rows[0];
-      if (!asset) return { error: "not_found" };
+      const siteId = await assetSite(personId, assetId);
+      if (!siteId) return { error: "not_found" };
       return periodCost(
         personId,
-        asset.site_id,
+        siteId,
         await assetTreeWorkOrders(pool, assetId),
         period,
       );
+    },
+
+    async assetCostLines(personId, assetId, period, query) {
+      const siteId = await assetSite(personId, assetId);
+      const found = siteId ? await at(personId, siteId) : null;
+      if (!siteId || !found) return { error: "not_found" };
+      const setting = await readLabourSetting(pool, siteId);
+      const access = labourAccess(
+        { roles: heldList(found.held) },
+        setting.labour_cost_open,
+      );
+      const children = await pool.query<{ id: string }>(
+        `SELECT id FROM asset WHERE parent_id = $1 AND deleted_at IS NULL
+         ORDER BY name, id`,
+        [assetId],
+      );
+      const orders = await periodWorkOrders(
+        pool,
+        assetId,
+        period,
+        found.site.time_zone,
+        access.cost,
+      );
+      const ids = orders.map((o) => o.id);
+      const [timeRows, holdRows, costRowsRead, otherRows] = await Promise.all([
+        access.cost ? timeOf(pool, ids) : [],
+        access.cost ? holdsOf(pool, ids) : [],
+        access.cost ? costRows(pool, ids) : [],
+        otherCostRows(pool, ids),
+      ]);
+      const people = await pool.query<{ id: string; name: string }>(
+        "SELECT id, name FROM person WHERE id = ANY($1::uuid[])",
+        [[...new Set(timeRows.map((t) => t.person_id))]],
+      );
+      const names = new Map(people.rows.map((p) => [p.id, p.name]));
+      const times = byOrder(timeRows);
+      const holds = byOrder(holdRows);
+      const costs = byOrder(costRowsRead);
+      const other = byOrder(otherRows);
+      const now = new Date().toISOString();
+      return assetCostLines({
+        timeZone: found.site.time_zone,
+        ...period,
+        access,
+        scopes: [assetId, ...children.rows.map((c) => c.id)],
+        workOrders: orders.map((o) => ({
+          ...o,
+          labour: workOrderLabour({
+            sheet: timeSheet(times.get(o.id) ?? [], holds.get(o.id) ?? [], now),
+            costs: costs.get(o.id) ?? [],
+            categories: setting.categories,
+            names,
+            currency: found.site.currency,
+            access,
+          }),
+          other: otherCostLines(other.get(o.id) ?? []),
+        })),
+        query,
+      });
     },
 
     async locationCost(personId, locationId, period) {
