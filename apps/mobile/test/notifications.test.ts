@@ -614,7 +614,7 @@ describe("the notification list on the phone", () => {
     const feed = notificationFeed({ api, siteId: "s1", shelf });
     feed.markRead(["n1"]);
     await new Promise((resolve) => setImmediate(resolve));
-    assert.deepEqual(parseSaved(shelf.text)?.pendingRead, ["n1"]);
+    assert.deepEqual(parseSaved(shelf.text, "s1")?.pendingRead, ["n1"]);
     online = true;
     await feed.refresh();
     assert.deepEqual(reads, [["n1"], ["n1"]]);

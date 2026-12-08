@@ -12,9 +12,6 @@ export interface NotificationShelf {
   write(saved: SavedNotifications): Promise<void>;
 }
 
-/** Before each site kept its own copy, one file held every site's rows. */
-const LEGACY_NAME = "notifications.json";
-
 /**
  * One site's list in the person's own folder (Foundation rule 8), one file per
  * site, written beside its place and moved in whole, like the document copies.
@@ -33,8 +30,6 @@ export function phoneNotificationShelf(
       notificationsFolderName(server, personId),
     );
     folder.create({ idempotent: true, intermediates: true });
-    const legacy = new File(folder, LEGACY_NAME);
-    if (legacy.exists) legacy.delete();
   } catch (err) {
     console.warn("notification list not kept:", err);
     folder = null;
