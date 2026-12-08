@@ -46,6 +46,7 @@ import { useConflicts } from "../conflicts/useConflicts.ts";
 import type { ConflictsApi } from "../conflicts-api.ts";
 import { fieldReviews, queueOf, reviewOf } from "../conflicts-model.ts";
 import { deviceId, type KeyValueStore } from "../device.ts";
+import { DocumentDialog } from "../documents/DocumentDialog.tsx";
 import { DocumentsSection } from "../documents/DocumentsSection.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
 import { words as documentsCopy } from "../documents-copy.ts";
@@ -73,6 +74,20 @@ import { RowMenu } from "../locations/RowMenu.tsx";
 import { useAssets } from "../locations/useAssets.ts";
 import { useLocations } from "../locations/useLocations.ts";
 import type { LocationsApi } from "../locations-api.ts";
+import { NotificationsPage } from "../notifications/NotificationsPage.tsx";
+import { NotificationsPanel } from "../notifications/NotificationsPanel.tsx";
+import { useNotifications } from "../notifications/useNotifications.ts";
+import type {
+  NotificationsApi,
+  NotificationView,
+} from "../notifications-api.ts";
+import {
+  badgeText,
+  hasInbox,
+  type RecordTarget,
+  recordTarget,
+  type WaitingView,
+} from "../notifications-model.ts";
 import { PeoplePage } from "../people/PeoplePage.tsx";
 import type { PeopleApi } from "../people-api.ts";
 import { peopleCopy } from "../people-copy.ts";
@@ -167,6 +182,7 @@ export function Shell({
   audit,
   labels,
   conflicts: conflictsProp,
+  notifications: notificationsProp,
   ai,
   flags: flagsProp,
   workOrders,
@@ -190,6 +206,8 @@ export function Shell({
   labels?: ShellLabels;
   /** The Conflict Inbox (#76): the dock destination, the status bar's count and records' Needs review. */
   conflicts?: { api: ConflictsApi };
+  /** The notification inbox (#413): the sidebar bell, its panel and the full list. */
+  notifications?: { api: NotificationsApi };
   /** Settings › AI (#164) for an Admin at the open site. */
   ai?: { api: AiApi };
   /** Equipment flags (#98): Flags to handle, Your flags and Flag equipment. */
@@ -326,7 +344,17 @@ export function Shell({
     online: sites.online,
     onSignedOut: sites.onSitesChanged,
   });
+  const [panelOpen, setPanelOpen] = useState(false);
+  const notificationsShown = panelOpen || page === "notifications";
   const mayInbox = maySettle || (conflicts.view?.refused.length ?? 0) > 0;
+  // A Requester has no notification inbox (Notifications rule 1).
+  const notifications = useNotifications({
+    api: notificationsProp?.api,
+    enabled: hasInbox(session),
+    open: notificationsShown,
+    online: sites.online,
+    onSignedOut: sites.onSitesChanged,
+  });
   const reviewCount =
     mayInbox && conflicts.view
       ? queueOf(conflicts.view, assetTypes.identity.personId, "everyone")
@@ -456,16 +484,18 @@ export function Shell({
           ? "assets"
           : page === "conflicts" && !mayInbox
             ? "assets"
-            : (page === "ai" && !mayAi) ||
-                (page === "priority" && !mayPriority) ||
-                (page === "hold-reasons" && !mayPriority) ||
-                (page === "close-out" && !mayPriority) ||
-                (page === "request-links" && !mayRequestLinks) ||
-                (page === "crews" && !mayCrews)
-              ? managesSites(session)
-                ? "sites"
-                : "assets"
-              : page;
+            : page === "notifications" && !notifications.inbox
+              ? "assets"
+              : (page === "ai" && !mayAi) ||
+                  (page === "priority" && !mayPriority) ||
+                  (page === "hold-reasons" && !mayPriority) ||
+                  (page === "close-out" && !mayPriority) ||
+                  (page === "request-links" && !mayRequestLinks) ||
+                  (page === "crews" && !mayCrews)
+                ? managesSites(session)
+                  ? "sites"
+                  : "assets"
+                : page;
   // Names for a work order plan clash in the Inbox: people, shifts, crews (#157).
   const [planNames, setPlanNames] = useState<ReadonlyMap<string, string>>(
     () => new Map(),
@@ -521,6 +551,84 @@ export function Shell({
     setFlagList(list);
     if (compact) closeTray();
   };
+  // Notifications (#413): the sidebar bell, its panel and the full list.
+  const [notificationsBack, setNotificationsBack] =
+    useState<ShellPage>("assets");
+  const bellRef = useRef<HTMLButtonElement>(null);
+  const [openDocument, setOpenDocument] = useState<string | null>(null);
+  const [requestsOpening, setRequestsOpening] = useState(false);
+  const clearRequestsOpening = useCallback(() => setRequestsOpening(false), []);
+  useEffect(() => {
+    if (nav === "bar") setPanelOpen(false);
+  }, [nav]);
+  const openTarget = (target: RecordTarget) => {
+    if (target.kind === "work_order") openWorkOrder(target.id);
+    else if (target.kind === "document") setOpenDocument(target.id);
+    else {
+      setPage("assets");
+      openFlagList(target.list);
+    }
+  };
+  const openTargetRef = useRef(openTarget);
+  openTargetRef.current = openTarget;
+  // A record at another site opens once Hum has switched to that site.
+  const [pendingRecord, setPendingRecord] = useState<{
+    siteId: string;
+    target: RecordTarget;
+  } | null>(null);
+  useEffect(() => {
+    if (!pendingRecord || pendingRecord.siteId !== site.id) return;
+    setPendingRecord(null);
+    openTargetRef.current(pendingRecord.target);
+  }, [pendingRecord, site.id]);
+  const openNotification = (row: NotificationView) => {
+    notifications.markRead(row);
+    setPanelOpen(false);
+    const target = recordTarget(row);
+    if (!target) return;
+    const elsewhere =
+      row.site_id !== null &&
+      row.site_id !== site.id &&
+      session.sites.some((s) => s.id === row.site_id)
+        ? row.site_id
+        : null;
+    guard(() =>
+      leavePage(() => {
+        if (elsewhere === null) openTarget(target);
+        else {
+          setPendingRecord({ siteId: elsewhere, target });
+          sites.onSwitchSite(elsewhere);
+        }
+      }),
+    );
+  };
+  const openWaiting = (key: WaitingView["key"]) => {
+    setPanelOpen(false);
+    guard(() =>
+      leavePage(() => {
+        if (key === "conflicts") openInbox(null);
+        else {
+          setRequestsOpening(true);
+          setPage("work-orders");
+        }
+      }),
+    );
+  };
+  const openNotificationsPage = () => {
+    setPanelOpen(false);
+    if (page === "notifications") return;
+    guard(() =>
+      leavePage(() => {
+        setNotificationsBack(page);
+        setPage("notifications");
+      }),
+    );
+  };
+  const pressBell = () => {
+    if (nav === "bar" || page === "notifications") openNotificationsPage();
+    else setPanelOpen((open) => !open);
+  };
+
   const selectedPlace = locations.state.selected;
   const activeAssetId = assets.activeAsset?.id;
   // biome-ignore lint/correctness/useExhaustiveDependencies: opening a place or an asset leaves the flag list.
@@ -935,6 +1043,17 @@ export function Shell({
             }
             onSignOut={() => guard(() => leavePage(onSignOut))}
             inbox={mayInbox}
+            bell={
+              notifications.inbox
+                ? {
+                    badge: badgeText(notifications.unread),
+                    open: panelOpen,
+                    controls: "notifications-panel",
+                    buttonRef: bellRef,
+                    onPress: pressBell,
+                  }
+                : null
+            }
             narrowStatus={nav === "bar" ? statusBar : undefined}
           />
           {settings === "work-orders" && workOrders ? (
@@ -959,6 +1078,8 @@ export function Shell({
               onRefused={sites.onSitesChanged}
               opening={workOrderOpening}
               onOpened={clearWorkOrderOpening}
+              requestsOpening={requestsOpening}
+              onRequestsOpened={clearRequestsOpening}
               onDowntimeChanged={assets.reload}
               onCrews={mayCrews ? () => setPage("crews") : undefined}
               {...(documents ? { documents: documents.api } : {})}
@@ -991,6 +1112,14 @@ export function Shell({
               }
               notify={notify}
               onOpenRecord={openConflictRecord}
+            />
+          ) : settings === "notifications" ? (
+            <NotificationsPage
+              notifications={notifications}
+              timeZone={site.time_zone}
+              onBack={() => setPage(notificationsBack)}
+              onOpenRow={openNotification}
+              onOpenWaiting={openWaiting}
             />
           ) : settings === "audit" && audit ? (
             <AuditTrailPage
@@ -1420,6 +1549,27 @@ export function Shell({
           )}
           {settings !== "assets" || inSheet ? null : rail}
           {nav === "sidebar" ? statusBar : null}
+          {notifications.inbox && nav === "sidebar" ? (
+            <NotificationsPanel
+              open={panelOpen}
+              notifications={notifications}
+              timeZone={site.time_zone}
+              bellRef={bellRef}
+              onClose={() => setPanelOpen(false)}
+              onOpenFullList={openNotificationsPage}
+              onOpenRow={openNotification}
+              onOpenWaiting={openWaiting}
+            />
+          ) : null}
+          {openDocument && documents ? (
+            <DocumentDialog
+              api={documents.api}
+              documentId={openDocument}
+              online={sites.online}
+              notify={notify}
+              onClose={() => setOpenDocument(null)}
+            />
+          ) : null}
           {settings !== "assets" ? null : (
             <>
               <RowMenu

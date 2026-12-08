@@ -1,0 +1,59 @@
+import { Directory, File, Paths } from "expo-file-system";
+import { notificationsFolderName } from "../sync/person-store.ts";
+import {
+  parseSaved,
+  type SavedNotifications,
+  savedText,
+} from "./notifications.ts";
+
+/** Where a person's notification list waits for the next time Hum can't be reached. */
+export interface NotificationShelf {
+  read(): SavedNotifications | null;
+  write(saved: SavedNotifications): Promise<void>;
+}
+
+const NAME = "notifications.json";
+
+/**
+ * The list in the person's own folder (Foundation rule 8), written beside its
+ * place and moved in whole, like the document copies. A phone that can't
+ * keep it shows the live list only.
+ */
+export function phoneNotificationShelf(
+  server: string,
+  personId: string,
+): NotificationShelf {
+  let folder: Directory | null = null;
+  try {
+    folder = new Directory(
+      Paths.document,
+      notificationsFolderName(server, personId),
+    );
+    folder.create({ idempotent: true, intermediates: true });
+  } catch (err) {
+    console.warn("notification list not kept:", err);
+    folder = null;
+  }
+  return {
+    read() {
+      if (!folder) return null;
+      try {
+        const file = new File(folder, NAME);
+        return file.exists ? parseSaved(file.textSync()) : null;
+      } catch {
+        return null;
+      }
+    },
+    async write(saved) {
+      if (!folder) return;
+      try {
+        const part = new File(folder, `${NAME}.part`);
+        if (part.exists) part.delete();
+        await part.write(savedText(saved));
+        part.moveSync(new File(folder, NAME), { overwrite: true });
+      } catch (err) {
+        console.warn("notification list not kept:", err);
+      }
+    },
+  };
+}

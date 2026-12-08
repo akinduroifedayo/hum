@@ -10,6 +10,7 @@ import {
   type Keep,
   MAX_REJECT_REASON_LENGTH,
   parseConflictCommand,
+  type Role,
   rejectReasonProblem,
   spokenText,
   WORK_ORDER_ENTRY_TABLES,
@@ -63,6 +64,13 @@ import {
   type RecordRef,
   shownAt,
 } from "./model.ts";
+import {
+  InboxHome,
+  type InboxList,
+  type PhoneNotifications,
+  PushIn,
+} from "./NotificationFeed";
+import type { RowTarget } from "./notifications.ts";
 
 type Clash = Extract<InboxItem, { kind: "clash" }>;
 
@@ -93,6 +101,15 @@ interface Props {
   actions: InboxActions;
   /** Triage (#168): only for a person who triages requests; hidden otherwise. */
   requests?: PhoneRequests | undefined;
+  held: readonly Role[];
+  siteId: string;
+  /** The list a *Waiting for you* row opened, or null for the tab's first screen (#409). */
+  list: InboxList | null;
+  onList: (list: InboxList) => void;
+  /** The person's notification feed; left out where they have none. */
+  feed?: PhoneNotifications | undefined;
+  /** A feed row was tapped: open its record, or wait for it to arrive. */
+  onTarget: (target: RowTarget) => void;
 }
 
 function useTicking(on: boolean): number {
@@ -116,6 +133,12 @@ export function InboxTab({
   nameOf,
   actions,
   requests,
+  held,
+  siteId,
+  list,
+  onList,
+  feed,
+  onTarget,
 }: Props) {
   const now = useTicking(
     inbox.items.some(
@@ -218,30 +241,54 @@ export function InboxTab({
       </View>
     );
 
-  if (
-    items.length === 0 &&
-    review.length === 0 &&
-    inbox.sent.length === 0 &&
-    (requests?.data.rows.length ?? 0) === 0
-  )
+  if (list === null)
     return (
       <>
         {notice}
-        <EmptyState
-          icon="check"
-          title={copy.emptyTitle}
-          body={copy.emptyBody}
-          action={null}
+        <InboxHome
+          held={held}
+          inbox={inbox}
+          requests={requests?.data}
+          siteId={siteId}
+          timeZone={timeZone}
+          feed={feed}
+          onList={onList}
+          onTarget={onTarget}
         />
       </>
     );
 
+  const nothing = (
+    <EmptyState
+      icon="check"
+      title={copy.emptyTitle}
+      body={copy.emptyBody}
+      action={null}
+    />
+  );
+
+  if (list === "requests")
+    return (
+      <PushIn>
+        {requests && requests.data.rows.length > 0 ? (
+          <RequestsSection requests={requests} now={now} onOpen={onOpen} />
+        ) : (
+          nothing
+        )}
+      </PushIn>
+    );
+
+  if (items.length === 0 && review.length === 0 && inbox.sent.length === 0)
+    return (
+      <PushIn>
+        {notice}
+        {nothing}
+      </PushIn>
+    );
+
   return (
-    <>
+    <PushIn>
       {notice}
-      {requests ? (
-        <RequestsSection requests={requests} now={now} onOpen={onOpen} />
-      ) : null}
       {items.length > 0 ? (
         <Section
           title={inbox.discardOnly ? copy.notAppliedYours : copy.section}
@@ -299,7 +346,7 @@ export function InboxTab({
           ))}
         </LateSection>
       ) : null}
-    </>
+    </PushIn>
   );
 }
 

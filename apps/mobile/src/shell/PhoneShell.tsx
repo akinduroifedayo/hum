@@ -37,9 +37,20 @@ import {
   type PhoneFlags,
 } from "../flags/FlagsScreen";
 import { flagTipShows } from "../flags/tip.ts";
-import { inboxCopy } from "../inbox/copy.ts";
+import { inboxCopy, notificationCopy } from "../inbox/copy.ts";
 import { type InboxActions, InboxTab } from "../inbox/InboxTab";
-import { hasInbox, type Inbox } from "../inbox/model.ts";
+import { hasInbox, type Inbox, type RecordRef } from "../inbox/model.ts";
+import {
+  FetchingRecord,
+  type InboxList,
+  type PhoneNotifications,
+} from "../inbox/NotificationFeed";
+import {
+  inboxBadge,
+  type RowTarget,
+  siteRows,
+  unreadCount,
+} from "../inbox/notifications.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { BackButton } from "../people/ui";
 import { buttonLook } from "../primitives.ts";
@@ -82,7 +93,7 @@ import { BarPill, BarText } from "./parts";
 import { SiteSheet } from "./SiteSheet";
 import { shortName } from "./session.ts";
 import type { ManageOverlay } from "./sheet.ts";
-import { shownSyncError, syncPill } from "./sync.ts";
+import { type SyncPill, shownSyncError, syncPill } from "./sync.ts";
 import {
   defaultTab,
   guestTabs,
@@ -147,10 +158,13 @@ function InboxBar({
   back,
   background,
   onBack,
+  pill,
 }: {
   back: string;
   background: string;
   onBack: () => void;
+  /** The fetching screen's own pill in the sync pill's place (#409 rule 9). */
+  pill?: SyncPill | undefined;
 }) {
   const { colors, platform, fontScale } = useShell();
   const status = useShellStatus();
@@ -160,7 +174,7 @@ function InboxBar({
     fontScale,
     windowWidth: width,
     actions: false,
-    pillLabel: syncPill(status.sync).label,
+    pillLabel: (pill ?? syncPill(status.sync)).label,
   });
   return (
     <View style={[styles.inboxNavigation, { backgroundColor: background }]}>
@@ -173,7 +187,7 @@ function InboxBar({
       >
         {back}
       </HumText>
-      <BarPill fit={layout.pill} />
+      <BarPill fit={layout.pill} pill={pill} />
     </View>
   );
 }
@@ -306,6 +320,40 @@ function HeaderTitle({
   );
 }
 
+export interface TabBadge {
+  count: number;
+  tone: "crimson" | "neutral";
+}
+
+function TabBadgeView({
+  badge,
+  maxScale,
+}: {
+  badge: TabBadge;
+  maxScale: number;
+}) {
+  const { colors } = useShell();
+  const crimson = badge.tone === "crimson";
+  return (
+    <View
+      style={[
+        styles.badge,
+        { backgroundColor: crimson ? colors.redline : colors.textPrimary },
+      ]}
+    >
+      <HumText
+        type="meta"
+        mono
+        maxScale={maxScale}
+        color={crimson ? colors.textOnFill : colors.surface}
+        style={crimson ? undefined : styles.neutralBadgeText}
+      >
+        {badge.count.toLocaleString("en-US")}
+      </HumText>
+    </View>
+  );
+}
+
 function TabItems({
   items,
   active,
@@ -316,8 +364,11 @@ function TabItems({
   /** The tabs this person sees (`tabsFor`). */
   items: readonly Tab[];
   active: TabId;
-  /** A crimson count on a tab, such as the Inbox's items to review. */
-  badges: Partial<Record<TabId, number>>;
+  /**
+   * A tab's one badge (#409): crimson for the Inbox's items to review,
+   * otherwise neutral (ink fill, sheet-coloured mono 11).
+   */
+  badges: Partial<Record<TabId, TabBadge | null>>;
   onSelect: (tab: TabId) => void;
   onMessage: (message: string) => void;
 }) {
@@ -372,18 +423,10 @@ function TabItems({
               ) : null}
               <Icon name={tabIcons[tab.id]} color={color} />
               {badges[tab.id] ? (
-                <View
-                  style={[styles.badge, { backgroundColor: colors.redline }]}
-                >
-                  <HumText
-                    type="meta"
-                    mono
-                    maxScale={tabLabelMaxScale[platform]}
-                    color={colors.textOnFill}
-                  >
-                    {badges[tab.id]?.toLocaleString("en-US")}
-                  </HumText>
-                </View>
+                <TabBadgeView
+                  badge={badges[tab.id] as TabBadge}
+                  maxScale={tabLabelMaxScale[platform]}
+                />
               ) : null}
             </View>
             <HumText
@@ -809,6 +852,8 @@ export interface PhoneShellProps {
     actions: Omit<InboxActions, "openRecord">;
     /** The Requests section (#168): left out for anyone who doesn't triage. */
     requests?: PhoneRequests | undefined;
+    /** The notification feed (#409); left out for anyone without one. */
+    feed?: PhoneNotifications | undefined;
   };
   sheetFooter?: ReactNode;
   /** Equipment flags at the open site (#98); left out where the person may neither flag nor handle. */
@@ -866,6 +911,10 @@ function Frame({
   const [dismissedError, setDismissedError] = useState<number | null>(null);
   const [barHeight, setBarHeight] = useState(0);
   const [inboxId, setInboxId] = useState<string | null>(null);
+  // The list a Waiting for you row opened, and a record a feed row is
+  // waiting for (#409).
+  const [inboxList, setInboxList] = useState<InboxList | null>(null);
+  const [fetching, setFetching] = useState<RecordRef | null>(null);
   // The flag screens belong to the flags scope they opened in: a site switch
   // or a role change closes them, history and all (#98).
   const flagsKey = flags
@@ -1060,9 +1109,15 @@ function Frame({
   }, [tip, tipAnchored, tipMemory, onAssetPage, slotIsFlag, covered]);
   useEffect(() => onAssetsVisible(tab === "assets"), [onAssetsVisible, tab]);
   const inboxShown = hasInbox(held);
+  const leaveInbox = () => {
+    setInboxId(null);
+    setInboxList(null);
+    setFetching(null);
+  };
   const selectTab = (id: TabId) => {
     if (id === "inbox" && !inboxShown) return;
-    if (id !== "inbox") setInboxId(null);
+    // Another tab, or the Inbox tab again, returns the Inbox to its first screen.
+    if (id !== "inbox" || tab === "inbox") leaveInbox();
     setTab(id);
     setLater(null);
   };
@@ -1070,6 +1125,8 @@ function Frame({
   useEffect(() => {
     if (tab === "inbox" && !inboxShown) {
       setInboxId(null);
+      setInboxList(null);
+      setFetching(null);
       setTab(defaultTab);
     }
   }, [tab, inboxShown]);
@@ -1085,10 +1142,88 @@ function Frame({
         id: requestItemId(r.request.id),
       })),
     ].some((item) => item.id === inboxId);
-  const inboxBack = inbox.data.review.some((item) => item.id === inboxId)
-    ? inboxCopy.reviewQueue
-    : tabById("inbox").label;
-  useBack(() => setInboxId(null), inboxDetail);
+  const inboxBack = !inboxDetail
+    ? notificationCopy.inbox
+    : inbox.data.review.some((item) => item.id === inboxId)
+      ? inboxCopy.reviewQueue
+      : inboxList === "requests"
+        ? notificationCopy.requests
+        : inboxList === "conflicts"
+          ? notificationCopy.conflicts
+          : tabById("inbox").label;
+  const inboxFetching = tab === "inbox" && fetching !== null;
+  const inboxPushed =
+    inboxDetail || inboxFetching || (tab === "inbox" && inboxList !== null);
+  const inboxPop = () => {
+    if (inboxDetail) setInboxId(null);
+    else if (inboxFetching) setFetching(null);
+    else setInboxList(null);
+  };
+  useBack(inboxPop, inboxPushed);
+
+  const openInboxRecord = (record: RecordRef) => {
+    if (record.table === "equipment_flag") {
+      setFlagsOpen({ kind: "detail", id: record.id });
+      return;
+    }
+    if (record.table === "work_order") {
+      setWorkOrderOpen({ kind: "page", id: record.id });
+      return;
+    }
+    if (record.table === "asset") assets.openAsset(record.id);
+    else assets.open(record.id);
+    selectTab("assets");
+  };
+  const feed = inbox.feed;
+  const openTarget = (target: RowTarget) => {
+    if (target.kind === "none") return;
+    const { kind: _kind, ...record } = target;
+    if (target.kind === "open") openInboxRecord(record);
+    else {
+      setFetching(record);
+      feed?.fetchRecord();
+    }
+  };
+  // The record a feed row waits for opens by itself when it lands (rule 9).
+  const arrived =
+    fetching !== null &&
+    (feed?.recordOnPhone(fetching.table, fetching.id) ?? false);
+  useEffect(() => {
+    if (!arrived || !fetching) return;
+    setFetching(null);
+    openInboxRecord(fetching);
+  }, [arrived]);
+  const fetchingPill: SyncPill | undefined =
+    inboxFetching && fetching && feed?.online
+      ? {
+          label: notificationCopy.fetchingPill(fetching.code ?? fetching.name),
+          word: notificationCopy.fetchingWord,
+          tone: "focus",
+          spokenLabel: notificationCopy.fetchingPill(
+            fetching.code ?? fetching.name,
+          ),
+        }
+      : undefined;
+  const tabBadge = inboxBadge({
+    needsReview: inbox.data.needsReview,
+    unread: unreadCount(siteRows(feed?.state.saved?.rows ?? [], site.id)),
+    requestsWaiting: inbox.requests?.data.toDecide ?? 0,
+  });
+  // Android says a failed refresh in a Snackbar, with Try again (#409 states).
+  const failures = feed?.state.failures ?? 0;
+  useEffect(() => {
+    if (failures === 0 || ios || tab !== "inbox" || !feed) return;
+    setLater({
+      text: notificationCopy.snackbar,
+      action: {
+        label: notificationCopy.tryAgain,
+        onPress: () => {
+          setLater(null);
+          feed.refresh();
+        },
+      },
+    });
+  }, [failures]);
 
   const error = todaySource ? null : shownSyncError(status, dismissedError);
 
@@ -1242,11 +1377,12 @@ function Frame({
         ) : (
           <>
             <View style={{ paddingTop: topInset + spacing.sm }}>
-              {inboxDetail ? (
+              {inboxPushed ? (
                 <InboxBar
                   back={inboxBack}
                   background={pageColor}
-                  onBack={() => setInboxId(null)}
+                  onBack={inboxPop}
+                  pill={fetchingPill}
                 />
               ) : (
                 <View style={styles.header}>
@@ -1255,7 +1391,15 @@ function Frame({
               )}
             </View>
             <ScrollView
-              key={inboxDetail ? inboxId : site.id}
+              key={
+                inboxDetail
+                  ? inboxId
+                  : inboxFetching
+                    ? `fetching-${fetching?.id}`
+                    : tab === "inbox" && inboxList
+                      ? `${site.id}-${inboxList}`
+                      : site.id
+              }
               refreshControl={
                 todaySource ? (
                   <RefreshControl
@@ -1268,13 +1412,13 @@ function Frame({
               contentContainerStyle={[
                 styles.body,
                 {
-                  paddingTop: inboxDetail ? spacing.lg : 0,
+                  paddingTop: inboxPushed ? spacing.lg : 0,
                   paddingBottom:
                     messagesBottom - scrollEndInset + spacing["3xl"],
                 },
               ]}
             >
-              {inboxDetail || todaySource ? null : (
+              {inboxPushed || todaySource ? null : (
                 <View style={styles.scrolledTitle}>
                   <HeaderTitle {...headerProps} />
                 </View>
@@ -1326,6 +1470,11 @@ function Frame({
                   session={{ ...session, guest }}
                   onSignOut={onSignOut}
                 />
+              ) : inboxFetching && fetching ? (
+                <FetchingRecord
+                  code={fetching.code ?? fetching.name}
+                  onBack={() => setFetching(null)}
+                />
               ) : (
                 <InboxTab
                   inbox={inbox.data}
@@ -1337,22 +1486,13 @@ function Frame({
                   siteName={site.name}
                   nameOf={inbox.nameOf}
                   requests={inbox.requests}
-                  actions={{
-                    ...inbox.actions,
-                    openRecord: (record) => {
-                      if (record.table === "equipment_flag") {
-                        setFlagsOpen({ kind: "detail", id: record.id });
-                        return;
-                      }
-                      if (record.table === "work_order") {
-                        setWorkOrderOpen({ kind: "page", id: record.id });
-                        return;
-                      }
-                      if (record.table === "asset") assets.openAsset(record.id);
-                      else assets.open(record.id);
-                      selectTab("assets");
-                    },
-                  }}
+                  held={held}
+                  siteId={site.id}
+                  list={inboxList}
+                  onList={setInboxList}
+                  feed={feed}
+                  onTarget={openTarget}
+                  actions={{ ...inbox.actions, openRecord: openInboxRecord }}
                 />
               )}
             </ScrollView>
@@ -1434,7 +1574,7 @@ function Frame({
               <TabItems
                 items={shownTabs}
                 active={tab}
-                badges={{ inbox: inbox.data.needsReview }}
+                badges={{ inbox: tabBadge }}
                 onSelect={selectTab}
                 onMessage={showMessage}
               />
@@ -1485,7 +1625,7 @@ function Frame({
               <TabItems
                 items={shownTabs}
                 active={tab}
-                badges={{ inbox: inbox.data.needsReview }}
+                badges={{ inbox: tabBadge }}
                 onSelect={selectTab}
                 onMessage={showMessage}
               />
@@ -1656,6 +1796,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     alignItems: "center",
   },
+  neutralBadgeText: { fontSize: 11 },
   selectedLabel: { fontWeight: "600" },
   regular: { fontWeight: "400" },
   iosBottom: {

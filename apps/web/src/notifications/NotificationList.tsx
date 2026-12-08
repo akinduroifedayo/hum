@@ -1,0 +1,338 @@
+import { type NotificationFilter, notificationFilters } from "@hum/session";
+import { iconSize } from "@hum/tokens";
+import { useId, useState } from "react";
+import type { NotificationView } from "../notifications-api.ts";
+import { notificationsCopy as words } from "../notifications-copy.ts";
+import {
+  badgeText,
+  groupByDay,
+  kindIcon,
+  rowText,
+  type WaitingView,
+  waitingRows,
+  whatText,
+  whenText,
+  whoText,
+} from "../notifications-model.ts";
+import { Icon } from "../shell/Icon.tsx";
+import { copy } from "../shell-model.ts";
+import type { Notifications } from "./useNotifications.ts";
+
+/** Who · when, with the site clock in mono. */
+function Meta({
+  who,
+  when,
+}: {
+  who: string | null;
+  when: { text: string; clock: boolean };
+}) {
+  const time = when.clock ? (
+    <span className="notif-clock">{when.text}</span>
+  ) : (
+    when.text
+  );
+  return (
+    <span className="notif-meta">
+      {who ? (
+        <>
+          {who}
+          {" · "}
+          {time}
+        </>
+      ) : (
+        time
+      )}
+    </span>
+  );
+}
+
+function Row({
+  row,
+  now,
+  timeZone,
+  onOpen,
+}: {
+  row: NotificationView;
+  now: Date;
+  timeZone: string;
+  onOpen: (row: NotificationView) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const text = rowText(row, now, timeZone);
+  const updatesId = useId();
+  return (
+    <li className={`notif-row${row.unread ? " is-unread" : ""}`}>
+      <button
+        type="button"
+        className="notif-row-main"
+        onClick={() => onOpen(row)}
+      >
+        <span className="notif-kind">
+          <Icon id={text.icon} size={iconSize.small} />
+        </span>
+        <span className="notif-body">
+          <span className="notif-head">
+            {text.code ? (
+              <span className="hum-tag-id notif-tag">{text.code}</span>
+            ) : null}
+            <span className="notif-title">{text.title}</span>
+          </span>
+          {text.grouped ? null : (
+            <span className="notif-what">{text.what}</span>
+          )}
+          <Meta who={text.who} when={text.when} />
+        </span>
+        <span className="notif-trail">
+          {row.unread ? (
+            <span className="notif-dot">
+              <span className="sr-only">{words.unread}</span>
+            </span>
+          ) : null}
+        </span>
+      </button>
+      {text.grouped ? (
+        <>
+          <button
+            type="button"
+            className="notif-updates"
+            aria-expanded={expanded}
+            aria-controls={expanded ? updatesId : undefined}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            {text.what}
+            <Icon id="chevron-down" size={iconSize.compact} />
+          </button>
+          {expanded ? (
+            <ul id={updatesId} className="notif-items">
+              {row.items.map((item, i) => {
+                const when = whenText(item.at, now, timeZone);
+                const who = whoText(item.actor);
+                return (
+                  <li key={i} className="notif-item">
+                    <span className="notif-kind">
+                      <Icon
+                        id={kindIcon(item.what.kind, item.what.params)}
+                        size={iconSize.compact}
+                      />
+                    </span>
+                    <span className="notif-item-text">
+                      <span className="notif-what">{whatText(item.what)}</span>
+                      {who ? <span className="notif-meta">{who}</span> : null}
+                    </span>
+                    <span
+                      className={`notif-meta${when.clock ? " notif-clock" : ""}`}
+                    >
+                      {when.text}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </>
+      ) : null}
+    </li>
+  );
+}
+
+function Waiting({
+  rows,
+  onOpen,
+}: {
+  rows: WaitingView[];
+  onOpen: (key: WaitingView["key"]) => void;
+}) {
+  const headingId = useId();
+  return (
+    <section className="notif-section" aria-labelledby={headingId}>
+      <h3 id={headingId} className="notif-group">
+        {words.waiting}
+      </h3>
+      <ul className="notif-waiting">
+        {rows.map((row) => (
+          <li key={row.key}>
+            <button
+              type="button"
+              className="notif-waiting-row"
+              onClick={() => onOpen(row.key)}
+            >
+              <span className="notif-waiting-icon">
+                <Icon
+                  id={row.key === "requests" ? "status-requested" : "alert"}
+                  size={iconSize.small}
+                />
+              </span>
+              <span className="notif-body">
+                <span className="notif-waiting-label">{row.label}</span>
+                <span className="notif-meta">{row.sub}</span>
+              </span>
+              {row.count > 0 ? (
+                <span
+                  className={`notif-count${row.tone === "redline" ? " is-redline" : ""}`}
+                >
+                  {row.count}
+                </span>
+              ) : null}
+              <Icon id="chevron-right" size={iconSize.small} />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Skeleton() {
+  return (
+    <ul className="notif-skeleton" aria-hidden="true">
+      {[0, 1, 2, 3].map((i) => (
+        <li key={i} className="notif-skeleton-row">
+          <span className="skeleton notif-skeleton-icon" />
+          <span className="notif-skeleton-lines">
+            <span className="skeleton" style={{ width: "70%" }} />
+            <span className="skeleton" style={{ width: "45%" }} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** `Notifications didn't load` / `Hum couldn't reach the list.` + `Try again`, with no skeletons behind it. */
+export function LoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="notif-error" role="alert">
+      <Icon id="alert" size={iconSize.small} />
+      <p>
+        <span className="notif-error-title">{words.loadFailed}</span>{" "}
+        {words.loadFailedBody}{" "}
+        <button type="button" className="notif-link" onClick={onRetry}>
+          {words.tryAgain}
+        </button>
+      </p>
+    </div>
+  );
+}
+
+/**
+ * The inbox the panel and the page both show: filters, Waiting for you, then
+ * the feed grouped Today / Earlier.
+ */
+export function NotificationList({
+  notifications: n,
+  timeZone,
+  onOpenRow,
+  onOpenWaiting,
+}: {
+  notifications: Notifications;
+  timeZone: string;
+  onOpenRow: (row: NotificationView) => void;
+  onOpenWaiting: (key: WaitingView["key"]) => void;
+}) {
+  const { feed } = n;
+  const ids = useId();
+  const now = new Date();
+  if (feed.load === "failed") return <LoadError onRetry={n.retry} />;
+  const unread = badgeText(n.unread);
+  const label = (filter: NotificationFilter) =>
+    filter === "unread" && unread
+      ? words.unreadCount(unread)
+      : words.filters[filter];
+  const waiting = waitingRows(n.waiting, copy.conflictInbox, now);
+  const groups = groupByDay(feed.rows, now, timeZone);
+  return (
+    <>
+      {/* biome-ignore lint/a11y/useSemanticElements: a pressed-button group, as the kit's segmented control. */}
+      <div
+        className="hum-segmented notif-filters"
+        role="group"
+        aria-label={words.filterLabel}
+      >
+        {notificationFilters.map((filter) => (
+          <button
+            key={filter}
+            type="button"
+            aria-pressed={feed.filter === filter}
+            onClick={() => n.setFilter(filter)}
+          >
+            {label(filter)}
+          </button>
+        ))}
+      </div>
+      {feed.load === "loading" ? (
+        <div
+          className="notif-loading"
+          role="status"
+          aria-busy="true"
+          aria-label={words.loading}
+        >
+          {n.skeleton ? <Skeleton /> : null}
+        </div>
+      ) : (
+        <>
+          {waiting.length > 0 ? (
+            <Waiting rows={waiting} onOpen={onOpenWaiting} />
+          ) : null}
+          {groups.length === 0 ? (
+            <div className="notif-empty">
+              <Icon id="bell" size={iconSize.prominent} />
+              <p className="notif-empty-title">{words.emptyTitle}</p>
+              <p className="notif-empty-body">
+                {words.emptyBody} {words.emptyWaiting}
+              </p>
+              {/* `Choose what reaches you` opens Your account › Notifications,
+                  which ships in the next PR (#413). */}
+            </div>
+          ) : (
+            groups.map((group) => (
+              <section
+                key={group.key}
+                className="notif-section"
+                aria-labelledby={`${ids}-${group.key}`}
+              >
+                <h3 id={`${ids}-${group.key}`} className="notif-group">
+                  {group.label}
+                </h3>
+                <ul className="notif-rows">
+                  {group.rows.map((row) => (
+                    <Row
+                      key={row.id}
+                      row={row}
+                      now={now}
+                      timeZone={timeZone}
+                      onOpen={onOpenRow}
+                    />
+                  ))}
+                </ul>
+              </section>
+            ))
+          )}
+          {feed.next !== null ? (
+            feed.more === "failed" ? (
+              <div className="notif-more" role="alert">
+                <p>{words.olderFailed}</p>
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={n.loadMore}
+                >
+                  {words.tryAgain}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary notif-more"
+                aria-busy={feed.more === "loading" ? true : undefined}
+                disabled={feed.more === "loading"}
+                onClick={n.loadMore}
+              >
+                {feed.more === "loading" ? words.loadingOlder : words.loadOlder}
+              </button>
+            )
+          ) : null}
+        </>
+      )}
+    </>
+  );
+}

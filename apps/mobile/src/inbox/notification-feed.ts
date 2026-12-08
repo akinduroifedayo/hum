@@ -1,0 +1,147 @@
+import {
+  freshList,
+  type SavedNotifications,
+  withRead,
+} from "./notifications.ts";
+import type { NotificationsApi } from "./notifications-api.ts";
+import { MAX_READ_IDS } from "./notifications-api.ts";
+
+/** What the feed shows now. */
+export interface FeedState {
+  /** The list this phone has: Hum's last answer with its own read marks over it. */
+  saved: SavedNotifications | null;
+  /** A load is on its way. */
+  loading: boolean;
+  /** When the load on its way began, by this phone's clock. */
+  loadingSince: number | null;
+  /** The last load got no list (Hum unreachable or refused). */
+  failed: boolean;
+  /** Bumps on each new failure, so the Android Snackbar shows once per failure. */
+  failures: number;
+}
+
+export interface FeedShelf {
+  read(): SavedNotifications | null;
+  write(saved: SavedNotifications): Promise<void>;
+}
+
+export interface NotificationFeed {
+  state(): FeedState;
+  subscribe(listener: () => void): () => void;
+  /** Loads the newest page; Hum is told the read marks it hasn't heard first. */
+  refresh(): Promise<void>;
+  /** Marks rows read here at once and tells Hum when it can be reached. */
+  markRead(ids: readonly string[]): void;
+}
+
+/**
+ * The phone's notification list (#413): the saved copy shows at once, a load
+ * replaces it, and a failed load keeps it. Read marks land here first and wait
+ * on the phone until Hum takes them, so a row read offline stays read.
+ */
+export function notificationFeed(options: {
+  api: NotificationsApi;
+  shelf: FeedShelf;
+  now?: () => number;
+}): NotificationFeed {
+  const now = options.now ?? Date.now;
+  const listeners = new Set<() => void>();
+  let state: FeedState = {
+    saved: options.shelf.read(),
+    loading: false,
+    loadingSince: null,
+    failed: false,
+    failures: 0,
+  };
+  let loading: Promise<void> | null = null;
+  let telling = false;
+
+  const set = (next: Partial<FeedState>) => {
+    state = { ...state, ...next };
+    for (const listener of listeners) listener();
+  };
+  const keep = (saved: SavedNotifications) => {
+    set({ saved });
+    void options.shelf.write(saved);
+  };
+
+  /** Tells Hum the read marks it hasn't heard; they stay on the phone if it can't take them. */
+  async function tell(): Promise<void> {
+    if (telling) return;
+    telling = true;
+    try {
+      for (;;) {
+        const pending = state.saved?.pendingRead ?? [];
+        if (pending.length === 0) return;
+        const batch = pending.slice(0, MAX_READ_IDS);
+        const answer = await options.api.markRead(batch);
+        if (answer.kind === "unreachable") return;
+        // A refusal won't change on a retry: drop those marks, keep the rows read here.
+        const sent = new Set(batch);
+        const saved = state.saved;
+        if (!saved) return;
+        keep({
+          ...saved,
+          pendingRead: saved.pendingRead.filter((id) => !sent.has(id)),
+        });
+      }
+    } finally {
+      telling = false;
+    }
+  }
+
+  async function load(): Promise<void> {
+    set({ loading: true, loadingSince: now() });
+    await tell();
+    const answer = await options.api.list();
+    if (answer.kind === "ok") {
+      keep(
+        freshList(
+          answer.value.notifications,
+          state.saved?.pendingRead ?? [],
+          now(),
+        ),
+      );
+      set({ loading: false, loadingSince: null, failed: false });
+    } else {
+      set({
+        loading: false,
+        loadingSince: null,
+        failed: true,
+        failures: state.failures + 1,
+      });
+    }
+  }
+
+  return {
+    state: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    refresh() {
+      if (!loading)
+        loading = load().finally(() => {
+          loading = null;
+        });
+      return loading;
+    },
+    markRead(ids) {
+      const saved = state.saved;
+      if (!saved || ids.length === 0) return;
+      const marking = new Set(
+        ids.filter((id) => saved.rows.some((r) => r.id === id && r.unread)),
+      );
+      if (marking.size === 0) return;
+      keep({
+        ...saved,
+        rows: withRead(saved.rows, marking),
+        pendingRead: [
+          ...saved.pendingRead,
+          ...[...marking].filter((id) => !saved.pendingRead.includes(id)),
+        ],
+      });
+      void tell();
+    },
+  };
+}
