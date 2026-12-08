@@ -329,7 +329,7 @@ describe("assign and schedule on the phone (#157)", () => {
     // At accessibility text sizes the list row stacks them (#372).
     assert.equal(
       planMeta(planned, schedule, true)?.text,
-      "Thu 3 Dec · Day shift\nLead Dana Reyes",
+      "Thu 3 Dec\u00a0·\u00a0Day shift\nLead Dana Reyes",
     );
   });
 
