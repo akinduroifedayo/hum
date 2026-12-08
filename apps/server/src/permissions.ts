@@ -338,6 +338,10 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "seeLabourCost",
   },
+  "GET /api/sites/:siteId/time-sheet/count": {
+    kind: "action",
+    action: "seeLabourCost",
+  },
   "POST /api/work-order-time/:id/category": {
     kind: "action",
     action: "correctTimeCategory",
