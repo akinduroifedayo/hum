@@ -347,6 +347,9 @@ describe("a work order's labour (rules 3, 7 and 8)", () => {
         reason: "Drive to the Northside warehouse",
         by_name: "Sam Kim",
         at: at("12:00"),
+        // An hour at 60 as Overtime 1.5, before Sam's correction.
+        from_multiplier: "1.50",
+        from_cost: "90.00",
       },
     ]);
     assert.deepEqual(
@@ -373,11 +376,22 @@ describe("a work order's labour (rules 3, 7 and 8)", () => {
         );
         assert.ok(line.category);
       }
+      const [correction] = labour.lines[0]?.corrections ?? [];
       assert.equal(labour.lines[0]?.corrections.length, 1);
+      assert.equal(correction?.from_category, "Overtime");
+      assert.equal("from_multiplier" in (correction ?? {}), false);
+      assert.equal("from_cost" in (correction ?? {}), false);
     }
     // An opened site shows cost to a Technician, never the rate or No rate.
     const opened = labourFor(["Technician"], true);
     assert.equal(opened.total_cost, "60.00");
+    assert.deepEqual(
+      [
+        opened.lines[0]?.corrections[0]?.from_multiplier,
+        opened.lines[0]?.corrections[0]?.from_cost,
+      ],
+      ["1.50", "90.00"],
+    );
     assert.deepEqual(
       [opened.lines[0]?.cost, opened.lines[0]?.rate, opened.lines[1]?.no_rate],
       ["60.00", undefined, undefined],
