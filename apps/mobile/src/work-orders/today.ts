@@ -1,6 +1,7 @@
 import {
   type Completion,
   completionsOf,
+  dayLabel,
   mayLogTime,
   moveFrom,
   type OnTheSpotWork,
@@ -37,6 +38,32 @@ import {
 // DESIGN.md #145 Day list A). Everything here reads and writes the device
 // store only, so the list, its sync and timer states and Start work all
 // work with no signal.
+
+/**
+ * Today's summary under the title: the day, shift, crew and the jobs left,
+ * as meta items for `metaLine` (#502: stacked at accessibility sizes).
+ */
+export function todaySummaryParts({
+  day,
+  shift,
+  crew,
+  count,
+  hours = 0,
+}: {
+  day: string;
+  shift?: string;
+  crew?: string;
+  count: number;
+  hours?: number;
+}): string[] {
+  const jobs =
+    count > 0
+      ? `${count} ${count === 1 ? "job" : "jobs"}${hours > 0 ? `, ${Number(hours.toFixed(1))} h` : ""}`
+      : null;
+  return [dayLabel(day), shift, crew, jobs].filter((p): p is string =>
+    Boolean(p),
+  );
+}
 
 /**
  * The person's own timer on a work order (WO rule 8: each logs their own).

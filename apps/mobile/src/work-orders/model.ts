@@ -5,7 +5,7 @@ import {
   allowedMoves,
   type CriticalityAnswers,
   currentSite,
-  dayAndShift,
+  dayAndShiftParts,
   dayLabel,
   draftFields,
   finishBy,
@@ -257,6 +257,18 @@ export function placeParts(
  */
 export function metaLine(parts: readonly string[], large: boolean): string {
   return parts.join(large ? "\n" : " · ");
+}
+
+/**
+ * Whether a meta line stacks: always at accessibility sizes, and at any size
+ * once the joined line has been measured wrapping, so a `·` never ends or
+ * starts a line (#502, DESIGN.md *Long meta line and large text*).
+ */
+export function metaStacks(
+  large: boolean,
+  joinedLines: number | null,
+): boolean {
+  return large || (joinedLines !== null && joinedLines > 1);
 }
 
 /** The status card's line under the pill: `since Sat 5 Dec, 07:51`. */
@@ -634,6 +646,8 @@ export const emptySchedule: PhoneSchedule = {
 /** The Plan group's values (#144 Plan block, WO rules 7 and 8). */
 export interface PlanView {
   dayShift: string;
+  /** The day and the shift as separate values, for the screen reader (#502). */
+  dayShiftParts: string[];
   /** Scheduled before WO rule 7 with no day and shift: shown amber. */
   needsDayAndShift: boolean;
   /** `06:00–14:00 · start time not set`; null when not scheduled. */
@@ -658,10 +672,12 @@ export function planViewOf(
     order.lead_id === null
       ? null
       : (namesOf([order.lead_id], schedule.people)[0] ?? null);
+  const dayShiftParts = needsDayAndShift(order)
+    ? [NEEDS_DAY_AND_SHIFT]
+    : (dayAndShiftParts(order, schedule.shifts) ?? [words.notScheduled]);
   return {
-    dayShift: needsDayAndShift(order)
-      ? NEEDS_DAY_AND_SHIFT
-      : (dayAndShift(order, schedule.shifts) ?? words.notScheduled),
+    dayShift: metaLine(dayShiftParts, false),
+    dayShiftParts,
     needsDayAndShift: needsDayAndShift(order),
     hours: shiftTimeLine(order, [...schedule.shifts]),
     duration:
@@ -687,13 +703,13 @@ export function planMeta(
   large = false,
 ): PlanMeta | null {
   const needs = needsDayAndShift(order);
-  const day = needs ? null : dayAndShift(order, schedule.shifts);
+  const day = needs ? null : dayAndShiftParts(order, schedule.shifts);
   const lead =
     order.lead_id === null
       ? null
       : (namesOf([order.lead_id], schedule.people)[0] ?? null);
   const parts = [
-    day && large ? day.replace(" · ", "\n") : day,
+    day ? metaLine(day, large) : null,
     lead ? words.leadMeta(lead) : null,
   ].filter((p): p is string => p !== null);
   if (!needs && parts.length === 0) return null;

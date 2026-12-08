@@ -174,6 +174,7 @@ import {
   phoneTimersWarning,
   phoneTimeStripOf,
 } from "./hold-model.ts";
+import { MetaLine } from "./MetaLine";
 import { mediaWaiting, workOrderPill } from "./media.ts";
 import {
   activityNote,
@@ -1729,6 +1730,7 @@ function WorkOrderPage({
                         key="day"
                         label={words.dayAndShift}
                         value={plan.dayShift}
+                        parts={plan.dayShiftParts}
                         sub={plan.hours}
                         warn={plan.needsDayAndShift}
                       />
@@ -3941,11 +3943,14 @@ function PlanMetaLine({
 function Fact({
   label,
   value,
+  parts,
   sub,
   warn = false,
 }: {
   label: string;
   value: string;
+  /** Separate values in one fact: spoken apart, stacked at large text (#502). */
+  parts?: readonly string[];
   sub?: string | null;
   warn?: boolean;
 }) {
@@ -3958,6 +3963,12 @@ function Fact({
         </HumText>
         {warn ? (
           <Warning type="body-large">{value}</Warning>
+        ) : parts ? (
+          <MetaLine
+            parts={parts}
+            type="body-large"
+            color={colors.textPrimary}
+          />
         ) : (
           <HumText type="body-large" color={colors.textPrimary}>
             {value}
