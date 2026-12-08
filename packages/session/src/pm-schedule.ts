@@ -664,7 +664,10 @@ function score(
 
 /** A new PM's first due point: one interval from its start, moved on by whole intervals until it is not behind `now`. */
 function firstDue(start: number, interval: number, now: number) {
-  let from = start;
+  const k = Math.max(0, Math.ceil((now - start) / interval) - 1);
+  let from = start + k * interval;
+  // Settle any float error: the earliest whole step whose due point isn't behind now.
+  while (from > start && from >= now) from -= interval;
   while (from + interval < now) from += interval;
   return { start: from, next: from + interval };
 }
@@ -846,8 +849,13 @@ function resume(out: PmStep, day: number) {
       );
       s.time_start = next.start;
       s.time_due = next.next;
-    } else if (s.time_due === null || s.time_due <= day || s.missed_while_off)
-      // Keeps its due date unless a cycle fell due during the pause.
+    } else if (
+      s.time_due === null ||
+      s.time_due <= day ||
+      (s.missed_while_off && s.time_due < day + time.interval_days)
+    )
+      // Keeps its due date unless a cycle fell due during the pause, and never
+      // pulls back a due point a skip-ahead already moved past (PM rule 8).
       setTime(s, day, time.interval_days);
   }
   if (meter && r !== null) {

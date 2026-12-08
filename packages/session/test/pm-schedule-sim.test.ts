@@ -173,6 +173,21 @@ it("500 PMs over two years keep one outcome per cycle, one work order at a time,
       return;
     }
     check(id, watch.get(id) as Watch, step);
+    // An asset coming back never pulls a floating due date back before one
+    // still ahead (a skip-ahead made while it was away holds, PM rule 8).
+    const next = step.state;
+    if (
+      event.type === "asset_state" &&
+      next.plan.mode === "floating" &&
+      next.plan.meter === null &&
+      prev.time_due !== null &&
+      prev.time_due > next.day &&
+      next.time_due !== null
+    )
+      assert.ok(
+        next.time_due >= prev.time_due,
+        `${id}: return moved due ${prev.time_due} back to ${next.time_due}`,
+      );
     pms.set(id, step.state);
     records.get(id)?.push(...step.records);
     for (const r of step.records) seen.add(r.outcome);
@@ -294,8 +309,14 @@ it("500 PMs over two years keep one outcome per cycle, one work order at a time,
           });
         }
       } else if (r > 0.2 && r < 0.203) {
-        // Skipped ahead, before its work order is made.
-        apply(id, { type: "skip", day, reason: "Done on a breakdown" });
+        // Skipped ahead, before its work order is made, sometimes because a
+        // paused asset is away (its return mustn't undo the skip).
+        apply(id, {
+          type: "skip",
+          day,
+          reason: "Done on a breakdown",
+          because: rand() < 0.5 ? "person" : "asset_not_in_service",
+        });
       }
       if (r > 0.9985 && !now.switched_off)
         apply(id, { type: "switch_off", day, reason: "Seasonal" });

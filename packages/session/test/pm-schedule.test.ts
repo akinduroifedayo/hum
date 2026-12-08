@@ -686,6 +686,56 @@ describe("Switched off (#516; GLOSSARY, Ife's decision on #520)", () => {
 });
 
 describe("never behind and one cycle per due point (#516, verifier on #567)", () => {
+  it("a skip-ahead on a paused floating PM holds when the asset returns (PM rules 8 and 9, model trace)", () => {
+    const p = new Plant();
+    p.asset("pump-1");
+    p.add("floating", {
+      kind: "asset",
+      mode: "floating",
+      time: monthly(0),
+      meter: null,
+      asset_ids: ["pump-1"],
+    });
+    p.setAsset("pump-1", "out_of_service", 2);
+    p.step("floating", {
+      type: "skip",
+      day: 3,
+      reason: "Pump away for rebuild",
+      because: "asset_not_in_service",
+    });
+    assert.equal(p.last("floating").due_day, 30);
+    assert.equal(p.pm("floating").time_due, 60);
+    p.setAsset("pump-1", "in_service", 10);
+    assert.equal(
+      p.pm("floating").time_due,
+      60,
+      "the return doesn't undo the skip",
+    );
+
+    const q = new Plant();
+    q.asset("pump-1");
+    q.add("floating", {
+      kind: "asset",
+      mode: "floating",
+      time: monthly(0),
+      meter: null,
+      asset_ids: ["pump-1"],
+    });
+    q.setAsset("pump-1", "out_of_service", 2);
+    q.step("floating", {
+      type: "skip",
+      day: 3,
+      reason: "Pump away for rebuild",
+      because: "asset_not_in_service",
+    });
+    q.setAsset("pump-1", "in_service", 45);
+    assert.equal(
+      q.pm("floating").time_due,
+      75,
+      "a full interval from a late return",
+    );
+  });
+
   it("a start point already passed is due at its next point, with no backlog (PM rules 3 and 5)", () => {
     const p = new Plant();
     p.day = 365;
@@ -726,6 +776,17 @@ describe("never behind and one cycle per due point (#516, verifier on #567)", ()
     assert.equal(p.pm("floating").time_due, 390);
     assert.equal(p.pm("hours").meter_due, 10000);
     assert.equal(p.pm("paused").time_due, 390);
+    p.add("ancient", {
+      kind: "asset",
+      time: { ...monthly(0), start_day: -1_000_000_020 },
+      meter: null,
+      asset_ids: ["pump-1"],
+    });
+    assert.equal(
+      p.pm("ancient").time_due,
+      390,
+      "found by arithmetic, not a loop",
+    );
 
     // A due point that is today stays today.
     p.day = 360;
