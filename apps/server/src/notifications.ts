@@ -20,6 +20,7 @@ import {
 } from "./access.ts";
 import { canSeeDocumentUpdate } from "./documents.ts";
 import { crewMembers, peopleOn, readWorkPlan } from "./events.ts";
+import { pushDecisions } from "./push-rules.ts";
 
 /**
  * Notifications (#413): the dispatcher and keep time. `dispatchEvents`
@@ -45,7 +46,11 @@ interface EventRow {
   created_at: string;
 }
 
-/** A new (not grouped) notification that may push, for the delivery slice. */
+/**
+ * A new (not grouped) notification to push now, for the delivery slice: the
+ * person chose push (or the site default or rule 3 says push) and is not off
+ * shift or in quiet hours (rules 4 and 5).
+ */
 export interface PushCandidate {
   notification_id: string;
   person_id: string;
@@ -306,6 +311,7 @@ async function deliver(
 async function dispatchOne(
   client: PoolClient,
   event: EventRow,
+  now: Date,
 ): Promise<PushCandidate[]> {
   if (!isNotificationKind(event.kind) || !makesNotification(event.kind))
     return [];
@@ -317,7 +323,8 @@ async function dispatchOne(
   ].filter((p) => p !== event.actor_person_id && UUID_TEXT.test(p));
   if (people.length === 0) return [];
   const roles = await rolesOf(client, people);
-  const candidates: PushCandidate[] = [];
+  const created: string[] = [];
+  const notificationOf = new Map<string, string>();
   for (const person of people) {
     const held = roles.get(person);
     if (
@@ -332,9 +339,30 @@ async function dispatchOne(
     )
       continue;
     const told = await deliver(client, event, kind, person);
-    if (told?.created && entry.channels.push)
+    // Only a new notification pushes; one joining a group doesn't (rule 6).
+    if (told?.created) {
+      created.push(person);
+      notificationOf.set(person, told.id);
+    }
+  }
+  // Rules 4 and 5: the person's choice, else the site default, else rule 3;
+  // then off shift or quiet hours hold it in the inbox.
+  const decisions = await pushDecisions(
+    client,
+    kind,
+    event.site_id,
+    created,
+    now,
+  );
+  const candidates: PushCandidate[] = [];
+  const held: string[] = [];
+  for (const person of created) {
+    const id = notificationOf.get(person) as string;
+    const decision = decisions.get(person);
+    if (decision === "held") held.push(id);
+    if (decision === "push")
       candidates.push({
-        notification_id: told.id,
+        notification_id: id,
         person_id: person,
         site_id: event.site_id,
         kind,
@@ -342,6 +370,11 @@ async function dispatchOne(
         record_id: event.record_id,
       });
   }
+  if (held.length > 0)
+    await client.query(
+      "UPDATE notification SET push_held_at = $2 WHERE id = ANY($1::uuid[])",
+      [held, now],
+    );
   return candidates;
 }
 
@@ -355,7 +388,10 @@ export const UUID_TEXT =
  */
 export async function dispatchEvents(
   pool: Pool,
-  { batch = 100 }: { batch?: number } = {},
+  {
+    batch = 100,
+    now = () => new Date(),
+  }: { batch?: number; now?: () => Date } = {},
 ): Promise<PushCandidate[]> {
   const client = await pool.connect();
   try {
@@ -374,7 +410,7 @@ export async function dispatchEvents(
     for (const event of claimed.rows) {
       await client.query("SAVEPOINT hum_event_dispatch");
       try {
-        candidates.push(...(await dispatchOne(client, event)));
+        candidates.push(...(await dispatchOne(client, event, now())));
         dispatched.push(event.id);
       } catch (err) {
         await client.query("ROLLBACK TO SAVEPOINT hum_event_dispatch");
