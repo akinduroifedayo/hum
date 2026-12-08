@@ -1929,6 +1929,31 @@ td.wo-muted {
   font-size: 13px;
 }
 
+/* #487: Put on hold dialog form. 16px between the reason list and the note. */
+.wo-dialog-form {
+  display: grid;
+  gap: 16px;
+}
+
+.wo-hold-note-field {
+  display: grid;
+  gap: 8px;
+}
+
+.wo-hold-note-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.wo-hold-note-input {
+  width: 100%;
+  height: auto;
+  min-height: 72px;
+  padding-block: var(--space-sm);
+  resize: vertical;
+}
+
 .wo-hold-reasons-fieldset {
   border: 0;
   margin: 0;

@@ -310,14 +310,15 @@ export function PutOnHoldDialog({
             <p className="wo-field-help">{words.reasonListNote(siteName)}</p>
           </fieldset>
 
-          <div className="wo-field">
-            <label htmlFor={noteId} className="wo-field-label">
+          <div className="wo-hold-note-field">
+            <label htmlFor={noteId} className="wo-hold-note-label">
               {words.noteLabel}
             </label>
             <textarea
               id={noteId}
-              className="wo-textarea"
+              className="hum-input wo-hold-note-input"
               rows={3}
+              aria-invalid={noteError ? true : undefined}
               value={note}
               placeholder={words.notePlaceholder}
               onChange={(e) => {
