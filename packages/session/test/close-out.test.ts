@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   type CloseOut,
   closeOutChangesProblem,
+  closeOutMay,
   closeOutMissing,
   closeOutOf,
   closeOutRole,
@@ -783,18 +784,18 @@ describe("the close-out a screen shows (#162 boards)", () => {
     );
   });
 
-  it("waits for no one on work only a crew holds, though the crew may be confirmed for", () => {
+  it("waits for a crew member on work only a crew holds (WO rule 8, #469)", () => {
     const crewOnly = { lead_id: null, assignee_ids: [], crew_id: "crew-a" };
-    const crews = [{ id: "crew-a", member_ids: [DANA] }];
-    assert.equal(
+    const crews = [{ id: "crew-a", member_ids: [DANA, SAM] }];
+    assert.deepEqual(
       view({
         plan: crewOnly,
         crews,
         viewer: { id: PRIYA, roles: ["Planner"] },
         timePersonIds: [],
         closeOut: filled(),
-      }).mode.kind,
-      "read_only",
+      }).mode,
+      { kind: "waiting_for", technician: { id: DANA, name: "Dana Reyes" } },
     );
     assert.deepEqual(
       confirmForCandidates({
@@ -804,7 +805,46 @@ describe("the close-out a screen shows (#162 boards)", () => {
         people,
         viewerId: PRIYA,
       }),
-      [{ id: DANA, name: "Dana Reyes" }],
+      [
+        { id: DANA, name: "Dana Reyes" },
+        { id: SAM, name: "Sam Kim" },
+      ],
+    );
+  });
+
+  it("counts a company-level role with the site roles (sites rule 11, #469)", () => {
+    // A Technician at the site who is a Manager at company level confirms for others.
+    assert.deepEqual(
+      closeOutMay({
+        plan: assigned,
+        crews: [],
+        viewer: { id: PRIYA, roles: ["Technician", "Manager"] },
+      }),
+      { complete: false, confirmFor: true },
+    );
+    // No site role, but a company-level Supervisor completes anyone's work.
+    assert.deepEqual(
+      closeOutMay({
+        plan: assigned,
+        crews: [],
+        viewer: { id: PRIYA, roles: ["Supervisor"] },
+      }),
+      { complete: true, confirmFor: true },
+    );
+    assert.deepEqual(
+      closeOutMay({
+        plan: assigned,
+        crews: [],
+        viewer: { id: PRIYA, roles: ["Technician"] },
+      }),
+      { complete: false, confirmFor: false },
+    );
+    assert.deepEqual(
+      view({
+        viewer: { id: PRIYA, roles: ["Technician", "Manager"] },
+        closeOut: filled(),
+      }).mode,
+      { kind: "waiting_for", technician: { id: MARCO, name: "Marco Vélez" } },
     );
   });
 

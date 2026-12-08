@@ -1411,24 +1411,26 @@ export function confirmForCandidates(input: {
 }
 
 /**
- * The person the view waits for: the lead, else the first other
- * technician, else the first person who logged time, never the viewer.
- * Unlike `confirmForCandidates` it leaves the crew out, so work held only
- * by a crew reads only.
+ * What a viewer may do with a close-out (WO rules 8 and 11, sites rule 11:
+ * every role they hold counts, site and company level alike). Typing is for
+ * whoever may Complete this work order: once it is assigned, its lead,
+ * others, crew and a Supervisor. Confirming for someone is a role row.
  */
-function technicianOf(
-  plan: Pick<WorkOrderPlan, "lead_id" | "assignee_ids">,
-  timePersonIds: readonly string[],
-  people: readonly { id: string; name: string }[],
-  viewerId: string,
-): { id: string; name: string } | null {
-  return (
-    namedOnce(
-      [plan.lead_id, ...plan.assignee_ids, ...timePersonIds],
-      people,
-      viewerId,
-    )[0] ?? null
-  );
+export function closeOutMay(input: {
+  plan: Pick<WorkOrderPlan, "lead_id" | "assignee_ids" | "crew_id">;
+  crews: readonly Pick<SiteCrew, "id" | "member_ids">[];
+  /** Site and company roles together; `guest`: a guest on work assigned to them (#176). */
+  viewer: { id: string; roles: readonly Role[]; guest?: boolean };
+}): { complete: boolean; confirmFor: boolean } {
+  const { viewer } = input;
+  return {
+    complete:
+      viewerMay(viewer, "startAndCompleteWork") &&
+      mayWorkOn(input.plan, viewer.id, input.crews, viewer.roles),
+    confirmFor: viewer.roles.some((r) =>
+      can(r, "confirmCloseOutForTechnician"),
+    ),
+  };
 }
 
 /**
@@ -1458,21 +1460,21 @@ export function closeOutView(input: {
     workedMs: input.workedMs,
   });
   const { viewer } = input;
-  const role = closeOutRole(input.status, {
-    complete:
-      viewerMay(viewer, "startAndCompleteWork") &&
-      mayWorkOn(input.plan, viewer.id, input.crews, viewer.roles),
-    confirmFor: viewer.roles.some((r) =>
-      can(r, "confirmCloseOutForTechnician"),
-    ),
-  });
-  const openLate = (input.late ?? []).filter((e) => e.status === "open");
-  const technician = technicianOf(
-    input.plan,
-    input.timePersonIds,
-    input.people,
-    viewer.id,
+  const role = closeOutRole(
+    input.status,
+    closeOutMay({ plan: input.plan, crews: input.crews, viewer }),
   );
+  const openLate = (input.late ?? []).filter((e) => e.status === "open");
+  // The first person they may confirm for: the lead, the others on it,
+  // anyone who logged time, then its crew (WO rule 8).
+  const technician =
+    confirmForCandidates({
+      plan: input.plan,
+      crews: input.crews,
+      timePersonIds: input.timePersonIds,
+      people: input.people,
+      viewerId: viewer.id,
+    })[0] ?? null;
   const mode: CloseOutMode = isLocked(input.status)
     ? openLate.length > 0
       ? { kind: "late", entries: openLate }
