@@ -457,6 +457,7 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Add people and give roles | no | no | no | no | no | no | no | no | yes |
 | Invite a contractor guest (assets rule 8) | no | no | no | no | yes | no | yes | yes | yes |
 | Create and edit sites | no | no | no | no | no | no | no | no | yes |
+| Set the site's notification defaults | no | no | no | no | no | no | no | no | yes |
 | Create, assign and schedule work orders (technicians create on-the-spot work and become its lead, WO rule 4) | no | no | no | no | yes | no | no | no | no |
 | Lock or unlock the week, with a reason to unlock (only the Planner, per DESIGN.md's product lead decision on the week lock, WO rule 17) | no | no | no | no | yes | no | no | no | no |
 | Edit a work order's title, work type, sub-type, description and estimate | no | no | no | no | yes | no | no | no | no |
@@ -485,7 +486,6 @@ The four work order rows are Ife's picks of 2026-12-03 (Q8: "Planner owns it"; c
 - Add an other cost to a work order (on assigned work only its lead, other technicians and crew members): Technician, Team lead, Planner, Supervisor.
 - Correct an other cost, with a reason, before Close: Supervisor.
 - Build, switch on and pause automation rules (Automation rule 5): Planner, Manager, Admin.
-- Set the site's notification defaults: Admin.
 
 ## Documents and work instructions rules
 

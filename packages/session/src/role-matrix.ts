@@ -46,7 +46,12 @@ export const roleMatrixGroups = perLanguage(
       },
       {
         name: t("session.role-matrix.roleMatrixGroups.name.5"),
-        actions: ["managePeople", "inviteContractorGuest", "editSites"],
+        actions: [
+          "managePeople",
+          "inviteContractorGuest",
+          "editSites",
+          "setNotificationDefaults",
+        ],
       },
       {
         name: t("session.role-matrix.roleMatrixGroups.name.6"),

@@ -479,6 +479,8 @@ export const session = {
   "session.roles.permissions.inviteContractorGuest.specLabel":
     "Invite a contractor guest",
   "session.roles.permissions.editSites.specLabel": "Create and edit sites",
+  "session.roles.permissions.setNotificationDefaults.specLabel":
+    "Set the site's notification defaults",
   "session.roles.permissions.planWorkOrders.specLabel":
     "Create, assign and schedule work orders",
   "session.roles.permissions.lockWeek.specLabel":

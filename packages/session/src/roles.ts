@@ -135,6 +135,13 @@ export const permissions = perLanguage(
         specLabel: t("session.roles.permissions.editSites.specLabel"),
         allowed: ["Admin"],
       },
+      // Notifications rule 4 (#413): Admin only, product lead's call of 2026-12-07.
+      setNotificationDefaults: {
+        specLabel: t(
+          "session.roles.permissions.setNotificationDefaults.specLabel",
+        ),
+        allowed: ["Admin"],
+      },
       planWorkOrders: {
         specLabel: t("session.roles.permissions.planWorkOrders.specLabel"),
         allowed: ["Planner"],
