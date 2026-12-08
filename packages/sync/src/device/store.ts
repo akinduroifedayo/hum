@@ -632,18 +632,24 @@ export class DeviceStore {
     });
   }
 
+  /** True while `withdraw` would succeed: the change waits on the phone and no try has it. */
+  mayWithdraw(changeId: string): boolean {
+    return (
+      !this.sending.has(changeId) &&
+      this.db.get(
+        "SELECT 1 FROM outbox WHERE change_id = ? AND state IN ('saved_on_device', 'queued')",
+        [changeId],
+      ) !== undefined
+    );
+  }
+
   /**
    * Takes back a change that hasn't started uploading (Undo, Foundation rule
    * 14). False once it is on its way: then it can only be undone on Hum.
    */
   withdraw(changeId: string): boolean {
     return this.db.transaction(() => {
-      const waiting =
-        !this.sending.has(changeId) &&
-        this.db.get(
-          "SELECT 1 FROM outbox WHERE change_id = ? AND state IN ('saved_on_device', 'queued')",
-          [changeId],
-        ) !== undefined;
+      const waiting = this.mayWithdraw(changeId);
       if (waiting)
         this.db.run("DELETE FROM outbox WHERE change_id = ?", [changeId]);
       return waiting;

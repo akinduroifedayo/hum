@@ -286,9 +286,12 @@ export function MyRequests({
               request={active.request}
               place={active.place}
               onDiscard={() => {
-                discardQueuedRequest(store, active.request);
-                void pruneVerifiedFiles(store, deleteFile);
-                setOpened(null);
+                // A photo still being sent stops the discard (#606): the page
+                // stays open with the report and its photo.
+                if (discardQueuedRequest(store, active.request)) {
+                  void pruneVerifiedFiles(store, deleteFile);
+                  setOpened(null);
+                }
                 data.onWrite();
               }}
             />
