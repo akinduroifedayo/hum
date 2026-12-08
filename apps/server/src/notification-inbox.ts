@@ -38,9 +38,9 @@ export interface NotificationView {
   kind: NotificationKind;
   record_table: string;
   record_id: string;
-  /** The tag chip: a work order's code; null for records with none. */
+  /** The tag chip: a work order's or asset's code; null for records with none. */
   code: string | null;
-  /** A work order or document title, a flag's name, or a request's asset or location. */
+  /** A work order or document title, a flag's or asset's name, or a request's asset or location. */
   title: string | null;
   what: NotificationWhat;
   actor: { name: string; role: string | null } | null;

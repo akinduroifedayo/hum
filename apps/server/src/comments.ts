@@ -467,7 +467,11 @@ async function applyEntry(
         recordTable: ref.table,
         siteId: site,
         recordId: ref.id,
-        payload: { comment_id: commentKey, person_ids: personIds, crew_ids: crewIds },
+        payload: {
+          comment_id: commentKey,
+          person_ids: personIds,
+          crew_ids: crewIds,
+        },
       });
     }
     if (kind === "post" && ref.table === "work_order") {
@@ -479,7 +483,10 @@ async function applyEntry(
         kind: "work_commented",
         siteId: site,
         recordId: ref.id,
-        payload: { comment_id: commentKey, skip_person_ids: [...new Set(skip)] },
+        payload: {
+          comment_id: commentKey,
+          skip_person_ids: [...new Set(skip)],
+        },
       });
     }
   }

@@ -38,9 +38,9 @@ export type NewEvent = EventRecord & {
   /** Ids and short codes only: never notes, costs, photos or a requester's details (rule 8). */
   payload?: Record<string, Json>;
 } & (
-  | { siteId: string; organisationId?: never }
-  | { siteId: null; organisationId: string }
-);
+    | { siteId: string; organisationId?: never }
+    | { siteId: null; organisationId: string }
+  );
 
 /**
  * Records an event in the transaction that made the change. Reads the

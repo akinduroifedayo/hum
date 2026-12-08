@@ -232,9 +232,7 @@ export async function canRead(
         [recordId],
       );
       const asset = res.rows[0];
-      return (
-        !!asset && mayDo(heldAt(person, asset.site_id), "readSiteRecords")
-      );
+      return !!asset && mayDo(heldAt(person, asset.site_id), "readSiteRecords");
     }
     case "sync_conflict": {
       const res = await db.query<{ site_id: string; author: string }>(
