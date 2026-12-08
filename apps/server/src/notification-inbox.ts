@@ -81,6 +81,11 @@ export interface NotificationsService {
     filter: NotificationFilter,
     before: string | null,
   ): Promise<NotificationPage | NotificationsError>;
+  /** One of the person's notifications, as the list shows it; null when gone or no longer readable. */
+  get(
+    personId: string,
+    id: string,
+  ): Promise<NotificationView | null | NotificationsError>;
   waiting(personId: string): Promise<WaitingCounts | NotificationsError>;
   markRead(
     personId: string,
@@ -182,164 +187,181 @@ export function createNotificationsService({
     return { kind, key: NOTIFICATION_EVENTS[kind].what, params };
   }
 
-  return {
-    async list(personId, filter, before) {
-      const person = await inboxOwner(personId);
-      if (!person) return { error: "no_inbox" };
-      const cursor = before === null ? null : decodeCursor(before);
-      if (before !== null && cursor === null) return { error: "bad_request" };
-      // An older cursor truncated its anchor to milliseconds. Recover the time
-      // only if the anchor still belongs to that same millisecond.
-      const legacyCursor = cursor !== null && /\.\d{3}Z$/.test(cursor.at);
-      const res = await pool.query<ListRow>(
-        `SELECT n.id, n.site_id, n.kind, n.record_table, n.record_id, n.first_event_at,
-                n.last_event_at, n.update_count, n.read_at,
-                to_char(n.last_event_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
-                CASE n.record_table WHEN 'work_order' THEN w.code END AS code,
-                CASE n.record_table
-                  WHEN 'work_order' THEN w.title
-                  WHEN 'equipment_flag' THEN f.name
-                  WHEN 'request' THEN coalesce(ra.name, rl.name)
-                  WHEN 'document' THEN d.title
-                END AS title,
-                d.title_message_key AS document_title_message_key
-         FROM notification n
-         LEFT JOIN work_order w ON n.record_table = 'work_order' AND w.id = n.record_id
-         LEFT JOIN equipment_flag f ON n.record_table = 'equipment_flag' AND f.id = n.record_id
-         LEFT JOIN document d ON n.record_table = 'document' AND d.id = n.record_id
-         LEFT JOIN request r ON n.record_table = 'request' AND r.id = n.record_id
-         LEFT JOIN asset ra ON ra.id = r.asset_id
-         LEFT JOIN location rl ON rl.id = r.location_id
-         WHERE n.person_id = $1
-           AND ($2::boolean IS FALSE OR n.read_at IS NULL)
-           AND ($3::text[] IS NULL OR n.kind = ANY($3::text[]))
-           AND ($4::timestamptz IS NULL OR (n.last_event_at, n.id) < (
-             coalesce((SELECT last_event_at FROM notification
-                       WHERE id = $5::uuid AND person_id = $1 AND $7::boolean
-                         AND last_event_at >= $4::timestamptz
-                         AND last_event_at < $4::timestamptz + interval '1 millisecond'),
-                      $4::timestamptz),
-             $5::uuid
-           ))
-         ORDER BY n.last_event_at DESC, n.id DESC
-         LIMIT $6`,
-        [
+  async function load(
+    personId: string,
+    filter: NotificationFilter,
+    before: string | null,
+    only: string | null,
+  ): Promise<NotificationPage | NotificationsError> {
+    const person = await inboxOwner(personId);
+    if (!person) return { error: "no_inbox" };
+    const cursor = before === null ? null : decodeCursor(before);
+    if (before !== null && cursor === null) return { error: "bad_request" };
+    // An older cursor truncated its anchor to milliseconds. Recover the time
+    // only if the anchor still belongs to that same millisecond.
+    const legacyCursor = cursor !== null && /\.\d{3}Z$/.test(cursor.at);
+    const res = await pool.query<ListRow>(
+      `SELECT n.id, n.site_id, n.kind, n.record_table, n.record_id, n.first_event_at,
+              n.last_event_at, n.update_count, n.read_at,
+              to_char(n.last_event_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
+              CASE n.record_table WHEN 'work_order' THEN w.code END AS code,
+              CASE n.record_table
+                WHEN 'work_order' THEN w.title
+                WHEN 'equipment_flag' THEN f.name
+                WHEN 'request' THEN coalesce(ra.name, rl.name)
+                WHEN 'document' THEN d.title
+              END AS title,
+              d.title_message_key AS document_title_message_key
+       FROM notification n
+       LEFT JOIN work_order w ON n.record_table = 'work_order' AND w.id = n.record_id
+       LEFT JOIN equipment_flag f ON n.record_table = 'equipment_flag' AND f.id = n.record_id
+       LEFT JOIN document d ON n.record_table = 'document' AND d.id = n.record_id
+       LEFT JOIN request r ON n.record_table = 'request' AND r.id = n.record_id
+       LEFT JOIN asset ra ON ra.id = r.asset_id
+       LEFT JOIN location rl ON rl.id = r.location_id
+       WHERE n.person_id = $1
+         AND ($2::boolean IS FALSE OR n.read_at IS NULL)
+         AND ($3::text[] IS NULL OR n.kind = ANY($3::text[]))
+         AND ($4::timestamptz IS NULL OR (n.last_event_at, n.id) < (
+           coalesce((SELECT last_event_at FROM notification
+                     WHERE id = $5::uuid AND person_id = $1 AND $7::boolean
+                       AND last_event_at >= $4::timestamptz
+                       AND last_event_at < $4::timestamptz + interval '1 millisecond'),
+                    $4::timestamptz),
+           $5::uuid
+         ))
+         AND ($8::uuid IS NULL OR n.id = $8::uuid)
+       ORDER BY n.last_event_at DESC, n.id DESC
+       LIMIT $6`,
+      [
+        personId,
+        filter === "unread",
+        filter === "mentions" ? MENTION_KINDS : null,
+        cursor?.at ?? null,
+        cursor?.id ?? null,
+        NOTIFICATION_PAGE_SIZE + 1,
+        legacyCursor,
+        only,
+      ],
+    );
+    const page = res.rows.slice(0, NOTIFICATION_PAGE_SIZE);
+    const last = page.at(-1);
+    const next =
+      res.rows.length > NOTIFICATION_PAGE_SIZE && last
+        ? encodeCursor(last.cursor_at, last.id)
+        : null;
+    // Rule 7 again at read time: a row whose record the person can no
+    // longer read stays out of the list.
+    const readable = new Map<string, boolean>();
+    const shown: ListRow[] = [];
+    for (const row of page) {
+      const key = `${row.record_table}:${row.record_id}`;
+      let ok = readable.get(key);
+      if (ok === undefined) {
+        ok = await canRead(
+          pool,
           personId,
-          filter === "unread",
-          filter === "mentions" ? MENTION_KINDS : null,
-          cursor?.at ?? null,
-          cursor?.id ?? null,
-          NOTIFICATION_PAGE_SIZE + 1,
-          legacyCursor,
-        ],
-      );
-      const page = res.rows.slice(0, NOTIFICATION_PAGE_SIZE);
-      const last = page.at(-1);
-      const next =
-        res.rows.length > NOTIFICATION_PAGE_SIZE && last
-          ? encodeCursor(last.cursor_at, last.id)
-          : null;
-      // Rule 7 again at read time: a row whose record the person can no
-      // longer read stays out of the list.
-      const readable = new Map<string, boolean>();
-      const shown: ListRow[] = [];
-      for (const row of page) {
-        const key = `${row.record_table}:${row.record_id}`;
-        let ok = readable.get(key);
-        if (ok === undefined) {
-          ok = await canRead(
-            pool,
-            personId,
-            row.record_table,
-            row.record_id,
-            person,
-          );
-          readable.set(key, ok);
-        }
-        if (ok && isNotificationKind(row.kind)) shown.push(row);
+          row.record_table,
+          row.record_id,
+          person,
+        );
+        readable.set(key, ok);
       }
-      const items =
-        shown.length === 0
-          ? []
-          : (
-              await pool.query<ItemRow>(
-                `SELECT i.notification_id, e.kind, e.payload, p.name AS actor_name,
-                        e.actor_role, e.created_at
-                 FROM notification_item i
-                 JOIN hum_event e ON e.id = i.event_id
-                 LEFT JOIN person p ON p.id = e.actor_person_id
-                 WHERE i.notification_id = ANY($1::uuid[])
-                 ORDER BY e.created_at DESC, e.id DESC`,
-                [shown.map((r) => r.id)],
-              )
-            ).rows;
-      const crewIds = new Set<string>();
-      const shiftIds = new Set<string>();
-      for (const item of items) {
-        if (typeof item.payload.crew_id === "string")
-          crewIds.add(item.payload.crew_id);
-        if (typeof item.payload.shift_id === "string")
-          shiftIds.add(item.payload.shift_id);
-      }
-      const names = {
-        crews: new Map(
-          (
-            await pool.query<{ id: string; name: string }>(
-              "SELECT id, name FROM site_crew WHERE id = ANY($1::uuid[])",
-              [[...crewIds]],
+      if (ok && isNotificationKind(row.kind)) shown.push(row);
+    }
+    const items =
+      shown.length === 0
+        ? []
+        : (
+            await pool.query<ItemRow>(
+              `SELECT i.notification_id, e.kind, e.payload, p.name AS actor_name,
+                      e.actor_role, e.created_at
+               FROM notification_item i
+               JOIN hum_event e ON e.id = i.event_id
+               LEFT JOIN person p ON p.id = e.actor_person_id
+               WHERE i.notification_id = ANY($1::uuid[])
+               ORDER BY e.created_at DESC, e.id DESC`,
+              [shown.map((r) => r.id)],
             )
-          ).rows.map((r) => [r.id, r.name]),
-        ),
-        shifts: new Map(
-          (
-            await pool.query<{ id: string; name: string }>(
-              "SELECT id, name FROM site_shift WHERE id = ANY($1::uuid[])",
-              [[...shiftIds]],
-            )
-          ).rows.map((r) => [r.id, r.name]),
-        ),
-      };
-      const byNotification = new Map<string, NotificationEntry[]>();
-      for (const item of items) {
-        const what = await whatOf(personId, item, names);
-        if (!what) continue;
-        const list = byNotification.get(item.notification_id) ?? [];
-        list.push({
-          what,
-          actor: item.actor_name
-            ? { name: item.actor_name, role: item.actor_role }
-            : null,
-          at: item.created_at.toISOString(),
-        });
-        byNotification.set(item.notification_id, list);
-      }
-      const notifications: NotificationView[] = [];
-      for (const row of shown) {
-        const entries = byNotification.get(row.id) ?? [];
-        const latest = entries[0];
-        const kind = row.kind as NotificationKind;
-        notifications.push({
-          id: row.id,
-          site_id: row.site_id,
+          ).rows;
+    const crewIds = new Set<string>();
+    const shiftIds = new Set<string>();
+    for (const item of items) {
+      if (typeof item.payload.crew_id === "string")
+        crewIds.add(item.payload.crew_id);
+      if (typeof item.payload.shift_id === "string")
+        shiftIds.add(item.payload.shift_id);
+    }
+    const names = {
+      crews: new Map(
+        (
+          await pool.query<{ id: string; name: string }>(
+            "SELECT id, name FROM site_crew WHERE id = ANY($1::uuid[])",
+            [[...crewIds]],
+          )
+        ).rows.map((r) => [r.id, r.name]),
+      ),
+      shifts: new Map(
+        (
+          await pool.query<{ id: string; name: string }>(
+            "SELECT id, name FROM site_shift WHERE id = ANY($1::uuid[])",
+            [[...shiftIds]],
+          )
+        ).rows.map((r) => [r.id, r.name]),
+      ),
+    };
+    const byNotification = new Map<string, NotificationEntry[]>();
+    for (const item of items) {
+      const what = await whatOf(personId, item, names);
+      if (!what) continue;
+      const list = byNotification.get(item.notification_id) ?? [];
+      list.push({
+        what,
+        actor: item.actor_name
+          ? { name: item.actor_name, role: item.actor_role }
+          : null,
+        at: item.created_at.toISOString(),
+      });
+      byNotification.set(item.notification_id, list);
+    }
+    const notifications: NotificationView[] = [];
+    for (const row of shown) {
+      const entries = byNotification.get(row.id) ?? [];
+      const latest = entries[0];
+      const kind = row.kind as NotificationKind;
+      notifications.push({
+        id: row.id,
+        site_id: row.site_id,
+        kind,
+        record_table: row.record_table,
+        record_id: row.record_id,
+        code: row.code || null,
+        title: recordText(row.document_title_message_key, row.title),
+        what: latest?.what ?? {
           kind,
-          record_table: row.record_table,
-          record_id: row.record_id,
-          code: row.code || null,
-          title: recordText(row.document_title_message_key, row.title),
-          what: latest?.what ?? {
-            kind,
-            key: NOTIFICATION_EVENTS[kind].what,
-            params: {},
-          },
-          actor: latest?.actor ?? null,
-          at: row.last_event_at.toISOString(),
-          first_at: row.first_event_at.toISOString(),
-          unread: row.read_at === null,
-          update_count: row.update_count,
-          items: row.update_count > 1 ? entries : [],
-        });
-      }
-      return { notifications, next };
+          key: NOTIFICATION_EVENTS[kind].what,
+          params: {},
+        },
+        actor: latest?.actor ?? null,
+        at: row.last_event_at.toISOString(),
+        first_at: row.first_event_at.toISOString(),
+        unread: row.read_at === null,
+        update_count: row.update_count,
+        items: row.update_count > 1 ? entries : [],
+      });
+    }
+    return { notifications, next };
+  }
+
+  return {
+    list(personId, filter, before) {
+      return load(personId, filter, before, null);
+    },
+
+    async get(personId, id) {
+      if (!UUID_TEXT.test(id)) return null;
+      const page = await load(personId, "all", null, id.toLowerCase());
+      return "error" in page ? page : (page.notifications[0] ?? null);
     },
 
     async waiting(personId) {

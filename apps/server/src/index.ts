@@ -35,6 +35,7 @@ import { createNotificationsService } from "./notification-inbox.ts";
 import { createNotificationSettingsService } from "./notification-settings.ts";
 import { dispatchEvents, pruneNotifications } from "./notifications.ts";
 import { createPeopleService } from "./people.ts";
+import { createHttpRelayClient, createPushService } from "./push.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSitesService } from "./sites.ts";
@@ -125,6 +126,22 @@ const media = createMediaService({
 const nameplateProofs = aiConfig.secretKey
   ? createNameplateProofs(aiConfig.secretKey)
   : processNameplateProofs;
+// Push from a self-hosted Hum goes through the relay Hum Cloud runs (#414,
+// Notifications rule 10): its address and this install's key. Without both,
+// this server sends no pushes; the inbox still has everything.
+const relayUrl = process.env.HUM_PUSH_RELAY_URL?.trim() || undefined;
+const relayKey = process.env.HUM_PUSH_RELAY_KEY?.trim() || undefined;
+const relay =
+  relayUrl && relayKey
+    ? createHttpRelayClient({ url: relayUrl, key: relayKey })
+    : null;
+if (relayUrl && !relayKey)
+  console.error(
+    "HUM_PUSH_RELAY_URL is set without HUM_PUSH_RELAY_KEY: no pushes.",
+  );
+const notifications = createNotificationsService({ pool });
+const push = createPushService({ pool, notifications, relay });
+
 const services = databaseUrl
   ? {
       auth,
@@ -169,8 +186,9 @@ const services = databaseUrl
       people: createPeopleService({ pool, auth }),
       labels: createLabelsService({ pool, fonts: labelFonts }),
       closeOutDrafts,
-      notifications: createNotificationsService({ pool }),
+      notifications,
       notificationSettings: createNotificationSettingsService({ pool }),
+      push,
     }
   : undefined;
 
@@ -223,14 +241,21 @@ const guestSweep = services
 void endGuests();
 
 // Notifications (#413): events become inbox rows within a second, and
-// rows past their 90 days go once at start, then daily (rule 11). Push
-// delivery of the new rows comes in a later slice.
+// rows past their 90 days go once at start, then daily (rule 11). New rows
+// that may push go to the relay on a self-hosted server (#414); Hum Cloud's
+// own push delivery comes in a later slice.
 let dispatching = false;
 const dispatchNotifications = async () => {
   if (!services || dispatching) return;
   dispatching = true;
   try {
-    await dispatchEvents(pool);
+    const candidates = await dispatchEvents(pool);
+    // Off the dispatch loop, so a slow relay never holds up the inbox. A
+    // push lost to a crash here is still in the inbox (at most once).
+    if (candidates.length > 0)
+      void push
+        .send(candidates)
+        .catch((err) => console.error("could not send pushes:", err));
   } catch (err) {
     console.error("could not dispatch notifications:", err);
   } finally {

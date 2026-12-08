@@ -623,6 +623,20 @@ export const AUDIT_COLUMNS = perLanguage(
             ),
           },
         ),
+        push_from_server: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.organisation.push_from_server"),
+          {
+            fetch: t(
+              "server.audit-columns.AUDIT_COLUMNS.organisation.push_from_server.fetch",
+            ),
+            sealed: t(
+              "server.audit-columns.AUDIT_COLUMNS.organisation.push_from_server.sealed",
+            ),
+            off: t(
+              "server.audit-columns.AUDIT_COLUMNS.organisation.push_from_server.off",
+            ),
+          },
+        ),
       },
       person: {
         ...RECORD,

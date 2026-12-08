@@ -181,6 +181,7 @@ import {
   type PictureSize,
   pictureSizeOf,
 } from "./picture-rendition.ts";
+import { isPushMode, type PushError, type PushService } from "./push.ts";
 import type { createRequestSuggestions } from "./request-suggestions.ts";
 import {
   DEVICE_COOKIE,
@@ -930,6 +931,8 @@ export function createApp({
     notifications?: NotificationsService;
     /** Without it, the notification settings routes don't exist (#413). */
     notificationSettings?: NotificationSettingsService;
+    /** Without it, the self-hosted push routes don't exist (#414). */
+    push?: PushService;
   };
 }) {
   const app = new Hono();
@@ -966,6 +969,7 @@ export function createApp({
     labour,
     notifications,
     notificationSettings,
+    push,
   } = services;
 
   app.use("/api/*", csrf());
@@ -3283,6 +3287,83 @@ export function createApp({
         siteId.toLowerCase(),
         { version: body.version, defaults },
       );
+      return "error" in result ? answer(c, result) : c.json(result);
+    });
+  }
+
+  if (push) {
+    // Push from a self-hosted Hum (#414, Notifications rule 10).
+    const pushStatus = {
+      no_inbox: 403,
+      not_phone: 403,
+      forbidden: 403,
+      bad_request: 400,
+      not_found: 404,
+    } as const;
+    const answer = (c: Context, result: PushError) =>
+      c.json(result, pushStatus[result.error]);
+
+    // A signed-in phone hands over its push token, and its sealed key.
+    app.post("/api/push/device", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const body = await readBody(c);
+      const platform = isObject(body) ? body.platform : undefined;
+      const token = isObject(body) ? body.token : undefined;
+      const sealedKey = isObject(body) ? (body.sealed_key ?? null) : undefined;
+      if (
+        !isObject(body) ||
+        Object.keys(body).some(
+          (k) => !["platform", "token", "sealed_key"].includes(k),
+        ) ||
+        (platform !== "ios" && platform !== "android") ||
+        typeof token !== "string" ||
+        (sealedKey !== null && typeof sealedKey !== "string")
+      )
+        return c.json({ error: "bad_request" }, 400);
+      const result = await push.register(who.identity, {
+        platform,
+        token,
+        sealed_key: sealedKey,
+      });
+      return "error" in result ? answer(c, result) : c.json(result);
+    });
+
+    app.delete("/api/push/device", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const result = await push.unregister(who.identity);
+      return "error" in result ? answer(c, result) : c.json(result);
+    });
+
+    // The phone trades a wake's ID for its text, on its own session.
+    app.get("/api/push/wakes/:wakeId", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const result = await push.wake(who.identity, c.req.param("wakeId"));
+      return "error" in result ? answer(c, result) : c.json(result);
+    });
+
+    app.get("/api/push/mode", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const result = await push.mode(who.identity.person_id);
+      return "error" in result ? answer(c, result) : c.json(result);
+    });
+
+    app.put("/api/push/mode", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const body = await readBody(c);
+      const mode = isObject(body) ? body.mode : undefined;
+      if (
+        !isObject(body) ||
+        Object.keys(body).length !== 1 ||
+        !isPushMode(mode)
+      )
+        return c.json({ error: "bad_request" }, 400);
+      const result = await push.setMode(who.identity.person_id, mode);
       return "error" in result ? answer(c, result) : c.json(result);
     });
   }
