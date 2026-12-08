@@ -219,9 +219,14 @@ export function RequestLinksPage({
       return;
     }
     const { error } = result.error;
-    if (confirmed && error !== "invalid_setting") {
+    const keepsDialog =
+      error !== "invalid_setting" &&
+      error !== "signed_out" &&
+      error !== "session_ended" &&
+      error !== "not_allowed" &&
+      error !== "not_found";
+    if (confirmed && keepsDialog) {
       // The dialog stays open with the reason; nothing changed (#287).
-      refuse(error);
       setOffFailed(words.signInOffFailed);
       return;
     }
@@ -722,7 +727,11 @@ function Confirm({
   return (
     <dialog
       ref={ref}
-      className="lbl-code req-confirm"
+      className={
+        destructive
+          ? "lbl-code req-confirm req-sign-in-off"
+          : "lbl-code req-confirm"
+      }
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();

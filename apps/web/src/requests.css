@@ -713,11 +713,16 @@
 .req-confirm p {
   margin: var(--space-sm) 0 var(--space-lg);
 }
+/* Turning sign-in off: the standard 480px dialog (#287). */
+.lbl-code.req-confirm.req-sign-in-off {
+  width: 480px;
+}
 @media (max-width: 767px) {
   .req-code-action {
     min-height: 44px;
   }
-  .lbl-code.req-confirm {
+  .lbl-code.req-confirm,
+  .lbl-code.req-confirm.req-sign-in-off {
     width: calc(100vw - 2 * var(--space-lg));
     max-width: none;
     padding: var(--space-lg);
