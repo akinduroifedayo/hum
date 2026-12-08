@@ -2389,7 +2389,7 @@ The #411 boards use the existing Sample Cast. Grace Mensah is the Manager on the
 - the **Export CSV dialog**: the count is always on the button
 - **Background export**: large exports are prepared in the background
 
-There are no new tokens. Like the export on board `411-03`, it is web only: phones don’t export time sheets. `Export time sheets` stays where board `411-01` puts it, in the Manage › Labour and cost header. Where the board differs from this text, the text wins.
+There are no new tokens. It covers the web export drawn on board `411-03` only. The native app’s Time sheets › `Export time sheets` › `Share CSV` flow (#596) keeps its own behaviour and is unchanged here. `Export time sheets` stays where board `411-01` puts it, in the Manage › Labour and cost header. Where the board differs from this text, the text wins.
 
 - **Field.** It keeps the dialog’s field: label `People`, trailing chevron. It is always one line and never truncates a name. It reads:
   - `Everyone at Dallas Plant 02 (12)`: the default, as today.
@@ -2408,8 +2408,9 @@ There are no new tokens. Like the export on board `411-03`, it is web only: phon
   - The popover belongs to the export dialog: it stays inside the dialog’s focus scope, and the dialog stays open while it is open.
 - **Person row.** At least `32px` tall: checkbox, name in `body`, then the role in `--text-secondary` (`Marco Vélez · Technician`). On the right, a mono tabular count of that person’s entries in the chosen `Period` (`38`). It comes from the count answer for the current `Period`. Until that answer lands, or if it failed, the count shows `–` in `--text-secondary`, spoken as `entry count unavailable`. `0` means a confirmed zero only. The same applies to the `Everyone` row’s site total.
   - Guests: the neutral `Guest` login badge and no role, as in People & roles.
-  - Ended access: people whose access ended but who logged time in the period are listed with `Access ended` in place of the role. Their time is still in the time sheets.
-  - Zero entries: people with `0` entries in the period are listed with `0` in `--text-secondary`. A picked person stays listed with `0` after a `Period` change, so they can be unticked.
+  - Ended access: people whose access ended but who logged time in the period are listed with `Access ended` in place of the role. Their time is still in the time sheets. The people request decides this, not the count, so these rows show while the count is pending or failed (their count reads `–`).
+  - Zero entries: people with `0` entries in the period are listed with `0` in `--text-secondary`.
+  - Picked people always stay listed until unticked, whatever the `Period`, the count or search. This includes a former worker with no time in the new period, who shows `Access ended` and `0` (or `–` while the count is unavailable).
   - Selected: a checked row follows the picker rule in *Rollout kit (#296)*, an ink border and a check, never Marigold or Porcelain.
 - **How picking works.**
   - `Everyone` and named people are never on together. With `Everyone` on, ticking a person turns `Everyone` off and picks just that person. Ticking `Everyone` clears the named people.
@@ -2419,11 +2420,12 @@ There are no new tokens. Like the export on board `411-03`, it is web only: phon
   - Picks apply as they are made, with no `Apply` button.
 - **Who owns what.** Two requests feed the dialog, and each owns one thing.
   - **The count request** is keyed by `Period` alone. One answer carries every person’s entry count for the period, the site total for the period (the `Everyone` row) and whether the site has any time entries at all. N is worked out from that answer and the picks, so changing picks never sends a request. This answer alone sets the primary and the message under it.
-  - **The people request** (the list of people) only fills the menu. Its loading and failure show inside the menu and never change the primary.
+  - **The people request** is keyed by `Period` and only fills the menu. It returns everyone with current access to the site, plus people whose access ended but who have time in that `Period`. Rows already picked are kept on top of its answer. It is asked for on opening and with the count on a `Period` change. Its loading and failure show inside the menu and never change the primary.
 - **`Export N entries` count.**
   - The primary reads `Export 214 entries`, with N in mono tabular, and `Export 1 entry` for one.
   - N is one current row per time entry for the picked people and `Period`. A corrected entry counts once, so N matches the rows the CSV writes. N is the sum of the picked people’s row counts, or with `Everyone` on, the site total for the period. Each entry belongs to one person, so the sum is exact. A pick changes N at once from the answer already held. With nobody picked, N is `0` (row 3), and the rows still show their counts.
   - **Recount:** on opening, and on any `Period` change, the primary is disabled at once. Hum asks for the period’s answer `300ms` after the last change and uses only the answer for the latest `Period`; older answers are dropped. A count is never shown for a `Period` other than the current one.
+  - **At submission:** pressing the primary sends the picks and `Period`, and the server counts again. The CSV holds the rows that exist at that moment, not the held count. The server also picks the mode from its own count. If that count is over the threshold, it starts a background export even if the button said `Export`. The strip and toast then use the server’s N, and the held answer is refreshed. If the server count is at or under the threshold, the file downloads directly, and the held answer is refreshed afterwards so the label shows the new N. Entries logged between the count and the press are included; nothing warns about them. This also applies after a reconnect where the held answer stood.
   - **Large export:** above the background-export threshold, the primary reads `Prepare 12,480 entries`, on wide and narrow web alike. Everything else follows **Background export**, with these words changed for time sheets:
     - Dialog body: `This is a large export, so Hum prepares it in the background. You can keep working or leave this page; you’ll get a download link here when the file is ready. Time entries stay in Hum after you export.`
     - The status chip and tray strip replace `Export time sheets` in the Manage › Labour and cost header.
