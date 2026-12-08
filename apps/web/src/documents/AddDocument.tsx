@@ -133,11 +133,9 @@ export function AddDocument({
       setTitleProblem(words.problems[result.error.problem]("title"));
       return setPhase({ kind: "idle" });
     }
-    setPhase({
-      kind: "failed",
-      message:
-        error === "no_connection" ? words.noConnection : words.uploadFailed,
-    });
+    // The failed line shows only once the connection is back, so a dropped
+    // connection reads as a stopped upload, never as the offline line.
+    setPhase({ kind: "failed", message: words.uploadFailed });
   };
 
   return (
