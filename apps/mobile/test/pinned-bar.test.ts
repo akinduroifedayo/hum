@@ -69,8 +69,8 @@ const NOT_A_PINNED_BAR: Record<string, { count: number; why: string }> = {
     why: "the week confirmation and Android options bottom sheets' own ends",
   },
   "work-orders/HoldSection.tsx": {
-    count: 2,
-    why: "the Put on hold and Add time bottom sheets' own ends",
+    count: 1,
+    why: "the Put on hold bottom sheet's own end",
   },
   "people/PersonScreen.tsx": {
     count: 1,

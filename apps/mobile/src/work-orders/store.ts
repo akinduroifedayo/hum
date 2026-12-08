@@ -22,6 +22,7 @@ import {
   type DraftEdits,
   defaultCloseOutSetting,
   defaultHoldReasons,
+  defaultLabourSetting,
   defaultPrioritySetting,
   draftConfirmation,
   draftPendingFor,
@@ -32,6 +33,7 @@ import {
   holdNoteProblem,
   isHoldable,
   isUrgency,
+  type LabourSetting,
   liveHoldReasons,
   moveNeedsDayAndShift,
   moveReasonProblem,
@@ -39,7 +41,6 @@ import {
   nextStatus,
   normaliseCloseOutChanges,
   optionalText,
-  type PersonStopReason,
   type PlanChanges,
   type PlanProblem,
   type PriorityChange,
@@ -48,6 +49,7 @@ import {
   parseCloseOutSetting,
   parseHoldCommand,
   parseHoldReasons,
+  parseLabourSetting,
   parsePriorityChange,
   parsePrioritySetting,
   parseReadinessCommand,
@@ -68,6 +70,7 @@ import {
   siteGuestPersonOf,
   sitePersonOf,
   siteShiftOf,
+  type TimeEntryInput,
   type TimeSheet,
   type TreeAsset,
   timeSheet,
@@ -519,6 +522,19 @@ export function planWorkOrder(
 const HOLD_TABLE = "work_order_hold";
 const TIME_TABLE = "work_order_time";
 
+export function labourSettingOf(
+  store: DeviceStore,
+  siteId: string,
+): LabourSetting {
+  const row = store
+    .confirmedRecords("site_labour_setting")
+    .find((r) => r.site_id === siteId);
+  return (
+    (row && parseLabourSetting({ ...row.data, version: row.version })) ??
+    defaultLabourSetting
+  );
+}
+
 /** The site's hold reasons as the phone last pulled them, else WO rule 9's. */
 export function holdReasonsOf(store: DeviceStore, siteId: string): HoldReasons {
   const row = store
@@ -691,6 +707,10 @@ export type TimeResult =
   | { ok: true; id: string }
   | { ok: false; problem: "time_invalid" };
 
+export type PhoneTimeEntry =
+  | Extract<TimeEntryInput, { kind: "manual" }>
+  | (Extract<TimeEntryInput, { kind: "start" | "stop" }> & { at: string });
+
 /**
  * Queues the person's own time: a timer start or stop at the phone's time,
  * or a stretch added by hand (only ever added, never trimmed). A stop says
@@ -700,10 +720,7 @@ export function logTime(
   store: DeviceStore,
   order: { id: string; site_id: string },
   personId: string,
-  entry:
-    | { kind: "start"; at: string }
-    | { kind: "stop"; at: string; reason?: PersonStopReason }
-    | { kind: "manual"; started_at: string; ended_at: string },
+  entry: PhoneTimeEntry,
 ): TimeResult {
   const fields: Record<string, Json> =
     entry.kind === "manual"
@@ -720,6 +737,9 @@ export function logTime(
     work_order_id: order.id,
     person_id: personId,
     kind: entry.kind,
+    ...(entry.kind !== "start" && entry.category !== undefined
+      ? { category: entry.category }
+      : {}),
     ...fields,
   });
   return { ok: true, id: record_id };

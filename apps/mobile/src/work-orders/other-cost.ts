@@ -1,6 +1,9 @@
 import {
+  defaultOtherCostCategories,
   mayAddOtherCostOn,
+  type OtherCostCategory,
   type OtherCostInput,
+  parseOtherCostCategories,
   parseOtherCostInput,
   type Role,
   type SiteCrew,
@@ -12,9 +15,37 @@ import type { DeviceStore } from "@hum/sync/device";
 // Adding an other cost on the phone with no signal (#416; Labour and other
 // cost rule 5). Each line is an add-only create with an id made here, so a
 // resend names the same record and Hum applies it once. Corrections are a
-// Supervisor's, online only. The screen arrives with slice 4.
+// Supervisor's, online only.
 
 const OTHER_COST = "work_order_other_cost";
+
+export function otherCostChoices(store: DeviceStore, siteId: string) {
+  const row = store
+    .records("site_other_cost_setting")
+    .find((r) => r.site_id === siteId && !r.data.deleted_at);
+  const setting = row
+    ? parseOtherCostCategories({ ...row.data, version: row.version })
+    : defaultOtherCostCategories;
+  return (setting?.categories ?? []).filter((category) => !category.retired_at);
+}
+
+export function otherCostDraftInput(
+  description: string,
+  amount: string,
+  category: string | null,
+  choices: readonly OtherCostCategory[],
+): OtherCostInput | null {
+  if (!category || !choices.some((choice) => choice.key === category))
+    return null;
+  // Decimal keyboards can send a comma; the shared parser takes decimal text.
+  const input = parseOtherCostInput({
+    description,
+    amount: amount.trim().replace(",", "."),
+    category_key: category,
+    receipt_media_id: null,
+  });
+  return input && !("error" in input) ? input : null;
+}
 
 export type OtherCostOrder = Pick<
   WorkOrderPlan,

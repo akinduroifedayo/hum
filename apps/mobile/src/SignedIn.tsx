@@ -186,6 +186,7 @@ import {
 } from "./work-orders/guest-invite.ts";
 import { attachFile, deleteFile, readPart } from "./work-orders/media-files.ts";
 import { emptySchedule } from "./work-orders/model.ts";
+import { addOtherCost, otherCostChoices } from "./work-orders/other-cost.ts";
 import {
   changeReadiness,
   closeOutDraftShown,
@@ -205,6 +206,7 @@ import {
   editWorkOrder,
   eventsOf,
   holdReasonsOf,
+  labourSettingOf,
   lateCloseOutShown,
   logTime,
   moveWithCloseOut,
@@ -1372,6 +1374,8 @@ export function SignedIn({
             written(changeReadiness(opened, id, command)),
           holds: workOrderData.holds,
           holdReasons: holdReasonsOf(opened, currentSite(session).id).reasons,
+          timeCategories: labourSettingOf(opened, currentSite(session).id)
+            .categories,
           timeSheetOf: (id, nowIso) =>
             timeSheetOf(opened, id, workOrderData.holds, nowIso),
           putOnHold: (order, reasonKey, note) =>
@@ -1388,6 +1392,18 @@ export function SignedIn({
           },
           logTime: (order, entry) =>
             written(logTime(opened, order, personId, entry)),
+          otherCost: {
+            currency: currentSite(shown).currency,
+            categories: otherCostChoices(opened, currentSite(shown).id),
+            add: (order, input) =>
+              written(
+                addOtherCost(opened, order, input, new Date().toISOString(), {
+                  id: personId,
+                  roles: workRoles,
+                  crews: schedule.crews,
+                }),
+              ),
+          },
           personName: session.person.name,
           downtime: {
             record: (input) => {
@@ -1435,7 +1451,7 @@ export function SignedIn({
             guest,
             personId,
             limit: fileLimit(opened),
-            attach: async (id, taken) => {
+            attach: async (id, taken, draft) => {
               const result = await attachFile(
                 opened,
                 server,
@@ -1446,6 +1462,7 @@ export function SignedIn({
                   workOrderId: id,
                 },
                 fileLimit(opened),
+                draft,
               );
               if (
                 result.ok &&
