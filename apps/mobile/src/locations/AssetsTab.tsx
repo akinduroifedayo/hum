@@ -721,8 +721,12 @@ export function AssetsTab({
                           : assetCopy.chooseMainPhoto
                       }
                       onPress={() => assets.show({ kind: "main-photo" })}
-                      style={styles.photoRetry}
+                      style={[
+                        styles.photoPick,
+                        { minHeight: touchTarget[platform].size },
+                      ]}
                     >
+                      <Icon name="image" size={16} color={colors.textPrimary} />
                       <HumText
                         type="body"
                         color={colors.textPrimary}
@@ -1731,6 +1735,14 @@ const styles = StyleSheet.create({
   },
   titleStack: { gap: spacing.sm, alignItems: "flex-start" },
   photoRetry: { alignSelf: "flex-start" },
+  // On the content margin, the 16pt image icon beside the label, as on web.
+  photoPick: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.unit,
+    alignSelf: "flex-start",
+    marginHorizontal: screenMargin,
+  },
   body: { paddingTop: spacing.lg },
   contentHeader: { gap: spacing.md, paddingBottom: spacing.md },
   titleMarks: { gap: spacing.sm, paddingHorizontal: screenMargin },

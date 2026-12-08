@@ -233,11 +233,30 @@ export function placeOf(
   assets: readonly { id: string; name: string; code: string | null }[],
   places: readonly { id: string; name: string }[],
 ): string {
+  return metaLine(placeParts(w, assets, places), false);
+}
+
+/** Where the work is, as meta items: the asset's code and name, or the place. */
+export function placeParts(
+  w: Pick<WorkOrderNode, "asset_id" | "location_id">,
+  assets: readonly { id: string; name: string; code: string | null }[],
+  places: readonly { id: string; name: string }[],
+): string[] {
   const asset = w.asset_id
     ? assets.find((a) => a.id === w.asset_id)
     : undefined;
-  if (asset) return [asset.code, asset.name].filter(Boolean).join(" · ");
-  return places.find((p) => p.id === w.location_id)?.name ?? words.none;
+  if (asset)
+    return [asset.code, asset.name].filter((p): p is string => Boolean(p));
+  return [places.find((p) => p.id === w.location_id)?.name ?? words.none];
+}
+
+/**
+ * A work order's meta line: its items joined by ` · `. At accessibility text
+ * sizes each item takes its own line with no separator, so no line ends on a
+ * `·` (#372).
+ */
+export function metaLine(parts: readonly string[], large: boolean): string {
+  return parts.join(large ? "\n" : " · ");
 }
 
 /** The status card's line under the pill: `since Sat 5 Dec, 07:51`. */
@@ -470,10 +489,18 @@ export function priorityMeta(
   order: Pick<WorkOrderNode, "priority" | "finish_by">,
   timeZone: string,
 ): string {
-  return words.finishByMeta(
-    order.priority,
-    siteDayTime(order.finish_by, timeZone),
-  );
+  return metaLine(priorityParts(order, timeZone), false);
+}
+
+/** `Priority N` and `Finish by …`, as two meta items. */
+export function priorityParts(
+  order: Pick<WorkOrderNode, "priority" | "finish_by">,
+  timeZone: string,
+): string[] {
+  return [
+    words.priority(order.priority),
+    words.finishBy(siteDayTime(order.finish_by, timeZone)),
+  ];
 }
 
 /** The priority card: a digit tile, `Priority N`, its target, and what an override changed. */
@@ -653,9 +680,11 @@ export interface PlanMeta {
   text: string | null;
 }
 
+/** At accessibility text sizes, the date, shift and lead each start a line. */
 export function planMeta(
   order: WorkOrderPlan & { status: string },
   schedule: PhoneSchedule,
+  large = false,
 ): PlanMeta | null {
   const needs = needsDayAndShift(order);
   const day = needs ? null : dayAndShift(order, schedule.shifts);
@@ -663,13 +692,14 @@ export function planMeta(
     order.lead_id === null
       ? null
       : (namesOf([order.lead_id], schedule.people)[0] ?? null);
-  const parts = [day, lead ? words.leadMeta(lead) : null].filter(
-    (p): p is string => p !== null,
-  );
+  const parts = [
+    day && large ? day.replace(" · ", "\n") : day,
+    lead ? words.leadMeta(lead) : null,
+  ].filter((p): p is string => p !== null);
   if (!needs && parts.length === 0) return null;
   return {
     needsDayAndShift: needs,
-    text: parts.length > 0 ? parts.join(" · ") : null,
+    text: parts.length > 0 ? metaLine(parts, large) : null,
   };
 }
 

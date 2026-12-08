@@ -355,6 +355,14 @@ const glyphs = {
       { d: "M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" },
     ],
   },
+  // The web `image` glyph (apps/web/src/shell/Icon.tsx): the main photo action.
+  image: {
+    shapes: [
+      { rect: [4, 5, 16, 14, 2] },
+      { circle: [9, 10, 1.5] },
+      { d: "M20 16l-4.5-4.5L7 19" },
+    ],
+  },
   "image-off": {
     strokeWidth: 1.8,
     shapes: [

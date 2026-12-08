@@ -8,7 +8,9 @@ Read the site mode, inspect per-feature data use, enable or disable a feature wh
 
 ## How to get to it (user POV)
 
-Web only: Ada opens `Manage` → `AI settings` at D02. The iPhone and Pixel site sheets have no AI settings screen.
+Web: Ada opens `Manage` → `AI settings` at D02.
+
+Phone (#407): an Admin opens the site sheet, then `Manage` → `AI settings` (the last Manage row, Admin only; no other role sees it). It is a pushed screen with a `Manage` back button on iPhone and a back arrow on Pixel. Provider setup stays on the web.
 
 ## Driving it with the browser
 
@@ -18,6 +20,18 @@ Preconditions: Ada signed in to the fresh self-hosted fixture. The default-off j
 2. Return, open `Provider setup` and verify the Off mode is selected. Reopen the settings page and compare its mode against `GET /api/sites/:siteId/ai`. Capture both the scoped UI and the mode.
 3. To verify a feature change, first supply a configured, approved disposable provider through the installation’s supported setup. With the site enabled, change the Structured close-out switch, choose `Save feature setting`, reopen it, verify the flag in the same GET, then restore it.
 
+## Driving it on a phone
+
+Preconditions: Ada signed in on the phone at the fixture's site, online.
+
+1. Open `Manage` → `AI settings`. Verify the status banner (`AI is off for this site` with `Every feature works with AI off. …` on the fresh fixture), the `AI at this site` switch, `Provider in use` with `Customer data is never used for model training.`, and the Provider group's foot `Provider setup is on the web. …`.
+2. With AI off on self-host, turn `AI at this site` on: the switch stays off and the screen says provider setup is on the web. After a provider is set up on the web, turn AI off on the phone and compare with `GET /api/sites/:siteId/ai`. Restore the provider on the web. On a Hum Cloud fixture with managed AI configured, also verify turning managed AI back on from the phone.
+3. Under `Features`, each switch is disabled while the site is off and shows what it sends, or why it sends nothing. With the site on, switch one, hear or see `<feature> turned off.`, then restore it.
+4. Under `Recording retention`, pick `Delete once the draft is confirmed` and Save. Then pick `For a set time`, type `0` and Save (`Enter whole days from 1 to 3650.` under the field), type `30` and Save (`Recording settings saved for <site>.`). Compare with the site's `media` in `GET /api/sites`. Change `Site language` through its picker and Save.
+5. Turn on airplane mode: the no-connection banner says `Connect to change AI settings. You can still read them here.` and every switch, choice and Save is disabled. Back online, the screen reads Hum again within about 5 seconds.
+6. `Provider in use` stacks the provider's full name and training disclosure under the label at every text size. At large text sizes, the switch sits below the full-width feature label and description, and nothing is clipped.
+7. Delay the initial online reply. The banner, the two provider rows, and each feature row show static loading placeholders. Accessibility announces `Loading AI settings`. With no connection, the offline note appears in place of the placeholders.
+
 ## Gotchas
 
-The default-off check exercises site settings only. A provider-change or egress test needs its own configured destination and observed traffic. Record a missing provider as an unmet prerequisite for those journeys.
+The phone keeps nothing about AI settings on the device: leaving the screen and coming back reads them again. The default-off check exercises site settings only. A provider-change or egress test needs its own configured destination and observed traffic. Record a missing provider as an unmet prerequisite for those journeys.

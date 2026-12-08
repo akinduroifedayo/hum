@@ -47,6 +47,32 @@ export const session = {
   "session.ai.AI_MODE_LABELS.own_agent": "Own agent",
   "session.ai.AI_MODE_LABELS.local": "Local model",
   "session.ai.AI_MODE_LABELS.off": "Off",
+  "session.ai-overview.humManaged": "Hum-managed",
+  "session.ai-overview.noProvider": "None",
+  "session.ai-overview.manualWork":
+    "Every feature works with AI off. People can enter close-out fields by hand.",
+  "session.ai-overview.notConfigured":
+    "Hum’s AI provider isn’t set up for this installation yet, so nothing is sent. Manual work is unaffected.",
+  "session.ai-overview.profileRemoved":
+    "{provider} is no longer offered on this installation, so nothing is sent. Choose another provider.",
+  "session.ai-overview.unreachable":
+    "Close-out and other work are still available by hand.",
+  "session.ai-overview.sends": "Sends {format}.",
+  "session.ai-overview.sendsNothingOff": "Off. Sends nothing.",
+  "session.ai-overview.sendsNothingSite":
+    "Sends nothing while AI is off at this site.",
+  "session.ai-overview.sendsNothingUnavailable":
+    "Sends nothing while the provider is unavailable.",
+  "session.ai-overview.daysProblem": "Enter whole days from 1 to {max}.",
+  "session.ai-overview.native.de": "Deutsch",
+  "session.ai-overview.native.en": "English",
+  "session.ai-overview.native.es": "Español",
+  "session.ai-overview.native.fr": "Français",
+  "session.ai-overview.native.it": "Italiano",
+  "session.ai-overview.native.nl": "Nederlands",
+  "session.ai-overview.native.pl": "Polski",
+  "session.ai-overview.native.pt": "Português",
+  "session.ai-overview.languageOption": "{native} ({english})",
   "session.asset-criticality.criticalityText":
     "Crit {criticalityLevel}: {join}",
   "session.asset-lifecycle.assetChildrenDescription.children": {
@@ -629,6 +655,11 @@ export const session = {
   "session.work-order-time.DEFAULT_HOLD_REASONS.3": "Vendor",
   "session.work-order-time.DEFAULT_HOLD_REASONS.4": "Approval",
   "session.work-order-time.DEFAULT_HOLD_REASONS.5": "Information",
+  "session.work-order-time.DEFAULT_HOLD_REASONS.6":
+    "Waiting for machine access",
+  "session.work-order-time.DEFAULT_HOLD_REASONS.7": "Waiting for vendor",
+  "session.work-order-time.DEFAULT_HOLD_REASONS.8": "Waiting for approval",
+  "session.work-order-time.DEFAULT_HOLD_REASONS.9": "Waiting for information",
   "session.work-orders.workTypeLabels.breakdown": "Breakdown",
   "session.work-orders.workTypeLabels.corrective": "Corrective",
   "session.work-orders.workTypeLabels.preventive": "Preventive",

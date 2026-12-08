@@ -2173,6 +2173,52 @@ export const mobile = {
   "mobile.shell.copy.sheet.locations": "Locations",
   "mobile.shell.copy.sheet.assetTypes": "Asset types",
   "mobile.shell.copy.sheet.audit": "Audit trail",
+  "mobile.shell.copy.sheet.ai": "AI settings",
+  "mobile.ai.title": "AI settings",
+  "mobile.ai.manage": "Manage",
+  "mobile.ai.back": "Back",
+  "mobile.ai.onTitle": "AI is on",
+  "mobile.ai.offTitle": "AI is off for this site",
+  "mobile.ai.unavailableTitle": "AI provider couldn’t be reached",
+  "mobile.ai.tryAgain": "Try again",
+  "mobile.ai.providerGroup": "Provider",
+  "mobile.ai.atSite": "AI at this site",
+  "mobile.ai.provider": "Provider in use",
+  "mobile.ai.noTraining": "Customer data is never used for model training.",
+  "mobile.ai.webOnly":
+    "Provider setup is on the web. Open Hum in a browser to choose or change the provider.",
+  "mobile.ai.features": "Features",
+  "mobile.ai.turnedOn": "on",
+  "mobile.ai.turnedOff": "off",
+  "mobile.ai.siteChanged": "AI turned {value} at this site.",
+  "mobile.ai.featureSaved": "{feature} turned {value}.",
+  "mobile.ai.loading": "Loading AI settings",
+  "mobile.ai.loadFailed": "Couldn’t load AI settings",
+  "mobile.ai.offlineBody":
+    "Connect to change AI settings. You can still read them here.",
+  "mobile.ai.offlineLoad": "Connect to load AI settings.",
+  "mobile.ai.serverError": "Hum couldn’t save that. Try again.",
+  "mobile.ai.refusedTitle": "Your role changed",
+  "mobile.ai.refusedBody":
+    "You no longer manage AI settings at {site}. Ask an Admin there if you need access.",
+  "mobile.ai.staleBody":
+    "Another Admin changed AI settings. Review the latest settings, then save again.",
+  "mobile.ai.recordings.retention": "Recording retention",
+  "mobile.ai.recordings.retentionDetail":
+    "Voice notes on work orders. The transcript stays on the record.",
+  "mobile.ai.recordings.keepForSetTime": "For a set time",
+  "mobile.ai.recordings.keepForever": "Keep recordings",
+  "mobile.ai.recordings.keepUntilConfirmed":
+    "Delete once the draft is confirmed",
+  "mobile.ai.recordings.days": "Days kept",
+  "mobile.ai.recordings.daysHelp": "1 to {max} days",
+  "mobile.ai.recordings.language": "Site language",
+  "mobile.ai.recordings.languageHelp":
+    "Hum drafts close-out fields in this language. People can speak in any language; the original transcript is kept.",
+  "mobile.ai.recordings.save": "Save",
+  "mobile.ai.recordings.saving": "Saving…",
+  "mobile.ai.recordings.saved": "Recording settings saved for {site}.",
+  "mobile.ai.recordings.loadFailed": "Couldn’t load recording settings.",
   "mobile.shell.copy.sheet.assetTypesNote":
     "Company-level Manager and Admin can create and change asset types.",
   "mobile.shell.copy.sheet.allSites": "all sites",
@@ -2763,8 +2809,7 @@ export const mobile = {
   "mobile.work-orders.copy.workOrderCopy.priorityLevel": "Priority",
   "mobile.work-orders.copy.workOrderCopy.finishWithin":
     "Finish within {target}",
-  "mobile.work-orders.copy.workOrderCopy.finishByMeta":
-    "Priority {n} · Finish by {when}",
+  "mobile.work-orders.copy.workOrderCopy.finishBy": "Finish by {when}",
   "mobile.work-orders.copy.workOrderCopy.priorityChanged":
     "Priority changed from {from} to {to}",
   "mobile.work-orders.copy.workOrderCopy.usePriority": "Use Priority {n}",

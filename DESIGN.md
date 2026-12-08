@@ -428,8 +428,8 @@ New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFi
 
   | Roles at the current site | `Manage` group shows |
   |---|---|
-  | `Admin` (company-level) | `Sites & locations`, `People & roles` (with count), `Asset types` (with count), `Audit trail` |
-  | `Admin` (site-level) | `Sites & locations`, `People & roles` (with count), `Audit trail` |
+  | `Admin` (company-level) | `Sites & locations`, `People & roles` (with count), `Asset types` (with count), `Audit trail`, `AI settings` |
+  | `Admin` (site-level) | `Sites & locations`, `People & roles` (with count), `Audit trail`, `AI settings` |
   | `Manager` (company-level) | `Locations`, `Asset types` (with count), `Audit trail` |
   | `Manager` (site-level) | `Locations`, `Audit trail` |
   | `Planner`, `Storekeeper`, `Supervisor` | `Locations` |
@@ -924,7 +924,7 @@ The person page rail `Activity · N` uses the Audit Trail (#56) entry layout (Fo
 |---|---|---|---|---|---|
 | **Role chip** (`28px` mobile / `24px` web, `6–8px` radius, `13px` medium) | `--bg-tray` fill + `1px rgba(17,19,23,0.12)` border, `--text-primary` | Web hover: border to `--border-strong` (only on editable chips) | `2px #1D4ED8` outline, `2px` offset | **Inherited company role:** transparent fill, `1px` **dashed** border, `--text-secondary`, label `<Role> · company`, not interactive | `#1C222D` fill + `rgba(255,255,255,0.12)` border |
 | **Person row** (`72px` Android / `60px` iOS / `52px` web) | `40px` avatar (initials on `--bg-elevated`), name `16px`, roles meta `14px` `--text-secondary` | Row highlight `--bg-tray` (hover on fine pointer, press on touch); no scale on list rows | Row outline `2px #1D4ED8` inset | `Invited`: dashed avatar ring + neutral `Invited` badge · `Access ended`: `60%` avatar, name `--text-secondary`, `Access ended` in meta | Surfaces `#0B0D11` / `#151921`, avatar `#1C222D` |
-| **Site role row** (person page) | Site code tile (mono, `#111317` for current site, outlined otherwise) + site name + wrapping chip row + chevron | Row highlight | Inset outline | Long names wrap chips to more lines; never truncate a role name | Same tokens as person row |
+| **Site role row** (person page) | Site code tile (the hairline mono site badge for every site, the open one too; design lead, #357 review, #372) + site name + wrapping chip row + chevron | Row highlight | Inset outline | Long names wrap chips to more lines; never truncate a role name | Same tokens as person row |
 | **Role matrix cell** | Check icon `--signal-clear` (`#0F8A5F` / `#34D399`) for may, `1.8px` dash `--text-muted` for may not, `Own requests` text | — | Row focus outline when keyboard-scanning | Column header = role name; first column = action in plain words | Hairline rows `rgba(255,255,255,0.08)` |
 | **Invite link field** | Mono `13px` on `--bg-tray`, `8px` radius, wraps anywhere | — | Selectable text | Paired with one primary `Copy invite link` (phones: opens the system Share sheet) | `#0B0D11` field on `#151921` card |
 | **Sign-in locked card** (#191) | `--bg-tray` fill (`#F7F8FA`) + `1px` hairline, `12px` radius and `16px 20px` padding web / inset group iOS / outlined M3 card Android; `16px` lock icon `--text-secondary`; title `Sign-in locked until HH:MM` `--text-primary` `600`; body `--text-secondary` | `Unlock now` (secondary outline web, ink row iOS, M3 text button Android): standard button hover/press | `2px #1D4ED8` outline on `Unlock now` | No action for an Admin who may not act or offline; the body line says who can unlock | `#1C222D` fill + `rgba(255,255,255,0.08)` hairline, text `#F3F4F6` / `#9CA3AF` |

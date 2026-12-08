@@ -660,6 +660,7 @@ describe("Asset types in the site & account sheet", () => {
       "Asset types",
       "People & roles",
       "Audit trail",
+      "AI settings",
     ]);
   });
 

@@ -18,7 +18,7 @@ import {
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { TypeIconSvg } from "../assets/picture";
-import { segmentedLook } from "../primitives.ts";
+import { buttonLook, segmentedLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { Screen, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
@@ -274,6 +274,40 @@ export function TextAction({
     >
       {icon ? <Icon name={icon} size={18} color={colors.textPrimary} /> : null}
       <HumText type="body" color={colors.textPrimary} style={styles.strong}>
+        {label}
+      </HumText>
+    </Press>
+  );
+}
+
+/**
+ * The standard secondary at its `44pt` phone size (DESIGN.md: the secondary
+ * fill with a 1px strong border, radius 8; `Mark met`, `Try again`).
+ */
+export function SecondaryAction({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  const { colors, platform, scheme, motion } = useShell();
+  const look = buttonLook(colors, scheme, "secondary", "default", motion);
+  return (
+    <Press
+      label={label}
+      onPress={onPress}
+      style={[
+        styles.secondaryAction,
+        {
+          minHeight: touchTarget[platform].size,
+          backgroundColor: look.backgroundColor,
+          borderColor: look.borderColor,
+          borderWidth: look.borderWidth,
+        },
+      ]}
+    >
+      <HumText type="body" color={look.color} style={styles.strong}>
         {label}
       </HumText>
     </Press>
@@ -1142,6 +1176,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.unit,
     paddingHorizontal: spacing.sm,
+  },
+  secondaryAction: {
+    alignSelf: "flex-start",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.sm,
+    borderRadius: radius.md,
   },
   rowWrap: { flexDirection: "row", alignItems: "stretch" },
   row: {
