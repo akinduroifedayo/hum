@@ -275,6 +275,7 @@ const SITE_STATUS = {
   not_allowed: 403,
   not_found: 404,
   code_taken: 409,
+  requester_confirmation_required: 409,
 } as const satisfies Record<SiteError["error"], ContentfulStatusCode>;
 
 const PEOPLE_STATUS = {
@@ -719,6 +720,7 @@ function readSiteChanges(body: unknown):
       fields: Partial<SiteInput>;
       media: Partial<SiteMediaSettings>;
       requests: Partial<SiteRequestSettings>;
+      confirmRequesterShutdown: boolean;
     }
   | SiteError {
   if (!isObject(body)) return { error: "bad_request" };
@@ -726,8 +728,12 @@ function readSiteChanges(body: unknown):
     ...SITE_FIELDS,
     ...SITE_MEDIA_FIELDS,
     ...SITE_REQUEST_FIELDS,
+    "confirm_requester_shutdown",
   ];
   if (Object.keys(body).some((key) => !fields.includes(key)))
+    return { error: "bad_request" };
+  const confirmed = body.confirm_requester_shutdown;
+  if (confirmed !== undefined && typeof confirmed !== "boolean")
     return { error: "bad_request" };
   const text = readSiteText(body);
   if ("error" in text) return text;
@@ -735,7 +741,12 @@ function readSiteChanges(body: unknown):
   if ("problem" in media) return { error: "invalid_setting", ...media };
   const requests = siteRequestChangesOf(body);
   if ("problem" in requests) return { error: "invalid_setting", ...requests };
-  return { fields: text, media, requests };
+  return {
+    fields: text,
+    media,
+    requests,
+    confirmRequesterShutdown: confirmed === true,
+  };
 }
 
 function readSiteText(
@@ -1182,6 +1193,7 @@ export function createApp({
         changes.fields,
         changes.media,
         changes.requests,
+        changes.confirmRequesterShutdown,
       ),
     );
   });

@@ -144,6 +144,7 @@ function answered(
       return { ...state, status: { kind: "ended", error: error.error } };
     case "bad_request":
     case "invalid_setting":
+    case "requester_confirmation_required":
       return { ...state, status: { kind: "failed" } };
   }
 }

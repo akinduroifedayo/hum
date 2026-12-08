@@ -54,6 +54,13 @@ export interface SiteDetails {
   media: SiteMediaSettings;
   /** Sign-in and the hourly and photo limits for requests (#167, Roles rule 7). */
   requests: SiteRequestSettings;
+  /**
+   * People with access who hold Requester here: turning sign-in off ends
+   * these roles, so the switch confirms first (#287).
+   */
+  requesters: number;
+  /** Only on the edit that turned sign-in off: the Requester roles it ended. */
+  requester_roles_ended?: number;
 }
 
 /** What `GET /api/sites` answers: only the person's own sites. */
@@ -61,6 +68,11 @@ export interface SitesView {
   sites: SiteDetails[];
   may_create: boolean;
 }
+
+/** The sites PATCH body. Confirmation applies to this edit only. */
+export type SitePatch = Partial<
+  SiteInput & SiteMediaSettings & SiteRequestSettings
+> & { confirm_requester_shutdown?: boolean };
 
 /** The `error` of every 4xx answer from the sites API. */
 export type SiteError =
@@ -82,6 +94,7 @@ export type SiteError =
   | { error: "bad_request" }
   /** `taken_by` is the holder's name, null when it is not one of the person's sites. */
   | { error: "code_taken"; taken_by: string | null }
+  | { error: "requester_confirmation_required"; requesters: number }
   | { error: "signed_out" }
   | { error: "session_ended" };
 
@@ -298,6 +311,19 @@ export function parseSiteDetails(body: unknown, path = "site"): SiteDetails {
     may_edit: bool(body.may_edit, `${path}.may_edit`),
     media: siteMediaOf(body.media),
     requests: siteRequestsOf(body.requests),
+    // An older server sends no count; 0 skips the sign-in-off confirm (#287).
+    requesters:
+      body.requesters === undefined
+        ? 0
+        : int(body.requesters, `${path}.requesters`),
+    ...(body.requester_roles_ended === undefined
+      ? {}
+      : {
+          requester_roles_ended: int(
+            body.requester_roles_ended,
+            `${path}.requester_roles_ended`,
+          ),
+        }),
   };
 }
 
@@ -352,6 +378,12 @@ export function parseSiteError(body: unknown): SiteError | null {
     case "code_taken":
       return typeof body.taken_by === "string" || body.taken_by === null
         ? { error: "code_taken", taken_by: body.taken_by }
+        : null;
+    case "requester_confirmation_required":
+      return typeof body.requesters === "number" &&
+        Number.isInteger(body.requesters) &&
+        body.requesters > 0
+        ? { error: body.error, requesters: body.requesters }
         : null;
     default:
       return null;
