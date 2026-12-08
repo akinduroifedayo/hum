@@ -657,6 +657,18 @@ export class DeviceStore {
   discard(changeId: string): string {
     return this.db.transaction(() => {
       const { change } = this.refusedEntry(changeId);
+      if (
+        change.table === "request" &&
+        change.op === "create" &&
+        change.made_offline
+      ) {
+        this.db.run(
+          `UPDATE media_file SET state = 'gone', failure = 'request_discarded'
+           WHERE record_table = 'request' AND record_id = ? AND site_id = ?
+             AND state IN ('sending', 'failed')`,
+          [change.record_id, change.site_id],
+        );
+      }
       return this.enqueue(
         "discard",
         change.table,
@@ -960,7 +972,13 @@ export class DeviceStore {
     );
   }
 
-  /** Forgets a verified file's copy once it is deleted: it reads from Hum from now on (#282). */
+  discardedReportCopies(): { media_id: string; path: string }[] {
+    return this.db.all<{ media_id: string; path: string }>(
+      "SELECT media_id, path FROM media_file WHERE failure = 'request_discarded' AND path <> '' ORDER BY rowid",
+    );
+  }
+
+  /** Forgets a local copy once the file was deleted; a verified file reads from Hum from now on (#282). */
   copyDeleted(mediaId: string): void {
     this.db.transaction(() => {
       this.db.run(
@@ -971,7 +989,7 @@ export class DeviceStore {
         [mediaId, mediaId],
       );
       this.db.run(
-        "UPDATE media_file SET path = '' WHERE media_id = ? AND state = 'verified'",
+        "UPDATE media_file SET path = '' WHERE media_id = ? AND (state = 'verified' OR failure = 'request_discarded')",
         [mediaId],
       );
     });

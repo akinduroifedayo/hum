@@ -1471,7 +1471,9 @@ function Frame({
               )}
               {tab === "today" && ownRequests ? (
                 <MyRequestsEntry
-                  unread={ownRequests.unread.size > 0}
+                  unread={
+                    ownRequests.siteId !== null && ownRequests.unread.size > 0
+                  }
                   onOpen={() => setMyRequestsSite(site.id)}
                 />
               ) : null}

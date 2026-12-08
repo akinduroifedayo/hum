@@ -7,7 +7,11 @@ import {
   spokenText,
   workOrderStatusLabels,
 } from "@hum/session";
-import type { DeviceStore, RefusedChange } from "@hum/sync/device";
+import {
+  type DeviceStore,
+  pruneVerifiedFiles,
+  type RefusedChange,
+} from "@hum/sync/device";
 import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import {
@@ -19,6 +23,7 @@ import {
   View,
 } from "react-native";
 import { WideButton } from "../asset-types/ui";
+import { noSite } from "../auth/copy.ts";
 import { TextButton } from "../auth/ui";
 import { PhoneRequesterMessages } from "../comments/Thread";
 import { flagCopy } from "../flags/copy.ts";
@@ -39,6 +44,7 @@ import { HumText, Press, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
 import { workOrderCopy } from "../work-orders/copy.ts";
+import { deleteFile } from "../work-orders/media-files.ts";
 import { discardQueuedRequest, type QueuedRequest } from "./offline.ts";
 import {
   linkedStatus,
@@ -105,19 +111,22 @@ function belongs(refused: RefusedChange, requestId: string): boolean {
   );
 }
 
-export interface PhoneMyRequests {
-  store: DeviceStore;
+interface SiteRequests {
   siteId: string;
   requests: readonly SiteRequest[];
-  queued: readonly QueuedRequest[];
   unread: ReadonlySet<string>;
   onRead: (requestId: string) => void;
   server: string;
   canEdit: boolean;
   photoLimit: number | null;
-  onWrite: () => void;
   onPhoto: (requestId: string, uri: string) => Promise<string | null>;
 }
+
+export type PhoneMyRequests = {
+  store: DeviceStore;
+  queued: readonly QueuedRequest[];
+  onWrite: () => void;
+} & (SiteRequests | { siteId: null });
 
 export function MyRequestsEntry({
   unread,
@@ -159,22 +168,25 @@ export function MyRequests({
 }) {
   const { colors, platform, fontScale } = useShell();
   const bottom = useBottomInset();
-  const { store, requests, queued, siteId } = data;
+  const { store, queued, siteId } = data;
   const [opened, setOpened] = useState<string | null>(null);
-  const labels = requestLabels(store, siteId);
+  const labels = siteId === null ? null : requestLabels(store, siteId);
   const rows = [
-    ...requests.map((request) => ({
-      kind: "confirmed" as const,
-      request,
-      time: request.created_at,
-      place: requestPlace(labels, request),
-    })),
+    ...(data.siteId === null || !labels
+      ? []
+      : data.requests.map((request) => ({
+          kind: "confirmed" as const,
+          request,
+          source: data,
+          time: request.created_at,
+          place: requestPlace(labels, request),
+        }))),
     ...queued.map((request) => ({
       kind: "queued" as const,
       request,
       time: request.madeAt,
       place:
-        request.refusal || request.formerSite
+        request.refusal || request.formerSite || !labels
           ? null
           : placeOf(labels, request.label.id),
     })),
@@ -195,7 +207,14 @@ export function MyRequests({
               ? (active.place?.name ?? words.thisLabel)
               : words.title
         }
-        back={{ label: active ? words.title : tabLabels.today, onPress: back }}
+        back={{
+          label: active
+            ? words.title
+            : siteId === null
+              ? noSite.title
+              : tabLabels.today,
+          onPress: back,
+        }}
       />
       <ScrollView
         style={active ? styles.hidden : styles.fill}
@@ -232,9 +251,12 @@ export function MyRequests({
                   ? row.request.sync
                   : store.recordSyncState("request", row.request.id)
               }
-              unread={data.unread.has(row.request.id)}
+              unread={
+                row.kind === "confirmed" &&
+                row.source.unread.has(row.request.id)
+              }
               onOpen={() => {
-                data.onRead(row.request.id);
+                if (row.kind === "confirmed") row.source.onRead(row.request.id);
                 setOpened(row.request.id);
               }}
             />
@@ -254,7 +276,7 @@ export function MyRequests({
         >
           {active.kind === "confirmed" ? (
             <RequestPage
-              {...data}
+              {...active.source}
               request={active.request}
               place={active.place}
             />
@@ -265,6 +287,7 @@ export function MyRequests({
               place={active.place}
               onDiscard={() => {
                 discardQueuedRequest(store, active.request);
+                void pruneVerifiedFiles(store, deleteFile);
                 setOpened(null);
                 data.onWrite();
               }}
@@ -457,7 +480,7 @@ function RequestPage({
   onPhoto,
   place,
 }: Pick<
-  PhoneMyRequests,
+  SiteRequests & PhoneMyRequests,
   "store" | "server" | "canEdit" | "photoLimit" | "onWrite" | "onPhoto"
 > & {
   request: SiteRequest;

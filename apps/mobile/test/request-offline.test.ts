@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { labelToken } from "@hum/session";
-import { DeviceStore } from "@hum/sync/device";
+import { DeviceStore, pruneVerifiedFiles } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import {
   discardQueuedRequest,
@@ -92,14 +92,26 @@ test("an offline refusal keeps the report until its sender discards it", (t) => 
   );
 });
 
-test("losing a site keeps a refused report and its photos visible until discard", (t) => {
+test("losing the last site keeps a report until discard, then deletes its photo copy", async (t) => {
   const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
   t.after(() => store.close());
   store.applyPull({ sites: [site, otherSite], pages: [] });
   const report = store.create("request", site, fields);
-  const photo = store.create("media", site, {
-    kind: "photo",
-    request_id: report.record_id,
+  const path = "/phone/report.jpg";
+  const photo = store.attachMedia({
+    recordTable: "request",
+    recordId: report.record_id,
+    siteId: site,
+    path,
+    fields: {
+      kind: "photo",
+      mime_type: "image/jpeg",
+      byte_size: 64,
+      part_size: 64,
+      part_count: 1,
+      duration_ms: null,
+      digest: "digest",
+    },
   });
   store.applyReceipts(
     [report, photo].map(({ change_id }) => ({
@@ -108,16 +120,23 @@ test("losing a site keeps a refused report and its photos visible until discard"
       reason: "not_a_member",
     })),
   );
-  store.applyPull({ sites: [otherSite], pages: [] });
+  store.applyPull({ sites: [], pages: [] });
 
-  const memberSites = new Set([otherSite]);
-  const request = queuedRequests(store, otherSite, memberSites)[0];
+  const memberSites = new Set<string>();
+  const request = queuedRequests(store, null, memberSites)[0];
   assert.ok(request);
   assert.equal(request.formerSite, true);
   assert.equal(request.description, description);
   assert.equal(store.notApplied().length, 2);
+  assert.equal(store.mediaOn("request", report.record_id)[0]?.path, path);
 
   discardQueuedRequest(store, request);
-  assert.deepEqual(queuedRequests(store, otherSite, memberSites), []);
+  assert.deepEqual(queuedRequests(store, null, memberSites), []);
   assert.deepEqual(store.notApplied(), []);
+  const copies: string[] = [];
+  await pruneVerifiedFiles(store, async (copy) => {
+    copies.push(copy);
+  });
+  assert.deepEqual(copies, [path]);
+  assert.deepEqual(store.discardedReportCopies(), []);
 });
