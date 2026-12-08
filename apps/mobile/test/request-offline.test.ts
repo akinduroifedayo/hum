@@ -1,20 +1,66 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import test from "node:test";
-import { labelToken } from "@hum/session";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { labelToken, type NewRequest } from "@hum/session";
 import { DeviceStore, pruneVerifiedFiles } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import {
   discardQueuedRequest,
   queuedRequests,
+  resumeRequestSends,
 } from "../src/requests/offline.ts";
+import { requesterReportApi } from "../src/requests/report-api.ts";
+import { RETRY_MS } from "../src/sync/lane.ts";
 
+const sender = randomUUID();
 const site = randomUUID();
 const otherSite = randomUUID();
 const members = new Set([site, otherSite]);
 const label = { kind: "asset", id: randomUUID() } as const;
 const description = "The guard is loose";
 const fields = { label_token: labelToken(label), description };
+const unexpectedCall = (): never => assert.fail("Unexpected send or sync");
+
+function savedPhone(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "hum-request-"));
+  const open = () => {
+    const db = nodeSqliteDriver(join(dir, "phone.sqlite"));
+    return { db, store: DeviceStore.open(db) };
+  };
+  let phone = open();
+  t.after(() => {
+    phone.store.close();
+    rmSync(dir, { recursive: true });
+  });
+  return {
+    ...phone,
+    reopen() {
+      phone.store.close();
+      phone = open();
+      return phone;
+    },
+  };
+}
+
+function originalPhoto(byteSize = 65, partSize = 65536) {
+  const id = randomUUID();
+  return {
+    id,
+    path: `/phone/${id}.jpg`,
+    fields: {
+      kind: "photo" as const,
+      mime_type: "image/jpeg",
+      duration_ms: null,
+      byte_size: byteSize,
+      part_size: partSize,
+      part_count: 1,
+      digest: id.replaceAll("-", "").repeat(2),
+    },
+  };
+}
 
 test("submitting offline saves the report before its photos in one batch", (t) => {
   const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => false);
@@ -179,7 +225,9 @@ test("an online report keeps unverified photo copies after access is lost", asyn
   const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => false);
   t.after(() => store.close());
   const id = randomUUID();
+  store.interruptedRequestIds(sender);
   const path = "/phone/original.jpg";
+  const verified = originalPhoto();
   const photo = {
     id: randomUUID(),
     path,
@@ -194,10 +242,12 @@ test("an online report keeps unverified photo copies after access is lost", asyn
     },
   };
   store.applyPull({ sites: [site, otherSite], pages: [] });
-  store.keepRequestCopy(site, id, fields, [photo]);
+  store.keepRequestCopy(site, id, fields, [photo, verified]);
   assert.deepEqual(store.outbox(), []);
-  assert.deepEqual(queuedRequests(store, site, members)[0]?.copyPaths, [path]);
-  store.requestCopyReceived(id);
+  assert.deepEqual(queuedRequests(store, site, members)[0]?.copyPaths, [
+    path,
+    verified.path,
+  ]);
   store.applyPull({
     sites: [site, otherSite],
     pages: [
@@ -208,7 +258,24 @@ test("an online report keeps unverified photo copies after access is lost", asyn
         rows: [
           {
             table: "request",
-            row: { id, version: 1, field_versions: {}, description },
+            row: {
+              id,
+              version: 1,
+              field_versions: {},
+              description,
+              created_by: sender,
+            },
+          },
+          {
+            table: "media",
+            row: {
+              id: verified.id,
+              version: 2,
+              field_versions: {},
+              request_id: id,
+              ...verified.fields,
+              verified_at: "2026-12-08T16:40:00Z",
+            },
           },
           {
             table: "media",
@@ -239,11 +306,11 @@ test("an online report keeps unverified photo copies after access is lost", asyn
   await pruneVerifiedFiles(store, async (file) => {
     deleted.push(file);
   });
-  assert.deepEqual(deleted, [path]);
+  assert.deepEqual(deleted, [verified.path, path]);
   assert.deepEqual(queuedRequests(store, otherSite, new Set([otherSite])), []);
 });
 
-test("a lost online answer queues the same photo ID with the offline report", (t) => {
+test("converting a saved copy to an offline report preserves its photo ID", (t) => {
   const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
   t.after(() => store.close());
   const id = randomUUID();
@@ -268,4 +335,264 @@ test("a lost online answer queues the same photo ID with the offline report", (t
     [id, photo.id],
   );
   assert.equal(store.mediaOn("request", id)[0]?.path, photo.path);
+});
+
+test("restart before POST replays the original online submission once and leaves a running form alone", async (t) => {
+  const phone = savedPhone(t);
+  const id = randomUUID();
+  const photos = [originalPhoto(), originalPhoto(96, 131072)];
+  phone.store.keepRequestCopy(site, id, fields, photos);
+  // Reopen the schema shipped before the phone kept explicit original-photo IDs.
+  phone.db.exec(
+    "ALTER TABLE request_copy DROP COLUMN photo_ids; ALTER TABLE request_copy DROP COLUMN refusal;",
+  );
+  const { store } = phone.reopen();
+  const calls: { url: string; token: string | null; body: NewRequest }[] = [];
+  const response = Promise.withResolvers<Response>();
+  const server = "https://hum.example";
+  const api = requesterReportApi(server, "test-session", {
+    fetch: async (url, init) => {
+      calls.push({
+        url,
+        token: new Headers(init.headers).get("authorization"),
+        body: JSON.parse(String(init.body)),
+      });
+      return response.promise;
+    },
+  });
+  const sync = t.mock.fn();
+  const resumed = resumeRequestSends(
+    store,
+    sender,
+    api.send,
+    sync,
+    unexpectedCall,
+  );
+  const live = randomUUID();
+  store.keepRequestCopy(site, live, fields, []);
+  store.applyPull({ sites: [site], pages: [] });
+  const sending = resumed.afterSync();
+  await resumed.afterSync();
+  const originals = photos.map(
+    ({ id, fields: { byte_size, part_size, digest } }) => ({
+      id,
+      byte_size,
+      part_size,
+      digest,
+    }),
+  );
+  assert.deepEqual(calls, [
+    {
+      url: `${server}/api/requester/requests`,
+      token: "Bearer test-session",
+      body: { id, label: fields.label_token, description, photos: originals },
+    },
+  ]);
+  response.resolve(
+    Response.json({
+      token: "a".repeat(22),
+      photos: originals.map(({ id }) => ({
+        id,
+        received: [],
+        verified_at: null,
+      })),
+    }),
+  );
+  await sending;
+  await resumed.afterSync();
+  assert.equal(calls.length, 1);
+  assert.equal(sync.mock.callCount(), 1);
+  assert.equal(store.pendingRequest(id), undefined);
+  assert.ok(store.pendingRequest(live));
+  assert.deepEqual(store.outbox(), []);
+  resumed.stop();
+});
+
+test("restart after commit settles from pull and erases the description once the last photo verifies", async (t) => {
+  const phone = savedPhone(t);
+  const id = randomUUID();
+  const textOnly = randomUUID();
+  const photos = [originalPhoto(), originalPhoto()] as const;
+  phone.store.keepRequestCopy(site, id, fields, photos);
+  phone.store.keepRequestCopy(site, textOnly, fields, []);
+  const { store, db } = phone.reopen();
+  const resumed = resumeRequestSends(
+    store,
+    sender,
+    unexpectedCall,
+    unexpectedCall,
+    unexpectedCall,
+  );
+  store.applyPull({
+    sites: [site],
+    pages: [
+      {
+        site_id: site,
+        cursor: "committed",
+        more: false,
+        rows: [
+          ...[id, textOnly].map((id) => ({
+            table: "request",
+            row: {
+              id,
+              version: 2,
+              field_versions: {},
+              description: "Edited after sending",
+              created_by: sender,
+            },
+          })),
+          ...photos.map((photo) => ({
+            table: "media",
+            row: {
+              id: photo.id,
+              request_id: id,
+              version: 1,
+              field_versions: {},
+              ...photo.fields,
+            },
+          })),
+        ],
+      },
+    ],
+  });
+  await resumed.afterSync();
+  assert.equal(
+    db.get("SELECT 1 FROM request_copy WHERE id = ?", [textOnly]),
+    undefined,
+  );
+  assert.deepEqual(
+    store.mediaToUpload().map((file) => file.media_id),
+    photos.map((photo) => photo.id),
+  );
+  // A photo the sender adds later has its own upload and does not keep the submitted text.
+  store.attachMedia({
+    ...originalPhoto(),
+    recordTable: "request",
+    recordId: id,
+    siteId: site,
+  });
+  store.mediaAnswered(photos[0].id, { received: 1, verified: true });
+  const removed: string[] = [];
+  const remove = async (path: string) => {
+    removed.push(path);
+  };
+  await pruneVerifiedFiles(store, remove);
+  assert.deepEqual(
+    store.requestCopies().map((copy) => copy.paths),
+    [[photos[1].path]],
+  );
+  store.mediaAnswered(photos[1].id, { received: 1, verified: true });
+  await pruneVerifiedFiles(store, remove);
+  assert.deepEqual(
+    removed,
+    photos.map((photo) => photo.path),
+  );
+  assert.equal(
+    db.get("SELECT 1 FROM request_copy WHERE id = ?", [id]),
+    undefined,
+  );
+  resumed.stop();
+});
+
+test("a refusal on recovery stays visible across restarts without retrying or entering the offline outbox", async (t) => {
+  const phone = savedPhone(t);
+  const id = randomUUID();
+  phone.store.keepRequestCopy(site, id, fields, []);
+  const { store } = phone.reopen();
+  const send = t.mock.fn(async () => ({
+    kind: "refused" as const,
+    error: {
+      error: "device_limit" as const,
+      limit: 5,
+      free_at: "2026-12-08T16:45:00Z",
+    },
+  }));
+  const resumed = resumeRequestSends(
+    store,
+    sender,
+    send,
+    () => {},
+    unexpectedCall,
+  );
+  await resumed.afterSync();
+  await resumed.afterSync();
+  assert.equal(send.mock.callCount(), 1);
+  resumed.stop();
+  const next = phone.reopen().store;
+  const restarted = resumeRequestSends(
+    next,
+    sender,
+    unexpectedCall,
+    unexpectedCall,
+    unexpectedCall,
+  );
+  await restarted.afterSync();
+  const draft = queuedRequests(next, site, members)[0];
+  assert.ok(draft);
+  assert.equal(draft.sync, "needs_review");
+  assert.equal(draft.description, description);
+  assert.equal(draft.refusal?.detail, "device_limit");
+  assert.deepEqual(next.outbox(), []);
+  discardQueuedRequest(next, draft);
+  assert.deepEqual(next.requestCopies(), []);
+  restarted.stop();
+});
+
+test("an ambiguous live POST hands off its copy and teardown ignores a late retry answer", async (t) => {
+  const phone = savedPhone(t);
+  const { store } = phone;
+  const reply = Promise.withResolvers<Response>();
+  const signals: (AbortSignal | null | undefined)[] = [];
+  const api = requesterReportApi("https://hum.example", "test-session", {
+    fetch: async (_url, init) => {
+      signals.push(init.signal);
+      return signals.length === 1
+        ? new Response(null, { status: 503 })
+        : reply.promise;
+    },
+  });
+  const resumed = resumeRequestSends(
+    store,
+    sender,
+    api.send,
+    unexpectedCall,
+    unexpectedCall,
+  );
+  const id = randomUUID();
+  store.keepRequestCopy(site, id, fields, [originalPhoto()]);
+  await resumed.afterSync();
+  assert.equal(signals.length, 0);
+  const report = store.pendingRequest(id);
+  assert.ok(report);
+  assert.deepEqual(await resumed.postCopy(report), { kind: "unreachable" });
+  assert.deepEqual(store.outbox(), []);
+  const sending = resumed.afterSync();
+  resumed.stop();
+  assert.equal(signals[1]?.aborted, true);
+  const next = phone.reopen().store;
+  reply.resolve(Response.json({ error: "paused" }, { status: 409 }));
+  await sending;
+  assert.ok(next.pendingRequest(id));
+  assert.deepEqual(next.outbox(), []);
+});
+
+test("a repeated unknown answer waits for the retry interval and retirement clears the timer", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const phone = savedPhone(t);
+  phone.store.keepRequestCopy(site, randomUUID(), fields, []);
+  const store = phone.reopen().store;
+  const send = t.mock.fn(async () => ({ kind: "unreachable" as const }));
+  const sync = t.mock.fn();
+  const reports = resumeRequestSends(store, sender, send, sync, unexpectedCall);
+  await reports.afterSync();
+  await reports.afterSync();
+  assert.equal(send.mock.callCount(), 1);
+  assert.equal(sync.mock.callCount(), 0);
+  t.mock.timers.tick(RETRY_MS);
+  assert.equal(sync.mock.callCount(), 1);
+  await reports.afterSync();
+  assert.equal(send.mock.callCount(), 2);
+  reports.stop();
+  t.mock.timers.tick(RETRY_MS);
+  assert.equal(sync.mock.callCount(), 1);
 });

@@ -1,5 +1,7 @@
-import { type LabelRef, parseLabelToken } from "@hum/session";
+import { type LabelRef, type NewRequest, parseLabelToken } from "@hum/session";
 import type { DeviceStore, RefusedChange, SyncState } from "@hum/sync/device";
+import { RETRY_MS } from "../sync/lane.ts";
+import type { requesterReportApi } from "./report-api.ts";
 
 export interface QueuedRequest {
   id: string;
@@ -8,7 +10,7 @@ export interface QueuedRequest {
   madeAt: string;
   formerSite: boolean;
   sync: SyncState;
-  refusal: RefusedChange | null;
+  refusal: RefusedChange | { detail: string } | null;
   copyPaths?: readonly string[];
 }
 
@@ -62,7 +64,11 @@ export function queuedRequests(
   });
   for (const copy of store.requestCopies()) {
     const formerSite = !memberSites.has(copy.site_id);
-    if (!formerSite && (copy.site_id !== siteId || confirmed.has(copy.id)))
+    if (
+      !formerSite &&
+      (copy.site_id !== siteId ||
+        (!copy.awaiting_receipt && confirmed.has(copy.id)))
+    )
       continue;
     const label = parseLabelToken(copy.label_token);
     if (label)
@@ -72,8 +78,13 @@ export function queuedRequests(
         description: copy.description,
         madeAt: copy.made_at,
         formerSite,
-        sync: formerSite ? "needs_review" : "queued",
-        refusal: null,
+        sync: formerSite || copy.refusal ? "needs_review" : "queued",
+        refusal: copy.refusal
+          ? {
+              detail:
+                copy.refusal === "paused" ? "request_paused" : copy.refusal,
+            }
+          : null,
         copyPaths: copy.paths,
       });
   }
@@ -92,7 +103,7 @@ export function discardQueuedRequest(
     return;
   }
   const refusal = request.refusal;
-  if (!refusal) return;
+  if (!refusal || !("change" in refusal)) return;
   const refused = new Set(
     store.notApplied().map(({ change }) => change.change_id),
   );
@@ -103,4 +114,82 @@ export function discardQueuedRequest(
     else store.withdraw(change.change_id);
   }
   store.discard(refusal.change.change_id);
+}
+
+/** Take over sends interrupted in a previous session. A live form hands over only an unanswered POST. */
+export function resumeRequestSends(
+  store: DeviceStore,
+  personId: string,
+  send: ReturnType<typeof requesterReportApi>["send"],
+  sync: () => void,
+  lost: (reason: "signed_out" | "session_ended") => void,
+) {
+  const pending = new Set(store.interruptedRequestIds(personId));
+  const posts = new Set<AbortController>();
+  let stopped = false;
+  let recovering = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+
+  function stop() {
+    stopped = true;
+    clearTimeout(retry);
+    for (const post of posts) post.abort();
+  }
+
+  async function postCopy(report: NewRequest) {
+    if (stopped) return { kind: "unreachable" } as const;
+    const post = new AbortController();
+    posts.add(post);
+    try {
+      const answer = await send(report, post.signal);
+      if (stopped) return answer;
+      if (answer.kind === "unreachable") {
+        pending.add(report.id);
+      } else {
+        if (answer.kind === "ok") store.requestCopyReceived(report.id);
+        else {
+          const reason = answer.error.error;
+          if (reason === "signed_out" || reason === "session_ended") {
+            stop();
+            lost(reason);
+          } else store.refuseRequestCopy(report.id, reason);
+        }
+        pending.delete(report.id);
+      }
+      return answer;
+    } finally {
+      post.abort();
+      posts.delete(post);
+    }
+  }
+
+  return {
+    postCopy,
+    async afterSync() {
+      if (stopped || recovering || retry !== undefined || !pending.size) return;
+      recovering = true;
+      let changed = false;
+      try {
+        for (const id of pending) {
+          const report = store.pendingRequest(id);
+          if (!report) {
+            pending.delete(id);
+            continue;
+          }
+          const answer = await postCopy(report);
+          if (stopped) return;
+          if (answer.kind !== "unreachable") changed = true;
+        }
+        if (pending.size)
+          retry = setTimeout(() => {
+            retry = undefined;
+            sync();
+          }, RETRY_MS);
+        if (changed) sync();
+      } finally {
+        recovering = false;
+      }
+    },
+    stop,
+  };
 }

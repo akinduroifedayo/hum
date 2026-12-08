@@ -10,6 +10,7 @@ import {
   type RequestForm,
 } from "@hum/session";
 import { type ApiOptions, apiCaller } from "../auth/api.ts";
+import { humFetch } from "../auth/server.ts";
 
 type ReportLookup =
   | {
@@ -63,11 +64,9 @@ export function requesterReportApi(
   token: string,
   options?: ApiOptions,
 ) {
-  const call = apiCaller(
-    server,
-    (body) => parseAuthError(body) ?? parseRequestSendError(body),
-    options,
-  );
+  const parseError = (body: unknown) =>
+    parseAuthError(body) ?? parseRequestSendError(body);
+  const call = apiCaller(server, parseError, options);
   return {
     label: (ref: LabelRef) =>
       call(
@@ -75,17 +74,29 @@ export function requesterReportApi(
         { method: "GET", secret: true, token },
         reportLookupOf,
       ),
-    send: (report: NewRequest) =>
-      call(
+    send: (report: NewRequest, signal?: AbortSignal) => {
+      const post = signal
+        ? apiCaller(server, parseError, {
+            ...options,
+            fetch: (url, init) =>
+              (options?.fetch ?? humFetch)(url, {
+                ...init,
+                signal: init.signal
+                  ? AbortSignal.any([signal, init.signal])
+                  : signal,
+              }),
+          })
+        : call;
+      return post(
         "/api/requester/requests",
         {
           method: "POST",
           secret: true,
           token,
           body: report,
-          fallbackHttpError: { error: "report_unavailable" } as const,
         },
         parseRequestSent,
-      ),
+      );
+    },
   };
 }

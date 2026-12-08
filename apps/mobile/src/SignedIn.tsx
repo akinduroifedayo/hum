@@ -169,7 +169,7 @@ import {
   requestsOf,
   decisionFields as triageDecisionFields,
 } from "./requests/model.ts";
-import { queuedRequests } from "./requests/offline.ts";
+import { queuedRequests, resumeRequestSends } from "./requests/offline.ts";
 import { placeOf, requestLabels } from "./requests/place.ts";
 import {
   type ReportNotice,
@@ -349,6 +349,9 @@ export function SignedIn({
   const [revision, setRevision] = useState(0);
   const refresh = useRef(() => {});
   const askAgain = useRef(() => {});
+  const reportSends = useRef<ReturnType<typeof resumeRequestSends> | null>(
+    null,
+  );
   const recentChoices = useRef<RecentChoices>(new Map());
   const lane = useRef<SyncLane | null>(null);
   const linkUp = useRef(!networkDown);
@@ -406,6 +409,14 @@ export function SignedIn({
       token: () => token,
       fetch: credentialFetch(server, devBuild),
     });
+    const reports = resumeRequestSends(
+      opened,
+      personId,
+      requesterReportApi(server, token).send,
+      () => started.sync(),
+      lost,
+    );
+    reportSends.current = reports;
     const started = syncLane({
       store: opened,
       transport,
@@ -426,6 +437,11 @@ export function SignedIn({
         if (live) {
           keepPictures();
           keptDocuments.refresh();
+          void reports
+            .afterSync()
+            .catch((err: unknown) =>
+              console.error("could not resume saved request:", err),
+            );
         }
       },
       onLost: lost,
@@ -500,6 +516,8 @@ export function SignedIn({
 
     return () => {
       live = false;
+      reports.stop();
+      reportSends.current = null;
       // Audit answers live only as long as this person's session here (#74).
       auditMemory.clear();
       keptDocuments.stop();
@@ -1257,37 +1275,34 @@ export function SignedIn({
     const localReport = { label_token: label, description };
     let saved = false;
     try {
-      const online = connection === "online";
-      if (online) {
-        opened.keepRequestCopy(site.id, id, localReport, prepared.photos);
+      const sends = reportSends.current;
+      if (store.current !== opened || !sends) return null;
+      if (offlineAtEdit.current && !opened.requestCopyRefused(id)) {
+        opened.saveRequest(site.id, id, prepared.photos, localReport);
         saved = true;
+        onLocalWrite();
+        return null;
       }
-      const reply = online
-        ? await reportApi.send({
-            id,
-            label,
-            description,
-            photos: prepared.photos.map(({ id, fields }) => ({
-              id,
-              byte_size: fields.byte_size,
-              part_size: fields.part_size,
-              digest: fields.digest,
-            })),
-          })
-        : { kind: "unreachable" as const };
+      opened.keepRequestCopy(site.id, id, localReport, prepared.photos);
+      saved = true;
+      const pending = opened.pendingRequest(id);
+      if (!pending) throw new Error("Saved request missing");
+      const reply = await sends.postCopy(pending);
+      if (store.current !== opened) return null;
       if (reply.kind === "refused") {
         const failure = reply.error;
         if (
           failure.error === "signed_out" ||
           failure.error === "session_ended"
         ) {
-          onLost(failure.error);
           return { tone: "redline", body: t("mobile.requests.report.failed") };
         }
-        if (failure.error !== "no_access") {
-          opened.discardRequestCopy(id);
-          saved = false;
-        }
+        onLocalWrite();
+        if (failure.error === "no_access")
+          return {
+            tone: "redline",
+            body: t("mobile.requests.mine.labelRefused"),
+          };
         if (failure.error === "paused")
           return {
             tone: "redline",
@@ -1317,10 +1332,6 @@ export function SignedIn({
         }
         return { tone: "redline", body: t("mobile.requests.report.failed") };
       }
-      if (reply.kind === "unreachable")
-        opened.saveRequest(site.id, id, prepared.photos, localReport);
-      else opened.requestCopyReceived(id);
-      saved = true;
       onLocalWrite();
       return null;
     } finally {

@@ -54,3 +54,18 @@ test("a rate refusal keeps its limit rather than appearing offline", async () =>
     { kind: "refused", error },
   );
 });
+
+test("a gateway 503 leaves the outcome of the POST unknown", async () => {
+  const api = requesterReportApi(server, "test-session", {
+    fetch: async () => new Response("Service unavailable", { status: 503 }),
+  });
+  assert.deepEqual(
+    await api.send({
+      id: randomUUID(),
+      label: labelToken(label),
+      description: "Guard loose",
+      photos: [],
+    }),
+    { kind: "unreachable" },
+  );
+});
