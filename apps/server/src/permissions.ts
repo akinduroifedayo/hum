@@ -486,6 +486,15 @@ export const ROUTE_RULES = {
     kind: "identity",
     why: "the signed-in sender's own refused changes on their own request (#304); the link alone shows none",
   },
+  "GET /api/requester/labels/:token": {
+    kind: "identity",
+    why: "only a current Requester at the label's sign-in site sees its form; an open public label can redirect an outsider without site or record data",
+  },
+  "POST /api/requester/requests": {
+    kind: "roles",
+    roles: ["Requester"],
+    why: "only a current Requester at the label's sign-in site can send from the app (#287)",
+  },
   "POST /api/sync/pull": {
     kind: "identity",
     why: "only records the signed-in person may read, their assigned guest work or their own requests",

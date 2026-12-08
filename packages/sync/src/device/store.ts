@@ -863,47 +863,82 @@ export class DeviceStore {
    * Hum has them. Both are stored before this returns.
    */
   attachMedia(media: NewMedia): { media_id: string; change_id: string } {
-    return this.db.transaction(() => {
-      const mediaId = this.newId();
-      const parent = MEDIA_PARENT[media.recordTable];
-      if (!parent) throw new Error(`${media.recordTable} takes no media`);
-      if (
-        media.recordTable === "comment" &&
-        (!media.workOrderId || media.fields.kind !== "photo")
-      )
-        throw new Error("A comment attachment needs a work order and a photo");
-      const changeId = this.enqueue(
-        "create",
-        "media",
+    return this.db.transaction(() => this.insertMedia(media));
+  }
+
+  /** Saves an offline report and its prepared photos together. An online report already exists in Hum. */
+  saveRequest(
+    siteId: string,
+    requestId: string,
+    photos: readonly Pick<NewMedia, "path" | "fields">[],
+    offlineReport?: { label_token: string; description: string },
+  ): void {
+    this.db.transaction(() => {
+      if (offlineReport)
+        this.enqueue(
+          "create",
+          "request",
+          requestId,
+          siteId,
+          offlineReport,
+          {},
+          {
+            made_offline: true,
+          },
+        );
+      for (const photo of photos)
+        this.insertMedia({
+          ...photo,
+          siteId,
+          recordTable: "request",
+          recordId: requestId,
+        });
+    });
+  }
+
+  private insertMedia(media: NewMedia): {
+    media_id: string;
+    change_id: string;
+  } {
+    const mediaId = this.newId();
+    const parent = MEDIA_PARENT[media.recordTable];
+    if (!parent) throw new Error(`${media.recordTable} takes no media`);
+    if (
+      media.recordTable === "comment" &&
+      (!media.workOrderId || media.fields.kind !== "photo")
+    )
+      throw new Error("A comment attachment needs a work order and a photo");
+    const changeId = this.enqueue(
+      "create",
+      "media",
+      mediaId,
+      media.siteId,
+      {
+        ...media.fields,
+        [parent]: media.recordId,
+        ...(media.recordTable === "comment"
+          ? { work_order_id: media.workOrderId ?? null }
+          : {}),
+      },
+      {},
+    );
+    this.db.run(
+      `INSERT INTO media_file (media_id, site_id, record_table, record_id, path,
+         byte_size, part_size, part_count, digest)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
         mediaId,
         media.siteId,
-        {
-          ...media.fields,
-          [parent]: media.recordId,
-          ...(media.recordTable === "comment"
-            ? { work_order_id: media.workOrderId ?? null }
-            : {}),
-        },
-        {},
-      );
-      this.db.run(
-        `INSERT INTO media_file (media_id, site_id, record_table, record_id, path,
-           byte_size, part_size, part_count, digest)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          mediaId,
-          media.siteId,
-          media.recordTable,
-          media.recordId,
-          media.path,
-          media.fields.byte_size,
-          media.fields.part_size,
-          media.fields.part_count,
-          media.fields.digest,
-        ],
-      );
-      return { media_id: mediaId, change_id: changeId };
-    });
+        media.recordTable,
+        media.recordId,
+        media.path,
+        media.fields.byte_size,
+        media.fields.part_size,
+        media.fields.part_count,
+        media.fields.digest,
+      ],
+    );
+    return { media_id: mediaId, change_id: changeId };
   }
 
   /** A record's live photos and recordings, oldest first. */
@@ -1552,7 +1587,11 @@ export class DeviceStore {
       nameplate,
       on_the_spot,
       reason,
-    }: Pick<Change, "resends" | "nameplate" | "on_the_spot" | "reason"> = {},
+      made_offline = this.isOffline?.(),
+    }: Pick<
+      Change,
+      "resends" | "nameplate" | "on_the_spot" | "reason" | "made_offline"
+    > = {},
   ): string {
     const change: Change = {
       change_id: this.newId(),
@@ -1563,7 +1602,7 @@ export class DeviceStore {
       fields,
       base,
       made_at: new Date().toISOString(),
-      ...(this.isOffline ? { made_offline: this.isOffline() } : {}),
+      ...(made_offline === undefined ? {} : { made_offline }),
       ...(resends ? { resends } : {}),
       ...(nameplate ? { nameplate } : {}),
       ...(on_the_spot ? { on_the_spot } : {}),

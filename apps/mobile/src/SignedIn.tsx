@@ -7,16 +7,21 @@ import {
   CODE_MESSAGES,
   currentRole,
   currentSite,
+  DEFAULT_SITE_REQUESTS,
   defaultPrioritySetting,
   flagsHeld,
   GUEST_WORK_ACTIONS,
   type InviteGuestRequest,
   type LabelRecord,
+  type LabelRef,
+  labelLink,
   labelRecordsUnder,
+  labelToken,
   mayHere,
   notificationSettingsCopy,
   pickableAssetTypes,
   type Role,
+  readScannedLabel,
   roles,
   type SessionLoss,
   sessionFromView,
@@ -37,7 +42,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Alert, AppState, StyleSheet, View } from "react-native";
+import { Alert, AppState, Linking, StyleSheet, View } from "react-native";
 import { AiSettingsScreen } from "./ai/AiSettingsScreen";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
@@ -72,6 +77,7 @@ import type { AuditEntryView } from "./audit/types.ts";
 import type { AuditAccess } from "./audit/ui";
 import { authApi } from "./auth/api.ts";
 import { firstRun, noSite, signOut } from "./auth/copy.ts";
+import { newDeviceId } from "./auth/device-id.ts";
 import type { Profile } from "./auth/profile.ts";
 import {
   credentialFetch,
@@ -139,14 +145,13 @@ import {
   type LabelVia,
   matchOutcome,
   type OpenedLabel,
-  type PhoneLabelOutcome,
   savedMatches,
   scanOnPhone,
   serverScan,
 } from "./labels/lookup.ts";
 import { PrintScreen } from "./labels/PrintScreen";
 import { type PhonePrint, printRecord } from "./labels/print.ts";
-import { ScanScreen } from "./labels/ScanScreen";
+import { type ScanResolution, ScanScreen } from "./labels/ScanScreen";
 import { LabourSettingsScreen } from "./labour/LabourSettingsScreen";
 import type { AssetsData } from "./locations/AssetsTab";
 import { refusalText } from "./locations/copy.ts";
@@ -165,7 +170,17 @@ import {
   decisionFields as triageDecisionFields,
 } from "./requests/model.ts";
 import { queuedRequests } from "./requests/offline.ts";
+import { placeOf, requestLabels } from "./requests/place.ts";
+import {
+  type ReportNotice,
+  ReportProblemSheet,
+} from "./requests/ReportProblemSheet";
 import type { PhoneRequests } from "./requests/RequestsSection";
+import {
+  type RequesterReportSeed,
+  requesterReportApi,
+} from "./requests/report-api.ts";
+import { prepareReportPhotos } from "./requests/report-media.ts";
 import { requestUpdates } from "./requests/unread.ts";
 import { useSuggestions } from "./requests/useSuggestions.ts";
 import type { StoreStatus } from "./shell/copy";
@@ -307,6 +322,7 @@ export function SignedIn({
         initial: readonly LabelRecord[];
       }
     | { kind: "scan" }
+    | { kind: "report"; id: string; report: RequesterReportSeed }
     | { kind: "code"; record: LabelRecord }
     | null
   >(null);
@@ -1104,8 +1120,43 @@ export function SignedIn({
     setPendingScan(null);
     setLabelScreen(null);
   };
+  const reportApi = requesterReportApi(server, token);
+  const reportFromPhone = (ref: LabelRef): RequesterReportSeed | null => {
+    if (!opened || session.guest) return null;
+    const sites = session.sites.filter(({ code }) =>
+      session.rolesAt[code]?.includes("Requester"),
+    );
+    for (const site of sites) {
+      const labels = requestLabels(opened, site.id);
+      const label = labels.get(ref.id);
+      if (!label || label.kind !== ref.kind || label.deleted) continue;
+      return {
+        ref,
+        siteId: site.id,
+        siteName: site.name,
+        place: placeOf(labels, ref.id),
+        photoLimit: requestPhotoLimit(site.id),
+        paused: label.paused,
+      };
+    }
+    if (!sites.some((site) => site.id === myRequestSite.id)) return null;
+    return {
+      ref,
+      siteId: myRequestSite.id,
+      siteName: null,
+      place: null,
+      photoLimit: requestPhotoLimit(myRequestSite.id),
+      paused: false,
+    };
+  };
+  const requestPhotoLimit = (id: string): number => {
+    const value = opened?.record("site", id)?.data.request_photo_limit;
+    return typeof value === "number"
+      ? value
+      : DEFAULT_SITE_REQUESTS.request_photo_limit;
+  };
   /** A scanned QR code: saved records first, then Hum when there's a connection. */
-  const resolveScan = async (text: string): Promise<PhoneLabelOutcome> => {
+  const resolveScan = async (text: string): Promise<ScanResolution> => {
     if (!opened) return { outcome: "offline_miss" };
     const local = scanOnPhone({
       text,
@@ -1115,17 +1166,147 @@ export function SignedIn({
       openSiteId: currentSite(session).id,
       online: connection === "online",
     });
+    if (local.outcome === "offline_miss") {
+      const ref = readScannedLabel(text, server);
+      const report = ref && reportFromPhone(ref);
+      return report ? { outcome: "requester_report", report } : local;
+    }
     if (local.outcome !== "ask_server") return local;
     const answer = await lookUpLabel(server, token, local.ref);
-    if (answer.kind === "ok")
-      return serverScan(answer.value, session, currentSite(session).id);
+    if (answer.kind === "ok") {
+      const scanned = serverScan(
+        answer.value,
+        session,
+        currentSite(session).id,
+      );
+      if (scanned.outcome !== "no_access" && scanned.outcome !== "unknown")
+        return scanned;
+      const found = await reportApi.label(local.ref);
+      if (found.kind === "ok") {
+        const label = found.value;
+        if (label.outcome === "public_form")
+          return { outcome: "public_request", ref: local.ref };
+        if (
+          label.outcome === "requester_form" ||
+          label.outcome === "requester_paused"
+        ) {
+          return {
+            outcome: "requester_report",
+            report: {
+              ref: local.ref,
+              siteId: label.siteId,
+              siteName: label.form.site,
+              place: label.form.place,
+              photoLimit: label.form.photo_limit,
+              paused: label.outcome === "requester_paused",
+            },
+          };
+        }
+      }
+      if (found.kind === "unreachable") {
+        const report = reportFromPhone(local.ref);
+        if (report) return { outcome: "requester_report", report };
+      }
+      if (
+        found.kind === "refused" &&
+        (found.error.error === "signed_out" ||
+          found.error.error === "session_ended")
+      )
+        onLost(found.error.error);
+      return scanned;
+    }
     if (
       answer.kind === "refused" &&
       (answer.error.error === "signed_out" ||
         answer.error.error === "session_ended")
     )
       onLost(answer.error.error);
+    if (answer.kind === "unreachable") {
+      const report = reportFromPhone(local.ref);
+      if (report) return { outcome: "requester_report", report };
+    }
     return { outcome: "offline_miss" };
+  };
+  const sendReport = async (
+    id: string,
+    report: RequesterReportSeed,
+    description: string,
+    photos: readonly string[],
+  ): Promise<ReportNotice | null> => {
+    const site = session.sites.find(({ id }) => id === report.siteId);
+    if (!opened || !site || !session.rolesAt[site.code]?.includes("Requester"))
+      return { tone: "redline", body: t("mobile.requests.mine.labelRefused") };
+    if (photos.length > report.photoLimit)
+      return {
+        tone: "redline",
+        body: t("mobile.requests.mine.photoLimit", {
+          count: photos.length,
+          limit: report.photoLimit,
+        }),
+      };
+
+    const prepared = await prepareReportPhotos(server, personId, photos, {
+      name: site.name,
+      time_zone: site.time_zone,
+      max_file_bytes: siteMediaOf(opened.record("site", site.id)?.data)
+        .max_file_bytes,
+    });
+    if ("problem" in prepared)
+      return { tone: "redline", body: prepared.problem };
+    const label = labelToken(report.ref);
+    let saved = false;
+    try {
+      const reply =
+        connection === "online"
+          ? await reportApi.send({ id, label, description, photos: [] })
+          : { kind: "unreachable" as const };
+      if (reply.kind === "refused") {
+        const failure = reply.error;
+        if (failure.error === "signed_out" || failure.error === "session_ended")
+          onLost(failure.error);
+        if (failure.error === "paused")
+          return {
+            tone: "redline",
+            body: t("mobile.requests.mine.labelPaused"),
+          };
+        if (
+          failure.error === "label_limit" ||
+          failure.error === "device_limit" ||
+          failure.error === "network_limit"
+        ) {
+          const deadline = new Date(failure.free_at);
+          const time = deadline.toLocaleTimeString([], {
+            hour: "numeric",
+            minute: "2-digit",
+            timeZone: site.time_zone,
+          });
+          const body =
+            failure.error === "network_limit"
+              ? t("mobile.requests.report.networkLimit", { time })
+              : t(
+                  failure.error === "label_limit"
+                    ? "mobile.requests.report.labelLimit"
+                    : "mobile.requests.report.personLimit",
+                  { count: failure.limit, time },
+                );
+          return { tone: "amber", body, time, retryAt: deadline.getTime() };
+        }
+        return { tone: "redline", body: t("mobile.requests.report.failed") };
+      }
+      opened.saveRequest(
+        site.id,
+        id,
+        prepared.photos,
+        reply.kind === "unreachable"
+          ? { label_token: label, description }
+          : undefined,
+      );
+      saved = true;
+      onLocalWrite();
+      return null;
+    } finally {
+      if (!saved) prepared.discard();
+    }
   };
   /**
    * Makes the PDF on the phone, queues the print's record in the outbox (it
@@ -2249,7 +2430,31 @@ export function SignedIn({
                 if (site && openSite(site.code))
                   openRecord(record, via, siteId);
               }}
+              onReport={(report) =>
+                setLabelScreen({ kind: "report", id: newDeviceId(), report })
+              }
+              onPublicRequest={(ref) => {
+                closeScan();
+                void Linking.openURL(labelLink(server, ref)).catch(() =>
+                  Alert.alert(t("mobile.requests.report.linkFailed")),
+                );
+              }}
               onClose={closeScan}
+            />
+          ) : null}
+          {labelScreen?.kind === "report" ? (
+            <ReportProblemSheet
+              key={labelScreen.id}
+              {...labelScreen.report}
+              onClose={closeScan}
+              onSend={(description, photos) =>
+                sendReport(
+                  labelScreen.id,
+                  labelScreen.report,
+                  description,
+                  photos,
+                )
+              }
             />
           ) : null}
           {exportNotice && (!onTrail || exportNotice.siteId !== siteId) ? (

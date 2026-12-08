@@ -16,6 +16,40 @@ const label = { kind: "asset", id: randomUUID() } as const;
 const description = "The guard is loose";
 const fields = { label_token: labelToken(label), description };
 
+test("submitting offline saves the report before its photos in one batch", (t) => {
+  const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => false);
+  t.after(() => store.close());
+  const id = randomUUID();
+  store.saveRequest(
+    site,
+    id,
+    [
+      {
+        path: "/phone/submitted.jpg",
+        fields: {
+          kind: "photo",
+          mime_type: "image/jpeg",
+          byte_size: 64,
+          part_size: 64,
+          part_count: 1,
+          duration_ms: null,
+          digest: "digest",
+        },
+      },
+    ],
+    fields,
+  );
+
+  const changes = store.outbox().map(({ change }) => change);
+  assert.deepEqual(
+    changes.map(({ table }) => table),
+    ["request", "media"],
+  );
+  assert.equal(changes[0]?.record_id, id);
+  assert.equal(changes[0]?.made_offline, true);
+  assert.equal(changes[1]?.fields.request_id, id);
+});
+
 test("shows a saved report until Hum's copy reaches the phone", (t) => {
   const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
   t.after(() => store.close());

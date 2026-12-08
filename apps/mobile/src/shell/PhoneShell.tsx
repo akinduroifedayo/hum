@@ -1299,6 +1299,13 @@ function Frame({
   };
   const header = <Header {...headerProps} />;
   const rootHidden = weekOpen || visibleMyRequests !== null;
+  const scanFromRequests =
+    !ios &&
+    visibleMyRequests &&
+    visibleMyRequests.siteId !== null &&
+    visibleMyRequests.canEdit
+      ? headerProps.onScan
+      : undefined;
   const flagEntries =
     tab === "assets" && flags && (flags.mayFlag || flags.mayHandle) ? (
       <FlagEntries flags={flags} onOpen={setFlagsOpen} />
@@ -1691,6 +1698,21 @@ function Frame({
           key={site.id}
           data={visibleMyRequests}
           onClose={() => setMyRequestsSite(null)}
+          scanFab={
+            scanFromRequests ? (
+              <View
+                style={[styles.androidFab, { bottom: safeBottom + spacing.lg }]}
+              >
+                <ExtendedFab
+                  label={t("mobile.requests.report.scan")}
+                  text={t("mobile.requests.report.scan")}
+                  icon="scan"
+                  extended
+                  onPress={scanFromRequests}
+                />
+              </View>
+            ) : null
+          }
         />
       ) : null}
       {workOrders && workOrderOpen ? (
