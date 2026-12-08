@@ -1,0 +1,41 @@
+import { t } from "@hum/i18n/mobile";
+import { Directory, File, Paths } from "expo-file-system";
+import { isAvailableAsync, shareAsync } from "expo-sharing";
+import { Platform } from "react-native";
+
+const shareWindowMs = 24 * 60 * 60 * 1000;
+
+export async function shareTimeSheetCsv(
+  csv: string,
+  name: string,
+): Promise<void> {
+  if (!(await isAvailableAsync())) throw new Error("File sharing unavailable");
+
+  const root = new Directory(Paths.cache, "time-sheet-exports");
+  root.create({ idempotent: true });
+  const now = Date.now();
+  for (const previous of root.list()) {
+    const createdAt = Number(previous.name.split("-")[0]);
+    if (createdAt > 0 && now - createdAt > shareWindowMs) previous.delete();
+  }
+
+  const directory = new Directory(
+    root,
+    `${now}-${Math.random().toString(36).slice(2)}`,
+  );
+  directory.create();
+  try {
+    const file = new File(directory, name);
+    await file.write(csv);
+    await shareAsync(file.uri, {
+      mimeType: "text/csv",
+      UTI: "public.comma-separated-values-text",
+      dialogTitle: t("mobile.labour.exportDialog"),
+    });
+  } catch (error) {
+    directory.delete();
+    throw error;
+  }
+  // Android may open the receiving app after the chooser resolves.
+  if (Platform.OS === "ios") directory.delete();
+}

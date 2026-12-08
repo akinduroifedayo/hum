@@ -29,6 +29,7 @@ const linkIcons: Record<LinkId | ScreenId, IconName> = {
   people: "people",
   audit: "clock",
   ai: "sliders",
+  labour: "note",
   settings: "sliders",
 };
 

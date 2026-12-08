@@ -2290,6 +2290,92 @@ export const mobile = {
   "mobile.shell.copy.sheet.assetTypes": "Asset types",
   "mobile.shell.copy.sheet.audit": "Audit trail",
   "mobile.shell.copy.sheet.ai": "AI settings",
+  "mobile.shell.copy.sheet.labour": "Labour and cost",
+  "mobile.labour.title": "Labour and cost",
+  "mobile.labour.manage": "Manage",
+  "mobile.labour.back": "Back",
+  "mobile.labour.siteCurrency": "{site} · {currency}",
+  "mobile.labour.rates": "Labour rates",
+  "mobile.labour.siteDefault": "Site default rate",
+  "mobile.labour.guestDefault": "Default guest rate",
+  "mobile.labour.guest": "Guest · contractor",
+  "mobile.labour.noRate": "No rate",
+  "mobile.labour.unset": "Not set",
+  "mobile.labour.noPeople":
+    "There are no people or guests listed at this site.",
+  "mobile.labour.scheduled": "{rate} from {date}",
+  "mobile.labour.hourly": "Rate per hour",
+  "mobile.labour.from": "From",
+  "mobile.labour.useDate": "Use date",
+  "mobile.labour.useDefault": "Use default rate",
+  "mobile.labour.save": "Save rate",
+  "mobile.labour.saving": "Saving…",
+  "mobile.labour.cancel": "Cancel",
+  "mobile.labour.rateInvalid":
+    "Enter an hourly rate with up to two decimal places.",
+  "mobile.labour.fixed":
+    "Costs already recorded never change. Pick today or a later date in the site’s time zone.",
+  "mobile.labour.offline":
+    "No connection. Connect to Hum to load settings, save changes or export.",
+  "mobile.labour.refused":
+    "Labour and cost is unavailable with your current access at this site.",
+  "mobile.labour.backdated":
+    "Choose today or a later date in the site’s time zone.",
+  "mobile.labour.personUnavailable":
+    "This person is no longer eligible for a rate at this site.",
+  "mobile.labour.changed":
+    "Labour settings changed since you opened them. Your draft is kept: check it and save again.",
+  "mobile.labour.tryAgain": "Hum couldn’t complete the request. Try again.",
+  "mobile.labour.retry": "Try again",
+  "mobile.labour.loading": "Loading…",
+  "mobile.labour.timeSheets": "Time sheets",
+  "mobile.labour.export": "Export time sheets",
+  "mobile.labour.exportOffline": "Connect to Hum to export",
+  "mobile.labour.people": "People",
+  "mobile.labour.everyone": "Everyone at {site} ({count})",
+  "mobile.labour.through": "Through",
+  "mobile.labour.csvHelp":
+    "CSV, one row per finished time entry, with person, date, work order, category, hours, rate, multiplier and cost. Corrected entries show once, as corrected. Dates are in the site’s time zone.",
+  "mobile.labour.periodInvalid":
+    "Choose a valid start and end date no more than 366 days apart.",
+  "mobile.labour.emptyExport":
+    "There are no finished time entries for this scope. Change the people or dates and try again.",
+  "mobile.labour.shareCsv": "Share CSV",
+  "mobile.labour.exporting": "Preparing…",
+  "mobile.labour.exportDialog": "Share time sheet CSV",
+  "mobile.labour.timeCategories": "Time categories",
+  "mobile.labour.otherCategories": "Other cost categories",
+  "mobile.labour.retired": "Retired",
+  "mobile.labour.retiredHelp":
+    "Not offered for new entries. Entries that already use it keep it.",
+  "mobile.labour.available": "Available",
+  "mobile.labour.status": "Status",
+  "mobile.labour.default": "Default",
+  "mobile.labour.multiplierValue": "× {value}",
+  "mobile.labour.editCategory": "Edit {name}",
+  "mobile.labour.addCategory": "Add category",
+  "mobile.labour.categoryName": "Category name",
+  "mobile.labour.multiplier": "Multiplier",
+  "mobile.labour.normalKept":
+    "Normal is the default time category and always stays available.",
+  "mobile.labour.open": "Who sees labour money",
+  "mobile.labour.openLabel":
+    "Open labour cost to everyone who can read this site",
+  "mobile.labour.openManagers": "Managers and Admins only",
+  "mobile.labour.openEveryone": "Everyone who can read this site",
+  "mobile.labour.visibilityOn":
+    "Site readers can see labour cost. Rates and time sheet exports are limited to Managers and Admins.",
+  "mobile.labour.visibilityOff":
+    "Only Managers and Admins see labour rates and cost. Other readers see totals excluding labour.",
+  "mobile.labour.saveSetting": "Save",
+  "mobile.labour.nameTaken":
+    "A category already uses that name. Pick a different name.",
+  "mobile.labour.keepOther": "Keep at least one other cost category available.",
+  "mobile.labour.categoryInvalid":
+    "Enter a category name of up to 120 characters. Time multipliers must be above 0 and at most 10, with up to two decimal places.",
+  "mobile.labour.stale":
+    "These settings changed while you were editing. Reload the saved settings and reopen the edit.",
+  "mobile.labour.reload": "Reload settings",
   "mobile.ai.title": "AI settings",
   "mobile.ai.manage": "Manage",
   "mobile.ai.back": "Back",

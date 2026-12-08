@@ -146,6 +146,7 @@ import {
 import { PrintScreen } from "./labels/PrintScreen";
 import { type PhonePrint, printRecord } from "./labels/print.ts";
 import { ScanScreen } from "./labels/ScanScreen";
+import { LabourSettingsScreen } from "./labour/LabourSettingsScreen";
 import type { AssetsData } from "./locations/AssetsTab";
 import { refusalText } from "./locations/copy.ts";
 import { editLocations, locationsOf } from "./locations/store.ts";
@@ -2104,6 +2105,18 @@ export function SignedIn({
           {visibleManageScreen === "ai" ? (
             <AiSettingsScreen
               key={currentSite(session).id}
+              site={currentSite(session)}
+              server={server}
+              token={token}
+              connection={networkDown ? "offline" : connection}
+              onChanged={() => refresh.current()}
+              onLost={onLost}
+              onClose={() => setScreen(null)}
+            />
+          ) : null}
+          {visibleManageScreen === "labour" ? (
+            <LabourSettingsScreen
+              key={`${currentSite(session).id}|${personId}|${held.join(",")}`}
               site={currentSite(session)}
               server={server}
               token={token}
