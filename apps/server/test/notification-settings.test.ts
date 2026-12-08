@@ -198,6 +198,13 @@ test("a person starts from rule 3, chooses push per event, and the inbox keeps e
     const res = await s.save("dana", body);
     assert.equal(res.status, 400, JSON.stringify(body));
   }
+  // Postgres knows fewer names than the browser; still a 400, never a 500.
+  for (const time_zone of ["europe/berlin", "+01:00"]) {
+    const res = await s.save("dana", {
+      quiet: { from: "22:00", to: "06:00", time_zone },
+    });
+    assert.equal(res.status, 400, time_zone);
+  }
   const email = await s.save("dana", {
     choices: { work_assigned: { email: true } },
   });

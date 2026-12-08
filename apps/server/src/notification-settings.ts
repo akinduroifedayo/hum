@@ -106,7 +106,8 @@ export type NotificationSettingsError = {
     | "not_found"
     | "role_refused"
     | "notification_settings_changed"
-    | "no_mail";
+    | "no_mail"
+    | "bad_time_zone";
 };
 
 export interface NotificationSettingsService {
@@ -131,6 +132,15 @@ export interface NotificationSettingsService {
 }
 
 const CHANGED = { error: "notification_settings_changed" } as const;
+
+/** A time zone the browser knows but Postgres doesn't (`+01:00`, `europe/berlin`). */
+function isUnknownTimeZone(err: unknown): boolean {
+  return (
+    err instanceof pg.DatabaseError &&
+    err.code === "P0001" &&
+    err.message === "notification_setting_time_zone"
+  );
+}
 
 function isUniqueViolation(err: unknown, constraint: string): boolean {
   return (
@@ -315,6 +325,7 @@ export function createNotificationSettingsService({
         // Two first saves at once: the first to reach Hum stands.
         if (isUniqueViolation(err, "person_notification_setting_once"))
           return CHANGED;
+        if (isUnknownTimeZone(err)) return { error: "bad_time_zone" };
         throw err;
       }
       return readMine(personId, site.id);
