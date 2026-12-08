@@ -141,7 +141,7 @@
   width: 96px;
 }
 .flg-table td:has(.flg-row-outcome) {
-  padding-block: var(--space-xs);
+  padding-block: var(--space-unit);
 }
 .flg-table tr.is-selected td {
   background: var(--tree-selected-bg);
@@ -159,7 +159,7 @@
   cursor: pointer;
 }
 .flg-row-outcome {
-  margin-top: var(--space-xs);
+  margin-top: var(--space-unit);
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -355,7 +355,7 @@
 .flg-choice-name {
   display: grid;
   min-width: 0;
-  padding-block: var(--space-xs);
+  padding-block: var(--space-unit);
 }
 .flg-choice .flg-choice-name > span {
   overflow: hidden;
@@ -366,7 +366,7 @@
   position: relative;
   display: flex;
   min-height: 52px;
-  padding: var(--space-xs) var(--space-sm);
+  padding: var(--space-unit) var(--space-sm);
   border-radius: var(--radius-md);
   cursor: pointer;
 }
