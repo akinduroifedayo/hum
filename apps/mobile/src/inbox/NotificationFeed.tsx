@@ -272,8 +272,6 @@ function Feed({
       {skeleton ? (
         <FeedSkeleton />
       ) : empty ? (
-        // `Choose what reaches you` joins this state with the notification
-        // settings screen in the next PR; there is nowhere to send it yet.
         <EmptyState
           icon="bell"
           title={copy.emptyTitle}

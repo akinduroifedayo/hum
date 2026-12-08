@@ -119,7 +119,6 @@ export function NotificationsPanel({
           {words.title}
         </h2>
         {failed ? null : <MarkAllRead notifications={notifications} />}
-        {/* The settings gear opens Your account › Notifications, which ships in the next PR (#413). */}
         <button
           type="button"
           className="notif-icon-btn"

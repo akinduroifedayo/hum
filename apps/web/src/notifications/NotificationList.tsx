@@ -244,12 +244,8 @@ export function NotificationList({
   const groups = groupByDay(feed.rows, now, timeZone);
   return (
     <>
-      {/* biome-ignore lint/a11y/useSemanticElements: a pressed-button group, as the kit's segmented control. */}
-      <div
-        className="hum-segmented notif-filters"
-        role="group"
-        aria-label={words.filterLabel}
-      >
+      <fieldset className="hum-segmented notif-filters">
+        <legend className="sr-only">{words.filterLabel}</legend>
         {notificationFilters.map((filter) => (
           <button
             key={filter}
@@ -260,7 +256,7 @@ export function NotificationList({
             {label(filter)}
           </button>
         ))}
-      </div>
+      </fieldset>
       {feed.load === "loading" ? (
         <div
           className="notif-loading"
@@ -282,8 +278,6 @@ export function NotificationList({
               <p className="notif-empty-body">
                 {words.emptyBody} {words.emptyWaiting}
               </p>
-              {/* `Choose what reaches you` opens Your account › Notifications,
-                  which ships in the next PR (#413). */}
             </div>
           ) : (
             groups.map((group) => (
