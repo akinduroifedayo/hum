@@ -457,6 +457,7 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Add people and give roles | no | no | no | no | no | no | no | no | yes |
 | Invite a contractor guest (assets rule 8) | no | no | no | no | yes | no | yes | yes | yes |
 | Create and edit sites | no | no | no | no | no | no | no | no | yes |
+| Set the site's notification defaults | no | no | no | no | no | no | no | no | yes |
 | Create, assign and schedule work orders (technicians create on-the-spot work and become its lead, WO rule 4) | no | no | no | no | yes | no | no | no | no |
 | Lock or unlock the week, with a reason to unlock (only the Planner, per DESIGN.md's product lead decision on the week lock, WO rule 17) | no | no | no | no | yes | no | no | no | no |
 | Edit a work order's title, work type, sub-type, description and estimate | no | no | no | no | yes | no | no | no | no |
@@ -485,7 +486,6 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 The four work order rows are Ife's picks of 2026-12-03 (Q8: "Planner owns it"; close-out: "Also Planner"). The work order rows from editing to cancelling are the product lead's call of 2026-12-05 (comment on #155): creating and planning a work order also covers Approved to Planned to Scheduled, and until assignment exists any Technician, Team lead, Planner or Supervisor at the site can start and complete work; the assignment ticket narrows that to assignees and leads. Manager and Admin get no other work order actions. Overriding priority is the planner of WO rule 6, as the #144 role and status rules draw it (#156). Inviting a contractor guest is Ife's pick of 2026-12-03 ("Also Planner", beside Supervisor, Manager and Admin). The readiness rows are the product lead's calls of 2026-12-06 (#159): a person marks a check, never AI or an agent (AI rule 5); a Planner or Supervisor picks which checks a work order needs while it is Requested, Approved, Planned or Scheduled, and none apply until they do; the roles that mark a check can also set it back to Not met with an optional note; and Parts kitted is marked by hand until kitting replaces it. Any Technician at the site could mark Permit or lockout until assignment existed; with assignment (#157) a Technician marks it on assigned work only as its lead, another technician on it or a member of its crew, the same people who may start it, while Team leads, Planners and Supervisors keep the row. Other work order rows (downtime, locking the week) and the PM, parts and purchasing rows come with their tickets. 
 **Rows to add with their tickets (Atlas gaps, product lead's calls of 2026-12-07; Ife can overturn any of them).** Each row joins the table above in the same PR as the code that adds its action, as the table is checked against the code. Roles are listed by who gets "yes"; everyone else gets "no".
 - Build, switch on and pause automation rules (Automation rule 5): Planner, Manager, Admin.
-- Set the site's notification defaults: Admin.
 
 ## Documents and work instructions rules
 

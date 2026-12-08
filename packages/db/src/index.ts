@@ -19,5 +19,6 @@ export {
   checkSchemaContract,
   EXEMPT_TABLES,
   formatViolations,
+  NOTIFICATION_TABLES,
   type Violation,
 } from "./schema-contract.ts";

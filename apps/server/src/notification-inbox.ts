@@ -1,0 +1,447 @@
+import { recordText } from "@hum/i18n/session";
+import {
+  isNotificationKind,
+  MENTION_KINDS,
+  NOTIFICATION_EVENTS,
+  type NotificationFilter,
+  type NotificationKind,
+  type NotificationWhatParams,
+  type WorkOrderStatus,
+} from "@hum/session";
+import type { Pool } from "pg";
+import { heldAt, mayDo, type PersonRoles, rolesOf } from "./access.ts";
+import { canRead, textList, UUID_TEXT } from "./notifications.ts";
+
+/**
+ * The notification inbox (#413, Notifications rules 1, 4, 6, 7 and 11): a
+ * person's list, the Waiting for you counts and read marks. Every signed-in
+ * person but a Requester has one. A read mark is not a change and writes no
+ * audit entry.
+ */
+
+export interface NotificationWhat {
+  kind: NotificationKind;
+  /** The catalog key for the plain case; `notificationWhat` picks the variant. */
+  key: string;
+  params: NotificationWhatParams;
+}
+
+export interface NotificationEntry {
+  what: NotificationWhat;
+  actor: { name: string; role: string | null } | null;
+  at: string;
+}
+
+export interface NotificationView {
+  id: string;
+  site_id: string | null;
+  kind: NotificationKind;
+  record_table: string;
+  record_id: string;
+  /** The tag chip: a work order's code; null for records with none. */
+  code: string | null;
+  /** A work order or document title, a flag's name, or a request's asset or location. */
+  title: string | null;
+  what: NotificationWhat;
+  actor: { name: string; role: string | null } | null;
+  at: string;
+  first_at: string;
+  unread: boolean;
+  update_count: number;
+  /** Each update, newest first, when the row groups more than one. */
+  items: NotificationEntry[];
+}
+
+export interface NotificationPage {
+  notifications: NotificationView[];
+  /** Pass as `before` for the next page; null at the end. */
+  next: string | null;
+}
+
+export interface WaitingRow {
+  count: number;
+  oldest_at: string | null;
+  oldest_age_seconds: number | null;
+}
+
+export interface WaitingCounts {
+  /** Requests waiting for triage, for roles that triage; null hides the row. */
+  requests: WaitingRow | null;
+  /** The person's own open conflicts, late changes and changes not applied. */
+  conflicts: WaitingRow | null;
+  /** Open review queue entries, for Supervisors, Managers and Admins. */
+  review: WaitingRow | null;
+}
+
+export type NotificationsError = { error: "no_inbox" | "bad_request" };
+
+export interface NotificationsService {
+  list(
+    personId: string,
+    filter: NotificationFilter,
+    before: string | null,
+  ): Promise<NotificationPage | NotificationsError>;
+  waiting(personId: string): Promise<WaitingCounts | NotificationsError>;
+  markRead(
+    personId: string,
+    which: { ids: readonly string[] } | { all: true },
+  ): Promise<{ read: number } | NotificationsError>;
+}
+
+export const NOTIFICATION_PAGE_SIZE = 50;
+
+/** Every signed-in person but a Requester has an inbox (rule 1). */
+export function hasInbox(person: PersonRoles | undefined): boolean {
+  if (!person || person.ended) return false;
+  if (person.guestSite !== null) return true;
+  const all = [
+    ...(person.company ? [person.company] : []),
+    ...[...person.sites.values()].flat(),
+  ];
+  return all.length === 0 || all.some((r) => r !== "Requester");
+}
+
+function encodeCursor(at: string, id: string): string {
+  return `${at}_${id}`;
+}
+
+function decodeCursor(cursor: string): { at: string; id: string } | null {
+  const [at, id, ...rest] = cursor.split("_");
+  if (rest.length > 0 || !at || !id || !UUID_TEXT.test(id)) return null;
+  const millis = at.match(
+    /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3})(?:\d{3})?Z$/,
+  )?.[1];
+  if (!millis || millis.startsWith("0000-")) return null;
+  // A round trip rejects calendar rollovers. Keep the original timestamp for SQL.
+  const check = `${millis}Z`;
+  const parsed = new Date(check);
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString() !== check)
+    return null;
+  return { at, id };
+}
+
+interface ListRow {
+  id: string;
+  site_id: string | null;
+  kind: string;
+  record_table: string;
+  record_id: string;
+  first_event_at: Date;
+  last_event_at: Date;
+  cursor_at: string;
+  update_count: number;
+  read_at: Date | null;
+  code: string | null;
+  title: string | null;
+  document_title_message_key: string | null;
+}
+
+interface ItemRow {
+  notification_id: string;
+  kind: string;
+  payload: Record<string, unknown>;
+  actor_name: string | null;
+  actor_role: string | null;
+  created_at: Date;
+}
+
+export function createNotificationsService({
+  pool,
+  now = Date.now,
+}: {
+  pool: Pool;
+  now?: () => number;
+}): NotificationsService {
+  async function inboxOwner(personId: string): Promise<PersonRoles | null> {
+    const person = (await rolesOf(pool, [personId])).get(personId);
+    return person && hasInbox(person) ? person : null;
+  }
+
+  async function whatOf(
+    personId: string,
+    item: ItemRow,
+    names: { crews: Map<string, string>; shifts: Map<string, string> },
+  ): Promise<NotificationWhat | null> {
+    if (!isNotificationKind(item.kind)) return null;
+    const kind = item.kind;
+    const params: NotificationWhatParams = {};
+    const p = item.payload;
+    if (kind === "work_assigned") {
+      const named = textList(p.person_ids).includes(personId);
+      if (!named && typeof p.crew_id === "string")
+        params.crew = names.crews.get(p.crew_id) ?? null;
+    } else if (kind === "work_moved_back" && typeof p.to === "string") {
+      params.status = p.to as WorkOrderStatus;
+    } else if (kind === "work_rescheduled") {
+      params.day = typeof p.day === "string" ? p.day : null;
+      params.shift =
+        typeof p.shift_id === "string"
+          ? (names.shifts.get(p.shift_id) ?? null)
+          : null;
+    }
+    return { kind, key: NOTIFICATION_EVENTS[kind].what, params };
+  }
+
+  return {
+    async list(personId, filter, before) {
+      const person = await inboxOwner(personId);
+      if (!person) return { error: "no_inbox" };
+      const cursor = before === null ? null : decodeCursor(before);
+      if (before !== null && cursor === null) return { error: "bad_request" };
+      // An older cursor truncated its anchor to milliseconds. Recover the time
+      // only if the anchor still belongs to that same millisecond.
+      const legacyCursor = cursor !== null && /\.\d{3}Z$/.test(cursor.at);
+      const res = await pool.query<ListRow>(
+        `SELECT n.id, n.site_id, n.kind, n.record_table, n.record_id, n.first_event_at,
+                n.last_event_at, n.update_count, n.read_at,
+                to_char(n.last_event_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
+                CASE n.record_table WHEN 'work_order' THEN w.code END AS code,
+                CASE n.record_table
+                  WHEN 'work_order' THEN w.title
+                  WHEN 'equipment_flag' THEN f.name
+                  WHEN 'request' THEN coalesce(ra.name, rl.name)
+                  WHEN 'document' THEN d.title
+                END AS title,
+                d.title_message_key AS document_title_message_key
+         FROM notification n
+         LEFT JOIN work_order w ON n.record_table = 'work_order' AND w.id = n.record_id
+         LEFT JOIN equipment_flag f ON n.record_table = 'equipment_flag' AND f.id = n.record_id
+         LEFT JOIN document d ON n.record_table = 'document' AND d.id = n.record_id
+         LEFT JOIN request r ON n.record_table = 'request' AND r.id = n.record_id
+         LEFT JOIN asset ra ON ra.id = r.asset_id
+         LEFT JOIN location rl ON rl.id = r.location_id
+         WHERE n.person_id = $1
+           AND ($2::boolean IS FALSE OR n.read_at IS NULL)
+           AND ($3::text[] IS NULL OR n.kind = ANY($3::text[]))
+           AND ($4::timestamptz IS NULL OR (n.last_event_at, n.id) < (
+             coalesce((SELECT last_event_at FROM notification
+                       WHERE id = $5::uuid AND person_id = $1 AND $7::boolean
+                         AND last_event_at >= $4::timestamptz
+                         AND last_event_at < $4::timestamptz + interval '1 millisecond'),
+                      $4::timestamptz),
+             $5::uuid
+           ))
+         ORDER BY n.last_event_at DESC, n.id DESC
+         LIMIT $6`,
+        [
+          personId,
+          filter === "unread",
+          filter === "mentions" ? MENTION_KINDS : null,
+          cursor?.at ?? null,
+          cursor?.id ?? null,
+          NOTIFICATION_PAGE_SIZE + 1,
+          legacyCursor,
+        ],
+      );
+      const page = res.rows.slice(0, NOTIFICATION_PAGE_SIZE);
+      const last = page.at(-1);
+      const next =
+        res.rows.length > NOTIFICATION_PAGE_SIZE && last
+          ? encodeCursor(last.cursor_at, last.id)
+          : null;
+      // Rule 7 again at read time: a row whose record the person can no
+      // longer read stays out of the list.
+      const readable = new Map<string, boolean>();
+      const shown: ListRow[] = [];
+      for (const row of page) {
+        const key = `${row.record_table}:${row.record_id}`;
+        let ok = readable.get(key);
+        if (ok === undefined) {
+          ok = await canRead(
+            pool,
+            personId,
+            row.record_table,
+            row.record_id,
+            person,
+          );
+          readable.set(key, ok);
+        }
+        if (ok && isNotificationKind(row.kind)) shown.push(row);
+      }
+      const items =
+        shown.length === 0
+          ? []
+          : (
+              await pool.query<ItemRow>(
+                `SELECT i.notification_id, e.kind, e.payload, p.name AS actor_name,
+                        e.actor_role, e.created_at
+                 FROM notification_item i
+                 JOIN hum_event e ON e.id = i.event_id
+                 LEFT JOIN person p ON p.id = e.actor_person_id
+                 WHERE i.notification_id = ANY($1::uuid[])
+                 ORDER BY e.created_at DESC, e.id DESC`,
+                [shown.map((r) => r.id)],
+              )
+            ).rows;
+      const crewIds = new Set<string>();
+      const shiftIds = new Set<string>();
+      for (const item of items) {
+        if (typeof item.payload.crew_id === "string")
+          crewIds.add(item.payload.crew_id);
+        if (typeof item.payload.shift_id === "string")
+          shiftIds.add(item.payload.shift_id);
+      }
+      const names = {
+        crews: new Map(
+          (
+            await pool.query<{ id: string; name: string }>(
+              "SELECT id, name FROM site_crew WHERE id = ANY($1::uuid[])",
+              [[...crewIds]],
+            )
+          ).rows.map((r) => [r.id, r.name]),
+        ),
+        shifts: new Map(
+          (
+            await pool.query<{ id: string; name: string }>(
+              "SELECT id, name FROM site_shift WHERE id = ANY($1::uuid[])",
+              [[...shiftIds]],
+            )
+          ).rows.map((r) => [r.id, r.name]),
+        ),
+      };
+      const byNotification = new Map<string, NotificationEntry[]>();
+      for (const item of items) {
+        const what = await whatOf(personId, item, names);
+        if (!what) continue;
+        const list = byNotification.get(item.notification_id) ?? [];
+        list.push({
+          what,
+          actor: item.actor_name
+            ? { name: item.actor_name, role: item.actor_role }
+            : null,
+          at: item.created_at.toISOString(),
+        });
+        byNotification.set(item.notification_id, list);
+      }
+      const notifications: NotificationView[] = [];
+      for (const row of shown) {
+        const entries = byNotification.get(row.id) ?? [];
+        const latest = entries[0];
+        const kind = row.kind as NotificationKind;
+        notifications.push({
+          id: row.id,
+          site_id: row.site_id,
+          kind,
+          record_table: row.record_table,
+          record_id: row.record_id,
+          code: row.code || null,
+          title: recordText(row.document_title_message_key, row.title),
+          what: latest?.what ?? {
+            kind,
+            key: NOTIFICATION_EVENTS[kind].what,
+            params: {},
+          },
+          actor: latest?.actor ?? null,
+          at: row.last_event_at.toISOString(),
+          first_at: row.first_event_at.toISOString(),
+          unread: row.read_at === null,
+          update_count: row.update_count,
+          items: row.update_count > 1 ? entries : [],
+        });
+      }
+      return { notifications, next };
+    },
+
+    async waiting(personId) {
+      const person = await inboxOwner(personId);
+      if (!person) return { error: "no_inbox" };
+      const sites = (
+        await pool.query<{ id: string }>(
+          `SELECT s.id FROM site s JOIN person p ON p.organisation_id = s.organisation_id
+           WHERE p.id = $1 AND s.deleted_at IS NULL`,
+          [personId],
+        )
+      ).rows.map((r) => r.id);
+      const where = (action: Parameters<typeof mayDo>[1]) =>
+        sites.filter((site) => mayDo(heldAt(person, site), action));
+      const triage = where("triageRequests");
+      const reviews = where("settleAnyConflict");
+      const reads = where("readSiteRecords");
+      const row = (r: { count: number; oldest: Date | null }): WaitingRow => ({
+        count: Number(r.count),
+        oldest_at: r.oldest?.toISOString() ?? null,
+        oldest_age_seconds: r.oldest
+          ? Math.max(0, Math.floor((now() - r.oldest.getTime()) / 1000))
+          : null,
+      });
+      const requests =
+        triage.length === 0
+          ? null
+          : row(
+              (
+                await pool.query<{ count: number; oldest: Date | null }>(
+                  `SELECT count(*)::int AS count, min(created_at) AS oldest FROM request
+                   WHERE site_id = ANY($1::uuid[]) AND state = 'sent' AND deleted_at IS NULL`,
+                  [triage],
+                )
+              ).rows[0] ?? { count: 0, oldest: null },
+            );
+      const review =
+        reviews.length === 0
+          ? null
+          : row(
+              (
+                await pool.query<{ count: number; oldest: Date | null }>(
+                  `SELECT count(*)::int AS count, min(created_at) AS oldest FROM sync_conflict
+                   WHERE site_id = ANY($1::uuid[]) AND route = 'review_queue'
+                     AND status = 'open' AND deleted_at IS NULL`,
+                  [reviews],
+                )
+              ).rows[0] ?? { count: 0, oldest: null },
+            );
+      // A change of mine that needs review or my conflict waiting (rule 3):
+      // my open late changes and conflicts, and my refused asset and location
+      // changes not yet sent again or discarded (Not applied · yours).
+      const mine = (
+        await pool.query<{ count: number; oldest: Date | null }>(
+          `SELECT count(*)::int AS count, min(at) AS oldest FROM (
+             SELECT c.created_at AS at FROM sync_conflict c
+             WHERE c.site_id = ANY($2::uuid[]) AND c.client_person_id = $1::text
+               AND c.route IN ('conflict_inbox', 'review_queue')
+               AND c.status = 'open' AND c.deleted_at IS NULL
+             UNION ALL
+             SELECT ch.created_at FROM sync_change ch
+             WHERE ch.site_id = ANY($2::uuid[]) AND ch.person_id = $1::text
+               AND ch.outcome = 'refused'
+               AND ch.table_name IN ('asset', 'location')
+               AND ch.payload ->> 'op' IN ('create', 'update', 'command')
+               AND ch.response ->> 'reason' <> 'not_a_member'
+               AND ch.response ->> 'detail' IS DISTINCT FROM 'not_resendable'
+               AND NOT EXISTS (
+                 SELECT 1 FROM sync_change action
+                 WHERE action.site_id = ch.site_id AND action.person_id = ch.person_id
+                   AND action.table_name = ch.table_name AND action.record_id = ch.record_id
+                   AND hum_refusal_target(action) = ch.change_id)
+           ) waiting`,
+          [personId, reads],
+        )
+      ).rows[0] ?? { count: 0, oldest: null };
+      const ownsConflicts = reads.some((site) =>
+        mayDo(heldAt(person, site), "settleOwnConflict"),
+      );
+      const conflicts =
+        ownsConflicts || Number(mine.count) > 0 ? row(mine) : null;
+      return { requests, conflicts, review };
+    },
+
+    async markRead(personId, which) {
+      const person = await inboxOwner(personId);
+      if (!person) return { error: "no_inbox" };
+      if ("ids" in which && !which.ids.every((id) => UUID_TEXT.test(id)))
+        return { error: "bad_request" };
+      // A read mark is not a change: no actor, no audit entry (rule 11).
+      const res =
+        "all" in which
+          ? await pool.query(
+              "UPDATE notification SET read_at = now() WHERE person_id = $1 AND read_at IS NULL",
+              [personId],
+            )
+          : await pool.query(
+              `UPDATE notification SET read_at = now()
+               WHERE person_id = $1 AND id = ANY($2::uuid[]) AND read_at IS NULL`,
+              [personId, which.ids],
+            );
+      return { read: res.rowCount ?? 0 };
+    },
+  };
+}

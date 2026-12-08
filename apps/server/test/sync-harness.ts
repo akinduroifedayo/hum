@@ -38,6 +38,7 @@ import { createLabourService } from "../src/labour.ts";
 import { createLocationsService } from "../src/locations.ts";
 import { createMediaService } from "../src/media.ts";
 import { createNameplateService } from "../src/nameplate.ts";
+import { createNotificationsService } from "../src/notification-inbox.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
 import { createRequestsService } from "../src/requests.ts";
@@ -129,6 +130,7 @@ export function services(
     requests: createRequestsService({ pool, media }),
     nameplate: createNameplateService({ pool }),
     labour: createLabourService({ pool }),
+    notifications: createNotificationsService({ pool, now }),
   };
 }
 

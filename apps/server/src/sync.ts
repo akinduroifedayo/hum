@@ -38,6 +38,7 @@ import {
   parseTimeEntryInput,
   parseTriageDecision,
   parseWorkOrderMove,
+  planFields,
   requestDescriptionProblem,
   seesCommentHistory,
   titleProblem,
@@ -110,6 +111,12 @@ import {
   undoLeft,
   undoWindow,
 } from "./conflicts.ts";
+import {
+  emitEvent,
+  emitPlanChanges,
+  emitWorkOrderCreated,
+  readWorkPlan,
+} from "./events.ts";
 import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
 import {
   type createNameplateProofs,
@@ -888,12 +895,22 @@ export function createSyncService({
       // A locked week's change record reads the reason from this write.
       const reason = change.reason?.trim();
       if (reason) await setReason(tx, reason);
+      // A plan change from a phone tells whoever it puts on the work, or
+      // whose day or shift it moves (Notifications rule 3).
+      const before =
+        entry.table === "work_order" &&
+        Object.keys(write).some((f) =>
+          (planFields as readonly string[]).includes(f),
+        )
+          ? await readWorkPlan(tx.client, change.record_id)
+          : null;
       current = await updateRecord(
         tx,
         entry.table,
         change.record_id,
         forDb(write),
       );
+      if (before) await emitPlanChanges(tx, change.record_id, before);
       if (reason) await setReason(tx, "");
     }
 
@@ -923,6 +940,12 @@ export function createSyncService({
         change_id: change.change_id,
       });
       conflicts.push({ id: conflict.id, field: clash.field });
+      await emitEvent(tx, {
+        kind: "conflict_waiting",
+        siteId: change.site_id,
+        recordId: conflict.id,
+        payload: { table_name: entry.table, record_id: change.record_id },
+      });
     }
 
     const outcome =
@@ -999,6 +1022,7 @@ export function createSyncService({
       unplanned: true,
       lead_id: who.person_id,
     });
+    await emitWorkOrderCreated(tx, id, { onTheSpot: true });
     const timer = await applyTimeEntry(
       tx,
       who.person_id,
@@ -1162,6 +1186,14 @@ export function createSyncService({
             ...(entry.scope === "site_id" ? { site_id: change.site_id } : {}),
           });
       if ("error" in created) return refuse(change, "invalid", created.error);
+      if (entry.table === "work_order")
+        await emitWorkOrderCreated(tx, created.id);
+      if (entry.table === "equipment_flag")
+        await emitEvent(tx, {
+          kind: "equipment_flagged",
+          siteId: change.site_id,
+          recordId: created.id,
+        });
       return {
         change_id: change.change_id,
         outcome: "applied",
@@ -1829,6 +1861,11 @@ export function createSyncService({
         value,
       }),
     });
+    await emitEvent(tx, {
+      kind: "review_entry_waiting",
+      siteId: conflict.site_id,
+      recordId: review.id,
+    });
     return {
       change_id: change.change_id,
       outcome: "late",
@@ -2105,6 +2142,11 @@ export function createSyncService({
       late_reason: late.reason,
       late_at: late.at,
       late_was: was ? JSON.stringify(was) : null,
+    });
+    await emitEvent(tx, {
+      kind: "review_entry_waiting",
+      siteId: change.site_id,
+      recordId: review.id,
     });
     return {
       change_id: change.change_id,

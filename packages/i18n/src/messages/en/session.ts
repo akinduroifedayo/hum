@@ -506,6 +506,8 @@ export const session = {
   "session.roles.permissions.inviteContractorGuest.specLabel":
     "Invite a contractor guest",
   "session.roles.permissions.editSites.specLabel": "Create and edit sites",
+  "session.roles.permissions.setNotificationDefaults.specLabel":
+    "Set the site's notification defaults",
   "session.roles.permissions.planWorkOrders.specLabel":
     "Create, assign and schedule work orders",
   "session.roles.permissions.lockWeek.specLabel":
@@ -788,4 +790,30 @@ export const session = {
     other: "{count} people",
   },
   "session.comments.carriedFrom": "From request · {place}",
+  "session.notifications.what.assignedToYou": "Assigned to you",
+  "session.notifications.what.assignedToCrew": "Assigned to {crew}",
+  "session.notifications.what.onHold": "Put on hold",
+  "session.notifications.what.movedBack": "Moved back to {status}",
+  "session.notifications.what.movedBackNoStatus": "Moved back",
+  "session.notifications.what.cancelled": "Cancelled",
+  "session.notifications.what.reopened": "Reopened",
+  "session.notifications.what.rescheduled": "Moved to {day}, {shift}",
+  "session.notifications.what.rescheduledDay": "Moved to {day}",
+  "session.notifications.what.unscheduled": "Taken off its day",
+  "session.notifications.what.breakdownOnTheSpot":
+    "Breakdown raised on the spot",
+  "session.notifications.what.safetyOnTheSpot":
+    "Safety work raised on the spot",
+  "session.notifications.what.priorityOne": "Priority 1 created",
+  "session.notifications.what.safetyProcedureWaiting":
+    "Safety procedure waiting for your approval",
+  "session.notifications.what.documentNeedsUpdate": "Marked Needs update",
+  "session.notifications.what.equipmentFlagged": "Equipment flagged",
+  "session.notifications.what.flagHandled": "Your flag was handled",
+  "session.notifications.what.requestWaiting": "New request",
+  "session.notifications.what.requestDecided": "Your request was decided",
+  "session.notifications.what.conflictWaiting":
+    "Your change is waiting for you",
+  "session.notifications.what.reviewEntryWaiting":
+    "New entry in the review queue",
 } as const satisfies Catalog;

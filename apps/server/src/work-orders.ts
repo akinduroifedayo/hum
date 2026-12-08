@@ -111,6 +111,12 @@ import {
 } from "./close-out.ts";
 import { aiFieldsOf, readDraft } from "./close-out-draft.ts";
 import {
+  emitEvent,
+  emitPlanChanges,
+  emitWorkOrderCreated,
+  readWorkPlan,
+} from "./events.ts";
+import {
   createScheduleService,
   crewsOf,
   peopleOf,
@@ -674,6 +680,20 @@ export async function applyWorkOrderCommand(
   });
   if (draftPending) await setDraftPending(tx, "");
   await setReason(tx, "");
+  // Notifications rule 3: the people on the work hear of these moves.
+  if (move.kind === "back")
+    await emitEvent(tx, {
+      kind: "work_moved_back",
+      siteId: current.site_id,
+      recordId: id,
+      payload: { to: step.to },
+    });
+  else if (move.kind === "cancel" || move.kind === "reopen")
+    await emitEvent(tx, {
+      kind: move.kind === "cancel" ? "work_cancelled" : "work_reopened",
+      siteId: current.site_id,
+      recordId: id,
+    });
   if (step.to === "complete") {
     // #383: Complete stops every running timer, as the person completing.
     await stopTimersForComplete(tx, current.site_id, id, madeAt, now);
@@ -874,6 +894,7 @@ export async function insertWorkOrder(
     });
     if ("error" in changed) throw new Error(changed.error);
   }
+  await emitWorkOrderCreated(tx, made.id);
   return { id: made.id };
 }
 
@@ -954,7 +975,9 @@ export async function applyWorkOrderUpdate(
     next.assignee_ids = JSON.stringify(next.assignee_ids);
   await actAs(tx, held, edits ? "editWorkOrders" : "planWorkOrders");
   if (reason) await setReason(tx, reason);
+  const before = plans ? await readWorkPlan(tx.client, id) : null;
   await updateRecord(tx, "work_order", id, next);
+  if (before) await emitPlanChanges(tx, id, before);
   return { row: await readRow(tx.client, id) };
 }
 

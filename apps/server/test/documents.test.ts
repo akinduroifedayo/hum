@@ -4,9 +4,16 @@ import { after, before, describe, it } from "node:test";
 import { createRecord, updateRecord, withActor } from "@hum/db";
 import { pseudo } from "@hum/i18n";
 import { forReader } from "@hum/i18n/server";
-import { nameplateUploadTarget, type Role, roles } from "@hum/session";
+import {
+  type DocumentOwnerKind,
+  nameplateUploadTarget,
+  type Role,
+  roles,
+} from "@hum/session";
 import { mediaDigest, sha256 } from "@hum/sync";
 import { createAuditService } from "../src/audit.ts";
+import type { NotificationPage } from "../src/notification-inbox.ts";
+import { dispatchEvents } from "../src/notifications.ts";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 const PART = 64 * 1024;
@@ -99,7 +106,7 @@ async function upload(
   return last;
 }
 
-type Owner = { kind: "asset" | "location" | "asset_type"; id: string };
+type Owner = { kind: DocumentOwnerKind; id: string };
 
 /** Adds a document and uploads its first version; answers its ids. */
 async function add(
@@ -416,6 +423,94 @@ describe("who adds, opens and notes documents (Doc rule 4, #172)", () => {
       },
     );
     assert.equal(noted.status, 201);
+  });
+
+  it("notifies only the document's editors when it is marked Needs update", async () => {
+    const s = await site("Document Review Plant");
+    const outsider = await h.person("Planner at another plant");
+    await h.createSite("Other Plant", [outsider], ["Planner"]);
+    const outsiderToken = (await h.signIn(outsider)).token;
+    const order = await call(
+      as("Planner"),
+      "POST",
+      `/api/sites/${s.id}/work-orders`,
+      {
+        asset_id: s.asset,
+        title: "Check the case packer",
+        work_type: "corrective",
+        urgency: "normal",
+      },
+    );
+    assert.equal(order.status, 201, JSON.stringify(order.body));
+    const owners: [Owner, string][] = [
+      [{ kind: "asset", id: s.asset }, "Case packer manual"],
+      [{ kind: "location", id: s.line }, "Line wiring diagram"],
+      [
+        { kind: "work_order", id: order.body.work_order.id },
+        "Inspection steps",
+      ],
+      [{ kind: "asset_type", id: s.type }, "Case packer parts list"],
+    ];
+    const note = "Check the revised torque settings";
+    const expected = new Map<string, { title: string; site: string | null }>();
+    for (const [owner, title] of owners) {
+      const isType = owner.kind === "asset_type";
+      const doc = await add(
+        isType ? companyManager : as("Planner"),
+        owner,
+        title,
+      );
+      const marked = await call(
+        as("Technician"),
+        "POST",
+        `/api/documents/${doc.id}/notes`,
+        {
+          version_id: doc.version,
+          note,
+        },
+      );
+      assert.equal(marked.status, 201, JSON.stringify(marked.body));
+      expected.set(doc.id, { title, site: isType ? null : s.id });
+    }
+    assert.deepEqual(await dispatchEvents(h.appPool), []);
+
+    const notices = async (token: string) => {
+      const res = await call(token, "GET", "/api/notifications");
+      assert.equal(res.status, 200);
+      assert.ok(
+        !JSON.stringify(res.body).includes(note),
+        "the inbox omits the note",
+      );
+      return (res.body as NotificationPage).notifications.filter((row) =>
+        expected.has(row.record_id),
+      );
+    };
+    const companyNotices = await notices(companyManager);
+    assert.equal(companyNotices.length, expected.size);
+    for (const notice of companyNotices) {
+      assert.equal(notice.kind, "document_needs_update");
+      assert.equal(notice.record_table, "document");
+      assert.equal(notice.title, expected.get(notice.record_id)?.title);
+      assert.equal(notice.site_id, expected.get(notice.record_id)?.site);
+      assert.deepEqual(notice.what.params, {});
+    }
+    const siteNotices = await notices(as("Planner"));
+    assert.deepEqual(
+      new Set(siteNotices.map((row) => row.record_id)),
+      new Set(
+        [...expected].filter(([, doc]) => doc.site !== null).map(([id]) => id),
+      ),
+    );
+    for (const token of [outsiderToken, as("Viewer"), as("Technician")])
+      assert.deepEqual(await notices(token), []);
+
+    await withActor(h.pool, h.admin, (tx) =>
+      tx.client.query(
+        "UPDATE site_member SET roles = ARRAY['Viewer'] WHERE site_id = $1 AND person_id = $2",
+        [s.id, people.get("Planner")],
+      ),
+    );
+    assert.deepEqual(await notices(as("Planner")), []);
   });
 
   it("lists an asset's own, parent's, type's and location's documents in source order, once each", async () => {

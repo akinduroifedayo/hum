@@ -65,6 +65,7 @@ import {
   personRoles,
   siteVisibleTo,
 } from "./access.ts";
+import { emitEvent } from "./events.ts";
 
 type Db = Pool | PoolClient;
 
@@ -434,6 +435,18 @@ async function documentRow(
     [id],
   );
   return res.rows[0] ?? null;
+}
+
+/** Needs update is visible to the same people as the note on the document. */
+export async function canSeeDocumentUpdate(
+  db: Db,
+  personId: string,
+  documentId: string,
+): Promise<boolean> {
+  const row = await documentRow(db, documentId);
+  if (!row) return false;
+  const { powers } = await accessIn(db, personId, row);
+  return powers.open && powers.edit;
 }
 
 const ownerOf = (row: DocumentRow): DocumentOwner => ({
@@ -1150,6 +1163,24 @@ export function createDocumentsService({
           const verified = await updateRecord<
             RecordFields & { verified_at: Date }
           >(tx, "document_version", versionId, { verified_at: new Date() });
+          // A safety procedure's new version waits for approval (Notifications rule 3).
+          const owner = await tx.client.query<{
+            site_id: string;
+            work_order_id: string;
+          }>(
+            `SELECT w.site_id, w.id AS work_order_id FROM document d
+             JOIN work_order w ON w.id = d.work_order_id
+             WHERE d.id = $1 AND d.safety`,
+            [row.document_id],
+          );
+          const procedure = owner.rows[0];
+          if (procedure)
+            await emitEvent(tx, {
+              kind: "safety_procedure_waiting",
+              siteId: procedure.site_id,
+              recordId: procedure.work_order_id,
+              payload: { document_id: row.document_id, version_id: versionId },
+            });
           return { ...parts, verified_at: verified.verified_at.toISOString() };
         }),
       );
@@ -1235,6 +1266,14 @@ export function createDocumentsService({
             document_id: id,
             version_id: input.version_id,
             note: input.note.trim(),
+          });
+          const { site_id, organisation_id } = found.row;
+          await emitEvent(tx, {
+            kind: "document_needs_update",
+            recordId: id,
+            ...(site_id === null
+              ? { siteId: null, organisationId: organisation_id }
+              : { siteId: site_id }),
           });
           return readDetail(tx.client, found.row, found.access);
         }),

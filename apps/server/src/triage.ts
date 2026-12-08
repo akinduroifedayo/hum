@@ -16,6 +16,7 @@ import {
 } from "@hum/session";
 import pg, { type Pool } from "pg";
 import { actAs, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
+import { emitEvent } from "./events.ts";
 import { insertWorkOrder } from "./work-orders.ts";
 
 /**
@@ -265,6 +266,14 @@ export async function applyTriageDecision(
     await updateRecord(tx, "request", related, {
       state: "merged",
       work_order_id: decision.work_order_id,
+    });
+  // For the requester's status page (rule 1); it makes no inbox row.
+  for (const decided of related ? [requestId, related] : [requestId])
+    await emitEvent(tx, {
+      kind: "request_decided",
+      siteId: row.site_id,
+      recordId: decided,
+      payload: { state: String(changes.state) },
     });
   return { row: updated, repeated: false };
 }

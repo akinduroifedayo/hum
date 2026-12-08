@@ -25,6 +25,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { emitEvent } from "./events.ts";
 
 /**
  * Equipment flags (#98, Foundation rule 9). The flags API for the web, and
@@ -229,6 +230,17 @@ export async function applyFlagCommand(
     }
   })();
   await updateRecord(tx, "equipment_flag", id, changes);
+  if (
+    command.kind === "add" ||
+    command.kind === "attach" ||
+    command.kind === "dismiss"
+  )
+    await emitEvent(tx, {
+      kind: "flag_handled",
+      siteId: flag.site_id,
+      recordId: id,
+      payload: { status: String(changes.status) },
+    });
   return { flag: await readFlag(tx.client, id) };
 }
 
@@ -371,6 +383,11 @@ export function createFlagsService({ pool }: { pool: Pool }): FlagsService {
             ...(input.id ? { id: input.id } : {}),
             site_id: siteId,
             ...fields,
+          });
+          await emitEvent(tx, {
+            kind: "equipment_flagged",
+            siteId,
+            recordId: made.id,
           });
           return { flag: await readFlag(tx.client, made.id), created: true };
         });

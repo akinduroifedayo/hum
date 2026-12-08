@@ -43,6 +43,7 @@ import {
   siteVisibleTo,
   workOrderVisibleTo,
 } from "./access.ts";
+import { emitEvent } from "./events.ts";
 import { crewsOf } from "./schedule.ts";
 import { REVIEW_UNDO_GRACE_MS } from "./undo-time.ts";
 
@@ -338,6 +339,12 @@ export async function applyHoldCommand(
       });
     }
     await updateRecord(tx, "work_order", id, { status: "on_hold" });
+    await emitEvent(tx, {
+      kind: "work_on_hold",
+      siteId: order.site_id,
+      recordId: id,
+      payload: { hold_id: command.hold_id },
+    });
     return { done: true };
   }
 

@@ -1,0 +1,307 @@
+import { t } from "@hum/i18n/session";
+import type { Action, Role } from "./roles.ts";
+import { dayLabel } from "./schedule.ts";
+import {
+  type WorkOrderStatus,
+  workOrderStatusLabels,
+} from "./work-order-lifecycle.ts";
+
+/**
+ * The one event list (#413, Notifications rules 2–3 and the Implementation
+ * Decision "One event list"). Each event Hum raises is defined here once:
+ * which record it is about (the read check at send time, rule 7), whether it
+ * is a queue event (counted under Waiting for you, never a feed row, rule 4),
+ * its default channels (rule 3; email stays off until a site has a mail
+ * service and a person chooses it), who is told by default, and the words
+ * for what happened.
+ *
+ * Only events whose source exists in Hum today are listed; each milestone
+ * adds the events of its own records (rule 2). The server writes an event
+ * inside the transaction that made the change (`emitEvent`), and a
+ * dispatcher turns it into notifications.
+ */
+
+/** The table of the record an event is about. */
+export type NotificationRecord =
+  | "work_order"
+  | "document"
+  | "request"
+  | "equipment_flag"
+  | "sync_conflict";
+
+/** The Waiting for you row a queue event counts under (rule 4). */
+export type NotificationQueue = "requests" | "conflicts" | "review";
+
+/**
+ * Who is told by default. The dispatcher resolves the rule against the
+ * record as it is when it sends, drops the actor and tells each person once.
+ */
+export type RecipientRule =
+  /** The people the change newly put on the work: `payload.person_ids` and the members of `payload.crew_id`. */
+  | { kind: "assigned" }
+  /** The work's lead, its other technicians and its crew's members. */
+  | { kind: "workPeople" }
+  /** People holding one of these roles at the record's site. */
+  | { kind: "siteRoles"; roles: readonly Role[] }
+  /** People who may take this action in the record's site or company scope. */
+  | { kind: "mayDo"; action: Action }
+  /** The person who raised the record (its `created_by`). */
+  | { kind: "raiser" }
+  /** The person who sent the request. */
+  | { kind: "requester" }
+  /** The person who made the change (the sync conflict's author). */
+  | { kind: "author" };
+
+export interface NotificationChannels {
+  inbox: boolean;
+  push: boolean;
+  email: false;
+}
+
+type CatalogKey = Parameters<typeof t>[0];
+
+export interface NotificationEvent {
+  record: NotificationRecord;
+  queue: NotificationQueue | null;
+  channels: NotificationChannels;
+  tell: RecipientRule;
+  /** What happened, for the inbox row and the push body. */
+  what: CatalogKey;
+  /** Shown to a requester on their request's status page (rule 1), never in an inbox. */
+  statusPage?: true;
+  /** Counts under the inbox's Mentions filter. */
+  mention?: true;
+}
+
+const pushAndInbox: NotificationChannels = {
+  inbox: true,
+  push: true,
+  email: false,
+};
+const inboxOnly: NotificationChannels = {
+  inbox: true,
+  push: false,
+  email: false,
+};
+const noInbox: NotificationChannels = {
+  inbox: false,
+  push: false,
+  email: false,
+};
+
+export const NOTIFICATION_EVENTS = {
+  /** Rule 3: work assigned to me or to my crew. */
+  work_assigned: {
+    record: "work_order",
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "assigned" },
+    what: "session.notifications.what.assignedToYou",
+  },
+  /** Rule 3: work I'm on is put on hold. */
+  work_on_hold: {
+    record: "work_order",
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "workPeople" },
+    what: "session.notifications.what.onHold",
+  },
+  /** Rule 3: work I'm on is moved back (`payload.to` is the status). */
+  work_moved_back: {
+    record: "work_order",
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "workPeople" },
+    what: "session.notifications.what.movedBack",
+  },
+  /** Rule 3: work I'm on is cancelled. */
+  work_cancelled: {
+    record: "work_order",
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "workPeople" },
+    what: "session.notifications.what.cancelled",
+  },
+  /** Rule 3: work I'm on is reopened. */
+  work_reopened: {
+    record: "work_order",
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "workPeople" },
+    what: "session.notifications.what.reopened",
+  },
+  /** Rule 3: the day or shift of work I'm on changes (`payload.day`, `payload.shift_id`). */
+  work_rescheduled: {
+    record: "work_order",
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "workPeople" },
+    what: "session.notifications.what.rescheduled",
+  },
+  /** Rule 3: an on-the-spot Breakdown (`payload.work_type`) work order is raised. */
+  breakdown_on_the_spot: {
+    record: "work_order",
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "siteRoles", roles: ["Planner", "Supervisor"] },
+    what: "session.notifications.what.breakdownOnTheSpot",
+  },
+  /** Rule 3: an on-the-spot Safety work order is raised. */
+  safety_on_the_spot: {
+    record: "work_order",
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "siteRoles", roles: ["Planner", "Supervisor"] },
+    what: "session.notifications.what.safetyOnTheSpot",
+  },
+  /** Rule 3: a Priority 1 work order is created. */
+  priority_one_created: {
+    record: "work_order",
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "siteRoles", roles: ["Supervisor"] },
+    what: "session.notifications.what.priorityOne",
+  },
+  /** Rule 3: a safety procedure on a work order waits for approval (`payload.document_id`). */
+  safety_procedure_waiting: {
+    record: "work_order",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "mayDo", action: "approveSafetyProcedure" },
+    what: "session.notifications.what.safetyProcedureWaiting",
+  },
+  /** Rule 3: a document was marked Needs update. */
+  document_needs_update: {
+    record: "document",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "mayDo", action: "editDocuments" },
+    what: "session.notifications.what.documentNeedsUpdate",
+  },
+  /** Rule 3: equipment is flagged. */
+  equipment_flagged: {
+    record: "equipment_flag",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "mayDo", action: "handleEquipmentFlag" },
+    what: "session.notifications.what.equipmentFlagged",
+  },
+  /** Rule 3: my flag is handled (added, attached or dismissed). */
+  flag_handled: {
+    record: "equipment_flag",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "raiser" },
+    what: "session.notifications.what.flagHandled",
+  },
+  /** Rule 3: a new request is waiting for triage (the Requests count). */
+  request_waiting: {
+    record: "request",
+    queue: "requests",
+    channels: inboxOnly,
+    tell: { kind: "mayDo", action: "triageRequests" },
+    what: "session.notifications.what.requestWaiting",
+  },
+  /** Rule 3: my request is decided. The requester follows it on the status page. */
+  request_decided: {
+    record: "request",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "requester" },
+    what: "session.notifications.what.requestDecided",
+    statusPage: true,
+  },
+  /** Rule 3: a change of mine needs review, or my conflict is waiting. */
+  conflict_waiting: {
+    record: "sync_conflict",
+    queue: "conflicts",
+    channels: inboxOnly,
+    tell: { kind: "author" },
+    what: "session.notifications.what.conflictWaiting",
+  },
+  /** Rule 3: a new entry in the review queue (the Conflicts and review count). */
+  review_entry_waiting: {
+    record: "sync_conflict",
+    queue: "review",
+    channels: inboxOnly,
+    tell: { kind: "mayDo", action: "settleAnyConflict" },
+    what: "session.notifications.what.reviewEntryWaiting",
+  },
+} as const satisfies Record<string, NotificationEvent>;
+
+export type NotificationKind = keyof typeof NOTIFICATION_EVENTS;
+
+export function isNotificationKind(value: unknown): value is NotificationKind {
+  return typeof value === "string" && Object.hasOwn(NOTIFICATION_EVENTS, value);
+}
+
+export function notificationEvent(kind: NotificationKind): NotificationEvent {
+  return NOTIFICATION_EVENTS[kind];
+}
+
+/** Kinds that make notification rows: not queue events, and shown in an inbox. */
+export function makesNotification(kind: NotificationKind): boolean {
+  const event: NotificationEvent = NOTIFICATION_EVENTS[kind];
+  return event.queue === null && event.channels.inbox;
+}
+
+/** Kinds the Mentions filter shows. None until comments come (Comments rule 3). */
+export const MENTION_KINDS: readonly NotificationKind[] = (
+  Object.keys(NOTIFICATION_EVENTS) as NotificationKind[]
+).filter((kind) => {
+  const event: NotificationEvent = NOTIFICATION_EVENTS[kind];
+  return event.mention === true;
+});
+
+/** The values the server fills in for the reader, beside the event's kind. */
+export interface NotificationWhatParams {
+  /** work_assigned: the crew that put the reader on the work, when it wasn't by name. */
+  crew?: string | null;
+  /** work_moved_back: the status it went back to. */
+  status?: WorkOrderStatus | null;
+  /** work_rescheduled: the new day (`YYYY-MM-DD`), null when taken off its day. */
+  day?: string | null;
+  /** work_rescheduled: the new shift's name. */
+  shift?: string | null;
+}
+
+/** What happened, in the reader's words: `Assigned to you`, `Moved back to Approved`. */
+export function notificationWhat(
+  kind: NotificationKind,
+  params: NotificationWhatParams = {},
+): string {
+  switch (kind) {
+    case "work_assigned":
+      return params.crew
+        ? t("session.notifications.what.assignedToCrew", { crew: params.crew })
+        : t("session.notifications.what.assignedToYou");
+    case "work_moved_back":
+      return params.status
+        ? t("session.notifications.what.movedBack", {
+            status: workOrderStatusLabels[params.status],
+          })
+        : t("session.notifications.what.movedBackNoStatus");
+    case "work_rescheduled":
+      if (!params.day) return t("session.notifications.what.unscheduled");
+      return params.shift
+        ? t("session.notifications.what.rescheduled", {
+            day: dayLabel(params.day),
+            shift: params.shift,
+          })
+        : t("session.notifications.what.rescheduledDay", {
+            day: dayLabel(params.day),
+          });
+    default:
+      return t(NOTIFICATION_EVENTS[kind].what);
+  }
+}
+
+/** Inbox filters (`GET /api/notifications?filter=`). */
+export const notificationFilters = ["all", "unread", "mentions"] as const;
+export type NotificationFilter = (typeof notificationFilters)[number];
+
+/** Further events on one record for one person within this time join its notification (rule 6). */
+export const NOTIFICATION_GROUP_MS = 2 * 60 * 1000;
+
+/** Notifications and their events are kept this long (rule 11), then removed. */
+export const NOTIFICATION_KEEP_DAYS = 90;
