@@ -167,19 +167,33 @@ Hum runs on a phone as its own app, a *development build*: Hum with Expo's devel
 
 **iPhone (Apple Developer Program, $99 a year):**
 
-1. The account holder enrols at [developer.apple.com/programs](https://developer.apple.com/programs/). Approval can take a day or two. Until it's active, use the iOS Simulator (below).
-2. On a Mac, install Xcode from the App Store and open it once. In Xcode › Settings › Accounts, add the Apple ID that holds the membership.
-3. On the iPhone, turn on Developer Mode (Settings › Privacy & Security › Developer Mode; the phone restarts). Plug it into the Mac and tap Trust.
-4. Build and install Hum on it. This takes several minutes the first time:
+iPhones install Hum over the air with Apple's free **TestFlight** app: no cable, and testers need no Mac. Every step marked **(membership)** works only once the Apple Developer Program membership is active. The account holder enrols in it; nobody else signs up, pays or makes Apple accounts for them. Until the membership is active, test on the iOS Simulator (below).
+
+*Once, by the account holder:*
+
+1. Enrol at [developer.apple.com/programs](https://developer.apple.com/programs/) with your own Apple ID. Apple can take a day or two to approve it.
+2. **(membership)** Sign in to [App Store Connect](https://appstoreconnect.apple.com) and add the app: Apps › **+** › New App, platform iOS, name Hum, bundle ID `com.hum.app`. If that bundle ID isn't in the list, add it first under Certificates, Identifiers & Profiles › Identifiers on [developer.apple.com](https://developer.apple.com/account).
+3. **(membership)** Invite testers. For people on your own team, add their email under Users and Access, then add them to the app's TestFlight tab as internal testers (up to 100, no Apple review). For anyone else, make an external testing group in the TestFlight tab. Apple reviews the first build for an external group, which usually takes about a day.
+
+*Each time you want to send testers a new version, on a Mac:*
+
+1. Install Xcode from the App Store and open it once. **(membership)** In Xcode › Settings › Accounts, add the Apple ID that holds the membership.
+2. From `apps/mobile`, generate the iPhone project (it isn't kept in git), then open it in Xcode:
 
    ```sh
-   pnpm dev:mobile:ios --device
+   pnpm exec expo prebuild --platform ios
+   open ios/Hum.xcworkspace
    ```
 
-   Pick your iPhone from the list. If Xcode asks for a signing team, pick the membership's team. A build signed with the paid membership keeps working for a year, and you can unplug the phone once Hum opens.
-5. To put Hum on other people's iPhones over the air, without a cable, archive it in Xcode (`apps/mobile/ios/Hum.xcworkspace`, Product › Archive) and upload it to TestFlight (Distribute App › TestFlight). Testers install it from Apple's TestFlight app. Hum makes no cloud builds (see `AGENTS.md`), so this archive is built on the Mac.
+3. **(membership)** In Xcode, pick the Hum target › Signing & Capabilities › Team, and choose the membership's team. Raise the Build number (General tab) above the last one you uploaded.
+4. **(membership)** Choose Product › Archive. When it finishes, the Organizer window opens: click Distribute App and choose the option that uploads to TestFlight (Xcode's wording changes between versions). If it asks about encryption, Hum uses only the standard encryption built into iOS (HTTPS).
+5. After Apple finishes processing (often 10 to 30 minutes), testers get an email or a TestFlight notification. They open TestFlight on the iPhone and tap Install.
 
-**Then, every day (Android and iPhone):**
+A TestFlight build is a normal release build. It has no developer menu and doesn't load code from your computer. On the sign-in screen, tap Server › Change and enter your Hum server's `https://` address: a release build sends passwords only over HTTPS, so it can't sign in to `pnpm dev` on your laptop. Hum makes no cloud builds (see `AGENTS.md`), so every upload is archived on a Mac.
+
+*To work on the code on your own iPhone (developers):* **(membership)** turn on Developer Mode on the iPhone (Settings › Privacy & Security › Developer Mode; the phone restarts), plug it into the Mac and tap Trust, then run `pnpm dev:mobile:ios --device`. Pick your iPhone from the list and, if Xcode asks, the membership's team. You can unplug the phone once Hum opens. This development build loads code from your computer, like the Android one.
+
+**Then, every day, with a development build (Android, or an iPhone set up for code work):**
 
 1. Put the phone on the same Wi-Fi as the computer.
 2. Start the server so the phone can reach it. It listens on 127.0.0.1 by default, so open it to the network:
