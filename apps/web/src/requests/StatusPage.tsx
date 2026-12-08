@@ -230,7 +230,9 @@ function RefusedChanges({
             {view.newRequest ? (
               <p className="req-muted">
                 {words.sendNewRequest}{" "}
-                <a href={`${LABEL_PATH_PREFIX}${encodeURIComponent(label)}`}>
+                <a
+                  href={`${LABEL_PATH_PREFIX}${encodeURIComponent(status.label)}`}
+                >
                   {words.sendNewRequestLink}
                 </a>
               </p>
