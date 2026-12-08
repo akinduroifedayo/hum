@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { emptyPlan, type SiteShift } from "@hum/session";
-import { metaLine, planViewOf } from "../src/work-orders/model.ts";
+import { metaLine, metaStacks, planViewOf } from "../src/work-orders/model.ts";
 import { todaySummaryParts } from "../src/work-orders/today.ts";
 
 // Phone polish from iPhone batch 5 (#502).
@@ -47,8 +47,26 @@ describe("phone polish from iPhone batch 5 (#502)", () => {
       "Tue 8 Dec",
     ]);
     const screen = read("../src/work-orders/TodayScreen.tsx");
-    assert.match(screen, /metaLine\(\s*todaySummaryParts\(/);
-    assert.match(screen, /const large = fontScale >= largeTextScale;/);
+    assert.match(screen, /const summary = todaySummaryParts\(/);
+    assert.match(screen, /<MetaLine\s+parts=\{summary\}/);
+  });
+
+  it("stacks a meta line at standard size too, once the joined line wraps (Ink, #509)", () => {
+    // Scale 1.0: not large. Unmeasured or one line keeps the dots.
+    assert.equal(metaStacks(false, null), false);
+    assert.equal(metaStacks(false, 1), false);
+    // A long shift on a 390 pt phone wraps the joined line: stack it.
+    assert.equal(metaStacks(false, 2), true);
+    // Accessibility sizes always stack, measured or not.
+    assert.equal(metaStacks(true, null), true);
+    assert.equal(metaStacks(true, 1), true);
+    const meta = read("../src/work-orders/MetaLine.tsx");
+    assert.match(meta, /metaStacks\(fontScale >= largeTextScale, lines\)/);
+    // Measures only the joined text, and again when the text changes.
+    assert.match(meta, /measured\?\.text === joined \? measured\.lines : null/);
+    assert.match(meta, /stacked\s+\? undefined/);
+    assert.match(meta, /accessibilityLabel=\{parts\.join\(", "\)\}/);
+    assert.match(meta, /\{metaLine\(parts, stacked\)\}/);
   });
 
   it("gives a work order's Day and shift as two values, to the screen reader too", () => {
@@ -79,8 +97,7 @@ describe("phone polish from iPhone batch 5 (#502)", () => {
     assert.match(day, /parts=\{plan\.dayShiftParts\}/);
     const fact = screen.slice(screen.indexOf("function Fact("));
     const body = fact.slice(0, fact.indexOf("\n}\n"));
-    assert.match(body, /accessibilityLabel=\{parts\?\.join\(", "\)\}/);
-    assert.match(body, /metaLine\(parts, large\)/);
+    assert.match(body, /<MetaLine\s+parts=\{parts\}/);
   });
 
   it("keeps a hold sheet's Cancel on screen at accessibility sizes", () => {

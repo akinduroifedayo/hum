@@ -29,6 +29,7 @@ import {
   mayPhoneHold,
   phoneHoldReasonIcon,
 } from "./hold-model.ts";
+import { MetaLine } from "./MetaLine";
 import { workOrderPill } from "./media.ts";
 import { codeOf, metaLine, placeParts, unbroken } from "./model.ts";
 import { OnTheSpotSheet } from "./OnTheSpotSheet";
@@ -63,8 +64,7 @@ export function TodayScreen({
   onCloseOnSpot: () => void;
   showOnSpotLink: boolean;
 }) {
-  const { colors, fontScale } = useShell();
-  const large = fontScale >= largeTextScale;
+  const { colors } = useShell();
   const status = useShellStatus();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -128,16 +128,13 @@ export function TodayScreen({
     (sum, row) => sum + (row.order.estimated_hours ?? 0),
     0,
   );
-  const summary = metaLine(
-    todaySummaryParts({
-      day: shift?.day ?? today,
-      shift: shift?.shift.name,
-      crew: shift?.crew.name,
-      count,
-      hours,
-    }),
-    large,
-  );
+  const summary = todaySummaryParts({
+    day: shift?.day ?? today,
+    shift: shift?.shift.name,
+    crew: shift?.crew.name,
+    count,
+    hours,
+  });
   const offline = status.connection === "offline";
   const savedAt =
     source.lastSyncedAt === null
@@ -153,9 +150,7 @@ export function TodayScreen({
         >
           {t("mobile.work-orders.TodayScreen.TodayScreen")}
         </HumText>
-        <HumText type="body" color={colors.textSecondary}>
-          {summary}
-        </HumText>
+        <MetaLine parts={summary} type="body" color={colors.textSecondary} />
       </View>
       {offline || status.syncError ? (
         <View style={[styles.offline, { borderColor: colors.hairline }]}>

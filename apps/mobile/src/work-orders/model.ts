@@ -259,6 +259,18 @@ export function metaLine(parts: readonly string[], large: boolean): string {
   return parts.join(large ? "\n" : " · ");
 }
 
+/**
+ * Whether a meta line stacks: always at accessibility sizes, and at any size
+ * once the joined line has been measured wrapping, so a `·` never ends or
+ * starts a line (#502, DESIGN.md *Long meta line and large text*).
+ */
+export function metaStacks(
+  large: boolean,
+  joinedLines: number | null,
+): boolean {
+  return large || (joinedLines !== null && joinedLines > 1);
+}
+
 /** The status card's line under the pill: `since Sat 5 Dec, 07:51`. */
 export function statusLine(
   order: Pick<WorkOrderNode, "status" | "status_since">,

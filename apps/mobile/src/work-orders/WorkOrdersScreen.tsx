@@ -174,6 +174,7 @@ import {
   phoneTimersWarning,
   phoneTimeStripOf,
 } from "./hold-model.ts";
+import { MetaLine } from "./MetaLine";
 import { mediaWaiting, workOrderPill } from "./media.ts";
 import {
   activityNote,
@@ -3953,8 +3954,7 @@ function Fact({
   sub?: string | null;
   warn?: boolean;
 }) {
-  const { colors, fontScale } = useShell();
-  const large = fontScale >= largeTextScale;
+  const { colors } = useShell();
   return (
     <View style={styles.row}>
       <View style={styles.fill}>
@@ -3963,13 +3963,15 @@ function Fact({
         </HumText>
         {warn ? (
           <Warning type="body-large">{value}</Warning>
-        ) : (
-          <HumText
+        ) : parts ? (
+          <MetaLine
+            parts={parts}
             type="body-large"
             color={colors.textPrimary}
-            accessibilityLabel={parts?.join(", ")}
-          >
-            {parts ? metaLine(parts, large) : value}
+          />
+        ) : (
+          <HumText type="body-large" color={colors.textPrimary}>
+            {value}
           </HumText>
         )}
         {sub ? (
