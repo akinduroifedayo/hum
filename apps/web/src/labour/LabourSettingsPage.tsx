@@ -33,10 +33,13 @@ import {
 import {
   calendarWeekEnding,
   categoryInput,
+  type ExportCount,
+  exportAction,
   labourInput,
   labourPermissions,
   personRates,
   rateDates,
+  rosterRole,
   validPeriod,
 } from "../labour-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -310,16 +313,7 @@ export function LabourSettingsPage({
         const currentRate = current?.rate ?? null;
         const from = current?.rate != null ? date(current.from) : "—";
         const upcoming = scheduled(next);
-        const name = (
-          <>
-            {person.name}
-            {person.guest ? (
-              <small className="labour-secondary">
-                {t("web.labour.guest")}
-              </small>
-            ) : null}
-          </>
-        );
+        const role = rosterRole(person);
         const rate =
           currentRate === null && admin ? (
             <span className="cost-no-rate">
@@ -349,7 +343,12 @@ export function LabourSettingsPage({
         return narrow ? (
           <li key={person.person_id} className="labour-rate-card">
             <div className="labour-rate-card-head">
-              <strong>{name}</strong>
+              <strong>
+                {person.name}
+                {role ? (
+                  <small className="labour-secondary">{role}</small>
+                ) : null}
+              </strong>
               {action}
             </div>
             <dl className="labour-rate-card-details">
@@ -369,7 +368,8 @@ export function LabourSettingsPage({
           </li>
         ) : (
           <tr key={person.person_id}>
-            <th scope="row">{name}</th>
+            <th scope="row">{person.name}</th>
+            <td>{role}</td>
             <td>{rate}</td>
             <td className="wo-mono-reading">{from}</td>
             <td className="wo-mono-reading">{upcoming}</td>
@@ -454,6 +454,7 @@ export function LabourSettingsPage({
                     <thead>
                       <tr>
                         <th scope="col">{t("web.labour.person")}</th>
+                        <th scope="col">{t("web.labour.role")}</th>
                         <th scope="col">{t("web.labour.hourly")}</th>
                         <th scope="col">{t("web.labour.from")}</th>
                         <th scope="col">{t("web.labour.next")}</th>
@@ -745,6 +746,26 @@ function LabourDialog({
   const today = dayIn(data.time_zone, new Date());
   const stale =
     issue === "labour_changed" || issue === "other_cost_categories_changed";
+  const exportScope = draft.kind === "export" ? draft.scope : null;
+  const [count, setCount] = useState<ExportCount>(null);
+  // Count the scope's entries before export; a later scope's answer wins.
+  useEffect(() => {
+    if (!exportScope || !online || !validPeriod(exportScope)) {
+      setCount(null);
+      return;
+    }
+    const controller = new AbortController();
+    setIssue((was) => (was === "empty" ? "" : was));
+    setCount("counting");
+    void api
+      .timeSheetCount(siteId, exportScope, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted)
+          setCount(result.ok ? result.value : null);
+      });
+    return () => controller.abort();
+  }, [exportScope, online, siteId]);
+  const exporting = exportAction(count);
 
   async function submit() {
     if (!online || !ready || !signal || pending.current || stale) return;
@@ -1046,7 +1067,7 @@ function LabourDialog({
       ? t(reloadFailed ? "web.labour.reloadFailed" : "web.labour.stale")
       : issue === "period"
         ? t("web.labour.periodInvalid")
-        : issue === "empty"
+        : issue === "empty" || (draft.kind === "export" && exporting.empty)
           ? t("web.labour.emptyExport")
           : issue === "rate"
             ? t("web.labour.rateInvalid")
@@ -1055,7 +1076,7 @@ function LabourDialog({
               : "";
   const action =
     draft.kind === "export"
-      ? t("web.labour.download")
+      ? exporting.label
       : draft.kind === "rate"
         ? t("web.labour.saveRate")
         : t("web.labour.save");
@@ -1105,7 +1126,12 @@ function LabourDialog({
             <button
               className="hum-btn hum-btn--primary"
               type="submit"
-              disabled={busy || !online || !ready}
+              disabled={
+                busy ||
+                !online ||
+                !ready ||
+                (draft.kind === "export" && exporting.empty)
+              }
             >
               {busy ? t("web.labour.working") : action}
             </button>

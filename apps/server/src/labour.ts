@@ -7,8 +7,10 @@ import {
   costInPeriod,
   dayIn,
   defaultLabourSetting,
+  inRoleOrder,
   isDay,
   isLocked,
+  isRole,
   type LabourLine,
   type LabourRateInput,
   type LabourSetting,
@@ -27,6 +29,7 @@ import {
   type PeriodCost,
   parseLabourSetting,
   type RateSource,
+  type Role,
   savedOtherCostCategories,
   savedTimeCategories,
   type TimeCostRow,
@@ -143,6 +146,8 @@ export interface LabourPerson {
   person_id: string;
   name: string;
   guest: boolean;
+  /** Their roles at the site, in the spec's order; none for a guest. */
+  roles: Role[];
   /** The rate their time costs today and where it comes from. */
   rate: string;
   source: RateSource;
@@ -197,6 +202,12 @@ export interface LabourService {
     siteId: string,
     query: TimeSheetQuery,
   ): Promise<string | LabourError>;
+  /** How many rows that CSV holds, for the export button. */
+  timeSheetCount(
+    personId: string,
+    siteId: string,
+    query: TimeSheetQuery,
+  ): Promise<{ entries: number } | LabourError>;
   /** The categories a person picks an other cost's from (rule 5). */
   otherCostCategories(
     personId: string,
@@ -319,14 +330,15 @@ async function siteLabour(
     person_id: string;
     name: string;
     guest: boolean;
+    roles: string[];
     rate: string;
     source: RateSource;
   }>(
-    `SELECT p.id AS person_id, p.name, w.guest, r.rate::text AS rate, r.source
-     FROM (SELECT m.person_id::uuid AS id, false AS guest FROM site_member m
+    `SELECT p.id AS person_id, p.name, w.guest, w.roles, r.rate::text AS rate, r.source
+     FROM (SELECT m.person_id::uuid AS id, false AS guest, m.roles FROM site_member m
            WHERE m.site_id = $1 AND m.deleted_at IS NULL AND cardinality(m.roles) > 0
            UNION
-           SELECT g.person_id, true FROM site_guest g
+           SELECT g.person_id, true, '{}'::text[] FROM site_guest g
            WHERE g.site_id = $1 AND g.deleted_at IS NULL) w
      JOIN person p ON p.id = w.id AND p.deleted_at IS NULL
      CROSS JOIN LATERAL hum_labour_rate_at($1, p.id, clock_timestamp()) r
@@ -352,7 +364,10 @@ async function siteLabour(
     currency: site.currency,
     time_zone: site.time_zone,
     setting: await readLabourSetting(db, siteId),
-    people: people.rows,
+    people: people.rows.map((p) => ({
+      ...p,
+      roles: inRoleOrder(p.roles.filter(isRole)),
+    })),
     rates: rates.rows.map((r) => ({ ...r, set_at: r.set_at.toISOString() })),
     may_edit: mayDo(held, "setLabourRates"),
   };
@@ -522,6 +537,15 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
       access,
       workOrders,
     });
+  }
+
+  /** Rule 9: Managers and Admins; opening labour cost doesn't extend it. */
+  async function timeSheetReader(personId: string, siteId: string) {
+    const found = await at(personId, siteId);
+    if (!found) return { error: "not_found" } as const;
+    if (!mayDo(found.held, "seeLabourCost"))
+      return { error: "role_refused" } as const;
+    return found;
   }
 
   async function write<T>(
@@ -860,27 +884,43 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     },
 
     async timeSheetCsv(personId, siteId, query) {
-      const found = await at(personId, siteId);
-      if (!found) return { error: "not_found" };
-      // Rule 9: Managers and Admins; opening labour cost doesn't extend it.
-      if (!mayDo(found.held, "seeLabourCost")) return { error: "role_refused" };
+      const found = await timeSheetReader(personId, siteId);
+      if ("error" in found) return found;
       return timeSheetCsv(pool, siteId, found.site, found.held, query);
+    },
+
+    async timeSheetCount(personId, siteId, query) {
+      const found = await timeSheetReader(personId, siteId);
+      if ("error" in found) return found;
+      const rows = await timeSheetRows(
+        pool,
+        siteId,
+        found.site,
+        found.held,
+        query,
+      );
+      return { entries: rows.length };
     },
   };
 }
 
+interface TimeSheetRow {
+  code: string;
+  title: string;
+  line: LabourLine;
+}
+
 /**
- * One row per finished stretch of time that started in the period, with its
- * category, hours, rate, multiplier and cost as recorded (rule 9). The No
- * rate column is the Admin's only (DESIGN.md, #411).
+ * The time sheet's rows: one per finished stretch of time that started in
+ * the period, as recorded (rule 9). The CSV and its count both read these.
  */
-async function timeSheetCsv(
+async function timeSheetRows(
   db: Db,
   siteId: string,
   site: SiteRow,
   held: HeldRoles,
   query: TimeSheetQuery,
-): Promise<string> {
+): Promise<TimeSheetRow[]> {
   const zone = site.time_zone;
   const access = labourAccess({ roles: heldList(held) }, false);
   const setting = await readLabourSetting(db, siteId);
@@ -895,7 +935,7 @@ async function timeSheetCsv(
     [siteId, query.from, query.to, zone],
   );
   const now = new Date().toISOString();
-  const rows: { code: string; title: string; line: LabourLine }[] = [];
+  const rows: TimeSheetRow[] = [];
   for (const order of orders.rows) {
     const sheet = timeSheet(
       await timeOf(db, order.id),
@@ -922,12 +962,28 @@ async function timeSheetCsv(
       rows.push({ code: order.code, title: order.title, line });
     }
   }
-  rows.sort(
+  return rows.sort(
     (a, b) =>
       a.line.person_name.localeCompare(b.line.person_name) ||
       a.line.person_id.localeCompare(b.line.person_id) ||
       Date.parse(a.line.started_at) - Date.parse(b.line.started_at),
   );
+}
+
+/**
+ * The time sheet as CSV, with category, hours, rate, multiplier and cost as
+ * recorded (rule 9). The No rate column is the Admin's only (DESIGN.md, #411).
+ */
+async function timeSheetCsv(
+  db: Db,
+  siteId: string,
+  site: SiteRow,
+  held: HeldRoles,
+  query: TimeSheetQuery,
+): Promise<string> {
+  const zone = site.time_zone;
+  const access = labourAccess({ roles: heldList(held) }, false);
+  const rows = await timeSheetRows(db, siteId, site, held, query);
   const clock = new Intl.DateTimeFormat("sv-SE", {
     timeZone: zone,
     year: "numeric",

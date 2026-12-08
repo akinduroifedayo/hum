@@ -7,6 +7,7 @@ import {
 import { type ReactNode, useId, useRef } from "react";
 import { costCopy as words } from "../cost-copy.ts";
 import {
+  correctedFrom,
   formatMoney,
   type LedgerLine,
   type LedgerView,
@@ -251,7 +252,7 @@ export function TimeCategoryChip({
 
 /**
  * A time category's corrections, newest first: who, when and why, over the
- * struck original (rule 8). No money, so Time shows it too.
+ * struck original (rule 8), its cost only where rule 7 sent it.
  */
 export function CategoryHistory({
   changes,
@@ -262,29 +263,37 @@ export function CategoryHistory({
 }) {
   return (
     <ul className="cost-row-history" aria-label={words.correctionHistory}>
-      {[...changes].reverse().map((change) => (
-        <li key={change.id}>
-          <p>
-            {words.correction(
-              change.by_name,
-              siteClock(change.at, timeZone),
-              change.reason,
-            )}
-          </p>
-          {change.from_category ? (
-            <div className="cost-row-meta">
-              <Icon id="history" size={14} />
-              <del className="cost-category-icon">
-                <Icon
-                  id={timeCategoryIcon(change.from_category_key ?? "")}
-                  size={14}
-                />
-                <span>{change.from_category}</span>
-              </del>
-            </div>
-          ) : null}
-        </li>
-      ))}
+      {[...changes].reverse().map((change) => {
+        const was = correctedFrom(change);
+        return (
+          <li key={change.id}>
+            <p>
+              {words.correction(
+                change.by_name,
+                siteClock(change.at, timeZone),
+                change.reason,
+              )}
+            </p>
+            {was.category || was.amount ? (
+              <div className="cost-row-meta">
+                <Icon id="history" size={14} />
+                {was.category ? (
+                  <del className="cost-category-icon">
+                    <Icon
+                      id={timeCategoryIcon(change.from_category_key ?? "")}
+                      size={14}
+                    />
+                    <span>{was.category}</span>
+                  </del>
+                ) : null}
+                {was.amount ? (
+                  <del className="wo-mono-reading">{was.amount}</del>
+                ) : null}
+              </div>
+            ) : null}
+          </li>
+        );
+      })}
     </ul>
   );
 }

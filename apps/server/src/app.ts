@@ -2849,6 +2849,15 @@ export function createApp({
       return c.body(result, 200);
     });
 
+    app.get("/api/sites/:siteId/time-sheet/count", async (c) => {
+      const req = await labourRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const query = parseTimeSheetQuery(c.req.query());
+      if (!query) return c.json({ error: "bad_request" }, 400);
+      const result = await labour.timeSheetCount(req.personId, req.id, query);
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
     app.post("/api/work-order-time/:id/category", async (c) => {
       const req = await labourRequest(c, "id");
       if ("answer" in req) return req.answer;

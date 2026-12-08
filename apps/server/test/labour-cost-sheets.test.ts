@@ -340,6 +340,64 @@ describe("labour cost sheets (#416)", () => {
     assert.ok([403, 404].includes((await timeSheet("Guest")).status));
   });
 
+  it("counts the time sheet's entries exactly as the CSV holds them (rule 9)", async () => {
+    const count = async (who: string, query: Record<string, string> = {}) => {
+      const res = await request(
+        who,
+        "GET",
+        `/api/sites/${site}/time-sheet/count?${new URLSearchParams({
+          from: shift(today(), -1),
+          to: shift(today(), 1),
+          ...query,
+        })}`,
+      );
+      return { status: res.status, body: (await res.json()) as Answer };
+    };
+    const scopes: Record<string, string>[] = [
+      {},
+      { person: id("Technician") },
+      { person: id("Guest") },
+      { from: "2026-01-01", to: "2026-01-31" },
+    ];
+    const seen: number[] = [];
+    for (const who of ["Manager", "Admin"])
+      for (const query of scopes) {
+        const counted = await count(who, query);
+        assert.equal(counted.status, 200, JSON.stringify(counted.body));
+        const rows = rowsOf((await timeSheet(who, query)).text).length - 1;
+        assert.deepEqual(
+          counted.body,
+          { entries: rows },
+          JSON.stringify(query),
+        );
+        seen.push(rows);
+      }
+    assert.deepEqual(seen, [2, 1, 1, 0, 2, 1, 1, 0]);
+    assert.equal((await count("Admin", { person: "dana" })).status, 400);
+    for (const who of [...closedTo, "Planner"])
+      assert.equal((await count(who)).status, 403, who);
+    assert.ok([403, 404].includes((await count("Guest")).status));
+  });
+
+  it("lists each person's roles at the site in the spec's order, none for a guest", async () => {
+    const setSamRoles = (roles: Role[]) =>
+      withActor(h.pool, h.admin, (tx) =>
+        tx.client.query(
+          "UPDATE site_member SET roles = $3 WHERE site_id = $1 AND person_id = $2",
+          [site, id("Supervisor"), roles],
+        ),
+      );
+    await setSamRoles(["Supervisor", "Planner"]);
+    const labour = await call("Admin", "GET", `/api/sites/${site}/labour`);
+    await setSamRoles(["Supervisor"]);
+    assert.equal(labour.status, 200);
+    const rolesOf = (who: string) =>
+      labour.body.people.find((p: Answer) => p.person_id === id(who))?.roles;
+    assert.deepEqual(rolesOf("Technician"), ["Technician"]);
+    assert.deepEqual(rolesOf("Supervisor"), ["Planner", "Supervisor"]);
+    assert.deepEqual(rolesOf("Guest"), []);
+  });
+
   it("records rates in the trail and hides their values from those who may not see rates (rule 7)", async () => {
     const rateEntries = async (who: string) =>
       (await trail(who, siteActivity())).filter((e) =>
