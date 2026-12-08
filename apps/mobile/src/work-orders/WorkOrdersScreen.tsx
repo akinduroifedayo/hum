@@ -88,10 +88,12 @@ import {
   Modal,
   ScrollView,
   type ScrollViewInstance,
+  type StyleProp,
   StyleSheet,
   TextInput,
   useWindowDimensions,
   View,
+  type ViewStyle,
 } from "react-native";
 import { showMenu } from "../asset-types/menu";
 import { LevelBanner, MoreButton } from "../asset-types/TypeScreen";
@@ -406,9 +408,15 @@ export function StatusChip({ status }: { status: WorkOrderStatus }) {
   );
 }
 
-function SyncTag({ order }: { order: WorkOrderNode }) {
+function SyncTag({
+  order,
+  style,
+}: {
+  order: WorkOrderNode;
+  style?: StyleProp<ViewStyle>;
+}) {
   const pill = workOrderPill(order.sync, order.media);
-  return pill ? <RowPill pill={pill} /> : null;
+  return pill ? <RowPill pill={pill} style={style} /> : null;
 }
 
 function TitleWord({ word, width }: { word: string; width: number }) {
@@ -651,11 +659,11 @@ export function WorkOrdersList({
                     )}
                   </HumText>
                   <PlanMetaLine meta={planMeta(w, data.schedule)} />
+                  <SyncTag order={w} style={styles.syncLine} />
                 </View>
                 <View style={large ? styles.rowEndStacked : styles.rowEnd}>
                   <StatusChip status={w.status} />
                   {breakIn ? <BreakInPill /> : null}
-                  <SyncTag order={w} />
                 </View>
               </Press>
             );
@@ -4305,6 +4313,8 @@ const styles = StyleSheet.create({
   },
   assetRow: { paddingHorizontal: spacing.lg },
   rowEnd: { alignItems: "flex-end", gap: spacing.unit },
+  // The upload line sits under the meta line, so the title keeps the row's width (#282).
+  syncLine: { alignSelf: "flex-start", marginTop: spacing.unit },
   rowStacked: { flexDirection: "column", alignItems: "stretch" },
   rowEndStacked: {
     flexDirection: "row",

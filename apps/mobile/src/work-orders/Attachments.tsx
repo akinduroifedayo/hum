@@ -35,6 +35,7 @@ import {
   type AttachResult,
   attachmentsOf,
   type FileLimit,
+  playbackText,
   stoppedText,
 } from "./media.ts";
 import type { WorkOrderNode } from "./store.ts";
@@ -537,7 +538,10 @@ export function Attachments({
                     {words.voiceNote}
                   </HumText>
                   <HumText type="meta" mono color={colors.textSecondary}>
-                    {row.length}
+                    {playbackText(
+                      row.length ?? "",
+                      playingId === row.id ? playing : null,
+                    )}
                   </HumText>
                   <MissingLines row={row} />
                 </View>
