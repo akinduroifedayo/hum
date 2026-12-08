@@ -106,6 +106,11 @@ function PersonListRow({
           </span>
           <span className="person-row-meta">{rowMeta(row)}</span>
         </span>
+        {row.login === "guest" ? (
+          <span className="access-pill guest-pill">
+            {peopleCopy.guestBadge}
+          </span>
+        ) : null}
         {row.access === "invited" ? (
           <span className="access-pill">{peopleCopy.accessStates.invited}</span>
         ) : null}
@@ -266,13 +271,16 @@ function PeopleTray({
               </div>
               {view ? (
                 <div className="people-selects">
-                  <Select<Role>
+                  <Select<Role | "guest">
                     label={peopleCopy.role}
                     value={filter.role}
-                    options={ADD_FORM_ROLES.map((r) => ({
-                      value: r,
-                      label: r,
-                    }))}
+                    options={[
+                      ...ADD_FORM_ROLES.map((r) => ({
+                        value: r,
+                        label: r,
+                      })),
+                      { value: "guest" as const, label: peopleCopy.guests },
+                    ]}
                     onChange={(role) => onFilter({ ...filter, role })}
                   />
                   <Select<PersonAccess>

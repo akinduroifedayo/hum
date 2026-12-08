@@ -1,5 +1,6 @@
 import {
   DEFAULT_UNITS,
+  type GuestEndReason,
   type LinkInfo,
   nameProblem,
   normaliseEmail,
@@ -49,11 +50,13 @@ export type SignInNote =
   | { kind: "paused"; email: string };
 
 /** How the person reached the sign-in sheet. */
-export type Arrival = "fresh" | "signed_out" | "session_ended";
+export type Arrival = "fresh" | "signed_out" | "session_ended" | "guest_ended";
 
 export interface SignInScreen {
   kind: "sign_in";
   arrival: Arrival;
+  /** With `guest_ended`: why a guest's access ended (#176), nothing more. */
+  guest?: GuestEndReason;
   email: string;
   password: string;
   note: SignInNote | null;
@@ -174,7 +177,11 @@ export function initialAuthState(
 }
 
 export function openableSites(view: SessionView): SessionView["sites"] {
-  return view.sites.filter((s) => s.roles.length > 0);
+  // A guest opens their one site, where they hold no role (#176).
+  const guest = view.guest;
+  return view.sites.filter((s) =>
+    guest ? s.id === guest.site_id : s.roles.length > 0,
+  );
 }
 
 function siteToOpen(view: SessionView, wanted: string | null): string | null {
@@ -515,6 +522,14 @@ export function authReducer(state: AuthState, event: AuthEvent): AuthState {
         const { result } = event;
         if (!result.ok) {
           const failure = result.error.error;
+          if (result.error.error === "guest_access_ended")
+            return {
+              ...state,
+              screen: {
+                ...signInScreen("guest_ended", state.remembered?.email ?? ""),
+                guest: result.error.reason,
+              },
+            };
           if (failure === "session_ended")
             return {
               ...state,
@@ -686,6 +701,17 @@ export function signInText(
   const title = organisation
     ? authCopy.signInTo(organisation)
     : authCopy.signInTo(authCopy.hum);
+  if (screen.arrival === "guest_ended" && screen.guest) {
+    return {
+      title: authCopy.guestEndedTitle,
+      help: {
+        end_date: authCopy.guestEndedEndDate,
+        last_work_closed: authCopy.guestEndedLastWork,
+        ended_by_person: authCopy.guestEndedByPerson,
+      }[screen.guest],
+      foot: { text: authCopy.newToHum, action: null },
+    };
+  }
   if (screen.arrival === "session_ended") {
     return {
       title: authCopy.sessionEndedTitle,

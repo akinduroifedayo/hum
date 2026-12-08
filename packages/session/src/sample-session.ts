@@ -25,6 +25,12 @@ export interface Session {
   rolesAt: Readonly<Record<string, readonly Role[]>>;
   currentSiteCode: string;
   companyRole: Role | null;
+  /**
+   * A contractor guest (#176): no role anywhere, one site, only the work
+   * orders assigned to them, until `ends_on` (the site's day). Absent for
+   * staff.
+   */
+  guest?: { ends_on: string };
 }
 
 export const sampleSession: Session = perLanguage(() => ({

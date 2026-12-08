@@ -15,14 +15,21 @@ import {
  * - `action`: a row of the role table (`@hum/session` `permissions`), checked
  *   against the roles the person holds where it acts (`src/access.ts`).
  * - `anyOf`: any one of several rows, where the spec has no row of its own.
+ * - `guest: "assignedWorkOrder"`: the guest grant applies to the assigned
+ *   work order only, checked by `rolesOnWorkOrder` (#176).
  * - `roles`: a spec rule naming roles outside the role table.
  * - `sync`: each change needs what its table's `SYNC_REGISTRY` entry names.
  * - `public`: no session; `why` says what stands in for one.
  * - `identity`: a session, answering only about the signed-in person.
  */
 export type RouteRule =
-  | { kind: "action"; action: Action }
-  | { kind: "anyOf"; actions: readonly [Action, ...Action[]]; why: string }
+  | { kind: "action"; action: Action; guest?: "assignedWorkOrder" }
+  | {
+      kind: "anyOf";
+      actions: readonly [Action, ...Action[]];
+      guest?: "assignedWorkOrder";
+      why: string;
+    }
   | { kind: "roles"; roles: readonly Role[]; why: string }
   | { kind: "sync" }
   | { kind: "public"; why: string }
@@ -39,6 +46,16 @@ const link = {
 } as const;
 const people = { kind: "action", action: "managePeople" } as const;
 const read = { kind: "action", action: "readSiteRecords" } as const;
+const inviteGuest = {
+  kind: "action",
+  action: "inviteContractorGuest",
+} as const;
+const readAssigned = { ...read, guest: "assignedWorkOrder" } as const;
+const workAssigned = {
+  kind: "action",
+  action: "startAndCompleteWork",
+  guest: "assignedWorkOrder",
+} as const;
 const masterData = {
   kind: "action",
   action: "editAssetsAndLocations",
@@ -55,7 +72,8 @@ const buildChecklists = { kind: "action", action: "buildChecklists" } as const;
 const draftDecider = {
   kind: "anyOf",
   actions: ["startAndCompleteWork", "confirmCloseOutForTechnician"],
-  why: "the technician on the work, or a stand-in who may confirm in their place (Q8)",
+  guest: "assignedWorkOrder",
+  why: "the technician or guest on the work, or a stand-in who may confirm in the technician's place (Q8)",
 } as const;
 
 const flag = { kind: "action", action: "flagEquipment" } as const;
@@ -98,6 +116,12 @@ export const ROUTE_RULES = {
   "POST /api/people/:id/unlock": people,
   "POST /api/people/:id/restore": people,
   "PATCH /api/people/:id/roles": people,
+  "GET /api/sites/:siteId/guests": inviteGuest,
+  "POST /api/sites/:siteId/guests": inviteGuest,
+  "GET /api/guest/work-orders": {
+    kind: "identity",
+    why: "a guest's own assigned work orders at their one site (#176)",
+  },
   "GET /api/links/:token": link,
   "POST /api/links/:token": link,
   "GET /api/sites/:siteId/locations": read,
@@ -185,7 +209,8 @@ export const ROUTE_RULES = {
     actions: ["recordAssetDowntime", "correctAssetDowntime"],
     why: "an assigned Technician records the restart, and a Supervisor corrects the times with a reason (WO rule 14, #170)",
   },
-  "GET /api/work-orders/:id": read,
+  "GET /api/work-orders/:id": readAssigned,
+  "GET /api/work-orders/:id/close-out-settings": readAssigned,
   "PATCH /api/work-orders/:id": {
     kind: "anyOf",
     actions: ["editWorkOrders", "planWorkOrders"],
@@ -199,14 +224,8 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "planWorkOrders",
   },
-  "POST /api/work-orders/:id/start": {
-    kind: "action",
-    action: "startAndCompleteWork",
-  },
-  "POST /api/work-orders/:id/complete": {
-    kind: "action",
-    action: "startAndCompleteWork",
-  },
+  "POST /api/work-orders/:id/start": workAssigned,
+  "POST /api/work-orders/:id/complete": workAssigned,
   "POST /api/work-orders/:id/close": {
     kind: "action",
     action: "closeWorkOrders",
@@ -230,31 +249,19 @@ export const ROUTE_RULES = {
   "POST /api/work-orders/:id/hold": holdMove,
   "POST /api/work-orders/:id/resume": holdMove,
   "POST /api/work-orders/:id/undo-hold": holdMove,
-  "POST /api/work-orders/:id/time": {
-    kind: "action",
-    action: "startAndCompleteWork",
-  },
+  "POST /api/work-orders/:id/time": workAssigned,
   // Close-out by hand (#162): typed and confirmed by those who start and
   // complete the work (WO rule 8 checked by `checkCloseOutEdit`); confirmed
   // in a technician's place by Q8's row.
-  "PATCH /api/work-orders/:id/close-out": {
-    kind: "action",
-    action: "startAndCompleteWork",
-  },
-  "POST /api/work-orders/:id/close-out/confirm": {
-    kind: "action",
-    action: "startAndCompleteWork",
-  },
+  "PATCH /api/work-orders/:id/close-out": workAssigned,
+  "POST /api/work-orders/:id/close-out/confirm": workAssigned,
   "POST /api/work-orders/:id/close-out/confirm-for": {
     kind: "action",
     action: "confirmCloseOutForTechnician",
   },
   // Hum's AI draft (#165, AI rule 2): the same rows as confirming it; the
   // technician or a Q8 stand-in dismisses it or asks Hum to try again.
-  "POST /api/work-orders/:id/close-out/draft/confirm": {
-    kind: "action",
-    action: "startAndCompleteWork",
-  },
+  "POST /api/work-orders/:id/close-out/draft/confirm": workAssigned,
   "POST /api/work-orders/:id/close-out/draft/confirm-for": {
     kind: "action",
     action: "confirmCloseOutForTechnician",
@@ -345,13 +352,14 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "editSites",
   },
-  "GET /api/media/:id/parts": read,
+  "GET /api/media/:id/parts": readAssigned,
   "PUT /api/media/:id/parts/:index": {
     kind: "anyOf",
     actions: ATTACH_MEDIA_ACTIONS,
-    why: "only the file's author, whose attach sync checked",
+    guest: "assignedWorkOrder",
+    why: "only the file's author on work where they may attach it (#160, #176)",
   },
-  "GET /api/media/:id/content": read,
+  "GET /api/media/:id/content": readAssigned,
   "POST /api/media/:id/missing": {
     kind: "roles",
     roles: MARK_MEDIA_MISSING_ROLES,

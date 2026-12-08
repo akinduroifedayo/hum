@@ -173,7 +173,7 @@ export interface PhoneCloseOut {
 export function closeOutViewFor(input: {
   closeOut: PhoneCloseOut;
   order: WorkOrderNode;
-  viewer: { id: string; roles: readonly Role[] };
+  viewer: { id: string; roles: readonly Role[]; guest?: boolean };
   people: readonly Pick<SitePerson, "id" | "name">[];
   crews: readonly Pick<SiteCrew, "id" | "member_ids">[];
   sheet: TimeSheet;

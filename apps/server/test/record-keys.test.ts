@@ -23,11 +23,19 @@ import {
 import { migrate, migrationsDir } from "../../../packages/db/src/migrate.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
-function legacyMigrationDirectory(t: TestContext): string {
+function legacyMigrationDirectory(
+  t: TestContext,
+  withGuestAuth = false,
+): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-before-record-keys-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const file of fs.readdirSync(migrationsDir)) {
-    if (file < "0046")
+    // This audit test runs the current server against historical label data.
+    // Install its unrelated auth schema without running the migrations under test.
+    if (
+      file < "0046" ||
+      (withGuestAuth && file === "0052_contractor_guests.sql")
+    )
       fs.copyFileSync(path.join(migrationsDir, file), path.join(dir, file));
   }
   return dir;
@@ -203,7 +211,7 @@ test("upgrade preserves legacy records byte-for-byte for rollback and translates
 
 test("historical settings audit shows actual edits and uses each revision's starter keys", async (t) => {
   const h = await startSyncHarness({
-    migrationDirectory: legacyMigrationDirectory(t),
+    migrationDirectory: legacyMigrationDirectory(t, true),
   });
   t.after(() => h.close());
   const site = await h.createSite("West Plant", []);

@@ -2,6 +2,7 @@ import { perLanguage } from "@hum/i18n";
 import { recordKeyAt, recordText, t } from "@hum/i18n/session";
 import type { ChecklistGate } from "./checklist.ts";
 import type { DraftState } from "./close-out-draft.ts";
+import { viewerMay } from "./guests.ts";
 import { isObject } from "./parse.ts";
 import { type Action, can, type Role } from "./roles.ts";
 import { mayWorkOn, type SiteCrew, type WorkOrderPlan } from "./schedule.ts";
@@ -1324,7 +1325,8 @@ export function closeOutView(input: {
   workType: string;
   plan: Pick<WorkOrderPlan, "lead_id" | "assignee_ids" | "crew_id">;
   crews: readonly Pick<SiteCrew, "id" | "member_ids">[];
-  viewer: { id: string; roles: readonly Role[] };
+  /** `guest`: a guest on work assigned to them (#176). */
+  viewer: { id: string; roles: readonly Role[]; guest?: boolean };
   people: readonly { id: string; name: string }[];
   timePersonIds: readonly string[];
   setting: Pick<CloseOutSetting, "rules">;
@@ -1376,7 +1378,7 @@ export function closeOutView(input: {
     ? openLate.length > 0
       ? { kind: "late", entries: openLate }
       : { kind: "read_only" }
-    : viewer.roles.some((r) => can(r, "startAndCompleteWork")) &&
+    : viewerMay(viewer, "startAndCompleteWork") &&
         mayWorkOn(input.plan, viewer.id, input.crews, viewer.roles)
       ? { kind: "edit" }
       : state.unconfirmed &&

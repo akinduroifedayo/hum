@@ -13,6 +13,7 @@ import {
   draftProblems,
   emptyDraft,
   type HoldReason,
+  type InviteGuestRequest,
   isAssignedTo,
   isLocked,
   type MainPhoto,
@@ -36,6 +37,8 @@ import {
   type Role,
   readinessCheckLabels,
   readinessCount,
+  type SiteGuest,
+  type SitePerson,
   searchWorkOrders,
   siteClock,
   siteToday,
@@ -110,6 +113,7 @@ import { WorkOrderDocumentsEntry } from "../documents/WorkOrderDocuments";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import type { PhoneScan } from "../labels/lookup.ts";
 import { RowPill } from "../locations/LocationRow";
+import { GuestEndDate } from "../people/GuestEndDate";
 import { useBack } from "../shell/back-handler.ts";
 import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset, useSafeWidth, useTopInset } from "../shell/frame";
@@ -149,6 +153,7 @@ import {
 } from "./close-out-draft-model.ts";
 import type { WaitingFor } from "./close-out-model.ts";
 import { checklistCopy, closeOutCopy, workOrderCopy as words } from "./copy.ts";
+import { type GuestInviteOutcome, guestFormProblem } from "./guest-invite.ts";
 import {
   ManualTimeSheet,
   PhoneHoldPanel,
@@ -175,6 +180,7 @@ import {
   changePriorityOf,
   closeWaitsNote,
   codeOf,
+  contractorChoices,
   crewChoices,
   crewNote,
   dayChoices,
@@ -312,6 +318,17 @@ export interface PhoneWorkOrders {
   /** Who is using the phone, and their roles at the site, for WO rule 8's narrowing. */
   personId: string;
   roles: readonly Role[];
+  /** A guest, whose phone holds only work assigned to them (#176). */
+  guest?: boolean;
+  /**
+   * Inviting a contractor guest from Assign people (#152): a Planner,
+   * Supervisor, Manager or Admin, online only. Absent for everyone else.
+   */
+  inviteGuest?: {
+    today: string;
+    invite: (request: InviteGuestRequest) => Promise<GuestInviteOutcome>;
+    share: (url: string) => Promise<boolean>;
+  };
   /** A Planner's assignment and schedule, queued with or without signal. */
   plan: (
     id: string,
@@ -908,6 +925,7 @@ function WorkOrderPage({
     id: data.personId,
     name: data.personName,
     roles: data.roles,
+    guest: data.guest,
   };
   const canHold = mayPhoneHold(
     order,
@@ -939,7 +957,7 @@ function WorkOrderPage({
     ? closeOutViewFor({
         closeOut: closeOutData,
         order,
-        viewer: { id: data.personId, roles: data.roles },
+        viewer: { id: data.personId, roles: data.roles, guest: data.guest },
         people: data.schedule.people,
         crews: data.schedule.crews,
         sheet,
@@ -2945,9 +2963,17 @@ function PlanScreen({
     people,
     order.lead_id ? [order.lead_id] : [],
   );
-  const otherWorkers = workerChoices(people, order.assignee_ids).filter(
-    (p) => p.id !== form.lead_id,
-  );
+  // Guests invited here show until the next pull brings their row (#176).
+  const [invited, setInvited] = useState<SitePerson[]>([]);
+  const otherWorkers = [
+    ...workerChoices(people, order.assignee_ids).filter(
+      (p) => p.id !== form.lead_id,
+    ),
+    ...contractorChoices(
+      [...people, ...invited.filter((g) => !people.some((p) => p.id === g.id))],
+      order.assignee_ids,
+    ),
+  ];
   const shiftOptions = shiftOptionsFor(
     shifts,
     form.day,
@@ -3066,6 +3092,11 @@ function PlanScreen({
                     style={styles.fill}
                   >
                     {p.name}
+                    {p.guest ? (
+                      <HumText type="body" color={colors.textMuted}>
+                        {` · ${words.guestBadge}`}
+                      </HumText>
+                    ) : null}
                     {p.gone && p.name !== words.noLongerHere ? (
                       <HumText type="body" color={colors.textMuted}>
                         {` · ${words.noLongerHere}`}
@@ -3083,6 +3114,25 @@ function PlanScreen({
         <HumText type="body" color={colors.textSecondary}>
           {words.ownTime}
         </HumText>
+        {data.inviteGuest ? (
+          <GuestInvitePanel
+            invite={data.inviteGuest}
+            onGuest={(guest) => {
+              setInvited((was) => [
+                ...was,
+                {
+                  id: guest.id,
+                  name: guest.name,
+                  roles: [],
+                  active: true,
+                  guest: true,
+                },
+              ]);
+              if (!form.assignee_ids.includes(guest.id))
+                set(toggleOther(form, guest.id));
+            }}
+          />
+        ) : null}
       </View>
       <Choice
         label={words.crew}
@@ -3893,6 +3943,108 @@ function Fact({
   );
 }
 
+/**
+ * `Invite a contractor as a guest` in Assign people (#152): name, email and
+ * a required end date, then Share invite link. Online only; the guest is
+ * ticked as another person on the work at once.
+ */
+function GuestInvitePanel({
+  invite,
+  onGuest,
+}: {
+  invite: NonNullable<PhoneWorkOrders["inviteGuest"]>;
+  onGuest: (guest: SiteGuest) => void;
+}) {
+  const { colors } = useShell();
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState<InviteGuestRequest>({
+    name: "",
+    email: "",
+    ends_on: "",
+  });
+  const [tried, setTried] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [url, setUrl] = useState<string | null>(null);
+  const [shared, setShared] = useState(false);
+  const problem = tried ? guestFormProblem(form, invite.today) : null;
+
+  if (!open)
+    return (
+      <View style={styles.field}>
+        <TextButton
+          label={`+ ${words.inviteGuest}`}
+          align="start"
+          onPress={() => setOpen(true)}
+        />
+        <HumText type="body" color={colors.textSecondary}>
+          {words.inviteGuestHelp}
+        </HumText>
+      </View>
+    );
+  const send = async () => {
+    setTried(true);
+    if (guestFormProblem(form, invite.today) || sending) return;
+    setSending(true);
+    const outcome = await invite.invite(form);
+    setSending(false);
+    setNote(outcome.note);
+    if (outcome.kind === "invited") {
+      setUrl(outcome.url);
+      onGuest(outcome.guest);
+    } else if (outcome.kind === "existing") onGuest(outcome.guest);
+  };
+  return (
+    <View style={styles.field}>
+      <HumText type="body" color={colors.textSecondary}>
+        {words.inviteGuestHelp}
+      </HumText>
+      {url ? (
+        <PrimaryButton
+          label={shared ? words.guestInviteShared : words.shareGuestInvite}
+          gloved
+          onPress={() => void invite.share(url).then(setShared)}
+        />
+      ) : (
+        <>
+          <Input
+            label={words.guestName}
+            value={form.name}
+            onChange={(name) => setForm({ ...form, name })}
+          />
+          <Input
+            label={words.guestEmail}
+            keyboard="email-address"
+            value={form.email}
+            onChange={(email) => setForm({ ...form, email })}
+          />
+          <GuestEndDate
+            today={invite.today}
+            value={form.ends_on}
+            onChange={(ends_on) => setForm({ ...form, ends_on })}
+          />
+          {problem ? (
+            <HumText type="body" color={colors.redlineText}>
+              {problem}
+            </HumText>
+          ) : null}
+          <PrimaryButton
+            label={words.sendGuestInvite}
+            gloved
+            loading={sending}
+            onPress={() => void send()}
+          />
+        </>
+      )}
+      {note ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {note}
+        </HumText>
+      ) : null}
+    </View>
+  );
+}
+
 export function Input({
   label,
   help,
@@ -3908,7 +4060,7 @@ export function Input({
   value: string;
   onChange: (text: string) => void;
   multiline?: boolean;
-  keyboard?: "decimal-pad";
+  keyboard?: "decimal-pad" | "email-address";
 }) {
   const { colors } = useShell();
   return (
@@ -3922,6 +4074,8 @@ export function Input({
         onChangeText={onChange}
         multiline={multiline}
         keyboardType={keyboard}
+        autoCapitalize={keyboard === "email-address" ? "none" : undefined}
+        autoCorrect={keyboard === "email-address" ? false : undefined}
         selectionColor={colors.focus}
         style={[
           styles.input,

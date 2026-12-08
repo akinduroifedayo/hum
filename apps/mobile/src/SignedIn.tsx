@@ -9,14 +9,18 @@ import {
   currentSite,
   defaultPrioritySetting,
   flagsHeld,
+  GUEST_WORK_ACTIONS,
+  type InviteGuestRequest,
   type LabelRecord,
   labelRecordsUnder,
   mayHere,
   pickableAssetTypes,
   type Role,
   roles,
+  type SessionLoss,
   sessionFromView,
   siteMediaOf,
+  siteToday,
 } from "@hum/session";
 import { type DeviceStore, httpTransport } from "@hum/sync/device";
 import type { NativePlatform } from "@hum/tokens";
@@ -130,6 +134,7 @@ import { refusalText } from "./locations/copy.ts";
 import { editLocations, locationsOf } from "./locations/store.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
+import { shareLink } from "./people/ui";
 import {
   requestsOf,
   decisionFields as triageDecisionFields,
@@ -153,12 +158,18 @@ import {
   type SyncLane,
   syncLane,
 } from "./sync/lane.ts";
+import type { TokenLoss } from "./sync/person-store.ts";
 import {
   checklistOf,
   recordResult,
   signOffChecklist,
 } from "./work-orders/checklist.ts";
 import { draftRefusal } from "./work-orders/close-out-draft-model.ts";
+import { workOrderCopy } from "./work-orders/copy.ts";
+import {
+  guestInviteOutcome,
+  inviteGuestApi,
+} from "./work-orders/guest-invite.ts";
 import { attachFile, readPart } from "./work-orders/media-files.ts";
 import { emptySchedule } from "./work-orders/model.ts";
 import {
@@ -232,7 +243,7 @@ export function SignedIn({
   token: string;
   via: "boot" | "sign-in" | "setup";
   onProfile: (change: (profile: Profile) => Profile) => void;
-  onLost: (error: "signed_out" | "session_ended") => void;
+  onLost: (error: SessionLoss) => void;
   onSignOut: () => void;
   onDesignTokens: () => void;
 }) {
@@ -322,8 +333,11 @@ export function SignedIn({
       opened.heardFromHum(),
     );
     setStoreStatus({ status: "ready", pending: pendingOf(opened) });
-    const lost = (error: "signed_out" | "session_ended") => {
-      if (live) callbacks.current.onLost(error);
+    const lost = (error: TokenLoss | SessionLoss) => {
+      if (!live) return;
+      // A guest's access ended (#176): Hum says why on the session check.
+      if (error === "guest_access_ended") void ask();
+      else callbacks.current.onLost(error);
     };
     const keepPictures = pictureKeeper({
       store: opened,
@@ -389,6 +403,12 @@ export function SignedIn({
           ) {
             started.retire();
             lost(answer.error.error);
+          } else if (
+            answer.kind === "refused" &&
+            answer.error.error === "guest_access_ended"
+          ) {
+            started.retire();
+            lost({ guest_access_ended: answer.error.reason });
           }
           move({ type: "answer", answer });
         });
@@ -452,8 +472,11 @@ export function SignedIn({
   const session = sessionFromView(profile.view, profile.siteCode ?? undefined);
   const siteId = session ? currentSite(session).id : null;
   const ready = storeStatus.status === "ready";
+  // A guest's phone holds only their site and the work assigned to them
+  // (#176), so they read what it holds.
+  const guest = session?.guest !== undefined;
   const mayReadRecords =
-    session !== null && mayHere(session, "readSiteRecords");
+    session !== null && (guest || mayHere(session, "readSiteRecords"));
   // A screen the refreshed roles (or the development preview) no longer
   // offer at this site closes (#67).
   const offered =
@@ -1213,6 +1236,7 @@ export function SignedIn({
     siteId: currentSite(shown).id,
     actor: { ...flagActor, role: currentRole(shown) },
     roles: workRoles,
+    guest,
     assets: assetNodes,
     timeZone: currentSite(shown).time_zone,
     now,
@@ -1221,9 +1245,11 @@ export function SignedIn({
     opened && mayReadRecords
       ? {
           today:
-            workRoles.some(
+            guest ||
+            (workRoles.some(
               (role) => role === "Technician" || role === "Team lead",
-            ) && mayHere(shown, "startAndCompleteWork")
+            ) &&
+              mayHere(shown, "startAndCompleteWork"))
               ? {
                   ...(workRoles.includes("Technician") && {
                     onTheSpot: {
@@ -1277,7 +1303,10 @@ export function SignedIn({
           siteName: currentSite(session).name,
           timeZone: currentSite(session).time_zone,
           prioritySetting: workOrderData.setting,
-          may: (action) => mayHere(shown, action),
+          may: (action) =>
+            guest
+              ? GUEST_WORK_ACTIONS.includes(action)
+              : mayHere(shown, action),
           create: (input, override) =>
             written(
               createWorkOrder(opened, currentSite(session).id, input, override),
@@ -1320,6 +1349,23 @@ export function SignedIn({
           schedule,
           personId,
           roles: workRoles,
+          guest,
+          ...(!guest &&
+            mayHere(shown, "inviteContractorGuest") && {
+              inviteGuest: {
+                today: siteToday(new Date(), currentSite(shown).time_zone),
+                invite: async (request: InviteGuestRequest) =>
+                  guestInviteOutcome(
+                    server,
+                    await inviteGuestApi(server, token)(
+                      currentSite(shown).id,
+                      request,
+                    ),
+                  ),
+                share: (url: string) =>
+                  shareLink(url, workOrderCopy.guestShareTitle),
+              },
+            }),
           plan: (id, changes, status, reason) =>
             written(planWorkOrder(opened, id, changes, status, reason)),
           discard: (order) => {
@@ -1333,6 +1379,7 @@ export function SignedIn({
           media: {
             itemsOf: (id) => opened.mediaOn("work_order", id),
             roles: shown.rolesAt[shown.currentSiteCode] ?? [],
+            guest,
             personId,
             limit: fileLimit(opened),
             attach: async (id, taken) => {

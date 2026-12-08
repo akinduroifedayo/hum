@@ -1,0 +1,612 @@
+import {
+  type CloseOutChanges,
+  type CloseOutCommand,
+  currentSite,
+  dayWithYear,
+  type GuestWorkRow,
+  type Session,
+  type WorkOrderDetail,
+  type WorkOrderMove,
+} from "@hum/session";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { draftOpen } from "../close-out-draft-model.ts";
+import { closeOutTimeRows } from "../close-out-model.ts";
+import type { GuestsApi } from "../guest-api.ts";
+import { guestCopy } from "../guest-copy.ts";
+import {
+  type GuestAction,
+  guestActions,
+  guestMinutes,
+  guestToday,
+} from "../guest-model.ts";
+import { preparePhoto } from "../requests/photo.ts";
+import type { DraftPhoto } from "../requests-model.ts";
+import { GuestDock, type GuestPage } from "../shell/Dock.tsx";
+import { useLayout, useNav } from "../shell/Shell.tsx";
+import { StatusBar } from "../shell/StatusBar.tsx";
+import { Toast, type ToastMessage } from "../shell/Toast.tsx";
+import {
+  CloseOutEditor,
+  type CloseOutSettingState,
+  CloseOutSummary,
+} from "../work-orders/CloseOutSection.tsx";
+import { StatusPill } from "../work-orders/WorkOrderStatusPill.tsx";
+import { Attachments, UploadCard } from "../work-orders/WorkOrdersPage.tsx";
+import type { WorkOrdersApi } from "../work-orders-api.ts";
+
+type GuestSession = Session & { guest: { ends_on: string } };
+type Load<T> =
+  | { kind: "loading" }
+  | { kind: "failed"; offline: boolean }
+  | { kind: "ready"; value: T };
+
+const subscribeOnline = (onChange: () => void) => {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+};
+
+/**
+ * A contractor guest's web (#152 boards 09–14 and 26, #176): the approved
+ * dock and status bar with two destinations, Today and Your account. Today
+ * explains guest access above the work orders assigned to them; one opens
+ * to start it, run their own timer, add photos and enter the close-out
+ * (Mark Complete or Save for later). The web needs a connection; the phone
+ * works without one.
+ */
+export function GuestShell({
+  session,
+  personId,
+  guests,
+  works,
+  onSignOut,
+}: {
+  session: GuestSession;
+  personId: string;
+  guests: GuestsApi;
+  works: WorkOrdersApi;
+  onSignOut: () => void;
+}) {
+  const [page, setPage] = useState<GuestPage>("today");
+  const [open, setOpen] = useState<string | null>(null);
+  const [pendingPhotos, setPendingPhotos] = useState(
+    new Map<string, DraftPhoto>(),
+  );
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const toastId = useRef(0);
+  const layout = useLayout();
+  const nav = useNav();
+  const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine);
+  const commandRef = useRef<HTMLButtonElement>(null);
+  const site = currentSite(session);
+  const notify = useCallback((text: string, done?: boolean) => {
+    toastId.current += 1;
+    setToast({ id: toastId.current, text, ...(done ? { done } : {}) });
+  }, []);
+  const labels = { today: guestCopy.today, account: guestCopy.account };
+
+  const statusBar = (
+    <StatusBar
+      sync={{ kind: "synced" }}
+      online={online}
+      siteName={site.name}
+      layout={layout}
+      narrow={nav === "bar"}
+      commandRef={commandRef}
+      command={false}
+      notify={notify}
+    />
+  );
+
+  return (
+    <div
+      className={`shell is-compact guest-shell${nav === "bar" ? " is-narrow" : ""}`}
+    >
+      <GuestDock
+        session={session}
+        nav={nav}
+        page={page}
+        labels={labels}
+        narrowStatus={nav === "bar" ? statusBar : undefined}
+        onPage={(next) => {
+          setPage(next);
+          setOpen(null);
+        }}
+      />
+      <main className="shell-sheet guest-sheet">
+        <div className="guest-main">
+          {page === "account" ? (
+            <Account session={session} onSignOut={onSignOut} />
+          ) : open ? (
+            <Work
+              id={open}
+              pendingPhoto={pendingPhotos.get(open)}
+              onPendingPhoto={(id, photo) => {
+                setPendingPhotos((previous) => {
+                  const next = new Map(previous);
+                  if (photo) next.set(id, photo);
+                  else next.delete(id);
+                  return next;
+                });
+              }}
+              session={session}
+              personId={personId}
+              guests={guests}
+              works={works}
+              online={online}
+              notify={notify}
+              onBack={() => setOpen(null)}
+            />
+          ) : (
+            <Today session={session} guests={guests} onOpen={setOpen} />
+          )}
+        </div>
+      </main>
+      {nav === "bar" ? null : statusBar}
+      <Toast message={toast} onDone={() => setToast(null)} />
+    </div>
+  );
+}
+
+function Retry({
+  offline,
+  onRetry,
+}: {
+  offline: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="guest-note">
+      <p>{offline ? guestCopy.reconnect : guestCopy.loadFailed}</p>
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        onClick={onRetry}
+      >
+        {guestCopy.retry}
+      </button>
+    </div>
+  );
+}
+
+function Today({
+  session,
+  guests,
+  onOpen,
+}: {
+  session: GuestSession;
+  guests: GuestsApi;
+  onOpen: (id: string) => void;
+}) {
+  const [rows, setRows] = useState<Load<GuestWorkRow[]>>({ kind: "loading" });
+  const load = useCallback(async () => {
+    setRows({ kind: "loading" });
+    const got = await guests.work();
+    setRows(
+      got.ok
+        ? { kind: "ready", value: got.value.work_orders }
+        : { kind: "failed", offline: got.error.error === "no_connection" },
+    );
+  }, [guests]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const access = (
+    <section className="guest-access" aria-label={guestCopy.accessTitle}>
+      <h2 className="guest-access-title">{guestCopy.accessTitle}</h2>
+      <p className="guest-body">
+        {guestCopy.accessBody(dayWithYear(session.guest.ends_on))}
+      </p>
+    </section>
+  );
+  const title = <h1 className="guest-title">{guestCopy.today}</h1>;
+
+  if (rows.kind === "loading")
+    return (
+      <>
+        {title}
+        {access}
+        <ul
+          className="guest-list"
+          aria-busy="true"
+          aria-label={guestCopy.loading}
+        >
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="guest-row is-skeleton" />
+          ))}
+        </ul>
+      </>
+    );
+  if (rows.kind === "failed")
+    return (
+      <>
+        {title}
+        {access}
+        <Retry offline={rows.offline} onRetry={() => void load()} />
+      </>
+    );
+  const today = guestToday(rows.value);
+  const groups = [
+    [guestCopy.working, today.working],
+    [guestCopy.upNext, today.upNext],
+    [guestCopy.waiting, today.waiting],
+  ] as const;
+  return (
+    <>
+      {title}
+      {access}
+      {groups.every(([, list]) => list.length === 0) ? (
+        <p className="guest-note">{guestCopy.none}</p>
+      ) : (
+        groups.map(([heading, list]) =>
+          list.length === 0 ? null : (
+            <section key={heading} className="guest-group" aria-label={heading}>
+              <h2 className="guest-group-title">{heading}</h2>
+              <ul className="guest-list">
+                {list.map((row) => (
+                  <li key={row.id}>
+                    <button
+                      type="button"
+                      className="guest-row"
+                      onClick={() => onOpen(row.id)}
+                    >
+                      <span className="guest-row-title">{row.title}</span>
+                      <span className="guest-row-meta">
+                        {row.code ? (
+                          <span className="hum-tag-id">{row.code}</span>
+                        ) : null}
+                        {row.place ? <span>{row.place}</span> : null}
+                      </span>
+                      <StatusPill status={row.status} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ),
+        )
+      )}
+    </>
+  );
+}
+
+function Work({
+  id,
+  pendingPhoto,
+  onPendingPhoto,
+  session,
+  personId,
+  guests,
+  works,
+  online,
+  notify,
+  onBack,
+}: {
+  id: string;
+  pendingPhoto?: DraftPhoto;
+  onPendingPhoto: (id: string, photo?: DraftPhoto) => void;
+  session: GuestSession;
+  personId: string;
+  guests: GuestsApi;
+  works: WorkOrdersApi;
+  online: boolean;
+  notify: (text: string, done?: boolean) => void;
+  onBack: () => void;
+}) {
+  const site = currentSite(session);
+  const [detail, setDetail] = useState<Load<WorkOrderDetail>>({
+    kind: "loading",
+  });
+  const [setting, setSetting] = useState<CloseOutSettingState>({
+    kind: "loading",
+  });
+  const [busy, setBusy] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [saves, setSaves] = useState(0);
+  const photoInput = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(async () => {
+    const got = await works.detail(id);
+    setDetail(
+      got.ok
+        ? { kind: "ready", value: got.value }
+        : { kind: "failed", offline: got.error.error === "no_connection" },
+    );
+  }, [works, id]);
+  const loadSetting = useCallback(async () => {
+    setSetting({ kind: "loading" });
+    const got = await guests.closeOutSetting(id);
+    setSetting(
+      got.ok ? { kind: "loaded", setting: got.value } : { kind: "failed" },
+    );
+  }, [guests, id]);
+  useEffect(() => {
+    void load();
+    void loadSetting();
+  }, [load, loadSetting]);
+
+  const back = (
+    <button type="button" className="guest-link" onClick={onBack}>
+      {guestCopy.back}
+    </button>
+  );
+  if (detail.kind === "loading")
+    return (
+      <>
+        {back}
+        <p className="guest-note" aria-busy="true">
+          {guestCopy.loading}
+        </p>
+      </>
+    );
+  if (detail.kind === "failed")
+    return (
+      <>
+        {back}
+        <Retry offline={detail.offline} onRetry={() => void load()} />
+      </>
+    );
+
+  const value = detail.value;
+  const order = value.work_order;
+  const nowIso = new Date().toISOString();
+  const act = async (action: GuestAction) => {
+    if (!online || busy) return;
+    setBusy(true);
+    const got =
+      action.kind === "move"
+        ? await works.move(order.id, action.move)
+        : await works.logTime(order.id, { kind: action.entry });
+    setBusy(false);
+    if (got.ok) setDetail({ kind: "ready", value: got.value });
+    else
+      notify(
+        got.error.error === "no_connection"
+          ? guestCopy.reconnect
+          : guestCopy.refused,
+      );
+  };
+  const uploadPhoto = async (photo: DraftPhoto) => {
+    setBusy(true);
+    onPendingPhoto(order.id, photo);
+    const sent = await guests.addPhoto(site.id, order.id, photo);
+    setBusy(false);
+    if (sent.ok || sent.error.error === "refused") onPendingPhoto(order.id);
+    if (sent.ok) notify(guestCopy.photoAdded, true);
+    else
+      notify(
+        sent.error.error === "refused"
+          ? sent.error.reason === "file_too_large"
+            ? guestCopy.photoTooLarge
+            : guestCopy.refused
+          : guestCopy.reconnect,
+      );
+    void load();
+  };
+  const addPhoto = async (file: File) => {
+    if (!online || busy) return;
+    setBusy(true);
+    const photo = await preparePhoto(file, crypto.randomUUID());
+    if (photo) {
+      await uploadPhoto(photo);
+    } else {
+      setBusy(false);
+      notify(guestCopy.photoUnreadable);
+    }
+  };
+  const label = (action: GuestAction) =>
+    action.kind === "timer"
+      ? action.entry === "start"
+        ? guestCopy.startTimer
+        : guestCopy.stopTimer
+      : guestCopy.start;
+
+  const shared = {
+    detail: value,
+    setting,
+    siteName: site.name,
+    siteCode: site.code,
+    timeZone: site.time_zone,
+    nowIso,
+    viewer: { id: personId, name: session.person.name },
+    people: [],
+    timeRows: closeOutTimeRows({
+      detail: value,
+      viewerId: personId,
+      downtime: null,
+      timeZone: site.time_zone,
+      nowIso,
+    }),
+    online,
+    works: {
+      // Part names typed on other work stay with the site's staff (#176).
+      partSuggestions: async () => ({
+        ok: true as const,
+        value: [] as string[],
+      }),
+      editCloseOut: (id: string, changes: CloseOutChanges) =>
+        works.editCloseOut(id, changes),
+      confirmCloseOut: (id: string, command: CloseOutCommand) =>
+        works.confirmCloseOut(id, command),
+      move: (id: string, move: WorkOrderMove) => works.move(id, move),
+      retryDraft: (id: string) => works.retryDraft(id),
+    },
+    notify,
+    onRefused: () => void load(),
+    checklist: null,
+    mayBuildChecklists: false,
+  };
+  const afterSave = () => {
+    setTyping(false);
+    setSaves((n) => n + 1);
+    void load();
+  };
+  const editing =
+    order.status === "in_progress" || (order.status === "complete" && typing);
+  const closeOut = editing ? (
+    <CloseOutEditor
+      key={`${order.id}-${saves}`}
+      {...shared}
+      saveForLater={order.status === "in_progress"}
+      mayDecideDraft
+      checklistReady
+      onCancel={() => {
+        setTyping(false);
+        setSaves((count) => count + 1);
+      }}
+      onCompleted={afterSave}
+      onChecklistBlocked={() => undefined}
+      onRetryLists={() => void loadSetting()}
+      onTryAgain={() => {
+        void loadSetting();
+        void load();
+      }}
+    />
+  ) : order.status === "complete" &&
+    (value.closeout !== null ||
+      value.late_closeout.length > 0 ||
+      draftOpen(value)) ? (
+    <CloseOutSummary
+      key={`${order.id}-${saves}`}
+      {...shared}
+      draftRole="edit"
+      mayConfirmOwn
+      mayKeepFollowUp={false}
+      candidates={[]}
+      onPanel={() => undefined}
+      onTypeInstead={() => setTyping(true)}
+    />
+  ) : null;
+
+  return (
+    <>
+      {back}
+      <header className="guest-work-head">
+        <p className="guest-row-meta">
+          {order.code ? <span className="hum-tag-id">{order.code}</span> : null}
+          <span>{site.name}</span>
+        </p>
+        <h1 className="guest-title">{order.title}</h1>
+        <StatusPill status={order.status} />
+      </header>
+      {order.status === "complete" ? (
+        <p className="guest-note">{guestCopy.waiting}</p>
+      ) : null}
+      {order.description ? (
+        <p className="guest-body">{order.description}</p>
+      ) : null}
+
+      <section className="guest-group" aria-labelledby={`${order.id}-time`}>
+        <h2 id={`${order.id}-time`} className="guest-group-title">
+          {guestCopy.timeWorked}
+        </h2>
+        <p className="guest-body">
+          {guestCopy.yourTime(guestMinutes(value, personId, nowIso))}
+        </p>
+        <div className="guest-actions">
+          {guestActions(value, personId, nowIso).map((action) => (
+            <button
+              key={label(action)}
+              type="button"
+              className={
+                editing
+                  ? "hum-btn hum-btn--secondary"
+                  : "hum-btn hum-btn--primary"
+              }
+              disabled={!online || busy}
+              onClick={() => void act(action)}
+            >
+              {label(action)}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="guest-group" aria-label={guestCopy.photos}>
+        <UploadCard detail={value} />
+        {value.media.length === 0 ? (
+          <>
+            <h2 className="guest-group-title">{guestCopy.photos}</h2>
+            <p className="guest-note">{guestCopy.noPhotos}</p>
+          </>
+        ) : (
+          <Attachments
+            detail={value}
+            viewer={{ roles: [], personId, timeZone: site.time_zone }}
+            onDelete={() => undefined}
+            onMarkMissing={() => undefined}
+          />
+        )}
+        {order.status !== "closed" && order.status !== "cancelled" ? (
+          <>
+            <input
+              ref={photoInput}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void addPhoto(file);
+              }}
+            />
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={!online || busy}
+              onClick={() => {
+                if (pendingPhoto) void uploadPhoto(pendingPhoto);
+                else photoInput.current?.click();
+              }}
+            >
+              {pendingPhoto ? guestCopy.retryPhoto : guestCopy.addPhoto}
+            </button>
+          </>
+        ) : null}
+      </section>
+
+      {closeOut}
+      {!online ? <p className="guest-note">{guestCopy.reconnect}</p> : null}
+    </>
+  );
+}
+
+function Account({
+  session,
+  onSignOut,
+}: {
+  session: GuestSession;
+  onSignOut: () => void;
+}) {
+  return (
+    <>
+      <h1 className="guest-title">{guestCopy.account}</h1>
+      <p className="guest-body">
+        <span className="guest-row-title">{session.person.name}</span>{" "}
+        <span className="guest-badge">{guestCopy.badge}</span>
+      </p>
+      <p className="guest-body">{guestCopy.site(currentSite(session).name)}</p>
+      <p className="guest-body">
+        {guestCopy.endsOn(dayWithYear(session.guest.ends_on))}
+      </p>
+      <p className="guest-body">{guestCopy.boundary}</p>
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary"
+        onClick={onSignOut}
+      >
+        {guestCopy.signOut}
+      </button>
+    </>
+  );
+}

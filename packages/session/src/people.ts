@@ -1,6 +1,11 @@
 import { perLanguage } from "@hum/i18n";
 import { t } from "@hum/i18n/session";
 import { emailProblem, type SetupProblem } from "./auth.ts";
+import {
+  type GuestEndReason,
+  isGuestEndReason,
+  type LoginKind,
+} from "./guests.ts";
 import { bool, isObject, role, SessionViewError, str } from "./parse.ts";
 import { isRole, type Role, roles } from "./roles.ts";
 import { nameProblem } from "./sites.ts";
@@ -75,6 +80,11 @@ export interface PersonRow {
   you: boolean;
   /** The signed-in person may issue links and change access for this account. */
   may_act: boolean;
+  /**
+   * `guest`: a contractor guest (#176), shown with the Guest badge and no
+   * roles. Absent from a server before #176: staff.
+   */
+  login?: LoginKind;
 }
 
 /** When a still-locked sign-in unlocks by itself, or null once it has. */
@@ -140,6 +150,12 @@ export interface PersonDetail extends Omit<PersonRow, "roles"> {
   may_edit_company_role: boolean;
   /** Sites where the signed-in person may give them roles and they hold none, by code. */
   addable_sites: SiteRef[];
+  /** A guest's site and end date, and once their access ends, why (#176). */
+  guest?: {
+    site: SiteRef;
+    ends_on: string;
+    ended_reason: GuestEndReason | null;
+  } | null;
 }
 
 /**
@@ -289,6 +305,8 @@ export type PeopleError =
   | { error: "roles_changed" }
   /** 409: the change would leave the organisation with no company-level Admin. */
   | { error: "last_admin" }
+  /** Restoring a guest whose end date has passed needs a new one (#176). */
+  | { error: "guest_end_date_passed" }
   | { error: "signed_out" }
   | { error: "session_ended" };
 
@@ -561,6 +579,9 @@ function personFields(body: Record<string, unknown>, path: string) {
     ),
     you: bool(body.you, `${path}.you`),
     may_act: bool(body.may_act, `${path}.may_act`),
+    ...(body.login === "guest" || body.login === "staff"
+      ? { login: body.login as LoginKind }
+      : {}),
   };
 }
 
@@ -611,6 +632,27 @@ export function parsePersonDetail(
       `${path}.may_edit_company_role`,
     ),
     addable_sites: siteRefs(body.addable_sites ?? [], `${path}.addable_sites`),
+    ...(body.guest ? { guest: guestOf(body.guest, path) } : {}),
+  };
+}
+
+function guestOf(value: unknown, path: string): PersonDetail["guest"] {
+  const guest = object(value, `${path}.guest`);
+  const site = object(guest.site, `${path}.guest.site`);
+  return {
+    site: {
+      id: str(site.id, `${path}.guest.site.id`),
+      code: str(site.code, `${path}.guest.site.code`),
+      name: str(site.name, `${path}.guest.site.name`),
+    },
+    ends_on: str(guest.ends_on, `${path}.guest.ends_on`),
+    ended_reason: nullable(guest.ended_reason, (r) => {
+      if (!isGuestEndReason(r))
+        throw new SessionViewError(
+          `${path}.guest.ended_reason is not a reason`,
+        );
+      return r;
+    }),
   };
 }
 
@@ -708,6 +750,7 @@ export function parsePeopleError(body: unknown): PeopleError | null {
     case "access_ended":
     case "roles_changed":
     case "last_admin":
+    case "guest_end_date_passed":
     case "signed_out":
     case "session_ended":
       return { error: body.error };

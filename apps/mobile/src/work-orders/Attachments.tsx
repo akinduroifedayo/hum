@@ -56,6 +56,8 @@ export interface PhoneMedia {
   itemsOf: (workOrderId: string) => MediaItem[];
   /** The person's roles at the open site. */
   roles: readonly Role[];
+  /** A guest, whose phone holds only work assigned to them (#176). */
+  guest?: boolean;
   personId: string;
   limit: FileLimit;
   attach: (
@@ -99,7 +101,7 @@ export function Attachments({
   const { colors, reduceMotion, fontScale } = useShell();
   const view = attachmentsOf(
     media.itemsOf(order.id),
-    { roles: media.roles, personId: media.personId },
+    { roles: media.roles, personId: media.personId, guest: media.guest },
     order.status,
     media.limit,
   );

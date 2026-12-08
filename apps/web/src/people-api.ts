@@ -26,7 +26,8 @@ export interface PeopleApi {
   issueLink(id: string): Promise<PeopleResult<PersonWithLink>>;
   endAccess(id: string): Promise<PeopleResult<PersonDetail>>;
   unlock(id: string): Promise<PeopleResult<PersonDetail>>;
-  restore(id: string): Promise<PeopleResult<PersonWithLink>>;
+  /** A guest's restore carries a new end date (#176). */
+  restore(id: string, endsOn?: string): Promise<PeopleResult<PersonWithLink>>;
   /** One role assignment: the company role, or every role at one site. */
   changeRoles(
     id: string,
@@ -65,8 +66,14 @@ export function createPeopleApi(
       call(person(id, "/unlock"), { method: "POST" }, (body) =>
         parsePersonDetail(body),
       ),
-    restore: (id) =>
-      call(person(id, "/restore"), { method: "POST" }, parsePersonWithLink),
+    restore: (id, endsOn) =>
+      call(
+        person(id, "/restore"),
+        endsOn === undefined
+          ? { method: "POST" }
+          : { method: "POST", body: { ends_on: endsOn } },
+        parsePersonWithLink,
+      ),
     changeRoles: (id, change) =>
       call(
         person(id, "/roles"),

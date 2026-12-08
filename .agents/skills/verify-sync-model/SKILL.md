@@ -122,6 +122,8 @@ Verified: the rules above, for every order of the listed steps, within each slic
 
 Known behavior the rules allow: a change saved after a restore, before the phone's first pull, still carries the old access stamp and goes to the review queue.
 
+Contractor guests (#176) use the same ended-access check for sync pushes and media parts. The model abstracts when access ends. The site-local cutoff, final Close transaction and per-work-order assignment scope are exercised by `apps/server/test/contractor-guests.test.ts` and `packages/db/test/contractor-guests.test.ts`.
+
 ## Chart
 
 `model/chart.md` holds the committed Mermaid charts: one phone's edit through faults, an access end and restore, and the review queue; and one work order file with the Missing mark. To regenerate the first, run the pstack `statechart` skill on `model/HumSync.tla` with `--config model/chart.cfg --view model/chart-view.mjs` into a new folder, and paste its `chart.mmd` into `chart.md`. The second comes the same way from `model/HumMedia.tla` with `--config model/HumMedia.cfg --view model/media-view.mjs`. The `chart` slice leaves out role changes, app restarts, Undo, Reject, lost pulls and idle lane runs to stay under statechart's 500-state budget. It is a picture, not the check.

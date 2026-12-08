@@ -136,7 +136,12 @@ const STALE_EXPORT_MS = 15 * 60 * 1000;
 /** A queued change that waited longer than this on its device was made offline. */
 export const OFFLINE_AFTER_MS = 60 * 1000;
 
-const SUBJECT_IS_PERSON = ["site_member", "login", "sign_in_failure"];
+const SUBJECT_IS_PERSON = [
+  "site_member",
+  "login",
+  "sign_in_failure",
+  "site_guest",
+];
 /** A document's entries belong to its owner's Activity (#172). */
 const DOCUMENT_TABLES = ["document", "document_version", "document_note"];
 // i18n-ignore: SQL syntax and audit codes
@@ -372,7 +377,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     SELECT e.*,
       CASE WHEN e.made_at IS NOT NULL AND e.made_at < e.created_at
            THEN e.made_at ELSE e.created_at END AS sort_at,
-      CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
+      CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest')
              THEN 'person'
            WHEN e.table_name IN ${SITE_SETTING_SQL} THEN 'site'
            WHEN e.table_name IN ('media', 'work_order_time', 'work_order_closeout',
@@ -397,7 +402,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                   WHERE e.after_value ->> 'table_name' = 'sync_conflict' AND x.id = e.record_id),
                  e.after_value ->> 'table_name') END
            ELSE e.table_name END AS subject_table,
-      CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure')
+      CASE WHEN e.table_name IN ('site_member', 'login', 'sign_in_failure', 'site_guest')
              THEN e.after_value ->> 'person_id'
            WHEN e.table_name IN ${SITE_SETTING_SQL}
              THEN e.after_value ->> 'site_id'
@@ -424,7 +429,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
         OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean
                 ELSE ${editsSiteDocuments}::boolean END)
       AND ((e.site_id = ${site}::uuid
-            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
+            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'site_guest', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
                                  'asset_downtime', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field')
@@ -1602,6 +1607,16 @@ function actionOf(row: Row, viewer: Viewer): string {
     case "asset_type":
       if (row.action === "remove") return t("server.audit.actionOf.39");
       if (row.action === "restore") return t("server.audit.actionOf.40");
+      break;
+    case "site_guest":
+      if (row.action === "create")
+        return t("server.audit.actionOf.guestInvited", {
+          siteName: viewer.siteName,
+        });
+      if (changed.has("ended_reason") && after.ended_reason)
+        return t("server.audit.actionOf.guestEnded");
+      if (changed.has("ends_on"))
+        return t("server.audit.actionOf.guestEndDateChanged");
       break;
     case "site_member":
       if (row.action === "create") return t("server.audit.actionOf.41");

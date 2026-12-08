@@ -50,6 +50,8 @@ import {
 } from "../device.ts";
 import { createDocumentsApi } from "../documents-api.ts";
 import { createFlagsApi } from "../flags-api.ts";
+import { GuestShell } from "../guest/GuestShell";
+import { createGuestsApi } from "../guest-api.ts";
 import { createLabelsApi } from "../labels-api.ts";
 import { createLinksApi, linkRoute } from "../links.ts";
 import { createLocationsApi } from "../locations-api.ts";
@@ -160,6 +162,7 @@ export function AuthApp() {
     [],
   );
   const documents = useMemo(() => ({ api: createDocumentsApi() }), []);
+  const guestsApi = useMemo(() => createGuestsApi(), []);
   const ai = useMemo(() => ({ api: createAiApi() }), []);
   const store = useMemo(browserStore, []);
   const [state, dispatch] = useReducer(authReducer, store, (s) =>
@@ -342,10 +345,19 @@ export function AuthApp() {
           }),
         ),
       canCheck: () => navigator.onLine && !document.hidden,
-      onLost: (error) =>
+      onLost: (loss) =>
         dispatch({
           type: "session_reread",
-          result: { ok: false, error: { error } },
+          result: {
+            ok: false,
+            error:
+              typeof loss === "object"
+                ? {
+                    error: "guest_access_ended",
+                    reason: loss.guest_access_ended,
+                  }
+                : { error: loss },
+          },
         }),
       onReachability: (reachable) =>
         setApiReachable(reachable && navigator.onLine),
@@ -429,6 +441,18 @@ export function AuthApp() {
         />
       </div>
     ) : null;
+
+  const guest = session?.guest;
+  if (screen.kind === "signed_in" && session && guest)
+    return (
+      <GuestShell
+        session={{ ...session, guest }}
+        personId={screen.view.person.id}
+        guests={guestsApi}
+        works={workOrders.api}
+        onSignOut={onSignOut}
+      />
+    );
 
   if (screen.kind === "signed_in" && session && sites && assetTypes) {
     return (

@@ -1,4 +1,5 @@
 import {
+  dayWithYear,
   mayMakeRoleEdit,
   openRoleEdit,
   type PersonDetail,
@@ -8,6 +9,7 @@ import {
   roleEditChange,
   roleName,
   siteClock,
+  siteToday,
 } from "@hum/session";
 import {
   controlHeight,
@@ -49,6 +51,7 @@ import {
   refusedAction,
   roleSheet,
 } from "./copy.ts";
+import { GuestEndDate } from "./GuestEndDate";
 import {
   endingRoles,
   expiredInvite,
@@ -129,6 +132,7 @@ export function PersonScreen({
     () => memory.people.get(id) ?? null,
   );
   const [working, setWorking] = useState<Working>(null);
+  const [restoreEndsOn, setRestoreEndsOn] = useState("");
   const [editing, setEditing] = useState<RoleEdit | null>(null);
   const [shared, setShared] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -270,7 +274,7 @@ export function PersonScreen({
     act(
       "restore",
       refusedAction.restore,
-      () => api.restore(id),
+      () => api.restore(id, detail?.guest ? restoreEndsOn : undefined),
       (result) => {
         keep(result.person);
         onRestored(result);
@@ -304,6 +308,7 @@ export function PersonScreen({
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
   const ended = detail?.access === "ended";
   const mayRestore = live && ended && detail.may_act;
+  const today = siteToday(new Date(), site.time_zone);
   const lock = shown ? signInLock(shown, live, new Date()) : null;
   useLockExpiry(lock?.until ?? null);
 
@@ -316,7 +321,7 @@ export function PersonScreen({
       />
       <PinnedBarScope
         bar={
-          mayRestore ? (
+          mayRestore && (!detail.guest || restoreEndsOn >= today) ? (
             <PinnedPrimary
               helper={personScreen.ended.restoreHelp(first)}
               label={personScreen.ended.restore}
@@ -395,6 +400,13 @@ export function PersonScreen({
                 onShare={share}
                 onEnd={end}
                 onEdit={openEdit}
+              />
+            ) : null}
+            {mayRestore && detail.guest ? (
+              <GuestEndDate
+                today={today}
+                value={restoreEndsOn}
+                onChange={setRestoreEndsOn}
               />
             ) : null}
             {audit?.maySee && shown ? (
@@ -859,10 +871,20 @@ function Ended({ detail, siteId }: { detail: PersonDetail; siteId: string }) {
               {personScreen.ended.title(shortDate(detail.ended.at))}
             </HumText>
             <HumText type="body" color={colors.textSecondary}>
-              {personScreen.ended.body(first, detail.ended.by_name)}
+              {detail.guest?.ended_reason
+                ? peopleScreen.guestEnded[detail.guest.ended_reason]
+                : personScreen.ended.body(first, detail.ended.by_name)}
             </HumText>
           </View>
         </View>
+      ) : null}
+      {detail.guest && !detail.ended ? (
+        <HumText type="body" color={colors.textSecondary}>
+          {peopleScreen.guestAt(
+            detail.guest.site.name,
+            dayWithYear(detail.guest.ends_on),
+          )}
+        </HumText>
       ) : null}
       <View style={styles.section}>
         <SectionTitle

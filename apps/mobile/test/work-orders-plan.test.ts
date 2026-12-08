@@ -10,12 +10,14 @@ import {
   mayWorkOn,
   moveFrom,
   type Role,
+  siteGuestPersonOf,
 } from "@hum/session";
 import type { Json, SyncedRow } from "@hum/sync";
 import { DeviceStore } from "@hum/sync/device";
 import { nodeSqliteDriver } from "@hum/sync/node-sqlite";
 import { workOrderCopy } from "../src/work-orders/copy.ts";
 import {
+  contractorChoices,
   crewNote,
   dayChoices,
   moveRows,
@@ -245,6 +247,35 @@ describe("assign and schedule on the phone (#157)", () => {
         ["No longer at this site", true],
       ],
       "someone already on the plan stays listed, marked no longer here",
+    );
+  });
+
+  it("offers a pulled contractor guest as another person, never as the lead (#176)", () => {
+    const KAI = "00000000-0000-4000-8000-00000000ca10";
+    const LEE = "00000000-0000-4000-8000-00000000ca11";
+    const people = [
+      ...sitePeopleOf(phone(), SITE),
+      ...[
+        { person_id: KAI, person_name: "Kai Brandt", active: true },
+        { person_id: LEE, person_name: "Lee Okoro", active: false },
+      ].map(
+        (row) =>
+          siteGuestPersonOf(row) as NonNullable<
+            ReturnType<typeof siteGuestPersonOf>
+          >,
+      ),
+    ];
+    assert.ok(!workerChoices(people, [KAI]).some((p) => p.id === KAI));
+    assert.deepEqual(
+      contractorChoices(people, [LEE]).map((p) => [p.name, p.gone]),
+      [
+        ["Kai Brandt", false],
+        ["Lee Okoro", true],
+      ],
+    );
+    assert.deepEqual(
+      contractorChoices(people, []).map((p) => p.name),
+      ["Kai Brandt"],
     );
   });
 

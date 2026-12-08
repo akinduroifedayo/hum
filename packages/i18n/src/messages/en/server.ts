@@ -143,6 +143,10 @@ export const server = {
   "server.audit.actionOf.39": "Archived",
   "server.audit.actionOf.40": "Brought back",
   "server.audit.actionOf.41": "Added to the site",
+  "server.audit.actionOf.guestInvited":
+    "Invited as a contractor guest at {siteName}",
+  "server.audit.actionOf.guestEnded": "Guest access ended by Hum",
+  "server.audit.actionOf.guestEndDateChanged": "Guest end date changed",
   "server.audit.actionOf.42": "Removed from the site",
   "server.audit.actionOf.43": "Roles changed at {siteName}",
   "server.audit.actionOf.44": "Added to {organisationName}",
@@ -339,6 +343,16 @@ export const server = {
   "server.audit-columns.AUDIT_COLUMNS.location.requests_paused":
     "Requests paused",
   "server.audit-columns.AUDIT_COLUMNS.login.email": "Email",
+  "server.audit-columns.AUDIT_COLUMNS.login.kind": "Login",
+  "server.audit-columns.AUDIT_COLUMNS.login.kind.staff": "Staff",
+  "server.audit-columns.AUDIT_COLUMNS.login.kind.guest": "Guest",
+  "server.audit-columns.AUDIT_COLUMNS.site_guest.ends_on": "Guest access ends",
+  "server.audit-columns.AUDIT_COLUMNS.site_guest.ended_reason":
+    "Why guest access ended",
+  "server.audit-columns.AUDIT_COLUMNS.site_guest.ended_reason.end_date":
+    "End date passed",
+  "server.audit-columns.AUDIT_COLUMNS.site_guest.ended_reason.last_work_closed":
+    "Their last assigned work order was closed",
   "server.audit-columns.AUDIT_COLUMNS.organisation.name": "Name",
   "server.audit-columns.AUDIT_COLUMNS.organisation.units": "Units",
   "server.audit-columns.AUDIT_COLUMNS.organisation.units.us": "US",

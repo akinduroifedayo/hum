@@ -71,6 +71,24 @@ describe("session view", () => {
     );
   });
 
+  it("opens a guest's one site with no roles, and their end date (#176)", () => {
+    const guest = sessionFromView({
+      ...view,
+      sites: view.sites.map((s) => ({ ...s, roles: [] })),
+      guest: { site_id: "s-2", ends_on: "2026-12-31" },
+    });
+    assert.deepEqual(
+      guest && [
+        guest.sites.map((s) => s.id),
+        guest.currentSiteCode,
+        guest.guest,
+      ],
+      [["s-2"], "T01", { ends_on: "2026-12-31" }],
+    );
+    assert.deepEqual(guest?.rolesAt, { T01: [] });
+    assert.equal(sessionFromView(view)?.guest, undefined);
+  });
+
   it("refuses a view with units other than US or metric", () => {
     for (const units of ["imperial", undefined])
       assert.throws(

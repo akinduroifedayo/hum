@@ -88,7 +88,14 @@ interface Shared {
   people: readonly SitePerson[];
   timeRows: readonly CloseOutTimeRow[];
   online: boolean;
-  works: WorkOrders;
+  works: Pick<
+    WorkOrders,
+    | "partSuggestions"
+    | "editCloseOut"
+    | "confirmCloseOut"
+    | "move"
+    | "retryDraft"
+  >;
   notify: (text: string, done?: boolean) => void;
   onRefused: () => void;
   /** The work order's checklist as read (#171); null when not read yet. */
@@ -121,8 +128,14 @@ export function CloseOutEditor({
   onChecklistBlocked,
   checklistReady,
   mayDecideDraft,
+  saveForLater = false,
   ...shared
 }: Shared & {
+  /**
+   * `Save for later` beside Complete: keeps what is typed without
+   * confirming or completing (a guest's web, #152 board 13).
+   */
+  saveForLater?: boolean;
   onCancel: () => void;
   onCompleted: () => void;
   onRetryLists: () => void;
@@ -309,6 +322,19 @@ export function CloseOutEditor({
     if (!moved.ok) return fail(moved.error);
     setBusy(false);
     notify(words.completed(codeOf(moved.value.work_order)), true);
+    onCompleted();
+  };
+
+  const saveLater = async () => {
+    if (!online || busy) return;
+    const changes = closeOutChanges(detail.closeout, values);
+    if (Object.keys(changes).length === 0) return onCancel();
+    setBusy(true);
+    setProblem(null);
+    const edited = await works.editCloseOut(order.id, changes);
+    if (!edited.ok) return fail(edited.error);
+    setBusy(false);
+    notify(words.savedForLater, true);
     onCompleted();
   };
 
@@ -710,6 +736,16 @@ export function CloseOutEditor({
               ? words.completing
               : words.complete}
         </button>
+        {saveForLater && !completed ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={!online || busy}
+            onClick={() => void saveLater()}
+          >
+            {words.saveForLater}
+          </button>
+        ) : null}
         <button
           type="button"
           className="hum-btn hum-btn--secondary"
@@ -771,7 +807,7 @@ function TimeRows({
  * sent to the supervisor review queue (WO rule 18).
  */
 export function CloseOutSummary({
-  role,
+  draftRole,
   mayConfirmOwn,
   mayKeepFollowUp,
   speakerId,
@@ -782,7 +818,7 @@ export function CloseOutSummary({
 }: Shared & {
   /** Opens the close-out for typing (#165: after Dismiss and type instead). */
   onTypeInstead: () => void;
-  role: CloseOutRole;
+  draftRole: CloseOutRole;
   /** The technician on a Complete work order whose close-out lost its confirm. */
   mayConfirmOwn: boolean;
   mayKeepFollowUp: boolean;
@@ -840,7 +876,7 @@ export function CloseOutSummary({
   const [omittedFollowUp, setOmittedFollowUp] = useState<string | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLHeadingElement>(null);
-  const technician = role === "edit" && !isLocked(order.status);
+  const technician = draftRole === "edit" && !isLocked(order.status);
   const proposal = isLocked(order.status)
     ? null
     : proposalView({
@@ -996,7 +1032,7 @@ export function CloseOutSummary({
           onConfirmAll={() => void confirmAll()}
           onDismiss={() => void dismiss()}
           onRetry={
-            technician || role === "confirm_for"
+            technician || draftRole === "confirm_for"
               ? () => void retry()
               : undefined
           }
@@ -1026,7 +1062,7 @@ export function CloseOutSummary({
       ) : waiting ? (
         <p className="co-line">
           <Icon id="clock" size={16} />
-          {waitingForConfirmation(role, speaker?.name ?? candidate?.name)}
+          {waitingForConfirmation(draftRole, speaker?.name ?? candidate?.name)}
         </p>
       ) : null}
       {waiting && pending && order.status === "complete" ? (
@@ -1043,7 +1079,7 @@ export function CloseOutSummary({
       ))}
 
       {waiting &&
-      role === "confirm_for" &&
+      draftRole === "confirm_for" &&
       person &&
       !panel &&
       (!pending || proposal?.kind === "ready") ? (
@@ -1063,7 +1099,7 @@ export function CloseOutSummary({
         </div>
       ) : null}
 
-      {waiting && role === "confirm_for" && person && panel ? (
+      {waiting && draftRole === "confirm_for" && person && panel ? (
         <div className="co-panel">
           <h3
             ref={panelRef}

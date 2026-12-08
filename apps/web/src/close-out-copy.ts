@@ -62,6 +62,8 @@ export const closeOutCopy = {
   complete: t("web.close-out-copy.closeOutCopy.complete"),
   completing: t("web.close-out-copy.closeOutCopy.completing"),
   cancel: t("web.close-out-copy.closeOutCopy.cancel"),
+  saveForLater: t("web.close-out-copy.closeOutCopy.saveForLater"),
+  savedForLater: t("web.close-out-copy.closeOutCopy.savedForLater"),
   reviewer: (name: string) =>
     t("web.close-out-copy.closeOutCopy.reviewer", { name }),
   aSupervisor: t("web.close-out-copy.closeOutCopy.aSupervisor"),

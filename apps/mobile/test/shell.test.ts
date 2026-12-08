@@ -8,8 +8,10 @@ import { previewAs, shortName } from "../src/shell/session.ts";
 import { accountLine, sheetGroups, siteDetail } from "../src/shell/sheet.ts";
 import {
   defaultTab,
+  guestTabs,
   hasAddButton,
   mayAdd,
+  tabById,
   tabs,
   tabsFor,
 } from "../src/shell/tabs.ts";
@@ -26,6 +28,18 @@ describe("tabs", () => {
       ],
     );
     assert.equal(defaultTab, "assets");
+  });
+
+  it("gives a guest only Today and Your account (#176)", () => {
+    assert.deepEqual(
+      guestTabs.map((t) => [t.id, t.label]),
+      [
+        ["today", "Today"],
+        ["account", "Your account"],
+      ],
+    );
+    assert.equal(tabById("account").label, "Your account");
+    assert.ok(!tabsFor(["Admin"]).some((t) => t.id === "account"));
   });
 
   it("gives a Requester no Inbox tab; a Viewer and settlers keep it (#259)", () => {

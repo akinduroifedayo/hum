@@ -21,6 +21,7 @@ import {
   type FlagError,
   type FlagRefusal,
   flagCommandKinds,
+  type GuestError,
   type HoldReasonsError,
   holdCommandKinds,
   isAiFeature,
@@ -57,6 +58,7 @@ import {
   parseFlagCommand,
   parseHoldCommand,
   parseHoldReasonsInput,
+  parseInviteGuestRequest,
   parseLabelPrintRequest,
   parseLabelToken,
   parseNewRequest,
@@ -223,7 +225,18 @@ const PEOPLE_STATUS = {
   access_ended: 409,
   roles_changed: 409,
   last_admin: 409,
+  guest_end_date_passed: 409,
 } as const satisfies Record<PeopleError["error"], ContentfulStatusCode>;
+
+const GUEST_STATUS = {
+  bad_request: 400,
+  invalid: 400,
+  signed_out: 401,
+  session_ended: 401,
+  not_allowed: 403,
+  not_found: 404,
+  email_taken: 409,
+} as const satisfies Record<GuestError["error"], ContentfulStatusCode>;
 
 const LINK_STATUS = {
   invalid: 400,
@@ -888,7 +901,14 @@ export function createApp({
     const token = fromHeader ?? getCookie(c, SESSION_COOKIE);
     if (!token) return { ok: false, error: { error: "signed_out" } };
     const found = await auth.authenticate(token, activity);
-    if (!found.ok) return { ok: false, error: { error: found.error } };
+    if (!found.ok)
+      return {
+        ok: false,
+        error:
+          found.error === "guest_access_ended"
+            ? { error: found.error, reason: found.reason }
+            : { error: found.error },
+      };
     if (!fromHeader && activity === "active") setSessionCookie(c, token);
     return found;
   }
@@ -1056,7 +1076,60 @@ export function createApp({
   app.post("/api/people/:id/link", personRoute(people.issueLink));
   app.post("/api/people/:id/end-access", personRoute(people.endAccess));
   app.post("/api/people/:id/unlock", personRoute(people.unlock));
-  app.post("/api/people/:id/restore", personRoute(people.restore));
+  app.post("/api/people/:id/restore", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    const id = c.req.param("id") ?? "";
+    if (!UUID.test(id)) return peopleAnswer(c, { error: "not_found" });
+    // A guest's restore may carry a new end date (#176); nothing else does.
+    const endsOn = field(await readBody(c), "ends_on");
+    return peopleAnswer(
+      c,
+      await people.restore(
+        who.identity.person_id,
+        id.toLowerCase(),
+        endsOn === "" ? undefined : endsOn,
+      ),
+    );
+  });
+
+  const guestAnswer = <T extends object>(
+    c: Context,
+    result: T | GuestError,
+    status: 200 | 201 = 200,
+  ) =>
+    "error" in result
+      ? c.json(result, GUEST_STATUS[result.error])
+      : c.json(result, status);
+
+  app.get("/api/sites/:siteId/guests", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    const site = c.req.param("siteId");
+    if (!UUID.test(site)) return guestAnswer(c, { error: "not_found" });
+    return guestAnswer(
+      c,
+      await people.siteGuests(who.identity.person_id, site.toLowerCase()),
+    );
+  });
+
+  app.post("/api/sites/:siteId/guests", async (c) => {
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    const site = c.req.param("siteId");
+    if (!UUID.test(site)) return guestAnswer(c, { error: "not_found" });
+    const request = parseInviteGuestRequest(await readBody(c));
+    if (!request) return guestAnswer(c, { error: "bad_request" });
+    return guestAnswer(
+      c,
+      await people.inviteGuest(
+        who.identity.person_id,
+        site.toLowerCase(),
+        request,
+      ),
+      201,
+    );
+  });
   app.patch("/api/people/:id/roles", async (c) => {
     const who = await identify(c);
     if (!who.ok) return deny(c, who.error, 401);
@@ -1494,6 +1567,12 @@ export function createApp({
       return c.json(result.detail, result.created ? 201 : 200);
     });
 
+    app.get("/api/guest/work-orders", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      return c.json(await workOrders.guestWork(who.identity.person_id));
+    });
+
     app.get("/api/work-orders/:id", async (c) => {
       const req = await workOrderRequest(c, "id");
       if ("answer" in req) return req.answer;
@@ -1829,6 +1908,13 @@ export function createApp({
           changes,
         ),
       );
+    });
+
+    app.get("/api/work-orders/:id/close-out-settings", async (c) => {
+      const req = await workOrderRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const result = await workOrders.closeOutSettingFor(req.personId, req.id);
+      return "error" in result ? workOrderError(c, result) : c.json(result);
     });
 
     app.get("/api/sites/:siteId/close-out-settings", async (c) => {

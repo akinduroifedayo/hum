@@ -797,9 +797,11 @@ export function planPeople(
   plan: Pick<WorkOrderPlan, "lead_id" | "assignee_ids">,
 ): PlanPerson[] {
   const workers = siteWorkers(people);
+  // Guests on the plan are listed with Contractors (#176).
+  const guests = new Set(people.filter((p) => p.guest).map((p) => p.id));
   const onPlan = [
     ...new Set([...(plan.lead_id ? [plan.lead_id] : []), ...plan.assignee_ids]),
-  ];
+  ].filter((id) => !guests.has(id));
   const kept = onPlan
     .filter((id) => !workers.some((w) => w.id === id))
     .map((id) => ({
@@ -811,6 +813,20 @@ export function planPeople(
     ...workers.map((p) => ({ id: p.id, name: p.name, gone: false })),
     ...kept,
   ];
+}
+
+/**
+ * The contractors to tick as other people on the work (#176): the site's
+ * guests whose access stands, and any already on it, those marked gone.
+ */
+export function planContractors(
+  people: readonly SitePerson[],
+  plan: Pick<WorkOrderPlan, "assignee_ids">,
+): PlanPerson[] {
+  return people
+    .filter((p) => p.guest && (p.active || plan.assignee_ids.includes(p.id)))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((p) => ({ id: p.id, name: p.name, gone: !p.active }));
 }
 
 export function shiftPatternHelp(

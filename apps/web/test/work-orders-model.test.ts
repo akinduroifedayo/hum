@@ -44,6 +44,7 @@ import {
   overrideOf,
   planBlock,
   planBody,
+  planContractors,
   planErrors,
   planFacts,
   planPeople,
@@ -893,6 +894,43 @@ describe("assignment and scheduling (#157; WO rules 7 and 8, #144 Plan block)", 
     assert.deepEqual(
       planPeople(list, { lead_id: null, assignee_ids: [] }).map((p) => p.name),
       ["Ahmed Siddiqui", "Dana Reyes", "Marco Vélez"],
+    );
+  });
+
+  it("lists contractor guests apart, never as a technician or lead (#176)", () => {
+    const KAI = "00000000-0000-4000-8000-00000000ca10";
+    const LEE = "00000000-0000-4000-8000-00000000ca11";
+    const list = [
+      ...people.slice(0, 1),
+      {
+        id: KAI,
+        name: "Kai Brandt",
+        roles: [],
+        active: true,
+        guest: true as const,
+      },
+      {
+        id: LEE,
+        name: "Lee Okoro",
+        roles: [],
+        active: false,
+        guest: true as const,
+      },
+    ];
+    const plan = { lead_id: null, assignee_ids: [KAI, LEE] };
+    assert.ok(
+      !planPeople(list, plan).some((p) => p.id === KAI || p.id === LEE),
+    );
+    assert.deepEqual(
+      planContractors(list, plan).map((p) => [p.name, p.gone]),
+      [
+        ["Kai Brandt", false],
+        ["Lee Okoro", true],
+      ],
+    );
+    assert.deepEqual(
+      planContractors(list, { assignee_ids: [] }).map((p) => p.name),
+      ["Kai Brandt"],
     );
   });
 

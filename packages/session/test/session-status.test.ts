@@ -4,13 +4,14 @@ import {
   checkSessionStatus,
   observeSession,
   SESSION_CHECK_MS,
+  type SessionLoss,
   type SessionStatus,
 } from "../src/session-status.ts";
 
 it("keeps the shell through an outage and signs out on the next idle background check", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
   const replies: SessionStatus[] = ["active", "unreachable", "session_ended"];
-  const losses: string[] = [];
+  const losses: SessionLoss[] = [];
   const observer = observeSession({
     canCheck: () => true,
     check: async () => replies.shift() ?? "active",
@@ -28,7 +29,7 @@ it("keeps the shell through an outage and signs out on the next idle background 
 
 it("rechecks on reconnect and discards a late reply after the screen closes", async () => {
   const replies: Array<(answer: SessionStatus) => void> = [];
-  const losses: string[] = [];
+  const losses: SessionLoss[] = [];
   const observer = observeSession({
     canCheck: () => true,
     check: () => new Promise((resolve) => replies.push(resolve)),
@@ -49,7 +50,7 @@ it("rechecks on reconnect and discards a late reply after the screen closes", as
 it("reports the server unreachable through an outage and reachable once a check answers", async (t) => {
   const replies: Array<(answer: SessionStatus) => void> = [];
   const reach: boolean[] = [];
-  const losses: string[] = [];
+  const losses: SessionLoss[] = [];
   const observer = observeSession({
     canCheck: () => true,
     check: () => new Promise((resolve) => replies.push(resolve)),
@@ -129,6 +130,23 @@ it("requires an explicit session rejection to leave the shell", async () => {
   assert.equal(
     await checkSessionStatus(
       async () => new Response("bad gateway", { status: 502 }),
+    ),
+    "unreachable",
+  );
+});
+
+it("reads a guest's ended access with its reason, and nothing else from the answer (#176)", async () => {
+  const answer = (body: unknown) => () =>
+    Promise.resolve(new Response(JSON.stringify(body), { status: 401 }));
+  assert.deepEqual(
+    await checkSessionStatus(
+      answer({ error: "guest_access_ended", reason: "last_work_closed" }),
+    ),
+    { guest_access_ended: "last_work_closed" },
+  );
+  assert.equal(
+    await checkSessionStatus(
+      answer({ error: "guest_access_ended", reason: "a work order title" }),
     ),
     "unreachable",
   );

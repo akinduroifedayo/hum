@@ -38,7 +38,9 @@ import {
   heldList,
   mayDo,
   rolesAt,
+  rolesOnWorkOrder,
   siteVisibleTo,
+  workOrderVisibleTo,
 } from "./access.ts";
 import { crewsOf } from "./schedule.ts";
 import { REVIEW_UNDO_GRACE_MS } from "./undo-time.ts";
@@ -187,17 +189,23 @@ type Locked = Pick<
   "site_id" | "status" | "status_since" | "lead_id" | "assignee_ids" | "crew_id"
 >;
 
-/** The work order, locked, as the person may see it; or why not. */
+/**
+ * The work order, locked, as the person may see it; or why not. With
+ * `guests`, a guest assigned to it reaches it too (#176): time entries do,
+ * holds don't.
+ */
 async function lockOrder(
   tx: ActorTx,
   personId: string,
   id: string,
   siteId: string | undefined,
+  guests = false,
 ): Promise<{ order: Locked; held: HeldRoles } | HoldCommandError> {
   const found = await tx.client.query<Locked>(
     `SELECT w.site_id, w.status, w.status_since, w.lead_id, w.assignee_ids, w.crew_id
      FROM work_order w JOIN site s ON s.id = w.site_id
-     WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
+     WHERE w.id = $2::uuid
+       AND ${guests ? workOrderVisibleTo("$1") : siteVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
     [personId, id],
   );
@@ -205,7 +213,12 @@ async function lockOrder(
   if (!order) return { error: "not_found" };
   if (siteId !== undefined && siteId !== order.site_id)
     return { error: "wrong_site" };
-  const held = await rolesAt(tx.client, personId, order.site_id);
+  const held = guests
+    ? await rolesOnWorkOrder(tx.client, personId, {
+        id,
+        site_id: order.site_id,
+      })
+    : await rolesAt(tx.client, personId, order.site_id);
   if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
   return { order, held };
 }
@@ -227,6 +240,7 @@ async function logsTime(
     personId,
     await crewsOf(tx.client, order.site_id),
     heldList(held),
+    held.guest,
   );
 }
 
@@ -513,7 +527,13 @@ export async function applyTimeEntry(
   } = {},
 ): Promise<{ time: WorkOrderTime } | HoldCommandError> {
   const now = options.now ?? Date.now;
-  const locked = await lockOrder(tx, personId, workOrderId, options.siteId);
+  const locked = await lockOrder(
+    tx,
+    personId,
+    workOrderId,
+    options.siteId,
+    true,
+  );
   if ("error" in locked) return locked;
   const { order, held } = locked;
   if (!mayDo(held, "startAndCompleteWork")) return { error: "role_refused" };

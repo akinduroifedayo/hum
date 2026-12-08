@@ -22,7 +22,14 @@ import {
   partLengthOf,
 } from "@hum/session";
 import pg, { type Pool, type PoolClient } from "pg";
-import { heldList, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
+import {
+  guestAssigned,
+  heldList,
+  mayDo,
+  rolesAt,
+  rolesOnWorkOrder,
+  siteVisibleTo,
+} from "./access.ts";
 import { closeIfAutomatic } from "./close-out.ts";
 
 /** The actor that clears recordings the site no longer keeps (AI rule 9). */
@@ -103,7 +110,12 @@ function refusal(err: unknown): MediaError | null {
   return isMediaRefusal(err.message) ? { error: err.message } : null;
 }
 
-/** The file, if the person may see its site's records. */
+/**
+ * The file, if the person may see its site's records, or it is on a work
+ * order assigned to them as a guest (#176). A guest holds no role, so what
+ * the file lets roles do (play anyone's recording, mark Missing, delete)
+ * stays closed to them.
+ */
 async function visible(
   db: Db,
   personId: string,
@@ -115,12 +127,20 @@ async function visible(
             m.part_count, m.digest, m.verified_at, m.purged_at, m.deleted_at,
             m.missing_at, m.missing_by, m.missing_reason, m.created_by
      FROM media m JOIN site s ON s.id = m.site_id
-     WHERE m.id = $2::uuid AND ${siteVisibleTo("$1")} ${lock}`,
+     WHERE m.id = $2::uuid
+       AND (${siteVisibleTo("$1")} OR EXISTS (
+         SELECT 1 FROM work_order w
+         WHERE w.id = m.work_order_id AND ${guestAssigned("w", "$1")})) ${lock}`,
     [personId, id],
   );
   const row = found.rows[0];
   if (!row) return null;
-  const held = await rolesAt(db, personId, row.site_id);
+  const held = row.work_order_id
+    ? await rolesOnWorkOrder(db, personId, {
+        id: row.work_order_id,
+        site_id: row.site_id,
+      })
+    : await rolesAt(db, personId, row.site_id);
   return mayDo(held, "readSiteRecords") ? { row, roles: heldList(held) } : null;
 }
 

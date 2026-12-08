@@ -36,7 +36,8 @@
           "microphonePermission": "Hum uses the microphone to record a voice note on a work order.",
           "enableBackgroundPlayback": false
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ]
   }
 }

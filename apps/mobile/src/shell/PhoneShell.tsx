@@ -60,6 +60,7 @@ import { useBack } from "./back-handler.ts";
 import { header, syncError, tabLabels, toast } from "./copy.ts";
 import { useBottomInset, useTopInset } from "./frame";
 import { showFullLabel } from "./full-label";
+import { GuestAccount } from "./GuestAccount";
 import { Icon, type IconName } from "./icons";
 import {
   chip,
@@ -83,6 +84,7 @@ import type { ManageOverlay } from "./sheet.ts";
 import { shownSyncError, syncPill } from "./sync.ts";
 import {
   defaultTab,
+  guestTabs,
   hasAddButton,
   hasPrimarySlot,
   mayAdd,
@@ -106,6 +108,7 @@ const tabIcons: Record<TabId, IconName> = {
   assets: "assets",
   parts: "parts",
   inbox: "inbox",
+  account: "people",
 };
 
 const messageDuration = 4000;
@@ -839,7 +842,9 @@ function Frame({
   const status = useShellStatus();
   const topInset = useTopInset();
   const safeBottom = useBottomInset();
-  const [tab, setTab] = useState<TabId>(defaultTab);
+  // A guest opens on their assigned work and has only it and their account (#176).
+  const guest = session.guest;
+  const [tab, setTab] = useState<TabId>(guest ? "today" : defaultTab);
   const [allWorkSite, setAllWorkSite] = useState<string | null>(null);
   const [todayRefreshCount, setTodayRefreshCount] = useState(0);
   const [refreshingSince, setRefreshingSince] = useState<number | null>(null);
@@ -928,6 +933,7 @@ function Frame({
     onAuditPlaceOpened?.();
   }, [auditPlace, assets, onAuditPlaceOpened]);
   const held = session.rolesAt[session.currentSiteCode] ?? [];
+  const shownTabs = guest ? guestTabs : tabsFor(held);
   const mayEdit = mayAdd("assets", held) && locations.edit !== null;
   const add =
     tab === "today" && workOrders && mayAdd("today", held)
@@ -1105,7 +1111,8 @@ function Frame({
     session,
     title: tab === "today" ? workOrderCopy.workOrders : tabById(tab).label,
     onOpenSheet: () => setSheetOpen(true),
-    onScan: locations.labels?.scan,
+    // A label opens site records a guest doesn't reach (#176).
+    onScan: guest ? undefined : locations.labels?.scan,
   };
   const header = <Header {...headerProps} />;
   const flagEntries =
@@ -1302,6 +1309,11 @@ function Frame({
                 ) : noRead ? (
                   <NoWorkOrders icon="today" {...noRead} />
                 ) : null
+              ) : tab === "account" && guest ? (
+                <GuestAccount
+                  session={{ ...session, guest }}
+                  onSignOut={onSignOut}
+                />
               ) : (
                 <InboxTab
                   inbox={inbox.data}
@@ -1408,7 +1420,7 @@ function Frame({
               ]}
             >
               <TabItems
-                items={tabsFor(held)}
+                items={shownTabs}
                 active={tab}
                 badges={{ inbox: inbox.data.needsReview }}
                 onSelect={selectTab}
@@ -1459,7 +1471,7 @@ function Frame({
               onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
             >
               <TabItems
-                items={tabsFor(held)}
+                items={shownTabs}
                 active={tab}
                 badges={{ inbox: inbox.data.needsReview }}
                 onSelect={selectTab}

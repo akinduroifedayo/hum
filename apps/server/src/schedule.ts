@@ -103,13 +103,25 @@ export async function shiftsOf(db: Db, siteId: string): Promise<SiteShift[]> {
   return res.rows.map(siteShiftOf).filter((x): x is SiteShift => x !== null);
 }
 
-/** Everyone who belongs to the site, with their roles there; no emails. */
+/**
+ * Everyone who belongs to the site, with their roles there, and its
+ * contractor guests (#176) with none; no emails. A guest is active while
+ * they may be given work.
+ */
 export async function peopleOf(db: Db, siteId: string): Promise<SitePerson[]> {
   const res = await db.query(
-    `SELECT p.id::text AS id, p.name, m.roles,
-            p.access_ended_at IS NULL AND p.deleted_at IS NULL AS active
-     FROM site_member m JOIN person p ON p.id::text = m.person_id
-     WHERE m.site_id = $1 AND m.deleted_at IS NULL ORDER BY p.name, p.id`,
+    `SELECT * FROM (
+       SELECT p.id::text AS id, p.name, m.roles,
+              p.access_ended_at IS NULL AND p.deleted_at IS NULL AS active,
+              false AS guest
+       FROM site_member m JOIN person p ON p.id::text = m.person_id
+       WHERE m.site_id = $1 AND m.deleted_at IS NULL
+       UNION ALL
+       SELECT p.id::text, p.name, '{}'::text[],
+              hum_site_guest(g.site_id, p.id::text), true
+       FROM site_guest g JOIN person p ON p.id = g.person_id
+       WHERE g.site_id = $1) people
+     ORDER BY name, id`,
     [siteId],
   );
   return res.rows.map(sitePersonOf).filter((x): x is SitePerson => x !== null);

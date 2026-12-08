@@ -80,6 +80,8 @@ export interface TodayInput {
   actor: WorkOrderActor & { id: string };
   /** The person's roles at the site. */
   roles: readonly Role[];
+  /** A guest: Today is their assigned work, whatever its day (#176). */
+  guest?: boolean;
   /** The site's assets as the phone shows them (`workOrdersOf`). */
   assets: readonly Pick<TreeAsset, "id" | "criticality">[];
   timeZone: string;
@@ -215,6 +217,7 @@ function rowsOf(g: Gathered, input: TodayInput): TodayList {
     timeZone: input.timeZone,
     worked: g.worked,
     completions: g.completions,
+    guest: input.guest,
   };
   const lists = todayLists(g.orders, context);
   const window = todayShiftWindow(context);
@@ -229,7 +232,13 @@ function rowsOf(g: Gathered, input: TodayInput): TodayList {
     (section: TodaySection) =>
     (order: WorkOrderNode): TodayRow => {
       const timer = g.timers.get(order.id) ?? { state: "none" };
-      const works = mayLogTime(order, input.actor.id, g.crews, input.roles);
+      const works = mayLogTime(
+        order,
+        input.actor.id,
+        g.crews,
+        input.roles,
+        input.guest,
+      );
       return {
         order,
         section,

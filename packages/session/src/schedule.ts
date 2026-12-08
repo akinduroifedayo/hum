@@ -48,6 +48,11 @@ export interface SitePerson {
   roles: Role[];
   /** False once their access ended. */
   active: boolean;
+  /**
+   * A contractor guest of the site (#176): no roles; assigned as another
+   * person on the work, never as its lead or on a crew.
+   */
+  guest?: true;
 }
 
 export interface ScheduleSetup {
@@ -548,7 +553,23 @@ export function sitePersonOf(row: unknown): SitePerson | null {
       (r): r is Role => typeof r === "string" && isRole(r),
     ),
     active: row.active !== false,
+    ...(row.guest === true && { guest: true as const }),
   };
+}
+
+/** A pulled `site_guest` row as a person of the site (#176). */
+export function siteGuestPersonOf(row: unknown): SitePerson | null {
+  if (!isObject(row)) return null;
+  return sitePersonOf({ ...row, roles: [], guest: true });
+}
+
+/** The site's contractor guests whose access stands, by name, to assign (#176). */
+export function siteGuestsToAssign<P extends SitePerson>(
+  people: readonly P[],
+): P[] {
+  return people
+    .filter((p) => p.guest && p.active)
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function listOf<T>(

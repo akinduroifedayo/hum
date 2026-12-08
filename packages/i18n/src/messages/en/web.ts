@@ -1114,6 +1114,51 @@ export const web = {
   "web.auth-copy.authCopy.signedOutHelp":
     "You signed out. Sign in again when you’re ready.",
   "web.auth-copy.authCopy.sessionEndedTitle": "Your session ended",
+  "web.auth-copy.authCopy.guestEndedTitle": "Your guest access ended",
+  "web.guest-copy.guestCopy.today": "Today",
+  "web.guest-copy.guestCopy.account": "Your account",
+  "web.guest-copy.guestCopy.badge": "Guest",
+  "web.guest-copy.guestCopy.working": "Working on",
+  "web.guest-copy.guestCopy.upNext": "Up next",
+  "web.guest-copy.guestCopy.waiting": "Complete, waiting to be closed",
+  "web.guest-copy.guestCopy.none": "No work orders assigned",
+  "web.guest-copy.guestCopy.loading": "Loading your assigned work orders",
+  "web.guest-copy.guestCopy.retry": "Try again",
+  "web.guest-copy.guestCopy.loadFailed": "Your work didn’t load.",
+  "web.guest-copy.guestCopy.reconnect":
+    "No connection. Reconnect to see your work orders.",
+  "web.guest-copy.guestCopy.start": "Start work",
+  "web.guest-copy.guestCopy.startTimer": "Start my timer",
+  "web.guest-copy.guestCopy.stopTimer": "Stop my timer",
+  "web.guest-copy.guestCopy.yourTime": "Your time: {minutes} min",
+  "web.guest-copy.guestCopy.accessTitle": "Guest access",
+  "web.guest-copy.guestCopy.accessBody":
+    "You see only the work orders assigned to you. Your access ends after {day}, or when your last assigned work order is closed.",
+  "web.guest-copy.guestCopy.timeWorked": "Time worked",
+  "web.guest-copy.guestCopy.photos": "Photos",
+  "web.guest-copy.guestCopy.noPhotos": "No floor photos yet",
+  "web.guest-copy.guestCopy.addPhoto": "Add photo",
+  "web.guest-copy.guestCopy.photoAdded": "Photo uploaded and verified",
+  "web.guest-copy.guestCopy.retryPhoto": "Retry photo upload",
+  "web.guest-copy.guestCopy.photoUnreadable":
+    "That file isn’t a photo Hum can read. Choose a JPEG, PNG or HEIC.",
+  "web.guest-copy.guestCopy.photoTooLarge":
+    "That photo is larger than this site takes.",
+  "web.guest-copy.guestCopy.refused":
+    "Hum didn’t take that. Reload and try again.",
+  "web.guest-copy.guestCopy.back": "Back to Today",
+  "web.guest-copy.guestCopy.site": "Contractor at {site}",
+  "web.guest-copy.guestCopy.endsOn":
+    "Your access ends after {day}, or when your last assigned work order is closed.",
+  "web.guest-copy.guestCopy.boundary":
+    "You see only the work orders assigned to you.",
+  "web.guest-copy.guestCopy.signOut": "Sign out",
+  "web.auth-copy.authCopy.guestEndedHelp.end_date":
+    "Your end date has passed. Ask the person who invited you if you need more time.",
+  "web.auth-copy.authCopy.guestEndedHelp.last_work_closed":
+    "Your last assigned work order was closed. Ask the person who invited you if there is more work.",
+  "web.auth-copy.authCopy.guestEndedHelp.ended_by_person":
+    "Your access was ended. Ask the person who invited you if you need it again.",
   "web.auth-copy.authCopy.sessionEndedHelp":
     "This device hasn’t connected to Hum for 30 days. Sign in to {organisation} again to carry on.",
   "web.auth-copy.authCopy.notYou": "Not {firstName}?",
@@ -1399,6 +1444,9 @@ export const web = {
   "web.close-out-copy.closeOutCopy.complete": "Complete",
   "web.close-out-copy.closeOutCopy.completing": "Completing…",
   "web.close-out-copy.closeOutCopy.cancel": "Cancel",
+  "web.close-out-copy.closeOutCopy.saveForLater": "Save for later",
+  "web.close-out-copy.closeOutCopy.savedForLater":
+    "Close-out saved. Mark Complete when the work is done.",
   "web.close-out-copy.closeOutCopy.reviewer":
     "{name} reviews and closes it after.",
   "web.close-out-copy.closeOutCopy.aSupervisor":
@@ -2681,6 +2729,23 @@ export const web = {
   "web.people-copy.peopleCopy.lockedBody":
     "Too many wrong passwords. It unlocks by itself at {time}.",
   "web.people-copy.peopleCopy.lockedBadge": "Locked",
+  "web.people-copy.peopleCopy.guestBadge": "Guest",
+  "web.people-copy.peopleCopy.guests": "Guests",
+  "web.people-copy.peopleCopy.guestAt": "Contractor guest at {site}",
+  "web.people-copy.peopleCopy.guestEndsOn":
+    "Access ends after {day}, or when their last assigned work order is closed.",
+  "web.people-copy.peopleCopy.guestEndedTitle": "Guest access ended {day}",
+  "web.people-copy.peopleCopy.guestEndedReason.end_date":
+    "Their end date passed. Their work and history stay.",
+  "web.people-copy.peopleCopy.guestEndedReason.last_work_closed":
+    "Their last assigned work order was closed. Their work and history stay.",
+  "web.people-copy.peopleCopy.guestEndedReason.ended_by_person":
+    "An Admin ended their access. Their work and history stay.",
+  "web.people-copy.peopleCopy.guestNoRoles":
+    "A guest holds no role. They see only the work orders assigned to them.",
+  "web.people-copy.peopleCopy.guestNewEndDate": "New end date",
+  "web.people-copy.peopleCopy.guestNewEndDateHelp":
+    "Restoring needs an end date of today or later at this site.",
   "web.people-copy.peopleCopy.unlockNow": "Unlock now",
   "web.people-copy.peopleCopy.unlockSooner":
     "An Admin for all of {first}’s sites can unlock it sooner.",
@@ -3950,6 +4015,36 @@ export const web = {
   "web.work-orders-copy.workOrdersCopy.otherTechnicians": "Other technicians",
   "web.work-orders-copy.workOrdersCopy.noWorkers":
     "No one at this site starts work yet.",
+  "web.work-orders-copy.workOrdersCopy.contractors": "Contractors",
+  "web.work-orders-copy.workOrdersCopy.noContractors":
+    "No contractor guests at this site yet.",
+  "web.work-orders-copy.workOrdersCopy.guestBadge": "Guest",
+  "web.work-orders-copy.workOrdersCopy.inviteGuest":
+    "Invite a contractor as a guest",
+  "web.work-orders-copy.workOrdersCopy.inviteGuestHelp":
+    "They see only the work orders assigned to them, until the end date you choose.",
+  "web.work-orders-copy.workOrdersCopy.guestName": "Name",
+  "web.work-orders-copy.workOrdersCopy.guestEmail": "Email",
+  "web.work-orders-copy.workOrdersCopy.guestEndsOn": "Access ends after",
+  "web.work-orders-copy.workOrdersCopy.guestEndsOnHelp":
+    "Or when their last assigned work order is closed, whichever comes first.",
+  "web.work-orders-copy.workOrdersCopy.sendGuestInvite": "Invite guest",
+  "web.work-orders-copy.workOrdersCopy.cancelGuestInvite": "Cancel",
+  "web.work-orders-copy.workOrdersCopy.copyInviteLink": "Copy invite link",
+  "web.work-orders-copy.workOrdersCopy.guestInvited":
+    "{name} is invited and ticked below. Send them the link to set a password.",
+  "web.work-orders-copy.workOrdersCopy.guestAlready":
+    "{name} is already a guest here and is now ticked below.",
+  "web.work-orders-copy.workOrdersCopy.guestEmailTaken":
+    "Someone in Hum already has this email. An Admin can find them in People & roles.",
+  "web.work-orders-copy.workOrdersCopy.guestNameBlank": "Type their name.",
+  "web.work-orders-copy.workOrdersCopy.guestEmailBad":
+    "Type an email like name@company.com.",
+  "web.work-orders-copy.workOrdersCopy.guestDateBlank": "Choose an end date.",
+  "web.work-orders-copy.workOrdersCopy.guestDatePassed":
+    "Choose today or a later day.",
+  "web.work-orders-copy.workOrdersCopy.guestInviteRefused":
+    "Hum didn’t take the invite. Check the connection and try again.",
   "web.work-orders-copy.workOrdersCopy.crew": "Crew",
   "web.work-orders-copy.workOrdersCopy.noCrew": "No crew",
   "web.work-orders-copy.workOrdersCopy.day": "Day",

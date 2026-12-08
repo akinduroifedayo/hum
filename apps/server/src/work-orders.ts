@@ -13,6 +13,8 @@ import {
   defaultPrioritySetting,
   editableWorkOrderFields,
   finishBy,
+  type GuestWork,
+  guestView,
   type HoldCommand,
   type HoldReasonInput,
   type HoldReasons,
@@ -76,11 +78,14 @@ import {
 import pg, { type Pool, type PoolClient } from "pg";
 import {
   actAs,
+  guestAssigned,
   type HeldRoles,
   heldList,
   mayDo,
   rolesAt,
+  rolesOnWorkOrder,
   siteVisibleTo,
+  workOrderVisibleTo,
 } from "./access.ts";
 import { createDowntimeService } from "./asset-downtime.ts";
 import {
@@ -145,6 +150,8 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
     personId: string,
     id: string,
   ): Promise<WorkOrderDetail | WorkOrderError>;
+  /** A guest's Today (#176): the work orders assigned to them; none for anyone else. */
+  guestWork(personId: string): Promise<GuestWork>;
   create(
     personId: string,
     siteId: string,
@@ -197,6 +204,15 @@ export interface WorkOrdersService extends ScheduleService, WeekLockService {
   closeOutSetting(
     personId: string,
     siteId: string,
+  ): Promise<CloseOutSetting | WorkOrderError>;
+  /**
+   * The close-out setting of a work order's site, to whoever may reach the
+   * work order: its site's readers, and a guest assigned to it (#176), who
+   * reads no other site setting.
+   */
+  closeOutSettingFor(
+    personId: string,
+    workOrderId: string,
   ): Promise<CloseOutSetting | WorkOrderError>;
   saveCloseOutSetting(
     personId: string,
@@ -310,6 +326,28 @@ async function readDetail(db: Db, id: string): Promise<WorkOrderDetail> {
     late_closeout: await lateCloseOutsOf(db, id),
     closeout_draft: await readDraft(db, id),
     closeout_ai_fields: await aiFieldsOf(db, id),
+  };
+}
+
+/**
+ * The work order as a guest assigned to it reads it (#176): its record,
+ * photos, recordings and close-out, and of its time and late entries only
+ * their own. No other person on it, no status history, no holds.
+ */
+async function readGuestDetail(
+  db: Db,
+  id: string,
+  guestId: string,
+): Promise<WorkOrderDetail> {
+  const full = await readDetail(db, id);
+  return {
+    ...full,
+    work_order: guestView(full.work_order, guestId),
+    events: [],
+    holds: [],
+    time: full.time.filter((t) => t.person_id === guestId),
+    late_time: full.late_time.filter((l) => l.person_id === guestId),
+    late_closeout: full.late_closeout.filter((l) => l.person_id === guestId),
   };
 }
 
@@ -515,7 +553,7 @@ export async function applyWorkOrderCommand(
     `SELECT w.site_id, w.status, w.readiness, w.work_type, w.lead_id, w.assignee_ids, w.crew_id,
        w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id
      FROM work_order w JOIN site s ON s.id = w.site_id
-     WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}
+     WHERE w.id = $2::uuid AND ${workOrderVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
     [personId, id],
   );
@@ -523,7 +561,12 @@ export async function applyWorkOrderCommand(
   if (!current) return { error: "not_found" };
   if (siteId !== undefined && siteId !== current.site_id)
     return { error: "wrong_site" };
-  const held = await rolesAt(tx.client, personId, current.site_id);
+  // A guest assigned to it starts and completes it; every other move is
+  // a staff row the guest's grant doesn't hold (#176).
+  const held = await rolesOnWorkOrder(tx.client, personId, {
+    id,
+    site_id: current.site_id,
+  });
   if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
   const action = workOrderMoveAction[move.kind];
   if (!mayDo(held, action)) return { error: "role_refused" };
@@ -996,14 +1039,20 @@ export function createWorkOrdersService({
     personId: string,
     id: string,
   ): Promise<{ site_id: string; held: HeldRoles } | null> {
-    const res = await pool.query<{ site_id: string }>(
-      `SELECT w.site_id FROM work_order w JOIN site s ON s.id = w.site_id
-       WHERE w.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+    const res = await pool.query<{ site_id: string; guest: boolean }>(
+      `SELECT w.site_id, ${guestAssigned("w", "$1")} AS guest
+       FROM work_order w JOIN site s ON s.id = w.site_id
+       WHERE w.id = $2::uuid AND ${workOrderVisibleTo("$1")}`,
       [personId, id],
     );
-    const site = res.rows[0]?.site_id;
-    const held = site ? await readableSite(pool, personId, site) : null;
-    return site && held ? { site_id: site, held } : null;
+    const row = res.rows[0];
+    if (row?.guest)
+      return {
+        site_id: row.site_id,
+        held: { company: null, site: [], guest: true },
+      };
+    const held = row ? await readableSite(pool, personId, row.site_id) : null;
+    return row && held ? { site_id: row.site_id, held } : null;
   }
 
   return {
@@ -1088,9 +1137,27 @@ export function createWorkOrdersService({
       }
     },
 
+    async guestWork(personId) {
+      const res = await pool.query<GuestWork["work_orders"][number]>(
+        `SELECT w.id, w.code, w.title, w.status, w.priority,
+                w.scheduled_day::text AS scheduled_day,
+                coalesce(a.name, l.name) AS place
+         FROM work_order w
+         JOIN location l ON l.id = w.location_id
+         LEFT JOIN asset a ON a.id = w.asset_id
+         WHERE ${guestAssigned("w", "$1")}
+         ORDER BY w.priority, w.code, w.id`,
+        [personId],
+      );
+      return { work_orders: res.rows };
+    },
+
     async detail(personId, id) {
-      if (!(await visibleOrder(personId, id))) return { error: "not_found" };
-      return readDetail(pool, id);
+      const visible = await visibleOrder(personId, id);
+      if (!visible) return { error: "not_found" };
+      return visible.held.guest
+        ? readGuestDetail(pool, id, personId)
+        : readDetail(pool, id);
     },
 
     async create(personId, siteId, input) {
@@ -1222,6 +1289,12 @@ export function createWorkOrdersService({
       if (!(await readableSite(pool, personId, siteId)))
         return { error: "not_found" };
       return readCloseOutSetting(pool, siteId);
+    },
+
+    async closeOutSettingFor(personId, workOrderId) {
+      const visible = await visibleOrder(personId, workOrderId);
+      if (!visible) return { error: "not_found" };
+      return readCloseOutSetting(pool, visible.site_id);
     },
 
     async saveCloseOutSetting(personId, siteId, input) {

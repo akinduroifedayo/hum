@@ -1,7 +1,8 @@
 import { perLanguage } from "@hum/i18n";
 import { recordKeyAt, recordText, t } from "@hum/i18n/session";
+import { viewerMay } from "./guests.ts";
 import { isObject } from "./parse.ts";
-import { type Action, can, type Role } from "./roles.ts";
+import type { Action, Role } from "./roles.ts";
 import { mayWorkOn, type SiteCrew, type WorkOrderPlan } from "./schedule.ts";
 import type { ReasonProblem, WorkOrderStatus } from "./work-order-lifecycle.ts";
 
@@ -553,9 +554,11 @@ export function mayLogTime(
   personId: string,
   crews: readonly Pick<SiteCrew, "id" | "member_ids">[],
   roles: readonly Role[],
+  /** A guest, on work assigned to them (#176). */
+  guest = false,
 ): boolean {
   return (
-    roles.some((r) => can(r, "startAndCompleteWork")) &&
+    viewerMay({ roles, guest }, "startAndCompleteWork") &&
     mayWorkOn(plan, personId, crews, roles)
   );
 }

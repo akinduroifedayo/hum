@@ -290,6 +290,11 @@
   display: grid;
   gap: var(--space-sm);
 }
+/* A guest's restore asks for a new end date (#176). */
+.person-guest-date {
+  display: grid;
+  gap: var(--space-unit);
+}
 .person-section-head {
   display: flex;
   align-items: baseline;

@@ -35,13 +35,18 @@ export function documentsFolderName(server: string, personId: string): string {
 }
 
 /**
- * Tells the app when the server refuses the token. A 401 `session_ended`
- * means the session ended; any other 401 means signed out. A dropped
- * connection is passed on unchanged (the engine retries later).
+ * How a 401 ended the token: the session ended, a guest's access ended
+ * (#176; the app asks Hum why), or any other 401, signed out.
+ */
+export type TokenLoss = "signed_out" | "session_ended" | "guest_access_ended";
+
+/**
+ * Tells the app when the server refuses the token. A dropped connection is
+ * passed on unchanged (the engine retries later).
  */
 export function watchSession(
   transport: Transport,
-  onLost: (error: "signed_out" | "session_ended") => void,
+  onLost: (error: TokenLoss) => void,
 ): Transport {
   const watch = <A, R>(call: (request: A) => Promise<R>) =>
     watchCall(call, onLost);
@@ -54,14 +59,18 @@ export function watchSession(
 /** One call watched the way `watchSession` watches push and pull (the media routes, #160). */
 export function watchCall<A, R>(
   call: (request: A) => Promise<R>,
-  onLost: (error: "signed_out" | "session_ended") => void,
+  onLost: (error: TokenLoss) => void,
 ): (request: A) => Promise<R> {
   return async (request) => {
     try {
       return await call(request);
     } catch (err) {
       if (err instanceof TransportError && err.status === 401)
-        onLost(err.error === "session_ended" ? "session_ended" : "signed_out");
+        onLost(
+          err.error === "session_ended" || err.error === "guest_access_ended"
+            ? err.error
+            : "signed_out",
+        );
       throw err;
     }
   };

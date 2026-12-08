@@ -11,8 +11,14 @@ import {
   type AddPersonRequest,
   addPersonProblem,
   type Client,
+  type GuestEndReason,
+  type GuestError,
+  type GuestInvited,
+  type InviteGuestRequest,
   type IssuedLink,
   initials,
+  inviteGuestProblem,
+  isDay,
   isRole,
   LINK_TOKEN_BYTES,
   type LinkError,
@@ -33,21 +39,26 @@ import {
   type RoleChange,
   type RoleChangeAnswer,
   type SessionView,
+  type SiteGuest,
   type SiteRef,
   sameRoles,
+  siteToday,
   type TakenPerson,
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
+  actAs,
   actingRole,
   heldAt,
   managesAnyone,
   mayActOn,
+  mayDo,
   mayGiveCompanyRole,
   mayManagePeople,
   mayViewPerson,
   type PersonRoles,
   personRoles,
+  rolesAt,
   rolesOf,
   siteVisibleTo,
 } from "./access.ts";
@@ -94,6 +105,7 @@ export interface PeopleService {
   restore(
     actorId: string,
     personId: string,
+    endsOn?: string,
   ): Promise<PersonWithLink | PeopleError>;
   /**
    * Gives, changes or takes away one role assignment (#67). Sending the roles
@@ -105,6 +117,21 @@ export interface PeopleService {
     change: RoleChange,
   ): Promise<RoleChangeAnswer | PeopleError>;
   linkInfo(token: string): Promise<LinkInfo>;
+  /**
+   * Invites a contractor guest to the site (#176): a guest login with an
+   * invite link, no role, and an end date. Planner, Supervisor, Manager and
+   * Admin (PR #215).
+   */
+  inviteGuest(
+    actorId: string,
+    siteId: string,
+    request: InviteGuestRequest,
+  ): Promise<GuestInvited | GuestError>;
+  /** The site's guests, for those who invite or assign them, and its Admins. */
+  siteGuests(
+    actorId: string,
+    siteId: string,
+  ): Promise<{ guests: SiteGuest[] } | GuestError>;
   /**
    * Sets the password from a link and opens a session, like sign-in. A
    * `name` that differs from theirs renames them in the same step.
@@ -144,6 +171,10 @@ interface PersonRecord {
   link_expires_at: Date | null;
   link_expired: boolean;
   locked_until: Date | null;
+  login_kind: "staff" | "guest";
+  guest_site_id: string | null;
+  guest_ends_on: string | null;
+  guest_ended_reason: GuestEndReason | null;
 }
 
 /** People in the actor's organisation; `$1` is the actor. */
@@ -155,9 +186,12 @@ const PEOPLE = `
          coalesce(l.link_expires_at <= clock_timestamp(), false) AS link_expired,
          CASE WHEN p.access_ended_at IS NULL
            THEN ${lockedUntil("l.organisation_id", "l.email", "l.failures_cleared_at")}
-         END AS locked_until
+         END AS locked_until,
+         l.kind AS login_kind, g.site_id AS guest_site_id,
+         g.ends_on::text AS guest_ends_on, g.ended_reason AS guest_ended_reason
   FROM person p
   JOIN login l ON l.person_id = p.id AND l.deleted_at IS NULL
+  LEFT JOIN site_guest g ON g.person_id = p.id
   LEFT JOIN person ender ON ender.id::text = p.access_ended_by
   WHERE p.deleted_at IS NULL
     AND p.organisation_id = (SELECT organisation_id FROM person WHERE id = $1::uuid)`;
@@ -198,6 +232,7 @@ function rowFields(
     locked_until: record.locked_until?.toISOString() ?? null,
     you: record.id === actorId,
     may_act: mayAct,
+    login: record.login_kind,
   };
 }
 
@@ -306,6 +341,7 @@ async function actOnPeople(
 /** The sites where a person holds a role, or null when only a company-level Admin acts on them. */
 async function targetSites(db: Db, personId: string): Promise<string[] | null> {
   const target = await personRoles(db, personId);
+  if (target.guestSite !== null) return [target.guestSite];
   return target.company !== null || target.sites.size === 0
     ? null
     : [...target.sites.keys()];
@@ -331,8 +367,16 @@ async function readDetail(
   if ("error" in access) return access;
   const { actor, record, mayAct } = access;
   const sites = await sitesOf(db, actorId, actor, personId);
-  if (!mayViewPerson(actor, companyRole(record), sites)) return NOT_ALLOWED;
-  const editable = record.access_ended_at === null;
+  const guestSite = record.guest_site_id
+    ? await visibleSite(db, actorId, record.guest_site_id)
+    : null;
+  if (
+    !mayViewPerson(actor, companyRole(record), guestSite ? [guestSite] : sites)
+  )
+    return NOT_ALLOWED;
+  // A guest holds no role, so none is given or changed here (#176).
+  const editable =
+    record.access_ended_at === null && record.login_kind === "staff";
   return {
     ...rowFields(record, actorId, mayAct),
     // Roles change after a restore (Foundation rule 10).
@@ -348,6 +392,61 @@ async function readDetail(
     addable_sites: editable
       ? await addableSites(db, actorId, actor, sites)
       : [],
+    guest:
+      guestSite && record.guest_ends_on
+        ? {
+            site: guestSite,
+            ends_on: record.guest_ends_on,
+            ended_reason: record.access_ended_at
+              ? (record.guest_ended_reason ?? "ended_by_person")
+              : null,
+          }
+        : null,
+  };
+}
+
+async function visibleSite(
+  db: Db,
+  actorId: string,
+  siteId: string,
+): Promise<SiteRef | null> {
+  const res = await db.query<SiteRef>(
+    `SELECT s.id, s.code, s.name FROM site s
+     WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+    [actorId, siteId],
+  );
+  return res.rows[0] ?? null;
+}
+
+const GUEST_ROWS = `
+  SELECT p.id, p.name, l.password_hash IS NOT NULL AS has_password,
+         p.access_ended_at, g.ends_on::text AS ends_on, g.ended_reason
+  FROM site_guest g
+  JOIN person p ON p.id = g.person_id AND p.deleted_at IS NULL
+  JOIN login l ON l.person_id = p.id AND l.kind = 'guest' AND l.deleted_at IS NULL`;
+
+function siteGuestOf(row: {
+  id: string;
+  name: string;
+  has_password: boolean;
+  access_ended_at: Date | null;
+  ends_on: string;
+  ended_reason: GuestEndReason | null;
+}): SiteGuest {
+  return {
+    id: row.id,
+    name: row.name,
+    access: personAccess({
+      access_ended: row.access_ended_at !== null,
+      has_password: row.has_password,
+    }),
+    ends_on: row.ends_on,
+    ended: row.access_ended_at
+      ? {
+          at: row.access_ended_at.toISOString(),
+          reason: row.ended_reason ?? "ended_by_person",
+        }
+      : null,
   };
 }
 
@@ -564,7 +663,8 @@ export function createPeopleService({
            SELECT m.roles AS site_roles FROM site_member m
            WHERE m.site_id = $2::uuid AND m.person_id = people.id::text
              AND m.deleted_at IS NULL) member ON true
-         WHERE cardinality(member.site_roles) > 0 OR people.company_role IS NOT NULL`,
+         WHERE cardinality(member.site_roles) > 0 OR people.company_role IS NOT NULL
+            OR people.guest_site_id = $2::uuid`,
         [actorId, siteId],
       );
       const targets = await rolesOf(
@@ -746,7 +846,9 @@ export function createPeopleService({
       return done ?? readDetail(pool, actorId, personId);
     },
 
-    async restore(actorId, personId) {
+    async restore(actorId, personId, endsOn) {
+      if (endsOn !== undefined && !isDay(endsOn))
+        return { error: "bad_request" };
       const link = await withActor(
         pool,
         actorId,
@@ -760,6 +862,24 @@ export function createPeopleService({
             await targetSites(tx.client, personId),
           );
           if (!record.access_ended_at) return { error: "not_ended" };
+          if (record.guest_site_id && record.guest_ends_on) {
+            // A guest comes back with an end date still ahead (#176).
+            const site = await tx.client.query<{ time_zone: string }>(
+              "SELECT time_zone FROM site WHERE id = $1",
+              [record.guest_site_id],
+            );
+            const today = siteToday(
+              new Date(),
+              site.rows[0]?.time_zone ?? "UTC",
+            );
+            const ends = endsOn ?? record.guest_ends_on;
+            if (ends < today) return { error: "guest_end_date_passed" };
+            await tx.client.query(
+              `UPDATE site_guest SET ends_on = $2, ended_reason = NULL
+               WHERE person_id = $1`,
+              [personId, ends],
+            );
+          }
           await updateRecord(tx, "person", personId, {
             access_ended_at: null,
             access_ended_by: null,
@@ -785,6 +905,7 @@ export function createPeopleService({
           const access = await readPersonAccess(tx.client, actorId, personId);
           if ("error" in access) return access;
           const { actor, record } = access;
+          if (record.login_kind === "guest") return NOT_ALLOWED;
           const sites = await sitesOf(tx.client, actorId, actor, personId);
           if (!mayViewPerson(actor, companyRole(record), sites))
             return NOT_ALLOWED;
@@ -803,6 +924,98 @@ export function createPeopleService({
       const person = await readDetail(pool, actorId, personId);
       if (!("error" in person)) return { person };
       return person.error === "not_allowed" ? { person: null } : person;
+    },
+
+    async inviteGuest(actorId, siteId, request) {
+      const site = await pool.query<{
+        organisation_id: string;
+        time_zone: string;
+      }>(
+        `SELECT s.organisation_id, s.time_zone FROM site s
+         WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+        [actorId, siteId],
+      );
+      const found = site.rows[0];
+      const held = found ? await rolesAt(pool, actorId, siteId) : null;
+      if (!found || !held || !mayDo(held, "readSiteRecords")) return NOT_FOUND;
+      if (!mayDo(held, "inviteContractorGuest")) return NOT_ALLOWED;
+      const problem = inviteGuestProblem(
+        request,
+        siteToday(new Date(), found.time_zone),
+      );
+      if (problem) return { error: "invalid", ...problem };
+      const email = normaliseEmail(request.email);
+      const personId = randomUUID();
+      const added = await withActor(
+        pool,
+        actorId,
+        async (tx): Promise<{ holderId: string } | { link: IssuedLink }> => {
+          await lockEmail(tx.client, found.organisation_id, email);
+          const holder = await tx.client.query<{ person_id: string }>(
+            "SELECT person_id FROM login WHERE organisation_id = $1 AND email = $2",
+            [found.organisation_id, email],
+          );
+          const holderId = holder.rows[0]?.person_id;
+          if (holderId) return { holderId };
+          await actAs(tx, held, "inviteContractorGuest");
+          await createRecord(tx, "person", {
+            id: personId,
+            organisation_id: found.organisation_id,
+            name: request.name.trim(),
+          });
+          const { fields, link } = newLink("invite");
+          await createRecord(tx, "login", {
+            organisation_id: found.organisation_id,
+            person_id: personId,
+            email,
+            kind: "guest",
+            ...fields,
+          });
+          await createRecord(tx, "site_guest", {
+            site_id: siteId,
+            person_id: personId,
+            ends_on: request.ends_on,
+          });
+          return { link };
+        },
+      );
+      if ("holderId" in added) {
+        // One email, one person: a guest of this site is offered to assign;
+        // anyone else is named to no one but an Admin, on People.
+        const guest = await pool.query(
+          `${GUEST_ROWS} WHERE g.site_id = $1 AND p.id = $2`,
+          [siteId, added.holderId],
+        );
+        return guest.rows[0]
+          ? { error: "email_taken", guest: siteGuestOf(guest.rows[0]) }
+          : { error: "email_taken" };
+      }
+      const made = await pool.query(`${GUEST_ROWS} WHERE p.id = $1`, [
+        personId,
+      ]);
+      return { guest: siteGuestOf(made.rows[0]), link: added.link };
+    },
+
+    async siteGuests(actorId, siteId) {
+      const site = await pool.query(
+        `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
+        [actorId, siteId],
+      );
+      const held = site.rowCount ? await rolesAt(pool, actorId, siteId) : null;
+      if (!held || !mayDo(held, "readSiteRecords")) return NOT_FOUND;
+      if (
+        !mayDo(held, [
+          "inviteContractorGuest",
+          "planWorkOrders",
+          "managePeople",
+        ])
+      )
+        return NOT_ALLOWED;
+      const res = await pool.query(
+        `${GUEST_ROWS} WHERE g.site_id = $1 ORDER BY p.name, p.id`,
+        [siteId],
+      );
+      return { guests: res.rows.map(siteGuestOf) };
     },
 
     async linkInfo(token) {

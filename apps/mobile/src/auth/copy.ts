@@ -84,6 +84,17 @@ export const sessionEnded = {
   differentEmail: t("mobile.auth.copy.sessionEnded.differentEmail"),
 };
 
+/** The signed-out gate when a guest's access ended (#176), by Hum's reason. */
+export const guestEnded = {
+  title: t("mobile.auth.copy.guestEnded.title"),
+  reason: {
+    end_date: t("mobile.auth.copy.guestEnded.reason.end_date"),
+    last_work_closed: t("mobile.auth.copy.guestEnded.reason.last_work_closed"),
+    ended_by_person: t("mobile.auth.copy.guestEnded.reason.ended_by_person"),
+    unsaid: t("mobile.auth.copy.guestEnded.reason.unsaid"),
+  },
+};
+
 export const signOut = {
   title: (n: number) =>
     t("mobile.auth.copy.signOut.title.3", {

@@ -1,10 +1,27 @@
 import { parseAuthError } from "./auth.ts";
+import type { GuestEndReason } from "./guests.ts";
 
 export const SESSION_STATUS_PATH = "/api/session/status";
 export const SESSION_CHECK_MS = 5_000;
 
-export type SessionLoss = "signed_out" | "session_ended";
+/** A guest's access ended (#176), and why; it carries no record content. */
+export interface GuestAccessEnded {
+  guest_access_ended: GuestEndReason;
+}
+
+export type SessionLoss = "signed_out" | "session_ended" | GuestAccessEnded;
 export type SessionStatus = "active" | "unreachable" | SessionLoss;
+
+/** The loss a 401's error names, or null when it names none. */
+export function sessionLossOf(
+  error: ReturnType<typeof parseAuthError>,
+): SessionLoss | null {
+  if (error?.error === "signed_out" || error?.error === "session_ended")
+    return error.error;
+  if (error?.error === "guest_access_ended")
+    return { guest_access_ended: error.reason };
+  return null;
+}
 
 export async function checkSessionStatus(
   send: () => Promise<Response>,
@@ -13,8 +30,8 @@ export async function checkSessionStatus(
     const response = await send();
     if (response.status === 204) return "active";
     if (response.status === 401) {
-      const error = parseAuthError(await response.json())?.error;
-      if (error === "signed_out" || error === "session_ended") return error;
+      const loss = sessionLossOf(parseAuthError(await response.json()));
+      if (loss) return loss;
     }
   } catch {
     return "unreachable";
@@ -53,7 +70,7 @@ export function observeSession({
     inFlight = undefined;
     if (stopped) return;
     const status = request.signal.aborted ? "unreachable" : answer;
-    if (status === "signed_out" || status === "session_ended") {
+    if (status !== "active" && status !== "unreachable") {
       stop();
       onLost(status);
       return;

@@ -414,6 +414,34 @@ export const workOrderCopy = {
   shiftArchived: t("mobile.work-orders.copy.workOrderCopy.shiftArchived"),
   crewArchived: t("mobile.work-orders.copy.workOrderCopy.crewArchived"),
   noLongerHere: t("mobile.work-orders.copy.workOrderCopy.noLongerHere"),
+  guestBadge: t("mobile.work-orders.copy.workOrderCopy.guestBadge"),
+  contractors: t("mobile.work-orders.copy.workOrderCopy.contractors"),
+  inviteGuest: t("mobile.work-orders.copy.workOrderCopy.inviteGuest"),
+  inviteGuestHelp: t("mobile.work-orders.copy.workOrderCopy.inviteGuestHelp"),
+  guestName: t("mobile.work-orders.copy.workOrderCopy.guestName"),
+  guestEmail: t("mobile.work-orders.copy.workOrderCopy.guestEmail"),
+  sendGuestInvite: t("mobile.work-orders.copy.workOrderCopy.sendGuestInvite"),
+  shareGuestInvite: t("mobile.work-orders.copy.workOrderCopy.shareGuestInvite"),
+  guestInviteShared: t(
+    "mobile.work-orders.copy.workOrderCopy.guestInviteShared",
+  ),
+  guestInvited: (name: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.guestInvited", { name }),
+  guestAlready: (name: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.guestAlready", { name }),
+  guestEmailTaken: t("mobile.work-orders.copy.workOrderCopy.guestEmailTaken"),
+  guestNameBlank: t("mobile.work-orders.copy.workOrderCopy.guestNameBlank"),
+  guestEmailBad: t("mobile.work-orders.copy.workOrderCopy.guestEmailBad"),
+  guestDateBlank: t("mobile.work-orders.copy.workOrderCopy.guestDateBlank"),
+  guestDateBad: t("mobile.work-orders.copy.workOrderCopy.guestDateBad"),
+  guestDatePassed: t("mobile.work-orders.copy.workOrderCopy.guestDatePassed"),
+  guestInviteOffline: t(
+    "mobile.work-orders.copy.workOrderCopy.guestInviteOffline",
+  ),
+  guestInviteRefused: t(
+    "mobile.work-orders.copy.workOrderCopy.guestInviteRefused",
+  ),
+  guestShareTitle: t("mobile.work-orders.copy.workOrderCopy.guestShareTitle"),
   withNoLongerHere: (name: string) =>
     t("mobile.work-orders.copy.workOrderCopy.withNoLongerHere", { name }),
   noShiftThatDay: (day: string) =>

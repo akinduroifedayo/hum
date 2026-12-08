@@ -65,6 +65,7 @@ import {
   type SiteShift,
   seenMatches,
   siteCrewOf,
+  siteGuestPersonOf,
   sitePersonOf,
   siteShiftOf,
   type TimeSheet,
@@ -455,9 +456,15 @@ export function crewsOf(store: DeviceStore, siteId: string): SiteCrew[] {
   return siteRows(store, "site_crew", siteId, siteCrewOf);
 }
 
-/** Everyone who belongs to the site, by name and roles; the phone never holds their email. */
+/**
+ * Everyone who belongs to the site, by name and roles, and its contractor
+ * guests (#176); the phone never holds their email.
+ */
 export function sitePeopleOf(store: DeviceStore, siteId: string): SitePerson[] {
-  return siteRows(store, "site_member", siteId, sitePersonOf);
+  return [
+    ...siteRows(store, "site_member", siteId, sitePersonOf),
+    ...siteRows(store, "site_guest", siteId, siteGuestPersonOf),
+  ];
 }
 
 export type PlanResult =

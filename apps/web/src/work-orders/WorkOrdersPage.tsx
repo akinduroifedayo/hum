@@ -8,6 +8,7 @@ import {
   hasDayAndShift,
   historyOf,
   hoursText,
+  type InviteGuestRequest,
   isHoldable,
   isLocked,
   latestEvent,
@@ -29,6 +30,7 @@ import {
   siteClock,
   siteDayTime,
   siteStepTime,
+  siteToday,
   stepperOf,
   unmetChecks,
   urgencyLabels,
@@ -71,6 +73,7 @@ import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
 import { WorkOrderDocuments } from "../documents/WorkOrderDocuments.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
+import { createGuestsApi } from "../guest-api.ts";
 import { AssetPicture } from "../locations/AssetPicture.tsx";
 import { mediaCopy } from "../media-copy.ts";
 import {
@@ -256,13 +259,21 @@ export function WorkOrdersPage({
   const may = useCallback((a: Action) => mayHere(session, a), [session]);
   // Hidden, not greyed, for anyone who doesn't triage (`147`).
   const triages = triage !== undefined && may("triageRequests");
+  // Planner, Supervisor, Manager and Admin invite a guest where work is assigned (#176).
+  const guestsApi = useMemo(() => createGuestsApi(), []);
+  const invitesGuests = may("inviteContractorGuest");
   const plan = useMemo<PlanContext>(
     () => ({
       shifts: view?.shifts ?? [],
       crews: view?.crews ?? [],
       people: view?.people ?? [],
+      ...(invitesGuests && {
+        inviteGuest: (request: InviteGuestRequest) =>
+          guestsApi.invite(site.id, request),
+        today: siteToday(new Date(), site.time_zone),
+      }),
     }),
-    [view],
+    [view, invitesGuests, guestsApi, site.id, site.time_zone],
   );
   const roles = useMemo(
     () => [
@@ -1023,7 +1034,7 @@ export function WorkOrdersPage({
           void loadCloseOutSetting();
           checklist.reload();
         }}
-        role={confirmation.role}
+        draftRole={confirmation.role}
         mayKeepFollowUp={may("planWorkOrders")}
         speakerId={confirmation.speakerId}
         mayConfirmOwn={
@@ -2342,7 +2353,7 @@ function WorkOrderSheet({
   );
 }
 
-function UploadCard({ detail }: { detail: WorkOrderDetail }) {
+export function UploadCard({ detail }: { detail: WorkOrderDetail }) {
   const card = uploadCardOf(detail.media, detail.work_order.status);
   if (!card) return null;
   return (
@@ -2366,7 +2377,7 @@ function UploadCard({ detail }: { detail: WorkOrderDetail }) {
   );
 }
 
-function Attachments({
+export function Attachments({
   detail,
   viewer,
   onDelete,

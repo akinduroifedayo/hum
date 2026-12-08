@@ -310,6 +310,20 @@ describe("leaving a session", () => {
     );
   });
 
+  it("shows a guest's ended access with Hum's reason, keeping only the profile (#176)", () => {
+    assert.deepEqual(
+      run(
+        [{ type: "session-lost", error: { guest_access_ended: "end_date" } }],
+        signedIn,
+      ),
+      {
+        kind: "session-ended",
+        profile: { ...profile, ended: null },
+        guest: "end_date",
+      },
+    );
+  });
+
   it("goes to sign in when the server says signed_out", () => {
     const state = run(
       [{ type: "session-lost", error: "signed_out" }],
