@@ -267,7 +267,8 @@ describe("drafting a close-out from a recording (#165)", () => {
     );
     assert.equal(closed.status, 200, JSON.stringify(closed.body));
     const sent = f.sent.length;
-    await f.record(wo);
+    // A new recording after Close waits in Review with its bytes (#177).
+    await f.record(wo, { upload: false, outcome: "late" });
     assert.equal(f.sent.length, sent);
     assert.equal(await f.draftOf(wo), null);
   });

@@ -78,7 +78,9 @@ describe("every server action has an explicit permission rule (#67)", () => {
         method === "GET" ||
         path === "/api/setup" ||
         path?.startsWith("/api/auth/") ||
-        path === "/api/links/:token";
+        path === "/api/links/:token" ||
+        // A read sent as POST: it writes nothing (#177, #304).
+        route === "POST /api/sync/pull";
       assert.ok(exempt, `${route} writes with no role rule`);
     }
   });

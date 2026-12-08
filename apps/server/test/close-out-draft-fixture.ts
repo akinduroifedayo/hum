@@ -205,7 +205,17 @@ export async function setUpDrafts(options: { ai?: boolean } = {}) {
   /** Dana's recording on the work order: its create through sync, then (unless `upload` is false) its bytes. */
   const record = async (
     wo: string,
-    { upload = true, kind = "recording", size = 3000 } = {},
+    {
+      upload = true,
+      kind = "recording",
+      size = 3000,
+      outcome = "applied",
+    }: {
+      upload?: boolean;
+      kind?: string;
+      size?: number;
+      outcome?: string;
+    } = {},
   ): Promise<string> => {
     const bytes = randomBytes(size);
     const parts: Uint8Array[] = [];
@@ -235,7 +245,7 @@ export async function setUpDrafts(options: { ai?: boolean } = {}) {
       changes: [change],
     });
     const receipt = (pushed.body as { receipts?: Receipt[] }).receipts?.[0];
-    assert.equal(receipt?.outcome, "applied", JSON.stringify(receipt));
+    assert.equal(receipt?.outcome, outcome, JSON.stringify(receipt));
     if (upload)
       for (const [i, part] of parts.entries()) {
         const put = await call(
