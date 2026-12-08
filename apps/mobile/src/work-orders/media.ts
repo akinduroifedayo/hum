@@ -187,6 +187,7 @@ export interface AttachmentRow {
   peaks: number[] | null;
   /** AI rule 9: the speaker and the site's Supervisors, Managers and Admins. */
   mayPlay: boolean;
+  playRestricted: boolean;
   pill: Pill;
   /** WO rule 20: `Marked missing by Sam Kim, Supervisor · 15:40`, while the mark stands. */
   missing: string | null;
@@ -232,6 +233,8 @@ export function attachmentsOf(
           );
     // A row with no author yet is this person's own, not yet sent.
     const speaker = media.created_by || who.personId;
+    const playRestricted =
+      recording && !mayPlayRecording(who.roles, speaker, who.personId);
     return [
       {
         id: item.id,
@@ -240,16 +243,19 @@ export function attachmentsOf(
         verified: item.verified,
         length,
         durationMs: recording ? (media.duration_ms ?? null) : null,
-        peaks: recording ? peaksOf(item.data.peaks) : null,
+        peaks: recording && !playRestricted ? peaksOf(item.data.peaks) : null,
         mayPlay:
-          recording &&
-          (item.path !== null || item.verified) &&
-          mayPlayRecording(who.roles, speaker, who.personId),
+          recording && (item.path !== null || item.verified) && !playRestricted,
+        playRestricted,
         pill,
         missing,
         missingReason,
         label: [
-          length ? words.voiceNoteRow(length) : words.photo,
+          length
+            ? playRestricted
+              ? words.restrictedRecording(length)
+              : words.voiceNoteRow(length)
+            : words.photo,
           pill.label,
           pill.reason,
           missing,
@@ -311,7 +317,7 @@ export function playbackText(
     !player ||
     player.currentTime <= 0 ||
     player.didJustFinish ||
-    player.currentTime >= player.duration
+    player.currentTime > player.duration
   )
     return length;
   return words.playbackPosition(

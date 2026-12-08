@@ -309,13 +309,18 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
   });
 
   it("lets the speaker and the site's Supervisors, Managers and Admins play a recording, and shows the rest its length only", () => {
-    const sams = item({ verified: true, sync: "synced" });
+    const peaks = Array.from({ length: 48 }, () => 0.5);
+    const sams = item({ verified: true, sync: "synced", data: { peaks } });
     const row = (role: Role, personId = ME) =>
       attachmentsOf([sams], who(role, personId), "complete", DALLAS).rows[0];
     assert.equal(row("Technician")?.length, "0:42");
     assert.equal(row("Technician")?.mayPlay, false);
+    assert.equal(row("Technician")?.playRestricted, true);
+    assert.equal(row("Technician")?.peaks, null);
+    assert.match(row("Technician")?.label ?? "", /^Recording 0:42/);
     assert.equal(row("Planner")?.mayPlay, false);
     assert.equal(row("Technician", SAM)?.mayPlay, true);
+    assert.deepEqual(row("Technician", SAM)?.peaks, peaks);
     for (const role of ["Supervisor", "Manager", "Admin"] as const)
       assert.equal(row(role)?.mayPlay, true);
   });
@@ -434,7 +439,7 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
     assert.equal(sending?.pill.label, "Uploading");
     assert.equal(
       sending?.label,
-      "Voice note, 0:42, Uploading, Marked missing by Sam Kim, Supervisor · 15:40, “Phone lost on the line”",
+      "Recording 0:42, Uploading, Marked missing by Sam Kim, Supervisor · 15:40, “Phone lost on the line”",
     );
     assert.equal(row({ sync: "synced", verified: true })?.missing, null);
   });
@@ -541,7 +546,8 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
     assert.equal(playbackText("0:40", at(12.7)), "0:12 / 0:40");
     assert.equal(playbackText("0:40", at(39.9)), "0:39 / 0:40");
     assert.equal(playbackText("0:40", at(40.2, true)), "0:40");
-    assert.equal(playbackText("0:40", at(40.2)), "0:40");
+    assert.equal(playbackText("0:40", at(40.2)), "0:40 / 0:40");
+    assert.equal(playbackText("0:40", at(40.3)), "0:40");
   });
 
   it("keeps out the words the glossary bans", () => {

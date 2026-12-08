@@ -276,10 +276,13 @@ export function Attachments({
   };
   const [asked, setAsked] = useState<{ id: string; at: number } | null>(null);
   const [failedId, setFailedId] = useState<string | null>(null);
+  const pendingSeek = useRef<number | null>(null);
   const load = (row: AttachmentRow): boolean => {
     if (playingId === row.id && failedId !== row.id) return true;
     const source = sourceOf(row, media);
     if (!source) return false;
+    pendingSeek.current = null;
+    player.pause();
     player.replace(source);
     setPlayingId(row.id);
     setFailedId(null);
@@ -302,8 +305,16 @@ export function Attachments({
   };
   const seek = (row: AttachmentRow, ms: number) => {
     if (!load(row)) return;
-    void player.seekTo(ms / 1000);
+    if (player.isLoaded) void player.seekTo(ms / 1000);
+    else pendingSeek.current = ms / 1000;
   };
+  useEffect(() => {
+    const seconds = pendingSeek.current;
+    if (!playingId || !playing.isLoaded || !player.isLoaded || seconds === null)
+      return;
+    pendingSeek.current = null;
+    void player.seekTo(seconds);
+  }, [player, playing.isLoaded, playingId]);
   // A play that never loads, or a player that reports a failure, shows
   // `Couldn't play this recording.` under its row (#282).
   useEffect(() => {
@@ -638,7 +649,7 @@ function RecordingRow({
   const ended =
     !player ||
     player.didJustFinish ||
-    (player.duration > 0 && player.currentTime >= player.duration);
+    (player.duration > 0 && player.currentTime > player.duration);
   const durationMs =
     player && player.duration > 0
       ? Math.round(player.duration * 1000)
@@ -689,7 +700,7 @@ function RecordingRow({
               color={colors.textPrimary}
             />
           </Press>
-        ) : (
+        ) : row.playRestricted ? null : (
           <View style={styles.play}>
             <Icon
               name={row.missing ? "mic-off" : "waveform"}
@@ -701,14 +712,21 @@ function RecordingRow({
         <View style={styles.fill}>
           <View accessible accessibilityLabel={spokenText(row.label)}>
             <HumText type="body-large" color={colors.textPrimary}>
-              {words.voiceNote}
+              {row.playRestricted
+                ? words.restrictedRecording(row.length ?? "")
+                : words.voiceNote}
             </HumText>
-            {wave && !large ? null : (
+            {row.playRestricted || (wave && !large) ? null : (
               <HumText type="meta" mono color={colors.textSecondary}>
                 {time}
               </HumText>
             )}
           </View>
+          {row.playRestricted ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {words.recordingPermission}
+            </HumText>
+          ) : null}
           {wave && !large ? (
             <View style={styles.waveLine}>
               {wave}
