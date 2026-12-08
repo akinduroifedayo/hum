@@ -1991,6 +1991,12 @@ export const mobile = {
   "mobile.people.copy.addPerson.site": "Site",
   "mobile.people.copy.addPerson.rolesAt": "Roles at {site}",
   "mobile.people.copy.addPerson.pickOneOrMore": "Pick one or more",
+  "mobile.people.copy.addPerson.requesterOrOthers":
+    "Requester alone, or one or more of the others",
+  "mobile.people.copy.addPerson.othersCleared":
+    "Requester stands alone, so the other roles at {site} were cleared.",
+  "mobile.people.copy.addPerson.requesterCleared":
+    "Requester was cleared. Members can already report a problem.",
   "mobile.people.copy.addPerson.anotherSite": "Give a role at another site",
   "mobile.people.copy.addPerson.removeSite": "Remove this site",
   "mobile.people.copy.addPerson.giveCompanyRole": "Give a company-level role",
@@ -2003,6 +2009,10 @@ export const mobile = {
   "mobile.people.copy.addPerson.problems.nameBlank": "Enter their full name.",
   "mobile.people.copy.addPerson.problems.emailBlank": "Enter their email.",
   "mobile.people.copy.addPerson.problems.noRole": "Pick at least one role.",
+  "mobile.people.copy.addPerson.problems.requesterNoSignIn":
+    "Requester is only for sites that require sign-in to make a request.",
+  "mobile.people.copy.addPerson.problems.requesterAlone":
+    "Requester can’t be combined with another role at the same site. Members can already report a problem.",
   "mobile.people.copy.addPerson.problems.duplicateSite":
     "Give each site its roles once.",
   "mobile.people.copy.addPerson.problems.emailTaken":

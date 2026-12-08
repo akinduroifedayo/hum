@@ -44,13 +44,44 @@ export const ROLE_SUMMARIES: Record<Role, string> = perLanguage(() => ({
 }));
 
 /**
- * The roles a person can be given, in the spec's order. Requester is only for
- * sites that require sign-in to make a request (Foundation rule 10), and no
- * site can require it yet.
+ * The roles a company-level role can be, in the spec's order: every built-in
+ * role but Requester, which is only ever given at a site.
  */
-export const ADD_FORM_ROLES: readonly Role[] = roles.filter(
+export const COMPANY_ROLES: readonly Role[] = roles.filter(
   (r) => r !== "Requester",
 );
+
+/**
+ * The roles the add and change forms offer at one site, in the spec's order
+ * (#287). Requester is only for a site that requires sign-in to make a
+ * request (Roles rule 7, Foundation rule 10, DESIGN *People*); elsewhere
+ * requesters have no account. `signInSites` is the view's `sign_in_sites`.
+ * A person who already holds Requester there is offered it, so it can be
+ * taken away.
+ */
+export function rolesOfferedAt(
+  signInSites: readonly string[],
+  siteId: string,
+  held: readonly Role[] = [],
+): readonly Role[] {
+  return signInSites.includes(siteId) || held.includes("Requester")
+    ? roles
+    : COMPANY_ROLES;
+}
+
+/** The sites given Requester that don't require sign-in to make a request. */
+export function requesterWithoutSignIn(
+  sites: readonly { site_id: string; roles: readonly Role[] }[],
+  signInSites: readonly string[],
+): string[] {
+  return sites
+    .filter(
+      (s) =>
+        s.roles.includes("Requester") &&
+        !signInSites.includes(s.site_id.toLowerCase()),
+    )
+    .map((s) => s.site_id.toLowerCase());
+}
 
 /** A person's live link: the token itself is shown only once, when issued. */
 export interface LinkState {
@@ -124,6 +155,12 @@ export interface PeopleView {
   people: PersonRow[];
   /** The add form offers a company-level role. */
   may_give_company_role: boolean;
+  /**
+   * The sites the signed-in person can see that require sign-in to make a
+   * request, by id: the only ones where the forms offer Requester (#287).
+   * Absent from a server before #287: none.
+   */
+  sign_in_sites: string[];
 }
 
 export interface SiteRef {
@@ -150,6 +187,8 @@ export interface PersonDetail extends Omit<PersonRow, "roles"> {
   may_edit_company_role: boolean;
   /** Sites where the signed-in person may give them roles and they hold none, by code. */
   addable_sites: SiteRef[];
+  /** As in `PeopleView`: where the role forms offer Requester (#287). */
+  sign_in_sites: string[];
   /** A guest's site and end date, and once their access ends, why (#176). */
   guest?: {
     site: SiteRef;
@@ -175,6 +214,41 @@ export interface RoleChangeAnswer {
 /** Roles once each, in the spec's order, so two lists compare as sets. */
 export function inRoleOrder(held: readonly Role[]): Role[] {
   return roles.filter((r) => held.includes(r));
+}
+
+/**
+ * A site's roles after one is tapped (#287). Requester stands alone at a site,
+ * since any member can already report: picking it clears the others, and
+ * picking another clears it.
+ */
+export function toggleSiteRole(held: readonly Role[], role: Role): Role[] {
+  if (held.includes(role)) return held.filter((r) => r !== role);
+  // i18n-ignore: a role key, not words
+  if (role === "Requester") return ["Requester"];
+  return inRoleOrder([...held.filter((r) => r !== "Requester"), role]);
+}
+
+/** Requester with another role at the same site (#287). */
+/**
+ * What a pick in the site role picker cleared, for the one polite line under
+ * the group (DESIGN.md › Requester in the role picker): picking Requester
+ * clears the member roles, picking a member role clears Requester.
+ */
+export type RoleToggleNotice = "others_cleared" | "requester_cleared";
+
+export function roleToggleNotice(
+  held: readonly Role[],
+  role: Role,
+): RoleToggleNotice | null {
+  if (held.includes(role)) return null;
+  // i18n-ignore: a role key, not words
+  if (role === "Requester") return held.length > 0 ? "others_cleared" : null;
+  // i18n-ignore: a role key, not words
+  return held.includes("Requester") ? "requester_cleared" : null;
+}
+
+export function requesterCombined(held: readonly Role[]): boolean {
+  return held.includes("Requester") && held.length > 1;
 }
 
 export function sameRoles(a: readonly Role[], b: readonly Role[]): boolean {
@@ -272,8 +346,12 @@ export type PersonProblem =
   | "bad_email"
   /** No role at any site and no company role. */
   | "no_role"
-  /** A role the add form doesn't offer (Requester). */
+  /** A role that isn't built in, or Requester as a company-level role. */
   | "bad_role"
+  /** Requester at a site that doesn't require sign-in to make a request (#287). */
+  | "requester_no_sign_in"
+  /** Requester with another role at the same site (#287). */
+  | "requester_alone"
   | "duplicate_site";
 
 /** The person already holding an email, for the offer to restore them. */
@@ -454,7 +532,7 @@ export function parseRoleChange(body: unknown): RoleChange | PeopleError {
     const from = body.from === null ? [] : readRoles([body.from]);
     if (role === "bad_request" || from === "bad_request") return bad;
     if (role === "bad_role" || from === "bad_role") return badRole;
-    if (role.some((r) => !ADD_FORM_ROLES.includes(r))) return badRole;
+    if (role.some((r) => !COMPANY_ROLES.includes(r))) return badRole;
     return { scope: "company", role: role[0] ?? null, from: from[0] ?? null };
   }
   if (body.scope !== "site") return bad;
@@ -469,8 +547,11 @@ export function parseRoleChange(body: unknown): RoleChange | PeopleError {
   const held = readRoles(body.roles);
   const from = readRoles(body.from);
   if (held === "bad_request" || from === "bad_request") return bad;
+  // Requester at a site is judged by the server, which reads the site's
+  // sign-in switch (#287).
   if (held === "bad_role" || from === "bad_role") return badRole;
-  if (held.some((r) => !ADD_FORM_ROLES.includes(r))) return badRole;
+  if (requesterCombined(held))
+    return { error: "invalid", field: "roles", problem: "requester_alone" };
   return {
     scope: "site",
     site_id: site_id.toLowerCase(),
@@ -479,9 +560,14 @@ export function parseRoleChange(body: unknown): RoleChange | PeopleError {
   };
 }
 
-/** The first problem with an add-person form, in form order. */
+/**
+ * The first problem with an add-person form, in form order. `signInSites` is
+ * the view's `sign_in_sites`; the server passes the sites' switches as it
+ * reads them.
+ */
 export function addPersonProblem(
   request: AddPersonRequest,
+  signInSites: readonly string[],
 ): { field: PersonField; problem: PersonProblem } | null {
   const name = nameProblem(request.name);
   if (name === "blank" || name === "too_long")
@@ -494,8 +580,12 @@ export function addPersonProblem(
     ...(request.company_role ? [request.company_role] : []),
   ];
   if (given.length === 0) return { field: "roles", problem: "no_role" };
-  if (given.some((r) => !ADD_FORM_ROLES.includes(r)))
+  if (request.company_role === "Requester")
     return { field: "roles", problem: "bad_role" };
+  if (requesterWithoutSignIn(request.sites, signInSites).length > 0)
+    return { field: "roles", problem: "requester_no_sign_in" };
+  if (request.sites.some((s) => requesterCombined(s.roles)))
+    return { field: "roles", problem: "requester_alone" };
   const ids = request.sites.map((s) => s.site_id.toLowerCase());
   if (new Set(ids).size !== ids.length)
     return { field: "sites", problem: "duplicate_site" };
@@ -510,6 +600,12 @@ function roleList(value: unknown, path: string): Role[] {
   if (!Array.isArray(value))
     throw new SessionViewError(`${path} is not a list`);
   return value.map((r, i) => role(r, `${path}[${i}]`));
+}
+
+function idList(value: unknown, path: string): string[] {
+  if (!Array.isArray(value))
+    throw new SessionViewError(`${path} is not a list`);
+  return value.map((id, i) => str(id, `${path}[${i}]`));
 }
 
 function access(value: unknown, path: string): PersonAccess {
@@ -605,6 +701,7 @@ export function parsePeopleView(value: unknown): PeopleView {
       body.may_give_company_role,
       "may_give_company_role",
     ),
+    sign_in_sites: idList(body.sign_in_sites ?? [], "sign_in_sites"),
   };
 }
 
@@ -632,6 +729,8 @@ export function parsePersonDetail(
       `${path}.may_edit_company_role`,
     ),
     addable_sites: siteRefs(body.addable_sites ?? [], `${path}.addable_sites`),
+    // A server from before #287 doesn't send it: Requester is offered nowhere.
+    sign_in_sites: idList(body.sign_in_sites ?? [], `${path}.sign_in_sites`),
     ...(body.guest ? { guest: guestOf(body.guest, path) } : {}),
   };
 }

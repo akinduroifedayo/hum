@@ -509,7 +509,7 @@ describe("people and access (#66, Foundation rules 1, 8 and 10)", () => {
       [
         person("Ivo", [[home, ["Requester"]]]),
         400,
-        { error: "invalid", field: "roles", problem: "bad_role" },
+        { error: "invalid", field: "roles", problem: "requester_no_sign_in" },
       ],
       [
         person("Ivo", [[home, ["Chief" as Role]]]),

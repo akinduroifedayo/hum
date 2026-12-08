@@ -43,6 +43,7 @@ import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
 import { Banner, Snackbar } from "../sites/ui";
 import type { PeopleAnswer, PeopleApi } from "./api.ts";
 import {
+  addPerson,
   endAccess,
   linkStep,
   noConnection,
@@ -61,6 +62,7 @@ import {
   type Outcome,
   outcome,
   type PeopleMemory,
+  requesterRefused,
   shareableLink,
   shortDate,
   signInLock,
@@ -235,6 +237,12 @@ export function PersonScreen({
           setNotice(roleSheet.staleRoles);
           callbacks.current.onChanged();
         }
+        return load();
+      }
+      // Sign-in was turned off at the site since the screen loaded: the
+      // reload drops Requester from what the sheet offers (#287).
+      if (requesterRefused(answer)) {
+        setNotice(addPerson.problems.requesterNoSignIn);
         return load();
       }
       if (!settle(result, action)) return;

@@ -1,5 +1,5 @@
 import { t } from "@hum/i18n/web";
-import type { PersonField, PersonProblem } from "@hum/session";
+import type { PersonField, PersonProblem, Role } from "@hum/session";
 import { setupProblemMessage } from "./auth-copy.ts";
 
 /** The actions in `Your roles at <Site> no longer let you <action>.` */
@@ -148,6 +148,15 @@ export const peopleCopy = {
   site: t("web.people-copy.peopleCopy.site"),
   rolesAt: (site: string) => t("web.people-copy.peopleCopy.rolesAt", { site }),
   pickOneOrMore: t("web.people-copy.peopleCopy.pickOneOrMore"),
+  /** The aside over a site's roles: Requester stands alone where it's offered (#287). */
+  siteRolesAside: (offered: readonly Role[]) =>
+    // i18n-ignore: a role key, not words
+    offered.includes("Requester")
+      ? t("web.people-copy.peopleCopy.requesterOrOthers")
+      : t("web.people-copy.peopleCopy.pickOneOrMore"),
+  othersCleared: (site: string) =>
+    t("web.people-copy.peopleCopy.othersCleared", { site }),
+  requesterCleared: t("web.people-copy.peopleCopy.requesterCleared"),
   giveAnotherSite: t("web.people-copy.peopleCopy.giveAnotherSite"),
   giveCompanyRole: t("web.people-copy.peopleCopy.giveCompanyRole"),
   pickOne: t("web.people-copy.peopleCopy.pickOne"),
@@ -226,6 +235,8 @@ const blank: Partial<Record<PersonField, string>> = {
 const problems: Partial<Record<PersonProblem, string>> = {
   no_role: t("web.people-copy.problems.no_role"),
   bad_role: t("web.people-copy.problems.bad_role"),
+  requester_no_sign_in: t("web.people-copy.problems.requester_no_sign_in"),
+  requester_alone: t("web.people-copy.problems.requester_alone"),
   duplicate_site: t("web.people-copy.problems.duplicate_site"),
 };
 

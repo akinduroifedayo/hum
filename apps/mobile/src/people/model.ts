@@ -50,6 +50,15 @@ export function outcome<T>(answer: PeopleAnswer<T>): Outcome<T> {
   }
 }
 
+/** The answer refuses Requester at a site that doesn't require sign-in (#287). */
+export function requesterRefused<T>(answer: PeopleAnswer<T>): boolean {
+  return (
+    answer.kind === "refused" &&
+    answer.error.error === "invalid" &&
+    answer.error.problem === "requester_no_sign_in"
+  );
+}
+
 /**
  * The people lists and pages loaded this session, kept in memory only, so
  * that with no connection or a failed load the last ones still show.

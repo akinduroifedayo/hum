@@ -49,6 +49,7 @@ const owen: PersonDetail = {
   may_end: true,
   may_edit_company_role: true,
   addable_sites: [],
+  sign_in_sites: [],
 };
 
 const link = {
@@ -91,7 +92,11 @@ describe("people API client", () => {
     const answer = await createPeopleApi(fetchImpl).list(SITE);
     assert.deepEqual(answer, {
       ok: true,
-      value: { people: [owenRow], may_give_company_role: false },
+      value: {
+        people: [owenRow],
+        may_give_company_role: false,
+        sign_in_sites: [],
+      },
     });
     assert.deepEqual(sent, [
       { url: `/api/people?site=${SITE}`, method: "GET", body: undefined },

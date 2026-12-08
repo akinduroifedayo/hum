@@ -1,4 +1,5 @@
 import {
+  COMPANY_ROLES,
   dayWithYear,
   mayMakeRoleEdit,
   openRoleEdit,
@@ -7,12 +8,16 @@ import {
   type Role,
   type RoleChangeAnswer,
   type RoleEdit,
+  type RoleToggleNotice,
   roleEditChange,
   roleName,
+  rolesOfferedAt,
+  roleToggleNotice,
   type Site,
   signInLockedUntil,
   siteClock,
   siteToday,
+  toggleSiteRole,
 } from "@hum/session";
 import { iconSize, peopleStyle } from "@hum/tokens";
 import {
@@ -27,9 +32,14 @@ import {
 import { firstName } from "../device.ts";
 import { linkUrl } from "../links.ts";
 import type { PeopleApi, PeopleFailure, PeopleResult } from "../people-api.ts";
-import { peopleCopy, refusedAction } from "../people-copy.ts";
+import {
+  peopleCopy,
+  personProblemMessage,
+  refusedAction,
+} from "../people-copy.ts";
 import {
   abilities,
+  editAtSite,
   openPersonPage,
   type PersonAction,
   personPageReducer,
@@ -124,6 +134,12 @@ function RoleEditor({
   onSave: (edit: RoleEdit) => void;
   onCancel: () => void;
 }) {
+  // What the last pick cleared (#287); it goes at the next change or save.
+  const [cleared, setCleared] = useState<RoleToggleNotice | null>(null);
+  const saveEdit = (next: RoleEdit) => {
+    setCleared(null);
+    onSave(next);
+  };
   const actions = (save: boolean, canRemoveSiteRoles = false) => (
     <div className="role-editor-actions">
       {canRemoveSiteRoles ? (
@@ -132,7 +148,7 @@ function RoleEditor({
           className="hum-btn hum-btn--secondary is-destructive-outline"
           disabled={busy}
           onClick={() =>
-            edit.scope === "site" && onSave({ ...edit, roles: [] })
+            edit.scope === "site" && saveEdit({ ...edit, roles: [] })
           }
         >
           {peopleCopy.removeSiteRoles}
@@ -152,7 +168,7 @@ function RoleEditor({
         disabled={!save}
         aria-busy={busy}
         onClick={() => {
-          if (!busy) onSave(edit);
+          if (!busy) saveEdit(edit);
         }}
       >
         {busy ? <span className="hum-spinner" aria-hidden="true" /> : null}
@@ -168,6 +184,7 @@ function RoleEditor({
           aside={peopleCopy.companyRoleAside}
           type="radio"
           name={`company-role-${person.id}`}
+          roles={COMPANY_ROLES}
           picked={edit.role ? [edit.role] : []}
           onPick={(role) => onEdit({ ...edit, role })}
           onRemove={
@@ -181,29 +198,40 @@ function RoleEditor({
     person.sites.find((s) => s.id === edit.site_id) ??
     person.addable_sites.find((s) => s.id === edit.site_id);
   if (!site) return null;
+  const offered = rolesOfferedAt(person.sign_in_sites, site.id, edit.from);
   return (
     <div className="role-editor">
       {edit.adding ? (
         <SitePicker
           value={edit.site_id}
           sites={person.addable_sites}
-          onPick={(site_id) => onEdit({ ...edit, site_id })}
+          onPick={(site_id) => {
+            setCleared(null);
+            onEdit(editAtSite(edit, site_id, person.sign_in_sites));
+          }}
         />
       ) : null}
       <RolePicker
         title={peopleCopy.rolesAt(site.name)}
-        aside={peopleCopy.pickOneOrMore}
+        aside={peopleCopy.siteRolesAside(offered)}
         type="checkbox"
         name={`roles-${person.id}-${site.id}`}
+        roles={offered}
         picked={edit.roles}
-        onPick={(role) =>
+        notice={
+          cleared === "others_cleared"
+            ? peopleCopy.othersCleared(site.name)
+            : cleared === "requester_cleared"
+              ? peopleCopy.requesterCleared
+              : null
+        }
+        onPick={(role) => {
+          setCleared(roleToggleNotice(edit.roles, role));
           onEdit({
             ...edit,
-            roles: edit.roles.includes(role)
-              ? edit.roles.filter((r) => r !== role)
-              : [...edit.roles, role],
-          })
-        }
+            roles: toggleSiteRole(edit.roles, role),
+          });
+        }}
       />
       {person.company_role && edit.from.length > 0 ? (
         <p className="person-note">{peopleCopy.companyRoleStillApplies}</p>
@@ -594,8 +622,19 @@ export function PersonPage({
         } else
           onChanged("person" in value ? (value.person as PersonDetail) : value);
       } else {
-        if (result.error.error === "roles_changed") {
-          notify(peopleCopy.staleRoles);
+        const failure = result.error;
+        if (
+          failure.error === "roles_changed" ||
+          (failure.error === "invalid" &&
+            failure.problem === "requester_no_sign_in")
+        ) {
+          // Sign-in may have been turned off at the site since the page
+          // loaded: reloading drops Requester from what it offers (#287).
+          notify(
+            failure.error === "invalid"
+              ? personProblemMessage(failure.field, failure.problem)
+              : peopleCopy.staleRoles,
+          );
           void load().then((person) => {
             if (person) onChanged(person);
           });

@@ -1,10 +1,15 @@
 import {
-  inRoleOrder,
+  COMPANY_ROLES,
   type PersonDetail,
   type RoleEdit,
+  type RoleToggleNotice,
+  rolesOfferedAt,
+  roleToggleNotice,
   sameRoles,
+  toggleSiteRole,
 } from "@hum/session";
 import { nativeSheet, radius, spacing } from "@hum/tokens";
+import { useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { SheetInsets, useBottomInset } from "../shell/frame";
 import { HumText, ShellProvider, useShell } from "../shell/ui";
@@ -36,6 +41,12 @@ export function RolesSheet({
 }) {
   const { colors, platform, scheme } = useShell();
   const bottomInset = useBottomInset();
+  // What the last pick cleared (#287); it goes at the next change or save.
+  const [cleared, setCleared] = useState<RoleToggleNotice | null>(null);
+  const saveEdit = (next: RoleEdit) => {
+    setCleared(null);
+    onSave(next);
+  };
   const ios = platform === "ios";
   const background =
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
@@ -44,6 +55,10 @@ export function RolesSheet({
       ? (person.sites.find((s) => s.id === edit.site_id) ??
         person.addable_sites.find((s) => s.id === edit.site_id))
       : undefined;
+  const offered =
+    edit.scope === "site"
+      ? rolesOfferedAt(person.sign_in_sites, edit.site_id, edit.from)
+      : COMPANY_ROLES;
   const title =
     edit.scope === "company"
       ? roleSheet.changeCompany
@@ -60,7 +75,7 @@ export function RolesSheet({
       strong
       align="end"
       disabled={!live || busy || !changed}
-      onPress={() => onSave(edit)}
+      onPress={() => saveEdit(edit)}
     />
   );
 
@@ -111,6 +126,7 @@ export function RolesSheet({
             />
             <RoleList
               single
+              roles={COMPANY_ROLES}
               chosen={edit.role ? [edit.role] : []}
               onToggle={(role) => onEdit({ ...edit, role })}
             />
@@ -128,18 +144,25 @@ export function RolesSheet({
           <View style={styles.section}>
             <SectionTitle
               title={addPerson.rolesAt(site?.name ?? "")}
-              aside={addPerson.pickOneOrMore}
+              aside={addPerson.siteRolesAside(offered)}
             />
             <RoleList
+              roles={offered}
               chosen={edit.roles}
-              onToggle={(role) =>
+              notice={
+                cleared === "others_cleared"
+                  ? addPerson.othersCleared(site?.name ?? "")
+                  : cleared === "requester_cleared"
+                    ? addPerson.requesterCleared
+                    : null
+              }
+              onToggle={(role) => {
+                setCleared(roleToggleNotice(edit.roles, role));
                 onEdit({
                   ...edit,
-                  roles: edit.roles.includes(role)
-                    ? edit.roles.filter((r) => r !== role)
-                    : inRoleOrder([...edit.roles, role]),
-                })
-              }
+                  roles: toggleSiteRole(edit.roles, role),
+                });
+              }}
             />
             {edit.from.length === 0 ? null : (
               <Card>
@@ -149,7 +172,7 @@ export function RolesSheet({
                   busy={busy}
                   label={roleSheet.removeSiteRoles}
                   onPress={() => {
-                    if (live) onSave({ ...edit, roles: [] });
+                    if (live) saveEdit({ ...edit, roles: [] });
                   }}
                 />
               </Card>

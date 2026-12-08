@@ -1,11 +1,22 @@
 import {
+  COMPANY_ROLES,
   initials,
   type PersonWithLink,
+  type RoleToggleNotice,
+  rolesOfferedAt,
+  roleToggleNotice,
   type Site,
   type TakenPerson,
 } from "@hum/session";
 import { iconSize } from "@hum/tokens";
-import { type FormEvent, useEffect, useId, useReducer, useRef } from "react";
+import {
+  type FormEvent,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { Field, SheetNote } from "../auth/Field.tsx";
 import { authCopy } from "../auth-copy.ts";
 import { firstName } from "../device.ts";
@@ -118,6 +129,7 @@ export function AddPerson({
   sites,
   organisation,
   mayGiveCompanyRole,
+  signInSites,
   online,
   api,
   onDone,
@@ -129,6 +141,8 @@ export function AddPerson({
   sites: readonly Site[];
   organisation: string;
   mayGiveCompanyRole: boolean;
+  /** The view's `sign_in_sites`: where Requester is offered (#287). */
+  signInSites: readonly string[];
   online: boolean;
   api: PeopleApi;
   onDone: (outcome: AddOutcome) => void;
@@ -138,7 +152,9 @@ export function AddPerson({
   const titleId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const sending = useRef(false);
-  const [form, dispatch] = useReducer(addFormReducer, site.id, openAddForm);
+  const [form, dispatch] = useReducer(addFormReducer, undefined, () =>
+    openAddForm(site.id, signInSites),
+  );
   const { values, status } = form;
   const editing = status.kind === "editing" ? status : null;
   const problem = editing?.problem ?? null;
@@ -179,8 +195,34 @@ export function AddPerson({
       });
   };
 
+  // The one line under a site's roles saying what the last pick cleared
+  // (#287); it goes at the next change, submit or cancel.
+  const [cleared, setCleared] = useState<{
+    index: number;
+    notice: RoleToggleNotice;
+  } | null>(null);
+  const change = (event: Parameters<typeof addFormReducer>[1]) => {
+    const notice =
+      event.type === "role_toggled"
+        ? roleToggleNotice(values.sites[event.index]?.roles ?? [], event.role)
+        : null;
+    setCleared(
+      notice && event.type === "role_toggled"
+        ? { index: event.index, notice }
+        : null,
+    );
+    dispatch(event);
+  };
+  const noticeAt = (index: number, siteId: string) =>
+    cleared?.index !== index
+      ? null
+      : cleared.notice === "others_cleared"
+        ? peopleCopy.othersCleared(siteName(siteId))
+        : peopleCopy.requesterCleared;
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    setCleared(null);
     if (taken?.person?.access === "ended")
       send({ type: "restore_started", online });
     else send({ type: "submitted", online });
@@ -241,7 +283,7 @@ export function AddPerson({
                 readOnly={busy}
                 value={values.name}
                 onChange={(e) =>
-                  dispatch({
+                  change({
                     type: "edited",
                     field: "name",
                     value: e.target.value,
@@ -261,7 +303,7 @@ export function AddPerson({
                 readOnly={busy}
                 value={values.email}
                 onChange={(e) =>
-                  dispatch({
+                  change({
                     type: "edited",
                     field: "email",
                     value: e.target.value,
@@ -290,23 +332,27 @@ export function AddPerson({
                         s.id === row.site_id || left.some((l) => l.id === s.id),
                     )}
                     onPick={(siteId) =>
-                      dispatch({ type: "site_picked", index, siteId })
+                      change({ type: "site_picked", index, siteId })
                     }
                   />
                 </div>
                 <RolePicker
                   title={peopleCopy.rolesAt(siteName(row.site_id))}
-                  aside={peopleCopy.pickOneOrMore}
+                  aside={peopleCopy.siteRolesAside(
+                    rolesOfferedAt(signInSites, row.site_id),
+                  )}
                   type="checkbox"
                   name={`roles-${index}`}
+                  roles={rolesOfferedAt(signInSites, row.site_id)}
                   picked={row.roles}
+                  notice={noticeAt(index, row.site_id)}
                   onPick={(role) =>
-                    dispatch({ type: "role_toggled", index, role })
+                    change({ type: "role_toggled", index, role })
                   }
                   onRemove={
                     index === 0
                       ? undefined
-                      : () => dispatch({ type: "site_removed", index })
+                      : () => change({ type: "site_removed", index })
                   }
                 />
               </div>
@@ -317,9 +363,10 @@ export function AddPerson({
                 aside={peopleCopy.appliesEverywhere}
                 type="radio"
                 name="company-role"
+                roles={COMPANY_ROLES}
                 picked={values.companyRole ? [values.companyRole] : []}
-                onPick={(role) => dispatch({ type: "company_picked", role })}
-                onRemove={() => dispatch({ type: "company_removed" })}
+                onPick={(role) => change({ type: "company_picked", role })}
+                onRemove={() => change({ type: "company_removed" })}
               />
             ) : null}
             {rolesError ? (
@@ -337,7 +384,7 @@ export function AddPerson({
                   className="add-more-button"
                   onClick={() =>
                     left[0] &&
-                    dispatch({ type: "site_added", siteId: left[0].id })
+                    change({ type: "site_added", siteId: left[0].id })
                   }
                 >
                   <Icon id="plus" size={iconSize.compact} />
@@ -348,7 +395,7 @@ export function AddPerson({
                 <button
                   type="button"
                   className="add-more-button"
-                  onClick={() => dispatch({ type: "company_opened" })}
+                  onClick={() => change({ type: "company_opened" })}
                 >
                   <Icon id="plus" size={iconSize.compact} />
                   {peopleCopy.giveCompanyRole}

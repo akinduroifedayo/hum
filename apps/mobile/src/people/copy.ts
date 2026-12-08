@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/mobile";
+import type { Role } from "@hum/session";
 /**
  * Every word the People & roles screens show (#66, the #51 artboards). The
  * phone has no clipboard, so where the artboards say Copy it shares the link:
@@ -131,6 +132,15 @@ export const addPerson = {
   rolesAt: (site: string) =>
     t("mobile.people.copy.addPerson.rolesAt", { site }),
   pickOneOrMore: t("mobile.people.copy.addPerson.pickOneOrMore"),
+  /** The aside over a site's roles: Requester stands alone where it's offered (#287). */
+  siteRolesAside: (offered: readonly Role[]) =>
+    // i18n-ignore: a role key, not words
+    offered.includes("Requester")
+      ? t("mobile.people.copy.addPerson.requesterOrOthers")
+      : t("mobile.people.copy.addPerson.pickOneOrMore"),
+  othersCleared: (site: string) =>
+    t("mobile.people.copy.addPerson.othersCleared", { site }),
+  requesterCleared: t("mobile.people.copy.addPerson.requesterCleared"),
   anotherSite: t("mobile.people.copy.addPerson.anotherSite"),
   removeSite: t("mobile.people.copy.addPerson.removeSite"),
   giveCompanyRole: t("mobile.people.copy.addPerson.giveCompanyRole"),
@@ -146,6 +156,10 @@ export const addPerson = {
     emailBlank: t("mobile.people.copy.addPerson.problems.emailBlank"),
     noRole: t("mobile.people.copy.addPerson.problems.noRole"),
     duplicateSite: t("mobile.people.copy.addPerson.problems.duplicateSite"),
+    requesterNoSignIn: t(
+      "mobile.people.copy.addPerson.problems.requesterNoSignIn",
+    ),
+    requesterAlone: t("mobile.people.copy.addPerson.problems.requesterAlone"),
     emailTaken: (organisation: string) =>
       t("mobile.people.copy.addPerson.problems.emailTaken", { organisation }),
     failed: t("mobile.people.copy.addPerson.problems.failed"),

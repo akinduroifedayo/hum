@@ -5,7 +5,9 @@ import {
   type PersonProblem,
   type PersonWithLink,
   type Role,
+  rolesOfferedAt,
   type TakenPerson,
+  toggleSiteRole,
 } from "@hum/session";
 import { firstRun } from "../auth/copy.ts";
 import type { PeopleAnswer } from "./api.ts";
@@ -40,6 +42,8 @@ export interface AddFormState {
   companyRole: Role | null;
   problem: { field: PersonField; text: string } | null;
   status: AddStatus;
+  /** The view's `sign_in_sites`: where Requester is offered (#287). */
+  signInSites: readonly string[];
 }
 
 export type AddFormEvent =
@@ -54,7 +58,11 @@ export type AddFormEvent =
   | { type: "restore" }
   | { type: "answered"; answer: PeopleAnswer<PersonWithLink> };
 
-export function newAddForm(organisation: string, siteId: string): AddFormState {
+export function newAddForm(
+  organisation: string,
+  siteId: string,
+  signInSites: readonly string[] = [],
+): AddFormState {
   return {
     organisation,
     name: "",
@@ -64,6 +72,7 @@ export function newAddForm(organisation: string, siteId: string): AddFormState {
     companyRole: null,
     problem: null,
     status: { kind: "editing" },
+    signInSites,
   };
 }
 
@@ -90,6 +99,10 @@ function problemText(field: PersonField, problem: PersonProblem): string {
     case "no_role":
     case "bad_role":
       return p.noRole;
+    case "requester_no_sign_in":
+      return p.requesterNoSignIn;
+    case "requester_alone":
+      return p.requesterAlone;
     case "duplicate_site":
       return p.duplicateSite;
   }
@@ -183,17 +196,18 @@ export function reduceAddForm(
             ? { kind: "editing" }
             : state.status,
       };
-    case "site":
+    case "site": {
+      // A site that doesn't require sign-in takes Requester away (#287).
+      const offered = rolesOfferedAt(state.signInSites, event.siteId);
       return editGrant(state, event.index, (g) => ({
-        ...g,
         siteId: event.siteId,
+        roles: g.roles.filter((r) => offered.includes(r)),
       }));
+    }
     case "role":
       return editGrant(state, event.index, (g) => ({
         ...g,
-        roles: g.roles.includes(event.role)
-          ? g.roles.filter((r) => r !== event.role)
-          : [...g.roles, event.role],
+        roles: toggleSiteRole(g.roles, event.role),
       }));
     case "add-site":
       return {
@@ -223,7 +237,7 @@ export function reduceAddForm(
       };
     case "save": {
       if (state.status.kind === "taken") return state;
-      const found = addPersonProblem(addRequest(state));
+      const found = addPersonProblem(addRequest(state), state.signInSites);
       if (found)
         return {
           ...state,

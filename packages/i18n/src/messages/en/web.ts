@@ -2858,6 +2858,12 @@ export const web = {
   "web.people-copy.peopleCopy.site": "Site",
   "web.people-copy.peopleCopy.rolesAt": "Roles at {site}",
   "web.people-copy.peopleCopy.pickOneOrMore": "Pick one or more",
+  "web.people-copy.peopleCopy.requesterOrOthers":
+    "Requester alone, or one or more of the others",
+  "web.people-copy.peopleCopy.othersCleared":
+    "Requester stands alone, so the other roles at {site} were cleared.",
+  "web.people-copy.peopleCopy.requesterCleared":
+    "Requester was cleared. Members can already report a problem.",
   "web.people-copy.peopleCopy.giveAnotherSite": "Give a role at another site",
   "web.people-copy.peopleCopy.giveCompanyRole": "Give a company-level role",
   "web.people-copy.peopleCopy.pickOne": "Pick one",
@@ -2916,6 +2922,10 @@ export const web = {
   "web.people-copy.blank.email": "Enter their email.",
   "web.people-copy.problems.no_role": "Pick at least one role.",
   "web.people-copy.problems.bad_role": "Pick roles from the list.",
+  "web.people-copy.problems.requester_no_sign_in":
+    "Requester is only for sites that require sign-in to make a request.",
+  "web.people-copy.problems.requester_alone":
+    "Requester can’t be combined with another role at the same site. Members can already report a problem.",
   "web.people-copy.problems.duplicate_site": "Pick each site once.",
   "web.planner-week-copy.plannerWeekCopy.title": "Planner’s week",
   "web.planner-week-copy.plannerWeekCopy.tabLabel": "Planner’s week",

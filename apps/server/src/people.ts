@@ -156,6 +156,11 @@ const LINK_LIFETIME: Record<LinkKind, number> = {
 
 const NOT_ALLOWED = { error: "not_allowed" } as const;
 const NOT_FOUND = { error: "not_found" } as const;
+const REQUESTER_NO_SIGN_IN = {
+  error: "invalid",
+  field: "roles",
+  problem: "requester_no_sign_in",
+} as const;
 const NO_LINK = { link_hash: null, link_kind: null, link_expires_at: null };
 
 interface PersonRecord {
@@ -300,6 +305,41 @@ async function addableSites(
   );
 }
 
+/**
+ * The visible sites that require sign-in to make a request (#287): where
+ * Requester may be given.
+ */
+async function signInSites(db: Db, actorId: string): Promise<string[]> {
+  const res = await db.query<{ id: string }>(
+    `SELECT s.id FROM site s
+     WHERE s.request_sign_in_required AND ${siteVisibleTo("$1")}
+     ORDER BY s.code`,
+    [actorId],
+  );
+  return res.rows.map((s) => s.id);
+}
+
+/**
+ * The problem when a site given Requester doesn't require sign-in to make a
+ * request (#287), read under a share lock on those sites so their switch
+ * holds until the role is written.
+ */
+async function requesterSitesProblem(
+  tx: ActorTx,
+  sites: readonly string[],
+): Promise<PeopleError | null> {
+  if (sites.length === 0) return null;
+  const res = await tx.client.query<{ request_sign_in_required: boolean }>(
+    `SELECT request_sign_in_required FROM site
+     WHERE id = ANY($1::uuid[]) ORDER BY id FOR SHARE`,
+    [sites],
+  );
+  return res.rows.length === sites.length &&
+    res.rows.every((s) => s.request_sign_in_required)
+    ? null
+    : REQUESTER_NO_SIGN_IN;
+}
+
 async function readPersonAccess(db: Db, actorId: string, personId: string) {
   const actor = await personRoles(db, actorId);
   if (!managesAnyone(actor)) return NOT_ALLOWED;
@@ -392,6 +432,7 @@ async function readDetail(
     addable_sites: editable
       ? await addableSites(db, actorId, actor, sites)
       : [],
+    sign_in_sites: await signInSites(db, actorId),
     guest:
       guestSite && record.guest_ends_on
         ? {
@@ -533,6 +574,12 @@ async function changeSiteRoles(
   const current = (row?.roles ?? []).filter(isRole);
   if (sameRoles(current, change.roles)) return null;
   if (!sameRoles(current, change.from)) return { error: "roles_changed" };
+  // Requester is given only where the site requires sign-in (#287). One they
+  // already hold is left to them.
+  if (change.roles.includes("Requester") && !current.includes("Requester")) {
+    const problem = await requesterSitesProblem(tx, [change.site_id]);
+    if (problem) return problem;
+  }
   if (!row)
     await createRecord(tx, "site_member", {
       site_id: change.site_id,
@@ -685,6 +732,7 @@ export function createPeopleService({
       return {
         people: people.sort(byName),
         may_give_company_role: mayGiveCompanyRole(heldAt(actor, null)),
+        sign_in_sites: await signInSites(pool, actorId),
       };
     },
 
@@ -695,7 +743,10 @@ export function createPeopleService({
     async add(actorId, request) {
       const actor = await personRoles(pool, actorId);
       if (!managesAnyone(actor)) return NOT_ALLOWED;
-      const problem = addPersonProblem(request);
+      const problem = addPersonProblem(
+        request,
+        await signInSites(pool, actorId),
+      );
       if (problem) return { error: "invalid", ...problem };
       if (request.company_role && !mayGiveCompanyRole(heldAt(actor, null)))
         return NOT_ALLOWED;
@@ -715,7 +766,11 @@ export function createPeopleService({
       const added = await withActor(
         pool,
         actorId,
-        async (tx): Promise<{ holderId: string } | { link: IssuedLink }> => {
+        async (
+          tx,
+        ): Promise<
+          { holderId: string } | { link: IssuedLink } | { error: PeopleError }
+        > => {
           const org = await tx.client.query<{ organisation_id: string }>(
             "SELECT organisation_id FROM person WHERE id = $1",
             [actorId],
@@ -731,6 +786,13 @@ export function createPeopleService({
           const holderId = holder.rows[0]?.person_id;
           if (holderId) return { holderId };
           await actOnPeople(tx, actor, request.company_role ? null : siteIds);
+          const refused = await requesterSitesProblem(
+            tx,
+            request.sites
+              .filter((s) => s.roles.includes("Requester"))
+              .map((s) => s.site_id),
+          );
+          if (refused) return { error: refused };
           await createRecord(tx, "person", {
             id: personId,
             organisation_id: organisationId,
@@ -753,6 +815,7 @@ export function createPeopleService({
           return { link };
         },
       );
+      if ("error" in added) return added.error;
       if ("holderId" in added) return taken(actorId, added.holderId);
       return withLink(actorId, personId, added.link);
     },
