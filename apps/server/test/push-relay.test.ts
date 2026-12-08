@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { describe, it } from "node:test";
+import {
+  type PushProvider,
+  type RelayPacket,
+  relayWake,
+} from "../src/push-relay.ts";
+
+function fakeProvider(): PushProvider & { sent: RelayPacket[] } {
+  const sent: RelayPacket[] = [];
+  return {
+    sent,
+    async forward(packet) {
+      sent.push(packet);
+    },
+  };
+}
+
+const TOKEN = "a3f0".repeat(16);
+
+async function relayed(raw: unknown) {
+  const provider = fakeProvider();
+  const result = await relayWake(provider, raw);
+  return { result, sent: provider.sent };
+}
+
+describe("push relay ingress", () => {
+  it("forwards a wake-only packet as exactly its three fields", async () => {
+    const wake_id = randomUUID();
+    const raw = { token: TOKEN, wake_id, envelope: { mode: "wake_only" } };
+    const { result, sent } = await relayed(JSON.parse(JSON.stringify(raw)));
+    assert.deepEqual(result, { ok: true });
+    assert.deepEqual(sent, [raw]);
+  });
+
+  it("forwards a sealed packet with its ciphertext untouched", async () => {
+    const raw = {
+      token: "fcm-device_01:APA91bHq.Zx",
+      wake_id: randomUUID(),
+      envelope: { mode: "sealed", ciphertext: "q7Xk-2_bPz0aVw" },
+    };
+    const { result, sent } = await relayed(raw);
+    assert.deepEqual(result, { ok: true });
+    assert.deepEqual(sent, [raw]);
+  });
+
+  it("refuses record fields or a sender URL beside the packet", async () => {
+    for (const extra of [
+      { title: "Pump 3 seal leaking" },
+      { work_order_id: randomUUID() },
+      { server_url: "https://hum.example.test" },
+      JSON.parse('{"__proto__": {"title": "Pump 3"}}'),
+    ]) {
+      const { result, sent } = await relayed({
+        token: TOKEN,
+        wake_id: randomUUID(),
+        envelope: { mode: "wake_only" },
+        ...extra,
+      });
+      assert.deepEqual(result, { ok: false, error: "unknown_field" });
+      assert.deepEqual(sent, []);
+    }
+  });
+
+  it("refuses a wake ID that isn't a lower-case UUID", async () => {
+    for (const wake_id of [
+      "Pump 3 seal leaking",
+      "WO-0042",
+      randomUUID().toUpperCase(),
+      `${randomUUID()} `,
+      `{${randomUUID()}}`,
+      randomUUID().replaceAll("-", ""),
+      42,
+      null,
+    ]) {
+      const { result, sent } = await relayed({
+        token: TOKEN,
+        wake_id,
+        envelope: { mode: "wake_only" },
+      });
+      assert.deepEqual(result, { ok: false, error: "bad_wake_id" });
+      assert.deepEqual(sent, []);
+    }
+  });
+
+  it("refuses a malformed token", async () => {
+    for (const token of [
+      "",
+      "short",
+      "Pump 3 seal leaking at the north line",
+      "x".repeat(1025),
+      `${TOKEN}\n`,
+      ["a", "b"],
+      undefined,
+    ]) {
+      const { result, sent } = await relayed({
+        token,
+        wake_id: randomUUID(),
+        envelope: { mode: "wake_only" },
+      });
+      assert.deepEqual(result, { ok: false, error: "bad_token" });
+      assert.deepEqual(sent, []);
+    }
+  });
+
+  it("refuses an envelope that mixes or misnames the modes", async () => {
+    for (const envelope of [
+      { mode: "wake_only", ciphertext: "q7Xk2bPz" },
+      { mode: "sealed" },
+      { mode: "sealed", ciphertext: "q7Xk2bPz", title: "Pump 3" },
+      { mode: "plain", text: "Pump 3 seal leaking" },
+      { ciphertext: "q7Xk2bPz" },
+      "wake_only",
+      null,
+      undefined,
+    ]) {
+      const { result, sent } = await relayed({
+        token: TOKEN,
+        wake_id: randomUUID(),
+        envelope,
+      });
+      assert.deepEqual(result, { ok: false, error: "bad_envelope" });
+      assert.deepEqual(sent, []);
+    }
+  });
+
+  it("refuses sealed text that isn't bounded unpadded base64url", async () => {
+    for (const ciphertext of [
+      "",
+      "Pump 3 seal leaking",
+      "q7Xk2bPz==",
+      "q7Xk+2/b",
+      "q7Xk2",
+      "A".repeat(3073),
+      42,
+    ]) {
+      const { result, sent } = await relayed({
+        token: TOKEN,
+        wake_id: randomUUID(),
+        envelope: { mode: "sealed", ciphertext },
+      });
+      assert.deepEqual(result, { ok: false, error: "bad_envelope" });
+      assert.deepEqual(sent, []);
+    }
+  });
+
+  it("refuses a body that isn't an object", async () => {
+    for (const raw of [null, "packet", [TOKEN], 7]) {
+      const { result, sent } = await relayed(raw);
+      assert.deepEqual(result, { ok: false, error: "not_object" });
+      assert.deepEqual(sent, []);
+    }
+  });
+});
