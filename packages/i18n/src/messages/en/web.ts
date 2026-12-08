@@ -4700,4 +4700,22 @@ export const web = {
   "web.cost.loading": "Loading cost",
   "web.cost.loadFailed": "Cost didn’t load",
   "web.cost.tryAgain": "Try again",
+  "web.cost.period.30d": "30 days",
+  "web.cost.period.year": "This year",
+  "web.cost.periodLabel": "Cost period",
+  "web.cost.periodWithChildren": {
+    one: "{period}, with {count} child asset",
+    other: "{period}, with {count} child assets",
+  },
+  "web.cost.allAssets": "All assets",
+  "web.cost.filterByAsset": "Filter cost lines by asset",
+  "web.cost.ledgerNewestFirst": "Cost lines · {count} · newest first",
+  "web.cost.groupTitle": {
+    one: "{kind} on {code} · {count} line",
+    other: "{kind} on {code} · {count} lines",
+  },
+  "web.cost.andMore": "{first} and {count} more",
+  "web.cost.showMore": "Show more",
+  "web.cost.noAssetLines": "No cost lines for {asset}",
+  "web.cost.openWorkOrder": "Open {code}",
 } as const satisfies Catalog;

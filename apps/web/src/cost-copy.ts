@@ -35,4 +35,22 @@ export const costCopy = {
   loading: t("web.cost.loading"),
   loadFailed: t("web.cost.loadFailed"),
   tryAgain: t("web.cost.tryAgain"),
+  periods: {
+    "30d": t("web.cost.period.30d"),
+    year: t("web.cost.period.year"),
+  },
+  periodLabel: t("web.cost.periodLabel"),
+  periodWithChildren: (period: string, count: number) =>
+    t("web.cost.periodWithChildren", { period, count }),
+  allAssets: t("web.cost.allAssets"),
+  filterByAsset: t("web.cost.filterByAsset"),
+  ledgerNewestFirst: (count: number) =>
+    t("web.cost.ledgerNewestFirst", { count }),
+  groupTitle: (kind: string, code: string, count: number) =>
+    t("web.cost.groupTitle", { kind, code, count }),
+  andMore: (first: string, count: number) =>
+    t("web.cost.andMore", { first, count }),
+  showMore: t("web.cost.showMore"),
+  noAssetLines: (asset: string) => t("web.cost.noAssetLines", { asset }),
+  openWorkOrder: (code: string) => t("web.cost.openWorkOrder", { code }),
 };
