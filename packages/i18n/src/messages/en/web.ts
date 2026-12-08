@@ -2858,6 +2858,12 @@ export const web = {
   "web.people-copy.peopleCopy.site": "Site",
   "web.people-copy.peopleCopy.rolesAt": "Roles at {site}",
   "web.people-copy.peopleCopy.pickOneOrMore": "Pick one or more",
+  "web.people-copy.peopleCopy.requesterOrOthers":
+    "Requester alone, or one or more of the others",
+  "web.people-copy.peopleCopy.othersCleared":
+    "Requester stands alone, so the other roles at {site} were cleared.",
+  "web.people-copy.peopleCopy.requesterCleared":
+    "Requester was cleared. Members can already report a problem.",
   "web.people-copy.peopleCopy.giveAnotherSite": "Give a role at another site",
   "web.people-copy.peopleCopy.giveCompanyRole": "Give a company-level role",
   "web.people-copy.peopleCopy.pickOne": "Pick one",

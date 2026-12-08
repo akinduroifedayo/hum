@@ -373,7 +373,7 @@ export const session = {
   "session.nameplate.nameplateAiSummary.6": "typed {typed}",
   "session.parse.SessionViewError.name": "SessionViewError",
   "session.people.ROLE_SUMMARIES.Requester":
-    "Asks for work; only at sites that require sign-in",
+    "Reports problems and follows their own requests",
   "session.people.ROLE_SUMMARIES.Viewer":
     "Reads everything at the site and changes nothing",
   "session.people.ROLE_SUMMARIES.Technician":

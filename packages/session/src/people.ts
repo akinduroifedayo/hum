@@ -229,6 +229,24 @@ export function toggleSiteRole(held: readonly Role[], role: Role): Role[] {
 }
 
 /** Requester with another role at the same site (#287). */
+/**
+ * What a pick in the site role picker cleared, for the one polite line under
+ * the group (DESIGN.md › Requester in the role picker): picking Requester
+ * clears the member roles, picking a member role clears Requester.
+ */
+export type RoleToggleNotice = "others_cleared" | "requester_cleared";
+
+export function roleToggleNotice(
+  held: readonly Role[],
+  role: Role,
+): RoleToggleNotice | null {
+  if (held.includes(role)) return null;
+  // i18n-ignore: a role key, not words
+  if (role === "Requester") return held.length > 0 ? "others_cleared" : null;
+  // i18n-ignore: a role key, not words
+  return held.includes("Requester") ? "requester_cleared" : null;
+}
+
 export function requesterCombined(held: readonly Role[]): boolean {
   return held.includes("Requester") && held.length > 1;
 }

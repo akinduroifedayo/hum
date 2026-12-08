@@ -26,6 +26,7 @@ import {
   requesterCombined,
   requesterWithoutSignIn,
   rolesOfferedAt,
+  roleToggleNotice,
   sameRoles,
   signInLockedUntil,
   toggleSiteRole,
@@ -556,6 +557,21 @@ describe("a role change (#67)", () => {
     assert.deepEqual(toggleSiteRole(["Requester"], "Requester"), []);
     assert.equal(requesterCombined(["Requester", "Viewer"]), true);
     assert.equal(requesterCombined(["Requester"]), false);
+  });
+
+  it("says when a pick cleared roles at the site (#287)", () => {
+    assert.equal(
+      roleToggleNotice(["Viewer", "Technician"], "Requester"),
+      "others_cleared",
+    );
+    assert.equal(
+      roleToggleNotice(["Requester"], "Technician"),
+      "requester_cleared",
+    );
+    assert.equal(roleToggleNotice([], "Requester"), null);
+    assert.equal(roleToggleNotice(["Technician"], "Viewer"), null);
+    assert.equal(roleToggleNotice(["Requester"], "Requester"), null);
+    assert.equal(roleToggleNotice(["Viewer"], "Viewer"), null);
   });
 
   it("refuses a company-level Requester and unknown roles as invalid, and off-shape bodies", () => {

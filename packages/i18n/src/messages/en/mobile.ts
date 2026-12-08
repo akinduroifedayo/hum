@@ -1991,6 +1991,12 @@ export const mobile = {
   "mobile.people.copy.addPerson.site": "Site",
   "mobile.people.copy.addPerson.rolesAt": "Roles at {site}",
   "mobile.people.copy.addPerson.pickOneOrMore": "Pick one or more",
+  "mobile.people.copy.addPerson.requesterOrOthers":
+    "Requester alone, or one or more of the others",
+  "mobile.people.copy.addPerson.othersCleared":
+    "Requester stands alone, so the other roles at {site} were cleared.",
+  "mobile.people.copy.addPerson.requesterCleared":
+    "Requester was cleared. Members can already report a problem.",
   "mobile.people.copy.addPerson.anotherSite": "Give a role at another site",
   "mobile.people.copy.addPerson.removeSite": "Remove this site",
   "mobile.people.copy.addPerson.giveCompanyRole": "Give a company-level role",

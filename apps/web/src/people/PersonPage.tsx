@@ -8,9 +8,11 @@ import {
   type Role,
   type RoleChangeAnswer,
   type RoleEdit,
+  type RoleToggleNotice,
   roleEditChange,
   roleName,
   rolesOfferedAt,
+  roleToggleNotice,
   type Site,
   signInLockedUntil,
   siteClock,
@@ -132,6 +134,12 @@ function RoleEditor({
   onSave: (edit: RoleEdit) => void;
   onCancel: () => void;
 }) {
+  // What the last pick cleared (#287); it goes at the next change or save.
+  const [cleared, setCleared] = useState<RoleToggleNotice | null>(null);
+  const saveEdit = (next: RoleEdit) => {
+    setCleared(null);
+    onSave(next);
+  };
   const actions = (save: boolean, canRemoveSiteRoles = false) => (
     <div className="role-editor-actions">
       {canRemoveSiteRoles ? (
@@ -140,7 +148,7 @@ function RoleEditor({
           className="hum-btn hum-btn--secondary is-destructive-outline"
           disabled={busy}
           onClick={() =>
-            edit.scope === "site" && onSave({ ...edit, roles: [] })
+            edit.scope === "site" && saveEdit({ ...edit, roles: [] })
           }
         >
           {peopleCopy.removeSiteRoles}
@@ -160,7 +168,7 @@ function RoleEditor({
         disabled={!save}
         aria-busy={busy}
         onClick={() => {
-          if (!busy) onSave(edit);
+          if (!busy) saveEdit(edit);
         }}
       >
         {busy ? <span className="hum-spinner" aria-hidden="true" /> : null}
@@ -190,30 +198,40 @@ function RoleEditor({
     person.sites.find((s) => s.id === edit.site_id) ??
     person.addable_sites.find((s) => s.id === edit.site_id);
   if (!site) return null;
+  const offered = rolesOfferedAt(person.sign_in_sites, site.id, edit.from);
   return (
     <div className="role-editor">
       {edit.adding ? (
         <SitePicker
           value={edit.site_id}
           sites={person.addable_sites}
-          onPick={(site_id) =>
-            onEdit(editAtSite(edit, site_id, person.sign_in_sites))
-          }
+          onPick={(site_id) => {
+            setCleared(null);
+            onEdit(editAtSite(edit, site_id, person.sign_in_sites));
+          }}
         />
       ) : null}
       <RolePicker
         title={peopleCopy.rolesAt(site.name)}
-        aside={peopleCopy.pickOneOrMore}
+        aside={peopleCopy.siteRolesAside(offered)}
         type="checkbox"
         name={`roles-${person.id}-${site.id}`}
-        roles={rolesOfferedAt(person.sign_in_sites, site.id, edit.from)}
+        roles={offered}
         picked={edit.roles}
-        onPick={(role) =>
+        notice={
+          cleared === "others_cleared"
+            ? peopleCopy.othersCleared(site.name)
+            : cleared === "requester_cleared"
+              ? peopleCopy.requesterCleared
+              : null
+        }
+        onPick={(role) => {
+          setCleared(roleToggleNotice(edit.roles, role));
           onEdit({
             ...edit,
             roles: toggleSiteRole(edit.roles, role),
-          })
-        }
+          });
+        }}
       />
       {person.company_role && edit.from.length > 0 ? (
         <p className="person-note">{peopleCopy.companyRoleStillApplies}</p>

@@ -4,8 +4,10 @@ import {
   type PersonWithLink,
   ROLE_SUMMARIES,
   type Role,
+  type RoleToggleNotice,
   roleName,
   rolesOfferedAt,
+  roleToggleNotice,
   type TakenPerson,
 } from "@hum/session";
 import {
@@ -98,10 +100,32 @@ export function AddPersonSheet({
     ),
   );
   const [picking, setPicking] = useState<number | null>(null);
+  // The one line under a site's roles saying what the last pick cleared
+  // (#287); it goes at the next change, save or cancel.
+  const [cleared, setCleared] = useState<{
+    index: number;
+    notice: RoleToggleNotice;
+  } | null>(null);
   const emailRef = useRef<TextInputInstance>(null);
   const { status, problem, grants } = state;
   const busy = status.kind === "saving" || status.kind === "restoring";
   const siteName = (id: string) => sites.find((s) => s.id === id)?.name ?? "";
+  const change = (event: Parameters<typeof reduceAddForm>[1]) => {
+    const notice =
+      event.type === "role"
+        ? roleToggleNotice(grants[event.index]?.roles ?? [], event.role)
+        : null;
+    setCleared(
+      notice && event.type === "role" ? { index: event.index, notice } : null,
+    );
+    dispatch(event);
+  };
+  const noticeAt = (index: number) =>
+    cleared?.index !== index
+      ? null
+      : cleared.notice === "others_cleared"
+        ? addPerson.othersCleared(siteName(grants[index]?.siteId ?? ""))
+        : addPerson.requesterCleared;
   const free = (except: number) =>
     sites.filter(
       (s) => !grants.some((g, i) => i !== except && g.siteId === s.id),
@@ -153,7 +177,7 @@ export function AddPersonSheet({
         label={addPerson.taken.restore(firstName(taken.name))}
         busy={status.kind === "restoring"}
         background={background}
-        onPress={() => dispatch({ type: "restore" })}
+        onPress={() => change({ type: "restore" })}
       />
     ) : (
       <PinnedPrimary
@@ -168,7 +192,7 @@ export function AddPersonSheet({
       label={addPerson.title}
       busy={status.kind === "saving"}
       background={background}
-      onPress={() => dispatch({ type: "save" })}
+      onPress={() => change({ type: "save" })}
     />
   );
 
@@ -227,7 +251,7 @@ export function AddPersonSheet({
                     label={addPerson.name}
                     value={state.name}
                     onChangeText={(value) =>
-                      dispatch({ type: "typed", field: "name", value })
+                      change({ type: "typed", field: "name", value })
                     }
                     error={errorFor("name")}
                     stacked
@@ -243,7 +267,7 @@ export function AddPersonSheet({
                     label={addPerson.email}
                     value={state.email}
                     onChangeText={(value) =>
-                      dispatch({ type: "typed", field: "email", value })
+                      change({ type: "typed", field: "email", value })
                     }
                     error={errorFor("email")}
                     stacked
@@ -270,7 +294,9 @@ export function AddPersonSheet({
                         title={addPerson.rolesAt(
                           siteName(grants[0]?.siteId ?? ""),
                         )}
-                        aside={addPerson.pickOneOrMore}
+                        aside={addPerson.siteRolesAside(
+                          rolesOfferedAt(signInSites, grants[0]?.siteId ?? ""),
+                        )}
                       />
                       <RoleList
                         roles={rolesOfferedAt(
@@ -278,8 +304,9 @@ export function AddPersonSheet({
                           grants[0]?.siteId ?? "",
                         )}
                         chosen={grants[0]?.roles ?? []}
+                        notice={noticeAt(0)}
                         onToggle={(role) =>
-                          dispatch({ type: "role", index: 0, role })
+                          change({ type: "role", index: 0, role })
                         }
                       />
                       {rolesError ? <FieldError text={rolesError} /> : null}
@@ -298,13 +325,16 @@ export function AddPersonSheet({
                           </FieldGroup>
                           <SectionTitle
                             title={addPerson.rolesAt(siteName(grant.siteId))}
-                            aside={addPerson.pickOneOrMore}
+                            aside={addPerson.siteRolesAside(
+                              rolesOfferedAt(signInSites, grant.siteId),
+                            )}
                           />
                           <RoleList
                             roles={rolesOfferedAt(signInSites, grant.siteId)}
                             chosen={grant.roles}
+                            notice={noticeAt(index)}
                             onToggle={(role) =>
-                              dispatch({ type: "role", index, role })
+                              change({ type: "role", index, role })
                             }
                           />
                           <Card>
@@ -312,7 +342,7 @@ export function AddPersonSheet({
                               icon="close"
                               label={addPerson.removeSite}
                               onPress={() =>
-                                dispatch({ type: "remove-site", index })
+                                change({ type: "remove-site", index })
                               }
                             />
                           </Card>
@@ -330,7 +360,7 @@ export function AddPersonSheet({
                           roles={COMPANY_ROLES}
                           chosen={state.companyRole ? [state.companyRole] : []}
                           onToggle={(role) =>
-                            dispatch({ type: "company-role", role })
+                            change({ type: "company-role", role })
                           }
                         />
                       </View>
@@ -341,7 +371,7 @@ export function AddPersonSheet({
                           icon="plus"
                           label={addPerson.anotherSite}
                           onPress={() =>
-                            dispatch({ type: "add-site", siteId: another.id })
+                            change({ type: "add-site", siteId: another.id })
                           }
                         />
                       ) : null}
@@ -354,7 +384,7 @@ export function AddPersonSheet({
                               : addPerson.giveCompanyRole
                           }
                           onPress={() =>
-                            dispatch({
+                            change({
                               type: "company",
                               open: !state.companyOpen,
                             })
@@ -377,7 +407,7 @@ export function AddPersonSheet({
         labelOf={siteName}
         onPick={(siteId) => {
           if (picking !== null && sites.some((s) => s.id === siteId))
-            dispatch({ type: "site", index: picking, siteId });
+            change({ type: "site", index: picking, siteId });
           setPicking(null);
         }}
         onClose={() => setPicking(null)}
@@ -400,6 +430,9 @@ export function AddPersonSheet({
   );
 }
 
+// i18n-ignore: a role key, not words
+const REQUESTER: Role = "Requester";
+
 function FieldError({ text }: { text: string }) {
   const { colors } = useShell();
   return (
@@ -421,61 +454,85 @@ export function RoleList({
   roles,
   chosen,
   single = false,
+  notice = null,
   onToggle,
 }: {
   /** What this place offers: `rolesOfferedAt` for a site, `COMPANY_ROLES` for the company. */
   roles: readonly Role[];
   chosen: readonly Role[];
   single?: boolean;
+  /** The one line saying what the last pick cleared (#287), read out politely. */
+  notice?: string | null;
   onToggle: (role: Role) => void;
 }) {
   const { colors, platform, scheme } = useShell();
   const ios = platform === "ios";
   const tint =
     scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle;
-  return (
+  // Read out without moving focus (a polite live region on the web).
+  useEffect(() => {
+    if (notice) AccessibilityInfo.announceForAccessibility(notice);
+  }, [notice]);
+  const row = (role: Role) => {
+    const on = chosen.includes(role);
+    return (
+      <Press
+        key={roleName(role)}
+        label={`${roleName(role)}, ${ROLE_SUMMARIES[role]}`}
+        role={single ? "radio" : "checkbox"}
+        state={
+          single && platform === "ios" ? { selected: on } : { checked: on }
+        }
+        onPress={() => onToggle(role)}
+        style={[styles.roleRow, on && { backgroundColor: tint }]}
+      >
+        {ios ? null : <Mark on={on} round={single} />}
+        <View style={styles.fill}>
+          <HumText
+            type="body-large"
+            color={colors.textPrimary}
+            style={on ? styles.strong : undefined}
+          >
+            {roleName(role)}
+          </HumText>
+          <HumText type="body" color={colors.textSecondary}>
+            {ROLE_SUMMARIES[role]}
+          </HumText>
+        </View>
+        {ios ? (
+          <View style={styles.check}>
+            {on ? (
+              <Icon name="check" size={22} color={colors.textPrimary} />
+            ) : null}
+          </View>
+        ) : null}
+      </Press>
+    );
+  };
+  // Requester stands alone at its site: its own group, a section break, then
+  // the member roles (DESIGN.md › Requester in the role picker).
+  const solo = !single && roles.includes(REQUESTER);
+  const members = solo ? roles.filter((role) => role !== REQUESTER) : roles;
+  const list = (
     <Card
       radioGroup={
         single && platform === "android" ? addPerson.companyRole : undefined
       }
     >
-      {roles.map((role) => {
-        const on = chosen.includes(role);
-        return (
-          <Press
-            key={roleName(role)}
-            label={`${roleName(role)}, ${ROLE_SUMMARIES[role]}`}
-            role={single ? "radio" : "checkbox"}
-            state={
-              single && platform === "ios" ? { selected: on } : { checked: on }
-            }
-            onPress={() => onToggle(role)}
-            style={[styles.roleRow, on && { backgroundColor: tint }]}
-          >
-            {ios ? null : <Mark on={on} round={single} />}
-            <View style={styles.fill}>
-              <HumText
-                type="body-large"
-                color={colors.textPrimary}
-                style={on ? styles.strong : undefined}
-              >
-                {roleName(role)}
-              </HumText>
-              <HumText type="body" color={colors.textSecondary}>
-                {ROLE_SUMMARIES[role]}
-              </HumText>
-            </View>
-            {ios ? (
-              <View style={styles.check}>
-                {on ? (
-                  <Icon name="check" size={22} color={colors.textPrimary} />
-                ) : null}
-              </View>
-            ) : null}
-          </Press>
-        );
-      })}
+      {members.map(row)}
     </Card>
+  );
+  if (single) return list;
+  return (
+    <View style={styles.section}>
+      {solo ? <Card>{row(REQUESTER)}</Card> : null}
+      {list}
+      {notice ? (
+        <HumText type="meta" color={colors.textSecondary}>
+          {notice}
+        </HumText>
+      ) : null}
+    </View>
   );
 }
 

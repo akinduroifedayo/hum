@@ -736,6 +736,27 @@
   font-size: var(--helper-size);
   line-height: var(--helper-line-height);
 }
+/* Requester's own row, then the hairline before the member roles (#287). */
+.add-roles-solo {
+  padding-bottom: var(--space-sm);
+  border-top: var(--hairline-width) solid var(--border-hairline);
+}
+.add-roles-solo .add-role {
+  padding-right: 0;
+  border-bottom: 0;
+}
+.add-roles-solo + .add-roles-grid {
+  padding-top: var(--space-sm);
+}
+.add-roles-notice {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+  line-height: var(--helper-line-height);
+}
+.add-roles-notice:not(:empty) {
+  margin-top: var(--space-sm);
+}
 .add-remove,
 .add-more-button,
 .text-button {
