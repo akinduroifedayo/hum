@@ -1242,6 +1242,7 @@ export function Shell({
             <LabourSettingsPage
               key={`${scopeKey(assetTypes.identity, site.id)}:${maySetRates}`}
               session={session}
+              narrow={nav === "bar"}
               online={sites.online}
               locale={sites.locale}
               onManage={() =>

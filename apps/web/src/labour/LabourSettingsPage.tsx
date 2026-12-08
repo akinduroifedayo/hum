@@ -157,12 +157,14 @@ function errorCode(error: { error: string; status?: number }): string {
 
 export function LabourSettingsPage({
   session,
+  narrow,
   online,
   locale,
   onManage,
   onAccessChange,
 }: {
   session: Session;
+  narrow: boolean;
   online: boolean;
   locale: string;
   onManage: () => void;
@@ -297,6 +299,86 @@ export function LabourSettingsPage({
     }
   }
 
+  const rateRows = data
+    ? data.people.map((person) => {
+        const target = { kind: "person", person_id: person.person_id } as const;
+        const { current, next, usesDefault } = personRates(
+          data.rates,
+          person,
+          today,
+        );
+        const currentRate = current?.rate ?? null;
+        const from = current?.rate != null ? date(current.from) : "—";
+        const upcoming = scheduled(next);
+        const name = (
+          <>
+            {person.name}
+            {person.guest ? (
+              <small className="labour-secondary">
+                {t("web.labour.guest")}
+              </small>
+            ) : null}
+          </>
+        );
+        const rate =
+          currentRate === null && admin ? (
+            <span className="cost-no-rate">
+              <Icon id="alert" size={14} />
+              {t("web.labour.noRate")}
+            </span>
+          ) : (
+            <>
+              <span className="wo-mono-reading">
+                {money(currentRate ?? person.rate)}
+              </span>
+              {currentRate !== null && usesDefault ? (
+                <small className="labour-secondary">
+                  {person.guest ? guestDefault() : defaultRate()}
+                </small>
+              ) : null}
+            </>
+          );
+        const action = edit ? (
+          <Button
+            label={t("web.labour.changeRate", { name: person.name })}
+            onClick={() => onRate(target, person.name, currentRate)}
+          >
+            {t("web.labour.edit")}
+          </Button>
+        ) : null;
+        return narrow ? (
+          <li key={person.person_id} className="labour-rate-card">
+            <div className="labour-rate-card-head">
+              <strong>{name}</strong>
+              {action}
+            </div>
+            <dl className="labour-rate-card-details">
+              <div>
+                <dt>{t("web.labour.hourly")}</dt>
+                <dd>{rate}</dd>
+              </div>
+              <div>
+                <dt>{t("web.labour.from")}</dt>
+                <dd className="wo-mono-reading">{from}</dd>
+              </div>
+              <div className="labour-rate-card-next">
+                <dt>{t("web.labour.next")}</dt>
+                <dd className="wo-mono-reading">{upcoming}</dd>
+              </div>
+            </dl>
+          </li>
+        ) : (
+          <tr key={person.person_id}>
+            <th scope="row">{name}</th>
+            <td>{rate}</td>
+            <td className="wo-mono-reading">{from}</td>
+            <td className="wo-mono-reading">{upcoming}</td>
+            {action ? <td>{action}</td> : null}
+          </tr>
+        );
+      })
+    : [];
+
   return (
     <section className="shell-sheet labour-sheet">
       <header className="sheet-head">
@@ -359,6 +441,13 @@ export function LabourSettingsPage({
               </h2>
               {data.people.length === 0 ? (
                 <p>{t("web.labour.noPeople")}</p>
+              ) : narrow ? (
+                <ul
+                  className="labour-rate-cards"
+                  aria-label={t("web.labour.rates")}
+                >
+                  {rateRows}
+                </ul>
               ) : (
                 <div className="labour-rate-table">
                   <table>
@@ -376,79 +465,7 @@ export function LabourSettingsPage({
                         ) : null}
                       </tr>
                     </thead>
-                    <tbody>
-                      {data.people.map((person) => {
-                        const target = {
-                          kind: "person",
-                          person_id: person.person_id,
-                        } as const;
-                        const { current, next, usesDefault } = personRates(
-                          data.rates,
-                          person,
-                          today,
-                        );
-                        const currentRate = current?.rate ?? null;
-                        return (
-                          <tr key={person.person_id}>
-                            <th scope="row">
-                              {person.name}
-                              {person.guest ? (
-                                <small className="labour-secondary">
-                                  {t("web.labour.guest")}
-                                </small>
-                              ) : null}
-                            </th>
-                            <td>
-                              {currentRate === null ? (
-                                admin ? (
-                                  <span className="cost-no-rate">
-                                    <Icon id="alert" size={14} />
-                                    {t("web.labour.noRate")}
-                                  </span>
-                                ) : (
-                                  <span className="wo-mono-reading">
-                                    {money(person.rate)}
-                                  </span>
-                                )
-                              ) : (
-                                <>
-                                  <span className="wo-mono-reading">
-                                    {money(currentRate)}
-                                  </span>
-                                  {usesDefault ? (
-                                    <small className="labour-secondary">
-                                      {person.guest
-                                        ? guestDefault()
-                                        : defaultRate()}
-                                    </small>
-                                  ) : null}
-                                </>
-                              )}
-                            </td>
-                            <td className="wo-mono-reading">
-                              {current?.rate != null ? date(current.from) : "—"}
-                            </td>
-                            <td className="wo-mono-reading">
-                              {scheduled(next)}
-                            </td>
-                            {edit ? (
-                              <td className="labour-rate-action">
-                                <Button
-                                  label={t("web.labour.changeRate", {
-                                    name: person.name,
-                                  })}
-                                  onClick={() =>
-                                    onRate(target, person.name, currentRate)
-                                  }
-                                >
-                                  {t("web.labour.edit")}
-                                </Button>
-                              </td>
-                            ) : null}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
+                    <tbody>{rateRows}</tbody>
                   </table>
                 </div>
               )}
