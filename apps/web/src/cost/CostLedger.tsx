@@ -30,24 +30,7 @@ export function CostLedger({
   return (
     <div className="cost-ledger">
       {view.chip ? (
-        <div className="cost-filter">
-          <button
-            type="button"
-            className="cost-chip"
-            aria-label={words.removeFilter(view.chip)}
-            onClick={onClearFilter}
-          >
-            {view.chip}
-            <Icon id="close" size={14} />
-          </button>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary cost-all"
-            onClick={onClearFilter}
-          >
-            {words.all}
-          </button>
-        </div>
+        <CostFilter chip={view.chip} onClear={onClearFilter} />
       ) : null}
       {view.empty ? (
         <p className="cost-empty">{view.empty}</p>
@@ -65,6 +48,36 @@ export function CostLedger({
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/** The removable `Labour · 7 lines` chip and `All`; both clear the kind only. */
+export function CostFilter({
+  chip,
+  onClear,
+}: {
+  chip: string;
+  onClear: () => void;
+}) {
+  return (
+    <div className="cost-filter">
+      <button
+        type="button"
+        className="cost-chip"
+        aria-label={words.removeFilter(chip)}
+        onClick={onClear}
+      >
+        {chip}
+        <Icon id="close" size={14} />
+      </button>
+      <button
+        type="button"
+        className="hum-btn hum-btn--secondary cost-all"
+        onClick={onClear}
+      >
+        {words.all}
+      </button>
     </div>
   );
 }

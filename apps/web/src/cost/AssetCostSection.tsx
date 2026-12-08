@@ -32,7 +32,7 @@ import type { Assets } from "../locations/useAssets.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { workOrdersCopy } from "../work-orders-copy.ts";
-import { CostLedger, CostRow } from "./CostLedger.tsx";
+import { CostFilter, CostLedger, CostRow } from "./CostLedger.tsx";
 import { COST_KIND_ICONS, CostReadout } from "./CostReadout.tsx";
 
 /**
@@ -161,6 +161,11 @@ export function AssetCostSection({
     setScope(next);
     setShown(ROLLUP_PAGE);
   };
+  // `All` and the chip clear the kind only; the asset scope stays.
+  const clearKind = () => {
+    setSelected(null);
+    setShown(ROLLUP_PAGE);
+  };
   const toggleGroup = (key: string) =>
     setOpen((was) => {
       const next = new Set(was);
@@ -261,17 +266,7 @@ export function AssetCostSection({
           {ledger ? (
             <div className="cost-ledger">
               {ledger.chip ? (
-                <div className="cost-filter">
-                  <button
-                    type="button"
-                    className="cost-chip"
-                    aria-label={words.removeFilter(ledger.chip)}
-                    onClick={() => setSelected(null)}
-                  >
-                    {ledger.chip}
-                    <Icon id="close" size={14} />
-                  </button>
-                </div>
+                <CostFilter chip={ledger.chip} onClear={clearKind} />
               ) : null}
               {ledger.empty ? (
                 <p className="cost-empty">{ledger.empty}</p>
@@ -312,7 +307,7 @@ export function AssetCostSection({
               )}
             </div>
           ) : (
-            <CostLedger view={null} onClearFilter={() => setSelected(null)} />
+            <CostLedger view={null} onClearFilter={clearKind} />
           )}
         </>
       )}

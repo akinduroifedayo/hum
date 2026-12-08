@@ -272,6 +272,16 @@ describe("asset cost filters", () => {
     );
     assert.equal(view({ scope: null, kind: null }, []).empty, "No cost yet");
   });
+
+  it("clears the kind with All and keeps the asset", () => {
+    const filtered = view({ scope: ROLLER, kind: "labour" });
+    assert.equal(filtered.chip, "Labour · 0 lines");
+    assert.equal(filtered.empty, "No labour lines");
+    const cleared = view({ scope: ROLLER, kind: null });
+    assert.equal(cleared.chip, null);
+    assert.equal(cleared.empty, null);
+    assert.deepEqual(keys(cleared), ["w2:other"]);
+  });
 });
 
 describe("asset cost paging", () => {
