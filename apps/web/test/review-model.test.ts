@@ -332,5 +332,18 @@ describe("the web review queue (#77)", () => {
       "Accept & attach (status unchanged)",
       "Retired wins over Closed",
     );
+    // A field edit on it stays a note (Foundation rule 14).
+    assert.equal(
+      acceptLabel({
+        entry: detail("e1", {
+          table_name: "work_order",
+          record_id: ORDER,
+          late_reason: "retired",
+          fields: { description: "Offline field note" },
+        }) as never,
+        record: onOrder,
+      }),
+      "Keep as note (fields unchanged)",
+    );
   });
 });

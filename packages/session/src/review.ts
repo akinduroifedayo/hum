@@ -243,7 +243,8 @@ export function acceptEffect(
   assetRetired = false,
 ): AcceptEffect {
   // A Retired asset wins over Closed (#153): time and files attach, the
-  // rest is kept as a note, and the work order is never reopened.
+  // rest is kept as a note with its fields unchanged (Foundation rule 14's
+  // label), and the work order is never reopened.
   if (
     (entry.late_reason === "retired" || assetRetired) &&
     WORK_ORDER_ENTRY_TABLES.includes(entry.table_name)
@@ -251,7 +252,7 @@ export function acceptEffect(
     return entry.table_name === "work_order_time" ||
       entry.table_name === "media"
       ? "attach"
-      : "attach_as_note";
+      : "keep_as_note";
   // An accepted new file reopens Closed work, and attaches to Cancelled work.
   if (entry.table_name === "media")
     return recordState === "closed"

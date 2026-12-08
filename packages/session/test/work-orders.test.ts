@@ -612,14 +612,15 @@ describe("late entries on work orders (WO rule 18)", () => {
       ({ late_reason: "retired", table_name }) as const;
     assert.equal(acceptEffect(on("work_order_time"), "closed"), "attach");
     assert.equal(acceptEffect(on("media"), "closed"), "attach");
-    assert.equal(acceptEffect(on("work_order"), "closed"), "attach_as_note");
+    // The rest is a note, labelled "Keep as note (fields unchanged)".
+    assert.equal(acceptEffect(on("work_order"), "closed"), "keep_as_note");
     assert.equal(
       acceptEffect(on("work_order_closeout"), "in_progress"),
-      "attach_as_note",
+      "keep_as_note",
     );
     assert.equal(
       acceptEffect(on("checklist_result"), "closed"),
-      "attach_as_note",
+      "keep_as_note",
     );
     // An asset's own fields stay a note, as before (#57).
     assert.equal(acceptEffect(on("asset"), "retired"), "keep_as_note");
