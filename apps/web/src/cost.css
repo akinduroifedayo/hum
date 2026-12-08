@@ -451,3 +451,73 @@ button.cost-tile:focus-visible {
   align-self: flex-start;
   margin-top: var(--space-sm);
 }
+
+.cost-ledger-head,
+.cost-form-receipt-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+}
+.cost-ledger-head {
+  justify-content: space-between;
+  margin-bottom: var(--space-sm);
+}
+.cost-ledger-head h3 {
+  margin: 0;
+}
+.cost-row--with-action {
+  grid-template-columns: var(--cost-icon-column) minmax(0, 1fr) 96px auto;
+}
+.cost-correct-trigger {
+  padding-inline: var(--space-sm);
+  align-self: start;
+}
+.cost-correct-menu {
+  position: fixed;
+  margin: 0;
+  left: auto;
+  min-width: max-content;
+}
+.cost-row-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.cost-row-history p {
+  margin-block: var(--space-sm) calc(var(--space-unit) / 2);
+}
+a.cost-receipt {
+  color: inherit;
+}
+.cost-form-columns {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-sm) var(--space-md);
+}
+.cost-form-receipt {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cost-form-receipt legend {
+  padding-inline: 0;
+}
+.cost-form-preview {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+}
+
+@container cost (width < 34rem) {
+  .cost-row--with-action {
+    grid-template-columns: var(--cost-icon-column) minmax(0, 1fr) auto auto;
+  }
+}

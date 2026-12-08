@@ -185,6 +185,7 @@ describe("cost API client", () => {
       {
         currency: "USD",
         lines: [otherLine],
+        categories: [],
         may: { add: true, correct: false },
       },
     );
@@ -195,6 +196,68 @@ describe("cost API client", () => {
       }),
       null,
     );
+  });
+
+  it("posts the same add ID after a lost response", async () => {
+    const input = {
+      id: otherLine.id,
+      description: otherLine.description,
+      amount: otherLine.amount,
+      category_key: otherLine.category.key,
+      receipt_media_id: null,
+    };
+    const seen: unknown[] = [];
+    const api = createCostApi(async (url, init) => {
+      seen.push({
+        url,
+        method: init?.method,
+        body: JSON.parse(String(init?.body)),
+      });
+      if (seen.length === 1) throw new TypeError("Response lost");
+      return Response.json(
+        {
+          currency: "USD",
+          lines: [otherLine],
+          categories: [],
+          may: { add: true, correct: false },
+        },
+        { status: 201 },
+      );
+    });
+    assert.deepEqual(await api.addOtherCost(ORDER, input), {
+      ok: false,
+      error: { error: "no_connection" },
+    });
+    const retried = await api.addOtherCost(ORDER, input);
+    assert.equal(retried.ok && retried.value.lines[0]?.id, input.id);
+    const request = {
+      url: `/api/work-orders/${ORDER}/other-costs`,
+      method: "POST",
+      body: input,
+    };
+    assert.deepEqual(seen, [request, request]);
+  });
+
+  it("corrects the original line ID with the newest row as replaces", async () => {
+    const currentId = "00000000-0000-4000-8000-0000000000c2";
+    const input = {
+      replaces: currentId,
+      description: "Scissor lift, full day",
+      amount: "80.00",
+      category_key: otherLine.category.key,
+      receipt_media_id: null,
+      reason: "The invoice was for the full day",
+    };
+    const api = createCostApi(async (url, init) => {
+      assert.equal(url, `/api/other-costs/${otherLine.id}/correct`);
+      assert.equal(init?.method, "POST");
+      assert.deepEqual(JSON.parse(String(init?.body)), input);
+      return Response.json({ error: "other_cost_changed" }, { status: 409 });
+    });
+    assert.deepEqual(await api.correctOtherCost(otherLine.id, input), {
+      ok: false,
+      error: { error: "other_cost_changed" },
+    });
   });
 
   it("loads the section's three reads together", async () => {

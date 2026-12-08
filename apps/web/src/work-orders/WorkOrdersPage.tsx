@@ -17,6 +17,7 @@ import {
   latestEvent,
   type MediaKind,
   mainPhotoPath,
+  mayAttachMedia,
   mayHere,
   mayRecordChecklist,
   mayRecordDowntimeOn,
@@ -1468,6 +1469,15 @@ export function WorkOrdersPage({
                   workOrderId={order.id}
                   timeZone={site.time_zone}
                   refreshKey={costRefreshKey(state)}
+                  locked={isLocked(order.status)}
+                  online={online}
+                  media={detail.media}
+                  uploadReceipt={
+                    mayAttachMedia(roles)
+                      ? (photo) => guestsApi.addPhoto(site.id, order.id, photo)
+                      : undefined
+                  }
+                  onReceiptSaved={() => loadDetail(order.id)}
                 />
               }
               subTypes={subTypes}

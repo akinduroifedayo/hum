@@ -4721,6 +4721,48 @@ export const web = {
   "web.cost.noRate": "No rate",
   "web.cost.noCost": "No cost yet",
   "web.cost.ledger": "Cost lines",
+  "web.cost.addOther": "Add other cost",
+  "web.cost.correctOther": "Correct other cost",
+  "web.cost.correct": "Correct",
+  "web.cost.otherActions": "Actions for {description}",
+  "web.cost.addIntro": "Record money spent outside Hum on this work order.",
+  "web.cost.correctIntro":
+    "Hum keeps the previous cost and your reason in history.",
+  "web.cost.description": "What was it for?",
+  "web.cost.amount": "Amount ({currency})",
+  "web.cost.category": "Category",
+  "web.cost.chooseCategory": "Choose a category",
+  "web.cost.reason": "Reason for correction",
+  "web.cost.cancel": "Cancel",
+  "web.cost.save": "Save correction",
+  "web.cost.saving": "Saving…",
+  "web.cost.descriptionInvalid":
+    "Enter a description up to {count} characters.",
+  "web.cost.amountInvalid":
+    "Enter an amount with up to 10 whole digits and 2 decimal places.",
+  "web.cost.categoryInvalid": "Choose an available category.",
+  "web.cost.reasonInvalid": "Enter a reason up to {count} characters.",
+  "web.cost.saveFailed": "The cost didn’t save. Try again.",
+  "web.cost.retrySame":
+    "Hum didn’t confirm the save. Try again with the same details.",
+  "web.cost.offline": "Reconnect to save this cost.",
+  "web.cost.stopped": "This work order no longer allows this change.",
+  "web.cost.changed":
+    "This cost has changed. Reopen the current cost to correct it.",
+  "web.cost.unchanged":
+    "Change the description, amount, category or receipt before saving.",
+  "web.cost.receiptInvalid":
+    "Hum couldn’t use this receipt. Remove or replace it.",
+  "web.cost.optionalReceipt": "Receipt (optional)",
+  "web.cost.chooseReceipt": "Choose photo",
+  "web.cost.retakeReceipt": "Replace photo",
+  "web.cost.removeReceipt": "Remove photo",
+  "web.cost.receiptPreparing": "Preparing photo…",
+  "web.cost.receiptUnreadable": "Hum couldn’t read this photo. Choose another.",
+  "web.cost.receiptUploadFailed":
+    "The receipt didn’t upload. Try saving again or choose another photo.",
+  "web.cost.correction": "Corrected by {name} · {at} · “{reason}”",
+  "web.cost.correctionHistory": "Correction history",
   "web.cost.receipt": "Receipt",
   "web.cost.timerRunning": "Timer running",
   "web.cost.notCosted": "Not costed yet",

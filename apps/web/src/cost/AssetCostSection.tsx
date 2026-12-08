@@ -32,7 +32,7 @@ import type { Assets } from "../locations/useAssets.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { workOrdersCopy } from "../work-orders-copy.ts";
-import { CostFilter, CostLedger, CostRow } from "./CostLedger.tsx";
+import { CostFilter, CostLedgerSkeleton, CostRow } from "./CostLedger.tsx";
 import { COST_KIND_ICONS, CostReadout } from "./CostReadout.tsx";
 
 /**
@@ -307,7 +307,7 @@ export function AssetCostSection({
               )}
             </div>
           ) : (
-            <CostLedger view={null} onClearFilter={clearKind} />
+            <CostLedgerSkeleton />
           )}
         </>
       )}
