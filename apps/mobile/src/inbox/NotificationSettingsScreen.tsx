@@ -1,11 +1,11 @@
 import {
-  type Channels,
   type MyNotificationSettings,
   type MySettingsInput,
   myNotificationDraft,
   notificationChoicesForSave,
   notificationEventLabel,
   notificationQuietLine,
+  notificationSettingChannels,
   notificationSettingsPath,
   parseMyNotificationSettings,
   parseNotificationSettingsError,
@@ -167,9 +167,11 @@ export function NotificationSettingsScreen({
       );
       pending = false;
       if (live && answer.kind === "ok" && answer.value.site_id === siteId) {
-        const { now } = answer.value;
+        const { now, push_mode } = answer.value;
         setEditor((current) =>
-          current ? { ...current, view: { ...current.view, now } } : current,
+          current
+            ? { ...current, view: { ...current.view, now, push_mode } }
+            : current,
         );
       }
     }, refreshMs);
@@ -247,9 +249,11 @@ export function NotificationSettingsScreen({
     }
   };
 
-  const channels: (keyof Channels)[] = editor?.view.mail
-    ? ["push", "email"]
-    : ["push"];
+  const pushMode = editor?.view.push_mode;
+  const channels = notificationSettingChannels(
+    editor?.view.mail ?? false,
+    pushMode,
+  );
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }]}>
       <ScreenBar
@@ -313,6 +317,9 @@ export function NotificationSettingsScreen({
         ) : null}
         {editor ? (
           <>
+            {pushMode === "off" ? (
+              <Banner icon="bell" lead={words.pushOff} body="" inset />
+            ) : null}
             <Section bare foot={!editor.view.mail ? words.noMail : undefined}>
               {large ? null : (
                 <View style={styles.row}>
@@ -518,6 +525,16 @@ export function NotificationSettingsScreen({
                 {notificationQuietLine(editor.view, timeZone)}
               </HumText>
             </Section>
+            {platform === "android" &&
+            (pushMode === "fetch" || pushMode === "sealed") ? (
+              <HumText
+                type="meta"
+                color={colors.textSecondary}
+                style={styles.heading}
+              >
+                {words.androidForceStop}
+              </HumText>
+            ) : null}
             <View style={styles.actions}>
               <PrimaryButton
                 label={words.save}

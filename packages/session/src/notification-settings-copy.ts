@@ -16,6 +16,8 @@ export const notificationSettingsCopy = {
   channelFor: (channel: string, event: string) =>
     t("session.notificationSettings.channelFor", { channel, event }),
   noMail: t("session.notificationSettings.noMail"),
+  pushOff: t("session.notificationSettings.pushOff"),
+  androidForceStop: t("session.notificationSettings.androidForceStop"),
   reset: t("session.notificationSettings.reset"),
   quietHours: t("session.notificationSettings.quietHours"),
   offShift: t("session.notificationSettings.offShift"),
@@ -77,6 +79,8 @@ export function notificationQuietLine(
   view: MyNotificationSettings,
   siteZone: string,
 ): string {
+  if (view.push_mode === "off")
+    return t("session.notificationSettings.quietWhenOff");
   const { quiet, until, held } = view.now;
   const zone =
     quiet === "own_hours" ? (view.quiet?.time_zone ?? siteZone) : siteZone;

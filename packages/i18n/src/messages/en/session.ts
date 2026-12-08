@@ -837,6 +837,12 @@ export const session = {
   "session.notificationSettings.email": "Email",
   "session.notificationSettings.event": "Event",
   "session.notificationSettings.channelFor": "{channel} for {event}",
+  "session.notificationSettings.pushOff":
+    "Your Admin has turned off push on this server. Your inbox keeps every notification.",
+  "session.notificationSettings.quietWhenOff":
+    "Quiet hours apply again when push is back on.",
+  "session.notificationSettings.androidForceStop":
+    "If Hum is force-stopped in Android settings, pushes stop until you open Hum again.",
   "session.notificationSettings.noMail":
     "Email comes when your Admin sets up mail.",
   "session.notificationSettings.reset": "Reset to site defaults",

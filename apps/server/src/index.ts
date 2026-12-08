@@ -140,7 +140,10 @@ if (relayUrl && !relayKey)
     "HUM_PUSH_RELAY_URL is set without HUM_PUSH_RELAY_KEY: no pushes.",
   );
 const notifications = createNotificationsService({ pool });
-const push = createPushService({ pool, notifications, relay });
+const push =
+  aiConfig.install === "self_host"
+    ? createPushService({ pool, notifications, relay })
+    : undefined;
 
 const services = databaseUrl
   ? {
@@ -187,7 +190,10 @@ const services = databaseUrl
       labels: createLabelsService({ pool, fonts: labelFonts }),
       closeOutDrafts,
       notifications,
-      notificationSettings: createNotificationSettingsService({ pool }),
+      notificationSettings: createNotificationSettingsService({
+        pool,
+        pushMode: push?.modeForPerson,
+      }),
       push,
     }
   : undefined;
@@ -252,7 +258,7 @@ const dispatchNotifications = async () => {
     const candidates = await dispatchEvents(pool);
     // Off the dispatch loop, so a slow relay never holds up the inbox. A
     // push lost to a crash here is still in the inbox (at most once).
-    if (candidates.length > 0)
+    if (push && candidates.length > 0)
       void push
         .send(candidates)
         .catch((err) => console.error("could not send pushes:", err));
