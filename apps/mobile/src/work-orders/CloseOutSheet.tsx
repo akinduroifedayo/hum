@@ -637,6 +637,7 @@ export function CloseOutSheet({
                     closeOut.aiEnabled === true ? closeOut.voice : undefined
                   }
                   onVoiceBusy={voiceStatus}
+                  online={online}
                 />
               ) : null}
 

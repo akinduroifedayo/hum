@@ -37,6 +37,7 @@
           "enableBackgroundPlayback": false
         }
       ],
+      "expo-speech-recognition",
       "@react-native-community/datetimepicker"
     ]
   }
