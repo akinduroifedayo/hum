@@ -1,5 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 import { SQLiteStorage } from "expo-sqlite/kv-store";
+import { requestReadMarks } from "../requests/unread.ts";
 import { voicePreference } from "../work-orders/voice-capture.ts";
 import { newDeviceId } from "./device-id.ts";
 import { phoneStorage, type SecureSlots } from "./saved.ts";
@@ -56,6 +57,16 @@ export const phoneVoicePreference = (server: string, personId: string) =>
       set: (key, value) => profiles().setItemSync(key, value),
     },
     { server, personId },
+  );
+
+export const phoneRequestReadMarks = (server: string, personId: string) =>
+  requestReadMarks(
+    {
+      get: (key) => profiles().getItemSync(key),
+      set: (key, value) => profiles().setItemSync(key, value),
+    },
+    server,
+    personId,
   );
 
 // A draft can reach the phone after sync removed the recording’s outbox entry.

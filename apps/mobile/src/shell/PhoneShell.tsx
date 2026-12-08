@@ -43,6 +43,11 @@ import { hasInbox, type Inbox } from "../inbox/model.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { BackButton } from "../people/ui";
 import { buttonLook } from "../primitives.ts";
+import {
+  MyRequests,
+  MyRequestsEntry,
+  type PhoneMyRequests,
+} from "../requests/MyRequests";
 import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import { cancelReasonOf, noWorkOrdersOf } from "../work-orders/model.ts";
@@ -816,7 +821,7 @@ export interface PhoneShellProps {
   /** Photos Hum keeps on an asset from flags, which every reader sees (#98). */
   keptPhotos?: Pick<AssetFlagsSource, "keptOf" | "remotePhoto" | "photoOf">;
   workOrders?: PhoneWorkOrders;
-  ownRequests?: ReactNode;
+  ownRequests?: PhoneMyRequests | null;
 }
 
 export function PhoneShell(props: PhoneShellProps) {
@@ -866,6 +871,7 @@ function Frame({
   const [dismissedError, setDismissedError] = useState<number | null>(null);
   const [barHeight, setBarHeight] = useState(0);
   const [inboxId, setInboxId] = useState<string | null>(null);
+  const [myRequestsSite, setMyRequestsSite] = useState<string | null>(null);
   // The flag screens belong to the flags scope they opened in: a site switch
   // or a role change closes them, history and all (#98).
   const flagsKey = flags
@@ -897,6 +903,16 @@ function Frame({
   } | null>(null);
 
   const site = currentSite(session);
+  const visibleMyRequests =
+    tab === "today" && myRequestsSite === site.id && ownRequests
+      ? ownRequests
+      : null;
+  const maySeeMyRequests = ownRequests != null;
+  useEffect(() => {
+    setMyRequestsSite((was) =>
+      maySeeMyRequests && was === site.id ? was : null,
+    );
+  }, [maySeeMyRequests, site.id]);
   const todaySource =
     tab === "today" && allWorkSite !== site.id ? workOrders?.today : null;
   const refreshing =
@@ -1126,6 +1142,9 @@ function Frame({
     onScan: guest ? undefined : locations.labels?.scan,
   };
   const header = <Header {...headerProps} />;
+  const rootHidden = weekOpen || visibleMyRequests !== null;
+  const scanLabel = headerProps.onScan;
+  const scanFromRequests = !ios && visibleMyRequests?.canEdit && scanLabel;
   const flagEntries =
     tab === "assets" && flags && (flags.mayFlag || flags.mayHandle) ? (
       <FlagEntries flags={flags} onOpen={setFlagsOpen} />
@@ -1153,9 +1172,9 @@ function Frame({
       ]}
     >
       <View
-        style={[styles.fill, weekOpen && styles.hidden]}
-        accessibilityElementsHidden={weekOpen}
-        importantForAccessibility={weekOpen ? "no-hide-descendants" : "auto"}
+        style={[styles.fill, rootHidden && styles.hidden]}
+        accessibilityElementsHidden={rootHidden}
+        importantForAccessibility={rootHidden ? "no-hide-descendants" : "auto"}
       >
         {tab === "assets" ? (
           <AssetsTab
@@ -1279,7 +1298,12 @@ function Frame({
                   <HeaderTitle {...headerProps} />
                 </View>
               )}
-              {tab === "today" ? ownRequests : null}
+              {tab === "today" && ownRequests ? (
+                <MyRequestsEntry
+                  unread={ownRequests.unread.size > 0}
+                  onOpen={() => setMyRequestsSite(site.id)}
+                />
+              ) : null}
               {tab === "today" ? (
                 workOrders ? (
                   todaySource ? (
@@ -1494,6 +1518,28 @@ function Frame({
         )}
       </View>
 
+      {visibleMyRequests ? (
+        <MyRequests
+          key={site.id}
+          data={visibleMyRequests}
+          onClose={() => setMyRequestsSite(null)}
+          scanFab={
+            scanFromRequests ? (
+              <View
+                style={[styles.androidFab, { bottom: safeBottom + spacing.lg }]}
+              >
+                <ExtendedFab
+                  label={t("mobile.requests.mine.scanLabel")}
+                  text={t("mobile.requests.mine.scanLabel")}
+                  icon="scan"
+                  extended
+                  onPress={scanFromRequests}
+                />
+              </View>
+            ) : null
+          }
+        />
+      ) : null}
       {workOrders && workOrderOpen ? (
         <WorkOrderScreens
           key={site.id}
@@ -1512,7 +1558,13 @@ function Frame({
       <View
         style={[
           styles.messages,
-          { bottom: weekOpen ? safeBottom + spacing.lg : messagesBottom },
+          {
+            bottom: rootHidden
+              ? safeBottom +
+                spacing.lg +
+                (scanFromRequests ? fabSize + spacing.lg : 0)
+              : messagesBottom,
+          },
         ]}
       >
         {error ? (

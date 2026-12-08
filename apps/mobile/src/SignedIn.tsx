@@ -88,6 +88,7 @@ import {
 import {
   deviceId as loadDeviceId,
   markRecordingOffline,
+  phoneRequestReadMarks,
   phoneVoicePreference,
   wasRecordingOffline,
 } from "./auth/storage.ts";
@@ -141,12 +142,13 @@ import { editLocations, locationsOf } from "./locations/store.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
-import { MyRequests, ownRequests } from "./requests/MyRequests";
+import { ownRequests } from "./requests/MyRequests";
 import {
   requestsOf,
   decisionFields as triageDecisionFields,
 } from "./requests/model.ts";
 import type { PhoneRequests } from "./requests/RequestsSection";
+import { requestUpdates } from "./requests/unread.ts";
 import { useSuggestions } from "./requests/useSuggestions.ts";
 import type { StoreStatus } from "./shell/copy";
 import { DevGroup } from "./shell/DevGroup";
@@ -982,6 +984,16 @@ export function SignedIn({
     opened && mayShowMyRequests
       ? ownRequests(opened, myRequestSite.id, personId)
       : null;
+  const requestRead = phoneRequestReadMarks(server, personId);
+  const myRequestUpdates =
+    opened && requester
+      ? requestUpdates(opened, myRequestSite.id, personId)
+      : null;
+  const unreadRequests = new Set(
+    [...(myRequestUpdates ?? [])]
+      .filter(([id, updates]) => requestRead.unread(id, updates))
+      .map(([id]) => id),
+  );
   const openRecord = (
     record: LabelRecord,
     via: LabelVia,
@@ -1764,36 +1776,41 @@ export function SignedIn({
             flags={flags}
             workOrders={workOrders}
             ownRequests={
-              opened && myRequests && (requester || myRequests.length > 0) ? (
-                <MyRequests
-                  key={myRequestSite.id}
-                  store={opened}
-                  requests={myRequests}
-                  server={server}
-                  canEdit={requester}
-                  photoLimit={
-                    typeof photoLimit === "number" ? photoLimit : null
+              opened && myRequests && (requester || myRequests.length > 0)
+                ? {
+                    store: opened,
+                    siteId: myRequestSite.id,
+                    requests: myRequests,
+                    unread: unreadRequests,
+                    onRead: (id) => {
+                      if (!unreadRequests.has(id)) return;
+                      requestRead.markRead(id, myRequestUpdates?.get(id) ?? []);
+                      setRevision((value) => value + 1);
+                    },
+                    server,
+                    canEdit: requester,
+                    photoLimit:
+                      typeof photoLimit === "number" ? photoLimit : null,
+                    onWrite: onLocalWrite,
+                    onPhoto: async (requestId, uri) => {
+                      const result = await attachFile(
+                        opened,
+                        server,
+                        personId,
+                        {
+                          requestId,
+                          uri,
+                          kind: "photo",
+                          durationMs: null,
+                          siteId: myRequestSite.id,
+                        },
+                        fileLimit(opened),
+                      );
+                      if (result.ok) onLocalWrite();
+                      return result.ok ? null : result.problem;
+                    },
                   }
-                  onWrite={onLocalWrite}
-                  onPhoto={async (requestId, uri) => {
-                    const result = await attachFile(
-                      opened,
-                      server,
-                      personId,
-                      {
-                        requestId,
-                        uri,
-                        kind: "photo",
-                        durationMs: null,
-                        siteId: myRequestSite.id,
-                      },
-                      fileLimit(opened),
-                    );
-                    if (result.ok) onLocalWrite();
-                    return result.ok ? null : result.problem;
-                  }}
-                />
-              ) : null
+                : null
             }
             keptPhotos={
               opened
