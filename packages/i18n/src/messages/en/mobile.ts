@@ -2296,8 +2296,6 @@ export const mobile = {
   "mobile.work-orders.HoldSection.PutOnHoldSheet.placeholder":
     "Supplier ETA, permit number, or context",
   "mobile.work-orders.HoldSection.PutOnHoldSheet.label.2": "Retry",
-  "mobile.work-orders.HoldSection.PutOnHoldSheet.label.3":
-    "Put on hold · {name}",
   "mobile.work-orders.HoldSection.PutOnHoldSheet.label.4": "Put on hold",
   "mobile.work-orders.HoldSection.ManualTimeSheet.confirm":
     "Enter a duration between 1 minute and 24 hours.",
