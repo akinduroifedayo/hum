@@ -347,6 +347,7 @@ describe("audit entries", () => {
       ]),
       [
         ["All", 6],
+        ["Readings", 0],
         ["Comments", 0],
         ["Field edits", 4],
         ["State and moves", 0],
