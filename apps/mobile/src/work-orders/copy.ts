@@ -500,6 +500,11 @@ export const workOrderCopy = {
     }),
   voiceNoteRow: (length: string) =>
     t("mobile.work-orders.copy.workOrderCopy.voiceNoteRow", { length }),
+  restrictedRecording: (length: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.restrictedRecording", { length }),
+  recordingPermission: t(
+    "mobile.work-orders.copy.workOrderCopy.recordingPermission",
+  ),
   playVoiceNote: (length: string) =>
     t("mobile.work-orders.copy.workOrderCopy.playVoiceNote", { length }),
   pauseVoiceNote: t("mobile.work-orders.copy.workOrderCopy.pauseVoiceNote"),

@@ -117,6 +117,8 @@ export interface NewMedia {
     part_count: number;
     duration_ms: number | null;
     digest: string;
+    /** A recording's waveform (#282); Hum never sends it back in pull. */
+    peaks?: number[];
   };
 }
 
@@ -960,10 +962,19 @@ export class DeviceStore {
 
   /** Forgets a verified file's copy once it is deleted: it reads from Hum from now on (#282). */
   copyDeleted(mediaId: string): void {
-    this.db.run(
-      "UPDATE media_file SET path = '' WHERE media_id = ? AND state = 'verified'",
-      [mediaId],
-    );
+    this.db.transaction(() => {
+      this.db.run(
+        `UPDATE outbox SET change = json_remove(change, '$.fields.peaks')
+         WHERE table_name = 'media' AND record_id = ? AND state = 'sent'
+           AND json_type(change, '$.fields.peaks') IS NOT NULL
+           AND EXISTS (SELECT 1 FROM media_file WHERE media_id = ? AND state = 'verified')`,
+        [mediaId, mediaId],
+      );
+      this.db.run(
+        "UPDATE media_file SET path = '' WHERE media_id = ? AND state = 'verified'",
+        [mediaId],
+      );
+    });
   }
 
   /** Ends a file's upload: `failed` shows Needs review with the reason; `gone`, Hum no longer keeps it. */

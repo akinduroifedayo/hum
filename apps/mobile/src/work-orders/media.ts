@@ -9,6 +9,7 @@ import {
   mayPlayRecording,
   mediaOf,
   partCountOf,
+  peaksOf,
   type Role,
   siteClock,
   type WorkOrderStatus,
@@ -89,6 +90,8 @@ export type Taken = (
   path: string;
   byteSize: number;
   durationMs: number | null;
+  /** A recording's 48 peaks from its meter levels (#282); none for a photo. */
+  peaks?: number[] | null;
 };
 
 export type AttachResult =
@@ -141,6 +144,9 @@ export async function attachTaken(
       part_count: plan.part_count,
       duration_ms: taken.kind === "recording" ? taken.durationMs : null,
       digest,
+      ...(taken.kind === "recording" && taken.peaks
+        ? { peaks: taken.peaks }
+        : {}),
     },
   });
   return { ok: true, media_id };
@@ -174,8 +180,17 @@ export interface AttachmentRow {
   verified: boolean;
   /** `0:42` for a recording. */
   length: string | null;
+  /** A recording's saved length, shown until the audio loads. */
+  durationMs: number | null;
+  /**
+   * A recording's waveform as this phone sent it (#282), while Hum's copy of
+   * the row hasn't come back; Hum's copy never carries it, so after that the
+   * page asks Hum for it.
+   */
+  peaks: number[] | null;
   /** AI rule 9: the speaker and the site's Supervisors, Managers and Admins. */
   mayPlay: boolean;
+  playRestricted: boolean;
   pill: Pill;
   /** WO rule 20: `Marked missing by Sam Kim, Supervisor · 15:40`, while the mark stands. */
   missing: string | null;
@@ -221,6 +236,8 @@ export function attachmentsOf(
           );
     // A row with no author yet is this person's own, not yet sent.
     const speaker = media.created_by || who.personId;
+    const playRestricted =
+      recording && !mayPlayRecording(who.roles, speaker, who.personId);
     return [
       {
         id: item.id,
@@ -228,15 +245,20 @@ export function attachmentsOf(
         path: item.path,
         verified: item.verified,
         length,
+        durationMs: recording ? (media.duration_ms ?? null) : null,
+        peaks: recording && !playRestricted ? peaksOf(item.data.peaks) : null,
         mayPlay:
-          recording &&
-          (item.path !== null || item.verified) &&
-          mayPlayRecording(who.roles, speaker, who.personId),
+          recording && (item.path !== null || item.verified) && !playRestricted,
+        playRestricted,
         pill,
         missing,
         missingReason,
         label: [
-          length ? words.voiceNoteRow(length) : words.photo,
+          length
+            ? playRestricted
+              ? words.restrictedRecording(length)
+              : words.voiceNoteRow(length)
+            : words.photo,
           pill.label,
           pill.reason,
           missing,
@@ -298,7 +320,7 @@ export function playbackText(
     !player ||
     player.currentTime <= 0 ||
     player.didJustFinish ||
-    player.currentTime >= player.duration
+    player.currentTime > player.duration
   )
     return length;
   return words.playbackPosition(

@@ -420,6 +420,15 @@ function forDb(fields: Record<string, Json>): Record<string, unknown> {
   );
 }
 
+function storedPayload(change: Change): string {
+  if (change.table !== "media") return JSON.stringify(change);
+  // Peaks go with the recording. The permanent sync log and the late Review
+  // entry it feeds carry only the fields needed to replay the attachment.
+  const fields = { ...change.fields };
+  delete fields.peaks;
+  return JSON.stringify({ ...change, fields });
+}
+
 /**
  * The time a device says it made a change, or null when it isn't a time
  * Hum can keep. A time later than when Hum received it is kept as sent;
@@ -3067,7 +3076,7 @@ export function createSyncService({
           change.record_id,
           receipt.outcome,
           JSON.stringify(receipt),
-          JSON.stringify(change),
+          storedPayload(change),
         ],
       );
       return receipt;
@@ -3296,7 +3305,7 @@ export function createSyncService({
           change.table,
           change.record_id,
           JSON.stringify(receipt),
-          JSON.stringify(change),
+          storedPayload(change),
         ],
       );
       return receipt;
