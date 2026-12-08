@@ -139,7 +139,7 @@ Sync commit: `a8eea0baf433d2f2be5c0ffdc5898208c2edbea6`. `HumSync.tla` was last 
 | `SupervisorCloses` | `applyWorkOrderCommand`'s Close gate (`apps/server/src/work-orders.ts`) and the `hum_b_work_order_media_gate` trigger (`0022_media_missing.sql`), waiting only for live files neither verified nor Missing |
 | `SomeoneMarksMissing` | `POST /api/media/:id/missing` (`markMissing` in `apps/server/src/media.ts`, `mayMarkMediaMissing` in `apps/server/src/permissions.ts`) and `hum_media_rules` (`packages/db/migrations/0022_media_missing.sql`) |
 
-`HumPm.tla` describes `packages/session/src/pm-schedule.ts` at `d6b6c4483d1d5df018606adb4a34ef78525168e8` (#516). Each action is one `stepPm` call, on the PM's current day (`advanceTo` evaluates every day between, so a later event is `Tick`s and then the event).
+`HumPm.tla` describes `packages/session/src/pm-schedule.ts` at `76fa8a50cce88cebb0222e7110c2c7fcc5723dc1` (#516). Each action is one `stepPm` call, on the PM's current day (`advanceTo` evaluates every day between, so a later event is `Tick`s and then the event).
 
 | Model action | Code |
 | --- | --- |
