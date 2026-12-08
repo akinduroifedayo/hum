@@ -24,6 +24,7 @@ import {
 /** The table of the record an event is about. */
 export type NotificationRecord =
   | "work_order"
+  | "document"
   | "request"
   | "equipment_flag"
   | "sync_conflict";
@@ -42,7 +43,7 @@ export type RecipientRule =
   | { kind: "workPeople" }
   /** People holding one of these roles at the record's site. */
   | { kind: "siteRoles"; roles: readonly Role[] }
-  /** People who may take this action at the record's site. */
+  /** People who may take this action in the record's site or company scope. */
   | { kind: "mayDo"; action: Action }
   /** The person who raised the record (its `created_by`). */
   | { kind: "raiser" }
@@ -168,6 +169,14 @@ export const NOTIFICATION_EVENTS = {
     channels: inboxOnly,
     tell: { kind: "mayDo", action: "approveSafetyProcedure" },
     what: "session.notifications.what.safetyProcedureWaiting",
+  },
+  /** Rule 3: a document was marked Needs update. */
+  document_needs_update: {
+    record: "document",
+    queue: null,
+    channels: inboxOnly,
+    tell: { kind: "mayDo", action: "editDocuments" },
+    what: "session.notifications.what.documentNeedsUpdate",
   },
   /** Rule 3: equipment is flagged. */
   equipment_flagged: {

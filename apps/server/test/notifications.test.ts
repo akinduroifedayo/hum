@@ -605,6 +605,78 @@ test("queue events count under Waiting for you and make no rows", async (t) => {
   assert.equal(technician.requests, null, "a Technician does not triage");
 });
 
+test("Waiting for you counts a late change for its author and the supervisor", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const order = await s.createOrder("Inspect the drive motor");
+  const admin = await s.h.signIn(s.h.admin);
+  const retired = await s.request(
+    admin.token,
+    "POST",
+    `/api/assets/${s.motor.id}/retire`,
+    { reason: "Motor replaced", children: "move_up", child_ids: [] },
+  );
+  assert.equal(retired.status, 200, JSON.stringify(retired.body));
+  const now = Date.now();
+  const pushed = await s.call("dana", "POST", "/api/sync/push", {
+    changes: [
+      {
+        change_id: randomUUID(),
+        table: "work_order_time",
+        record_id: randomUUID(),
+        site_id: s.site.id,
+        op: "create",
+        fields: {
+          work_order_id: order.id,
+          person_id: s.id("dana"),
+          kind: "manual",
+          started_at: new Date(now - 31 * 60_000).toISOString(),
+          ended_at: new Date(now - 60_000).toISOString(),
+        },
+        base: {},
+        made_at: new Date(now).toISOString(),
+        made_offline: true,
+      },
+    ],
+  });
+  assert.equal(pushed.status, 200);
+  assert.equal(
+    pushed.body.receipts[0]?.outcome,
+    "late",
+    JSON.stringify(pushed.body),
+  );
+  assert.deepEqual(await s.dispatch(), []);
+
+  const waiting = async (who: Who): Promise<WaitingCounts> => {
+    const res = await s.call(who, "GET", "/api/notifications/waiting");
+    assert.equal(res.status, 200);
+    return res.body;
+  };
+  const supervisor = await waiting("supervisor");
+  assert.equal(supervisor.review?.count, 1);
+  assert.equal(supervisor.conflicts?.count, 0);
+  const author = await waiting("dana");
+  assert.equal(author.conflicts?.count, 1);
+  assert.equal(author.conflicts?.oldest_at, supervisor.review?.oldest_at);
+  assert.equal(author.review, null);
+  assert.equal((await waiting("marco")).conflicts?.count, 0);
+  assert.deepEqual((await s.inbox("dana")).notifications, []);
+
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    updateRecord(tx, "site_member", s.memberIds.get("dana") as string, {
+      roles: ["Requester"],
+    }),
+  );
+  const other = await s.h.createSite(
+    "Another Plant",
+    [s.id("dana")],
+    ["Technician"],
+  );
+  assert.notEqual(other.id, s.site.id);
+  assert.equal((await waiting("dana")).conflicts?.count, 0);
+  assert.equal((await waiting("supervisor")).review?.count, 1);
+});
+
 test("read marks are each person's own and show on every device; a Requester has no inbox", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());
@@ -712,6 +784,23 @@ test("inbox pages retain rows separated by microseconds and accept millisecond c
   assert.ok(anchor);
   const legacy = `${anchor.at}_${anchor.id}`;
   assert.deepEqual(await s.inbox("dana", `?before=${legacy}`), next);
+
+  for (const invalid of [
+    "2026-02-30T00:00:00.000000Z",
+    "2026",
+    "2026-12-08T24:00:00.000Z",
+    "0000-12-08T00:00:00.000Z",
+    "2026-12-08T00:00:00.0000Z",
+  ]) {
+    await t.test(`rejects ${invalid}`, async () => {
+      const res = await s.h.app.request(
+        `http://hum.test/api/notifications?before=${invalid}_${anchor.id}`,
+        { headers: s.h.bearer(s.tokens.get("dana") ?? "") },
+      );
+      assert.equal(res.status, 400);
+      assert.deepEqual(await res.json(), { error: "bad_request" });
+    });
+  }
 });
 
 test("notifications and events past 90 days are removed by the server's own login", async (t) => {

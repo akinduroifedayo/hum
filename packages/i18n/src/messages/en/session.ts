@@ -750,6 +750,7 @@ export const session = {
   "session.notifications.what.priorityOne": "Priority 1 created",
   "session.notifications.what.safetyProcedureWaiting":
     "Safety procedure waiting for your approval",
+  "session.notifications.what.documentNeedsUpdate": "Marked Needs update",
   "session.notifications.what.equipmentFlagged": "Equipment flagged",
   "session.notifications.what.flagHandled": "Your flag was handled",
   "session.notifications.what.requestWaiting": "New request",

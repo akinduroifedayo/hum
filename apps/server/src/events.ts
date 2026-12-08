@@ -26,13 +26,15 @@ type Json =
   | readonly Json[]
   | { readonly [key: string]: Json };
 
-export interface NewEvent {
+export type NewEvent = {
   kind: NotificationKind;
-  siteId: string;
   recordId: string;
   /** Ids and short codes only: never notes, costs, photos or a requester's details (rule 8). */
   payload?: Record<string, Json>;
-}
+} & (
+  | { siteId: string; organisationId?: never }
+  | { siteId: null; organisationId: string }
+);
 
 /**
  * Records an event in the transaction that made the change. Reads the
@@ -47,20 +49,23 @@ export async function emitEvent(
   await tx.client.query(
     `INSERT INTO hum_event (organisation_id, site_id, kind, record_table, record_id,
                             actor, actor_person_id, actor_role, source, made_offline, payload)
-     SELECT s.organisation_id, s.id, $2, $3, $4::uuid, a.actor,
+     SELECT scope.organisation_id, scope.site_id, $2, $3, $4::uuid, a.actor,
             (SELECT p.id FROM person p WHERE p.id::text = a.actor),
             NULLIF(current_setting('hum.actor_role', true), ''),
             a.source, coalesce(current_setting('hum.made_offline', true) = 'true', false), $5::jsonb
-     FROM site s,
+     FROM (SELECT organisation_id, id AS site_id FROM site WHERE id = $1::uuid
+           UNION ALL
+           SELECT $6::uuid, NULL::uuid WHERE $1::uuid IS NULL) scope,
           (SELECT coalesce(current_setting('hum.actor', true), '') AS actor,
                   coalesce(NULLIF(current_setting('hum.source', true), ''), 'person') AS source) a
-     WHERE s.id = $1::uuid AND a.source <> 'import'`,
+     WHERE a.source <> 'import'`,
     [
       event.siteId,
       event.kind,
       entry.record,
       event.recordId,
       JSON.stringify(event.payload ?? {}),
+      event.organisationId ?? null,
     ],
   );
 }

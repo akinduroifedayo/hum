@@ -18,6 +18,7 @@ import {
   rolesOnWorkOrder,
   workOrderVisibleTo,
 } from "./access.ts";
+import { canSeeDocumentUpdate } from "./documents.ts";
 import { crewMembers, peopleOn, readWorkPlan } from "./events.ts";
 
 /**
@@ -60,11 +61,11 @@ export function textList(value: unknown): string[] {
     : [];
 }
 
-/** Every person who could hold a role at the site: its members and the organisation's company roles. */
-async function siteCandidates(
+/** Company roles and, for a site-scoped event, its members. */
+async function scopeCandidates(
   db: Db,
   organisationId: string,
-  siteId: string,
+  siteId: string | null,
 ): Promise<string[]> {
   const res = await db.query<{ id: string }>(
     `SELECT p.id FROM person p
@@ -110,8 +111,8 @@ async function recipientsOf(
     }
     case "siteRoles":
     case "mayDo": {
-      if (!siteId) return [];
-      const candidates = await siteCandidates(
+      if (!siteId && rule.kind === "siteRoles") return [];
+      const candidates = await scopeCandidates(
         db,
         event.organisation_id,
         siteId,
@@ -148,6 +149,7 @@ const RECORD_TABLES: Record<NotificationRecord, string> = {
   request: "request",
   equipment_flag: "equipment_flag",
   sync_conflict: "sync_conflict",
+  document: "document",
 };
 
 function tableOf(table: string): string {
@@ -170,6 +172,8 @@ export async function canRead(
   const person = roles ?? (await rolesOf(db, [personId])).get(personId);
   if (!person || person.ended) return false;
   switch (recordTable) {
+    case "document":
+      return canSeeDocumentUpdate(db, personId, recordId);
     case "work_order": {
       const res = await db.query<{ site_id: string }>(
         `SELECT w.site_id FROM work_order w JOIN site s ON s.id = w.site_id

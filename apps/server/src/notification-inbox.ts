@@ -1,3 +1,4 @@
+import { recordText } from "@hum/i18n/session";
 import {
   isNotificationKind,
   MENTION_KINDS,
@@ -39,7 +40,7 @@ export interface NotificationView {
   record_id: string;
   /** The tag chip: a work order's code; null for records with none. */
   code: string | null;
-  /** A work order's title, a flag's name, a request's asset or location. */
+  /** A work order or document title, a flag's name, or a request's asset or location. */
   title: string | null;
   what: NotificationWhat;
   actor: { name: string; role: string | null } | null;
@@ -66,7 +67,7 @@ export interface WaitingRow {
 export interface WaitingCounts {
   /** Requests waiting for triage, for roles that triage; null hides the row. */
   requests: WaitingRow | null;
-  /** The person's own conflicts and changes not applied. */
+  /** The person's own open conflicts, late changes and changes not applied. */
   conflicts: WaitingRow | null;
   /** Open review queue entries, for Supervisors, Managers and Admins. */
   review: WaitingRow | null;
@@ -107,7 +108,15 @@ function encodeCursor(at: string, id: string): string {
 function decodeCursor(cursor: string): { at: string; id: string } | null {
   const [at, id, ...rest] = cursor.split("_");
   if (rest.length > 0 || !at || !id || !UUID_TEXT.test(id)) return null;
-  if (Number.isNaN(Date.parse(at))) return null;
+  const millis = at.match(
+    /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3})(?:\d{3})?Z$/,
+  )?.[1];
+  if (!millis || millis.startsWith("0000-")) return null;
+  // A round trip rejects calendar rollovers. Keep the original timestamp for SQL.
+  const check = `${millis}Z`;
+  const parsed = new Date(check);
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString() !== check)
+    return null;
   return { at, id };
 }
 
@@ -124,6 +133,7 @@ interface ListRow {
   read_at: Date | null;
   code: string | null;
   title: string | null;
+  document_title_message_key: string | null;
 }
 
 interface ItemRow {
@@ -190,10 +200,13 @@ export function createNotificationsService({
                   WHEN 'work_order' THEN w.title
                   WHEN 'equipment_flag' THEN f.name
                   WHEN 'request' THEN coalesce(ra.name, rl.name)
-                END AS title
+                  WHEN 'document' THEN d.title
+                END AS title,
+                d.title_message_key AS document_title_message_key
          FROM notification n
          LEFT JOIN work_order w ON n.record_table = 'work_order' AND w.id = n.record_id
          LEFT JOIN equipment_flag f ON n.record_table = 'equipment_flag' AND f.id = n.record_id
+         LEFT JOIN document d ON n.record_table = 'document' AND d.id = n.record_id
          LEFT JOIN request r ON n.record_table = 'request' AND r.id = n.record_id
          LEFT JOIN asset ra ON ra.id = r.asset_id
          LEFT JOIN location rl ON rl.id = r.location_id
@@ -312,7 +325,7 @@ export function createNotificationsService({
           record_table: row.record_table,
           record_id: row.record_id,
           code: row.code || null,
-          title: row.title,
+          title: recordText(row.document_title_message_key, row.title),
           what: latest?.what ?? {
             kind,
             key: NOTIFICATION_EVENTS[kind].what,
@@ -377,14 +390,15 @@ export function createNotificationsService({
               ).rows[0] ?? { count: 0, oldest: null },
             );
       // A change of mine that needs review or my conflict waiting (rule 3):
-      // my open conflicts, and my refused asset and location changes not yet
-      // sent again or discarded (the Conflict Inbox's Not applied · yours).
+      // my open late changes and conflicts, and my refused asset and location
+      // changes not yet sent again or discarded (Not applied · yours).
       const mine = (
         await pool.query<{ count: number; oldest: Date | null }>(
           `SELECT count(*)::int AS count, min(at) AS oldest FROM (
              SELECT c.created_at AS at FROM sync_conflict c
              WHERE c.site_id = ANY($2::uuid[]) AND c.client_person_id = $1::text
-               AND c.route = 'conflict_inbox' AND c.status = 'open' AND c.deleted_at IS NULL
+               AND c.route IN ('conflict_inbox', 'review_queue')
+               AND c.status = 'open' AND c.deleted_at IS NULL
              UNION ALL
              SELECT ch.created_at FROM sync_change ch
              WHERE ch.site_id = ANY($2::uuid[]) AND ch.person_id = $1::text

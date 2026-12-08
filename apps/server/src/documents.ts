@@ -437,6 +437,18 @@ async function documentRow(
   return res.rows[0] ?? null;
 }
 
+/** Needs update is visible to the same people as the note on the document. */
+export async function canSeeDocumentUpdate(
+  db: Db,
+  personId: string,
+  documentId: string,
+): Promise<boolean> {
+  const row = await documentRow(db, documentId);
+  if (!row) return false;
+  const { powers } = await accessIn(db, personId, row);
+  return powers.open && powers.edit;
+}
+
 const ownerOf = (row: DocumentRow): DocumentOwner => ({
   kind: row.owner_kind,
   id: row.owner_id,
@@ -1254,6 +1266,14 @@ export function createDocumentsService({
             document_id: id,
             version_id: input.version_id,
             note: input.note.trim(),
+          });
+          const { site_id, organisation_id } = found.row;
+          await emitEvent(tx, {
+            kind: "document_needs_update",
+            recordId: id,
+            ...(site_id === null
+              ? { siteId: null, organisationId: organisation_id }
+              : { siteId: site_id }),
           });
           return readDetail(tx.client, found.row, found.access);
         }),
