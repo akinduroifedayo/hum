@@ -57,6 +57,13 @@ describe("spokenText (#547)", () => {
     assert.equal(spokenText("Readiness · —"), "Readiness, none");
   });
 
+  it("reads a trailing dash as none, drops a trailing arrow, and runs sentences on", () => {
+    assert.equal(spokenText("Readiness —"), "Readiness none");
+    assert.equal(spokenText("Restarted —"), "Restarted none");
+    assert.equal(spokenText("Crew A →"), "Crew A");
+    assert.equal(spokenText("Line one.\nLine two."), "Line one. Line two.");
+  });
+
   it("leaves an em dash inside a sentence, a pause", () => {
     const sentence = "All values stay intact — nothing is cleared.";
     assert.equal(needsSpoken(sentence), false);

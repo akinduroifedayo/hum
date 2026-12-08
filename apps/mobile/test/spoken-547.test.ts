@@ -77,4 +77,11 @@ describe("screen-reader text for ·-joined lines (#547)", () => {
     }
     assert.deepEqual(bare, []);
   });
+  it("reads an asset's open downtime as restarted not yet (Ink on #562)", () => {
+    const panel = readFileSync(
+      new URL("../src/assets/DowntimePanel.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(panel, /AssetDowntimePanel\.notYet/);
+  });
 });

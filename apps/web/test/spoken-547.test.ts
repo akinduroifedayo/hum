@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { jsx, jsxs } from "../src/jsx/jsx-runtime.ts";
+import { Fragment, jsx, jsxs } from "../src/jsx/jsx-runtime.ts";
 import { spokenChildren, withSpoken } from "../src/jsx/spoken.ts";
 
 // DESIGN.md Plan block › Screen-reader text for Day and shift: the same rule
@@ -44,13 +44,52 @@ describe("web screen-reader text for ·-joined lines (#547)", () => {
     assert.match(html, /<strong>Late<\/strong><\/p>$/);
   });
 
-  it("reads aria-label and aria-valuetext through spokenText", () => {
+  it("covers Fragments and nested arrays (independent check on #562)", () => {
+    const fragment = renderToStaticMarkup(
+      jsxs("p", {
+        children: [
+          jsx("span", { children: "AST-1" }),
+          jsxs(Fragment, { children: [" · ", "Pump"] }),
+        ],
+      }),
+    );
+    assert.match(fragment, /<span class="sr-only sr-spoken"> , Pump <\/span>/);
+    assert.match(fragment, /<span aria-hidden="true"> · Pump<\/span>/);
+    const nested = renderToStaticMarkup(
+      jsxs("span", { children: [jsx("i", {}), ["Crew A", " · ", "Day"]] }),
+    );
+    assert.match(
+      nested,
+      /<span class="sr-only sr-spoken"> Crew A, Day <\/span>/,
+    );
+  });
+
+  it("gives an option with a · its spoken words as aria-label", () => {
+    const option = withSpoken("option", {
+      value: "1",
+      children: "P-101 · Pump",
+    });
+    assert.equal(option["aria-label"], "P-101, Pump");
+    assert.equal(option.children, "P-101 · Pump");
+  });
+
+  it("reads aria-label, aria-valuetext, alt and title through spokenText", () => {
     const props = withSpoken("button", {
       "aria-label": "Mon–Fri · Crew A",
       "aria-valuetext": "3 · 5",
+      title: "Wk 50 · Dec 7–13",
     });
     assert.equal(props["aria-label"], "Mon to Fri, Crew A");
     assert.equal(props["aria-valuetext"], "3, 5");
+    assert.equal(props.title, "Wk 50, Dec 7 to 13");
+    assert.equal(withSpoken("img", { alt: "Pump · P-101" }).alt, "Pump, P-101");
+  });
+
+  it("uses each screen's own words where DESIGN.md gives them (Ink on #562)", () => {
+    const downtime = read("../src/work-orders/AssetDowntime.tsx");
+    assert.match(downtime, /AssetDowntimePanel\.notYet/);
+    const audit = read("../src/audit/AuditTrailPage.tsx");
+    assert.match(audit, /words\.columns\.beforeAfterSpoken/);
   });
 
   it("changes nothing without marks, for components, or where no span fits", () => {
@@ -61,8 +100,8 @@ describe("web screen-reader text for ·-joined lines (#547)", () => {
       withSpoken(() => null, component),
       component,
     );
-    const option = { children: "Crew A · Day" };
-    assert.equal(withSpoken("option", option), option);
+    const textarea = { children: "Crew A · Day" };
+    assert.equal(withSpoken("textarea", textarea), textarea);
     const children = ["a", createElement("b")];
     assert.equal(spokenChildren(children), children);
   });

@@ -392,6 +392,7 @@ export const mobile = {
   "mobile.assets.DowntimePanel.StoppedSignal": "● Stopped",
   "mobile.assets.DowntimePanel.AssetDowntimePanel":
     "Stopped {siteStepTime} · Restarted {value}",
+  "mobile.assets.DowntimePanel.AssetDowntimePanel.notYet": "not yet",
   "mobile.assets.DowntimePanel.AssetDowntimePanel.label":
     "Open linked work order",
   "mobile.assets.DowntimePanel.AssetDowntimePanel.label.2": "Record restart",

@@ -68,7 +68,19 @@ export function AssetDowntimePanel({
     <View>
       {stopped ? <StoppedSignal /> : null}
       {interval ? (
-        <HumText type="body" color={colors.textSecondary} mono>
+        <HumText
+          type="body"
+          color={colors.textSecondary}
+          mono
+          accessibilityLabel={spokenText(
+            t("mobile.assets.DowntimePanel.AssetDowntimePanel", {
+              siteStepTime: siteStepTime(interval.stopped_at, timeZone),
+              value: interval.restarted_at
+                ? siteStepTime(interval.restarted_at, timeZone)
+                : t("mobile.assets.DowntimePanel.AssetDowntimePanel.notYet"),
+            }),
+          )}
+        >
           {t("mobile.assets.DowntimePanel.AssetDowntimePanel", {
             siteStepTime: siteStepTime(interval.stopped_at, timeZone),
             value: interval.restarted_at

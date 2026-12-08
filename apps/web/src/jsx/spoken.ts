@@ -11,12 +11,16 @@ import { Fragment, jsx } from "react/jsx-runtime";
  * - Text with a `·`, a range or a lone dash keeps its visible words in an
  *   `aria-hidden` span, and screen readers read `spokenText` of it from an
  *   `sr-only` span beside it instead: commas and "to", never "dot".
- * - `aria-label` and `aria-valuetext` are read through `spokenText`.
+ * - `aria-label`, `aria-valuetext`, `alt` and `title` are read through
+ *   `spokenText`.
  *
- * Elements that can't hold a span (`option`, `textarea`, SVG text, the
- * document title) keep their text.
+ * Fragments get the same pass as elements, so `<> · {name}</>` is covered.
+ * An `option` can't hold a span, so its spoken words go in `aria-label`.
+ * `textarea`, SVG text and the document title keep their text. A component
+ * that returns a bare string isn't seen; return it inside an element.
  */
 export function withSpoken(type: unknown, props: Props): Props {
+  if (type === Fragment) return withSpokenChildren(props);
   if (typeof type !== "string") return props;
   let next = props;
   for (const name of spokenAttributes) {
@@ -24,19 +28,41 @@ export function withSpoken(type: unknown, props: Props): Props {
     if (typeof value === "string" && needsSpoken(value))
       next = { ...next, [name]: spokenText(value) };
   }
-  if (!plainText.has(type) && "children" in props) {
-    const children = spokenChildren(props.children);
-    if (children !== props.children) next = { ...next, children };
+  if (type === "option") {
+    // An option can't hold a span; its spoken words go in `aria-label`.
+    const text = plainTextOf(props.children);
+    if (text !== null && needsSpoken(text) && !("aria-label" in props))
+      next = { ...next, "aria-label": spokenText(text) };
+    return next;
   }
-  return next;
+  if (plainText.has(type)) return next;
+  return withSpokenChildren(next);
+}
+
+function withSpokenChildren(props: Props): Props {
+  if (!("children" in props)) return props;
+  const children = spokenChildren(props.children);
+  return children === props.children ? props : { ...props, children };
+}
+
+/** An option's text when its children are only strings and numbers. */
+function plainTextOf(children: unknown): string | null {
+  const list = Array.isArray(children) ? children.flat(Infinity) : [children];
+  if (!list.every((c) => typeof c === "string" || typeof c === "number"))
+    return null;
+  return list.join("");
 }
 
 type Props = Record<string, unknown>;
 
-const spokenAttributes = ["aria-label", "aria-valuetext"] as const;
+const spokenAttributes = [
+  "aria-label",
+  "aria-valuetext",
+  "alt",
+  "title",
+] as const;
 
 const plainText = new Set([
-  "option",
   "optgroup",
   "textarea",
   "title",
@@ -54,8 +80,7 @@ const plainText = new Set([
  */
 export function spokenChildren(children: unknown): unknown {
   const list = Array.isArray(children) ? children : [children];
-  if (!list.some((child) => typeof child === "string" && needsSpoken(child)))
-    return children;
+  if (!list.some(needsWork)) return children;
   const out: unknown[] = [];
   let run = "";
   const flush = () => {
@@ -68,11 +93,18 @@ export function spokenChildren(children: unknown): unknown {
       run += String(child);
     else {
       flush();
-      out.push(child);
+      // A nested array (`{icon}{children}`, a `.map`) keeps its own place
+      // and keys; its own text runs are handled inside it.
+      out.push(Array.isArray(child) ? spokenChildren(child) : child);
     }
   }
   flush();
   return Array.isArray(children) ? out : out.length === 1 ? out[0] : out;
+}
+
+function needsWork(child: unknown): boolean {
+  if (typeof child === "string") return needsSpoken(child);
+  return Array.isArray(child) && child.some(needsWork);
 }
 
 /**
