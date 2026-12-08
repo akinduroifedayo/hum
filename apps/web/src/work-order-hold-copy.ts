@@ -139,6 +139,12 @@ export const holdCopy = {
   hoursLabel: t("web.work-order-hold-copy.holdCopy.hoursLabel"),
   minutesLabel: t("web.work-order-hold-copy.holdCopy.minutesLabel"),
   manualTimeInvalid: t("web.work-order-hold-copy.holdCopy.manualTimeInvalid"),
+  manualTimeHoursInvalid: t(
+    "web.work-order-hold-copy.holdCopy.manualTimeHoursInvalid",
+  ),
+  manualTimeMinutesInvalid: t(
+    "web.work-order-hold-copy.holdCopy.manualTimeMinutesInvalid",
+  ),
   manualTimeSubmit: t("web.work-order-hold-copy.holdCopy.manualTimeSubmit"),
   manualTimeToast: (duration: string) =>
     t("web.work-order-hold-copy.holdCopy.manualTimeToast", { duration }),

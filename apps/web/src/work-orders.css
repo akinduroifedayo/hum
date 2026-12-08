@@ -1932,15 +1932,17 @@ td.wo-muted {
 /* #487: Put on hold dialog form. 16px between the reason list and the note. */
 .wo-dialog-form {
   display: grid;
-  gap: 16px;
+  gap: var(--space-lg);
 }
 
-.wo-hold-note-field {
+.wo-hold-note-field,
+.wo-time-field {
   display: grid;
-  gap: 8px;
+  gap: var(--space-sm);
 }
 
-.wo-hold-note-label {
+.wo-hold-note-label,
+.wo-time-field > label {
   font-size: 13px;
   font-weight: 500;
   color: var(--text-primary);
@@ -2011,7 +2013,13 @@ td.wo-muted {
 .wo-time-inputs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  align-items: start;
+  gap: var(--space-md);
+}
+
+.wo-time-field .hum-input {
+  min-width: 0;
+  width: 100%;
 }
 
 .wo-dialog-offline {

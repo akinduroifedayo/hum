@@ -5,7 +5,7 @@ import {
   holdReasonIconOf,
   type WorkOrder,
 } from "@hum/session";
-import { type RefObject, useId, useState } from "react";
+import { type FormEvent, type RefObject, useId, useRef, useState } from "react";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { holdCopy as words } from "../work-order-hold-copy.ts";
@@ -396,19 +396,34 @@ export function ManualTimeDialog({
 }) {
   const [hours, setHours] = useState("0");
   const [minutes, setMinutes] = useState("30");
-  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<
+    "hours" | "minutes" | "duration" | null
+  >(null);
   const hoursId = useId();
   const minutesId = useId();
+  const errorId = useId();
+  const hoursInput = useRef<HTMLInputElement>(null);
+  const minutesInput = useRef<HTMLInputElement>(null);
+  const minutesInvalid = fieldError === "minutes" || fieldError === "duration";
 
-  const submit = () => {
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
     if (!online || busy) return;
+    if (hoursInput.current?.validity.valid === false) {
+      setFieldError("hours");
+      return;
+    }
+    if (minutesInput.current?.validity.valid === false) {
+      setFieldError("minutes");
+      return;
+    }
     const parsed = parseManualTimeInput(
       hours,
       minutes,
       new Date().toISOString(),
     );
     if (!parsed) {
-      setFieldError(words.manualTimeInvalid);
+      setFieldError("duration");
       return;
     }
     setFieldError(null);
@@ -427,49 +442,57 @@ export function ManualTimeDialog({
       body={
         <div className="wo-dialog-form">
           <div className="wo-time-inputs">
-            <div className="wo-field">
-              <label htmlFor={hoursId} className="wo-field-label">
-                {words.hoursLabel}
-              </label>
+            <div className="wo-time-field">
+              <label htmlFor={hoursId}>{words.hoursLabel}</label>
               <input
                 id={hoursId}
+                ref={hoursInput}
                 type="number"
                 min={0}
                 max={24}
                 inputMode="numeric"
-                className="wo-input"
+                className="hum-input"
+                aria-invalid={fieldError === "hours" || undefined}
+                aria-describedby={fieldError === "hours" ? errorId : undefined}
                 value={hours}
                 onChange={(e) => {
                   setHours(e.target.value);
                   if (fieldError) setFieldError(null);
                 }}
               />
+              {fieldError === "hours" ? (
+                <p id={errorId} className="hum-field-error" role="alert">
+                  {words.manualTimeHoursInvalid}
+                </p>
+              ) : null}
             </div>
-            <div className="wo-field">
-              <label htmlFor={minutesId} className="wo-field-label">
-                {words.minutesLabel}
-              </label>
+            <div className="wo-time-field">
+              <label htmlFor={minutesId}>{words.minutesLabel}</label>
               <input
                 id={minutesId}
+                ref={minutesInput}
                 type="number"
                 min={0}
                 max={59}
                 inputMode="numeric"
-                className="wo-input"
+                className="hum-input"
+                aria-invalid={minutesInvalid || undefined}
+                aria-describedby={minutesInvalid ? errorId : undefined}
                 value={minutes}
                 onChange={(e) => {
                   setMinutes(e.target.value);
                   if (fieldError) setFieldError(null);
                 }}
               />
+              {minutesInvalid ? (
+                <p id={errorId} className="hum-field-error" role="alert">
+                  {fieldError === "minutes"
+                    ? words.manualTimeMinutesInvalid
+                    : words.manualTimeInvalid}
+                </p>
+              ) : null}
             </div>
           </div>
-
-          {fieldError ? (
-            <p className="wo-field-error" role="alert">
-              {fieldError}
-            </p>
-          ) : null}
 
           {error ? (
             <p className="wo-dialog-error" role="alert">
