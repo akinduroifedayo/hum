@@ -1,8 +1,8 @@
 // Themes Android's system dialogs (React Native's Alert is AppCompat's
 // AlertDialog) to read like DESIGN.md's Material 3 dialog: 28dp corners,
 // sentence-case buttons in cobalt, token surface and text. AppCompat
-// resources only, so no new native dependency. Expo Go draws its own
-// dialogs; judge this on a standalone build (design lead, #64 native QA).
+// resources only, so no new native dependency. It changes native resources,
+// so judge it on a fresh development or Release build (design lead, #64 native QA).
 const {
   AndroidConfig,
   withAndroidColors,
