@@ -401,10 +401,26 @@ export function ManualTimeDialog({
   >(null);
   const hoursId = useId();
   const minutesId = useId();
-  const errorId = useId();
+  const hoursErrorId = useId();
+  const minutesErrorId = useId();
+  const durationErrorId = useId();
   const hoursInput = useRef<HTMLInputElement>(null);
   const minutesInput = useRef<HTMLInputElement>(null);
-  const minutesInvalid = fieldError === "minutes" || fieldError === "duration";
+  const durationInvalid = fieldError === "duration";
+  const hoursInvalid = fieldError === "hours" || durationInvalid;
+  const minutesInvalid = fieldError === "minutes" || durationInvalid;
+  const hoursDescribedBy =
+    fieldError === "hours"
+      ? hoursErrorId
+      : durationInvalid
+        ? durationErrorId
+        : undefined;
+  const minutesDescribedBy =
+    fieldError === "minutes"
+      ? minutesErrorId
+      : durationInvalid
+        ? durationErrorId
+        : undefined;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -452,8 +468,8 @@ export function ManualTimeDialog({
                 max={24}
                 inputMode="numeric"
                 className="hum-input"
-                aria-invalid={fieldError === "hours" || undefined}
-                aria-describedby={fieldError === "hours" ? errorId : undefined}
+                aria-invalid={hoursInvalid || undefined}
+                aria-describedby={hoursDescribedBy}
                 value={hours}
                 onChange={(e) => {
                   setHours(e.target.value);
@@ -461,7 +477,7 @@ export function ManualTimeDialog({
                 }}
               />
               {fieldError === "hours" ? (
-                <p id={errorId} className="hum-field-error" role="alert">
+                <p id={hoursErrorId} className="hum-field-error" role="alert">
                   {words.manualTimeHoursInvalid}
                 </p>
               ) : null}
@@ -477,22 +493,25 @@ export function ManualTimeDialog({
                 inputMode="numeric"
                 className="hum-input"
                 aria-invalid={minutesInvalid || undefined}
-                aria-describedby={minutesInvalid ? errorId : undefined}
+                aria-describedby={minutesDescribedBy}
                 value={minutes}
                 onChange={(e) => {
                   setMinutes(e.target.value);
                   if (fieldError) setFieldError(null);
                 }}
               />
-              {minutesInvalid ? (
-                <p id={errorId} className="hum-field-error" role="alert">
-                  {fieldError === "minutes"
-                    ? words.manualTimeMinutesInvalid
-                    : words.manualTimeInvalid}
+              {fieldError === "minutes" ? (
+                <p id={minutesErrorId} className="hum-field-error" role="alert">
+                  {words.manualTimeMinutesInvalid}
                 </p>
               ) : null}
             </div>
           </div>
+          {durationInvalid ? (
+            <p id={durationErrorId} className="hum-field-error" role="alert">
+              {words.manualTimeInvalid}
+            </p>
+          ) : null}
 
           {error ? (
             <p className="wo-dialog-error" role="alert">

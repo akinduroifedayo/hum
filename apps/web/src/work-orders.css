@@ -2020,6 +2020,17 @@ td.wo-muted {
 .wo-time-field .hum-input {
   min-width: 0;
   width: 100%;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.wo-time-field .hum-input::-webkit-inner-spin-button,
+.wo-time-field .hum-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
 }
 
 .wo-dialog-offline {
