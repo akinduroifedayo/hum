@@ -94,6 +94,10 @@ import {
 } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
 import { type PhoneCommentAccess, PhoneComments } from "./comments/Thread";
+import { AssetCostRollup } from "./cost/AssetCostRollup";
+import { costApi } from "./cost/api.ts";
+import { CostPanel } from "./cost/CostPanel";
+import { timeApi } from "./cost/time-api.ts";
 import { DocumentsAccess } from "./documents/DocumentsEntry";
 import { documentKeeper } from "./documents/document-shelf.ts";
 import { assetFlagsOf, flagPhotoSource } from "./flags/api.ts";
@@ -589,6 +593,10 @@ export function SignedIn({
   useEffect(() => {
     loadDeviceId().then(setThisDevice, () => {});
   }, []);
+  // Money is read live per session and kept in memory only (#416); a new
+  // token or server makes a new reader so old answers can't land.
+  const costReader = useMemo(() => costApi(server, token), [server, token]);
+  const timeReader = useMemo(() => timeApi(server, token), [server, token]);
   const typesScope = `${server}|${personId}|${siteId}`;
   const typeCache = useMemo(
     () => (siteId ? phoneTypesCache({ server, personId, siteId }) : null),
@@ -1344,6 +1352,18 @@ export function SignedIn({
           orders: workOrderData.orders,
           subTypes,
           eventsOf: (id) => eventsOf(opened, id, workOrderData.pending),
+          costOf: (id, revision) => (
+            <CostPanel
+              key={`${held.join("|")}#${id}`}
+              refreshKey={`${profile.syncedAt}/${revision}`}
+              api={costReader}
+              scope={
+                siteId ? { record: "work_order", id, siteId, personId } : null
+              }
+              timeZone={currentSite(session).time_zone}
+              online={connection === "online" && !networkDown}
+            />
+          ),
           assets: assetNodes,
           assetTypes: types ?? [],
           places: nodes.map((node) => ({
@@ -1392,6 +1412,7 @@ export function SignedIn({
           },
           logTime: (order, entry) =>
             written(logTime(opened, order, personId, entry)),
+          time: guest ? null : timeReader,
           otherCost: {
             currency: currentSite(shown).currency,
             categories: otherCostChoices(opened, currentSite(shown).id),
@@ -1802,6 +1823,31 @@ export function SignedIn({
             onSignOut={confirmSignOut}
             onRetrySync={() => lane.current?.sync("try-again")}
             locations={locations}
+            assetCost={
+              siteId
+                ? (id, openOrder) => (
+                    <AssetCostRollup
+                      key={`${held.join("|")}#${siteId}/${personId}/${id}`}
+                      api={costReader}
+                      asset={{ id, name: flagTree.get(id)?.name ?? "" }}
+                      siteId={siteId}
+                      personId={personId}
+                      timeZone={currentSite(session).time_zone}
+                      online={connection === "online" && !networkDown}
+                      onOpenWorkOrder={openOrder}
+                      hasWorkOrder={(id) =>
+                        workOrders?.orders.some((order) => order.id === id) ??
+                        false
+                      }
+                      tree={{
+                        children: (of) => flagTree.children(of),
+                        parents: (of) => flagTree.parents(of),
+                        name: (of) => flagTree.get(of)?.name ?? "",
+                      }}
+                    />
+                  )
+                : undefined
+            }
             flags={flags}
             workOrders={workOrders}
             ownRequests={

@@ -328,7 +328,7 @@ export function PhoneTimeStrip({
  * own line above the title, so it stays on screen (#502); the title still
  * comes first to the screen reader.
  */
-function SheetHeader({
+export function SheetHeader({
   title,
   cancel,
   onClose,
@@ -591,13 +591,15 @@ const standardTimeIcons = new Map<string, IconName>([
   ["travel", "pin"],
 ]);
 
-function TimeCategoryField({
+export function TimeCategoryField({
   categories,
   selected,
+  current,
   onChoose,
 }: {
   categories: readonly TimeCategory[];
   selected: string;
+  current?: string;
   onChoose: (key: string) => void;
 }) {
   const { colors, fontScale, platform, scheme } = useShell();
@@ -619,14 +621,21 @@ function TimeCategoryField({
 
   const option = (category: TimeCategory, index: number, segment: boolean) => {
     const chosen = selected === category.key;
+    const isCurrent = current === category.key;
     const color = chosen ? colors.textPrimary : colors.textSecondary;
     return (
       <Press
         key={category.key}
-        label={caption(category)}
+        label={
+          isCurrent
+            ? t("mobile.cost.time.currentOption", {
+                category: caption(category),
+              })
+            : caption(category)
+        }
         role="radio"
-        state={{ checked: chosen }}
-        onPress={() => onChoose(category.key)}
+        state={{ checked: chosen, disabled: isCurrent }}
+        onPress={isCurrent ? undefined : () => onChoose(category.key)}
         style={[
           styles.categoryOption,
           segment
@@ -662,7 +671,11 @@ function TimeCategoryField({
           color={color}
         />
         <HumText type="meta" color={color} style={styles.categoryText}>
-          {caption(category)}
+          {isCurrent
+            ? t("mobile.cost.time.currentOption", {
+                category: caption(category),
+              })
+            : caption(category)}
         </HumText>
         {chosen && !segment ? (
           <Icon name="check" size={16} color={color} />

@@ -390,6 +390,101 @@ export const mobile = {
   "mobile.assets.AssetForm.AssetForm": " · Connection needed",
   "mobile.assets.AssetForm.AssetForm.2": "Keep this photo on the asset{value}",
   "mobile.assets.DowntimePanel.StoppedSignal": "● Stopped",
+  "mobile.cost.CostReadout.loading": "Loading cost…",
+  "mobile.cost.CostReadout.offline": "Cost needs a connection.",
+  "mobile.cost.CostReadout.denied": "Cost isn't available to you here.",
+  "mobile.cost.CostReadout.failed": "Cost couldn't load.",
+  "mobile.cost.CostReadout.retry": "Try again",
+  "mobile.cost.CostReadout.corrected":
+    "Corrected by {name}: was {was}. {reason}",
+  "mobile.cost.CostReadout.correct": "Correct",
+  "mobile.cost.correct.title": "Correct cost line",
+  "mobile.cost.correct.cancel": "Cancel",
+  "mobile.cost.correct.save": "Save correction",
+  "mobile.cost.time.loading": "Loading time entries…",
+  "mobile.cost.time.offline":
+    "Time entries and category corrections need a connection.",
+  "mobile.cost.time.failed": "Time entries couldn't load.",
+  "mobile.cost.time.duration": "{hours} h {minutes} min",
+  "mobile.cost.time.history": "Corrected by {name}. {time}. {reason}",
+  "mobile.cost.time.currentOption": "{category} (Current)",
+  "mobile.cost.time.correct": "Correct category",
+  "mobile.cost.time.title": "Correct category",
+  "mobile.cost.time.entry": "{name} · {duration} · {category}",
+  "mobile.cost.time.reason": "Reason",
+  "mobile.cost.time.reasonRequired": "Add a reason for the correction.",
+  "mobile.cost.time.save": "Save correction",
+  "mobile.cost.time.offlineSave":
+    "Correcting a category needs a connection. Your reason is kept.",
+  "mobile.cost.time.changed":
+    "This entry was changed since you opened it. Close and start again from the current entry. Your reason is kept until then.",
+  "mobile.cost.time.unchanged": "Choose a different category.",
+  "mobile.cost.time.categoryInvalid":
+    "That category isn't available any more. Choose another.",
+  "mobile.cost.time.notCorrectable":
+    "This entry can't be corrected now. The work order may be closed or your access changed.",
+  "mobile.cost.time.saveFailed": "The correction wasn't saved. Try again.",
+  "mobile.cost.correct.saving": "Saving…",
+  "mobile.cost.correct.description": "Description",
+  "mobile.cost.correct.amount": "Amount ({currency})",
+  "mobile.cost.correct.category": "Category",
+  "mobile.cost.correct.choose": "Choose",
+  "mobile.cost.correct.reason": "Reason",
+  "mobile.cost.correct.reasonHelp":
+    "Shown with the line, alongside what it was.",
+  "mobile.cost.correct.receiptKept": "The receipt stays attached as it is.",
+  "mobile.cost.correct.newer":
+    "This line has changed since you started: it now reads {now}. Your correction hasn't been saved.",
+  "mobile.cost.correct.useNewer": "Apply my correction to the new version",
+  "mobile.cost.correct.offline":
+    "Correcting needs a connection. Your changes are kept.",
+  "mobile.cost.correct.incomplete":
+    "Fill in every field. The amount needs two decimal places, like 12.50.",
+  "mobile.cost.correct.failed": "The correction couldn't be saved. Try again.",
+  "mobile.cost.correct.roleRefused":
+    "Only a Supervisor can correct cost lines.",
+  "mobile.cost.correct.notFound": "This cost line no longer exists.",
+  "mobile.cost.correct.locked":
+    "This work order is closed, so its cost can't be corrected.",
+  "mobile.cost.correct.changed":
+    "Someone changed this line while you were editing. Nothing was saved.",
+  "mobile.cost.correct.unchanged":
+    "Nothing has changed. Edit a field before saving.",
+  "mobile.cost.correct.categoryInvalid":
+    "That category is no longer in use. Choose another.",
+  "mobile.cost.correct.receiptInvalid":
+    "The receipt on this line couldn't be kept. Nothing was saved.",
+  "mobile.cost.correct.invalid": "Check the fields and try again.",
+  "mobile.cost.CostReadout.excludingLabour": "excluding labour",
+  "mobile.cost.CostReadout.notShown": "Not shown",
+  "mobile.cost.CostReadout.hours": "{value} h",
+  "mobile.cost.CostReadout.lines": "{value} lines",
+  "mobile.cost.CostReadout.labour": "Labour",
+  "mobile.cost.CostReadout.parts": "Parts",
+  "mobile.cost.CostReadout.services": "Services",
+  "mobile.cost.CostReadout.other": "Other",
+  "mobile.cost.CostReadout.title": "Cost",
+  "mobile.cost.CostReadout.all": "All",
+  "mobile.cost.CostReadout.kindLines": "{kind} · {value} lines",
+  "mobile.cost.CostReadout.clearKind": "Remove filter {kind}",
+  "mobile.cost.CostReadout.empty": "No cost yet",
+  "mobile.cost.CostReadout.emptyKind": "No {kind} lines",
+  "mobile.cost.CostReadout.noRate": "No rate",
+  "mobile.cost.CostReadout.pending": "—",
+  "mobile.cost.rollup.period.30d": "Last 30 days",
+  "mobile.cost.rollup.period.year": "This year",
+  "mobile.cost.rollup.scope": "{from} to {to}",
+  "mobile.cost.rollup.scopeWithChildren":
+    "{from} to {to} · includes {value} child assets",
+  "mobile.cost.rollup.direct":
+    "Direct charges to this asset: {amount} · {value} lines",
+  "mobile.cost.rollup.allAssets": "All assets",
+  "mobile.cost.rollup.newestFirst": "{value} lines · newest first",
+  "mobile.cost.rollup.noAssetLines": "No cost lines on {name} in this period",
+  "mobile.cost.rollup.groupTitle": "{kind} on {code} · {value} lines",
+  "mobile.cost.rollup.codeOnUpload": "Code on upload",
+  "mobile.cost.rollup.showMore": "Show more",
+  "mobile.cost.rollup.openWorkOrder": "Open work order {code}",
   "mobile.assets.DowntimePanel.AssetDowntimePanel":
     "Stopped {siteStepTime} · Restarted {value}",
   "mobile.assets.DowntimePanel.AssetDowntimePanel.notYet": "not yet",

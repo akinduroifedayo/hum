@@ -114,6 +114,8 @@ import {
   useRecordActivity,
 } from "../audit/ui";
 import { PrimaryButton, TextButton } from "../auth/ui";
+import { TimeEntries } from "../cost/TimeEntries";
+import type { TimeApi } from "../cost/time-api.ts";
 import { WorkOrderDocumentsEntry } from "../documents/WorkOrderDocuments";
 import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import type { PhoneScan } from "../labels/lookup.ts";
@@ -278,6 +280,8 @@ export interface PhoneWorkOrders {
   orders: readonly WorkOrderNode[];
   subTypes: readonly WorkSubType[];
   eventsOf: (id: string) => WorkOrderEvent[];
+  /** The work order's Cost readout, when this person may read money (#416). */
+  costOf?: (id: string, revision: number) => ReactNode;
   assets: readonly WorkAssetRef[];
   assetTypes: readonly { id: string; drawing: string | null }[];
   places: readonly {
@@ -304,6 +308,8 @@ export interface PhoneWorkOrders {
   holds: readonly WorkOrderHold[];
   holdReasons: readonly HoldReason[];
   timeCategories: readonly TimeCategory[];
+  /** Time worked's live entries and category correction (#416 rule 8). */
+  time?: TimeApi | null;
   timeSheetOf: (workOrderId: string, nowIso: string) => TimeSheet;
   putOnHold: (
     order: { id: string; site_id: string; status: string },
@@ -829,6 +835,7 @@ function WorkOrderPage({
   const [step, setStep] = useState<Step>({ kind: openHold ? "hold" : "page" });
   const [nowIso, setNowIso] = useState(() => new Date().toISOString());
   const [showMissingSteps, setShowMissingSteps] = useState(false);
+  const [costRevision, setCostRevision] = useState(0);
   const [holdError, setHoldError] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const [startGuarded, setStartGuarded] = useState(false);
@@ -1590,6 +1597,9 @@ function WorkOrderPage({
                       events={events}
                       timeZone={data.timeZone}
                     />
+                    {order.version > 0
+                      ? data.costOf?.(order.id, costRevision)
+                      : null}
                     {order.version > 0 ? (
                       <WorkOrderDocumentsEntry
                         workOrderId={order.id}
@@ -1735,6 +1745,27 @@ function WorkOrderPage({
                       }}
                       onAddTime={() => setStep({ kind: "manualTime" })}
                     />
+                    {order.version > 0 ? (
+                      <TimeEntries
+                        api={data.time ?? null}
+                        workOrderId={order.id}
+                        refreshKey={JSON.stringify(
+                          sheet.people.flatMap(({ intervals }) =>
+                            intervals.filter(
+                              ({ ended_at }) => ended_at !== null,
+                            ),
+                          ),
+                        )}
+                        mayCorrect={data.may("correctTimeCategory")}
+                        online={status.connection === "online"}
+                        locked={isLocked(order.status)}
+                        categories={data.timeCategories}
+                        timeZone={data.timeZone}
+                        onCorrected={() =>
+                          setCostRevision((value) => value + 1)
+                        }
+                      />
+                    ) : null}
                     {mayAddCost ? (
                       <TextButton
                         align="start"

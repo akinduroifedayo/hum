@@ -843,6 +843,9 @@ export interface PhoneShellProps {
   /** The current site's locations, read from and written to the phone's store. */
   locations: AssetsData;
   onAssetsVisible: (visible: boolean) => void;
+  assetCost?:
+    | ((id: string, openOrder: (id: string) => void) => ReactNode)
+    | undefined;
   /** The Conflict Inbox on this phone (#76). */
   inbox: {
     data: Inbox;
@@ -886,6 +889,7 @@ function Frame({
   onRetrySync,
   locations,
   onAssetsVisible,
+  assetCost,
   inbox,
   sheetFooter,
   flags,
@@ -1296,6 +1300,14 @@ function Frame({
           <AssetsTab
             assets={assets}
             data={locations}
+            assetCost={
+              assetCost
+                ? (id) =>
+                    assetCost(id, (id) =>
+                      setWorkOrderOpen({ kind: "page", id }),
+                    )
+                : undefined
+            }
             mayEdit={mayEdit}
             rootHeader={rootHeader}
             top={topInset + spacing.sm}
