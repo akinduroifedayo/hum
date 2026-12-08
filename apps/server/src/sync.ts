@@ -128,6 +128,7 @@ import {
   processNameplateProofs,
 } from "./nameplate.ts";
 import { applyOtherCost } from "./other-cost.ts";
+import { sendOfflineRequest } from "./requests.ts";
 import { applyTriageDecision, type TriageCommandError } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
 import { applyTimeEntry, switchTimersForStart } from "./work-order-time.ts";
@@ -896,17 +897,23 @@ async function storedChange(
   tx: ActorTx,
   changeId: string,
 ): Promise<
-  { response: Receipt; person_id: string; device_id: string } | undefined
+  | { response: Receipt; person_id: string; device_id: string; payload: Change }
+  | undefined
 > {
   const prior = await tx.client.query<{
     response: Receipt;
     person_id: string;
     device_id: string;
+    payload: Change;
   }>(
-    "SELECT response, person_id, device_id FROM sync_change WHERE change_id = $1",
+    "SELECT response, person_id, device_id, payload FROM sync_change WHERE change_id = $1",
     [changeId],
   );
   return prior.rows[0];
+}
+
+function isRequestCreate(change: Change): boolean {
+  return change.table === "request" && change.op === "create";
 }
 
 /** The priority Hum gives a work order a device made (WO rule 6), or null with no urgency. */
@@ -1690,13 +1697,16 @@ export function createSyncService({
     tx: ActorTx,
     who: Identity,
     change: Change,
+    formerSite = false,
   ): Promise<Receipt> {
     const target = change.fields.change_id;
-    if (typeof target !== "string")
+    if (typeof target !== "string" || !UUID_TEXT.test(target))
       return refuse(change, "invalid", "bad_request");
-    if (!(await waitingRefusal(tx, who, change, target)))
+    if (!(await waitingRefusal(tx, who, change, target, formerSite)))
       return refuse(change, "invalid", "not_discardable");
-    const now = await versionOf(tx, change.table, change.record_id);
+    const now = formerSite
+      ? { version: 0, field_versions: {} }
+      : await versionOf(tx, change.table, change.record_id);
     return {
       change_id: change.change_id,
       outcome: "applied",
@@ -1713,13 +1723,36 @@ export function createSyncService({
     who: Identity,
     change: Change,
     target: string,
+    formerSite = false,
   ): Promise<boolean> {
     const original = await tx.client.query<{ op: string }>(
-      `SELECT payload ->> 'op' AS op FROM sync_change
-       WHERE change_id = $1 AND person_id = $2 AND site_id = $3
-         AND table_name = $4 AND record_id = $5 AND outcome = 'refused'
-       FOR UPDATE`,
-      [target, who.person_id, change.site_id, change.table, change.record_id],
+      `SELECT refused.payload ->> 'op' AS op FROM sync_change refused
+       WHERE refused.change_id = $1 AND refused.person_id = $2 AND refused.site_id = $3
+         AND refused.table_name = $4 AND refused.record_id = $5
+         AND refused.outcome = 'refused'
+         AND (NOT $6::boolean OR (
+           refused.payload ->> 'op' = 'create'
+           AND EXISTS (
+             SELECT 1 FROM sync_change report
+             WHERE report.person_id = refused.person_id AND report.site_id = refused.site_id
+               AND report.table_name = 'request' AND report.outcome = 'refused'
+               AND report.payload ->> 'op' = 'create'
+               AND report.payload -> 'made_offline' = 'true'::jsonb
+               AND (report.change_id = refused.change_id OR (
+                 refused.table_name = 'media'
+                 AND report.record_id::text = refused.payload -> 'fields' ->> 'request_id'
+               ))
+           )
+         ))
+       FOR UPDATE OF refused`,
+      [
+        target,
+        who.person_id,
+        change.site_id,
+        change.table,
+        change.record_id,
+        formerSite,
+      ],
     );
     const refusedOp = original.rows[0]?.op;
     if (!refusedOp || (change.op !== "discard" && change.op !== refusedOp))
@@ -2907,6 +2940,29 @@ export function createSyncService({
     return refusal;
   }
 
+  async function applyRequestCreate(
+    tx: ActorTx,
+    change: Change,
+  ): Promise<Receipt> {
+    const sent = await sendOfflineRequest(
+      tx,
+      change.site_id,
+      change.record_id,
+      change.fields,
+    );
+    if ("error" in sent)
+      return sent.error === "not_allowed"
+        ? refuse(change, "not_allowed")
+        : refuse(change, "invalid", sent.error);
+    return {
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: sent.record.version,
+      field_versions: sent.record.field_versions,
+      conflicts: [],
+    };
+  }
+
   async function decide(
     tx: ActorTx,
     who: Identity,
@@ -2918,8 +2974,19 @@ export function createSyncService({
          AND (${siteVisibleTo("$1")} OR hum_site_guest(s.id, ($1)::text))`,
       [who.person_id, change.site_id],
     );
-    if (visible.rows.length === 0) return refuse(change, "not_a_member");
     const reasonRefused = reasonProblem(change);
+    if (visible.rows.length === 0) {
+      // A still-signed-in sender can discard their own offline report and its
+      // refused photos, without reading anything from the old site (#287).
+      if (
+        change.op === "discard" &&
+        (change.table === "request" || change.table === "media") &&
+        !reasonRefused &&
+        change.resends === undefined
+      )
+        return discard(tx, who, change, true);
+      return refuse(change, "not_a_member");
+    }
     if (reasonRefused) return refuse(change, "invalid", reasonRefused);
     if (
       change.resends !== undefined &&
@@ -2936,6 +3003,7 @@ export function createSyncService({
       return entry.table === "sync_conflict"
         ? conflictCommand(tx, who, change, author)
         : command(tx, who, entry, change, author);
+    const requestCreate = isRequestCreate(change);
     const needs = isCommentPhoto(change)
       ? "commentOnRecords"
       : needsFor(entry, change.op);
@@ -2982,6 +3050,10 @@ export function createSyncService({
         )
           return refuse(change, "invalid", "request_description_invalid");
       }
+    } else if (requestCreate) {
+      if (change.made_offline !== true) return refuse(change, "op_not_allowed");
+      if (await queuedBeforeAccessEnded(tx, who, change, author))
+        return refuse(change, "not_allowed");
     } else if (needs !== "membership") {
       const held = await rolesForChange(tx, who, change);
       if (
@@ -3001,7 +3073,9 @@ export function createSyncService({
         !(change.op === "update" && entry.updateOnly?.includes(f)),
     );
     if (unwritable) return refuse(change, "field_not_writable", unwritable);
-    const late = await lateness(tx, who, entry, change, author);
+    const late = requestCreate
+      ? null
+      : await lateness(tx, who, entry, change, author);
     if (entry.table === "meter_reading") {
       const heldGuest =
         late?.reason === "access_ended" &&
@@ -3012,15 +3086,24 @@ export function createSyncService({
 
     await tx.client.query("SAVEPOINT apply_change");
     try {
-      const receipt = await apply(tx, who, entry, change);
-      if (change.on_the_spot && receipt.outcome === "refused")
+      const receipt = requestCreate
+        ? await applyRequestCreate(tx, change)
+        : await apply(tx, who, entry, change);
+      if (
+        receipt.outcome === "refused" &&
+        (change.on_the_spot || requestCreate)
+      )
         await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
       await tx.client.query("RELEASE SAVEPOINT apply_change");
       return receipt;
     } catch (err) {
       if (!isDataError(err)) throw err;
       await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
-      return refuse(change, "invalid", err.message);
+      return refuse(
+        change,
+        "invalid",
+        requestCreate ? "bad_request" : err.message,
+      );
     }
   }
 
@@ -3048,7 +3131,9 @@ export function createSyncService({
       const stored = await storedChange(tx, change.change_id);
       if (stored)
         return stored.person_id === who.person_id &&
-          stored.device_id === who.device_id
+          stored.device_id === who.device_id &&
+          (!(isRequestCreate(change) || isRequestCreate(stored.payload)) ||
+            isDeepStrictEqual(change, stored.payload))
           ? { ...stored.response, replayed: true }
           : refuse(change, "change_id_taken");
 
