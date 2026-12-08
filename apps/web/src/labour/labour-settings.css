@@ -1,0 +1,135 @@
+.labour-sheet .sheet-head {
+  justify-content: space-between;
+  height: auto;
+  min-height: var(--sheet-head-height);
+  flex-wrap: wrap;
+  padding-block: var(--space-unit);
+}
+
+.labour-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-2xl);
+}
+
+.labour-secondary {
+  color: var(--text-secondary);
+}
+
+.labour-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-2xl);
+  margin-top: var(--space-xl);
+}
+
+.labour-columns :is(h2, h3, p) {
+  margin-block: 0 var(--space-md);
+}
+
+.labour-settings {
+  display: grid;
+  align-content: start;
+  gap: var(--space-xl);
+}
+
+.labour-rate-table {
+  overflow: auto;
+}
+.labour-rate-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.labour-rate-table th {
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.labour-rate-table :is(td, th),
+.labour-list li {
+  padding: var(--space-md) var(--space-unit);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.labour-rate-table small,
+.labour-list small {
+  display: block;
+}
+.labour-rate-table .cost-no-rate {
+  border-radius: var(--radius-pill);
+  background: var(--signal-amber-bg);
+  padding-inline: var(--space-unit);
+}
+.labour-rate-table thead {
+  color: var(--text-secondary);
+}
+
+.labour-defaults {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xl);
+  margin-top: var(--space-xl);
+}
+
+.labour-list {
+  list-style: none;
+  margin: 0 0 var(--space-md);
+  padding: 0;
+}
+.labour-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+.labour-list li span:first-of-type {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.labour-form,
+.labour-period {
+  min-inline-size: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.labour-form {
+  display: grid;
+  gap: var(--space-md);
+}
+.labour-field {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-unit);
+}
+.labour-field :is(input, select) {
+  width: 100%;
+}
+.labour-fields {
+  display: grid;
+  gap: var(--space-md);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+.labour-check,
+.labour-note {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-md);
+}
+.labour-note {
+  margin: 0;
+  padding: var(--space-md);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+}
+.labour-note .shell-icon {
+  flex: none;
+  align-self: center;
+}
+
+@media (max-width: 1050px) {
+  .labour-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

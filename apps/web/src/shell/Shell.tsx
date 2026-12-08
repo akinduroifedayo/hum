@@ -68,6 +68,7 @@ import { assetFlagsFor, flagListFor } from "../flags-model.ts";
 import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
 import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
+import { LabourSettingsPage } from "../labour/LabourSettingsPage.tsx";
 import { AssetRail } from "../locations/AssetPage.tsx";
 import type { MainPhotoAccess } from "../locations/MainPhotoDialog.tsx";
 import { MoveDialog } from "../locations/MoveDialog.tsx";
@@ -148,6 +149,7 @@ export type ShellSites = Omit<
   | "onCloseOut"
   | "onRequestLinks"
   | "onCrews"
+  | "onLabour"
 > & {
   onSwitchSite: (siteId: string) => void;
 };
@@ -400,6 +402,8 @@ export function Shell({
     }
     aiSiteWas.current = site.id;
   }, [lostAi, notify, session, site.id, site.name, setPage]);
+  const mayLabour = mayHere(session, "seeLabourCost");
+  const maySetRates = mayHere(session, "setLabourRates");
   const mayPriority = workOrders !== undefined && mayHere(session, "editSites");
   // Everyone at the site sees Crews & shifts; editing is editCrewsAndShifts.
   const mayCrews =
@@ -464,7 +468,8 @@ export function Shell({
                 (page === "hold-reasons" && !mayPriority) ||
                 (page === "close-out" && !mayPriority) ||
                 (page === "request-links" && !mayRequestLinks) ||
-                (page === "crews" && !mayCrews)
+                (page === "crews" && !mayCrews) ||
+                (page === "labour" && !mayLabour)
               ? managesSites(session)
                 ? "sites"
                 : "assets"
@@ -921,7 +926,7 @@ export function Shell({
     <AuditContext.Provider value={auditContext}>
       <ReviewContext.Provider value={reviewContext}>
         <div
-          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "crews" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "crews" || settings === "labour" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -1233,6 +1238,17 @@ export function Shell({
               onPeopleChanged={people.onPeopleChanged}
               openPerson={openPerson}
             />
+          ) : settings === "labour" ? (
+            <LabourSettingsPage
+              key={`${scopeKey(assetTypes.identity, site.id)}:${maySetRates}`}
+              session={session}
+              online={sites.online}
+              locale={sites.locale}
+              onManage={() =>
+                setPage(managesSites(session) ? "sites" : "asset-types")
+              }
+              onAccessChange={sites.onSitesChanged}
+            />
           ) : settings === "sites" ? (
             <SitesPage
               {...sites}
@@ -1243,6 +1259,7 @@ export function Shell({
               onPeople={mayPeople ? () => setPage("people") : undefined}
               onAudit={mayTrail ? () => openTrail(null) : undefined}
               onAi={mayAi ? () => setPage("ai") : undefined}
+              onLabour={mayLabour ? () => setPage("labour") : undefined}
               onPriority={mayPriority ? () => setPage("priority") : undefined}
               onHoldReasons={
                 mayPriority ? () => setPage("hold-reasons") : undefined
@@ -1298,7 +1315,9 @@ export function Shell({
                   ? () => setPage("sites")
                   : mayTrail
                     ? () => openTrail(null)
-                    : undefined
+                    : mayLabour
+                      ? () => setPage("labour")
+                      : undefined
               }
             />
           ) : compact ? (

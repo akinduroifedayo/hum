@@ -370,6 +370,7 @@ export type ShellPage =
   | "sites"
   | "people"
   | "asset-types"
+  | "labour"
   | "audit"
   | "ai"
   | "priority"
@@ -475,7 +476,14 @@ export function Dock({
           current: managing,
           unbuilt: false,
           tooltip: { title: manageLabel },
-          go: () => onPage(admin ? "sites" : "asset-types"),
+          go: () =>
+            onPage(
+              admin
+                ? "sites"
+                : mayHere(session, "seeLabourCost")
+                  ? "labour"
+                  : "asset-types",
+            ),
         }
       : null;
   const below = [inboxAt, manageAt].filter((d) => d !== null);
