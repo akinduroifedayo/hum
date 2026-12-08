@@ -896,7 +896,9 @@ export function MeterPage({ asset, meters, timeZone }: PageProps) {
                 : "web.meters.averageLabel",
             )}
           </dd>
-          <dd className="meter-meta">{t("web.meters.noPM")}</dd>
+          {history?.pm_plans.length === 0 ? (
+            <dd className="meter-meta">{t("web.meters.noPM")}</dd>
+          ) : null}
         </div>
         <div>
           <dt>{t("web.meters.flagAt")}</dt>

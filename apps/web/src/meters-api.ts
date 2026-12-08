@@ -65,7 +65,10 @@ export function createMetersApi(fetchImpl: Fetch = humFetch) {
           !Array.isArray(body.confirmed)
         )
           throw new Error("meter");
-        return body as unknown as MeterHistory;
+        return {
+          ...(body as unknown as MeterHistory),
+          pm_plans: Array.isArray(body.pm_plans) ? body.pm_plans : [],
+        };
       }),
     save: (site: string, asset: string, id: string | null, body: MeterFields) =>
       call(

@@ -56,6 +56,7 @@ export interface Decision {
 
 export interface MeterHistory {
   meter: Meter;
+  pm_plans: readonly unknown[];
   readings: Reading[];
   decisions: Decision[];
   confirmed: Point[];

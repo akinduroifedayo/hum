@@ -356,7 +356,11 @@ export function createMetersService(pool: Pool) {
         if (!meter) return missing;
         if (!mayDo(await rolesAt(tx.client, person, site), "readSiteRecords"))
           return denied;
-        const history = await readMeterHistory(tx.client, meter, new Date());
+        const history = {
+          ...(await readMeterHistory(tx.client, meter, new Date())),
+          // Meter-based PM links arrive in #519.
+          pm_plans: [],
+        };
         if (!history.readings.length) return { ...history, readings: [] };
         const { rows } = await tx.client.query<{
           record_id: string;

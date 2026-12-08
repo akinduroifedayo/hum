@@ -128,10 +128,9 @@ it("scopes meters and readings to an asset, its site, and the role table", async
     403,
   );
   const meter = await add();
-  assert.equal(
-    (await api("Viewer", "GET", path(meter))).meter.flag_multiple,
-    3,
-  );
+  const detail = await api("Viewer", "GET", path(meter));
+  assert.equal(detail.meter.flag_multiple, 3);
+  assert.deepEqual(detail.pm_plans, []);
   await api("Requester", "GET", path(meter), undefined, 403);
   await api("Admin", "PATCH", path(meter), { flag_multiple: 4 });
   await api("Planner", "PATCH", path(meter), {

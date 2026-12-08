@@ -23,6 +23,10 @@
   --btn-fg: var(--text-primary);
   --btn-hover-overlay: var(--tree-hover);
 }
+.meter-ink {
+  --btn-bg: var(--text-primary);
+  --btn-fg: var(--bg-sheet);
+}
 .meter-mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -406,10 +410,12 @@
 .meter-dial-input input {
   width: 200px;
   max-width: 100%;
+  min-width: 0;
 }
 .meter-dial-input > span {
   color: var(--text-muted);
-  overflow-wrap: anywhere;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .meter-preview,
 .meter-reset-preview {
@@ -604,8 +610,10 @@
   }
   .meter-dial-input input,
   .meter-input-line > .at-row-field {
-    min-width: 0;
     width: 100%;
+  }
+  .meter-input-line > .at-row-field {
+    min-width: 0;
   }
 }
 @media (max-width: 640px) {

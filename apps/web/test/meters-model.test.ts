@@ -194,6 +194,7 @@ it("counts held readings only in All and keeps void history distinct from flags"
 it("charts adjusted confirmed use and keeps calculable flagged intervals separate", () => {
   const history: MeterHistory = {
     meter,
+    pm_plans: [],
     readings: [reading, { ...reading, id: "void", status: "void" }],
     decisions: [],
     last_confirmed: last,
