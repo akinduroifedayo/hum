@@ -2406,11 +2406,11 @@ There are no new tokens. It covers the web export drawn on board `411-03` only. 
   - The list scrolls inside the menu at `320px` max height. The search field and footer stay put.
   - Footer below a hairline: `3 picked` (count in mono) and a text button `Clear`. With `Everyone` on, it reads `Everyone` and `Clear` is hidden.
   - The popover belongs to the export dialog: it stays inside the dialog’s focus scope, and the dialog stays open while it is open.
-- **Person row.** At least `32px` tall: checkbox, name in `body`, then the role in `--text-secondary` (`Marco Vélez · Technician`). On the right, a mono tabular count of that person’s entries in the chosen `Period` (`38`). It comes from the count answer for the current `Period`. Until that answer lands, or if it failed, the count shows `–` in `--text-secondary`, spoken as `entry count unavailable`. `0` means a confirmed zero only. The same applies to the `Everyone` row’s site total.
+- **Person row.** At least `32px` tall: checkbox, name in `body`, then the role in `--text-secondary` (`Marco Vélez · Technician`). On the right, a mono tabular count of that person’s entries in the chosen `Period` (`38`). It comes from the `Period` answer (below). Until that answer lands, or if it failed, the count shows `–` in `--text-secondary`, spoken as `entry count unavailable`. `0` means a confirmed zero only. The same applies to the `Everyone` row’s site total.
   - Guests: the neutral `Guest` login badge and no role, as in People & roles.
-  - Ended access: people whose access ended but who logged time in the period are listed with `Access ended` in place of the role. Their time is still in the time sheets. The people request decides this, not the count, so these rows show while the count is pending or failed (their count reads `–`).
+  - Ended access: people whose access ended but who logged time in the period are listed with `Access ended` in place of the role. Their time is still in the time sheets. The `Period` answer lists them.
   - Zero entries: people with `0` entries in the period are listed with `0` in `--text-secondary`.
-  - Picked people always stay listed until unticked, whatever the `Period`, the count or search. This includes a former worker with no time in the new period, who shows `Access ended` and `0` (or `–` while the count is unavailable).
+  - Picked people always stay in the list until unticked, whatever the `Period`; a search can hide them from view (see below). A picked former worker who has no time in the new `Period` is not in its answer. They stay in the list with `Access ended` and `0`, because the answer lists everyone with time in that `Period`.
   - Selected: a checked row follows the picker rule in *Rollout kit (#296)*, an ink border and a check, never Marigold or Porcelain.
 - **How picking works.**
   - `Everyone` and named people are never on together. With `Everyone` on, ticking a person turns `Everyone` off and picks just that person. Ticking `Everyone` clears the named people.
@@ -2418,14 +2418,24 @@ There are no new tokens. It covers the web export drawn on board `411-03` only. 
   - Search never changes the selection. People already picked stay picked while hidden, and the footer count still includes them. The `Everyone` row is hidden while a search is active.
   - Search matches name and role. It matches email only for an Admin, because a Manager sees names, not emails (as in the Audit trail entry rail).
   - Picks apply as they are made, with no `Apply` button.
-- **Who owns what.** Two requests feed the dialog, and each owns one thing.
-  - **The count request** is keyed by `Period` alone. One answer carries every person’s entry count for the period, the site total for the period (the `Everyone` row) and whether the site has any time entries at all. N is worked out from that answer and the picks, so changing picks never sends a request. This answer alone sets the primary and the message under it.
-  - **The people request** is keyed by `Period` and only fills the menu. It returns everyone with current access to the site, plus people whose access ended but who have time in that `Period`. People already picked are added to its answer if missing, in A–Z order with the rest. It is asked for on opening and with the count on a `Period` change. Its loading and failure show inside the menu and never change the primary.
+- **The `Period` answer.** One request, keyed by `Period` alone, feeds the whole dialog. Its answer carries:
+  - the people list: everyone with current access to the site, plus people whose access ended but who have time in that `Period`
+  - each listed person’s entry count for the `Period`
+  - the site total for the `Period` (the `Everyone` row)
+  - whether the site has any time entries at all
+
+  Every listed person has a count in the same answer, so a listed person can never lack a number. N is worked out from that answer and the picks, so changing picks never sends a request. Until the answer lands, or if it failed, the menu shows its loading or failure state and the primary follows rows 5 and 6.
 - **`Export N entries` count.**
   - The primary reads `Export 214 entries`, with N in mono tabular, and `Export 1 entry` for one.
-  - N is one current row per time entry for the picked people and `Period`. A corrected entry counts once, so N matches the rows the CSV writes. N is the sum of the picked people’s row counts, or with `Everyone` on, the site total for the period. Each entry belongs to one person, so the sum is exact. A pick changes N at once from the answer already held. With nobody picked, N is `0` (row 3), and the rows still show their counts.
+  - N is one current row per time entry for the picked people and `Period`. A corrected entry counts once, so N matches the rows the CSV writes. N is the sum of the picked people’s row counts, or with `Everyone` on, the site total for the period. Each entry belongs to one person, so the sum is exact. A pick changes N at once from the answer already held. With nobody picked, N is `0` (row 4), and the rows still show their counts.
   - **Recount:** on opening, and on any `Period` change, the primary is disabled at once. Hum asks for the period’s answer `300ms` after the last change and uses only the answer for the latest `Period`; older answers are dropped. A count is never shown for a `Period` other than the current one.
-  - **At submission:** pressing the primary sends the picks and `Period`, and the server counts again. The CSV holds the rows that exist at that moment, not the held count. The server also picks the mode from its own count. If that count is over the threshold, it starts a background export even if the button said `Export`. The strip and toast then use the server’s N, and the held answer is refreshed. If the server count is at or under the threshold, the file downloads directly, and the held answer is refreshed afterwards so the label shows the new N. Entries logged between the count and the press are included; nothing warns about them. This also applies after a reconnect where the held answer stood.
+  - **At submission:** pressing the primary sends the picks and `Period`, and the server counts again. Row 3 applies until the server answers. The CSV holds the rows that exist at that moment, not the held count. The server picks the mode from its own count, and its reply always carries a fresh `Period` answer, which replaces the held one:
+    - Server count over the threshold: it starts a background export even if the button said `Export`. The strip and toast use the server’s N.
+    - Server count 1 to the threshold: the file downloads directly.
+    - Server count 0: no file is made, and the fresh answer puts the dialog on row 8.
+    - The server can’t start the export, or the download fails: row 9.
+
+    Entries logged between the count and the press are included, and nothing warns about them. The same applies after a reconnect where the held answer stood.
   - **Large export:** above the background-export threshold, the primary reads `Prepare 12,480 entries`, on wide and narrow web alike. Everything else follows **Background export**, with these words changed for time sheets:
     - Dialog body: `This is a large export, so Hum prepares it in the background. You can keep working or leave this page; you’ll get a download link here when the file is ready. Time entries stay in Hum after you export.`
     - The status chip and tray strip replace `Export time sheets` in the Manage › Labour and cost header.
@@ -2436,19 +2446,20 @@ There are no new tokens. It covers the web export drawn on board `411-03` only. 
 | # | When | Primary | Export message (where) |
 |---|---|---|---|
 | 1 | Role may no longer export (checked on export, on background download and whenever access changes) | — | The #411 *Closed or access changed* rule applies at once. The dialog closes, `Export time sheets`, the preparing strip and any download link are hidden, and a toast reads `You no longer have access to time sheets.` This covers late background job updates too: a job that becomes ready or fails after the role is lost raises no strip, toast, `Download` or `Try again`. |
-| 2 | No connection | Hidden, as DESIGN.md hides write actions offline (not greyed). `Cancel` stays. | `Exporting time sheets needs a connection.` with the web offline glyph (`wifi-off`), under the fields. When the connection returns, a count that was pending or failed for the current `Period` is asked for again once (row 4). An answer already held for the `Period` stands. |
-| 3 | Nobody picked | `Export 0 entries`, disabled | `Pick at least one person, or Everyone.` (under `People`) |
-| 4 | Count pending (on opening, or a `Period` change) | `Export – entries`, disabled, same width. The dash is the #411 rule for a pending total. | `Counting entries…` in `--text-secondary` (under the primary) |
-| 5 | Count failed for the current `Period` | `Export – entries`, disabled | `Couldn’t count entries.` + text button `Try again` (under the primary). This stays until `Try again`, a new `Period` or a reconnect (row 2), whatever the people request or the picks do. |
-| 6 | The answer says the site has no time entries at all | `Export 0 entries`, disabled | `No time logged at Dallas Plant 02 yet.` (under `Period`). The field still opens, with every count at `0`. This keeps the current choices and offers to change it, as in the #411 state table. |
-| 7 | N is 0: the picked people (or the whole site, with `Everyone`) have no time in this `Period` | `Export 0 entries`, disabled | `No time logged by these people in this period.`, or with `Everyone`, `No time logged at Dallas Plant 02 in this period.` (under `Period`). The picks stay, so the period can be widened. |
-| 8 | Small export failed after pressing the primary | The row 9 label for the current picks and `Period` (`Export 214 entries`, `Export 1 entry`), enabled. Pressing it again is the retry, and it exports the current picks and `Period`. | `The export didn’t download. Nothing changed in Hum.` in `--signal-redline-text` with the circle-bang icon (under the primary). Cleared by a change to the picks or `Period`, or by a retry. A failure from an export started before the scope changed is ignored. |
-| 9 | Count ready, N ≥ 1 | `Export N entries`, or `Prepare N entries` over the threshold | None |
+| 2 | No connection | Hidden, as DESIGN.md hides write actions offline (not greyed). `Cancel` stays. | `Exporting time sheets needs a connection.` with the web offline glyph (`wifi-off`), under the fields. When the connection returns, a `Period` answer that was pending or failed is asked for again once (row 5). An answer already held for the `Period` stands. An export pressed before the drop that got no reply counts as failed (row 9). |
+| 3 | Export pressed, server hasn’t answered | `Exporting…`, disabled, same width. Only one attempt runs at a time. `People` and `Period` are read-only until the reply. | None shown. The live region says `Starting export`. |
+| 4 | Nobody picked | `Export 0 entries`, disabled | `Pick at least one person, or Everyone.` (under `People`) |
+| 5 | `Period` answer pending (on opening, or a `Period` change) | `Export – entries`, disabled, same width. The dash is the #411 rule for a pending total. | `Counting entries…` in `--text-secondary` (under the primary) |
+| 6 | `Period` answer failed | `Export – entries`, disabled | `Couldn’t count entries.` + text button `Try again` (under the primary). This stays until `Try again`, a new `Period` or a reconnect (row 2), whatever the picks do. |
+| 7 | The answer says the site has no time entries at all | `Export 0 entries`, disabled | `No time logged at Dallas Plant 02 yet.` (under `Period`). The field still opens, with every count at `0`. This keeps the current choices and offers to change it, as in the #411 state table. |
+| 8 | N is 0: the picked people (or the whole site, with `Everyone`) have no time in this `Period` | `Export 0 entries`, disabled | `No time logged by these people in this period.`, or with `Everyone`, `No time logged at Dallas Plant 02 in this period.` (under `Period`). The picks stay, so the period can be widened. |
+| 9 | The last export attempt failed before a file downloaded or a background job started | The row 10 label for the current picks and `Period` (`Export 214 entries`, `Prepare 12,480 entries`), enabled. Pressing it again is the retry (row 3). | `Couldn’t export. Nothing changed in Hum.` in `--signal-redline-text` with the circle-bang icon (under the primary). Cleared by a change to the picks or `Period`, or by a retry. |
+| 10 | Count ready, N ≥ 1 | `Export N entries`, or `Prepare N entries` over the threshold | None |
 
 - **Labour access (rules 7 and 9).** Only Managers and Admins export time sheets (rule 9), and rule 7 always lets them see labour money, so the CSV carries the rate, multiplier and cost. The picker’s row counts are entries, never money. Losing the role is row 1.
-- **Menu states** (people request; these never touch the primary):
+- **Menu states** (from the `Period` answer):
   - **Loading people:** static skeleton rows (five, `32px`) under a working search field, labelled `Loading people`. This is the DESIGN.md loading rule: a skeleton on the first online load only, then the long-wait loader after `2s`.
-  - **People didn’t load:** inside the menu, `People didn’t load` with `Try again`. The selection stays.
+  - **People didn’t load:** inside the menu, `People didn’t load` with `Try again`, which asks for the `Period` answer again (the same retry as row 6). The selection stays.
   - Loading and failure win over search. A typed query shows them until the list has loaded.
   - **No search match** (only after the list loaded): the section-search empty copy: `No results for “kowal”`, the scope hint `Searching people at Dallas Plant 02.` and `Reset search`. The footer count stays.
 - **Long text and 200% text.** This follows the DESIGN.md *Long text* and *200% text* rows.
