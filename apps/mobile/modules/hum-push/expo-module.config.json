@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["HumPushModule"]
+  },
+  "android": {
+    "modules": ["com.hum.push.HumPushModule"]
+  }
+}
