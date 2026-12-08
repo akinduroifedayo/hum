@@ -255,7 +255,9 @@ export function NotificationSettingsPage({
     : ["push"];
   return (
     <main className="notif-page">
-      <div className="notif-page-column notif-settings">
+      <div
+        className={`notif-page-column notif-settings${mode === "mine" ? " notif-settings-personal" : ""}`}
+      >
         <button
           type="button"
           className="notif-text-btn notif-back"
@@ -308,84 +310,91 @@ export function NotificationSettingsPage({
         ) : null}
         {editor ? (
           <>
-            <table className="notif-settings-matrix">
-              <thead>
-                <tr>
-                  <th scope="col">{words.event}</th>
-                  <th scope="col">{words.inbox}</th>
-                  {channels.map((channel) => (
-                    <th scope="col" key={channel}>
-                      {words[channel]}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {events.map((event) => {
-                  const label = notificationEventLabel(event.kind);
-                  return (
-                    <tr key={event.kind}>
-                      <th scope="row">{label}</th>
-                      <td>
-                        <Icon id="lock" size={iconSize.small} />
-                        <span className="sr-only">{words.inboxLocked}</span>
-                      </td>
+            <div className="notif-settings-editor">
+              <div className="notif-settings-channels">
+                <table className="notif-settings-matrix">
+                  <thead>
+                    <tr>
+                      <th scope="col">{words.event}</th>
+                      <th scope="col">{words.inbox}</th>
                       {channels.map((channel) => (
-                        <td key={channel}>
-                          <AiSwitch
-                            label={words.channelFor(words[channel], label)}
-                            checked={event[channel]}
-                            disabled={disabled}
-                            onChange={(on) => {
-                              if (editor.mode === "mine") {
-                                const choices = editor.draft.choices;
-                                edit({
-                                  ...editor,
-                                  draft: {
-                                    ...editor.draft,
-                                    choices: {
-                                      ...choices,
-                                      [event.kind]: {
-                                        ...choices[event.kind],
-                                        [channel]: on,
-                                      },
-                                    },
-                                  },
-                                });
-                              } else {
-                                edit({
-                                  ...editor,
-                                  draft: editor.draft.map((row) =>
-                                    row.kind === event.kind
-                                      ? { ...row, [channel]: on }
-                                      : row,
-                                  ),
-                                });
-                              }
-                            }}
-                          />
-                        </td>
+                        <th scope="col" key={channel}>
+                          {words[channel]}
+                        </th>
                       ))}
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {!editor.view.mail ? <p>{words.noMail}</p> : null}
-            {editor.mode === "mine" ? (
-              <>
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  disabled={
-                    disabled || Object.keys(editor.draft.choices).length === 0
-                  }
-                  onClick={() =>
-                    edit({ ...editor, draft: { ...editor.draft, choices: {} } })
-                  }
-                >
-                  {words.reset}
-                </button>
+                  </thead>
+                  <tbody>
+                    {events.map((event) => {
+                      const label = notificationEventLabel(event.kind);
+                      return (
+                        <tr key={event.kind}>
+                          <th scope="row">{label}</th>
+                          <td>
+                            <Icon id="lock" size={iconSize.small} />
+                            <span className="sr-only">{words.inboxLocked}</span>
+                          </td>
+                          {channels.map((channel) => (
+                            <td key={channel}>
+                              <AiSwitch
+                                label={words.channelFor(words[channel], label)}
+                                checked={event[channel]}
+                                disabled={disabled}
+                                onChange={(on) => {
+                                  if (editor.mode === "mine") {
+                                    const choices = editor.draft.choices;
+                                    edit({
+                                      ...editor,
+                                      draft: {
+                                        ...editor.draft,
+                                        choices: {
+                                          ...choices,
+                                          [event.kind]: {
+                                            ...choices[event.kind],
+                                            [channel]: on,
+                                          },
+                                        },
+                                      },
+                                    });
+                                  } else {
+                                    edit({
+                                      ...editor,
+                                      draft: editor.draft.map((row) =>
+                                        row.kind === event.kind
+                                          ? { ...row, [channel]: on }
+                                          : row,
+                                      ),
+                                    });
+                                  }
+                                }}
+                              />
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {!editor.view.mail ? <p>{words.noMail}</p> : null}
+                {editor.mode === "mine" ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    disabled={
+                      disabled || Object.keys(editor.draft.choices).length === 0
+                    }
+                    onClick={() =>
+                      edit({
+                        ...editor,
+                        draft: { ...editor.draft, choices: {} },
+                      })
+                    }
+                  >
+                    {words.reset}
+                  </button>
+                ) : null}
+              </div>
+              {editor.mode === "mine" ? (
                 <section className="notif-settings-hours">
                   <h2>{words.quietHours}</h2>
                   <div className="notif-settings-shift">
@@ -485,8 +494,8 @@ export function NotificationSettingsPage({
                     {notificationQuietLine(editor.view, timeZone)}
                   </p>
                 </section>
-              </>
-            ) : null}
+              ) : null}
+            </div>
             <div className="notif-settings-actions">
               <button
                 type="button"

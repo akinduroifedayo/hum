@@ -574,3 +574,18 @@
   display: grid;
   gap: var(--space-unit);
 }
+
+@media (min-width: 768px) {
+  .notif-settings-personal {
+    max-width: 1120px;
+  }
+  .notif-settings-personal .notif-settings-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-xl);
+  }
+  .notif-settings-personal .notif-settings-hours {
+    margin-block-start: 0;
+  }
+}
