@@ -276,7 +276,6 @@ export function SettingsTray({
           ? item(
               "crews",
               onCrews,
-              onNotificationDefaults,
               <>
                 <Icon id="calendar" size={iconSize.small} />
                 <span className="settings-item-text">
