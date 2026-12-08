@@ -733,4 +733,29 @@ export const session = {
   "session.code-words.auditActivity.archive": "Archive",
   "session.code-words.auditActivity.rolesAndAccess": "Roles and access",
   "session.code-words.auditActivity.details": "Details",
+  "session.notifications.what.assignedToYou": "Assigned to you",
+  "session.notifications.what.assignedToCrew": "Assigned to {crew}",
+  "session.notifications.what.onHold": "Put on hold",
+  "session.notifications.what.movedBack": "Moved back to {status}",
+  "session.notifications.what.movedBackNoStatus": "Moved back",
+  "session.notifications.what.cancelled": "Cancelled",
+  "session.notifications.what.reopened": "Reopened",
+  "session.notifications.what.rescheduled": "Moved to {day}, {shift}",
+  "session.notifications.what.rescheduledDay": "Moved to {day}",
+  "session.notifications.what.unscheduled": "Taken off its day",
+  "session.notifications.what.breakdownOnTheSpot":
+    "Breakdown raised on the spot",
+  "session.notifications.what.safetyOnTheSpot":
+    "Safety work raised on the spot",
+  "session.notifications.what.priorityOne": "Priority 1 created",
+  "session.notifications.what.safetyProcedureWaiting":
+    "Safety procedure waiting for your approval",
+  "session.notifications.what.equipmentFlagged": "Equipment flagged",
+  "session.notifications.what.flagHandled": "Your flag was handled",
+  "session.notifications.what.requestWaiting": "New request",
+  "session.notifications.what.requestDecided": "Your request was decided",
+  "session.notifications.what.conflictWaiting":
+    "Your change is waiting for you",
+  "session.notifications.what.reviewEntryWaiting":
+    "New entry in the review queue",
 } as const satisfies Catalog;
