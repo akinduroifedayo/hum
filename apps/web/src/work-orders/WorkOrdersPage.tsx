@@ -70,6 +70,8 @@ import { draftConfirmation, draftOpen } from "../close-out-draft-model.ts";
 import { closeOutTimeRows } from "../close-out-model.ts";
 import { FieldMark, OpenClashes } from "../conflicts/FieldReview.tsx";
 import { ReviewBadge, ReviewBanner } from "../conflicts/ReviewBanner.tsx";
+import { CostSection } from "../cost/CostSection.tsx";
+import { createCostApi } from "../cost-api.ts";
 import { WorkOrderDocuments } from "../documents/WorkOrderDocuments.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
 import { createGuestsApi } from "../guest-api.ts";
@@ -261,6 +263,7 @@ export function WorkOrdersPage({
   const triages = triage !== undefined && may("triageRequests");
   // Planner, Supervisor, Manager and Admin invite a guest where work is assigned (#176).
   const guestsApi = useMemo(() => createGuestsApi(), []);
+  const costApi = useMemo(() => createCostApi(), []);
   const invitesGuests = may("inviteContractorGuest");
   const plan = useMemo<PlanContext>(
     () => ({
@@ -1442,6 +1445,16 @@ export function WorkOrdersPage({
               loading={state === undefined || state.kind === "loading"}
               closing={closing}
               closeOut={closeOut}
+              cost={
+                <CostSection
+                  key={`cost-${order.id}`}
+                  api={costApi}
+                  workOrderId={order.id}
+                  timeZone={site.time_zone}
+                  // Time entries don't bump the version; their count does.
+                  refreshKey={`${order.version}:${detail.time.length}`}
+                />
+              }
               subTypes={subTypes}
               timeZone={site.time_zone}
               placeText={placeText(order)}
@@ -2120,10 +2133,12 @@ function WorkOrderSheet({
   onAddTime,
   closing,
   closeOut,
+  cost,
 }: {
   /** Close-out and its checklist stay in the sheet while the other sections tuck away. */
   closing: boolean;
   closeOut: ReactNode;
+  cost: ReactNode;
   checklist: ReactNode;
   documents: ReactNode;
   plan: PlanContext;
@@ -2241,6 +2256,7 @@ function WorkOrderSheet({
               onAddTime={onAddTime}
             />
           ) : null}
+          {cost}
           {closeOut}
         </>
       )}

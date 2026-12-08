@@ -85,7 +85,9 @@ export type IconId =
   | "site"
   | "crew"
   | "work-order"
-  | "planner-week";
+  | "planner-week"
+  | "eye-off"
+  | "receipt";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";

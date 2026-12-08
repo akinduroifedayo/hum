@@ -1,0 +1,303 @@
+/* The Cost section (#416, DESIGN.md "Labour and other cost"): readout,
+   kind filter and ledger. Reused by the asset roll-up. */
+.cost-section {
+  container: cost / inline-size;
+  border-top: 1px solid var(--border-hairline);
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cost-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cost-total {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.cost-total-figure {
+  font-size: 26px;
+  line-height: 1.15;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.cost-currency {
+  color: var(--text-secondary);
+}
+.cost-total-label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.cost-excluding {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* Decorative: the amounts are on the tiles. Text ink at 100/70/45/25%. */
+.cost-bar {
+  display: flex;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+.cost-bar-segment {
+  flex-basis: 0;
+  min-width: 2px;
+}
+.cost-bar-segment.is-labour {
+  background: var(--text-primary);
+}
+.cost-bar-segment.is-parts {
+  background: color-mix(in srgb, var(--text-primary) 70%, transparent);
+}
+.cost-bar-segment.is-services {
+  background: color-mix(in srgb, var(--text-primary) 45%, transparent);
+}
+.cost-bar-segment.is-other {
+  background: color-mix(in srgb, var(--text-primary) 25%, transparent);
+}
+
+.cost-tiles {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.cost-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+}
+button.cost-tile {
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  button.cost-tile:hover {
+    border-color: var(--border-strong);
+  }
+}
+button.cost-tile:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.cost-tile[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 2px var(--text-primary);
+}
+/* Unselected tiles soften toward 55% while one kind filters; their words and
+   focus ring keep full contrast. */
+.cost-readout.is-filtered button.cost-tile:not([aria-pressed="true"]) {
+  border-color: color-mix(in srgb, var(--border-hairline) 55%, transparent);
+  background: transparent;
+}
+.cost-readout.is-filtered
+  button.cost-tile:not([aria-pressed="true"])
+  .shell-icon {
+  opacity: 0.55;
+}
+.cost-tile-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.cost-tile-check {
+  display: inline-flex;
+  margin-inline-start: auto;
+  color: var(--text-primary);
+}
+.cost-tile-amount {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.cost-tile.is-hidden .cost-tile-amount {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.cost-tile-detail {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.skeleton.cost-skel-amount {
+  width: 72px;
+  height: 18px;
+}
+.skeleton.cost-skel-detail {
+  width: 48px;
+  height: 12px;
+}
+
+.cost-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.cost-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-sheet);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cost-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.cost-empty {
+  margin: 0;
+  padding: 12px 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.cost-days {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cost-day-head {
+  margin: 0;
+  padding: 6px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.cost-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border-hairline);
+}
+.cost-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 96px;
+  align-items: start;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.cost-row-icon {
+  display: inline-flex;
+  justify-content: center;
+  padding-top: 2px;
+  color: var(--text-secondary);
+}
+.cost-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cost-row-title {
+  font-size: 14px;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.cost-row-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.cost-category-chip {
+  padding: 1px 6px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.cost-receipt {
+  display: inline-flex;
+}
+.cost-row-amount {
+  justify-self: end;
+  text-align: end;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+.cost-no-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--signal-amber-text);
+}
+.skeleton.cost-skel-row {
+  grid-column: 1 / -1;
+  height: 20px;
+}
+
+.cost-failed {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.cost-failed p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+@container cost (width < 34rem) {
+  .cost-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cost-row {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+  }
+}
+@container cost (width < 16rem) {
+  .cost-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

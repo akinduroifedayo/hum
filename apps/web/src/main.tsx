@@ -13,6 +13,7 @@ import "./labels.css";
 import "./conflicts.css";
 import "./flags.css";
 import "./work-orders.css";
+import "./cost.css";
 import "./documents.css";
 import "./ai.css";
 import "./requests.css";
