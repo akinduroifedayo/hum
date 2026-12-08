@@ -2193,6 +2193,14 @@ export const web = {
   "web.hold-reasons-copy.holdReasonsCopy.addPlaceholder":
     "e.g. Waiting for crane",
   "web.hold-reasons-copy.holdReasonsCopy.addButton": "Add reason",
+  "web.hold-reasons-copy.holdReasonsCopy.iconLegend": "Icon",
+  "web.hold-reasons-copy.holdReasonsCopy.iconLabels.hold": "Hold",
+  "web.hold-reasons-copy.holdReasonsCopy.iconLabels.part": "Parts",
+  "web.hold-reasons-copy.holdReasonsCopy.iconLabels.machine-access":
+    "Machine access",
+  "web.hold-reasons-copy.holdReasonsCopy.iconLabels.vendor": "Vendor",
+  "web.hold-reasons-copy.holdReasonsCopy.iconLabels.approval": "Approval",
+  "web.hold-reasons-copy.holdReasonsCopy.iconLabels.information": "Information",
   "web.hold-reasons-copy.holdReasonsCopy.activeHeading":
     "Offered on work orders",
   "web.hold-reasons-copy.holdReasonsCopy.retiredHeading": "Retired reasons",

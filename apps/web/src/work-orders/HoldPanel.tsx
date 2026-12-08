@@ -2,6 +2,7 @@ import {
   type HoldableStatus,
   type HoldReason,
   holdNoteProblem,
+  holdReasonIconOf,
   type WorkOrder,
 } from "@hum/session";
 import { type RefObject, useId, useState } from "react";
@@ -10,7 +11,6 @@ import { Icon } from "../shell/Icon.tsx";
 import { holdCopy as words } from "../work-order-hold-copy.ts";
 import {
   type HoldPanelView,
-  holdReasonIcon,
   parseManualTimeInput,
   type TimeStripView,
 } from "../work-order-hold-model.ts";
@@ -295,7 +295,7 @@ export function PutOnHoldDialog({
                       }}
                     />
                     <span className="wo-hold-option-icon" aria-hidden="true">
-                      <Icon id={holdReasonIcon(r.key)} size={18} />
+                      <Icon id={holdReasonIconOf(r)} size={18} />
                     </span>
                     <span className="wo-hold-option-label">{r.name}</span>
                   </label>

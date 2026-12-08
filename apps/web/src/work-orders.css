@@ -2027,6 +2027,80 @@ td.wo-muted {
   gap: 8px;
 }
 
+/* #356: the icon an Admin picks for a reason being added. */
+.wo-hold-add-icons {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.wo-hold-add-icons legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.wo-hold-add-icon-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wo-hold-add-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  border: 1px solid var(--border-control);
+  background: var(--bg-sheet);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.wo-hold-add-icon.is-selected {
+  border-color: var(--text-primary);
+  background: var(--bg-tray);
+  color: var(--text-primary);
+}
+
+.wo-hold-add-icon input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.wo-hold-add-icon input:disabled {
+  cursor: not-allowed;
+}
+
+.wo-hold-add-icon:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.wo-hold-add-icon:has(input:focus-visible) {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+[data-theme="dark"] .wo-hold-add-icon:has(input:focus-visible) {
+  outline-color: var(--focus-ring);
+}
+
+.wo-hold-add-submit {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+
 .wo-hold-settings-group {
   display: flex;
   flex-direction: column;

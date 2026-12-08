@@ -3,6 +3,7 @@ import {
   type Action,
   checkList,
   type HoldReason,
+  holdReasonIconFor,
   holdRule,
   isHoldable,
   isLocked,
@@ -30,21 +31,12 @@ export const PHONE_RESUME_GUARD_MS = 500;
 export const PHONE_HOLD_GUARD_MS = 760;
 export const PHONE_UNDO_WINDOW_MS = 10_000;
 
-export function phoneHoldReasonIcon(reasonKey: string): IconName {
-  switch (reasonKey) {
-    case "parts":
-      return "part";
-    case "machine_access":
-      return "machine-access";
-    case "vendor":
-      return "vendor";
-    case "approval":
-      return "approval";
-    case "information":
-      return "information";
-    default:
-      return "hold";
-  }
+/** A hold reason's icon: the one its Admin picked, else its starter key's, else hold (#356). */
+export function phoneHoldReasonIcon(
+  reasons: readonly HoldReason[],
+  reasonKey: string,
+): IconName {
+  return holdReasonIconFor(reasons, reasonKey);
 }
 
 export function formatPhoneDuration(ms: number): string {
@@ -111,6 +103,8 @@ export interface PhoneHoldPanelView {
 export function phoneHoldPanelOf(
   order: WorkOrder,
   holds: readonly WorkOrderHold[],
+  /** The site's hold reasons, retired ones included, for the reason's icon. */
+  reasons: readonly HoldReason[],
   sheet: TimeSheet,
   viewer: { id: string; roles: readonly Role[] },
   may: (action: Action) => boolean,
@@ -139,7 +133,7 @@ export function phoneHoldPanelOf(
     holdId: hold.id,
     reasonKey: hold.reason_key,
     reason: hold.reason,
-    icon: phoneHoldReasonIcon(hold.reason_key),
+    icon: phoneHoldReasonIcon(reasons, hold.reason_key),
     heldByAt: t("mobile.work-orders.hold-model.phoneHoldPanelOf.heldByAt", {
       held_by_name: hold.held_by_name,
       siteDayTime: siteDayTime(hold.started_at, timeZone),

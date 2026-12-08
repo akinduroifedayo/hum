@@ -8,6 +8,19 @@ export const holdReasonsCopy = {
   addLabel: t("web.hold-reasons-copy.holdReasonsCopy.addLabel"),
   addPlaceholder: t("web.hold-reasons-copy.holdReasonsCopy.addPlaceholder"),
   addButton: t("web.hold-reasons-copy.holdReasonsCopy.addButton"),
+  iconLegend: t("web.hold-reasons-copy.holdReasonsCopy.iconLegend"),
+  iconLabels: {
+    hold: t("web.hold-reasons-copy.holdReasonsCopy.iconLabels.hold"),
+    part: t("web.hold-reasons-copy.holdReasonsCopy.iconLabels.part"),
+    "machine-access": t(
+      "web.hold-reasons-copy.holdReasonsCopy.iconLabels.machine-access",
+    ),
+    vendor: t("web.hold-reasons-copy.holdReasonsCopy.iconLabels.vendor"),
+    approval: t("web.hold-reasons-copy.holdReasonsCopy.iconLabels.approval"),
+    information: t(
+      "web.hold-reasons-copy.holdReasonsCopy.iconLabels.information",
+    ),
+  },
   activeHeading: t("web.hold-reasons-copy.holdReasonsCopy.activeHeading"),
   retiredHeading: t("web.hold-reasons-copy.holdReasonsCopy.retiredHeading"),
   retiredNote: t("web.hold-reasons-copy.holdReasonsCopy.retiredNote"),
