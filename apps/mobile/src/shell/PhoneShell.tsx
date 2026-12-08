@@ -914,11 +914,12 @@ function Frame({
   );
   const [dismissedError, setDismissedError] = useState<number | null>(null);
   const [barHeight, setBarHeight] = useState(0);
-  const [inboxId, setInboxId] = useState<string | null>(null);
-  // The list a Waiting for you row opened, and a record a feed row is
-  // waiting for (#409).
-  const [inboxList, setInboxList] = useState<InboxList | null>(null);
-  const [fetching, setFetching] = useState<RecordRef | null>(null);
+  const [inboxNav, setInboxNav] = useState<{
+    siteId: string;
+    detailId?: string | null;
+    list?: InboxList | null;
+    fetching?: RecordRef | null;
+  } | null>(null);
   const [myRequestsSite, setMyRequestsSite] = useState<string | null>(null);
   // The flag screens belong to the flags scope they opened in: a site switch
   // or a role change closes them, history and all (#98).
@@ -951,6 +952,32 @@ function Frame({
   } | null>(null);
 
   const site = currentSite(session);
+  const held = session.rolesAt[session.currentSiteCode] ?? [];
+  const inboxShown = hasInbox(held);
+  // Session refresh can change the site before the cleanup effect runs.
+  const activeInboxNav =
+    inboxShown && inboxNav?.siteId === site.id ? inboxNav : null;
+  const inboxId = activeInboxNav?.detailId ?? null;
+  const inboxList = activeInboxNav?.list ?? null;
+  const fetching = activeInboxNav?.fetching ?? null;
+  const setInboxDetail = (detailId: string | null) =>
+    setInboxNav((was) => ({
+      ...(was?.siteId === site.id ? was : { siteId: site.id }),
+      detailId,
+    }));
+  const setInboxList = (list: InboxList | null) =>
+    setInboxNav((was) => ({
+      ...(was?.siteId === site.id ? was : { siteId: site.id }),
+      list,
+    }));
+  const setFetching = (record: RecordRef | null) =>
+    setInboxNav((was) => ({
+      ...(was?.siteId === site.id ? was : { siteId: site.id }),
+      fetching: record,
+    }));
+  useEffect(() => {
+    setInboxNav((was) => (inboxShown && was?.siteId === site.id ? was : null));
+  }, [inboxShown, site.id]);
   const visibleMyRequests =
     tab === "today" && myRequestsSite === site.id && ownRequests
       ? ownRequests
@@ -1007,7 +1034,6 @@ function Frame({
     setTab("assets");
     onAuditPlaceOpened?.();
   }, [auditPlace, assets, onAuditPlaceOpened]);
-  const held = session.rolesAt[session.currentSiteCode] ?? [];
   const shownTabs = guest ? guestTabs : tabsFor(held);
   const mayEdit = mayAdd("assets", held) && locations.edit !== null;
   const add =
@@ -1123,25 +1149,16 @@ function Frame({
     }
   }, [tip, tipAnchored, tipMemory, onAssetPage, slotIsFlag, covered]);
   useEffect(() => onAssetsVisible(tab === "assets"), [onAssetsVisible, tab]);
-  const inboxShown = hasInbox(held);
-  const leaveInbox = () => {
-    setInboxId(null);
-    setInboxList(null);
-    setFetching(null);
-  };
   const selectTab = (id: TabId) => {
     if (id === "inbox" && !inboxShown) return;
     // Another tab, or the Inbox tab again, returns the Inbox to its first screen.
-    if (id !== "inbox" || tab === "inbox") leaveInbox();
+    if (id !== "inbox" || tab === "inbox") setInboxNav(null);
     setTab(id);
     setLater(null);
   };
   // Losing the Inbox while on it (becoming a Requester) leaves for Assets.
   useEffect(() => {
     if (tab === "inbox" && !inboxShown) {
-      setInboxId(null);
-      setInboxList(null);
-      setFetching(null);
       setTab(defaultTab);
     }
   }, [tab, inboxShown]);
@@ -1170,7 +1187,7 @@ function Frame({
   const inboxPushed =
     inboxDetail || inboxFetching || (tab === "inbox" && inboxList !== null);
   const inboxPop = () => {
-    if (inboxDetail) setInboxId(null);
+    if (inboxDetail) setInboxDetail(null);
     else if (inboxFetching) setFetching(null);
     else setInboxList(null);
   };
@@ -1207,7 +1224,7 @@ function Frame({
     if (!arrived || !fetching) return;
     setFetching(null);
     openInboxRecord(fetching);
-  }, [arrived]);
+  }, [arrived, fetching]);
   const fetchingPill: SyncPill | undefined =
     inboxFetching && fetching && feed?.online
       ? {
@@ -1321,7 +1338,7 @@ function Frame({
             onScrolled={setListScrolled}
             onMessage={showMessage}
             onSettle={(itemId) => {
-              setInboxId(itemId);
+              setInboxDetail(itemId);
               selectTab("inbox");
             }}
             assetFlags={
@@ -1501,7 +1518,7 @@ function Frame({
                 <InboxTab
                   inbox={inbox.data}
                   openId={inboxDetail ? inboxId : null}
-                  onOpen={setInboxId}
+                  onOpen={setInboxDetail}
                   deviceId={inbox.deviceId}
                   timeZone={site.time_zone}
                   locationTree={assets.tree}
@@ -1672,7 +1689,7 @@ function Frame({
           onMessage={(text) => setLater({ text })}
           onSettle={(itemId) => {
             setWorkOrderOpen(null);
-            setInboxId(itemId);
+            setInboxDetail(itemId);
             selectTab("inbox");
           }}
         />
