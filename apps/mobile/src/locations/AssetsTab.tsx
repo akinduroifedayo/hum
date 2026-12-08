@@ -270,6 +270,7 @@ export function AssetsTab({
   onSettle,
   onFlagQuery,
   assetFlags,
+  assetCost,
 }: {
   assets: Assets;
   data: AssetsData;
@@ -288,6 +289,8 @@ export function AssetsTab({
   onFlagQuery?: { offer: string; flag: (query: string) => void };
   /** An asset's `From flags` section (#98): kept photos and the flags behind it. */
   assetFlags?: (assetId: string) => ReactNode;
+  /** The asset's Cost readout (#416). */
+  assetCost?: (assetId: string) => ReactNode;
 }) {
   const { platform, colors, reduceMotion } = useShell();
   const status = useShellStatus();
@@ -800,6 +803,7 @@ export function AssetsTab({
                   ) : (
                     <AssetDetails
                       asset={asset}
+                      cost={assetCost?.(asset.id)}
                       type={type}
                       mark={mark}
                       onState={

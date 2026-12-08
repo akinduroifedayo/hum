@@ -1,0 +1,353 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  correctionBody,
+  costLines,
+  costReadout,
+  labourHidesMoney,
+  parseLabourLines,
+  parseOtherCostLines,
+  parseOtherCosts,
+  parsePeriodCost,
+  parseWorkOrderCost,
+  scopeKey,
+  settle,
+  tileFilters,
+  toggleKind,
+} from "../src/cost/model.ts";
+
+const kind = (amount: string, lines: number) => ({ amount, lines });
+const open = {
+  currency: "GBP",
+  labour: { ms: 7_200_000, lines: 2, amount: "80.00" },
+  parts: kind("0.00", 0),
+  services: kind("0.00", 0),
+  other: kind("20.00", 1),
+  total: "100.00",
+  excludes_labour: false,
+};
+
+test("shows server labour and total when every source allows money", () => {
+  const r = costReadout(open, true);
+  assert.equal(r.total, "100.00");
+  assert.equal(r.excludes_labour, false);
+  assert.equal(r.tiles[0]?.amount, "80.00");
+  assert.deepEqual(
+    r.shares.map((s) => [s.kind, s.share]),
+    [
+      ["labour", 0.8],
+      ["parts", 0],
+      ["services", 0],
+      ["other", 0.2],
+    ],
+  );
+});
+
+test("the labour endpoint denying money hides labour from tile, total and shares", () => {
+  const r = costReadout(open, false);
+  assert.equal(r.total, "20.00");
+  assert.equal(r.excludes_labour, true);
+  assert.equal(r.tiles[0]?.amount, undefined);
+  assert.equal(r.tiles[0]?.ms, 7_200_000);
+  assert.equal(
+    r.shares.find((s) => s.kind === "labour"),
+    undefined,
+  );
+  assert.equal(r.shares.find((s) => s.kind === "other")?.share, 1);
+});
+
+test("a cost denying labour keeps the server's visible total", () => {
+  const { amount: _a, ...labour } = open.labour;
+  const parsed = parseWorkOrderCost({
+    ...open,
+    labour,
+    total: "20.00",
+    excludes_labour: true,
+  });
+  assert.ok(parsed);
+  const r = costReadout(parsed);
+  assert.equal(r.total, "20.00");
+  assert.equal(r.excludes_labour, true);
+});
+
+test("invalid bodies fail closed", () => {
+  assert.equal(parseWorkOrderCost(null), null);
+  assert.equal(parseWorkOrderCost({ ...open, total: "1e3" }), null);
+  assert.equal(parseWorkOrderCost({ ...open, currency: "gbp" }), null);
+  // Labour money alongside excludes_labour is inconsistent.
+  assert.equal(parseWorkOrderCost({ ...open, excludes_labour: true }), null);
+  // Money missing where the server said it allows it.
+  const { amount: _a, ...labour } = open.labour;
+  assert.equal(parseWorkOrderCost({ ...open, labour }), null);
+  assert.equal(parsePeriodCost(open), null);
+  assert.ok(
+    parsePeriodCost({
+      ...open,
+      direct: kind("0.00", 0),
+      from: "2026-11-08",
+      to: "2026-12-08",
+      work_orders: 3,
+    }),
+  );
+  assert.equal(labourHidesMoney({}), null);
+  assert.equal(labourHidesMoney({ excludes_labour: false }), false);
+});
+
+test("an answer for another record, site or person is dropped", () => {
+  const a = scopeKey({
+    record: "work_order",
+    id: "w",
+    siteId: "s",
+    personId: "p",
+  });
+  const b = scopeKey({
+    record: "work_order",
+    id: "w",
+    siteId: "s2",
+    personId: "p",
+  });
+  const c = scopeKey({
+    record: "work_order",
+    id: "w",
+    siteId: "s",
+    personId: "q",
+  });
+  assert.notEqual(a, b);
+  assert.notEqual(a, c);
+  const loading = { status: "loading" as const, key: b };
+  const stale = {
+    status: "failed" as const,
+    key: a,
+    problem: "offline" as const,
+  };
+  assert.equal(settle(loading, stale), loading);
+});
+
+test("hidden labour is never a filter; tapping a tile again clears it", () => {
+  const hidden = costReadout(open, false);
+  assert.equal(toggleKind(null, "labour", hidden), null);
+  assert.equal(toggleKind(null, "other", hidden), "other");
+  assert.equal(toggleKind("other", "other", hidden), null);
+  // Totals stay the same whatever is filtered.
+  assert.equal(hidden.total, "20.00");
+});
+
+const labourBody = (excludes: boolean) => ({
+  currency: "GBP",
+  total_ms: 7_200_000,
+  excludes_labour: excludes,
+  lines: [
+    {
+      person_name: "Grace Mensah",
+      started_at: "2026-12-07T09:00:00Z",
+      category: { key: "normal", name: "Normal", multiplier: "1" },
+      ms: 7_200_000,
+      ...(excludes ? {} : { cost: "80.00" }),
+    },
+  ],
+});
+const otherBody = {
+  currency: "GBP",
+  lines: [
+    {
+      id: "o1",
+      description: "Crane hire",
+      amount: "20.00",
+      recorded_at: "2026-12-06T12:00:00Z",
+      category: { key: "hire", name: "Hire" },
+    },
+  ],
+};
+
+test("ledger lines are oldest first and keep the server amounts", () => {
+  const labour = parseLabourLines(labourBody(false));
+  const other = parseOtherCostLines(otherBody);
+  assert.ok(labour && other);
+  const lines = costLines({
+    labour: labour.lines,
+    other,
+    labourAllowed: true,
+  });
+  assert.deepEqual(
+    lines.map((l) => [l.kind, l.title, l.amount]),
+    [
+      ["other", "Crane hire", "20.00"],
+      ["labour", "Grace Mensah", "80.00"],
+    ],
+  );
+});
+
+test("labour rows are dropped unless both cost and labour allow money", () => {
+  const labour = parseLabourLines(labourBody(false));
+  const other = parseOtherCostLines(otherBody);
+  assert.ok(labour && other);
+  // The cost endpoint hides labour while the labour endpoint shows it.
+  const { amount: _a, ...hours } = open.labour;
+  const cost = parseWorkOrderCost({
+    ...open,
+    labour: hours,
+    total: "20.00",
+    excludes_labour: true,
+  });
+  assert.ok(cost);
+  const readout = costReadout(cost, !labour.excludes_labour);
+  const lines = costLines({
+    labour: labour.lines,
+    other,
+    labourAllowed: !readout.excludes_labour,
+  });
+  assert.deepEqual(
+    lines.map((l) => l.kind),
+    ["other"],
+  );
+  // And the labour endpoint hiding it, whatever the cost said.
+  const hidden = parseLabourLines(labourBody(true));
+  assert.ok(hidden);
+  assert.equal(hidden.excludes_labour, true);
+  assert.equal(
+    costReadout(open, !hidden.excludes_labour).excludes_labour,
+    true,
+  );
+});
+
+test("invalid ledger bodies fail closed", () => {
+  assert.equal(parseLabourLines({ excludes_labour: false }), null);
+  assert.equal(
+    parseLabourLines({
+      excludes_labour: false,
+      lines: [{ ...labourBody(false).lines[0], cost: "lots" }],
+    }),
+    null,
+  );
+  assert.equal(parseOtherCostLines({ lines: [{ id: "o1" }] }), null);
+  assert.equal(
+    parseOtherCostLines({
+      lines: [{ ...otherBody.lines[0], recorded_at: "soon" }],
+    }),
+    null,
+  );
+});
+
+test("only visible work order tiles filter; asset tiles are static", () => {
+  const hidden = costReadout(open, false);
+  const [labour, , , other] = hidden.tiles;
+  assert.ok(labour && other);
+  assert.equal(tileFilters(labour, true), false);
+  assert.equal(tileFilters(other, true), true);
+  assert.equal(tileFilters(other, false), false);
+  assert.equal(
+    tileFilters({ kind: "parts", amount: "5.00", lines: 1 }, true),
+    false,
+  );
+});
+
+const otherLine = (extra: Record<string, unknown> = {}) => ({
+  id: "oc-1",
+  description: "Skip hire",
+  amount: "120.00",
+  recorded_at: "2026-12-01T10:00:00.000Z",
+  category: { name: "Hire", key: "hire" },
+  cost_id: "row-2",
+  receipt_media_id: "media-9",
+  corrections: [],
+  ...extra,
+});
+const hire = { key: "hire", name: "Hire", retired_at: null };
+
+test("other costs offer correction only when the server allows it, with live categories", () => {
+  const body = (extra: Record<string, unknown>) => ({
+    lines: [otherLine()],
+    ...extra,
+  });
+  const retired = {
+    key: "old",
+    name: "Old",
+    retired_at: "2026-01-01T00:00:00.000Z",
+  };
+  assert.deepEqual(
+    parseOtherCosts(
+      body({ may: { correct: true }, categories: [hire, retired] }),
+    )?.correct,
+    { categories: [{ key: "hire", name: "Hire" }] },
+  );
+  assert.equal(
+    parseOtherCosts(body({ may: { correct: false }, categories: [hire] }))
+      ?.correct,
+    null,
+  );
+  assert.equal(parseOtherCosts(body({ categories: [hire] }))?.correct, null);
+  assert.equal(
+    parseOtherCosts(body({ may: { correct: true }, categories: [retired] }))
+      ?.correct,
+    null,
+  );
+  // A malformed category turns correction off but keeps the lines.
+  const odd = parseOtherCosts(
+    body({ may: { correct: true }, categories: [{ key: 1 }] }),
+  );
+  assert.equal(odd?.correct, null);
+  assert.equal(odd?.lines.length, 1);
+});
+
+test("a correction body has exactly the server's keys and carries the receipt over", () => {
+  const fix = {
+    id: "oc-1",
+    costId: "row-2",
+    categoryKey: "hire",
+    receiptId: "media-9",
+  };
+  const sent = correctionBody(fix, {
+    description: " Skip hire, 2 days ",
+    amount: " 140.00 ",
+    categoryKey: "hire",
+    reason: " Second day missed ",
+  });
+  assert.deepEqual(sent, {
+    replaces: "row-2",
+    description: "Skip hire, 2 days",
+    amount: "140.00",
+    category_key: "hire",
+    receipt_media_id: "media-9",
+    reason: "Second day missed",
+  });
+  assert.equal(
+    correctionBody(
+      { ...fix, receiptId: null },
+      {
+        description: "a",
+        amount: "1.00",
+        categoryKey: "hire",
+        reason: "b",
+      },
+    ).receipt_media_id,
+    null,
+  );
+});
+
+test("a line without receipt_media_id can't be corrected", () => {
+  const fixOf = (line: Record<string, unknown>) => {
+    const parsed = parseOtherCostLines({ lines: [line] });
+    assert.ok(parsed);
+    const [only] = costLines({
+      labour: [],
+      other: parsed,
+      labourAllowed: true,
+    });
+    assert.equal(only?.kind, "other");
+    return only?.kind === "other" ? only.fix : undefined;
+  };
+  const { receipt_media_id: _, ...noReceipt } = otherLine();
+  assert.equal(fixOf(noReceipt), null);
+  assert.deepEqual(fixOf(otherLine({ receipt_media_id: null })), {
+    id: "oc-1",
+    costId: "row-2",
+    categoryKey: "hire",
+    receiptId: null,
+  });
+  assert.deepEqual(fixOf(otherLine()), {
+    id: "oc-1",
+    costId: "row-2",
+    categoryKey: "hire",
+    receiptId: "media-9",
+  });
+});
