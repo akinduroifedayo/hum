@@ -8,9 +8,10 @@ import {
   withActor,
 } from "@hum/db";
 import type { Role, SiteCrew, SiteShift, WorkOrder } from "@hum/session";
-import type {
-  NotificationPage,
-  WaitingCounts,
+import {
+  NOTIFICATION_PAGE_SIZE,
+  type NotificationPage,
+  type WaitingCounts,
 } from "../src/notification-inbox.ts";
 import { dispatchEvents, pruneNotifications } from "../src/notifications.ts";
 import { applyWorkOrderUpdate } from "../src/work-orders.ts";
@@ -307,6 +308,137 @@ test("assigning work tells its lead, other technicians and crew once each, never
   assert.deepEqual(newest?.what.params, { status: "approved" });
 });
 
+test("a late event joins only within two minutes at full timestamp precision", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const order = await s.createOrder("Inspect the drive motor");
+  await s.plan(order.id, { lead_id: s.id("dana") });
+  const latest = "2026-12-08T00:00:00.123456Z";
+  const boundary = "2026-12-07T23:58:00.123456Z";
+  await s.h.pool.query("UPDATE hum_event SET created_at = $1", [latest]);
+  const [first] = await s.dispatch();
+  assert.ok(first);
+
+  const addOlderEvent = (at: string) =>
+    s.h.pool.query(
+      `INSERT INTO hum_event (organisation_id, site_id, kind, record_table, record_id,
+                             actor, actor_person_id, source, payload, created_at)
+       SELECT organisation_id, site_id, 'work_moved_back', record_table, record_id,
+              actor, actor_person_id, source, '{"to":"approved"}', $2::timestamptz
+       FROM hum_event WHERE record_id = $1 AND kind = 'work_assigned'`,
+      [order.id, at],
+    );
+  assert.equal((await addOlderEvent(boundary)).rowCount, 1);
+  assert.deepEqual(
+    await s.dispatch(),
+    [],
+    "the older event joins without a push",
+  );
+  const [group] = (await s.inbox("dana")).notifications;
+  assert.deepEqual(
+    [group?.id, group?.kind, group?.update_count],
+    [first.notification_id, "work_assigned", 2],
+  );
+  const bounds = await s.h.pool.query(
+    `SELECT first_event_at = $2::timestamptz AS first_matches,
+            last_event_at = $3::timestamptz AS last_matches
+     FROM notification WHERE id = $1`,
+    [first.notification_id, boundary, latest],
+  );
+  assert.deepEqual(bounds.rows, [{ first_matches: true, last_matches: true }]);
+
+  assert.equal(
+    (await addOlderEvent("2026-12-07T23:58:00.123455Z")).rowCount,
+    1,
+  );
+  const separate = await s.dispatch();
+  assert.equal(
+    separate.length,
+    1,
+    "a microsecond outside starts its own group",
+  );
+  assert.deepEqual(
+    (await s.inbox("dana")).notifications.map((row) => [
+      row.id,
+      row.update_count,
+    ]),
+    [
+      [first.notification_id, 2],
+      [separate[0]?.notification_id, 1],
+    ],
+  );
+});
+
+test("a failed dispatch rolls back, leaves room for ready work, and retries once", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const failed = await s.createOrder("Inspect the pump seal");
+  const next = await s.createOrder("Check the fan belt");
+  await s.plan(failed.id, {
+    lead_id: s.id("dana"),
+    assignee_ids: [s.id("marco")],
+  });
+  await s.plan(next.id, { lead_id: s.id("dana") });
+  await s.h.pool.query(`
+    CREATE FUNCTION fail_notification_item() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      RAISE EXCEPTION 'test dispatch failure';
+    END;
+    $$;
+    CREATE TRIGGER fail_notification_item BEFORE INSERT ON notification_item
+    FOR EACH ROW WHEN (NEW.person_id = '${s.id("marco")}')
+    EXECUTE FUNCTION fail_notification_item();
+  `);
+  const error = t.mock.method(console, "error", () => {});
+  const firstPass = await s.dispatch();
+  assert.deepEqual(
+    firstPass.map((p) => p.record_id),
+    [next.id],
+  );
+  assert.equal(error.mock.callCount(), 1);
+  assert.deepEqual(
+    (await s.rows("dana")).map((row) => row.record_id),
+    [next.id],
+  );
+  assert.deepEqual(await s.rows("marco"), []);
+  const pending = await s.h.pool.query(
+    "SELECT record_id FROM hum_event WHERE dispatched_at IS NULL",
+  );
+  assert.deepEqual(pending.rows, [{ record_id: failed.id }]);
+
+  await s.h.pool.query(
+    "DROP TRIGGER fail_notification_item ON notification_item",
+  );
+  const ready = await s.createOrder("Check the guard fasteners");
+  await s.plan(ready.id, { lead_id: s.id("dana") });
+  const readyPass = await dispatchEvents(s.h.appPool, { batch: 1 });
+  assert.deepEqual(
+    readyPass.map((p) => p.record_id),
+    [ready.id],
+  );
+
+  await s.h.pool.query(
+    "UPDATE hum_event SET dispatch_after = now() WHERE record_id = $1",
+    [failed.id],
+  );
+  const retried = (await Promise.all([s.dispatch(), s.dispatch()])).flat();
+  assert.deepEqual(
+    retried.map((p) => p.person_id).sort(),
+    [s.id("dana"), s.id("marco")].sort(),
+  );
+  assert.ok(retried.every((p) => p.record_id === failed.id));
+  for (const who of ["dana", "marco"] as const) {
+    const rows = (await s.rows(who)).filter(
+      (row) => row.record_id === failed.id,
+    );
+    assert.deepEqual(
+      rows.map((row) => row.update_count),
+      [1],
+    );
+  }
+  assert.deepEqual(await s.dispatch(), []);
+});
+
 test("nobody who lost read access, or whose access ended, is told, and a row already made leaves their list", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());
@@ -541,6 +673,45 @@ test("read marks are each person's own and show on every device; a Requester has
   assert.equal(badCursor.status, 400);
   const noBody = await s.call("dana", "POST", "/api/notifications/read", {});
   assert.equal(noBody.status, 400);
+});
+
+test("inbox pages retain rows separated by microseconds and accept millisecond cursors", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const order = await s.createOrder("Inspect the compressor coupling");
+  const ids = Array.from({ length: NOTIFICATION_PAGE_SIZE + 3 }, () =>
+    randomUUID(),
+  );
+  await s.h.pool.query(
+    `INSERT INTO notification (id, organisation_id, person_id, site_id, kind, record_table,
+                               record_id, first_event_at, last_event_at)
+     SELECT seed.id, s.organisation_id, $3, s.id, 'work_assigned', 'work_order',
+            $1, seed.at, seed.at
+     FROM work_order w JOIN site s ON s.id = w.site_id
+     CROSS JOIN (
+       SELECT id, timestamptz '2026-12-08 00:00:00+00' + (n - 2) * interval '1 microsecond' AS at
+       FROM unnest($2::uuid[]) WITH ORDINALITY AS input(id, n)
+     ) seed
+     WHERE w.id = $1`,
+    [order.id, ids, s.id("dana")],
+  );
+  const first = await s.inbox("dana");
+  assert.equal(first.notifications.length, NOTIFICATION_PAGE_SIZE);
+  assert.ok(first.next);
+  const next = await s.inbox(
+    "dana",
+    `?before=${encodeURIComponent(first.next)}`,
+  );
+  assert.deepEqual(
+    [...first.notifications, ...next.notifications].map((row) => row.id),
+    ids.slice().reverse(),
+  );
+  assert.equal(next.next, null);
+
+  const anchor = first.notifications.at(-1);
+  assert.ok(anchor);
+  const legacy = `${anchor.at}_${anchor.id}`;
+  assert.deepEqual(await s.inbox("dana", `?before=${legacy}`), next);
 });
 
 test("notifications and events past 90 days are removed by the server's own login", async (t) => {

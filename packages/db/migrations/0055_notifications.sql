@@ -28,11 +28,12 @@ CREATE TABLE hum_event (
   made_offline boolean NOT NULL DEFAULT false,
   payload jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
+  dispatch_after timestamptz NOT NULL DEFAULT now(),
   dispatched_at timestamptz
 );
 
--- The dispatcher's claim: oldest undispatched first.
-CREATE INDEX hum_event_undispatched ON hum_event (created_at, id)
+-- The dispatcher's claim: earliest eligible attempt first.
+CREATE INDEX hum_event_undispatched ON hum_event (dispatch_after, created_at, id)
   WHERE dispatched_at IS NULL;
 CREATE INDEX hum_event_created ON hum_event (created_at);
 

@@ -100,8 +100,8 @@ export function hasInbox(person: PersonRoles | undefined): boolean {
   return all.length === 0 || all.some((r) => r !== "Requester");
 }
 
-function encodeCursor(at: Date, id: string): string {
-  return `${at.toISOString()}_${id}`;
+function encodeCursor(at: string, id: string): string {
+  return `${at}_${id}`;
 }
 
 function decodeCursor(cursor: string): { at: string; id: string } | null {
@@ -119,6 +119,7 @@ interface ListRow {
   record_id: string;
   first_event_at: Date;
   last_event_at: Date;
+  cursor_at: string;
   update_count: number;
   read_at: Date | null;
   code: string | null;
@@ -177,9 +178,13 @@ export function createNotificationsService({
       if (!person) return { error: "no_inbox" };
       const cursor = before === null ? null : decodeCursor(before);
       if (before !== null && cursor === null) return { error: "bad_request" };
+      // An older cursor truncated its anchor to milliseconds. Recover the time
+      // only if the anchor still belongs to that same millisecond.
+      const legacyCursor = cursor !== null && /\.\d{3}Z$/.test(cursor.at);
       const res = await pool.query<ListRow>(
         `SELECT n.id, n.site_id, n.kind, n.record_table, n.record_id, n.first_event_at,
                 n.last_event_at, n.update_count, n.read_at,
+                to_char(n.last_event_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
                 CASE n.record_table WHEN 'work_order' THEN w.code END AS code,
                 CASE n.record_table
                   WHEN 'work_order' THEN w.title
@@ -195,7 +200,14 @@ export function createNotificationsService({
          WHERE n.person_id = $1
            AND ($2::boolean IS FALSE OR n.read_at IS NULL)
            AND ($3::text[] IS NULL OR n.kind = ANY($3::text[]))
-           AND ($4::timestamptz IS NULL OR (n.last_event_at, n.id) < ($4::timestamptz, $5::uuid))
+           AND ($4::timestamptz IS NULL OR (n.last_event_at, n.id) < (
+             coalesce((SELECT last_event_at FROM notification
+                       WHERE id = $5::uuid AND person_id = $1 AND $7::boolean
+                         AND last_event_at >= $4::timestamptz
+                         AND last_event_at < $4::timestamptz + interval '1 millisecond'),
+                      $4::timestamptz),
+             $5::uuid
+           ))
          ORDER BY n.last_event_at DESC, n.id DESC
          LIMIT $6`,
         [
@@ -205,13 +217,14 @@ export function createNotificationsService({
           cursor?.at ?? null,
           cursor?.id ?? null,
           NOTIFICATION_PAGE_SIZE + 1,
+          legacyCursor,
         ],
       );
       const page = res.rows.slice(0, NOTIFICATION_PAGE_SIZE);
       const last = page.at(-1);
       const next =
         res.rows.length > NOTIFICATION_PAGE_SIZE && last
-          ? encodeCursor(last.last_event_at, last.id)
+          ? encodeCursor(last.cursor_at, last.id)
           : null;
       // Rule 7 again at read time: a row whose record the person can no
       // longer read stays out of the list.

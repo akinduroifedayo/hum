@@ -41,7 +41,7 @@ interface EventRow {
   record_id: string;
   actor_person_id: string | null;
   payload: Record<string, unknown>;
-  created_at: Date;
+  created_at: string;
 }
 
 /** A new (not grouped) notification that may push, for the delivery slice. */
@@ -246,7 +246,8 @@ async function deliver(
   const group = await client.query<{ id: string }>(
     `SELECT id FROM notification
      WHERE person_id = $1 AND record_table = $2 AND record_id = $3
-       AND $4::timestamptz <= last_event_at + ($5 * interval '1 millisecond')
+       AND last_event_at BETWEEN $4::timestamptz - ($5 * interval '1 millisecond')
+                             AND $4::timestamptz + ($5 * interval '1 millisecond')
      ORDER BY last_event_at DESC, id DESC LIMIT 1`,
     [
       personId,
@@ -262,6 +263,7 @@ async function deliver(
       `UPDATE notification
        SET update_count = update_count + 1,
            kind = CASE WHEN $2::timestamptz >= last_event_at THEN $3 ELSE kind END,
+           first_event_at = least(first_event_at, $2::timestamptz),
            last_event_at = greatest(last_event_at, $2::timestamptz),
            read_at = NULL
        WHERE id = $1`,
@@ -343,10 +345,9 @@ export const UUID_TEXT =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Turns undispatched events into notifications, oldest first, and marks
- * them dispatched in the same transaction, so a retry after a crash tells
- * nobody twice. Several servers share the work (`SKIP LOCKED`). Returns the
- * new notifications that may push.
+ * Turns ready events into notifications and marks them dispatched in the
+ * same transaction, so a retry after a crash tells nobody twice. Several
+ * servers share the work (`SKIP LOCKED`). Returns new notifications that may push.
  */
 export async function dispatchEvents(
   pool: Pool,
@@ -357,29 +358,37 @@ export async function dispatchEvents(
     await client.query("BEGIN");
     const claimed = await client.query<EventRow>(
       `SELECT id, organisation_id, site_id, kind, record_table, record_id,
-              actor_person_id, payload, created_at
-       FROM hum_event WHERE dispatched_at IS NULL
-       ORDER BY created_at, id LIMIT $1
+              actor_person_id, payload, created_at::text AS created_at
+       FROM hum_event WHERE dispatched_at IS NULL AND dispatch_after <= now()
+       ORDER BY dispatch_after, hum_event.created_at, id LIMIT $1
        FOR UPDATE SKIP LOCKED`,
       [batch],
     );
     const candidates: PushCandidate[] = [];
+    const dispatched: string[] = [];
+    const failed: string[] = [];
     for (const event of claimed.rows) {
       await client.query("SAVEPOINT hum_event_dispatch");
       try {
         candidates.push(...(await dispatchOne(client, event)));
-        await client.query("RELEASE SAVEPOINT hum_event_dispatch");
+        dispatched.push(event.id);
       } catch (err) {
-        // One broken event must not hold back the rest; it is marked
-        // dispatched with nothing sent.
         await client.query("ROLLBACK TO SAVEPOINT hum_event_dispatch");
+        failed.push(event.id);
         console.error(`could not dispatch event ${event.id}:`, err);
       }
+      await client.query("RELEASE SAVEPOINT hum_event_dispatch");
     }
-    if (claimed.rows.length > 0)
+    if (dispatched.length > 0)
       await client.query(
         "UPDATE hum_event SET dispatched_at = now() WHERE id = ANY($1::uuid[])",
-        [claimed.rows.map((e) => e.id)],
+        [dispatched],
+      );
+    if (failed.length > 0)
+      await client.query(
+        `UPDATE hum_event SET dispatch_after = clock_timestamp() + interval '5 seconds'
+         WHERE id = ANY($1::uuid[])`,
+        [failed],
       );
     await client.query("COMMIT");
     return candidates;
