@@ -58,6 +58,8 @@ export const session = {
   "session.ai-overview.unreachable":
     "Close-out and other work are still available by hand.",
   "session.ai-overview.sends": "Sends {format}.",
+  "session.ai-overview.listTwo": "{first} and {last}",
+  "session.ai-overview.listMany": "{rest}, and {last}",
   "session.ai-overview.sendsNothingOff": "Off. Sends nothing.",
   "session.ai-overview.sendsNothingSite":
     "Sends nothing while AI is off at this site.",
