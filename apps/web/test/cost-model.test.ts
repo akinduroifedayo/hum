@@ -9,6 +9,7 @@ import type {
 import {
   activeKind,
   type CostSummary,
+  correctedFrom,
   costReadout,
   formatMoney,
   heldRefreshKey,
@@ -376,5 +377,45 @@ describe("time category text", () => {
       timeCategoryText({ name: "Normal", multiplier: "1.00" }),
       "Normal",
     );
+  });
+});
+
+describe("corrected from", () => {
+  const change = {
+    id: "c1",
+    from_category: "Overtime",
+    to_category: "Normal",
+    reason: "Booked wrong",
+    by_name: "Sam Okafor",
+    at: "2026-12-07T17:00:00.000Z",
+  };
+
+  it("names the original with its multiplier and cost for a labour reader", () => {
+    assert.deepEqual(
+      correctedFrom({
+        ...change,
+        from_multiplier: "1.50",
+        from_cost: "1234.5",
+      }),
+      { category: "Overtime × 1.5", amount: "1,234.50" },
+    );
+  });
+
+  it("keeps the multiplier but no amount when the original had no rate", () => {
+    assert.deepEqual(
+      correctedFrom({ ...change, from_multiplier: "1.50", from_cost: null }),
+      { category: "Overtime × 1.5", amount: null },
+    );
+  });
+
+  it("shows only the original's name without labour access", () => {
+    assert.deepEqual(correctedFrom(change), {
+      category: "Overtime",
+      amount: null,
+    });
+    assert.deepEqual(correctedFrom({ ...change, from_category: null }), {
+      category: null,
+      amount: null,
+    });
   });
 });

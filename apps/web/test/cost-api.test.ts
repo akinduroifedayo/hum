@@ -140,6 +140,38 @@ describe("cost API client", () => {
     assert.equal(hidden?.lines[0]?.ms, 9_000_000);
   });
 
+  it("reads a correction's original multiplier and cost only when both read (rule 7)", () => {
+    const correction = {
+      id: "00000000-0000-4000-8000-0000000000c1",
+      from_category: "Overtime",
+      from_category_key: "overtime",
+      to_category: "Normal",
+      reason: "Booked wrong",
+      by_name: "Sam Okafor",
+      at: "2026-12-07T17:00:00.000Z",
+    };
+    const read = (extra: Record<string, unknown>) =>
+      parseWorkOrderLabour({
+        currency: "USD",
+        lines: [{ ...labourLine, corrections: [{ ...correction, ...extra }] }],
+        total_ms: 9_000_000,
+        total_cost: "112.50",
+        excludes_labour: false,
+      })?.lines[0]?.corrections[0];
+    const shown = read({ from_multiplier: "1.50", from_cost: "112.50" });
+    assert.equal(shown?.from_multiplier, "1.50");
+    assert.equal(shown?.from_cost, "112.50");
+    const noRate = read({ from_multiplier: "1.50", from_cost: null });
+    assert.equal(noRate?.from_multiplier, "1.50");
+    assert.equal(noRate?.from_cost, null);
+    for (const extra of [{}, { from_multiplier: "lots", from_cost: "1.00" }]) {
+      const hidden = read(extra);
+      assert.equal(hidden?.from_category, "Overtime");
+      assert.equal("from_multiplier" in (hidden ?? {}), false);
+      assert.equal("from_cost" in (hidden ?? {}), false);
+    }
+  });
+
   it("reads the Admin-only No rate flag", () => {
     const view = parseWorkOrderLabour({
       currency: "USD",
