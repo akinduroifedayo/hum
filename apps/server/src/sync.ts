@@ -323,7 +323,7 @@ function requesterViewEpoch(
   personId: string,
   linked: string,
 ): string {
-  return epochOf(`${epoch}:requester-v3:${personId}:${linked}`);
+  return epochOf(`${epoch}:requester-v4:${personId}:${linked}`);
 }
 
 function epochOf(view: string): string {
@@ -3286,7 +3286,11 @@ export function createSyncService({
         where: `x.site_id = $1 AND EXISTS (SELECT 1 FROM comment c
       WHERE c.id = x.comment_id AND ${requesterComments("c")})
       AND ${latestCommentVersion("x")}`,
-        row: "jsonb_build_object('comment_current', true)",
+        row: `jsonb_build_object('comment_current', true, 'requester_update_id', (
+          SELECT e.id FROM hum_event e JOIN comment c ON c.id = x.comment_id
+          WHERE e.site_id = x.site_id AND e.record_id = c.request_id
+            AND e.kind = 'requester_message' AND e.payload->>'version_id' = x.id::text
+          ORDER BY e.created_at DESC, e.id DESC LIMIT 1))`,
       },
       site: {
         where: "x.id = $1",
@@ -3295,7 +3299,13 @@ export function createSyncService({
         'field_versions', '{}'::jsonb, 'max_file_bytes', x.max_file_bytes,
         'request_photo_limit', x.request_photo_limit, 'deleted_at', x.deleted_at)`,
       },
-      request: { where: "x.site_id = $1 AND x.created_by = $5::text" },
+      request: {
+        where: "x.site_id = $1 AND x.created_by = $5::text",
+        row: `jsonb_build_object('requester_update_id', (
+          SELECT e.id FROM hum_event e
+          WHERE e.site_id = x.site_id AND e.record_id = x.id AND e.kind = 'request_decided'
+          ORDER BY e.created_at DESC, e.id DESC LIMIT 1))`,
+      },
       media: {
         where:
           "x.site_id = $1 AND EXISTS (SELECT 1 FROM request r WHERE r.id = x.request_id AND r.created_by = $5::text)",

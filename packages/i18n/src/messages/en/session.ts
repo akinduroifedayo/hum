@@ -821,6 +821,7 @@ export const session = {
   "session.notifications.what.flagHandled": "Your flag was handled",
   "session.notifications.what.requestWaiting": "New request",
   "session.notifications.what.requestDecided": "Your request was decided",
+  "session.notifications.what.requesterMessage": "New message on your request",
   "session.notifications.what.conflictWaiting":
     "Your change is waiting for you",
   "session.notifications.what.reviewEntryWaiting":
