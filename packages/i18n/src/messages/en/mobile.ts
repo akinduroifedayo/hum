@@ -3927,4 +3927,5 @@ export const mobile = {
   "mobile.inbox.notifications.fetchingWord": "Fetching",
   "mobile.inbox.notifications.backToInbox": "Back to Inbox",
   "mobile.inbox.notifications.inbox": "Inbox",
+  "mobile.push.channel": "Notifications",
 } as const satisfies Catalog;

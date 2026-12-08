@@ -17,6 +17,7 @@ import {
   inboxBadge,
   kindIcon,
   parseSaved,
+  recordTarget,
   rowTarget,
   rowText,
   type SavedNotifications,
@@ -384,6 +385,36 @@ describe("the feed", () => {
         row({ record_table: "document", kind: "document_needs_update" }),
         () => true,
       ),
+      { kind: "none" },
+    );
+  });
+
+  it("opens a tapped push's record with its feed row's words", () => {
+    const record = { table: "work_order", id: "wo1" };
+    assert.deepEqual(
+      recordTarget(record, [row()], () => false),
+      {
+        kind: "fetch",
+        table: "work_order",
+        id: "wo1",
+        code: "WO-1042",
+        name: "Boiler B-1 low water trip",
+      },
+    );
+    // No feed row yet: the record's noun stands in.
+    assert.deepEqual(
+      recordTarget(record, [], () => false),
+      {
+        kind: "fetch",
+        table: "work_order",
+        id: "wo1",
+        code: copy.nouns.work_order,
+        name: copy.nouns.work_order,
+      },
+    );
+    assert.equal(recordTarget(record, [], () => true).kind, "open");
+    assert.deepEqual(
+      recordTarget({ table: "document", id: "d1" }, [], () => true),
       { kind: "none" },
     );
   });

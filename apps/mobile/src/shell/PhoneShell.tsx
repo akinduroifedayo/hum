@@ -48,11 +48,13 @@ import {
 import {
   inboxBadge,
   type RowTarget,
+  recordTarget,
   unreadCount,
 } from "../inbox/notifications.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { BackButton } from "../people/ui";
 import { buttonLook } from "../primitives.ts";
+import type { TapTarget } from "../push/receive.ts";
 import {
   MyRequests,
   MyRequestsEntry,
@@ -840,6 +842,9 @@ export interface PhoneShellProps {
   onOpenScreen: (id: ManageOverlay) => void;
   auditPlace?: RecordPick | null;
   onAuditPlaceOpened?: () => void;
+  /** A tapped push waiting to open (#414). */
+  pushTap?: TapTarget | null;
+  onPushTapOpened?: () => void;
   onExportNoticeBottom?: (bottom: number) => void;
   /** Live asset types the phone last saw at this site, for the sheet's row. */
   typesCount: number | null;
@@ -888,6 +893,8 @@ function Frame({
   onOpenScreen,
   auditPlace,
   onAuditPlaceOpened,
+  pushTap,
+  onPushTapOpened,
   onExportNoticeBottom,
   typesCount,
   onSignOut,
@@ -1220,6 +1227,29 @@ function Frame({
       feed?.fetchRecord();
     }
   };
+  // A tapped push (#414) opens its record as its feed row would, the rule 9
+  // fetching state included; a placeholder, or a record the phone opens no
+  // page for, opens the Inbox at the top.
+  useEffect(() => {
+    if (!pushTap) return;
+    onPushTapOpened?.();
+    if (!inboxShown) return;
+    setSheetOpen(false);
+    setWorkOrderOpen(null);
+    setFlagsOpen(null);
+    setInboxNav(null);
+    setTab("inbox");
+    const target =
+      pushTap.kind === "record"
+        ? recordTarget(
+            pushTap,
+            feed?.state.saved?.rows ?? [],
+            feed?.recordOnPhone ?? (() => false),
+          )
+        : null;
+    if (target && target.kind !== "none") openTarget(target);
+    else if (feed?.online) feed.refresh();
+  }, [pushTap]);
   // The record a feed row waits for opens by itself when it lands (rule 9).
   const arrived =
     fetching !== null &&
