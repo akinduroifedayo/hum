@@ -2059,13 +2059,20 @@ td.wo-muted {
   box-sizing: border-box;
   border-radius: 8px;
   border: 1px solid var(--border-control);
-  background: var(--bg-sheet);
+  background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
 }
 
+.wo-hold-add-icon:hover {
+  color: var(--text-primary);
+}
+
+/* The 2px selected border is the 1px border plus a 1px inset ring, so the
+   square never changes size. */
 .wo-hold-add-icon.is-selected {
   border-color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--text-primary);
   background: var(--bg-tray);
   color: var(--text-primary);
 }
@@ -2078,22 +2085,33 @@ td.wo-muted {
   cursor: pointer;
 }
 
-.wo-hold-add-icon input:disabled {
-  cursor: not-allowed;
-}
-
-.wo-hold-add-icon:has(input:disabled) {
-  cursor: not-allowed;
+/* While saving, the whole group is disabled at 50%. */
+.wo-hold-add-icons:disabled {
   opacity: 0.5;
 }
 
-.wo-hold-add-icon:has(input:focus-visible) {
-  outline: 2px solid var(--text-primary);
-  outline-offset: 2px;
+/* The hidden input covers the whole square. */
+.wo-hold-add-icons:disabled input {
+  cursor: not-allowed;
 }
 
-[data-theme="dark"] .wo-hold-add-icon:has(input:focus-visible) {
-  outline-color: var(--focus-ring);
+/* The standard focus ring and gap, as on .hum-btn. */
+.wo-hold-add-icon:has(input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-ring-gap);
+}
+
+.wo-hold-add-icon.is-selected:has(input:focus-visible) {
+  box-shadow:
+    inset 0 0 0 1px var(--text-primary),
+    0 0 0 2px var(--focus-ring-gap);
+}
+
+.wo-hold-add-icon-name {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
 }
 
 .wo-hold-add-submit {

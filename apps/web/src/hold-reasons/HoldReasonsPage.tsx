@@ -439,6 +439,14 @@ export function HoldReasonsPage({
                         </label>
                       ))}
                     </div>
+                    {/* Screen readers already hear the checked radio's name. */}
+                    <p className="wo-hold-add-icon-name" aria-hidden="true">
+                      {
+                        holdReasonIconChoices().find(
+                          ({ icon }) => icon === newIcon,
+                        )?.label
+                      }
+                    </p>
                   </fieldset>
                   {/* Name, then icon, then Add: the order a keyboard reaches them. */}
                   <button
