@@ -1,6 +1,7 @@
-import { execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
-import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { teardownCluster } from "./postgres-teardown.mjs";
 
 /**
  * Stops a throwaway cluster once the process that started it is gone,
@@ -8,9 +9,22 @@ import path from "node:path";
  * that is signalled or killed leaves its cluster running and holding
  * shared memory. Exits as soon as the cluster's directory is removed.
  *
- * Usage: node postgres-watchdog.mjs <owner pid> <bin dir> <root dir>
+ * Usage: node postgres-watchdog.mjs [--detach] <owner pid> <bin dir> <root dir>
+ *
+ * `--detach` starts a second copy and exits, so the copy that watches is
+ * no child of the owner: killing the owner's whole process tree (a task
+ * runner stopping a job) cannot take the watchdog down with it.
  */
-const [ownerPid, binDir, rootDir] = process.argv.slice(2);
+const args = process.argv.slice(2);
+if (args[0] === "--detach") {
+  spawn(process.execPath, [fileURLToPath(import.meta.url), ...args.slice(1)], {
+    detached: true,
+    stdio: "ignore",
+  }).unref();
+  process.exit(0);
+}
+
+const [ownerPid, binDir, rootDir] = args;
 
 function ownerAlive() {
   try {
@@ -25,14 +39,5 @@ const timer = setInterval(() => {
   if (!fs.existsSync(rootDir)) process.exit(0);
   if (ownerAlive()) return;
   clearInterval(timer);
-  try {
-    execFileSync(
-      path.join(binDir, "pg_ctl"),
-      ["-D", path.join(rootDir, "data"), "-m", "immediate", "-w", "stop"],
-      { stdio: "ignore", env: { ...process.env, LC_ALL: "C", LANG: "C" } },
-    );
-  } catch {
-    // Not running.
-  }
-  fs.rmSync(rootDir, { recursive: true, force: true });
+  teardownCluster(binDir, rootDir);
 }, 500);
