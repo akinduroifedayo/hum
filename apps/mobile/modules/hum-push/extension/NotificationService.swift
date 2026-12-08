@@ -1,0 +1,166 @@
+import UserNotifications
+
+/// Shows a push from a self-hosted Hum with its real text (#414,
+/// Notifications rule 10, DESIGN.md "Push from a self-hosted Hum"). The relay
+/// sends the placeholder alert with the wake's ID and, in sealed mode, text
+/// only this phone's key opens. Sealed text opens here; otherwise the text is
+/// fetched from the phone's own server; otherwise the placeholder stays.
+/// plugins/ios-push-extension.cjs builds this into the HumPushExtension target
+/// with SealedBox.swift and HumPushKeychain.swift. Never log a token or text.
+final class NotificationService: UNNotificationServiceExtension {
+  private let lock = NSLock()
+  private var handler: ((UNNotificationContent) -> Void)?
+  private var content: UNMutableNotificationContent?
+  private var session: URLSession?
+
+  override func didReceive(
+    _ request: UNNotificationRequest,
+    withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
+  ) {
+    guard let wake = Wake(request.content.userInfo),
+      let content = request.content.mutableCopy() as? UNMutableNotificationContent
+    else { return contentHandler(request.content) }
+    lock.withLock {
+      handler = contentHandler
+      self.content = content
+    }
+
+    if let sealed = wake.sealed, let key = HumPushKeychain.sealedKey(),
+      let opened = try? SealedBox.open(sealed, wakeId: wake.id, with: key),
+      let text = WakeText(sealed: Data(opened.utf8))
+    {
+      return show(text)
+    }
+    guard let access = HumPushKeychain.wakeAccess(),
+      let url = URL(string: access.server.trimmingTrailingSlashes + "/api/push/wakes/" + wake.id),
+      url.scheme == "https"
+    else { return showPlaceholder() }
+
+    var fetch = URLRequest(url: url, timeoutInterval: 20)
+    fetch.setValue("Bearer \(access.token)", forHTTPHeaderField: "Authorization")
+    fetch.setValue("application/json", forHTTPHeaderField: "Accept")
+    let config = URLSessionConfiguration.ephemeral
+    config.timeoutIntervalForResource = 20
+    let session = URLSession(configuration: config)
+    lock.withLock { self.session = session }
+    session.dataTask(with: fetch) { data, response, _ in
+      if (response as? HTTPURLResponse)?.statusCode == 200, let data,
+        let text = WakeText(fetched: data)
+      {
+        self.show(text)
+      } else {
+        self.showPlaceholder()
+      }
+    }.resume()
+  }
+
+  override func serviceExtensionTimeWillExpire() {
+    lock.withLock { session }?.invalidateAndCancel()
+    showPlaceholder()
+  }
+
+  private func show(_ text: WakeText) {
+    guard case let (handler, content)? = take() else { return }
+    content.title = text.title
+    content.body = text.body
+    // expo-notifications hands a remote push's userInfo["body"] to JS as its data.
+    content.userInfo["body"] = ["hum_record_table": text.recordTable, "hum_record_id": text.recordId]
+    handler(content)
+  }
+
+  /// The relay's alert as it came, naming no record. There is no collapse ID
+  /// (it would replace pushes that have text too), so earlier placeholders go
+  /// here, and only the first one since the person last opened or cleared one
+  /// makes a sound.
+  private func showPlaceholder() {
+    guard case let (handler, content)? = take() else { return }
+    let center = UNUserNotificationCenter.current()
+    center.getDeliveredNotifications { delivered in
+      let earlier = delivered.filter { isPlaceholder($0.request.content.userInfo) }
+        .map(\.request.identifier)
+      if !earlier.isEmpty {
+        center.removeDeliveredNotifications(withIdentifiers: earlier)
+        content.sound = nil
+      }
+      handler(content)
+    }
+  }
+
+  /// The handler and content once; whichever of the answer and the time limit comes second finds nothing.
+  private func take() -> ((UNNotificationContent) -> Void, UNMutableNotificationContent)? {
+    lock.withLock {
+      defer {
+        handler = nil
+        content = nil
+      }
+      guard let handler, let content else { return nil }
+      return (handler, content)
+    }
+  }
+}
+
+private func isPlaceholder(_ userInfo: [AnyHashable: Any]) -> Bool {
+  userInfo["hum_wake"] is String && (userInfo["body"] as? [String: Any])?["hum_record_id"] == nil
+}
+
+/// The push's Hum data, as `parsePushData` in packages/session/src/push-payload.ts reads it.
+private struct Wake {
+  let id: String
+  let sealed: String?
+
+  init?(_ userInfo: [AnyHashable: Any]) {
+    guard let id = userInfo["hum_wake"] as? String,
+      id.range(of: #"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"#, options: .regularExpression) != nil
+    else { return nil }
+    self.id = id
+    switch userInfo["hum_sealed"] {
+    case nil, is NSNull:
+      sealed = nil
+    case let text as String where text.range(of: #"^[A-Za-z0-9_-]{1,3072}$"#, options: .regularExpression) != nil:
+      sealed = text
+    default:
+      return nil
+    }
+  }
+}
+
+/// What the push shows: the server's text and the record it opens.
+private struct WakeText {
+  let title: String
+  let body: String
+  let recordTable: String
+  let recordId: String
+
+  /// Sealed: `{ title, body, notification_id, record_table, record_id }`.
+  init?(sealed data: Data) {
+    guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+    self.init(text: json, record: json)
+  }
+
+  /// `GET /api/push/wakes/:wakeId`: `{ wake_id, text: { title, body }, notification: { record_table, record_id, … } }`.
+  init?(fetched data: Data) {
+    guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      let text = json["text"] as? [String: Any],
+      let record = json["notification"] as? [String: Any]
+    else { return nil }
+    self.init(text: text, record: record)
+  }
+
+  private init?(text: [String: Any], record: [String: Any]) {
+    guard let title = text["title"] as? String, let body = text["body"] as? String,
+      let recordTable = record["record_table"] as? String, let recordId = record["record_id"] as? String
+    else { return nil }
+    self.title = title
+    self.body = body
+    self.recordTable = recordTable
+    self.recordId = recordId
+  }
+}
+
+extension String {
+  fileprivate var trimmingTrailingSlashes: String {
+    var out = self
+    while out.hasSuffix("/") { out.removeLast() }
+    return out
+  }
+}
