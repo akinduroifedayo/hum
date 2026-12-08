@@ -43,10 +43,31 @@ export function ReviewBanner({
       {review ? (
         <ClashBanner table={table} review={review} onSettle={onSettle} />
       ) : null}
-      {late ? (
+      {late && late.open > 0 ? (
         <LateBanner late={late} onOpen={onSettle} timeZone={timeZone} />
       ) : null}
+      {late?.rejected ? <RejectedEntry reason={late.rejected} /> : null}
     </>
+  );
+}
+
+function RejectedEntry({ reason }: { reason: string }) {
+  const { colors } = useShell();
+  return (
+    <View
+      accessibilityRole="alert"
+      style={[styles.banner, { backgroundColor: colors.redlineBg }]}
+    >
+      <View style={styles.line}>
+        <Icon name="alert" size={18} color={colors.redlineText} />
+        <HumText type="body" color={colors.redlineText} style={styles.title}>
+          {inboxCopy.needsReview}
+        </HumText>
+      </View>
+      <HumText type="body" color={colors.textPrimary}>
+        {inboxCopy.yourLateRejected(reason)}
+      </HumText>
+    </View>
   );
 }
 
@@ -67,7 +88,6 @@ function LateBanner({
       : late.open === 1
         ? inboxCopy.lateWaiting
         : inboxCopy.lateWaitingMany(late.open),
-    late.rejected ? inboxCopy.yourLateRejected(late.rejected) : null,
   ].filter((line): line is string => line !== null);
   return (
     <View
