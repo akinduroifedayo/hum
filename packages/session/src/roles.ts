@@ -303,6 +303,14 @@ export const permissions = perLanguage(
         specLabel: t("session.meter.manage"),
         allowed: ["Team lead", "Planner", "Supervisor"],
       },
+      buildPms: {
+        specLabel: t("session.pm.build"),
+        allowed: ["Planner", "Supervisor", "Manager", "Admin"],
+      },
+      skipPmCycle: {
+        specLabel: t("session.pm.skip"),
+        allowed: ["Team lead", "Planner", "Supervisor"],
+      },
     }) as const satisfies Record<string, Row>,
 );
 

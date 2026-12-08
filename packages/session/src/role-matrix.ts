@@ -34,6 +34,8 @@ export const roleMatrixGroups = perLanguage(
           "scoreCriticality",
           "editAssetTypes",
           "recordMeterReading",
+          "buildPms",
+          "skipPmCycle",
           "manageMeterReadings",
           "printQrLabels",
         ],

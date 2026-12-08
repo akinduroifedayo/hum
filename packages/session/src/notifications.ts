@@ -23,6 +23,7 @@ import {
 
 /** The table of the record an event is about. */
 export type NotificationRecord =
+  | "pm"
   | "meter_reading"
   | "work_order"
   | "document"
@@ -236,6 +237,13 @@ export const NOTIFICATION_EVENTS = {
     channels: inboxOnly,
     tell: { kind: "mayDo", action: "settleAnyConflict" },
     what: "session.notifications.what.reviewEntryWaiting",
+  },
+  pm_cycle_outcome_recorded: {
+    record: "pm",
+    queue: null,
+    channels: noInbox,
+    tell: { kind: "none" },
+    what: "session.pm.outcome_recorded",
   },
   meter_reading_recorded: {
     record: "meter_reading",

@@ -151,6 +151,7 @@ async function recipientsOf(
 }
 
 const RECORD_TABLES: Record<NotificationRecord, string> = {
+  pm: "pm",
   meter_reading: "meter_reading",
   work_order: "work_order",
   request: "request",
