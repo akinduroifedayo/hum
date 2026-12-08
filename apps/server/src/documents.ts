@@ -65,6 +65,7 @@ import {
   personRoles,
   siteVisibleTo,
 } from "./access.ts";
+import { emitEvent } from "./events.ts";
 
 type Db = Pool | PoolClient;
 
@@ -1150,6 +1151,24 @@ export function createDocumentsService({
           const verified = await updateRecord<
             RecordFields & { verified_at: Date }
           >(tx, "document_version", versionId, { verified_at: new Date() });
+          // A safety procedure's new version waits for approval (Notifications rule 3).
+          const owner = await tx.client.query<{
+            site_id: string;
+            work_order_id: string;
+          }>(
+            `SELECT w.site_id, w.id AS work_order_id FROM document d
+             JOIN work_order w ON w.id = d.work_order_id
+             WHERE d.id = $1 AND d.safety`,
+            [row.document_id],
+          );
+          const procedure = owner.rows[0];
+          if (procedure)
+            await emitEvent(tx, {
+              kind: "safety_procedure_waiting",
+              siteId: procedure.site_id,
+              recordId: procedure.work_order_id,
+              payload: { document_id: row.document_id, version_id: versionId },
+            });
           return { ...parts, verified_at: verified.verified_at.toISOString() };
         }),
       );

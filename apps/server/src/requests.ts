@@ -43,6 +43,7 @@ import {
   rolesAt,
   siteVisibleTo,
 } from "./access.ts";
+import { emitEvent } from "./events.ts";
 import {
   type MainPhotoFile,
   mainPhotoFile,
@@ -635,6 +636,12 @@ export function createRequestsService({
             part_count: partCountOf(photo.byte_size, photo.part_size),
             digest: photo.digest,
           });
+        // Counted under Requests in Waiting for you (rule 4).
+        await emitEvent(tx, {
+          kind: "request_waiting",
+          siteId: row.site_id,
+          recordId: input.id,
+        });
       } catch (err) {
         await tx.client.query("ROLLBACK TO SAVEPOINT request_send");
         if (err instanceof pg.DatabaseError && err.code === "23505")
