@@ -825,4 +825,77 @@ export const session = {
     "Your change is waiting for you",
   "session.notifications.what.reviewEntryWaiting":
     "New entry in the review queue",
+  "session.notificationSettings.title": "Notifications",
+  "session.notificationSettings.settings": "Settings",
+  "session.notificationSettings.siteDefaults": "Site defaults",
+  "session.notificationSettings.defaultsHelp":
+    "These defaults apply when someone hasn’t chosen a channel for an event.",
+  "session.notificationSettings.choose": "Choose what reaches you",
+  "session.notificationSettings.inbox": "Inbox",
+  "session.notificationSettings.inboxLocked": "Inbox is always on",
+  "session.notificationSettings.push": "Push",
+  "session.notificationSettings.email": "Email",
+  "session.notificationSettings.event": "Event",
+  "session.notificationSettings.channelFor": "{channel} for {event}",
+  "session.notificationSettings.noMail":
+    "Email comes when your Admin sets up mail.",
+  "session.notificationSettings.reset": "Reset to site defaults",
+  "session.notificationSettings.quietHours": "Quiet hours",
+  "session.notificationSettings.offShift": "Off shift: no pushes",
+  "session.notificationSettings.noCrew":
+    "You’re not in a crew, so only your own quiet hours apply.",
+  "session.notificationSettings.shift": "{crew} · {shift} · {from}–{to}",
+  "session.notificationSettings.noShift": "{crew} · No shift set",
+  "session.notificationSettings.ownQuiet": "My own quiet hours",
+  "session.notificationSettings.from": "From",
+  "session.notificationSettings.to": "To",
+  "session.notificationSettings.timeZone": "Time zone: {zone}",
+  "session.notificationSettings.urgent":
+    "Priority 1 and on-the-spot Safety at any hour",
+  "session.notificationSettings.back": "Back",
+  "session.notificationSettings.loading": "Loading notification settings…",
+  "session.notificationSettings.loadFailed":
+    "Notification settings didn’t load.",
+  "session.notificationSettings.saveFailed":
+    "Notification settings couldn’t be saved. Try again.",
+  "session.notificationSettings.offline":
+    "Connect to Hum to load or save notification settings.",
+  "session.notificationSettings.changed":
+    "These settings changed on another device. Reload to use the latest settings and discard your unsaved changes.",
+  "session.notificationSettings.reload": "Reload settings",
+  "session.notificationSettings.retry": "Try again",
+  "session.notificationSettings.save": "Save",
+  "session.notificationSettings.saving": "Saving…",
+  "session.notificationSettings.saved": "Notification settings saved.",
+  "session.notificationSettings.invalidHours":
+    "Enter two different times in 24-hour format (HH:MM).",
+  "session.notificationSettings.badTimeZone":
+    "Hum couldn’t save these quiet hours because it doesn’t recognise the time zone.",
+  "session.notificationSettings.noAccess":
+    "You don’t have access to these notification settings.",
+  "session.notificationSettings.nowActive": "Now: outside quiet hours.",
+  "session.notificationSettings.nowOffShiftUntil":
+    "Now: off shift until {time}.",
+  "session.notificationSettings.nowOffShift": "Now: off shift.",
+  "session.notificationSettings.nowQuietUntil": "Now: quiet until {time}.",
+  "session.notificationSettings.nowQuiet": "Now: in your quiet hours.",
+  "session.notificationSettings.held": {
+    one: "{count} push is waiting in your inbox.",
+    other: "{count} pushes are waiting in your inbox.",
+  },
+  "session.notificationSettings.events.assigned":
+    "Work assigned to me or my crew",
+  "session.notificationSettings.events.onHold": "Work I’m on is put on hold",
+  "session.notificationSettings.events.movedBack": "Work I’m on is moved back",
+  "session.notificationSettings.events.cancelled": "Work I’m on is cancelled",
+  "session.notificationSettings.events.reopened": "Work I’m on is reopened",
+  "session.notificationSettings.events.rescheduled":
+    "Work I’m on changes day or shift",
+  "session.notificationSettings.events.breakdown":
+    "On-the-spot Breakdown raised",
+  "session.notificationSettings.events.safety": "On-the-spot Safety raised",
+  "session.notificationSettings.events.priorityOne":
+    "Priority 1 work order created",
+  "session.notificationSettings.events.document":
+    "Document marked Needs update",
 } as const satisfies Catalog;

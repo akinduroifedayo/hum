@@ -2,6 +2,7 @@ import { t } from "@hum/i18n/web";
 import {
   currencyLabel,
   currentSite,
+  notificationSettingsCopy,
   type Session,
   type SiteDetails,
 } from "@hum/session";
@@ -70,6 +71,7 @@ export interface SitesPageProps {
   /** Opens Settings › Crews & shifts for the open site; absent when the person may not. */
   onCrews?: () => void;
   onLabour?: () => void;
+  onNotificationDefaults?: () => void;
 }
 
 /** The Settings sections: the organisation's, the open site's, then yours. */
@@ -90,6 +92,7 @@ export function SettingsTray({
   onRequestLinks,
   onCrews,
   onLabour,
+  onNotificationDefaults,
   onClose,
 }: {
   current:
@@ -118,6 +121,7 @@ export function SettingsTray({
   /** Opens Settings › Crews & shifts (#157); absent when the person may not. */
   onCrews?: () => void;
   onLabour?: () => void;
+  onNotificationDefaults?: () => void;
   onClose?: () => void;
 }) {
   const item = (
@@ -194,6 +198,7 @@ export function SettingsTray({
         onRequestLinks ||
         onCrews ||
         onLabour ||
+        onNotificationDefaults ||
         current !== "sites" ? (
           <p className="settings-group site-name">{siteName}</p>
         ) : null}
@@ -268,6 +273,16 @@ export function SettingsTray({
               </>,
             )
           : null}
+        {onNotificationDefaults ? (
+          <button
+            type="button"
+            className="settings-item"
+            onClick={onNotificationDefaults}
+          >
+            <Icon id="bell" size={iconSize.small} />
+            {notificationSettingsCopy.title}
+          </button>
+        ) : null}
         {onCrews || current === "crews"
           ? item(
               "crews",
@@ -432,6 +447,7 @@ export function SitesPage({
   onRequestLinks,
   onCrews,
   onLabour,
+  onNotificationDefaults,
 }: SitesPageProps) {
   const compact = layout === "compact";
   const [list, setList] = useState<SitesList>({ kind: "loading" });
@@ -528,6 +544,7 @@ export function SitesPage({
       onRequestLinks={onRequestLinks}
       onCrews={onCrews}
       onLabour={onLabour}
+      onNotificationDefaults={onNotificationDefaults}
       onClose={
         compact
           ? () => {

@@ -77,6 +77,7 @@ import { RowMenu } from "../locations/RowMenu.tsx";
 import { useAssets } from "../locations/useAssets.ts";
 import { useLocations } from "../locations/useLocations.ts";
 import type { LocationsApi } from "../locations-api.ts";
+import { NotificationSettingsPage } from "../notifications/NotificationSettingsPage.tsx";
 import { NotificationsPage } from "../notifications/NotificationsPage.tsx";
 import { NotificationsPanel } from "../notifications/NotificationsPanel.tsx";
 import { useNotifications } from "../notifications/useNotifications.ts";
@@ -165,6 +166,7 @@ export type ShellSites = Omit<
   | "onRequestLinks"
   | "onCrews"
   | "onLabour"
+  | "onNotificationDefaults"
 > & {
   onSwitchSite: (siteId: string) => void;
 };
@@ -360,6 +362,11 @@ export function Shell({
     online: sites.online,
     onSignedOut: sites.onSitesChanged,
   });
+  const mayNotificationSettings =
+    notificationsProp !== undefined && notifications.inbox;
+  const mayNotificationDefaults =
+    notificationsProp !== undefined &&
+    mayHere(session, "setNotificationDefaults");
   const reviewCount =
     mayInbox && conflicts.view
       ? queueOf(conflicts.view, assetTypes.identity.personId, "everyone")
@@ -494,17 +501,21 @@ export function Shell({
             ? "assets"
             : page === "notifications" && !notifications.inbox
               ? "assets"
-              : (page === "ai" && !mayAi) ||
-                  (page === "priority" && !mayPriority) ||
-                  (page === "hold-reasons" && !mayPriority) ||
-                  (page === "close-out" && !mayPriority) ||
-                  (page === "request-links" && !mayRequestLinks) ||
-                  (page === "crews" && !mayCrews) ||
-                  (page === "labour" && !mayLabour)
-                ? managesSites(session)
-                  ? "sites"
-                  : "assets"
-                : page;
+              : page === "notification-settings" && !mayNotificationSettings
+                ? "assets"
+                : (page === "notification-defaults" &&
+                      !mayNotificationDefaults) ||
+                    (page === "ai" && !mayAi) ||
+                    (page === "priority" && !mayPriority) ||
+                    (page === "hold-reasons" && !mayPriority) ||
+                    (page === "close-out" && !mayPriority) ||
+                    (page === "request-links" && !mayRequestLinks) ||
+                    (page === "crews" && !mayCrews) ||
+                    (page === "labour" && !mayLabour)
+                  ? managesSites(session)
+                    ? "sites"
+                    : "assets"
+                  : page;
   // Names for a work order plan clash in the Inbox: people, shifts, crews (#157).
   const [planNames, setPlanNames] = useState<ReadonlyMap<string, string>>(
     () => new Map(),
@@ -562,6 +573,8 @@ export function Shell({
   };
   // Notifications (#413): the sidebar bell, its panel and the full list.
   const [notificationsBack, setNotificationsBack] =
+    useState<ShellPage>("assets");
+  const [notificationSettingsBack, setNotificationSettingsBack] =
     useState<ShellPage>("assets");
   const bellRef = useRef<HTMLButtonElement>(null);
   const [openDocument, setOpenDocument] = useState<string | null>(null);
@@ -628,8 +641,20 @@ export function Shell({
     if (page === "notifications") return;
     guard(() =>
       leavePage(() => {
-        setNotificationsBack(page);
+        if (page !== "notification-settings") setNotificationsBack(page);
+        else if (notificationSettingsBack !== "notifications")
+          setNotificationsBack(notificationSettingsBack);
         setPage("notifications");
+      }),
+    );
+  };
+  const openNotificationSettings = () => {
+    setPanelOpen(false);
+    if (page === "notification-settings") return;
+    guard(() =>
+      leavePage(() => {
+        setNotificationSettingsBack(page);
+        setPage("notification-settings");
       }),
     );
   };
@@ -1052,6 +1077,9 @@ export function Shell({
             }
             onSignOut={() => guard(() => leavePage(onSignOut))}
             inbox={mayInbox}
+            onNotificationSettings={
+              mayNotificationSettings ? openNotificationSettings : undefined
+            }
             bell={
               notifications.inbox
                 ? {
@@ -1129,6 +1157,25 @@ export function Shell({
               onBack={() => setPage(notificationsBack)}
               onOpenRow={openNotification}
               onOpenWaiting={openWaiting}
+              onOpenSettings={openNotificationSettings}
+            />
+          ) : settings === "notification-settings" ||
+            settings === "notification-defaults" ? (
+            <NotificationSettingsPage
+              key={`${settings}:${site.id}:${assetTypes.identity.personId}`}
+              mode={settings === "notification-settings" ? "mine" : "site"}
+              siteId={site.id}
+              siteName={site.name}
+              timeZone={site.time_zone}
+              online={sites.online}
+              onBack={() =>
+                setPage(
+                  settings === "notification-settings"
+                    ? notificationSettingsBack
+                    : "sites",
+                )
+              }
+              onSessionChanged={sites.onSitesChanged}
             />
           ) : settings === "audit" && audit ? (
             <AuditTrailPage
@@ -1398,6 +1445,11 @@ export function Shell({
               onCloseOut={mayPriority ? () => setPage("close-out") : undefined}
               onRequestLinks={onRequestLinks}
               onCrews={mayCrews ? () => setPage("crews") : undefined}
+              onNotificationDefaults={
+                mayNotificationDefaults
+                  ? () => setPage("notification-defaults")
+                  : undefined
+              }
             />
           ) : settings === "asset-types" ? (
             <AssetTypesPage
@@ -1598,6 +1650,7 @@ export function Shell({
               onOpenFullList={openNotificationsPage}
               onOpenRow={openNotification}
               onOpenWaiting={openWaiting}
+              onOpenSettings={openNotificationSettings}
             />
           ) : null}
           {openDocument && documents ? (

@@ -1,0 +1,516 @@
+import {
+  type Channels,
+  type MyNotificationSettings,
+  type MySettingsInput,
+  myNotificationDraft,
+  notificationChoicesForSave,
+  notificationEventLabel,
+  notificationQuietLine,
+  notificationSettingsPath,
+  parseMyNotificationSettings,
+  parseNotificationSettingsError,
+  parseQuietHours,
+  parseSiteNotificationView,
+  type SiteNotificationDefaultsView,
+  notificationSettingsCopy as words,
+} from "@hum/session";
+import { iconSize } from "@hum/tokens";
+import { useEffect, useRef, useState } from "react";
+import { AiSwitch } from "../ai/AiSettingsPage.tsx";
+import { createCaller, humFetch } from "../api-call.ts";
+import { Icon } from "../shell/Icon.tsx";
+
+const call = createCaller(humFetch, parseNotificationSettingsError);
+const refreshMs = 30_000;
+type Editor =
+  | { mode: "mine"; view: MyNotificationSettings; draft: MySettingsInput }
+  | {
+      mode: "site";
+      view: SiteNotificationDefaultsView;
+      draft: SiteNotificationDefaultsView["events"];
+    };
+type Problem = "load" | "save" | "changed" | "badTimeZone" | "noAccess";
+
+export function NotificationSettingsPage({
+  mode,
+  siteId,
+  siteName,
+  timeZone,
+  online,
+  onBack,
+  onSessionChanged,
+}: {
+  mode: Editor["mode"];
+  siteId: string;
+  siteName: string;
+  timeZone: string;
+  online: boolean;
+  onBack: () => void;
+  onSessionChanged: () => void;
+}) {
+  const path =
+    mode === "mine"
+      ? notificationSettingsPath(siteId)
+      : `/api/sites/${encodeURIComponent(siteId)}/notification-defaults`;
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [reload, setReload] = useState(0);
+  const activeSave = useRef<AbortController | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const sessionChanged = useRef(onSessionChanged);
+  sessionChanged.current = onSessionChanged;
+
+  useEffect(() => {
+    heading.current?.focus();
+    return () => activeSave.current?.abort();
+  }, []);
+
+  const loaded = editor !== null;
+  useEffect(() => {
+    if (!online || loaded) return;
+    const request = new AbortController();
+    const init = { method: "GET", signal: request.signal } as const;
+    setProblem(null);
+    setEditor(null);
+    setSaved(false);
+    setDirty(false);
+    void (async () => {
+      const result =
+        mode === "mine"
+          ? await call(path, init, parseMyNotificationSettings)
+          : await call(path, init, parseSiteNotificationView);
+      if (request.signal.aborted) return;
+      if (!result.ok) {
+        const code = result.error.error;
+        if (code === "signed_out" || code === "session_ended")
+          sessionChanged.current();
+        setProblem(
+          code === "no_inbox" || code === "not_found" || code === "role_refused"
+            ? "noAccess"
+            : "load",
+        );
+        return;
+      }
+      if (result.value.site_id !== siteId) {
+        setProblem("load");
+        return;
+      }
+      const view = result.value;
+      setEditor(
+        "quiet" in view
+          ? { mode: "mine", view, draft: myNotificationDraft(view) }
+          : { mode: "site", view, draft: view.events },
+      );
+    })();
+    return () => request.abort();
+  }, [mode, online, loaded, path, siteId, reload]);
+  useEffect(() => {
+    if (
+      mode !== "mine" ||
+      !online ||
+      !loaded ||
+      saving ||
+      problem === "changed"
+    )
+      return;
+    const request = new AbortController();
+    let pending = false;
+    const timer = window.setInterval(async () => {
+      if (pending || activeSave.current) return;
+      pending = true;
+      const result = await call(
+        path,
+        { method: "GET", signal: request.signal },
+        parseMyNotificationSettings,
+      );
+      pending = false;
+      if (
+        !request.signal.aborted &&
+        result.ok &&
+        result.value.site_id === siteId
+      ) {
+        const { now } = result.value;
+        setEditor((current) =>
+          current?.mode === "mine"
+            ? { ...current, view: { ...current.view, now } }
+            : current,
+        );
+      }
+    }, refreshMs);
+    return () => {
+      window.clearInterval(timer);
+      request.abort();
+    };
+  }, [mode, online, loaded, saving, path, siteId, problem]);
+
+  const edit = (next: Editor) => {
+    setEditor(next);
+    setSaved(false);
+    setDirty(true);
+    setProblem(null);
+  };
+  const disabled =
+    !online || saving || problem === "changed" || problem === "noAccess";
+  const quiet = editor?.mode === "mine" ? editor.draft.quiet : null;
+  const invalidHours = quiet !== null && parseQuietHours(quiet) === null;
+
+  const save = async () => {
+    if (!editor || !dirty || disabled || invalidHours || activeSave.current)
+      return;
+    const request = new AbortController();
+    activeSave.current = request;
+    setProblem(null);
+    setSaved(false);
+    setSaving(true);
+    const result =
+      editor.mode === "mine"
+        ? await call(
+            path,
+            {
+              method: "PUT",
+              signal: request.signal,
+              body: {
+                ...editor.draft,
+                choices: notificationChoicesForSave(
+                  editor.draft.choices,
+                  editor.view.mail,
+                ),
+              },
+            },
+            parseMyNotificationSettings,
+          )
+        : await call(
+            path,
+            {
+              method: "PUT",
+              signal: request.signal,
+              body: {
+                version: editor.view.version,
+                defaults: Object.fromEntries(
+                  editor.draft.map(({ kind, push, email }) => [
+                    kind,
+                    { push, email },
+                  ]),
+                ),
+              },
+            },
+            parseSiteNotificationView,
+          );
+    if (request.signal.aborted) return;
+    activeSave.current = null;
+    setSaving(false);
+    if (!result.ok) {
+      const code = result.error.error;
+      if (code === "signed_out" || code === "session_ended")
+        sessionChanged.current();
+      switch (code) {
+        case "notification_settings_changed":
+        case "no_mail":
+          setProblem("changed");
+          break;
+        case "bad_time_zone":
+          setProblem("badTimeZone");
+          break;
+        case "role_refused":
+        case "no_inbox":
+        case "not_found":
+          setProblem("noAccess");
+          sessionChanged.current();
+          break;
+        default:
+          setProblem("save");
+      }
+      return;
+    }
+    const view = result.value;
+    if (view.site_id !== siteId) {
+      setProblem("save");
+      return;
+    }
+    setEditor(
+      "quiet" in view
+        ? { mode: "mine", view, draft: myNotificationDraft(view) }
+        : { mode: "site", view, draft: view.events },
+    );
+    setDirty(false);
+    setSaved(true);
+  };
+
+  const events =
+    editor?.mode === "mine"
+      ? editor.view.events.map(({ kind, site_push, site_email }) => {
+          const choice = editor.draft.choices[kind];
+          return {
+            kind,
+            push: choice?.push ?? site_push,
+            email: choice?.email ?? site_email,
+          };
+        })
+      : (editor?.draft ?? []);
+  const channels: (keyof Channels)[] = editor?.view.mail
+    ? ["push", "email"]
+    : ["push"];
+  return (
+    <main className="notif-page">
+      <div
+        className={`notif-page-column notif-settings${mode === "mine" ? " notif-settings-personal" : ""}`}
+      >
+        <button
+          type="button"
+          className="notif-text-btn notif-back"
+          onClick={onBack}
+        >
+          <Icon id="chevron-right" size={iconSize.compact} />
+          {words.back}
+        </button>
+        <h1 ref={heading} tabIndex={-1}>
+          {words.title}
+        </h1>
+        {mode === "site" ? (
+          <section>
+            <h2>{words.siteDefaults}</h2>
+            <p>{siteName}</p>
+            <p>{words.defaultsHelp}</p>
+          </section>
+        ) : null}
+        {!online ? <p role="status">{words.offline}</p> : null}
+        {online && !editor && !problem ? (
+          <p role="status">{words.loading}</p>
+        ) : null}
+        {problem ? (
+          <div role="alert">
+            <p>
+              {
+                {
+                  load: words.loadFailed,
+                  save: words.saveFailed,
+                  changed: words.changed,
+                  noAccess: words.noAccess,
+                  badTimeZone: words.badTimeZone,
+                }[problem]
+              }
+            </p>
+            {problem === "load" || problem === "changed" ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                disabled={!online}
+                onClick={() => {
+                  setEditor(null);
+                  setReload((value) => value + 1);
+                }}
+              >
+                {problem === "changed" ? words.reload : words.retry}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {editor ? (
+          <>
+            <div className="notif-settings-editor">
+              <div className="notif-settings-channels">
+                <table className="notif-settings-matrix">
+                  <thead>
+                    <tr>
+                      <th scope="col">{words.event}</th>
+                      <th scope="col">{words.inbox}</th>
+                      {channels.map((channel) => (
+                        <th scope="col" key={channel}>
+                          {words[channel]}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {events.map((event) => {
+                      const label = notificationEventLabel(event.kind);
+                      return (
+                        <tr key={event.kind}>
+                          <th scope="row">{label}</th>
+                          <td>
+                            <Icon id="lock" size={iconSize.small} />
+                            <span className="sr-only">{words.inboxLocked}</span>
+                          </td>
+                          {channels.map((channel) => (
+                            <td key={channel}>
+                              <AiSwitch
+                                label={words.channelFor(words[channel], label)}
+                                checked={event[channel]}
+                                disabled={disabled}
+                                onChange={(on) => {
+                                  if (editor.mode === "mine") {
+                                    const choices = editor.draft.choices;
+                                    edit({
+                                      ...editor,
+                                      draft: {
+                                        ...editor.draft,
+                                        choices: {
+                                          ...choices,
+                                          [event.kind]: {
+                                            ...choices[event.kind],
+                                            [channel]: on,
+                                          },
+                                        },
+                                      },
+                                    });
+                                  } else {
+                                    edit({
+                                      ...editor,
+                                      draft: editor.draft.map((row) =>
+                                        row.kind === event.kind
+                                          ? { ...row, [channel]: on }
+                                          : row,
+                                      ),
+                                    });
+                                  }
+                                }}
+                              />
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {!editor.view.mail ? <p>{words.noMail}</p> : null}
+                {editor.mode === "mine" ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    disabled={
+                      disabled || Object.keys(editor.draft.choices).length === 0
+                    }
+                    onClick={() =>
+                      edit({
+                        ...editor,
+                        draft: { ...editor.draft, choices: {} },
+                      })
+                    }
+                  >
+                    {words.reset}
+                  </button>
+                ) : null}
+              </div>
+              {editor.mode === "mine" ? (
+                <section className="notif-settings-hours">
+                  <h2>{words.quietHours}</h2>
+                  <div className="notif-settings-shift">
+                    <h3>{words.offShift}</h3>
+                    {editor.view.crews.length === 0 ? (
+                      <p>{words.noCrew}</p>
+                    ) : (
+                      <ul>
+                        {editor.view.crews.map(({ id, name, shift }) => (
+                          <li key={id}>
+                            {shift
+                              ? words.shift(
+                                  name,
+                                  shift.name,
+                                  shift.start_time,
+                                  shift.end_time,
+                                )
+                              : words.noShift(name)}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <div className="notif-settings-switch-row">
+                    <span>{words.ownQuiet}</span>
+                    <AiSwitch
+                      label={words.ownQuiet}
+                      checked={quiet !== null}
+                      disabled={disabled}
+                      onChange={(on) =>
+                        edit({
+                          ...editor,
+                          draft: {
+                            ...editor.draft,
+                            quiet: on
+                              ? {
+                                  from: "22:00",
+                                  to: "06:00",
+                                  time_zone:
+                                    Intl.DateTimeFormat().resolvedOptions()
+                                      .timeZone,
+                                }
+                              : null,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                  {quiet ? (
+                    <>
+                      <div className="notif-settings-range">
+                        {(["from", "to"] as const).map((field) => (
+                          <label key={field}>
+                            {words[field]}
+                            <input
+                              className="hum-input"
+                              type="time"
+                              value={quiet[field]}
+                              disabled={disabled}
+                              onChange={(e) =>
+                                edit({
+                                  ...editor,
+                                  draft: {
+                                    ...editor.draft,
+                                    quiet: {
+                                      ...quiet,
+                                      [field]: e.currentTarget.value,
+                                    },
+                                  },
+                                })
+                              }
+                            />
+                          </label>
+                        ))}
+                      </div>
+                      <p>{words.timeZone(quiet.time_zone)}</p>
+                      {invalidHours ? (
+                        <p role="alert">{words.invalidHours}</p>
+                      ) : null}
+                    </>
+                  ) : null}
+                  <div className="notif-settings-switch-row">
+                    <span>{words.urgent}</span>
+                    <AiSwitch
+                      label={words.urgent}
+                      checked={editor.draft.any_hour_urgent}
+                      disabled={disabled}
+                      onChange={(on) =>
+                        edit({
+                          ...editor,
+                          draft: { ...editor.draft, any_hour_urgent: on },
+                        })
+                      }
+                    />
+                  </div>
+                  <p role="status">
+                    {notificationQuietLine(editor.view, timeZone)}
+                  </p>
+                </section>
+              ) : null}
+            </div>
+            <div className="notif-settings-actions">
+              <button
+                type="button"
+                className="hum-btn hum-btn--primary"
+                disabled={disabled || !dirty || invalidHours}
+                aria-busy={saving}
+                onClick={save}
+              >
+                {saving ? words.saving : words.save}
+              </button>
+              {saved ? <p role="status">{words.saved}</p> : null}
+            </div>
+          </>
+        ) : null}
+      </div>
+    </main>
+  );
+}
