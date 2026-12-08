@@ -508,9 +508,17 @@
 .pw-cell-head {
   display: flex;
   align-items: center;
+  /* A narrow over-capacity cell drops the badge to its own line. */
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-unit);
   margin-bottom: var(--space-sm);
+}
+
+/* Each value stays whole: never `16.5 / 8` then `h` on the next line. */
+.pw-cell-ratio,
+.pw-cell-delta {
+  white-space: nowrap;
 }
 
 .pw-cell-ratio {
