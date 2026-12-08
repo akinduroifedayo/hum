@@ -1143,8 +1143,6 @@ function Frame({
   };
   const header = <Header {...headerProps} />;
   const rootHidden = weekOpen || visibleMyRequests !== null;
-  const scanLabel = headerProps.onScan;
-  const scanFromRequests = !ios && visibleMyRequests?.canEdit && scanLabel;
   const flagEntries =
     tab === "assets" && flags && (flags.mayFlag || flags.mayHandle) ? (
       <FlagEntries flags={flags} onOpen={setFlagsOpen} />
@@ -1523,21 +1521,6 @@ function Frame({
           key={site.id}
           data={visibleMyRequests}
           onClose={() => setMyRequestsSite(null)}
-          scanFab={
-            scanFromRequests ? (
-              <View
-                style={[styles.androidFab, { bottom: safeBottom + spacing.lg }]}
-              >
-                <ExtendedFab
-                  label={t("mobile.requests.mine.scanLabel")}
-                  text={t("mobile.requests.mine.scanLabel")}
-                  icon="scan"
-                  extended
-                  onPress={scanFromRequests}
-                />
-              </View>
-            ) : null
-          }
         />
       ) : null}
       {workOrders && workOrderOpen ? (
@@ -1558,13 +1541,7 @@ function Frame({
       <View
         style={[
           styles.messages,
-          {
-            bottom: rootHidden
-              ? safeBottom +
-                spacing.lg +
-                (scanFromRequests ? fabSize + spacing.lg : 0)
-              : messagesBottom,
-          },
+          { bottom: rootHidden ? safeBottom + spacing.lg : messagesBottom },
         ]}
       >
         {error ? (

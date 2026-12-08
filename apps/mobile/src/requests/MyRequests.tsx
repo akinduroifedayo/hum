@@ -9,7 +9,7 @@ import {
 } from "@hum/session";
 import type { DeviceStore, RefusedChange } from "@hum/sync/device";
 import { radius, spacing } from "@hum/tokens";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import {
   Image,
   Linking,
@@ -31,7 +31,6 @@ import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import {
   barShowsTitle,
-  fabSize,
   largeTextScale,
   screenMargin,
   touchTarget,
@@ -149,11 +148,9 @@ export function MyRequestsEntry({
 export function MyRequests({
   data,
   onClose,
-  scanFab,
 }: {
   data: PhoneMyRequests;
   onClose: () => void;
-  scanFab: ReactNode;
 }) {
   const { colors, platform, fontScale } = useShell();
   const bottom = useBottomInset();
@@ -184,8 +181,7 @@ export function MyRequests({
         contentContainerStyle={[
           styles.body,
           {
-            paddingBottom:
-              bottom + (scanFab ? fabSize + 2 * spacing.lg : spacing["3xl"]),
+            paddingBottom: bottom + spacing["3xl"],
           },
         ]}
       >
@@ -232,9 +228,7 @@ export function MyRequests({
         >
           <RequestPage {...data} request={request} place={place} />
         </ScrollView>
-      ) : (
-        scanFab
-      )}
+      ) : null}
     </View>
   );
 }
