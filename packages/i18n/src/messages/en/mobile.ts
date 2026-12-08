@@ -2847,6 +2847,8 @@ export const mobile = {
     "Keep the reason to 500 characters.",
   "mobile.work-orders.copy.workOrderCopy.dayAndShift": "Day and shift",
   "mobile.work-orders.copy.workOrderCopy.notScheduled": "Not scheduled yet",
+  "mobile.work-orders.copy.workOrderCopy.daySpokenUnset":
+    "Day and shift, {value}.",
   "mobile.work-orders.copy.workOrderCopy.lead": "Lead",
   "mobile.work-orders.copy.workOrderCopy.noLead": "No lead yet",
   "mobile.work-orders.copy.workOrderCopy.with": "With",

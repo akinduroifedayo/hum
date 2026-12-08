@@ -369,6 +369,9 @@ export const workOrderCopy = {
   // Assignment and scheduling (#157, WO rules 7 and 8; DESIGN.md #144, #150).
   dayAndShift: t("mobile.work-orders.copy.workOrderCopy.dayAndShift"),
   notScheduled: t("mobile.work-orders.copy.workOrderCopy.notScheduled"),
+  /** Screen-reader text for Day and shift with no day (DESIGN.md, #502). */
+  daySpokenUnset: (value: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.daySpokenUnset", { value }),
   lead: t("mobile.work-orders.copy.workOrderCopy.lead"),
   noLead: t("mobile.work-orders.copy.workOrderCopy.noLead"),
   with: t("mobile.work-orders.copy.workOrderCopy.with"),

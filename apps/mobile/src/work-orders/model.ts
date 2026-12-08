@@ -6,6 +6,7 @@ import {
   type CriticalityAnswers,
   currentSite,
   dayAndShiftParts,
+  dayAndShiftSpoken,
   dayLabel,
   draftFields,
   finishBy,
@@ -648,6 +649,8 @@ export interface PlanView {
   dayShift: string;
   /** The day and the shift as separate values, for the screen reader (#502). */
   dayShiftParts: string[];
+  /** One label for the whole fact: `Day, Thu 3 Dec. Shift, Day shift, 06:00 to 14:00, start time not set.` (#502). */
+  daySpoken: string;
   /** Scheduled before WO rule 7 with no day and shift: shown amber. */
   needsDayAndShift: boolean;
   /** `06:00–14:00 · start time not set`; null when not scheduled. */
@@ -678,6 +681,10 @@ export function planViewOf(
   return {
     dayShift: metaLine(dayShiftParts, false),
     dayShiftParts,
+    daySpoken: needsDayAndShift(order)
+      ? words.daySpokenUnset(NEEDS_DAY_AND_SHIFT)
+      : (dayAndShiftSpoken(order, schedule.shifts) ??
+        words.daySpokenUnset(words.notScheduled)),
     needsDayAndShift: needsDayAndShift(order),
     hours: shiftTimeLine(order, [...schedule.shifts]),
     duration:
