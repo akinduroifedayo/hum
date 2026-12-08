@@ -8,8 +8,10 @@ const shareWindowMs = 24 * 60 * 60 * 1000;
 export async function shareTimeSheetCsv(
   csv: string,
   name: string,
+  current: () => boolean,
 ): Promise<void> {
   if (!(await isAvailableAsync())) throw new Error("File sharing unavailable");
+  if (!current()) return;
 
   const root = new Directory(Paths.cache, "time-sheet-exports");
   root.create({ idempotent: true });
@@ -24,18 +26,19 @@ export async function shareTimeSheetCsv(
     `${now}-${Math.random().toString(36).slice(2)}`,
   );
   directory.create();
+  let shared = false;
   try {
     const file = new File(directory, name);
     await file.write(csv);
+    if (!current()) return;
     await shareAsync(file.uri, {
       mimeType: "text/csv",
       UTI: "public.comma-separated-values-text",
       dialogTitle: t("mobile.labour.exportDialog"),
     });
-  } catch (error) {
-    directory.delete();
-    throw error;
+    shared = true;
+  } finally {
+    // Android may open the receiving app after the chooser resolves.
+    if (!shared || Platform.OS === "ios") directory.delete();
   }
-  // Android may open the receiving app after the chooser resolves.
-  if (Platform.OS === "ios") directory.delete();
 }

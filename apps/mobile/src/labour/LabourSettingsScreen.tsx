@@ -151,6 +151,13 @@ export function LabourSettingsScreen({
   } | null>(null);
   const [exportProblem, setExportProblem] = useState<ExportProblem>(null);
   const [exporting, setExporting] = useState(false);
+  const exportRequest = useRef<symbol | null>(null);
+  const closeExport = useCallback(() => {
+    exportRequest.current = null;
+    setExporting(false);
+    setScopePicking(null);
+    setScope(null);
+  }, []);
   const [other, setOther] = useState<OtherCostCategories | null>(null);
   const [otherProblem, setOtherProblem] = useState<
     "loading" | "offline" | "failed" | null
@@ -171,6 +178,7 @@ export function LabourSettingsScreen({
     live.current = true;
     return () => {
       live.current = false;
+      exportRequest.current = null;
     };
   }, []);
 
@@ -187,7 +195,7 @@ export function LabourSettingsScreen({
     setLabour(null);
     setOther(null);
     setDraft(null);
-    setScope(null);
+    closeExport();
     setSetting(null);
     if (answer.kind === "unreachable") return setProblem("offline");
     const { error } = answer.error;
@@ -197,7 +205,7 @@ export function LabourSettingsScreen({
     setProblem(
       error === "role_refused" || error === "not_found" ? "refused" : "failed",
     );
-  }, [api, site.id]);
+  }, [api, site.id, closeExport]);
 
   useEffect(() => {
     if (!offline) void load();
@@ -231,7 +239,7 @@ export function LabourSettingsScreen({
       : draft
         ? () => setDraft(null)
         : scope
-          ? () => setScope(null)
+          ? closeExport
           : onClose,
   );
 
@@ -434,39 +442,42 @@ export function LabourSettingsScreen({
   };
 
   const exportCsv = async () => {
-    if (!scope || exporting) return;
+    if (!scope || exportRequest.current !== null) return;
     if (offline) return setExportProblem("offline");
     if (!timeSheetQuery(scope)) return setExportProblem("invalid");
+    const request = Symbol();
+    exportRequest.current = request;
+    const current = () => live.current && exportRequest.current === request;
     setExportProblem(null);
     setExporting(true);
-    const answer = await api.timeSheet(site.id, scope);
-    if (!live.current) return;
-    if (answer.kind === "ok") {
-      if (answer.value.empty) {
+    try {
+      const answer = await api.timeSheet(site.id, scope);
+      if (!current()) return;
+      if (answer.kind === "ok") {
+        if (answer.value.empty) return setExportProblem("empty");
+        await shareTimeSheetCsv(answer.value.csv, answer.value.name, current);
+        return;
+      }
+      if (answer.kind === "unreachable") return setExportProblem("offline");
+      const { error } = answer.error;
+      if (error === "signed_out" || error === "session_ended")
+        return lost.current(error);
+      if (error === "role_refused" || error === "not_found") {
+        setLabour(null);
+        closeExport();
+        setProblem("refused");
+        changed.current();
+        return;
+      }
+      setExportProblem(error === "bad_request" ? "invalid" : "failed");
+    } catch {
+      if (current()) setExportProblem("failed");
+    } finally {
+      if (current()) {
+        exportRequest.current = null;
         setExporting(false);
-        return setExportProblem("empty");
       }
-      try {
-        await shareTimeSheetCsv(answer.value.csv, answer.value.name);
-      } catch {
-        if (live.current) setExportProblem("failed");
-      }
-      if (live.current) setExporting(false);
-      return;
     }
-    setExporting(false);
-    if (answer.kind === "unreachable") return setExportProblem("offline");
-    const { error } = answer.error;
-    if (error === "signed_out" || error === "session_ended")
-      return lost.current(error);
-    if (error === "role_refused" || error === "not_found") {
-      setLabour(null);
-      setScope(null);
-      setProblem("refused");
-      changed.current();
-      return;
-    }
-    setExportProblem(error === "bad_request" ? "invalid" : "failed");
   };
   const exportMessage =
     exportProblem === "invalid"
@@ -486,6 +497,11 @@ export function LabourSettingsScreen({
   const guestDefault =
     labour && today ? currentDefault(labour, "guest_default", today) : null;
 
+  const leaveScreen = () => {
+    closeExport();
+    onClose();
+  };
+
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <ScreenBar
@@ -496,13 +512,13 @@ export function LabourSettingsScreen({
             <BarButton
               label={t("mobile.labour.manage")}
               icon="chevron-left"
-              onPress={onClose}
+              onPress={leaveScreen}
             />
           ) : (
             <BarIcon
               label={t("mobile.labour.back")}
               icon="arrow-left"
-              onPress={onClose}
+              onPress={leaveScreen}
             />
           )
         }
@@ -864,7 +880,7 @@ export function LabourSettingsScreen({
               <TextButton
                 tone="neutral"
                 label={t("mobile.labour.cancel")}
-                onPress={() => setScope(null)}
+                onPress={closeExport}
               />
             </View>
           </View>
