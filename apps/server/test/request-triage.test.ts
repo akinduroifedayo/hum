@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createRecord, type RecordFields, withActor } from "@hum/db";
@@ -611,6 +612,69 @@ describe("triage from a phone (#168, WO rule 21)", () => {
     assert.deepEqual(await service.read(planner, site, id), {
       suggestion: null,
     });
+    assert.equal(sends, 1);
+  });
+
+  it("asks the gateway once when a second read finds nothing saved and its job already ended", async () => {
+    const id = await sent("Gearbox oil leak under the conveyor drive.");
+    let sends = 0;
+    // Lena's first look at saved proposals finds nothing, and its answer
+    // waits until the Planner's read has saved its proposal and its job has
+    // ended: the order that sent two gateway calls under load. The Planner's
+    // gateway call waits for that look, so the look always runs before the
+    // save, whichever pool connection answers first.
+    const lena = new AsyncLocalStorage<{ looks: number }>();
+    let lenaLooked: () => void = () => {};
+    const looked = new Promise<void>((resolve) => {
+      lenaLooked = resolve;
+    });
+    let firstDone: () => void = () => {};
+    const done = new Promise<void>((resolve) => {
+      firstDone = resolve;
+    });
+    const pool = new Proxy(h.pool, {
+      get(target, name, receiver) {
+        if (name !== "query") return Reflect.get(target, name, receiver);
+        return async (...args: Parameters<typeof target.query>) => {
+          const result = await (target.query as (...a: unknown[]) => unknown)(
+            ...args,
+          );
+          const sql = typeof args[0] === "string" ? args[0] : "";
+          const reader = lena.getStore();
+          if (reader && /FROM request_suggestion p/.test(sql))
+            if (++reader.looks === 1) {
+              lenaLooked();
+              await done;
+            }
+          return result;
+        };
+      },
+    });
+    const service = createRequestSuggestions({
+      pool,
+      gateway: {
+        ready: async () => true,
+        async send() {
+          sends++;
+          await looked;
+          return {
+            sent: true,
+            status: 200,
+            body: { value: "high", reason: "Oil on the floor near a walkway." },
+          };
+        },
+      },
+    });
+    const planner = ids.planner as string;
+    const first = service.read(planner, site, id);
+    const second = lena.run({ looks: 0 }, () =>
+      service.read(ids.lena as string, site, id),
+    );
+    const a = await first;
+    firstDone();
+    const b = await second;
+    assert.ok("suggestion" in a && a.suggestion);
+    assert.deepEqual(b, a);
     assert.equal(sends, 1);
   });
 
