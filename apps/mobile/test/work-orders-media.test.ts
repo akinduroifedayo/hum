@@ -15,6 +15,7 @@ import {
   fileDigest,
   mediaWaiting,
   planFile,
+  playbackText,
   stoppedText,
   workOrderPill,
 } from "../src/work-orders/media.ts";
@@ -470,6 +471,20 @@ describe("photos and recordings on the work order page (#160, AI rule 9)", () =>
   it("announces a stopped recording with its length", () => {
     assert.equal(stoppedText(42_300), "Stopped, 42 seconds");
     assert.equal(stoppedText(1_200), "Stopped, 1 second");
+  });
+
+  it("counts a voice note up while it plays or waits paused, and shows its length otherwise", () => {
+    const at = (currentTime: number, didJustFinish = false) => ({
+      currentTime,
+      duration: 40.2,
+      didJustFinish,
+    });
+    assert.equal(playbackText("0:40", null), "0:40");
+    assert.equal(playbackText("0:40", at(0)), "0:40");
+    assert.equal(playbackText("0:40", at(12.7)), "0:12 / 0:40");
+    assert.equal(playbackText("0:40", at(39.9)), "0:39 / 0:40");
+    assert.equal(playbackText("0:40", at(40.2, true)), "0:40");
+    assert.equal(playbackText("0:40", at(40.2)), "0:40");
   });
 
   it("keeps out the words the glossary bans", () => {
