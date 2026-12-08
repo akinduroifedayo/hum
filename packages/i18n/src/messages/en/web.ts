@@ -4970,6 +4970,7 @@ export const web = {
   "web.meters.filters": "Reading filters",
   "web.meters.all": "All",
   "web.meters.toCheck": "To check {count}",
+  "web.meters.treeReadingWarning": "Has readings to check",
   "web.meters.voidCount": "Void {count}",
   "web.meters.when": "When",
   "web.meters.reading": "Reading",

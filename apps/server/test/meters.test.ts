@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
-import type { Role } from "@hum/session";
+import { parseAssetsView, type Role } from "@hum/session";
 import { type SyncHarness, startSyncHarness } from "./sync-harness.ts";
 
 let h: SyncHarness, site: string, asset: string;
@@ -167,6 +167,26 @@ it("scopes meters and readings to an asset, its site, and the role table", async
     { kind: "void", reading_id: reading, reason: "Wrong dial" },
     404,
   );
+});
+
+it("shows a tree warning until all flagged readings on an asset are handled", async () => {
+  const meter = await add();
+  const warned = async () =>
+    parseAssetsView(
+      await api("Viewer", "GET", `/api/sites/${site}/assets`),
+    ).assets.find((row) => row.id === asset)?.has_reading_to_check;
+  assert.equal(await warned(), false);
+  const first = await take(meter, -1, 1);
+  const second = await take(meter, -2, 2);
+  assert.equal(await warned(), true);
+  await decide(meter, { kind: "confirm", reading_id: first });
+  assert.equal(await warned(), true);
+  await decide(meter, {
+    kind: "void",
+    reading_id: second,
+    reason: "Wrong dial",
+  });
+  assert.equal(await warned(), false);
 });
 
 it("checks hour and multiple limits against confirmed history and recomputes after a void", async () => {

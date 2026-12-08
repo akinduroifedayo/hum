@@ -85,6 +85,7 @@ export function useMeters({
   active,
   online,
   onSignedOut,
+  onSaved,
   available,
 }: {
   session: Session;
@@ -94,6 +95,7 @@ export function useMeters({
   active: boolean;
   online: boolean;
   onSignedOut: () => void;
+  onSaved: () => void;
   available: boolean;
 }) {
   const [picked, setPicked] = useState<{
@@ -148,6 +150,7 @@ export function useMeters({
     setTask(null);
     list.reload();
     if (meterId) detail.reload();
+    onSaved();
   }
 
   return {

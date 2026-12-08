@@ -566,6 +566,7 @@ export function Shell({
     active: settings === "assets" && !assets.form,
     online: sites.online,
     onSignedOut: sites.onSitesChanged,
+    onSaved: assets.reload,
   });
   const [detailsAsset, setDetailsAsset] = useState<string | null>(null);
   const mayFlag = flagsProp !== undefined && mayHere(session, "flagEquipment");
