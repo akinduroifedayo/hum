@@ -412,6 +412,31 @@ export function wasNowOf(entry: ReviewDetail): WasNow[] {
       },
     ];
   }
+  // Late time (#158, #177): what it does to the time worked, never its ids.
+  if (entry.table_name === "work_order_time") {
+    const { kind, started_at, ended_at } = entry.fields;
+    const minutes =
+      typeof started_at === "string" && typeof ended_at === "string"
+        ? Math.max(
+            0,
+            Math.round((Date.parse(ended_at) - Date.parse(started_at)) / 60_000),
+          )
+        : null;
+    return [
+      {
+        field: t("session.review.wasNowOf.field.time"),
+        was: null,
+        now:
+          kind === "start"
+            ? t("session.review.wasNowOf.now.timerStarted")
+            : kind === "stop"
+              ? t("session.review.wasNowOf.now.timerStopped")
+              : t("session.review.wasNowOf.now.timeAdded", {
+                  minutes: minutes ?? 0,
+                }),
+      },
+    ];
+  }
   // A late photo or recording (#177): what it is, never its digest or parts.
   if (entry.table_name === "media")
     return [

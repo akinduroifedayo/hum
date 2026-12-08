@@ -9,18 +9,24 @@ import {
   fieldReviewsOf,
   isNoteEffect,
   type Keep,
+  type LateReason,
   MAX_CHECKLIST_NOTE,
   parseConflictCommand,
   parseConflictRow,
   parseReviewRow,
   type ReviewDetail,
+  type ReviewRow,
   type Role,
   UNDO_MS,
+  type WasNow,
+  WORK_ORDER_ENTRY_TABLES,
+  wasNowOf,
 } from "@hum/session";
 import type { Json } from "@hum/sync";
 import type { DeviceStore, OutboxState, RefusedChange } from "@hum/sync/device";
 import { decidedFirst } from "../requests/model.ts";
 import { readingInputOf } from "../work-orders/checklist.ts";
+import { inboxCopy as copy } from "./copy.ts";
 
 /** What the Inbox needs of the phone's sync store. */
 export type InboxStore = Pick<
@@ -383,31 +389,69 @@ export function decisionFields(
     : { kind: "reject", reason: decision.reason.trim() };
 }
 
+/** Why a late entry waits, in the review queue's words (#57, #177). */
+export function lateReasonWords(reason: LateReason): string {
+  return {
+    retired: copy.afterRetired,
+    access_ended: copy.afterAccessEnded,
+    closed: copy.afterClosed,
+    cancelled: copy.afterCancelled,
+    completed: copy.afterCompleted,
+    signed_off: copy.afterSignedOff,
+  }[reason];
+}
+
+/**
+ * Whether a late entry shows on this record: its own, or for a work order
+ * its time, close-out, checklist entries and files (#177). Only an entry's
+ * author and reviewers hold its fields, so a marker shows by record alone.
+ */
+function onRecord(entry: ReviewRow, table: string, id: string): boolean {
+  if (entry.table_name === table && entry.record_id === id) return true;
+  return (
+    table === "work_order" &&
+    WORK_ORDER_ENTRY_TABLES.includes(entry.table_name) &&
+    entry.detail &&
+    entry.fields.work_order_id === id
+  );
+}
+
+/** One open late entry as its record shows it (#153). */
+export interface LateCard {
+  id: string;
+  why: string;
+  name: string;
+  /** The device's time, never later than Hum's receipt (Foundation rule 13). */
+  made: { at: string; clockAhead: boolean };
+  received: string;
+  rows: WasNow[];
+}
+
 export function lateOf(
   store: Pick<InboxStore, "records">,
   inbox: Inbox,
   table: string,
   id: string,
-): { open: number; itemId: string | null; rejected: string | null } | null {
+): {
+  open: number;
+  itemId: string | null;
+  rejected: string | null;
+  cards: LateCard[];
+} | null {
   const open = store
     .records("sync_conflict")
     .map((r) => parseReviewRow(r.data))
     .filter(
-      (e) =>
-        e !== null &&
-        e.status === "open" &&
-        e.table_name === table &&
-        e.record_id === id,
+      (e): e is ReviewRow =>
+        e !== null && e.status === "open" && onRecord(e, table, id),
     );
   const decidable = inbox.review.find(
-    (i) =>
-      i.entry.table_name === table && i.entry.record_id === id && !i.decision,
+    (i) => onRecord(i.entry, table, id) && !i.decision,
   );
   const rejected = inbox.sent
     .filter(
       (i) =>
-        i.entry.table_name === table &&
-        i.entry.record_id === id &&
+        onRecord(i.entry, table, id) &&
         i.entry.resolution === "rejected" &&
         !i.entry.pending,
     )
@@ -417,6 +461,20 @@ export function lateOf(
     open: open.length,
     itemId: decidable?.id ?? null,
     rejected: rejected?.entry.reject_reason ?? null,
+    cards: open.flatMap((entry) =>
+      entry.detail
+        ? [
+            {
+              id: entry.id,
+              why: lateReasonWords(entry.late_reason),
+              name: entry.client_name ?? copy.someone,
+              made: madeAt(entry.client_made_at, entry.client_received_at),
+              received: entry.client_received_at,
+              rows: wasNowOf(entry),
+            },
+          ]
+        : [],
+    ),
   };
 }
 

@@ -5,6 +5,7 @@ import {
   UNDO_GRACE_MS,
   UNDO_HOLD_MS,
   UNDO_MS,
+  WORK_ORDER_ENTRY_TABLES,
 } from "@hum/session";
 import type { Pool } from "pg";
 import { type HeldRoles, mayDo, rolesAt } from "./access.ts";
@@ -126,6 +127,8 @@ export interface ReviewEntry {
     current_fields: Record<string, unknown>;
     /** The record's version now: what an accept sends as `seen`. */
     version: number;
+    /** The work order an entry belongs to (#177): it shows on that work order. */
+    work_order_id: string | null;
   } | null;
 }
 
@@ -385,6 +388,11 @@ export function createConflictsService({
                       .map((field) => [field, record[field]]),
                   ),
                   version: Number(record.version ?? 0),
+                  work_order_id:
+                    WORK_ORDER_ENTRY_TABLES.includes(String(row.table_name)) &&
+                    typeof record.id === "string"
+                      ? record.id
+                      : null,
                 }
               : null,
         })),

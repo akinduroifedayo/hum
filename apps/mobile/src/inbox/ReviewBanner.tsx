@@ -1,14 +1,18 @@
 import { radius, spacing } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
 import { WideButton } from "../asset-types/ui";
+import { timeText } from "../audit/model.ts";
 import { Icon } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
 import { inboxCopy, reviewTitle, settleInInbox } from "./copy.ts";
+import type { LateCard } from "./model.ts";
 
 export interface LateOnRecord {
   open: number;
   itemId: string | null;
   rejected: string | null;
+  /** The open entries this person may read (#153); absent on records that list none. */
+  cards?: LateCard[];
 }
 
 /**
@@ -20,18 +24,23 @@ export function ReviewBanner({
   review,
   late = null,
   onSettle,
+  timeZone,
 }: {
   table: string;
   review: { fields: string[]; itemId: string | null } | null;
   late?: LateOnRecord | null;
   onSettle?: (itemId: string) => void;
+  /** The site's: with it, each open late entry shows as a card (#153). */
+  timeZone?: string;
 }) {
   return (
     <>
       {review ? (
         <ClashBanner table={table} review={review} onSettle={onSettle} />
       ) : null}
-      {late ? <LateBanner late={late} onOpen={onSettle} /> : null}
+      {late ? (
+        <LateBanner late={late} onOpen={onSettle} timeZone={timeZone} />
+      ) : null}
     </>
   );
 }
@@ -39,9 +48,11 @@ export function ReviewBanner({
 function LateBanner({
   late,
   onOpen,
+  timeZone,
 }: {
   late: LateOnRecord;
   onOpen?: (itemId: string) => void;
+  timeZone?: string;
 }) {
   const { colors } = useShell();
   const { itemId } = late;
@@ -66,6 +77,11 @@ function LateBanner({
           </HumText>
         </View>
       ))}
+      {timeZone
+        ? (late.cards ?? []).map((card) => (
+            <LateEntryCard key={card.id} card={card} timeZone={timeZone} />
+          ))
+        : null}
       {itemId !== null && onOpen ? (
         <WideButton
           tone="text"
@@ -73,6 +89,61 @@ function LateBanner({
           onPress={() => onOpen(itemId)}
         />
       ) : null}
+    </View>
+  );
+}
+
+const shownValue = (value: unknown): string =>
+  value === null || value === undefined || value === ""
+    ? inboxCopy.none
+    : typeof value === "object"
+      ? "text" in value
+        ? String((value as { text: unknown }).text)
+        : inboxCopy.none
+      : String(value);
+
+/**
+ * One late entry under the work order's status (#153): why it waits, what
+ * was entered, and the device's time apart from Hum's receipt.
+ */
+function LateEntryCard({
+  card,
+  timeZone,
+}: {
+  card: LateCard;
+  timeZone: string;
+}) {
+  const { colors } = useShell();
+  const at = (iso: string) => timeText(iso, new Date(), timeZone);
+  return (
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
+      ]}
+    >
+      <HumText type="meta" color={colors.textSecondary}>
+        {card.why}
+      </HumText>
+      {card.rows.map((row) => (
+        <HumText
+          key={row.field}
+          type="body"
+          color={colors.textPrimary}
+          // A field and its value wrap at any size; nothing is cut off.
+          lines={{ normal: "wrap", large: "wrap" }}
+        >
+          {`${row.field}: ${shownValue(row.now)}`}
+        </HumText>
+      ))}
+      <HumText type="meta" color={colors.textMuted}>
+        {inboxCopy.lateBody(
+          card.name,
+          `${at(card.made.at)}${card.made.clockAhead ? ` · ${inboxCopy.clockAhead}` : ""}`,
+          at(card.received),
+          false,
+        )}
+      </HumText>
     </View>
   );
 }
@@ -114,4 +185,10 @@ const styles = StyleSheet.create({
   banner: { borderRadius: radius.lg, padding: spacing.md, gap: spacing.unit },
   line: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   title: { flex: 1, fontWeight: "600" },
+  card: {
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: spacing.sm,
+    gap: spacing.unit,
+  },
 });

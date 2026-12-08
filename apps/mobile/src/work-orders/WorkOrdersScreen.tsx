@@ -1501,6 +1501,7 @@ function WorkOrderPage({
                       review={refused.banner}
                       late={data.late("work_order", order.id)}
                       onSettle={onSettle}
+                      timeZone={data.timeZone}
                     />
                     {undoBanner ? (
                       <PhoneHoldUndoBar

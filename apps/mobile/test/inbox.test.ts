@@ -14,6 +14,7 @@ import {
   reviewTitle,
 } from "../src/inbox/copy.ts";
 import {
+  acceptEffectOf,
   acceptsAsNote,
   clashesOf,
   decisionEffect,
@@ -642,6 +643,16 @@ describe("late entries on the phone (#77)", () => {
       open: 1,
       itemId: LATE,
       rejected: null,
+      cards: [
+        {
+          id: LATE,
+          why: "After it was Retired",
+          name: "Pia Planner",
+          made: { at: "2026-12-04T09:00:00.000Z", clockAhead: false },
+          received: "2026-12-04T10:00:00.000Z",
+          rows: [{ field: "Make", was: null, now: "Pia make" }],
+        },
+      ],
     });
     store.command(
       "sync_conflict",
@@ -676,6 +687,7 @@ describe("late entries on the phone (#77)", () => {
       open: 0,
       itemId: null,
       rejected: "That pump was scrapped",
+      cards: [],
     });
     assert.equal(
       inboxOf(rejected, SITE, ["Planner"], new Map(), ME, now + 8 * 864e5).sent
@@ -690,6 +702,47 @@ describe("late entries on the phone (#77)", () => {
     const other = inboxOf(marker, SITE, ["Technician"], new Map(), "someone");
     assert.deepEqual([other.review, other.sent, other.items], [[], [], []]);
     assert.equal(lateOf(marker, other, "asset", PUMP)?.open, 1);
+  });
+
+  it("shows a work order its late time with the reason, and Retired wins over Closed (#177, #153)", () => {
+    const ORDER = "7e2f4a1c-3d4e-4f5a-8b9c-0d1e2f3a4b5c";
+    const time = entry(true, {
+      table_name: "work_order_time",
+      record_id: "8e2f4a1c-3d4e-4f5a-8b9c-0d1e2f3a4b5c",
+      entry_op: "create",
+      late_was: null,
+      entry_fields: {
+        work_order_id: ORDER,
+        person_id: ME,
+        kind: "manual",
+        started_at: "2026-12-04T08:00:00.000Z",
+        ended_at: "2026-12-04T08:30:00.000Z",
+      },
+      // The phone's clock ran ahead of Hum's.
+      client_made_at: "2026-12-04T10:20:00.000Z",
+    });
+    const store = storeWith([["sync_conflict", time]]);
+    const own = inboxOf(store, SITE, ["Technician"], new Map(), ME);
+    const late = lateOf(store, own, "work_order", ORDER);
+    assert.equal(late?.open, 1);
+    assert.deepEqual(late?.cards, [
+      {
+        id: LATE,
+        why: "After it was Retired",
+        name: "Pia Planner",
+        made: { at: "2026-12-04T10:00:00.000Z", clockAhead: true },
+        received: "2026-12-04T10:00:00.000Z",
+        rows: [{ field: "Time worked", was: null, now: "30 min added" }],
+      },
+    ]);
+    assert.equal(lateOf(store, own, "work_order", PUMP), null);
+    const reviewer = inboxOf(store, SITE, ["Supervisor"], new Map(), "someone");
+    const [item] = reviewer.review;
+    assert.ok(item);
+    assert.equal(
+      acceptEffectOf({ ...item, now: { ...item.now, state: "closed" } }),
+      "attach",
+    );
   });
 
   it("collapses a decision with its Undo: withdrawn while it waits to send, then 10 seconds once sent, and opens the entry again on undo (#77)", () => {
