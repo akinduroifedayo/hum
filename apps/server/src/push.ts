@@ -150,16 +150,18 @@ export function createPushService({
       [candidate.person_id],
     );
     if (devices.rows.length === 0) return { sent: 0, failed: 0 };
-    // Access can change between dispatch and the relay, including for a wake
-    // with no readable text. Use the same record check as the inbox.
-    const view = await notifications.get(
-      candidate.person_id,
-      candidate.notification_id,
-    );
-    if (!view || "error" in view) return { sent: 0, failed: 0 };
+    let sent = 0;
+    let failed = 0;
+    for (const device of devices.rows) {
+      // A previous device's relay call may have waited while access changed.
+      const view = await notifications.get(
+        candidate.person_id,
+        candidate.notification_id,
+      );
+      if (!view || "error" in view) break;
 
-    const text =
-      mode === "sealed" && devices.rows.some((d) => d.sealed_key)
+      const sealed = mode === "sealed" && device.sealed_key !== null;
+      const text = sealed
         ? JSON.stringify({
             ...wakeText(view),
             notification_id: view.id,
@@ -167,10 +169,6 @@ export function createPushService({
             record_id: view.record_id,
           })
         : null;
-    let sent = 0;
-    let failed = 0;
-    for (const device of devices.rows) {
-      const sealed = text !== null && device.sealed_key !== null;
       const made = await pool.query<{ id: string }>(
         `INSERT INTO push_wake (notification_id, push_device_id, person_id, sealed)
          VALUES ($1, $2, $3, $4) RETURNING id`,
@@ -332,6 +330,8 @@ export function createHttpRelayClient({
   fetchImpl?: typeof fetch;
 }): RelayClient {
   const endpoint = new URL("v1/wake", url.endsWith("/") ? url : `${url}/`);
+  if (endpoint.protocol !== "https:")
+    throw new Error("The push relay URL must use HTTPS.");
   return {
     async send(packet) {
       const res = await fetchImpl(endpoint, {
