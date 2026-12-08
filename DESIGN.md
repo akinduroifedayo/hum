@@ -2230,7 +2230,7 @@ Approved by Ife on 2026-12-07 (relayed by the product lead: “I agree with ever
     - The matrix starts from the site defaults; `Reset to site defaults` puts them back.
     - **Quiet hours:** an *Off shift: no pushes* card names the person’s crew and its hours (rule 5), then *My own quiet hours* (time range), then *Priority 1 and on-the-spot Safety at any hour* (on-call opt-in, off by default). A live line says what’s held now: `Now: quiet until 06:00. 2 pushes are waiting in your inbox.`
     - A person in no crew sees `You’re not in a crew, so only your own quiet hours apply.`
-    - With no mail service, the Email column is hidden and the line `Email comes when your Admin sets up mail.` shows.
+    - With no mail service, the Email column is hidden and the line `Email comes when your Admin sets up mail.` shows. The Admin sets it up in *Mail service (#413)*.
   - **Manage › Notifications (Admin):**
     - The same matrix as site defaults, starting from rule 3: push where rule 3 says push and inbox, and Email off for every event. Changing a default doesn’t touch anyone who already chose.
     - **Push from this server** (self-hosted only): `Fetch text from this server` (default), `Sealed text`, or `Off`, as radio cards with the selected card on a `1.5px` ink ring. Behaviour, relay status and states: *Push from a self-hosted Hum (#414)*.
@@ -2283,6 +2283,62 @@ Spec: Notifications rule 10, Scope row *Notifications* (“no readable record co
 - **Captures for the build PR:** iPhone lock screen and Android shade, light and dark, each with a fetched push, the placeholder and a sealed push. Also two placeholders replacing one another (still one row), the Admin card with each relay status, the Off dialog on all three platforms, a person’s settings with push Off, and the Android footnote.
 - **Do:** keep the placeholder identical everywhere; let the inbox be where the detail lives; say why a push looked empty (the Fetch card copy and the delivery log).
 - **Don’t:** put a site, code, count or name in the placeholder; stack placeholders; show this card or the caveat on Hum Cloud; use red for the relay status (it’s a delivery state, not a record error).
+
+### Mail service (#413)
+
+Ife's decision (2026-12-08, recorded on [#413](https://github.com/akinduroifedayo/hum/issues/413#issuecomment-7532290550)): the mail service is SMTP settings. The scope is the product lead's on the same comment. The product lead confirmed the five open calls on 2026-12-08: turning off drops waiting mail, there's no pause, the test uses typed values, sign-in is optional, and the section shows on Hum Cloud and self-host alike. Spec: Foundation rule 1 ("once a site has a mail service set up"), Notifications rules 1, 3 and 11. Boards: `docs/design/atlas-gap/413-mail/` (`413-mail-00` references, `413-mail-01` setup, `413-mail-02` test and status, `413-mail-03` turn off and states), each in light and dark. They were drawn as HTML on the #296 kit because Paper Desktop wasn't running. No new tokens.
+
+- **Where it lives:** Admin only, per site. Wide web: *Manage › Site settings › Mail service*, in a new `Connections` group at the foot of the #151 sections tray (after `AI and data`), with a `mail` icon and the status as the row's trailing meta (`Off`, `On`, `Failed`). Other roles don't see the group. Below `768` (and at 200% zoom on wide), the #151 compact rule applies: no tray, `Settings sections` back link, one column. Hum Cloud and self-hosted installs show the same section with the same behaviour; Hum provides no default sender.
+- **Phones (V1):** not shown. The iPhone and Android site settings have no Mail service row. When native site settings arrive, it becomes a read-only row (`Mail service · On`) with `Change mail settings on the web.` and no fields. The password is never sent to a phone.
+- **Page, top to bottom** (work sheet column, fields `max-width 480px`, groups split by a hairline, no cards):
+  - `Mail service` (page title), then the lede: `Hum emails invites, password resets, requester updates and the notifications people choose, through your own mail server. Applies to <Site> only.`
+  - **Status line** (the #414 relay-status anatomy: one line, `8px` dot, no tint unless something is wrong):
+    - Off: hollow dot (`1.5px` `--text-muted` ring), `Off · Nothing is emailed at <Site>. Invites and password resets use copied links.`
+    - On: emerald dot, `On · last email sent 09:41` (time in mono, site time zone), or `On · no email sent yet`.
+    - Last send failed: amber tint banner (the limit-banner anatomy), `warning` icon, `Last send failed · 10:12 today`, the reason in plain words with the server code in mono, then `Emails wait and Hum tries again. Check the sign-in below, then send a test.` and `Open delivery log`. Amber, never red: it's a delivery state (as in #414). It clears on the next email that sends. Only real emails set it, never the test.
+  - **Server:** `Host` (placeholder `smtp.example.com`); `Port` (`120px`, mono) beside `Security` (select: `TLS`, `STARTTLS`, `None`; default `STARTTLS`). Help under the pair: `TLS usually uses port 465, STARTTLS 587. None sends mail unencrypted: use it only inside your own network.` Changing Security fills the port (`465` / `587` / `25`) unless the Admin typed a port.
+  - **Sign-in** (group caption `Optional. Leave both empty if your server doesn't ask for one.`): `Username`, `Password`. They're optional together: one filled needs the other.
+  - **Sender:** `From name` (placeholder `<Site> Maintenance`) and `From address`. Help: `People see this name and address on every email from <Site>.`
+  - **Actions:** `Save mail service` (the page's one filled primary: `--btn-primary-bg`, obsidian in Light, cobalt-600 in OLED), `Send test email` (secondary outline, `send` icon) and `Cancel` (ghost, only while there are unsaved changes). Help under them: `The test goes to <your address> (your address) and uses what's typed above. Saving doesn't need a passing test.` The test result sits under that help.
+  - **Delivery log:** `Sent, delivered and failed emails, kept 90 days.` + `Open delivery log` (secondary `sm`, `history` icon). It opens the Admin delivery log from *Manage › Notifications* (rule 11), filtered to Email.
+  - **Turn off mail service** (only while set up): `Deletes these settings and the saved password. Email stops at <Site>.` + `Turn off…` (secondary `sm`).
+- **The password is write-only.** Shared controls from *Provider setup fields (#164)*: the auth-sheet field, the eye button `Show` (`aria-pressed`), `autocomplete="off"`, `spellcheck="false"`; paste and password managers always work. Before saving, help reads `Hum stores it encrypted. After saving it's never shown again.` Once saved, the field becomes a read-only line: `lock` icon, `Password saved`, text button `Replace`. Unlike an API key it shows **no characters**, not even the last 4. `Replace` turns it into an empty masked `New password` field with focus, and the help `The saved password stays until you save.` + text button `Keep saved password` (puts the line back). The password is never returned to the browser, logged, put in an export or sent to a phone. The audit entry says only that the mail service was set up, changed, had its password replaced, or was turned off, and by whom (Foundation rule 13); it never holds a value of the password.
+- **Saving:** `Save mail service` checks the fields, not the connection. While saving, the button reads `Saving…` with a spinner, fields go to `45%` and `Send test email` and `Cancel` are disabled. On success: toast `Mail service saved. <Site> now emails from <From address>.`, the status reads On, the password becomes `Password saved`, and Save stays disabled until something changes. Saving changes to a working setup applies to the next email.
+- **Field errors** (on Save, each under its field with the `alert` icon; typed values stay; a summary `Check the N fields marked above.` in a redline note above the buttons):
+  - `Enter the server host, like smtp.example.com.`
+  - `Enter a port from 1 to 65535.`
+  - `Enter the password too, or clear the username.` / `Enter the username too, or clear the password.`
+  - `Enter a From name, like <Site> Maintenance.`
+  - `Enter an email address, like maintenance@example.com.`
+- **Send test email:** sends with the values typed now (the saved password if it wasn't replaced) to the Admin's own sign-in address. It's disabled until Host, Port and From address are filled. While sending: `Sending test…` with a spinner, Save disabled. The result stays until the next test or a field change:
+  - Success, emerald `check`: `Test email sent to <address> at 09:41. Check that inbox (and its spam folder).`
+  - Failure, redline note: `Hum couldn't send the test. <reason> Nothing changed.`
+  - **Reasons**, in plain words with the host, port or server code in mono: `Hum couldn't reach <host:port>.` · `The server didn't answer in 30 seconds.` · `The server refused the username or password (<code>).` · `The server at <host:port> didn't answer STARTTLS. Port 465 usually needs TLS.` (and the TLS twin) · `The server's certificate isn't trusted.` · `The server refused the From address (<code>).` · otherwise `The server said: <reply>`. The same wording is used for `Last send failed` and the delivery log.
+- **Turning it off** confirms first (web `480px` dialog): `Turn off mail service?` / `Hum deletes the mail server settings and saved password, and stops emailing at <Site>. 3 emails waiting to send will be dropped and show as Not sent in the delivery log.` / `Invites and password resets go back to copied links. Requesters follow their status page. Email choices hide until mail is set up again.` With nothing waiting, the middle sentence about dropped emails is left out. Buttons `Keep mail service` + `Turn off and delete settings` (**danger**: settings, password and waiting mail are gone, unlike push Off in #414). After: the page returns to the empty Off state with toast `Mail service turned off. 3 waiting emails weren't sent.` (or `Mail service turned off.`). Each dropped email gets a delivery-log row `Not sent · mail service turned off`. Everyone's Email column hides again, with `Email comes when your Admin sets up mail.` (*Notifications (#409) › Settings*).
+- **Rules that don't change:** email stays per person and per event (Notifications rule 1), requester emails go only to a requester who left an address, and every email carries its unsubscribe link.
+- **Motion:** none beyond the shared button spinner and toast. Reduced motion: the spinner becomes the static `Saving…` / `Sending test…` label.
+
+| State | What the Admin sees |
+|---|---|
+| Empty, first setup (Off) | Off status line, empty fields with placeholders, `Send test email` disabled, no Turn off row (board `413-mail-01` frame 1). |
+| Saving | `Saving…` + spinner, fields at `45%`, test and Cancel disabled. |
+| Field errors | Each message under its field, summary above the buttons, values kept. |
+| Saved, password write-only | On status, `Password saved` + `Replace`, toast, Save disabled until a change. |
+| Replacing the password | Empty masked `New password` with focus, `Keep saved password`. |
+| Test sending, succeeded, failed | `Sending test…`; emerald line; redline note with the reason (board `413-mail-02`). |
+| On, Off, Last send failed | Emerald dot with the last send time; hollow dot; amber banner with time, reason and `Open delivery log`. Tray meta follows: `On`, `Off`, `Failed`. |
+| Turning off | Danger confirm with the waiting count, then the empty Off state and toast (board `413-mail-03`). |
+| Loading | Static skeletons matching the groups after `300ms`. No pulse; Reduce Motion changes nothing. |
+| Load error | `Couldn't load mail service` / `Hum couldn't reach the server. Nothing was changed.` + `Try again`. |
+| No connection | Neutral `No connection` note above the fields (*Actions that need a connection*), fields at `45%`, nothing to save, test or turn off. Web never queues. |
+| Permission changed | The #151 *Permission changed* row: no fields, no password state shown. |
+| Long text | Hosts, addresses and reasons wrap (`overflow-wrap: anywhere`); the status line wraps after the dot. |
+| Narrow web, 200% | One column, fields full width, Port and Security stay paired until 200%, then stack; buttons full width with Save first; label, field, error, help stack in that order. |
+
+- **References (Mobbin, checked 2026-12-08; ideas only, nothing copied):** [Resend](https://mobbin.com/screens/9c07da94-37ae-4366-a015-78a6f449a2b0) puts the port hint beside the port (Hum: the Security help line and the port fill); [Customer.io](https://mobbin.com/screens/a8cd4847-0caf-468d-bcf0-70991ef12d21) says who sends when nothing is set up (Hum: the Off line names the copied-link fallback); [Cofounder](https://mobbin.com/screens/72c1c5c4-2b7e-455e-8d8d-eecfe2f79520) says credentials never leave the server (Hum: the write-only line); [Zoho CRM](https://mobbin.com/screens/af2e3783-f284-4f8b-be98-dcc10c7ca2e1) shows a status line and a quiet Deactivate (Hum: status at the top, Turn off at the foot with a real confirm).
+- **Captures for the build PR:** light and dark, wide and `390px` web: empty, field errors, saving, saved with the password line, replace, test sending/succeeded/failed, Last send failed, the turn-off dialog with and without waiting mail, loading, load error, no connection, and 200%.
+- **Do:** say what happens without mail (copied links); keep one filled primary; show the reason for every failure in the same words everywhere.
+- **Don't:** show any character of a saved password; make saving wait for a passing test; use red for `Last send failed`; show this section on a phone in V1; let turning off look harmless.
 
 ### Comments, mentions and messages to the requester (#410)
 
