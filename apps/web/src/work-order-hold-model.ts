@@ -18,6 +18,7 @@ import {
   type SitePerson,
   siteClock,
   siteDayTime,
+  type TimeEntryInput,
   timeSheet,
   unmetChecks,
   type WorkOrder,
@@ -329,7 +330,11 @@ export function parseManualTimeInput(
   hoursText: string,
   minutesText: string,
   nowIso: string,
-): { started_at: string; ended_at: string; duration: string } | null {
+  category: string,
+): {
+  entry: Extract<TimeEntryInput, { kind: "manual" }>;
+  duration: string;
+} | null {
   const hTrim = hoursText.trim();
   const mTrim = minutesText.trim();
   if (!/^\d*$/.test(hTrim) || !/^\d*$/.test(mTrim)) return null;
@@ -339,8 +344,12 @@ export function parseManualTimeInput(
   if (totalMs <= 0 || totalMs > MAX_TIME_ENTRY_MS) return null;
   const endedMs = Date.parse(nowIso);
   return {
-    started_at: new Date(endedMs - totalMs).toISOString(),
-    ended_at: new Date(endedMs).toISOString(),
+    entry: {
+      kind: "manual",
+      started_at: new Date(endedMs - totalMs).toISOString(),
+      ended_at: new Date(endedMs).toISOString(),
+      category,
+    },
     duration: formatDuration(totalMs),
   };
 }
@@ -359,6 +368,8 @@ export function holdFailureMessage(failure: WorkOrdersFailure): string {
       return words.reasonNotOfferedError;
     case "work_order_timer_running":
       return words.timerAlreadyRunning;
+    case "work_order_time_category_invalid":
+      return words.timeCategoryUnavailable;
     case "work_order_timer_not_running":
       return words.timerNotRunning;
     case "invalid":
