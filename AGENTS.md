@@ -144,6 +144,11 @@ At each milestone end, before the milestone check:
 - the **design lead runs one full design review** of the milestone's screens on web, iPhone and Pixel, in light and dark, against `DESIGN.md`; fixes land as follow-up PRs before the milestone closes;
 - the QA lead runs the milestone check against the spec's acceptance criteria.
 
+### Design proposals and release checks (Ife, 2026-12-07)
+
+- A **design proposal** (a new screen, pattern or look that `DESIGN.md` doesn't already settle) goes to the product lead with its image, and Ife sees it before anyone builds it. A redraw that only applies the locked `DESIGN.md` goes straight to the builder.
+- The QA lead runs **release checks** (physical phones, spoken screen readers, store builds) when the product lead calls them.
+
 ### Machine limits (Ife, 2026-12-06)
 
 One Mac runs every bot. Limits in [MACHINE-LOAD.md](</Users/ifedayoakinduro/OpenBot/Shared/Agent Operations/MACHINE-LOAD.md>):
