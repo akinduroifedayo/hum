@@ -322,6 +322,11 @@ export const ROUTE_RULES = {
   },
   // Hours for every reader; money only by rule 7; a guest sees their own time.
   "GET /api/work-orders/:id/labour": readAssigned,
+  "GET /api/work-orders/:id/cost": readAssigned,
+  "GET /api/sites/:siteId/time-sheet": {
+    kind: "action",
+    action: "seeLabourCost",
+  },
   "POST /api/work-order-time/:id/category": {
     kind: "action",
     action: "correctTimeCategory",

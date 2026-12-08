@@ -22,8 +22,8 @@ export const guestCopy = {
   accessBody: (day: string) =>
     t("web.guest-copy.guestCopy.accessBody", { day }),
   timeWorked: t("web.guest-copy.guestCopy.timeWorked"),
-  photos: t("web.guest-copy.guestCopy.photos"),
-  noPhotos: t("web.guest-copy.guestCopy.noPhotos"),
+  photos: t("web.guest-copy.guestCopy.photosAndRecordings"),
+  noPhotos: t("web.guest-copy.guestCopy.noPhotosOrRecordings"),
   addPhoto: t("web.guest-copy.guestCopy.addPhoto"),
   photoAdded: t("web.guest-copy.guestCopy.photoAdded"),
   retryPhoto: t("web.guest-copy.guestCopy.retryPhoto"),
