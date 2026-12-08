@@ -1,0 +1,282 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { LabourLine, OtherCostLine, WorkOrderLabour } from "@hum/session";
+import {
+  activeKind,
+  type CostSummary,
+  costReadout,
+  formatMoney,
+  ledgerDays,
+  ledgerLines,
+  ledgerView,
+  toggledKind,
+} from "../src/cost-model.ts";
+
+const ZONE = "America/Chicago";
+
+const manager: CostSummary = {
+  currency: "USD",
+  labour: { ms: 9_000_000, lines: 2, amount: "600.00" },
+  parts: { amount: "0.00", lines: 0 },
+  services: { amount: "0.00", lines: 0 },
+  other: { amount: "200.00", lines: 1 },
+  total: "800.00",
+  excludes_labour: false,
+};
+
+const supervisor: CostSummary = {
+  ...manager,
+  labour: { ms: 9_000_000, lines: 2 },
+  total: "200.00",
+  excludes_labour: true,
+};
+
+function labourLine(over: Partial<LabourLine>): LabourLine {
+  return {
+    person_id: "p1",
+    person_name: "Marco Vélez",
+    started_at: "2026-12-07T14:00:00.000Z",
+    ended_at: "2026-12-07T16:30:00.000Z",
+    manual: false,
+    ms: 9_000_000,
+    time_id: "t1",
+    cost_id: "c1",
+    category: { key: "normal", name: "Normal", multiplier: "1" },
+    corrections: [],
+    cost: "75.00",
+    ...over,
+  };
+}
+
+function otherLine(over: Partial<OtherCostLine>): OtherCostLine {
+  return {
+    id: "o1",
+    cost_id: "o1",
+    work_order_id: "w1",
+    description: "Scissor lift, half day",
+    amount: "200",
+    category: { key: "equipment_hire", name: "Equipment hire" },
+    receipt_media_id: null,
+    recorded_at: "2026-12-07T15:00:00.000Z",
+    made_offline: false,
+    added_by: "p2",
+    added_by_name: "Sam Kim",
+    corrections: [],
+    ...over,
+  };
+}
+
+function labour(lines: LabourLine[], excludes_labour = false): WorkOrderLabour {
+  return {
+    currency: "USD",
+    lines,
+    total_ms: lines.reduce((sum, l) => sum + l.ms, 0),
+    excludes_labour,
+  };
+}
+
+describe("formatMoney", () => {
+  it("groups thousands and keeps two places", () => {
+    assert.equal(formatMoney("1284.5"), "1,284.50");
+    assert.equal(formatMoney("0"), "0.00");
+    assert.equal(formatMoney("1234567.891"), "1,234,567.89");
+    assert.equal(formatMoney("-40.00"), "-40.00");
+    assert.equal(formatMoney("007.10"), "7.10");
+  });
+});
+
+describe("cost readout", () => {
+  it("puts the total first and gives every kind a tile", () => {
+    const readout = costReadout(manager);
+    assert.equal(readout.currency, "USD");
+    assert.equal(readout.total, "800.00");
+    assert.equal(readout.excludesLabour, false);
+    assert.deepEqual(
+      readout.tiles.map((t) => [t.kind, t.name, t.amount, t.detail, t.filters]),
+      [
+        ["labour", "Labour", "600.00", "2 h 30 min", true],
+        ["parts", "Parts", "0.00", "0 lines", true],
+        ["services", "Services", "0.00", "0 lines", true],
+        ["other", "Other", "200.00", "1 line", true],
+      ],
+    );
+  });
+
+  it("shares the bar among the kinds with money, in order", () => {
+    assert.deepEqual(costReadout(manager).bar, [
+      { kind: "labour", share: 0.75 },
+      { kind: "other", share: 0.25 },
+    ]);
+  });
+
+  it("draws no bar while nothing has cost anything", () => {
+    const empty: CostSummary = {
+      ...manager,
+      labour: { ms: 0, lines: 0, amount: "0.00" },
+      other: { amount: "0.00", lines: 0 },
+      total: "0.00",
+    };
+    assert.deepEqual(costReadout(empty).bar, []);
+  });
+
+  it("leaves labour out without labour access (rule 7)", () => {
+    const readout = costReadout(supervisor);
+    assert.equal(readout.excludesLabour, true);
+    assert.equal(readout.total, "200.00");
+    const tile = readout.tiles[0];
+    assert.equal(tile?.kind, "labour");
+    assert.equal(tile?.amount, null);
+    assert.equal(tile?.detail, "2 h 30 min");
+    assert.equal(tile?.filters, false);
+    assert.deepEqual(readout.bar, [{ kind: "other", share: 1 }]);
+  });
+
+  it("treats a missing labour amount as hidden whatever the flag says", () => {
+    const readout = costReadout({ ...supervisor, excludes_labour: false });
+    assert.equal(readout.excludesLabour, true);
+    assert.equal(readout.tiles[0]?.amount, null);
+  });
+});
+
+describe("cost ledger", () => {
+  it("lists every line oldest first under day headers in the site's zone", () => {
+    const lines = ledgerLines({
+      labour: labour([
+        labourLine({ time_id: "t2", started_at: "2026-12-08T15:00:00.000Z" }),
+        labourLine({}),
+      ]),
+      other: [
+        otherLine({}),
+        // 03:00Z on the 8th is still the 7th in Chicago.
+        otherLine({ id: "o2", recorded_at: "2026-12-08T03:00:00.000Z" }),
+      ],
+    });
+    assert.deepEqual(
+      lines.map((l) => l.key),
+      ["t1", "o1", "o2", "t2"],
+    );
+    const days = ledgerDays(lines, ZONE);
+    assert.deepEqual(
+      days.map((d) => [d.day, d.label, d.lines.map((l) => l.key)]),
+      [
+        ["2026-12-07", "Mon 7 Dec", ["t1", "o1", "o2"]],
+        ["2026-12-08", "Tue 8 Dec", ["t2"]],
+      ],
+    );
+  });
+
+  it("shows labour's person, category and hours, and other cost's category and receipt", () => {
+    const [time, spend] = ledgerLines({
+      labour: labour([
+        labourLine({
+          category: { key: "overtime", name: "Overtime", multiplier: "1.5" },
+          cost: "112.5",
+        }),
+      ]),
+      other: [otherLine({ receipt_media_id: "m1" })],
+    });
+    assert.deepEqual(time, {
+      kind: "labour",
+      key: "t1",
+      at: "2026-12-07T14:00:00.000Z",
+      person: "Marco Vélez",
+      category: "Overtime ×1.5",
+      hours: "2 h 30 min",
+      running: false,
+      amount: "112.50",
+      noRate: false,
+    });
+    assert.deepEqual(spend, {
+      kind: "other",
+      key: "o1",
+      at: "2026-12-07T15:00:00.000Z",
+      description: "Scissor lift, half day",
+      category: "Equipment hire",
+      receipt: true,
+      amount: "200.00",
+    });
+  });
+
+  it("carries the Admin's No rate flag and leaves a running timer uncosted", () => {
+    const [noRate, running] = ledgerLines({
+      labour: labour([
+        labourLine({ cost: "0.00", no_rate: true }),
+        labourLine({
+          time_id: null,
+          started_at: "2026-12-07T17:00:00.000Z",
+          ended_at: null,
+          ms: 0,
+          category: null,
+          cost: null,
+        }),
+      ]),
+      other: [],
+    });
+    assert.equal(noRate?.kind === "labour" && noRate.noRate, true);
+    assert.equal(running?.kind === "labour" && running.running, true);
+    assert.equal(running?.kind === "labour" ? running.amount : "", null);
+    assert.equal(
+      running?.kind === "labour" ? running.hours : "",
+      "Timer running",
+    );
+    assert.equal(running?.key, "p1@2026-12-07T17:00:00.000Z");
+  });
+
+  it("omits labour lines without labour access (rule 7)", () => {
+    const lines = ledgerLines({
+      labour: labour([labourLine({ cost: undefined })], true),
+      other: [otherLine({})],
+    });
+    assert.deepEqual(
+      lines.map((l) => l.kind),
+      ["other"],
+    );
+  });
+});
+
+describe("cost filter", () => {
+  const lines = ledgerLines({
+    labour: labour([
+      labourLine({}),
+      labourLine({ time_id: "t2", started_at: "2026-12-08T15:00:00.000Z" }),
+    ]),
+    other: [otherLine({})],
+  });
+
+  it("selects one kind at a time and clears on the same tile", () => {
+    assert.equal(toggledKind(null, "labour"), "labour");
+    assert.equal(toggledKind("labour", "other"), "other");
+    assert.equal(toggledKind("other", "other"), null);
+  });
+
+  it("filters the lines and names the chip with the count", () => {
+    const view = ledgerView(lines, "labour", ZONE);
+    assert.equal(view.chip, "Labour · 2 lines");
+    assert.equal(view.empty, null);
+    assert.deepEqual(
+      view.days.flatMap((d) => d.lines.map((l) => l.key)),
+      ["t1", "t2"],
+    );
+    assert.equal(ledgerView(lines, "other", ZONE).chip, "Other · 1 line");
+  });
+
+  it("keeps an empty filter and says which kind has no lines", () => {
+    const view = ledgerView(lines, "parts", ZONE);
+    assert.deepEqual(view.days, []);
+    assert.equal(view.chip, "Parts · 0 lines");
+    assert.equal(view.empty, "No parts lines");
+  });
+
+  it("says No cost yet when there is nothing at all", () => {
+    const view = ledgerView([], null, ZONE);
+    assert.equal(view.chip, null);
+    assert.equal(view.empty, "No cost yet");
+  });
+
+  it("drops a labour filter once labour is hidden, never showing its lines", () => {
+    assert.equal(activeKind("labour", costReadout(manager)), "labour");
+    assert.equal(activeKind("labour", costReadout(supervisor)), null);
+    assert.equal(activeKind("other", costReadout(supervisor)), "other");
+    assert.equal(activeKind(null, costReadout(manager)), null);
+  });
+});
