@@ -175,6 +175,22 @@ describe("phone states at their call sites", () => {
     );
   });
 
+  it("keeps Try again on Cost for a connected server failure (#667)", () => {
+    const cost = read("../src/cost/CostReadout.tsx");
+    // Offline comes from the connection, not from an `unreachable` answer.
+    assert.match(
+      cost,
+      /state\.problem === "offline" && !online \? \(\s*<NoConnectionBanner/,
+    );
+    assert.match(cost, /online: boolean;/);
+    for (const caller of ["CostPanel.tsx", "AssetCostRollup.tsx"]) {
+      const block =
+        read(`../src/cost/${caller}`).match(/<CostReadout[\s\S]*?\/>/)?.[0] ??
+        "";
+      assert.match(block, /\bonline=\{online\}/, `${caller} passes online`);
+    }
+  });
+
   it("names the Cost load error `Couldn’t load cost` (#664)", () => {
     const cost = read("../src/cost/CostReadout.tsx");
     assert.match(

@@ -208,6 +208,7 @@ export function AssetCostRollup({
       </HumText>
       {/* The shared readout; its tiles stay static here (no `lines`). */}
       <CostReadout
+        online={online}
         state={
           state?.status === "ready"
             ? {

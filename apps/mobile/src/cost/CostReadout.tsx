@@ -316,11 +316,14 @@ function Ledger({
 
 export function CostReadout({
   state,
+  online,
   onRetry,
   timeZone,
   onCorrect,
 }: {
   state: CostState | null;
+  /** The live connection; only this decides offline, never the answer. */
+  online: boolean;
   onRetry: () => void;
   /** The site's time zone, for the ledger's day headers. */
   timeZone?: string;
@@ -347,8 +350,9 @@ export function CostReadout({
     return (
       <View style={{ paddingVertical: 12, gap: 8 }}>
         <CostTitle />
-        {/* Offline it reloads on reconnect, so there is no Try again. */}
-        {state.problem === "offline" ? (
+        {/* Offline it reloads on reconnect, so there is no Try again.
+            A connected `unreachable` answer is a server failure. */}
+        {state.problem === "offline" && !online ? (
           <NoConnectionBanner
             inset
             body={t("mobile.cost.CostReadout.offline")}
