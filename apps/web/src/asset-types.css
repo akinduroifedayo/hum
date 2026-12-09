@@ -77,6 +77,8 @@
   font-weight: 600;
 }
 .at-chip.is-amber {
+  gap: 4px;
+  white-space: nowrap;
   border-color: var(--interlock-blocked-border);
   background: var(--signal-amber-bg);
   color: var(--signal-amber-text);

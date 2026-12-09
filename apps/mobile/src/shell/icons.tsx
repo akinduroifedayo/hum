@@ -365,6 +365,20 @@ const glyphs = {
       },
     ],
   },
+  power: { shapes: [{ d: "M12 3v8M6.5 6a8 8 0 1 0 11 0" }] },
+  "pause-circle": {
+    shapes: [{ circle: [12, 12, 9] }, { d: "M9.5 9v6M14.5 9v6" }],
+  },
+  // Criticality not scored, as on the web (DESIGN.md › Criticality chip, #674).
+  "not-scored": {
+    strokeWidth: 1.75,
+    shapes: [
+      {
+        d: "M10.3 4.4 2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.7 4.4a2 2 0 0 0-3.4 0Z",
+      },
+      { d: "M10 10.25a2 2 0 1 1 2.75 1.85c-.5.2-.75.6-.75 1.15v.5M12 17v.01" },
+    ],
+  },
   play: { shapes: [{ d: "M8 5.5v13l10.5-6.5z", fill: true }] },
   pause: {
     shapes: [

@@ -974,7 +974,10 @@ function TypePage({
               </>
             ) : (
               <>
-                <li className="at-chip is-amber">{words.notScored}</li>
+                <li className="at-chip is-amber">
+                  <Icon id="not-scored" size={14} />
+                  {words.notScored}
+                </li>
                 <li className="at-chip-note">{words.treatedAsC}</li>
               </>
             )}
