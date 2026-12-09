@@ -5,7 +5,13 @@ import {
   type TimeSheetExportRecord,
   type TimeSheetPress,
 } from "../src/time-sheet-export-api.ts";
-import { emptyExport, receiveExport } from "../src/time-sheet-export-model.ts";
+import {
+  emptyExport,
+  pressable,
+  pressOutcome,
+  receiveExport,
+  visibleExport,
+} from "../src/time-sheet-export-model.ts";
 
 const press: TimeSheetPress = {
   pressId: "664f5c5b-1fa0-4347-b050-1f70f55b972b",
@@ -35,7 +41,7 @@ const ready: TimeSheetExportRecord = {
 test("an accepted record clears the local press, and stale reads cannot replace it", () => {
   const local = {
     ...emptyExport,
-    local: { kind: "unconfirmed" as const, press },
+    local: { kind: "unconfirmed" as const, press, since: null },
   };
   const current = receiveExport(local, counting);
   assert.equal(current.local, null);
@@ -93,4 +99,96 @@ test("only an explicit download reads CSV, and expiry is reported by the server"
       error: { error: "expired" },
     },
   );
+});
+
+const earlier: TimeSheetExportRecord = {
+  ...ready,
+  pressId: "0b0f6a51-7f0e-4d8e-9a43-0b5a3c1f2e11",
+  version: "41",
+};
+const repeat: TimeSheetPress = {
+  ...press,
+  pressId: "e2d7b1c4-55a0-4b8e-8f61-3c2a9d7e6f10",
+};
+
+test("a press over a finished strip hides it, and it does not come back for that press (#692)", () => {
+  const finished = {
+    ...receiveExport(emptyExport, earlier),
+    downloadFailed: true,
+  };
+  assert.equal(pressable(finished), true);
+  const starting = pressOutcome(finished, "starting", repeat);
+  assert.equal(pressable(starting), false);
+  const shown = visibleExport(starting);
+  assert.equal(shown.record, null);
+  assert.equal(shown.local?.kind, "starting");
+  assert.equal(shown.downloadFailed, false);
+  // The same earlier record on reconnect is not a change.
+  assert.equal(receiveExport(starting, earlier), starting);
+  // A refusal or no answer still keeps the earlier strip away.
+  for (const kind of ["refused", "unconfirmed"] as const)
+    assert.equal(
+      visibleExport(pressOutcome(starting, kind, repeat)).record,
+      null,
+    );
+});
+
+test("the newest outcome since the press shows, and a live record always wins (#692)", () => {
+  const starting = pressOutcome(
+    receiveExport(emptyExport, earlier),
+    "starting",
+    repeat,
+  );
+  const otherLive = { ...counting, pressId: earlier.pressId, version: "42" };
+  const live = receiveExport(starting, otherLive);
+  assert.equal(visibleExport(live).record, otherLive);
+  // The press is still unanswered, so its later refusal still counts...
+  const refused = pressOutcome(live, "refused", repeat);
+  assert.equal(visibleExport(refused).record, otherLive);
+  // A newer record outranks the refusal.
+  const settled = receiveExport(refused, {
+    ...ready,
+    pressId: earlier.pressId,
+    version: "43",
+  });
+  assert.equal(visibleExport(settled).record?.version, "43");
+  // A refusal arriving after the settled record shows Couldn't start.
+  assert.equal(
+    visibleExport(pressOutcome(settled, "refused", repeat)).local?.kind,
+    "refused",
+  );
+  // The press's own record answers it.
+  const own = receiveExport(starting, {
+    ...counting,
+    pressId: repeat.pressId,
+    version: "44",
+  });
+  assert.equal(own.local, null);
+});
+
+test("on reconnect an unanswered press yields to a record that changed since the press (#692)", () => {
+  const starting = pressOutcome(
+    receiveExport(emptyExport, earlier),
+    "starting",
+    repeat,
+  );
+  const unanswered = pressOutcome(
+    starting,
+    "unconfirmed",
+    repeat,
+    starting.local?.since,
+  );
+  assert.equal(visibleExport(unanswered).local?.kind, "unconfirmed");
+  const changed = receiveExport(starting, {
+    ...earlier,
+    state: "expired",
+    version: "42",
+  });
+  const reconnected = pressOutcome(
+    changed,
+    "unconfirmed",
+    repeat,
+    starting.local?.since,
+  );
+  assert.equal(visibleExport(reconnected).record?.state, "expired");
 });

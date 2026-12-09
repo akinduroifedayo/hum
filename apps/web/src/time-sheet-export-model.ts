@@ -9,6 +9,8 @@ export const EXPORT_CONFIRM_MS = 15_000;
 export type LocalPress = {
   kind: "starting" | "refused" | "unconfirmed";
   press: TimeSheetPress;
+  /** The record version this outcome arrived over. A newer record outranks it (#692). */
+  since: string | null;
 };
 
 export interface TimeSheetExportView {
@@ -41,5 +43,41 @@ export function receiveExport(
     (view.record && BigInt(incoming.version) <= BigInt(view.record.version))
   )
     return view;
-  return { ...emptyExport, record: incoming };
+  // A record of the press's own export answers it; any other record only outranks it.
+  const local =
+    view.local && view.local.press.pressId !== incoming.pressId
+      ? view.local
+      : null;
+  return { ...emptyExport, record: incoming, local };
+}
+
+/** The press's newest outcome, arriving over whatever record the tab holds now. */
+export function pressOutcome(
+  view: TimeSheetExportView,
+  kind: LocalPress["kind"],
+  press: TimeSheetPress,
+  since = view.record?.version ?? null,
+): TimeSheetExportView {
+  return { ...view, local: { kind, press, since }, downloadFailed: false };
+}
+
+/**
+ * What the header and strip show (#692): a live record, else the newest outcome
+ * since the tab's latest press, else the record.
+ */
+export function visibleExport(view: TimeSheetExportView): TimeSheetExportView {
+  const { record, local } = view;
+  if (!local) return view;
+  const localWins =
+    !activeExport(record) &&
+    (!record ||
+      (local.since !== null && BigInt(record.version) <= BigInt(local.since)));
+  return localWins
+    ? { ...view, record: null, downloaded: false, downloadFailed: false }
+    : { ...view, local: null };
+}
+
+/** A press needs a synced tab with no live record and no press still starting. */
+export function pressable(view: TimeSheetExportView) {
+  return !activeExport(view.record) && view.local?.kind !== "starting";
 }

@@ -19,7 +19,10 @@ import {
   EXPORT_CONFIRM_MS,
   EXPORT_POLL_MS,
   emptyExport,
+  pressable,
+  pressOutcome,
   receiveExport,
+  visibleExport,
 } from "../time-sheet-export-model.ts";
 
 const api = createTimeSheetExportApi();
@@ -33,6 +36,8 @@ function watcher(scope: string) {
     lost: false,
     started: new Set<string>(),
     attempt: 0,
+    /** The connection dropped while the latest press was unanswered. */
+    dropped: false,
     confirmation: undefined as ReturnType<typeof setTimeout> | undefined,
     controller: new AbortController(),
   };
@@ -124,6 +129,7 @@ export function useTimeSheetExport({
     if (!watch || online) return;
     watch.connection++;
     watch.synced = false;
+    if (watch.view.local?.kind === "starting") watch.dropped = true;
     show(watch);
   }, [online, scope, show]);
 
@@ -262,6 +268,19 @@ export function useTimeSheetExport({
     }
     watch.synced = true;
     accept(watch, result.value);
+    // Still no answer when the connection returns: Couldn't confirm, unless the
+    // record is live or changed since the press, which visibleExport decides.
+    const local = watch.view.local;
+    if (watch.dropped && local?.kind === "starting") {
+      clearTimeout(watch.confirmation);
+      watch.view = pressOutcome(
+        watch.view,
+        "unconfirmed",
+        local.press,
+        local.since,
+      );
+    }
+    watch.dropped = false;
     show(watch);
   }, [siteId, isCurrent, loseAccess, accept, show]);
 
@@ -296,21 +315,21 @@ export function useTimeSheetExport({
       !isCurrent(watch) ||
       !online ||
       !watch.synced ||
-      watch.view.record
+      !pressable(watch.view)
     )
       return false;
     const attempt = ++watch.attempt;
     watch.started.add(press.pressId);
-    watch.view = { ...watch.view, local: { kind: "starting", press } };
+    watch.dropped = false;
+    // Over a finished strip, the earlier strip and its download link go at the press.
+    watch.view = pressOutcome(watch.view, "starting", press);
     show(watch);
     clearTimeout(watch.confirmation);
     const updateLocal = (kind: "refused" | "unconfirmed") => {
-      if (
-        !latest.current.online ||
-        watch.view.local?.press.pressId !== press.pressId
-      )
-        return;
-      watch.view = { ...watch.view, local: { kind, press } };
+      if (watch.view.local?.press.pressId !== press.pressId) return;
+      // An unanswered press offline waits for the reconnect check.
+      if (kind === "unconfirmed" && !latest.current.online) return;
+      watch.view = pressOutcome(watch.view, kind, press);
       show(watch);
     };
     watch.confirmation = setTimeout(
@@ -328,7 +347,8 @@ export function useTimeSheetExport({
       }
       if (result.value.decision === "refused")
         watch.started.delete(press.pressId);
-      if (!latest.current.online) return;
+      // A late answer, even one that arrives offline, still answers the press.
+      watch.dropped = false;
       accept(watch, result.value.record);
       if (result.value.decision === "refused") updateLocal("refused");
       show(watch);
@@ -338,9 +358,10 @@ export function useTimeSheetExport({
 
   const here = shown.scope === scope;
   return {
-    view: here && enabled ? shown.view : emptyExport,
+    view: here && enabled ? visibleExport(shown.view) : emptyExport,
     lost: here && shown.lost,
     available: online && enabled && here && shown.synced && !shown.lost,
+    pressable: here && pressable(shown.view),
     start: (selection: TimeSheetSelection) =>
       send({ ...selection, pressId: crypto.randomUUID() }),
     retry: () => {

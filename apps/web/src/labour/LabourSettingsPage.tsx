@@ -798,7 +798,7 @@ export function LabourSettingsPage({
           siteName={site.name}
           siteId={site.id}
           online={online}
-          available={exports.available && !exports.view.record}
+          available={exports.available && exports.pressable}
           locale={locale}
           onClose={() => closeExport("trigger")}
           onSubmit={(selection) => {
