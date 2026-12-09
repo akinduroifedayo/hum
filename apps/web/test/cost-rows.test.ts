@@ -24,6 +24,7 @@ test("a cost row's meta line is the shared meta size", () => {
   const meta = rule(".cost-row-meta");
   assert.match(meta, /font-size: var\(--type-meta-size\);/);
   assert.match(meta, /letter-spacing: var\(--type-meta-tracking\);/);
+  assert.match(meta, /color: var\(--text-muted\);/);
 });
 
 test("the roll-up's group toggle keeps the row title type", () => {

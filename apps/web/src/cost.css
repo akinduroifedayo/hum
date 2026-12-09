@@ -248,7 +248,7 @@ button.cost-tile:focus-visible {
   gap: var(--space-sm);
   font-size: var(--type-meta-size);
   letter-spacing: var(--type-meta-tracking);
-  color: var(--text-secondary);
+  color: var(--text-muted);
   overflow-wrap: anywhere;
 }
 .cost-category-chip {
