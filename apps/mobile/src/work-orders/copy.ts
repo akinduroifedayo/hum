@@ -584,6 +584,12 @@ export const closeOutCopy = {
     preferenceFailed: t(
       "mobile.work-orders.copy.closeOutCopy.voice.preferenceFailed",
     ),
+    livePreview: t("mobile.work-orders.copy.closeOutCopy.voice.livePreview"),
+    liveNeedsConnection: t(
+      "mobile.work-orders.copy.closeOutCopy.voice.liveNeedsConnection",
+    ),
+    liveOff: t("mobile.work-orders.copy.closeOutCopy.voice.liveOff"),
+    openSettings: t("mobile.work-orders.copy.closeOutCopy.voice.openSettings"),
   },
   ai: {
     proposal: t("mobile.work-orders.copy.closeOutCopy.ai.proposal"),

@@ -3730,6 +3730,13 @@ export const mobile = {
   "mobile.work-orders.copy.closeOutCopy.voice.off": "Off",
   "mobile.work-orders.copy.closeOutCopy.voice.preferenceFailed":
     "Couldn’t save this recording preference. Try again.",
+  "mobile.work-orders.copy.closeOutCopy.voice.livePreview":
+    "Live preview · not saved",
+  "mobile.work-orders.copy.closeOutCopy.voice.liveNeedsConnection":
+    "Live words need a connection on this phone. Hum still records and drafts from the recording when it uploads.",
+  "mobile.work-orders.copy.closeOutCopy.voice.liveOff":
+    "Live words are off. Turn on Speech Recognition for Hum in Settings to see them while you talk.",
+  "mobile.work-orders.copy.closeOutCopy.voice.openSettings": "Open Settings",
   "mobile.work-orders.copy.closeOutCopy.ai.proposal":
     "Proposal from voice · Fields aren’t saved until you confirm",
   "mobile.work-orders.copy.closeOutCopy.ai.confirm": "Confirm all",

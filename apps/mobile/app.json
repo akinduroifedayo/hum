@@ -40,6 +40,7 @@
           "enableBackgroundPlayback": false
         }
       ],
+      "expo-speech-recognition",
       "@react-native-community/datetimepicker",
       "expo-notifications",
       "./plugins/ios-push-extension.cjs"
