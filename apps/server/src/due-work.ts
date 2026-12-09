@@ -214,7 +214,9 @@ async function tellLead(
   const first = rows[0] as DueRow;
   const startDay = stretch.start.slice(0, 10);
   const today = localClock(now, first.time_zone).day;
-  const due = rows.filter((r) => r.day <= startDay);
+  // On shift, work due by today counts, so a night shift past midnight
+  // picks up the new day's work. Off shift, only the ended stretch's.
+  const due = rows.filter((r) => r.day <= (on ? today : startDay));
   if (due.length === 0) return 0;
   return withActor(pool, SYSTEM_DUE_WORK, async (tx) => {
     await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
