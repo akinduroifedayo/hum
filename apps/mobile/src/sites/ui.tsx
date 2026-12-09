@@ -11,6 +11,7 @@ import {
   type LayoutChangeEvent,
   type StyleProp,
   StyleSheet,
+  useWindowDimensions,
   View,
   type ViewStyle,
 } from "react-native";
@@ -18,6 +19,7 @@ import { TextButton } from "../auth/ui";
 import { useSafeWidth, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import {
+  androidScreenBar,
   androidTopBar,
   backBar,
   barText,
@@ -26,6 +28,7 @@ import {
   largeTextScale,
   screenBarPillLayout,
   syncPillChrome,
+  titleFirstPill,
   touchTarget,
 } from "../shell/layout.ts";
 import { BarPill, BarText } from "../shell/parts";
@@ -151,21 +154,112 @@ export function BackControl({
 }
 
 /**
+ * Widths a bar measures, each keyed by everything it depends on, so no fit
+ * reads a width measured for other inputs (#717). Text is keyed by its words,
+ * the text size and the window width; it is drawn hidden with that key as its
+ * React key, so new inputs mount it afresh and it reports again. The row is
+ * keyed by the window width, which changes in the render after a resize,
+ * before the row has reported its new width. A control (`slot`) is keyed by
+ * the window width and text size and remounts on either, for the same reason.
+ * A width not yet measured for its key is NaN.
+ */
+function useMeasured() {
+  const { fontScale } = useShell();
+  const { width: window } = useWindowDimensions();
+  const [seen, setSeen] = useState<Readonly<Record<string, number>>>({});
+  const on =
+    (key: string, less = 0) =>
+    (event: LayoutChangeEvent) => {
+      const width = event.nativeEvent.layout.width - less;
+      setSeen((old) => (old[key] === width ? old : { ...old, [key]: width }));
+    };
+  const words = (slot: string, said: string) =>
+    `${slot}\u0000${window}\u0000${fontScale}\u0000${said}`;
+  const width = (key: string | null) =>
+    key === null ? 0 : (seen[key] ?? Number.NaN);
+  // i18n-ignore: a measurement key, not words
+  const row = `row\u0000${window}`;
+  /** A control, measured as drawn: wrap it in this. */
+  const slot = (name: string) => {
+    const key = words(name, "");
+    return {
+      width: width(key),
+      wrap: (control: React.ReactNode) =>
+        control ? (
+          <View key={key} onLayout={on(key)}>
+            {control}
+          </View>
+        ) : null,
+    };
+  };
+  return {
+    words,
+    width,
+    on,
+    slot,
+    row: (inset: number) => ({ width: width(row), onLayout: on(row, inset) }),
+  };
+}
+
+/** Hidden, unread text at its natural width, in a bar's measuring layer. */
+function MeasureLayer({ children }: { children: React.ReactNode }) {
+  return (
+    <View
+      style={styles.measure}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {children}
+    </View>
+  );
+}
+
+/** The sync pill's words, hidden and measured under `words`' keys. */
+function pillMeasures(
+  m: ReturnType<typeof useMeasured>,
+  color: string,
+  sync: { label: string; word: string } | null,
+) {
+  if (!sync) return { full: 0, word: 0, nodes: null };
+  const keys = {
+    full: m.words("pill", sync.label),
+    word: m.words("pill", sync.word),
+  };
+  const node = (key: string, said: string) => (
+    <View key={key} onLayout={m.on(key)}>
+      {/* i18n-ignore: "pill" names a bar label style, not words */}
+      <BarText label="pill" color={color}>
+        {said}
+      </BarText>
+    </View>
+  );
+  return {
+    full: m.width(keys.full),
+    word: m.width(keys.word),
+    nodes: [
+      node(keys.full, sync.label),
+      keys.word === keys.full ? null : node(keys.word, sync.word),
+    ],
+  };
+}
+
+/**
  * The iOS back pill's step and the sync pill's fit for one bar (#717), from
- * what the bar measures (`backBarFit`): put `onBar` on the bar row (whose
- * horizontal padding is `inset`), `onTrailing` on a view around the control
- * after the sync pill (More, an action; `trailing` says whether there is
- * one), and `measure` anywhere in the row; hand `step` to `BackControl` and
- * `pill` to `BarPill`. The bar must be laid out as back, title (or a fill),
- * then an end slot of the sync pill and the trailing control. `title` is the
- * title as the bar shows it, or null; `lead` and `endMin` are the leading and
- * end slots' minimum widths.
+ * what the bar measures (`backBarFit`): spread `row` on the bar row (whose
+ * horizontal padding is `inset`), wrap the control after the sync pill (More,
+ * an action) in `trailing`, and put `measure` anywhere in the row; hand
+ * `step` to `BackControl` and `pill` to `BarPill`. The bar must be laid out
+ * as back, title (or a fill), then an end slot of the sync pill and the
+ * trailing control. `title` is the title as the bar shows it, or null; `lead`
+ * and `endMin` are the leading and end slots' minimum widths; `trailing` says
+ * whether there is a trailing control.
  *
- * No step is chosen from a guess. Every word the fit reads (the parent's
- * name, `Back`, the title, the pill with and without its suffix) is measured
- * in hidden text, keyed by the words and the text size, so a new parent or a
- * translated pill measures afresh. Until all of them are measured for the
- * current words, the bar draws its always-safe form: the chevron alone and
+ * No step is chosen from a guess. Every width the fit reads (the row, the
+ * trailing control, the parent's name, `Back`, the title, the pill with and
+ * without its suffix) is measured for the current inputs (`useMeasured`), so
+ * a new parent, a translated pill or a resized window measures afresh. Until
+ * all of them are, the bar draws its always-safe form: the chevron alone and
  * the pill's state word. VoiceOver says Back to the parent on every frame.
  * `pill` is null on Android, whose bars keep their own fit.
  */
@@ -188,42 +282,32 @@ export function useBackStep({
   endMin?: number;
 }) {
   const { colors, platform, fontScale } = useShell();
-  const [seen, setSeen] = useState<Readonly<Record<string, number>>>({});
+  const m = useMeasured();
   if (platform !== "ios" || parent === undefined)
     return {
       step: "parent" as BackStep,
       pill: null,
-      onBar: undefined,
-      onTrailing: undefined,
+      row: { onLayout: undefined },
+      trailing: (control: React.ReactNode) => control,
       measure: null,
     };
-  const on =
-    (key: string, less = 0) =>
-    (event: LayoutChangeEvent) => {
-      const width = event.nativeEvent.layout.width - less;
-      setSeen((old) => (old[key] === width ? old : { ...old, [key]: width }));
-    };
-  // Words are keyed by what they say and the size they're drawn at.
-  const words = (slot: string, said: string) =>
-    `${slot}\u0000${fontScale}\u0000${said}`;
+  const end = m.slot("trailing");
+  const row = m.row(inset);
   const keys = {
-    parent: words("parent", parent),
-    back: words("back", bar.back),
-    title: title === null ? null : words("title", title),
-    full: sync ? words("pill", sync.label) : null,
-    word: sync ? words("pill", sync.word) : null,
+    parent: m.words("parent", parent),
+    back: m.words("back", bar.back),
+    title: title === null ? null : m.words("title", title),
   };
-  const width = (key: string | null) =>
-    key === null ? 0 : (seen[key] ?? Number.NaN);
-  const chrome = syncPillChrome(platform, fontScale);
+  const pills = pillMeasures(m, colors.textPrimary, sync);
+  const chrome = sync ? syncPillChrome(platform, fontScale) : 0;
   const measured = {
-    bar: seen.bar ?? Number.NaN,
-    trailing: trailing ? (seen.trailing ?? Number.NaN) : 0,
-    parent: width(keys.parent),
-    back: width(keys.back),
-    title: width(keys.title),
-    full: sync ? chrome + width(keys.full) : 0,
-    word: sync ? chrome + width(keys.word) : 0,
+    bar: row.width,
+    trailing: trailing ? end.width : 0,
+    parent: m.width(keys.parent),
+    back: m.width(keys.back),
+    title: m.width(keys.title),
+    full: chrome + pills.full,
+    word: chrome + pills.word,
   };
   const fit = Object.values(measured).some(Number.isNaN)
     ? { step: "chevron" as const, pill: "word" as const }
@@ -238,35 +322,19 @@ export function useBackStep({
         lead,
         alone: chevronOnly(platform, fontScale),
       });
-  // The words at their natural width, unseen and unread. Each is keyed by
-  // its words, so a change mounts it afresh and it reports its width.
   const label = (key: string, said: string) => (
     <HumText
       key={key}
       type="body-large"
       color={colors.textPrimary}
       maxScale={barText.maxScale.ios}
-      onLayout={on(key)}
+      onLayout={m.on(key)}
     >
       {said}
     </HumText>
   );
-  const pillWords = (key: string | null, said: string | undefined) =>
-    key === null || said === undefined ? null : (
-      <View key={key} onLayout={on(key)}>
-        {/* i18n-ignore: "pill" names a bar label style, not words */}
-        <BarText label="pill" color={colors.textPrimary}>
-          {said}
-        </BarText>
-      </View>
-    );
   const measure = (
-    <View
-      style={styles.measure}
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
+    <MeasureLayer>
       {label(keys.parent, parent)}
       {label(keys.back, bar.back)}
       {keys.title === null || title === null ? null : (
@@ -275,21 +343,98 @@ export function useBackStep({
           type="title-section"
           color={colors.textPrimary}
           maxScale={1}
-          onLayout={on(keys.title)}
+          onLayout={m.on(keys.title)}
         >
           {title}
         </HumText>
       )}
-      {pillWords(keys.full, sync?.label)}
-      {keys.word === keys.full ? null : pillWords(keys.word, sync?.word)}
-    </View>
+      {pills.nodes}
+    </MeasureLayer>
   );
   return {
     step: fit.step,
     pill: fit.pill,
-    onBar: on("bar", inset),
-    onTrailing: on("trailing"),
+    row: { onLayout: row.onLayout },
+    trailing: end.wrap,
     measure,
+  };
+}
+
+/**
+ * The sync pill's fit in an Android screen bar (#673 #717): the title comes
+ * first. The pill keeps its full label only where the title keeps its
+ * measured width beside it; otherwise it drops its suffix, and if the title
+ * still doesn't fit beside the state word, the title truncates. The pill
+ * never goes icon-only (DESIGN.md › Sync pill at accessibility text sizes).
+ * Spread `row` on the bar row (padding `inset`), wrap the leading control in
+ * `lead` and the trailing one in `trailing`, and put `measure` in the row.
+ * Until every width is measured for the current inputs (`useMeasured`), the
+ * pill shows its state word. `pill` is null off Android, or with no pill.
+ */
+export function useTitleFirst({
+  title,
+  inset,
+  sync,
+  lead,
+  trailing,
+}: {
+  title: string | null;
+  inset: number;
+  sync: { label: string; word: string } | null;
+  lead: boolean;
+  trailing: boolean;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const m = useMeasured();
+  if (platform !== "android" || sync === null)
+    return {
+      pill: null,
+      row: { onLayout: undefined },
+      lead: (control: React.ReactNode) => control,
+      trailing: (control: React.ReactNode) => control,
+      measure: null,
+    };
+  const start = m.slot("lead");
+  const end = m.slot("trailing");
+  const row = m.row(inset);
+  const key = title === null ? null : m.words("title", title);
+  const pills = pillMeasures(m, colors.textPrimary, sync);
+  const chrome = syncPillChrome(platform, fontScale);
+  const widths = {
+    row: row.width,
+    lead: lead ? start.width : 0,
+    title: m.width(key),
+    full: chrome + pills.full,
+    word: chrome + pills.word,
+    trailing: trailing ? end.width : 0,
+  };
+  const pill = Object.values(widths).some(Number.isNaN)
+    ? ("word" as const)
+    : titleFirstPill({
+        ...widths,
+        pill: { full: widths.full, word: widths.word },
+      });
+  return {
+    pill,
+    row: { onLayout: row.onLayout },
+    lead: start.wrap,
+    trailing: end.wrap,
+    measure: (
+      <MeasureLayer>
+        {key === null || title === null ? null : (
+          <HumText
+            key={key}
+            type="title-page"
+            color={colors.textPrimary}
+            style={styles.androidTitle}
+            onLayout={m.on(key)}
+          >
+            {title}
+          </HumText>
+        )}
+        {pills.nodes}
+      </MeasureLayer>
+    ),
   };
 }
 
@@ -449,14 +594,23 @@ function Bar({
   const shown = title && (!layout || layout.title) ? title : null;
   // The sync pill's suffix gives way first, then the back pill steps down,
   // and the title last (#717).
+  const sync = layout ? syncPill(status.sync) : null;
   const fit = useBackStep({
     parent: back?.label,
     title: shown,
     inset: spacing.lg * 2, // styles.iosBar's padding
-    sync: layout ? syncPill(status.sync) : null,
+    sync,
     trailing: Boolean(action ?? trailing),
     lead: backBar.lead.minWidth,
     endMin: backBar.side.minWidth,
+  });
+  // Android: the title before the pill's suffix (#673).
+  const android = useTitleFirst({
+    title: shown,
+    inset: androidScreenBar.padX * 2,
+    sync,
+    lead: Boolean(back ?? dismiss ?? leading),
+    trailing: Boolean(action ?? trailing),
   });
   const start = back ? (
     <BackControl {...back} step={fit.step} />
@@ -481,9 +635,9 @@ function Bar({
         ios ? styles.iosBar : styles.androidBar,
         { paddingTop: topInset + (ios ? 0 : spacing.sm) },
       ]}
-      onLayout={fit.onBar}
+      onLayout={fit.row.onLayout ?? android.row.onLayout}
     >
-      <View style={ios ? styles.iosLead : null}>{start}</View>
+      <View style={ios ? styles.iosLead : null}>{android.lead(start)}</View>
       {shown ? (
         <HumText
           type={ios || sheet ? "title-section" : "title-page"}
@@ -512,14 +666,13 @@ function Bar({
           layout && styles.inlineStatus,
         ]}
       >
-        {layout ? <BarPill fit={fit.pill ?? layout.pill} /> : null}
-        {fit.onTrailing && end ? (
-          <View onLayout={fit.onTrailing}>{end}</View>
-        ) : (
-          end
-        )}
+        {layout ? (
+          <BarPill fit={fit.pill ?? android.pill ?? layout.pill} />
+        ) : null}
+        {android.trailing(fit.trailing(end))}
       </View>
       {fit.measure}
+      {android.measure}
     </View>
   );
 }
@@ -738,9 +891,13 @@ const styles = StyleSheet.create({
   toStart: { alignSelf: "flex-start" },
   toEnd: { alignSelf: "flex-end" },
   end: { alignItems: "flex-end" },
-  androidEnd: { paddingRight: spacing.md },
+  androidEnd: { paddingRight: androidScreenBar.endPad },
   actionSlot: { flexShrink: 0, alignItems: "flex-end" },
-  inlineStatus: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  inlineStatus: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: androidScreenBar.endGap,
+  },
   barButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -782,8 +939,8 @@ const styles = StyleSheet.create({
   androidBar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.unit,
-    paddingHorizontal: spacing.unit,
+    gap: androidScreenBar.gap,
+    paddingHorizontal: androidScreenBar.padX,
     paddingBottom: spacing.sm,
     minHeight: 64,
   },

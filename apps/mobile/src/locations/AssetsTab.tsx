@@ -1240,16 +1240,16 @@ function LevelBar({
   });
   return (
     <View style={styles.header}>
-      <View style={styles.topRow} onLayout={fit.onBar}>
+      <View style={styles.topRow} onLayout={fit.row.onLayout}>
         <BackControl label={back} step={fit.step} onPress={onBack} />
         <View style={styles.topRowFill} />
         <View style={styles.topRowEnd}>
           <BarPill fit={fit.pill ?? layout.pill} />
-          {onActions ? (
-            <View onLayout={fit.onTrailing}>
-              <MoreControl label={assetCopy.actions} onPress={onActions} />
-            </View>
-          ) : null}
+          {onActions
+            ? fit.trailing(
+                <MoreControl label={assetCopy.actions} onPress={onActions} />,
+              )
+            : null}
         </View>
         {fit.measure}
       </View>

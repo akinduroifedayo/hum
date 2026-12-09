@@ -196,6 +196,47 @@ export function syncPillWidth(
   );
 }
 
+/**
+ * An Android screen bar's spacing: the row's gap and padding, then the end
+ * slot's padding after the last control and its gap between pill and action.
+ */
+export const androidScreenBar = {
+  gap: spacing.unit,
+  padX: spacing.unit,
+  endPad: spacing.md,
+  endGap: spacing.sm,
+} as const;
+
+/**
+ * The sync pill's fit in an Android screen bar, from measured widths: the
+ * title comes first (#673). The full label shows only if the title keeps its
+ * natural width beside it; otherwise the state word, beside which the title
+ * truncates if it must. Never icon-only (DESIGN.md › Sync pill at
+ * accessibility text sizes). `row` is inside the bar's padding; `lead` and
+ * `trailing` are the controls' widths (0 for none), `title` the title's
+ * natural width with its padding (0 for none), `pill` the pill's width in
+ * each fit.
+ */
+export function titleFirstPill({
+  row,
+  lead,
+  title,
+  pill: widths,
+  trailing,
+}: {
+  row: number;
+  lead: number;
+  title: number;
+  pill: Record<PillFit, number>;
+  trailing: number;
+}): PillFit {
+  const end =
+    androidScreenBar.endPad +
+    widths.full +
+    (trailing > 0 ? androidScreenBar.endGap + trailing : 0);
+  return lead + androidScreenBar.gap * 2 + title + end <= row ? "full" : "word";
+}
+
 function pillFit(
   platform: NativePlatform,
   fontScale: number,

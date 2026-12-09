@@ -196,7 +196,7 @@ function InboxBar({
   return (
     <View
       style={[styles.inboxNavigation, { backgroundColor: background }]}
-      onLayout={fit.onBar}
+      onLayout={fit.row.onLayout}
     >
       <BackControl label={back} step={fit.step} onPress={onBack} />
       {/* iOS names the list in the back pill; Android's arrow carries no

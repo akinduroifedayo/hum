@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { t } from "@hum/i18n/mobile";
 import { nativeType } from "@hum/tokens";
+import { documentCopy } from "../src/documents/model.ts";
+import { workOrderDocumentsCopy } from "../src/documents/work-order-documents.ts";
 import type { SyncState } from "../src/shell/sync.ts";
 import { syncPill } from "../src/shell/sync.ts";
 import { bar } from "../src/sites/copy.ts";
@@ -64,12 +67,12 @@ function shownBack(d: Drawn) {
 }
 
 /** Controls drawn past the bar's padding, by name. */
-function outside(d: Drawn) {
+function outside(d: Drawn, edge = EDGE) {
   const out: string[] = [];
   for (const name of ["BackControl", "BarPill", "MoreControl"])
     for (const p of parts(d, name)) {
       const f = frame(p.node);
-      if (f.x < EDGE.start - 0.5 || f.x + f.width > EDGE.end + 0.5)
+      if (f.x < edge.start - 0.5 || f.x + f.width > edge.end + 0.5)
         out.push(`${name} at x=${f.x}..${f.x + f.width}`);
     }
   return out;
@@ -230,5 +233,89 @@ describe("the iPhone back pill never steps from a guess (#717 round 4)", () => {
       (p) => p.type === "Press" && p.node === back,
     );
     assert.equal(press?.props.label, bar.backTo("Mechanical Services Area"));
+  });
+});
+
+// #717 round 5: a width measured for another window counts as unmeasured,
+// and on Android the title comes before the pill's suffix (#673).
+
+describe("the bar refits on resize, and Android titles before the pill (#717 round 5)", () => {
+  it("keeps the pill and More inside when a mounted bar narrows 650→375pt", () => {
+    const out: string[] = [];
+    for (const back of ["Mechanical Services Area", "Main Pump Bay"]) {
+      const w: World = { ...world, width: 650 };
+      const kept = mount(w, "locations/AssetsTab.tsx", "LevelBar");
+      const wide = kept.show(levelProps(back)).at(-1) as Drawn;
+      assert.equal(shownBack(wide), back, "the parent shows at 650pt");
+      w.width = 375;
+      const narrow = kept.show(levelProps(back));
+      out.push(...everyFrame(`${back}, 650→375`, narrow));
+    }
+    assert.deepEqual(out, []);
+  });
+
+  const android: World = {
+    platform: "android",
+    fontScale: 1.3,
+    width: 360,
+    sync: UPLOADING,
+  };
+  // styles.androidBar's padding.
+  const ANDROID_EDGE = { start: 4, end: 360 - 4 };
+  const androidBar = (title: string, more: boolean, w = android) =>
+    render(w, "sites/ui.tsx", "ScreenBar", (component) => ({
+      kind: "screen",
+      title,
+      back: { label: "Work orders", onPress: noop },
+      trailing: more
+        ? h(component("MoreControl"), { label: "More", onPress: noop })
+        : undefined,
+    }));
+  /** The Android bar title's natural width: 26sp at the scale, 8dp a side. */
+  const natural = (said: string, scale = android.fontScale) =>
+    [...said].reduce((sum, g) => sum + advance(g), 0) *
+      nativeType.android["title-page"].size *
+      scale +
+    16;
+
+  it("gives an Android title its width before the pill keeps its suffix", () => {
+    const cases: [string, boolean][] = [
+      [t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.title"), true],
+      [documentCopy.documents, false],
+      [documentCopy.technical, false],
+      [documentCopy.add, false],
+      [workOrderDocumentsCopy.entry, false],
+    ];
+    const out: string[] = [];
+    for (const [said, more] of cases) {
+      const frames = androidBar(said, more);
+      for (const [i, d] of frames.entries()) {
+        for (const o of outside(d, ANDROID_EDGE))
+          out.push(`${said}, frame ${i}: ${o}`);
+        const shown = title(d);
+        const width = shown ? shown.width : 0;
+        const fit = one(d, "BarPill").props.fit;
+        if (width < natural(said) - 0.5 && fit === "full")
+          out.push(
+            `${said}, frame ${i}: title cut to ${width} of ${natural(said)} beside the full pill`,
+          );
+      }
+    }
+    assert.deepEqual(out, []);
+  });
+
+  it("keeps an Android title whole where it fits beside the state word", () => {
+    // At 360dp and 1×, `Documents` fits beside `Uploading`, not beside
+    // `Uploading · 0 of 2`. (At 1.3× no shipped title fits beside either,
+    // so there it is cut beside the state word, as the case above checks.)
+    const said = documentCopy.documents;
+    const frames = androidBar(said, false, { ...android, fontScale: 1 });
+    const settled = frames.at(-1) as Drawn;
+    assert.equal(one(settled, "BarPill").props.fit, "word");
+    const shown = title(settled);
+    assert.ok(
+      shown && shown.width >= natural(said, 1) - 0.5,
+      `the title is whole: ${shown?.width} of ${natural(said, 1)}`,
+    );
   });
 });
