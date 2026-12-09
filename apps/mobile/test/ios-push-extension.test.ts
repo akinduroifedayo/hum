@@ -304,6 +304,7 @@ describe("iOS push extension plugin (#414)", () => {
     assert.deepEqual(Object.keys(plugin.sources).sort(), [
       "HumPushKeychain.swift",
       "NotificationService.swift",
+      "Placeholders.swift",
       "SealedBox.swift",
     ]);
     for (const source of Object.values(plugin.sources)) {
