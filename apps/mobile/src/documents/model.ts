@@ -20,6 +20,7 @@ import type { Answer } from "../auth/api.ts";
 
 export const documentCopy = {
   documents: t("mobile.documents.model.documentCopy.documents"),
+  ok: t("mobile.documents.model.documentCopy.ok"),
   technical: t("mobile.documents.model.documentCopy.technical"),
   add: t("mobile.documents.model.documentCopy.add"),
   empty: t("mobile.documents.model.documentCopy.empty"),
@@ -204,4 +205,30 @@ export async function uploadDocument(
     progress(planParts(file.size, size, last).sent);
   }
   return last.verified_at ? started : { kind: "unreachable" };
+}
+
+type AlertButton = { text?: string; onPress?: () => void };
+type AlertOptions = { cancelable?: boolean; onDismiss?: () => void };
+
+/**
+ * Shows an alert with `hold(true)` until it closes (OK, or Android's back or
+ * outside tap), so a page title that changes under it doesn't pull TalkBack's
+ * focus out of the alert (#717). `alert` is React Native's Alert.alert.
+ */
+export function alertHeld(
+  alert: (
+    title: string,
+    message?: string,
+    buttons?: AlertButton[],
+    options?: AlertOptions,
+  ) => void,
+  title: string,
+  hold: (held: boolean) => void,
+) {
+  const done = () => hold(false);
+  hold(true);
+  alert(title, undefined, [{ text: documentCopy.ok, onPress: done }], {
+    cancelable: true,
+    onDismiss: done,
+  });
 }

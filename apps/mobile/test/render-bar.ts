@@ -37,8 +37,12 @@ export const h = (type: unknown, props: Record<string, unknown> = {}) => ({
 const src = (file: string) =>
   readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
 
-/** Module-level functions of `file`, by name. */
+const parsed = new Map<string, Map<string, ts.Node>>();
+
+/** Module-level functions of `file`, by name; each file is parsed once. */
 function functionsOf(file: string): Map<string, ts.Node> {
+  const had = parsed.get(file);
+  if (had) return had;
   const tree = ts.createSourceFile(
     file,
     src(file),
@@ -50,8 +54,36 @@ function functionsOf(file: string): Map<string, ts.Node> {
   for (const statement of tree.statements)
     if (ts.isFunctionDeclaration(statement) && statement.name)
       found.set(statement.name.text, statement);
+  parsed.set(file, found);
   return found;
 }
+
+const emitted = new Map<string, string>();
+/** A function's source as plain JS; each is transpiled once. */
+function transpiled(key: string, node: ts.Node) {
+  let js = emitted.get(key);
+  if (js === undefined) {
+    js = ts
+      .transpileModule(`(${node.getText().replace(/^export /, "")})`, {
+        fileName: "bar.tsx",
+        compilerOptions: {
+          target: ts.ScriptTarget.ES2022,
+          jsx: ts.JsxEmit.React,
+        },
+      })
+      .outputText.replace(/^"use strict";/, "")
+      .trim()
+      .replace(/;$/, "");
+    emitted.set(key, js);
+  }
+  return js;
+}
+
+const styled = new Map<string, Record<string, Style>>();
+const stylesIn = (file: string) => {
+  if (!styled.has(file)) styled.set(file, stylesOf(file));
+  return styled.get(file) as Record<string, Style>;
+};
 
 export interface World {
   platform: "ios" | "android";
@@ -77,6 +109,15 @@ class Hooks {
     };
     return [this.states[k], set];
   };
+  /** Effects due after this render, run as it commits. */
+  due: (() => void)[] = [];
+  useEffect = (run: () => void, deps: unknown[]) => {
+    const k = this.at++;
+    const was = this.states[k] as unknown[] | undefined;
+    if (was && deps.every((d, i) => Object.is(d, was[i]))) return;
+    this.states[k] = deps;
+    this.due.push(run);
+  };
   useRef = (init: unknown) => {
     const k = this.at++;
     if (!(k in this.states)) this.states[k] = { current: init };
@@ -91,7 +132,11 @@ const files = [
   "shell/parts.tsx",
 ];
 
-function compiler(world: World, hooks: Hooks) {
+function compiler(
+  world: World,
+  hooks: Hooks,
+  extra: Record<string, unknown> = {},
+) {
   const compiled = new Map<string, unknown>();
   const owner = new Map<string, string>();
   const sources = new Map<string, Map<string, ts.Node>>();
@@ -116,6 +161,7 @@ function compiler(world: World, hooks: Hooks) {
     spokenText: (s: unknown) => s,
     useState: hooks.useState,
     useRef: hooks.useRef,
+    useEffect: hooks.useEffect,
     findNodeHandle: (host: unknown) => host ?? null,
     AccessibilityInfo: {
       setAccessibilityFocus: (node: unknown) => world.focus?.push(node),
@@ -137,24 +183,18 @@ function compiler(world: World, hooks: Hooks) {
       absoluteFill: { position: "absolute", left: 0, top: 0 },
       hairlineWidth: 0.5,
     },
+    ...extra,
   };
   const get = (file: string, name: string): unknown => {
     const key = `${file}#${name}`;
     if (compiled.has(key)) return compiled.get(key);
+    // A screen's own file, compiled on demand; the bar files keep first claim
+    // on a name.
+    if (!sources.has(file)) sources.set(file, functionsOf(file));
     const node = sources.get(file)?.get(name);
     assert.ok(node, `${file}: no function ${name}`);
-    const js = ts
-      .transpileModule(`(${node.getText().replace(/^export /, "")})`, {
-        fileName: "bar.tsx",
-        compilerOptions: {
-          target: ts.ScriptTarget.ES2022,
-          jsx: ts.JsxEmit.React,
-        },
-      })
-      .outputText.replace(/^"use strict";/, "")
-      .trim()
-      .replace(/;$/, "");
-    const styles = stylesOf(file);
+    const js = transpiled(key, node);
+    const styles = stylesIn(file);
     const names = new Proxy(fakes, {
       has: (_, k) => typeof k === "string" && !(k in globalThis),
       get: (target, k) => {
@@ -276,16 +316,25 @@ function draw(
 
 /**
  * Mounts `name` from `file` in a `world.width` wide screen. Each `show`
- * draws it with `props`, hands its onLayout handlers Yoga's widths and draws
- * again until the state stops changing, and returns every frame: [0] before
- * any onLayout. The mount keeps its state across shows, as a component kept
- * on screen while its props change does.
+ * draws it with `props`, runs its effects, hands its onLayout handlers
+ * Yoga's layout and draws again until the state stops changing, and returns
+ * every frame: [0] before any onLayout. The mount keeps its state across
+ * shows, as a component kept on screen while its props change does. As on
+ * Fabric, a view gets onLayout when it first lays out and then only when its
+ * layout changes (BaseViewEventEmitter drops an equal one). `extra` stands
+ * in for names the drawn file imports that the bar files don't.
  */
-export function mount(world: World, file: string, name: string) {
+export function mount(
+  world: World,
+  file: string,
+  name: string,
+  extra: Record<string, unknown> = {},
+) {
   const hooks = new Hooks();
-  const get = compiler(world, hooks);
+  const get = compiler(world, hooks, extra);
   const named = (n: string) =>
     get(files.find((f) => functionsOf(f).has(n)) ?? file, n);
+  const sent = new Map<string, string>();
   return {
     show(
       props: (component: (name: string) => unknown) => Record<string, unknown>,
@@ -299,15 +348,21 @@ export function mount(world: World, file: string, name: string) {
         root.calculateLayout(world.width, undefined);
         frames.push({ root, parts });
         const before = JSON.stringify(hooks.states);
+        for (const run of hooks.due.splice(0)) run();
         for (const part of parts) {
           const onLayout = part.props.onLayout;
           if (typeof onLayout !== "function") continue;
           const l = part.node.getComputedLayout();
-          onLayout({
-            nativeEvent: {
-              layout: { x: l.left, y: l.top, width: l.width, height: l.height },
-            },
-          });
+          const layout = {
+            x: l.left,
+            y: l.top,
+            width: l.width,
+            height: l.height,
+          };
+          const said = JSON.stringify(layout);
+          if (sent.get(part.path) === said) continue;
+          sent.set(part.path, said);
+          onLayout({ nativeEvent: { layout } });
         }
         if (JSON.stringify(hooks.states) === before) return frames;
       }

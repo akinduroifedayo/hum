@@ -23,10 +23,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Banner, PageTitle, ScreenBar } from "../sites/ui";
+import { Banner, PageTitle } from "../sites/ui";
 import type { DocumentsApi } from "./api.ts";
 import { UploadDocumentForm } from "./DocumentForms";
-import { useDocumentsAccess } from "./DocumentsEntry";
+import { DocumentsBar, useDocumentsAccess } from "./DocumentsEntry";
 import { DocumentViewer } from "./DocumentViewer";
 import { documentCopy, fileIcon } from "./model.ts";
 import {
@@ -310,9 +310,7 @@ export function WorkOrderDocumentsEntry({
             {/* The pushed-screen standard (#672 #673): back to the screen
                 underneath. The title stays in the content on both
                 platforms; the bar holds Back and the sync pill (#717). */}
-            <ScreenBar
-              kind="screen"
-              title={null}
+            <DocumentsBar
               back={{
                 label: routes.length > 1 ? title(routes.at(-2)) : code,
                 disabled: busy,

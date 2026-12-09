@@ -38,6 +38,7 @@ import { documentsApi } from "./api.ts";
 import { DocumentNoteForm, UploadDocumentForm } from "./DocumentForms";
 import { DocumentViewer } from "./DocumentViewer";
 import {
+  alertHeld,
   documentCopy as copy,
   documentEditActions,
   documentList,
@@ -118,6 +119,19 @@ type Route =
   | { kind: "replace"; id: string }
   | { kind: "note"; id: string; version: string };
 
+/**
+ * The bar of both Documents flows on a pushed screen (#717): Back to the
+ * screen underneath and the sync pill. No title, which stays in the content,
+ * and no More: neither flow has overflow actions.
+ */
+export function DocumentsBar({
+  back,
+}: {
+  back: { label: string; disabled?: boolean; onPress: () => void };
+}) {
+  return <ScreenBar kind="screen" title={null} back={back} />;
+}
+
 function RecordDocuments({
   owner,
   access: { api, online, session },
@@ -133,6 +147,8 @@ function RecordDocuments({
   const [document, setDocument] = useState<DocumentDetail | null>(null);
   const [documentError, setDocumentError] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The note-saved alert is open over the screen.
+  const [notice, setNotice] = useState(false);
   const listRequest = useRef(0);
   const documentRequest = useRef(0);
   const listScroll = useRef(0);
@@ -471,10 +487,14 @@ function RecordDocuments({
               setDocument(answer);
               setRoutes((old) => old.slice(0, -1));
               void refresh();
-              Alert.alert(
+              // The route changes under the alert: hold the new title's
+              // TalkBack focus until the alert closes (#717).
+              alertHeld(
+                (...a) => Alert.alert(...a),
                 t(
                   "mobile.documents.DocumentsEntry.RecordDocuments.content.onSaved",
                 ),
+                setNotice,
               );
             }}
           />
@@ -593,9 +613,7 @@ function RecordDocuments({
             {/* The pushed-screen standard (#672 #673): back to the screen
                 underneath. The title stays in the content on both
                 platforms; the bar holds Back and the sync pill (#717). */}
-            <ScreenBar
-              kind="screen"
-              title={null}
+            <DocumentsBar
               back={{
                 label: routes.length > 1 ? titleOf(routes.at(-2)) : owner.name,
                 disabled: busy,
@@ -627,7 +645,9 @@ function RecordDocuments({
                 ) : undefined
               }
             >
-              <PageTitle maxScale={2}>{titleOf(route)}</PageTitle>
+              <PageTitle maxScale={2} held={notice}>
+                {titleOf(route)}
+              </PageTitle>
               {content()}
             </ScrollView>
           </SafeAreaView>

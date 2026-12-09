@@ -1311,6 +1311,7 @@ export const mobile = {
   "mobile.documents.WorkOrderDocuments.RowScreen.accessibilityLabel":
     "Loading document",
   "mobile.documents.model.documentCopy.documents": "Documents",
+  "mobile.documents.model.documentCopy.ok": "OK",
   "mobile.documents.model.documentCopy.technical": "Technical documents",
   "mobile.documents.model.documentCopy.add": "Add technical document",
   "mobile.documents.model.documentCopy.empty": "No technical documents yet",
@@ -2587,8 +2588,6 @@ export const mobile = {
     "Scheduled {codeOf} for {dayLabel} · {shiftName}.",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.moveWithReason.3":
     "Saved {codeOf} for {dayLabel}; it isn’t Scheduled yet.",
-  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.title":
-    "Planner’s week",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.back.label":
     "Work orders",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen": "Planner’s week",

@@ -6,7 +6,7 @@ import {
   shadows,
   spacing,
 } from "@hum/tokens";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   findNodeHandle,
@@ -531,25 +531,31 @@ export function BarIcon({
  * A pushed screen's page title in its content (#717): the screen's heading,
  * on both platforms. On an Android pushed screen with a sync pill (Planner
  * week, both Documents flows) the bar holds no title, so this is also the
- * pane title: TalkBack's focus moves to it once each time a title arrives,
- * which React Native's lack of a pane-title prop leaves to us.
+ * pane title: React Native has no pane-title prop, so TalkBack's focus moves
+ * to it once per new title text, as it commits. Not from onLayout: Fabric
+ * sends none when a new title keeps the old bounds, and a later resize would
+ * fire it late. `held` while an alert or sheet covers the screen; the focus
+ * moves when it clears.
  */
 export function PageTitle({
   children,
   maxScale,
+  held = false,
 }: {
   children: string;
   maxScale?: number;
+  held?: boolean;
 }) {
   const { colors, platform } = useShell();
   const ref = useRef<HostInstance>(null);
   const heard = useRef<string | null>(null);
-  const arrive = () => {
-    if (heard.current === children) return;
-    heard.current = children;
+  useEffect(() => {
+    if (platform !== "android" || held || heard.current === children) return;
     const node = findNodeHandle(ref.current);
-    if (node) AccessibilityInfo.setAccessibilityFocus(node);
-  };
+    if (!node) return;
+    heard.current = children;
+    AccessibilityInfo.setAccessibilityFocus(node);
+  }, [children, held, platform]);
   return (
     <HumText
       ref={ref}
@@ -557,7 +563,6 @@ export function PageTitle({
       color={colors.textPrimary}
       maxScale={maxScale}
       accessibilityRole="header"
-      onLayout={platform === "android" ? arrive : undefined}
     >
       {children}
     </HumText>

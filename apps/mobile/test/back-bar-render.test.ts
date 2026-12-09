@@ -283,7 +283,7 @@ describe("the bar refits on resize, and Android titles before the pill (#717 rou
 
   it("gives an Android title its width before the pill keeps its suffix", () => {
     const cases: [string, boolean][] = [
-      [t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.title"), true],
+      [t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen"), true],
       [documentCopy.documents, false],
       [documentCopy.technical, false],
       [documentCopy.add, false],
@@ -424,9 +424,7 @@ describe("the live controls keep their identity as the bar refits (#717 round 6)
       "ScreenBar",
       (component) => ({
         kind: "screen",
-        title: t(
-          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.title",
-        ),
+        title: t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen"),
         back: { label: "Work orders", onPress: noop },
         trailing: h(component("MoreControl"), {
           label: "More",

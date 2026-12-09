@@ -53,6 +53,37 @@ import {
   weekCopy,
 } from "./week-lock.ts";
 
+/**
+ * The week's bar on a pushed screen (#717): Back to Work orders, the sync
+ * pill, and More only when the week has options to show. No title: it stays
+ * in the content.
+ */
+export function WeekBar({
+  onClose,
+  onOptions,
+}: {
+  onClose: () => void;
+  onOptions: (() => void) | null;
+}) {
+  return (
+    <ScreenBar
+      kind="screen"
+      title={null}
+      back={{
+        label: t(
+          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.back.label",
+        ),
+        onPress: onClose,
+      }}
+      trailing={
+        onOptions ? (
+          <MoreControl label={weekCopy.options} onPress={onOptions} />
+        ) : undefined
+      }
+    />
+  );
+}
+
 export interface PlannerWeekScreenProps {
   data: PhoneWorkOrders;
   onClose: () => void;
@@ -402,20 +433,9 @@ export function PlannerWeekScreen({
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
-      <ScreenBar
-        kind="screen"
-        title={null}
-        back={{
-          label: t(
-            "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.back.label",
-          ),
-          onPress: onClose,
-        }}
-        trailing={
-          options.length > 0 || optionsNote ? (
-            <MoreControl label={weekCopy.options} onPress={openOptions} />
-          ) : undefined
-        }
+      <WeekBar
+        onClose={onClose}
+        onOptions={options.length > 0 || optionsNote ? openOptions : null}
       />
 
       <ScrollView
