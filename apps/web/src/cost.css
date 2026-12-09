@@ -170,7 +170,7 @@ button.cost-tile:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: var(--space-sm);
-  min-height: 28px;
+  min-height: 36px;
   padding: 0 var(--space-md);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
@@ -356,7 +356,7 @@ button.cost-tile:focus-visible {
   flex-wrap: wrap;
   gap: var(--space-unit) var(--space-sm);
   max-width: 100%;
-  min-height: 32px;
+  min-height: 36px;
   box-sizing: border-box;
   padding: var(--space-unit) var(--space-md);
   border: 1px solid var(--border-hairline);
