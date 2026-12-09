@@ -61,6 +61,8 @@ describe("schema contract", () => {
         "labour_rate",
         "location",
         "login",
+        "mail_delivery",
+        "mail_queue",
         "media",
         "media_part",
         "meter",
@@ -91,6 +93,7 @@ describe("schema contract", () => {
         "site_guest",
         "site_hold_reasons",
         "site_labour_setting",
+        "site_mail_setting",
         "site_member",
         "site_notification_setting",
         "site_other_cost_setting",
@@ -120,6 +123,9 @@ describe("schema contract", () => {
           [table],
         )
       ).rows[0]?.cols;
+    assert.deepEqual(await redacted("site_mail_setting"), [
+      "password_ciphertext",
+    ]);
     assert.deepEqual(await redacted("media_part"), ["data"]);
     assert.deepEqual(await redacted("document_part"), ["data"]);
     assert.deepEqual(await redacted("request"), [

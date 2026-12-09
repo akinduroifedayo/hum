@@ -164,6 +164,7 @@ import {
   parseTimeSheetQuery,
 } from "./labour.ts";
 import type { LocationsService } from "./locations.ts";
+import type { MailSetup } from "./mail-setup.ts";
 import type { MainPhotoFile } from "./main-photo.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
 import type { createMetersService } from "./meters.ts";
@@ -966,6 +967,7 @@ export function createApp({
     /** Without it, the notification settings routes don't exist (#413). */
     notificationSettings?: NotificationSettingsService;
     deliveryLog?: DeliveryLogService;
+    mailSetup?: MailSetup;
     /** Without it, the self-hosted push routes don't exist (#414). */
     push?: PushService;
   };
@@ -1007,6 +1009,7 @@ export function createApp({
     notifications,
     notificationSettings,
     deliveryLog,
+    mailSetup,
     push,
   } = services;
 
@@ -3443,6 +3446,41 @@ export function createApp({
       );
       return "error" in result ? answer(c, result) : c.json(result);
     });
+  }
+
+  if (mailSetup) {
+    const path = "/api/sites/:siteId/mail-service";
+    const routes = [
+      ["GET", path, mailSetup.read, false],
+      ["GET", `${path}/waiting`, mailSetup.waiting, false],
+      ["PUT", path, mailSetup.save, true],
+      ["POST", `${path}/test`, mailSetup.test, true],
+      ["DELETE", path, mailSetup.turnOff, false],
+    ] as const;
+    for (const [method, url, run, needsBody] of routes) {
+      app.on(method, url, async (c) => {
+        const who = await identify(c);
+        if (!who.ok) return deny(c, who.error, 401);
+        const siteId = c.req.param("siteId");
+        if (!siteId || !UUID.test(siteId))
+          return c.json({ error: "not_found" }, 404);
+        c.header("Cache-Control", "no-store");
+        const result = await run(
+          who.identity.person_id,
+          siteId.toLowerCase(),
+          needsBody ? await readBody(c) : undefined,
+        );
+        if (!("error" in result)) return c.json(result);
+        const status = {
+          bad_request: 400,
+          invalid_mail_settings: 400,
+          not_allowed: 403,
+          not_found: 404,
+          mail_secret_unavailable: 503,
+        } as const;
+        return c.json(result, status[result.error]);
+      });
+    }
   }
 
   if (notificationSettings) {

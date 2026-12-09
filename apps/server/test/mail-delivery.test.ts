@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { withActor } from "@hum/db";
+import {
+  beginMailAttempt,
+  enqueueMail,
+  finishMailAttempt,
+} from "../src/mail-delivery.ts";
+import { createMailSetup } from "../src/mail-setup.ts";
+import { startSyncHarness } from "./sync-harness.ts";
+
+test("mail attempts update one site-scoped row and turn-off drops just the waiting mail", async (t) => {
+  const harness = await startSyncHarness();
+  t.after(() => harness.close());
+  const { admin, appPool, pool } = harness;
+  const site = await harness.createSite("Sample Plant", []);
+  const other = await harness.createSite("Other Plant", []);
+  const key = Buffer.alloc(32, 8);
+  const setup = createMailSetup({
+    pool: appPool,
+    secretKey: key,
+    sendTest: async () => null,
+  });
+  const settings = {
+    host: "smtp.example.test",
+    port: 587,
+    security: "starttls",
+    from_name: "Sample Maintenance",
+    from_address: "maintenance@example.test",
+  };
+  const body = { subject: "Sample", text: "synthetic-link-token" };
+  const enqueue = (id: string, siteId = site.id) =>
+    withActor(appPool, admin, ({ client }) =>
+      enqueueMail(client, key, {
+        id,
+        siteId,
+        event: "invite",
+        recipientAddress: " Person@Example.test ",
+        message: body,
+      }),
+    );
+
+  const id = randomUUID();
+  assert.equal(await enqueue(id), false);
+  assert.ok("status" in (await setup.save(admin, site.id, settings)));
+  assert.ok("status" in (await setup.save(admin, other.id, settings)));
+  assert.equal(await enqueue(id), true);
+  assert.equal(await enqueue(id), false);
+  assert.equal(await beginMailAttempt(appPool, other.id, id), null);
+  assert.deepEqual(await setup.waiting(admin, site.id), { count: 1 });
+
+  const metadata = () =>
+    pool
+      .query(
+        `SELECT id, site_id, created_at::text, event, recipient_address, record_id,
+              outcome, attempt_count, failure_reason, failure_code
+       FROM mail_delivery WHERE id = $1`,
+        [id],
+      )
+      .then((result) => result.rows[0]);
+  const original = await metadata();
+  assert.equal(original.event, "invite");
+  assert.equal(original.recipient_address, "Person@Example.test");
+  assert.equal(original.record_id, null);
+  assert.equal(original.outcome, null);
+
+  const claims = await Promise.all([
+    beginMailAttempt(appPool, site.id, id),
+    beginMailAttempt(appPool, site.id, id),
+  ]);
+  const claim = claims.find(Boolean);
+  assert.equal(claims.filter(Boolean).length, 1);
+  assert.equal(claim?.attempt_count, 1);
+  assert.doesNotMatch(claim?.payload_ciphertext ?? "", /synthetic-link-token/);
+  assert.equal((await metadata()).outcome, "sent");
+
+  const failure = {
+    outcome: "failed" as const,
+    failure: { reason: "sign_in" as const, code: 535 },
+    server: settings,
+    retryAt: new Date(0),
+  };
+  assert.equal(await finishMailAttempt(appPool, site.id, id, 1, failure), true);
+  assert.equal((await metadata()).failure_code, 535);
+  assert.deepEqual(await setup.waiting(admin, site.id), { count: 1 });
+  const retry = await beginMailAttempt(appPool, site.id, id);
+  assert.equal(retry?.attempt_count, 2);
+  assert.equal(
+    await finishMailAttempt(appPool, site.id, id, 1, failure),
+    false,
+  );
+  assert.equal(
+    await finishMailAttempt(appPool, site.id, id, 2, { outcome: "delivered" }),
+    true,
+  );
+  assert.deepEqual(await metadata(), {
+    ...original,
+    outcome: "delivered",
+    attempt_count: 2,
+  });
+
+  const waiting = randomUUID();
+  const inFlight = randomUUID();
+  const crossSite = randomUUID();
+  assert.equal(await enqueue(waiting), true);
+  assert.equal(await enqueue(inFlight), true);
+  assert.equal(await enqueue(crossSite, other.id), true);
+  assert.ok(await beginMailAttempt(appPool, site.id, inFlight));
+  assert.deepEqual(await setup.waiting(admin, site.id), { count: 1 });
+  const off = await setup.turnOff(admin, site.id);
+  assert.ok("dropped" in off);
+  assert.equal(off.dropped, 1);
+  assert.deepEqual(await setup.waiting(admin, site.id), { count: 0 });
+  assert.deepEqual(await setup.waiting(admin, other.id), { count: 1 });
+  assert.equal(await enqueue(randomUUID()), false);
+
+  assert.ok("status" in (await setup.save(admin, site.id, settings)));
+  assert.equal(
+    await finishMailAttempt(appPool, site.id, inFlight, 1, failure),
+    true,
+  );
+  const { rows } = await pool.query(
+    `SELECT d.id, d.outcome, q.payload_ciphertext FROM mail_delivery d
+     JOIN mail_queue q ON q.delivery_id = d.id WHERE d.site_id = $1
+     ORDER BY d.outcome`,
+    [site.id],
+  );
+  assert.deepEqual(rows, [
+    { id, outcome: "delivered", payload_ciphertext: null },
+    { id: inFlight, outcome: "failed", payload_ciphertext: null },
+    { id: waiting, outcome: "not_sent", payload_ciphertext: null },
+  ]);
+  assert.deepEqual(await setup.waiting(admin, site.id), { count: 0 });
+
+  await pool.query(
+    "UPDATE mail_delivery SET created_at = now() - interval '91 days' WHERE id = $1",
+    [waiting],
+  );
+  await appPool.query("SELECT hum_prune_notifications()");
+  const pruned = await pool.query(
+    `SELECT id FROM mail_delivery WHERE id = $1
+     UNION ALL SELECT delivery_id FROM mail_queue WHERE delivery_id = $1`,
+    [waiting],
+  );
+  assert.equal(pruned.rowCount, 0);
+});
