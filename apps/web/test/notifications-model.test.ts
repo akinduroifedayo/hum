@@ -133,6 +133,26 @@ describe("rows", () => {
     });
   });
 
+  it("names Hum as who on a due or overdue row (#748 ruling)", () => {
+    const text = rowText(
+      row({
+        kind: "work_due",
+        what: {
+          kind: "work_due",
+          key: "dueToday",
+          params: { due: "overdue", more: 3 },
+        },
+        actor: null,
+      }),
+      NOW,
+      TZ,
+    );
+    assert.equal(text.icon, "today");
+    assert.equal(text.what, "Overdue");
+    assert.equal(text.who, "Hum");
+    assert.deepEqual(text.when, { text: "09:41", clock: true });
+  });
+
   it("groups updates to one record as N updates", () => {
     const text = rowText(row({ update_count: 3 }), NOW, TZ);
     assert.equal(text.grouped, true);
@@ -214,6 +234,7 @@ describe("rows", () => {
     assert.equal(kindIcon("work_moved_back"), "history");
     assert.equal(kindIcon("mentioned"), "at");
     assert.equal(kindIcon("work_commented"), "comment");
+    assert.equal(kindIcon("work_due"), "today");
   });
 });
 
@@ -403,6 +424,46 @@ describe("the feed", () => {
       ["new", "a", "old"],
     );
     assert.equal(feed.next, "c2");
+  });
+
+  it("a refresh drops an order's older due row once a newer one for it comes in (#748)", () => {
+    const due = (id: string, record: string, at: string) =>
+      row({
+        id,
+        kind: "work_due",
+        record_id: record,
+        at,
+        actor: null,
+        what: { kind: "work_due", key: "dueToday", params: { due: "today" } },
+      });
+    let feed = feedReducer(initialFeed(), {
+      type: "loaded",
+      page: page([row({ id: "a", at: "2026-12-08T15:00:00Z" })], "c1"),
+    });
+    feed = feedReducer(feed, {
+      type: "moreLoaded",
+      page: page(
+        [
+          due("mon-1", "wo-1", "2026-12-07T05:00:00Z"),
+          due("mon-2", "wo-2", "2026-12-07T05:00:00Z"),
+        ],
+        "c2",
+      ),
+    });
+    feed = feedReducer(feed, {
+      type: "loaded",
+      page: page(
+        [
+          due("tue-1", "wo-1", "2026-12-08T16:00:00Z"),
+          row({ id: "a", at: "2026-12-08T15:00:00Z" }),
+        ],
+        "c1b",
+      ),
+    });
+    assert.deepEqual(
+      feed.rows.map((r) => r.id),
+      ["tue-1", "a", "mon-2"],
+    );
   });
 
   it("a site switch drops the other site's rows and keeps the filter", () => {

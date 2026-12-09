@@ -23,11 +23,13 @@ import {
 } from "./database-login.ts";
 import { createDeliveryLogService } from "./delivery-log.ts";
 import { createDocumentsService } from "./documents.ts";
+import { sweepDueWork } from "./due-work.ts";
 import { createFlagsService } from "./flags.ts";
 import { createLabelsService } from "./labels.ts";
 import { createLabourService } from "./labour.ts";
 import { createLocationsService } from "./locations.ts";
 import { createMailDispatcher } from "./mail-dispatch.ts";
+import { createMailSetup } from "./mail-setup.ts";
 import { createMediaService } from "./media.ts";
 import { createMetersService } from "./meters.ts";
 import {
@@ -50,7 +52,7 @@ import { siteHasMail } from "./push-rules.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSitesService } from "./sites.ts";
-import { createSmtpSender } from "./smtp-test.ts";
+import { createSmtpSender, createSmtpTestSender } from "./smtp-test.ts";
 import { createSyncService } from "./sync.ts";
 import { createTimeSheetExports } from "./time-sheet-exports.ts";
 import { createWeekDrafts } from "./week-draft.ts";
@@ -241,7 +243,18 @@ const services = databaseUrl
           ...(devAi ?? { config: aiConfig }),
         }),
       }),
-      people: createPeopleService({ pool, auth }),
+      people: createPeopleService({
+        pool,
+        auth,
+        ...(mailSecretKey && mailLinkBase
+          ? {
+              accountMail: {
+                secretKey: mailSecretKey,
+                publicUrl: mailLinkBase,
+              },
+            }
+          : {}),
+      }),
       labels: createLabelsService({ pool, fonts: labelFonts }),
       closeOutDrafts,
       notifications,
@@ -250,6 +263,12 @@ const services = databaseUrl
         pool,
         mail: siteMail,
         pushMode: push?.modeForPerson,
+      }),
+      // Settings › Mail service (#413): the site's SMTP setup and its test send.
+      mailSetup: createMailSetup({
+        pool,
+        secretKey: mailSecretKey,
+        sendTest: createSmtpTestSender(mailTarget),
       }),
       push,
     }
@@ -326,6 +345,26 @@ const sweepPms = async () => {
 };
 const pmSweep = services ? setInterval(sweepPms, 60 * 1000).unref() : undefined;
 void sweepPms();
+
+// Notifications (#413): at the start of a lead's shift, their work due
+// today or overdue reaches the inbox, with one push. The dispatcher below
+// turns the events into rows.
+let sweepingDueWork = false;
+const sweepDue = async () => {
+  if (!services || sweepingDueWork) return;
+  sweepingDueWork = true;
+  try {
+    await sweepDueWork(pool, new Date());
+  } catch (err) {
+    console.error("could not tell leads of due work:", err);
+  } finally {
+    sweepingDueWork = false;
+  }
+};
+const dueWorkSweep = services
+  ? setInterval(sweepDue, 60 * 1000).unref()
+  : undefined;
+void sweepDue();
 
 // Notifications (#413): events become inbox rows within a second, and
 // rows past their 90 days go once at start, then daily (rule 11). New rows
@@ -418,6 +457,7 @@ function shutdown() {
   clearInterval(retentionSweep);
   clearInterval(guestSweep);
   clearInterval(pmSweep);
+  clearInterval(dueWorkSweep);
   clearInterval(notificationDispatch);
   clearInterval(notificationPrune);
   clearInterval(mailDispatch);

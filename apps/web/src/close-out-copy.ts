@@ -114,9 +114,7 @@ export const closeOutCopy = {
 
   // No connection (W4, #145-36). The web never reads Queued.
   offlineBody: t("web.close-out-copy.closeOutCopy.offlineBody"),
-  offlineTitle: t("web.close-out-copy.closeOutCopy.offlineTitle"),
   needsConnection: t("web.close-out-copy.closeOutCopy.needsConnection"),
-  tryAgain: t("web.close-out-copy.closeOutCopy.tryAgain"),
 
   // Waiting for confirmation (P12, #145-34).
   waitingForYou: t("web.closeOut.waitingForYou"),

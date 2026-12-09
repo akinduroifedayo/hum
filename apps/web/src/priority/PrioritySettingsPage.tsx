@@ -385,7 +385,7 @@ export function PrioritySettingsPage({
             >
               <span className="sr-only">{words.loading}</span>
               {[0, 1, 2, 3, 4].map((i) => (
-                <span key={i} className="skeleton" />
+                <span key={i} className="hum-skeleton" />
               ))}
             </div>
           ) : (

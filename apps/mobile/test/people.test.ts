@@ -112,6 +112,7 @@ const grace: PersonWithLink = {
     token: "7Q4M-XK2P-91RD-3FZA",
     expires_at: "2026-12-10T09:00:00.000Z",
   },
+  emailing: null,
 };
 
 const ruth: TakenPerson = {
@@ -257,11 +258,11 @@ describe("people API client", () => {
     };
     const api = (status: number, body: unknown) =>
       peopleApi(SERVER, "t", answer(status, body));
-    assert.deepEqual(await api(201, grace).add(request), {
+    assert.deepEqual(await api(201, grace).add(request, D02), {
       kind: "ok",
       value: grace,
     });
-    assert.deepEqual(await api(200, grace).issueLink("p-3"), {
+    assert.deepEqual(await api(200, grace).issueLink("p-3", D02), {
       kind: "ok",
       value: grace,
     });
@@ -269,7 +270,7 @@ describe("people API client", () => {
       kind: "ok",
       value: sam,
     });
-    assert.deepEqual(await api(200, grace).restore("p-4"), {
+    assert.deepEqual(await api(200, grace).restore("p-4", D02), {
       kind: "ok",
       value: grace,
     });
@@ -286,10 +287,10 @@ describe("people API client", () => {
         c.init.body,
       ]),
       [
-        ["POST", "/api/people", JSON.stringify(request)],
-        ["POST", "/api/people/p-3/link", "{}"],
+        ["POST", `/api/people?site=${D02}`, JSON.stringify(request)],
+        ["POST", `/api/people/p-3/link?site=${D02}`, "{}"],
         ["POST", "/api/people/p-2/end-access", "{}"],
-        ["POST", "/api/people/p-4/restore", "{}"],
+        ["POST", `/api/people/p-4/restore?site=${D02}`, "{}"],
         ["GET", "/api/people/p-2", undefined],
       ],
     );
@@ -301,7 +302,7 @@ describe("people API client", () => {
         SERVER,
         "t",
         answer(409, { error: "email_taken", person: ruth }),
-      ).add(addRequest(newAddForm("Northfield Foods", D02))),
+      ).add(addRequest(newAddForm("Northfield Foods", D02)), D02),
       { kind: "refused", error: { error: "email_taken", person: ruth } },
     );
     assert.deepEqual(
@@ -905,7 +906,7 @@ describe("people copy", () => {
     assert.equal(copy.personScreen.shareReset, "Share reset link");
     assert.equal(copy.linkStep.shared, "Shared");
     assert.equal(
-      copy.addPerson.helper("Grace"),
+      copy.addPerson.helper("Grace", false),
       "You share an invite link with Grace next",
     );
   });

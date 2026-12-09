@@ -388,7 +388,7 @@
   gap: var(--space-md);
   padding: var(--space-md) var(--space-xl);
 }
-.notif-skeleton-icon {
+.hum-skeleton.notif-skeleton-icon {
   width: 20px;
   height: 20px;
   flex-shrink: 0;
@@ -400,57 +400,6 @@
   flex-direction: column;
   gap: var(--space-sm);
   padding-top: var(--space-unit);
-}
-.notif-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-3xl) var(--space-2xl);
-  color: var(--text-secondary);
-  text-align: center;
-}
-.notif-empty > .shell-icon {
-  color: var(--text-muted);
-}
-.notif-empty-title {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: var(--type-title-section-size);
-  font-weight: 600;
-}
-.notif-empty-body {
-  max-width: 320px;
-  margin: 0;
-}
-.notif-error {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-sm);
-  margin: var(--space-md) var(--space-xl);
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-md);
-  background: var(--signal-redline-bg);
-  color: var(--signal-redline-text);
-}
-.notif-error > .shell-icon {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-.notif-error p {
-  margin: 0;
-}
-.notif-error-title {
-  font-weight: 600;
-}
-.notif-link {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font-weight: 600;
-  text-decoration: underline;
-  cursor: pointer;
 }
 .notif-more {
   display: flex;

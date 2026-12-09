@@ -129,6 +129,7 @@ export const conflictsCopy = {
   emptyBody: t("web.conflicts-copy.conflictsCopy.emptyBody"),
   loadFailedTitle: t("web.conflicts-copy.conflictsCopy.loadFailedTitle"),
   loadFailedBody: t("web.conflicts-copy.conflictsCopy.loadFailedBody"),
+  loadOfflineBody: t("web.conflicts-copy.conflictsCopy.loadOfflineBody"),
   offline: (at: string) =>
     t("web.conflicts-copy.conflictsCopy.offline", { at }),
   none: t("web.conflicts-copy.conflictsCopy.none"),

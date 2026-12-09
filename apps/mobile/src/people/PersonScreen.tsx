@@ -71,6 +71,7 @@ import {
   signInLock,
   siteChips,
 } from "./model.ts";
+import { PersonAdded } from "./PersonAdded";
 import { RolesSheet } from "./RolesSheet";
 import {
   ActionRow,
@@ -85,6 +86,7 @@ import {
   SectionTitle,
   shareLink,
 } from "./ui";
+import { useMailOn } from "./useMailOn.ts";
 
 type Working = "link" | "end" | "restore" | "unlock" | "roles" | null;
 
@@ -136,10 +138,13 @@ export function PersonScreen({
   const [detail, setDetail] = useState<PersonDetail | null>(
     () => memory.people.get(id) ?? null,
   );
+  const mailOn = useMailOn(api, site.id);
   const [working, setWorking] = useState<Working>(null);
   const [restoreEndsOn, setRestoreEndsOn] = useState("");
   const [editing, setEditing] = useState<RoleEdit | null>(null);
   const [shared, setShared] = useState(false);
+  // A new link Hum is emailing (#413): its step shows over the page.
+  const [emailed, setEmailed] = useState<PersonWithLink | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const detailRequest = useRef(0);
   const callbacks = useRef({
@@ -265,9 +270,10 @@ export function PersonScreen({
     act(
       "link",
       refusedAction.link,
-      () => api.issueLink(id),
+      () => api.issueLink(id, site.id),
       (result) => {
         keep(result.person);
+        if (result.emailing) return setEmailed(result);
         shareLink(
           linkUrl(server, result.link),
           linkStep.shareTitle(organisation),
@@ -291,7 +297,7 @@ export function PersonScreen({
     act(
       "restore",
       refusedAction.restore,
-      () => api.restore(id, detail?.guest ? restoreEndsOn : undefined),
+      () => api.restore(id, site.id, detail?.guest ? restoreEndsOn : undefined),
       (result) => {
         keep(result.person);
         onRestored(result);
@@ -333,14 +339,14 @@ export function PersonScreen({
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <PeopleHeader
         title={ios ? null : personScreen.title}
-        backLabel={personScreen.back}
+        backLabel={peopleScreen.title}
         onBack={onBack}
       />
       <PinnedBarScope
         bar={
           mayRestore && (!detail.guest || restoreEndsOn >= today) ? (
             <PinnedPrimary
-              helper={personScreen.ended.restoreHelp(first)}
+              helper={personScreen.ended.restoreHelp(first, mailOn)}
               label={personScreen.ended.restore}
               busy={working === "restore"}
               background={background}
@@ -454,6 +460,15 @@ export function PersonScreen({
           onClose={() => {
             if (working !== "roles") setEditing(null);
           }}
+        />
+      ) : null}
+      {emailed ? (
+        <PersonAdded
+          result={emailed}
+          via="link"
+          server={server}
+          organisation={organisation}
+          onDone={() => setEmailed(null)}
         />
       ) : null}
     </View>

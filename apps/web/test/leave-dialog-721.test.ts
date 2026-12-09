@@ -102,6 +102,20 @@ describe("below 768px the leave dialog is a bottom sheet (#721)", () => {
     );
   });
 
+  it("keeps a footer note above the buttons in the reversed column (#745)", () => {
+    // column-reverse draws the highest `order` first, so the note (first in
+    // the DOM, before Keep editing and Discard) needs a higher order than the
+    // buttons (0) to sit on top: note, Discard, Keep editing. The DOM order,
+    // and so Tab order, stays note, Keep editing, Discard.
+    const foot = rule(block, ".at-confirm-sheet .at-dialog-foot");
+    assert.match(foot, /flex-direction:\s*column-reverse/);
+    const note = rule(block, ".at-confirm-sheet .at-dialog-note");
+    const order = Number(note.match(/order:\s*(-?\d+)/)?.[1] ?? 0);
+    assert.ok(order > 0, "the note's order is above the buttons' 0");
+    const buttons = rule(block, ".at-confirm-sheet .at-dialog-foot .hum-btn");
+    assert.doesNotMatch(buttons, /order:/, "buttons keep order 0");
+  });
+
   it("comes after the 640px full-screen dialog rule, so it wins there too", () => {
     const fullScreen = css.indexOf("@media (max-width: 640px)");
     const sheet = css.indexOf(".at-dialog.at-confirm-sheet");

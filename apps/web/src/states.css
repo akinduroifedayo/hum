@@ -81,6 +81,9 @@
   color: var(--text-secondary);
 }
 .state-failed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
   margin-top: var(--space-sm);
 }
 .state-failed.is-centred {
@@ -100,8 +103,15 @@
     color: var(--text-secondary);
   }
 }
+.state-failed.is-centred > .state-failed-actions {
+  justify-content: center;
+}
 .state-failed.is-centred > .hum-pill {
   justify-self: center;
+}
+/* A section's offline note inside an open record keeps space from the content under it. */
+.state-section-offline {
+  margin-bottom: var(--space-md);
 }
 .notif-settings > .state-offline {
   margin-top: var(--space-lg);

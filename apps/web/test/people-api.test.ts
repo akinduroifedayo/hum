@@ -111,23 +111,43 @@ describe("people API client", () => {
       sites: [{ site_id: SITE, roles: ["Technician" as const] }],
       company_role: null,
     };
-    assert.deepEqual(await createPeopleApi(fetchImpl).add(request), {
+    // A server from before #413 sends no `emailing`; it reads as null.
+    assert.deepEqual(await createPeopleApi(fetchImpl).add(request, SITE), {
       ok: true,
-      value: { person: owen, link },
+      value: { person: owen, link, emailing: null },
     });
     assert.deepEqual(sent, [
-      { url: "/api/people", method: "POST", body: request },
+      { url: `/api/people?site=${SITE}`, method: "POST", body: request },
     ]);
+    const mailed = server(201, {
+      person: owen,
+      link,
+      emailing: { to: "owen.clarke@northfieldfoods.example" },
+    });
+    assert.deepEqual(
+      await createPeopleApi(mailed.fetchImpl).add(request, SITE),
+      {
+        ok: true,
+        value: {
+          person: owen,
+          link,
+          emailing: { to: "owen.clarke@northfieldfoods.example" },
+        },
+      },
+    );
   });
 
   it("posts each person action to its own path", async () => {
     const { sent, fetchImpl } = server(200, { person: owen, link });
     const api = createPeopleApi(fetchImpl);
-    await api.issueLink(OWEN);
-    await api.restore(OWEN);
+    await api.issueLink(OWEN, SITE);
+    await api.restore(OWEN, SITE);
     assert.deepEqual(
       sent.map((s) => `${s.method} ${s.url}`),
-      [`POST /api/people/${OWEN}/link`, `POST /api/people/${OWEN}/restore`],
+      [
+        `POST /api/people/${OWEN}/link?site=${SITE}`,
+        `POST /api/people/${OWEN}/restore?site=${SITE}`,
+      ],
     );
     const ended = server(200, owen);
     assert.deepEqual(await createPeopleApi(ended.fetchImpl).endAccess(OWEN), {
@@ -161,12 +181,15 @@ describe("people API client", () => {
       sites: owen.sites,
     };
     const taken = server(409, { error: "email_taken", person: holder });
-    const answer = await createPeopleApi(taken.fetchImpl).add({
-      name: "Owen Clarke",
-      email: "owen.clarke@northfieldfoods.example",
-      sites: [],
-      company_role: "Viewer",
-    });
+    const answer = await createPeopleApi(taken.fetchImpl).add(
+      {
+        name: "Owen Clarke",
+        email: "owen.clarke@northfieldfoods.example",
+        sites: [],
+        company_role: "Viewer",
+      },
+      SITE,
+    );
     assert.deepEqual(answer, {
       ok: false,
       error: { error: "email_taken", person: holder },

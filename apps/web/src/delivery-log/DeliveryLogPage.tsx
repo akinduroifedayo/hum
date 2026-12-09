@@ -840,9 +840,9 @@ function Skeleton({ narrow }: { narrow: boolean }) {
     <ol className="dlog-stacked-list" aria-hidden="true">
       {rows.map((i) => (
         <li key={i} className="dlog-entry is-skeleton">
-          <span className="skeleton" style={{ width: 160 }} />
-          <span className="skeleton" style={{ width: 220 }} />
-          <span className="skeleton" style={{ width: 120 }} />
+          <span className="hum-skeleton" style={{ width: 160 }} />
+          <span className="hum-skeleton" style={{ width: 220 }} />
+          <span className="hum-skeleton" style={{ width: 120 }} />
         </li>
       ))}
     </ol>
@@ -852,22 +852,22 @@ function Skeleton({ narrow }: { narrow: boolean }) {
         {rows.map((i) => (
           <tr key={i} className="dlog-row is-skeleton">
             <td className="dlog-col-when">
-              <span className="skeleton" style={{ width: 36 }} />
+              <span className="hum-skeleton" style={{ width: 36 }} />
             </td>
             <td className="dlog-col-channel">
-              <span className="skeleton" style={{ width: 56 }} />
+              <span className="hum-skeleton" style={{ width: 56 }} />
             </td>
             <td className="dlog-col-event">
-              <span className="skeleton" style={{ width: 170 }} />
+              <span className="hum-skeleton" style={{ width: 170 }} />
             </td>
             <td className="dlog-col-recipient">
-              <span className="skeleton" style={{ width: 120 }} />
+              <span className="hum-skeleton" style={{ width: 120 }} />
             </td>
             <td className="dlog-col-record">
-              <span className="skeleton" style={{ width: 140 }} />
+              <span className="hum-skeleton" style={{ width: 140 }} />
             </td>
             <td>
-              <span className="skeleton" style={{ width: 160 }} />
+              <span className="hum-skeleton" style={{ width: 160 }} />
             </td>
           </tr>
         ))}

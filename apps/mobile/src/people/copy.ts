@@ -9,6 +9,8 @@ import type { Role } from "@hum/session";
 export const peopleScreen = {
   title: t("mobile.people.copy.peopleScreen.title"),
   back: t("mobile.people.copy.peopleScreen.back"),
+  /** The back pill names the screen underneath (#672). */
+  manage: t("mobile.people.copy.peopleScreen.manage"),
   addPerson: t("mobile.people.copy.peopleScreen.addPerson"),
   filter: t("mobile.people.copy.peopleScreen.filter"),
   clearFilter: t("mobile.people.copy.peopleScreen.clearFilter"),
@@ -108,8 +110,13 @@ export const personScreen = {
       t("mobile.people.copy.personScreen.ended.rolesHad", { first }),
     restoredWith: t("mobile.people.copy.personScreen.ended.restoredWith"),
     restore: t("mobile.people.copy.personScreen.ended.restore"),
-    restoreHelp: (first: string) =>
-      t("mobile.people.copy.personScreen.ended.restoreHelp", { first }),
+    /** With mail on, Hum emails the reset link itself (#413). */
+    restoreHelp: (first: string, mailOn: boolean) =>
+      mailOn
+        ? t("mobile.people.copy.personScreen.ended.restoreHelpMailOn", {
+            first,
+          })
+        : t("mobile.people.copy.personScreen.ended.restoreHelp", { first }),
   },
 };
 
@@ -124,6 +131,11 @@ export const endAccess = {
 
 export const addPerson = {
   title: t("mobile.people.copy.addPerson.title"),
+  /** The line over the fields: who sends the invite, by the site's mail state (#413). */
+  intro: (mailOn: boolean) =>
+    mailOn
+      ? t("mobile.people.copy.addPerson.introMailOn")
+      : t("mobile.people.copy.addPerson.intro"),
   cancel: t("mobile.people.copy.addPerson.cancel"),
   close: t("mobile.people.copy.addPerson.close"),
   name: t("mobile.people.copy.addPerson.name"),
@@ -147,10 +159,15 @@ export const addPerson = {
   companyRole: t("mobile.people.copy.addPerson.companyRole"),
   companyApplies: t("mobile.people.copy.addPerson.companyApplies"),
   removeCompanyRole: t("mobile.people.copy.addPerson.removeCompanyRole"),
-  helper: (first: string) =>
-    first
-      ? t("mobile.people.copy.addPerson.helper", { first })
-      : t("mobile.people.copy.addPerson.helper.2"),
+  /** Who sends the invite link next: Hum, with mail on (#413). */
+  helper: (first: string, mailOn: boolean) =>
+    mailOn
+      ? first
+        ? t("mobile.people.copy.addPerson.helperMailOn", { first })
+        : t("mobile.people.copy.addPerson.helperMailOn.2")
+      : first
+        ? t("mobile.people.copy.addPerson.helper", { first })
+        : t("mobile.people.copy.addPerson.helper.2"),
   problems: {
     nameBlank: t("mobile.people.copy.addPerson.problems.nameBlank"),
     emailBlank: t("mobile.people.copy.addPerson.problems.emailBlank"),
@@ -222,6 +239,12 @@ export const linkStep = {
       t("mobile.people.copy.linkStep.invite.body", { first }),
     help: t("mobile.people.copy.linkStep.invite.help"),
     share: t("mobile.people.copy.linkStep.invite.share"),
+    /** Mail on (#413, DESIGN.md L470): the secondary keeps the Copy label; it opens the Share sheet. */
+    copy: t("mobile.people.copy.linkStep.invite.copy"),
+    /** Mail on (#413): Hum emails the invite itself. */
+    emailing: (email: string) =>
+      t("mobile.people.copy.linkStep.invite.emailing", { email }),
+    helpMailOn: t("mobile.people.copy.linkStep.invite.helpMailOn"),
   },
   reset: {
     card: (first: string) =>
@@ -230,6 +253,9 @@ export const linkStep = {
       t("mobile.people.copy.linkStep.reset.body", { first }),
     help: t("mobile.people.copy.linkStep.reset.help"),
     share: t("mobile.people.copy.linkStep.reset.share"),
+    copy: t("mobile.people.copy.linkStep.reset.copy"),
+    emailing: (email: string) =>
+      t("mobile.people.copy.linkStep.reset.emailing", { email }),
   },
   shared: t("mobile.people.copy.linkStep.shared"),
   addAnother: t("mobile.people.copy.linkStep.addAnother"),

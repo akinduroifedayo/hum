@@ -50,6 +50,7 @@ describe("inviting a guest from the phone", () => {
           token: "7Q4M-XK2P-91RD-3FZA",
           expires_at: "2026-12-14T00:00:00Z",
         },
+        emailing: null,
       },
     });
     assert.deepEqual(

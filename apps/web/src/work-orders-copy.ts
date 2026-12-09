@@ -132,8 +132,12 @@ export const workOrdersCopy = {
   sendGuestInvite: t("web.work-orders-copy.workOrdersCopy.sendGuestInvite"),
   cancelGuestInvite: t("web.work-orders-copy.workOrdersCopy.cancelGuestInvite"),
   copyInviteLink: t("web.work-orders-copy.workOrdersCopy.copyInviteLink"),
+  guestEmailing: (email: string) =>
+    t("web.work-orders-copy.workOrdersCopy.guestEmailing", { email }),
   guestInvited: (name: string) =>
     t("web.work-orders-copy.workOrdersCopy.guestInvited", { name }),
+  guestInvitedMailOn: (name: string) =>
+    t("web.work-orders-copy.workOrdersCopy.guestInvitedMailOn", { name }),
   guestAlready: (name: string) =>
     t("web.work-orders-copy.workOrdersCopy.guestAlready", { name }),
   guestEmailTaken: t("web.work-orders-copy.workOrdersCopy.guestEmailTaken"),
@@ -229,6 +233,11 @@ export const workOrdersCopy = {
     t("web.work-orders-copy.workOrdersCopy.openFailedTitle", { code }),
   openFailedBody: (code: string) =>
     t("web.work-orders-copy.workOrdersCopy.openFailedBody", { code }),
+  openOfflineBody: (code: string) =>
+    t("web.work-orders-copy.workOrdersCopy.openOfflineBody", { code }),
+  listOfflineBody: t("web.work-orders-copy.workOrdersCopy.listOfflineBody"),
+  listOfflineBodyAt: (at: string) =>
+    t("web.work-orders-copy.workOrdersCopy.listOfflineBodyAt", { at }),
   lastTried: (time: string) =>
     t("web.work-orders-copy.workOrdersCopy.lastTried", { time }),
   thisWorkOrder: t("web.work-orders-copy.workOrdersCopy.thisWorkOrder"),

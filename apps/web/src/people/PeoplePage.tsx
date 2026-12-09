@@ -300,11 +300,14 @@ function PeopleTray({
               <ul aria-busy="true" aria-label={peopleCopy.loading}>
                 {peopleStyle.web.skeleton.rowWidths.map((w) => (
                   <li key={w} className="person-row is-skeleton">
-                    <span className="skeleton is-avatar-row" />
+                    <span className="hum-skeleton is-avatar-row" />
                     <span className="person-row-text">
-                      <span className="skeleton" style={{ width: `${w}%` }} />
                       <span
-                        className="skeleton"
+                        className="hum-skeleton"
+                        style={{ width: `${w}%` }}
+                      />
+                      <span
+                        className="hum-skeleton"
                         style={{
                           width: `${w - peopleStyle.web.skeleton.rowMetaWidthOffset}%`,
                         }}

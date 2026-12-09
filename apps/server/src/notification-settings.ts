@@ -18,7 +18,7 @@ import {
 } from "@hum/session";
 import pg, { type Pool } from "pg";
 import { actAs, mayDo, rolesAt, rolesOf, siteVisibleTo } from "./access.ts";
-import { hasInbox } from "./notification-inbox.ts";
+import { DUE_ROW_GONE, hasInbox } from "./notification-inbox.ts";
 import {
   crewsAt,
   type PersonNotificationSetting,
@@ -145,7 +145,9 @@ export function createNotificationSettingsService({
         push: mine.push,
         email: mine.email,
         site_push: base.push,
-        site_email: hasMail && base.email,
+        // What they get without a choice of their own: due work emails
+        // only on their own choice (#748), whatever the site's default.
+        site_email: effectiveChannels(kind, {}, site.defaults, hasMail).email,
         chosen: chosen ? { ...chosen } : null,
       };
     });
@@ -153,8 +155,9 @@ export function createNotificationSettingsService({
     const at = now();
     const until = quietUntil(quiet, at);
     const held = await pool.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM notification
-       WHERE person_id = $1 AND push_held_at IS NOT NULL AND read_at IS NULL`,
+      `SELECT count(*)::int AS n FROM notification n
+       WHERE n.person_id = $1 AND n.push_held_at IS NOT NULL AND n.read_at IS NULL
+         AND NOT (n.kind = 'work_due' AND ${DUE_ROW_GONE})`,
       [personId],
     );
     return {

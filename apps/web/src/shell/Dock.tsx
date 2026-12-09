@@ -394,6 +394,7 @@ export type ShellPage =
   | "close-out"
   | "request-links"
   | "crews"
+  | "mail-service"
   | "conflicts"
   | "notifications"
   | "notification-settings"

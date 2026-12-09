@@ -3,7 +3,6 @@ import {
   type AiSettingsView,
   afterFeatureSave,
   aiFeatureRows,
-  aiFeatures,
   aiOverviewCopy,
   aiSummary,
   languageLabel,
@@ -18,11 +17,10 @@ import {
   siteToggleRequest,
   spokenText,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
-  type DimensionValue,
   ScrollView,
   StyleSheet,
   Switch,
@@ -41,17 +39,12 @@ import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
 import { Radio, SheetButton, SheetSection } from "../shell/SiteSheet";
+import { SkeletonBars } from "../shell/states";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, useShell } from "../shell/ui";
 import { sitesApi } from "../sites/api.ts";
 import { RETRY_MS, type Reach } from "../sites/list.ts";
-import {
-  Banner,
-  BarButton,
-  BarIcon,
-  NoConnectionBanner,
-  ScreenBar,
-} from "../sites/ui";
+import { Banner, NoConnectionBanner, ScreenBar } from "../sites/ui";
 import { aiApi } from "./api.ts";
 import { aiCopy } from "./copy.ts";
 import {
@@ -328,17 +321,7 @@ export function AiSettingsScreen({
       <ScreenBar
         kind="screen"
         title={ios ? null : aiCopy.title}
-        leading={
-          ios ? (
-            <BarButton
-              label={aiCopy.manage}
-              icon="chevron-left"
-              onPress={onClose}
-            />
-          ) : (
-            <BarIcon label={aiCopy.back} icon="arrow-left" onPress={onClose} />
-          )
-        }
+        back={{ label: aiCopy.manage, onPress: onClose }}
       />
       {!ios && status.notice === "no-connection" ? (
         <NoConnectionBanner body={offlineBody} action={retryOffline} />
@@ -382,7 +365,7 @@ export function AiSettingsScreen({
           />
         ) : null}
         {load.kind === "loading" && connected ? (
-          <SettingsSkeleton stacked={large} />
+          <SkeletonBars shape="settings" label={aiCopy.loading} />
         ) : null}
         {view && summary ? (
           <>
@@ -637,63 +620,6 @@ function ValueRow({
   );
 }
 
-function SettingsSkeleton({ stacked }: { stacked: boolean }) {
-  const { colors, platform } = useShell();
-  const bar = (width: DimensionValue) => (
-    <View
-      style={[
-        styles.skeletonBar,
-        { width, backgroundColor: colors.surfaceSubtle },
-      ]}
-    />
-  );
-  const rowHeight = { minHeight: touchTarget[platform].size + 8 };
-  const switchRow = [stacked ? styles.stackedRow : styles.row, rowHeight];
-  return (
-    <View
-      accessible
-      accessibilityLabel={spokenText(aiCopy.loading)}
-      accessibilityLiveRegion="polite"
-      accessibilityState={{ busy: true }}
-    >
-      <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={styles.skeletonGroups}
-      >
-        <View style={[styles.stackedRow, { backgroundColor: colors.surface }]}>
-          {bar("50%")}
-          {bar("75%")}
-        </View>
-        <SheetSection title={aiCopy.providerGroup} first>
-          <View style={switchRow}>
-            <View style={stacked ? undefined : styles.rowText}>
-              {bar("55%")}
-            </View>
-            {bar(spacing["2xl"])}
-          </View>
-          <View style={[styles.stackedRow, rowHeight]}>
-            {bar("35%")}
-            {bar("60%")}
-            {bar("80%")}
-          </View>
-        </SheetSection>
-        <SheetSection title={aiCopy.features}>
-          {aiFeatures.map((feature) => (
-            <View key={feature} style={switchRow}>
-              <View style={[!stacked && styles.rowText, styles.skeletonLines]}>
-                {bar("60%")}
-                {bar("85%")}
-              </View>
-              {bar(spacing["2xl"])}
-            </View>
-          ))}
-        </SheetSection>
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   iosBody: { paddingHorizontal: spacing.lg, gap: spacing.lg },
   androidBody: { paddingTop: spacing.sm, gap: spacing.lg },
@@ -716,7 +642,4 @@ const styles = StyleSheet.create({
   },
   rowText: { flex: 1, flexShrink: 1 },
   leadingSwitch: { alignSelf: "flex-start" },
-  skeletonGroups: { gap: spacing.lg },
-  skeletonLines: { gap: spacing.unit },
-  skeletonBar: { height: spacing.sm, borderRadius: radius.xs },
 });

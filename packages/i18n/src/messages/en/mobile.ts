@@ -38,7 +38,6 @@ export const mobile = {
   "mobile.comments.save": "Save edit",
   "mobile.comments.send": "Send to requester",
   "mobile.comments.comment": "Comment",
-  "mobile.comments.loadFailed": "Comments didn’t load.",
   "mobile.comments.loading": "Loading comments",
   "mobile.comments.empty": "No comments yet",
   "mobile.comments.confirmWithdraw": "Withdraw this comment?",
@@ -400,6 +399,7 @@ export const mobile = {
   "mobile.cost.CostReadout.correct": "Correct",
   "mobile.cost.correct.title": "Correct cost line",
   "mobile.cost.correct.cancel": "Cancel",
+  "mobile.cost.correct.close": "Close",
   "mobile.cost.correct.save": "Save correction",
   "mobile.cost.time.loading": "Loading time entries…",
   "mobile.cost.time.offline":
@@ -466,7 +466,6 @@ export const mobile = {
   "mobile.cost.CostReadout.title": "Cost",
   "mobile.cost.CostReadout.all": "All",
   "mobile.cost.CostReadout.kindLines": "{kind} · {value} lines",
-  "mobile.cost.CostReadout.clearKind": "Remove filter {kind}",
   "mobile.cost.CostReadout.empty": "No cost yet",
   "mobile.cost.CostReadout.emptyKind": "No {kind} lines",
   "mobile.cost.CostReadout.noRate": "No rate",
@@ -598,7 +597,7 @@ export const mobile = {
   "mobile.assets.copy.assetCopy.mainPhoto": "Main photo",
   "mobile.assets.copy.assetCopy.chooseMainPhoto": "Choose main photo",
   "mobile.assets.copy.assetCopy.changeMainPhoto": "Change main photo",
-  "mobile.assets.copy.assetCopy.useMainPhoto": "Use as main photo",
+  "mobile.assets.copy.assetCopy.useMainPhoto": "Use this photo",
   "mobile.assets.copy.assetCopy.clearMainPhoto": "Clear main photo",
   "mobile.assets.copy.assetCopy.uploadMainPhoto": "Upload a photo",
   "mobile.assets.copy.assetCopy.mainPhotoChosen": "Main photo saved",
@@ -1997,6 +1996,7 @@ export const mobile = {
   "mobile.locations.copy.movePicker.moved": "{name} moved to {into}.",
   "mobile.people.copy.peopleScreen.title": "People & roles",
   "mobile.people.copy.peopleScreen.back": "Back",
+  "mobile.people.copy.peopleScreen.manage": "Manage",
   "mobile.people.copy.peopleScreen.addPerson": "Add person",
   "mobile.people.copy.peopleScreen.filter": "Filter name or email",
   "mobile.people.copy.peopleScreen.clearFilter": "Clear filter",
@@ -2073,6 +2073,8 @@ export const mobile = {
   "mobile.people.copy.personScreen.ended.restore": "Restore access",
   "mobile.people.copy.personScreen.ended.restoreHelp":
     "{first} sets a new password from a reset link you share next",
+  "mobile.people.copy.personScreen.ended.restoreHelpMailOn":
+    "{first} sets a new password from a reset link Hum emails next",
   "mobile.people.copy.endAccess.title": "End {name}’s access?",
   "mobile.people.copy.endAccess.body":
     "{first} is signed out everywhere: at once on devices that are online, the next time the others connect. Unsynced work stays on the phone. {first2}’s work and history stay.",
@@ -2080,6 +2082,10 @@ export const mobile = {
   "mobile.people.copy.endAccess.confirm": "End access",
   "mobile.people.copy.endAccess.keep": "Keep access",
   "mobile.people.copy.addPerson.title": "Add person",
+  "mobile.people.copy.addPerson.intro":
+    "You’ll get an invite link to share. They set their own password.",
+  "mobile.people.copy.addPerson.introMailOn":
+    "Hum emails them an invite link. They set their own password.",
   "mobile.people.copy.addPerson.cancel": "Cancel",
   "mobile.people.copy.addPerson.close": "Close",
   "mobile.people.copy.addPerson.name": "Full name",
@@ -2102,6 +2108,10 @@ export const mobile = {
   "mobile.people.copy.addPerson.helper":
     "You share an invite link with {first} next",
   "mobile.people.copy.addPerson.helper.2": "You share an invite link next",
+  "mobile.people.copy.addPerson.helperMailOn":
+    "Hum emails {first} an invite link next",
+  "mobile.people.copy.addPerson.helperMailOn.2":
+    "Hum emails an invite link next",
   "mobile.people.copy.addPerson.problems.nameBlank": "Enter their full name.",
   "mobile.people.copy.addPerson.problems.emailBlank": "Enter their email.",
   "mobile.people.copy.addPerson.problems.noRole": "Pick at least one role.",
@@ -2151,12 +2161,20 @@ export const mobile = {
   "mobile.people.copy.linkStep.invite.help":
     "The link works once, for 7 days. Hum emails invites itself once this site has a mail service set up.",
   "mobile.people.copy.linkStep.invite.share": "Share invite link",
+  "mobile.people.copy.linkStep.invite.copy": "Copy invite link",
+  "mobile.people.copy.linkStep.invite.emailing":
+    "Hum is emailing the invite to {email}.",
+  "mobile.people.copy.linkStep.invite.helpMailOn":
+    "The link works once, for 7 days.",
   "mobile.people.copy.linkStep.reset.card": "Send {first} this reset link",
   "mobile.people.copy.linkStep.reset.body":
     "Send it yourself by message or email. {first} opens it, sets a new password and signs in.",
   "mobile.people.copy.linkStep.reset.help":
     "The link works once, for 24 hours.",
   "mobile.people.copy.linkStep.reset.share": "Share reset link",
+  "mobile.people.copy.linkStep.reset.copy": "Copy password reset link",
+  "mobile.people.copy.linkStep.reset.emailing":
+    "Hum is emailing a reset link to {email}.",
   "mobile.people.copy.linkStep.shared": "Shared",
   "mobile.people.copy.linkStep.addAnother": "Add another person",
   "mobile.people.copy.linkStep.shareTitle": "Join {organisation} on Hum",
@@ -2306,6 +2324,7 @@ export const mobile = {
   "mobile.labour.scheduled": "{rate} from {date}",
   "mobile.labour.hourly": "Rate per hour",
   "mobile.labour.from": "From",
+  "mobile.labour.appliesFrom": "Applies from",
   "mobile.labour.useDate": "Use date",
   "mobile.labour.useDefault": "Use default rate",
   "mobile.labour.save": "Save rate",
@@ -2466,6 +2485,7 @@ export const mobile = {
     "Connect to the internet once to open it. You can keep working at {current}.",
   "mobile.sites.copy.notOnDevice.ok": "OK",
   "mobile.sites.copy.bar.backTo": "Back to {parent}",
+  "mobile.sites.copy.bar.back": "Back",
   "mobile.sites.copy.sitesScreen.title": "Sites",
   "mobile.sites.copy.sitesScreen.back": "Back",
   "mobile.sites.copy.sitesScreen.manage": "Manage",
@@ -2586,8 +2606,6 @@ export const mobile = {
     "Scheduled {codeOf} for {dayLabel} · {shiftName}.",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.moveWithReason.3":
     "Saved {codeOf} for {dayLabel}; it isn’t Scheduled yet.",
-  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.title":
-    "Planner’s week",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.back.label":
     "Work orders",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen": "Planner’s week",
@@ -3119,6 +3137,8 @@ export const mobile = {
     "Or when their last assigned work order is closed, whichever comes first.",
   "mobile.work-orders.copy.workOrderCopy.sendGuestInvite": "Invite guest",
   "mobile.work-orders.copy.workOrderCopy.shareGuestInvite": "Share invite link",
+  "mobile.work-orders.copy.workOrderCopy.guestEmailing":
+    "Hum is emailing the invite to {email}.",
   "mobile.work-orders.copy.workOrderCopy.guestInviteShared":
     "Invite link shared",
   "mobile.work-orders.copy.workOrderCopy.guestInvited":
@@ -3417,8 +3437,7 @@ export const mobile = {
   "mobile.work-orders.copy.checklistCopy.unavailableBody":
     "This phone hasn’t saved this checklist yet. Reconnect once to get it; then it works with no signal.",
   "mobile.work-orders.copy.checklistCopy.loading": "Getting the checklist",
-  "mobile.work-orders.copy.checklistCopy.errorTitle":
-    "Couldn’t get the checklist",
+  "mobile.work-orders.copy.checklistCopy.errorTitle": "Couldn’t load checklist",
   "mobile.work-orders.copy.checklistCopy.errorBody":
     "Hum couldn’t be reached. Check the connection and try again.",
   "mobile.work-orders.copy.checklistCopy.tryAgain": "Try again",
@@ -3886,6 +3905,8 @@ export const mobile = {
     "A planner rejected this request before your change arrived. A decided request can’t change.",
   "mobile.work-orders.otherCost.open": "Add other cost",
   "mobile.work-orders.otherCost.title": "Other cost",
+  "mobile.work-orders.otherCost.close": "Close",
+  "mobile.work-orders.WorkOrdersScreen.more": "More",
   "mobile.work-orders.otherCost.add": "Add",
   "mobile.work-orders.otherCost.description": "What was it for?",
   "mobile.work-orders.otherCost.amount": "Amount ({currency})",

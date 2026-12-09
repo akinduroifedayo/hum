@@ -8,6 +8,8 @@ export const notOnDevice = {
 
 export const bar = {
   backTo: (parent: string) => t("mobile.sites.copy.bar.backTo", { parent }),
+  /** The back pill's middle step, when the parent's name doesn't fit. */
+  back: t("mobile.sites.copy.bar.back"),
 };
 
 export const sitesScreen = {

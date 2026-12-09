@@ -21,6 +21,7 @@ import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { auditCopy } from "../audit-copy.ts";
 import { closeOutSettingsCopy } from "../close-out-settings-copy.ts";
 import { holdReasonsCopy } from "../hold-reasons-copy.ts";
+import { MailServiceTrayRow } from "../mail-service/MailServiceTray.tsx";
 import { peopleCopy } from "../people-copy.ts";
 import { priorityCopy } from "../priority-copy.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
@@ -102,7 +103,8 @@ export function SettingsTray({
     | "hold-reasons"
     | "close-out"
     | "request-links"
-    | "crews";
+    | "crews"
+    | "mail-service";
   organisation: string;
   siteName: string;
   count: number | null;
@@ -298,6 +300,7 @@ export function SettingsTray({
               </>,
             )
           : null}
+        <MailServiceTrayRow current={current === "mail-service"} />
         <p className="settings-group">{sitesCopy.you}</p>
         <button
           type="button"
@@ -409,16 +412,16 @@ function PanelSkeleton() {
   return (
     <div className="panel-skeleton" aria-hidden="true">
       <div className="panel-head">
-        <span className="skeleton is-tile" />
-        <span className="skeleton" style={{ width: 150 }} />
-        <span className="skeleton" style={{ width: 110 }} />
-        <span className="skeleton is-button" />
+        <span className="hum-skeleton is-tile" />
+        <span className="hum-skeleton" style={{ width: 150 }} />
+        <span className="hum-skeleton" style={{ width: 110 }} />
+        <span className="hum-skeleton is-button" />
       </div>
       <div className="panel-rows">
         {[60, 100, 84, 40, 30].map((w) => (
           <div key={w}>
-            <span className="skeleton" style={{ width: 64 }} />
-            <span className="skeleton" style={{ width: w }} />
+            <span className="hum-skeleton" style={{ width: 64 }} />
+            <span className="hum-skeleton" style={{ width: w }} />
           </div>
         ))}
       </div>
@@ -715,24 +718,36 @@ export function SitesPage({
                   ? skeletonRows.map((i) => (
                       <tr key={i} className="is-skeleton">
                         <td>
-                          <span className="skeleton" style={{ width: "80%" }} />
+                          <span
+                            className="hum-skeleton"
+                            style={{ width: "80%" }}
+                          />
                         </td>
                         <td>
                           <span
-                            className="skeleton"
+                            className="hum-skeleton"
                             style={{
                               width: ["60%", "70%", "45%", "90%", "40%"][i],
                             }}
                           />
                         </td>
                         <td>
-                          <span className="skeleton" style={{ width: "75%" }} />
+                          <span
+                            className="hum-skeleton"
+                            style={{ width: "75%" }}
+                          />
                         </td>
                         <td>
-                          <span className="skeleton" style={{ width: "50%" }} />
+                          <span
+                            className="hum-skeleton"
+                            style={{ width: "50%" }}
+                          />
                         </td>
                         <td className="is-number">
-                          <span className="skeleton" style={{ width: "40%" }} />
+                          <span
+                            className="hum-skeleton"
+                            style={{ width: "40%" }}
+                          />
                         </td>
                         {compact ? <td className="sites-chevron" /> : null}
                       </tr>

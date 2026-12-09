@@ -13,7 +13,7 @@ import { Field, FieldGroup, Note, useBackground } from "../auth/ui";
 import { SheetInsets, useBottomInset, useTopInset } from "../shell/frame";
 import { touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
+import { BarButton, ScreenBar } from "../sites/ui";
 import { locationForm, renameDialog } from "./copy.ts";
 import type { EditResult } from "./store.ts";
 
@@ -71,17 +71,11 @@ export function LocationForm({
           <ScreenBar
             kind="sheet"
             title={locationForm.title}
-            leading={
-              ios ? (
-                <BarButton label={locationForm.cancel} onPress={onCancel} />
-              ) : (
-                <BarIcon
-                  label={locationForm.close}
-                  icon="close"
-                  onPress={onCancel}
-                />
-              )
-            }
+            dismiss={{
+              cancel: locationForm.cancel,
+              close: locationForm.close,
+              onPress: onCancel,
+            }}
             trailing={
               <BarButton
                 label={locationForm.add}

@@ -621,7 +621,7 @@ export function TimeEntryDialog({
             <div role="status">
               <span className="sr-only">{words.timeCategoriesLoading}</span>
               <span
-                className="skeleton wo-time-category-skeleton"
+                className="hum-skeleton wo-time-category-skeleton"
                 aria-hidden="true"
               />
             </div>

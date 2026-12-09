@@ -106,6 +106,15 @@ describe("inviting a guest", () => {
       },
     });
     assert.equal(invited.guest.name, "Kai Brandt");
+    assert.equal(invited.emailing, null);
+    assert.deepEqual(
+      parseGuestInvited({
+        guest,
+        link: invited.link,
+        emailing: { to: "kai@example.com" },
+      }).emailing,
+      { to: "kai@example.com" },
+    );
     assert.throws(() =>
       parseGuestInvited({
         guest,
