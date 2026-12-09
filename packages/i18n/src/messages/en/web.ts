@@ -4963,6 +4963,7 @@ export const web = {
   "web.labour.working": "Working…",
   "web.labour.peopleCount": { one: "{count} person", other: "{count} people" },
   "web.notifications.title": "Notifications",
+  "web.notifications.hum": "Hum",
   "web.notifications.bellLabel": "Notifications, {unread} unread",
   "web.notifications.close": "Close",
   "web.notifications.markAllRead": "Mark all read",

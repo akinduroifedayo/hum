@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { updateRecord, withActor } from "@hum/db";
-import { isPushMode, notificationWhat, type PushMode } from "@hum/session";
+import { isPushMode, notificationPushBody, type PushMode } from "@hum/session";
 import type { Pool } from "pg";
 import { heldAt, mayDo, rolesOf } from "./access.ts";
 import type { Identity } from "./auth.ts";
@@ -140,7 +140,7 @@ export function wakeText(view: NotificationView): WakeText {
     title: clip(title, TITLE_MAX),
     // A push has no who line, so a mention or comment names its writer here.
     body: clip(
-      notificationWhat(view.what.kind, {
+      notificationPushBody(view.what.kind, {
         ...view.what.params,
         who: view.actor?.name ?? null,
       }),

@@ -37,6 +37,8 @@ export type NewEvent = EventRecord & {
   recordId: string;
   /** Ids and short codes only: never notes, costs, photos or a requester's details (rule 8). */
   payload?: Record<string, Json>;
+  /** When it happened, for a sweep that runs on its own clock; else now. */
+  at?: Date;
 } & (
     | { siteId: string; organisationId?: never }
     | { siteId: null; organisationId: string }
@@ -54,11 +56,13 @@ export async function emitEvent(
   const entry: NotificationEvent = NOTIFICATION_EVENTS[event.kind];
   await tx.client.query(
     `INSERT INTO hum_event (organisation_id, site_id, kind, record_table, record_id,
-                            actor, actor_person_id, actor_role, source, made_offline, payload)
+                            actor, actor_person_id, actor_role, source, made_offline, payload,
+                            created_at)
      SELECT scope.organisation_id, scope.site_id, $2, $3, $4::uuid, a.actor,
             (SELECT p.id FROM person p WHERE p.id::text = a.actor),
             NULLIF(current_setting('hum.actor_role', true), ''),
-            a.source, coalesce(current_setting('hum.made_offline', true) = 'true', false), $5::jsonb
+            a.source, coalesce(current_setting('hum.made_offline', true) = 'true', false), $5::jsonb,
+            coalesce($7::timestamptz, now())
      FROM (SELECT organisation_id, id AS site_id FROM site WHERE id = $1::uuid
            UNION ALL
            SELECT $6::uuid, NULL::uuid WHERE $1::uuid IS NULL) scope,
@@ -72,6 +76,7 @@ export async function emitEvent(
       event.recordId,
       JSON.stringify(event.payload ?? {}),
       event.organisationId ?? null,
+      event.at ?? null,
     ],
   );
 }
