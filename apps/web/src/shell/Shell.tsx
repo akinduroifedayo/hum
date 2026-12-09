@@ -11,7 +11,9 @@ import {
   type Site,
 } from "@hum/session";
 import {
+  type ContextType,
   type KeyboardEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useId,
@@ -91,6 +93,14 @@ import { RowMenu } from "../locations/RowMenu.tsx";
 import { useAssets } from "../locations/useAssets.ts";
 import { useLocations } from "../locations/useLocations.ts";
 import type { LocationsApi } from "../locations-api.ts";
+import { MailServicePage } from "../mail-service/MailServicePage.tsx";
+import { MailServiceTrayContext } from "../mail-service/MailServiceTray.tsx";
+import {
+  createMailServiceApi,
+  type MailServiceView,
+} from "../mail-service-api.ts";
+import { mailServiceCopy } from "../mail-service-copy.ts";
+import { mailServiceTray, mayManageMail } from "../mail-service-model.ts";
 import { MeterRail, MeterSummaryLine } from "../meters/MeterScreens.tsx";
 import { useMeters } from "../meters/useMeters.ts";
 import { NotificationSettingsPage } from "../notifications/NotificationSettingsPage.tsx";
@@ -504,6 +514,19 @@ export function Shell({
   const onRequestLinks = mayRequestLinks
     ? () => setPage("request-links")
     : undefined;
+  // Settings › Mail service (#413) is an Admin's, like AI settings.
+  const mailServiceApi = useMemo(() => createMailServiceApi(), []);
+  const mayMail = mayManageMail(session);
+  const lostMail = page === "mail-service" && !mayMail;
+  const mailSiteWas = useRef(site.id);
+  useEffect(() => {
+    if (lostMail) {
+      if (mailSiteWas.current === site.id)
+        notify(mailServiceCopy.lostAccess(site.name));
+      setPage(managesSites(session) ? "sites" : "assets");
+    }
+    mailSiteWas.current = site.id;
+  }, [lostMail, notify, session, site.id, site.name, setPage]);
   const [workOrderOpening, setWorkOrderOpening] = useState<string | null>(null);
   const openWorkOrder = useCallback(
     (id: string) => {
@@ -533,6 +556,7 @@ export function Shell({
                       page === "delivery-log") &&
                       !mayNotificationDefaults) ||
                     (page === "ai" && !mayAi) ||
+                    (page === "mail-service" && !mayMail) ||
                     (page === "priority" && !mayPriority) ||
                     (page === "hold-reasons" && !mayPriority) ||
                     (page === "close-out" && !mayPriority) ||
@@ -543,6 +567,37 @@ export function Shell({
                     ? "sites"
                     : "assets"
                   : page;
+  // The tray's Mail service meta (#413): read while a tray page shows; the
+  // mail page itself reports every answer through onMailStatus, and a failed
+  // load there (offline before the settings load) clears it: setup unknown.
+  const [mailTray, setMailTray] = useState<{
+    siteId: string;
+    meta: string | null;
+  } | null>(null);
+  const onMailStatus = useCallback(
+    (view: MailServiceView | null) =>
+      setMailTray({ siteId: site.id, meta: mailServiceTray(view) }),
+    [site.id],
+  );
+  const readsMailTray =
+    mayMail &&
+    (settings === "sites" ||
+      settings === "ai" ||
+      settings === "priority" ||
+      settings === "hold-reasons" ||
+      settings === "close-out" ||
+      settings === "request-links" ||
+      settings === "crews");
+  useEffect(() => {
+    if (!readsMailTray) return;
+    let live = true;
+    void mailServiceApi.read(site.id).then((result) => {
+      if (live && result.ok) onMailStatus(result.value);
+    });
+    return () => {
+      live = false;
+    };
+  }, [readsMailTray, mailServiceApi, site.id, onMailStatus]);
   // Names for a work order plan clash in the Inbox: people, shifts, crews (#157).
   const [planNames, setPlanNames] = useState<ReadonlyMap<string, string>>(
     () => new Map(),
@@ -627,13 +682,15 @@ export function Shell({
     siteId: string;
     channel: "email" | null;
     mailEnabled: boolean;
+    back: ShellPage;
   } | null>(null);
   const openDeliveryLog = (
     mailEnabled: boolean,
     channel: "email" | null = null,
+    back: ShellPage = "notification-defaults",
   ) => {
     if (!mayNotificationDefaults) return;
-    setDeliveryLog({ siteId: site.id, channel, mailEnabled });
+    setDeliveryLog({ siteId: site.id, channel, mailEnabled, back });
     setPage("delivery-log");
   };
   const clearRequestsOpening = useCallback(() => setRequestsOpening(false), []);
@@ -1289,11 +1346,22 @@ export function Shell({
     />
   );
 
+  const mailTrayRow = useMemo(
+    () =>
+      mayMail
+        ? {
+            meta: mailTray?.siteId === site.id ? mailTray.meta : null,
+            onOpen: () => guard(() => setPage("mail-service")),
+          }
+        : null,
+    [mayMail, mailTray, site.id, guard, setPage],
+  );
+
   return (
     <AuditContext.Provider value={auditContext}>
-      <ReviewContext.Provider value={reviewContext}>
+      <ShellContexts review={reviewContext} mailTray={mailTrayRow}>
         <div
-          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "crews" || settings === "labour" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "crews" || settings === "labour" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
@@ -1405,7 +1473,9 @@ export function Shell({
               initialChannel={
                 deliveryLog?.siteId === site.id ? deliveryLog.channel : null
               }
-              onBack={() => setPage("notification-defaults")}
+              onBack={() =>
+                setPage(deliveryLog?.back ?? "notification-defaults")
+              }
               onOpenRecord={openDeliveryLogRecord}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
@@ -1500,6 +1570,63 @@ export function Shell({
                   : undefined,
               }}
               onDirty={dirtyFor.ai}
+              onSignedOut={sites.onSitesChanged}
+              onRefused={sites.onSitesChanged}
+            />
+          ) : settings === "mail-service" && mayMail ? (
+            <MailServicePage
+              key={site.id}
+              session={session}
+              organisation={sites.organisation}
+              api={mailServiceApi}
+              timeZone={site.time_zone}
+              online={sites.online}
+              layout={layout}
+              notify={notify}
+              nav={{
+                onSites: managesSites(session)
+                  ? () => guard(() => setPage("sites"))
+                  : undefined,
+                onPeople: mayPeople
+                  ? () => guard(() => setPage("people"))
+                  : undefined,
+                onAssetTypes: () => guard(() => setPage("asset-types")),
+                onAudit: mayTrail
+                  ? () => guard(() => openTrail(null))
+                  : undefined,
+                onAi: mayAi ? () => guard(() => setPage("ai")) : undefined,
+                onPriority: mayPriority
+                  ? () => guard(() => setPage("priority"))
+                  : undefined,
+                onHoldReasons: mayPriority
+                  ? () => guard(() => setPage("hold-reasons"))
+                  : undefined,
+                onCloseOut: mayPriority
+                  ? () => guard(() => setPage("close-out"))
+                  : undefined,
+                onRequestLinks: onRequestLinks
+                  ? () => guard(onRequestLinks)
+                  : undefined,
+                onCrews: mayCrews
+                  ? () => guard(() => setPage("crews"))
+                  : undefined,
+                onLabour: mayLabour
+                  ? () => guard(() => setPage("labour"))
+                  : undefined,
+                onNotificationDefaults: mayNotificationDefaults
+                  ? () => guard(() => setPage("notification-defaults"))
+                  : undefined,
+              }}
+              onStatus={onMailStatus}
+              onOpenDeliveryLog={
+                mayNotificationDefaults
+                  ? () =>
+                      guard(() =>
+                        openDeliveryLog(true, "email", "mail-service"),
+                      )
+                  : undefined
+              }
+              onDirty={dirtyFor["mail-service"]}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
             />
@@ -1902,7 +2029,10 @@ export function Shell({
                               locationId,
                             );
                             return r.ok
-                              ? { ok: true, value: ownerDocumentsList(r.value) }
+                              ? {
+                                  ok: true,
+                                  value: ownerDocumentsList(r.value),
+                                }
                               : r;
                           }}
                           online={sites.online}
@@ -1975,7 +2105,26 @@ export function Shell({
           ) : null}
           <Toast message={toast} onDone={clearToast} />
         </div>
-      </ReviewContext.Provider>
+      </ShellContexts>
     </AuditContext.Provider>
+  );
+}
+
+/** The review and tray-row contexts, together so the tree keeps its depth. */
+function ShellContexts({
+  review,
+  mailTray,
+  children,
+}: {
+  review: ReviewContextValue;
+  mailTray: ContextType<typeof MailServiceTrayContext>;
+  children: ReactNode;
+}) {
+  return (
+    <ReviewContext.Provider value={review}>
+      <MailServiceTrayContext.Provider value={mailTray}>
+        {children}
+      </MailServiceTrayContext.Provider>
+    </ReviewContext.Provider>
   );
 }

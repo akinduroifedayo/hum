@@ -9,7 +9,7 @@ export type Result<T, E> =
 
 export type Request = (
   | { method: "GET" }
-  | { method: "POST" | "PATCH" | "PUT"; body?: unknown }
+  | { method: "POST" | "PATCH" | "PUT" | "DELETE"; body?: unknown }
 ) & { signal?: AbortSignal };
 
 export type Fetch = typeof fetch;
