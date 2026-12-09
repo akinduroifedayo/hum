@@ -268,6 +268,8 @@ export function kindIcon(
       return "at";
     case "work_commented":
       return "comment";
+    case "work_due":
+      return "today";
     default:
       return "inbox";
   }

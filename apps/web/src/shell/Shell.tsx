@@ -1991,6 +1991,7 @@ export function Shell({
                         asset={asset}
                         assets={assets}
                         timeZone={site.time_zone}
+                        online={sites.online}
                         onOpenWorkOrder={openWorkOrder}
                       />
                     )

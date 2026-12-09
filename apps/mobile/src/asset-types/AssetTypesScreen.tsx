@@ -23,7 +23,7 @@ import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
-import { Banner, BarButton, BarIcon, ScreenBar, Snackbar } from "../sites/ui";
+import { Banner, ScreenBar, Snackbar } from "../sites/ui";
 import { assetTypesApi } from "./api.ts";
 import type { Saved } from "./cache.ts";
 import { emptyTypes, loadError, noConnection, typesScreen } from "./copy.ts";
@@ -398,13 +398,7 @@ function ListFrame({
       <ScreenBar
         kind="screen"
         title={ios ? null : title}
-        leading={
-          ios ? (
-            <BarButton label={backLabel} icon="chevron-left" onPress={back} />
-          ) : (
-            <BarIcon label={backLabel} icon="arrow-left" onPress={back} />
-          )
-        }
+        back={{ label: backLabel, onPress: back }}
       />
       <PinnedBarScope
         bar={

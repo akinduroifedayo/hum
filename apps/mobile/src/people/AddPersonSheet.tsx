@@ -35,11 +35,11 @@ import {
   Note,
   useBackground,
 } from "../auth/ui";
-import { SheetInsets, useBottomInset } from "../shell/frame";
+import { SheetInsets, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
-import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
+import { Banner, ScreenBar, SheetHeader } from "../sites/ui";
 import {
   addRequest,
   newAddForm,
@@ -94,6 +94,7 @@ export function AddPersonSheet({
 }) {
   const { colors, platform } = useShell();
   const bottomInset = useBottomInset();
+  const topInset = useTopInset();
   const background = useBackground();
   const ios = platform === "ios";
   const [state, dispatch] = useReducer(reduceAddForm, undefined, () =>
@@ -226,17 +227,26 @@ export function AddPersonSheet({
           style={[styles.grabber, { backgroundColor: colors.hairlineStrong }]}
         />
       ) : null}
-      <ScreenBar
-        kind="sheet"
-        title={addPerson.title}
-        leading={
-          ios ? (
-            <BarButton label={addPerson.cancel} onPress={onClose} />
-          ) : (
-            <BarIcon label={addPerson.close} icon="close" onPress={onClose} />
-          )
-        }
-      />
+      {/* A pinned primary (Phone sheet headers, L565, #502): title leading
+          and Cancel trailing on iPhone; the full-screen dialog's × on Android. */}
+      {ios ? (
+        <SheetHeader
+          title={addPerson.title}
+          cancel={addPerson.cancel}
+          style={[styles.sheetHead, { paddingTop: topInset }]}
+          onClose={onClose}
+        />
+      ) : (
+        <ScreenBar
+          kind="sheet"
+          title={addPerson.title}
+          dismiss={{
+            cancel: addPerson.cancel,
+            close: addPerson.close,
+            onPress: onClose,
+          }}
+        />
+      )}
       {live ? null : (
         <Banner
           icon="no-connection"
@@ -675,6 +685,7 @@ function TakenCard({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  sheetHead: { paddingHorizontal: spacing.lg },
   grabber: {
     alignSelf: "center",
     width: nativeSheet.handleWidth,

@@ -21,6 +21,7 @@ import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell, useShellStatus } from "../shell/ui";
+import { SheetHeader } from "../sites/ui";
 import { type PhoneMedia, PhotoCamera } from "./Attachments";
 import { workOrderCopy as words } from "./copy.ts";
 import { deleteFile } from "./media-files.ts";
@@ -185,17 +186,14 @@ export function AddOtherCostSheet({
           },
         ]}
       >
-        <View style={styles.header}>
-          <TextButton label={words.cancel} onPress={cancel} />
-          <HumText
-            type="body-large"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-            style={styles.title}
-          >
-            {t("mobile.work-orders.otherCost.title")}
-          </HumText>
-        </View>
+        <SheetHeader
+          title={t("mobile.work-orders.otherCost.title")}
+          cancel={words.cancel}
+          close={t("mobile.work-orders.otherCost.close")}
+          fullScreen
+          style={styles.header}
+          onClose={cancel}
+        />
         <PinnedBarScope
           bar={
             <PinnedActionBar>
@@ -342,13 +340,7 @@ export function AddOtherCostSheet({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: screenMargin,
-  },
-  title: { flex: 1, fontWeight: "600" },
+  header: { paddingHorizontal: screenMargin },
   body: { padding: screenMargin, gap: spacing.md },
   columns: { flexDirection: "row", gap: spacing.sm },
   stack: { gap: spacing.sm },

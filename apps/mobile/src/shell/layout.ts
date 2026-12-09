@@ -6,6 +6,17 @@ import {
   spacing,
 } from "@hum/tokens";
 
+/**
+ * The Material 3 top app bar's leading inset (#655): a 24dp icon in a 48dp
+ * target, 4dp from the edge, the title on the 72dp keyline.
+ */
+export const androidTopBar = {
+  edge: 4,
+  target: 48,
+  icon: 24,
+  keyline: 72,
+} as const;
+
 export const touchTarget: Readonly<
   Record<NativePlatform, { size: number; gap: number }>
 > = {
@@ -151,18 +162,65 @@ const monoWidth = (chars: number, size: number, scale: number) =>
 /** `word` shows the pill's state word alone: `Uploading` for `Uploading · 0 of 2`. */
 export type PillFit = "full" | "word";
 
-function syncPillWidth(
+/** The sync pill around its words: padding, the dot and the gap after it. */
+export function syncPillChrome(platform: NativePlatform, fontScale: number) {
+  return (
+    pill.padX * 2 + pill.dot + pill.gap * barScale(platform, "pill", fontScale)
+  );
+}
+
+/** The sync pill's width before its words are measured: an estimate. */
+export function syncPillWidth(
   platform: NativePlatform,
   fontScale: number,
   label: string,
 ) {
   const scale = barScale(platform, "pill", fontScale);
   return (
-    pill.padX * 2 +
-    pill.dot +
-    pill.gap * scale +
+    syncPillChrome(platform, fontScale) +
     monoWidth(label.length, nativeType[platform].meta.size, scale)
   );
+}
+
+/**
+ * An Android screen bar's spacing: the row's gap and padding, then the end
+ * slot's padding after the last control and its gap between pill and action.
+ */
+export const androidScreenBar = {
+  gap: spacing.unit,
+  padX: spacing.unit,
+  endPad: spacing.md,
+  endGap: spacing.sm,
+} as const;
+
+/**
+ * The sync pill's fit in an Android screen bar, from measured widths: the
+ * title comes first (#673). The full label shows only if the title keeps its
+ * natural width beside it; otherwise the state word, beside which the title
+ * truncates if it must. Never icon-only (DESIGN.md › Sync pill at
+ * accessibility text sizes). `row` is inside the bar's padding; `lead` and
+ * `trailing` are the controls' widths (0 for none), `title` the title's
+ * natural width with its padding (0 for none), `pill` the pill's width in
+ * each fit.
+ */
+export function titleFirstPill({
+  row,
+  lead,
+  title,
+  pill: widths,
+  trailing,
+}: {
+  row: number;
+  lead: number;
+  title: number;
+  pill: Record<PillFit, number>;
+  trailing: number;
+}): PillFit {
+  const end =
+    androidScreenBar.endPad +
+    widths.full +
+    (trailing > 0 ? androidScreenBar.endGap + trailing : 0);
+  return lead + androidScreenBar.gap * 2 + title + end <= row ? "full" : "word";
 }
 
 function pillFit(
@@ -269,7 +327,8 @@ export const barText = { maxScale: { ios: 1, android: androidBarMaxScale } };
 
 /**
  * The iOS frosted back pill (WO-1039): chevron and the parent's name, 40pt
- * tall with a 48pt hit area. Its label stays at every text size.
+ * tall with a 48pt hit area. From AX1 it shows the chevron alone, a 40pt
+ * round control like More (#263). The round More uses the same size.
  */
 export const frostedBack = {
   height: 40,
@@ -280,12 +339,52 @@ export const frostedBack = {
   gap: 2,
 };
 
+/**
+ * The flex styles of an iOS bar row with the frosted back pill (#672, #717):
+ * `row` is the bar, `lead` and `side` the leading and trailing slots, `fill`
+ * the title, `end` the sync pill and More. The pill and its label never
+ * shrink: like the native back button it steps down instead, from the
+ * parent's name to `Back` to the chevron alone (`backStep` in
+ * `sites/back-step.ts`), so the title keeps its width and the trailing
+ * controls stay on the bar. Shared with the layout tests, which run them
+ * through Yoga.
+ */
+export const backBar = {
+  row: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  side: { minWidth: 72 },
+  lead: { minWidth: 72, flexShrink: 0 },
+  fill: { flex: 1 },
+  end: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    flexShrink: 0,
+    minWidth: frostedBack.height,
+    gap: frostedBack.gap,
+    height: frostedBack.height,
+    paddingLeft: frostedBack.padStart,
+    paddingRight: frostedBack.padEnd,
+  },
+  label: { flexShrink: 0 },
+} as const;
+
+/** A back label's width before onLayout has measured it. */
+export function backLabelWidth(label: string) {
+  return textWidth(label.length, nativeType.ios["body-large"].size, 1);
+}
+
+/** An iOS bar title's width before onLayout has measured it. */
+export function barTitleWidth(title: string) {
+  return textWidth(title.length, nativeType.ios["title-section"].size, 1);
+}
+
 export function frostedBackWidth(label: string) {
   return (
     frostedBack.padStart +
     frostedBack.chevron +
     frostedBack.gap +
-    textWidth(label.length, nativeType.ios["body-large"].size, 1) +
+    backLabelWidth(label) +
     frostedBack.padEnd
   );
 }
@@ -294,7 +393,10 @@ export function frostedBackWidth(label: string) {
  * A pushed screen's bar: leading button, title, sync pill, then a text
  * `action` or a `trailing` icon button. The action keeps a fixed slot
  * (`action` wide), the pill drops its suffix before it would crowd the
- * action, and the title gets only `titleRoom`.
+ * action, and the title gets only `titleRoom`. On iOS the pill also drops its
+ * suffix before it would make the back pill step down from the parent's name
+ * beside a `title` (#717), so the bar gives way in one order as it narrows:
+ * the pill's suffix, the back label, then the title.
  */
 export function screenBarPillLayout({
   platform,
@@ -305,6 +407,7 @@ export function screenBarPillLayout({
   pillLabel,
   pillWord = pillLabel,
   back,
+  title,
 }: {
   platform: NativePlatform;
   fontScale: number;
@@ -313,13 +416,22 @@ export function screenBarPillLayout({
   trailing: boolean;
   pillLabel: string;
   pillWord?: string;
-  /** The frosted back pill's label, which keeps its room on iOS. */
+  /** The frosted back pill's label, which keeps its room on iOS below AX1. */
   back?: string;
+  /** The bar's title, which keeps its room on iOS beside the back label. */
+  title?: string | null;
 }): { pill: PillFit; title: boolean; action: number; titleRoom: number } {
   const ios = platform === "ios";
   const type = nativeType[platform];
   const leading = ios
-    ? Math.max(72, back ? frostedBackWidth(back) : 0) + headerGap
+    ? Math.max(
+        72,
+        back
+          ? chevronOnly(platform, fontScale)
+            ? frostedBack.height
+            : frostedBackWidth(back)
+          : 0,
+      ) + headerGap
     : touchTarget.android.size;
   const margins = ios ? screenMargin * 2 : screenMargin + headerGap * 2;
   const actionWidth = action
@@ -337,11 +449,16 @@ export function screenBarPillLayout({
     : trailing
       ? touchTarget[platform].size + headerGap
       : 0;
+  const showsTitle = barShowsTitle(platform, fontScale);
+  // iOS: the title (or the fill in its place) has a gap on each side.
+  const middle = ios
+    ? headerGap + (title && showsTitle ? barTitleWidth(title) : 0)
+    : 0;
   const room = windowWidth - margins - leading - end;
-  const fit = pillFit(platform, fontScale, pillLabel, room);
+  const fit = pillFit(platform, fontScale, pillLabel, room - middle);
   return {
     pill: fit,
-    title: barShowsTitle(platform, fontScale),
+    title: showsTitle,
     action: actionWidth,
     titleRoom:
       room -

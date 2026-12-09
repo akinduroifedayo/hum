@@ -43,7 +43,7 @@ export function createMailDispatcher({
 }: {
   pool: Pool;
   secretKey: Buffer;
-  maySend: (mail: DueMail, db: PoolClient) => Promise<boolean>;
+  maySend: (mail: DueMail, db: PoolClient, now: Date) => Promise<boolean>;
   send: MailSmtpSender;
   now?: () => Date;
   /** Tests shorten this; production keeps it well inside the lease. */
@@ -97,7 +97,7 @@ export function createMailDispatcher({
         const signal = AbortSignal.timeout(sendDeadlineMs);
         const claim = await withActor(pool, "mail", async ({ client }) => {
           await lockSiteMail(client, row.site_id);
-          if (await maySend(row, client)) {
+          if (await maySend(row, client, now())) {
             // Spent waiting or checking: leave it due for the next pass
             // rather than claim a send that has no time left.
             if (signal.aborted) return null;

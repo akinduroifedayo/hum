@@ -74,7 +74,7 @@ import {
 import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import {
-  chevronOnly,
+  backBar,
   iconBarLayout,
   largeTextScale,
   screenMargin,
@@ -83,7 +83,7 @@ import {
 import { BarPill, EmptyState } from "../shell/parts";
 import { syncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
-import { bar } from "../sites/copy.ts";
+import { BackControl, MoreControl, useBackStep } from "../sites/ui";
 import { emptySite, locations, rowPill, search as searchCopy } from "./copy.ts";
 import { LocationForm, RenameDialog } from "./LocationForm";
 import { LocationRow, RowPill } from "./LocationRow";
@@ -538,7 +538,6 @@ export function AssetsTab({
       empty = (
         <View style={styles.inset}>
           <EmptyState
-            icon="search-x"
             title={searchCopy.noResults(query.trim())}
             body={searchCopy.help}
             action={{
@@ -565,7 +564,7 @@ export function AssetsTab({
     empty = (
       <View style={[styles.centred, styles.inset]}>
         <EmptyState
-          icon="pin"
+          art="plate"
           title={emptySite.title}
           body={
             mayEdit
@@ -1218,65 +1217,39 @@ function LevelBar({
   onBack: () => void;
   onActions?: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { platform, fontScale } = useShell();
   const status = useShellStatus();
   const { width } = useWindowDimensions();
-  const ios = platform === "ios";
-  const target = touchTarget[platform].size;
+  const sync = syncPill(status.sync);
   const layout = iconBarLayout({
     platform,
     fontScale,
     windowWidth: width,
     actions: onActions !== undefined,
-    pillLabel: syncPill(status.sync).label,
+    pillLabel: sync.label,
+  });
+  const more = onActions ? (
+    <MoreControl label={assetCopy.actions} onPress={onActions} />
+  ) : null;
+  // iOS: the sync pill's suffix gives way first, then the back pill steps
+  // down, so neither pushes More off the bar (#717).
+  const fit = useBackStep({
+    parent: back,
+    title: null,
+    inset: 0,
+    sync,
+    trailing: more,
   });
   return (
     <View style={styles.header}>
-      <View style={styles.topRow}>
-        {ios ? (
-          <Press
-            label={bar.backTo(back)}
-            onPress={onBack}
-            style={[styles.iosBack, { minHeight: target, minWidth: target }]}
-          >
-            <Icon name="chevron-left" size={22} color={colors.textPrimary} />
-            {chevronOnly(platform, fontScale) ? null : (
-              <HumText
-                type="body-large"
-                color={colors.textPrimary}
-                // A bar item keeps its line; at AX1 and up only the chevron shows.
-                lines={{ normal: 1, large: 1 }}
-                style={styles.shrink}
-              >
-                {back}
-              </HumText>
-            )}
-          </Press>
-        ) : (
-          <Press
-            label={bar.backTo(back)}
-            onPress={onBack}
-            style={[styles.androidBack, { width: target, height: target }]}
-          >
-            <Icon name="arrow-left" color={colors.textPrimary} />
-          </Press>
-        )}
+      <View style={styles.topRow} onLayout={fit.row.onLayout}>
+        <BackControl label={back} step={fit.step} onPress={onBack} />
+        <View style={styles.topRowFill} />
         <View style={styles.topRowEnd}>
-          <BarPill fit={layout.pill} />
+          <BarPill fit={fit.pill ?? layout.pill} />
+          {more}
         </View>
-        {onActions ? (
-          <Press
-            label={assetCopy.actions}
-            onPress={onActions}
-            style={[styles.square, { width: target, height: target }]}
-          >
-            <Icon
-              name={ios ? "more-horizontal" : "more-vertical"}
-              size={22}
-              color={colors.textPrimary}
-            />
-          </Press>
-        ) : null}
+        {fit.measure}
       </View>
     </View>
   );
@@ -1764,29 +1737,9 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: radius.sheet,
   },
   header: { paddingHorizontal: screenMargin, gap: spacing.unit },
-  topRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  topRowEnd: {
-    flexGrow: 1,
-    flexDirection: "row",
-    justifyContent: "flex-end",
-  },
-  iosBack: {
-    flexShrink: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    marginLeft: -spacing.sm,
-  },
-  androidBack: {
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: -spacing.md,
-  },
+  topRow: { ...backBar.row, marginBottom: spacing.sm },
+  topRowFill: backBar.fill,
+  topRowEnd: backBar.end,
   metaRow: {
     flexDirection: "row",
     flexWrap: "wrap",

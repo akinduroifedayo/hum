@@ -106,9 +106,6 @@ export const closeOutSettingsCopy = {
   loadFailedTitle: t(
     "web.close-out-settings-copy.closeOutSettingsCopy.loadFailedTitle",
   ),
-  loadFailedBody: t(
-    "web.close-out-settings-copy.closeOutSettingsCopy.loadFailedBody",
-  ),
   offlineNote: t(
     "web.close-out-settings-copy.closeOutSettingsCopy.offlineNote",
   ),

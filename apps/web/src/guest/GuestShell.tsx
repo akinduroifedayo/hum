@@ -473,7 +473,7 @@ function Work({
       onCompleted={afterSave}
       onChecklistBlocked={() => undefined}
       onRetryLists={() => void loadSetting()}
-      onTryAgain={() => {
+      onReconnect={() => {
         void loadSetting();
         void load();
       }}

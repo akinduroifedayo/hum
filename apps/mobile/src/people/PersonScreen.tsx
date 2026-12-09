@@ -339,7 +339,7 @@ export function PersonScreen({
     <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]}>
       <PeopleHeader
         title={ios ? null : personScreen.title}
-        backLabel={personScreen.back}
+        backLabel={peopleScreen.title}
         onBack={onBack}
       />
       <PinnedBarScope
