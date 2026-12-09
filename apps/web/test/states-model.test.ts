@@ -36,14 +36,19 @@ async function model(): Promise<Model> {
 describe("load failure body (#664, #677)", () => {
   it("says the server failed when Hum answered with an error", async () => {
     const { loadFailureBody } = await model();
-    assert.equal(loadFailureBody(true, { error: "server" }), "server");
     assert.equal(loadFailureBody(true), "server");
   });
 
-  it("says to connect when the device is offline or the call never reached Hum", async () => {
+  it("says to connect only while the device is offline", async () => {
     const { loadFailureBody } = await model();
-    assert.equal(loadFailureBody(false, { error: "server" }), "offline");
-    assert.equal(loadFailureBody(true, { error: "no_connection" }), "offline");
+    assert.equal(loadFailureBody(false), "offline");
+  });
+
+  it("takes the connection, not the last failure, so an online no_connection keeps Try again", async () => {
+    const { loadFailureBody } = await model();
+    // Offline hides Try again and waits for the online event, which never
+    // comes while the browser is already online (#722 verifier).
+    assert.equal(loadFailureBody.length, 1);
   });
 });
 

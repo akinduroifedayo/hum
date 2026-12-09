@@ -562,13 +562,11 @@ export function WorkSheet({
           <LoadFailed
             title={words.loadFailedTitleV2}
             body={
-              loadFailureBody(locations.online, load.failure) === "server"
+              loadFailureBody(locations.online) === "server"
                 ? statesCopy.serverBody
                 : words.loadNoConnection
             }
-            offline={
-              loadFailureBody(locations.online, load.failure) === "offline"
-            }
+            offline={!locations.online}
             onRetry={() => dispatch({ type: "reload" })}
           />
         ) : emptySite ? (

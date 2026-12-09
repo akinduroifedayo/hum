@@ -1869,11 +1869,11 @@ function WorkOrderList({
           className="wo-empty is-centred"
           title={words.loadFailedTitle}
           body={
-            loadFailureBody(online, list.failure) === "server"
+            loadFailureBody(online) === "server"
               ? statesCopy.serverBody
               : statesCopy.connectWorkOrders
           }
-          offline={loadFailureBody(online, list.failure) === "offline"}
+          offline={!online}
           onRetry={onRetry}
         />
       ) : list.kind === "loading" ? (

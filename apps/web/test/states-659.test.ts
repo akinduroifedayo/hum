@@ -291,6 +291,32 @@ describe("offline with nothing loaded: no Try again, reload on reconnect (#662)"
     });
   }
 
+  for (const page of [
+    "guest/GuestShell.tsx",
+    "work-orders/WorkOrdersPage.tsx",
+    "asset-types/AssetTypesPage.tsx",
+    "shell/WorkSheet.tsx",
+    "labour/LabourSettingsPage.tsx",
+  ]) {
+    it(`${page} decides offline from the connection, not the last failure`, () => {
+      const source = read(page);
+      assert.doesNotMatch(source, /loadFailureBody\([^)]*,/);
+      assert.doesNotMatch(
+        source,
+        /offline: got\.error\.error === "no_connection"/,
+      );
+      for (const block of source.match(/<(?:LoadFailed|Retry)\b[\s\S]*?\/>/g) ??
+        []) {
+        if (/\boffline=/.test(block))
+          assert.match(
+            block,
+            /\boffline=\{(?:!(?:\w+\.)?online|offline)\}/,
+            `${page}: ${block}`,
+          );
+      }
+    });
+  }
+
   it("Labour keeps its own reload on reconnect and no Try again offline", () => {
     const labour = read("labour/LabourSettingsPage.tsx");
     assert.match(labour, /onRetry=\{online \? /);

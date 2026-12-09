@@ -582,19 +582,11 @@ export function LabourSettingsPage({
           <LoadFailed
             title={t("web.labour.loadFailedTitle")}
             body={
-              loadFailureBody(
-                online,
-                loadIssue ? { error: loadIssue } : undefined,
-              ) === "offline"
+              loadFailureBody(online) === "offline"
                 ? t("web.labour.offlineBody")
                 : failed(loadIssue ?? "")
             }
-            offline={
-              loadFailureBody(
-                online,
-                loadIssue ? { error: loadIssue } : undefined,
-              ) === "offline"
-            }
+            offline={!online}
             onRetry={online ? () => void reload() : undefined}
             busy={loading}
           />

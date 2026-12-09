@@ -495,11 +495,11 @@ export function AssetTypesPage({
             <LoadFailed
               title={words.loadFailedTitle}
               body={
-                loadFailureBody(online, list.failure) === "server"
+                loadFailureBody(online) === "server"
                   ? statesCopy.serverBody
                   : words.loadNoConnection
               }
-              offline={loadFailureBody(online, list.failure) === "offline"}
+              offline={!online}
               onRetry={reload}
             />
           ) : customEmpty ? (

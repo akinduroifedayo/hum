@@ -48,7 +48,7 @@ import type { WorkOrdersApi } from "../work-orders-api.ts";
 type GuestSession = Session & { guest: { ends_on: string } };
 type Load<T> =
   | { kind: "loading" }
-  | { kind: "failed"; offline: boolean }
+  | { kind: "failed" }
   | { kind: "ready"; value: T };
 
 const subscribeOnline = (onChange: () => void) => {
@@ -152,7 +152,12 @@ export function GuestShell({
               onBack={() => setOpen(null)}
             />
           ) : (
-            <Today session={session} guests={guests} onOpen={setOpen} />
+            <Today
+              session={session}
+              guests={guests}
+              online={online}
+              onOpen={setOpen}
+            />
           )}
         </div>
       </main>
@@ -182,10 +187,12 @@ function Retry({
 function Today({
   session,
   guests,
+  online,
   onOpen,
 }: {
   session: GuestSession;
   guests: GuestsApi;
+  online: boolean;
   onOpen: (id: string) => void;
 }) {
   const [rows, setRows] = useState<Load<GuestWorkRow[]>>({ kind: "loading" });
@@ -195,7 +202,7 @@ function Today({
     setRows(
       got.ok
         ? { kind: "ready", value: got.value.work_orders }
-        : { kind: "failed", offline: got.error.error === "no_connection" },
+        : { kind: "failed" },
     );
   }, [guests]);
   useEffect(() => {
@@ -233,7 +240,7 @@ function Today({
       <>
         {title}
         {access}
-        <Retry offline={rows.offline} onRetry={() => void load()} />
+        <Retry offline={!online} onRetry={() => void load()} />
       </>
     );
   const today = guestToday(rows.value);
@@ -319,9 +326,7 @@ function Work({
   const load = useCallback(async () => {
     const got = await works.detail(id);
     setDetail(
-      got.ok
-        ? { kind: "ready", value: got.value }
-        : { kind: "failed", offline: got.error.error === "no_connection" },
+      got.ok ? { kind: "ready", value: got.value } : { kind: "failed" },
     );
   }, [works, id]);
   const loadSetting = useCallback(async () => {
@@ -354,7 +359,7 @@ function Work({
     return (
       <>
         {back}
-        <Retry offline={detail.offline} onRetry={() => void load()} />
+        <Retry offline={!online} onRetry={() => void load()} />
       </>
     );
 

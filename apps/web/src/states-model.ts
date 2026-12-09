@@ -2,15 +2,13 @@
 // blocks in shell/States.tsx make, kept here so tests can read them.
 
 /**
- * Which body a load error shows (#664, #677): the server's when Hum answered
- * with an error, the connection's when this device is offline or the call
- * never reached Hum.
+ * Which body a load error shows (#664, #677): the connection's while this
+ * device is offline, the server's otherwise. It takes the connection, not the
+ * last failure: offline hides Try again and waits for the online event, which
+ * never comes when a call fails while the browser is already online.
  */
-export function loadFailureBody(
-  online: boolean,
-  failure?: { error: string },
-): "server" | "offline" {
-  return online && failure?.error !== "no_connection" ? "server" : "offline";
+export function loadFailureBody(online: boolean): "server" | "offline" {
+  return online ? "server" : "offline";
 }
 
 /**
