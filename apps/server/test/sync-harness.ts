@@ -31,6 +31,7 @@ import { createAuthService } from "../src/auth.ts";
 import { createCloseOutDrafts } from "../src/close-out-draft.ts";
 import { createCommentsService } from "../src/comments.ts";
 import { createConflictsService } from "../src/conflicts.ts";
+import { createDeliveryLogService } from "../src/delivery-log.ts";
 import { createDocumentsService } from "../src/documents.ts";
 import { createFlagsService } from "../src/flags.ts";
 import { createLabelsService } from "../src/labels.ts";
@@ -154,6 +155,7 @@ export function services(
     nameplate: createNameplateService({ pool }),
     labour: createLabourService({ pool }),
     notifications,
+    deliveryLog: createDeliveryLogService({ pool }),
     notificationSettings: createNotificationSettingsService({
       pool,
       ...(now ? { now: () => new Date(now()) } : {}),

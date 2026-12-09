@@ -144,6 +144,7 @@ import {
   commentRecord,
 } from "./comments.ts";
 import type { ConflictsService } from "./conflicts.ts";
+import type { DeliveryLogService } from "./delivery-log.ts";
 import {
   type DocumentsService,
   readApprovalDigest,
@@ -964,6 +965,7 @@ export function createApp({
     notifications?: NotificationsService;
     /** Without it, the notification settings routes don't exist (#413). */
     notificationSettings?: NotificationSettingsService;
+    deliveryLog?: DeliveryLogService;
     /** Without it, the self-hosted push routes don't exist (#414). */
     push?: PushService;
   };
@@ -1004,6 +1006,7 @@ export function createApp({
     labour,
     notifications,
     notificationSettings,
+    deliveryLog,
     push,
   } = services;
 
@@ -3527,6 +3530,45 @@ export function createApp({
         { version: body.version, defaults },
       );
       return "error" in result ? answer(c, result) : c.json(result);
+    });
+  }
+
+  if (deliveryLog) {
+    const status = {
+      bad_request: 400,
+      forbidden: 403,
+      not_found: 404,
+    } as const;
+    app.get("/api/sites/:siteId/delivery-log", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return c.json({ error: "not_found" }, 404);
+      c.header("Cache-Control", "no-store");
+      const result = await deliveryLog.list(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        c.req.query(),
+      );
+      return "error" in result
+        ? c.json(result, status[result.error])
+        : c.json(result);
+    });
+
+    app.get("/api/sites/:siteId/delivery-log/recipients", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return c.json({ error: "not_found" }, 404);
+      c.header("Cache-Control", "no-store");
+      const result = await deliveryLog.recipients(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        c.req.query("q") ?? "",
+      );
+      return "error" in result
+        ? c.json(result, status[result.error])
+        : c.json(result);
     });
   }
 
