@@ -8,7 +8,7 @@ import {
   spokenText,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, StyleSheet, Switch, View } from "react-native";
 import { ChoiceField, Field, FieldGroup, Note } from "../auth/ui";
 import { HumText, useShell } from "../shell/ui";
@@ -58,6 +58,10 @@ export function FieldSheet({
   );
   const [errors, setErrors] = useState<FieldErrors>({});
   const [failed, setFailed] = useState<string | null>(null);
+  // A failure from before the drop must not come back on reconnect.
+  useEffect(() => {
+    if (!online) setFailed(null);
+  }, [online]);
   const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState(false);
   const newChoice = useRef(0);

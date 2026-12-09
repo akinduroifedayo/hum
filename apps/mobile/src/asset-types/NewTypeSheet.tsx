@@ -7,7 +7,7 @@ import {
   drawingName,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { ChoiceField, Field, FieldGroup, Note } from "../auth/ui";
 import { useBottomInset, useTopInset } from "../shell/frame";
@@ -66,6 +66,10 @@ export function NewTypeSheet(props: Props) {
   const [copyFrom, setCopyFrom] = useState<string>(BLANK);
   const [nameError, setNameError] = useState<string | undefined>();
   const [failed, setFailed] = useState<string | null>(null);
+  // A failure from before the drop must not come back on reconnect.
+  useEffect(() => {
+    if (!online) setFailed(null);
+  }, [online]);
   const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState<"copy" | "drawing" | null>(null);
   const copyable = copyableTypes(props.types);

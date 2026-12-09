@@ -9,7 +9,7 @@ import {
   spokenText,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Note } from "../auth/ui";
 import { touchTarget } from "../shell/layout.ts";
@@ -44,6 +44,10 @@ export function CriticalitySheet({
   const [draft, setDraft] = useState<Draft>(() => ({ ...type.defaults }));
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  // A failure from before the drop must not come back on reconnect.
+  useEffect(() => {
+    if (!online) setFailed(null);
+  }, [online]);
   const answers = complete(draft);
   const summary = critSummary(answers);
 

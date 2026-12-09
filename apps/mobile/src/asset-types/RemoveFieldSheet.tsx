@@ -1,6 +1,6 @@
 import type { AssetType, AssetTypeCommand, AssetTypeField } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { noteBorder } from "../auth/look.ts";
 import { Note } from "../auth/ui";
@@ -35,6 +35,10 @@ export function RemoveFieldSheet({
   const { colors, scheme } = useShell();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  // A failure from before the drop must not come back on reconnect.
+  useEffect(() => {
+    if (!online) setFailed(null);
+  }, [online]);
   const impact = removeImpact(type, field);
 
   const remove = () => {

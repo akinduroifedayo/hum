@@ -68,6 +68,8 @@ describe("open phone forms keep their place on signal loss (#702)", () => {
       assert.match(source, /online: boolean;/);
       assert.match(source, /disabled(?::[^,]*|=\{)!online/);
       assert.match(source, /<OfflineFormNote \/>/);
+      // An old failure does not come back after the drop.
+      assert.match(source, /if \(!online\) setFailed\(null\)/);
     });
   }
 
