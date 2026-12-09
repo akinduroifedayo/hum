@@ -361,14 +361,18 @@ describe("person page", () => {
   });
 
   it("opens with a link just issued elsewhere, so it shows once", () => {
-    const issued: PersonWithLink = { person: lenaPage, link };
+    const issued: PersonWithLink = { person: lenaPage, link, emailing: null };
     const page = openPersonPage("lena", issued);
     assert.equal(page.kind === "ready" && page.link, link);
     assert.equal(openPersonPage("owen", issued).kind, "loading");
   });
 
   it("keeps a read-only person open without actions or a previously issued link", () => {
-    const issued = openPersonPage("lena", { person: lenaPage, link });
+    const issued = openPersonPage("lena", {
+      person: lenaPage,
+      link,
+      emailing: null,
+    });
     const person = { ...lenaPage, may_act: false, may_end: false };
     const page = personPageReducer(issued, {
       type: "loaded",
@@ -396,7 +400,7 @@ describe("person page", () => {
     );
     const done = personPageReducer(busy, {
       type: "answered",
-      result: { ok: true, value: { person: lenaPage, link } },
+      result: { ok: true, value: { person: lenaPage, link, emailing: null } },
     });
     assert.deepEqual(done, {
       kind: "ready",
@@ -484,7 +488,11 @@ describe("person page", () => {
     );
     const locked = { ...lenaPage, locked_until: "2026-12-03T15:42:00Z" };
     assert.equal(mayStart({ ...locked, may_act: false }, "unlock"), false);
-    const withLink = openPersonPage("lena", { person: locked, link });
+    const withLink = openPersonPage("lena", {
+      person: locked,
+      link,
+      emailing: null,
+    });
     const busy = personPageReducer(withLink, {
       type: "started",
       action: "unlock",
@@ -665,7 +673,7 @@ describe("add person form", () => {
       started(adding, run(adding, { type: "submitted", online: true })),
       null,
     );
-    const answer: PersonWithLink = { person: lenaPage, link };
+    const answer: PersonWithLink = { person: lenaPage, link, emailing: null };
     const added = run(adding, {
       type: "answered",
       result: { ok: true, value: answer },
@@ -702,7 +710,7 @@ describe("add person form", () => {
     assert.equal(run(taken, { type: "submitted", online: true }), taken);
     const restoring = run(taken, { type: "restore_started", online: true });
     assert.equal(started(taken, restoring), "restore");
-    const answer: PersonWithLink = { person: lenaPage, link };
+    const answer: PersonWithLink = { person: lenaPage, link, emailing: null };
     const restored = run(restoring, {
       type: "restore_answered",
       result: { ok: true, value: answer },
