@@ -362,19 +362,21 @@ export function PrioritySettingsPage({
             <p className="hum-type-body">{words.scope(site.name)}</p>
           </div>
           {refused ? null : load.kind === "failed" ? (
-            <LoadFailed
-              title={words.loadFailed}
-              body={
-                loadFailureBody(online) === "server"
-                  ? statesCopy.serverBody
-                  : words.loadOfflineBody
-              }
-              offline={!online}
-              onRetry={() => {
-                setLoad({ kind: "loading" });
-                fetchSetting();
-              }}
-            />
+            <div className="ai-section">
+              <LoadFailed
+                title={words.loadFailed}
+                body={
+                  loadFailureBody(online) === "server"
+                    ? statesCopy.serverBody
+                    : words.loadOfflineBody
+                }
+                offline={!online}
+                onRetry={() => {
+                  setLoad({ kind: "loading" });
+                  fetchSetting();
+                }}
+              />
+            </div>
           ) : !loaded ? (
             <div
               className="ai-section pri-skeleton"

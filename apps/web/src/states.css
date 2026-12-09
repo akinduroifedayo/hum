@@ -22,6 +22,7 @@
 /* Loading: static bars on the first online load only. */
 .state-skeleton {
   display: grid;
+  max-width: 640px;
   gap: var(--space-sm);
   padding: var(--space-md) 0;
 }
@@ -98,4 +99,10 @@
   :root:not([data-theme="light"]) .state-offline > .shell-icon {
     color: var(--text-secondary);
   }
+}
+.state-failed.is-centred > .hum-pill {
+  justify-self: center;
+}
+.notif-settings > .state-offline {
+  margin-top: var(--space-lg);
 }

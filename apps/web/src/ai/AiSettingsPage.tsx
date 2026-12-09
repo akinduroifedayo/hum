@@ -364,19 +364,21 @@ export function AiSettingsPage({
             </div>
           ) : null}
           {refused ? null : load.kind === "failed" && !view ? (
-            <LoadFailed
-              title={aiCopy.loadFailed}
-              body={
-                loadFailureBody(online) === "server"
-                  ? statesCopy.serverBody
-                  : aiCopy.loadOfflineBody
-              }
-              offline={!online}
-              onRetry={() => {
-                setLoad({ kind: "loading" });
-                fetchView();
-              }}
-            />
+            <div className="sites-failed ai-failed">
+              <LoadFailed
+                title={aiCopy.loadFailed}
+                body={
+                  loadFailureBody(online) === "server"
+                    ? statesCopy.serverBody
+                    : aiCopy.loadOfflineBody
+                }
+                offline={!online}
+                onRetry={() => {
+                  setLoad({ kind: "loading" });
+                  fetchView();
+                }}
+              />
+            </div>
           ) : setup && view ? (
             <ProviderSetup
               key={view.site_id}

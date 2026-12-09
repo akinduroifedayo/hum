@@ -674,6 +674,7 @@ export function ConflictInboxPage({
         />
       ) : load.kind === "loaded" ? (
         <EmptyView
+          className="inbox-empty-state"
           art={{ icon: "check-circle", tone: "clear" }}
           title={copy.reviewEmptyTitle}
           body={copy.reviewEmptyBody}
@@ -683,6 +684,7 @@ export function ConflictInboxPage({
       )
     ) : load.kind === "loaded" && items.length === 0 ? (
       <EmptyView
+        className="inbox-empty-state"
         art={{ icon: "check-circle", tone: "clear" }}
         title={copy.emptyTitle}
         body={copy.emptyBody}

@@ -223,3 +223,23 @@ describe("copy (#664, #677, #668)", () => {
     );
   });
 });
+
+describe("layout found in the before/after shots (#662, #677)", () => {
+  it("a centred load error centres the Load failed pill too", () => {
+    assert.match(
+      read("states.css"),
+      /\.state-failed\.is-centred > \.hum-pill \{\s*justify-self: center;/,
+    );
+  });
+
+  it("AI and Priority load errors keep the page's side inset", () => {
+    assert.match(
+      read("ai/AiSettingsPage.tsx"),
+      /<div className="sites-failed ai-failed">\s*<LoadFailed/,
+    );
+    assert.match(
+      read("priority/PrioritySettingsPage.tsx"),
+      /<div className="ai-section">\s*<LoadFailed/,
+    );
+  });
+});
