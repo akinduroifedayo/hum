@@ -34,7 +34,7 @@ import {
 } from "../shell-model.ts";
 import { managesSites } from "../sites-model.ts";
 import { HumMark } from "./HumMark.tsx";
-import { Icon } from "./Icon.tsx";
+import { Icon, NAV_STROKE } from "./Icon.tsx";
 import { SiteSwitcher } from "./SiteSwitcher.tsx";
 
 const tipGap = 18;
@@ -262,7 +262,7 @@ function AccountMenu({
           className="account-notifications"
           onClick={onNotificationSettings}
         >
-          <Icon id="bell" size={16} />
+          <Icon id="notifications" size={16} />
           {notificationSettingsCopy.title}
         </button>
       ) : null}
@@ -301,7 +301,7 @@ export function GuestDock({
   const site = currentSite(session);
   const [tip, setTip] = useState<string | null>(null);
   const destinations: { key: GuestPage; icon: IconId }[] = [
-    { key: "today", icon: "calendar" },
+    { key: "today", icon: "today" },
     { key: "account", icon: "person" },
   ];
   if (nav === "bar")
@@ -331,7 +331,7 @@ export function GuestDock({
               aria-current={page === d.key ? "page" : undefined}
               onClick={() => onPage(d.key)}
             >
-              <Icon id={d.icon} size={20} />
+              <Icon id={d.icon} size={20} stroke={NAV_STROKE} />
               <span>{labels[d.key]}</span>
             </button>
           ))}
@@ -370,7 +370,7 @@ export function GuestDock({
               }
               onPress={() => onPage(d.key)}
             >
-              <Icon id={d.icon} size={20} />
+              <Icon id={d.icon} size={20} stroke={NAV_STROKE} />
               <span className="dock-label">{labels[d.key]}</span>
             </DockButton>
           </li>
@@ -500,7 +500,7 @@ export function Dock({
     ? {
         key: "conflicts",
         label: copy.conflictInbox,
-        icon: "alert",
+        icon: "inbox",
         current: page === "conflicts",
         unbuilt: false,
         tooltip: { title: copy.conflictInbox },
@@ -513,7 +513,7 @@ export function Dock({
       ? {
           key: "manage",
           label: manageLabel,
-          icon: "gear",
+          icon: "manage",
           current: managing,
           unbuilt: false,
           tooltip: { title: manageLabel },
@@ -600,7 +600,7 @@ export function Dock({
               aria-current={page === "notifications" ? "page" : undefined}
               onClick={bell.onPress}
             >
-              <Icon id="bell" size={20} />
+              <Icon id="notifications" size={20} stroke={NAV_STROKE} />
               {bell.badge ? (
                 <span className="notif-badge" aria-hidden="true">
                   {bell.badge}
@@ -634,7 +634,7 @@ export function Dock({
               aria-current={d.current ? "page" : undefined}
               onClick={d.go}
             >
-              <Icon id={d.icon} size={20} />
+              <Icon id={d.icon} size={20} stroke={NAV_STROKE} />
               <span>{d.label}</span>
             </button>
           ))}
@@ -648,7 +648,7 @@ export function Dock({
               aria-controls={menuOpen ? menuId : undefined}
               onClick={() => setMenuOpen((open) => !open)}
             >
-              <Icon id="more" size={20} />
+              <Icon id="more" size={20} stroke={NAV_STROKE} />
               <span>{copy.more}</span>
             </button>
           </div>
@@ -669,7 +669,7 @@ export function Dock({
                   d.go();
                 }}
               >
-                <Icon id={d.icon} size={16} />
+                <Icon id={d.icon} size={16} stroke={NAV_STROKE} />
                 <span className="account-item-label">{d.label}</span>
                 {d.tooltip.badge ? (
                   <span className="account-item-note">{d.tooltip.badge}</span>
@@ -693,7 +693,7 @@ export function Dock({
       {...tipFor(d.key)}
       onPress={d.go}
     >
-      <Icon id={d.icon} size={20} />
+      <Icon id={d.icon} size={20} stroke={NAV_STROKE} />
       <span className="dock-label">{d.label}</span>
     </DockButton>
   );
@@ -746,7 +746,7 @@ export function Dock({
               tipOpen={tip === "notifications" && !bell.open}
               onPress={bell.onPress}
             >
-              <Icon id="bell" size={20} />
+              <Icon id="notifications" size={20} stroke={NAV_STROKE} />
               <span className="dock-label">{notificationsCopy.title}</span>
               {bell.badge ? (
                 <span className="notif-badge" aria-hidden="true">

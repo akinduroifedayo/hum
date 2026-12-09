@@ -3096,6 +3096,18 @@ export const web = {
   "web.priority-copy.priorityCopy.leaveTitle": "Discard your changes?",
   "web.priority-copy.priorityCopy.leaveIntro":
     "Your changes to priority at {site} aren’t saved. Leaving discards them.",
+  "web.leave-guard.intro.hold-reasons":
+    "Your changes to hold reasons at {site} aren’t saved. Leaving discards them.",
+  "web.leave-guard.intro.close-out":
+    "Your changes to close-out at {site} aren’t saved. Leaving discards them.",
+  "web.leave-guard.intro.notification-settings":
+    "Your changes to your notifications at {site} aren’t saved. Leaving discards them.",
+  "web.leave-guard.intro.notification-defaults":
+    "Your changes to notification defaults at {site} aren’t saved. Leaving discards them.",
+  "web.leave-guard.intro.ai":
+    "Your changes to AI settings at {site} aren’t saved. Leaving discards them.",
+  "web.leave-guard.intro.labour":
+    "Your changes to labour and cost at {site} aren’t saved. Leaving discards them.",
   "web.priority-copy.priorityCopy.keepEditing": "Keep editing",
   "web.priority-copy.priorityCopy.leave": "Discard",
   "web.priority.PrioritySettingsPage.TablePage.cell": "Priority {p}",

@@ -155,3 +155,21 @@ export function exportAction(count: ExportCount) {
 export function calendarWeekEnding(today: string): string {
   return new Date(dayTime(today) - 6 * 86_400_000).toISOString().slice(0, 10);
 }
+
+/** Whether an open labour edit or export differs from what it opened with (#669). */
+export function draftChanged(opened: unknown, current: unknown): boolean {
+  if (opened === current) return false;
+  if (
+    typeof opened !== "object" ||
+    typeof current !== "object" ||
+    opened === null ||
+    current === null ||
+    Array.isArray(opened) !== Array.isArray(current)
+  )
+    return true;
+  const was = opened as Record<string, unknown>;
+  const now = current as Record<string, unknown>;
+  const keys = new Set([...Object.keys(was), ...Object.keys(now)]);
+  for (const key of keys) if (draftChanged(was[key], now[key])) return true;
+  return false;
+}
