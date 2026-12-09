@@ -62,7 +62,9 @@ import {
   readValueText,
 } from "../nameplate-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { EmptyView, LoadFailed } from "../shell/States.tsx";
 import type { IconId } from "../shell-model.ts";
+import { statesCopy } from "../states-copy.ts";
 import type { Flags } from "./useFlags.ts";
 
 /** A place a flag can sit in: a location with its path. */
@@ -329,33 +331,32 @@ export function FlagsSheet({
         {state.load.kind === "loading" ? (
           <div className="flg-skeleton" aria-busy="true" />
         ) : state.load.kind === "failed" ? (
-          <div className="loc-failed" role="alert">
-            <p>{words.loadFailed}</p>
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={() => void flags.reload()}
-            >
-              {words.tryAgain}
-            </button>
-          </div>
+          <LoadFailed
+            title={words.loadFailedTitle}
+            body={site.online ? statesCopy.serverBody : words.loadOfflineBody}
+            offline={!site.online}
+            onRetry={() => void flags.reload()}
+          />
         ) : "flat" in shown ? (
           shown.flat.length === 0 ? (
-            <div className="flg-empty" role="status">
-              <p className="flg-empty-title">{words.emptyTitle}</p>
-              <p>{words.emptyBody}</p>
-              {state.filter.status === "waiting" ? (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={() =>
-                    dispatch({ type: "filter", filter: { status: "all" } })
-                  }
-                >
-                  {words.showHandled}
-                </button>
-              ) : null}
-            </div>
+            <EmptyView
+              art="plate"
+              title={words.emptyTitle}
+              body={words.emptyBody}
+              actions={
+                state.filter.status === "waiting" ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={() =>
+                      dispatch({ type: "filter", filter: { status: "all" } })
+                    }
+                  >
+                    {words.showHandled}
+                  </button>
+                ) : undefined
+              }
+            />
           ) : (
             table(shown.flat)
           )

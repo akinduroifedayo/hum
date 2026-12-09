@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import { AiSwitch } from "../ai/AiSettingsPage.tsx";
 import { createCaller, humFetch } from "../api-call.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { OfflineNote, SkeletonLines, TryAgain } from "../shell/States.tsx";
 import { copy } from "../shell-model.ts";
 import { PushModeSection } from "./PushModeSection.tsx";
 
@@ -333,11 +334,11 @@ export function NotificationSettingsPage({
             ) : null}
           </div>
         ) : null}
-        {!online ? <p role="status">{words.offline}</p> : null}
+        {!online ? <OfflineNote body={words.offline} /> : null}
         {online && !editor && !problem ? (
-          <p role="status">{words.loading}</p>
+          <SkeletonLines label={words.loadingLabel} />
         ) : null}
-        {problem ? (
+        {problem && !(problem === "load" && !online) ? (
           <div role="alert">
             <p>
               {
@@ -350,18 +351,14 @@ export function NotificationSettingsPage({
                 }[problem]
               }
             </p>
-            {problem === "load" || problem === "changed" ? (
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                disabled={!online}
+            {online && (problem === "load" || problem === "changed") ? (
+              <TryAgain
                 onClick={() => {
                   setEditor(null);
                   setReload((value) => value + 1);
                 }}
-              >
-                {problem === "changed" ? words.reload : words.retry}
-              </button>
+                label={problem === "changed" ? words.reload : words.retry}
+              />
             ) : null}
           </div>
         ) : null}

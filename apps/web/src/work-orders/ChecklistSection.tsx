@@ -47,6 +47,8 @@ import {
   stepChanges,
 } from "../checklist-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
+import { statesCopy } from "../states-copy.ts";
 import type {
   WorkOrdersApi,
   WorkOrdersFailure,
@@ -133,8 +135,8 @@ export function ChecklistSection({
           <p className="cl-meta" role="status">
             {words.loading}
           </p>
-          <span className="skeleton cl-skeleton" aria-hidden="true" />
-          <span className="skeleton cl-skeleton" aria-hidden="true" />
+          <span className="hum-skeleton cl-skeleton" aria-hidden="true" />
+          <span className="hum-skeleton cl-skeleton" aria-hidden="true" />
         </section>
       );
     return (
@@ -142,19 +144,13 @@ export function ChecklistSection({
         <h2 id={headingId} className="hum-type-title-section">
           {words.heading}
         </h2>
-        <div className="wo-note" role="status">
-          <Icon id={online ? "alert" : "wifi-off"} size={16} />
-          <p>{online ? words.failed : words.offlineNever}</p>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={!online}
-            onClick={checklist.reload}
-          >
-            <Icon id="refresh" size={14} />
-            {words.tryAgain}
-          </button>
-        </div>
+        <SectionLoadFailed
+          title={words.loadFailedTitle}
+          body={statesCopy.serverBody}
+          offlineBody={words.loadOfflineBody}
+          offline={!online}
+          onRetry={checklist.reload}
+        />
       </section>
     );
   }
@@ -378,14 +374,7 @@ export function ChecklistSection({
         <div className="wo-note" role="status">
           <Icon id="alert" size={16} />
           <p>{words.failed}</p>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={!online}
-            onClick={checklist.reload}
-          >
-            {words.tryAgain}
-          </button>
+          {online ? <TryAgain onClick={checklist.reload} /> : null}
         </div>
       ) : null}
       {problem ? (
@@ -1223,13 +1212,7 @@ function UseTemplate({
         <div className="wo-note" role="alert">
           <Icon id="alert" size={16} />
           <p>{words.templatesFailed}</p>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={read}
-          >
-            {words.tryAgain}
-          </button>
+          <TryAgain onClick={read} />
         </div>
       ) : templates.length === 0 ? (
         <p className="cl-meta">{words.noTemplates(siteName)}</p>

@@ -361,7 +361,7 @@ export function RecordActivity({
           aria-label={words.activityLoading}
         >
           {[180, 140, 200].map((w) => (
-            <span key={w} className="skeleton" style={{ width: w }} />
+            <span key={w} className="hum-skeleton" style={{ width: w }} />
           ))}
         </div>
       </>

@@ -19,6 +19,7 @@ import {
   whoText,
 } from "../notifications-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { EmptyView, LoadFailed, TryAgain } from "../shell/States.tsx";
 import { copy } from "../shell-model.ts";
 import type { Notifications } from "./useNotifications.ts";
 
@@ -193,10 +194,10 @@ function Skeleton() {
     <ul className="notif-skeleton" aria-hidden="true">
       {[0, 1, 2, 3].map((i) => (
         <li key={i} className="notif-skeleton-row">
-          <span className="skeleton notif-skeleton-icon" />
+          <span className="hum-skeleton notif-skeleton-icon" />
           <span className="notif-skeleton-lines">
-            <span className="skeleton" style={{ width: "70%" }} />
-            <span className="skeleton" style={{ width: "45%" }} />
+            <span className="hum-skeleton" style={{ width: "70%" }} />
+            <span className="hum-skeleton" style={{ width: "45%" }} />
           </span>
         </li>
       ))}
@@ -204,19 +205,25 @@ function Skeleton() {
   );
 }
 
-/** `Notifications didn't load` / `Hum couldn't reach the list.` + `Try again`, with no skeletons behind it. */
-export function LoadError({ onRetry }: { onRetry: () => void }) {
+/**
+ * `Couldn't load notifications`, with no skeletons behind it. Online:
+ * `Hum couldn't reach the list.` + `Try again`. Offline: `Connect to Hum…`,
+ * no Try again, and it reloads on reconnect.
+ */
+export function LoadError({
+  online,
+  onRetry,
+}: {
+  online: boolean;
+  onRetry: () => void;
+}) {
   return (
-    <div className="notif-error" role="alert">
-      <Icon id="alert" size={iconSize.small} />
-      <p>
-        <span className="notif-error-title">{words.loadFailed}</span>{" "}
-        {words.loadFailedBody}{" "}
-        <button type="button" className="notif-link" onClick={onRetry}>
-          {words.tryAgain}
-        </button>
-      </p>
-    </div>
+    <LoadFailed
+      title={words.loadFailedTitle}
+      body={online ? words.loadFailedBody : words.loadOfflineBody}
+      offline={!online}
+      onRetry={onRetry}
+    />
   );
 }
 
@@ -240,7 +247,8 @@ export function NotificationList({
   const { feed } = n;
   const ids = useId();
   const now = new Date();
-  if (feed.load === "failed") return <LoadError onRetry={n.retry} />;
+  if (feed.load === "failed")
+    return <LoadError online={n.online} onRetry={n.retry} />;
   const unread = badgeText(n.unread);
   const label = (filter: NotificationFilter) =>
     filter === "unread" && unread
@@ -278,22 +286,22 @@ export function NotificationList({
             <Waiting rows={waiting} onOpen={onOpenWaiting} />
           ) : null}
           {groups.length === 0 ? (
-            <div className="notif-empty">
-              <Icon id="bell" size={iconSize.prominent} />
-              <p className="notif-empty-title">{words.emptyTitle}</p>
-              <p className="notif-empty-body">
-                {words.emptyBody} {words.emptyWaiting}
-              </p>
-              {onOpenSettings ? (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={onOpenSettings}
-                >
-                  {notificationSettingsCopy.choose}
-                </button>
-              ) : null}
-            </div>
+            <EmptyView
+              art={{ icon: "bell" }}
+              title={words.emptyTitle}
+              body={`${words.emptyBody} ${words.emptyWaiting}`}
+              actions={
+                onOpenSettings ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={onOpenSettings}
+                  >
+                    {notificationSettingsCopy.choose}
+                  </button>
+                ) : undefined
+              }
+            />
           ) : (
             groups.map((group) => (
               <section
@@ -322,13 +330,7 @@ export function NotificationList({
             feed.more === "failed" ? (
               <div className="notif-more" role="alert">
                 <p>{words.olderFailed}</p>
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={n.loadMore}
-                >
-                  {words.tryAgain}
-                </button>
+                <TryAgain onClick={n.loadMore} />
               </div>
             ) : (
               <button

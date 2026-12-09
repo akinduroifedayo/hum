@@ -36,14 +36,13 @@ import { useShell } from "../shell/ui";
 import type { SitesApi } from "./api.ts";
 import { showDiscardSheet } from "./ask-discard";
 import { discard, refused, siteForm } from "./copy.ts";
-import { DiscardDialog } from "./DiscardDialog";
 import {
   closeAction,
   reduceSiteForm,
   type SiteFormState,
   saveRequest,
 } from "./form.ts";
-import { BarButton, BarIcon, NoConnectionBanner, ScreenBar } from "./ui";
+import { BarButton, NoConnectionBanner, ScreenBar } from "./ui";
 
 export function SiteForm({
   start,
@@ -73,7 +72,6 @@ export function SiteForm({
   const ios = platform === "ios";
   const [state, dispatch] = useReducer(reduceSiteForm, start);
   const [picking, setPicking] = useState<"time_zone" | "currency" | null>(null);
-  const [asking, setAsking] = useState(false);
   const codeRef = useRef<TextInputInstance>(null);
   const isNew = state.id === null;
   const { values, status, problem } = state;
@@ -129,8 +127,7 @@ export function SiteForm({
     if (action === "close") return onClose();
     if (action !== "ask") return;
     Keyboard.dismiss();
-    if (showDiscardSheet) return showDiscardSheet(discardMessage, onClose);
-    setAsking(true);
+    showDiscardSheet(discardMessage, onClose);
   }, [action, discardMessage, onClose]);
   useBack(close);
   const save = useCallback(() => dispatch({ type: "save" }), []);
@@ -191,13 +188,11 @@ export function SiteForm({
       <ScreenBar
         kind="sheet"
         title={title}
-        leading={
-          ios ? (
-            <BarButton label={siteForm.cancel} onPress={close} />
-          ) : (
-            <BarIcon label={siteForm.close} icon="close" onPress={close} />
-          )
-        }
+        dismiss={{
+          cancel: siteForm.cancel,
+          close: siteForm.close,
+          onPress: close,
+        }}
         trailing={saveButton}
       />
       {connected ? null : <NoConnectionBanner />}
@@ -268,13 +263,6 @@ export function SiteForm({
         }}
         onClose={() => setPicking(null)}
       />
-      {asking ? (
-        <DiscardDialog
-          message={discardMessage}
-          onKeep={() => setAsking(false)}
-          onDiscard={onClose}
-        />
-      ) : null}
     </View>
   );
 }

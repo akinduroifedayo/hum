@@ -136,7 +136,7 @@ export function AssetWork({
         </div>
         {work === null ? (
           <span
-            className="skeleton wo-skel-row"
+            className="hum-skeleton wo-skel-row"
             role="status"
             aria-busy="true"
           />

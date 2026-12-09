@@ -213,6 +213,17 @@ const recordTag = StyleSheet.create({
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
+const InertContext = createContext(false);
+
+/**
+ * Controls drawn only to be measured (#717): every `Press` inside is
+ * disabled and unfocusable, so neither a tap, a keyboard nor a screen reader
+ * can reach it. Pair it with a hidden, accessibility-hidden layer.
+ */
+export function Inert({ children }: { children: ReactNode }) {
+  return <InertContext.Provider value>{children}</InertContext.Provider>;
+}
+
 export function Press({
   label,
   hint,
@@ -243,6 +254,7 @@ export function Press({
   children: ReactNode;
 }) {
   const { motion } = useShell();
+  const inert = useContext(InertContext);
   const [pressed, setPressed] = useState(false);
   const scale = useRef(new Animated.Value(1)).current;
   const to = (value: number) =>
@@ -259,7 +271,9 @@ export function Press({
       accessibilityState={state}
       onPress={onPress}
       onLongPress={onLongPress}
-      disabled={onPress === undefined && onLongPress === undefined}
+      disabled={inert || (onPress === undefined && onLongPress === undefined)}
+      focusable={inert ? false : undefined}
+      accessible={inert ? false : undefined}
       onPressIn={() => {
         onPressIn?.();
         if (pressedStyle) setPressed(true);

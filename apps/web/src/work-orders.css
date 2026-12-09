@@ -270,7 +270,7 @@
   gap: var(--space-sm);
   padding: var(--space-lg) var(--space-2xl);
 }
-.wo-table-skeleton .skeleton {
+.wo-table-skeleton .hum-skeleton {
   height: 44px;
 }
 .wo-empty {
@@ -998,18 +998,18 @@
   padding: var(--space-lg) 0 0;
 }
 
-.skeleton.wo-skel-meta {
+.hum-skeleton.wo-skel-meta {
   width: 180px;
   height: 14px;
 }
-.skeleton.wo-skel-title {
+.hum-skeleton.wo-skel-title {
   width: 60%;
   height: 24px;
 }
-.skeleton.wo-skel-block {
+.hum-skeleton.wo-skel-block {
   height: 96px;
 }
-.skeleton.wo-skel-row {
+.hum-skeleton.wo-skel-row {
   display: block;
   height: 44px;
 }
@@ -1397,7 +1397,7 @@
   display: grid;
   gap: var(--space-md);
 }
-.pri-skeleton .skeleton {
+.pri-skeleton .hum-skeleton {
   height: 36px;
 }
 
@@ -2186,7 +2186,7 @@ td.wo-muted {
   flex: none;
 }
 
-.skeleton.wo-time-category-skeleton {
+.hum-skeleton.wo-time-category-skeleton {
   height: var(--height-input);
 }
 

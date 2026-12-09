@@ -445,7 +445,8 @@ describe("site form", () => {
     const design = designMd.replaceAll("’", "'");
     for (const text of [
       siteForm.adminNote,
-      `${noConnection.title} ${noConnection.body}`,
+      // The note stacks its title, so DESIGN.md's run-in full stop is gone.
+      `${noConnection.title}. ${noConnection.body}`,
       refused.title,
     ])
       assert.ok(design.includes(text.replaceAll("’", "'")), text);

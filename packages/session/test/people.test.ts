@@ -327,8 +327,20 @@ describe("people answers", () => {
         token: "7Q4M-XK2P-91RD-3FZA",
         expires_at: "2026-12-10T09:00:00.000Z",
       },
+      emailing: { to: "ada@example.com" },
     };
     assert.deepEqual(parsePersonWithLink(added), added);
+    // Not emailed, or a server from before #413: copy the link.
+    assert.equal(
+      parsePersonWithLink({ ...added, emailing: null }).emailing,
+      null,
+    );
+    const { emailing: _, ...older } = added;
+    assert.equal(parsePersonWithLink(older).emailing, null);
+    assert.throws(
+      () => parsePersonWithLink({ ...added, emailing: { to: 7 } }),
+      SessionViewError,
+    );
   });
 
   it("throws SessionViewError on a broken answer", () => {

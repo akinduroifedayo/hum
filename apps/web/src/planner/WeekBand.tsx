@@ -1,4 +1,5 @@
 import { Icon } from "../shell/Icon.tsx";
+import { TryAgain } from "../shell/States.tsx";
 import { weekCopy as words } from "../week-copy.ts";
 import { type WeekLoad, weekBandOf } from "../week-model.ts";
 
@@ -32,15 +33,7 @@ export function WeekBand({
     return (
       <div className="wk-band-failed" role="status">
         <span>{words.bandFailed}</span>
-        {online ? (
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={onRetry}
-          >
-            {words.tryAgain}
-          </button>
-        ) : null}
+        {online ? <TryAgain onClick={onRetry} /> : null}
       </div>
     );
   const band = load.view ? weekBandOf(load.view, timeZone) : null;

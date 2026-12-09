@@ -173,7 +173,7 @@
   flex: 1 1 0;
 }
 
-.cl-skeleton {
+.hum-skeleton.cl-skeleton {
   min-height: var(--height-input);
   border-radius: var(--radius-sm);
 }

@@ -134,7 +134,8 @@ export function SheetNote({
 }: {
   tone: "neutral" | "redline";
   icon?: "lock" | "wifi-off" | "alert";
-  title: string;
+  /** Bold first line; leave it out for a one-line note. */
+  title?: string;
   body: string;
   action?: ReactNode;
 }) {
@@ -142,7 +143,7 @@ export function SheetNote({
     <div className={`auth-note tone-${tone}`}>
       {icon ? <Icon id={icon} size={16} /> : null}
       <div role="status">
-        <p className="auth-note-title">{title}</p>
+        {title ? <p className="auth-note-title">{title}</p> : null}
         <p>{body}</p>
       </div>
       {action ? <div className="auth-note-action">{action}</div> : null}

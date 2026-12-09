@@ -11,11 +11,11 @@ import { useEffect, useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { ChoiceField, Field, FieldGroup, Note } from "../auth/ui";
 import { useBottomInset, useTopInset } from "../shell/frame";
-import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { SheetHeader } from "../sites/ui";
 import type { AssetTypesApi } from "./api.ts";
-import { newType, saveError } from "./copy.ts";
+import { newType, saveError, typePage } from "./copy.ts";
 import { refusal, typeNameError } from "./form.ts";
 import { copyableTypes } from "./list.ts";
 import type { Outcome } from "./TypeScreen";
@@ -250,19 +250,16 @@ function DrawingPicker({
           },
         ]}
       >
-        <View style={styles.bar}>
-          <HumText
-            type="title-section"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-            style={styles.fill}
-          >
-            {newType.drawing}
-          </HumText>
-          <Press label={newType.close} onPress={onClose} style={styles.close}>
-            <Icon name="close" color={colors.textPrimary} />
-          </Press>
-        </View>
+        {/* The shared sheet header (#655): title and Cancel on iOS, the
+            full-screen dialog's leading × on Android. */}
+        <SheetHeader
+          title={newType.drawing}
+          cancel={typePage.cancel}
+          close={newType.close}
+          fullScreen
+          style={styles.bar}
+          onClose={onClose}
+        />
         <ScrollView
           contentContainerStyle={[
             styles.grid,
@@ -313,19 +310,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   centre: { textAlign: "center" },
   preview: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  bar: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.sm,
-    paddingBottom: spacing.sm,
-  },
-  close: {
-    width: 48,
-    height: 48,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  bar: { paddingHorizontal: spacing.lg },
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",

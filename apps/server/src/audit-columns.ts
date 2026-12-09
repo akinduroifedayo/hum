@@ -626,6 +626,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "link_hash",
           "link_kind",
           "link_expires_at",
+          "link_emailed_at",
           "failures_cleared_at",
           "failures_cleared_reason",
         ),

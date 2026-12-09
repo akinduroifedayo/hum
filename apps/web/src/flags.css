@@ -192,9 +192,6 @@
 .flg-empty p {
   margin: 0;
 }
-.flg-empty-title {
-  font-weight: 600;
-}
 .flg-skeleton {
   height: 160px;
   border-radius: var(--radius-md);

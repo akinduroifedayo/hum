@@ -38,7 +38,10 @@ import {
 } from "../asset-types-model.ts";
 import type { KeyValueStore } from "../device.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed, TryAgain } from "../shell/States.tsx";
 import type { Layout } from "../shell-model.ts";
+import { statesCopy } from "../states-copy.ts";
+import { loadFailureBody } from "../states-model.ts";
 import { Drawing } from "./Drawing.tsx";
 import { FieldMenu, type FieldMenuAt } from "./FieldMenu.tsx";
 import { TypeDialog, type TypeDialogMode } from "./TypeDialogs.tsx";
@@ -475,13 +478,7 @@ export function AssetTypesPage({
                     : words.serverErrorBody}
                 </p>
               </div>
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={retry}
-              >
-                {words.tryAgain}
-              </button>
+              <TryAgain onClick={retry} />
             </div>
           ) : null}
           {banner ? (
@@ -495,24 +492,16 @@ export function AssetTypesPage({
           {list.kind === "loading" ? (
             <SheetSkeleton />
           ) : list.kind === "failed" ? (
-            <div className="at-failed" role="alert">
-              <Icon id="wifi-off" size={16} />
-              <div>
-                <p className="at-note-title">{words.loadFailedTitle}</p>
-                <p>
-                  {list.failure.error === "no_connection"
-                    ? words.loadNoConnection
-                    : words.serverErrorBody}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={reload}
-              >
-                {words.tryAgain}
-              </button>
-            </div>
+            <LoadFailed
+              title={words.loadFailedTitle}
+              body={
+                loadFailureBody(online) === "server"
+                  ? statesCopy.serverBody
+                  : words.loadNoConnection
+              }
+              offline={!online}
+              onRetry={reload}
+            />
           ) : customEmpty ? (
             <div className="at-empty">
               <Drawing id={null} size={48} />
@@ -640,18 +629,7 @@ function PageBanner({
           </p>
           <p>{words.saveFailedBody}</p>
         </div>
-        {mayRetry ? (
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            aria-busy={busy || undefined}
-            disabled={busy}
-            onClick={banner.retry}
-          >
-            <Icon id="refresh" size={14} />
-            {words.tryAgain}
-          </button>
-        ) : null}
+        {mayRetry ? <TryAgain busy={busy} onClick={banner.retry} /> : null}
       </div>
     );
   const [title, body] =
@@ -826,9 +804,9 @@ function TypesTray({
               (w, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: fixed skeleton rows
                 <li key={i} className="at-row is-skeleton" aria-hidden="true">
-                  <span className="skeleton at-skeleton-tile" />
-                  <span className="skeleton" style={{ width: w }} />
-                  <span className="skeleton at-skeleton-count" />
+                  <span className="hum-skeleton at-skeleton-tile" />
+                  <span className="hum-skeleton" style={{ width: w }} />
+                  <span className="hum-skeleton at-skeleton-count" />
                 </li>
               ),
             )}
@@ -1242,38 +1220,44 @@ function SheetSkeleton() {
       aria-label={words.loading}
     >
       <div className="at-nameplate">
-        <span className="skeleton at-skeleton-plate" />
+        <span className="hum-skeleton at-skeleton-plate" />
         <div className="at-nameplate-text">
-          <span className="skeleton" style={{ width: 200, height: 14 }} />
-          <span className="skeleton" style={{ width: 350 }} />
+          <span className="hum-skeleton" style={{ width: 200, height: 14 }} />
+          <span className="hum-skeleton" style={{ width: 350 }} />
           <span className="at-chips">
-            <span className="skeleton at-skeleton-chip" style={{ width: 92 }} />
             <span
-              className="skeleton at-skeleton-chip"
+              className="hum-skeleton at-skeleton-chip"
+              style={{ width: 92 }}
+            />
+            <span
+              className="hum-skeleton at-skeleton-chip"
               style={{ width: 106 }}
             />
-            <span className="skeleton at-skeleton-chip" style={{ width: 80 }} />
+            <span
+              className="hum-skeleton at-skeleton-chip"
+              style={{ width: 80 }}
+            />
           </span>
         </div>
       </div>
       <div className="at-section">
-        <span className="skeleton" style={{ width: 156, height: 12 }} />
+        <span className="hum-skeleton" style={{ width: 156, height: 12 }} />
         {[132, 165, 197, 141, 172, 205].map((w) => (
           <div key={w} className="at-skeleton-row">
-            <span className="skeleton" style={{ width: w }} />
-            <span className="skeleton" style={{ width: 70 }} />
-            <span className="skeleton" style={{ width: 48 }} />
-            <span className="skeleton" style={{ width: 70 }} />
-            <span className="skeleton" style={{ width: 74 }} />
+            <span className="hum-skeleton" style={{ width: w }} />
+            <span className="hum-skeleton" style={{ width: 70 }} />
+            <span className="hum-skeleton" style={{ width: 48 }} />
+            <span className="hum-skeleton" style={{ width: 70 }} />
+            <span className="hum-skeleton" style={{ width: 74 }} />
           </div>
         ))}
       </div>
       <div className="at-section">
-        <span className="skeleton" style={{ width: 222, height: 12 }} />
-        <span className="skeleton at-skeleton-block" />
+        <span className="hum-skeleton" style={{ width: 222, height: 12 }} />
+        <span className="hum-skeleton at-skeleton-block" />
         <div className="at-skeleton-answers">
           {criticalityQuestions.map((q) => (
-            <span key={q} className="skeleton at-skeleton-block" />
+            <span key={q} className="hum-skeleton at-skeleton-block" />
           ))}
         </div>
       </div>

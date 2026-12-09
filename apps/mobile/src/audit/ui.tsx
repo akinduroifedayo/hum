@@ -25,6 +25,7 @@ import {
   View,
 } from "react-native";
 import { OptionSheet } from "../asset-types/ui";
+import { TypeIconSvg } from "../assets/picture";
 import {
   PhoneCommentComposer,
   PhoneCommentRow,
@@ -41,7 +42,7 @@ import { HumMark } from "../shell/mark";
 import { toneColors } from "../shell/parts";
 import type { Tone } from "../shell/sync.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
+import { Banner, ScreenBar } from "../sites/ui";
 import type { AuditApi } from "./api.ts";
 import { activity as activityCopy, entry as entryCopy, trail } from "./copy.ts";
 import type { LocalEdit } from "./local.ts";
@@ -724,17 +725,23 @@ export function Chip({
   radio = false,
   menu = false,
   icon,
+  drawing,
+  detail,
   onClear,
   onPress,
 }: {
   label: string;
-  /** With `count`: the label in body text and the count in mono. */
+  /** With `count` or `detail`: the name in body text, then the mono part. */
   name?: string;
   count?: number;
+  /** A mono amount after the name, like an asset's cost total. */
+  detail?: string;
   chosen: boolean;
   radio?: boolean;
   menu?: boolean;
   icon?: IconName;
+  /** An asset type's drawing at 16pt/dp, as on the web cost scope chips. */
+  drawing?: string | null;
   onClear?: () => void;
   onPress: () => void;
 }) {
@@ -765,7 +772,14 @@ export function Chip({
         {icon ? (
           <Icon name={icon} size={14} color={colors.textPrimary} />
         ) : null}
-        {name !== undefined && count !== undefined ? (
+        {drawing ? (
+          <TypeIconSvg
+            drawing={drawing}
+            size={16}
+            color={colors.textSecondary}
+          />
+        ) : null}
+        {name !== undefined && (count !== undefined || detail !== undefined) ? (
           <HumText
             type="body"
             color={colors.textPrimary}
@@ -780,7 +794,7 @@ export function Chip({
               {nameLead}
             </HumText>
             <HumText type="body" mono color={colors.textSecondary}>
-              {count.toLocaleString("en-US")}
+              {count !== undefined ? count.toLocaleString("en-US") : detail}
             </HumText>
           </HumText>
         ) : (
@@ -1097,6 +1111,7 @@ export function ActivityPanel({
               ? () => setOpen(null)
               : access.openRecord?.(open)
           }
+          backLabel={activityCopy.activity}
           onBack={() => setOpen(null)}
         />
       ) : null}
@@ -1236,12 +1251,15 @@ export function EntryScreen({
   siteName,
   timeZone,
   onOpen,
+  backLabel,
   onBack,
 }: {
   entry: AuditEntryView;
   siteName: string;
   timeZone: string;
   onOpen?: () => void;
+  /** The screen it opened from: the audit trail or a record's Activity. */
+  backLabel: string;
   onBack: () => void;
 }) {
   const { colors, platform, scheme } = useShell();
@@ -1265,21 +1283,7 @@ export function EntryScreen({
         <ScreenBar
           kind="screen"
           title={entryCopy.title}
-          leading={
-            ios ? (
-              <BarButton
-                label={entryCopy.back}
-                icon="chevron-left"
-                onPress={onBack}
-              />
-            ) : (
-              <BarIcon
-                label={entryCopy.back}
-                icon="arrow-left"
-                onPress={onBack}
-              />
-            )
-          }
+          back={{ label: backLabel, onPress: onBack }}
         />
         <ScrollView
           contentContainerStyle={[

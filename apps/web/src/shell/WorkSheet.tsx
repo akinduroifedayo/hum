@@ -41,7 +41,10 @@ import {
 } from "../meters/MeterScreens.tsx";
 import type { Meters } from "../meters/useMeters.ts";
 import { nameplateCopy as plateWords } from "../nameplate-copy.ts";
+import { statesCopy } from "../states-copy.ts";
+import { loadFailureBody } from "../states-model.ts";
 import { Icon } from "./Icon.tsx";
+import { EmptyView, LoadFailed, OfflineNote, TryAgain } from "./States.tsx";
 
 interface Crumb {
   id: NodeId;
@@ -487,40 +490,32 @@ export function WorkSheet({
         (load.mayEdit || assets.mayEdit) &&
         !locations.online &&
         edit.kind === "none" ? (
-          <div className="loc-offline" role="status">
-            <Icon id="wifi-off" size={16} />
-            <div>
-              <p className="loc-offline-title">{words.offlineTitle}</p>
-              <p>{asset ? assetWords.offlineBody : words.offlineBody}</p>
-            </div>
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={() => {
-                dispatch({ type: "reload" });
-                assets.reload();
-                assets.reloadDetail();
-              }}
-            >
-              {words.tryAgain}
-            </button>
-          </div>
+          <OfflineNote
+            body={asset ? assetWords.offlineBody : words.offlineBody}
+            action={
+              <TryAgain
+                onClick={() => {
+                  dispatch({ type: "reload" });
+                  assets.reload();
+                  assets.reloadDetail();
+                }}
+              />
+            }
+          />
         ) : null}
         {!form &&
         !asset &&
         assets.view &&
         !assets.view.ok &&
         load.kind === "loaded" ? (
-          <div className="loc-failed" role="alert">
-            <p>{assetWords.listFailed}</p>
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={assets.reload}
-            >
-              {assetWords.retry}
-            </button>
-          </div>
+          <LoadFailed
+            title={assetWords.listFailedTitle}
+            body={
+              assets.online ? statesCopy.serverBody : assetWords.listOfflineBody
+            }
+            offline={!assets.online}
+            onRetry={assets.reload}
+          />
         ) : null}
         {form ? (
           <AssetForm
@@ -564,63 +559,52 @@ export function WorkSheet({
         ) : load.kind === "loading" ? (
           <SheetSkeleton />
         ) : load.kind === "failed" ? (
-          <div className="loc-failed" role="alert">
-            <Icon id="wifi-off" size={16} />
-            <div>
-              <p className="loc-offline-title">
-                {load.failure.error === "no_connection"
-                  ? words.loadFailedTitle
-                  : words.serverErrorTitle}
-              </p>
-              <p>
-                {load.failure.error === "no_connection"
-                  ? words.loadNoConnection
-                  : words.serverErrorBody}
-              </p>
-            </div>
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={() => dispatch({ type: "reload" })}
-            >
-              {words.tryAgain}
-            </button>
-          </div>
+          <LoadFailed
+            title={words.loadFailedTitleV2}
+            body={
+              loadFailureBody(locations.online) === "server"
+                ? statesCopy.serverBody
+                : words.loadNoConnection
+            }
+            offline={!locations.online}
+            onRetry={() => dispatch({ type: "reload" })}
+          />
         ) : emptySite ? (
-          <div className="sheet-empty loc-empty">
-            <div className="sheet-cad">
-              <Icon id="building" size={32} />
-            </div>
-            <h1 className="hum-type-title-page">{assetWords.emptyTitle}</h1>
-            <p className="hum-type-body sheet-empty-body">
-              {editable
+          <EmptyView
+            art="plate"
+            className="loc-empty"
+            title={assetWords.emptyTitle}
+            body={
+              editable
                 ? assetWords.emptyBody
-                : words.emptyBodyReadOnly(siteName)}
-            </p>
-            {editable || assets.editable ? (
-              <div className="sheet-actions">
-                {editable ? (
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--secondary"
-                    onClick={addLocation}
-                  >
-                    {words.addLocation}
-                  </button>
-                ) : null}
-                {assets.editable ? (
-                  <button
-                    type="button"
-                    className="hum-btn hum-btn--primary"
-                    onClick={() => assets.startCreate(null)}
-                  >
-                    <Icon id="plus" size={14} />
-                    {assetWords.newAsset}
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
+                : words.emptyBodyReadOnly(siteName)
+            }
+            actions={
+              editable || assets.editable ? (
+                <>
+                  {editable ? (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--secondary"
+                      onClick={addLocation}
+                    >
+                      {words.addLocation}
+                    </button>
+                  ) : null}
+                  {assets.editable ? (
+                    <button
+                      type="button"
+                      className="hum-btn hum-btn--primary"
+                      onClick={() => assets.startCreate(null)}
+                    >
+                      <Icon id="plus" size={14} />
+                      {assetWords.newAsset}
+                    </button>
+                  ) : null}
+                </>
+              ) : undefined
+            }
+          />
         ) : tree ? (
           <Contents
             key={selected ?? "site"}
@@ -926,8 +910,11 @@ function SheetSkeleton() {
   return (
     <div role="status" aria-busy="true" aria-label={words.loading}>
       <div className="loc-title">
-        <span className="skeleton" style={{ width: 90 }} />
-        <span className="skeleton loc-skeleton-title" style={{ width: 160 }} />
+        <span className="hum-skeleton" style={{ width: 90 }} />
+        <span
+          className="hum-skeleton loc-skeleton-title"
+          style={{ width: 160 }}
+        />
       </div>
       <table className="loc-table">
         <thead>
@@ -947,13 +934,13 @@ function SheetSkeleton() {
             // biome-ignore lint/suspicious/noArrayIndexKey: fixed skeleton rows
             <tr key={i} className="is-skeleton">
               <td className="loc-col-code">
-                <span className="skeleton" style={{ width: 62 }} />
+                <span className="hum-skeleton" style={{ width: 62 }} />
               </td>
               <td>
-                <span className="skeleton" style={{ width: w }} />
+                <span className="hum-skeleton" style={{ width: w }} />
               </td>
               <td className="loc-col-inside">
-                <span className="skeleton" style={{ width: 70 }} />
+                <span className="hum-skeleton" style={{ width: 70 }} />
               </td>
               <td />
             </tr>

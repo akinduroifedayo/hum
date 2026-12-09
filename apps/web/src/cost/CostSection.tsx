@@ -16,6 +16,8 @@ import {
   toggledKind,
 } from "../cost-model.ts";
 import type { GuestsApi } from "../guest-api.ts";
+import { SectionLoadFailed } from "../shell/States.tsx";
+import { statesCopy } from "../states-copy.ts";
 import { CostLedger } from "./CostLedger.tsx";
 import { CostReadout } from "./CostReadout.tsx";
 import { OtherCostDialog } from "./OtherCostDialog.tsx";
@@ -147,19 +149,16 @@ export function CostSection({
         {words.title}
       </h2>
       {state.kind === "failed" ? (
-        <div className="cost-failed" role="alert">
-          <p>{words.loadFailed}</p>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={() => {
-              setState({ kind: "loading" });
-              refresh();
-            }}
-          >
-            {words.tryAgain}
-          </button>
-        </div>
+        <SectionLoadFailed
+          title={words.loadFailedTitle}
+          body={statesCopy.serverBody}
+          offlineBody={words.loadOfflineBody}
+          offline={!online}
+          onRetry={() => {
+            setState({ kind: "loading" });
+            refresh();
+          }}
+        />
       ) : (
         <>
           {state.kind === "loading" ? (

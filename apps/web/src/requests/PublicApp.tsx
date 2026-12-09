@@ -171,10 +171,10 @@ function LoadingPage() {
   return (
     <Frame>
       <div className="req-skeleton" aria-busy="true">
-        <span className="skeleton" style={{ width: "60%" }} />
-        <span className="skeleton is-card" />
-        <span className="skeleton is-tile" />
-        <span className="skeleton is-field" />
+        <span className="hum-skeleton" style={{ width: "60%" }} />
+        <span className="hum-skeleton is-card" />
+        <span className="hum-skeleton is-tile" />
+        <span className="hum-skeleton is-field" />
         <p className="req-muted" role="status">
           {words.finding}
         </p>

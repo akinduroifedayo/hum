@@ -14,6 +14,7 @@ import { useTopInset } from "../shell/frame";
 import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
+import { NoConnectionBanner, SheetHeader } from "../sites/ui";
 import { Choice, Input } from "../work-orders/WorkOrdersScreen";
 import type { CostApi, CostRefusal } from "./api.ts";
 import {
@@ -149,20 +150,14 @@ export function CorrectOtherCostSheet({
           },
         ]}
       >
-        <View style={styles.header}>
-          <TextButton
-            label={t("mobile.cost.correct.cancel")}
-            onPress={cancel}
-          />
-          <HumText
-            type="body-large"
-            color={colors.textPrimary}
-            accessibilityRole="header"
-            style={styles.title}
-          >
-            {t("mobile.cost.correct.title")}
-          </HumText>
-        </View>
+        <SheetHeader
+          title={t("mobile.cost.correct.title")}
+          cancel={t("mobile.cost.correct.cancel")}
+          close={t("mobile.cost.correct.close")}
+          fullScreen
+          style={styles.header}
+          onClose={cancel}
+        />
         <PinnedBarScope
           bar={
             <PinnedActionBar>
@@ -241,9 +236,10 @@ export function CorrectOtherCostSheet({
                 </View>
               ) : null}
               {!online ? (
-                <HumText type="body" color={colors.textSecondary}>
-                  {t("mobile.cost.correct.offline")}
-                </HumText>
+                <NoConnectionBanner
+                  inset
+                  body={t("mobile.cost.correct.offline")}
+                />
               ) : null}
               {problem ? (
                 <View accessibilityLiveRegion="polite">
@@ -262,13 +258,7 @@ export function CorrectOtherCostSheet({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: screenMargin,
-  },
-  title: { flex: 1, fontWeight: "600" },
+  header: { paddingHorizontal: screenMargin },
   body: { padding: screenMargin, gap: spacing.md },
   stack: { gap: spacing.sm },
 });
