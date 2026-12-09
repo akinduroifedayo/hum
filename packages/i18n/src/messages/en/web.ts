@@ -5261,4 +5261,33 @@ export const web = {
   "web.deliveryLog.offlineNothing":
     "No connection. The delivery log needs a connection to load.",
   "web.deliveryLog.loading": "Loading delivery log",
+  "web.pushMode.title": "Push from this server",
+  "web.pushMode.selfHosted": "Self-hosted only",
+  "web.pushMode.fetch.title": "Fetch text from this server",
+  "web.pushMode.fetch.body":
+    "Default. The relay carries a sealed wake-up; each phone fetches the words from your server. If it can’t reach the server in time, the push says only “New activity in Hum”.",
+  "web.pushMode.sealed.title": "Sealed text",
+  "web.pushMode.sealed.body":
+    "The short text travels inside the push, encrypted for that phone only. The relay, Apple and Google see ciphertext. Works off-site and over VPN.",
+  "web.pushMode.off.title": "Off",
+  "web.pushMode.off.body": "No pushes. Inbox and email still work.",
+  "web.pushMode.scope": "Applies to every site on this server.",
+  "web.pushMode.relayNote":
+    "Pushes reach phones through Hum’s free relay, then Apple and Google. The relay never sees record content.",
+  "web.pushMode.noConnection": "No connection",
+  "web.pushMode.saving": "Saving…",
+  "web.pushMode.loadFailed": "Couldn’t load how pushes travel.",
+  "web.pushMode.tryAgain": "Try again",
+  "web.pushMode.saveFailed": "Couldn’t confirm the push setting. Try again.",
+  "web.pushMode.done.fetch": "Pushes now fetch their text from this server.",
+  "web.pushMode.done.sealed":
+    "Pushes now carry sealed text. Phones get their key the next time they open Hum.",
+  "web.pushMode.done.off":
+    "Push from this server is off. Inbox and email still work.",
+  "web.pushMode.offTitle": "Turn off push from this server?",
+  "web.pushMode.offBody":
+    "Nobody on this server gets pushes on their phone. Inbox and email still work, and you can turn push back on here.",
+  "web.pushMode.keep": "Keep push",
+  "web.pushMode.turnOff": "Turn off push",
+  "web.pushMode.turningOff": "Turning off…",
 } as const satisfies Catalog;
