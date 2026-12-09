@@ -25,6 +25,7 @@ final class NotificationService: UNNotificationServiceExtension {
       self.content = content
     }
 
+    // Sign-out deletes the key, so a signed-out phone opens nothing.
     if let sealed = wake.sealed, let key = HumPushKeychain.sealedKey(),
       let opened = try? SealedBox.open(sealed, wakeId: wake.id, with: key),
       let text = WakeText(sealed: Data(opened.utf8))
@@ -45,7 +46,7 @@ final class NotificationService: UNNotificationServiceExtension {
     lock.withLock { self.session = session }
     session.dataTask(with: fetch) { data, response, _ in
       if (response as? HTTPURLResponse)?.statusCode == 200, let data,
-        let text = WakeText(fetched: data)
+        let text = WakeText(fetched: data, wakeId: wake.id)
       {
         self.show(text)
       } else {
@@ -61,7 +62,8 @@ final class NotificationService: UNNotificationServiceExtension {
 
   private func show(_ text: WakeText) {
     guard case let (handler, content)? = take() else { return }
-    content.title = text.title
+    // A record with no code or title keeps the relay's heading, as Android does.
+    if !text.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { content.title = text.title }
     content.body = text.body
     // expo-notifications hands a remote push's userInfo["body"] to JS as its data.
     content.userInfo["body"] = ["hum_record_table": text.recordTable, "hum_record_id": text.recordId]
@@ -137,18 +139,22 @@ private struct WakeText {
     self.init(text: json, record: json)
   }
 
-  /// `GET /api/push/wakes/:wakeId`: `{ wake_id, text: { title, body }, notification: { record_table, record_id, … } }`.
-  init?(fetched data: Data) {
+  /// `GET /api/push/wakes/:wakeId`: `{ wake_id, text: { title, body }, notification: { record_table, record_id, … } }`,
+  /// only when it is for this wake.
+  init?(fetched data: Data, wakeId: String) {
     guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      json["wake_id"] as? String == wakeId,
       let text = json["text"] as? [String: Any],
       let record = json["notification"] as? [String: Any]
     else { return nil }
     self.init(text: text, record: record)
   }
 
+  /// A blank body or record is no text, as `decide` in src/push/receive.ts reads it.
   private init?(text: [String: Any], record: [String: Any]) {
     guard let title = text["title"] as? String, let body = text["body"] as? String,
-      let recordTable = record["record_table"] as? String, let recordId = record["record_id"] as? String
+      let recordTable = record["record_table"] as? String, let recordId = record["record_id"] as? String,
+      ![body, recordTable, recordId].contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
     else { return nil }
     self.title = title
     self.body = body
