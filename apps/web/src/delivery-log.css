@@ -163,8 +163,8 @@
 }
 
 /* Ledger: When 64 | Channel 92 | Event 240 | Recipient 200 | Record 220 | Outcome. */
-.dlog-ledger {
-  table-layout: fixed;
+.dlog-ledger thead th {
+  box-sizing: border-box;
 }
 .dlog-col-when {
   width: 64px;
@@ -173,13 +173,24 @@
   width: 92px;
 }
 .dlog-col-event {
-  width: min(22%, 240px);
+  width: 22%;
 }
 .dlog-col-recipient {
-  width: min(18%, 200px);
+  width: 18%;
 }
 .dlog-col-record {
-  width: min(20%, 220px);
+  width: 20%;
+}
+@media (min-width: 1200px) {
+  .dlog-col-event {
+    width: 240px;
+  }
+  .dlog-col-recipient {
+    width: 200px;
+  }
+  .dlog-col-record {
+    width: 220px;
+  }
 }
 .dlog-row {
   border-top: 1px solid var(--border-hairline);
