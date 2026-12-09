@@ -36,6 +36,7 @@ export const notificationsCopy = {
   loading: t("web.notifications.loading"),
   loadFailedTitle: t("web.notifications.loadFailedTitle"),
   loadFailedBody: t("web.notifications.loadFailedBody"),
+  loadOfflineBody: t("web.notifications.loadOfflineBody"),
   loadOlder: t("web.notifications.loadOlder"),
   loadingOlder: t("web.notifications.loadingOlder"),
   olderFailed: t("web.notifications.olderFailed"),

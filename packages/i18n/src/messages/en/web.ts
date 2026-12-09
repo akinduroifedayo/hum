@@ -4988,6 +4988,7 @@ export const web = {
     "Requests and conflicts keep their counts in Waiting for you.",
   "web.notifications.loading": "Loading notifications",
   "web.notifications.loadFailedBody": "Hum couldn’t reach the list.",
+  "web.notifications.loadOfflineBody": "Connect to Hum to load notifications.",
   "web.notifications.loadFailedTitle": "Couldn’t load notifications",
   "web.notifications.loadOlder": "Load older notifications",
   "web.notifications.loadingOlder": "Loading…",

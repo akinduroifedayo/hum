@@ -205,12 +205,23 @@ function Skeleton() {
   );
 }
 
-/** `Couldn't load notifications` / `Hum couldn't reach the list.` + `Try again`, with no skeletons behind it. */
-export function LoadError({ onRetry }: { onRetry: () => void }) {
+/**
+ * `Couldn't load notifications`, with no skeletons behind it. Online:
+ * `Hum couldn't reach the list.` + `Try again`. Offline: `Connect to Hum…`,
+ * no Try again, and it reloads on reconnect.
+ */
+export function LoadError({
+  online,
+  onRetry,
+}: {
+  online: boolean;
+  onRetry: () => void;
+}) {
   return (
     <LoadFailed
       title={words.loadFailedTitle}
-      body={words.loadFailedBody}
+      body={online ? words.loadFailedBody : words.loadOfflineBody}
+      offline={!online}
       onRetry={onRetry}
     />
   );
@@ -236,7 +247,8 @@ export function NotificationList({
   const { feed } = n;
   const ids = useId();
   const now = new Date();
-  if (feed.load === "failed") return <LoadError onRetry={n.retry} />;
+  if (feed.load === "failed")
+    return <LoadError online={n.online} onRetry={n.retry} />;
   const unread = badgeText(n.unread);
   const label = (filter: NotificationFilter) =>
     filter === "unread" && unread

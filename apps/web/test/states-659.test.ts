@@ -228,6 +228,17 @@ describe("copy (#664, #677, #668)", () => {
     );
   });
 
+  it("notifications: Connect to Hum offline, the list body online", () => {
+    assert.equal(
+      t("web.notifications.loadOfflineBody"),
+      "Connect to Hum to load notifications.",
+    );
+    assert.match(
+      read("notifications/NotificationList.tsx"),
+      /online \? words\.loadFailedBody : words\.loadOfflineBody/,
+    );
+  });
+
   it("work orders: the server body online, Connect to Hum offline", () => {
     const page = read("work-orders/WorkOrdersPage.tsx");
     assert.match(
@@ -280,6 +291,7 @@ describe("offline with nothing loaded: no Try again, reload on reconnect (#662)"
     "shell/WorkSheet.tsx",
     "work-orders/WorkOrdersPage.tsx",
     "guest/GuestShell.tsx",
+    "notifications/NotificationList.tsx",
   ]) {
     it(`${page} hands its load error the offline flag and its reload`, () => {
       const source = read(page);
