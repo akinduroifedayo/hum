@@ -117,11 +117,13 @@ export function hasInbox(person: PersonRoles | undefined): boolean {
   return all.length === 0 || all.some((r) => r !== "Requester");
 }
 
-function encodeCursor(at: string, id: string): string {
+export function encodeCursor(at: string, id: string): string {
   return `${at}_${id}`;
 }
 
-function decodeCursor(cursor: string): { at: string; id: string } | null {
+export function decodeCursor(
+  cursor: string,
+): { at: string; id: string } | null {
   const [at, id, ...rest] = cursor.split("_");
   if (rest.length > 0 || !at || !id || !UUID_TEXT.test(id)) return null;
   const millis = at.match(
