@@ -4,6 +4,8 @@ import type { Pool } from "pg";
 import { heldAt, mayDo, rolesOf } from "./access.ts";
 import type { Identity } from "./auth.ts";
 import {
+  decodeCursor,
+  encodeCursor,
   hasInbox,
   type NotificationsService,
   type NotificationView,
@@ -49,6 +51,44 @@ export interface WakeView {
   notification: NotificationView;
 }
 
+/** Where one wake got to (rule 11): the phone fetched it, else the relay call's outcome. */
+export const pushLogStatuses = [
+  "pending",
+  "sent",
+  "failed",
+  "delivered",
+] as const;
+export type PushLogStatus = (typeof pushLogStatuses)[number];
+
+export const PUSH_LOG_PAGE_SIZE = 50;
+export const PUSH_LOG_PAGE_MAX = 200;
+
+/** One wake in the delivery log: who, which phone, what about, never its words. */
+export interface PushLogEntry {
+  wake_id: string;
+  created_at: string;
+  person: { id: string; name: string };
+  platform: PushPlatform;
+  mode: "sealed" | "wake_only";
+  status: PushLogStatus;
+  sent_at: string | null;
+  delivered_at: string | null;
+  notification: { kind: string; record_table: string; record_id: string };
+}
+
+export interface PushLogPage {
+  wakes: PushLogEntry[];
+  /** Pass as `before` for the next page; null at the end. */
+  next: string | null;
+}
+
+export interface PushLogQuery {
+  before: string | null;
+  limit: number;
+  person_id: string | null;
+  status: PushLogStatus | null;
+}
+
 export type PushError = {
   error: "no_inbox" | "not_phone" | "bad_request" | "not_found" | "forbidden";
 };
@@ -70,6 +110,8 @@ export interface PushService {
     personId: string,
     mode: PushMode,
   ): Promise<{ mode: PushMode } | PushError>;
+  /** The organisation's delivery log of the last 90 days, newest first (rule 11). */
+  log(personId: string, query: PushLogQuery): Promise<PushLogPage | PushError>;
   /** Hands each candidate's wakes to the relay; returns how many went. */
   send(
     candidates: readonly PushCandidate[],
@@ -98,6 +140,22 @@ export function wakeText(view: NotificationView): WakeText {
       BODY_MAX,
     ),
   };
+}
+
+interface LogRow {
+  id: string;
+  cursor_at: string;
+  created_at: Date;
+  person_id: string;
+  name: string;
+  platform: PushPlatform;
+  sealed: boolean;
+  status: PushLogStatus;
+  sent_at: Date | null;
+  fetched_at: Date | null;
+  kind: string;
+  record_table: string;
+  record_id: string;
 }
 
 interface DeviceRow {
@@ -295,6 +353,67 @@ export function createPushService({
           }),
         );
       return { mode };
+    },
+
+    async log(personId, { before, limit, person_id, status }) {
+      if (!(await mayChooseMode(personId))) return { error: "forbidden" };
+      const organisationId = await organisationOf(personId);
+      if (!organisationId) return { error: "forbidden" };
+      const cursor = before === null ? null : decodeCursor(before);
+      if (before !== null && cursor === null) return { error: "bad_request" };
+      // The retention sweep removes older wakes with their notification.
+      const res = await pool.query<LogRow>(
+        `SELECT * FROM (
+           SELECT w.id, w.created_at, w.sent_at, w.fetched_at, w.sealed,
+                  w.person_id, p.name, d.platform,
+                  n.kind, n.record_table, n.record_id,
+                  to_char(w.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
+                  CASE WHEN w.fetched_at IS NOT NULL THEN 'delivered'
+                       ELSE coalesce(w.outcome, 'pending') END AS status
+           FROM push_wake w
+           JOIN person p ON p.id = w.person_id
+           JOIN push_device d ON d.id = w.push_device_id
+           JOIN notification n ON n.id = w.notification_id
+           WHERE p.organisation_id = $1
+             AND w.created_at > now() - interval '90 days'
+             AND ($2::uuid IS NULL OR w.person_id = $2::uuid)
+             AND ($3::timestamptz IS NULL OR (w.created_at, w.id) < ($3::timestamptz, $4::uuid))
+         ) log
+         WHERE $5::text IS NULL OR log.status = $5::text
+         ORDER BY created_at DESC, id DESC
+         LIMIT $6`,
+        [
+          organisationId,
+          person_id,
+          cursor?.at ?? null,
+          cursor?.id ?? null,
+          status,
+          limit + 1,
+        ],
+      );
+      const page = res.rows.slice(0, limit);
+      const last = page.at(-1);
+      return {
+        wakes: page.map((row) => ({
+          wake_id: row.id,
+          created_at: row.created_at.toISOString(),
+          person: { id: row.person_id, name: row.name },
+          platform: row.platform,
+          mode: row.sealed ? "sealed" : "wake_only",
+          status: row.status,
+          sent_at: row.sent_at?.toISOString() ?? null,
+          delivered_at: row.fetched_at?.toISOString() ?? null,
+          notification: {
+            kind: row.kind,
+            record_table: row.record_table,
+            record_id: row.record_id,
+          },
+        })),
+        next:
+          res.rows.length > limit && last
+            ? encodeCursor(last.cursor_at, last.id)
+            : null,
+      };
     },
 
     async send(candidates) {
