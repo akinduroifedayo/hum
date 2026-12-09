@@ -48,6 +48,7 @@
 
 .flg-pill {
   display: inline-flex;
+  align-self: flex-start;
   align-items: center;
   gap: 4px;
   border: var(--hairline-width) solid var(--border-hairline);

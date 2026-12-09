@@ -456,7 +456,7 @@ function LateRow({
           {meta}
         </HumText>
         <RowPill
-          icon="timer"
+          icon="warning"
           pill={{ label: copy.lateEntry, tone: "amber", reason: null }}
           style={styles.latePill}
         />
@@ -652,7 +652,7 @@ function LateSheet({
       <RecordLine record={item.record} actions={actions} />
       <View style={styles.heading}>
         <RowPill
-          icon="timer"
+          icon="warning"
           pill={{ label: copy.lateEntry, tone: "amber", reason: null }}
           style={styles.latePill}
         />
