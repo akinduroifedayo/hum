@@ -222,6 +222,48 @@ test("a photo still being sent stops the discard; the report and photo stay (#60
   );
 });
 
+test("a photo still being sent stops a kept copy's discard too (#606)", (t) => {
+  const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
+  t.after(() => store.close());
+  store.applyPull({ sites: [site, otherSite], pages: [] });
+  const photo = originalPhoto(64, 64);
+  store.saveRequest(site, randomUUID(), [photo], fields);
+  const [report, media] = store.outbox().map(({ change }) => change);
+  if (!report || !media) return assert.fail("Expected a report and a photo");
+  store.applyReceipts([
+    {
+      change_id: report.change_id,
+      outcome: "applied",
+      record_version: 1,
+      field_versions: {},
+      conflicts: [],
+    },
+  ]);
+  store.applyPull({ sites: [otherSite], pages: [] });
+  const memberSites = new Set([otherSite]);
+  store.markUploading([media.change_id]);
+  const copy = queuedRequests(store, otherSite, memberSites)[0];
+  assert.ok(copy?.copyPaths);
+
+  assert.equal(discardQueuedRequest(store, copy), false);
+  assert.deepEqual(
+    queuedRequests(store, otherSite, memberSites)[0]?.copyPaths,
+    [photo.path],
+  );
+  assert.equal(store.mediaOn("request", report.record_id)[0]?.path, photo.path);
+  assert.deepEqual(
+    store.outbox().map(({ change }) => change.change_id),
+    [media.change_id],
+  );
+
+  store.markQueued([media.change_id]);
+  const again = queuedRequests(store, otherSite, memberSites)[0];
+  assert.ok(again);
+  assert.equal(discardQueuedRequest(store, again), true);
+  assert.deepEqual(queuedRequests(store, otherSite, memberSites), []);
+  assert.deepEqual(store.outbox(), []);
+});
+
 test("losing the last site keeps a report until discard, then deletes its photo copy", async (t) => {
   const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
   t.after(() => store.close());

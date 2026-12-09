@@ -95,9 +95,10 @@ export function queuedRequests(
 }
 
 /**
- * Discards a refused report with its photos. A photo still being sent can't
- * be withdrawn, so the discard stops and changes nothing: the report and its
- * photo stay until the send ends (#606). Returns whether it discarded.
+ * Discards a refused report, or a kept report copy, with its photos. A photo
+ * still being sent can't be withdrawn, so the discard stops and changes
+ * nothing: the report and its photo stay until the send ends (#606). Returns
+ * whether it discarded.
  */
 export function discardQueuedRequest(
   store: Pick<
@@ -111,7 +112,20 @@ export function discardQueuedRequest(
   >,
   request: QueuedRequest,
 ): boolean {
+  const photoCreates = store
+    .outbox()
+    .filter(
+      ({ change }) =>
+        change.table === "media" && change.fields.request_id === request.id,
+    );
   if (request.copyPaths) {
+    if (
+      photoCreates.some(
+        ({ change, state }) =>
+          state !== "sent" && !store.mayWithdraw(change.change_id),
+      )
+    )
+      return false;
     store.discardRequestCopy(request.id);
     return true;
   }
@@ -120,13 +134,7 @@ export function discardQueuedRequest(
   const refused = new Set(
     store.notApplied().map(({ change }) => change.change_id),
   );
-  const photos = store
-    .outbox()
-    .map(({ change }) => change)
-    .filter(
-      (change) =>
-        change.table === "media" && change.fields.request_id === request.id,
-    );
+  const photos = photoCreates.map(({ change }) => change);
   if (
     photos.some(
       ({ change_id }) =>
