@@ -148,12 +148,16 @@ export function LoadFailed({
 export function OfflineNote({
   body,
   action,
+  className,
 }: {
   body: ReactNode;
   action?: ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="auth-note tone-neutral state-offline">
+    <div
+      className={`auth-note tone-neutral state-offline${className ? ` ${className}` : ""}`}
+    >
       <Icon id="wifi-off" size={16} />
       <div role="status">
         <p className="auth-note-title">{statesCopy.noConnection}</p>
@@ -191,7 +195,8 @@ export function SectionLoadFailed({
   useEffect(() => {
     if (reconnected.current(offline)) retry.current();
   }, [offline]);
-  if (offline) return <OfflineNote body={offlineBody} />;
+  if (offline)
+    return <OfflineNote className="state-section-offline" body={offlineBody} />;
   return (
     <LoadFailed
       className={className}

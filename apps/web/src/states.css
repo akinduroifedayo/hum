@@ -109,6 +109,10 @@
 .state-failed.is-centred > .hum-pill {
   justify-self: center;
 }
+/* A section's offline note inside an open record keeps space from the content under it. */
+.state-section-offline {
+  margin-bottom: var(--space-md);
+}
 .notif-settings > .state-offline {
   margin-top: var(--space-lg);
 }

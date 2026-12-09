@@ -241,7 +241,7 @@ describe("Sections inside an open record: the inset offline note, not the whole-
   it("SectionLoadFailed is OfflineNote offline, LoadFailed with Try again online, and reloads on reconnect", () => {
     assert.match(
       section,
-      /if \(offline\) return <OfflineNote body=\{offlineBody\} \/>;/,
+      /if \(offline\)\s*return \(?\s*<OfflineNote className="state-section-offline" body=\{offlineBody\} \/>\s*\)?;/,
     );
     assert.match(section, /<LoadFailed\b[\s\S]*?onRetry=\{onRetry\}/);
     assert.doesNotMatch(section, /<LoadFailed\b[^>]*\boffline\b/);
@@ -249,6 +249,17 @@ describe("Sections inside an open record: the inset offline note, not the whole-
     assert.match(
       section,
       /if \(reconnected\.current\(offline\)\) retry\.current\(\);/,
+    );
+  });
+
+  it("the section offline note keeps --space-md from the content below it (Ink on #761)", () => {
+    assert.match(
+      read("states.css"),
+      /\.state-section-offline \{\s*margin-bottom: var\(--space-md\);\s*\}/,
+    );
+    assert.match(
+      fn(states, "export function OfflineNote"),
+      /className=\{`auth-note tone-neutral state-offline\$\{className \? ` \$\{className\}` : ""\}`\}/,
     );
   });
 
