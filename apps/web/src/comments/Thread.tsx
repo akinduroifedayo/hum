@@ -29,6 +29,7 @@ import { createCaller, humFetch, writeSignal } from "../api-call.ts";
 import { preparePhoto } from "../requests/photo.ts";
 import { type DraftPhoto, partOf, sha256Hex } from "../requests-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed, TryAgain } from "../shell/States.tsx";
 import "./comments.css";
 
 type ThreadRows = {
@@ -772,18 +773,27 @@ export function CommentComposer({
 }
 
 export function CommentThreadState({ thread }: { thread: WebThread }) {
+  if (thread.failed && !thread.rows)
+    return (
+      <LoadFailed
+        title={t("web.comments.loadFailedTitle")}
+        body={
+          thread.online
+            ? t("web.comments.draftKept")
+            : t("web.comments.loadOfflineBody")
+        }
+        offline={!thread.online}
+        onRetry={thread.reload}
+      />
+    );
   if (thread.failed)
     return (
       <div className="comment-state">
-        <div role="status">
-          <p>{t("web.comments.loadErrorTitle")}</p>
+        <div role="alert">
+          <p>{t("web.comments.loadFailedTitle")}</p>
           <p className="comment-meta">{t("web.comments.draftKept")}</p>
         </div>
-        {thread.online ? (
-          <button className="audit-link" type="button" onClick={thread.reload}>
-            {t("web.comments.retry")}
-          </button>
-        ) : null}
+        {thread.online ? <TryAgain onClick={thread.reload} /> : null}
       </div>
     );
   if (!thread.rows) return <CommentSkeleton key={thread.key} />;
