@@ -93,7 +93,9 @@ export type IconId =
   | "bell"
   | "downtime"
   | "at"
-  | "comment";
+  | "comment"
+  | "mail"
+  | "send";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";

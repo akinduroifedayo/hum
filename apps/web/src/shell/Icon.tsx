@@ -471,6 +471,13 @@ const paths: Record<IconId, ReactNode> = {
     </>
   ),
   comment: <path d="M5 5h14v11H9l-4 3zM8 9h8M8 12h6" />,
+  mail: (
+    <>
+      <rect x="3.5" y="5.5" width="17" height="13" rx="1.5" />
+      <path d="m4 7 8 6 8-6" />
+    </>
+  ),
+  send: <path d="M20.5 3.5 10 14M20.5 3.5 14 20.5l-4-6.5-6.5-4z" />,
 };
 
 /** Kit icons drawn at the heavier stroke (DESIGN.md, Notifications #409; brand/icons). */
