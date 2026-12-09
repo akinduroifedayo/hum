@@ -139,6 +139,21 @@ export function parseSiteNotificationDefaults(
   return out;
 }
 
+/**
+ * Whether saving `next` over `before` turns email on for an event it was off
+ * for. Choices are one object for the organisation; a site without mail
+ * refuses only this, so email chosen at a site with mail survives a save
+ * made where mail is hidden.
+ */
+export function turnsEmailOn(
+  before: NotificationChoices,
+  next: NotificationChoices,
+): boolean {
+  return NOTIFICATION_SETTING_KINDS.some(
+    (kind) => next[kind]?.email === true && before[kind]?.email !== true,
+  );
+}
+
 /** Whether a choice or default turns email on anywhere. */
 export function choosesEmail(
   value: NotificationChoices | SiteNotificationDefaults,
@@ -569,20 +584,6 @@ export function myNotificationDraft(
     quiet: view.quiet,
     any_hour_urgent: view.any_hour_urgent,
   };
-}
-
-/** A hidden email channel cannot be sent back to a server with no mail service. */
-export function notificationChoicesForSave(
-  choices: NotificationChoices,
-  mail: boolean,
-): NotificationChoices {
-  if (mail) return choices;
-  const visible: NotificationChoices = {};
-  for (const kind of NOTIFICATION_SETTING_KINDS) {
-    const push = choices[kind]?.push;
-    if (push !== undefined) visible[kind] = { push };
-  }
-  return visible;
 }
 
 export function notificationSettingsPath(site: string): string {

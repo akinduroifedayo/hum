@@ -521,7 +521,7 @@ export function ConflictInboxPage({
           {reviewing ? copy.reviewIntro : copy.intro}
         </p>
         {view?.sees_all ? (
-          <fieldset className="inbox-segments">
+          <fieldset className="hum-segmented inbox-segments">
             <legend className="sr-only">{copy.title}</legend>
             {(["needs_review", "review_queue"] as const).map((m) => {
               const count =
@@ -531,7 +531,7 @@ export function ConflictInboxPage({
                   key={m}
                   type="button"
                   aria-pressed={mode === m}
-                  className={`inbox-segment${mode === m ? " is-on" : ""}`}
+                  className="inbox-segment"
                   onClick={() => setMode(m)}
                 >
                   {m === "needs_review" ? copy.needsReview : copy.reviewQueue}

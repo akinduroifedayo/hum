@@ -274,7 +274,8 @@ export function AssetDetails({
           ))}
         </Section>
       ) : null}
-      {cost ? <Section bare>{cost}</Section> : null}
+      {/* The roll-up draws its own section; no card around its tiles. */}
+      {cost ?? null}
       <Section title={copy.place}>
         <InfoRow
           label={copy.location}

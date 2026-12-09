@@ -828,4 +828,24 @@ export const server = {
   "server.audit.mail.setUp": "Mail service set up",
   "server.audit.mail.changed": "Mail service changed",
   "server.audit.mail.turnedOff": "Mail service turned off",
+  "server.mail.notification.place": "{site} · {organisation}",
+  "server.mail.notification.open": "Open in Hum",
+  "server.mail.notification.signIn":
+    "You’ll be asked to sign in. Notes, photos and costs stay in Hum.",
+  "server.mail.notification.why": "Why you got this: {reason}",
+  "server.mail.notification.change": "Change what reaches you",
+  "server.mail.notification.whatBy": "{what} by {who}, {role}, at {time}.",
+  "server.mail.notification.whatByNoRole": "{what} by {who} at {time}.",
+  "server.mail.notification.whatAt": "{what} at {time}.",
+  "server.mail.notification.reason.assigned":
+    "this work order was assigned to you.",
+  "server.mail.notification.reason.assignedToCrew":
+    "this work order was assigned to {crew}, a crew you’re in.",
+  "server.mail.notification.reason.workPeople": "you’re on this work order.",
+  "server.mail.notification.reason.role":
+    "your role at {site} is told about this.",
+  "server.mail.notification.reason.raiser": "you raised this flag.",
+  "server.mail.notification.reason.mentioned":
+    "you or a crew you’re in were mentioned.",
+  "server.mail.notification.reason.chosen": "you chose email for this in Hum.",
 } as const satisfies Catalog;
