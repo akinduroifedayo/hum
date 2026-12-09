@@ -866,7 +866,8 @@ export function MailServicePage({
 /**
  * Turn off… confirm (DESIGN.md Mail service › Turning it off): the shared
  * 480px dialog frame, `Keep mail service` focused first, one destructive
- * button. The Modal gives focus back to `Turn off…`, or to the page heading
+ * button. Below 768px it is the #721 `at-confirm-sheet`: anchored at the
+ * bottom, buttons stacked full width, the destructive one on top. The Modal gives focus back to `Turn off…`, or to the page heading
  * once mail service is off and that button is gone (Dialogs (web), #679).
  */
 function TurnOffDialog({
@@ -895,7 +896,7 @@ function TurnOffDialog({
   return (
     <Modal
       width={480}
-      className="mail-dialog"
+      className="mail-dialog at-confirm-sheet"
       title={words.confirmTitle()}
       intro={intro ?? ""}
       busy={busy}
