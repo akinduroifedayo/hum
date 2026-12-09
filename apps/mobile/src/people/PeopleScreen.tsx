@@ -35,7 +35,7 @@ import { Icon } from "../shell/icons";
 import { fabSize, largeTextScale } from "../shell/layout.ts";
 import { PinnedBarScope } from "../shell/pinned-bar";
 import type { Connection } from "../shell/sync.ts";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, LargeTitle, Press, useShell } from "../shell/ui";
 import { refused } from "../sites/copy.ts";
 import { RETRY_MS, type Reach, sitesStatus } from "../sites/list.ts";
 import { Banner, BarIcon, Snackbar } from "../sites/ui";
@@ -279,14 +279,10 @@ export function PeopleScreen({
           >
             {ios ? (
               <View style={styles.titleBlock}>
-                <HumText
-                  type="large-title"
-                  color={colors.textPrimary}
-                  accessibilityRole="header"
-                  maxScale={peopleStyle.native.largeTitleMaxScale}
-                >
-                  {peopleScreen.title}
-                </HumText>
+                <LargeTitle
+                  text={peopleScreen.title}
+                  margin={spacing.lg + spacing.unit}
+                />
                 {large ? null : (
                   <HumText type="body" color={colors.textSecondary}>
                     {site.name}

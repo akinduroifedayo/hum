@@ -76,7 +76,7 @@ import {
   WorkOrdersList,
 } from "../work-orders/WorkOrdersScreen";
 import { useBack } from "./back-handler.ts";
-import { header, syncError, tabLabels, toast } from "./copy.ts";
+import { header, syncError, toast } from "./copy.ts";
 import { useBottomInset, useTopInset } from "./frame";
 import { showFullLabel } from "./full-label";
 import { GuestAccount } from "./GuestAccount";
@@ -92,7 +92,6 @@ import {
   messagePad,
   screenMargin,
   tabLabelMaxScale,
-  titleWordMinScale,
   touchTarget,
 } from "./layout.ts";
 import { HumMarkTile } from "./mark";
@@ -116,6 +115,7 @@ import {
 import {
   HumText,
   inverse,
+  LargeTitle,
   Press,
   ShellProvider,
   useShell,
@@ -331,20 +331,9 @@ function HeaderTitle({
   const { colors } = useShell();
   const site = currentSite(session);
   const subtitle = `${site.name} · ${shortName(session.person.name)}`;
-  const oneWord = title === tabLabels.assets;
   return (
     <View style={styles.headerTitle}>
-      <HumText
-        type="large-title"
-        color={colors.textPrimary}
-        accessibilityRole="header"
-        // `Assets` is one word: at large sizes it shrinks to fit, never `Asset/s`.
-        lines={oneWord ? { normal: "wrap", large: 1 } : undefined}
-        adjustsFontSizeToFit={oneWord}
-        minimumFontScale={oneWord ? titleWordMinScale : undefined}
-      >
-        {title}
-      </HumText>
+      <LargeTitle text={title} />
       <HumText type="body" color={colors.textSecondary}>
         {subtitle}
       </HumText>

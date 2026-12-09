@@ -30,7 +30,16 @@ import {
   type ViewStyle,
 } from "react-native";
 import { type HumAppearance, useHumAppearance } from "../appearance";
-import { type Lines, linesAt, recordTextMaxScale } from "./layout.ts";
+import { useSafeWidth } from "./frame";
+import {
+  type Lines,
+  largeTextScale,
+  linesAt,
+  recordTextMaxScale,
+  screenMargin,
+  titleWordFloor,
+  titleWordMinScale,
+} from "./layout.ts";
 import { spokenLabel } from "./spoken.ts";
 import type { ShellStatus } from "./sync.ts";
 import { TextScaleOverride } from "./textScale.ts";
@@ -176,6 +185,110 @@ export function HumText({
     </Text>
   );
 }
+
+function TitleWord({
+  word,
+  width,
+  maxScale,
+}: {
+  word: string;
+  width: number;
+  maxScale: number;
+}) {
+  const { colors, fontScale } = useShell();
+  const [needsWrap, setNeedsWrap] = useState(false);
+  const floor = titleWordFloor(fontScale, maxScale);
+  const oneLine = { normal: 1, large: 1 } as const;
+  return (
+    <View style={styles.titleWord}>
+      <HumText
+        type="large-title"
+        color={colors.textPrimary}
+        maxScale={floor}
+        accessible={false}
+        importantForAccessibility="no"
+        style={[styles.titleMeasure, { width }]}
+        onTextLayout={({ nativeEvent }) =>
+          setNeedsWrap(nativeEvent.lines.length > 1)
+        }
+      >
+        {word}
+      </HumText>
+      {needsWrap ? (
+        <HumText
+          type="large-title"
+          color={colors.textPrimary}
+          maxScale={floor}
+          style={{ width }}
+        >
+          {word}
+        </HumText>
+      ) : (
+        <HumText
+          type="large-title"
+          color={colors.textPrimary}
+          maxScale={maxScale}
+          lines={oneLine}
+          adjustsFontSizeToFit
+          minimumFontScale={titleWordMinScale}
+        >
+          {word}
+        </HumText>
+      )}
+    </View>
+  );
+}
+
+/**
+ * A page's large title (#676). Below `largeTextScale` it is one header text;
+ * from it each word is its own unit that shrinks to fit (to
+ * `titleWordMinScale`) and wraps mid-word only when even that overflows.
+ * `margin` is the title's inset from each screen edge.
+ */
+export function LargeTitle({
+  text,
+  maxScale = recordTextMaxScale,
+  margin = screenMargin,
+  style,
+}: {
+  text: string;
+  maxScale?: number;
+  margin?: number;
+  style?: StyleProp<TextStyle>;
+}) {
+  const { colors, fontScale } = useShell();
+  const width = useSafeWidth() - margin * 2;
+  if (fontScale < largeTextScale)
+    return (
+      <HumText
+        type="large-title"
+        color={colors.textPrimary}
+        accessibilityRole="header"
+        maxScale={maxScale}
+        style={style}
+      >
+        {text}
+      </HumText>
+    );
+  return (
+    <View
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel={spokenText(text)}
+      style={[styles.titleWords, style]}
+    >
+      {[...text.matchAll(/\S+/g)].map(({ 0: word, index }) => (
+        <TitleWord key={index} word={word} width={width} maxScale={maxScale} />
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  titleWords: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.md },
+  titleWord: { flexShrink: 1, maxWidth: "100%" },
+  titleMeasure: { position: "absolute", opacity: 0, pointerEvents: "none" },
+});
 
 export function RecordTag({ code }: { code: string }) {
   const { colors } = useShell();

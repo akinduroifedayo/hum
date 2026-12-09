@@ -35,6 +35,11 @@ export const largeTextScale = 1.5;
 export const recordTextMaxScale = 2;
 /** A word in a record title shrinks to this before it may wrap mid-word. */
 export const titleWordMinScale = 0.7;
+/** The size a title word is measured at: its cap shrunk that far, never below 1×. */
+export const titleWordFloor = (
+  fontScale: number,
+  maxScale: number = recordTextMaxScale,
+) => Math.max(1, Math.min(fontScale, maxScale) * titleWordMinScale);
 /** The pinned bar's one action at large text sizes: 56pt, one line to 1.6×. */
 export const pinnedAction = { height: 56, maxScale: 1.6 };
 

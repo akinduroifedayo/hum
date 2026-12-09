@@ -123,7 +123,7 @@ import { RowPill } from "../locations/LocationRow";
 import { GuestEndDate } from "../people/GuestEndDate";
 import { useBack } from "../shell/back-handler.ts";
 import { tabLabels } from "../shell/copy.ts";
-import { useBottomInset, useSafeWidth, useTopInset } from "../shell/frame";
+import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import {
   largeTextScale,
@@ -131,11 +131,11 @@ import {
   recordTextMaxScale,
   screenMargin,
   sheetLayout,
-  titleWordMinScale,
 } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import {
   HumText,
+  LargeTitle,
   Press,
   RecordTag,
   useShell,
@@ -406,85 +406,6 @@ function SyncTag({
 }) {
   const pill = workOrderPill(order.sync, order.media);
   return pill ? <RowPill pill={pill} style={style} /> : null;
-}
-
-function TitleWord({ word, width }: { word: string; width: number }) {
-  const { colors, fontScale } = useShell();
-  const [needsWrap, setNeedsWrap] = useState(false);
-  const floor = Math.max(
-    1,
-    Math.min(fontScale, recordTextMaxScale) * titleWordMinScale,
-  );
-  const oneLine = { normal: 1, large: 1 } as const;
-  return (
-    <View style={styles.titleWord}>
-      <HumText
-        type="large-title"
-        color={colors.textPrimary}
-        maxScale={floor}
-        accessible={false}
-        importantForAccessibility="no"
-        style={[styles.title, styles.titleMeasure, { width }]}
-        onTextLayout={({ nativeEvent }) =>
-          setNeedsWrap(nativeEvent.lines.length > 1)
-        }
-      >
-        {word}
-      </HumText>
-      {needsWrap ? (
-        <HumText
-          type="large-title"
-          color={colors.textPrimary}
-          maxScale={floor}
-          style={[styles.title, { width }]}
-        >
-          {word}
-        </HumText>
-      ) : (
-        <HumText
-          type="large-title"
-          color={colors.textPrimary}
-          maxScale={recordTextMaxScale}
-          lines={oneLine}
-          adjustsFontSizeToFit
-          minimumFontScale={titleWordMinScale}
-          style={styles.title}
-        >
-          {word}
-        </HumText>
-      )}
-    </View>
-  );
-}
-
-function RecordTitle({ text }: { text: string }) {
-  const { colors, fontScale } = useShell();
-  const width = useSafeWidth() - screenMargin * 2;
-  const title = unbroken(text);
-  if (fontScale < largeTextScale)
-    return (
-      <HumText
-        type="large-title"
-        color={colors.textPrimary}
-        accessibilityRole="header"
-        maxScale={recordTextMaxScale}
-        style={styles.title}
-      >
-        {title}
-      </HumText>
-    );
-  return (
-    <View
-      accessible
-      accessibilityRole="header"
-      accessibilityLabel={spokenText(title)}
-      style={styles.titleWords}
-    >
-      {[...title.matchAll(/\S+/g)].map(({ 0: word, index }) => (
-        <TitleWord key={index} word={word} width={width} />
-      ))}
-    </View>
-  );
 }
 
 export function WorkOrdersList({
@@ -1527,7 +1448,7 @@ function WorkOrderPage({
                         ) : null}
                         <SyncTag order={order} />
                       </View>
-                      <RecordTitle text={order.title} />
+                      <LargeTitle text={unbroken(order.title)} />
                       <WorkAssetPlate data={data} assetId={order.asset_id}>
                         <HumText
                           type="body"
@@ -4402,10 +4323,6 @@ const styles = StyleSheet.create({
   sheetHead: { paddingHorizontal: screenMargin },
   body: { padding: screenMargin, gap: spacing.lg },
   titleBlock: { gap: spacing.unit },
-  title: { fontWeight: "700" },
-  titleWords: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.md },
-  titleWord: { flexShrink: 1, maxWidth: "100%" },
-  titleMeasure: { position: "absolute", opacity: 0, pointerEvents: "none" },
   activityRow: {
     flexDirection: "row",
     alignItems: "center",

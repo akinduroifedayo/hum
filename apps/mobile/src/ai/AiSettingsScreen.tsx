@@ -42,7 +42,7 @@ import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale, touchTarget } from "../shell/layout.ts";
 import { Radio, SheetButton, SheetSection } from "../shell/SiteSheet";
 import type { Connection } from "../shell/sync.ts";
-import { HumText, useShell } from "../shell/ui";
+import { HumText, LargeTitle, useShell } from "../shell/ui";
 import { sitesApi } from "../sites/api.ts";
 import { RETRY_MS, type Reach } from "../sites/list.ts";
 import { Banner, NoConnectionBanner, ScreenBar } from "../sites/ui";
@@ -335,14 +335,11 @@ export function AiSettingsScreen({
         ]}
       >
         {ios || !barShowsTitle(platform, fontScale) ? (
-          <HumText
-            type="large-title"
-            color={colors.textPrimary}
-            accessibilityRole="header"
+          <LargeTitle
+            text={aiCopy.title}
+            margin={ios ? spacing.lg + spacing.unit : spacing.lg}
             style={ios ? styles.largeTitle : styles.androidTitle}
-          >
-            {aiCopy.title}
-          </HumText>
+          />
         ) : null}
         {ios && status.notice === "no-connection" ? (
           <NoConnectionBanner inset body={offlineBody} action={retryOffline} />

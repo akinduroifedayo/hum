@@ -470,7 +470,6 @@ export const peopleStyle = {
     tileSize: 28,
     fabRadius: 16,
     fabIconStroke: 2,
-    largeTitleMaxScale: 1.2,
     outlineWidth: 1,
     skeleton: { widths: [150, 110, 170, 130, 150, 110, 160], lineHeight: 12 },
   },

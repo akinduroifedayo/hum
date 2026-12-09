@@ -82,7 +82,13 @@ import {
 } from "../shell/layout.ts";
 import { BarPill, EmptyState } from "../shell/parts";
 import { syncPill } from "../shell/sync.ts";
-import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
+import {
+  HumText,
+  LargeTitle,
+  Press,
+  useShell,
+  useShellStatus,
+} from "../shell/ui";
 import { BackControl, MoreControl, useBackStep } from "../sites/ui";
 import { emptySite, locations, rowPill, search as searchCopy } from "./copy.ts";
 import { LocationForm, RenameDialog } from "./LocationForm";
@@ -1284,15 +1290,7 @@ function LevelTitle({
   const [photo, setPhoto] = useState<PhotoStatus>("loading");
   const [attempt, setAttempt] = useState(0);
   const heading = (
-    <HumText
-      type="large-title"
-      color={colors.textPrimary}
-      accessibilityRole="header"
-      maxScale={largeTextScale}
-      style={picture ? styles.shrink : undefined}
-    >
-      {title}
-    </HumText>
+    <LargeTitle text={title} style={picture ? styles.shrink : undefined} />
   );
   return (
     <View style={[styles.header, styles.titleBlock]}>
