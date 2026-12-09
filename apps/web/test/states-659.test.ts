@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/web";
+import { onReconnect } from "../src/shell/reconnect.ts";
 
 // DESIGN.md Empty, Loading, Error and Offline (with Plate illustrations), on
 // the web pages #659, #661, #662, #664, #668 and #677 name. The blocks live in
@@ -218,9 +219,82 @@ describe("copy (#664, #677, #668)", () => {
       "Connect to Hum to load settings, save changes or export.",
     );
     assert.equal(
-      t("web.states.reconnectWorkOrders"),
-      "Reconnect to see your work orders.",
+      t("web.states.connectWorkOrders"),
+      "Connect to Hum to load work orders.",
     );
+    assert.equal(
+      t("web.states.connectGuestWork"),
+      "Connect to Hum to load your work.",
+    );
+  });
+
+  it("work orders: the server body online, Connect to Hum offline", () => {
+    const page = read("work-orders/WorkOrdersPage.tsx");
+    assert.match(
+      page,
+      /=== "server"\s*\?\s*statesCopy\.serverBody\s*:\s*statesCopy\.connectWorkOrders/,
+    );
+    const guest = read("guest/GuestShell.tsx");
+    assert.match(
+      guest,
+      /offline \? statesCopy\.connectGuestWork : statesCopy\.serverBody/,
+    );
+  });
+});
+
+describe("offline with nothing loaded: no Try again, reload on reconnect (#662)", () => {
+  const states = read("shell/States.tsx");
+
+  it("Try again only shows online", () => {
+    assert.match(states, /\{onRetry && !offline \? \(/);
+  });
+
+  it("an offline load error listens for the online event and retries", () => {
+    assert.match(
+      states,
+      /if \(!offline\) return;\s*return onReconnect\(window, \(\) => retry\.current\?\.\(\)\);/,
+    );
+  });
+
+  it("onReconnect reloads on the online event, and stops once unsubscribed", () => {
+    const target = new EventTarget();
+    let reloads = 0;
+    const stop = onReconnect(target, () => {
+      reloads += 1;
+    });
+    target.dispatchEvent(new Event("offline"));
+    assert.equal(reloads, 0);
+    target.dispatchEvent(new Event("online"));
+    assert.equal(reloads, 1);
+    stop();
+    target.dispatchEvent(new Event("online"));
+    assert.equal(reloads, 1);
+  });
+
+  for (const page of [
+    "ai/AiSettingsPage.tsx",
+    "priority/PrioritySettingsPage.tsx",
+    "close-out/CloseOutSettingsPage.tsx",
+    "hold-reasons/HoldReasonsPage.tsx",
+    "cost/CostSection.tsx",
+    "shell/WorkSheet.tsx",
+    "work-orders/WorkOrdersPage.tsx",
+    "guest/GuestShell.tsx",
+  ]) {
+    it(`${page} hands its load error the offline flag and its reload`, () => {
+      const source = read(page);
+      for (const block of source.match(/<LoadFailed\b[\s\S]*?\/>/g) ?? []) {
+        assert.match(block, /\boffline=/, `${page}: ${block}`);
+        assert.match(block, /\bonRetry=/, `${page}: ${block}`);
+      }
+      assert.match(source, /<LoadFailed\b/);
+    });
+  }
+
+  it("Labour keeps its own reload on reconnect and no Try again offline", () => {
+    const labour = read("labour/LabourSettingsPage.tsx");
+    assert.match(labour, /onRetry=\{online \? /);
+    assert.match(labour, /if \(online && canRead\) void reload\(\);/);
   });
 });
 

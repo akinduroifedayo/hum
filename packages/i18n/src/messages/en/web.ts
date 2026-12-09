@@ -4134,8 +4134,6 @@ export const web = {
     "Your role at {site} doesn’t include work orders.",
   "web.work-orders-copy.workOrdersCopy.loadFailedTitle":
     "Couldn’t load work orders",
-  "web.work-orders-copy.workOrdersCopy.loadFailedBody":
-    "Hum didn’t answer. Work orders you’ve opened before still open.",
   "web.work-orders-copy.workOrdersCopy.tryAgain": "Try again",
   "web.work-orders-copy.workOrdersCopy.status": "Status",
   "web.work-orders-copy.workOrdersCopy.since": "since {when}",
@@ -5354,5 +5352,6 @@ export const web = {
   "web.states.noConnection": "No connection",
   "web.states.serverBody":
     "Hum couldn’t reach the server. Nothing was changed.",
-  "web.states.reconnectWorkOrders": "Reconnect to see your work orders.",
+  "web.states.connectWorkOrders": "Connect to Hum to load work orders.",
+  "web.states.connectGuestWork": "Connect to Hum to load your work.",
 } as const satisfies Catalog;

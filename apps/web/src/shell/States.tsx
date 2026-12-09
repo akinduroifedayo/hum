@@ -3,10 +3,11 @@
 // redline pill, a title, a body and Try again) and Offline (the neutral note
 // with the no-connection glyph). #659 #661 #662 #664 #668 #677.
 import { plateScenes } from "@hum/session";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import type { IconId } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import { Icon } from "./Icon.tsx";
+import { onReconnect } from "./reconnect.ts";
 
 const plateSrc = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(plateScenes.emptyLight)}`;
 
@@ -85,8 +86,9 @@ export function TryAgain({
 }
 
 /**
- * A view that didn't load. Online it leads with the redline pill; offline the
- * no-connection glyph takes its place, since nothing failed on Hum's side.
+ * A view that didn't load. Online it leads with the redline pill and Try
+ * again; offline the no-connection glyph takes the pill's place, there is no
+ * Try again, and the view reloads itself when the connection comes back.
  */
 export function LoadFailed({
   title,
@@ -105,6 +107,12 @@ export function LoadFailed({
   disabled?: boolean;
   className?: string;
 }) {
+  const retry = useRef(onRetry);
+  retry.current = onRetry;
+  useEffect(() => {
+    if (!offline) return;
+    return onReconnect(window, () => retry.current?.());
+  }, [offline]);
   return (
     <div
       className={`state-failed${offline ? " state-offline" : ""}${className ? ` ${className}` : ""}`}
@@ -113,7 +121,7 @@ export function LoadFailed({
       {offline ? <Icon id="wifi-off" size={20} /> : <LoadFailedPill />}
       <h2 className="hum-type-title-section">{title}</h2>
       <p className="hum-type-body">{body}</p>
-      {onRetry ? (
+      {onRetry && !offline ? (
         <div className="state-failed-actions">
           <TryAgain onClick={onRetry} busy={busy} disabled={disabled} />
         </div>

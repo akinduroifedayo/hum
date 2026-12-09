@@ -172,7 +172,7 @@ function Retry({
   return (
     <LoadFailed
       title={guestCopy.loadFailedTitle}
-      body={offline ? statesCopy.reconnectWorkOrders : statesCopy.serverBody}
+      body={offline ? statesCopy.connectGuestWork : statesCopy.serverBody}
       offline={offline}
       onRetry={onRetry}
     />
@@ -599,7 +599,7 @@ function Work({
       </section>
 
       {closeOut}
-      {!online ? <OfflineNote body={statesCopy.reconnectWorkOrders} /> : null}
+      {!online ? <OfflineNote body={statesCopy.connectGuestWork} /> : null}
     </>
   );
 }

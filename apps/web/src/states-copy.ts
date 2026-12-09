@@ -7,5 +7,6 @@ export const statesCopy = {
   tryAgain: t("web.states.tryAgain"),
   noConnection: t("web.states.noConnection"),
   serverBody: t("web.states.serverBody"),
-  reconnectWorkOrders: t("web.states.reconnectWorkOrders"),
+  connectWorkOrders: t("web.states.connectWorkOrders"),
+  connectGuestWork: t("web.states.connectGuestWork"),
 };

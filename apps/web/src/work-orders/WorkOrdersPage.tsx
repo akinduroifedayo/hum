@@ -1870,8 +1870,8 @@ function WorkOrderList({
           title={words.loadFailedTitle}
           body={
             loadFailureBody(online, list.failure) === "server"
-              ? words.loadFailedBody
-              : statesCopy.reconnectWorkOrders
+              ? statesCopy.serverBody
+              : statesCopy.connectWorkOrders
           }
           offline={loadFailureBody(online, list.failure) === "offline"}
           onRetry={onRetry}
