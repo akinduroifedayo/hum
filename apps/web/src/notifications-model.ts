@@ -309,6 +309,34 @@ export function recordTarget(row: NotificationView): RecordTarget {
     : { kind: "notifications" };
 }
 
+/** An asset Hum is opening once its site's asset list is in. */
+export interface PendingAsset {
+  siteId: string;
+  id: string;
+}
+
+/**
+ * What to do with a pending asset now. A site switch clears the asset list
+ * and loads the new one later, so the open waits for that list and the
+ * site's locations, then opens the row or gives up and stays on Assets.
+ */
+export function pendingAssetStep<Row extends { site_id: string }>(
+  pending: PendingAsset,
+  now: {
+    siteId: string;
+    onAssets: boolean;
+    list: "loading" | "loaded" | "failed";
+    locationsReady: boolean;
+    row: Row | undefined;
+  },
+): { kind: "wait" } | { kind: "drop" } | { kind: "open"; row: Row } {
+  if (now.siteId !== pending.siteId || !now.onAssets) return { kind: "drop" };
+  if (now.list === "loading" || !now.locationsReady) return { kind: "wait" };
+  if (now.row?.site_id === pending.siteId)
+    return { kind: "open", row: now.row };
+  return { kind: "drop" };
+}
+
 /** The feed for one filter: its rows, Hum's cursor, and how the latest ask went. */
 export interface FeedState {
   filter: NotificationFilter;

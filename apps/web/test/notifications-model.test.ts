@@ -22,6 +22,7 @@ import {
   hasInbox,
   initialFeed,
   kindIcon,
+  pendingAssetStep,
   recordTarget,
   rowText,
   unreadAfterRead,
@@ -494,5 +495,35 @@ describe("answers that aren't a page", () => {
       "failed",
     );
     assert.equal(failureOutcome({ error: "bad_request" }), "failed");
+  });
+});
+
+describe("opening an asset after a site switch", () => {
+  const pending = { siteId: "site-a", id: "pump-1" };
+  const pump = { id: "pump-1", site_id: "site-a" };
+  const at = (now: Partial<Parameters<typeof pendingAssetStep>[1]>) =>
+    pendingAssetStep(pending, {
+      siteId: "site-a",
+      onAssets: true,
+      list: "loaded",
+      locationsReady: true,
+      row: pump,
+      ...now,
+    });
+
+  it("waits for the site's asset list and locations, then opens", () => {
+    assert.deepEqual(at({ list: "loading", row: undefined }), { kind: "wait" });
+    assert.deepEqual(at({ locationsReady: false }), { kind: "wait" });
+    assert.deepEqual(at({}), { kind: "open", row: pump });
+  });
+
+  it("gives up when the person moves on or the asset isn't there", () => {
+    assert.deepEqual(at({ siteId: "site-b" }), { kind: "drop" });
+    assert.deepEqual(at({ onAssets: false }), { kind: "drop" });
+    assert.deepEqual(at({ row: undefined }), { kind: "drop" });
+    assert.deepEqual(at({ list: "failed", row: undefined }), { kind: "drop" });
+    assert.deepEqual(at({ row: { ...pump, site_id: "site-b" } }), {
+      kind: "drop",
+    });
   });
 });

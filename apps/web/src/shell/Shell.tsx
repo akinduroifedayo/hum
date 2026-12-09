@@ -93,6 +93,8 @@ import type {
 import {
   badgeText,
   hasInbox,
+  type PendingAsset,
+  pendingAssetStep,
   type RecordTarget,
   recordTarget,
   type WaitingView,
@@ -638,12 +640,10 @@ export function Shell({
       case "document":
         setOpenDocument(target.id);
         return;
-      case "asset": {
+      case "asset":
         setPage("assets");
-        const row = assets.tree.get(target.id);
-        if (row) assets.openAsset(row);
+        setPendingAsset({ siteId: site.id, id: target.id });
         return;
-      }
       case "equipment_flag":
         openFlagById(target.id, target.list);
         return;
@@ -665,6 +665,36 @@ export function Shell({
   };
   const openTargetRef = useRef(openTarget);
   openTargetRef.current = openTarget;
+  const [pendingAsset, setPendingAsset] = useState<PendingAsset | null>(null);
+  const openAssetRef = useRef(assets.openAsset);
+  openAssetRef.current = assets.openAsset;
+  const assetsList =
+    assets.view === null ? "loading" : assets.view.ok ? "loaded" : "failed";
+  const locationsReady =
+    locations.state.siteId === site.id &&
+    locations.state.load.kind !== "loading";
+  const pendingAssetRow =
+    pendingAsset === null ? undefined : assets.tree.get(pendingAsset.id);
+  useEffect(() => {
+    if (pendingAsset === null) return;
+    const step = pendingAssetStep(pendingAsset, {
+      siteId: site.id,
+      onAssets: page === "assets",
+      list: assetsList,
+      locationsReady,
+      row: pendingAssetRow,
+    });
+    if (step.kind === "wait") return;
+    setPendingAsset(null);
+    if (step.kind === "open") openAssetRef.current(step.row);
+  }, [
+    pendingAsset,
+    site.id,
+    page,
+    assetsList,
+    locationsReady,
+    pendingAssetRow,
+  ]);
   // A record at another site opens once Hum has switched to that site.
   const [pendingRecord, setPendingRecord] = useState<{
     siteId: string;
