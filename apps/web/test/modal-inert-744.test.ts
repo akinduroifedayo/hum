@@ -25,7 +25,9 @@ function sources(dir = src): string[] {
 }
 
 const hook = read("modal-dialog.ts");
-const useModalDialog = hook.slice(hook.indexOf("export function useModalDialog"));
+const useModalDialog = hook.slice(
+  hook.indexOf("export function useModalDialog"),
+);
 
 describe("the page behind an open dialog is inert (#744 ruling A)", () => {
   it("useModalDialog opens the dialog with the browser's own modal, showModal()", () => {
@@ -66,15 +68,24 @@ describe("the page behind an open dialog is inert (#744 ruling A)", () => {
 
   it("the Turn off… confirm is the shared Modal, which opens through useModalDialog", () => {
     const page = read("mail-service/MailServicePage.tsx");
-    assert.match(page, /<Modal\s[^]*?className="mail-dialog at-confirm-sheet"/);
+    assert.match(
+      page,
+      /<Modal\s[\s\S]*?className="mail-dialog at-confirm-sheet"/,
+    );
     const modal = read("asset-types/TypeDialogs.tsx");
     const fn = modal.slice(modal.indexOf("export function Modal"));
-    assert.match(fn, /useModalDialog\(ref\);\s*return \(\s*<dialog\s+ref=\{ref\}/);
+    assert.match(
+      fn,
+      /useModalDialog\(ref\);\s*return \(\s*<dialog\s+ref=\{ref\}/,
+    );
   });
 
   it("the document viewer (PDF and image) opens through useModalDialog", () => {
     const viewer = read("documents/DocumentDialog.tsx");
     assert.match(viewer, /useModalDialog\(ref\);/);
-    assert.match(viewer, /<dialog\s+ref=\{ref\}\s+className="doc-dialog doc-page"/);
+    assert.match(
+      viewer,
+      /<dialog\s+ref=\{ref\}\s+className="doc-dialog doc-page"/,
+    );
   });
 });
