@@ -262,7 +262,7 @@ describe("the phone Add person sheet says who sends the invite (#413, Ink call 2
   it("with mail off, the intro keeps the web's copy-and-send line", () => {
     assert.equal(
       copy.addPerson.intro(false),
-      "You’ll get an invite link to copy and send. They set their own password.",
+      "You’ll get an invite link to share. They set their own password.",
     );
   });
 
