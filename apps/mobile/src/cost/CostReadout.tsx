@@ -5,7 +5,9 @@ import { View } from "react-native";
 import { TextButton } from "../auth/ui";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
+import { LoadFailedNote, SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
+import { NoConnectionBanner } from "../sites/ui";
 import type { CostApi } from "./api.ts";
 import {
   type CostKindName,
@@ -337,31 +339,35 @@ export function CostReadout({
   if (!state) return null;
   if (state.status === "loading")
     return (
-      <View
-        accessibilityLiveRegion="polite"
-        style={{ paddingVertical: 12, gap: 8 }}
-      >
+      <View style={{ paddingVertical: 12, gap: 8 }}>
         <CostTitle />
-        <HumText type="meta" color={colors.textSecondary}>
-          {t("mobile.cost.CostReadout.loading")}
-        </HumText>
+        <SkeletonBars
+          shape="cost"
+          label={t("mobile.cost.CostReadout.loading")}
+        />
       </View>
     );
   if (state.status === "failed")
     return (
       <View style={{ paddingVertical: 12, gap: 8 }}>
         <CostTitle />
-        <HumText type="body" color={colors.textSecondary}>
-          {state.problem === "offline"
-            ? t("mobile.cost.CostReadout.offline")
-            : state.problem === "denied"
-              ? t("mobile.cost.CostReadout.denied")
-              : t("mobile.cost.CostReadout.failed")}
-        </HumText>
-        {state.problem === "denied" ? null : (
-          <TextButton
-            label={t("mobile.cost.CostReadout.retry")}
-            onPress={onRetry}
+        {/* Offline it reloads on reconnect, so there is no Try again. */}
+        {state.problem === "offline" ? (
+          <NoConnectionBanner
+            inset
+            body={t("mobile.cost.CostReadout.offline")}
+          />
+        ) : state.problem === "denied" ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {t("mobile.cost.CostReadout.denied")}
+          </HumText>
+        ) : (
+          <LoadFailedNote
+            title={t("mobile.cost.CostReadout.loadFailedTitle")}
+            action={{
+              label: t("mobile.cost.CostReadout.retry"),
+              onPress: onRetry,
+            }}
           />
         )}
       </View>

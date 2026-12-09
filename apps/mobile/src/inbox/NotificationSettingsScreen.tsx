@@ -28,8 +28,9 @@ import {
   screenMargin,
   touchTarget,
 } from "../shell/layout.ts";
+import { SkeletonBars } from "../shell/states";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Banner, ScreenBar } from "../sites/ui";
+import { Banner, NoConnectionBanner, ScreenBar } from "../sites/ui";
 
 type Editor = { view: MyNotificationSettings; draft: MySettingsInput };
 type Problem = "load" | "save" | "changed" | "badTimeZone" | "noAccess";
@@ -275,18 +276,11 @@ export function NotificationSettingsScreen({
             {words.title}
           </HumText>
         ) : null}
-        {!online ? (
-          <Banner icon="no-connection" lead={words.offline} body="" inset />
-        ) : null}
+        {!online ? <NoConnectionBanner inset body={words.offline} /> : null}
         {online && !editor && problem === null ? (
-          <HumText
-            type="body"
-            color={colors.textSecondary}
-            accessibilityLiveRegion="polite"
-            style={styles.heading}
-          >
-            {words.loading}
-          </HumText>
+          <View style={styles.heading}>
+            <SkeletonBars shape="settings" label={words.loading} />
+          </View>
         ) : null}
         {problem ? (
           <Banner
