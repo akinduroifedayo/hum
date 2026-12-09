@@ -158,8 +158,6 @@ function apply(node: Node, style: Style) {
         if (spaced[1] === "padding") node.setPadding(edge, n);
         else node.setMargin(edge, n);
       } else if (key === "gap") node.setGap(Gutter.All, n);
-      else if (key === "columnGap") node.setGap(Gutter.Column, n);
-      else if (key === "maxWidth") node.setMaxWidth(n);
       else if (key === "width") node.setWidth(n);
       else if (key === "height") node.setHeight(n);
       else if (key === "minWidth") node.setMinWidth(n);
