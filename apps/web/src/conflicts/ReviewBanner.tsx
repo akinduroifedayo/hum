@@ -129,7 +129,7 @@ function LateBanner({
       {late.open > 0 ? (
         <section className="late-entries" aria-label={copy.lateEntry}>
           <div className="late-banner" role="status">
-            <Icon id="timer" size={16} />
+            <Icon id="warning" size={16} />
             <span className="late-banner-title">
               {late.open === 1
                 ? copy.lateWaiting

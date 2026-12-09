@@ -1012,7 +1012,7 @@ export function PlannerWeekPage({
 
           {primaryOverload ? (
             <div className="pw-overload-pill" role="status">
-              <span aria-hidden="true">▲</span>
+              <Icon id="alert" size={14} />
               <span>
                 {primaryOverload.shortWeekday} {primaryOverload.dayNumber} ·{" "}
                 {capacityRatioText(

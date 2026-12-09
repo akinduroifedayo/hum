@@ -72,7 +72,7 @@ it("previews all three reasons using the confirmed point, elapsed days and confi
   assert.equal(flagPreview(hours, 8442, now), "hours_per_day");
   assert.equal(
     flagText("hours_per_day", hours, last, 2, 8442, now),
-    "30 hr in 1 day. An hour meter can't run more than 24 hours a day",
+    "30 hr in 1 day. An hour meter can’t run more than 24 hours a day",
   );
   assert.equal(
     flagPreview({ ...hours, average_per_day: null }, 8436, now),

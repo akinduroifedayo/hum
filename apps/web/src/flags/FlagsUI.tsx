@@ -115,7 +115,7 @@ function assetOf(site: FlagSite, id: string | null): AssetRow | undefined {
 export function FlagStatusPill({ status }: { status: FlagStatus }) {
   return (
     <span className={`flg-pill is-${status}`}>
-      <Icon id={STATUS_ICON[status]} size={12} />
+      <Icon id={STATUS_ICON[status]} size={14} />
       {words.status[status]}
     </span>
   );

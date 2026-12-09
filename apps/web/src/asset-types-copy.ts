@@ -343,7 +343,6 @@ export const assetTypesCopy = {
     }),
   problems: {
     nameBlank: t("web.asset-types-copy.assetTypesCopy.problems.nameBlank"),
-    nameTooLong: t("web.asset-types-copy.assetTypesCopy.problems.nameTooLong"),
     nameTaken: (name: string, type: string) =>
       t("web.asset-types-copy.assetTypesCopy.problems.nameTaken", {
         name,
@@ -355,7 +354,6 @@ export const assetTypesCopy = {
       t("web.asset-types-copy.assetTypesCopy.problems.choicesRepeat", {
         label,
       }),
-    unitTooLong: t("web.asset-types-copy.assetTypesCopy.problems.unitTooLong"),
   },
   summary: {
     name: t("web.asset-types-copy.assetTypesCopy.summary.name"),
@@ -466,9 +464,6 @@ export const assetTypesCopy = {
   creatingType: t("web.asset-types-copy.assetTypesCopy.creatingType"),
   typeProblems: {
     nameBlank: t("web.asset-types-copy.assetTypesCopy.typeProblems.nameBlank"),
-    nameTooLong: t(
-      "web.asset-types-copy.assetTypesCopy.typeProblems.nameTooLong",
-    ),
     nameTaken: (name: string, org: string) =>
       t("web.asset-types-copy.assetTypesCopy.typeProblems.nameTaken", {
         name,

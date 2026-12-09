@@ -527,7 +527,7 @@ function ReadingRowView({
   );
 }
 
-/** `Couldn't save to this phone. Try again.`: runs the keeper again. */
+/** `Couldn’t save to this phone. Try again.`: runs the keeper again. */
 function RetryLine({ text }: { text: string }) {
   const { colors } = useShell();
   return (
@@ -866,9 +866,11 @@ function RowScreen({
             disabled={working}
             onValueChange={changeKeep}
             trackColor={{
-              true: colors.ctaPrimaryBg,
+              true: colors.textPrimary,
               false: colors.hairlineStrong,
             }}
+            thumbColor={colors.surface}
+            ios_backgroundColor={colors.hairlineStrong}
           />
         </View>
       ) : null}

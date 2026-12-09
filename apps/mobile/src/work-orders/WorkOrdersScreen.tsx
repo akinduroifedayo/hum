@@ -237,6 +237,7 @@ import {
   readinessRowsOf,
   startAlertOf,
 } from "./readiness.ts";
+import { StatusChip } from "./StatusChip";
 import type {
   DraftIdentity,
   HoldResult,
@@ -389,38 +390,6 @@ export type WorkOrderOpen =
 
 const placeIn = (data: PhoneWorkOrders, w: WorkOrderNode) =>
   placeOf(w, data.assets, data.places);
-
-export function StatusChip({ status }: { status: WorkOrderStatus }) {
-  const { colors } = useShell();
-  const amber = status === "on_hold";
-  const color = amber
-    ? colors.amberText
-    : status === "in_progress"
-      ? colors.textPrimary
-      : status === "cancelled"
-        ? colors.textMuted
-        : colors.textSecondary;
-  return (
-    <View
-      style={[
-        styles.pill,
-        {
-          backgroundColor: amber ? colors.amberBg : undefined,
-          borderColor: amber ? "transparent" : colors.hairline,
-        },
-      ]}
-    >
-      <Icon
-        name={workOrderStatusIcon[status]}
-        size={iconSize.compact}
-        color={color}
-      />
-      <HumText type="meta" color={color} style={styles.strong}>
-        {workOrderStatusLabels[status]}
-      </HumText>
-    </View>
-  );
-}
 
 function SyncTag({
   order,

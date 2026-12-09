@@ -410,7 +410,7 @@ describe("confirming a draft week (#175)", () => {
     assert.equal(res.status, 409);
     assert.deepEqual(res.body.rows, [
       { work_order_id: guard.id, reason: "Plan it first" },
-      { work_order_id: belt.id, reason: "Crew B isn't on Day shift" },
+      { work_order_id: belt.id, reason: "Crew B isn’t on Day shift" },
     ]);
     assert.equal((await read(guard.id)).status, "approved");
     assert.equal((await read(belt.id)).status, "planned");

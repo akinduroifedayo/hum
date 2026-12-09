@@ -441,16 +441,12 @@ export const web = {
     "Fix {value} before {value2} this field",
   "web.asset-types-copy.assetTypesCopy.problems.nameBlank":
     "Give the field a name.",
-  "web.asset-types-copy.assetTypesCopy.problems.nameTooLong":
-    "Keep the name to 80 characters or fewer.",
   "web.asset-types-copy.assetTypesCopy.problems.nameTaken":
     "{name} is already a field on {type}. Choose a different name, or edit {name2} instead.",
   "web.asset-types-copy.assetTypesCopy.problems.choicesFew":
     "Add at least two choices so people can pick one.",
   "web.asset-types-copy.assetTypesCopy.problems.choicesRepeat":
     "“{label}” is listed twice.",
-  "web.asset-types-copy.assetTypesCopy.problems.unitTooLong":
-    "Keep the unit to 16 characters or fewer.",
   "web.asset-types-copy.assetTypesCopy.summary.name": "Field name",
   "web.asset-types-copy.assetTypesCopy.summary.choices": "Choices",
   "web.asset-types-copy.assetTypesCopy.summary.unit": "Unit",
@@ -528,8 +524,6 @@ export const web = {
   "web.asset-types-copy.assetTypesCopy.creatingType": "Creating…",
   "web.asset-types-copy.assetTypesCopy.typeProblems.nameBlank":
     "Give the asset type a name.",
-  "web.asset-types-copy.assetTypesCopy.typeProblems.nameTooLong":
-    "Keep the name to 80 characters or fewer.",
   "web.asset-types-copy.assetTypesCopy.typeProblems.nameTaken":
     "{name} is already an asset type at {org}. Choose a different name.",
   "web.asset-types-copy.assetTypesCopy.editTypeTitle": "Edit type · {type}",
@@ -1361,12 +1355,10 @@ export const web = {
   "web.checklist-copy.checklistCopy.saved": "Step {n} saved.",
   "web.checklist-copy.checklistCopy.removed": "Step {n} removed.",
   "web.checklist-copy.checklistCopy.titleBlank": "Say what to check.",
-  "web.checklist-copy.checklistCopy.titleLong":
-    "Keep the step under 200 characters.",
+  "web.checklist-copy.checklistCopy.titleLong": "Use 200 characters or fewer.",
   "web.checklist-copy.checklistCopy.sectionLong":
-    "Keep the section under 120 characters.",
-  "web.checklist-copy.checklistCopy.unitLong":
-    "Keep the unit under 20 characters.",
+    "Use 120 characters or fewer.",
+  "web.checklist-copy.checklistCopy.unitLong": "Use 20 characters or fewer.",
   "web.checklist-copy.checklistCopy.notNumber":
     "Enter a number, or leave it empty.",
   "web.checklist-copy.checklistCopy.outOfRange": "That number is too large.",
@@ -1378,7 +1370,7 @@ export const web = {
   "web.checklist-copy.checklistCopy.templateSaved": "Saved template “{name}”.",
   "web.checklist-copy.checklistCopy.templateNameBlank": "Name the template.",
   "web.checklist-copy.checklistCopy.templateNameLong":
-    "Keep the name under 120 characters.",
+    "Use 120 characters or fewer.",
   "web.checklist-copy.checklistCopy.useTemplate": "Use a template",
   "web.checklist-copy.checklistCopy.template": "Template",
   "web.checklist-copy.checklistCopy.chooseTemplate": "Choose a template…",
@@ -1522,7 +1514,7 @@ export const web = {
     "Add {noun}. Pick one, or choose Other and say it in your own words.",
   "web.close-out-copy.closeOutCopy.otherBlank":
     "Say it in your own words, or pick from the list.",
-  "web.close-out-copy.closeOutCopy.otherLong": "Keep it under 200 characters.",
+  "web.close-out-copy.closeOutCopy.otherLong": "Use 200 characters or fewer.",
   "web.close-out-copy.closeOutCopy.entryGone":
     "That choice is no longer on the list. Pick again.",
   "web.close-out-copy.closeOutCopy.missingParts":
@@ -1530,15 +1522,14 @@ export const web = {
   "web.close-out-copy.closeOutCopy.partBlank":
     "Name each part, or remove the row.",
   "web.close-out-copy.closeOutCopy.partLong":
-    "Keep each part name under 200 characters.",
+    "Use 200 characters or fewer for each part name.",
   "web.close-out-copy.closeOutCopy.quantity":
     "Enter a quantity above 0, with up to 3 decimals.",
   "web.close-out-copy.closeOutCopy.tooManyParts":
     "Up to 100 parts on one work order.",
   "web.close-out-copy.closeOutCopy.missingTime":
     "Log your time with the timer before completing.",
-  "web.close-out-copy.closeOutCopy.noteLong":
-    "Keep the note under 2000 characters.",
+  "web.close-out-copy.closeOutCopy.noteLong": "Use 2,000 characters or fewer.",
   "web.close-out-copy.closeOutCopy.offlineBody":
     "You can read this work order. Completing needs a connection; the web keeps nothing on this computer. Your phone can complete with no signal.",
   "web.close-out-copy.closeOutCopy.offlineTitle": "No connection.",
@@ -1694,7 +1685,7 @@ export const web = {
   "web.close-out-settings-copy.closeOutSettingsCopy.blankError":
     "Give every choice on the {type} {list} a name.",
   "web.close-out-settings-copy.closeOutSettingsCopy.tooLongError":
-    "Keep each choice on the {type} {list} under 120 characters.",
+    "Use 120 characters or fewer for each choice on the {type} {list}.",
   "web.close-out-settings-copy.closeOutSettingsCopy.duplicateError":
     "Two choices on the {type} {list} read the same. “Other” is taken too.",
   "web.close-out-settings-copy.closeOutSettingsCopy.fullError":
@@ -2106,7 +2097,7 @@ export const web = {
     "In your own words: what it is, or what’s written on it.",
   "web.flags-copy.flagsCopy.nameBlank":
     "Write what it is, in your own words, so someone can find it.",
-  "web.flags-copy.flagsCopy.nameLong": "Keep it to 200 characters.",
+  "web.flags-copy.flagsCopy.nameLong": "Use 200 characters or fewer.",
   "web.flags-copy.flagsCopy.location": "Location",
   "web.flags-copy.flagsCopy.near": "Found on or near (optional)",
   "web.flags-copy.flagsCopy.nearNone": "None",
@@ -2117,7 +2108,7 @@ export const web = {
   "web.flags-copy.flagsCopy.photoBad":
     "That photo couldn’t be used. Try a JPEG or PNG under 1 MB once shrunk.",
   "web.flags-copy.flagsCopy.note": "Note (optional)",
-  "web.flags-copy.flagsCopy.noteLong": "Keep the note to 2,000 characters.",
+  "web.flags-copy.flagsCopy.noteLong": "Use 2,000 characters or fewer.",
   "web.flags-copy.flagsCopy.submit": "Flag equipment",
   "web.flags-copy.flagsCopy.saveChanges": "Save changes",
   "web.flags-copy.flagsCopy.saving": "Saving…",
@@ -2166,7 +2157,7 @@ export const web = {
     "For example: already in Hum as AST-0388, or not plant equipment.",
   "web.flags-copy.flagsCopy.reasonBlank":
     "Write a reason. {name} sees it on the flag.",
-  "web.flags-copy.flagsCopy.reasonLong": "Keep the reason to 500 characters.",
+  "web.flags-copy.flagsCopy.reasonLong": "Use 500 characters or fewer.",
   "web.flags-copy.flagsCopy.dismissFlag": "Dismiss flag",
   "web.flags-copy.flagsCopy.dismissed": "Flag dismissed",
   "web.flags-copy.flagsCopy.attachTitle": "Attach to an asset already added",
@@ -2225,13 +2216,13 @@ export const web = {
   "web.health.summarizeHealth.server.2": "Unreachable",
   "web.health.summarizeHealth.database.2": "Unknown",
   "web.health.summarizeHealth.message.2":
-    "Hum can't reach its server ({error}). Is pnpm dev running?",
+    "Hum can’t reach its server ({error}). Is pnpm dev running?",
   "web.health.summarizeHealth.server.3": "Reachable",
   "web.health.summarizeHealth.database.3": "Reachable ({shortVersion})",
   "web.health.summarizeHealth.message.3": "Server and database are both up.",
   "web.health.summarizeHealth.database.4": "Unreachable",
   "web.health.summarizeHealth.message.4":
-    "The server is up but can't reach the database{value}.",
+    "The server is up but can’t reach the database{value}.",
   "web.health.shortVersion": "version unknown",
   "web.hold-reasons-copy.holdReasonsCopy.title": "Hold reasons",
   "web.hold-reasons-copy.holdReasonsCopy.navLabel": "Hold reasons",
@@ -2285,7 +2276,7 @@ export const web = {
   "web.hold-reasons-copy.holdReasonsCopy.blankError":
     "Enter a name for every hold reason.",
   "web.hold-reasons-copy.holdReasonsCopy.tooLongError":
-    "Keep each reason under 120 characters.",
+    "Use 120 characters or fewer for each reason.",
   "web.hold-reasons-copy.holdReasonsCopy.duplicateError":
     "Two active hold reasons can’t have the same name.",
   "web.hold-reasons-copy.holdReasonsCopy.noneLiveError":
@@ -3143,8 +3134,7 @@ export const web = {
   "web.readiness-copy.readinessCopy.note": "Note (optional)",
   "web.readiness-copy.readinessCopy.noteHelp":
     "Say why, so the next person knows.",
-  "web.readiness-copy.readinessCopy.noteLong":
-    "Keep the note to 500 characters.",
+  "web.readiness-copy.readinessCopy.noteLong": "Use 500 characters or fewer.",
   "web.readiness-copy.readinessCopy.confirmSetBack": "Set back to not met",
   "web.readiness-copy.readinessCopy.markedMet": "{check} marked met.",
   "web.readiness-copy.readinessCopy.setBackDone":
@@ -3271,7 +3261,7 @@ export const web = {
     "What you see, hear or smell, and when it started.",
   "web.requests-copy.requestsCopy.tooLong": "character",
   "web.requests-copy.requestsCopy.tooLong.2":
-    "Keep it to {max} characters. Remove {countText}.",
+    "Use {max} characters or fewer. Remove {countText}.",
   "web.requests-copy.requestsCopy.send": "Send request",
   "web.requests-copy.requestsCopy.sending": "Sending…",
   "web.requests-copy.requestsCopy.sendFrom": "Send from {time}",
@@ -3503,7 +3493,7 @@ export const web = {
   "web.schedule-copy.scheduleCopy.restoredToast": "{name} restored.",
   "web.schedule-copy.scheduleCopy.problems.name_blank": "Give it a name.",
   "web.schedule-copy.scheduleCopy.problems.name_too_long":
-    "Keep the name to 80 characters.",
+    "Use 80 characters or fewer.",
   "web.schedule-copy.scheduleCopy.problems.time": "Give a time like 06:00.",
   "web.schedule-copy.scheduleCopy.problems.same_time":
     "A shift can’t end when it starts.",
@@ -3735,8 +3725,7 @@ export const web = {
   "web.triage-copy.triageCopy.approveAndCreate":
     "Approve and create work order",
   "web.triage-copy.triageCopy.titleBlank": "Give the work order a title.",
-  "web.triage-copy.triageCopy.titleTooLong":
-    "Keep the title to 200 characters.",
+  "web.triage-copy.triageCopy.titleTooLong": "Use 200 characters or fewer.",
   "web.triage-copy.triageCopy.mergeTitle": "Merge into a work order",
   "web.triage-copy.triageCopy.mergeSearch": "Find an open work order",
   "web.triage-copy.triageCopy.mergeSearchLabel":
@@ -3756,8 +3745,7 @@ export const web = {
   "web.triage-copy.triageCopy.reasonLabel": "Reason the requester sees",
   "web.triage-copy.triageCopy.reasonBlank":
     "Write a reason to reject. The requester sees it on their link.",
-  "web.triage-copy.triageCopy.reasonTooLong":
-    "Keep the reason to 500 characters.",
+  "web.triage-copy.triageCopy.reasonTooLong": "Use 500 characters or fewer.",
   "web.triage-copy.triageCopy.starters": "Starters",
   "web.triage-copy.triageCopy.preview": "What the requester sees",
   "web.triage-copy.triageCopy.rejectRequest": "Reject request",
@@ -3988,7 +3976,7 @@ export const web = {
   "web.work-order-hold-copy.holdCopy.notePlaceholder":
     "Vendor ETA, permit number, or context for the team",
   "web.work-order-hold-copy.holdCopy.noteTooLong":
-    "Keep the note under 1,000 characters.",
+    "Use 1,000 characters or fewer.",
   "web.work-order-hold-copy.holdCopy.keepStatus":
     "Keep {workOrderStatusLabels}",
   "web.work-order-hold-copy.holdCopy.confirmHold": "Put on hold",
@@ -4003,9 +3991,9 @@ export const web = {
   "web.work-order-hold-copy.holdCopy.stopsYourTimer":
     "Your timer stops at {at}.",
   "web.work-order-hold-copy.holdCopy.stopsOtherTimer":
-    "{name}'s timer stops at {at}.",
+    "{name}’s timer stops at {at}.",
   "web.work-order-hold-copy.holdCopy.stopsYourAndOther":
-    "Your timer and {other}'s stop at {at}.",
+    "Your timer and {other}’s stop at {at}.",
   "web.work-order-hold-copy.holdCopy.stopsYourAndMany":
     "Your timer and {othersCount} other timers stop at {at}.",
   "web.work-order-hold-copy.holdCopy.stopsManyTimers":
@@ -4019,7 +4007,7 @@ export const web = {
   "web.work-order-hold-copy.holdCopy.undoneToast":
     "{code} hold undone. Timers restored.",
   "web.work-order-hold-copy.holdCopy.undoRefusedToast":
-    "Hold couldn't be undone because something changed since. Use Resume work instead.",
+    "Hold couldn’t be undone because something changed since. Use Resume work instead.",
   "web.work-order-hold-copy.holdCopy.resumedToast":
     "{code} resumed · back to {workOrderStatusLabels}.",
   "web.work-order-hold-copy.holdCopy.stopTimeTitle": "Stop timer for {code}",
@@ -4049,19 +4037,19 @@ export const web = {
     "Added {duration} to your time worked.",
   "web.work-order-hold-copy.holdCopy.cancel": "Cancel",
   "web.work-order-hold-copy.holdCopy.genericError":
-    "Couldn't save that change. Try again.",
+    "Couldn’t save that change. Try again.",
   "web.work-order-hold-copy.holdCopy.statusChangedError":
-    "This work order's status changed before your request arrived. Refresh and try again.",
+    "This work order’s status changed before your request arrived. Refresh and try again.",
   "web.work-order-hold-copy.holdCopy.lockedError":
-    "This work order is locked and can't be changed.",
+    "This work order is locked and can’t be changed.",
   "web.work-order-hold-copy.holdCopy.roleRefusedError":
-    "Your role doesn't allow this action on this work order.",
+    "Your role doesn’t allow this action on this work order.",
   "web.work-order-hold-copy.holdCopy.reasonNotOfferedError":
     "That hold reason is no longer offered at this site. Choose another reason.",
   "web.work-order-hold-copy.holdCopy.timerAlreadyRunning":
     "Your timer is already running on this work order.",
   "web.work-order-hold-copy.holdCopy.timerNotRunning":
-    "Your timer isn't running on this work order.",
+    "Your timer isn’t running on this work order.",
   "web.work-order-hold-model.formatDuration": "{safe} min",
   "web.work-order-hold-model.formatDuration.2": "{hours} h {mins} min",
   "web.work-order-hold-model.holdPanelOf.unmetSummary":
@@ -4308,7 +4296,7 @@ export const web = {
   "web.work-orders-copy.workOrdersCopy.reasonBlank":
     "Give a reason. It stays in Activity.",
   "web.work-orders-copy.workOrdersCopy.reasonLong":
-    "Keep the reason to 500 characters.",
+    "Use 500 characters or fewer.",
   "web.work-orders-copy.workOrdersCopy.cancel": "Cancel",
   "web.work-orders-copy.workOrdersCopy.moveBack": "Move back",
   "web.work-orders-copy.workOrdersCopy.cancelTitle": "Cancel {code}?",
@@ -4371,10 +4359,10 @@ export const web = {
   "web.work-orders-copy.workOrdersCopy.titleBlank":
     "Give the work order a title so people can find it.",
   "web.work-orders-copy.workOrdersCopy.titleLong":
-    "Keep the title to 200 characters.",
+    "Use 200 characters or fewer.",
   "web.work-orders-copy.workOrdersCopy.problemOptional": "Problem (optional)",
   "web.work-orders-copy.workOrdersCopy.problemLong":
-    "Keep the problem to 4,000 characters.",
+    "Use 4,000 characters or fewer.",
   "web.work-orders-copy.workOrdersCopy.urgencyMissing":
     "Choose an urgency so Hum can set the priority.",
   "web.work-orders-copy.workOrdersCopy.finishWithin": "Finish within {target}",
@@ -4684,7 +4672,7 @@ export const web = {
     "Only a planner can keep the follow-up. Leave it out to confirm now.",
   "web.closeOut.draft.titleBlank":
     "Give the follow-up a title, or leave it out.",
-  "web.closeOut.draft.titleLong": "Keep the title under 200 characters.",
+  "web.closeOut.draft.titleLong": "Use 200 characters or fewer.",
   "web.closeOut.draft.transcript": "Transcript",
   "web.closeOut.draft.tryAgain": "Try again",
   "web.closeOut.draft.trying": "Trying again…",
@@ -4973,7 +4961,7 @@ export const web = {
   "web.meters.confirm": "Confirm reading",
   "web.meters.reset": "Record rollover or replacement",
   "web.meters.needsCheckBody":
-    "{reading} on {when} {reason}. It's saved. Hum leaves it out of the forecast and due points until someone confirms it or records a rollover or replacement.",
+    "{reading} on {when} {reason}. It’s saved. Hum leaves it out of the forecast and due points until someone confirms it or records a rollover or replacement.",
   "web.meters.checkRoles": "A Team lead, Planner or Supervisor can confirm it.",
   "web.meters.checkOffline": "Checking a reading needs a connection.",
   "web.meters.useChart": "Use per day · Last 30 days",
@@ -5007,7 +4995,7 @@ export const web = {
   "web.meters.readingMeta": "{when} · {name} · {source}",
   "web.meters.voidTitle": "Void this reading?",
   "web.meters.voidBody":
-    "It stays in the history, struck through, with who voided it, when and why. It's never deleted. It counts for nothing: new readings compare with the last confirmed reading that isn't void, and the forecast and due points are worked out again.",
+    "It stays in the history, struck through, with who voided it, when and why. It’s never deleted. It counts for nothing: new readings compare with the last confirmed reading that isn’t void, and the forecast and due points are worked out again.",
   "web.meters.reason": "Reason",
   "web.meters.reasonHelp": "Required. Everyone who opens the meter sees it.",
   "web.meters.activityNote": "Goes in Activity and the audit trail.",
@@ -5034,25 +5022,25 @@ export const web = {
   "web.meters.dismissCheck": "Not now",
   "web.meters.numberError": "Use numbers only, like 14,298.",
   "web.meters.recordFailed":
-    "Couldn't save. Nothing was saved, and what you typed is still here. Try Save again.",
+    "Couldn’t save. Nothing was saved, and what you typed is still here. Try Save again.",
   "web.meters.confirmFailed":
-    "Couldn't confirm this reading. Try Confirm reading again.",
+    "Couldn’t confirm this reading. Try Confirm reading again.",
   "web.meters.rolloverFailed":
-    "Couldn't record the rollover. What you typed is still here. Try Record rollover again.",
+    "Couldn’t record the rollover. What you typed is still here. Try Record rollover again.",
   "web.meters.replacementFailed":
-    "Couldn't record the replacement. What you typed is still here. Try Record replacement again.",
+    "Couldn’t record the replacement. What you typed is still here. Try Record replacement again.",
   "web.meters.voidFailed":
-    "Couldn't void this reading. Your reason is still here. Try Void reading again.",
+    "Couldn’t void this reading. Your reason is still here. Try Void reading again.",
   "web.meters.meterFailed":
-    "Couldn't save this meter. What you typed is still here.",
+    "Couldn’t save this meter. What you typed is still here.",
   "web.meters.meterChanged":
     "This meter has readings now. Its kind and unit stay fixed.",
   "web.meters.readingChanged":
     "This reading has changed. Check the current readings before trying again.",
   "web.meters.unknown":
-    "Hum couldn't verify the save. Refresh the readings before trying again. What you typed stays here.",
+    "Hum couldn’t verify the save. Refresh the readings before trying again. What you typed stays here.",
   "web.meters.unknownAdd":
-    "Hum couldn't verify whether it added this meter. Check the meter list before adding it again.",
+    "Hum couldn’t verify whether it added this meter. Check the meter list before adding it again.",
   "web.meters.lower": "Lower than the last confirmed reading ({last})",
   "web.meters.lowerShort": "Lower than the last confirmed reading",
   "web.meters.lowerBody": "is lower than the last confirmed reading ({last})",
@@ -5065,16 +5053,16 @@ export const web = {
   "web.meters.highUseBody":
     "implies more than {multiple} × the usual use per day",
   "web.meters.hoursLimit":
-    "{change} in {days}. An hour meter can't run more than 24 hours a day",
+    "{change} in {days}. An hour meter can’t run more than 24 hours a day",
   "web.meters.hoursLimitShort":
-    "An hour meter can't run more than 24 hours a day",
+    "An hour meter can’t run more than 24 hours a day",
   "web.meters.hoursLimitBody": "implies more than 24 hours a day",
   "web.meters.days": { one: "1 day", other: "{value} days" },
   "web.meters.lessThanDay": "less than a day",
   "web.meters.flagStillSaves":
     "It still saves. Hum leaves it out of the forecast until a Team lead, Planner or Supervisor checks it.",
   "web.meters.offline":
-    "No connection. What you typed stays here. {action} turns back on when you're online. The web doesn't keep unsent readings.",
+    "No connection. What you typed stays here. {action} turns back on when you’re online. The web doesn’t keep unsent readings.",
   "web.meters.confirmHelp":
     "if the meter really reads {value}. New readings compare with it, and it counts for the forecast and due points.",
   "web.meters.resetHelp":
@@ -5086,9 +5074,9 @@ export const web = {
     "The counter passed its highest number and started again.",
   "web.meters.replacementHelp":
     "A new meter was fitted, or the old one was reset.",
-  "web.meters.oldFinal": "Old meter's final reading",
+  "web.meters.oldFinal": "Old meter’s final reading",
   "web.meters.oldFinalHelp": "At least the last confirmed, {value}",
-  "web.meters.newStart": "New meter's start reading",
+  "web.meters.newStart": "New meter’s start reading",
   "web.meters.newStartHelp": "Usually 0",
   "web.meters.changedWhen": "When it changed",
   "web.meters.resetAtError":
@@ -5125,12 +5113,12 @@ export const web = {
   "web.meters.noReadings": "No readings yet",
   "web.meters.loading": "Loading readings",
   "web.meters.noConnection": "No connection",
-  "web.meters.offlineNoCache": "These readings aren't on this device yet.",
+  "web.meters.offlineNoCache": "These readings aren’t on this device yet.",
   "web.meters.offlineSaved": "Saved {when}",
   "web.meters.tryAgain": "Try again",
-  "web.meters.loadFailed": "Couldn't load readings.",
+  "web.meters.loadFailed": "Couldn’t load readings.",
   "web.meters.refreshFailed":
-    "Couldn't refresh. Showing the last readings this device saved.",
+    "Couldn’t refresh. Showing the last readings this device saved.",
   "web.meters.noFlagged": "No readings to check",
   "web.meters.noVoids": "No void readings",
   "web.meters.showAll": "Show all readings",

@@ -76,9 +76,12 @@ describe("role table", () => {
   it("matches every cell of the spec table", () => {
     // Collect every difference, so a failure names each spec row to fix.
     const problems: string[] = [];
+    // The spec writes marks straight; the catalog uses typographic ones (DESIGN.md).
+    const straight = (s: string) =>
+      s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
     const byLabel = new Map<string, Action>(
       (Object.keys(permissions) as Action[]).map((a) => [
-        permissions[a].specLabel,
+        straight(permissions[a].specLabel),
         a,
       ]),
     );

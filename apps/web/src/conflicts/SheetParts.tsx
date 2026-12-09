@@ -82,7 +82,7 @@ export function NeedsReviewPill({ className = "" }: { className?: string }) {
 export function LateChip({ className = "" }: { className?: string }) {
   return (
     <span className={`late-chip ${className}`.trim()}>
-      <Icon id="timer" size={14} />
+      <Icon id="warning" size={14} />
       {copy.lateEntry}
     </span>
   );

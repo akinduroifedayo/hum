@@ -293,7 +293,7 @@ describe("a file marked Missing (WO rule 20)", () => {
     );
     assert.equal(
       markReasonError("x".repeat(501), "WO-1048"),
-      "Keep the reason to 500 characters.",
+      "Use 500 characters or fewer.",
     );
     assert.equal(markReasonError("Phone lost", "WO-1048"), null);
   });

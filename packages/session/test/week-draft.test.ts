@@ -339,7 +339,7 @@ describe("proposing a draft week (#175)", () => {
       proposal.rows.map((r) => [r.order.id, r.valid, r.invalidReason]),
       [
         ["wo-belt", false, "Pick a shift that works on this day."],
-        ["wo-pump", false, "Crew B isn't on Day"],
+        ["wo-pump", false, "Crew B isn’t on Day"],
         ["wo-new", false, "Plan it first"],
       ],
     );

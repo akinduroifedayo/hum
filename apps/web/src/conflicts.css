@@ -826,15 +826,15 @@ kbd {
   align-items: center;
   gap: var(--space-unit);
   width: fit-content;
+  background: var(--signal-amber-bg);
+  color: var(--signal-amber-text);
+  white-space: nowrap;
   min-height: 22px;
   box-sizing: border-box;
   padding: 0 var(--space-sm) 0 6px;
   border-radius: var(--radius-status);
-  background: var(--signal-amber-bg);
-  color: var(--signal-amber-text);
-  font-size: 12px;
+  font-size: var(--type-meta-size);
   font-weight: 600;
-  white-space: nowrap;
 }
 /* The audit trail's filter chips; on one line, so the last menu opens leftwards inside the tray. */
 .review-filters {

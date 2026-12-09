@@ -628,11 +628,16 @@
   background: var(--bg-sheet);
 }
 .req-refusal-pill {
-  padding: 2px var(--space-sm);
-  border-radius: var(--radius-sm);
+  gap: var(--space-unit);
+  align-items: center;
+  display: inline-flex;
   background: var(--signal-redline-bg);
   color: var(--signal-redline-text);
-  font-size: 12px;
+  min-height: 22px;
+  box-sizing: border-box;
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-status);
+  font-size: var(--type-meta-size);
   font-weight: 600;
 }
 .req-refusal form {
