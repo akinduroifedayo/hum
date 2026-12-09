@@ -692,48 +692,6 @@
   font-size: 12px;
 }
 
-.site-form {
-  width: 520px;
-  max-width: calc(100vw - 32px);
-  max-height: calc(100dvh - 32px);
-  box-sizing: border-box;
-  padding: 0;
-  border-radius: var(--radius-sheet);
-  background: var(--bg-sheet);
-  border: 1px solid var(--border-hairline);
-  box-shadow: var(--shadow-modal);
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-  animation: switcher-fade-in var(--duration-fade) var(--ease-out);
-}
-.site-form::backdrop {
-  background: var(--scrim);
-}
-.site-form :focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.site-form form {
-  display: flex;
-  flex-direction: column;
-  max-height: inherit;
-}
-.site-form-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-lg);
-  padding: var(--space-2xl) var(--space-2xl) 0;
-}
-/* A dialog title is Geist, never Barlow. */
-.site-form-head .hum-type-title-page {
-  font: 600 var(--dialog-title-size) / 1.3 var(--font-sans);
-  letter-spacing: var(--type-title-section-tracking);
-}
-.site-form-intro {
-  margin: 6px 0 0;
-  color: var(--text-secondary);
-}
 .site-form-close {
   display: grid;
   place-items: center;
@@ -747,15 +705,10 @@
   color: var(--text-secondary);
   cursor: pointer;
 }
-.site-form-body {
+.site-form-fields {
   display: grid;
   align-content: start;
   gap: var(--space-xl);
-  padding: var(--space-xl) var(--space-2xl) var(--space-2xl);
-  overflow-y: auto;
-}
-.site-form-body.is-busy .hum-input {
-  opacity: 0.6;
 }
 .site-code-row {
   display: flex;
@@ -787,44 +740,4 @@
 }
 .auth-chevron.is-search .auth-input {
   padding-left: 32px;
-}
-.site-form-foot {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-sm);
-  padding: 14px var(--space-2xl);
-  border-top: 1px solid var(--border-hairline);
-}
-.site-form-foot .hum-btn {
-  height: 34px;
-  font-weight: 500;
-}
-.site-form-note {
-  margin: 0 auto 0 0;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-@media (max-width: 600px) {
-  .site-form {
-    width: 100vw;
-    max-width: 100vw;
-    height: 100dvh;
-    max-height: 100dvh;
-    margin: 0;
-    border-radius: 0;
-  }
-  .site-form form {
-    height: 100%;
-  }
-  .site-form-body {
-    flex: 1;
-  }
-  .site-form-foot {
-    flex-wrap: wrap;
-  }
-  .site-form-note {
-    flex-basis: 100%;
-    margin-bottom: var(--space-unit);
-  }
 }

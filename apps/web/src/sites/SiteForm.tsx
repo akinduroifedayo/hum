@@ -1,5 +1,6 @@
 import { normaliseSiteCode } from "@hum/session";
-import { type FormEvent, useEffect, useId, useReducer, useRef } from "react";
+import { type FormEvent, useEffect, useReducer, useRef } from "react";
+import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { Field, SheetNote, TimeZoneInput } from "../auth/Field.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import type { SiteChoices } from "../site-fields.ts";
@@ -38,9 +39,7 @@ export function SiteForm({
   onDone: (outcome: SiteFormOutcome) => void;
   onCancel: () => void;
 }) {
-  const titleId = useId();
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const formRef = useRef<HTMLFormElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
   const sending = useRef(false);
   const [state, dispatch] = useReducer(siteFormReducer, null, () =>
     openSiteForm(mode, defaults),
@@ -51,11 +50,6 @@ export function SiteForm({
   const problem = status.kind === "editing" ? status.problem : null;
   const note = status.kind === "editing" ? status.note : null;
   const offline = !online || note === "no_connection";
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
 
   useEffect(() => {
     if (online) dispatch({ type: "reconnected" });
@@ -101,38 +95,51 @@ export function SiteForm({
   const previewCode = normaliseSiteCode(values.code);
 
   return (
-    <dialog
-      ref={dialogRef}
+    <Modal
+      width={520}
       className="site-form"
-      aria-labelledby={titleId}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!saving) onCancel();
-      }}
-    >
-      <form ref={formRef} onSubmit={submit} noValidate>
-        <header className="site-form-head">
-          <div>
-            <h2 id={titleId} className="hum-type-title-page">
-              {isNew ? sitesCopy.newSiteTitle : sitesCopy.editSiteTitle}
-            </h2>
-            <p className="hum-type-body site-form-intro">
-              {mode.kind === "new"
-                ? sitesCopy.newSiteIntro(organisation)
-                : mode.site.name}
-            </p>
-          </div>
+      title={isNew ? sitesCopy.newSiteTitle : sitesCopy.editSiteTitle}
+      intro={
+        mode.kind === "new"
+          ? sitesCopy.newSiteIntro(organisation)
+          : mode.site.name
+      }
+      busy={saving}
+      onClose={onCancel}
+      onSubmit={submit}
+      note={isNew ? sitesCopy.adminFooter : null}
+      actions={
+        <>
           <button
             type="button"
-            className="site-form-close"
-            aria-label={sitesCopy.close}
+            className="hum-btn hum-btn--secondary"
             disabled={saving}
             onClick={onCancel}
           >
-            <Icon id="close" size={16} />
+            {sitesCopy.cancel}
           </button>
-        </header>
-        <div className={`site-form-body${saving ? " is-busy" : ""}`}>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            aria-busy={saving}
+            aria-disabled={saving}
+            disabled={!online}
+          >
+            {saving ? (
+              <>
+                <span className="hum-spinner" aria-hidden="true" />
+                {isNew ? sitesCopy.creatingSite : sitesCopy.saving}
+              </>
+            ) : isNew ? (
+              sitesCopy.createSite
+            ) : (
+              sitesCopy.saveChanges
+            )}
+          </button>
+        </>
+      }
+      body={
+        <div ref={formRef} className="site-form-fields">
           {offline ? (
             <SheetNote
               tone="neutral"
@@ -154,6 +161,7 @@ export function SiteForm({
                 className="hum-input auth-input"
                 autoComplete="off"
                 spellCheck={false}
+                // biome-ignore lint/a11y/noAutofocus: the form opens on its first field
                 autoFocus
                 readOnly={saving}
                 value={values.name}
@@ -239,38 +247,7 @@ export function SiteForm({
             )}
           </Field>
         </div>
-        <footer className="site-form-foot">
-          {isNew ? (
-            <p className="site-form-note">{sitesCopy.adminFooter}</p>
-          ) : null}
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={saving}
-            onClick={onCancel}
-          >
-            {sitesCopy.cancel}
-          </button>
-          <button
-            type="submit"
-            className="hum-btn hum-btn--primary"
-            aria-busy={saving}
-            aria-disabled={saving}
-            disabled={!online}
-          >
-            {saving ? (
-              <>
-                <span className="hum-spinner" aria-hidden="true" />
-                {isNew ? sitesCopy.creatingSite : sitesCopy.saving}
-              </>
-            ) : isNew ? (
-              sitesCopy.createSite
-            ) : (
-              sitesCopy.saveChanges
-            )}
-          </button>
-        </footer>
-      </form>
-    </dialog>
+      }
+    />
   );
 }

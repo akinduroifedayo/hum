@@ -36,7 +36,7 @@ function UnitsField({
   return (
     <div className="hum-field auth-field">
       <div className="auth-label-row">
-        <span id={`${id}-label`} className="auth-label">
+        <span id={`${id}-label`} className="hum-label auth-label">
           {authCopy.units}
         </span>
       </div>
@@ -59,10 +59,10 @@ function UnitsField({
           </label>
         ))}
       </fieldset>
+      <FieldError id={`${id}-error`} text={error} />
       <p id={`${id}-help`} className="auth-help-text">
         {authCopy.unitsHelp}
       </p>
-      <FieldError id={`${id}-error`} text={error} />
     </div>
   );
 }

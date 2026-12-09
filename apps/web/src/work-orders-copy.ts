@@ -154,6 +154,7 @@ export const workOrdersCopy = {
   otherShifts: t("web.work-orders-copy.workOrdersCopy.otherShifts"),
   startTime: t("web.work-orders-copy.workOrdersCopy.startTime"),
   optional: t("web.work-orders-copy.workOrdersCopy.optional"),
+  startTimeOptional: t("web.work-orders-copy.workOrdersCopy.startTimeOptional"),
   clearSchedule: t("web.work-orders-copy.workOrdersCopy.clearSchedule"),
   offShift: (shift: string, day: string, runs = "") =>
     runs === ""

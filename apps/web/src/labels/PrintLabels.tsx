@@ -10,7 +10,7 @@ import {
   MAX_LABEL_COPIES,
   type Units,
 } from "@hum/session";
-import { useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
+import { useId, useMemo, useReducer, useRef, useState } from "react";
 import type { LabelsApi } from "../labels-api.ts";
 import { labelsCopy as words } from "../labels-copy.ts";
 import {
@@ -26,6 +26,7 @@ import {
 import { Icon } from "../shell/Icon.tsx";
 import { PagePreview } from "./LabelPreview.tsx";
 import "./labels-studio.css";
+import { useModalDialog } from "../modal-dialog.ts";
 
 /** Hands the PDF to the browser's print dialog; never a sign the printer printed it. */
 function openPrintDialog(pdf: Blob): void {
@@ -152,10 +153,7 @@ export function PrintLabels({
   const pickerId = useId();
   const server = window.location.origin;
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useModalDialog(ref);
 
   const chosen = useMemo(
     () => chosenLabels(records, state.selected),
@@ -406,7 +404,9 @@ export function PrintLabels({
         </button>
         <div className="lst-crumb">
           <span className="lst-crumb-parent">{words.breadcrumb} ›</span>
-          <h2 id={titleId}>{words.title}</h2>
+          <h2 id={titleId} className="hum-type-title-section">
+            {words.title}
+          </h2>
         </div>
         <p className="lst-head-meta">
           {words.pureBw}

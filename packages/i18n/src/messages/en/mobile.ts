@@ -3238,6 +3238,8 @@ export const mobile = {
     "{filled} of {of} required",
   "mobile.work-orders.copy.closeOutCopy.required": "Required",
   "mobile.work-orders.copy.closeOutCopy.optional": "Optional",
+  "mobile.work-orders.copy.closeOutCopy.noteOptional": "Note (optional)",
+  "mobile.work-orders.copy.closeOutCopy.reasonOptional": "Reason (optional)",
   "mobile.work-orders.copy.closeOutCopy.other": "Other",
   "mobile.work-orders.copy.closeOutCopy.keptAsOther": "kept as Other",
   "mobile.work-orders.copy.closeOutCopy.chooseFromList":

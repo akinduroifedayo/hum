@@ -5,9 +5,10 @@ import {
   MAX_CODE_LENGTH,
   normaliseCode,
 } from "@hum/session";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { Failure, Result } from "../api-call.ts";
 import { labelsCopy as words } from "../labels-copy.ts";
+import { useModalDialog } from "../modal-dialog.ts";
 
 type CodeFailure = Failure<{ error: string; field?: string; problem?: string }>;
 
@@ -31,15 +32,7 @@ export function CodeDialog({
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    const dialog = ref.current;
-    const returnTo =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    if (dialog && !dialog.open) dialog.showModal();
-    return () => returnTo?.focus();
-  }, []);
+  useModalDialog(ref);
 
   const submit = async () => {
     const next = normaliseCode(code);
@@ -97,17 +90,21 @@ export function CodeDialog({
           autoCapitalize="characters"
           spellCheck={false}
           aria-invalid={problem !== null}
-          aria-describedby={`${fieldId}-help`}
+          aria-describedby={
+            problem ? `${fieldId}-error ${fieldId}-help` : `${fieldId}-help`
+          }
           onChange={(e) => {
             setCode(e.target.value);
             setProblem(null);
           }}
         />
-        <p
-          id={`${fieldId}-help`}
-          className={problem ? "hum-field-error" : "lbl-muted"}
-        >
-          {problem ?? (online ? words.codeHelp : words.codeOffline)}
+        {problem ? (
+          <p id={`${fieldId}-error`} className="hum-field-error">
+            {problem}
+          </p>
+        ) : null}
+        <p id={`${fieldId}-help`} className="lbl-muted">
+          {online ? words.codeHelp : words.codeOffline}
         </p>
         <p className="lbl-muted">{words.permanentLink}</p>
         <div className="lbl-code-actions">

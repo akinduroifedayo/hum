@@ -42,6 +42,7 @@ export function NotificationSettingsPage({
   onOpenDeliveryLog,
   onNotice,
   onSessionChanged,
+  onDirty,
 }: {
   mode: Editor["mode"];
   siteId: string;
@@ -52,6 +53,8 @@ export function NotificationSettingsPage({
   onOpenDeliveryLog?: (mailEnabled: boolean) => void;
   onNotice?: (text: string) => void;
   onSessionChanged: () => void;
+  /** Edits since the last load or save; the Shell asks before leaving (#669). */
+  onDirty: (dirty: boolean) => void;
 }) {
   const path =
     mode === "mine"
@@ -72,6 +75,15 @@ export function NotificationSettingsPage({
     heading.current?.focus();
     return () => activeSave.current?.abort();
   }, []);
+
+  useEffect(() => {
+    onDirty(dirty);
+    if (!dirty) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
 
   const loaded = editor !== null;
   useEffect(() => {

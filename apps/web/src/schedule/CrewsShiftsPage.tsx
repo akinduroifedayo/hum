@@ -816,7 +816,7 @@ function ShiftDialog({
             </Row>
           </div>
           <fieldset className="hum-segmented sch-kind">
-            <legend className="at-label">{words.rotation}</legend>
+            <legend className="hum-label">{words.rotation}</legend>
             {(["weekly", "cycle"] as const).map((kind) => (
               <button
                 key={kind}
@@ -831,7 +831,7 @@ function ShiftDialog({
           </fieldset>
           {draft.rotation_kind === "weekly" ? (
             <fieldset className="sch-days">
-              <legend className="at-label">{words.days}</legend>
+              <legend className="hum-label">{words.days}</legend>
               {WEEKDAY_SHORT.map((label, i) => (
                 <label key={label} className="sch-day">
                   <input
@@ -851,7 +851,7 @@ function ShiftDialog({
             </fieldset>
           ) : (
             <fieldset className="sch-days">
-              <legend className="at-label">{words.cycleDays}</legend>
+              <legend className="hum-label">{words.cycleDays}</legend>
               <p className="at-help">{words.cycleHelp}</p>
               {draft.pattern.map((on, i) => (
                 <label key={words.cycleDay(i + 1)} className="sch-day">
@@ -1029,7 +1029,7 @@ function CrewDialog({
             )}
           </Row>
           <fieldset className="sch-people">
-            <legend className="at-label">{words.membersLabel}</legend>
+            <legend className="hum-label">{words.membersLabel}</legend>
             {choices.map((p) => (
               <label key={p.id} className="sch-person">
                 <input
