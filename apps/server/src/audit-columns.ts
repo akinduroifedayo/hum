@@ -767,6 +767,20 @@ export const AUDIT_COLUMNS = perLanguage(
           t("server.audit-columns.AUDIT_COLUMNS.site_ai_setting.features"),
         ),
       },
+      site_mail_setting: {
+        ...RECORD,
+        ...hidden("site_id", "password_ciphertext", "password_generation"),
+        host: literal(t("server.audit.mail.host")),
+        port: count(t("server.audit.mail.port")),
+        security: oneOf(t("server.audit.mail.security"), {
+          tls: t("server.audit.mail.tls"),
+          starttls: t("server.audit.mail.starttls"),
+          none: t("server.audit.mail.noSecurity"),
+        }),
+        username: literal(t("server.audit.mail.username")),
+        from_name: literal(t("server.audit.mail.fromName")),
+        from_address: literal(t("server.audit.mail.fromAddress")),
+      },
       /** Each cell and target is worded by `priorityFields` in `audit.ts`. */
       site_priority_setting: {
         ...RECORD,

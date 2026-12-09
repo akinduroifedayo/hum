@@ -1,0 +1,278 @@
+import {
+  createRecord,
+  type RecordFields,
+  removeRecord,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import type { Pool, PoolClient } from "pg";
+import {
+  actAs,
+  type HeldRoles,
+  mayEditSite,
+  rolesAt,
+  siteVisibleTo,
+} from "./access.ts";
+import {
+  countWaitingMail,
+  dropWaitingMail,
+  lockSiteMail,
+} from "./mail-delivery.ts";
+import {
+  type MailSettings,
+  type MailSetupInputError,
+  parseMailSetup,
+} from "./mail-setup-input.ts";
+import { openMailPassword, sealMailPassword } from "./mail-setup-secret.ts";
+
+const TABLE = "site_mail_setting";
+
+type MailRow = RecordFields &
+  MailSettings & {
+    password_ciphertext: string | null;
+    password_generation: number | null;
+  };
+
+export type MailSetupView =
+  | { status: "off"; recipient: string }
+  | {
+      status: "on";
+      recipient: string;
+      settings: MailSettings;
+      password_saved: boolean;
+    };
+
+export type MailSetupError =
+  | MailSetupInputError
+  | { error: "not_found" | "not_allowed" | "mail_secret_unavailable" };
+
+export type MailSendFailure =
+  | { reason: "connect" | "timeout" | "starttls" | "tls" | "certificate" }
+  | { reason: "sign_in" | "sender" | "send"; code: number | null };
+
+type MailTestResult =
+  | { outcome: "sent"; recipient: string; sent_at: string }
+  | {
+      outcome: "failed";
+      failure: { reason: MailSendFailure["reason"]; code: number | null };
+    };
+
+export type MailTestSender = (message: {
+  settings: MailSettings;
+  password: string | null;
+  recipient: string;
+}) => Promise<MailSendFailure | null>;
+
+function view(row: MailRow | null, recipient: string): MailSetupView {
+  if (!row) return { status: "off", recipient };
+  const { host, port, security, username, from_name, from_address } = row;
+  return {
+    status: "on",
+    recipient,
+    settings: { host, port, security, username, from_name, from_address },
+    password_saved: row.password_ciphertext !== null,
+  };
+}
+
+async function access(
+  db: Pool | PoolClient,
+  personId: string,
+  siteId: string,
+): Promise<
+  | { recipient: string; held: HeldRoles }
+  | { error: "not_found" | "not_allowed" }
+> {
+  const site = await db.query<{ email: string }>(
+    `SELECT l.email FROM site s
+     JOIN login l ON l.person_id = $1 AND l.organisation_id = s.organisation_id
+       AND l.deleted_at IS NULL
+     WHERE s.id = $2 AND ${siteVisibleTo("$1")}`,
+    [personId, siteId],
+  );
+  const recipient = site.rows[0]?.email;
+  if (!recipient) return { error: "not_found" } as const;
+  const held = await rolesAt(db, personId, siteId);
+  if (!mayEditSite(held)) return { error: "not_allowed" } as const;
+  return { recipient, held };
+}
+
+async function readSetup(db: Pool | PoolClient, siteId: string) {
+  const result = await db.query<MailRow>(
+    "SELECT * FROM site_mail_setting WHERE site_id = $1 AND deleted_at IS NULL",
+    [siteId],
+  );
+  return result.rows[0] ?? null;
+}
+
+export function createMailSetup({
+  pool,
+  secretKey,
+  sendTest,
+  now = () => new Date(),
+}: {
+  pool: Pool;
+  secretKey: Buffer | null;
+  sendTest: MailTestSender;
+  now?: () => Date;
+}) {
+  return {
+    async read(
+      personId: string,
+      siteId: string,
+    ): Promise<MailSetupView | MailSetupError> {
+      const allowed = await access(pool, personId, siteId);
+      if ("error" in allowed) return { error: allowed.error };
+      return view(await readSetup(pool, siteId), allowed.recipient);
+    },
+
+    async save(
+      personId: string,
+      siteId: string,
+      body: unknown,
+    ): Promise<MailSetupView | MailSetupError> {
+      return withActor(
+        pool,
+        personId,
+        async (tx): Promise<MailSetupView | MailSetupError> => {
+          await lockSiteMail(tx.client, siteId);
+          const allowed = await access(tx.client, personId, siteId);
+          if ("error" in allowed) return { error: allowed.error };
+          const saved = await readSetup(tx.client, siteId);
+          const input = parseMailSetup(body, !!saved?.password_ciphertext);
+          if ("error" in input) return input;
+
+          const { settings, signIn } = input;
+          let ciphertext: string | null = null;
+          let generation: number | null = null;
+          if (signIn.kind === "keep") {
+            ciphertext = saved?.password_ciphertext ?? null;
+            generation = saved?.password_generation ?? null;
+          } else if (signIn.kind === "replace") {
+            if (!secretKey) return { error: "mail_secret_unavailable" };
+            ciphertext = sealMailPassword(secretKey, siteId, signIn.password);
+            generation = (saved?.password_generation ?? 0) + 1;
+          }
+
+          const values = {
+            ...settings,
+            password_ciphertext: ciphertext,
+            password_generation: generation,
+          };
+          if (saved) {
+            const fields = Object.keys(values) as Array<keyof typeof values>;
+            if (fields.every((field) => values[field] === saved[field]))
+              return view(saved, allowed.recipient);
+          }
+          await actAs(tx, allowed.held, "editSites");
+          const row = saved
+            ? await updateRecord<MailRow>(tx, TABLE, saved.id, values)
+            : await createRecord<MailRow>(tx, TABLE, {
+                site_id: siteId,
+                ...values,
+              });
+          return view(row, allowed.recipient);
+        },
+      );
+    },
+
+    async test(
+      personId: string,
+      siteId: string,
+      body: unknown,
+    ): Promise<MailTestResult | MailSetupError> {
+      const allowed = await access(pool, personId, siteId);
+      if ("error" in allowed) return { error: allowed.error };
+      const saved = await readSetup(pool, siteId);
+      const input = parseMailSetup(body, !!saved?.password_ciphertext);
+      if ("error" in input) return input;
+
+      let password: string | null = null;
+      if (input.signIn.kind === "replace") password = input.signIn.password;
+      if (input.signIn.kind === "keep" && saved?.password_ciphertext) {
+        if (!secretKey) return { error: "mail_secret_unavailable" };
+        try {
+          password = openMailPassword(
+            secretKey,
+            siteId,
+            saved.password_ciphertext,
+          );
+        } catch {
+          return { error: "mail_secret_unavailable" };
+        }
+      }
+      const recipient = allowed.recipient;
+      // Never pass the sender's raw error to the API or the request logger.
+      const failure = await sendTest({
+        settings: input.settings,
+        password,
+        recipient,
+      }).catch((): MailSendFailure => ({ reason: "send", code: null }));
+      if (failure) {
+        const { reason } = failure;
+        const code = "code" in failure ? failure.code : null;
+        return {
+          outcome: "failed",
+          failure: {
+            reason,
+            code:
+              code !== null &&
+              Number.isInteger(code) &&
+              code >= 400 &&
+              code <= 599
+                ? code
+                : null,
+          },
+        };
+      }
+      return {
+        outcome: "sent",
+        recipient,
+        sent_at: now().toISOString(),
+      };
+    },
+
+    async waiting(
+      personId: string,
+      siteId: string,
+    ): Promise<{ count: number } | MailSetupError> {
+      const allowed = await access(pool, personId, siteId);
+      if ("error" in allowed) return { error: allowed.error };
+      return { count: await countWaitingMail(pool, siteId) };
+    },
+
+    async turnOff(
+      personId: string,
+      siteId: string,
+    ): Promise<
+      { status: "off"; recipient: string; dropped: number } | MailSetupError
+    > {
+      return withActor(pool, personId, async (tx) => {
+        await lockSiteMail(tx.client, siteId);
+        const allowed = await access(tx.client, personId, siteId);
+        if ("error" in allowed) return { error: allowed.error };
+        const row = await readSetup(tx.client, siteId);
+        if (row) {
+          await actAs(tx, allowed.held, "editSites");
+          await removeRecord(tx, TABLE, row.id, {
+            host: null,
+            port: null,
+            security: null,
+            username: null,
+            from_name: null,
+            from_address: null,
+            password_ciphertext: null,
+            password_generation: null,
+          });
+        }
+        const dropped = await dropWaitingMail(tx.client, siteId);
+        return {
+          status: "off" as const,
+          recipient: allowed.recipient,
+          dropped,
+        };
+      });
+    },
+  };
+}
+
+export type MailSetup = ReturnType<typeof createMailSetup>;
