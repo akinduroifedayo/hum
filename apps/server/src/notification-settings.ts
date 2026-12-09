@@ -153,8 +153,11 @@ export function createNotificationSettingsService({
     const at = now();
     const until = quietUntil(quiet, at);
     const held = await pool.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM notification
-       WHERE person_id = $1 AND push_held_at IS NOT NULL AND read_at IS NULL`,
+      `SELECT count(*)::int AS n FROM notification n
+       WHERE n.person_id = $1 AND n.push_held_at IS NOT NULL AND n.read_at IS NULL
+         AND NOT (n.kind = 'work_due' AND EXISTS (
+           SELECT 1 FROM work_order w WHERE w.id = n.record_id
+             AND w.status IN ('complete', 'closed', 'cancelled')))`,
       [personId],
     );
     return {

@@ -26,6 +26,8 @@ export const notificationsCopy = {
   updates: (count: number) => t("web.notifications.updates", { count }),
   who: (name: string, role: string) =>
     t("web.notifications.who", { name, role }),
+  /** Who, on a row Hum itself sent: due or overdue work (#748 ruling). */
+  hum: t("web.notifications.hum"),
   unread: t("web.notifications.unread"),
   everyDevice: t("web.notifications.everyDevice"),
   openFullList: t("web.notifications.openFullList"),

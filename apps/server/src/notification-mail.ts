@@ -64,7 +64,7 @@ export function createNotificationMailer({
       ).rows[0];
       if (!place) return;
       await enqueueMail(db, secretKey, {
-        id: mail.notificationId,
+        id: mail.deliveryId,
         siteId: mail.siteId,
         event: mail.kind,
         record: mail.record,
@@ -83,6 +83,19 @@ export function notificationMessage(
   publicUrl: string,
 ): Required<MailMessage> {
   const wake = wakeText(view);
+  // Due work (#748 ruling): the one email at a shift start says what its
+  // push says, the push title as the subject and the push body as the line.
+  if (view.kind === "work_due")
+    return notificationEmail({
+      organisationName: place.organisation_name,
+      siteName: place.site_name,
+      heading: wake.title,
+      summary: "",
+      whatLine: wake.body,
+      reason: reasonFor(view, place.site_name),
+      recordUrl: webUrl(publicUrl, { notification: view.id }),
+      settingsUrl: webUrl(publicUrl, { page: "notification-settings" }),
+    });
   const what = notificationWhat(view.what.kind, view.what.params);
   const time = localClock(new Date(view.at), place.time_zone).clock;
   const actor = view.actor;

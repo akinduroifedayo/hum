@@ -49,6 +49,8 @@ interface EventRow {
 /** A new notification to email, in the dispatcher's transaction (#413, rule 8). */
 export interface NotificationMail {
   notificationId: string;
+  /** The send's own id: the notification's, or the event's when a due row was replaced. */
+  deliveryId: string;
   personId: string;
   address: string;
   siteId: string;
@@ -301,13 +303,18 @@ export async function canRead(
   }
 }
 
-/** Puts one person's notice of one event in their inbox: a new row, or into their group on the record. */
+/**
+ * Puts one person's notice of one event in their inbox: a new row, into
+ * their group on the record, or, for due work, in place of the order's
+ * earlier due row. `replaced` says the row was there before, so its email
+ * needs its own delivery id.
+ */
 async function deliver(
   client: PoolClient,
   event: EventRow,
   kind: NotificationKind,
   personId: string,
-): Promise<{ id: string; created: boolean } | null> {
+): Promise<{ id: string; created: boolean; replaced?: true } | null> {
   // One person and record at a time, across server processes, so two
   // events never both start a group.
   await client.query(
@@ -352,6 +359,33 @@ async function deliver(
     );
     return { id: joined.id, created: false };
   }
+  // One due row per work order (#748 ruling): a new shift start's reminder
+  // takes the place of the order's earlier one, on top and unread again,
+  // as a fresh row rather than an update (rule 6 grouping is untouched: a
+  // row another event has since joined is no longer a due row). The older
+  // items stay but the list shows only this one (`first_event_at`).
+  if (kind === "work_due") {
+    const earlier = await client.query<{ id: string }>(
+      `UPDATE notification
+       SET first_event_at = $2::timestamptz, last_event_at = $2::timestamptz,
+           update_count = 1, read_at = NULL, push_held_at = NULL
+       WHERE id = (SELECT id FROM notification
+                   WHERE person_id = $1 AND record_table = $3 AND record_id = $4
+                     AND kind = 'work_due' AND last_event_at < $2::timestamptz
+                   ORDER BY last_event_at DESC, id DESC LIMIT 1)
+       RETURNING id`,
+      [personId, event.created_at, event.record_table, event.record_id],
+    );
+    const id = earlier.rows[0]?.id;
+    if (id) {
+      await client.query(
+        `INSERT INTO notification_item (notification_id, event_id, person_id)
+         VALUES ($1, $2, $3) ON CONFLICT (event_id, person_id) DO NOTHING`,
+        [id, event.id, personId],
+      );
+      return { id, created: true, replaced: true };
+    }
+  }
   const made = await client.query<{ id: string }>(
     `INSERT INTO notification (organisation_id, person_id, site_id, kind, record_table,
                                record_id, first_event_at, last_event_at)
@@ -393,6 +427,8 @@ async function dispatchOne(
   const roles = await rolesOf(client, people);
   const created: string[] = [];
   const notificationOf = new Map<string, string>();
+  // A replaced row already sent its own email once; this one gets the event's id.
+  const deliveryOf = new Map<string, string>();
   for (const person of people) {
     const held = roles.get(person);
     if (
@@ -411,17 +447,19 @@ async function dispatchOne(
     if (told?.created) {
       created.push(person);
       notificationOf.set(person, told.id);
+      deliveryOf.set(person, told.replaced ? event.id : told.id);
     }
   }
   // Rules 4 and 5: the person's choice, else the site default, else rule 3;
   // then off shift or quiet hours hold it in the inbox. An event that says
-  // `push: false` is inbox only: another event of the same batch carries
-  // its one push (work_due, rule 6).
+  // `push: false` is inbox only, with no push or email: another event of the
+  // same batch carries its one push and email (work_due, rule 6).
+  const inboxOnly = event.payload.push === false;
   const decisions = await pushDecisions(
     client,
     kind,
     event.site_id,
-    event.payload.push === false ? [] : created,
+    inboxOnly ? [] : created,
     now,
   );
   const candidates: PushCandidate[] = [];
@@ -448,7 +486,7 @@ async function dispatchOne(
   // Rule 8: email whoever chose it at a site with a mail service, when the
   // link can open the record for them. A row with no site has no mail
   // service to send it.
-  if (mailer && event.site_id) {
+  if (mailer && event.site_id && !inboxOnly) {
     const emails = await emailRecipients(client, kind, event.site_id, created);
     for (const [person, address] of emails) {
       if (
@@ -468,6 +506,7 @@ async function dispatchOne(
       try {
         await mailer.enqueue(client, {
           notificationId,
+          deliveryId: deliveryOf.get(person) ?? notificationId,
           personId: person,
           address,
           siteId: event.site_id,

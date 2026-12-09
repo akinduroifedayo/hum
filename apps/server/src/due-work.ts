@@ -21,11 +21,13 @@ import { crewsAt } from "./push-rules.ts";
  * starting mid-shift doesn't push again. Off shift, nothing happens until
  * the next start.
  *
- * At a stretch's start it writes one `work_due` event per due work order;
- * the dispatcher makes the inbox rows. Only the first, the most overdue,
- * may push (`payload.push`); the others are inbox only, and so is work that
- * falls due later in the same stretch (rule 6). The push still follows the
- * lead's choice and quiet hours (rules 4–5) in the dispatcher.
+ * At a stretch's start it writes one `work_due` event per due work order,
+ * dated at the start; the dispatcher makes the inbox rows, one per work
+ * order (a new start's row replaces that order's earlier one). Only the
+ * first, the most overdue, may push and email (`payload.push`, with
+ * `payload.more` counting the rest); the others are inbox only, and so is
+ * work that falls due later in the same stretch (rule 6). The push still
+ * follows the lead's choice and quiet hours (rules 4–5) in the dispatcher.
  *
  * Never twice, across restarts and server processes, comes from the event
  * list itself: each event names its stretch (`payload.shift_start`), the
@@ -170,15 +172,25 @@ async function tellLead(
     );
     const done = new Set(told.rows.map((r) => r.record_id));
     const fresh = due.filter((r) => !done.has(r.id));
-    // The stretch's first batch carries its one push; later ones don't.
+    // The stretch's first batch carries its one push and is dated at the
+    // shift start (`Hum · 06:00`); work that falls due later is dated when
+    // the sweep finds it.
     const mayPush = told.rows.length === 0;
+    const at = mayPush
+      ? ((
+          await tx.client.query<{ at: Date }>(
+            "SELECT ($1::timestamp AT TIME ZONE $2) AS at",
+            [start, first.time_zone],
+          )
+        ).rows[0]?.at ?? now)
+      : now;
     for (const [i, row] of fresh.entries()) {
       const push = mayPush && i === 0;
       await emitEvent(tx, {
         kind: "work_due",
         siteId: row.site_id,
         recordId: row.id,
-        at: now,
+        at,
         payload: {
           lead_id: row.lead_id,
           shift_start: start,

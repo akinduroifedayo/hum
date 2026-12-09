@@ -112,9 +112,10 @@ describe("notification events (#413)", () => {
       "Priority 1 created",
     );
     assert.equal(notificationWhat("work_due", { due: "today" }), "Due today");
+    // A due row reads alone; only its push counts the rest (#748 ruling).
     assert.equal(
       notificationWhat("work_due", { due: "overdue", more: 2 }),
-      "Overdue · 2 more due or overdue",
+      "Overdue",
     );
     assert.equal(notificationWhat("mentioned"), "Mentioned you");
     assert.equal(

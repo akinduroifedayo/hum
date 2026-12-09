@@ -251,6 +251,9 @@ async function load(
        ))
        AND ($8::uuid IS NULL OR n.id = $8::uuid)
        AND ($9::uuid IS NULL OR n.site_id = $9::uuid OR n.site_id IS NULL)
+       -- Due work leaves the inbox once the order is done (#748 ruling).
+       AND NOT (n.kind = 'work_due'
+                AND w.status IN ('complete', 'closed', 'cancelled'))
      ORDER BY n.last_event_at DESC, n.id DESC
      LIMIT $6`,
     [
@@ -292,9 +295,13 @@ async function load(
             `SELECT i.notification_id, e.kind, e.payload, p.name AS actor_name,
                     e.actor_role, e.created_at
              FROM notification_item i
+             JOIN notification n ON n.id = i.notification_id
              JOIN hum_event e ON e.id = i.event_id
              LEFT JOIN person p ON p.id = e.actor_person_id
              WHERE i.notification_id = ANY($1::uuid[])
+               -- A replaced due row shows only its new reminder; any other
+               -- row's items all fall at or after its first event.
+               AND e.created_at >= n.first_event_at
              ORDER BY e.created_at DESC, e.id DESC`,
             [shown.map((r) => r.id)],
           )

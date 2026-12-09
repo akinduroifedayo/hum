@@ -355,7 +355,7 @@ export interface NotificationWhatParams {
   who?: string | null;
   /** work_due: due today, or overdue. */
   due?: "today" | "overdue" | null;
-  /** work_due: how many more due or overdue rows came at the same shift start. */
+  /** work_due: how many more due or overdue rows came at the same shift start, for the push and its email only. */
   more?: number | null;
 }
 
@@ -393,18 +393,31 @@ export function notificationWhat(
       return params.who
         ? t("session.notifications.what.commentedBy", { who: params.who })
         : t("session.notifications.what.commented");
-    case "work_due": {
-      const what =
-        params.due === "overdue"
-          ? t("session.notifications.what.overdue")
-          : t("session.notifications.what.dueToday");
-      return params.more && params.more > 0
-        ? t("session.notifications.what.dueMore", { what, count: params.more })
-        : what;
-    }
+    // The row says only which; its push counts the rest (`notificationPushBody`).
+    case "work_due":
+      return params.due === "overdue"
+        ? t("session.notifications.what.overdue")
+        : t("session.notifications.what.dueToday");
     default:
       return t(NOTIFICATION_EVENTS[kind].what);
   }
+}
+
+/**
+ * A push's body: what happened, as the row says it, except that the one
+ * due-work push at a shift start also counts the other orders due or
+ * overdue with it (`Overdue · 3 more due or overdue`; just `Overdue` when
+ * there are none). Its staff email says the same.
+ */
+export function notificationPushBody(
+  kind: NotificationKind,
+  params: NotificationWhatParams = {},
+): string {
+  if (kind === "work_due" && params.more && params.more > 0)
+    return params.due === "overdue"
+      ? t("session.notifications.push.overdueMore", { count: params.more })
+      : t("session.notifications.push.dueTodayMore", { count: params.more });
+  return notificationWhat(kind, params);
 }
 
 /** Inbox filters (`GET /api/notifications?filter=`). */

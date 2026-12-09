@@ -1,11 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createRecord, updateRecord, withActor } from "@hum/db";
-import type { Role } from "@hum/session";
+import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
+import { notificationWhat, type Role } from "@hum/session";
 import pg from "pg";
 import { sweepDueWork } from "../src/due-work.ts";
-import { notificationView } from "../src/notification-inbox.ts";
-import { dispatchEvents } from "../src/notifications.ts";
+import { emitEvent } from "../src/events.ts";
+import { createMailDispatcher } from "../src/mail-dispatch.ts";
+import { createMailSetup } from "../src/mail-setup.ts";
+import {
+  createNotificationsService,
+  type NotificationView,
+  notificationView,
+} from "../src/notification-inbox.ts";
+import {
+  createNotificationMailer,
+  mayEmail,
+} from "../src/notification-mail.ts";
+import {
+  dispatchEvents,
+  type NotificationMailer,
+} from "../src/notifications.ts";
+import { wakeText } from "../src/push.ts";
+import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
+import { readMessage, smtpStub } from "./smtp-stub.ts";
 import { noCloseOutRequired, startSyncHarness } from "./sync-harness.ts";
 
 // Notifications rule 3, "My work is due today, or overdue" (#413): the lead
@@ -113,6 +130,29 @@ async function setUp() {
     return { line, dock, day, mid, fortWorth };
   });
 
+  const finishIn = async (
+    tx: ActorTx,
+    order: string,
+    status: "complete" | "cancelled" | "closed",
+  ) => {
+    if (status === "cancelled") {
+      await tx.client.query("SELECT set_config('hum.reason', $1, true)", [
+        "Duplicate request",
+      ]);
+      await updateRecord(tx, "work_order", order, { status: "cancelled" });
+      return;
+    }
+    for (const step of [
+      "planned",
+      "scheduled",
+      "in_progress",
+      "complete",
+    ] as const)
+      await updateRecord(tx, "work_order", order, { status: step });
+    if (status === "closed")
+      await updateRecord(tx, "work_order", order, { status: "closed" });
+  };
+
   let codes = 0;
   const order = async (
     lead: Who,
@@ -141,30 +181,23 @@ async function setUp() {
         scheduled_day: day,
         scheduled_shift_id: shift,
       });
-      if (status === "cancelled") {
-        await tx.client.query("SELECT set_config('hum.reason', $1, true)", [
-          "Duplicate request",
-        ]);
-        await updateRecord(tx, "work_order", wo.id, { status: "cancelled" });
-      }
-      if (status === "complete" || status === "closed") {
-        for (const step of [
-          "planned",
-          "scheduled",
-          "in_progress",
-          "complete",
-        ] as const)
-          await updateRecord(tx, "work_order", wo.id, { status: step });
-        if (status === "closed")
-          await updateRecord(tx, "work_order", wo.id, { status: "closed" });
-      }
+      if (status !== "approved") await finishIn(tx, wo.id, status);
       return wo.id as string;
     });
+  /** Completes, closes or cancels a work order. */
+  const finish = (order: string, status: "complete" | "cancelled" | "closed") =>
+    withActor(h.pool, h.admin, (tx) => finishIn(tx, order, status));
 
   const sweep = (at: Date, pool = h.appPool) => sweepDueWork(pool, at);
   /** Runs the dispatcher; returns who may be pushed now, by name. */
-  const dispatch = async (at: Date) => {
-    const candidates = await dispatchEvents(h.appPool, { now: () => at });
+  const dispatch = async (
+    at: Date,
+    mailer: NotificationMailer | null = null,
+  ) => {
+    const candidates = await dispatchEvents(h.appPool, {
+      now: () => at,
+      mailer,
+    });
     const names = new Map([...ids].map(([who, pid]) => [pid, who]));
     return candidates.map((c) => names.get(c.person_id) ?? c.person_id).sort();
   };
@@ -200,6 +233,26 @@ async function setUp() {
         ...body,
       }),
     );
+  const inbox = createNotificationsService({ pool: h.appPool });
+  /** The person's inbox as the list shows it, newest first. */
+  const list = async (who: Who): Promise<NotificationView[]> => {
+    const page = await inbox.list(id(who), "all", null);
+    assert.ok(!("error" in page));
+    return page.notifications;
+  };
+  /** Each row's wording: what happened as the row reads it. */
+  const reads = (view: NotificationView) =>
+    notificationWhat(view.what.kind, view.what.params);
+  const named = async (order: string) => {
+    const row = (
+      await h.pool.query<{ code: string; title: string }>(
+        "SELECT code, title FROM work_order WHERE id = $1",
+        [order],
+      )
+    ).rows[0];
+    assert.ok(row);
+    return `${row.code} ${row.title}`;
+  };
   return {
     h,
     site,
@@ -207,6 +260,10 @@ async function setUp() {
     made,
     id,
     order,
+    finish,
+    list,
+    reads,
+    named,
     sweep,
     dispatch,
     rows,
@@ -312,7 +369,11 @@ test("one push per shift start across two crews, a restart and two servers at on
   ]);
   assert.deepEqual(await s.dispatch(tuesday), ["dana"], "still one push");
   assert.equal(await s.dueEvents(), 2);
-  assert.equal((await s.rows("dana")).length, 2);
+  assert.equal(
+    (await s.rows("dana")).length,
+    1,
+    "Tuesday's reminder replaces Monday's row for the same order",
+  );
   await Promise.all([restarted.end(), second.end()]);
 });
 
@@ -379,4 +440,217 @@ test("sites are separate; a lead in no crew there is told at the start of the sh
   );
   await s.sweep(berlin(MONDAY, "09:00"));
   assert.deepEqual(await s.dispatch(berlin(MONDAY, "09:00")), []);
+});
+
+// The design lead's #748 ruling (2026-12-09): normal rows, one push that
+// counts the rest, one email per shift start, one row per work order.
+
+test("rows read Due today or Overdue, from Hum at the shift start; the push names the most overdue order and counts the rest, or says just the one", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const overdue = await s.order("dana", "2026-12-04");
+  const today = await s.order("dana", MONDAY);
+  const alsoToday = await s.order("dana", MONDAY);
+  const leeToday = await s.order("lee", MONDAY);
+  const omarOverdue = await s.order("omar", "2026-12-01");
+
+  await s.sweep(berlin(MONDAY, "06:01"));
+  assert.deepEqual(await s.dispatch(berlin(MONDAY, "06:01")), [
+    "dana",
+    "lee",
+    "omar",
+  ]);
+
+  const dana = await s.list("dana");
+  assert.equal(dana.length, 3);
+  const byOrder = new Map(dana.map((v) => [v.record_id, v]));
+  // Rows: the order's own title, what happened alone, Hum at 06:00.
+  assert.equal(s.reads(byOrder.get(overdue) as NotificationView), "Overdue");
+  assert.equal(s.reads(byOrder.get(today) as NotificationView), "Due today");
+  assert.equal(
+    s.reads(byOrder.get(alsoToday) as NotificationView),
+    "Due today",
+  );
+  for (const view of dana) {
+    assert.equal(view.kind, "work_due");
+    assert.equal(view.actor, null, "Hum, not a person");
+    assert.equal(view.at, berlin(MONDAY, "06:00").toISOString());
+    assert.equal(view.update_count, 1);
+    assert.equal(view.unread, true);
+  }
+
+  // The push: code and title of the most overdue order, then the count.
+  assert.deepEqual(wakeText(byOrder.get(overdue) as NotificationView), {
+    title: await s.named(overdue),
+    body: "Overdue · 2 more due or overdue",
+  });
+  // With nothing else due, just the one word, never "0 more".
+  const [lee] = await s.list("lee");
+  assert.equal(lee?.record_id, leeToday);
+  assert.deepEqual(wakeText(lee as NotificationView), {
+    title: await s.named(leeToday),
+    body: "Due today",
+  });
+  const [omar] = await s.list("omar");
+  assert.equal(omar?.record_id, omarOverdue);
+  assert.equal(wakeText(omar as NotificationView).body, "Overdue");
+});
+
+test("email: one per lead per shift start, only with Email on for this event, saying what the push says; inbox-only rows never email", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const smtp = await smtpStub();
+  t.after(() => smtp.close());
+  const resolveTarget = async (name: string) =>
+    name === "smtp.example.test" ? "127.0.0.1" : null;
+  const secretKey = Buffer.alloc(32, 41);
+  const saved = await createMailSetup({
+    pool: s.h.appPool,
+    secretKey,
+    sendTest: createSmtpTestSender(resolveTarget),
+  }).save(s.h.admin, s.site.id, {
+    host: "smtp.example.test",
+    port: smtp.port,
+    security: "none",
+    from_name: "Northfield Maintenance",
+    from_address: "maintenance@example.test",
+    username: "mailer",
+    password: "fake-smtp-password",
+  });
+  assert.ok("status" in saved && saved.status === "on");
+  const mailer = createNotificationMailer({
+    secretKey,
+    publicUrl: "https://hum.example.test",
+  });
+  const sender = createMailDispatcher({
+    pool: s.h.appPool,
+    secretKey,
+    maySend: mayEmail,
+    send: createSmtpSender(resolveTarget),
+  });
+  const queued = async () =>
+    (
+      await s.h.pool.query<{ recipient_address: string; record_id: string }>(
+        `SELECT recipient_address, record_id FROM mail_delivery
+         WHERE event = 'work_due' ORDER BY created_at, id`,
+      )
+    ).rows;
+
+  // Dana turned Email on for this event; Lee keeps the default (off).
+  await s.choose("dana", { choices: { work_due: { email: true } } });
+  const overdue = await s.order("dana", "2026-12-04");
+  await s.order("dana", MONDAY);
+  await s.order("dana", MONDAY);
+  await s.order("lee", MONDAY);
+
+  await s.sweep(berlin(MONDAY, "06:01"));
+  await s.dispatch(berlin(MONDAY, "06:01"), mailer);
+  assert.deepEqual(
+    await queued(),
+    [{ recipient_address: "dana.reyes@example.test", record_id: overdue }],
+    "one email, for the pushed order; none per inbox-only row, none for Lee",
+  );
+  await sender.dispatch();
+  assert.equal(smtp.messages.length, 1);
+  const mail = readMessage(smtp.messages[0]?.raw ?? "");
+  const [pushed] = (await s.list("dana")).filter(
+    (v) => v.record_id === overdue,
+  );
+  const push = wakeText(pushed as NotificationView);
+  assert.equal(mail.subject, push.title, "the push title");
+  const text = mail.text.split("\n");
+  assert.equal(text[2], push.title);
+  assert.equal(text[3], "Overdue · 2 more due or overdue", "the push body");
+  assert.equal((mail.html.match(/>Open in Hum</g) ?? []).length, 1);
+  assert.doesNotMatch(mail.text, /fake-smtp-password/);
+
+  // Later in the shift: nothing more. The next shift start: one more email.
+  await s.order("dana", MONDAY);
+  await s.sweep(berlin(MONDAY, "09:30"));
+  await s.dispatch(berlin(MONDAY, "09:30"), mailer);
+  assert.equal((await queued()).length, 1);
+  await s.sweep(berlin(TUESDAY, "06:01"));
+  await s.dispatch(berlin(TUESDAY, "06:01"), mailer);
+  assert.deepEqual(
+    (await queued()).map((m) => m.record_id),
+    [overdue, overdue],
+  );
+  await sender.dispatch();
+  assert.equal(smtp.messages.length, 2);
+  const tuesday = readMessage(smtp.messages[1]?.raw ?? "");
+  assert.equal(tuesday.subject, push.title);
+  assert.equal(tuesday.text.split("\n")[3], "Overdue · 3 more due or overdue");
+});
+
+test("one row per work order: the next shift start replaces the earlier row, unread and on top, now reading Overdue", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const first = await s.order("dana", MONDAY);
+  const second = await s.order("dana", MONDAY);
+  const lees = await s.order("lee", MONDAY, { assignees: ["dana"] });
+
+  await s.sweep(berlin(MONDAY, "06:01"));
+  await s.dispatch(berlin(MONDAY, "06:01"));
+  const monday = await s.list("dana");
+  assert.equal(monday.length, 2);
+  await s.h.pool.query(
+    "UPDATE notification SET read_at = now() WHERE person_id = $1",
+    [s.id("dana")],
+  );
+
+  // Something else reaches Dana at noon: a newer row above them.
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    emitEvent(tx, {
+      kind: "work_assigned",
+      siteId: s.site.id,
+      recordId: lees,
+      at: berlin(MONDAY, "12:00"),
+      payload: { person_ids: [s.id("dana")] },
+    }),
+  );
+  await s.dispatch(berlin(MONDAY, "12:00"));
+  assert.deepEqual((await s.list("dana")).map((v) => v.record_id)[0], lees);
+
+  await s.sweep(berlin(TUESDAY, "06:01"));
+  await s.dispatch(berlin(TUESDAY, "06:01"));
+  const tuesday = await s.list("dana");
+  assert.equal(tuesday.length, 3, "no second row per order");
+  const [a, b, c] = tuesday;
+  assert.deepEqual(
+    [a?.record_id, b?.record_id].sort(),
+    [first, second].sort(),
+    "moved to the top",
+  );
+  assert.equal(c?.record_id, lees);
+  for (const view of [a, b] as NotificationView[]) {
+    assert.ok(
+      monday.some((m) => m.id === view.id),
+      "the same row, replaced",
+    );
+    assert.equal(view.unread, true);
+    assert.equal(view.at, berlin(TUESDAY, "06:00").toISOString());
+    assert.equal(s.reads(view), "Overdue");
+    assert.equal(view.update_count, 1, "a fresh reminder, not N updates");
+  }
+});
+
+test("a due row leaves the inbox once its order is complete, closed or cancelled", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const completed = await s.order("dana", MONDAY);
+  const closed = await s.order("dana", MONDAY);
+  const cancelled = await s.order("dana", "2026-12-04");
+  const open = await s.order("dana", MONDAY);
+
+  await s.sweep(berlin(MONDAY, "06:01"));
+  await s.dispatch(berlin(MONDAY, "06:01"));
+  assert.equal((await s.list("dana")).length, 4);
+
+  await s.finish(completed, "complete");
+  await s.finish(closed, "closed");
+  await s.finish(cancelled, "cancelled");
+  assert.deepEqual(
+    (await s.list("dana")).map((v) => v.record_id),
+    [open],
+  );
 });

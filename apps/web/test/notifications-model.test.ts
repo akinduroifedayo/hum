@@ -133,6 +133,26 @@ describe("rows", () => {
     });
   });
 
+  it("names Hum as who on a due or overdue row (#748 ruling)", () => {
+    const text = rowText(
+      row({
+        kind: "work_due",
+        what: {
+          kind: "work_due",
+          key: "dueToday",
+          params: { due: "overdue", more: 3 },
+        },
+        actor: null,
+      }),
+      NOW,
+      TZ,
+    );
+    assert.equal(text.icon, "today");
+    assert.equal(text.what, "Overdue");
+    assert.equal(text.who, "Hum");
+    assert.deepEqual(text.when, { text: "09:41", clock: true });
+  });
+
   it("groups updates to one record as N updates", () => {
     const text = rowText(row({ update_count: 3 }), NOW, TZ);
     assert.equal(text.grouped, true);

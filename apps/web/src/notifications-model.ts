@@ -204,7 +204,9 @@ export function rowText(
     title: row.title ?? row.code ?? "",
     what: grouped ? words.updates(row.update_count) : whatText(row.what),
     grouped,
-    who: whoText(row.actor),
+    // Due work comes from Hum at the shift start: `Hum · 06:00`.
+    who:
+      whoText(row.actor) ?? (row.what.kind === "work_due" ? words.hum : null),
     when: whenText(row.at, now, timeZone),
   };
 }
