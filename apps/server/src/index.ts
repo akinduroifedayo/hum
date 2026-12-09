@@ -43,6 +43,7 @@ import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSitesService } from "./sites.ts";
 import { createSyncService } from "./sync.ts";
+import { createTimeSheetExports } from "./time-sheet-exports.ts";
 import { createWeekDrafts } from "./week-draft.ts";
 import { createWorkOrdersService } from "./work-orders.ts";
 
@@ -179,6 +180,7 @@ const services = databaseUrl
         gateway: createAiGateway({ pool, config: aiConfig }),
       }),
       labour: createLabourService({ pool }),
+      timeSheetExports: createTimeSheetExports({ pool }),
       weekDrafts: createWeekDrafts({
         pool,
         gateway: createAiGateway({ pool, config: aiConfig }),
@@ -213,6 +215,15 @@ const auditCleanup = services
   ? setInterval(expireAuditFiles, expiryInterval).unref()
   : undefined;
 void expireAuditFiles();
+
+const sweepTimeSheetExports = () =>
+  services?.timeSheetExports
+    .sweep()
+    .catch((err) => console.error("could not settle time sheet exports:", err));
+const timeSheetExportSweep = services
+  ? setInterval(sweepTimeSheetExports, 60 * 1000).unref()
+  : undefined;
+void sweepTimeSheetExports();
 
 // Late entry decisions become final when their Undo time is over (#77),
 // even while nobody syncs or opens the inbox.
@@ -322,6 +333,7 @@ function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
   clearInterval(auditCleanup);
+  clearInterval(timeSheetExportSweep);
   clearInterval(reviewFinalizer);
   clearInterval(retentionSweep);
   clearInterval(guestSweep);
