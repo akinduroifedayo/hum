@@ -38,7 +38,6 @@ export const mobile = {
   "mobile.comments.save": "Save edit",
   "mobile.comments.send": "Send to requester",
   "mobile.comments.comment": "Comment",
-  "mobile.comments.loadFailed": "Comments didn’t load.",
   "mobile.comments.loading": "Loading comments",
   "mobile.comments.empty": "No comments yet",
   "mobile.comments.confirmWithdraw": "Withdraw this comment?",
@@ -3418,8 +3417,7 @@ export const mobile = {
   "mobile.work-orders.copy.checklistCopy.unavailableBody":
     "This phone hasn’t saved this checklist yet. Reconnect once to get it; then it works with no signal.",
   "mobile.work-orders.copy.checklistCopy.loading": "Getting the checklist",
-  "mobile.work-orders.copy.checklistCopy.errorTitle":
-    "Couldn’t get the checklist",
+  "mobile.work-orders.copy.checklistCopy.errorTitle": "Couldn’t load checklist",
   "mobile.work-orders.copy.checklistCopy.errorBody":
     "Hum couldn’t be reached. Check the connection and try again.",
   "mobile.work-orders.copy.checklistCopy.tryAgain": "Try again",
