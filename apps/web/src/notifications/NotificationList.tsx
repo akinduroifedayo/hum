@@ -19,7 +19,7 @@ import {
   whoText,
 } from "../notifications-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed, TryAgain } from "../shell/States.tsx";
+import { EmptyView, LoadFailed, TryAgain } from "../shell/States.tsx";
 import { copy } from "../shell-model.ts";
 import type { Notifications } from "./useNotifications.ts";
 
@@ -286,22 +286,22 @@ export function NotificationList({
             <Waiting rows={waiting} onOpen={onOpenWaiting} />
           ) : null}
           {groups.length === 0 ? (
-            <div className="notif-empty">
-              <Icon id="bell" size={iconSize.prominent} />
-              <p className="notif-empty-title">{words.emptyTitle}</p>
-              <p className="notif-empty-body">
-                {words.emptyBody} {words.emptyWaiting}
-              </p>
-              {onOpenSettings ? (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={onOpenSettings}
-                >
-                  {notificationSettingsCopy.choose}
-                </button>
-              ) : null}
-            </div>
+            <EmptyView
+              art={{ icon: "bell" }}
+              title={words.emptyTitle}
+              body={`${words.emptyBody} ${words.emptyWaiting}`}
+              actions={
+                onOpenSettings ? (
+                  <button
+                    type="button"
+                    className="hum-btn hum-btn--secondary"
+                    onClick={onOpenSettings}
+                  >
+                    {notificationSettingsCopy.choose}
+                  </button>
+                ) : undefined
+              }
+            />
           ) : (
             groups.map((group) => (
               <section
