@@ -9,10 +9,13 @@ const serverDir = path.resolve(
 );
 
 /** Runs the real server binary against `databaseUrl` on a free port. */
-export function startServer(databaseUrl: string) {
+export function startServer(
+  databaseUrl: string,
+  env: Record<string, string> = {},
+) {
   const child = spawn(process.execPath, ["src/index.ts"], {
     cwd: serverDir,
-    env: { ...process.env, DATABASE_URL: databaseUrl, PORT: "0" },
+    env: { ...process.env, ...env, DATABASE_URL: databaseUrl, PORT: "0" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let stdout = "";

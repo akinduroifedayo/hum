@@ -18,6 +18,7 @@ import "./work-orders.css";
 import "./cost.css";
 import "./documents.css";
 import "./ai.css";
+import "./mail-service.css";
 import "./requests.css";
 import "./nameplate.css";
 import "./planner-week.css";

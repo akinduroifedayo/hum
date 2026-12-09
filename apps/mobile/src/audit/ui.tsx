@@ -25,6 +25,7 @@ import {
   View,
 } from "react-native";
 import { OptionSheet } from "../asset-types/ui";
+import { TypeIconSvg } from "../assets/picture";
 import {
   PhoneCommentComposer,
   PhoneCommentRow,
@@ -724,17 +725,23 @@ export function Chip({
   radio = false,
   menu = false,
   icon,
+  drawing,
+  detail,
   onClear,
   onPress,
 }: {
   label: string;
-  /** With `count`: the label in body text and the count in mono. */
+  /** With `count` or `detail`: the name in body text, then the mono part. */
   name?: string;
   count?: number;
+  /** A mono amount after the name, like an asset's cost total. */
+  detail?: string;
   chosen: boolean;
   radio?: boolean;
   menu?: boolean;
   icon?: IconName;
+  /** An asset type's drawing at 16pt/dp, as on the web cost scope chips. */
+  drawing?: string | null;
   onClear?: () => void;
   onPress: () => void;
 }) {
@@ -765,7 +772,14 @@ export function Chip({
         {icon ? (
           <Icon name={icon} size={14} color={colors.textPrimary} />
         ) : null}
-        {name !== undefined && count !== undefined ? (
+        {drawing ? (
+          <TypeIconSvg
+            drawing={drawing}
+            size={16}
+            color={colors.textSecondary}
+          />
+        ) : null}
+        {name !== undefined && (count !== undefined || detail !== undefined) ? (
           <HumText
             type="body"
             color={colors.textPrimary}
@@ -780,7 +794,7 @@ export function Chip({
               {nameLead}
             </HumText>
             <HumText type="body" mono color={colors.textSecondary}>
-              {count.toLocaleString("en-US")}
+              {count !== undefined ? count.toLocaleString("en-US") : detail}
             </HumText>
           </HumText>
         ) : (

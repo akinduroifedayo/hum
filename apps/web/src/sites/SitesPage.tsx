@@ -21,6 +21,7 @@ import { ActivityPanel } from "../audit/RecordActivity.tsx";
 import { auditCopy } from "../audit-copy.ts";
 import { closeOutSettingsCopy } from "../close-out-settings-copy.ts";
 import { holdReasonsCopy } from "../hold-reasons-copy.ts";
+import { MailServiceTrayRow } from "../mail-service/MailServiceTray.tsx";
 import { peopleCopy } from "../people-copy.ts";
 import { priorityCopy } from "../priority-copy.ts";
 import { requestLinksCopy } from "../request-links-copy.ts";
@@ -102,7 +103,8 @@ export function SettingsTray({
     | "hold-reasons"
     | "close-out"
     | "request-links"
-    | "crews";
+    | "crews"
+    | "mail-service";
   organisation: string;
   siteName: string;
   count: number | null;
@@ -298,6 +300,7 @@ export function SettingsTray({
               </>,
             )
           : null}
+        <MailServiceTrayRow current={current === "mail-service"} />
         <p className="settings-group">{sitesCopy.you}</p>
         <button
           type="button"
