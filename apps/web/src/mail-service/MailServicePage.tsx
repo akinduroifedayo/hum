@@ -460,12 +460,7 @@ export function MailServicePage({
         )
       ) : null}
       {!online ? (
-        <SheetNote
-          tone="neutral"
-          icon="wifi-off"
-          title={words.noConnection()}
-          body={words.offline()}
-        />
+        <SheetNote tone="neutral" icon="wifi-off" body={words.offline()} />
       ) : null}
 
       <fieldset className="mail-group" disabled={state.phase === "saving"}>

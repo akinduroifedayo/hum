@@ -5460,7 +5460,6 @@ export const web = {
     "Hum couldn’t reach the server. Nothing was changed.",
   "web.mailService.offlineLoadBody": "Connect to Hum to load mail service.",
   "web.mailService.tryAgain": "Try again",
-  "web.mailService.noConnection": "No connection",
   "web.mailService.refusedTitle": "Your role changed",
   "web.mailService.refusedBody":
     "You no longer manage the mail service at {site}. Ask an Admin there if you need access.",

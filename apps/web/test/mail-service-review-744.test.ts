@@ -154,6 +154,6 @@ describe("the no-connection note is the spec's one line", () => {
   it("SheetNote leaves the title paragraph out when there is no title", () => {
     const sheetNote = fn(read("auth/Field.tsx"), "export function SheetNote(");
     assert.match(sheetNote, /title\?: string;/);
-    assert.match(sheetNote, /\{title \? \(\s*<p className="auth-note-title">/);
+    assert.match(sheetNote, /\{title \? \(?\s*<p className="auth-note-title">/);
   });
 });

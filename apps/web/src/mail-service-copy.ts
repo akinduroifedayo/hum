@@ -97,7 +97,6 @@ export const mailServiceCopy = {
   loadFailedBody: () => t("web.mailService.loadFailedBody"),
   offlineLoadBody: () => t("web.mailService.offlineLoadBody"),
   tryAgain: () => t("web.mailService.tryAgain"),
-  noConnection: () => t("web.mailService.noConnection"),
   refusedTitle: () => t("web.mailService.refusedTitle"),
   refusedBody: (site: string) => t("web.mailService.refusedBody", { site }),
   lostAccess: (site: string) => t("web.mailService.lostAccess", { site }),
