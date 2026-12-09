@@ -5,6 +5,7 @@ import { createRecord, updateRecord, withActor } from "@hum/db";
 import type { Role } from "@hum/session";
 import { createApp } from "../src/app.ts";
 import { createAuthService } from "../src/auth.ts";
+import { beginMailAttempt, finishMailAttempt } from "../src/mail-delivery.ts";
 import { createMailDispatcher } from "../src/mail-dispatch.ts";
 import { createMailSetup } from "../src/mail-setup.ts";
 import { mayEmail } from "../src/notification-mail.ts";
@@ -522,4 +523,194 @@ test("the person's Activity says Invite emailed and Reset link emailed, by who, 
     assert.equal(entry?.actorId, s.h.admin);
     assert.deepEqual(entry?.fields, []);
   }
+});
+
+/** The person's login id. */
+async function loginOf(s: Awaited<ReturnType<typeof setUp>>, person: string) {
+  const login = await s.h.pool.query<{ id: string }>(
+    "SELECT id FROM login WHERE person_id = $1",
+    [person],
+  );
+  return login.rows[0]?.id as string;
+}
+
+test("an email that fails mid-send after a newer link was issued isn't retried: only the newer link is sent", async (t) => {
+  const s = await setUp(t);
+  const added = await s.addPerson(
+    "Dov Dunn",
+    [[s.dallas.id, ["Viewer"]]],
+    `?site=${s.dallas.id}`,
+  );
+  assert.equal(added.status, 201, added.text);
+  const first = (await s.deliveries())[0];
+  assert.ok(first);
+
+  // The dispatcher claims the invite and hands it to SMTP...
+  const claim = await withActor(s.h.appPool, "mail", ({ client }) =>
+    beginMailAttempt(client, s.dallas.id, first.id),
+  );
+  assert.ok(claim, "the invite is mid-send");
+  // ...the Admin issues a newer link meanwhile...
+  const again = await s.call(
+    "POST",
+    `/api/people/${added.body.person.id}/link?site=${s.dallas.id}`,
+  );
+  assert.equal(again.status, 200, again.text);
+  assert.deepEqual(again.body.emailing, { to: "dov.dunn@example.test" });
+  // ...and the first send fails, due to be retried at once.
+  assert.ok(
+    await finishMailAttempt(
+      s.h.appPool,
+      s.dallas.id,
+      first.id,
+      claim.attempt_count,
+      {
+        outcome: "failed",
+        failure: { reason: "send", code: null },
+        server: { host: SMTP_HOST, port: s.smtp.port },
+        retryAt: new Date(Date.now() - 1000),
+      },
+    ),
+  );
+
+  await s.dispatch();
+  assert.equal(s.smtp.messages.length, 1, "the old link's retry sends nothing");
+  const link = s.linkIn(readMessage(s.smtp.messages[0]?.raw ?? "").text);
+  assert.ok(
+    link.token === again.body.link.token,
+    "only the newer link is sent",
+  );
+  const old = (await s.deliveries()).find((row) => row.id === first.id);
+  assert.equal(old?.next_attempt_at, null, "the old email won't retry");
+  assert.equal(old?.payload_ciphertext, null, "and its sealed link is gone");
+});
+
+test("an Admin who doesn't manage people at the person's site is refused a new link, even naming a site, and nothing is queued", async (t) => {
+  const s = await setUp(t);
+  const gil = await s.h.person("Gil Grant");
+  const hal = await s.h.person("Hal Hart");
+  await withActor(s.h.pool, s.h.admin, async (tx) => {
+    await createRecord(tx, "site_member", {
+      site_id: s.fortWorth.id,
+      person_id: gil,
+      roles: ["Admin"],
+    });
+    await createRecord(tx, "site_member", {
+      site_id: s.dallas.id,
+      person_id: hal,
+      roles: ["Technician"],
+    });
+  });
+  const gilToken = (await s.h.signIn(gil)).token;
+  for (const site of [s.dallas.id, s.fortWorth.id]) {
+    const issued = await s.call(
+      "POST",
+      `/api/people/${hal}/link?site=${site}`,
+      undefined,
+      gilToken,
+    );
+    // Never the answer's text: a wrongly issued link would carry its token.
+    assert.equal(issued.status, 403, `answer: ${issued.body?.error}`);
+  }
+  assert.equal((await s.deliveries()).length, 0, "nothing queued");
+  await s.dispatch();
+  assert.equal(s.smtp.messages.length, 0);
+});
+
+test("restoring someone with a password, naming a site with mail, queues a reset carrying the restored link", async (t) => {
+  const s = await setUp(t);
+  const ida = await s.h.person("Ida Irwin");
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    createRecord(tx, "site_member", {
+      site_id: s.dallas.id,
+      person_id: ida,
+      roles: ["Technician"],
+    }),
+  );
+  const ended = await s.call("POST", `/api/people/${ida}/end-access`);
+  assert.equal(ended.status, 200, ended.text);
+  const restored = await s.call(
+    "POST",
+    `/api/people/${ida}/restore?site=${s.dallas.id}`,
+  );
+  assert.equal(restored.status, 200, restored.text);
+  assert.equal(restored.body.link.kind, "reset");
+  assert.deepEqual(restored.body.emailing, { to: "ida.irwin@example.test" });
+  const rows = await s.deliveries();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.event, "password_reset");
+  assert.equal(rows[0]?.site_id, s.dallas.id);
+
+  await s.dispatch();
+  assert.equal(s.smtp.messages.length, 1);
+  const link = s.linkIn(readMessage(s.smtp.messages[0]?.raw ?? "").text);
+  assert.equal(link.kind, "reset");
+  assert.ok(
+    link.token === restored.body.link.token,
+    "the email has the restored link",
+  );
+});
+
+test("a queued account email isn't sent once the person's address changes", async (t) => {
+  const s = await setUp(t);
+  const added = await s.addPerson(
+    "Jo Jensen",
+    [[s.dallas.id, ["Viewer"]]],
+    `?site=${s.dallas.id}`,
+  );
+  assert.deepEqual(added.body.emailing, { to: "jo.jensen@example.test" });
+  const login = await loginOf(s, added.body.person.id);
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    updateRecord(tx, "login", login, { email: "jo.j@example.test" }),
+  );
+  await s.dispatch();
+  assert.equal(s.smtp.messages.length, 0, "nothing to the old address");
+  assert.equal((await s.deliveries())[0]?.next_attempt_at, null);
+});
+
+test("a queued account email isn't sent once its link has expired", async (t) => {
+  const s = await setUp(t);
+  const added = await s.addPerson(
+    "Kai Kerr",
+    [[s.dallas.id, ["Viewer"]]],
+    `?site=${s.dallas.id}`,
+  );
+  assert.deepEqual(added.body.emailing, { to: "kai.kerr@example.test" });
+  const login = await loginOf(s, added.body.person.id);
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    updateRecord(tx, "login", login, {
+      link_expires_at: new Date(Date.now() - 60_000),
+    }),
+  );
+  await s.dispatch();
+  assert.equal(s.smtp.messages.length, 0, "an expired link is never sent");
+  assert.equal((await s.deliveries())[0]?.next_attempt_at, null);
+});
+
+test("a guest whose end date passed before the send gets no invite", async (t) => {
+  const s = await setUp(t);
+  const endsOn = new Date(Date.now() + 10 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const invited = await s.call("POST", `/api/sites/${s.dallas.id}/guests`, {
+    name: "Lev Lund",
+    email: "lev.lund@example.test",
+    ends_on: endsOn,
+  });
+  assert.equal(invited.status, 201, invited.text);
+  assert.deepEqual(invited.body.emailing, { to: "lev.lund@example.test" });
+  // The end date passes before the dispatcher runs; nothing else ended them yet.
+  const guest = await s.h.pool.query<{ id: string }>(
+    `SELECT g.id FROM site_guest g JOIN login l ON l.person_id = g.person_id
+     WHERE l.email = 'lev.lund@example.test'`,
+  );
+  const past = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    updateRecord(tx, "site_guest", guest.rows[0]?.id as string, {
+      ends_on: past,
+    }),
+  );
+  await s.dispatch();
+  assert.equal(s.smtp.messages.length, 0, "the guest gets nothing");
+  assert.equal((await s.deliveries())[0]?.next_attempt_at, null);
 });

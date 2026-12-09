@@ -120,13 +120,12 @@ export const locationsCopy = {
   fullPathHeading: t("web.locations-copy.locationsCopy.fullPathHeading"),
 
   loading: t("web.locations-copy.locationsCopy.loading"),
-  loadFailedTitle: t("web.locations-copy.locationsCopy.loadFailedTitle"),
+  loadFailedTitleV2: t("web.locations-copy.locationsCopy.loadFailedTitleV2"),
   loadNoConnection: t("web.locations-copy.locationsCopy.loadNoConnection", {
     checkNetwork,
   }),
   serverErrorTitle: authCopy.serverErrorTitle,
   serverErrorBody: authCopy.serverErrorBody,
-  tryAgain: t("web.locations-copy.locationsCopy.tryAgain"),
 
   offlineTitle: authCopy.noConnection,
   offlineBody: t("web.locations-copy.locationsCopy.offlineBody", {

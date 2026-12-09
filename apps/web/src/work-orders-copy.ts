@@ -70,7 +70,6 @@ export const workOrdersCopy = {
   noReadBody: (site: string) =>
     t("web.work-orders-copy.workOrdersCopy.noReadBody", { site }),
   loadFailedTitle: t("web.work-orders-copy.workOrdersCopy.loadFailedTitle"),
-  loadFailedBody: t("web.work-orders-copy.workOrdersCopy.loadFailedBody"),
   tryAgain: t("web.work-orders-copy.workOrdersCopy.tryAgain"),
 
   status: t("web.work-orders-copy.workOrdersCopy.status"),

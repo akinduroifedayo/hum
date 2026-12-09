@@ -111,6 +111,7 @@ describe("people API client", () => {
       sites: [{ site_id: SITE, roles: ["Technician" as const] }],
       company_role: null,
     };
+    // A server from before #413 sends no `emailing`; it reads as null.
     assert.deepEqual(await createPeopleApi(fetchImpl).add(request, SITE), {
       ok: true,
       value: { person: owen, link, emailing: null },
@@ -118,6 +119,19 @@ describe("people API client", () => {
     assert.deepEqual(sent, [
       { url: `/api/people?site=${SITE}`, method: "POST", body: request },
     ]);
+    const mailed = server(201, {
+      person: owen,
+      link,
+      emailing: { to: "owen.clarke@northfieldfoods.example" },
+    });
+    assert.deepEqual(await createPeopleApi(mailed.fetchImpl).add(request, SITE), {
+      ok: true,
+      value: {
+        person: owen,
+        link,
+        emailing: { to: "owen.clarke@northfieldfoods.example" },
+      },
+    });
   });
 
   it("posts each person action to its own path", async () => {

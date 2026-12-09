@@ -10,7 +10,6 @@ import {
 import { radius, spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Modal,
   RefreshControl,
@@ -22,6 +21,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
+import { SkeletonBars } from "../shell/states";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { Banner, BarButton, ScreenBar } from "../sites/ui";
 import type { DocumentsApi } from "./api.ts";
@@ -731,11 +731,11 @@ function RowScreen({
         offline={!online}
       />
     ) : (
-      <ActivityIndicator
-        accessibilityLabel={spokenText(
-          t("mobile.documents.WorkOrderDocuments.RowScreen.accessibilityLabel"),
+      <SkeletonBars
+        shape="document"
+        label={t(
+          "mobile.documents.WorkOrderDocuments.RowScreen.accessibilityLabel",
         )}
-        color={colors.textSecondary}
       />
     );
 

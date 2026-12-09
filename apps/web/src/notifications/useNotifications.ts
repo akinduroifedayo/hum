@@ -32,6 +32,8 @@ export interface Notifications {
   feed: FeedState;
   /** The first load has taken longer than 300ms: show the skeleton. */
   skeleton: boolean;
+  /** This device is connected: offline, a load error has no Try again. */
+  online: boolean;
   setFilter: (filter: NotificationFilter) => void;
   retry: () => void;
   loadMore: () => void;
@@ -219,6 +221,7 @@ export function useNotifications({
     waiting,
     feed,
     skeleton,
+    online,
     setFilter,
     retry,
     loadMore,

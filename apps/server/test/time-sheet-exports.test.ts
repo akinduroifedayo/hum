@@ -197,16 +197,28 @@ async function setRoles(who: string, site: string, roles: Role[]) {
   });
 }
 
-/** Adds `count` thirty-second stretches for Dana, a minute apart, ten days back. */
+/**
+ * Adds `count` thirty-second stretches for Dana, a minute apart, ten days back.
+ * Every call counts back from one minute read on the first call, so stretch
+ * `g` lands on the same time whichever call adds it, even when the clock
+ * passes a minute boundary between calls.
+ */
+let bulkAnchor: Date | undefined;
 async function addBulkTime(first: number, count: number) {
   await withActor(h.pool, id("Dana"), async (tx) => {
+    if (bulkAnchor === undefined) {
+      const found = await tx.client.query<{ at: Date }>(
+        "SELECT date_trunc('minute', now()) AS at",
+      );
+      bulkAnchor = found.rows[0]?.at;
+    }
     await tx.client.query(
       `INSERT INTO work_order_time (site_id, work_order_id, person_id, kind, started_at, ended_at)
        SELECT $1, $2, $3, 'manual',
-              date_trunc('minute', now()) - interval '10 days' - g * interval '1 minute',
-              date_trunc('minute', now()) - interval '10 days' - g * interval '1 minute' + interval '30 seconds'
+              $6::timestamptz - interval '10 days' - g * interval '1 minute',
+              $6::timestamptz - interval '10 days' - g * interval '1 minute' + interval '30 seconds'
        FROM generate_series($4::int, $4::int + $5::int - 1) g`,
-      [site1, wo, id("Dana"), first, count],
+      [site1, wo, id("Dana"), first, count, bulkAnchor],
     );
   });
 }

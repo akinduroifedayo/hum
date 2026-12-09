@@ -60,6 +60,7 @@ import {
 } from "../review-model.ts";
 import { decidedText, startDecided } from "../review-undo.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { EmptyView, LoadFailed } from "../shell/States.tsx";
 import type { Layout } from "../shell-model.ts";
 import { RefusalSheet } from "./RefusalSheet.tsx";
 import { ReviewRows, ReviewSheet, ReviewTimeline } from "./ReviewQueue.tsx";
@@ -646,17 +647,12 @@ export function ConflictInboxPage({
 
   const sheet =
     load.kind === "failed" ? (
-      <div className="inbox-empty">
-        <h2>{copy.loadFailedTitle}</h2>
-        <p>{copy.loadFailedBody}</p>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={conflicts.reload}
-        >
-          {copy.tryAgain}
-        </button>
-      </div>
+      <LoadFailed
+        title={copy.loadFailedTitle}
+        body={copy.loadFailedBody}
+        offline={!online}
+        onRetry={conflicts.reload}
+      />
     ) : reviewing ? (
       reviewItem ? (
         <ReviewSheet
@@ -677,24 +673,22 @@ export function ConflictInboxPage({
           onOpenRecord={onOpenRecord}
         />
       ) : load.kind === "loaded" ? (
-        <div className="inbox-empty">
-          <h2>
-            {copy.reviewEmptyTitle}
-            <span className="inbox-zero">0</span>
-          </h2>
-          <p>{copy.reviewEmptyBody}</p>
-        </div>
+        <EmptyView
+          className="inbox-empty-state"
+          art={{ icon: "check-circle", tone: "clear" }}
+          title={copy.reviewEmptyTitle}
+          body={copy.reviewEmptyBody}
+        />
       ) : (
         <SheetSkeleton />
       )
     ) : load.kind === "loaded" && items.length === 0 ? (
-      <div className="inbox-empty">
-        <h2>
-          {copy.emptyTitle}
-          <span className="inbox-zero">0</span>
-        </h2>
-        <p>{copy.emptyBody}</p>
-      </div>
+      <EmptyView
+        className="inbox-empty-state"
+        art={{ icon: "check-circle", tone: "clear" }}
+        title={copy.emptyTitle}
+        body={copy.emptyBody}
+      />
     ) : load.kind === "loading" ? (
       <SheetSkeleton />
     ) : item?.kind === "clash" ? (

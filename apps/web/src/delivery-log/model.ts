@@ -185,6 +185,11 @@ function emailReason(failure: EmailFailure): { text: string; mono: string[] } {
       return code
         ? { text: pair(mail.refused(code), mail.settingsHint()), mono: [code] }
         : { text: pair(mail.unknown(), mail.settingsHint()), mono: [] };
+    case "interrupted":
+      return {
+        text: pair(mail.interrupted(), mail.interruptedHint()),
+        mono: [],
+      };
     case "unknown":
       return { text: pair(mail.unknown(), mail.settingsHint()), mono: [] };
   }

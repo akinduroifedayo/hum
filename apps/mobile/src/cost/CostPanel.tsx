@@ -52,6 +52,7 @@ export function CostPanel({
   return (
     <>
       <CostReadout
+        online={online}
         state={state}
         onRetry={retry}
         timeZone={timeZone}
