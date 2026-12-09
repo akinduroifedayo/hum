@@ -2650,47 +2650,82 @@ There are no new tokens. It covers the web export drawn on board `411-03` only. 
   - [Square web, Add or remove customers](https://mobbin.com/screens/8b317877-df63-4b01-a60d-35c69b10d591): a live count line beside the list. Hum puts the count on the export button.
   - Not used: removable name chips in the field (Asana, Discord). The field would grow with each pick, and the Source filter’s summary rule already covers it.
 
-**Export time sheets: after the press (#610).** This covers the web export on board `411-03` from the moment `Export N entries` or `Prepare N entries` is pressed until the file is in hand or the attempt has ended. It builds on **Background export** (Foundation rule 13, `56-23`) and keeps its chip, strip style, *Preparing (B)*, *Ready (C)*, *Couldn’t prepare (D)*, *Link expired (E)*, toast, offline and *Who sees it* rules, with the time sheet wording from the People picker section above. It adds only what time sheets need, because here the server, not the dialog, decides the size at the press. There are no new tokens or components. The audit trail export and the native `Share CSV` flow (#596) are unchanged.
+**Export time sheets: after the press (#610).** This covers the web export on board `411-03` from the moment `Export N entries` or `Prepare N entries` is pressed until the file is in hand or the attempt has ended. It builds on **Background export** (Foundation rule 13, `56-23`) and keeps its chip, strip style, *Preparing (B)*, *Ready (C)*, *Couldn’t prepare (D)*, *Link expired (E)*, offline and *Who sees it* rules, with the time sheet wording from the People picker section above. It adds only what time sheets need, because here the server, not the dialog, decides the size at the press. There are no new tokens or components. The audit trail export and the native `Share CSV` flow (#596) are unchanged.
 
-- **One owner: the server’s export record.** For each person and site, the server keeps at most one time sheet export record: the latest attempt and its result. Every tab and device signed in as that person at that site shows that record in the Manage › Labour and cost header, and nothing else. The dialog never shows a result. Engineering picks how tabs hear about changes; a tab checks at the latest when it opens, regains focus or comes back online.
+- **Two server stores, kept apart.**
+  - **The header record.** For each person and site, the server keeps one time sheet export record: the current attempt and its state. Every tab and device signed in as that person at that site shows that record in the Manage › Labour and cost header, and nothing else. The dialog never shows a result. Each new version of the record carries a number that only goes up; a tab ignores any record or reply older than the one it already shows. Engineering picks how tabs hear about changes; a tab checks on open, focus and reconnect.
+  - **The attempt log.** Separately, the server keeps every attempt ID it has seen for 30 days, with its outcome: accepted (and its result once known) or refused. A record being replaced by a newer attempt, or its file expiring, never removes an ID from the log.
+  - The log answers a resend; the record decides what shows. A reply to any send acknowledges the ID and carries the current header record, so a late answer for an old attempt can never put that attempt’s strip over a newer one.
 - **The press.**
-  - Each press makes a new attempt ID and saves the submission on the device: the account, the site, the picks (`Everyone` or the named people) and the `Period`.
+  - Each press makes a new attempt ID and saves the submission on the device, shared by that device’s tabs: the account, the site, the picks (`Everyone` or the named people), the `Period` and the press time.
   - The dialog closes at once, whatever the size. This differs from the audit trail, where a small export downloads from the open dialog, because here the size is known only after the server counts again.
-  - The device sends the submission. Until the server answers, the header shows **Starting** (below).
-  - The server counts again at the press and keeps exactly those rows for the CSV. `Everyone` means everyone with time at the submission’s site in that `Period`, worked out by the server at the press. The fresh count picks the result.
-- **Sending again.** Until the server has answered for an ID, the device sends the same submission with the same ID: 30s after a send with no answer, when the connection returns, and when Hum next loads on that device for the same account. The server runs each ID at most once and answers a repeat with that ID’s result, so sending again never starts a second export. The device drops its copy when the server has answered for the ID, or when the person signs out. If a press never reached the server and the device no longer has its copy, there is no attempt and nothing shows.
-- **One active export per person, across tabs and devices.** An export is active while the server is counting it or it is *Preparing (B)*. The server accepts a new ID only when the person has no active time sheet export at that site. Otherwise it refuses that ID for good, so a late copy can never start later. A refused tab shows the active export instead, and the header live region says `Another time sheet export is already running.` once. A tab that already knows about the active export shows the chip, with no `Export time sheets`, so it can’t start a second one.
-- **Results.** Each result is the record every tab shows:
+  - The device sends the submission, and its tabs show **Starting** (below) until the server answers for that ID.
+  - The press is only possible online, because `Export time sheets` is hidden offline. A saved submission can still go unanswered when the connection drops after the press.
+- **Admission, in one step.** When an ID arrives, the server first looks it up in the attempt log, and a known ID gets its logged outcome back without running again. For a new ID, in one atomic step, before any counting:
+  - If the person has an active time sheet export at that site, the ID is logged as refused, for good. *Active* means counting or *Preparing (B)*.
+  - Otherwise the ID is logged as accepted and becomes the header record, in the **Counting** state.
+  - The limit is per person and per site, like the audit trail’s one-at-a-time rule but for time sheets: a person can run one at each of their sites, and an audit trail export never blocks one. Results never cross sites.
+- **What counting does.** The server counts again from the submission and keeps exactly those rows for the CSV. `Everyone` means everyone with time at the submission’s site in that `Period`, worked out by the server. The fresh count picks the result.
+- **Sending again.** While a device holds a saved submission with no answer, it sends the same ID again: when a send gets no answer within 30s (then after 60s, 2 minutes and every 5 minutes), at once when the connection returns, and at once when Hum loads on that device for the same account. Sending again never starts a second export, because the log answers a known ID. The device drops its copy when any answer for the ID arrives, or when the person signs out.
+  - **Too old to send.** If a saved submission is still unanswered 24 hours after the press, the device drops it and its tabs show **Couldn’t send** (below). The server refuses, and logs as refused, any new ID with a press time more than 24 hours old, so a copy that arrives later can never start.
+  - If a press never reached the server and its copy is gone (signed out, browser data cleared), there is no attempt and nothing shows.
+- **Results.** Each row is a header record state, shown alike in every tab at that site:
 
-| Server result | Header | Strip under the page title |
+| Record state | Header | Strip under the page title |
 |---|---|---|
+| Counting (the server has the ID and is counting) | Chip `Starting export…` | **Starting**, with `Hum is counting the entries.` |
 | Fresh count over the background-export threshold | Chip `Preparing export…` | *Preparing (B)* with the server’s count and start time (`Preparing your export of 12,480 time entries` / `Started 09:40. …`), then *Ready (C)*, *Couldn’t prepare (D)* or *Link expired (E)* |
-| Fresh count from 1 up to the threshold | `Export time sheets` | *Ready (C)*: `Your export is ready` / `214 entries · CSV · 09:46` + `Download CSV`. If the answer reaches the tab that pressed, in the same visit, the CSV also downloads at once, the button reads `Download again`, and no toast shows. Learned any other way (sent again after a reload, another tab, an outage in between), nothing downloads by itself. |
+| Fresh count from 1 up to the threshold | `Export time sheets` | *Ready (C)*: `Your export is ready` / `214 entries · CSV · 09:46` + `Download CSV`. See *Download* for when it downloads by itself. |
 | Fresh count is 0 | `Export time sheets` | **Nothing to export**: `Nothing to export` / `No time logged by these people in this period.` (with `Everyone`: `No time logged at Dallas Plant 02 in this period.`) + secondary `Change export`. No file is made. A neutral info icon in ink, not the crimson alert. |
 | The file couldn’t be made, or a job failed | `Export time sheets` | *Couldn’t prepare (D)*: `Couldn’t prepare the export` / `Nothing was lost; every time entry is still kept.` + `Try again` |
-| Role may no longer export | — | Picker table row 1: no chip, strip, link or toast. The server refuses the ID and the device drops its copy. |
 
-- **Starting (count-free).** From the press until the server answers.
-  - Chip: `Starting export…` with the 12px ring. Strip: `Starting your export` / `Hum is counting the entries.` It shows no count and no start time, because only the server knows them. *Preparing (B)* shows them once the server answers.
-  - Offline, or no answer yet after a send: the second line reads `Waiting for a connection. Hum sends it when you’re back online.` The chip stays.
-  - Leaving the page is safe on that device: Hum sends it again on the next load.
+- **States a device shows on its own.** These two come from the saved submission, not the header record.
+  - **Starting**, from the press until the server answers for the ID. Chip `Starting export…` with the 12px ring. Strip title `Starting your export`. It shows no count and no start time, because only the server knows them. The second line:
+
+| Situation | Second line |
+|---|---|
+| Online, first 30s after the press, after a reconnect or after a reload | `Hum is counting the entries.` |
+| Online, a send got no answer within 30s | `This is taking longer than usual. Hum keeps trying.` |
+| Offline | `Waiting for a connection. Hum sends it when you’re back online.` |
+
+  - **Couldn’t send**, when the device drops a copy after 24 hours. Strip `Couldn’t send the export` / `Hum couldn’t reach the server for a day. Nothing was exported.` + `Try again`, with the crimson alert icon. It stays on that device until a new press, or until the header record shows an attempt pressed later, from any tab or device.
+  - **Which state wins.** While a device holds an unanswered saved submission, its tabs show Starting and set aside any header record they hear, whatever its state. The answer for the ID then decides:
+    - Accepted: the record that came with the answer shows.
+    - Refused because another export is active: the current record shows (that other export, in whatever state it has reached by then), and the header live region says `Another time sheet export was already running, so this one didn’t start.` once.
+    - Refused as too old: the current record shows, and the header live region says `Couldn’t send the export.` once.
+  - If the other export finished before this ID arrived, this ID is admitted and runs. There is no refusal to show.
+- **Another site.** A record and a saved submission belong to the account and site where they started. Switching sites never moves them or pauses sending: the device keeps sending to the original site in the background. A late answer updates only that site’s header, seen when the person returns to it. `Everyone` never means another site’s people.
 - **Header slot.**
-  - The chip replaces `Export time sheets` only while the export is active: Starting or *Preparing (B)*.
-  - At every result, `Export time sheets` comes back and the result’s strip stays under the page title. A strip stays until a new export replaces it, *Link expired (E)* included; there is no dismiss.
+  - The chip replaces `Export time sheets` only while Starting, Counting or *Preparing (B)* shows.
+  - Once a result shows, `Export time sheets` comes back and the result’s strip stays under the page title. A strip stays until a newer record replaces it, *Link expired (E)* included; there is no dismiss.
   - A new press replaces the old strip with Starting. The old download link is no longer shown; its file still expires on its own after 7 days.
-  - Offline, `Export time sheets` is hidden, as the offline rule hides Export. The chip and strip keep their last state, and `Download CSV` reads `Download when you’re back online`.
+- **Offline**, following the page rule that hides actions which start new work (`Actions that need a connection`):
+  - `Export time sheets` is hidden, and the chip and strip keep their last state.
+  - *Couldn’t prepare (D)* and **Couldn’t send** hide `Try again`. *Link expired (E)* hides `Prepare again`.
+  - On *Ready (C)*, `Download CSV` or `Download again` is replaced by the text `Download when you’re back online`.
+  - **Nothing to export** keeps `Change export`. It opens the dialog, which follows picker row 2 (`Exporting time sheets needs a connection.`).
+  - On reconnect the hidden actions come back.
+- **Download.**
+  - The CSV downloads by itself once, and only once, when the *Ready (C)* answer for an ID reaches the tab that pressed, in the same page load, within 2 minutes of the press. A reconnect inside those 2 minutes still counts. The button then reads `Download again`. In every other case (after a reload, in another tab or device, or later than 2 minutes) nothing downloads by itself and the button reads `Download CSV`.
+  - If a download can’t be fetched (a network or server error), *Ready (C)* stays and its button retries the same file. Under the second line, `The download didn’t start. Try again.` shows in `--text-secondary`, and the header live region says `Download didn’t start` once. The line goes away when a download starts.
 - **Retry.**
-  - *Couldn’t prepare (D)* `Try again`: a new attempt with a new ID and the same people and period. It is offered only once the server has recorded the failure, and it works exactly like a new press.
+  - *Couldn’t prepare (D)* and **Couldn’t send** `Try again`: a new attempt with a new ID and the same people and period. It works exactly like a new press.
   - *Link expired (E)* `Prepare again`: the same, a new attempt with the same people and period.
-  - *Ready (C)* `Download again`: fetches the same file. No new attempt.
+  - *Ready (C)* `Download CSV` / `Download again`: fetches the same file. No new attempt.
   - *Nothing to export* `Change export`: opens the dialog with the same people and period, so they can be changed. Pressing the primary is a new press.
-- **Bound to account and site.** A record and a saved submission belong to the account and site where they started. They show only in that site’s Labour and cost header and are sent only for that site. Switching sites never moves them, and `Everyone` never means another site’s people.
-- **Focus and speech.**
-  - On the press, focus moves to the strip title (`tabindex="-1"`). The strip is one container that stays mounted from Starting to the result; only its text and action change, so focus stays put. The focused title is the only announcement of `Starting your export`.
+- **Losing access.** Picker table row 1 wins over everything here. Its one toast, `You no longer have access to time sheets.`, shows once. The chip, strip, `Export time sheets`, any open dialog and any download link go away, and nothing from export shows afterwards: no late result, strip or export toast. The server refuses the ID if it hasn’t been admitted, and the device drops its copy.
+- **Toasts.** The Background export toasts (`Time sheet export is ready` + `Download`, and the *Couldn’t prepare (D)* toast) show only when the person is somewhere in Hum other than Labour and cost at that site. On that page the strip already shows the result, so no export toast shows there. This narrows the audit trail’s `wherever the person is` rule for time sheets.
+- **Focus.**
+  - On the press, focus moves to the strip title (`tabindex="-1"`). The strip is one container that stays mounted from Starting to the result; only its text and action change, so focus stays on the title through every change.
   - The strip’s action comes next in the Tab order.
-  - The header has one polite live region, always mounted and separate from the strip. It speaks each later change once: `Preparing export of 12,480 time entries`, `Time sheet export is ready`, `Nothing to export`, `Couldn’t prepare the export`, `This download has expired`, `Another time sheet export is already running.` These never move focus.
-  - `Change export` opens the dialog with focus on its first field, as on any open. The *Nothing to export* strip stays while the dialog is open. `Cancel` or `Esc` closes the dialog and returns focus to `Change export`. A press replaces the strip with Starting and focus goes to its title.
-  - If the strip goes away while it holds focus (role loss), focus moves to the page’s main heading.
+  - If a focused strip action goes away (the link expires, the connection drops and the action hides, a newer record replaces the strip), focus moves to the strip title.
+  - `Change export` opens the dialog with focus on its first field, as on any open. The strip behind it stays. If the strip changes while the dialog is open (another tab presses, or a newer record arrives), the dialog stays open and focus stays inside it. `Cancel` or `Esc` returns focus to `Change export` when it is still there, otherwise to the strip title. A press from the dialog replaces the strip with Starting and focus goes to its title.
+  - On losing access, if focus was in the dialog or the strip, it moves to the page’s main heading.
+- **Speech.** Exactly one source speaks each change.
+  - The focused title speaks `Starting your export` on the press. Nothing else speaks it.
+  - Every later change on the Labour and cost page is spoken once by the header’s polite live region, always mounted and separate from the strip: `Hum is counting the entries`, `This is taking longer than usual`, `Waiting for a connection`, `Back online, sending your export`, `Preparing export of 12,480 time entries`, `Time sheet export is ready`, `Nothing to export`, `Couldn’t prepare the export`, `Couldn’t send the export.`, `This download has expired`, `Download didn’t start`, and the refusal message above. It never moves focus.
+  - Away from that page, the toast speaks instead, and the header region stays silent.
+  - Losing access is spoken only by its toast.
 - **Layout.** Strips use the **Background export** strip style, including its 200% rule (the button drops below the text at full width). Below `768px` the strip spans the content width under the page title, and its button always sits below the text at full width. Long counts, site names and people wrap; nothing truncates.
 - **References (Mobbin, checked 2026-12-08; ideas only, nothing copied):**
   - [Expensify web, Your file is ready](https://mobbin.com/screens/7775e14b-8230-4f96-9a83-1f47c3fd2fb8): the file downloads by itself with a button as the fallback. Hum keeps the *Ready (C)* strip with `Download again`.
