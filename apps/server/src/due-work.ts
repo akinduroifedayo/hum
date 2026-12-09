@@ -256,18 +256,22 @@ async function tellLead(
       shift_start: stretch.start,
       shift_end: stretch.to.toISOString(),
     };
-    for (const [i, row] of fresh.entries()) {
-      const push = mayPush && i === 0;
+    // Only work due by the stretch's start day is its start batch; work
+    // whose day began mid-shift (past midnight) is inbox only, dated now.
+    const batch = mayPush ? fresh.filter((r) => r.day <= startDay) : [];
+    for (const row of fresh) {
+      const i = batch.indexOf(row);
+      const push = i === 0;
       await emitEvent(tx, {
         kind: "work_due",
         siteId: row.site_id,
         recordId: row.id,
-        at: mayPush ? stretch.from : now,
+        at: i >= 0 ? stretch.from : now,
         payload: {
           ...shift,
           due: row.day < today ? "overdue" : "today",
           push,
-          ...(push && fresh.length > 1 ? { more: fresh.length - 1 } : {}),
+          ...(push && batch.length > 1 ? { more: batch.length - 1 } : {}),
         },
       });
     }
