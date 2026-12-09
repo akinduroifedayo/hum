@@ -229,3 +229,48 @@ export async function pushDecisions(
   }
   return out;
 }
+
+/** Whether a site has a mail service set up (#684, Notifications rule 1). */
+export async function siteHasMail(db: Db, siteId: string): Promise<boolean> {
+  const mail = await db.query(
+    "SELECT 1 FROM site_mail_setting WHERE site_id = $1 AND deleted_at IS NULL",
+    [siteId],
+  );
+  return (mail.rowCount ?? 0) > 0;
+}
+
+/**
+ * Who of the people newly told of one event at one site gets an email
+ * (#413, Notifications rules 4 and 8), with the address to send to: the
+ * site has a mail service, the person's choice, else the site default, says
+ * email (rule 3 never does), and they sign in with an email. Quiet hours and
+ * shifts hold pushes only; an email waits in the mailbox by itself.
+ */
+export async function emailRecipients(
+  db: Db,
+  kind: NotificationKind,
+  siteId: string,
+  personIds: readonly string[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (personIds.length === 0) return out;
+  if (!(await siteHasMail(db, siteId))) return out;
+  const settings = await personSettings(db, personIds);
+  const site = await siteDefaults(db, siteId);
+  const logins = await db.query<{ person_id: string; email: string }>(
+    `SELECT person_id, email FROM login
+     WHERE person_id = ANY($1::uuid[]) AND deleted_at IS NULL`,
+    [personIds],
+  );
+  const emailOf = new Map(logins.rows.map((r) => [r.person_id, r.email]));
+  for (const person of personIds) {
+    const email = emailOf.get(person);
+    const setting = settings.get(person) ?? NO_SETTING;
+    if (
+      email &&
+      effectiveChannels(kind, setting.choices, site.defaults, true).email
+    )
+      out.set(person, email);
+  }
+  return out;
+}

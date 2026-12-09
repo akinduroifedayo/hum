@@ -47,6 +47,7 @@ import { createPeopleService } from "../src/people.ts";
 import { createPmsService } from "../src/pms.ts";
 import { createPushService, type RelayClient } from "../src/push.ts";
 import type { RelayPacket } from "../src/push-relay.ts";
+import { siteHasMail } from "../src/push-rules.ts";
 import { createRequestsService } from "../src/requests.ts";
 import { createSitesService } from "../src/sites.ts";
 import { createSyncService } from "../src/sync.ts";
@@ -159,6 +160,7 @@ export function services(
     notificationSettings: createNotificationSettingsService({
       pool,
       ...(now ? { now: () => new Date(now()) } : {}),
+      mail: (siteId) => siteHasMail(pool, siteId),
       pushMode: push.modeForPerson,
     }),
     push,
