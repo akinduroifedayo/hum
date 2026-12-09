@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import type { IconId } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
 import { Icon } from "./Icon.tsx";
-import { onReconnect } from "./reconnect.ts";
+import { reconnectWatch } from "./reconnect.ts";
 
 const plateSrc = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(plateScenes.emptyLight)}`;
 
@@ -109,9 +109,9 @@ export function LoadFailed({
 }) {
   const retry = useRef(onRetry);
   retry.current = onRetry;
+  const reconnected = useRef(reconnectWatch(offline));
   useEffect(() => {
-    if (!offline) return;
-    return onReconnect(window, () => retry.current?.());
+    if (reconnected.current(offline)) retry.current?.();
   }, [offline]);
   return (
     <div

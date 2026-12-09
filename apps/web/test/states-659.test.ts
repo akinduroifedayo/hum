@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/web";
-import { onReconnect } from "../src/shell/reconnect.ts";
+import { reconnectWatch } from "../src/shell/reconnect.ts";
 
 // DESIGN.md Empty, Loading, Error and Offline (with Plate illustrations), on
 // the web pages #659, #661, #662, #664, #668 and #677 name. The blocks live in
@@ -260,24 +260,44 @@ describe("offline with nothing loaded: no Try again, reload on reconnect (#662)"
     assert.match(states, /\{onRetry && !offline \? \(/);
   });
 
-  it("an offline load error listens for the online event and retries", () => {
+  it("an offline load error reloads when its offline flag turns false, not on a window listener", () => {
     assert.match(
       states,
-      /if \(!offline\) return;\s*return onReconnect\(window, \(\) => retry\.current\?\.\(\)\);/,
+      /const reconnected = useRef\(reconnectWatch\(offline\)\);/,
     );
+    assert.match(
+      states,
+      /useEffect\(\(\) => \{\s*if \(reconnected\.current\(offline\)\) retry\.current\?\.\(\);\s*\}, \[offline\]\);/,
+    );
+    assert.doesNotMatch(states, /addEventListener\("online"|onReconnect\(/);
   });
 
-  it("onReconnect reloads on the online event, and stops once unsubscribed", () => {
+  it("reconnectWatch fires once per offline-to-online change, never on mount", () => {
+    const online = reconnectWatch(false);
+    assert.equal(online(false), false);
+    const watch = reconnectWatch(true);
+    assert.equal(watch(true), false);
+    assert.equal(watch(false), true);
+    assert.equal(watch(false), false);
+    assert.equal(watch(true), false);
+    assert.equal(watch(false), true);
+  });
+
+  it("reloads on reconnect even when the app's connection store hears `online` first", () => {
+    // The real order: the store subscribes at start-up, so its listener runs
+    // first, and React re-renders (and runs effects) before the next listener.
+    // A listener the view adds would be removed in that re-render and skipped.
     const target = new EventTarget();
+    let offline = true;
     let reloads = 0;
-    const stop = onReconnect(target, () => {
-      reloads += 1;
+    const watch = reconnectWatch(offline);
+    const render = () => {
+      if (watch(offline)) reloads += 1;
+    };
+    target.addEventListener("online", () => {
+      offline = false;
+      render();
     });
-    target.dispatchEvent(new Event("offline"));
-    assert.equal(reloads, 0);
-    target.dispatchEvent(new Event("online"));
-    assert.equal(reloads, 1);
-    stop();
     target.dispatchEvent(new Event("online"));
     assert.equal(reloads, 1);
   });
