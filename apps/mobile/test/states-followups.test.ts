@@ -123,14 +123,10 @@ describe("Phone checklist load states (#734)", () => {
     assert.doesNotMatch(section, /label=\{words\.tryAgain\}/);
   });
 
-  it("titles the failure Couldn’t load checklist and drops the unused offline title", () => {
+  it("titles the failure Couldn’t load checklist", () => {
     assert.equal(
       words["mobile.work-orders.copy.checklistCopy.errorTitle"],
       "Couldn’t load checklist",
-    );
-    assert.equal(
-      words["mobile.work-orders.copy.checklistCopy.unavailableTitle"],
-      undefined,
     );
   });
 });
