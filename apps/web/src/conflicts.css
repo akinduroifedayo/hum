@@ -774,8 +774,9 @@ kbd {
 
 /* The shared segmented control (primitives.css) draws the track and thumb;
    here the two segments share the tray's width and carry their counts. */
-.inbox-segments {
+.hum-segmented.inbox-segments {
   display: flex;
+  justify-self: stretch;
   margin-top: var(--space-sm);
 }
 .inbox-segment {
