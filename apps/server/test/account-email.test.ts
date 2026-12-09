@@ -566,7 +566,7 @@ test("an email that fails mid-send after a newer link was issued isn't retried: 
       claim.attempt_count,
       {
         outcome: "failed",
-        failure: { reason: "send", code: null },
+        failure: { reason: "send", code: null, mayHaveLeft: false },
         server: { host: SMTP_HOST, port: s.smtp.port },
         retryAt: new Date(Date.now() - 1000),
       },
