@@ -113,6 +113,7 @@ export function MainPhotoScreen({
   };
   const date = new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium",
+    timeStyle: "short",
     timeZone,
   });
 

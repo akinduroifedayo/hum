@@ -125,26 +125,15 @@ async function site(name: string) {
   });
 }
 
-/** A work photo on a new work order for `asset`; verified unless `upload` is false. */
+/** A work photo for `asset`, on `onOrder` or a new order; verified unless `upload` is false. */
 async function workPhoto(
   siteId: string,
   asset: string,
   upload = true,
   bytes: Uint8Array = randomBytes(PART + 500),
+  onOrder?: string,
 ) {
-  const order = await call(
-    as("Planner"),
-    "POST",
-    `/api/sites/${siteId}/work-orders`,
-    {
-      asset_id: asset,
-      location_id: null,
-      title: "Seal leak at pump",
-      work_type: "breakdown",
-      urgency: "normal",
-    },
-  );
-  assert.equal(order.status, 201, JSON.stringify(order.body));
+  const workOrderId = onOrder ?? (await newOrder(siteId, asset));
   const { parts, digest } = partsOf(bytes);
   const id = randomUUID();
   const change: Change = {
@@ -154,7 +143,7 @@ async function workPhoto(
     site_id: siteId,
     op: "create",
     fields: {
-      work_order_id: order.body.work_order.id,
+      work_order_id: workOrderId,
       kind: "photo",
       mime_type: "image/jpeg",
       byte_size: bytes.length,
@@ -175,7 +164,25 @@ async function workPhoto(
       await call(as("Technician"), "PUT", `/api/media/${id}/parts/${i}`, part, {
         "x-hum-part-sha256": hex(part),
       });
-  return { photo: { kind: "media", id }, bytes };
+  return { photo: { kind: "media", id }, bytes, workOrderId };
+}
+
+/** A new breakdown order on `asset`, for its work photos. */
+async function newOrder(siteId: string, asset: string): Promise<string> {
+  const order = await call(
+    as("Planner"),
+    "POST",
+    `/api/sites/${siteId}/work-orders`,
+    {
+      asset_id: asset,
+      location_id: null,
+      title: "Seal leak at pump",
+      work_type: "breakdown",
+      urgency: "normal",
+    },
+  );
+  assert.equal(order.status, 201, JSON.stringify(order.body));
+  return order.body.work_order.id;
 }
 
 /** A verified document on `asset`, an image unless told otherwise. */
@@ -305,7 +312,7 @@ describe("picking the main photo (#298)", () => {
     assert.equal(shown.length, 3, "a repeat writes nothing");
     const [first, changedPhoto, removed] = shown;
     assert.ok(first && changedPhoto && removed);
-    assert.match(first.after, /^Work photo on WO-\d+ Seal leak at pump$/);
+    assert.match(first.after, /^Work photo 1 on WO-\d+ Seal leak at pump$/);
     assert.equal(changedPhoto.after, "Nameplate photo, version 1");
     assert.equal(removed.before, "Nameplate photo, version 1");
     assertWordsOnly(
@@ -315,6 +322,27 @@ describe("picking the main photo (#298)", () => {
       ]),
     );
     assert.ok(!JSON.stringify(shown).includes(work.photo.id));
+  });
+
+  it("tells two photos from one work order apart in the trail", async () => {
+    const s = await site("Twin Photo Plant");
+    const one = await workPhoto(s.id, s.pump);
+    const two = await workPhoto(s.id, s.pump, true, undefined, one.workOrderId);
+    assert.equal((await choose(as("Planner"), s.pump, one.photo)).status, 200);
+    assert.equal((await choose(as("Planner"), s.pump, two.photo)).status, 200);
+
+    const query = new URLSearchParams({ table: "asset", record: s.pump });
+    const trail = await call(
+      as("Admin"),
+      "GET",
+      `/api/sites/${s.id}/audit?${query}`,
+    );
+    const changed = trail.body.entries
+      .map((e) => e.fields.find((f) => f.name === "Main photo"))
+      .find((f) => f?.before);
+    assert.ok(changed);
+    assert.match(changed.before, /^Work photo 1 on WO-\d+ /);
+    assert.match(changed.after, /^Work photo 2 on WO-\d+ /);
   });
 
   it("refuses anyone who may not edit the asset", async () => {
