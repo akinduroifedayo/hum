@@ -95,6 +95,8 @@ export type IconId =
   | "downtime"
   | "at"
   | "comment"
+  | "mail"
+  | "send"
   // Navigation icons from brand/icons (#678).
   | "pm-schedule"
   | "asset"

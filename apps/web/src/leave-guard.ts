@@ -14,6 +14,7 @@ export const LEAVE_GUARDED_PAGES = [
   "notification-defaults",
   "ai",
   "labour",
+  "mail-service",
 ] as const;
 
 export type LeaveGuardedPage = (typeof LEAVE_GUARDED_PAGES)[number];
@@ -56,5 +57,7 @@ export function leaveIntro(page: LeaveGuardedPage, site: string): string {
       return t("web.leave-guard.intro.ai", { site });
     case "labour":
       return t("web.leave-guard.intro.labour", { site });
+    case "mail-service":
+      return t("web.leave-guard.intro.mail-service", { site });
   }
 }

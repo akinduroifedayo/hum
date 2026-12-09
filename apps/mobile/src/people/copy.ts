@@ -129,6 +129,11 @@ export const endAccess = {
 
 export const addPerson = {
   title: t("mobile.people.copy.addPerson.title"),
+  /** The line over the fields: who sends the invite, by the site's mail state (#413). */
+  intro: (mailOn: boolean) =>
+    mailOn
+      ? t("mobile.people.copy.addPerson.introMailOn")
+      : t("mobile.people.copy.addPerson.intro"),
   cancel: t("mobile.people.copy.addPerson.cancel"),
   close: t("mobile.people.copy.addPerson.close"),
   name: t("mobile.people.copy.addPerson.name"),

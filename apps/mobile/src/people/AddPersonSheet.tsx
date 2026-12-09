@@ -262,6 +262,10 @@ export function AddPersonSheet({
                     body={addPerson.problems.failed}
                   />
                 ) : null}
+                {/* Who sends the invite, from the same mail state as the footer helper (#413). */}
+                <HumText type="body" color={colors.textSecondary}>
+                  {addPerson.intro(mailOn)}
+                </HumText>
                 <FieldGroup>
                   <Field
                     label={addPerson.name}
