@@ -584,7 +584,11 @@ export function Attachments({
                     <Icon name="camera" size={22} color={colors.textMuted} />
                   </View>
                 )}
-                <RowPill pill={row.pill} onPress={showReason(row)} />
+                <RowPill
+                  pill={row.pill}
+                  icon={row.pill.tone === "slate" ? "image-off" : undefined}
+                  onPress={showReason(row)}
+                />
                 <MissingLines row={row} style={styles.missingUnderThumb} />
               </View>
             );
@@ -784,7 +788,11 @@ function RecordingRow({
           ) : null}
           <MissingLines row={row} />
         </View>
-        <RowPill pill={row.pill} onPress={showReason} />
+        <RowPill
+          pill={row.pill}
+          icon={row.pill.tone === "slate" ? "mic-off" : undefined}
+          onPress={showReason}
+        />
       </View>
       {wave && large ? <View style={styles.waveFull}>{wave}</View> : null}
       {failed ? (

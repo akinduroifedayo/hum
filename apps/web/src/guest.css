@@ -109,11 +109,17 @@
   overflow-wrap: anywhere;
 }
 .guest-badge {
-  padding: 0 var(--space-sm);
+  gap: var(--space-unit);
+  align-items: center;
+  display: inline-flex;
   border: var(--hairline-width) solid var(--border-strong);
-  border-radius: var(--radius-pill);
   color: var(--text-secondary);
-  font-size: var(--helper-size);
+  min-height: 22px;
+  box-sizing: border-box;
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-status);
+  font-size: var(--type-meta-size);
+  font-weight: 600;
 }
 .guest-actions {
   display: flex;

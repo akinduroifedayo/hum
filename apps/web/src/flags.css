@@ -48,16 +48,19 @@
 
 .flg-pill {
   display: inline-flex;
+  justify-self: start;
   align-items: center;
   gap: 4px;
-  height: 24px;
-  padding: 0 var(--space-sm);
   border: var(--hairline-width) solid var(--border-hairline);
-  border-radius: var(--radius-pill);
   background: var(--bg-tray);
   color: var(--text-primary);
-  font-size: var(--helper-size);
   white-space: nowrap;
+  min-height: 22px;
+  box-sizing: border-box;
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-status);
+  font-size: var(--type-meta-size);
+  font-weight: 600;
 }
 
 .flg-sheet .sheet-head {

@@ -430,8 +430,8 @@ function StatusPill({ status }: { status: FlagStatus }) {
         { backgroundColor: colors.surfaceSubtle, borderColor: colors.hairline },
       ]}
     >
-      <Icon name={STATUS_ICON[status]} size={12} color={colors.textPrimary} />
-      <HumText type="body" color={colors.textPrimary}>
+      <Icon name={STATUS_ICON[status]} size={14} color={colors.textPrimary} />
+      <HumText type="meta" color={colors.textPrimary} style={styles.pillLabel}>
         {words.status[status]}
       </HumText>
     </View>
@@ -2162,11 +2162,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    height: 24,
+    minHeight: 22,
     paddingHorizontal: spacing.sm,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.pill,
+    borderRadius: radius.status,
   },
+  pillLabel: { fontWeight: "600" },
   card: {
     gap: spacing.sm,
     padding: spacing.md,

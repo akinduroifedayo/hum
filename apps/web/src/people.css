@@ -205,19 +205,22 @@
   opacity: var(--opacity-access-ended);
 }
 .access-pill {
+  gap: var(--space-unit);
+  align-items: center;
+  display: inline-flex;
   flex-shrink: 0;
-  padding: calc(var(--space-unit) / 2) var(--space-sm);
-  border-radius: var(--radius-pill);
   background: var(--bg-elevated);
   border: var(--hairline-width) solid var(--border-hairline);
   color: var(--text-secondary);
-  font-size: var(--type-meta-size);
   line-height: var(--badge-line-height);
+  min-height: 22px;
+  box-sizing: border-box;
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-status);
+  font-size: var(--type-meta-size);
+  font-weight: 600;
 }
 .lock-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-unit);
   background: var(--bg-tray);
 }
 

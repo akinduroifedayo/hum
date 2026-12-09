@@ -43,6 +43,7 @@ import { Icon } from "../shell/Icon.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { type AddOutcome, AddPerson, PersonAdded } from "./AddPerson.tsx";
 import {
+  AccessPill,
   Avatar,
   PersonPage,
   PersonSkeleton,
@@ -111,9 +112,7 @@ function PersonListRow({
             {peopleCopy.guestBadge}
           </span>
         ) : null}
-        {row.access === "invited" ? (
-          <span className="access-pill">{peopleCopy.accessStates.invited}</span>
-        ) : null}
+        {row.access === "invited" ? <AccessPill access="invited" /> : null}
         {lockedTime ? (
           <span className="access-pill lock-pill">
             <Icon id="lock" size={iconSize.compact} />
