@@ -259,11 +259,13 @@ body {
   letter-spacing: var(--type-row-title-tracking);
   overflow-wrap: anywhere;
 }
+/* Field help: 12px / 17px, muted (DESIGN.md › Field labels (web) L572). The
+   shared helper token is 16px for other helper text, so the field line sets 17. */
 .hum-field-help {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--helper-size);
-  line-height: var(--helper-line-height);
+  line-height: 17px;
 }
 
 /* Segmented control: recessed tray track, elevated thumb. */
