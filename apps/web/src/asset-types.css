@@ -1381,3 +1381,38 @@ button.at-crumb {
     display: none;
   }
 }
+
+/* #721: below 768px a confirmation with no input (the leave dialog) is a
+   content-height bottom sheet over the scrim, buttons stacked full width with
+   the action on top. After the 640px full-screen rule, so it wins there too. */
+@media (max-width: 767px) {
+  .at-dialog.at-confirm-sheet {
+    width: 100vw;
+    max-width: 100vw;
+    height: auto;
+    max-height: calc(100dvh - 32px);
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  }
+  .at-confirm-sheet form {
+    height: auto;
+  }
+  .at-confirm-sheet .at-dialog-head {
+    padding-inline: var(--space-lg);
+  }
+  .at-confirm-sheet .at-dialog-foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    padding: var(--space-md) var(--space-lg)
+      calc(var(--space-md) + env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+  .at-confirm-sheet .at-dialog-foot .hum-btn {
+    width: 100%;
+    height: 44px;
+  }
+  .at-confirm-sheet .at-dialog-note:empty {
+    display: none;
+  }
+}
