@@ -1135,3 +1135,42 @@ test("settings: with the site's due-work Email default on, a lead who hasn't cho
   await s.choose("dana", { choices: { work_due: { email: true } } });
   assert.equal((await event("dana", "work_due"))?.email, true);
 });
+
+test("a night shift crossing midnight: work due on the new calendar day gets its inbox row at 00:01, mid-shift, with no push", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  await withActor(s.h.pool, s.h.admin, async (tx) => {
+    const night = await createRecord(tx, "site_shift", {
+      site_id: s.site.id,
+      name: "Night shift",
+      start_time: "22:00",
+      end_time: "06:00",
+      rotation_kind: "weekly",
+      days_of_week: [1, 2, 3, 4, 5, 6, 7],
+      effective_on: "2026-01-01",
+    });
+    await createRecord(tx, "site_crew", {
+      site_id: s.site.id,
+      name: "Crew N",
+      shift_id: night.id,
+      member_ids: JSON.stringify([s.id("marco")]),
+    });
+  });
+
+  // Monday 22:00 starts the shift with nothing due.
+  assert.equal(await s.sweep(berlin(MONDAY, "22:00")), 0);
+  const tuesdays = await s.order("marco", TUESDAY);
+
+  // 00:01 Tuesday, the same shift: Tuesday's order is due now.
+  await s.sweep(berlin(TUESDAY, "00:01"));
+  assert.deepEqual(
+    await s.dispatch(berlin(TUESDAY, "00:01")),
+    [],
+    "no push mid-shift",
+  );
+  const [row, ...rest] = await s.list("marco");
+  assert.equal(rest.length, 0);
+  assert.equal(row?.record_id, tuesdays);
+  assert.equal(s.reads(row as NotificationView), "Due today");
+  assert.equal(row?.at, berlin(TUESDAY, "00:01").toISOString());
+});
