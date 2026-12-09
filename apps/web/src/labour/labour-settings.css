@@ -229,3 +229,11 @@
     width: 100%;
   }
 }
+
+/* audit.css turns the strip into a two-column grid at this width and spans
+   only buttons, so a line beside the title would land in the icon column. */
+@media (max-width: 800px) {
+  .labour-export-strip > .audit-strip-body {
+    grid-column: 1 / -1;
+  }
+}
