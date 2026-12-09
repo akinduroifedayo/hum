@@ -77,4 +77,15 @@ describe("the leave dialog names the page being left (#669)", () => {
     );
     assert.match(shell, /<LeaveDialog\s+intro=\{leaveIntro\(/);
   });
+
+  it("every way out of a page goes through the guard", () => {
+    const shell = readFileSync(
+      new URL("../src/shell/Shell.tsx", import.meta.url),
+      "utf8",
+    );
+    // A bare `() => leavePage(` handler skips the dialog (the status-bar
+    // Review pill did). Each one must be wrapped: `guard(() => leavePage(`.
+    const unguarded = shell.match(/(?<!guard\()\(\) => leavePage\(/g) ?? [];
+    assert.deepEqual(unguarded, []);
+  });
 });
