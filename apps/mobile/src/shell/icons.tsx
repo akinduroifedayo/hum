@@ -61,10 +61,6 @@ const glyphs = {
       { d: "M5 8.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5M10 12.5h4" },
     ],
   },
-  today: {
-    strokeWidth: 1.8,
-    shapes: [{ rect: [4, 3, 16, 18, 2] }, { d: "M8 8h8M8 12h8M8 16h5" }],
-  },
   assets: {
     strokeWidth: 1.85,
     shapes: [
@@ -89,18 +85,6 @@ const glyphs = {
       { d: "M8.5 9v14M13 9v14M17.5 9v14", muted: true, strokeWidth: 1.4 },
       { d: "M22 13h4.5v6H22M26.5 16H29" },
     ],
-  },
-  parts: {
-    strokeWidth: 1.8,
-    shapes: [
-      {
-        d: "M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z",
-      },
-    ],
-  },
-  inbox: {
-    strokeWidth: 1.8,
-    shapes: [{ rect: [3, 5, 18, 14, 2] }, { d: "m3 8 9 6 9-6" }],
   },
   scan: {
     strokeWidth: 1.8,
@@ -413,7 +397,6 @@ const glyphs = {
       { d: "M12 13.5V9.75M10 2.75h4M18.25 6.75l1.25-1.25" },
     ],
   },
-  // `part` comes from brand-icons.ts, checked against brand/icons/part.svg.
   "machine-access": {
     strokeWidth: 1.75,
     shapes: [

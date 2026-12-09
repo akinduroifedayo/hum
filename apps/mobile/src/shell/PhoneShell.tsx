@@ -122,9 +122,6 @@ import {
   useShellStatus,
 } from "./ui";
 
-/** One stroke for every nav item on every platform (BRAND.md §5, #678). */
-export const navStroke = 1.75;
-
 const tabIcons: Record<TabId, IconName> = {
   today: "today",
   assets: "asset",
@@ -132,6 +129,9 @@ const tabIcons: Record<TabId, IconName> = {
   inbox: "inbox",
   account: "people",
 };
+
+/** Every tab icon draws at the brand nav stroke (#678; web's NAV_STROKE). */
+const navStroke = 1.75;
 
 const messageDuration = 4000;
 

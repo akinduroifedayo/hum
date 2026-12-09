@@ -87,8 +87,6 @@ export type IconId =
   | "site"
   | "crew"
   | "work-order"
-  | "asset"
-  | "pm-schedule"
   | "not-scored"
   | "planner-week"
   | "eye-off"
@@ -96,7 +94,16 @@ export type IconId =
   | "bell"
   | "downtime"
   | "at"
-  | "comment";
+  | "comment"
+  // Navigation icons from brand/icons (#678).
+  | "pm-schedule"
+  | "asset"
+  | "part"
+  | "reports"
+  | "today"
+  | "inbox"
+  | "manage"
+  | "notifications";
 
 export interface ShellModule {
   id: "work-orders" | "pms" | "assets" | "parts" | "reports";
@@ -133,7 +140,7 @@ export const modules: readonly ShellModule[] = [
   {
     id: "reports",
     label: t("web.shell-model.modules.label.5"),
-    icon: "bars",
+    icon: "reports",
     built: false,
   },
 ];

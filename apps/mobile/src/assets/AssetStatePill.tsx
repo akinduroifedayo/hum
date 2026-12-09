@@ -28,7 +28,12 @@ export function AssetStatePill({ state }: { state: AssetState }) {
         },
       ]}
     >
-      <Icon name={stateIcon[state]} size={13} color={colors.textMuted} />
+      <Icon
+        name={stateIcon[state]}
+        size={13}
+        strokeWidth={1.75}
+        color={colors.textMuted}
+      />
       <HumText
         type="meta"
         color={state === "retired" ? colors.textSecondary : colors.textPrimary}

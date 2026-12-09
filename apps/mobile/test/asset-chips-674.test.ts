@@ -4,8 +4,7 @@ import { describe, it } from "node:test";
 
 // #674: asset state chips keep their icons, and Not scored gets its amber
 // triangle with a question mark (DESIGN.md › Asset state pill, Criticality
-// chip). #678: the tab bar draws Assets and Parts from brand/icons and every
-// tab at the one 1.75 stroke (Core Primitives › Navigation icons).
+// chip). The #678 tab bar icons shipped in #720 and keep their own checks.
 
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
@@ -25,6 +24,9 @@ describe("asset state chips keep their icons (#674)", () => {
     assert.match(pill, /in_storage: "cube"/);
     assert.match(pill, /retired: "archive"/);
     assert.match(pill, /size=\{13\}/);
+    // Status icons draw at the brand 1.75 stroke (DESIGN.md › Icons for
+    // every status and reason), not each glyph's own 1.5 or 1.6.
+    assert.match(pill, /strokeWidth=\{1\.75\}/);
     assert.match(pill, /borderRadius: radius\.sm/);
     assert.match(pill, /minHeight: 26/);
   });
@@ -69,30 +71,5 @@ describe("Not scored carries the amber triangle and question mark (#674)", () =>
     assert.ok(webBlock.startsWith('"not-scored": ('), "web not-scored icon");
     assert.ok(webBlock.slice(0, 400).includes(tri));
     assert.ok(webBlock.slice(0, 400).includes(mark));
-  });
-});
-
-describe("tab bar icons come from brand/icons at 1.75 (#678)", () => {
-  const shell = read("../src/shell/PhoneShell.tsx");
-  const brand = read("../src/shell/brand-icons.ts");
-
-  it("Assets is asset.svg and Parts is part.svg", () => {
-    assert.match(shell, /assets: "asset",/);
-    assert.match(shell, /parts: "part",/);
-    assert.match(brand, /\n {2}asset: \{/);
-    assert.match(brand, /\n {2}part: \{/);
-  });
-
-  it("the Parts hexagon keeps the brand centre circle", () => {
-    const part = brand.slice(brand.indexOf("\n  part: {"));
-    assert.match(part.slice(0, 200), /\{ circle: \[12, 12, 3\] \}/);
-  });
-
-  it("every tab draws at the one nav stroke", () => {
-    assert.match(shell, /export const navStroke = 1\.75;/);
-    assert.match(
-      shell,
-      /<Icon\s+name=\{tabIcons\[tab\.id\]\}\s+color=\{color\}\s+strokeWidth=\{navStroke\}/,
-    );
   });
 });

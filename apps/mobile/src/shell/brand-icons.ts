@@ -41,7 +41,28 @@ export const brandGlyphs = {
       { d: "M8.5 10.5h7M8.5 14h7M8.5 17.5h4" },
     ],
   },
-  // Tab bar icons (DESIGN.md › Navigation icons, #678).
+  // A notification's on-the-spot Breakdown or Safety lane (#409).
+  downtime: {
+    strokeWidth: 1.75,
+    shapes: [{ circle: [12, 12, 8.5] }, { d: "M10 9v6M14 9v6" }],
+  },
+  // A static spinner: Draft week's preparing row never loops it.
+  sync: {
+    strokeWidth: 1.75,
+    shapes: [
+      { d: "M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1" },
+      { d: "M17.8 3.5v3.6h-3.6M6.2 20.5v-3.6h3.6" },
+    ],
+  },
+  // The tab bar's icons (#678); Ink's board 02 "After · 1.75".
+  today: {
+    strokeWidth: 1.75,
+    shapes: [
+      { rect: [3, 5, 18, 16, 2] },
+      { d: "M3 9.5h18M8 3v4M16 3v4" },
+      { rect: [7, 12.75, 4.5, 4.5, 1] },
+    ],
+  },
   asset: {
     strokeWidth: 1.75,
     shapes: [
@@ -60,17 +81,15 @@ export const brandGlyphs = {
       { circle: [12, 12, 3] },
     ],
   },
-  // A notification's on-the-spot Breakdown or Safety lane (#409).
-  downtime: {
-    strokeWidth: 1.75,
-    shapes: [{ circle: [12, 12, 8.5] }, { d: "M10 9v6M14 9v6" }],
-  },
-  // A static spinner: Draft week's preparing row never loops it.
-  sync: {
+  inbox: {
     strokeWidth: 1.75,
     shapes: [
-      { d: "M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1" },
-      { d: "M17.8 3.5v3.6h-3.6M6.2 20.5v-3.6h3.6" },
+      {
+        d: "M3.5 13.5 5.9 5.6A1.5 1.5 0 0 1 7.3 4.5h9.4a1.5 1.5 0 0 1 1.4 1.1l2.4 7.9",
+      },
+      {
+        d: "M3.5 13.5v5a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5h-5a3.5 3.5 0 0 1-7 0Z",
+      },
     ],
   },
 } as const;
