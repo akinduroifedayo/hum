@@ -286,9 +286,11 @@ export function FieldSheet({
           value={draft.required}
           onValueChange={(required) => set({ required })}
           trackColor={{
-            true: colors.ctaPrimaryBg,
+            true: colors.textPrimary,
             false: colors.hairlineStrong,
           }}
+          thumbColor={colors.surface}
+          ios_backgroundColor={colors.hairlineStrong}
         />
       </View>
       <Note
