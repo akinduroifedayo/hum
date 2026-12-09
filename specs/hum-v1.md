@@ -21,6 +21,7 @@
 | 11 | Dec 6: the cloud is free at launch. Pricing comes once people use it, and will be cheaper than every competitor. Replaced by 13. | His words |
 | 12 | Dec 7: at least everything Atlas CMMS does, then better. Notifications, comments, labour and other cost, and automation rules join Launch 1. Interface languages, custom fields beyond asset types, work order links, extra scan codes, Zapier and n8n apps, and LDAP sign-in join Launch 2. Billing customers, floor plans, white-labelling and drawn signatures stay out. Billing for our own hosted cloud is in, by 13. | His yes ("Yes let's map out the spec") to the product lead's Atlas comparison |
 | 13 | Dec 9: the hosted cloud launches with a 30-day free trial, then Standard at $59 per site per month for up to 10 working users, as a pilot price. Free means self-hosting; there is no permanent free cloud plan. A basic view across paid sites is in Standard. Day-30 rules, the 11th user and the price goal are in "Free and paid". | His approval in Hum Marketing ("Ok let's go with that", then "Yes" to the product lead's five terms) |
+| 14 | Dec 9: Hum Cloud runs one copy of Hum per customer at `<company>.humcmms.com`, with Hum-run email by default, the same push relay as self-host, read-only with full export before deletion, best effort during the pilot, and everything in the United States. Self-host packaging and the cloud are built straight after PM, ahead of parts, as step 4b. See `specs/hum-cloud.md`. | His picks on the product lead's Hum Cloud spec ("Build it earlier") and his answers to its 25 questions |
 
 ## Problem Statement
 
@@ -410,7 +411,7 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
    - **Removing a field** never deletes saved values: assets keep them read-only, in exports and in the audit trail. The field's type (text, number, date, choice, yes or no) cannot change once any asset has a value.
    - **A custom type with no assets** can be archived: it leaves the lists and pickers, stays in the audit trail and can be brought back. A type with assets cannot be archived. Starter types cannot be archived or deleted; their fields and defaults can be changed.
 13. **Audit trail in the foundation.** (Product lead's calls, from the design lead's audit trail screens.)
-   - **Nobody edits or deletes an entry**, Admin included; a correction is a new change with its own entry. Entries are kept for good.
+   - **Nobody edits or deletes an entry**, Admin included; a correction is a new change with its own entry. Entries are kept for good while the workspace exists; deleting a hosted workspace removes them with it (Ife, 2026-12-09, `specs/hum-cloud.md`).
    - **Who and when:** an entry shows the person and the role they held when they made the change ("company" when it was a company-level role), even after their roles change or their access ends. Times show in the site's time zone; the export adds UTC.
    - **Offline changes** show and sort by the time they were made on the device, marked "made offline", with the time Hum received them in the entry detail and the export. If a device's time is later than the time Hum received the change, Hum uses the received time and says so. A queued change is shown only on the device that made it until Hum accepts it.
    - **One trail per site.** Company-wide changes (asset types, organisation settings) appear in every site's trail, marked "Company-wide". A cross-site trail comes with cross-site reports in milestone 5.
@@ -725,10 +726,11 @@ Product lead's calls, logged here:
 2. **Foundation:** sites, people, roles, asset hierarchy, QR, audit trail.
 3. **Work:** requests, work orders, field app close-out, checklists; notifications (inbox and push), comments, labour and other cost (Atlas gaps). From 2026-12-07 all new user-facing text goes in translation files; one ticket moves existing text into them before Launch 1.
 4. **PM:** calendar and meter schedules, compliance.
+4b. **Self-host packaging and Hum Cloud** (`specs/hum-cloud.md`; Ife, 2026-12-09): the production install package, with the Self-host acceptance row (a clean install from the docs in under 30 minutes, with backup, upgrade and restore), and the cloud around it for the hosted pilot. Public opening waits for Launch 1 and the pre-launch gates.
 5. **Parts and purchasing.**
 6. **Reports, custom reports, AI questions.**
 7. **Imports, export and restore, API, webhooks, automation rules, MCP, Slack and Teams.**
-8. **Approvals and self-host packaging (Launch 1); single sign-on, ERP connector and sensor feed, plus the Launch 2 additions: languages, custom fields, work order links, extra scan codes, Zapier and n8n apps, and LDAP (Launch 2).**
+8. **Approvals (Launch 1; self-host packaging moved to step 4b); single sign-on, ERP connector and sensor feed, plus the Launch 2 additions: languages, custom fields, work order links, extra scan codes, Zapier and n8n apps, and LDAP (Launch 2).**
 
 AI and design run through every step, not as a step of their own.
 
