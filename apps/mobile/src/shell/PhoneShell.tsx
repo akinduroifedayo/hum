@@ -176,18 +176,22 @@ function InboxBar({
   const { colors, platform, fontScale } = useShell();
   const status = useShellStatus();
   const { width } = useWindowDimensions();
+  const sync = pill ?? syncPill(status.sync);
   const layout = iconBarLayout({
     platform,
     fontScale,
     windowWidth: width,
     actions: false,
-    pillLabel: (pill ?? syncPill(status.sync)).label,
+    pillLabel: sync.label,
   });
-  // The back pill steps down rather than crowd the sync pill (#717).
+  // iOS: the sync pill's suffix gives way first, then the back pill steps
+  // down, so neither crowds the bar (#717).
   const fit = useBackStep({
     parent: back,
     title: null,
     inset: screenMargin * 2,
+    sync,
+    trailing: 0,
   });
   return (
     <View
@@ -209,9 +213,7 @@ function InboxBar({
           {back}
         </HumText>
       )}
-      <View onLayout={fit.onEnd}>
-        <BarPill fit={layout.pill} pill={pill} />
-      </View>
+      <BarPill fit={fit.pill ?? layout.pill} pill={pill} />
       {fit.measure}
     </View>
   );

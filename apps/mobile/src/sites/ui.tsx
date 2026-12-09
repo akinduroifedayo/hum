@@ -28,12 +28,18 @@ import {
   largeTextScale,
   screenBarPillLayout,
   screenMargin,
+  syncPillWidth,
   touchTarget,
 } from "../shell/layout.ts";
 import { BarPill } from "../shell/parts";
 import { syncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
-import { type BackStep, backFace, backStep } from "./back-step.ts";
+import {
+  type BackStep,
+  backBarFit,
+  backFace,
+  unmeasured,
+} from "./back-step.ts";
 import { bar, noConnection } from "./copy.ts";
 
 export function BarButton({
@@ -152,26 +158,38 @@ export function BackControl({
   );
 }
 
-type Measured = "bar" | "end" | "parent" | "back" | "title";
+type Measured = "bar" | "trailing" | "parent" | "back" | "title";
 
 /**
- * The iOS back pill's step for one bar (#717 ruling), from what the bar
- * measures: put `onBar` on the bar row (whose horizontal padding is `inset`),
- * `onEnd` on its trailing slot, and `measure` anywhere in the row, then hand
- * `step` to `BackControl`. The bar must be laid out as back, title (or a
- * fill), end. `title` is the title as the bar shows it, or null; `lead` is the
- * leading slot's minimum width. Until onLayout reports, it estimates.
+ * The iOS back pill's step and the sync pill's fit for one bar (#717), from
+ * what the bar measures (`backBarFit`): put `onBar` on the bar row (whose
+ * horizontal padding is `inset`), `onTrailing` on a view around the control
+ * after the sync pill (More, an action), and `measure` anywhere in the row;
+ * hand `step` to `BackControl` and `pill` to `BarPill`. The bar must be laid
+ * out as back, title (or a fill), then an end slot of the sync pill and the
+ * trailing control. `title` is the title as the bar shows it, or null; `lead`
+ * and `endMin` are the leading and end slots' minimum widths; `trailing` is
+ * the trailing control's width until it is measured (0 for none). Before
+ * onLayout it budgets every word wide, so the first frame stays on the bar.
+ * `pill` is null on Android, whose bars keep their own fit.
  */
 export function useBackStep({
   parent,
   title,
   inset,
+  sync,
+  trailing,
   lead = 0,
+  endMin = 0,
 }: {
   parent: string | undefined;
   title: string | null;
   inset: number;
+  /** The sync pill's words, with and without the suffix; null for none. */
+  sync: { label: string; word: string } | null;
+  trailing: number;
   lead?: number;
+  endMin?: number;
 }) {
   const { colors, platform, fontScale } = useShell();
   const safeWidth = useSafeWidth();
@@ -185,16 +203,25 @@ export function useBackStep({
   if (platform !== "ios" || parent === undefined)
     return {
       step: "parent" as BackStep,
+      pill: null,
       onBar: undefined,
-      onEnd: undefined,
+      onTrailing: undefined,
       measure: null,
     };
-  const step = backStep({
+  const fit = backBarFit({
     bar: seen.bar ?? safeWidth - screenMargin * 2,
-    end: seen.end ?? backBar.side.minWidth,
-    title: title === null ? 0 : (seen.title ?? barTitleWidth(title)),
-    parent: seen.parent ?? backLabelWidth(parent),
-    back: seen.back ?? backLabelWidth(bar.back),
+    title:
+      title === null ? 0 : (seen.title ?? barTitleWidth(title) * unmeasured),
+    parent: seen.parent ?? backLabelWidth(parent) * unmeasured,
+    back: seen.back ?? backLabelWidth(bar.back) * unmeasured,
+    pill: sync
+      ? {
+          full: syncPillWidth(platform, fontScale, sync.label),
+          word: syncPillWidth(platform, fontScale, sync.word),
+        }
+      : { full: 0, word: 0 },
+    trailing: seen.trailing ?? trailing,
+    endMin,
     lead,
     alone: chevronOnly(platform, fontScale),
   });
@@ -235,7 +262,13 @@ export function useBackStep({
       )}
     </View>
   );
-  return { step, onBar: on("bar", inset), onEnd: on("end"), measure };
+  return {
+    step: fit.step,
+    pill: fit.pill,
+    onBar: on("bar", inset),
+    onTrailing: on("trailing"),
+    measure,
+  };
 }
 
 /**
@@ -388,15 +421,24 @@ function Bar({
   layout: ReturnType<typeof screenBarPillLayout> | null;
 }) {
   const { colors, platform } = useShell();
+  const status = useShellStatus();
   const topInset = useTopInset();
   const ios = platform === "ios";
   const shown = title && (!layout || layout.title) ? title : null;
-  // The title wins: the back pill steps down to leave it whole (#717).
+  // The sync pill's suffix gives way first, then the back pill steps down,
+  // and the title last (#717).
   const fit = useBackStep({
     parent: back?.label,
     title: shown,
     inset: spacing.lg * 2, // styles.iosBar's padding
+    sync: layout ? syncPill(status.sync) : null,
+    trailing: action
+      ? (layout?.action ?? touchTarget.ios.size)
+      : trailing
+        ? touchTarget.ios.size
+        : 0,
     lead: backBar.lead.minWidth,
+    endMin: backBar.side.minWidth,
   });
   const start = back ? (
     <BackControl {...back} step={fit.step} />
@@ -451,10 +493,13 @@ function Bar({
           ios ? [styles.iosSide, styles.end] : styles.androidEnd,
           layout && styles.inlineStatus,
         ]}
-        onLayout={fit.onEnd}
       >
-        {layout ? <BarPill fit={layout.pill} /> : null}
-        {end}
+        {layout ? <BarPill fit={fit.pill ?? layout.pill} /> : null}
+        {fit.onTrailing && end ? (
+          <View onLayout={fit.onTrailing}>{end}</View>
+        ) : (
+          end
+        )}
       </View>
       {fit.measure}
     </View>

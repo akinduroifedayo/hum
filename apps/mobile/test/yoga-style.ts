@@ -11,6 +11,7 @@ import Yoga, {
   MeasureMode,
   type Node,
   PositionType,
+  Wrap,
 } from "yoga-layout";
 import * as layout from "../src/shell/layout.ts";
 
@@ -98,6 +99,7 @@ const position: Record<string, PositionType> = {
   absolute: PositionType.Absolute,
   relative: PositionType.Relative,
 };
+const wrap: Record<string, Wrap> = { wrap: Wrap.Wrap, nowrap: Wrap.NoWrap };
 const edges: Record<string, Edge> = {
   Left: Edge.Left,
   Right: Edge.Right,
@@ -139,6 +141,7 @@ function apply(node: Node, style: Style) {
       node.setJustifyContent(pick(justify, value, key));
     else if (key === "position")
       node.setPositionType(pick(position, value, key));
+    else if (key === "flexWrap") node.setFlexWrap(pick(wrap, value, key));
     else {
       assert.equal(
         typeof value,

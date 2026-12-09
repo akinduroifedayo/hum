@@ -75,6 +75,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import {
   backBar,
+  frostedBack,
   iconBarLayout,
   largeTextScale,
   screenMargin,
@@ -1221,24 +1222,34 @@ function LevelBar({
   const { platform, fontScale } = useShell();
   const status = useShellStatus();
   const { width } = useWindowDimensions();
+  const sync = syncPill(status.sync);
   const layout = iconBarLayout({
     platform,
     fontScale,
     windowWidth: width,
     actions: onActions !== undefined,
-    pillLabel: syncPill(status.sync).label,
+    pillLabel: sync.label,
   });
-  // The back pill steps down rather than crowd the sync pill and More (#717).
-  const fit = useBackStep({ parent: back, title: null, inset: 0 });
+  // iOS: the sync pill's suffix gives way first, then the back pill steps
+  // down, so neither pushes More off the bar (#717).
+  const fit = useBackStep({
+    parent: back,
+    title: null,
+    inset: 0,
+    sync,
+    trailing: onActions ? frostedBack.height : 0,
+  });
   return (
     <View style={styles.header}>
       <View style={styles.topRow} onLayout={fit.onBar}>
         <BackControl label={back} step={fit.step} onPress={onBack} />
         <View style={styles.topRowFill} />
-        <View style={styles.topRowEnd} onLayout={fit.onEnd}>
-          <BarPill fit={layout.pill} />
+        <View style={styles.topRowEnd}>
+          <BarPill fit={fit.pill ?? layout.pill} />
           {onActions ? (
-            <MoreControl label={assetCopy.actions} onPress={onActions} />
+            <View onLayout={fit.onTrailing}>
+              <MoreControl label={assetCopy.actions} onPress={onActions} />
+            </View>
           ) : null}
         </View>
         {fit.measure}
