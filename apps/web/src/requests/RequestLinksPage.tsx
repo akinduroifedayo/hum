@@ -16,7 +16,7 @@ import {
   useState,
 } from "react";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
-import { Field, SheetNote } from "../auth/Field.tsx";
+import { Field } from "../auth/Field.tsx";
 import type { RequestLinksApi } from "../request-links-api.ts";
 import { requestLinksCopy as words } from "../request-links-copy.ts";
 import {
@@ -33,10 +33,12 @@ import {
   withCode,
 } from "../request-links-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed, OfflineNote, SkeletonLines } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
 import type { SitesApi } from "../sites-api.ts";
 import { sitesCopy } from "../sites-copy.ts";
+import { statesCopy } from "../states-copy.ts";
 
 type Load =
   | { kind: "loading" }
@@ -371,33 +373,18 @@ export function RequestLinksPage({
               </div>
             </div>
           ) : !online && saved ? (
-            <div className="sites-banner" role="status">
-              <Icon id="wifi-off" size={16} />
-              <div>
-                <p className="sites-banner-title">{words.noConnection}</p>
-                <p>{words.offlineBody}</p>
-              </div>
-            </div>
+            <OfflineNote body={words.offlineBody} />
           ) : null}
           {refused ? null : load.kind === "failed" ? (
-            <div className="sites-failed ai-failed">
-              <SheetNote
-                tone="neutral"
-                icon="wifi-off"
-                title={words.loadFailed}
-                body={online ? words.serverError : words.offlineBody}
-              />
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => {
-                  setLoad({ kind: "loading" });
-                  read();
-                }}
-              >
-                {words.tryAgain}
-              </button>
-            </div>
+            <LoadFailed
+              title={words.loadFailed}
+              body={online ? statesCopy.serverBody : words.loadOfflineBody}
+              offline={!online}
+              onRetry={() => {
+                setLoad({ kind: "loading" });
+                read();
+              }}
+            />
           ) : showCodes ? (
             <CodeList
               codes={codes}
@@ -634,17 +621,14 @@ function CodeList({
           </p>
         ) : null}
         {codes.kind === "failed" ? (
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={onRetry}
-          >
-            {words.tryAgain}
-          </button>
+          <LoadFailed
+            title={words.codesFailedTitle}
+            body={online ? statesCopy.serverBody : words.codesOfflineBody}
+            offline={!online}
+            onRetry={onRetry}
+          />
         ) : codes.kind === "loading" ? (
-          <p className="ai-muted" role="status">
-            {words.loading}
-          </p>
+          <SkeletonLines label={words.loading} />
         ) : codes.codes.length === 0 ? (
           <p className="hum-type-body">{words.noCodes}</p>
         ) : (

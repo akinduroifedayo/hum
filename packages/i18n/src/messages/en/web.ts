@@ -3252,8 +3252,9 @@ export const web = {
   "web.request-links-copy.requestLinksCopy.loading": "Loading request links",
   "web.request-links-copy.requestLinksCopy.loadFailed":
     "Couldn’t load request links",
-  "web.request-links-copy.requestLinksCopy.tryAgain": "Try again",
-  "web.request-links-copy.requestLinksCopy.noConnection": "No connection",
+  "web.request-links-copy.requestLinksCopy.loadOfflineBody": "Connect to Hum to load request links.",
+  "web.request-links-copy.requestLinksCopy.codesFailedTitle": "Couldn’t load QR codes",
+  "web.request-links-copy.requestLinksCopy.codesOfflineBody": "Connect to Hum to load QR codes.",
   "web.request-links-copy.requestLinksCopy.offlineBody":
     "Connect to change request links. You can still read them here.",
   "web.request-links-copy.requestLinksCopy.serverError":
