@@ -48,12 +48,6 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
-  type AccountMail,
-  dropAccountMail,
-  firstSiteWithMail,
-  queueAccountEmail,
-} from "./account-mail.ts";
-import {
   actAs,
   actingRole,
   heldAt,
@@ -69,6 +63,12 @@ import {
   rolesOf,
   siteVisibleTo,
 } from "./access.ts";
+import {
+  type AccountMail,
+  dropAccountMail,
+  firstSiteWithMail,
+  queueAccountEmail,
+} from "./account-mail.ts";
 import {
   type AuthService,
   hashToken,

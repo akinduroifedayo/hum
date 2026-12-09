@@ -245,7 +245,12 @@ const services = databaseUrl
         pool,
         auth,
         ...(mailSecretKey && mailLinkBase
-          ? { accountMail: { secretKey: mailSecretKey, publicUrl: mailLinkBase } }
+          ? {
+              accountMail: {
+                secretKey: mailSecretKey,
+                publicUrl: mailLinkBase,
+              },
+            }
           : {}),
       }),
       labels: createLabelsService({ pool, fonts: labelFonts }),
