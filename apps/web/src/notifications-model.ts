@@ -2,6 +2,7 @@ import {
   isRole,
   type NotificationFilter,
   type NotificationKind,
+  type NotificationRecord,
   type NotificationWhatParams,
   notificationWhat,
   roleName,
@@ -264,30 +265,76 @@ export function waitingRows(
   return rows;
 }
 
-/** Where a notification's record opens on web. */
+/**
+ * Where a notification's record opens on web (Notifications rule 8). The
+ * inbox row and the email link both open through this one map.
+ */
 export type RecordTarget =
   | { kind: "work_order"; id: string }
   | { kind: "document"; id: string }
   | { kind: "asset"; id: string }
-  | { kind: "flags"; list: "handle" | "yours" };
+  /** The flag itself; its list when the flag can't be found. */
+  | { kind: "equipment_flag"; id: string; list: "handle" | "yours" }
+  | { kind: "request"; id: string }
+  | { kind: "conflicts" }
+  /** No web screen opens this record yet: the full notifications list. */
+  | { kind: "notifications" };
 
-export function recordTarget(row: NotificationView): RecordTarget | null {
-  switch (row.record_table) {
-    case "work_order":
-      return { kind: "work_order", id: row.record_id };
-    case "document":
-      return { kind: "document", id: row.record_id };
-    case "asset":
-      return { kind: "asset", id: row.record_id };
-    case "equipment_flag":
-      // A flag raised waits in Flags to handle; my handled flag is in Your flags.
-      return {
-        kind: "flags",
-        list: row.kind === "flag_handled" ? "yours" : "handle",
-      };
-    default:
-      return null;
-  }
+/** One entry per record table, so a new table can't ship without a target. */
+const RECORD_TARGETS: {
+  [Table in NotificationRecord]: (row: NotificationView) => RecordTarget;
+} = {
+  work_order: (row) => ({ kind: "work_order", id: row.record_id }),
+  document: (row) => ({ kind: "document", id: row.record_id }),
+  asset: (row) => ({ kind: "asset", id: row.record_id }),
+  // A flag raised waits in Flags to handle; my handled flag is in Your flags.
+  equipment_flag: (row) => ({
+    kind: "equipment_flag",
+    id: row.record_id,
+    list: row.kind === "flag_handled" ? "yours" : "handle",
+  }),
+  request: (row) => ({ kind: "request", id: row.record_id }),
+  sync_conflict: () => ({ kind: "conflicts" }),
+  pm: () => ({ kind: "notifications" }),
+  meter_reading: () => ({ kind: "notifications" }),
+};
+
+function isNotificationRecord(table: string): table is NotificationRecord {
+  return Object.hasOwn(RECORD_TARGETS, table);
+}
+
+export function recordTarget(row: NotificationView): RecordTarget {
+  return isNotificationRecord(row.record_table)
+    ? RECORD_TARGETS[row.record_table](row)
+    : { kind: "notifications" };
+}
+
+/** An asset Hum is opening once its site's asset list is in. */
+export interface PendingAsset {
+  siteId: string;
+  id: string;
+}
+
+/**
+ * What to do with a pending asset now. A site switch clears the asset list
+ * and loads the new one later, so the open waits for that list and the
+ * site's locations, then opens the row or gives up and stays on Assets.
+ */
+export function pendingAssetStep<Row extends { site_id: string }>(
+  pending: PendingAsset,
+  now: {
+    siteId: string;
+    onAssets: boolean;
+    list: "loading" | "loaded" | "failed";
+    locationsReady: boolean;
+    row: Row | undefined;
+  },
+): { kind: "wait" } | { kind: "drop" } | { kind: "open"; row: Row } {
+  if (now.siteId !== pending.siteId || !now.onAssets) return { kind: "drop" };
+  if (now.list === "loading" || !now.locationsReady) return { kind: "wait" };
+  if (now.row?.site_id === pending.siteId)
+    return { kind: "open", row: now.row };
+  return { kind: "drop" };
 }
 
 /** The feed for one filter: its rows, Hum's cursor, and how the latest ask went. */

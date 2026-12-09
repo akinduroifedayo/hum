@@ -1,7 +1,9 @@
 import { t } from "@hum/i18n/mobile";
 import { spokenParts } from "@hum/session";
+import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
+import { Section } from "../asset-types/ui";
 import { TextButton } from "../auth/ui";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
@@ -159,7 +161,8 @@ function LineRow({
         flexDirection: "row",
         alignItems: "flex-start",
         gap: 8,
-        paddingVertical: 8,
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.sm,
       }}
     >
       <View style={{ paddingTop: 2 }}>
@@ -170,7 +173,7 @@ function LineRow({
         />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <HumText type="body" color={colors.textPrimary}>
+        <HumText type="row-title" color={colors.textPrimary}>
           {line.title}
         </HumText>
         <HumText type="meta" color={colors.textSecondary}>
@@ -208,7 +211,8 @@ function LineRow({
           alignSelf: "flex-start",
           minHeight: 44,
           justifyContent: "center",
-          paddingLeft: 24,
+          // Under the line's text: the row inset, the icon and its gap.
+          paddingLeft: spacing.lg + 24,
         }}
       >
         <HumText
@@ -249,7 +253,7 @@ function Ledger({
     ? costDays(shown, timeZone)
     : [{ day: "", label: "", lines: [...shown] }];
   return (
-    <View style={{ gap: 4 }}>
+    <View style={{ gap: spacing.md }}>
       {chip ? (
         <View
           style={{
@@ -295,21 +299,13 @@ function Ledger({
             : t("mobile.cost.CostReadout.empty")}
         </HumText>
       ) : (
+        // Each day is the shared inset section: its header, then its lines.
         days.map((day) => (
-          <View key={day.day || "all"}>
-            {day.label ? (
-              <HumText
-                type="meta"
-                accessibilityRole="header"
-                color={colors.textSecondary}
-              >
-                {day.label}
-              </HumText>
-            ) : null}
+          <Section key={day.day || "all"} title={day.label || undefined}>
             {day.lines.map((line) => (
               <LineRow key={line.key} line={line} onCorrect={onCorrect} />
             ))}
-          </View>
+          </Section>
         ))
       )}
     </View>
