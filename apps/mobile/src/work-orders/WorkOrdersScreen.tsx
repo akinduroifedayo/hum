@@ -121,6 +121,7 @@ import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import type { PhoneScan } from "../labels/lookup.ts";
 import { RowPill } from "../locations/LocationRow";
 import { GuestEndDate } from "../people/GuestEndDate";
+import { OutlineButton } from "../people/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset, useSafeWidth, useTopInset } from "../shell/frame";
@@ -4159,11 +4160,21 @@ function GuestInvitePanel({
               {emailing}
             </HumText>
           ) : null}
-          <PrimaryButton
-            label={shared ? words.guestInviteShared : words.shareGuestInvite}
-            gloved
-            onPress={() => void invite.share(url).then(setShared)}
-          />
+          {/* With mail on Hum sends the invite, so the link is a backup: the
+              outline (Ink, #759). Both open the Share sheet (DESIGN.md L470). */}
+          {emailing ? (
+            <OutlineButton
+              label={shared ? words.guestInviteShared : words.copyGuestInvite}
+              icon="share"
+              onPress={() => void invite.share(url).then(setShared)}
+            />
+          ) : (
+            <PrimaryButton
+              label={shared ? words.guestInviteShared : words.copyGuestInvite}
+              gloved
+              onPress={() => void invite.share(url).then(setShared)}
+            />
+          )}
         </>
       ) : (
         <>

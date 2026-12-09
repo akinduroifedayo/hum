@@ -3132,7 +3132,7 @@ export const mobile = {
   "mobile.work-orders.copy.workOrderCopy.guestEndsOnHelp":
     "Or when their last assigned work order is closed, whichever comes first.",
   "mobile.work-orders.copy.workOrderCopy.sendGuestInvite": "Invite guest",
-  "mobile.work-orders.copy.workOrderCopy.shareGuestInvite": "Share invite link",
+  "mobile.work-orders.copy.workOrderCopy.copyGuestInvite": "Copy invite link",
   "mobile.work-orders.copy.workOrderCopy.guestEmailing":
     "Hum is emailing the invite to {email}.",
   "mobile.work-orders.copy.workOrderCopy.guestInviteShared":
