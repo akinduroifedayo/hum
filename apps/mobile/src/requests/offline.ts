@@ -118,14 +118,14 @@ export function discardQueuedRequest(
       ({ change }) =>
         change.table === "media" && change.fields.request_id === request.id,
     );
-  if (request.copyPaths) {
-    if (
-      photoCreates.some(
-        ({ change, state }) =>
-          state !== "sent" && !store.mayWithdraw(change.change_id),
-      )
+  if (
+    photoCreates.some(
+      ({ change, state }) =>
+        state !== "sent" && !store.mayWithdraw(change.change_id),
     )
-      return false;
+  )
+    return false;
+  if (request.copyPaths) {
     store.discardRequestCopy(request.id);
     return true;
   }
@@ -134,17 +134,9 @@ export function discardQueuedRequest(
   const refused = new Set(
     store.notApplied().map(({ change }) => change.change_id),
   );
-  const photos = photoCreates.map(({ change }) => change);
-  if (
-    photos.some(
-      ({ change_id }) =>
-        !refused.has(change_id) && !store.mayWithdraw(change_id),
-    )
-  )
-    return false;
-  for (const { change_id } of photos) {
-    if (refused.has(change_id)) store.discard(change_id);
-    else store.withdraw(change_id);
+  for (const { change, state } of photoCreates) {
+    if (refused.has(change.change_id)) store.discard(change.change_id);
+    else if (state !== "sent") store.withdraw(change.change_id);
   }
   store.discard(refusal.change.change_id);
   return true;
