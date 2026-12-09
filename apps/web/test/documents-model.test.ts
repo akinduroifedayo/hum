@@ -514,3 +514,16 @@ describe("a document form's send action (#438)", () => {
     assert.equal(showsSend(false, true), true);
   });
 });
+
+describe("document length words", () => {
+  it("writes the limits with a thousands comma (DESIGN.md)", () => {
+    assert.equal(
+      words.problems.too_long("note"),
+      "Use 1,000 characters or fewer.",
+    );
+    assert.equal(
+      words.problems.too_long("title"),
+      "Use 200 characters or fewer.",
+    );
+  });
+});
