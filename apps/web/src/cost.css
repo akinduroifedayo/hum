@@ -235,7 +235,9 @@ button.cost-tile:focus-visible {
   min-width: 0;
 }
 .cost-row-title {
-  font-size: 14px;
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  line-height: var(--type-row-title-line-height);
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
@@ -244,7 +246,8 @@ button.cost-tile:focus-visible {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-sm);
-  font-size: 12px;
+  font-size: var(--type-meta-size);
+  letter-spacing: var(--type-meta-tracking);
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
@@ -415,8 +418,8 @@ button.cost-tile:focus-visible {
   padding: 0;
   border: 0;
   background: none;
-  font: inherit;
-  font-size: 14px;
+  /* Size, weight and line height come from .cost-row-title. */
+  font-family: inherit;
   text-align: start;
   cursor: pointer;
 }

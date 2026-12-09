@@ -173,7 +173,7 @@ function LineRow({
         />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <HumText type="body" color={colors.textPrimary}>
+        <HumText type="row-title" color={colors.textPrimary}>
           {line.title}
         </HumText>
         <HumText type="meta" color={colors.textSecondary}>
