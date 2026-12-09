@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { workOrderCopy } from "../src/work-orders/copy.ts";
 import {
   guestFormProblem,
   guestInviteOutcome,
@@ -104,6 +105,12 @@ describe("inviting a guest from the phone", () => {
 // share button, like the web (DESIGN.md, Contractors as guests). The note
 // stops asking the Planner to send the link. Mail off is unchanged.
 describe("a guest invite with the site's mail on (#759)", () => {
+  const screen = readFileSync(
+    new URL("../src/work-orders/WorkOrdersScreen.tsx", import.meta.url),
+    "utf8",
+  );
+  const start = screen.indexOf("function GuestInvitePanel(");
+  const panel = screen.slice(start, screen.indexOf("\nexport function", start));
   const answer = (emailing: { to: string } | null) =>
     guestInviteOutcome(SERVER, {
       kind: "ok",
@@ -141,19 +148,26 @@ describe("a guest invite with the site's mail on (#759)", () => {
   });
 
   it("the screen shows the emailing line above the share button", () => {
-    const screen = readFileSync(
-      new URL("../src/work-orders/WorkOrdersScreen.tsx", import.meta.url),
-      "utf8",
-    );
-    const start = screen.indexOf("function GuestInvitePanel(");
-    const panel = screen.slice(
-      start,
-      screen.indexOf("\nexport function", start),
-    );
-    assert.match(panel, /setEmailing\(outcome\.emailing\)/);
     const line = panel.indexOf("{emailing ? (");
-    const share = panel.indexOf("words.shareGuestInvite");
+    const share = panel.indexOf("words.copyGuestInvite");
     assert.ok(line > 0, "the panel renders the emailing line");
     assert.ok(line < share, "the line sits above the share button");
+  });
+
+  // Ink on #763: with mail on Hum sends the invite, so the link is a backup:
+  // outline, full width. Mail off keeps the filled primary. Label is
+  // `Copy invite link` in both (DESIGN.md L470); it opens the Share sheet.
+  it("with mail on the button is the outline, with mail off the filled primary, both Copy invite link", () => {
+    assert.equal(workOrderCopy.copyGuestInvite, "Copy invite link");
+    assert.equal(workOrderCopy.guestInviteShared, "Invite link shared");
+    assert.ok(
+      !("shareGuestInvite" in workOrderCopy),
+      "no Share invite link label",
+    );
+    assert.match(panel, /emailing \? \(\s*<OutlineButton/);
+    assert.match(
+      panel,
+      /\) : \(\s*<PrimaryButton[\s\S]*?words\.copyGuestInvite/,
+    );
   });
 });
