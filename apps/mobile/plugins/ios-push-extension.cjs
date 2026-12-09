@@ -108,7 +108,11 @@ const quoted = (value) => `"${value}"`;
 
 /** Adds the extension target to the app's Xcode project once. */
 function addExtensionTarget(project, bundleId) {
-  if (project.pbxTargetByName(TARGET)) return;
+  // addTarget writes the name quoted, and keeps the quotes in the comment
+  // pbxTargetByName reads; Xcode writes it bare.
+  if (project.findTargetKey(TARGET) || project.findTargetKey(quoted(TARGET))) {
+    return;
+  }
   const app = appBuildSettings(project, bundleId);
   const objects = project.hash.project.objects;
   // addTarget links the target to the app only when these sections exist.
