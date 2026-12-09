@@ -73,7 +73,17 @@ export function Avatar({
 }
 
 export function AccessPill({ access }: { access: PersonDetail["access"] }) {
-  return <span className="access-pill">{peopleCopy.accessStates[access]}</span>;
+  const icon = {
+    active: "check-circle",
+    invited: "person-plus",
+    ended: "lock",
+  } as const;
+  return (
+    <span className="access-pill">
+      <Icon id={icon[access]} size={iconSize.compact} />
+      {peopleCopy.accessStates[access]}
+    </span>
+  );
 }
 
 function RoleChips({

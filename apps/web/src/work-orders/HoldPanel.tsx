@@ -216,7 +216,10 @@ export function TimeWorkedStrip({
             {strip.lateEntries.map((entry) => (
               <li key={entry.reviewId} className="wo-time-late-row">
                 <span>{words.lateTimeRow(entry.name, entry.detail)}</span>
-                <span className="wo-pill is-amber">{entry.statusText}</span>
+                <span className="wo-pill is-amber">
+                  <Icon id="warning" size={14} />
+                  {entry.statusText}
+                </span>
               </li>
             ))}
           </ul>
