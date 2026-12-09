@@ -66,7 +66,8 @@ export function createMailDispatcher({
           await lockSiteMail(client, claim.site_id);
           await client.query(
             `WITH interrupted AS (
-               UPDATE mail_delivery d SET outcome = 'failed', failure_reason = 'interrupted'
+               UPDATE mail_delivery d SET outcome = 'failed', failure_reason = 'interrupted',
+                 may_have_left = true
                FROM mail_queue q
                WHERE d.id = $1 AND q.delivery_id = d.id AND d.outcome = 'sent'
                  AND q.next_attempt_at IS NOT NULL

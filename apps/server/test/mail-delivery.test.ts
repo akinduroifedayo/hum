@@ -357,3 +357,79 @@ test("turning mail off while a crashed claim is being recovered still drops the 
     queued: false,
   });
 });
+
+test("an email that may have left stays uncertain after a refused retry, so turn-off never calls it Not sent (#705)", async (t) => {
+  const harness = await startSyncHarness();
+  t.after(() => harness.close());
+  const { admin, appPool, pool } = harness;
+  const site = await harness.createSite("Sample Plant", []);
+  const key = Buffer.alloc(32, 8);
+  const setup = createMailSetup({
+    pool: appPool,
+    secretKey: key,
+    sendTest: async () => null,
+  });
+  assert.ok(
+    "status" in
+      (await setup.save(admin, site.id, {
+        host: "smtp.example.test",
+        port: 587,
+        security: "starttls",
+        from_name: "Sample Maintenance",
+        from_address: "maintenance@example.test",
+      })),
+  );
+  const id = randomUUID();
+  assert.equal(
+    await withActor(appPool, admin, ({ client }) =>
+      enqueueMail(client, key, {
+        id,
+        siteId: site.id,
+        event: "invite",
+        recipientAddress: "person@example.test",
+        message: { subject: "Sample", text: "synthetic-link-token" },
+      }),
+    ),
+    true,
+  );
+  // Attempt 1 reached SMTP, which may have accepted it, but its finish was
+  // lost: the claim is still `sent` past its lease.
+  assert.ok(await beginMailAttempt(appPool, site.id, id));
+  await pool.query(
+    "UPDATE mail_delivery SET last_attempt_at = now() - interval '11 minutes' WHERE id = $1",
+    [id],
+  );
+  const dispatcher = createMailDispatcher({
+    pool: appPool,
+    secretKey: key,
+    maySend: async () => true,
+    // The retry is refused at MAIL FROM.
+    send: async () => ({ reason: "sender", code: 550 }),
+  });
+  await dispatcher.dispatch();
+  const retried = await pool.query(
+    `SELECT d.attempt_count, d.failure_reason, q.next_attempt_at IS NOT NULL AS waiting
+     FROM mail_delivery d JOIN mail_queue q ON q.delivery_id = d.id WHERE d.id = $1`,
+    [id],
+  );
+  assert.deepEqual(retried.rows[0], {
+    attempt_count: 2,
+    failure_reason: "sender",
+    waiting: true,
+  });
+
+  const off = await setup.turnOff(admin, site.id);
+  assert.ok("dropped" in off);
+  assert.equal(off.dropped, 0);
+  const { rows } = await pool.query(
+    `SELECT d.outcome, q.next_attempt_at IS NOT NULL AS waiting,
+       q.payload_ciphertext IS NOT NULL AS queued
+     FROM mail_delivery d JOIN mail_queue q ON q.delivery_id = d.id WHERE d.id = $1`,
+    [id],
+  );
+  assert.deepEqual(rows[0], {
+    outcome: "failed",
+    waiting: false,
+    queued: false,
+  });
+});

@@ -158,7 +158,7 @@ export async function countWaitingMail(
   const { rows } = await db.query<{ count: number }>(
     `SELECT count(*)::int AS count FROM mail_delivery d JOIN mail_queue q ON q.delivery_id = d.id
      WHERE d.site_id = $1 AND (d.outcome IS NULL OR d.outcome = 'failed')
-       AND d.failure_reason IS DISTINCT FROM 'interrupted'
+       AND NOT d.may_have_left
        AND q.next_attempt_at IS NOT NULL`,
     [siteId],
   );
@@ -167,8 +167,9 @@ export async function countWaitingMail(
 
 /**
  * In the same transaction as turning off the site's setup. In-flight SMTP stays
- * observable. Waiting mail stops either way, but an interrupted email may have
- * left, so it keeps saying so rather than reading Not sent.
+ * observable. Waiting mail stops either way, but an email whose earlier attempt
+ * may have left keeps its last result rather than reading Not sent, even after
+ * a later attempt failed.
  */
 export async function dropWaitingMail(
   db: PoolClient,
@@ -176,7 +177,7 @@ export async function dropWaitingMail(
 ): Promise<number> {
   const { rows } = await db.query<{ dropped: number }>(
     `WITH waiting AS (
-       SELECT d.id, d.failure_reason IS NOT DISTINCT FROM 'interrupted' AS uncertain
+       SELECT d.id, d.may_have_left AS uncertain
        FROM mail_delivery d JOIN mail_queue q ON q.delivery_id = d.id
        WHERE d.site_id = $1 AND (d.outcome IS NULL OR d.outcome = 'failed')
          AND q.next_attempt_at IS NOT NULL
