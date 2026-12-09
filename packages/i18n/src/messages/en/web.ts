@@ -3543,10 +3543,7 @@ export const web = {
     "Hum couldn’t save this. Try again.",
   "web.schedule-copy.scheduleCopy.loading": "Loading crews and shifts",
   "web.schedule-copy.scheduleCopy.loadFailed": "Couldn’t load crews and shifts",
-  "web.schedule-copy.scheduleCopy.loadFailedBody":
-    "Hum couldn’t load crews and shifts. Try again.",
-  "web.schedule-copy.scheduleCopy.tryAgain": "Try again",
-  "web.schedule-copy.scheduleCopy.noConnection": "No connection",
+  "web.schedule-copy.scheduleCopy.loadOfflineBody": "Connect to Hum to load crews and shifts.",
   "web.schedule-copy.scheduleCopy.offlineBody":
     "Connect to change crews and shifts. You can still read them here.",
   "web.shell-model.modules.label": "Work orders",

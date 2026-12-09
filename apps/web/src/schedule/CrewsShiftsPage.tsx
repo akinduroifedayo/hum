@@ -18,7 +18,6 @@ import {
   useState,
 } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
-import { SheetNote } from "../auth/Field.tsx";
 import type { ScheduleApi, ScheduleFailure } from "../schedule-api.ts";
 import { scheduleCopy as words } from "../schedule-copy.ts";
 import {
@@ -53,10 +52,12 @@ import {
   toggleMember,
 } from "../schedule-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed, OfflineNote } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { siteTimeZoneName } from "../site-fields.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
+import { statesCopy } from "../states-copy.ts";
 
 export interface CrewsShiftsPageProps {
   session: Session;
@@ -284,15 +285,7 @@ export function CrewsShiftsPage({
           </nav>
         </header>
         <div className="sites-body ai-body">
-          {setup && !online ? (
-            <div className="sites-banner" role="status">
-              <Icon id="wifi-off" size={16} />
-              <div>
-                <p className="sites-banner-title">{words.noConnection}</p>
-                <p>{words.offlineBody}</p>
-              </div>
-            </div>
-          ) : null}
+          {setup && !online ? <OfflineNote body={words.offlineBody} /> : null}
           <div className="sites-title">
             <h1 className="hum-type-title-page">{words.crewsAndShifts}</h1>
             <p className="hum-type-body">{words.scope(site.name)}</p>
@@ -310,22 +303,15 @@ export function CrewsShiftsPage({
           ) : null}
           {load.kind === "failed" ? (
             <div className="ai-section">
-              <SheetNote
-                tone="neutral"
-                icon={online ? "alert" : "wifi-off"}
+              <LoadFailed
                 title={words.loadFailed}
-                body={online ? words.loadFailedBody : words.offlineBody}
-              />
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary ai-retry"
-                onClick={() => {
+                body={online ? statesCopy.serverBody : words.loadOfflineBody}
+                offline={!online}
+                onRetry={() => {
                   setLoad({ kind: "loading" });
                   fetchSetup();
                 }}
-              >
-                {words.tryAgain}
-              </button>
+              />
             </div>
           ) : !setup ? (
             <div
