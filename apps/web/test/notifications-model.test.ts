@@ -346,6 +346,21 @@ describe("opening the record", () => {
       ),
       { kind: "request", id: "r1" },
     );
+    assert.deepEqual(
+      recordTarget(
+        row({
+          record_table: "request",
+          record_id: "r1",
+          kind: "mentioned",
+          comment_id: "c0ffee00-0000-4000-8000-000000000001",
+        }),
+      ),
+      {
+        kind: "request",
+        id: "r1",
+        commentId: "c0ffee00-0000-4000-8000-000000000001",
+      },
+    );
   });
 
   it("sends conflicts to the inbox and records without a screen to the list", () => {

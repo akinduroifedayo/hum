@@ -279,7 +279,8 @@ export type RecordTarget =
   | { kind: "asset"; id: string }
   /** The flag itself; its list when the flag can't be found. */
   | { kind: "equipment_flag"; id: string; list: "handle" | "yours" }
-  | { kind: "request"; id: string }
+  /** A mention's row lands on its comment (#706); `commentId` is absent otherwise. */
+  | { kind: "request"; id: string; commentId?: string }
   | { kind: "conflicts" }
   /** No web screen opens this record yet: the full notifications list. */
   | { kind: "notifications" };
@@ -297,7 +298,11 @@ const RECORD_TARGETS: {
     id: row.record_id,
     list: row.kind === "flag_handled" ? "yours" : "handle",
   }),
-  request: (row) => ({ kind: "request", id: row.record_id }),
+  request: (row) => ({
+    kind: "request",
+    id: row.record_id,
+    ...(row.comment_id ? { commentId: row.comment_id } : {}),
+  }),
   sync_conflict: () => ({ kind: "conflicts" }),
   pm: () => ({ kind: "notifications" }),
   meter_reading: () => ({ kind: "notifications" }),
