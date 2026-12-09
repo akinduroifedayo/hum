@@ -243,7 +243,7 @@ describe("type page", () => {
 
   it("says exactly what removing a used field keeps", () => {
     const impact = removeImpact(type(), field());
-    assert.equal(impact.heading, 'Remove "Belt speed" from Conveyor?');
+    assert.equal(impact.heading, "Remove “Belt speed” from Conveyor?");
     assert.equal(
       impact.impact,
       "118 of 142 Conveyor assets have a saved value",
@@ -299,7 +299,7 @@ describe("type page", () => {
       removedAt: null,
     };
     assert.deepEqual(activityChanges(entry("add-field", null, speed)), [
-      'Added field "Belt speed"',
+      "Added field “Belt speed”",
     ]);
     assert.deepEqual(
       activityChanges(
@@ -308,7 +308,7 @@ describe("type page", () => {
           removedAt: "2026-12-02T00:00:00Z",
         }),
       ),
-      ['Removed field "Belt speed" · Saved values kept'],
+      ["Removed field “Belt speed” · Saved values kept"],
     );
     assert.deepEqual(
       activityChanges(
@@ -319,8 +319,8 @@ describe("type page", () => {
         }),
       ),
       [
-        'Renamed field "Belt speed" → "Line speed"',
-        '"Line speed" is now required on new assets',
+        "Renamed field “Belt speed” → “Line speed”",
+        "“Line speed” is now required on new assets",
       ],
     );
     assert.deepEqual(
@@ -349,7 +349,7 @@ describe("type page", () => {
           { name: "Washdown station", drawing: "04" },
         ),
       ),
-      ['Name: "Washer" → "Washdown station"', "Icon: Generic icon → Conveyor"],
+      ["Name: “Washer” → “Washdown station”", "Icon: Generic icon → Conveyor"],
     );
     assert.deepEqual(activityChanges(entry("archive", null, null)), []);
   });
