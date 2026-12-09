@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   guestFormProblem,
@@ -95,5 +96,64 @@ describe("inviting a guest from the phone", () => {
     const call = sent as { url: string; init: RequestInit } | null;
     assert.equal(call?.url, `${SERVER}/api/sites/site-1/guests`);
     assert.equal(call?.init.method, "POST");
+  });
+});
+
+// #759 (#413 follow-up): with the site's mail on, the phone guest invite
+// shows `Hum is emailing the invite to <email>.` under the form, above the
+// share button, like the web (DESIGN.md, Contractors as guests). The note
+// stops asking the Planner to send the link. Mail off is unchanged.
+describe("a guest invite with the site's mail on (#759)", () => {
+  const answer = (emailing: { to: string } | null) =>
+    guestInviteOutcome(SERVER, {
+      kind: "ok",
+      value: {
+        guest: KAI,
+        link: {
+          kind: "invite",
+          token: "FAKE-INVITE-TOKEN",
+          expires_at: "2026-12-14T00:00:00Z",
+        },
+        emailing,
+      },
+    });
+
+  it("says Hum is emailing the invite, and the note asks for no sharing", () => {
+    const on = answer({ to: "kai@northside.example" });
+    assert.equal(on.kind, "invited");
+    if (on.kind !== "invited") return;
+    assert.equal(
+      on.emailing,
+      "Hum is emailing the invite to kai@northside.example.",
+    );
+    assert.equal(on.note, "Kai Brandt is invited and ticked.");
+  });
+
+  it("with mail off, keeps the share note and no emailing line", () => {
+    const off = answer(null);
+    assert.equal(off.kind, "invited");
+    if (off.kind !== "invited") return;
+    assert.equal(off.emailing, null);
+    assert.equal(
+      off.note,
+      "Kai Brandt is invited and ticked. Share the link so they can set a password.",
+    );
+  });
+
+  it("the screen shows the emailing line above the share button", () => {
+    const screen = readFileSync(
+      new URL("../src/work-orders/WorkOrdersScreen.tsx", import.meta.url),
+      "utf8",
+    );
+    const start = screen.indexOf("function GuestInvitePanel(");
+    const panel = screen.slice(
+      start,
+      screen.indexOf("\nexport function", start),
+    );
+    assert.match(panel, /setEmailing\(outcome\.emailing\)/);
+    const line = panel.indexOf("{emailing ? (");
+    const share = panel.indexOf("words.shareGuestInvite");
+    assert.ok(line > 0, "the panel renders the emailing line");
+    assert.ok(line < share, "the line sits above the share button");
   });
 });
