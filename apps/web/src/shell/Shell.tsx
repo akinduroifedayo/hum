@@ -568,13 +568,14 @@ export function Shell({
                     : "assets"
                   : page;
   // The tray's Mail service meta (#413): read while a tray page shows; the
-  // mail page itself reports every answer through onMailStatus.
+  // mail page itself reports every answer through onMailStatus, and a failed
+  // load there (offline before the settings load) clears it: setup unknown.
   const [mailTray, setMailTray] = useState<{
     siteId: string;
     meta: string | null;
   } | null>(null);
   const onMailStatus = useCallback(
-    (view: MailServiceView) =>
+    (view: MailServiceView | null) =>
       setMailTray({ siteId: site.id, meta: mailServiceTray(view) }),
     [site.id],
   );

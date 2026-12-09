@@ -57,8 +57,11 @@ export interface MailServicePageProps {
     Parameters<typeof SettingsTray>[0],
     "current" | "organisation" | "siteName" | "count" | "notify" | "onClose"
   >;
-  /** Every answer that changes the status, so the tray meta follows. */
-  onStatus: (view: MailServiceView) => void;
+  /**
+   * Every answer that changes the status, so the tray meta follows; null when
+   * the load failed and the setup isn't known, so the tray shows no meta.
+   */
+  onStatus: (view: MailServiceView | null) => void;
   onOpenDeliveryLog?: () => void;
   /** Typed edits, a typed password included; the Shell asks before leaving (#669). */
   onDirty: (dirty: boolean) => void;
@@ -179,6 +182,7 @@ export function MailServicePage({
         return;
       }
       onFailure(result.error);
+      status.current(null);
       dispatch({ type: "loadFailed" });
     });
   }, [api, site.id, onFailure]);
