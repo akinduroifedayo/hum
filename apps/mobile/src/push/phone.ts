@@ -85,6 +85,7 @@ const androidWake: WakeIo = {
     }).wake(wakeId);
     return answer.kind === "ok" ? answer.value : null;
   },
+  session: async () => (await loadSaved()).token?.token ?? null,
   presented: async () =>
     (await Notifications.getPresentedNotificationsAsync()).map((n) => ({
       identifier: n.request.identifier,
@@ -297,8 +298,9 @@ export function usePushRegistration({
 
 /**
  * Sign-out: ends this phone's push device with the still-valid token, best
- * effort and briefly, then takes the session from the iOS extension. Hum
- * also ends the device with the session, so a lost DELETE leaves nothing.
+ * effort and briefly, then deletes the sealed-text key and takes the session
+ * from the iOS extension. Hum also ends the device with the session, so a
+ * lost DELETE leaves nothing.
  */
 export async function endPush(
   platform: PushPlatform,

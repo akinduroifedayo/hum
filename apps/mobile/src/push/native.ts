@@ -12,7 +12,11 @@ export interface HumPushNative {
   openSealed(wakeId: string, ciphertext: string): Promise<string>;
   /** Lets the iOS extension fetch with this session. Android reads the app's own sign-in. */
   setWakeAccess(server: string, token: string): Promise<void>;
-  /** Sign-out: on iOS also deletes the key, since the extension runs without the app. */
+  /**
+   * Sign-out: deletes the sealed-text key, so nothing sealed to it opens
+   * again (the next `sealedKey()` makes a new one), and on iOS takes the
+   * session from the extension.
+   */
   clearWakeAccess(): Promise<void>;
 }
 

@@ -56,6 +56,18 @@ final class SealedKeyStore {
     return SealedBox.open(sealed, wakeId, key);
   }
 
+  /**
+   * Sign-out: forgets the key pair and the Keystore key that wraps it, so text
+   * a server that missed the sign-out still seals opens nowhere. The next
+   * {@link #publicKey} makes a new pair.
+   */
+  static synchronized void clear(Context context) throws GeneralSecurityException, IOException {
+    prefs(context).edit().remove(PUBLIC_KEY).remove(PRIVATE_KEY).commit();
+    KeyStore keyStore = KeyStore.getInstance(KEYSTORE);
+    keyStore.load(null);
+    if (keyStore.containsAlias(WRAP_ALIAS)) keyStore.deleteEntry(WRAP_ALIAS);
+  }
+
   private static SharedPreferences prefs(Context context) {
     return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
   }

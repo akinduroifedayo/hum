@@ -19,9 +19,9 @@ class HumPushModule : Module() {
       SealedKeyStore.open(context, wakeId, ciphertext)
     }
 
-    // No-ops: Android's background task fetches with the app's own saved sign-in.
+    // A no-op: Android's background task fetches with the app's own saved sign-in.
     AsyncFunction("setWakeAccess") { _: String, _: String -> }
 
-    AsyncFunction("clearWakeAccess") { }
+    AsyncFunction("clearWakeAccess") { SealedKeyStore.clear(context) }
   }
 }

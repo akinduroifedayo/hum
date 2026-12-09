@@ -267,6 +267,24 @@ export function posting(
   return PLANS[moment][shown.kind](shown, wakeId, presented);
 }
 
+/**
+ * Signed out while the text was on its way: no record text goes up. The
+ * placeholder takes its place unless one already shows, and late text leaves
+ * this wake's placeholder as it is.
+ */
+export function signedOutPosting(
+  wakeId: string,
+  moment: Moment,
+  presented: readonly Presented[],
+): Posting {
+  return moment === "in_time" && !placeholderUp(presented)
+    ? {
+        dismiss: null,
+        post: notificationRequest({ kind: "placeholder" }, wakeId, false),
+      }
+    : NOTHING;
+}
+
 // ---------------------------------------------------------------------------
 // Tapping it
 

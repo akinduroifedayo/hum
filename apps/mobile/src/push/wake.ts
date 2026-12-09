@@ -1,10 +1,12 @@
 import { type PushWake, parsePushData } from "@hum/session";
 import {
   decide,
+  type Moment,
   type Posting,
   type Presented,
   posting,
   type Shown,
+  signedOutPosting,
 } from "./receive.ts";
 
 /**
@@ -49,6 +51,8 @@ export interface WakeIo {
   open(wakeId: string, sealed: string): Promise<string | null>;
   /** The wake answer's body from the phone's own server; null without one. */
   fetch(wakeId: string): Promise<unknown>;
+  /** The saved sign-in's token, null when signed out; asked as the wake starts and just before text goes up. */
+  session(): Promise<string | null>;
   presented(): Promise<Presented[]>;
   show(posting: Posting): Promise<void>;
 }
@@ -83,26 +87,38 @@ async function within(text: Promise<Shown>, ms: number): Promise<Shown | null> {
   }
 }
 
+/**
+ * Reads the tray, then shows what it allows. A sign-out that came while the
+ * text was on its way wins: no record text goes up after it, nor after a
+ * sign-in as anyone since the wake came (`session` is the sign-in it came to).
+ */
+async function deliver(
+  shown: Shown,
+  wakeId: string,
+  moment: Moment,
+  session: string | null,
+  io: WakeIo,
+): Promise<void> {
+  const presented = await io.presented();
+  const stillSignedIn =
+    session !== null && (await io.session().catch(() => null)) === session;
+  await io.show(
+    shown.kind === "text" && !stillSignedIn
+      ? signedOutPosting(wakeId, moment, presented)
+      : posting(shown, wakeId, moment, presented),
+  );
+}
+
 export async function receiveWake(
   wake: PushWake,
   io: WakeIo,
   wait: typeof WAKE_WAIT_MS = WAKE_WAIT_MS,
 ): Promise<void> {
+  const session = await io.session().catch(() => null);
   const text = textFor(wake, io);
   const shown = await within(text, wait.inTime);
-  if (shown) {
-    await io.show(posting(shown, wake.wakeId, "in_time", await io.presented()));
-    return;
-  }
-  await io.show(
-    posting(
-      { kind: "placeholder" },
-      wake.wakeId,
-      "in_time",
-      await io.presented(),
-    ),
-  );
+  if (shown) return deliver(shown, wake.wakeId, "in_time", session, io);
+  await deliver({ kind: "placeholder" }, wake.wakeId, "in_time", session, io);
   const late = await within(text, wait.late);
-  if (late)
-    await io.show(posting(late, wake.wakeId, "late", await io.presented()));
+  if (late) await deliver(late, wake.wakeId, "late", session, io);
 }
