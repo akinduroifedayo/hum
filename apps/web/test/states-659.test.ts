@@ -1,0 +1,182 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { t } from "@hum/i18n/web";
+
+// DESIGN.md Empty, Loading, Error and Offline (with Plate illustrations), on
+// the web pages #659, #661, #662, #664, #668 and #677 name. The blocks live in
+// shell/States.tsx; these checks read the pages' source, since tests can't
+// import .tsx.
+
+const read = (path: string) =>
+  readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
+
+/** Every `Try again` button on these pages goes through the shared block. */
+const retryButton =
+  /<button[^>]*>\s*(?:<Icon[^>]*\/>\s*)?\{[^}]*\.(?:tryAgain|retry)\}\s*<\/button>/;
+
+describe("Error: pill, title, body and Try again with the sync icon (#662, #664, #677)", () => {
+  const states = read("shell/States.tsx");
+
+  it("draws the pill, the sync icon and the offline glyph in one place", () => {
+    assert.match(states, /export function LoadFailed\(/);
+    assert.match(states, /export function TryAgain\(/);
+    assert.match(states, /hum-pill is-redline/);
+    assert.match(states, /<Icon id="refresh" size=\{14\} \/>/);
+    // The no-connection glyph only when offline (#677).
+    assert.match(states, /offline \? \(\s*<Icon id="wifi-off"/);
+  });
+
+  for (const page of [
+    "ai/AiSettingsPage.tsx",
+    "priority/PrioritySettingsPage.tsx",
+    "cost/CostSection.tsx",
+    "conflicts/ConflictInboxPage.tsx",
+    "notifications/NotificationList.tsx",
+    "shell/WorkSheet.tsx",
+    "work-orders/WorkOrdersPage.tsx",
+    "asset-types/AssetTypesPage.tsx",
+    "labour/LabourSettingsPage.tsx",
+  ]) {
+    it(`${page} shows its load error through LoadFailed`, () => {
+      const source = read(page);
+      assert.match(source, /<LoadFailed\b/);
+      assert.doesNotMatch(source, retryButton);
+    });
+  }
+
+  for (const page of [
+    "close-out/CloseOutSettingsPage.tsx",
+    "hold-reasons/HoldReasonsPage.tsx",
+    "guest/GuestShell.tsx",
+    "notifications/NotificationSettingsPage.tsx",
+  ]) {
+    it(`${page} uses the shared Try again`, () => {
+      const source = read(page);
+      assert.match(source, /<(?:TryAgain|LoadFailed)\b/);
+      assert.doesNotMatch(source, retryButton);
+    });
+  }
+
+  it("AI and Priority no longer say a save failed, or show the offline icon online", () => {
+    for (const page of ["ai/AiSettingsPage.tsx", "priority/PrioritySettingsPage.tsx"]) {
+      const source = read(page);
+      assert.doesNotMatch(source, /icon="wifi-off"\s+title=\{\w+\.loadFailed\}/);
+      assert.match(source, /loadFailureBody\(online\)/);
+    }
+  });
+
+  it("Notifications drops the inline link", () => {
+    assert.doesNotMatch(read("notifications/NotificationList.tsx"), /notif-link/);
+  });
+});
+
+describe("Loading: static skeleton on the first online load (#661)", () => {
+  for (const page of [
+    "close-out/CloseOutSettingsPage.tsx",
+    "hold-reasons/HoldReasonsPage.tsx",
+    "labour/LabourSettingsPage.tsx",
+    "notifications/NotificationSettingsPage.tsx",
+  ]) {
+    it(`${page} shows a skeleton, not Loading… text`, () => {
+      const source = read(page);
+      assert.match(source, /<SkeletonLines\b/);
+      assert.doesNotMatch(source, /web\.labour\.loading"\)|words\.loading\}|CloseOutSettingsPage\.CloseOutSettingsPage"\)|HoldReasonsPage\.HoldReasonsPage"\)/);
+    });
+  }
+
+  it("draws 12px bars on the tray colour, radius 6", () => {
+    const css = read("states.css");
+    const rule = css.slice(css.indexOf(".hum-skeleton {"));
+    assert.match(rule, /height: 12px;/);
+    assert.match(rule, /border-radius: var\(--radius-status\);/);
+    assert.match(rule, /background: var\(--bg-tray\);/);
+    assert.match(read("main.tsx"), /import "\.\/states\.css";/);
+  });
+});
+
+describe("Offline: the neutral note with the glyph and No connection (#668)", () => {
+  for (const page of [
+    "notifications/NotificationSettingsPage.tsx",
+    "labour/LabourSettingsPage.tsx",
+    "guest/GuestShell.tsx",
+  ]) {
+    it(`${page} uses OfflineNote`, () => {
+      assert.match(read(page), /<OfflineNote\b/);
+    });
+  }
+
+  it("the glyph is amber in light and secondary in dark", () => {
+    const css = read("states.css");
+    assert.match(css, /\.state-offline-glyph \{[^}]*color: var\(--signal-amber\);/);
+    assert.match(css, /\[data-theme="dark"\] \.state-offline-glyph \{[^}]*color: var\(--text-secondary\);/);
+  });
+
+  it("titles say No connection, with no full stop", () => {
+    assert.equal(t("web.states.noConnection"), "No connection");
+  });
+});
+
+describe("Empty (whole view) (#659)", () => {
+  it("a new site's Assets view shows the Plate scene, light only", () => {
+    const sheet = read("shell/WorkSheet.tsx");
+    assert.match(sheet, /<EmptyView\s+art="plate"/);
+    const css = read("states.css");
+    assert.match(css, /\[data-theme="dark"\] \.state-plate \{\s*display: none;/);
+    assert.match(
+      css,
+      /:root:not\(\[data-theme="light"\]\) \.state-plate \{\s*display: none;/,
+    );
+    assert.match(read("shell/States.tsx"), /plateScenes\.emptyLight/);
+  });
+
+  it("the Conflict Inbox empty is the emerald check tile, with no 0 chip", () => {
+    const inbox = read("conflicts/ConflictInboxPage.tsx");
+    assert.doesNotMatch(inbox, /inbox-zero/);
+    assert.match(inbox, /art=\{\{ icon: "check-circle", tone: "clear" \}\}/);
+  });
+
+  it("a work order search with no match is text only, with Clear search", () => {
+    const page = read("work-orders/WorkOrdersPage.tsx");
+    const tray = page.slice(page.indexOf('className="tray-empty-hint"'));
+    assert.match(tray.slice(0, 600), /words\.clearSearch/);
+    const list = page.slice(page.indexOf("rows.length === 0 ? ("));
+    assert.match(list.slice(0, 300), /searched \|\| filtered \? null : \(\s*<Icon id="check-circle"/);
+  });
+});
+
+describe("copy (#664, #677, #668)", () => {
+  it("names what didn’t load as Couldn’t load …, with no full stop", () => {
+    assert.equal(t("web.cost-copy.costCopy.loadFailedTitle"), "Couldn’t load cost");
+    assert.equal(
+      t("web.notifications-copy.notificationsCopy.loadFailedTitle"),
+      "Couldn’t load notifications",
+    );
+    assert.equal(t("web.assets-copy.assetsCopy.listFailedTitle"), "Couldn’t load assets");
+    assert.equal(
+      t("web.locations-copy.locationsCopy.loadFailedTitleV2"),
+      "Couldn’t load locations",
+    );
+    assert.equal(t("web.triage-copy.triageCopy.loadFailedTitleV2"), "Couldn’t load requests");
+    assert.equal(t("web.labour.loadFailedTitle"), "Couldn’t load labour and cost");
+    assert.equal(t("web.states.loadFailed"), "Load failed");
+  });
+
+  it("an online settings load error says the server failed, not a save", () => {
+    const server = "Hum couldn’t reach the server. Nothing was changed.";
+    assert.equal(t("web.states.serverBody"), server);
+    assert.equal(t("web.ai-copy.aiCopy.loadOfflineBody"), "Connect to Hum to load AI settings.");
+    assert.equal(
+      t("web.priority-copy.priorityCopy.loadOfflineBody"),
+      "Connect to Hum to load priority settings.",
+    );
+  });
+
+  it("offline notes don't repeat No connection in the body", () => {
+    assert.equal(
+      t("web.labour.offlineBody"),
+      "Connect to Hum to load settings, save changes or export.",
+    );
+    assert.equal(t("web.states.reconnectWorkOrders"), "Reconnect to see your work orders.");
+  });
+});
