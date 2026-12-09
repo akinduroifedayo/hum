@@ -141,7 +141,7 @@ Hum ships by pstack's **Shipping** and **Autopilot-full** playbooks (`poteto-mod
 3. **One independent verdict.** A fresh verifier that wrote none of the code runs the change the way a user would, on the surface it changes (web, or the server API), and posts `PASS`, `PASS+NOTES` or `FAIL` with the head SHA and the model that ran it, as the comment's first line: `FAIL · <sha>`. Green tests are not a verdict. Wording-only changes need no verifier; the owner posts `Wording-only · <sha>` instead.
 4. **PRs labeled `formal-model`** (sync, status rules, stock, schedules) also run [verify-sync-model](.agents/skills/verify-sync-model/SKILL.md) on the head that will land. When the change reshapes code the model covers, run pstack `maintain-formal-verification-skill` first so the model describes the code as it is. Post the result with the SHA.
 5. **A verdict survives a rebase when `git patch-id` is unchanged** (Shipping step 3). A minor fix after the verdict gets one verifier at the new head, not a new full pass.
-6. **Merge** the verified PRs in order, one at a time (`gh pr merge --squash --match-head-commit <sha>`). Rebase first only when `main`'s new changes can affect the patch. Run the gate on `main` after merging, without holding up the next merge. A real failure on `main` stops merges until it's fixed.
+6. **Merge** the verified PRs in order, one at a time (`gh pr merge --squash --match-head-commit <sha>`). Rebase first only when `main`'s new changes can affect the patch. Run the gate on each new `main` and post its `Post-merge main gate PASS` receipt with the full commit SHA on the merged PR. That gate must finish and pass before the next merge. A real failure on `main` stops merges until it's fixed.
 
 ### Every major feature
 
@@ -169,7 +169,7 @@ One Mac runs every bot. Limits in [MACHINE-LOAD.md](</Users/ifedayoakinduro/Open
 - at most two heavy jobs on the whole Mac at a time (Ife, 2026-12-06): full gates, or a phone session held from booting the device to shutting it down. Only one phone device runs at a time (`hum-lock` device lock), so the second heavy job is a gate. The memory floor still applies;
 - `SLOT_WHAT="hum#<pr> <step>" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <cmd>` for heavy work and `slot run medium` for installs, dev servers and captures;
 - put Hum builds, dependency trees and scratch work under `/Volumes/Expansion/Development/Build/`, with Xcode DerivedData in `Hum-DerivedData/` there;
-- `node scripts/hum-lock.mjs` keeps merges one at a time (`wait merge` / `release merge`); hold it only for rebase, gate and merge.
+- `node scripts/hum-lock.mjs` keeps merges one at a time (`acquire merge` / `release merge`). Hold it only for the merge. Acquisition refuses while a main gate occupies a machine slot or the current remote `main` lacks a PASS receipt. If a gate passed but its receipt cannot be read from the merged PR, pass its verified full SHA as `--main-gated <sha>`.
 
 ## Rules and what enforces them
 
@@ -189,4 +189,5 @@ The only table of Hum's check rules: each rule and what fails when it is broken.
 | Web CSS reads only custom properties a token, a stylesheet or web code defines (an unset `var(--x)` renders as nothing, so a gap or padding silently becomes 0) | `pnpm lint` (`scripts/css-vars.mjs`; a `var(--x, fallback)` is allowed); `pnpm test:scripts` (`scripts/css-vars.test.mjs`) | #481 (`--space-xs` in five sheets) |
 | A Markdown-only PR runs every test that reads Markdown | `scripts/gate.mjs` finds them in the source (`markdownTests` in `scripts/gate-rules.mjs`); the full gate's Markdown-read guard (`scripts/md-read-guard.mjs`) fails a test that reads Markdown the scan can't see. `pnpm test` (`scripts/gate.test.mjs`) | #405 (failed `roles.test.ts`), #441's hand-kept list (left out `packages/db/test/asset-types.test.ts`) |
 | The full gate runs only on the PR's head, after an independent PASS names it or its patch | `scripts/gate.mjs` refuses before running and won't post a result for a head that moved; `scripts/gate.test.mjs` replays #397 | #397 (gates at `b953b0e`, `c116252`, `36fbc33` superseded), #386 |
+| Each post-merge main gate passes before the next merge | `scripts/hum-lock.mjs` checks active slots and the current remote main receipt before granting the merge lock; `scripts/hum-lock.test.mjs` covers refusals and success | #619 |
 | After two FAIL verdicts, the next round attacks the premise (poteto-mode) | `scripts/gate.mjs` refuses until a comment with `Premise:`, `Test:` and `Seat:` lines follows the latest FAIL. It checks the step was recorded, not that it was done well | #397 (8 FAILs), #430 (7), #432 (8), #375 (5) |

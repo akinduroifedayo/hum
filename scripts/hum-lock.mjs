@@ -1,11 +1,12 @@
 // Shared locks that keep merges and phone-device runs one at a time across tasks.
 //
-//   node scripts/hum-lock.mjs acquire <merge|device> <holder> [--pid N]
-//   node scripts/hum-lock.mjs wait    <merge|device> <holder> [--pid N] [--timeout-min M]
+//   node scripts/hum-lock.mjs acquire <merge|device> <holder> [--pid N] [--main-gated SHA]
+//   node scripts/hum-lock.mjs wait    <merge|device> <holder> [--pid N] [--timeout-min M] [--main-gated SHA]
 //   node scripts/hum-lock.mjs release <merge|device> <holder>
 //   node scripts/hum-lock.mjs status  [--json]
 //
-// Exit codes: 0 ok, 1 busy, 2 usage error or refused release, 3 wait timed out.
+// Exit codes: 0 ok, 1 busy or gate refused, 2 usage error or refused release,
+// 3 wait timed out.
 //
 // Data shape:
 // - Lock names are the closed table LOCKS below, each with staleMin.
@@ -17,6 +18,7 @@
 // - A lock is stale when older than staleMin and its holder pid is gone (checked
 //   only on this host), or when it has no holder file and is older than staleMin.
 //   Breaking one holds the guard directory <root>/<name>.breaking.
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -31,10 +33,13 @@ const pollMs = Number(process.env.HUM_LOCK_POLL_MS ?? 2000);
 const pollMaxMs = Number(process.env.HUM_LOCK_POLL_MAX_MS ?? 60000);
 const guardStaleMs = 60_000;
 const host = os.hostname();
+const slotCommand =
+  process.env.HUM_SLOT_COMMAND ??
+  path.join(os.homedir(), "OpenBot", "Shared", "tools", "slot");
 
 const USAGE = `usage:
-  node scripts/hum-lock.mjs acquire <merge|device> <holder> [--pid N]
-  node scripts/hum-lock.mjs wait    <merge|device> <holder> [--pid N] [--timeout-min M]
+  node scripts/hum-lock.mjs acquire <merge|device> <holder> [--pid N] [--main-gated SHA]
+  node scripts/hum-lock.mjs wait    <merge|device> <holder> [--pid N] [--timeout-min M] [--main-gated SHA]
   node scripts/hum-lock.mjs release <merge|device> <holder>
   node scripts/hum-lock.mjs status  [--json]`;
 
@@ -142,21 +147,129 @@ function breakStale(name) {
   }
 }
 
+function lookup(command, args) {
+  return spawnSync(command, args, { encoding: "utf8", timeout: 30_000 });
+}
+
+function checkGateSlots() {
+  const { stdout, stderr, status, error } = lookup(slotCommand, ["status"]);
+  const lines = (stdout ?? "").split(/\r?\n/);
+  const holders = lines
+    .map((line) => line.match(/^\S+ {2,}pid \d+ {2,}since .+? {2,}(.+)$/)?.[1])
+    .filter(Boolean);
+  // slot status ends with a shell test that returns 1 when slots are held.
+  const listed = holders.length > 0;
+  const normalExit =
+    status === 0 || (status === 1 && listed && lines[0].startsWith("load "));
+  if (
+    error ||
+    stderr ||
+    !normalExit ||
+    (!listed && !lines.includes("no slots held"))
+  ) {
+    throw new Error("could not read slot status");
+  }
+  const active = holders.find((label) =>
+    /\b(?:main|post[\s-]+merge)[\s-]+gate\b/i.test(label),
+  );
+  if (active) throw new Error(`active main gate in slot: ${active}`);
+}
+
+function remoteMain() {
+  const { stdout, status, error } = lookup("git", [
+    "ls-remote",
+    "--exit-code",
+    "origin",
+    "refs/heads/main",
+  ]);
+  const sha = stdout
+    ?.trim()
+    .match(/^([a-f0-9]{40})[ \t]+refs\/heads\/main$/)?.[1];
+  if (error || status !== 0 || !sha)
+    throw new Error("could not read current origin/main");
+  return sha;
+}
+
+function githubPages(endpoint) {
+  const { stdout, status, error } = lookup("gh", [
+    "api",
+    `repos/{owner}/{repo}/${endpoint}`,
+    "--paginate",
+    "--slurp",
+  ]);
+  if (error || status !== 0)
+    throw new Error(`could not read main gate evidence from ${endpoint}`);
+  const pages = JSON.parse(stdout);
+  if (!Array.isArray(pages))
+    throw new Error(`invalid response for ${endpoint}`);
+  return pages.flat();
+}
+
+function hasMainGateReceipt(sha) {
+  return githubPages(`commits/${sha}/pulls`).some((pr) => {
+    if (
+      !pr?.merged_at ||
+      pr.base?.ref !== "main" ||
+      pr.merge_commit_sha !== sha ||
+      !Number.isInteger(pr.number)
+    )
+      return false;
+    return githubPages(`issues/${pr.number}/comments`).some(({ body }) => {
+      const receipt = body?.match(
+        /^(?:\*\*Post-merge main gate PASS\*\*|Post-merge main gate PASS)[ \t]+(?:·[ \t]+)?(`?)([a-f0-9]{40})\1(?=\s|$)/,
+      );
+      return receipt?.[2] === sha;
+    });
+  });
+}
+
+function verifyMainGate(mainGated) {
+  checkGateSlots();
+  const sha = remoteMain();
+  if (mainGated !== sha && !hasMainGateReceipt(sha)) {
+    throw new Error(
+      `no Post-merge main gate PASS receipt for origin/main ${sha}`,
+    );
+  }
+  if (remoteMain() !== sha)
+    throw new Error("origin/main changed during verification");
+  checkGateSlots();
+}
+
 // One attempt. Returns true when this holder now holds the lock.
-function acquire(name, holder, pid, quiet = false) {
+function acquire(name, holder, pid, mainGated, quiet = false) {
   for (let attempt = 0; attempt < 2; attempt++) {
-    if (tryMkdir(lockDir(name))) {
-      writeHolder(name, holder, pid);
-      console.log(`${name}: acquired by ${holder}`);
+    const reserved = tryMkdir(lockDir(name));
+    const info = reserved ? null : inspect(name);
+    if (reserved || info.holder === holder) {
+      try {
+        if (name === "merge") {
+          // Protect the reservation from stale cleanup while verifying.
+          if (reserved) writeHolder(name, null, process.pid);
+          verifyMainGate(mainGated);
+          if (!reserved) {
+            const current = inspect(name);
+            if (
+              current.holder !== holder ||
+              current.acquiredAt !== info.acquiredAt
+            )
+              throw new Error("lock changed during verification");
+          }
+        }
+        writeHolder(name, holder, pid);
+      } catch (error) {
+        if (reserved)
+          fs.rmSync(lockDir(name), { recursive: true, force: true });
+        throw error;
+      }
+      console.log(
+        reserved
+          ? `${name}: acquired by ${holder}`
+          : `${name}: already held by ${holder}, refreshed`,
+      );
       return true;
     }
-    const info = inspect(name);
     if (info.state === "free") continue;
-    if (info.holder === holder) {
-      writeHolder(name, holder, pid);
-      console.log(`${name}: already held by ${holder}, refreshed`);
-      return true;
-    }
     if (attempt === 0 && info.stale) {
       const broken = breakStale(name);
       if (broken)
@@ -170,12 +283,12 @@ function acquire(name, holder, pid, quiet = false) {
   return false;
 }
 
-async function wait(name, holder, pid, timeoutMin) {
+async function wait(name, holder, pid, timeoutMin, mainGated) {
   const deadline =
     timeoutMin === undefined ? Infinity : Date.now() + timeoutMin * 60_000;
   let delay = pollMs;
   let announced = false;
-  while (!acquire(name, holder, pid, announced)) {
+  while (!acquire(name, holder, pid, mainGated, announced)) {
     if (!announced) {
       console.log(`${name}: waiting for the lock as ${holder}`);
       announced = true;
@@ -213,7 +326,11 @@ function parse(argv) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--json") flags.json = true;
-    else if (arg === "--pid" || arg === "--timeout-min") {
+    else if (
+      arg === "--pid" ||
+      arg === "--timeout-min" ||
+      arg === "--main-gated"
+    ) {
       if (i + 1 >= argv.length) usage(`${arg} needs a value`);
       flags[arg.slice(2)] = argv[++i];
     } else if (arg.startsWith("--")) usage(`unknown flag ${arg}`);
@@ -227,7 +344,13 @@ const { positional, flags } = parse(rest);
 fs.mkdirSync(root, { recursive: true });
 
 if (command === "status") {
-  if (positional.length || flags.pid || flags["timeout-min"]) usage();
+  if (
+    positional.length ||
+    flags.pid ||
+    flags["timeout-min"] ||
+    flags["main-gated"] !== undefined
+  )
+    usage();
   const infos = Object.keys(LOCKS).map(inspect);
   if (flags.json) console.log(JSON.stringify(infos, null, 2));
   else for (const info of infos) console.log(describe(info));
@@ -242,6 +365,9 @@ if (!holder.trim() || /[\r\n]/.test(holder))
   usage("holder must be a non-empty single line");
 if (flags.json || (command === "release" && flags.pid)) usage();
 if (command !== "wait" && flags["timeout-min"]) usage();
+const mainGated = flags["main-gated"];
+if (mainGated !== undefined && (name !== "merge" || command === "release"))
+  usage("--main-gated is only for acquiring or waiting for merge");
 
 const pid = flags.pid === undefined ? process.ppid : Number(flags.pid);
 if (!Number.isInteger(pid) || pid <= 0) usage("--pid must be a process id");
@@ -250,6 +376,14 @@ const timeoutMin =
 if (timeoutMin !== undefined && !(timeoutMin >= 0))
   usage("--timeout-min must be a number of minutes");
 
-if (command === "acquire") process.exit(acquire(name, holder, pid) ? 0 : 1);
-if (command === "wait") await wait(name, holder, pid, timeoutMin);
-else process.exit(release(name, holder));
+try {
+  if (command === "acquire")
+    process.exit(acquire(name, holder, pid, mainGated) ? 0 : 1);
+  if (command === "wait") await wait(name, holder, pid, timeoutMin, mainGated);
+  else process.exit(release(name, holder));
+} catch (error) {
+  console.error(
+    `${name}: ${name === "merge" ? "merge lock refused" : "lock failed"}: ${error.message}`,
+  );
+  process.exit(1);
+}
