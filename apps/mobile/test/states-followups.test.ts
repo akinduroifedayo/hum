@@ -98,3 +98,39 @@ describe("Phone Time entries load error (#734)", () => {
     );
   });
 });
+
+describe("Phone checklist load states (#734)", () => {
+  const section = read("../src/work-orders/ChecklistSection.tsx");
+
+  it("shows an online failure as the shared LoadFailedNote with Try again", () => {
+    assert.match(
+      section,
+      /load === "error"[\s\S]{0,40}<LoadFailedNote[\s\S]*?title=\{words\.errorTitle\}[\s\S]*?label: words\.tryAgain,[\s\S]*?onPress: data\.retry/,
+    );
+    assert.match(section, /from "\.\.\/shell\/states"/);
+  });
+
+  it("shows offline with nothing saved as the one No connection note, with no Try again", () => {
+    assert.match(
+      section,
+      /load === "unavailable"[\s\S]{0,40}<NoConnectionBanner[\s\S]*?body=\{words\.unavailableBody\}[\s\S]*?\/>/,
+    );
+    const offline = section.match(/<NoConnectionBanner[\s\S]*?\/>/)?.[0] ?? "";
+    assert.doesNotMatch(offline, /action=/);
+  });
+
+  it("keeps no loose TextButton for Try again", () => {
+    assert.doesNotMatch(section, /label=\{words\.tryAgain\}/);
+  });
+
+  it("titles the failure Couldn’t load checklist and drops the unused offline title", () => {
+    assert.equal(
+      words["mobile.work-orders.copy.checklistCopy.errorTitle"],
+      "Couldn’t load checklist",
+    );
+    assert.equal(
+      words["mobile.work-orders.copy.checklistCopy.unavailableTitle"],
+      undefined,
+    );
+  });
+});
