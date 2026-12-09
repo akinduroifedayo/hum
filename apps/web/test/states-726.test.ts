@@ -80,7 +80,8 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
     const page = read("requests/RequestLinksPage.tsx");
     assert.equal(loadFailedBlocks(page).length, 2);
     assert.match(page, /<OfflineNote\s+body=\{words\.offlineBody\}/);
-    assert.doesNotMatch(page, /title=\{words\.loadFailed\}\s+body=\{online/);
+    // Offline with nothing loaded says Connect to Hum, not the saved-copy note.
+    assert.doesNotMatch(page, /: words\.offlineBody\}/);
     assert.doesNotMatch(page, /words\.tryAgain/);
     assert.doesNotMatch(page, /<p className="ai-muted" role="status">/);
     assert.match(page, /<SkeletonLines\b/);
