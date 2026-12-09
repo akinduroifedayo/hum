@@ -32,7 +32,7 @@ import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
+import { Banner, MoreControl, ScreenBar } from "../sites/ui";
 import type { TypesSite } from "./AssetTypesScreen";
 import type { AssetTypesApi } from "./api.ts";
 import { CriticalitySheet } from "./CriticalitySheet";
@@ -944,18 +944,12 @@ function Frame({
       <ScreenBar
         kind="screen"
         title={title}
-        leading={
-          ios ? (
-            <BarButton
-              label={typePage.back}
-              icon="chevron-left"
-              onPress={onBack}
-            />
-          ) : (
-            <BarIcon label={typePage.back} icon="arrow-left" onPress={onBack} />
-          )
+        back={{ label: typePage.back, onPress: onBack }}
+        trailing={
+          menu ? (
+            <MoreControl label={typePage.more} onPress={menu} />
+          ) : undefined
         }
-        trailing={menu ? <MoreButton onPress={menu} /> : undefined}
       />
       <PinnedBarScope bar={bar}>
         {(clearance) => (
@@ -976,32 +970,6 @@ function Frame({
       </PinnedBarScope>
       {pinned}
     </View>
-  );
-}
-
-export function MoreButton({ onPress }: { onPress: () => void }) {
-  const { colors, platform, scheme } = useShell();
-  const ios = platform === "ios";
-  return (
-    <Press
-      label={typePage.more}
-      onPress={onPress}
-      style={[
-        styles.more,
-        ios
-          ? {
-              backgroundColor:
-                scheme === "dark" ? colors.surfaceElevated : colors.surface,
-            }
-          : null,
-      ]}
-    >
-      <Icon
-        name={ios ? "more-horizontal" : "more-vertical"}
-        size={ios ? 20 : 24}
-        color={colors.textPrimary}
-      />
-    </Press>
   );
 }
 
@@ -1091,13 +1059,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   laterNote: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
-  more: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   level: {
     flexDirection: "row",
     alignItems: "center",

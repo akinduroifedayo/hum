@@ -29,7 +29,7 @@ import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { BarIcon, ScreenBar, Snackbar } from "../sites/ui";
+import { MoreControl, PageTitle, ScreenBar, Snackbar } from "../sites/ui";
 import { DraftWeekSheet } from "./DraftWeekSheet";
 import { draftCopy } from "./draft-week.ts";
 import { codeOf, unbroken } from "./model.ts";
@@ -53,6 +53,37 @@ import {
   weekCopy,
 } from "./week-lock.ts";
 
+/**
+ * The week's bar on a pushed screen (#717): Back to Work orders, the sync
+ * pill, and More only when the week has options to show. No title: it stays
+ * in the content.
+ */
+export function WeekBar({
+  onClose,
+  onOptions,
+}: {
+  onClose: () => void;
+  onOptions: (() => void) | null;
+}) {
+  return (
+    <ScreenBar
+      kind="screen"
+      title={null}
+      back={{
+        label: t(
+          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.back.label",
+        ),
+        onPress: onClose,
+      }}
+      trailing={
+        onOptions ? (
+          <MoreControl label={weekCopy.options} onPress={onOptions} />
+        ) : undefined
+      }
+    />
+  );
+}
+
 export interface PlannerWeekScreenProps {
   data: PhoneWorkOrders;
   onClose: () => void;
@@ -74,9 +105,8 @@ export function PlannerWeekScreen({
   onOpenOrder,
   onMessage,
 }: PlannerWeekScreenProps) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, fontScale } = useShell();
   const bottomInset = useBottomInset();
-  const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
   const canSchedule = data.may("planWorkOrders");
 
@@ -403,28 +433,11 @@ export function PlannerWeekScreen({
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
-      <ScreenBar
-        kind="screen"
-        title={
-          ios
-            ? null
-            : t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.title")
-        }
-        back={{
-          label: t(
-            "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.back.label",
-          ),
-          onPress: onClose,
-        }}
-        trailing={
-          options.length > 0 || optionsNote ? (
-            <BarIcon
-              label={weekCopy.options}
-              icon={ios ? "more-horizontal" : "more-vertical"}
-              onPress={openOptions}
-            />
-          ) : undefined
-        }
+      <WeekBar
+        onClose={onClose}
+        // More only with an action to pick: the offline note alone isn't
+        // one (design lead, #717 issuecomment-7561665155).
+        onOptions={options.length > 0 ? openOptions : null}
       />
 
       <ScrollView
@@ -435,9 +448,11 @@ export function PlannerWeekScreen({
         ]}
       >
         <View style={styles.headerBlock}>
-          <HumText type="title-page" color={colors.textPrimary}>
+          {/* One title, here on both platforms: the Android bar holds
+              Back, the sync pill and More, with no title (#717). */}
+          <PageTitle>
             {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen")}
-          </HumText>
+          </PageTitle>
           <View style={styles.metaLine}>
             <HumText type="meta" color={colors.textSecondary}>
               {lockKind === "locked" ? `${data.siteName} ·` : data.siteName}

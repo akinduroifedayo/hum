@@ -33,7 +33,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
 import { SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
-import { BarButton, ScreenBar } from "../sites/ui";
+import { PageTitle, ScreenBar } from "../sites/ui";
 import { documentsApi } from "./api.ts";
 import { DocumentNoteForm, UploadDocumentForm } from "./DocumentForms";
 import { DocumentViewer } from "./DocumentViewer";
@@ -118,6 +118,19 @@ type Route =
   | { kind: "replace"; id: string }
   | { kind: "note"; id: string; version: string };
 
+/**
+ * The bar of both Documents flows on a pushed screen (#717): Back to the
+ * screen underneath and the sync pill. No title, which stays in the content,
+ * and no More: neither flow has overflow actions.
+ */
+export function DocumentsBar({
+  back,
+}: {
+  back: { label: string; disabled?: boolean; onPress: () => void };
+}) {
+  return <ScreenBar kind="screen" title={null} back={back} />;
+}
+
 function RecordDocuments({
   owner,
   access: { api, online, session },
@@ -125,7 +138,7 @@ function RecordDocuments({
   owner: DocumentOwner<TechnicalOwnerKind>;
   access: DocumentsContext;
 }) {
-  const { colors, platform, reduceMotion } = useShell();
+  const { colors, reduceMotion } = useShell();
   const [list, setList] = useState<List | null>(null);
   const [listError, setListError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -261,8 +274,8 @@ function RecordDocuments({
     );
   }
 
-  function titleForRoute() {
-    switch (route?.kind) {
+  function titleOf(at: Route | undefined) {
+    switch (at?.kind) {
       case "add":
         return copy.add;
       case "replace":
@@ -588,19 +601,15 @@ function RecordDocuments({
             edges={["bottom", "left", "right"]}
             style={[styles.screen, { backgroundColor: colors.canvas }]}
           >
-            <ScreenBar
-              kind="screen"
-              title={null}
-              leading={
-                <BarButton
-                  label={t(
-                    "mobile.documents.DocumentsEntry.RecordDocuments.leading.label",
-                  )}
-                  icon={platform === "ios" ? "chevron-left" : "arrow-left"}
-                  disabled={busy}
-                  onPress={back}
-                />
-              }
+            {/* The pushed-screen standard (#672 #673): back to the screen
+                underneath. The title stays in the content on both
+                platforms; the bar holds Back and the sync pill (#717). */}
+            <DocumentsBar
+              back={{
+                label: routes.length > 1 ? titleOf(routes.at(-2)) : owner.name,
+                disabled: busy,
+                onPress: back,
+              }}
             />
             <ScrollView
               key={`${route.kind}:${documentId ?? ""}:${file?.id ?? ""}`}
@@ -627,14 +636,7 @@ function RecordDocuments({
                 ) : undefined
               }
             >
-              <HumText
-                accessibilityRole="header"
-                type="title-page"
-                maxScale={2}
-                color={colors.textPrimary}
-              >
-                {titleForRoute()}
-              </HumText>
+              <PageTitle maxScale={2}>{titleOf(route)}</PageTitle>
               {content()}
             </ScrollView>
           </SafeAreaView>
