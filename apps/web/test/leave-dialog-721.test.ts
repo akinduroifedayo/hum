@@ -77,6 +77,9 @@ describe("below 768px the leave dialog is a bottom sheet (#721)", () => {
     assert.match(sheet, /width:\s*100vw/);
     assert.match(sheet, /height:\s*auto/);
     assert.match(sheet, /margin:\s*auto 0 0/);
+    // A modal dialog is fixed with inset 0, so height: auto would stretch to
+    // the viewport; freeing the top edge lets it hug its content at the bottom.
+    assert.match(sheet, /inset:\s*auto 0 0/);
     assert.match(
       sheet,
       /border-radius:\s*var\(--radius-sheet\) var\(--radius-sheet\) 0 0/,
