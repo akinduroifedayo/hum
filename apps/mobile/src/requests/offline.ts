@@ -62,8 +62,11 @@ export function queuedRequests(
         ]
       : [];
   });
+  const listed = new Set(queued.map(({ id }) => id));
   for (const copy of store.requestCopies()) {
     const formerSite = !memberSites.has(copy.site_id);
+    // An accepted offline report's copy waits behind its own outbox row.
+    if (listed.has(copy.id)) continue;
     if (
       !formerSite &&
       (copy.site_id !== siteId ||

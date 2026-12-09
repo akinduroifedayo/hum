@@ -1026,6 +1026,17 @@ export class DeviceStore {
   }
 
   private removeRequestCopy(requestId: string): void {
+    // Photo details not yet on their way are taken back with the copy.
+    const waiting = this.db.all<{ change_id: string }>(
+      `SELECT change_id FROM outbox WHERE table_name = 'media'
+         AND state IN ('saved_on_device', 'queued')
+         AND record_id IN (SELECT value FROM json_each(
+           (SELECT photo_ids FROM request_copy WHERE id = ?)))`,
+      [requestId],
+    );
+    for (const { change_id } of waiting)
+      if (!this.sending.has(change_id))
+        this.db.run("DELETE FROM outbox WHERE change_id = ?", [change_id]);
     this.db.run(
       `UPDATE media_file SET state = 'gone', failure = 'request_discarded'
          WHERE record_table = 'request' AND record_id = ?
@@ -1517,6 +1528,7 @@ export class DeviceStore {
           );
         }
         this.rebaseLaterEdits(entry, receipt);
+        this.keepAcceptedReportCopy(entry.change, receipt);
         this.dropSettledRefusal(entry.change, receipt);
       }
     });
@@ -1741,6 +1753,41 @@ export class DeviceStore {
       this.db.run("DELETE FROM outbox WHERE change_id = ?", [target]);
   }
 
+  /**
+   * An accepted offline report keeps its unsent photos as a report copy, as an
+   * online report does, so they stay listed with Discard if the sender loses
+   * the site before they upload. The copy goes once they verify.
+   */
+  private keepAcceptedReportCopy(change: Change, receipt: Receipt): void {
+    const { label_token, description } = change.fields;
+    if (
+      change.table !== "request" ||
+      change.op !== "create" ||
+      !change.made_offline ||
+      (receipt.outcome !== "applied" && receipt.outcome !== "merged") ||
+      typeof label_token !== "string" ||
+      typeof description !== "string"
+    )
+      return;
+    this.db.run(
+      `INSERT OR IGNORE INTO request_copy
+         (id, site_id, label_token, description, made_at, awaiting_receipt, photo_ids)
+       SELECT ?, ?, ?, ?, ?, 0, json_group_array(media_id) FROM media_file
+       WHERE record_table = 'request' AND record_id = ? AND site_id = ?
+         AND path <> '' AND state <> 'verified' AND failure IS NOT 'request_discarded'
+       HAVING count(*) > 0`,
+      [
+        change.record_id,
+        change.site_id,
+        label_token,
+        description,
+        change.made_at,
+        change.record_id,
+        change.site_id,
+      ],
+    );
+  }
+
   private rebaseLaterEdits(entry: OutboxEntry, receipt: Receipt): void {
     if (receipt.outcome !== "applied" && receipt.outcome !== "merged") return;
     const written = Object.keys(writtenFields(entry.change, receipt));
@@ -1787,33 +1834,6 @@ export class DeviceStore {
       this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM sync_redownload WHERE site_id = ?", [site_id]);
     }
-    // An accepted offline report whose photos never reached Hum keeps them as
-    // a report copy, as an online report does, until the sender discards it.
-    this.db.run(
-      `INSERT OR IGNORE INTO request_copy
-         (id, site_id, label_token, description, made_at, awaiting_receipt, photo_ids)
-       SELECT r.record_id, json_extract(r.change, '$.site_id'),
-         json_extract(r.change, '$.fields.label_token'),
-         json_extract(r.change, '$.fields.description'),
-         json_extract(r.change, '$.made_at'), 0,
-         (SELECT json_group_array(f.media_id) FROM media_file f
-          WHERE f.record_table = 'request' AND f.record_id = r.record_id
-          AND f.site_id = json_extract(r.change, '$.site_id')
-          AND f.path <> '' AND f.state <> 'verified'
-          AND f.failure IS NOT 'request_discarded')
-       FROM outbox r
-       WHERE r.table_name = 'request' AND r.state = 'sent'
-         AND json_extract(r.change, '$.op') = 'create'
-         AND json_extract(r.change, '$.made_offline') = 1
-         AND json_extract(r.receipt, '$.outcome') IN ('applied', 'merged')
-         AND json_extract(r.change, '$.site_id') NOT IN (SELECT value FROM json_each(?))
-         AND EXISTS (SELECT 1 FROM media_file f
-           WHERE f.record_table = 'request' AND f.record_id = r.record_id
-           AND f.site_id = json_extract(r.change, '$.site_id')
-           AND f.path <> '' AND f.state <> 'verified'
-           AND f.failure IS NOT 'request_discarded')`,
-      [JSON.stringify(sites)],
-    );
     // A refused offline report and its photos stay on this phone until the
     // sender discards them, even after they lose the site (#287).
     this.db.run(
