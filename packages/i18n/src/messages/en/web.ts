@@ -1677,8 +1677,6 @@ export const web = {
     "Close-out settings saved for {siteName}.",
   "web.close-out-settings-copy.closeOutSettingsCopy.loadFailedTitle":
     "Couldn’t load close-out settings",
-  "web.close-out-settings-copy.closeOutSettingsCopy.loadFailedBody":
-    "Hum didn’t answer. Try loading them again.",
   "web.close-out-settings-copy.closeOutSettingsCopy.loadingLabel":
     "Loading close-out settings",
   "web.close-out-settings-copy.closeOutSettingsCopy.loadOfflineBody":
@@ -1821,6 +1819,8 @@ export const web = {
     "Couldn’t load the Conflict Inbox",
   "web.conflicts-copy.conflictsCopy.loadFailedBody":
     "Your choices so far are saved. Nothing was lost.",
+  "web.conflicts-copy.conflictsCopy.loadOfflineBody":
+    "Connect to Hum to load the Conflict Inbox.",
   "web.conflicts-copy.conflictsCopy.offline":
     "No connection. Showing the inbox as of {at}. Reconnect to choose; phones keep working offline.",
   "web.conflicts-copy.conflictsCopy.none": "None",
@@ -2269,8 +2269,6 @@ export const web = {
     "Hold reasons saved for {siteName}.",
   "web.hold-reasons-copy.holdReasonsCopy.loadFailedTitle":
     "Couldn’t load hold reasons",
-  "web.hold-reasons-copy.holdReasonsCopy.loadFailedBody":
-    "Hum didn’t answer. Try loading the list again.",
   "web.hold-reasons-copy.holdReasonsCopy.loadingLabel": "Loading hold reasons",
   "web.hold-reasons-copy.holdReasonsCopy.loadOfflineBody":
     "Connect to Hum to load hold reasons.",
@@ -4287,6 +4285,8 @@ export const web = {
     "Connect to Hum to load {code}.",
   "web.work-orders-copy.workOrdersCopy.listOfflineBody":
     "This is the list as Hum last sent it. It updates when you reconnect.",
+  "web.work-orders-copy.workOrdersCopy.listOfflineBodyAt":
+    "This is the list as Hum last sent it at {at}. It updates when you reconnect.",
   "web.work-orders-copy.workOrdersCopy.lastTried": "Last tried {time}",
   "web.work-orders-copy.workOrdersCopy.thisWorkOrder": "this work order",
   "web.work-orders-copy.workOrdersCopy.noConnectionBanner":
@@ -5188,7 +5188,6 @@ export const web = {
   "web.meters.noReadings": "No readings yet",
   "web.meters.loading": "Loading readings",
   "web.meters.noConnection": "No connection",
-  "web.meters.offlineTitle": "Couldn’t load readings",
   "web.meters.offlineBody": "Connect to Hum to load readings.",
   "web.meters.loadFailedTitle": "Couldn’t load readings",
   "web.meters.offlineSaved": "Saved {when}",

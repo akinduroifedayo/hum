@@ -49,7 +49,6 @@ export const holdReasonsCopy = {
   loadingLabel: t("web.hold-reasons-copy.holdReasonsCopy.loadingLabel"),
   loadOfflineBody: t("web.hold-reasons-copy.holdReasonsCopy.loadOfflineBody"),
   loadFailedTitle: t("web.hold-reasons-copy.holdReasonsCopy.loadFailedTitle"),
-  loadFailedBody: t("web.hold-reasons-copy.holdReasonsCopy.loadFailedBody"),
   offlineNote: t("web.hold-reasons-copy.holdReasonsCopy.offlineNote"),
   staleError: t("web.hold-reasons-copy.holdReasonsCopy.staleError"),
   reload: t("web.hold-reasons-copy.holdReasonsCopy.reload"),

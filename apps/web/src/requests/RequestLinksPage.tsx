@@ -33,7 +33,12 @@ import {
   withCode,
 } from "../request-links-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed, OfflineNote, SkeletonLines } from "../shell/States.tsx";
+import {
+  LoadFailed,
+  OfflineNote,
+  SectionLoadFailed,
+  SkeletonLines,
+} from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
 import type { SitesApi } from "../sites-api.ts";
@@ -624,9 +629,10 @@ function CodeList({
           </p>
         ) : null}
         {codes.kind === "failed" ? (
-          <LoadFailed
+          <SectionLoadFailed
             title={words.codesFailedTitle}
-            body={online ? statesCopy.serverBody : words.codesOfflineBody}
+            body={statesCopy.serverBody}
+            offlineBody={words.codesOfflineBody}
             offline={!online}
             onRetry={onRetry}
           />

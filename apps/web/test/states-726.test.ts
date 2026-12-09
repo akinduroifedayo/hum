@@ -44,12 +44,8 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
     "requests/RequestLinksPage.tsx",
     "requests/TriagePage.tsx",
     "schedule/CrewsShiftsPage.tsx",
-    "work-orders/ChecklistSection.tsx",
-    "comments/Thread.tsx",
     "flags/FlagsUI.tsx",
-    "cost/AssetCostSection.tsx",
     "planner/PlannerWeekPage.tsx",
-    "meters/MeterScreens.tsx",
   ];
   for (const page of sites) {
     it(`${page} uses LoadFailed with the live offline flag and its reload`, () => {
@@ -58,8 +54,6 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
       assert.ok(blocks.length > 0, `${page} has no LoadFailed`);
       for (const block of blocks) {
         assert.match(block, /\bonRetry=/, `${page}: ${block}`);
-        // The meters' cached-nothing branch is offline by construction.
-        if (/^<LoadFailed\s+offline\s/.test(block)) continue;
         assert.match(
           block,
           /\boffline=\{!(?:\w+\.)?online\}/,
@@ -78,7 +72,11 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
 
   it("RequestLinks: links and QR codes, with the offline note when saved", () => {
     const page = read("requests/RequestLinksPage.tsx");
-    assert.equal(loadFailedBlocks(page).length, 2);
+    assert.equal(loadFailedBlocks(page).length, 1);
+    assert.match(
+      page,
+      /<SectionLoadFailed\s+title=\{words\.codesFailedTitle\}\s+body=\{statesCopy\.serverBody\}\s+offlineBody=\{words\.codesOfflineBody\}\s+offline=\{!online\}/,
+    );
     assert.match(page, /<OfflineNote\s+body=\{words\.offlineBody\}/);
     // Offline with nothing loaded says Connect to Hum, not the saved-copy note.
     assert.doesNotMatch(page, /: words\.offlineBody\}/);
@@ -161,12 +159,13 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
     assert.doesNotMatch(branch, /wo-empty|words\.tryAgain/);
   });
 
-  it("Meters: the online first-load failure is LoadFailed, the refresh note keeps the shared Try again (#743)", () => {
+  it("Meters: nothing loaded is the section block, Error online and the inset note offline; the refresh note keeps the shared Try again (#743)", () => {
     const meters = fn(read("meters/MeterScreens.tsx"), "function LoadingState");
     assert.match(
       meters,
-      /if \(failed && !loaded\)\s*return \(\s*<LoadFailed\s+title=\{t\("web\.meters\.loadFailedTitle"\)\}/,
+      /if \(!loaded && !savedAt && \(!online \|\| failed\)\)\s*return \(\s*<SectionLoadFailed\s+title=\{t\("web\.meters\.loadFailedTitle"\)\}\s+body=\{statesCopy\.serverBody\}\s+offlineBody=\{t\("web\.meters\.offlineBody"\)\}\s+offline=\{!online\}/,
     );
+    assert.doesNotMatch(meters, /<LoadFailed\b/);
     assert.match(meters, /<TryAgain onClick=\{retry\} \/>/);
     assert.doesNotMatch(
       meters,
@@ -189,9 +188,26 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
     const note = page.slice(at, page.indexOf("<table", at));
     assert.match(
       note,
-      /list\.kind === "failed" && !online \? \(\s*<OfflineNote body=\{words\.listOfflineBody\} \/>/,
+      /list\.kind === "failed" && !online \? \(\s*<OfflineNote\s+body=\{\s*list\.at \? \(\s*<ListSentAt at=\{clockTime\(list\.at, timeZone\)\} \/>\s*\) : \(\s*words\.listOfflineBody\s*\)\s*\}/,
     );
+    const sentAt = fn(page, "function ListSentAt");
+    assert.match(sentAt, /<span className="wo-mono">\{at\}<\/span>/);
+    assert.match(sentAt, /words\.listOfflineBodyAt\(at\)/);
     assert.equal(note.match(/<TryAgain\b/g)?.length, 1);
+  });
+
+  it("Work orders: the timed list note says when Hum last sent it", async () => {
+    const { workOrdersCopy } = await import("../src/work-orders-copy.ts");
+    assert.equal(
+      t("web.work-orders-copy.workOrdersCopy.listOfflineBodyAt", {
+        at: "13:20",
+      }),
+      "This is the list as Hum last sent it at 13:20. It updates when you reconnect.",
+    );
+    assert.equal(
+      workOrdersCopy.listOfflineBodyAt("13:20"),
+      "This is the list as Hum last sent it at 13:20. It updates when you reconnect.",
+    );
   });
 
   it("Work orders: a detail kept after a failed refresh offers the shared Try again online only", () => {
@@ -215,6 +231,110 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
       /\{online \? <TryAgain onClick=\{onRetry\} \/> : null\}/,
     );
     assert.doesNotMatch(band, retryButton);
+  });
+});
+
+describe("Sections inside an open record: the inset offline note, not the whole-view block (Ink on #761, #752)", () => {
+  const states = read("shell/States.tsx");
+  const section = fn(states, "export function SectionLoadFailed");
+
+  it("SectionLoadFailed is OfflineNote offline, LoadFailed with Try again online, and reloads on reconnect", () => {
+    assert.match(
+      section,
+      /if \(offline\) return <OfflineNote body=\{offlineBody\} \/>;/,
+    );
+    assert.match(section, /<LoadFailed\b[\s\S]*?onRetry=\{onRetry\}/);
+    assert.doesNotMatch(section, /<LoadFailed\b[^>]*\boffline\b/);
+    assert.match(section, /reconnectWatch\(offline\)/);
+    assert.match(
+      section,
+      /if \(reconnected\.current\(offline\)\) retry\.current\(\);/,
+    );
+  });
+
+  const sites: [string, string][] = [
+    ["work-orders/ChecklistSection.tsx", "words.loadOfflineBody"],
+    ["comments/Thread.tsx", 't("web.comments.loadOfflineBody")'],
+    ["cost/AssetCostSection.tsx", "words.loadOfflineBody"],
+    ["cost/CostSection.tsx", "words.loadOfflineBody"],
+    ["meters/MeterScreens.tsx", 't("web.meters.offlineBody")'],
+  ];
+  for (const [page, offlineBody] of sites)
+    it(`${page} uses SectionLoadFailed with its own offline body, never the whole-view block`, () => {
+      const source = read(page);
+      assert.doesNotMatch(source, /<LoadFailed\b/);
+      const block = source.match(/<SectionLoadFailed\b[\s\S]*?\/>/)?.[0];
+      assert.ok(block, `${page} has no SectionLoadFailed`);
+      assert.match(block, /\boffline=\{!(?:\w+\.)?online\}/, block);
+      assert.ok(block.includes(`offlineBody={${offlineBody}}`), block);
+      assert.match(block, /\bonRetry=/, block);
+      assert.doesNotMatch(block, /body=\{[^}]*\? /, block);
+    });
+
+  it("the section offline bodies say Connect to Hum to load …", () => {
+    for (const [key, text] of [
+      [
+        "web.checklist-copy.checklistCopy.loadOfflineBody",
+        "Connect to Hum to load the checklist.",
+      ],
+      ["web.comments.loadOfflineBody", "Connect to Hum to load comments."],
+      ["web.cost.loadOfflineBody", "Connect to Hum to load cost."],
+      ["web.meters.offlineBody", "Connect to Hum to load readings."],
+      [
+        "web.request-links-copy.requestLinksCopy.codesOfflineBody",
+        "Connect to Hum to load QR codes.",
+      ],
+    ] as const)
+      assert.equal(t(key), text, key);
+  });
+});
+
+describe("Leftovers after #722, Ink's rulings (#738)", () => {
+  it("Conflict Inbox offline with nothing loaded says Connect to Hum; the saved-choices body stays online", () => {
+    const page = read("conflicts/ConflictInboxPage.tsx");
+    assert.match(
+      page,
+      /body=\{online \? copy\.loadFailedBody : copy\.loadOfflineBody\}\s+offline=\{!online\}/,
+    );
+    assert.equal(
+      t("web.conflicts-copy.conflictsCopy.loadOfflineBody"),
+      "Connect to Hum to load the Conflict Inbox.",
+    );
+    assert.equal(
+      t("web.conflicts-copy.conflictsCopy.loadFailedBody"),
+      "Your choices so far are saved. Nothing was lost.",
+    );
+  });
+
+  for (const page of [
+    "hold-reasons/HoldReasonsPage.tsx",
+    "close-out/CloseOutSettingsPage.tsx",
+  ])
+    it(`${page}: the online load error uses the shared server body`, () => {
+      const source = read(page);
+      assert.match(
+        source,
+        /body=\{online \? statesCopy\.serverBody : words\.loadOfflineBody\}/,
+      );
+      assert.doesNotMatch(source, /words\.loadFailedBody/);
+    });
+
+  it("the old Hum didn’t answer bodies are gone", () => {
+    for (const key of [
+      "web.hold-reasons-copy.holdReasonsCopy.loadFailedBody",
+      "web.close-out-settings-copy.closeOutSettingsCopy.loadFailedBody",
+    ])
+      assert.equal(t(key as never), key);
+  });
+
+  it("Notification settings: offline after a failed load shows the offline note alone, no Try again", () => {
+    const page = read("notifications/NotificationSettingsPage.tsx");
+    assert.match(page, /\{problem && !\(problem === "load" && !online\) \? \(/);
+    assert.match(
+      page,
+      /\{online && \(problem === "load" \|\| problem === "changed"\) \? \(\s*<TryAgain/,
+    );
+    assert.doesNotMatch(page, /<TryAgain\s+disabled=\{!online\}/);
   });
 });
 

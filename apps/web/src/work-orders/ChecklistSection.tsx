@@ -47,7 +47,7 @@ import {
   stepChanges,
 } from "../checklist-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed, TryAgain } from "../shell/States.tsx";
+import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
 import type {
   WorkOrdersApi,
@@ -144,9 +144,10 @@ export function ChecklistSection({
         <h2 id={headingId} className="hum-type-title-section">
           {words.heading}
         </h2>
-        <LoadFailed
+        <SectionLoadFailed
           title={words.loadFailedTitle}
-          body={online ? statesCopy.serverBody : words.loadOfflineBody}
+          body={statesCopy.serverBody}
+          offlineBody={words.loadOfflineBody}
           offline={!online}
           onRetry={checklist.reload}
         />

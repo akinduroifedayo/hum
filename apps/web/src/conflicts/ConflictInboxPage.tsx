@@ -649,7 +649,7 @@ export function ConflictInboxPage({
     load.kind === "failed" ? (
       <LoadFailed
         title={copy.loadFailedTitle}
-        body={copy.loadFailedBody}
+        body={online ? copy.loadFailedBody : copy.loadOfflineBody}
         offline={!online}
         onRetry={conflicts.reload}
       />

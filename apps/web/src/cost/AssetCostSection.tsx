@@ -29,7 +29,7 @@ import {
 } from "../cost-model.ts";
 import type { Assets } from "../locations/useAssets.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed } from "../shell/States.tsx";
+import { SectionLoadFailed } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
 import {
   CostFilter,
@@ -274,9 +274,10 @@ export function AssetCostSection({
         </fieldset>
       </div>
       {failed ? (
-        <LoadFailed
+        <SectionLoadFailed
           title={words.loadFailedTitle}
-          body={online ? statesCopy.serverBody : words.loadOfflineBody}
+          body={statesCopy.serverBody}
+          offlineBody={words.loadOfflineBody}
           offline={!online}
           onRetry={() => {
             setCost({ kind: "loading" });

@@ -36,6 +36,7 @@ import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
+import { statesCopy } from "../states-copy.ts";
 import type { SiteHoldReasonsView, WorkOrdersApi } from "../work-orders-api.ts";
 
 export interface HoldReasonsPageProps {
@@ -386,7 +387,7 @@ export function HoldReasonsPage({
               <LoadFailed
                 className="wo-empty is-centred"
                 title={words.loadFailedTitle}
-                body={online ? words.loadFailedBody : words.loadOfflineBody}
+                body={online ? statesCopy.serverBody : words.loadOfflineBody}
                 offline={!online}
                 onRetry={fetchList}
               />

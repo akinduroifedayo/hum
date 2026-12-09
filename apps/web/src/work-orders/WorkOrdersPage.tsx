@@ -950,6 +950,7 @@ export function WorkOrdersPage({
         <WorkOrderList
           boardSwitch={boardSwitch(null)}
           siteName={site.name}
+          timeZone={site.time_zone}
           list={list}
           rows={listed.rows}
           breakIn={breakIn}
@@ -1740,9 +1741,24 @@ function Search({
   );
 }
 
+/** The offline list note's sentence with the time Hum last sent it, in mono. */
+function ListSentAt({ at }: { at: string }) {
+  const text = words.listOfflineBodyAt(at);
+  const i = text.indexOf(at);
+  if (i < 0) return text;
+  return (
+    <>
+      {text.slice(0, i)}
+      <span className="wo-mono">{at}</span>
+      {text.slice(i + at.length)}
+    </>
+  );
+}
+
 function WorkOrderList({
   boardSwitch,
   siteName,
+  timeZone,
   list,
   rows,
   breakIn,
@@ -1766,6 +1782,7 @@ function WorkOrderList({
   onRetry,
 }: {
   siteName: string;
+  timeZone: string;
   list: ReturnType<typeof useWorkOrders>["list"];
   rows: readonly WorkOrder[];
   breakIn: ReadonlySet<string>;
@@ -1924,7 +1941,15 @@ function WorkOrderList({
       ) : (
         <div className="wo-table-wrap">
           {list.kind === "failed" && !online ? (
-            <OfflineNote body={words.listOfflineBody} />
+            <OfflineNote
+              body={
+                list.at ? (
+                  <ListSentAt at={clockTime(list.at, timeZone)} />
+                ) : (
+                  words.listOfflineBody
+                )
+              }
+            />
           ) : list.kind === "failed" ? (
             <div className="wo-note" role="status">
               <Icon id="alert" size={16} />

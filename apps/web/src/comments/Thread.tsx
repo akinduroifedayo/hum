@@ -29,7 +29,7 @@ import { createCaller, humFetch, writeSignal } from "../api-call.ts";
 import { preparePhoto } from "../requests/photo.ts";
 import { type DraftPhoto, partOf, sha256Hex } from "../requests-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed, TryAgain } from "../shell/States.tsx";
+import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
 import "./comments.css";
 
 type ThreadRows = {
@@ -775,13 +775,10 @@ export function CommentComposer({
 export function CommentThreadState({ thread }: { thread: WebThread }) {
   if (thread.failed && !thread.rows)
     return (
-      <LoadFailed
+      <SectionLoadFailed
         title={t("web.comments.loadFailedTitle")}
-        body={
-          thread.online
-            ? t("web.comments.draftKept")
-            : t("web.comments.loadOfflineBody")
-        }
+        body={t("web.comments.draftKept")}
+        offlineBody={t("web.comments.loadOfflineBody")}
         offline={!thread.online}
         onRetry={thread.reload}
       />

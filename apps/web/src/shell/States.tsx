@@ -149,7 +149,7 @@ export function OfflineNote({
   body,
   action,
 }: {
-  body: string;
+  body: ReactNode;
   action?: ReactNode;
 }) {
   return (
@@ -161,6 +161,44 @@ export function OfflineNote({
       </div>
       {action ? <div className="auth-note-action">{action}</div> : null}
     </div>
+  );
+}
+
+/**
+ * A section inside an open record that didn't load. Online it is the Error
+ * block with Try again; offline it is the inset offline note with the
+ * section's own body and no Try again, and it reloads when the connection
+ * comes back. A whole view with nothing loaded uses LoadFailed instead.
+ */
+export function SectionLoadFailed({
+  title,
+  body,
+  offlineBody,
+  offline,
+  onRetry,
+  className,
+}: {
+  title: string;
+  body: string;
+  offlineBody: string;
+  offline: boolean;
+  onRetry: () => void;
+  className?: string;
+}) {
+  const retry = useRef(onRetry);
+  retry.current = onRetry;
+  const reconnected = useRef(reconnectWatch(offline));
+  useEffect(() => {
+    if (reconnected.current(offline)) retry.current();
+  }, [offline]);
+  if (offline) return <OfflineNote body={offlineBody} />;
+  return (
+    <LoadFailed
+      className={className}
+      title={title}
+      body={body}
+      onRetry={onRetry}
+    />
   );
 }
 

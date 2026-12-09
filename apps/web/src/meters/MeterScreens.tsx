@@ -39,7 +39,7 @@ import {
   useForReading,
 } from "../meters-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed, TryAgain } from "../shell/States.tsx";
+import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
 import { statesCopy } from "../states-copy.ts";
 import {
   EditMeterDialog,
@@ -75,14 +75,17 @@ function LoadingState({
   savedAt?: string;
   timeZone: string;
 }) {
-  // Nothing on this device and no connection: the Error anatomy with no
-  // Try again; LoadFailed reloads by itself on reconnect.
-  if (!online && !loaded && !savedAt)
+  // Nothing on this device: a section of the open asset, so offline it is
+  // the inset note with no Try again and it reloads on reconnect; a first
+  // load that failed online is the Error block in place of the table
+  // (DESIGN.md Meters and readings › Error).
+  if (!loaded && !savedAt && (!online || failed))
     return (
-      <LoadFailed
-        offline
-        title={t("web.meters.offlineTitle")}
-        body={t("web.meters.offlineBody")}
+      <SectionLoadFailed
+        title={t("web.meters.loadFailedTitle")}
+        body={statesCopy.serverBody}
+        offlineBody={t("web.meters.offlineBody")}
+        offline={!online}
         onRetry={retry}
       />
     );
@@ -99,17 +102,6 @@ function LoadingState({
             : null}
         </p>
       </div>
-    );
-  // A first load that failed online: the Error anatomy in place of the
-  // table (DESIGN.md Meters and readings › Error).
-  if (failed && !loaded)
-    return (
-      <LoadFailed
-        title={t("web.meters.loadFailedTitle")}
-        body={statesCopy.serverBody}
-        offline={!online}
-        onRetry={retry}
-      />
     );
   if (failed)
     return (
