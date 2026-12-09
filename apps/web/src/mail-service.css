@@ -176,6 +176,14 @@
   flex-direction: column;
   align-items: stretch;
 }
+/* 200%: Port and Security stack (DESIGN.md Mail service, Narrow web, 200%).
+   A wide window (1280px and up) at 200% lays out at 640 CSS px or more in the
+   compact layout; a phone-width window stays under 640 and keeps the pair. */
+@media (min-width: 640px) {
+  .is-compact .mail-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 720px) {
   .mail-row {
     grid-template-columns: minmax(0, 1fr);
