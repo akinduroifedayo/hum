@@ -2783,7 +2783,7 @@ export const web = {
   "web.people-copy.peopleCopy.forgottenPassword": "Forgotten password",
   "web.people-copy.peopleCopy.forgottenHelp":
     "Copy a reset link and send it to {first} yourself.",
-  "web.people-copy.peopleCopy.copyResetLink": "Copy reset link",
+  "web.people-copy.peopleCopy.copyResetLink": "Copy password reset link",
   "web.people-copy.peopleCopy.endAccess": "End access",
   "web.people-copy.peopleCopy.endActiveHelp":
     "Signs {first} out on every device. Work and history stay.",
@@ -2851,8 +2851,19 @@ export const web = {
   "web.people-copy.peopleCopy.restoreAccess": "Restore access",
   "web.people-copy.peopleCopy.restoreHelp":
     "{first} sets a new password from a reset link you copy next",
+  "web.people-copy.peopleCopy.restoreHelpMailOn":
+    "{first} sets a new password from a reset link Hum emails next",
+  "web.people-copy.peopleCopy.addHelper":
+    "You copy an invite link for {first} next",
+  "web.people-copy.peopleCopy.addHelper.2": "You copy an invite link next",
+  "web.people-copy.peopleCopy.addHelperMailOn":
+    "Hum emails {first} an invite link next",
+  "web.people-copy.peopleCopy.addHelperMailOn.2":
+    "Hum emails an invite link next",
   "web.people-copy.peopleCopy.addIntro":
     "You’ll get an invite link to copy and send. They set their own password.",
+  "web.people-copy.peopleCopy.addIntroMailOn":
+    "Hum emails them an invite link. They set their own password.",
   "web.people-copy.peopleCopy.fullName": "Full name",
   "web.people-copy.peopleCopy.email": "Email",
   "web.people-copy.peopleCopy.site": "Site",
@@ -2897,6 +2908,15 @@ export const web = {
     "Send it yourself by message or email. {first} opens it, sets a new password and signs in.",
   "web.people-copy.peopleCopy.resetHelp": "The link works once, for 24 hours.",
   "web.people-copy.peopleCopy.addAnother": "Add another person",
+  "web.people-copy.peopleCopy.emailingInvite":
+    "Hum is emailing the invite to {email}.",
+  "web.people-copy.peopleCopy.emailingReset":
+    "Hum is emailing a reset link to {email}.",
+  "web.people-copy.peopleCopy.inviteHelpMailOn":
+    "The link works once, for 7 days.",
+  "web.people-copy.peopleCopy.copyPasswordResetLink":
+    "Copy password reset link",
+  "web.people-copy.peopleCopy.done": "Done",
   "web.people-copy.peopleCopy.onlyYouTitle": "Only you are here so far",
   "web.people-copy.peopleCopy.onlyYouBody":
     "Add the people who work at {site}. You give each person a role at each site, then copy an invite link for them. They open it and set a password.",
@@ -4199,8 +4219,12 @@ export const web = {
   "web.work-orders-copy.workOrdersCopy.sendGuestInvite": "Invite guest",
   "web.work-orders-copy.workOrdersCopy.cancelGuestInvite": "Cancel",
   "web.work-orders-copy.workOrdersCopy.copyInviteLink": "Copy invite link",
+  "web.work-orders-copy.workOrdersCopy.guestEmailing":
+    "Hum is emailing the invite to {email}.",
   "web.work-orders-copy.workOrdersCopy.guestInvited":
     "{name} is invited and ticked below. Send them the link to set a password.",
+  "web.work-orders-copy.workOrdersCopy.guestInvitedMailOn":
+    "{name} is invited and ticked below.",
   "web.work-orders-copy.workOrdersCopy.guestAlready":
     "{name} is already a guest here and is now ticked below.",
   "web.work-orders-copy.workOrdersCopy.guestEmailTaken":

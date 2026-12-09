@@ -11,6 +11,7 @@ import { iconSize } from "@hum/tokens";
 import { useState } from "react";
 import type { Result } from "../api-call.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
+import { guestEmailingLine, guestInvitedNote } from "../guest-model.ts";
 import { linkUrl } from "../links.ts";
 import { CopyButton, copyText, LinkField } from "../people/CopyLink.tsx";
 import { Icon } from "../shell/Icon.tsx";
@@ -56,6 +57,8 @@ export function GuestInvite({
   const [sending, setSending] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
+  // With the site's mail on, Hum emails the invite itself (#413).
+  const [emailing, setEmailing] = useState<string | null>(null);
   const problem = inviteGuestProblem(form, today);
   const errorFor = (field: GuestField) =>
     tried && problem?.field === field
@@ -70,7 +73,8 @@ export function GuestInvite({
     setSending(false);
     if (got.ok) {
       setLink(linkUrl(window.location.origin, got.value.link));
-      setNote(words.guestInvited(got.value.guest.name));
+      setEmailing(guestEmailingLine(got.value));
+      setNote(guestInvitedNote(got.value));
       onInvited(got.value.guest);
       return;
     }
@@ -106,6 +110,7 @@ export function GuestInvite({
       <p className="at-help">{words.inviteGuestHelp}</p>
       {link ? (
         <>
+          {emailing ? <p className="at-help">{emailing}</p> : null}
           <LinkField url={link} />
           {/* Secondary: Save changes stays the dialog's one filled primary (#473). */}
           <CopyButton

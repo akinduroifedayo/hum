@@ -9,6 +9,7 @@ import {
 } from "@hum/tokens";
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
 import { ActivityIndicator, Share, StyleSheet, View } from "react-native";
+import { buttonLook } from "../primitives.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { PinnedActionBar } from "../shell/pinned-bar";
@@ -415,6 +416,49 @@ export function PinnedPrimary({
       </Press>
       {below}
     </PinnedActionBar>
+  );
+}
+
+/**
+ * A full-width secondary outline under a pinned primary, at the primary's
+ * height: `Share invite link` once Hum is emailing the link (#413).
+ */
+export function OutlineButton({
+  label,
+  icon,
+  onPress,
+}: {
+  label: string;
+  icon?: IconName;
+  onPress: () => void;
+}) {
+  const { colors, platform, scheme, motion } = useShell();
+  const ios = platform === "ios";
+  const look = buttonLook(colors, scheme, "secondary", "default", motion);
+  return (
+    <Press
+      label={label}
+      onPress={onPress}
+      style={[
+        styles.primary,
+        {
+          minHeight: ios
+            ? controlHeight.native.buttonPinned
+            : touchTarget.android.size,
+          borderRadius: ios ? radius.lg : radius.pill,
+          backgroundColor: look.backgroundColor,
+          borderColor: look.borderColor,
+          borderWidth: look.borderWidth,
+        },
+      ]}
+    >
+      {icon ? (
+        <Icon name={icon} size={iconSize.standard} color={look.color} />
+      ) : null}
+      <HumText type="body-large" color={look.color} style={styles.strong}>
+        {label}
+      </HumText>
+    </Press>
   );
 }
 

@@ -6,12 +6,21 @@ import { PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
 import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
 import { linkStep, personScreen } from "./copy.ts";
-import { firstName, linkUrl, placeLine } from "./model.ts";
-import { Avatar, Badge, PinnedPrimary, QuietButton, shareLink } from "./ui";
+import { firstName, linkStepOf, linkUrl, placeLine } from "./model.ts";
+import {
+  Avatar,
+  Badge,
+  OutlineButton,
+  PinnedPrimary,
+  QuietButton,
+  shareLink,
+} from "./ui";
 
 /**
- * The link to send after adding a person (an invite) or restoring their
- * access (a reset): shown once, shared through the system share sheet.
+ * The link to send after adding a person (an invite), restoring their
+ * access or making a new link on their page (a reset or invite): shown once,
+ * shared through the system share sheet. With the site's mail on (#413) Hum
+ * is emailing it: Done on top, sharing second, stacked full width.
  */
 export function PersonAdded({
   result,
@@ -22,7 +31,7 @@ export function PersonAdded({
   onDone,
 }: {
   result: PersonWithLink;
-  via: "added" | "restored";
+  via: "added" | "restored" | "link";
   server: string;
   organisation: string;
   onAddAnother?: () => void;
@@ -33,8 +42,15 @@ export function PersonAdded({
   const [shared, setShared] = useState(false);
   const { person, link } = result;
   const first = firstName(person.name);
-  const words = link.kind === "invite" ? linkStep.invite : linkStep.reset;
+  const step = linkStepOf(link, result.emailing, first);
+  const mailOn = step.primary === "done";
   const url = linkUrl(server, link);
+  const share = () =>
+    shareLink(url, linkStep.shareTitle(organisation)).then(setShared);
+  const addAnother =
+    via === "added" && onAddAnother ? (
+      <QuietButton label={linkStep.addAnother} onPress={onAddAnother} />
+    ) : null;
   const background =
     ios || scheme === "dark" ? colors.canvas : colors.surfaceElevated;
 
@@ -55,7 +71,7 @@ export function PersonAdded({
           )
         }
         trailing={
-          ios ? (
+          ios && !mailOn ? (
             <BarButton
               label={linkStep.done}
               strong
@@ -67,22 +83,32 @@ export function PersonAdded({
       />
       <PinnedBarScope
         bar={
-          <PinnedPrimary
-            label={shared ? linkStep.shared : words.share}
-            icon={shared ? "check" : "share"}
-            background={background}
-            onPress={() =>
-              shareLink(url, linkStep.shareTitle(organisation)).then(setShared)
-            }
-            below={
-              via === "added" && onAddAnother ? (
-                <QuietButton
-                  label={linkStep.addAnother}
-                  onPress={onAddAnother}
-                />
-              ) : null
-            }
-          />
+          mailOn ? (
+            <PinnedPrimary
+              label={linkStep.done}
+              background={background}
+              onPress={onDone}
+              below={
+                <>
+                  {/* DESIGN.md L470, L523: the label stays Copy and never swaps; the Share sheet confirms. */}
+                  <OutlineButton
+                    label={step.share}
+                    icon="share"
+                    onPress={share}
+                  />
+                  {addAnother}
+                </>
+              }
+            />
+          ) : (
+            <PinnedPrimary
+              label={shared ? linkStep.shared : step.share}
+              icon={shared ? "check" : "share"}
+              background={background}
+              onPress={share}
+              below={addAnother}
+            />
+          )
         }
       >
         {(clearance) => (
@@ -107,7 +133,9 @@ export function PersonAdded({
               >
                 {via === "added"
                   ? linkStep.added(person.name)
-                  : linkStep.restored(person.name)}
+                  : via === "restored"
+                    ? linkStep.restored(person.name)
+                    : person.name}
               </HumText>
               <HumText
                 type="body"
@@ -130,15 +158,20 @@ export function PersonAdded({
                 },
               ]}
             >
+              {step.card ? (
+                <HumText
+                  type="body-large"
+                  color={colors.textPrimary}
+                  style={styles.strong}
+                >
+                  {step.card}
+                </HumText>
+              ) : null}
               <HumText
-                type="body-large"
-                color={colors.textPrimary}
-                style={styles.strong}
+                type="body"
+                color={mailOn ? colors.textPrimary : colors.textSecondary}
               >
-                {words.card(first)}
-              </HumText>
-              <HumText type="body" color={colors.textSecondary}>
-                {words.body(first)}
+                {step.emailing ?? step.body}
               </HumText>
               <View
                 style={[
@@ -155,7 +188,7 @@ export function PersonAdded({
                 </HumText>
               </View>
               <HumText type="meta" color={colors.textMuted}>
-                {words.help}
+                {step.help}
               </HumText>
             </View>
           </ScrollView>
