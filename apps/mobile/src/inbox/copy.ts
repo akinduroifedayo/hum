@@ -431,7 +431,7 @@ export const notificationCopy = {
   emptyBody: t("mobile.inbox.notifications.emptyBody"),
   offline: (time: string) => t("mobile.inbox.notifications.offline", { time }),
   offlineNothingSaved: t("mobile.inbox.notifications.offlineNothingSaved"),
-  errorTitle: t("mobile.inbox.notifications.errorTitle"),
+  errorTitle: t("mobile.inbox.notifications.loadFailedTitle"),
   errorBody: t("mobile.inbox.notifications.errorBody"),
   tryAgain: t("mobile.inbox.notifications.tryAgain"),
   snackbar: t("mobile.inbox.notifications.snackbar"),
