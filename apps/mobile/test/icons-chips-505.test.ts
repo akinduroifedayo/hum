@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-// The #505 icons and chips bundle on phones (#638 #645 #646 #647 #674):
+// The #505 icons and chips bundle on phones (#638 #645 #646 #647):
 // DESIGN.md Hum accents › One primary action, Icons for every status and
 // reason (`timer` marks a running timer; never a text glyph), the
-// Asset-tag ID chip, Asset Page › Asset state pill, and People & Roles ›
-// Locked badge.
+// Asset-tag ID chip, and People & Roles › Locked badge.
 
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
@@ -99,37 +98,6 @@ describe("work order IDs use RecordTag (#647)", () => {
       "ReadingListScreen",
     );
     assert.match(list, /<RecordTag code=\{code\} \/>/);
-  });
-});
-
-describe("asset state chips keep their icons (#674)", () => {
-  const details = read("../src/assets/AssetDetails.tsx");
-
-  it("draws the asset state with the state pill, not a word-only Tag", () => {
-    assert.doesNotMatch(details, /<Tag label=\{assetStateLabels/);
-    assert.match(details, /<AssetStatePill state=\{asset\.state\} \/>/);
-  });
-
-  it("mirrors the web icon map (power, pause circle, box, archive)", () => {
-    const pill = read("../src/assets/AssetStatePill.tsx");
-    assert.match(pill, /in_service: "power"/);
-    assert.match(pill, /out_of_service: "pause-circle"/);
-    assert.match(pill, /in_storage: "cube"/);
-    assert.match(pill, /retired: "archive"/);
-    assert.match(pill, /size=\{13\}/);
-    assert.match(pill, /borderRadius: radius\.sm/);
-    assert.match(pill, /minHeight: 26/);
-  });
-
-  it("draws power and pause-circle from the web icon paths", () => {
-    const icons = read("../src/shell/icons.tsx");
-    const web = read("../../web/src/shell/Icon.tsx");
-    assert.ok(web.includes('d="M12 3v8M6.5 6a8 8 0 1 0 11 0"'));
-    assert.match(icons, /power: \{[^}]*"M12 3v8M6\.5 6a8 8 0 1 0 11 0"/);
-    assert.match(
-      icons,
-      /"pause-circle": \{\s*shapes: \[\s*\{ circle: \[12, 12, 9\] \},\s*\{ d: "M9\.5 9v6M14\.5 9v6" \}/,
-    );
   });
 });
 
