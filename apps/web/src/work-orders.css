@@ -2044,6 +2044,11 @@ td.wo-muted {
   gap: 6px;
 }
 
+/* The error's paragraph margin would add 12px to the 6px stack (L1572). */
+.wo-time-field > .hum-field-error {
+  margin: 0;
+}
+
 .wo-hold-note-input {
   width: 100%;
   height: auto;

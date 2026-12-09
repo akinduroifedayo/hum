@@ -370,3 +370,28 @@ describe("dialogs give focus back to their opener (#679)", () => {
     assert.deepEqual(offenders, []);
   });
 });
+
+describe("field stacks measure 6px end to end (#653)", () => {
+  it("the field error adds no paragraph margin to the 6px gap", () => {
+    assert.match(
+      read("work-orders.css"),
+      /\n\.wo-time-field > \.hum-field-error \{\s*margin: 0;/,
+    );
+  });
+
+  it("the sign-in field group stacks 6px apart", () => {
+    assert.match(
+      read("auth.css"),
+      /\n\.auth-field-group \{\s*display: grid;\s*gap: 6px;/,
+    );
+  });
+
+  it("settings and hold reason labels use hum-label", () => {
+    const offenders = tsx.filter((path) =>
+      /className="(?![^"]*\bhum-label\b)[^"]*\bwo-field-label\b/.test(
+        readFileSync(path, "utf8"),
+      ),
+    );
+    assert.deepEqual(offenders.map(relative), []);
+  });
+});

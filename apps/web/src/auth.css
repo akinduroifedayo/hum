@@ -93,7 +93,7 @@
 }
 .auth-field-group {
   display: grid;
-  gap: var(--space-unit);
+  gap: 6px;
 }
 .auth-label-row {
   display: flex;
