@@ -1,5 +1,6 @@
 import {
   isPushMode,
+  isPushScope,
   notificationSettingsPath,
   type PushMode,
 } from "@hum/session";
@@ -55,7 +56,9 @@ function parsePushMode(body: unknown): PushMode | null {
 export interface PushApi {
   /** The server's push mode as this person's settings show it; null on Hum Cloud. */
   mode(siteId: string): Promise<Answer<PushMode | null, PushRefusal>>;
-  register(body: DeviceRegistration): Promise<Answer<undefined, PushRefusal>>;
+  register(
+    body: DeviceRegistration,
+  ): Promise<Answer<string | null, PushRefusal>>;
   unregister(): Promise<Answer<undefined, PushRefusal>>;
   /** The wake's answer as Hum sent it; `decide` judges it. */
   wake(wakeId: string): Promise<Answer<unknown, PushRefusal>>;
@@ -78,7 +81,13 @@ export function pushApi(
       call(
         "/api/push/device",
         { method: "POST", secret: true, token, body },
-        () => undefined,
+        (answer) =>
+          typeof answer === "object" &&
+          answer !== null &&
+          "scope" in answer &&
+          isPushScope(answer.scope)
+            ? answer.scope
+            : null,
       ),
     unregister: () =>
       call(

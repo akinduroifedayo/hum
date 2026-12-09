@@ -149,11 +149,28 @@ test("a phone registers its token; a fetch wake carries no record words and only
   const s = await setUp();
   t.after(() => s.h.close());
 
+  const relay = createHttpRelayClient({
+    url: "https://relay.hum.test",
+    key: "test-install-key",
+  });
+  s.h.relay.iosScope = relay.iosScope;
   const registered = await s.request(s.danaPhone, "POST", "/api/push/device", {
     platform: "ios",
     token: TOKEN,
   });
-  assert.deepEqual([registered.status, registered.body], [200, { ok: true }]);
+  assert.equal(registered.status, 200);
+  assert.equal(registered.body.ok, true);
+  assert.match(registered.body.scope, /^[a-f0-9]{64}$/);
+  const rotatedToken = `${TOKEN}-rotated`;
+  const rotated = await s.request(s.danaPhone, "POST", "/api/push/device", {
+    platform: "ios",
+    token: rotatedToken,
+  });
+  assert.deepEqual(
+    rotated,
+    registered,
+    "APNs token rotation preserves the phone's source scope",
+  );
 
   const { candidates, pushed } = await s.assignDana(
     "Replace bearing on Drive Motor M-304",
@@ -165,11 +182,13 @@ test("a phone registers its token; a fetch wake carries no record words and only
   assert.deepEqual(Object.keys(packet).sort(), [
     "envelope",
     "platform",
+    "scope",
     "token",
     "wake_id",
   ]);
   assert.equal(packet.platform, "ios");
-  assert.equal(packet.token, TOKEN);
+  assert.equal(packet.token, rotatedToken);
+  assert.equal(packet.scope, registered.body.scope);
   assert.deepEqual(packet.envelope, { mode: "wake_only" });
   assert.doesNotMatch(JSON.stringify(packet), /bearing|M-304|Dallas/i);
 
@@ -345,7 +364,8 @@ test("the longest sealed text still fits the relay's bound", () => {
     update_count: 1,
     items: [],
   };
-  const plaintext = sealedPlaintext(view);
+  const scope = "a".repeat(64);
+  const plaintext = sealedPlaintext(view, scope);
   const phone = createECDH("prime256v1");
   phone.generateKeys();
   const wakeId = randomUUID();
@@ -358,6 +378,7 @@ test("the longest sealed text still fits the relay's bound", () => {
   const text = JSON.parse(open(phone.getPrivateKey(), wakeId, sealed));
   assert.equal(text.site_id, view.site_id);
   assert.equal(text.code, "ABCDEFGHIJKL");
+  assert.equal(text.scope, scope);
 });
 
 test("only a company Admin sees and sets the mode, the change is audited, and off sends nothing", async (t) => {
@@ -578,4 +599,37 @@ test("the relay client posts one packet to /v1/wake with the install's key", asy
     "content-type": "application/json",
   });
   assert.deepEqual(JSON.parse(String(seen[0]?.init?.body)), packet);
+});
+
+test("iOS source scope is stable per phone and differs across installs", () => {
+  const makeRelay = (key: string) =>
+    createHttpRelayClient({ url: "https://relay.hum.test", key });
+  const scope = makeRelay("install-a").iosScope("test-phone");
+  assert.match(scope, /^[a-f0-9]{64}$/);
+  assert.equal(makeRelay("install-a").iosScope("test-phone"), scope);
+  assert.notEqual(makeRelay("install-b").iosScope("test-phone"), scope);
+  assert.notEqual(makeRelay("install-a").iosScope("another-phone"), scope);
+});
+
+test("a relay that explicitly rejects the scope receives a legacy retry", async () => {
+  const seen: unknown[] = [];
+  const relay = createHttpRelayClient({
+    url: "https://relay.hum.test",
+    key: "test-install-key",
+    fetchImpl: async (_url, init) => {
+      seen.push(JSON.parse(String(init?.body)));
+      return seen.length === 1
+        ? Response.json({ error: "unknown_field" }, { status: 400 })
+        : new Response(null, { status: 202 });
+    },
+  });
+  const legacy = {
+    platform: "ios" as const,
+    token: TOKEN,
+    wake_id: randomUUID(),
+    envelope: { mode: "wake_only" as const },
+  };
+  const scoped = { ...legacy, scope: relay.iosScope("test-phone") };
+  assert.equal(await relay.send(scoped), true);
+  assert.deepEqual(seen, [scoped, legacy]);
 });

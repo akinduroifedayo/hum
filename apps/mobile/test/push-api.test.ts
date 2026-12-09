@@ -89,6 +89,25 @@ describe("push api", () => {
     );
   });
 
+  it("reads the opaque scope from registration and accepts an older response", async () => {
+    const body = {
+      platform: "ios",
+      token: "apns-token-1",
+      sealed_key: null,
+    } as const;
+    const scope = "a".repeat(64);
+    for (const [answer, value] of [
+      [{ ok: true, scope }, scope],
+      [{ ok: true }, null],
+      [{ ok: true, scope: SERVER }, null],
+    ] as const) {
+      assert.deepEqual(
+        await pushApi(SERVER, TOKEN, server(200, answer)).register(body),
+        { kind: "ok", value },
+      );
+    }
+  });
+
   it("hands back the wake answer as Hum sent it", async () => {
     const wake = { wake_id: WAKE, text: { title: "", body: "Moved to Ready" } };
     const hum = server(200, wake);

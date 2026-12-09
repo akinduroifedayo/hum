@@ -1,4 +1,3 @@
-import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -18,26 +17,27 @@ const skip =
     ? "needs swiftc on macOS"
     : false;
 
-const server = "https://hum.example.test";
-const placeholder = (id: string, from: string) => ({
-  id,
-  userInfo: { hum_wake: id, hum_placeholder: from },
-});
-const withText = (id: string) => ({
-  id,
-  userInfo: {
-    hum_wake: id,
-    body: { hum_record_table: "work_order", hum_record_id: "r1" },
-  },
-});
+const extension = path.join(mobile, "modules/hum-push/extension");
+const fixtures = path.join(mobile, "test/placeholders");
 
-describe("an iOS placeholder replaces only its server's placeholders (#414)", { skip }, () => {
+describe("iOS push attribution and publication (#414)", { skip }, () => {
   let dir = "";
   before(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-placeholders-"));
+    const source = path.join(dir, "NotificationService.swift");
+    // Compile the real extension against the controlled notification, network
+    // and keychain boundaries. It uses Foundation's real request and JSON types.
+    fs.writeFileSync(
+      source,
+      fs
+        .readFileSync(path.join(extension, "NotificationService.swift"), "utf8")
+        .replace("import UserNotifications", "import Foundation"),
+    );
     execFileSync("swiftc", [
-      path.join(mobile, "modules/hum-push/extension/Placeholders.swift"),
-      path.join(mobile, "test/placeholders/main.swift"),
+      source,
+      path.join(extension, "Placeholders.swift"),
+      path.join(fixtures, "NotificationMocks.swift"),
+      path.join(fixtures, "main.swift"),
       "-o",
       path.join(dir, "placeholders"),
     ]);
@@ -46,32 +46,16 @@ describe("an iOS placeholder replaces only its server's placeholders (#414)", { 
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  const run = (from: string, delivered: object[]) =>
-    JSON.parse(
-      execFileSync(path.join(dir, "placeholders"), {
-        input: JSON.stringify({ server: from, delivered }),
-        encoding: "utf8",
-      }),
-    ) as { replace: string[]; marked: Record<string, unknown> };
-
-  it("marks the new placeholder with its server", () => {
-    assert.equal(run(server, []).marked.hum_placeholder, server);
-  });
-
-  it("replaces the same server's earlier placeholders", () => {
-    assert.deepEqual(
-      run(server, [placeholder("a", server), placeholder("b", server)]).replace,
-      ["a", "b"],
-    );
-  });
-
-  it("keeps fetched or sealed rows and other servers' placeholders", () => {
-    const delivered = [
-      withText("t"),
-      placeholder("other", "https://other.example.test"),
-      { id: "unmarked", userInfo: { hum_wake: "unmarked" } },
-      placeholder("mine", server),
-    ];
-    assert.deepEqual(run(server, delivered).replace, ["mine"]);
-  });
+  const scenarios = {
+    fetch: "publishes fetched text and tap data for the same session",
+    "fetch-session-change": "falls back when access changes during fetch",
+    sealed: "rechecks access before publishing opened text",
+    "delayed-origin": "uses the wake's origin and leaves unknown wakes generic",
+    expiry: "publishes a placeholder only once if the fetch outlives expiry",
+  };
+  for (const [scenario, name] of Object.entries(scenarios)) {
+    it(name, () => {
+      execFileSync(path.join(dir, "placeholders"), [scenario]);
+    });
+  }
 });

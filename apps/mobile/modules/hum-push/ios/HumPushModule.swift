@@ -16,8 +16,8 @@ public class HumPushModule: Module {
       return try SealedBox.open(ciphertext, wakeId: wakeId, with: key)
     }
 
-    AsyncFunction("setWakeAccess") { (server: String, token: String) throws in
-      try HumPushKeychain.setWakeAccess(.init(server: server, token: token))
+    AsyncFunction("setWakeAccess") { (server: String, token: String, scope: String) throws in
+      try HumPushKeychain.setWakeAccess(.init(server: server, token: token, scope: scope))
     }
 
     AsyncFunction("clearWakeAccess") { () throws in

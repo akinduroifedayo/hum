@@ -1,11 +1,12 @@
 import {
+  isPushScope,
   isSealedText,
   PUSH_DATA_KEYS,
   pushPlaceholder,
   WAKE_ID,
 } from "@hum/session";
 
-// The relay sees a platform, a device token, an opaque wake ID and, in
+// The relay sees a platform, a device token, an opaque wake ID, an optional APNs source scope and, in
 // sealed mode, ciphertext only the phone can open. It has no record model: anything else
 // in a packet is refused, never dropped, so record words can't ride along.
 
@@ -20,6 +21,7 @@ export type RelayPacket = {
   readonly platform: PushPlatform;
   readonly token: string;
   readonly wake_id: string;
+  readonly scope?: string;
   readonly envelope: RelayEnvelope;
 };
 
@@ -33,9 +35,10 @@ export type RelayRefusal =
   | "bad_platform"
   | "bad_token"
   | "bad_wake_id"
+  | "bad_scope"
   | "bad_envelope";
 
-const PACKET_KEYS = ["platform", "token", "wake_id", "envelope"];
+const PACKET_KEYS = ["platform", "token", "wake_id", "envelope", "scope"];
 export const RELAY_TOKEN = /^[A-Za-z0-9_.:-]{16,1024}$/;
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -69,9 +72,18 @@ function parseRelayPacket(raw: unknown): RelayPacket | { error: RelayRefusal } {
     return { error: "bad_token" };
   if (typeof wake_id !== "string" || !WAKE_ID.test(wake_id))
     return { error: "bad_wake_id" };
+  const scope = raw.scope;
+  if ("scope" in raw && (platform !== "ios" || !isPushScope(scope)))
+    return { error: "bad_scope" };
   const envelope = parseEnvelope(raw.envelope);
   if (!envelope) return { error: "bad_envelope" };
-  return { platform, token, wake_id, envelope };
+  return {
+    platform,
+    token,
+    wake_id,
+    envelope,
+    ...(isPushScope(scope) && { scope }),
+  };
 }
 
 /** Hands a packet to the provider once registration and rate limits pass. */
@@ -106,7 +118,7 @@ export type ProviderMessage =
           "thread-id": "hum";
           sound: "default";
         };
-      } & PushData;
+      } & PushData & { hum_scope?: string };
     }
   | {
       platform: "android";
@@ -143,6 +155,7 @@ export function providerMessage(packet: RelayPacket): ProviderMessage {
         sound: "default",
       },
       ...data,
+      ...(packet.scope && { [PUSH_DATA_KEYS.scope]: packet.scope }),
     },
   };
 }

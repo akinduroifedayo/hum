@@ -2,11 +2,9 @@ import { type PushWake, parsePushData } from "@hum/session";
 import {
   decide,
   type Moment,
-  type Posting,
-  type Presented,
-  posting,
+  type PushRequest,
   type Shown,
-  signedOutPosting,
+  wakePosting,
 } from "./receive.ts";
 
 /**
@@ -53,8 +51,7 @@ export interface WakeIo {
   fetch(wakeId: string): Promise<unknown>;
   /** The saved sign-in's token, null when signed out; asked as the wake starts and just before text goes up. */
   session(): Promise<string | null>;
-  presented(): Promise<Presented[]>;
-  show(posting: Posting): Promise<void>;
+  show(post: PushRequest): Promise<void>;
 }
 
 /**
@@ -91,8 +88,7 @@ async function within(text: Promise<Shown>, ms: number): Promise<Shown | null> {
 let trayQueue: Promise<void> = Promise.resolve();
 
 /**
- * Reads the tray, then shows what it allows, one wake at a time, so two
- * wakes never judge the same tray and both alert. A sign-out that came while
+ * Hands off to the native poster in order. A sign-out that came while
  * the text was on its way wins: no record text goes up after it, nor after a
  * sign-in as anyone since the wake came (`session` is the sign-in it came to).
  */
@@ -104,14 +100,10 @@ function deliver(
   io: WakeIo,
 ): Promise<void> {
   const step = async () => {
-    const presented = await io.presented();
     const stillSignedIn =
       session !== null && (await io.session().catch(() => null)) === session;
-    await io.show(
-      shown.kind === "text" && !stillSignedIn
-        ? signedOutPosting(wakeId, moment, presented)
-        : posting(shown, wakeId, moment, presented),
-    );
+    const post = wakePosting(shown, wakeId, moment, stillSignedIn);
+    if (post) await io.show(post);
   };
   const done = trayQueue.then(step);
   trayQueue = done.catch(() => {});

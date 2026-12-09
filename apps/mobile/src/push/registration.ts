@@ -39,6 +39,7 @@ export type Phase =
 export interface RegistrationState {
   platform: PushPlatform;
   phase: Phase;
+  scope: string | null;
   /** What the server last accepted from this session, or in flight. */
   sent: DeviceRegistration | null;
   /**
@@ -58,7 +59,7 @@ export type RegistrationEvent =
   | { kind: "token"; token: string | null; sealedKey: string | null }
   /** The provider handed the phone a new device token. */
   | { kind: "token_changed"; token: string; sealedKey: string | null }
-  | { kind: "register_done"; ok: boolean }
+  | { kind: "register_done"; ok: boolean; scope?: string | null }
   | { kind: "signed_out" };
 
 export type RegistrationEffect =
@@ -66,7 +67,7 @@ export type RegistrationEffect =
   | { kind: "ask_permission" }
   | { kind: "get_token" }
   /** Hands the iOS extension this server and session, where allowed. */
-  | { kind: "set_wake_access" }
+  | { kind: "set_wake_access"; scope: string }
   | { kind: "register"; body: DeviceRegistration }
   | { kind: "unregister" }
   | { kind: "clear_wake_access" };
@@ -77,7 +78,7 @@ export interface Step {
 }
 
 export function initialRegistration(platform: PushPlatform): RegistrationState {
-  return { platform, phase: "idle", sent: null, next: null };
+  return { platform, phase: "idle", scope: null, sent: null, next: null };
 }
 
 /** Modes that never register. */
@@ -120,10 +121,22 @@ function to(
   return { state: { ...state, phase }, effects };
 }
 
+function registered(state: RegistrationState): Step {
+  return state.scope
+    ? to(state, "registered", { kind: "set_wake_access", scope: state.scope })
+    : to(state, "registered");
+}
+
 function register(state: RegistrationState, body: DeviceRegistration): Step {
   return {
-    state: { ...state, phase: "registering", sent: body, next: null },
-    effects: [{ kind: "set_wake_access" }, { kind: "register", body }],
+    state: {
+      ...state,
+      phase: "registering",
+      scope: null,
+      sent: body,
+      next: null,
+    },
+    effects: [{ kind: "register", body }],
   };
 }
 
@@ -163,7 +176,7 @@ const HANDLERS: Handlers = {
     };
     // Already on the server: nothing to send again.
     return sameRegistration(state.sent, body)
-      ? to(state, "registered", { kind: "set_wake_access" })
+      ? registered(state)
       : register(state, body);
   },
   token_changed: (state, event) => {
@@ -184,17 +197,27 @@ const HANDLERS: Handlers = {
     // A failed register drops `next` too: the next start reads the token.
     if (!event.ok)
       return {
-        state: { ...state, phase: "idle", sent: null, next: null },
+        state: { ...state, phase: "idle", scope: null, sent: null, next: null },
         effects: [],
       };
-    return state.next ? register(state, state.next) : to(state, "registered");
+    if (state.next) return register(state, state.next);
+    return registered({
+      ...state,
+      scope: state.platform === "ios" ? (event.scope ?? null) : null,
+    });
   },
   signed_out: (state) =>
     state.phase === "signed_out"
       ? stay(state)
       : {
-          state: { ...state, phase: "signed_out", sent: null, next: null },
-          effects: [{ kind: "unregister" }, { kind: "clear_wake_access" }],
+          state: {
+            ...state,
+            phase: "signed_out",
+            scope: null,
+            sent: null,
+            next: null,
+          },
+          effects: [{ kind: "clear_wake_access" }, { kind: "unregister" }],
         },
 };
 

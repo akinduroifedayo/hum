@@ -12,6 +12,7 @@ final class NotificationService: UNNotificationServiceExtension {
   private var handler: ((UNNotificationContent) -> Void)?
   private var content: UNMutableNotificationContent?
   private var session: URLSession?
+  private var scope: String?
 
   override func didReceive(
     _ request: UNNotificationRequest,
@@ -23,17 +24,22 @@ final class NotificationService: UNNotificationServiceExtension {
     lock.withLock {
       handler = contentHandler
       self.content = content
+      self.scope = wake.scope
     }
 
-    // Sign-out deletes the key, so a signed-out phone opens nothing.
+    guard let scope = wake.scope, let access = HumPushKeychain.wakeAccess(),
+      access.scope == scope
+    else { return showPlaceholder() }
+
+    // Sign-out deletes the key. Both paths still check the captured access
+    // just before publishing in case it changed while opening or fetching.
     if let sealed = wake.sealed, let key = HumPushKeychain.sealedKey(),
       let opened = try? SealedBox.open(sealed, wakeId: wake.id, with: key),
-      let text = WakeText(sealed: Data(opened.utf8))
+      let text = WakeText(sealed: Data(opened.utf8), scope: scope)
     {
-      return show(text)
+      return show(text, access: access)
     }
-    guard let access = HumPushKeychain.wakeAccess(),
-      let url = URL(string: access.server.trimmingTrailingSlashes + "/api/push/wakes/" + wake.id),
+    guard let url = URL(string: access.server.trimmingTrailingSlashes + "/api/push/wakes/" + wake.id),
       url.scheme == "https"
     else { return showPlaceholder() }
 
@@ -48,7 +54,7 @@ final class NotificationService: UNNotificationServiceExtension {
       if (response as? HTTPURLResponse)?.statusCode == 200, let data,
         let text = WakeText(fetched: data, wakeId: wake.id)
       {
-        self.show(text)
+        self.show(text, access: access)
       } else {
         self.showPlaceholder()
       }
@@ -56,12 +62,15 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   override func serviceExtensionTimeWillExpire() {
-    lock.withLock { session }?.invalidateAndCancel()
     showPlaceholder()
+    lock.withLock { session }?.invalidateAndCancel()
   }
 
-  private func show(_ text: WakeText) {
-    guard case let (handler, content)? = take() else { return }
+  private func show(_ text: WakeText, access: HumPushKeychain.WakeAccess) {
+    guard case let (handler, original, scope)? = take() else { return }
+    guard let content = original.mutableCopy() as? UNMutableNotificationContent else {
+      return publishPlaceholder(handler, original, scope: scope)
+    }
     // A record with no code or title keeps the relay's heading, as Android does.
     if !text.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { content.title = text.title }
     content.body = text.body
@@ -71,6 +80,10 @@ final class NotificationService: UNNotificationServiceExtension {
     if let siteId = text.siteId { tap["hum_site_id"] = siteId }
     if let code = text.code { tap["hum_record_code"] = code }
     content.userInfo["body"] = tap
+    // The Keychain read is the last check before handing text to iOS.
+    guard HumPushKeychain.wakeAccess() == access else {
+      return publishPlaceholder(handler, original, scope: scope)
+    }
     handler(content)
   }
 
@@ -79,14 +92,20 @@ final class NotificationService: UNNotificationServiceExtension {
   /// marked placeholders go here, and only the first one since the person
   /// last opened or cleared one makes a sound.
   private func showPlaceholder() {
-    guard case let (handler, content)? = take() else { return }
-    let server = HumPushKeychain.wakeAccess()?.server.trimmingTrailingSlashes ?? ""
-    Placeholders.mark(&content.userInfo, server: server)
+    guard case let (handler, content, scope)? = take() else { return }
+    publishPlaceholder(handler, content, scope: scope)
+  }
+
+  private func publishPlaceholder(
+    _ handler: @escaping (UNNotificationContent) -> Void, _ content: UNMutableNotificationContent, scope: String?
+  ) {
+    guard let scope else { return handler(content) }
+    Placeholders.mark(&content.userInfo, scope: scope)
     let center = UNUserNotificationCenter.current()
     center.getDeliveredNotifications { delivered in
       let earlier = Placeholders.toReplace(
         delivered.map { (id: $0.request.identifier, userInfo: $0.request.content.userInfo) },
-        server: server)
+        scope: scope)
       if !earlier.isEmpty {
         center.removeDeliveredNotifications(withIdentifiers: earlier)
         content.sound = nil
@@ -96,14 +115,14 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   /// The handler and content once; whichever of the answer and the time limit comes second finds nothing.
-  private func take() -> ((UNNotificationContent) -> Void, UNMutableNotificationContent)? {
+  private func take() -> ((UNNotificationContent) -> Void, UNMutableNotificationContent, String?)? {
     lock.withLock {
       defer {
         handler = nil
         content = nil
       }
       guard let handler, let content else { return nil }
-      return (handler, content)
+      return (handler, content, scope)
     }
   }
 }
@@ -112,16 +131,21 @@ final class NotificationService: UNNotificationServiceExtension {
 private struct Wake {
   let id: String
   let sealed: String?
+  let scope: String?
 
   init?(_ userInfo: [AnyHashable: Any]) {
     guard let id = userInfo["hum_wake"] as? String,
       id.range(of: #"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"#, options: .regularExpression) != nil
     else { return nil }
     self.id = id
+    let candidate = userInfo["hum_scope"] as? String
+    scope = candidate.flatMap {
+      $0.utf8.count == 64 && $0.range(of: #"^[0-9a-f]{64}$"#, options: .regularExpression) != nil ? $0 : nil
+    }
     switch userInfo["hum_sealed"] {
     case nil, is NSNull:
       sealed = nil
-    case let text as String where text.range(of: #"^[A-Za-z0-9_-]{1,3072}$"#, options: .regularExpression) != nil:
+    case let text as String where text.range(of: #"^[A-Za-z0-9_-]{1,3072}$"#, options: .regularExpression) != nil && text.utf8.count % 4 != 1:
       sealed = text
     default:
       return nil
@@ -139,9 +163,11 @@ private struct WakeText {
   let siteId: String?
   let code: String?
 
-  /// Sealed: `{ title, body, notification_id, record_table, record_id, site_id, code }`.
-  init?(sealed data: Data) {
-    guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+  /// The authenticated plaintext repeats the packet's scope.
+  init?(sealed data: Data, scope: String) {
+    guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      json["scope"] as? String == scope
+    else { return nil }
     self.init(text: json, record: json)
   }
 

@@ -1,0 +1,122 @@
+diff --git a/android/src/main/java/expo/modules/notifications/notifications/scheduling/NotificationScheduler.kt b/android/src/main/java/expo/modules/notifications/notifications/scheduling/NotificationScheduler.kt
+--- a/android/src/main/java/expo/modules/notifications/notifications/scheduling/NotificationScheduler.kt
++++ b/android/src/main/java/expo/modules/notifications/notifications/scheduling/NotificationScheduler.kt
+@@ -31,6 +31,10 @@
+ import expo.modules.notifications.service.NotificationsService.Companion.removeAllScheduledNotifications
+ import expo.modules.notifications.service.NotificationsService.Companion.removeScheduledNotification
+ import expo.modules.notifications.service.NotificationsService.Companion.schedule
++import expo.modules.notifications.service.delegates.ExpoPresentationDelegate
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.launch
+ 
+ open class NotificationScheduler : Module() {
+   protected open val schedulingContext: Context
+@@ -72,6 +76,26 @@
+           triggerFromParams(triggerParams)
+         )
+ 
++        // Hum's shared slot needs a reply after notify(), not after enqueueing
++        // the receive broadcast. Other requests keep Expo's scheduling path.
++        val trigger = request.trigger
++        if (identifier == ExpoPresentationDelegate.HUM_PLACEHOLDER_ID &&
++          trigger is ChannelAwareTrigger && trigger !is SchedulableNotificationTrigger &&
++          trigger.channelId == "hum" &&
++          content.body?.has("hum_wake") == true
++        ) {
++          val context = schedulingContext
++          CoroutineScope(Dispatchers.IO).launch {
++            try {
++              ExpoPresentationDelegate(context).postHumSlot(request)
++              promise.resolve(identifier)
++            } catch (e: Exception) {
++              promise.reject("ERR_NOTIFICATIONS_FAILED_TO_SCHEDULE", "Failed to post Hum's notification.", e)
++            }
++          }
++          return@AsyncFunction
++        }
++
+         schedule(
+           schedulingContext,
+           request,
+diff --git a/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt b/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt
+--- a/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt
++++ b/android/src/main/java/expo/modules/notifications/service/delegates/ExpoPresentationDelegate.kt
+@@ -50,6 +50,9 @@
+     // Process-wide because delegate instances are short-lived (one per service intent)
+     private val presentationMutex = Mutex()
+ 
++    internal const val HUM_PLACEHOLDER_ID = "hum-placeholder"
++    private var lastHumSlot: NotificationRequest? = null
++
+     protected const val INTERNAL_IDENTIFIER_SCHEME = "expo-notifications"
+     protected const val INTERNAL_IDENTIFIER_AUTHORITY = "foreign_notifications"
+     protected const val INTERNAL_IDENTIFIER_TAG_KEY = "tag"
+@@ -153,6 +156,47 @@
+       }
+     }
+   }
++
++  internal suspend fun postHumSlot(request: NotificationRequest) = presentationMutex.withLock {
++    val data = request.content.body ?: return@withLock
++    val wake = data.optString("hum_wake")
++    val late = data.has("hum_notification")
++    val id = getNotifyId(request)
++    val active = notificationManager.activeNotifications
++      .firstOrNull { it.tag == HUM_PLACEHOLDER_ID && it.id == id }
++      ?.let { getNotification(it)?.notificationRequest }
++    val activeWake = active?.content?.body?.optString("hum_wake")
++    val last = lastHumSlot
++    val lastWake = last?.content?.body?.optString("hum_wake")
++
++    // Only replace late text over this wake's still-visible placeholder.
++    // An earlier row can still look active after a newer notify() was sent.
++    if (late && (activeWake != wake || (lastWake != null && lastWake != wake) ||
++        active?.content?.body?.has("hum_notification") == true)) return@withLock
++
++    if (!late && active != null && (lastWake == null || lastWake == activeWake)) {
++      // The visible slot may still describe the placeholder just replaced by late text.
++      val text = last?.takeIf { it.content.body?.has("hum_notification") == true }
++        ?: active.takeIf { it.content.body?.has("hum_notification") == true }
++      if (text != null && !activeWake.isNullOrEmpty()) {
++        val moved = NotificationRequest(activeWake, text.content, text.trigger)
++        notificationManager.notify(activeWake, getNotifyId(moved), buildHumNotification(moved, silent = true))
++        // The new placeholder is a fresh audible row after moving late text.
++        notificationManager.cancel(HUM_PLACEHOLDER_ID, id)
++      } else if (data.optString("hum_keep_placeholder") == "1") {
++        return@withLock
++      }
++    }
++
++    notificationManager.notify(HUM_PLACEHOLDER_ID, id, buildHumNotification(request, silent = late))
++    lastHumSlot = request
++  }
++
++  private suspend fun buildHumNotification(request: NotificationRequest, silent: Boolean): android.app.Notification =
++    ExpoNotificationBuilder(context, Notification(request), SharedPreferencesNotificationCategoriesStore(context)).apply {
++      onlyAlertOnce = request.identifier == HUM_PLACEHOLDER_ID
++      if (silent) setAllowedBehavior(NotificationBehaviorRecord(shouldShowList = true))
++    }.build()
+ 
+   /** For dismissals that bypass this delegate: a swipe or an auto-cancel tap. */
+   override fun removeOrphanedGroupSummaries(dismissed: Notification) {
+diff --git a/android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt b/android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt
+--- a/android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt
++++ b/android/src/main/java/expo/modules/notifications/notifications/presentation/builders/ExpoNotificationBuilder.kt
+@@ -89,6 +89,8 @@
+       .addRemoteInput(remoteInput).build()
+   }
+ 
++  internal var onlyAlertOnce = false
++
+   override suspend fun build(): Notification {
+     val builder = createBuilder()
+ 
+@@ -97,6 +99,7 @@
+ 
+     val content = notificationContent
+ 
++    if (onlyAlertOnce) builder.setOnlyAlertOnce(true)
+     builder.setAutoCancel(content.isAutoDismiss)
+     builder.setOngoing(content.isSticky)
+ 

@@ -41,6 +41,33 @@ describe("push relay ingress", () => {
     assert.deepEqual(sent, [raw]);
   });
 
+  it("carries only a valid iOS source scope into APNs", async () => {
+    const raw = {
+      platform: "ios",
+      token: TOKEN,
+      wake_id: randomUUID(),
+      scope: "a".repeat(64),
+      envelope: { mode: "wake_only" },
+    } as const;
+    const { result, sent } = await relayed(raw);
+    assert.deepEqual(result, { ok: true });
+    const [packet] = sent;
+    assert.ok(packet);
+    const message = providerMessage(packet);
+    assert.equal(message.platform, "ios");
+    assert.equal(message.payload.hum_scope, raw.scope);
+    for (const extra of [
+      { scope: "https://hum.example.test" },
+      { scope: "" },
+      { platform: "android" },
+    ]) {
+      assert.deepEqual(await relayed({ ...raw, ...extra }), {
+        result: { ok: false, error: "bad_scope" },
+        sent: [],
+      });
+    }
+  });
+
   it("forwards a sealed packet with its ciphertext untouched", async () => {
     const raw = {
       platform: "android",

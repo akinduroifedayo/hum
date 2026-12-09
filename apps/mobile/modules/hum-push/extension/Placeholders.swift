@@ -9,13 +9,13 @@ import Foundation
 enum Placeholders {
   static let key = "hum_placeholder"
 
-  /// Marks a placeholder's userInfo with its server ("" when the phone has no wake access).
-  static func mark(_ userInfo: inout [AnyHashable: Any], server: String) {
-    userInfo[key] = server
+  /// Marks a placeholder's userInfo with the opaque source scope from its wake.
+  static func mark(_ userInfo: inout [AnyHashable: Any], scope: String) {
+    userInfo[key] = scope
   }
 
-  /// The delivered notifications a new placeholder from `server` replaces.
-  static func toReplace(_ delivered: [(id: String, userInfo: [AnyHashable: Any])], server: String) -> [String] {
-    delivered.filter { ($0.userInfo[key] as? String) == server }.map(\.id)
+  /// The delivered notifications a new placeholder from `scope` replaces.
+  static func toReplace(_ delivered: [(id: String, userInfo: [AnyHashable: Any])], scope: String) -> [String] {
+    delivered.filter { ($0.userInfo[key] as? String) == scope }.map(\.id)
   }
 }

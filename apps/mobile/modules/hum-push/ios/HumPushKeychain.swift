@@ -8,9 +8,10 @@ import Security
 /// their Info.plist (`HumKeychainGroup`, set by plugins/ios-push-extension.cjs).
 /// The app module and the extension both compile this file.
 enum HumPushKeychain {
-  struct WakeAccess: Codable {
+  struct WakeAccess: Codable, Equatable {
     let server: String
     let token: String
+    let scope: String
   }
 
   struct Failure: Error {

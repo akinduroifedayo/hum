@@ -86,22 +86,13 @@ const androidWake: WakeIo = {
     return answer.kind === "ok" ? answer.value : null;
   },
   session: async () => (await loadSaved()).token?.token ?? null,
-  presented: async () =>
-    (await Notifications.getPresentedNotificationsAsync()).map((n) => ({
-      identifier: n.request.identifier,
-      title: n.request.content.title,
-      body: n.request.content.body,
-      data: n.request.content.data,
-    })),
-  show: async (posting) => {
-    if (posting.length === 0) return;
+  show: async (post) => {
     await ensureChannel();
-    for (const post of posting)
-      await Notifications.scheduleNotificationAsync({
-        identifier: post.identifier,
-        content: post.content,
-        trigger: { channelId: CHANNEL },
-      });
+    await Notifications.scheduleNotificationAsync({
+      identifier: post.identifier,
+      content: post.content,
+      trigger: { channelId: CHANNEL },
+    });
   },
 };
 
@@ -171,10 +162,24 @@ async function askPermission(): Promise<boolean> {
   return (await Notifications.requestPermissionsAsync()).granted;
 }
 
+// Serialize Keychain changes so a write already crossing the bridge finishes
+// before sign-out clears it. A registration reply after cancellation is ignored.
+let wakeAccessQueue: Promise<void> = Promise.resolve();
+let cancelRegistration: (() => void) | undefined;
+
+function changeWakeAccess<T>(change: () => Promise<T>): Promise<T> {
+  const done = wakeAccessQueue.then(change);
+  wakeAccessQueue = done.then(
+    () => {},
+    () => {},
+  );
+  return done;
+}
+
 function phoneKey(): Promise<string | null> {
-  return humPush
-    ? humPush.sealedKey().catch(() => null)
-    : Promise.resolve(null);
+  return changeWakeAccess(
+    async () => humPush?.sealedKey().catch(() => null) ?? null,
+  );
 }
 
 /** Null where the build has no provider set up (Android without Firebase). */
@@ -186,9 +191,10 @@ function deviceToken(): Promise<string | null> {
 }
 
 export function clearPushAccess(): Promise<void> {
-  return humPush
-    ? humPush.clearWakeAccess().catch(() => {})
-    : Promise.resolve();
+  cancelRegistration?.();
+  return changeWakeAccess(async () =>
+    humPush?.clearWakeAccess().catch(() => {}),
+  );
 }
 
 type Runs = {
@@ -203,6 +209,7 @@ function effectRuns(
   siteId: () => string | null,
   dispatch: (event: RegistrationEvent) => void,
   timeoutMs?: number,
+  isLive: () => boolean = () => false,
 ): Runs {
   const api = pushApi(server, token, timeoutMs ? { timeoutMs } : {});
   return {
@@ -225,13 +232,18 @@ function effectRuns(
       dispatch({ kind: "token", token: given, sealedKey });
     },
     // The extension holds the session only where the app itself may send it.
-    set_wake_access: async () => {
-      if (humPush && mayCarryCredentials(server, devBuild))
-        await humPush.setWakeAccess(server, token).catch(() => {});
-    },
+    set_wake_access: ({ scope }) =>
+      changeWakeAccess(async () => {
+        if (isLive() && humPush && mayCarryCredentials(server, devBuild))
+          await humPush.setWakeAccess(server, token, scope);
+      }),
     register: async ({ body }) => {
       const answer = await api.register(body);
-      dispatch({ kind: "register_done", ok: answer.kind === "ok" });
+      dispatch(
+        answer.kind === "ok"
+          ? { kind: "register_done", ok: true, scope: answer.value }
+          : { kind: "register_done", ok: false },
+      );
     },
     unregister: async () => {
       await api.unregister();
@@ -273,21 +285,33 @@ export function usePushRegistration({
       state = next.state;
       for (const effect of next.effects) run(runs, effect).catch(() => {});
     };
-    const runs = effectRuns(server, token, () => site.current, dispatch);
+    const runs = effectRuns(
+      server,
+      token,
+      () => site.current,
+      dispatch,
+      undefined,
+      () => live,
+    );
+    const cancel = () => {
+      live = false;
+    };
+    cancelRegistration = cancel;
     start.current = () => dispatch({ kind: "start" });
     start.current();
     const foreground = AppState.addEventListener("change", (now) => {
       if (now === "active") dispatch({ kind: "start" });
     });
     const tokens = Notifications.addPushTokenListener((given) => {
-      if (typeof given.data !== "string") return;
+      if (!live || typeof given.data !== "string") return;
       const changed = given.data;
       phoneKey().then((sealedKey) =>
         dispatch({ kind: "token_changed", token: changed, sealedKey }),
       );
     });
     return () => {
-      live = false;
+      cancel();
+      if (cancelRegistration === cancel) cancelRegistration = undefined;
       start.current = () => {};
       foreground.remove();
       tokens.remove();
@@ -299,10 +323,9 @@ export function usePushRegistration({
 }
 
 /**
- * Sign-out: ends this phone's push device with the still-valid token, best
- * effort and briefly, then deletes the sealed-text key and takes the session
- * from the iOS extension. Hum also ends the device with the session, so a
- * lost DELETE leaves nothing.
+ * Sign-out first clears the extension's session and the sealed-text key,
+ * then ends this phone's push device with the still-valid token. Hum also
+ * ends the device with the session, so a lost DELETE leaves nothing.
  */
 export async function endPush(
   platform: PushPlatform,

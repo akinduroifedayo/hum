@@ -12,6 +12,7 @@ import { t } from "@hum/i18n/session";
 export const PUSH_DATA_KEYS = {
   wake: "hum_wake",
   sealed: "hum_sealed",
+  scope: "hum_scope",
 } as const;
 
 export interface PushWake {
@@ -31,6 +32,11 @@ export function isSealedText(value: unknown): value is string {
     SEALED_TEXT.test(value) &&
     value.length % 4 !== 1
   );
+}
+
+/** An opaque APNs source, scoped to this server installation and phone. */
+export function isPushScope(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 }
 
 /** A push's Hum data, from APNs `userInfo` or FCM `data`; null when it isn't one. */

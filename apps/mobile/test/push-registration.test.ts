@@ -34,7 +34,7 @@ const toRegistered: RegistrationEvent[] = [
   { kind: "mode", mode: "fetch" },
   { kind: "permission", granted: true },
   { kind: "token", token: "apns-token-1", sealedKey: KEY },
-  { kind: "register_done", ok: true },
+  { kind: "register_done", ok: true, scope: "a".repeat(64) },
 ];
 
 describe("push registration", () => {
@@ -62,12 +62,33 @@ describe("push registration", () => {
       { kind: "read_mode" },
       { kind: "ask_permission" },
       { kind: "get_token" },
-      { kind: "set_wake_access" },
       {
         kind: "register",
         body: { platform: "ios", token: "apns-token-1", sealed_key: KEY },
       },
+      { kind: "set_wake_access", scope: "a".repeat(64) },
     ]);
+  });
+
+  it("publishes iOS wake access only after a scoped registration succeeds", () => {
+    const registering = run(toRegistered.slice(0, 4));
+    assert.ok(!kinds(registering.effects).includes("set_wake_access"));
+    const [done] = toRegistered.slice(4);
+    assert.ok(done);
+    assert.deepEqual(run([done], registering.state).effects, [
+      { kind: "set_wake_access", scope: "a".repeat(64) },
+    ]);
+    assert.deepEqual(
+      run([{ kind: "register_done", ok: false }, done], registering.state)
+        .effects,
+      [],
+    );
+    assert.deepEqual(
+      run([{ kind: "signed_out" }, done], registering.state).effects.map(
+        (effect) => effect.kind,
+      ),
+      ["clear_wake_access", "unregister"],
+    );
   });
 
   it("registers in Sealed mode the same way", () => {
@@ -135,7 +156,6 @@ describe("push registration", () => {
     );
     assert.equal(state.phase, "registering");
     assert.deepEqual(effects, [
-      { kind: "set_wake_access" },
       {
         kind: "register",
         body: { platform: "ios", token: "apns-token-2", sealed_key: KEY },
@@ -298,8 +318,8 @@ describe("push registration", () => {
       const { state, effects } = run([...before, { kind: "signed_out" }]);
       assert.equal(state.phase, "signed_out");
       assert.deepEqual(effects.slice(-2), [
-        { kind: "unregister" },
         { kind: "clear_wake_access" },
+        { kind: "unregister" },
       ]);
     }
   });

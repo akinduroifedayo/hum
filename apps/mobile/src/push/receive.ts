@@ -230,126 +230,33 @@ export function notificationRequest(
   };
 }
 
-/** A notification already in the tray. */
-export interface Presented {
-  identifier: string;
-  title: string | null;
-  body: string | null;
-  data: unknown;
-}
-
-/**
- * When the answer reached the task: `in_time` before this wake's placeholder
- * went up, `late` after it.
- */
+/** When the text reached the task, relative to this wake's placeholder. */
 export type Moment = "in_time" | "late";
 
-/** What goes in the tray, in order. A post with an identifier already there replaces it in place. */
-export type Posting = readonly PushRequest[];
-
-const NOTHING: Posting = [];
-
-function strings(data: unknown): Record<string, string> {
-  if (typeof data !== "object" || data === null) return {};
-  return Object.fromEntries(
-    Object.entries(data).filter(
-      (entry): entry is [string, string] => typeof entry[1] === "string",
-    ),
-  );
-}
-
-/**
- * What holds the placeholder's place: nothing, a placeholder (and its wake),
- * or late text that replaced its placeholder there, which goes back to its
- * own wake's row before a new placeholder takes the place.
- */
-type Place =
-  | { kind: "empty" }
-  | { kind: "placeholder"; wakeId: string | undefined }
-  | { kind: "text"; moved: PushRequest };
-
-function place(presented: readonly Presented[]): Place {
-  const row = presented.find((p) => p.identifier === PLACEHOLDER_ID);
-  if (!row) return { kind: "empty" };
-  const data = strings(row.data);
-  const wakeId = data[PUSH_DATA_KEYS.wake];
-  if (wakeId === undefined || data[TAP_DATA_KEYS.notification] === undefined)
-    return { kind: "placeholder", wakeId };
-  return {
-    kind: "text",
-    moved: {
-      identifier: wakeId,
-      content: {
-        title: row.title ?? "",
-        body: row.body ?? "",
-        data,
-        sound: false,
-      },
-    },
-  };
-}
-
-/**
- * A new placeholder: silent over one already showing; over late text, after
- * moving that text to its own row, with sound, since no placeholder showed.
- */
-function placeholderPosting(wakeId: string, now: Place): Posting {
-  const placeholder = { kind: "placeholder" } as const;
-  if (now.kind === "placeholder")
-    return [notificationRequest(placeholder, wakeId, true)];
-  const post = notificationRequest(placeholder, wakeId, false);
-  return now.kind === "text" ? [now.moved, post] : [post];
-}
-
-type Plan = (shown: Shown, wakeId: string, now: Place) => Posting;
-
-/**
- * DESIGN.md "Push from a self-hosted Hum": a placeholder already showing
- * makes the next one silent; late text replaces this wake's placeholder in
- * place, silently, while it still shows, and otherwise posts nothing.
- */
-const PLANS: Record<Moment, Record<Shown["kind"], Plan>> = {
-  in_time: {
-    text: (shown, wakeId) => [notificationRequest(shown, wakeId, false)],
-    placeholder: (_shown, wakeId, now) => placeholderPosting(wakeId, now),
-  },
-  late: {
-    text: (shown, wakeId, now) =>
-      now.kind === "placeholder" && now.wakeId === wakeId
-        ? [
-            {
-              ...notificationRequest(shown, wakeId, true),
-              identifier: PLACEHOLDER_ID,
-            },
-          ]
-        : NOTHING,
-    placeholder: () => NOTHING,
-  },
-};
-
-export function posting(
+/** The native poster owns the shared slot, including whether late text still fits. */
+export function wakePosting(
   shown: Shown,
   wakeId: string,
   moment: Moment,
-  presented: readonly Presented[],
-): Posting {
-  return PLANS[moment][shown.kind](shown, wakeId, place(presented));
-}
-
-/**
- * Signed out while the text was on its way: no record text goes up. The
- * placeholder takes its place unless one already shows, and late text leaves
- * this wake's placeholder as it is.
- */
-export function signedOutPosting(
-  wakeId: string,
-  moment: Moment,
-  presented: readonly Presented[],
-): Posting {
-  const now = place(presented);
-  return moment === "in_time" && now.kind !== "placeholder"
-    ? placeholderPosting(wakeId, now)
-    : NOTHING;
+  stillSignedIn: boolean,
+): PushRequest | null {
+  if (moment === "late")
+    return shown.kind === "text" && stillSignedIn
+      ? {
+          ...notificationRequest(shown, wakeId, true),
+          identifier: PLACEHOLDER_ID,
+        }
+      : null;
+  if (shown.kind === "text" && !stillSignedIn) {
+    const fallback = notificationRequest(
+      { kind: "placeholder" },
+      wakeId,
+      false,
+    );
+    fallback.content.data.hum_keep_placeholder = "1";
+    return fallback;
+  }
+  return notificationRequest(shown, wakeId, false);
 }
 
 // ---------------------------------------------------------------------------

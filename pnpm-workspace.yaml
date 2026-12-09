@@ -5,3 +5,5 @@ packages:
   - "proofs/pm-scheduling"
 publicHoistPattern:
   - "@types/react"
+patchedDependencies:
+  expo-notifications@58.1.11: patches/expo-notifications@58.1.11.patch
