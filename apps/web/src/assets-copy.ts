@@ -1,6 +1,6 @@
 import { t } from "@hum/i18n/web";
 import type { NameplateField } from "@hum/session";
-import { assetChildrenDescription } from "@hum/session";
+import { assetChildrenDescription, sitePhotoTime } from "@hum/session";
 
 export const assetsCopy = {
   tree: t("web.assets-copy.assetsCopy.tree"),
@@ -346,13 +346,9 @@ export const mainPhotoCopy = {
   none: t("web.assets-copy.mainPhotoCopy.none"),
   current: t("web.assets-copy.mainPhotoCopy.current"),
   version: (n: number) => t("web.assets-copy.mainPhotoCopy.version", { n }),
-  verified: (iso: string, timeZone: string) =>
-    new Intl.DateTimeFormat("en-GB", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      timeZone,
-    }).format(new Date(iso)),
+  photo: (n: number) => t("web.assets-copy.mainPhotoCopy.photo", { n }),
+  /** Day and site clock, so two photos from one work order read apart (#298). */
+  verified: (iso: string, timeZone: string) => sitePhotoTime(iso, timeZone),
   upload: t("web.assets-copy.mainPhotoCopy.upload"),
   uploading: (percent: number) =>
     t("web.assets-copy.mainPhotoCopy.uploading", { percent }),

@@ -3062,15 +3062,51 @@ export function createSyncService({
       );
       if (!heldList(requestRoles).some((role) => role !== "Viewer"))
         return refuse(change, "not_allowed");
-      if (own.rows[0].state !== "sent")
-        return refuse(change, "invalid", "request_decided");
       if (requestPhoto) {
         if (
           change.fields.work_order_id != null ||
           change.fields.kind !== "photo"
         )
           return refuse(change, "invalid", "media_request_photo");
+        // A lost response may turn the original online send into an offline
+        // retry. The online transaction registered this photo before triage.
+        const registered = await tx.client.query<{
+          digest: string;
+          byte_size: string;
+          part_size: number;
+          part_count: number;
+          mime_type: string;
+        }>(
+          `SELECT digest, byte_size::text, part_size, part_count, mime_type
+           FROM media WHERE id = $1 AND site_id = $2 AND request_id = $3
+           AND created_by = $4 AND kind = 'photo' AND deleted_at IS NULL
+           AND purged_at IS NULL`,
+          [change.record_id, change.site_id, requestId, who.person_id],
+        );
+        const photo = registered.rows[0];
+        if (
+          photo &&
+          photo.digest === change.fields.digest &&
+          typeof change.fields.byte_size === "number" &&
+          photo.byte_size === String(change.fields.byte_size) &&
+          photo.part_size === change.fields.part_size &&
+          photo.part_count === change.fields.part_count &&
+          photo.mime_type === change.fields.mime_type
+        ) {
+          const now = await versionOf(tx, "media", change.record_id);
+          return {
+            change_id: change.change_id,
+            outcome: "applied",
+            record_version: now.version,
+            field_versions: now.field_versions,
+            conflicts: [],
+          };
+        }
+        if (own.rows[0].state !== "sent")
+          return refuse(change, "invalid", "request_decided");
       } else {
+        if (own.rows[0].state !== "sent")
+          return refuse(change, "invalid", "request_decided");
         const description = change.fields.description;
         if (
           typeof description !== "string" ||

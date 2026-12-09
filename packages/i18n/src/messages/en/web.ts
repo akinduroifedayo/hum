@@ -896,6 +896,7 @@ export const web = {
     "No photos yet. Upload one, or add a photo to a work order on this asset.",
   "web.assets-copy.mainPhotoCopy.current": "Now",
   "web.assets-copy.mainPhotoCopy.version": "Version {n}",
+  "web.assets-copy.mainPhotoCopy.photo": "Photo {n}",
   "web.assets-copy.mainPhotoCopy.upload": "Upload a photo",
   "web.assets-copy.mainPhotoCopy.uploading": "Uploading… {percent}%",
   "web.assets-copy.mainPhotoCopy.uploadHelp":

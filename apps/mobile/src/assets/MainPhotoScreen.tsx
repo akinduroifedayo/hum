@@ -113,6 +113,7 @@ export function MainPhotoScreen({
   };
   const date = new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium",
+    timeStyle: "short",
     timeZone,
   });
 
@@ -185,14 +186,17 @@ export function MainPhotoScreen({
               ) : null}
               {list.photos.map((choice) => {
                 const selected = samePhoto(choice.photo, picked);
+                // A work photo reads `WO-12 · Photo 2`, a document image `Version 3` (#298).
                 const meta = [
-                  choice.code ??
-                    (choice.number === null
-                      ? null
-                      : t(
-                          "mobile.assets.MainPhotoScreen.MainPhotoScreen.meta",
-                          { number: choice.number },
-                        )),
+                  choice.code,
+                  choice.number === null
+                    ? null
+                    : t(
+                        choice.code === null
+                          ? "mobile.assets.MainPhotoScreen.MainPhotoScreen.meta"
+                          : "mobile.assets.MainPhotoScreen.MainPhotoScreen.photo",
+                        { number: choice.number },
+                      ),
                   date.format(new Date(choice.added_at)),
                 ]
                   .filter(Boolean)

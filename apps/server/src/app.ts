@@ -488,6 +488,15 @@ const REQUEST_SEND_STATUS = {
   request_id_taken: 409,
 } as const satisfies Record<RequestSendError["error"], ContentfulStatusCode>;
 
+const requestBodyLimit = bodyLimit({
+  maxSize: 64 * 1024,
+  onError: (c) =>
+    c.json(
+      { error: "invalid", field: "description", problem: "too_long" },
+      400,
+    ),
+});
+
 const REQUESTS_STATUS = {
   bad_request: 400,
   not_allowed: 403,
@@ -2864,6 +2873,33 @@ export function createApp({
     return found ? c.json(found) : c.json({ error: "not_found" }, 404);
   });
 
+  app.get("/api/requester/labels/:token", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    if (!requests) return c.json({ error: "not_found" }, 404);
+    const ref = parseLabelToken(c.req.param("token"));
+    if (!ref) return c.json({ outcome: "unknown" });
+    return c.json(await requests.appLabel(who.identity.person_id, ref));
+  });
+
+  app.post("/api/requester/requests", requestBodyLimit, async (c) => {
+    c.header("Cache-Control", "no-store");
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    if (!requests) return c.json({ error: "not_found" }, 404);
+    const input = parseNewRequest(await readBody(c));
+    if ("error" in input) return c.json(input, 400);
+    const result = await requests.sendApp(
+      who.identity.person_id,
+      clientAddress(c, trustedProxy),
+      input,
+    );
+    return "error" in result
+      ? c.json(result, REQUEST_SEND_STATUS[result.error])
+      : c.json(result, 201);
+  });
+
   if (labour) {
     const labourError = (c: Context, error: LabourError) =>
       c.json(error, LABOUR_STATUS[error.error]);
@@ -3093,32 +3129,21 @@ export function createApp({
         : c.json({ error: "not_found" }, 404);
     });
 
-    app.post(
-      "/api/public/requests",
-      bodyLimit({
-        maxSize: 64 * 1024,
-        onError: (c) =>
-          c.json(
-            { error: "invalid", field: "description", problem: "too_long" },
-            400,
-          ),
-      }),
-      async (c) => {
-        const input = parseNewRequest(await readBody(c));
-        if ("error" in input) return c.json(input, 400);
-        const result = await requests.send(
-          {
-            personId: await caller(c),
-            device: requesterDevice(c),
-            address: clientAddress(c, trustedProxy),
-          },
-          input,
-        );
-        return "error" in result
-          ? c.json(result, REQUEST_SEND_STATUS[result.error])
-          : c.json(result, 201);
-      },
-    );
+    app.post("/api/public/requests", requestBodyLimit, async (c) => {
+      const input = parseNewRequest(await readBody(c));
+      if ("error" in input) return c.json(input, 400);
+      const result = await requests.send(
+        {
+          personId: await caller(c),
+          device: requesterDevice(c),
+          address: clientAddress(c, trustedProxy),
+        },
+        input,
+      );
+      return "error" in result
+        ? c.json(result, REQUEST_SEND_STATUS[result.error])
+        : c.json(result, 201);
+    });
 
     app.get("/api/public/requests/:token", async (c) => {
       const token = c.req.param("token");
