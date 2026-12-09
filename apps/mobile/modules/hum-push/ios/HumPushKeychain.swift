@@ -51,9 +51,13 @@ enum HumPushKeychain {
     guard status == errSecSuccess else { throw Failure(status: status) }
   }
 
+  /// Sign-out: the extension can no longer fetch, and with the key gone it opens
+  /// nothing a server that missed the sign-out still seals. The next sign-in makes a new key.
   static func clearWakeAccess() throws {
-    let status = SecItemDelete(item(wakeAccessAccount) as CFDictionary)
-    guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure(status: status) }
+    for account in [wakeAccessAccount, sealedKeyAccount] {
+      let status = SecItemDelete(item(account) as CFDictionary)
+      guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure(status: status) }
+    }
   }
 
   private static func item(_ account: String) -> [String: Any] {

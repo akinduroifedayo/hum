@@ -71,8 +71,11 @@ Notifications.setNotificationHandler({
 // The Android wake
 
 const androidWake: WakeIo = {
+  // A signed-out phone opens nothing a server that missed the sign-out still seals.
   open: async (wakeId, sealed) =>
-    humPush ? humPush.openSealed(wakeId, sealed) : null,
+    humPush && (await loadSaved()).token
+      ? humPush.openSealed(wakeId, sealed)
+      : null,
   // With no saved sign-in there is nothing to ask, so the placeholder shows.
   fetch: async (wakeId) => {
     const { token } = await loadSaved();
