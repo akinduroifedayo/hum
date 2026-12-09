@@ -14,6 +14,7 @@ import { useTopInset } from "../shell/frame";
 import { screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
+import { NoConnectionBanner } from "../sites/ui";
 import { Choice, Input } from "../work-orders/WorkOrdersScreen";
 import type { CostApi, CostRefusal } from "./api.ts";
 import {
@@ -241,9 +242,10 @@ export function CorrectOtherCostSheet({
                 </View>
               ) : null}
               {!online ? (
-                <HumText type="body" color={colors.textSecondary}>
-                  {t("mobile.cost.correct.offline")}
-                </HumText>
+                <NoConnectionBanner
+                  inset
+                  body={t("mobile.cost.correct.offline")}
+                />
               ) : null}
               {problem ? (
                 <View accessibilityLiveRegion="polite">

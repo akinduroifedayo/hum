@@ -49,7 +49,7 @@ export const triageCopy = {
     t("web.triage-copy.triageCopy.decidedLine", { a, m, r }),
   noMatches: (q: string) => t("web.triage-copy.triageCopy.noMatches", { q }),
   loading: t("web.triage-copy.triageCopy.loading"),
-  loadFailedTitle: t("web.triage-copy.triageCopy.loadFailedTitle"),
+  loadFailedTitle: t("web.triage-copy.triageCopy.loadFailedTitleV2"),
   loadFailedBody: t("web.triage-copy.triageCopy.loadFailedBody"),
   stillFailing: t("web.triage-copy.triageCopy.stillFailing"),
   tryAgain: t("web.triage-copy.triageCopy.tryAgain"),

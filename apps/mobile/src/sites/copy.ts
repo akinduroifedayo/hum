@@ -33,7 +33,7 @@ export const loadError = {
 };
 
 export const noConnection = {
-  title: t("mobile.sites.copy.noConnection.title"),
+  title: t("mobile.states.noConnection"),
   body: t("mobile.sites.copy.noConnection.body"),
 };
 

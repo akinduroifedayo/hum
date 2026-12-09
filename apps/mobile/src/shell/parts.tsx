@@ -1,4 +1,4 @@
-import { spokenText } from "@hum/session";
+import { plateScenes, spokenText } from "@hum/session";
 import { type HumColors, radius, shadows, spacing } from "@hum/tokens";
 import {
   Pressable,
@@ -7,6 +7,7 @@ import {
   type TextStyle,
   View,
 } from "react-native";
+import { SvgXml } from "react-native-svg";
 import { showFullLabel } from "./full-label";
 import { Icon, type IconName } from "./icons";
 import {
@@ -123,13 +124,23 @@ export function BarPill({
   );
 }
 
+/** The Plate scene's drawn width on a phone; its height keeps the 3:2 frame. */
+const plateWidth = 170;
+
 export function EmptyState({
   icon,
+  art,
   title,
   body,
   action,
 }: {
-  icon: IconName;
+  /** The icon tile. Leave it out for `art`, or for a text-only empty. */
+  icon?: IconName;
+  /**
+   * A whole-view empty draws the Plate scene, light only: the scene's white
+   * seam only matches the light sheet, so dark is text only.
+   */
+  art?: "plate";
   title: string;
   body: string;
   action: { label: string; icon?: IconName; onPress: () => void } | null;
@@ -148,25 +159,39 @@ export function EmptyState({
         },
       ]}
     >
-      <View
-        style={[
-          styles.emptyTile,
-          {
-            backgroundColor: dark
-              ? colors.surfaceElevated
-              : colors.surfaceSubtle,
-            borderColor: ios ? colors.hairline : "transparent",
-            borderRadius: ios ? radius.sheet : 16,
-          },
-        ]}
-      >
-        <Icon
-          name={icon}
-          size={30}
-          color={colors.textPrimary}
-          mutedColor={colors.textMuted}
-        />
-      </View>
+      {art === "plate" && !dark ? (
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <SvgXml
+            xml={plateScenes.emptyLight}
+            width={plateWidth}
+            height={(plateWidth * 2) / 3}
+          />
+        </View>
+      ) : null}
+      {icon ? (
+        <View
+          style={[
+            styles.emptyTile,
+            {
+              backgroundColor: dark
+                ? colors.surfaceElevated
+                : colors.surfaceSubtle,
+              borderColor: ios ? colors.hairline : "transparent",
+              borderRadius: ios ? radius.sheet : 16,
+            },
+          ]}
+        >
+          <Icon
+            name={icon}
+            size={30}
+            color={colors.textPrimary}
+            mutedColor={colors.textMuted}
+          />
+        </View>
+      ) : null}
       <HumText
         type={ios ? "title-section" : "title-page"}
         color={colors.textPrimary}

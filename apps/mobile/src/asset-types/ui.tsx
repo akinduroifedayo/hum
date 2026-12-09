@@ -71,12 +71,14 @@ export function CritChip({ level }: { level: CriticalityLevel | null }) {
       <View
         style={[
           styles.chip,
+          styles.iconChip,
           {
             backgroundColor: colors.amberBg,
             borderColor: colors.interlockBlockedBorder,
           },
         ]}
       >
+        <Icon name="not-scored" size={14} color={colors.amberText} />
         <HumText type="meta" color={colors.amberText} style={styles.strong}>
           {typesScreen.notScored}
         </HumText>
@@ -1159,6 +1161,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignSelf: "center",
   },
+  iconChip: { flexDirection: "row", alignItems: "center", gap: 4 },
   section: { gap: spacing.sm },
   iosHead: {
     flexDirection: "row",
