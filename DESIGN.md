@@ -2650,75 +2650,71 @@ There are no new tokens. It covers the web export drawn on board `411-03` only. 
   - [Square web, Add or remove customers](https://mobbin.com/screens/8b317877-df63-4b01-a60d-35c69b10d591): a live count line beside the list. Hum puts the count on the export button.
   - Not used: removable name chips in the field (Asana, Discord). The field would grow with each pick, and the Source filter’s summary rule already covers it.
 
-**Export time sheets: after the press (#610).** This covers the web export on board `411-03` from the moment `Export N entries` or `Prepare N entries` is pressed until the file is in hand or the attempt has ended. It builds on **Background export** (Foundation rule 13, `56-23`) and keeps its chip, strip style, *Preparing (B)*, *Ready (C)*, *Couldn’t prepare (D)*, *Link expired (E)*, offline and *Who sees it* rules, with the time sheet wording from the People picker section above. Where this block says otherwise, it wins for time sheets. It adds only what time sheets need, because here the server, not the dialog, decides the size at the press. There are no new tokens or components. The audit trail export and the native `Share CSV` flow (#596) are unchanged.
+**Export time sheets: after the press (#610).** This covers the web export on board `411-03` from the moment `Export N entries` or `Prepare N entries` is pressed until the file is in hand or the export has ended. It builds on **Background export** (Foundation rule 13, `56-23`) and keeps its chip, strip style, *Preparing (B)*, *Ready (C)*, *Couldn’t prepare (D)*, *Link expired (E)*, offline and *Who sees it* rules, with the time sheet wording from the People picker section above. Where this block says otherwise, it wins for time sheets. It adds only what time sheets need, because here the server, not the dialog, decides the size at the press. There are no new tokens or components. The audit trail export and the native `Share CSV` flow (#596) are unchanged.
 
-- **The device never owns an attempt.** The press waits in the open dialog until the server admits it. From then on, everything shown comes from the server’s record. Nothing about an export is saved on the device.
-- **The server keeps two things.**
-  - **The record.** For each person and site, one time sheet export record: the current attempt and its state. Every tab and device signed in as that person at that site shows that record in the Manage › Labour and cost header, and nothing else. Each new version carries a number that only goes up. A tab keeps the highest version it has seen for each site and ignores anything older, from any source. Engineering picks how tabs hear about changes; a tab checks on open, focus and reconnect.
-  - **The attempt log.** Every attempt ID the server has seen, kept for 30 days, with its outcome: admitted or refused. Replacing a record or expiring its file never removes an ID from the log.
-- **Admission, in one atomic step.** When an ID arrives, the server, in a single transaction:
-  1. Looks the ID up in the log. A known ID gets its logged outcome back and never runs again.
-  2. If the person has an active time sheet export at any of their sites, it logs the ID as refused, for good. *Active* means Counting or *Preparing (B)*. This is Background export’s one export per person at a time, applied across sites. An audit trail export never blocks one.
-  3. Otherwise it logs the ID as admitted and makes it that site’s record, in the **Counting** state.
-  Every answer carries the current record for the requesting site and its version. Records and results stay bound to the site where they started; a refusal never shows another site’s export.
-- **The press, in the dialog.**
-  - The first press makes an attempt ID. While the dialog stays open, `Try again` reuses that ID. Changing the picks or the `Period` drops it, so the next press makes a new one.
-  - While the request is out, the primary keeps its width and shows a `14px` spinner and `Starting…`. The fields are read-only, and `Cancel` stays. This busy state wins over table rows 3 to 8 while the request is out; rows 1 and 2 still win over it.
-  - **Admitted** (new or from the log): the dialog closes, and the header shows the record that came with the answer.
-  - **Refused because an export is active:** the dialog stays open, the primary returns, and under it reads `Another of your time sheet exports is still running. Try again when it’s done.` The site isn’t named. The next press makes a new ID.
-  - **No answer within 15s, or a server error:** the dialog stays open. Under the primary: `Couldn’t start the export.` + text button `Try again`, which resends the same ID.
-  - **Offline:** picker row 2 applies, so the primary is hidden and `Exporting time sheets needs a connection.` shows. The ID is kept, so the first press after reconnect resends it.
-  - **`Cancel` or `Esc`** at any point closes the dialog and drops the ID. If the server had already admitted it, the record shows in the header on the tab’s next check, like any other record change.
+This block describes what people see and hear. How tabs, retries and versions are built is engineering’s choice, as long as it keeps the four guarantees below.
+
+- **What the server guarantees.**
+  1. **One export record per person and site.** It holds the latest time sheet export that person started at that site and its state. Every tab and device signed in as that person at that site shows only that record in the Manage › Labour and cost header. A tab checks it on open, on focus and on reconnect.
+  2. **Newest wins.** A tab never replaces what it shows with an older state of the record, whatever path the older state arrives by, a press answer and a refusal included. A record from another account or another site never changes what a tab shows.
+  3. **One active export per person.** A person has at most one time sheet export Counting or *Preparing (B)* across all their sites. A press while one is active is refused. This is Background export’s one export per person at a time, applied across sites. An audit trail export never blocks one.
+  4. **A retry is the same press.** `Try again` after a press got no answer never starts a second export. If the first had started, the answer reports that export. A press after a refusal, after `Cancel`, or after the picks or `Period` changed is a new press.
+- **The press, in the dialog.** All starts go through the export dialog, so its footer is the one place that shows a press’s outcome.
+  - While the request is out, the primary keeps its width and shows a `14px` spinner and `Starting…`. It stays focusable and is announced as unavailable (`aria-disabled="true"`); pressing it again does nothing. The fields are read-only, and `Cancel` stays. This busy state wins over table rows 3 to 8; rows 1 and 2 still win over it.
+  - **Started:** the dialog closes, and the header shows the record (Counting at first, or whatever newer state the tab already holds).
+  - **Refused because an export is active:** the dialog stays open, the primary returns, and under it reads `Another of your time sheet exports is still running. Try again when it’s done.` The site isn’t named.
+  - **No answer within 15s, or a server error:** the dialog stays open. Under the primary: `Couldn’t confirm the export started.` + text button `Try again`. The export may already have started; if it did, the header shows it on the tab’s next check, and `Try again` reports it and closes the dialog (guarantee 4).
+  - **Offline while open:** picker row 2 applies: the primary hides and `Exporting time sheets needs a connection.` shows. A request already out keeps waiting for its answer or its 15s.
+  - Changing the picks or the `Period` clears the refusal or `Couldn’t confirm` line.
+  - **Only the open dialog’s own answer acts on it.** After `Cancel`, `Esc`, a site switch or signing out, a late answer changes no dialog. If that press did start an export, it shows in the header like any record change. `Cancel` doesn’t withdraw a press already sent; pressing again later is a new press, and if the earlier one has finished, it makes a second file, as two separate presses would.
   - **Role lost:** picker row 1.
-- **Counting.** After admission the server counts again from the submission and keeps exactly those rows for the CSV. `Everyone` means everyone with time at that site in that `Period`, worked out by the server. The fresh count picks the next state.
+- **Counting.** After a press starts, the server counts again from the submission and keeps exactly those rows for the CSV. `Everyone` means everyone with time at that site in that `Period`, worked out by the server. The fresh count picks the next state. If counting fails, or the background job can’t start, the record moves to *Couldn’t prepare (D)*, which ends the active export.
 - **Record states.** Shown alike in every tab at that site:
 
 | Record state | Header | Strip under the page title |
 |---|---|---|
 | Counting | Chip `Starting export…` with the 12px ring | `Starting your export` / `Hum is counting the entries.` No count and no start time yet. |
 | Fresh count over the background-export threshold | Chip `Preparing export…` | *Preparing (B)* with the server’s count and start time (`Preparing your export of 12,480 time entries` / `Started 09:40. …`), then *Ready (C)*, *Couldn’t prepare (D)* or *Link expired (E)* |
-| Fresh count from 1 up to the threshold | `Export time sheets` | *Ready (C)*: `Your export is ready` / `214 entries · CSV · 09:46` + `Download CSV`. See *Download*. |
+| Fresh count from 1 up to the threshold | `Export time sheets` | *Ready (C)*: `Your export is ready` / `214 entries · CSV · 09:46` + `Download CSV`. Nothing downloads by itself, small or large. |
 | Fresh count is 0 | `Export time sheets` | **Nothing to export**: `Nothing to export` / `No time logged by these people in this period.` (with `Everyone`: `No time logged at Dallas Plant 02 in this period.`) + secondary `Change export`. No file is made. A neutral info icon in ink, not the crimson alert. |
-| The file couldn’t be made, or a job failed | `Export time sheets` | *Couldn’t prepare (D)*: `Couldn’t prepare the export` / `Nothing was lost; every time entry is still kept.` + `Try again` |
+| Counting failed, the file couldn’t be made, or a job failed | `Export time sheets` | *Couldn’t prepare (D)*: `Couldn’t prepare the export` / `Nothing was lost; every time entry is still kept.` + `Try again` |
 
 - **Header slot.**
   - The chip replaces `Export time sheets` only while the record is Counting or *Preparing (B)*.
   - At any other state, `Export time sheets` shows and the record’s strip stays under the page title. A strip stays until a newer record replaces it, *Link expired (E)* included; there is no dismiss.
   - A newer record replaces the old strip. The old download link is no longer shown; its file still expires on its own after 7 days.
-  - Another site’s record never shows here. Switching sites shows that site’s own record.
+  - Before the person’s first export at a site, there is no strip and the header shows `Export time sheets`.
+  - Switching sites shows that site’s own record; another site’s record never shows here.
+- **Strip actions.** None of them sends a request from the strip.
+  - *Ready (C)* `Download CSV`: fetches the file. The label reads `Download again` once a download has started. If the file can’t be fetched, *Ready (C)* stays, the button fetches the same file again, and `The download didn’t start. Try again.` shows under the second line in `--text-secondary` until a download starts.
+  - *Couldn’t prepare (D)* `Try again`, *Link expired (E)* `Prepare again` and **Nothing to export** `Change export`: each opens the export dialog with the same people and period, which can be changed. Its press is a new press, handled in the dialog as above. This replaces Background export’s one-press restart for time sheets, so a refusal or a lost answer always has the dialog to show in.
 - **Offline.** The tab keeps the last record it has and freezes its strip, as Background export does. Actions that start new work hide, following *Actions that need a connection*:
   - `Export time sheets` is hidden. The chip stays during Counting or *Preparing (B)*.
   - *Couldn’t prepare (D)* hides `Try again`, and *Link expired (E)* hides `Prepare again`.
   - On *Ready (C)*, `Download CSV` or `Download again` is replaced by the text `Download when you’re back online`.
   - **Nothing to export** keeps `Change export`. It opens the dialog, which follows picker row 2.
-  - **On reconnect** the tab checks the record first. It shows the record it gets, newer or not, and only then brings back that record’s actions.
-- **Download.**
-  - Only small exports can download by themselves. A tab that pressed keeps the ID it had admitted, for that page load only. If that ID’s record turns *Ready (C)* straight from Counting, while that tab is at the same site and within 2 minutes of admission, the CSV downloads once. It doesn’t matter whether Ready came with an answer or as a later record update. In every other case, nothing downloads by itself: after *Preparing (B)*, after a reload, in another tab or device, or later than 2 minutes.
-  - The button reads `Download CSV` until a download starts, then `Download again`.
-  - If the file can’t be fetched (a network or server error), *Ready (C)* stays and the button retries the same file. Under the second line, `The download didn’t start. Try again.` shows in `--text-secondary`, and the header live region says `Download didn’t start` once. The line goes away when a download starts. The label stays as it was.
-- **Retry.**
-  - *Couldn’t prepare (D)* `Try again` and *Link expired (E)* `Prepare again`: the same people and period, with a new ID, admitted like a new press. Refused or unanswered, the strip stays, and the message shows under it in `--text-secondary`: the refusal sentence above, or `Couldn’t start the export.` with the button still there to retry the same ID. While the request is out, the button shows the `14px` spinner and `Starting…`.
-  - *Ready (C)* `Download CSV` / `Download again`: fetches the same file. No new attempt.
-  - *Nothing to export* `Change export`: opens the dialog with the same people and period, so they can be changed. Its press is a new press.
+  - **On reconnect** the tab checks the record first, shows what it gets (guarantee 2), and only then brings back that record’s actions.
 - **Losing access.** Picker table row 1 and the #411 *Closed or access changed* rule win over everything here. The toast `You no longer have access to time sheets.` shows once. The chip, strip, `Export time sheets`, any open dialog and any download link go away, and nothing from this export shows afterwards: no late result, strip, toast or download.
 - **Away from the page.** The Background export toasts (`Time sheet export is ready` + `Download`, and the *Couldn’t prepare (D)* toast) show only when the person is elsewhere in Hum, not on Labour and cost at that site. On that page the strip shows the result, so no export toast shows there. Nothing else is raised away from the page: Counting, *Preparing (B)*, **Nothing to export** and *Link expired (E)* wait in the strip for the next visit.
 - **Focus.**
-  - When the dialog closes on admission, focus moves to the strip title (`tabindex="-1"`). The strip is one container that stays mounted while it shows; only its text and action change, so focus stays on the title.
-  - The strip’s action comes next in the Tab order.
+  - When the dialog closes because a press started, focus moves to the strip title (`tabindex="-1"`). The strip is one container that stays mounted while it shows; only its text and action change, so focus stays on the title. The strip’s action comes next in the Tab order.
+  - `Cancel` or `Esc` returns focus to what opened the dialog (`Export time sheets` or a strip action) if it is still there. Otherwise it goes to the strip title, or to the page’s main heading when there is no strip.
+  - If the focused primary hides because the connection dropped, focus moves to `Cancel`.
   - If a focused strip action goes away (the link expires, the connection drops, a newer record replaces the strip), focus moves to the strip title.
-  - `Change export` opens the dialog with focus on its first field, as on any open. If the record changes while the dialog is open, the dialog stays open, focus stays in it, and the strip behind it updates. `Cancel` or `Esc` returns focus to `Change export` if it is still there, otherwise to the strip title. A press that is admitted moves focus to the new strip’s title.
-  - On losing access, if focus was in the dialog or the strip, it moves to the page’s main heading.
+  - If the record changes while the dialog is open, the dialog stays open, focus stays in it, and the strip behind it updates.
+  - On losing access, if focus was in the dialog, the header or the strip, it moves to the page’s main heading. A site switch is a page change and follows the normal page focus.
 - **Speech.** Exactly one source speaks each change.
-  - When focus moves to the strip title, the title speaks, and the live region stays silent for that change.
-  - Every other change on the Labour and cost page is spoken once by the header’s polite live region, always mounted and separate from the strip: `Starting your export`, `Preparing export of 12,480 time entries`, `Time sheet export is ready`, `Nothing to export`, `Couldn’t prepare the export`, `This download has expired`, `Download didn’t start`. It never moves focus.
-  - While a dialog is open over the page, the header live region holds its changes. When the dialog closes, it speaks only the latest one, unless focus moves to that strip’s title.
-  - The dialog’s own messages (`Starting…`, the refusal sentence, `Couldn’t start the export.`) are spoken by the picker’s export-view live region, as for the other table rows.
+  - When focus moves to the strip title, the title speaks, and the header live region stays silent for that change.
+  - Every other record change on the Labour and cost page is spoken once by the header’s polite live region, always mounted and separate from the strip: `Starting your export`, `Preparing export of 12,480 time entries`, `Time sheet export is ready`, `Nothing to export`, `Couldn’t prepare the export`, `This download has expired`, `Download didn’t start`. Going offline is spoken by the app’s offline banner, not here. The region never moves focus.
+  - While the dialog is open, the header live region holds its changes. When the dialog closes, it speaks only the latest one, unless focus moves to that strip’s title. A held change is dropped if the site changes or access is lost.
+  - The dialog’s own messages (`Starting…`, the refusal sentence, `Couldn’t confirm the export started.`) are spoken by the picker’s export-view live region, as for the other table rows.
   - Away from the page, the toast speaks instead. Losing access is spoken only by its toast.
 - **Layout.** Strips use the **Background export** strip style, including its 200% rule (the button drops below the text at full width). Below `768px` the strip spans the content width under the page title, and its button always sits below the text at full width. Long counts, site names and people wrap; nothing truncates.
+- **Board.** Paper file “Hum · #610 Time sheet export”, page 01: Counting, Nothing to export, Ready and the dialog footer states, light and dark.
 - **References (Mobbin, checked 2026-12-08; ideas only, nothing copied):**
-  - [Expensify web, Your file is ready](https://mobbin.com/screens/7775e14b-8230-4f96-9a83-1f47c3fd2fb8): the file downloads by itself with a button as the fallback. Hum keeps the *Ready (C)* strip with `Download again`.
   - [Plane web, Exports](https://mobbin.com/screens/9374340d-8182-4ae9-9677-8b9b24918dc3): one server-kept export record with its status and download, the same from any tab. Hum keeps one record per person and site.
-  - Not used: [Klaviyo web, Export campaign analytics](https://mobbin.com/screens/b4e5fc30-0acb-4764-b008-5ac728bd67a6) keeps progress inside the modal, which ties the person to the dialog. Hum waits in the dialog only for admission, then closes it.
+  - Not used: [Expensify web, Your file is ready](https://mobbin.com/screens/7775e14b-8230-4f96-9a83-1f47c3fd2fb8) downloads the file by itself. Hum always waits for `Download CSV`, so no tab, device or late answer can fire a download on its own.
+  - Not used: [Klaviyo web, Export campaign analytics](https://mobbin.com/screens/b4e5fc30-0acb-4764-b008-5ac728bd67a6) keeps progress inside the modal, which ties the person to the dialog. Hum waits in the dialog only for the start, then closes it.
 
 ### Outside agents: proposals and agent settings (#229, #554)
 
