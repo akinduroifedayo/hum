@@ -15,8 +15,9 @@
 //   non-recursive mkdir. A directory with no holder file is held by an unknown
 //   holder (a bare `mkdir <root>/merge`); its age is the directory's mtime.
 // - <root>/<name>/holder.json is { holder, pid, host, acquiredAt (ISO 8601) }.
-// - A lock is stale when older than staleMin and its holder pid is gone (checked
-//   only on this host), or when it has no holder file and is older than staleMin.
+// - A lock is stale as soon as its holder pid is gone (checked only on this
+//   host), at any age, or when it has no holder file and is older than staleMin.
+//   A live pid, or a holder on another host, keeps the lock at any age.
 //   Breaking one holds the guard directory <root>/<name>.breaking.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -80,7 +81,7 @@ function inspect(name) {
     ageMin: Math.round(ageMin * 10) / 10,
     staleMin,
   };
-  info.stale = ageMin > staleMin && (file === null || holderGone(info));
+  info.stale = holderGone(info) || (file === null && ageMin > staleMin);
   return info;
 }
 
