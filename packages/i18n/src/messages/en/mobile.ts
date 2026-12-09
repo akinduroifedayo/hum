@@ -2475,7 +2475,7 @@ export const mobile = {
   "mobile.sites.copy.loadError.title": "Couldn’t refresh.",
   "mobile.sites.copy.loadError.body": "Showing what this phone saved.",
   "mobile.sites.copy.loadError.action": "Try again",
-  "mobile.sites.copy.noConnection.title": "No connection.",
+  "mobile.states.noConnection": "No connection",
   "mobile.sites.copy.noConnection.body": "Sites need a connection to change.",
   "mobile.sites.copy.siteForm.newTitle": "New site",
   "mobile.sites.copy.siteForm.editTitle": "Edit site",
