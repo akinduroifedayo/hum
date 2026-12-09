@@ -261,7 +261,6 @@ export function LabourSettingsPage({
   const exportTrigger = useRef<HTMLButtonElement | null>(null);
   const exportFocus = useRef<HTMLElement | null>(null);
   const nextFocus = useRef<"strip" | "trigger" | null>(null);
-  const spoken = useRef("");
   const [announcement, setAnnouncement] = useState("");
 
   const trackExportFocus: {
@@ -297,16 +296,16 @@ export function LabourSettingsPage({
   }
 
   const stripTitleText = strip?.title ?? "";
-  const stripAnnouncement = exports.view.downloadFailed
-    ? t("web.labour.exportDownloadFailed")
-    : stripTitleText;
+  const downloadFailed = exports.view.downloadFailed;
+  // What the page shows on arrival isn't a change, so it isn't spoken.
+  const spoken = useRef({ title: stripTitleText, failed: downloadFailed });
   const accessLost = exports.lost || !canRead;
   useLayoutEffect(() => {
     if (accessLost) {
       if (exportFocus.current || draft?.kind === "export")
         heading.current?.focus();
       if (draft?.kind === "export") setDraft(null);
-      spoken.current = "";
+      spoken.current = { title: "", failed: false };
       setAnnouncement("");
       return;
     }
@@ -323,20 +322,20 @@ export function LabourSettingsPage({
       target = stripTitle.current ?? heading.current;
     nextFocus.current = null;
     target?.focus();
-    if (stripAnnouncement !== spoken.current) {
-      spoken.current = stripAnnouncement;
-      // A focused title already speaks itself, but not a separate download error.
-      setAnnouncement(
-        target === stripTitle.current && stripAnnouncement === stripTitleText
-          ? ""
-          : stripAnnouncement,
-      );
-    }
+    // Only a new title or a new download failure speaks; a focused title
+    // already speaks itself, and a failure clearing leaves the title as it was.
+    const was = spoken.current;
+    spoken.current = { title: stripTitleText, failed: downloadFailed };
+    if (downloadFailed && !was.failed)
+      setAnnouncement(t("web.labour.exportDownloadFailed"));
+    else if (stripTitleText !== was.title)
+      setAnnouncement(target === stripTitle.current ? "" : stripTitleText);
+    else if (was.failed && !downloadFailed) setAnnouncement("");
   }, [
     accessLost,
     draft,
     exportOpen,
-    stripAnnouncement,
+    downloadFailed,
     stripTitleText,
     online,
     exports.available,

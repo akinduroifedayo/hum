@@ -141,9 +141,9 @@ export function TimeSheetExportStrip({
         </p>
       ) : ready && exports.available ? (
         <button
+          key={record.pressId}
           {...focus}
           type="button"
-          key={record.pressId}
           className="hum-btn hum-btn--primary"
           aria-disabled={downloading}
           onClick={() => void exports.download(record)}
@@ -156,9 +156,9 @@ export function TimeSheetExportStrip({
         </button>
       ) : reopen && selection && canReopen ? (
         <button
+          key={record?.state ?? local?.kind}
           {...focus}
           type="button"
-          key={record?.state ?? local?.kind}
           className={
             record?.state === "failed"
               ? "hum-btn hum-btn--primary"
