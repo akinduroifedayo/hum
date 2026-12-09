@@ -331,7 +331,11 @@ test("turning mail off while a crashed claim is being recovered still drops the 
     // Turn-off either finishes or queues behind recovery's site lock.
     await waitFor(async () => turnedOff || (await lockWaits()) >= 2);
     await holder.query("COMMIT");
-    assert.ok("dropped" in (await turningOff));
+    const off = await turningOff;
+    // Whichever side wins, the interrupted email may have left: it is not
+    // reported as dropped, so it never reads as Not sent.
+    assert.ok("dropped" in off);
+    assert.equal(off.dropped, 0);
     await recovering;
   } finally {
     await holder.query("ROLLBACK").catch(() => {});
@@ -341,9 +345,15 @@ test("turning mail off while a crashed claim is being recovered still drops the 
 
   assert.deepEqual(sent, []);
   const { rows } = await pool.query(
-    `SELECT q.next_attempt_at IS NOT NULL AS waiting, q.payload_ciphertext IS NOT NULL AS queued
-     FROM mail_queue q WHERE q.delivery_id = $1`,
+    `SELECT d.outcome, d.failure_reason,
+       q.next_attempt_at IS NOT NULL AS waiting, q.payload_ciphertext IS NOT NULL AS queued
+     FROM mail_delivery d JOIN mail_queue q ON q.delivery_id = d.id WHERE d.id = $1`,
     [id],
   );
-  assert.deepEqual(rows[0], { waiting: false, queued: false });
+  assert.deepEqual(rows[0], {
+    outcome: "failed",
+    failure_reason: "interrupted",
+    waiting: false,
+    queued: false,
+  });
 });

@@ -14,9 +14,10 @@ const BATCH_SIZE = 16;
 const MINUTE = 60_000;
 /**
  * How long a claim may stay `sent` before Hum treats it as cut off by a crash
- * (#705). Each send is aborted, connection and all, at its deadline from the
- * claim, so a live process has always let go of SMTP by then. The attempt
- * count fences its late database write.
+ * (#705). Each send's deadline starts before its claim transaction opens, so
+ * the claim's stamp (that transaction's start) is never earlier than the
+ * deadline's start, and a live process has let go of SMTP by stamp + deadline.
+ * The attempt count fences its late database write.
  */
 export const MAIL_CLAIM_LEASE_MS = 10 * MINUTE;
 if (MAIL_SEND_DEADLINE_MS * 2 > MAIL_CLAIM_LEASE_MS)
@@ -90,8 +91,14 @@ export function createMailDispatcher({
         [BATCH_SIZE],
       );
       for (const row of rows) {
+        // Started before the claim's transaction, whose start is the stamp
+        // the lease counts from: lock waits and checks spend the deadline too.
+        const signal = AbortSignal.timeout(sendDeadlineMs);
         const claim = await withActor(pool, "mail", async ({ client }) => {
           await lockSiteMail(client, row.site_id);
+          // Spent waiting: leave it due for the next pass rather than claim
+          // a send that has no time left.
+          if (signal.aborted) return null;
           if (await maySend(row, client))
             return beginMailAttempt(client, row.site_id, row.id);
 
@@ -105,7 +112,6 @@ export function createMailDispatcher({
           return null;
         });
         if (!claim) continue;
-        const signal = AbortSignal.timeout(sendDeadlineMs);
         const {
           payload_ciphertext,
           password_ciphertext,

@@ -158,28 +158,41 @@ export async function countWaitingMail(
   const { rows } = await db.query<{ count: number }>(
     `SELECT count(*)::int AS count FROM mail_delivery d JOIN mail_queue q ON q.delivery_id = d.id
      WHERE d.site_id = $1 AND (d.outcome IS NULL OR d.outcome = 'failed')
+       AND d.failure_reason IS DISTINCT FROM 'interrupted'
        AND q.next_attempt_at IS NOT NULL`,
     [siteId],
   );
   return rows[0]?.count ?? 0;
 }
 
-/** In the same transaction as turning off the site's setup. In-flight SMTP stays observable. */
+/**
+ * In the same transaction as turning off the site's setup. In-flight SMTP stays
+ * observable. Waiting mail stops either way, but an interrupted email may have
+ * left, so it keeps saying so rather than reading Not sent.
+ */
 export async function dropWaitingMail(
   db: PoolClient,
   siteId: string,
 ): Promise<number> {
-  const result = await db.query(
-    `WITH dropped AS (
+  const { rows } = await db.query<{ dropped: number }>(
+    `WITH waiting AS (
+       SELECT d.id, d.failure_reason IS NOT DISTINCT FROM 'interrupted' AS uncertain
+       FROM mail_delivery d JOIN mail_queue q ON q.delivery_id = d.id
+       WHERE d.site_id = $1 AND (d.outcome IS NULL OR d.outcome = 'failed')
+         AND q.next_attempt_at IS NOT NULL
+     ), dropped AS (
        UPDATE mail_delivery d SET outcome = 'not_sent',
          failure_reason = NULL, failure_code = NULL, failure_host = NULL, failure_port = NULL
-       FROM mail_queue q WHERE d.site_id = $1 AND (d.outcome IS NULL OR d.outcome = 'failed')
-         AND q.delivery_id = d.id AND q.next_attempt_at IS NOT NULL
+       FROM waiting w WHERE d.id = w.id AND NOT w.uncertain
        RETURNING d.id
+     ), stopped AS (
+       UPDATE mail_queue q SET next_attempt_at = NULL, payload_ciphertext = NULL
+       FROM waiting w WHERE q.delivery_id = w.id
+       RETURNING q.delivery_id
      )
-     UPDATE mail_queue q SET next_attempt_at = NULL, payload_ciphertext = NULL
-     FROM dropped WHERE q.delivery_id = dropped.id`,
+     SELECT (SELECT count(*)::int FROM dropped) AS dropped,
+       (SELECT count(*)::int FROM stopped) AS stopped`,
     [siteId],
   );
-  return result.rowCount ?? 0;
+  return rows[0]?.dropped ?? 0;
 }
