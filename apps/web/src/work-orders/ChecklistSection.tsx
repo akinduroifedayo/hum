@@ -759,7 +759,7 @@ function ResultEntry({
       }}
       noValidate
     >
-      <label htmlFor={inputId} className="co-label">
+      <label htmlFor={inputId} className="hum-label">
         {reading
           ? [words.reading, step.reading_unit].filter(Boolean).join(" · ")
           : words.noted}
@@ -880,12 +880,9 @@ function StepEditor({
       <div className="co-field">
         <label
           htmlFor={id(name)}
-          className={`co-label${error ? " is-invalid" : ""}`}
+          className={`hum-label${error ? " is-invalid" : ""}`}
         >
-          {label}
-          {optional ? (
-            <span className="co-help-inline"> · {words.optional}</span>
-          ) : null}
+          {optional ? words.optionalLabel(label) : label}
         </label>
         {input({
           id: id(name),
@@ -926,7 +923,7 @@ function StepEditor({
           />
         ))}
         <fieldset className="cl-kinds">
-          <legend className="co-label">{words.type}</legend>
+          <legend className="hum-label">{words.type}</legend>
           <div className="cl-kind-options">
             {checklistStepKinds.map((kind) => (
               <label
@@ -1109,7 +1106,7 @@ function SaveTemplate({
       <div className="co-field">
         <label
           htmlFor={`${base}-name`}
-          className={`co-label${error ? " is-invalid" : ""}`}
+          className={`hum-label${error ? " is-invalid" : ""}`}
         >
           {words.templateName}
         </label>
@@ -1238,7 +1235,7 @@ function UseTemplate({
         <p className="cl-meta">{words.noTemplates(siteName)}</p>
       ) : (
         <div className="co-field">
-          <label htmlFor={`${base}-template`} className="co-label">
+          <label htmlFor={`${base}-template`} className="hum-label">
             {words.template}
           </label>
           <select

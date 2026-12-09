@@ -6,6 +6,7 @@ import {
   type VersionRef,
 } from "@hum/session";
 import { useCallback, useEffect, useId, useReducer, useState } from "react";
+import { Modal } from "../asset-types/TypeDialogs.tsx";
 import type { DocumentsApi } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
 import {
@@ -347,7 +348,7 @@ function Instruction({
           <span className="hum-type-telemetry">
             {words.versionSummary(issued.number, use?.number ?? null)}
           </span>
-          {use && !confirm ? (
+          {use ? (
             <button
               type="button"
               className="hum-btn hum-btn--secondary doc-subline-action"
@@ -365,38 +366,49 @@ function Instruction({
         </div>
       ) : null}
       {confirm ? (
-        <section
-          className="doc-confirm doc-subline-confirm"
-          role="alertdialog"
-          aria-label={words.useTitle(code, confirm.to.number)}
-        >
-          <p className="doc-title">{words.useTitle(code, confirm.to.number)}</p>
-          <p className="doc-muted">
-            {words.useBody(code, confirm.from, confirm.to.number)}
-          </p>
-          {confirm.problem ? (
-            <p className="hum-field-error">{confirm.problem}</p>
-          ) : null}
-          <div className="doc-dialog-actions">
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={() => onCancel(confirm)}
-            >
-              {confirm.problem ? words.close : words.keepVersion(confirm.from)}
-            </button>
-            {confirm.problem || !online ? null : (
+        <Modal
+          width={480}
+          title={words.useTitle(code, confirm.to.number)}
+          intro={words.useBody(code, confirm.from, confirm.to.number)}
+          busy={confirm.busy}
+          onClose={() => onCancel(confirm)}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!confirm.busy && !confirm.problem && online) onConfirm(confirm);
+          }}
+          body={
+            confirm.problem ? (
+              <p className="hum-field-error" role="alert">
+                {confirm.problem}
+              </p>
+            ) : null
+          }
+          note={null}
+          actions={
+            <>
               <button
                 type="button"
-                className="hum-btn"
+                className="hum-btn hum-btn--secondary"
                 disabled={confirm.busy}
-                onClick={() => onConfirm(confirm)}
+                onClick={() => onCancel(confirm)}
               >
-                {words.use(confirm.to.number)}
+                {confirm.problem
+                  ? words.close
+                  : words.keepVersion(confirm.from)}
               </button>
-            )}
-          </div>
-        </section>
+              {confirm.problem || !online ? null : (
+                <button
+                  type="submit"
+                  className="hum-btn hum-btn--primary"
+                  aria-busy={confirm.busy}
+                  disabled={confirm.busy}
+                >
+                  {words.use(confirm.to.number)}
+                </button>
+              )}
+            </>
+          }
+        />
       ) : null}
     </li>
   );

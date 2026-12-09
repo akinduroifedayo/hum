@@ -715,19 +715,6 @@
   background: var(--bg-tray);
   box-shadow: none;
 }
-.req-confirm p {
-  margin: var(--space-sm) 0 var(--space-lg);
-}
-.req-confirm p:has(+ .hum-field-error) {
-  margin-bottom: var(--space-sm);
-}
-.req-confirm .hum-field-error {
-  margin: 0 0 var(--space-lg);
-}
-/* Turning sign-in off: the standard 480px dialog (#287). */
-.lbl-code.req-confirm.req-sign-in-off {
-  width: 480px;
-}
 .req-sign-in-off .hum-btn.is-destructive {
   position: relative;
   padding-inline: var(--space-2xl);
@@ -742,17 +729,7 @@
   .req-code-action {
     min-height: 44px;
   }
-  .lbl-code.req-confirm,
-  .lbl-code.req-confirm.req-sign-in-off {
-    width: calc(100vw - 2 * var(--space-lg));
-    max-width: none;
-    padding: var(--space-lg);
-  }
-  .req-confirm .lbl-code-actions {
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-  .req-confirm .lbl-code-actions .hum-btn {
+  .req-confirm .at-dialog-foot .hum-btn {
     min-height: 44px;
   }
 }
