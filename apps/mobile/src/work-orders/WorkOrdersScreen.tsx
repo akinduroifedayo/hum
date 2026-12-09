@@ -2784,6 +2784,7 @@ function ReasonFrame({
   act,
   tone = "primary",
   keep,
+  dismiss = words.cancel,
   onCancel,
   onSubmit,
   children,
@@ -2792,6 +2793,8 @@ function ReasonFrame({
   act: string;
   tone?: "primary" | "destructive";
   keep: string;
+  /** The iOS header dismiss's word: Close where Cancel names the action. */
+  dismiss?: string;
   onCancel: () => void;
   onSubmit: () => void;
   children: ReactNode;
@@ -2814,7 +2817,7 @@ function ReasonFrame({
           iOS; the Android full-screen dialog's leading × (144-29). */}
       <SheetHeader
         title={title}
-        cancel={words.cancel}
+        cancel={dismiss}
         close={keep}
         fullScreen
         style={styles.sheetHead}
@@ -2894,6 +2897,7 @@ function ReasonScreen({
       act={text.act}
       tone={text.tone}
       keep={text.keep}
+      dismiss={move === "cancel" ? words.close : undefined}
       onCancel={onCancel}
       onSubmit={submit}
     >

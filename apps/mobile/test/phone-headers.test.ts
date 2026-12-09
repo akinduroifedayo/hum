@@ -328,6 +328,26 @@ describe("one phone sheet header (#655)", () => {
     assert.match(sheetHeader, /<SheetDismiss\b/);
     assert.match(sheetHeader, /type="title-section"/);
   });
+
+  it("names the Cancel work order sheet's dismiss Close on iPhone, Cancel elsewhere", () => {
+    const file = "work-orders/WorkOrdersScreen.tsx";
+    const text = source(file);
+    const frame = text.slice(
+      text.indexOf("function ReasonFrame("),
+      text.indexOf("function ReasonScreen("),
+    );
+    // ReasonFrame takes the header dismiss's word; Cancel when none is given.
+    assert.match(frame, /dismiss = words\.cancel/);
+    assert.match(frame, /cancel=\{dismiss\}/);
+    const tree = parse(file);
+    const frames = jsxIn(tree).filter((el) => tag(el) === "ReasonFrame");
+    const named = frames.filter((el) => attr(el, "dismiss") !== undefined);
+    assert.equal(named.length, 1, "only the Cancel work order sheet names it");
+    assert.equal(
+      attr(named[0] as Jsx, "dismiss"),
+      '{move === "cancel" ? words.close : undefined}',
+    );
+  });
 });
 
 describe("the Sites discard confirm is the system dialog (#660)", () => {
