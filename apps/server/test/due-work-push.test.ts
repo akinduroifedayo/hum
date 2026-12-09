@@ -1174,3 +1174,41 @@ test("a night shift crossing midnight: work due on the new calendar day gets its
   assert.equal(s.reads(row as NotificationView), "Due today");
   assert.equal(row?.at, berlin(TUESDAY, "00:01").toISOString());
 });
+
+test("a night shift crossing midnight: with no sweep since 21:59, Tuesday's work at 00:01 is inbox only, dated 00:01, not a start batch", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  await withActor(s.h.pool, s.h.admin, async (tx) => {
+    const night = await createRecord(tx, "site_shift", {
+      site_id: s.site.id,
+      name: "Night shift",
+      start_time: "22:00",
+      end_time: "06:00",
+      rotation_kind: "weekly",
+      days_of_week: [1, 2, 3, 4, 5, 6, 7],
+      effective_on: "2026-01-01",
+    });
+    await createRecord(tx, "site_crew", {
+      site_id: s.site.id,
+      name: "Crew N",
+      shift_id: night.id,
+      member_ids: JSON.stringify([s.id("marco")]),
+    });
+  });
+
+  // The last sweep before the shift, then Hum is down until after midnight.
+  assert.equal(await s.sweep(berlin(MONDAY, "21:59")), 0);
+  const tuesdays = await s.order("marco", TUESDAY);
+
+  await s.sweep(berlin(TUESDAY, "00:01"));
+  assert.deepEqual(
+    await s.dispatch(berlin(TUESDAY, "00:01")),
+    [],
+    "work due on the new day is not the 22:00 start batch",
+  );
+  const [row, ...rest] = await s.list("marco");
+  assert.equal(rest.length, 0);
+  assert.equal(row?.record_id, tuesdays);
+  assert.equal(s.reads(row as NotificationView), "Due today");
+  assert.equal(row?.at, berlin(TUESDAY, "00:01").toISOString());
+});
