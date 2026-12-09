@@ -2,7 +2,11 @@ import { isIP } from "node:net";
 import { checkServerIdentity } from "node:tls";
 import { t } from "@hum/i18n/server";
 import nodemailer from "nodemailer";
-import type { MailSendFailure, MailTestSender } from "./mail-setup.ts";
+import type {
+  MailAttemptFailure,
+  MailSendFailure,
+  MailTestSender,
+} from "./mail-setup.ts";
 import type { MailSecurity, MailSettings } from "./mail-setup-input.ts";
 
 const TIMEOUT_MS = 30_000;
@@ -82,7 +86,7 @@ export type MailSmtpSender = (message: {
   html?: string;
   /** Ends the whole send, connection included, when it aborts. */
   signal: AbortSignal;
-}) => Promise<MailSendFailure | null>;
+}) => Promise<MailAttemptFailure | null>;
 
 /**
  * The caller owns the installation's outbound network policy. Connect only to
@@ -109,8 +113,23 @@ export function createSmtpSender(
         });
       }),
     ]).catch(() => null);
-    if (signal.aborted) return { reason: "timeout" };
-    if (!target || !isIP(target)) return { reason: "connect" };
+    if (signal.aborted) return { reason: "timeout", submitted: false };
+    if (!target || !isIP(target))
+      return { reason: "connect", submitted: false };
+
+    // Once the server answers DATA it may queue the message at any point, so
+    // a failure from then on cannot prove the message stayed here. Reads only
+    // reply codes and the DATA command; never keeps or prints a line, which
+    // can hold the sign-in.
+    let dataSent = false;
+    let submitted = false;
+    const watch = (entry: { tnx?: unknown }, line: unknown) => {
+      if (typeof line !== "string") return;
+      if (entry.tnx === "client") dataSent ||= line === "DATA";
+      else if (entry.tnx === "server" && /^(354|2\d\d)/.test(line))
+        submitted ||= line.startsWith("354") || dataSent;
+    };
+    const ignore = () => {};
 
     const transport = nodemailer.createTransport({
       host: target,
@@ -129,6 +148,15 @@ export function createSmtpSender(
       greetingTimeout: TIMEOUT_MS,
       socketTimeout: TIMEOUT_MS,
       socketCloseTimeout: 0,
+      transactionLog: true,
+      logger: {
+        trace: ignore,
+        debug: watch,
+        info: ignore,
+        warn: ignore,
+        error: ignore,
+        fatal: ignore,
+      },
       disableFileAccess: true,
       disableUrlAccess: true,
       ...(settings.username && password
@@ -147,9 +175,9 @@ export function createSmtpSender(
       });
       return result.accepted.length === 1
         ? null
-        : { reason: "send", code: null };
+        : { reason: "send", code: null, submitted };
     } catch (error) {
-      return failureOf(error, settings.security);
+      return { ...failureOf(error, settings.security), submitted };
     } finally {
       transport.close();
     }

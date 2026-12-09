@@ -50,6 +50,13 @@ export type MailSendFailure =
   | { reason: "connect" | "timeout" | "starttls" | "tls" | "certificate" }
   | { reason: "sign_in" | "sender" | "send"; code: number | null };
 
+/**
+ * A failed send, and whether the message may have reached the server: true
+ * once the server answered DATA, so it could hold the message before the
+ * failure, whatever the failure was.
+ */
+export type MailAttemptFailure = MailSendFailure & { submitted: boolean };
+
 type MailTestResult =
   | { outcome: "sent"; recipient: string; sent_at: string }
   | {

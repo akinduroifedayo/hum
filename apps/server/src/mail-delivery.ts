@@ -1,7 +1,7 @@
 import { withActor } from "@hum/db";
 import type { NotificationKind } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import type { MailSendFailure } from "./mail-setup.ts";
+import type { MailAttemptFailure } from "./mail-setup.ts";
 import type { MailSettings } from "./mail-setup-input.ts";
 import { sealMailPayload } from "./mail-setup-secret.ts";
 
@@ -99,31 +99,20 @@ type AttemptResult =
   | { outcome: "delivered" }
   | {
       outcome: "failed";
-      failure: MailSendFailure;
+      failure: MailAttemptFailure;
       server: Pick<MailSettings, "host" | "port">;
       retryAt: Date | null;
     };
 
 /**
  * Whether the server might have accepted the message despite this failure.
- * Only a failure that proves it never did is false: a refused TLS or sign-in,
- * a refused sender, or any explicit reply code. A timeout, a dropped connection
- * or no reply can come after the server already queued it.
+ * The stage decides, not the kind of error: before the server answered DATA
+ * it never had the message, and after it only a reply code refusing the
+ * message proves it was not taken. A timeout, a dropped connection or a broken
+ * TLS stream after DATA can all come after the server queued it.
  */
-export function mayHaveLeft(failure: MailSendFailure): boolean {
-  switch (failure.reason) {
-    case "certificate":
-    case "starttls":
-    case "tls":
-    case "sign_in":
-    case "sender":
-      return false;
-    case "send":
-      return failure.code === null;
-    case "timeout":
-    case "connect":
-      return true;
-  }
+export function mayHaveLeft(failure: MailAttemptFailure): boolean {
+  return failure.submitted && !("code" in failure && failure.code !== null);
 }
 
 export async function finishMailAttempt(

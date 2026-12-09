@@ -122,6 +122,7 @@ export function createMailDispatcher({
           ...settings
         } = claim;
         let failure: Awaited<ReturnType<MailSmtpSender>>;
+        let sending = false;
         try {
           const message: MailMessage = JSON.parse(
             openMailPayload(secretKey, row.site_id, row.id, payload_ciphertext),
@@ -129,6 +130,7 @@ export function createMailDispatcher({
           const password = password_ciphertext
             ? openMailPassword(secretKey, row.site_id, password_ciphertext)
             : null;
+          sending = true;
           failure = await send({
             settings,
             password,
@@ -139,7 +141,7 @@ export function createMailDispatcher({
             signal,
           });
         } catch {
-          failure = { reason: "send", code: null };
+          failure = { reason: "send", code: null, submitted: sending };
         }
         const retryAt = new Date(
           now().getTime() + MINUTE * Math.min(60, 2 ** (attempt_count - 1)),

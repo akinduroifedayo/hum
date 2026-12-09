@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer, type Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { test } from "node:test";
+import {
+  getCACertificates,
+  setDefaultCACertificates,
+  TLSSocket,
+} from "node:tls";
 import { withActor } from "@hum/db";
 import {
   beginMailAttempt,
@@ -9,6 +21,7 @@ import {
 } from "../src/mail-delivery.ts";
 import { createMailDispatcher } from "../src/mail-dispatch.ts";
 import { createMailSetup } from "../src/mail-setup.ts";
+import { createSmtpSender } from "../src/smtp-test.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
 test("mail attempts update one site-scoped row and turn-off drops just the waiting mail", async (t) => {
@@ -78,7 +91,7 @@ test("mail attempts update one site-scoped row and turn-off drops just the waiti
 
   const failure = {
     outcome: "failed" as const,
-    failure: { reason: "sign_in" as const, code: 535 },
+    failure: { reason: "sign_in" as const, code: 535, submitted: false },
     server: settings,
     retryAt: new Date(0),
   };
@@ -229,7 +242,7 @@ test("a claim left by a crash comes back as interrupted and is sent again (#705)
   assert.equal(
     await finishMailAttempt(appPool, site.id, id, 1, {
       outcome: "failed",
-      failure: { reason: "timeout" },
+      failure: { reason: "timeout", submitted: true },
       server: { host: "smtp.example.test", port: 587 },
       retryAt: new Date(0),
     }),
@@ -404,7 +417,7 @@ test("an email that may have left stays uncertain after a refused retry, so turn
     secretKey: key,
     maySend: async () => true,
     // The retry is refused at MAIL FROM.
-    send: async () => ({ reason: "sender", code: 550 }),
+    send: async () => ({ reason: "sender", code: 550, submitted: false }),
   });
   await dispatcher.dispatch();
   const retried = await pool.query(
@@ -434,7 +447,13 @@ test("an email that may have left stays uncertain after a refused retry, so turn
   });
 });
 
-async function queuedSite(t: { after: (fn: () => Promise<void>) => void }) {
+async function queuedSite(
+  t: { after: (fn: () => Promise<void>) => void },
+  server: { port: number; security: "starttls" | "tls" } = {
+    port: 587,
+    security: "starttls",
+  },
+) {
   const harness = await startSyncHarness();
   t.after(() => harness.close());
   const { admin, appPool } = harness;
@@ -449,8 +468,7 @@ async function queuedSite(t: { after: (fn: () => Promise<void>) => void }) {
     "status" in
       (await setup.save(admin, site.id, {
         host: "smtp.example.test",
-        port: 587,
-        security: "starttls",
+        ...server,
         from_name: "Sample Maintenance",
         from_address: "maintenance@example.test",
       })),
@@ -483,17 +501,22 @@ async function queuedSite(t: { after: (fn: () => Promise<void>) => void }) {
 for (const { name, failure, mayHaveLeft } of [
   {
     name: "a timed-out reply after DATA",
-    failure: { reason: "timeout" } as const,
+    failure: { reason: "timeout", submitted: true } as const,
     mayHaveLeft: true,
   },
   {
-    name: "a dropped connection with no reply",
-    failure: { reason: "send", code: null } as const,
+    name: "a dropped connection with no reply after DATA",
+    failure: { reason: "send", code: null, submitted: true } as const,
     mayHaveLeft: true,
   },
   {
-    name: "an explicit refusal with a reply code",
-    failure: { reason: "send", code: 550 } as const,
+    name: "an explicit refusal of the message",
+    failure: { reason: "send", code: 550, submitted: true } as const,
+    mayHaveLeft: false,
+  },
+  {
+    name: "a timeout before the server took the message",
+    failure: { reason: "timeout", submitted: false } as const,
     mayHaveLeft: false,
   },
 ]) {
@@ -521,6 +544,146 @@ for (const { name, failure, mayHaveLeft } of [
       failure_reason: mayHaveLeft ? failure.reason : null,
       waiting: false,
     });
+  });
+}
+
+/**
+ * A trusted loopback SMTPS server that breaks its TLS stream at one point of
+ * the conversation by writing a record with an invalid version straight to
+ * the socket. The same client error then means "never sent" before DATA and
+ * "maybe sent" once the server could have queued the message.
+ */
+async function brokenSmtps(
+  t: { after: (fn: () => void | Promise<void>) => void },
+  breakAt: "rcpt" | "end_of_data",
+  endOfData: "break" | "refuse" = "break",
+) {
+  const dir = mkdtempSync(join(tmpdir(), "hum-smtps-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=smtp.example.test",
+      "-addext",
+      "subjectAltName=DNS:smtp.example.test",
+      "-keyout",
+      join(dir, "key.pem"),
+      "-out",
+      join(dir, "cert.pem"),
+    ],
+    { stdio: "ignore" },
+  );
+  const key = readFileSync(join(dir, "key.pem"));
+  const cert = readFileSync(join(dir, "cert.pem"));
+  const trusted = getCACertificates("default");
+  setDefaultCACertificates([...trusted, cert.toString()]);
+  t.after(() => setDefaultCACertificates(trusted));
+  const queued: string[] = [];
+  const brokenRecord = Buffer.from([
+    0x17, 0x09, 0x09, 0x00, 0x05, 1, 2, 3, 4, 5,
+  ]);
+  const sockets = new Set<Socket>();
+  const server = createServer((raw) => {
+    sockets.add(raw);
+    raw.on("close", () => sockets.delete(raw));
+    raw.on("error", () => {});
+    const socket = new TLSSocket(raw, { isServer: true, key, cert });
+    socket.on("error", () => {});
+    const lines = createInterface({ input: socket, crlfDelay: Infinity });
+    let data: string[] | null = null;
+    socket.write("220 stub.example.test SMTPS fixture\r\n");
+    lines.on("line", (line) => {
+      if (data && line !== ".") {
+        data.push(line);
+      } else if (data) {
+        queued.push(data.join("\n"));
+        data = null;
+        if (endOfData === "refuse") socket.write("550 refused locally\r\n");
+        else raw.write(brokenRecord);
+      } else if (line.startsWith("EHLO ")) {
+        socket.write("250 stub.example.test\r\n");
+      } else if (line.startsWith("MAIL FROM:")) {
+        socket.write("250 sender accepted\r\n");
+      } else if (line.startsWith("RCPT TO:")) {
+        if (breakAt === "rcpt") raw.write(brokenRecord);
+        else socket.write("250 recipient accepted\r\n");
+      } else if (line === "DATA") {
+        data = [];
+        socket.write("354 end data with dot\r\n");
+      } else {
+        socket.write("500 unrecognised fixture command\r\n");
+      }
+    });
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    for (const socket of sockets) socket.destroy();
+    server.close();
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  return { port: address.port, queued };
+}
+
+for (const { name, breakAt, endOfData, queued, mayHaveLeft } of [
+  {
+    name: "a TLS error after the server queued the message",
+    breakAt: "end_of_data",
+    endOfData: "break",
+    queued: 1,
+    mayHaveLeft: true,
+  },
+  {
+    name: "the same TLS error before DATA",
+    breakAt: "rcpt",
+    endOfData: "break",
+    queued: 0,
+    mayHaveLeft: false,
+  },
+  {
+    name: "a 550 refusal of the message",
+    breakAt: "end_of_data",
+    endOfData: "refuse",
+    queued: 1,
+    mayHaveLeft: false,
+  },
+] as const) {
+  test(`turn-off after ${name} over real SMTPS ${mayHaveLeft ? "keeps the failure" : "drops it as Not sent"} (#705)`, async (t) => {
+    const smtps = await brokenSmtps(t, breakAt, endOfData);
+    const { harness, site, key, setup, row } = await queuedSite(t, {
+      port: smtps.port,
+      security: "tls",
+    });
+    const dispatcher = createMailDispatcher({
+      pool: harness.appPool,
+      secretKey: key,
+      maySend: async () => true,
+      send: createSmtpSender(async () => "127.0.0.1"),
+    });
+    await dispatcher.dispatch();
+    const failed = await row();
+    assert.deepEqual(
+      {
+        queued: smtps.queued.length,
+        outcome: failed.outcome,
+        waiting: failed.waiting,
+      },
+      { queued, outcome: "failed", waiting: true },
+      `failure_reason ${failed.failure_reason}`,
+    );
+    const off = await setup.turnOff(harness.admin, site.id);
+    assert.ok("dropped" in off);
+    assert.equal(off.dropped, mayHaveLeft ? 0 : 1);
+    assert.equal((await row()).outcome, mayHaveLeft ? "failed" : "not_sent");
   });
 }
 
