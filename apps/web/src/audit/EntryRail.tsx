@@ -10,6 +10,7 @@ import { auditCopy as words } from "../audit-copy.ts";
 import {
   isPerson,
   momentText,
+  recordCodeClass,
   recordIcon,
   roleText,
   shownTime,
@@ -78,7 +79,9 @@ export function EntryRail({
         <Marks entry={entry} />
         <p className="audit-rail-record">
           <Icon id={recordIcon(entry.table)} size={14} />
-          {entry.code ? <span className="is-mono">{entry.code}</span> : null}
+          {entry.code ? (
+            <span className={recordCodeClass(entry)}>{entry.code}</span>
+          ) : null}
           <span>{entry.name}</span>
         </p>
         {isPerson(entry) ? (

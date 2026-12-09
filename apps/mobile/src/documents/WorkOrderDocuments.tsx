@@ -22,7 +22,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import { Banner, BarButton, ScreenBar } from "../sites/ui";
 import type { DocumentsApi } from "./api.ts";
 import { UploadDocumentForm } from "./DocumentForms";
@@ -384,9 +384,7 @@ function ReadingListScreen({
   const { colors } = useShell();
   return (
     <>
-      <HumText type="body" color={colors.textSecondary}>
-        {code}
-      </HumText>
+      <RecordTag code={code} />
       {!online ? <OfflineNote /> : null}
       {online && failed ? (
         <DocumentProblem

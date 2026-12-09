@@ -96,7 +96,8 @@
   color: var(--text-muted);
 }
 .asset-table .asset-col-crit {
-  width: 92px;
+  /* 12px lead + the 94px "Not scored" chip with its icon */
+  width: 112px;
 }
 .asset-col-crit .at-chip,
 .asset-chips .at-chip {

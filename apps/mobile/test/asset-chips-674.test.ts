@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+
+// #674: asset state chips keep their icons, and Not scored gets its amber
+// triangle with a question mark (DESIGN.md › Asset state pill, Criticality
+// chip). The #678 tab bar icons shipped in #720 and keep their own checks.
+
+const read = (path: string) =>
+  readFileSync(new URL(path, import.meta.url), "utf8");
+
+describe("asset state chips keep their icons (#674)", () => {
+  const details = read("../src/assets/AssetDetails.tsx");
+
+  it("draws the asset state with the state pill, not a word-only Tag", () => {
+    assert.doesNotMatch(details, /<Tag label=\{assetStateLabels/);
+    assert.match(details, /<AssetStatePill state=\{asset\.state\} \/>/);
+  });
+
+  it("mirrors the web icon map (power, pause circle, box, archive)", () => {
+    const pill = read("../src/assets/AssetStatePill.tsx");
+    assert.match(pill, /in_service: "power"/);
+    assert.match(pill, /out_of_service: "pause-circle"/);
+    assert.match(pill, /in_storage: "cube"/);
+    assert.match(pill, /retired: "archive"/);
+    assert.match(pill, /size=\{13\}/);
+    // Status icons draw at the brand 1.75 stroke (DESIGN.md › Icons for
+    // every status and reason), not each glyph's own 1.5 or 1.6.
+    assert.match(pill, /strokeWidth=\{1\.75\}/);
+    assert.match(pill, /borderRadius: radius\.sm/);
+    assert.match(pill, /minHeight: 26/);
+  });
+
+  it("draws power and pause-circle from the web icon paths", () => {
+    const icons = read("../src/shell/icons.tsx");
+    const web = read("../../web/src/shell/Icon.tsx");
+    assert.ok(web.includes('d="M12 3v8M6.5 6a8 8 0 1 0 11 0"'));
+    assert.match(icons, /power: \{[^}]*"M12 3v8M6\.5 6a8 8 0 1 0 11 0"/);
+    assert.match(
+      icons,
+      /"pause-circle": \{\s*shapes: \[\s*\{ circle: \[12, 12, 9\] \},\s*\{ d: "M9\.5 9v6M14\.5 9v6" \}/,
+    );
+  });
+});
+
+describe("Not scored carries the amber triangle and question mark (#674)", () => {
+  it("the phone CritChip draws the not-scored icon at 14", () => {
+    const ui = read("../src/asset-types/ui.tsx");
+    const chip = ui.slice(
+      ui.indexOf("export function CritChip("),
+      ui.indexOf("export function Tag("),
+    );
+    assert.match(
+      chip,
+      /<Icon\s+name="not-scored"\s+size=\{14\}\s+color=\{colors\.amberText\}/,
+    );
+  });
+
+  it("draws the same triangle and question mark as the web icon", () => {
+    const icons = read("../src/shell/icons.tsx");
+    const web = read("../../web/src/shell/Icon.tsx");
+    const tri =
+      "M10.3 4.4 2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.7 4.4a2 2 0 0 0-3.4 0Z";
+    const mark =
+      "M10 10.25a2 2 0 1 1 2.75 1.85c-.5.2-.75.6-.75 1.15v.5M12 17v.01";
+    const block = icons.slice(icons.indexOf('"not-scored": {'));
+    assert.ok(block.startsWith('"not-scored": {'), "phone not-scored glyph");
+    assert.ok(block.slice(0, 400).includes(tri));
+    assert.ok(block.slice(0, 400).includes(mark));
+    const webBlock = web.slice(web.indexOf('"not-scored": ('));
+    assert.ok(webBlock.startsWith('"not-scored": ('), "web not-scored icon");
+    assert.ok(webBlock.slice(0, 400).includes(tri));
+    assert.ok(webBlock.slice(0, 400).includes(mark));
+  });
+});
