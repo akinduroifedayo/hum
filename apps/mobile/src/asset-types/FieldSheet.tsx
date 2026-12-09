@@ -24,7 +24,7 @@ import {
   newFieldDraft,
 } from "./form.ts";
 import type { Outcome } from "./TypeScreen";
-import { FormSheet, OptionSheet, TextAction } from "./ui";
+import { FormSheet, OfflineFormNote, OptionSheet, TextAction } from "./ui";
 
 const formFields: Record<string, keyof FieldErrors> = {
   "field.name": "name",
@@ -39,6 +39,7 @@ export function FieldSheet({
   field,
   organisation,
   run,
+  online,
   onDone,
   onClose,
 }: {
@@ -46,6 +47,7 @@ export function FieldSheet({
   field?: AssetTypeField;
   organisation: string;
   run: (command: AssetTypeCommand) => Promise<Outcome>;
+  online: boolean;
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -230,7 +232,7 @@ export function FieldSheet({
       title={field ? fieldForm.editTitle : fieldForm.addTitle}
       confirm={{
         label: field ? fieldForm.save : fieldForm.add,
-        disabled: draft.name.trim() === "",
+        disabled: draft.name.trim() === "" || !online,
         busy: saving,
         onPress: save,
       }}
@@ -239,7 +241,9 @@ export function FieldSheet({
       <HumText type="body" color={colors.textSecondary} style={styles.strong}>
         {fieldForm.context(type.name, organisation)}
       </HumText>
-      {failed ? (
+      {!online ? (
+        <OfflineFormNote />
+      ) : failed ? (
         <Note tone="redline" icon="alert" body={failed} />
       ) : errorCount > 0 ? (
         <Note

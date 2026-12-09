@@ -5,7 +5,11 @@ import * as documents from "../src/documents/work-order-documents.ts";
 
 const { mayAddInstruction } = documents;
 const formStaysOffline = (
-  ...args: Parameters<typeof mayAddInstruction> extends [infer L, unknown, infer S]
+  ...args: Parameters<typeof mayAddInstruction> extends [
+    infer L,
+    unknown,
+    infer S,
+  ]
     ? [L, S]
     : never
 ) => {
@@ -47,7 +51,10 @@ describe("open phone forms keep their place on signal loss (#702)", () => {
     assert.match(replace.slice(0, 200), /online: true/);
     // The form itself disables Upload and says why while offline.
     const forms = read("../src/documents/DocumentForms.tsx");
-    assert.match(forms, /!online \? <DocumentProblem text=\{copy\.connection\} offline \/>/);
+    assert.match(
+      forms,
+      /!online \? <DocumentProblem text=\{copy\.connection\} offline \/>/,
+    );
   });
 
   for (const sheet of [
@@ -59,7 +66,7 @@ describe("open phone forms keep their place on signal loss (#702)", () => {
     it(`${sheet} disables its primary offline and shows the No connection note`, () => {
       const source = read(`../src/asset-types/${sheet}.tsx`);
       assert.match(source, /online: boolean;/);
-      assert.match(source, /disabled:[^,]*!online/);
+      assert.match(source, /disabled(?::[^,]*|=\{)!online/);
       assert.match(source, /<OfflineFormNote \/>/);
     });
   }

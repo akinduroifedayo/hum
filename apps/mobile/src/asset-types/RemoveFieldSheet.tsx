@@ -9,7 +9,7 @@ import { HumText, useShell } from "../shell/ui";
 import { removeField, saveError } from "./copy.ts";
 import { removeImpact } from "./page.ts";
 import type { Outcome } from "./TypeScreen";
-import { FormSheet, WideButton } from "./ui";
+import { FormSheet, OfflineFormNote, WideButton } from "./ui";
 
 /**
  * Remove an extra field, with exactly what happens to the assets that have a
@@ -20,6 +20,7 @@ export function RemoveFieldSheet({
   field,
   organisation,
   run,
+  online,
   onDone,
   onClose,
 }: {
@@ -27,6 +28,7 @@ export function RemoveFieldSheet({
   field: AssetTypeField;
   organisation: string;
   run: (command: AssetTypeCommand) => Promise<Outcome>;
+  online: boolean;
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -56,6 +58,7 @@ export function RemoveFieldSheet({
         <>
           <WideButton
             label={removeField.confirm}
+            disabled={!online}
             busy={saving}
             onPress={remove}
           />
@@ -81,7 +84,11 @@ export function RemoveFieldSheet({
           {removeField.sub(organisation)}
         </HumText>
       </View>
-      {failed ? <Note tone="redline" icon="alert" body={failed} /> : null}
+      {!online ? (
+        <OfflineFormNote />
+      ) : failed ? (
+        <Note tone="redline" icon="alert" body={failed} />
+      ) : null}
       {impact.impact ? (
         <View
           accessible

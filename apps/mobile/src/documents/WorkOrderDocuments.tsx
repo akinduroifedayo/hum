@@ -50,6 +50,7 @@ import {
   availabilityOf,
   workOrderDocumentsCopy as copy,
   findRow,
+  formStaysOffline,
   keepProblem,
   listToRead,
   mayAddInstruction,
@@ -196,8 +197,7 @@ export function WorkOrderDocumentsEntry({
         />
       );
     if (route.kind === "add")
-      return mayAddInstruction(list, online, status) &&
-        list?.maxFileBytes != null ? (
+      return formStaysOffline(list, status) && list?.maxFileBytes != null ? (
         <UploadDocumentForm
           api={api}
           target={{
@@ -220,8 +220,9 @@ export function WorkOrderDocumentsEntry({
         <DocumentProblem text={documentCopy.connection} offline />
       );
     if (route.kind === "replace")
+      // The open form stays offline; it disables Upload itself (#702).
       return rowActions(row, list, {
-        online,
+        online: true,
         viewing: row.open.id,
         previewable: false,
         shown: null,

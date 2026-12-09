@@ -17,7 +17,7 @@ import { HumText, Press, useShell } from "../shell/ui";
 import { criticality, saveError } from "./copy.ts";
 import { critSummary } from "./page.ts";
 import { LevelBanner, type Outcome } from "./TypeScreen";
-import { FormSheet, Tag } from "./ui";
+import { FormSheet, OfflineFormNote, Tag } from "./ui";
 
 type Draft = Partial<CriticalityAnswers>;
 
@@ -30,11 +30,13 @@ const complete = (draft: Draft): CriticalityAnswers | null =>
 export function CriticalitySheet({
   type,
   run,
+  online,
   onDone,
   onClose,
 }: {
   type: AssetType;
   run: (command: AssetTypeCommand) => Promise<Outcome>;
+  online: boolean;
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -63,13 +65,17 @@ export function CriticalitySheet({
       title={criticality.title}
       confirm={{
         label: criticality.save,
-        disabled: !answers,
+        disabled: !answers || !online,
         busy: saving,
         onPress: save,
       }}
       onClose={onClose}
     >
-      {failed ? <Note tone="redline" icon="alert" body={failed} /> : null}
+      {!online ? (
+        <OfflineFormNote />
+      ) : failed ? (
+        <Note tone="redline" icon="alert" body={failed} />
+      ) : null}
       {summary ? (
         <LevelBanner level={summary.level} body={summary.body} />
       ) : (

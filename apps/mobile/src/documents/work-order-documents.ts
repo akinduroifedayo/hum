@@ -432,6 +432,19 @@ export function mayAddInstruction(
   );
 }
 
+/**
+ * An open Add work instruction form stays mounted when the signal drops: per
+ * DESIGN.md Actions that need a connection, its primary goes disabled with a
+ * `No connection` note and what was picked stays (#702). Only the entry point
+ * (`mayAddInstruction`) hides offline.
+ */
+export function formStaysOffline(
+  list: ReadingList | null,
+  status: string,
+): boolean {
+  return mayAddInstruction(list, true, status);
+}
+
 type Refused = Answer<unknown, DocumentError>;
 
 /** The inline line after Use vN fails. */

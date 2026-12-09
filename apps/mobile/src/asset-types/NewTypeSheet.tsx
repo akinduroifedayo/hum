@@ -19,7 +19,7 @@ import { newType, saveError } from "./copy.ts";
 import { refusal, typeNameError } from "./form.ts";
 import { copyableTypes } from "./list.ts";
 import type { Outcome } from "./TypeScreen";
-import { FormSheet, OptionSheet, TypeTile } from "./ui";
+import { FormSheet, OfflineFormNote, OptionSheet, TypeTile } from "./ui";
 
 const BLANK = "";
 const NONE = "none";
@@ -34,7 +34,7 @@ type Props =
       types: readonly AssetType[];
       organisation: string;
       startName: string;
-      connected: boolean;
+      online: boolean;
       onUnreachable: () => void;
       onLost: (error: "signed_out" | "session_ended") => void;
       onDone: (detail: AssetTypeDetail) => void;
@@ -47,6 +47,7 @@ type Props =
       types: readonly AssetType[];
       organisation: string;
       run: (command: AssetTypeCommand) => Promise<Outcome>;
+      online: boolean;
       onDone: () => void;
       onClose: () => void;
     };
@@ -55,6 +56,7 @@ type Props =
 export function NewTypeSheet(props: Props) {
   const { colors } = useShell();
   const editing = props.editing;
+  const online = props.online;
   const [name, setName] = useState(
     editing?.name ?? (props.editing ? "" : props.startName),
   );
@@ -73,7 +75,7 @@ export function NewTypeSheet(props: Props) {
     const problem = typeNameError(name);
     setNameError(problem);
     if (problem) return;
-    if (!props.editing && !props.connected) return props.onUnreachable();
+    if (!props.editing && !online) return props.onUnreachable();
     setSaving(true);
     setFailed(null);
     if (props.editing) {
@@ -113,13 +115,17 @@ export function NewTypeSheet(props: Props) {
       title={editing ? newType.editTitle : newType.title}
       confirm={{
         label: editing ? newType.save : newType.create,
-        disabled: name.trim() === "",
+        disabled: name.trim() === "" || !online,
         busy: saving,
         onPress: save,
       }}
       onClose={props.onClose}
     >
-      {failed ? <Note tone="redline" icon="alert" body={failed} /> : null}
+      {!online ? (
+        <OfflineFormNote />
+      ) : failed ? (
+        <Note tone="redline" icon="alert" body={failed} />
+      ) : null}
       <FieldGroup>
         <Field
           label={newType.name}
