@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   type Action,
@@ -213,6 +214,56 @@ describe("mobile hold-model", () => {
     assert.equal(
       parsePhoneManualTime("0", "0", "2026-12-06T12:00:00.000Z"),
       null,
+    );
+  });
+});
+
+const read = (path: string) =>
+  readFileSync(new URL(path, import.meta.url), "utf8");
+
+describe("hold and manual time inputs (#648)", () => {
+  const hold = read("../src/work-orders/HoldSection.tsx");
+  const screen = read("../src/work-orders/WorkOrdersScreen.tsx");
+
+  it("draw no field of their own: the shared Input owns border, height and label", () => {
+    assert.match(hold, /import \{ Input \} from "\.\/WorkOrdersScreen";/);
+    assert.doesNotMatch(hold, /<TextInput\b/);
+    assert.doesNotMatch(hold, /noteInput|numInput/);
+    // The shared field: hairline, 8px radius, 44pt, body label, red on error.
+    assert.match(
+      screen,
+      /input: \{\s*minHeight: 44,[^}]*borderWidth: StyleSheet\.hairlineWidth,\s*borderRadius: radius\.md,/,
+    );
+    assert.match(
+      screen,
+      /borderColor: error \|\| invalid \? colors\.redline : colors\.hairline/,
+    );
+  });
+
+  it("keeps the hold note's words, placeholder and inline error", () => {
+    const note = hold.match(
+      /<Input\s+label=\{t\("mobile\.work-orders\.HoldSection\.PutOnHoldSheet\.5"\)\}[\s\S]*?\/>/,
+    );
+    assert.ok(note, "the hold note is a shared Input");
+    assert.match(note[0], /\bmultiline\b/);
+    assert.match(note[0], /PutOnHoldSheet\.placeholder/);
+    assert.match(note[0], /error=\{noteError\}/);
+  });
+
+  it("gives hours and minutes number pads and one shared error beneath the pair", () => {
+    for (const key of ["ManualTimeSheet.3", "ManualTimeSheet.4"]) {
+      const field = hold.match(
+        new RegExp(
+          `<Input\\s+label=\\{t\\("mobile\\.work-orders\\.HoldSection\\.${key.replace(".", "\\.")}"\\)\\}[\\s\\S]*?\\/>`,
+        ),
+      );
+      assert.ok(field, `${key} is a shared Input`);
+      assert.match(field[0], /keyboard="number-pad"/);
+      assert.match(field[0], /invalid=\{!!error\}/);
+    }
+    assert.match(
+      hold,
+      /\{error \? \(\s*<HumText type="body" color=\{colors\.redlineText\}>\s*\{error\}/,
     );
   });
 });
