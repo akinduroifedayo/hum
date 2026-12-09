@@ -69,18 +69,11 @@ export const humWrites = {
 const replyListeners = new Set<{ server: string; listener: () => void }>();
 
 /**
- * Whether `url` is a call to `server`'s API (a base URL from
- * `normaliseServer`). Every Hum call is under `/api/`, so another Hum on the
- * same host under a path never matches.
- */
-const isTo = (url: string, server: string): boolean =>
-  url.startsWith(`${server}/api/`);
-
-/**
  * Tells a server's subscribers each time it replies with any HTTP status,
  * reads and refusals included (never with no connection). The phone store
  * counts it as heard from Hum, so work made before it isn't made offline
- * (#396). Replies from any other server tell it nothing.
+ * (#396). Only a call sent through `serverFetch` for that server counts,
+ * whatever its address (#406).
  */
 export const humReplies = {
   subscribe(server: string, listener: () => void): () => void {
@@ -92,12 +85,10 @@ export const humReplies = {
   },
 };
 
-/** `send` that tells `humReplies` of every reply and moves `humWrites` when Hum answers a write. */
+/** `send` that moves `humWrites` when Hum answers a write. */
 export function observeWrites(send: Fetch): Fetch {
   return async (url, init) => {
     const res = await send(url, init);
-    for (const { server, listener } of replyListeners)
-      if (isTo(url, server)) listener();
     const method = (init.method ?? "GET").toUpperCase();
     if (method !== "GET" && method !== "HEAD") {
       writes += 1;
@@ -107,11 +98,24 @@ export function observeWrites(send: Fetch): Fetch {
   };
 }
 
-/** The one `fetch` the phone reaches Hum with (lint refuses the global). */
+/**
+ * The one `fetch` the phone reaches Hum with (lint refuses the global). It
+ * tells `humReplies` nothing: a call to a server goes through `serverFetch`.
+ */
 export const humFetch: Fetch = observeWrites((url, init) => fetch(url, init));
 
+/** `send` for calls meant for `server`: every reply tells `server`'s `humReplies` subscribers. */
+export function serverFetch(server: string, send: Fetch = humFetch): Fetch {
+  return async (url, init) => {
+    const res = await send(url, init);
+    for (const entry of replyListeners)
+      if (entry.server === server) entry.listener();
+    return res;
+  };
+}
+
 /**
- * `send` for requests that carry a password or a token. To a server
+ * `serverFetch` for requests that carry a password or a token. To a server
  * `mayCarryCredentials` refuses, it sends nothing and fails the way a
  * dropped connection does.
  */
@@ -121,7 +125,7 @@ export function credentialFetch(
   send: Fetch = humFetch,
 ): Fetch {
   return mayCarryCredentials(server, dev)
-    ? send
+    ? serverFetch(server, send)
     : () =>
         Promise.reject(
           new TypeError(

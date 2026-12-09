@@ -57,6 +57,7 @@ import {
   parseCloseOutChanges,
   parseCloseOutCommand,
   parseCloseOutSettingInput,
+  parseCostLinesQuery,
   parseDowntimeCommand,
   parseFlagCommand,
   parseHoldCommand,
@@ -164,6 +165,7 @@ import {
 import type { LocationsService } from "./locations.ts";
 import type { MainPhotoFile } from "./main-photo.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
+import type { createMetersService } from "./meters.ts";
 import type { NameplateService } from "./nameplate.ts";
 import type {
   NotificationsError,
@@ -181,7 +183,16 @@ import {
   type PictureSize,
   pictureSizeOf,
 } from "./picture-rendition.ts";
-import { isPushMode, type PushError, type PushService } from "./push.ts";
+import type { createPmsService } from "./pms.ts";
+import {
+  isPushMode,
+  PUSH_LOG_PAGE_MAX,
+  PUSH_LOG_PAGE_SIZE,
+  type PushError,
+  type PushLogStatus,
+  type PushService,
+  pushLogStatuses,
+} from "./push.ts";
 import type { createRequestSuggestions } from "./request-suggestions.ts";
 import {
   DEVICE_COOKIE,
@@ -275,6 +286,7 @@ const SITE_STATUS = {
   not_allowed: 403,
   not_found: 404,
   code_taken: 409,
+  requester_confirmation_required: 409,
 } as const satisfies Record<SiteError["error"], ContentfulStatusCode>;
 
 const PEOPLE_STATUS = {
@@ -475,6 +487,15 @@ const REQUEST_SEND_STATUS = {
   file_too_large: 413,
   request_id_taken: 409,
 } as const satisfies Record<RequestSendError["error"], ContentfulStatusCode>;
+
+const requestBodyLimit = bodyLimit({
+  maxSize: 64 * 1024,
+  onError: (c) =>
+    c.json(
+      { error: "invalid", field: "description", problem: "too_long" },
+      400,
+    ),
+});
 
 const REQUESTS_STATUS = {
   bad_request: 400,
@@ -719,6 +740,7 @@ function readSiteChanges(body: unknown):
       fields: Partial<SiteInput>;
       media: Partial<SiteMediaSettings>;
       requests: Partial<SiteRequestSettings>;
+      confirmRequesterShutdown: boolean;
     }
   | SiteError {
   if (!isObject(body)) return { error: "bad_request" };
@@ -726,8 +748,12 @@ function readSiteChanges(body: unknown):
     ...SITE_FIELDS,
     ...SITE_MEDIA_FIELDS,
     ...SITE_REQUEST_FIELDS,
+    "confirm_requester_shutdown",
   ];
   if (Object.keys(body).some((key) => !fields.includes(key)))
+    return { error: "bad_request" };
+  const confirmed = body.confirm_requester_shutdown;
+  if (confirmed !== undefined && typeof confirmed !== "boolean")
     return { error: "bad_request" };
   const text = readSiteText(body);
   if ("error" in text) return text;
@@ -735,7 +761,12 @@ function readSiteChanges(body: unknown):
   if ("problem" in media) return { error: "invalid_setting", ...media };
   const requests = siteRequestChangesOf(body);
   if ("problem" in requests) return { error: "invalid_setting", ...requests };
-  return { fields: text, media, requests };
+  return {
+    fields: text,
+    media,
+    requests,
+    confirmRequesterShutdown: confirmed === true,
+  };
 }
 
 function readSiteText(
@@ -900,6 +931,8 @@ export function createApp({
     assetTypes?: AssetTypesService;
     /** Without it, the assets routes don't exist. */
     assets?: AssetsService;
+    meters?: ReturnType<typeof createMetersService>;
+    pms?: ReturnType<typeof createPmsService>;
     /** Without it, the audit trail routes don't exist. */
     audit?: AuditService;
     /** Without it, the QR label routes don't exist. */
@@ -953,6 +986,8 @@ export function createApp({
     people,
     assetTypes,
     assets,
+    meters,
+    pms,
     audit,
     labels,
     conflicts,
@@ -1182,6 +1217,7 @@ export function createApp({
         changes.fields,
         changes.media,
         changes.requests,
+        changes.confirmRequesterShutdown,
       ),
     );
   });
@@ -1465,6 +1501,139 @@ export function createApp({
         await assetTypes.change(req.personId, req.siteId, req.id, patch),
       );
     });
+  }
+
+  if (pms) {
+    const pmRoute =
+      (
+        run: (
+          person: string,
+          site: string,
+          id: string,
+          body: unknown,
+          param: (name: string) => string,
+        ) => Promise<object>,
+        success: 200 | 201 = 200,
+      ) =>
+      async (c: Context) => {
+        const who = await identify(c);
+        if (!who.ok) return deny(c, who.error, 401);
+        const site = c.req.param("siteId") ?? "";
+        const id = c.req.param("id");
+        if (!UUID.test(site) || (id !== undefined && !UUID.test(id)))
+          return c.json({ error: "not_found" }, 404);
+        const result = await run(
+          who.identity.person_id,
+          site,
+          id ?? "",
+          c.req.method === "GET" ? null : await readBody(c),
+          (name) => c.req.param(name) ?? "",
+        );
+        if ("error" in result)
+          return c.json(
+            result,
+            result.error === "role_refused"
+              ? 403
+              : result.error === "not_found"
+                ? 404
+                : result.error === "bad_request"
+                  ? 400
+                  : 409,
+          );
+        return c.json(result, success);
+      };
+    const list = "/api/sites/:siteId/pms";
+    const detail = "/api/sites/:siteId/pms/:id";
+    const tolerance = "/api/sites/:siteId/pm-tolerance";
+    app.get(list, pmRoute(pms.list));
+    app.post(
+      list,
+      pmRoute(
+        (person, site, _, body) => pms.save(person, site, null, body),
+        201,
+      ),
+    );
+    app.get(detail, pmRoute(pms.detail));
+    app.patch(detail, pmRoute(pms.save));
+    app.post(`${detail}/skip`, pmRoute(pms.skip));
+    app.get(`${detail}/versions`, pmRoute(pms.versions));
+    app.get(
+      `${detail}/versions/:number`,
+      pmRoute((person, site, id, _, param) =>
+        pms.version(person, site, id, param("number")),
+      ),
+    );
+    app.post(`${detail}/apply`, pmRoute(pms.apply));
+    app.post(
+      `${detail}/checklist/apply-template`,
+      pmRoute(pms.applyChecklistTemplate),
+    );
+    app.post(
+      `${detail}/checklist/template`,
+      pmRoute(pms.saveChecklistTemplate),
+    );
+    app.get(tolerance, pmRoute(pms.tolerance));
+    app.put(
+      tolerance,
+      pmRoute((person, site, _, body) => pms.saveTolerance(person, site, body)),
+    );
+  }
+
+  if (meters) {
+    const meterRoute =
+      (
+        run: (
+          person: string,
+          site: string,
+          id: string,
+          body: unknown,
+        ) => Promise<object>,
+      ) =>
+      async (c: Context) => {
+        const who = await identify(c);
+        if (!who.ok) return deny(c, who.error, 401);
+        const site = c.req.param("siteId") ?? "",
+          id = c.req.param("id") ?? "";
+        if (!UUID.test(site) || !UUID.test(id))
+          return c.json({ error: "not_found" }, 404);
+        const result = await run(
+          who.identity.person_id,
+          site,
+          id,
+          c.req.method === "GET" ? null : await readBody(c),
+        );
+        if ("error" in result)
+          return c.json(
+            result,
+            result.error === "role_refused"
+              ? 403
+              : result.error === "not_found"
+                ? 404
+                : result.error === "meter_input_invalid"
+                  ? 400
+                  : 409,
+          );
+        return c.json(result);
+      };
+    const list = "/api/sites/:siteId/assets/:id/meters";
+    const detail = "/api/sites/:siteId/meters/:id";
+    app.get(list, meterRoute(meters.list));
+    app.post(`${list}/readings`, meterRoute(meters.recordAsset));
+    app.post(
+      list,
+      meterRoute((person, site, id, body) =>
+        meters.save(person, site, id, true, body),
+      ),
+    );
+    app.get(detail, meterRoute(meters.detail));
+    app.patch(
+      detail,
+      meterRoute((person, site, id, body) =>
+        meters.save(person, site, id, false, body),
+      ),
+    );
+    app.post(`${detail}/readings`, meterRoute(meters.record));
+    app.post(`${detail}/decisions`, meterRoute(meters.decide));
   }
 
   if (assets) {
@@ -2390,6 +2559,16 @@ export function createApp({
       return c.body(new Uint8Array(bytes), range ? 206 : 200);
     });
 
+    // A recording's waveform (#282), only for the people who may play it
+    // (AI rule 9); pull never sends peaks.
+    app.get("/api/media/:id/peaks", async (c) => {
+      c.header("Cache-Control", "no-store");
+      const req = await mediaRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await media.peaks(req.personId, req.id);
+      return "error" in result ? mediaError(c, result) : c.json(result);
+    });
+
     app.post("/api/media/:id/missing", async (c) => {
       const req = await mediaRequest(c);
       if ("answer" in req) return req.answer;
@@ -2435,6 +2614,7 @@ export function createApp({
     for (const [path, kind] of [
       ["/api/locations/:id/documents", "location"],
       ["/api/asset-types/:id/documents", "asset_type"],
+      ["/api/pms/:id/documents", "pm"],
     ] as const)
       app.get(path, async (c) => {
         const req = await documentRequest(c);
@@ -2693,6 +2873,33 @@ export function createApp({
     return found ? c.json(found) : c.json({ error: "not_found" }, 404);
   });
 
+  app.get("/api/requester/labels/:token", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    if (!requests) return c.json({ error: "not_found" }, 404);
+    const ref = parseLabelToken(c.req.param("token"));
+    if (!ref) return c.json({ outcome: "unknown" });
+    return c.json(await requests.appLabel(who.identity.person_id, ref));
+  });
+
+  app.post("/api/requester/requests", requestBodyLimit, async (c) => {
+    c.header("Cache-Control", "no-store");
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    if (!requests) return c.json({ error: "not_found" }, 404);
+    const input = parseNewRequest(await readBody(c));
+    if ("error" in input) return c.json(input, 400);
+    const result = await requests.sendApp(
+      who.identity.person_id,
+      clientAddress(c, trustedProxy),
+      input,
+    );
+    return "error" in result
+      ? c.json(result, REQUEST_SEND_STATUS[result.error])
+      : c.json(result, 201);
+  });
+
   if (labour) {
     const labourError = (c: Context, error: LabourError) =>
       c.json(error, LABOUR_STATUS[error.error]);
@@ -2765,6 +2972,15 @@ export function createApp({
       );
       c.header("Cache-Control", "no-store");
       return c.body(result, 200);
+    });
+
+    app.get("/api/sites/:siteId/time-sheet/count", async (c) => {
+      const req = await labourRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const query = parseTimeSheetQuery(c.req.query());
+      if (!query) return c.json({ error: "bad_request" }, 400);
+      const result = await labour.timeSheetCount(req.personId, req.id, query);
+      return "error" in result ? labourError(c, result) : c.json(result);
     });
 
     app.post("/api/work-order-time/:id/category", async (c) => {
@@ -2840,6 +3056,21 @@ export function createApp({
       return "error" in result ? labourError(c, result) : c.json(result);
     });
 
+    app.get("/api/assets/:id/cost/lines", async (c) => {
+      const req = await labourRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const period = parseCostPeriod(c.req.query());
+      const query = parseCostLinesQuery(c.req.query());
+      if (!period || !query) return c.json({ error: "bad_request" }, 400);
+      const result = await labour.assetCostLines(
+        req.personId,
+        req.id,
+        period,
+        query,
+      );
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
     app.get("/api/locations/:id/cost", async (c) => {
       const req = await labourRequest(c, "id");
       if ("answer" in req) return req.answer;
@@ -2898,32 +3129,21 @@ export function createApp({
         : c.json({ error: "not_found" }, 404);
     });
 
-    app.post(
-      "/api/public/requests",
-      bodyLimit({
-        maxSize: 64 * 1024,
-        onError: (c) =>
-          c.json(
-            { error: "invalid", field: "description", problem: "too_long" },
-            400,
-          ),
-      }),
-      async (c) => {
-        const input = parseNewRequest(await readBody(c));
-        if ("error" in input) return c.json(input, 400);
-        const result = await requests.send(
-          {
-            personId: await caller(c),
-            device: requesterDevice(c),
-            address: clientAddress(c, trustedProxy),
-          },
-          input,
-        );
-        return "error" in result
-          ? c.json(result, REQUEST_SEND_STATUS[result.error])
-          : c.json(result, 201);
-      },
-    );
+    app.post("/api/public/requests", requestBodyLimit, async (c) => {
+      const input = parseNewRequest(await readBody(c));
+      if ("error" in input) return c.json(input, 400);
+      const result = await requests.send(
+        {
+          personId: await caller(c),
+          device: requesterDevice(c),
+          address: clientAddress(c, trustedProxy),
+        },
+        input,
+      );
+      return "error" in result
+        ? c.json(result, REQUEST_SEND_STATUS[result.error])
+        : c.json(result, 201);
+    });
 
     app.get("/api/public/requests/:token", async (c) => {
       const token = c.req.param("token");
@@ -3153,18 +3373,32 @@ export function createApp({
     const answer = (c: Context, result: NotificationsError) =>
       c.json(result, result.error === "no_inbox" ? 403 : 400);
 
+    // `site` keeps to the open site's rows and rows with no site; without
+    // it the inbox spans every site.
+    const siteOf = (value: unknown): string | null | false =>
+      value === undefined
+        ? null
+        : typeof value === "string" && UUID.test(value)
+          ? value.toLowerCase()
+          : false;
+
     app.get("/api/notifications", async (c) => {
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);
       c.header("Cache-Control", "no-store");
       const filter = c.req.query("filter") ?? "all";
       const before = c.req.query("before") ?? null;
-      if (!(notificationFilters as readonly string[]).includes(filter))
+      const site = siteOf(c.req.query("site"));
+      if (
+        !(notificationFilters as readonly string[]).includes(filter) ||
+        site === false
+      )
         return c.json({ error: "bad_request" }, 400);
       const result = await notifications.list(
         who.identity.person_id,
         filter as NotificationFilter,
         before,
+        site,
       );
       return "error" in result ? answer(c, result) : c.json(result);
     });
@@ -3173,7 +3407,9 @@ export function createApp({
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);
       c.header("Cache-Control", "no-store");
-      const result = await notifications.waiting(who.identity.person_id);
+      const site = siteOf(c.req.query("site"));
+      if (site === false) return c.json({ error: "bad_request" }, 400);
+      const result = await notifications.waiting(who.identity.person_id, site);
       return "error" in result ? answer(c, result) : c.json(result);
     });
 
@@ -3184,16 +3420,19 @@ export function createApp({
       const body = await readBody(c);
       const ids = isObject(body) ? body.ids : undefined;
       const all = isObject(body) ? body.all : undefined;
+      const site = siteOf(isObject(body) ? body.site : undefined);
       const which =
-        all === true && ids === undefined
-          ? ({ all: true } as const)
-          : all === undefined &&
-              Array.isArray(ids) &&
-              ids.length > 0 &&
-              ids.length <= 500 &&
-              ids.every((id) => typeof id === "string")
-            ? { ids: ids.map((id: string) => id.toLowerCase()) }
-            : null;
+        site === false || (site !== null && all !== true)
+          ? null
+          : all === true && ids === undefined
+            ? { all: true as const, site }
+            : all === undefined &&
+                Array.isArray(ids) &&
+                ids.length > 0 &&
+                ids.length <= 500 &&
+                ids.every((id) => typeof id === "string")
+              ? { ids: ids.map((id: string) => id.toLowerCase()) }
+              : null;
       if (!which) return c.json({ error: "bad_request" }, 400);
       const result = await notifications.markRead(
         who.identity.person_id,
@@ -3364,6 +3603,32 @@ export function createApp({
       )
         return c.json({ error: "bad_request" }, 400);
       const result = await push.setMode(who.identity.person_id, mode);
+      return "error" in result ? answer(c, result) : c.json(result);
+    });
+
+    // The delivery log (rule 11), for whoever picks the mode.
+    app.get("/api/push/log", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const limit = c.req.query("limit") ?? String(PUSH_LOG_PAGE_SIZE);
+      const personId = c.req.query("person_id") ?? null;
+      const status = c.req.query("status") ?? null;
+      if (
+        !/^\d{1,3}$/.test(limit) ||
+        Number(limit) < 1 ||
+        Number(limit) > PUSH_LOG_PAGE_MAX ||
+        (personId !== null && !UUID.test(personId)) ||
+        (status !== null &&
+          !(pushLogStatuses as readonly string[]).includes(status))
+      )
+        return c.json({ error: "bad_request" }, 400);
+      const result = await push.log(who.identity.person_id, {
+        before: c.req.query("before") ?? null,
+        limit: Number(limit),
+        person_id: personId?.toLowerCase() ?? null,
+        status: status as PushLogStatus | null,
+      });
       return "error" in result ? answer(c, result) : c.json(result);
     });
   }

@@ -1,4 +1,12 @@
-import { durationText, type MediaKind, type Role } from "@hum/session";
+import {
+  durationText,
+  levelOfDecibels,
+  type MediaKind,
+  peaksFromLevels,
+  type Role,
+  spokenText,
+  waveformFailure,
+} from "@hum/session";
 import type { MediaItem } from "@hum/sync/device";
 import { radius, spacing } from "@hum/tokens";
 import {
@@ -43,7 +51,6 @@ import {
 } from "./media.ts";
 import { phoneLang, phoneRecognizer } from "./speech.ts";
 import type { WorkOrderNode } from "./store.ts";
-
 import {
   type VoiceEvent,
   type VoiceMode,
@@ -53,6 +60,7 @@ import {
   voiceLabelOf,
   voiceModeOf,
 } from "./voice-capture.ts";
+import { Waveform } from "./Waveform";
 
 type Source = { uri: string; headers?: Record<string, string> };
 
@@ -67,8 +75,16 @@ export interface PhoneMedia {
   limit: FileLimit;
   attach: (
     workOrderId: string,
-    taken: { kind: MediaKind; uri: string; durationMs: number | null },
+    taken: {
+      kind: MediaKind;
+      uri: string;
+      durationMs: number | null;
+      peaks?: number[] | null;
+    },
+    draft?: { mayQueue: () => boolean },
   ) => Promise<AttachResult>;
+  /** A recording's 48 peaks from Hum, for a person who may play it (#282); null when it has none. */
+  peaks: (mediaId: string) => Promise<number[] | null>;
   /** Hum's copy of a verified file, sent with the session token; null where it may not be sent. */
   content: (mediaId: string) => Source | null;
 }
@@ -115,10 +131,11 @@ export function Attachments({
   );
   const [camera, setCamera] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const recorder = useAudioRecorder(
-    voice ? RECORDING_OPTIONS : RecordingPresets.HIGH_QUALITY,
-  );
+  // Every recording reads its meter: the live waveform and the saved
+  // peaks (#282) come from it.
+  const recorder = useAudioRecorder(RECORDING_OPTIONS);
   const recorderState = useAudioRecorderState(recorder, 250);
+  const levels = useRef<number[]>([]);
   const [phase, setPhase] = useState<VoicePhase>("idle");
   const capture = useRef({
     phase: "idle" as VoicePhase,
@@ -172,6 +189,10 @@ export function Attachments({
   }, []);
   const mode = voice ? voiceModeOf(toggle, screenReader) : "toggle";
   const recording = phase === "recording";
+  useEffect(() => {
+    if (recording && recorderState.metering !== undefined)
+      levels.current.push(levelOfDecibels(recorderState.metering));
+  }, [recording, recorderState.durationMillis, recorderState.metering]);
   const player = useAudioPlayer(null);
   const playing = useAudioPlayerStatus(player);
   const [playingId, setPlayingId] = useState<string | null>(null);
@@ -184,6 +205,7 @@ export function Attachments({
     kind: MediaKind;
     uri: string;
     durationMs: number | null;
+    peaks?: number[] | null;
   }) => {
     try {
       const result = await media.attach(order.id, taken);
@@ -227,6 +249,7 @@ export function Attachments({
         return;
       }
       player.pause();
+      levels.current = [];
       recorder.record();
       active.started = Date.now();
       setVoicePhase("recording");
@@ -254,7 +277,12 @@ export function Attachments({
       if (!capture.current.mounted || discard) return;
       AccessibilityInfo.announceForAccessibility(stoppedText(ms));
       if (recorder.uri)
-        await save({ kind: "recording", uri: recorder.uri, durationMs: ms });
+        await save({
+          kind: "recording",
+          uri: recorder.uri,
+          durationMs: ms,
+          peaks: peaksFromLevels(levels.current),
+        });
       else say(words.notSaved(words.aVoiceNote));
     } catch {
       if (capture.current.mounted) say(words.notSaved(words.aVoiceNote));
@@ -276,20 +304,66 @@ export function Attachments({
     else if (action === "stop" || action === "discard")
       void stop(action === "discard");
   };
+  const [asked, setAsked] = useState<{ id: string; at: number } | null>(null);
+  const [failedId, setFailedId] = useState<string | null>(null);
+  const pendingSeek = useRef<number | null>(null);
+  const load = (row: AttachmentRow): boolean => {
+    if (playingId === row.id && failedId !== row.id) return true;
+    const source = sourceOf(row, media);
+    if (!source) return false;
+    pendingSeek.current = null;
+    player.pause();
+    player.replace(source);
+    setPlayingId(row.id);
+    setFailedId(null);
+    setAsked({ id: row.id, at: Date.now() });
+    return true;
+  };
   const play = (row: AttachmentRow) => {
     if (playingId === row.id && playing.playing) {
       player.pause();
       return;
     }
-    const source = sourceOf(row, media);
-    if (!source) return;
-    if (playingId !== row.id) {
-      player.replace(source);
-      setPlayingId(row.id);
-    } else if (playing.didJustFinish || playing.currentTime >= playing.duration)
+    const fresh = playingId !== row.id || failedId === row.id;
+    if (!load(row)) return;
+    if (
+      !fresh &&
+      (playing.didJustFinish || playing.currentTime >= playing.duration)
+    )
       void player.seekTo(0);
     player.play();
   };
+  const seek = (row: AttachmentRow, ms: number) => {
+    // Expo keeps an ended Android player seekable, though isLoaded is false.
+    const ended =
+      playingId === row.id &&
+      failedId !== row.id &&
+      playing.playbackState === "ended";
+    if (!load(row)) return;
+    if (player.isLoaded || ended) void player.seekTo(ms / 1000);
+    else pendingSeek.current = ms / 1000;
+  };
+  useEffect(() => {
+    const seconds = pendingSeek.current;
+    if (!playingId || !playing.isLoaded || !player.isLoaded || seconds === null)
+      return;
+    pendingSeek.current = null;
+    void player.seekTo(seconds);
+  }, [player, playing.isLoaded, playingId]);
+  // A play that never loads, or a player that reports a failure, shows
+  // `Couldn't play this recording.` under its row (#282).
+  useEffect(() => {
+    if (!asked || playing.isLoaded) return;
+    if (/fail|error/i.test(playing.playbackState ?? "")) {
+      setFailedId(asked.id);
+      return;
+    }
+    const wait = setTimeout(
+      () => setFailedId(asked.id),
+      Math.max(0, asked.at + LOAD_TIMEOUT_MS - Date.now()),
+    );
+    return () => clearTimeout(wait);
+  }, [asked, playing.isLoaded, playing.playbackState]);
 
   if (!view.capture && view.rows.length === 0) return null;
   const photos = view.rows.filter((r) => r.kind === "photo");
@@ -471,7 +545,7 @@ export function Attachments({
               <View
                 key={row.id}
                 accessible
-                accessibilityLabel={row.label}
+                accessibilityLabel={spokenText(row.label)}
                 style={styles.thumbSlot}
               >
                 {source ? (
@@ -525,63 +599,20 @@ export function Attachments({
           ]}
         >
           {recordings.map((row, i) => {
-            const now = playingId === row.id && playing.playing;
+            const loaded = playingId === row.id;
             return (
-              <View
+              <RecordingRow
                 key={row.id}
-                style={[
-                  styles.row,
-                  i > 0 && {
-                    borderTopWidth: StyleSheet.hairlineWidth,
-                    borderTopColor: colors.hairline,
-                  },
-                ]}
-              >
-                {row.mayPlay ? (
-                  <Press
-                    label={
-                      now
-                        ? words.pauseVoiceNote
-                        : words.playVoiceNote(row.length ?? "")
-                    }
-                    onPress={() => play(row)}
-                    style={styles.play}
-                  >
-                    <Icon
-                      name={now ? "pause" : "play"}
-                      size={20}
-                      color={colors.textPrimary}
-                    />
-                  </Press>
-                ) : (
-                  <View style={styles.play}>
-                    <Icon
-                      name={row.missing ? "mic-off" : "waveform"}
-                      size={20}
-                      color={
-                        row.missing ? colors.textSecondary : colors.textMuted
-                      }
-                    />
-                  </View>
-                )}
-                <View
-                  style={styles.fill}
-                  accessible
-                  accessibilityLabel={row.label}
-                >
-                  <HumText type="body-large" color={colors.textPrimary}>
-                    {words.voiceNote}
-                  </HumText>
-                  <HumText type="meta" mono color={colors.textSecondary}>
-                    {playbackText(
-                      row.length ?? "",
-                      playingId === row.id ? playing : null,
-                    )}
-                  </HumText>
-                  <MissingLines row={row} />
-                </View>
-                <RowPill pill={row.pill} onPress={showReason(row)} />
-              </View>
+                row={row}
+                first={i === 0}
+                media={media}
+                player={loaded ? playing : null}
+                loading={loaded && failedId !== row.id && !playing.isLoaded}
+                failed={failedId === row.id}
+                onPlay={() => play(row)}
+                onSeek={(ms) => seek(row, ms)}
+                showReason={showReason(row)}
+              />
             );
           })}
         </View>
@@ -594,6 +625,175 @@ export function Attachments({
           }}
           onClose={() => setCamera(false)}
         />
+      ) : null}
+    </View>
+  );
+}
+
+/** A play that hasn't loaded in this long has failed (#282). */
+const LOAD_TIMEOUT_MS = 15_000;
+
+type PlayerStatus = {
+  playing: boolean;
+  currentTime: number;
+  duration: number;
+  didJustFinish: boolean;
+};
+
+/**
+ * One voice note (DESIGN.md › Recording row and Recording waveform, #282):
+ * the 44pt play button, its waveform and mono time, and its state pill. A
+ * person who may not play sees no button and no waveform; its peaks are
+ * never asked for. At large text sizes the waveform takes the full width
+ * under the row.
+ */
+function RecordingRow({
+  row,
+  first,
+  media,
+  player,
+  loading,
+  failed,
+  onPlay,
+  onSeek,
+  showReason,
+}: {
+  row: AttachmentRow;
+  first: boolean;
+  media: PhoneMedia;
+  /** The player's status when this row is the one loaded, else null. */
+  player: PlayerStatus | null;
+  loading: boolean;
+  failed: boolean;
+  onPlay: () => void;
+  onSeek: (ms: number) => void;
+  showReason?: () => void;
+}) {
+  const { colors, fontScale } = useShell();
+  const [fromHum, setFromHum] = useState<number[] | null>(null);
+  const [scrubMs, setScrubMs] = useState<number | null>(null);
+  const wantsHum = row.mayPlay && row.verified && row.peaks === null;
+  useEffect(() => {
+    if (!wantsHum) return;
+    let live = true;
+    void media
+      .peaks(row.id)
+      .then((peaks) => {
+        if (live) setFromHum(peaks);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [wantsHum, media, row.id]);
+  const now = player?.playing === true;
+  const ended =
+    !player ||
+    player.didJustFinish ||
+    (player.duration > 0 && player.currentTime > player.duration);
+  const durationMs =
+    player && player.duration > 0
+      ? Math.round(player.duration * 1000)
+      : (row.durationMs ?? 0);
+  const positionMs = scrubMs ?? (ended ? 0 : (player?.currentTime ?? 0) * 1000);
+  const time =
+    scrubMs !== null
+      ? words.playbackPosition(
+          durationText(Math.floor(scrubMs / 1000) * 1000),
+          row.length ?? "",
+        )
+      : playbackText(row.length ?? "", player);
+  const large = fontScale >= largeTextScale;
+  const wave = row.mayPlay ? (
+    <Waveform
+      peaks={row.peaks ?? fromHum}
+      durationMs={durationMs}
+      positionMs={positionMs}
+      loading={loading}
+      onSeek={onSeek}
+      onScrub={setScrubMs}
+    />
+  ) : null;
+  const failure = waveformFailure();
+  return (
+    <View
+      style={[
+        styles.recording,
+        !first && {
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: colors.hairline,
+        },
+      ]}
+    >
+      <View style={styles.row}>
+        {row.mayPlay ? (
+          <Press
+            label={
+              now ? words.pauseVoiceNote : words.playVoiceNote(row.length ?? "")
+            }
+            state={{ disabled: loading }}
+            onPress={loading ? undefined : onPlay}
+            style={[styles.play, { backgroundColor: colors.surfaceSubtle }]}
+          >
+            <Icon
+              name={now ? "pause" : "play"}
+              size={20}
+              color={colors.textPrimary}
+            />
+          </Press>
+        ) : row.playRestricted ? null : (
+          <View style={styles.play}>
+            <Icon
+              name={row.missing ? "mic-off" : "waveform"}
+              size={20}
+              color={row.missing ? colors.textSecondary : colors.textMuted}
+            />
+          </View>
+        )}
+        <View style={styles.fill}>
+          <View accessible accessibilityLabel={spokenText(row.label)}>
+            <HumText type="body-large" color={colors.textPrimary}>
+              {row.playRestricted
+                ? words.restrictedRecording(row.length ?? "")
+                : words.voiceNote}
+            </HumText>
+            {row.playRestricted || (wave && !large) ? null : (
+              <HumText type="meta" mono color={colors.textSecondary}>
+                {time}
+              </HumText>
+            )}
+          </View>
+          {row.playRestricted ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {words.recordingPermission}
+            </HumText>
+          ) : null}
+          {wave && !large ? (
+            <View style={styles.waveLine}>
+              {wave}
+              <HumText
+                type="meta"
+                mono
+                color={colors.textSecondary}
+                importantForAccessibility="no"
+                accessibilityElementsHidden
+              >
+                {time}
+              </HumText>
+            </View>
+          ) : null}
+          <MissingLines row={row} />
+        </View>
+        <RowPill pill={row.pill} onPress={showReason} />
+      </View>
+      {wave && large ? <View style={styles.waveFull}>{wave}</View> : null}
+      {failed ? (
+        <View style={styles.failure}>
+          <HumText type="meta" color={colors.textSecondary}>
+            {failure.text}
+          </HumText>
+          <TextButton label={failure.retry} onPress={onPlay} />
+        </View>
       ) : null}
     </View>
   );
@@ -807,8 +1007,19 @@ const styles = StyleSheet.create({
   play: {
     width: 44,
     height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
+  },
+  recording: { paddingBottom: spacing.unit },
+  waveLine: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  waveFull: { paddingHorizontal: spacing.md },
+  failure: {
+    paddingHorizontal: spacing.md,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.sm,
   },
   cameraBody: { padding: spacing.lg, gap: spacing.md },
 });

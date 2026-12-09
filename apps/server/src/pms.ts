@@ -1,0 +1,1264 @@
+import { randomUUID } from "node:crypto";
+import {
+  type ActorTx,
+  createRecord,
+  type RecordFields,
+  removeRecord,
+  updateRecord,
+  withActor,
+} from "@hum/db";
+import {
+  type ChecklistStepFields,
+  isDay,
+  isPmCarriesRefusal,
+  isUrgency,
+  MAX_TEMPLATE_STEPS,
+  moveReasonProblem,
+  type PartUsed,
+  type PmAssetState,
+  type PmCarriesRefusal,
+  type PmCycleOutcome,
+  type PmEvent,
+  type PmMode,
+  type PmPlan,
+  type PmState,
+  type PmStep,
+  pmDay,
+  pmGroupKey,
+  pmIsoDay,
+  readPlannedParts,
+  readPmChecklist,
+  siteToday,
+  startPm,
+  stepPm,
+  templateNameProblem,
+  type Urgency,
+  type WorkOrderStatus,
+  workOrderFieldsProblem,
+} from "@hum/session";
+import type { Pool, PoolClient } from "pg";
+import { actAs, mayDo, rolesAt, siteVisibleTo } from "./access.ts";
+import { nameTaken, templateRow } from "./checklists.ts";
+import { asSystem } from "./close-out.ts";
+import { emitEvent } from "./events.ts";
+import { cancelWorkOrder, insertWorkOrder } from "./work-orders.ts";
+
+const SYSTEM_PM = "system:pm";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const OPEN_ORDER = `NOT pm_cycle_ended AND deleted_at IS NULL
+  AND status NOT IN ('complete', 'closed', 'cancelled')`;
+
+type Db = Pool | PoolClient;
+export type PmError = {
+  error:
+    | "not_found"
+    | "role_refused"
+    | "bad_request"
+    | "pm_changed"
+    | "pm_cycle_changed"
+    | "pm_asset_retired"
+    | "pm_version_changed"
+    | "pm_work_order_changed"
+    | "no_open_work_order"
+    | "work_order_started"
+    | "work_order_locked"
+    | "checklist_frozen"
+    | "checklist_template_retired"
+    | "checklist_template_name_taken"
+    | "checklist_empty";
+  field?: string;
+  problem?: string;
+  index?: number;
+};
+
+interface PmInputs {
+  asset_id: string;
+  title: string;
+  sub_type_id: string | null;
+  mode: PmMode;
+  interval_days: number;
+  start_on: string;
+  lead_days: number;
+  estimated_hours: number | null;
+  default_crew_id: string | null;
+  urgency: Urgency;
+  tolerance_share: number | null;
+}
+
+interface PmRow extends PmInputs {
+  id: string;
+  checklist: ChecklistStepFields[];
+  parts: PartUsed[];
+  site_id: string;
+  version: number;
+  field_versions: Record<string, number>;
+  switched_off: boolean;
+  work_type: "preventive";
+  next_due_on: string | null;
+  next_check_on: string | null;
+  cycle_index: number;
+  schedule: PmState | null;
+  asset_state: PmAssetState;
+  location_id: string;
+  time_zone: string;
+  pm_tolerance_share: number;
+}
+
+interface CurrentOrder {
+  id: string;
+  status: WorkOrderStatus;
+  pm_cycle_index: number;
+}
+
+interface CarriedInstruction {
+  document_id: string;
+  title: string;
+  safety: boolean;
+  version_id: string;
+  number: number;
+}
+
+interface PmSnapshot {
+  checklist: ChecklistStepFields[];
+  parts: PartUsed[];
+  instructions: CarriedInstruction[];
+}
+
+interface PmVersion {
+  id: string;
+  number: number;
+  created_at: Date;
+  created_by: string;
+  created_by_name: string;
+}
+
+interface Outcome {
+  id: string;
+  cycle_index: number;
+  due_on: string;
+  ended_on: string;
+  outcome: PmCycleOutcome;
+  reason: string | null;
+  work_order_id: string | null;
+}
+
+export interface PmSkip {
+  kind: "skip";
+  cycle_index: number;
+  reason: string;
+  because?: "asset_not_in_service";
+}
+
+const object = (raw: unknown): raw is Record<string, unknown> =>
+  raw !== null && typeof raw === "object" && !Array.isArray(raw);
+const uuid = (value: unknown): value is string =>
+  typeof value === "string" && UUID.test(value);
+const optionalId = (value: unknown): value is string | null =>
+  value === null || uuid(value);
+const share = (value: unknown): value is number =>
+  typeof value === "number" && value >= 0 && value < 1;
+const positiveInt = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+const bad = (field: string): PmError => ({ error: "bad_request", field });
+
+const refused = (refusal: PmCarriesRefusal): PmError => ({
+  error: "bad_request",
+  ...refusal,
+});
+
+/** The checklist and parts a save sends, stored as JSON, or why not. */
+function carriedOf(raw: Record<string, unknown>) {
+  const carried: Record<string, unknown> = {};
+  if ("checklist" in raw) {
+    const steps = readPmChecklist(raw.checklist);
+    if (isPmCarriesRefusal(steps)) return steps;
+    carried.checklist = JSON.stringify(steps);
+  }
+  if ("parts" in raw) {
+    const parts = readPlannedParts(raw.parts);
+    if (isPmCarriesRefusal(parts)) return parts;
+    carried.parts = JSON.stringify(parts);
+  }
+  return carried;
+}
+
+const DEFAULTS = {
+  sub_type_id: null,
+  mode: "fixed",
+  estimated_hours: null,
+  default_crew_id: null,
+  urgency: "normal",
+  tolerance_share: null,
+} as const;
+
+function readInputs(
+  raw: Record<string, unknown>,
+  today: number,
+): PmInputs | PmError {
+  const {
+    asset_id,
+    title,
+    sub_type_id,
+    mode,
+    interval_days,
+    start_on,
+    lead_days,
+    estimated_hours,
+    default_crew_id,
+    urgency,
+    tolerance_share,
+  } = raw;
+  if (!uuid(asset_id)) return bad("asset_id");
+  if (typeof title !== "string") return bad("title");
+  if (estimated_hours !== null && typeof estimated_hours !== "number")
+    return bad("estimated_hours");
+  const problem = workOrderFieldsProblem({ title, estimated_hours });
+  if (problem) return bad(problem.field);
+  if (!optionalId(sub_type_id)) return bad("sub_type_id");
+  if (!optionalId(default_crew_id)) return bad("default_crew_id");
+  if (mode !== "fixed" && mode !== "floating") return bad("mode");
+  if (!isDay(start_on) || start_on < "0100-01-01") return bad("start_on");
+  if (
+    !positiveInt(interval_days) ||
+    interval_days > pmDay("9999-12-31") - Math.max(today, pmDay(start_on))
+  )
+    return bad("interval_days");
+  if (
+    typeof lead_days !== "number" ||
+    !Number.isInteger(lead_days) ||
+    lead_days < 0 ||
+    lead_days >= interval_days
+  )
+    return bad("lead_days");
+  if (!isUrgency(urgency)) return bad("urgency");
+  if (tolerance_share !== null && !share(tolerance_share))
+    return bad("tolerance_share");
+  return {
+    asset_id: asset_id.toLowerCase(),
+    title: title.trim(),
+    sub_type_id,
+    mode,
+    interval_days,
+    start_on,
+    lead_days,
+    estimated_hours,
+    default_crew_id,
+    urgency,
+    tolerance_share,
+  };
+}
+
+export function parsePmSkip(raw: unknown): PmSkip | null {
+  if (
+    !object(raw) ||
+    raw.kind !== "skip" ||
+    !positiveInt(raw.cycle_index) ||
+    typeof raw.reason !== "string" ||
+    moveReasonProblem(raw.reason) ||
+    (raw.because !== undefined && raw.because !== "asset_not_in_service")
+  )
+    return null;
+  return {
+    kind: "skip",
+    cycle_index: raw.cycle_index,
+    reason: raw.reason.trim(),
+    ...(raw.because && { because: raw.because }),
+  };
+}
+
+const PM_SELECT = `SELECT p.*, p.start_on::text, p.next_due_on::text,
+    p.estimated_hours::float8, a.location_id, a.state AS asset_state,
+    s.time_zone, s.pm_tolerance_share
+  FROM pm p
+  JOIN asset a ON a.id=p.asset_id AND a.site_id=p.site_id AND a.deleted_at IS NULL
+  JOIN site s ON s.id=p.site_id AND s.deleted_at IS NULL`;
+
+async function readablePmSite(db: Db, person: string, site: string) {
+  const visible = await db.query(
+    `SELECT 1 FROM site s WHERE s.id=$2 AND ${siteVisibleTo("$1")}`,
+    [person, site],
+  );
+  if (!visible.rowCount) return null;
+  const held = await rolesAt(db, person, site);
+  return mayDo(held, "readSiteRecords") ? held : null;
+}
+
+// i18n-ignore: SQL row locks
+async function readPm(db: Db, site: string, id: string, lock = false) {
+  const result = await db.query<PmRow>(
+    `${PM_SELECT} WHERE p.site_id=$1 AND p.id=$2 AND p.deleted_at IS NULL
+      ${lock ? "FOR NO KEY UPDATE OF p FOR SHARE OF a" : ""}`,
+    [site, id],
+  );
+  return result.rows[0] ?? null;
+}
+
+function effectiveShare(pm: PmRow) {
+  return pm.tolerance_share ?? pm.pm_tolerance_share;
+}
+
+function planFor(pm: PmRow, start = pmDay(pm.start_on)): PmPlan {
+  return {
+    kind: "asset",
+    asset_ids: [pm.asset_id],
+    mode: pm.mode,
+    meter: null,
+    time: {
+      start_day: start,
+      interval_days: pm.interval_days,
+      lead_days: pm.lead_days,
+      tolerance_share: effectiveShare(pm),
+    },
+  };
+}
+
+function startSchedule(
+  pm: PmRow,
+  day: number,
+  previous?: PmState,
+  start?: number,
+): PmStep {
+  const step = startPm(planFor(pm, start), {
+    day,
+    assets: { [pm.asset_id]: pm.asset_state },
+  });
+  if (previous) {
+    step.state.last_completed_day = previous.last_completed_day;
+    step.state.cycle = previous.cycle;
+    if (step.state.open) step.state.open.cycle = previous.cycle;
+    for (const effect of step.effects)
+      if (effect.type === "create_work_order")
+        effect.work_order.cycle = previous.cycle;
+  }
+  return step;
+}
+
+/** The order's window stays with it. An updated plan applies to the next order. */
+function replan(pm: PmRow, step: PmStep, day: number): PmStep {
+  const state = step.state;
+  const time = state.plan.time;
+  if (
+    time &&
+    (state.plan.mode !== pm.mode ||
+      time.interval_days !== pm.interval_days ||
+      time.lead_days !== pm.lead_days ||
+      time.start_day !== pmDay(pm.start_on))
+  ) {
+    const lastDue = step.records.reduce(
+      (latest, record) => Math.max(latest, record.due_day ?? latest),
+      day - 1,
+    );
+    const next = startSchedule(
+      pm,
+      Math.max(day, lastDue + 1),
+      state,
+      time.start_day !== pmDay(pm.start_on)
+        ? undefined
+        : (state.time_start ?? undefined),
+    );
+    if (next.state.plan.time)
+      next.state.plan.time.start_day = pmDay(pm.start_on);
+    return {
+      state: next.state,
+      records: step.records,
+      effects: [
+        ...step.effects.filter((effect) => effect.type !== "create_work_order"),
+        ...next.effects,
+      ],
+    };
+  }
+  return step;
+}
+
+function activeCycle(state: PmState) {
+  return state.open?.cycle ?? state.cycle;
+}
+
+function nextDue(state: PmState) {
+  return state.open ? state.open.next_grid : state.time_due;
+}
+
+function nextCheck(state: PmState) {
+  if (state.ended) return null;
+  const due = nextDue(state);
+  if (due === null) return null;
+  return state.open ||
+    state.switched_off ||
+    state.assets[state.plan.asset_ids[0] ?? ""] !== "in_service"
+    ? due
+    : due - (state.plan.time?.lead_days ?? 0);
+}
+
+function dateOf(day: number | null) {
+  return day === null ? null : pmIsoDay(day);
+}
+
+function view(pm: PmRow) {
+  const {
+    schedule,
+    location_id: _,
+    time_zone: __,
+    next_check_on: ___,
+    pm_tolerance_share,
+    ...row
+  } = pm;
+  return {
+    ...row,
+    effective_tolerance_share: pm.tolerance_share ?? pm_tolerance_share,
+    state:
+      pm.asset_state === "retired" || schedule?.ended
+        ? "ended"
+        : pm.asset_state !== "in_service"
+          ? "paused"
+          : pm.switched_off
+            ? "switched_off"
+            : "on",
+    group_key: row.next_due_on
+      ? pmGroupKey(pm.asset_id, row.next_due_on)
+      : null,
+    open_due_on: schedule?.open ? dateOf(schedule.open.due_day) : null,
+  };
+}
+
+async function history(db: Db, pmId: string) {
+  const result = await db.query<Outcome>(
+    `SELECT id, cycle_index, due_on::text, ended_on::text, outcome, reason, work_order_id
+      FROM pm_cycle_outcome WHERE pm_id=$1 ORDER BY cycle_index DESC`,
+    [pmId],
+  );
+  return result.rows;
+}
+
+async function lockOpenOrder(db: PoolClient, site: string, pmId: string) {
+  const result = await db.query<CurrentOrder & { pm_version: number }>(
+    `SELECT id, status, pm_cycle_index, pm_version FROM work_order
+      WHERE site_id=$1 AND pm_id=$2 AND ${OPEN_ORDER} FOR NO KEY UPDATE`,
+    [site, pmId],
+  );
+  return result.rows[0] ?? null;
+}
+
+async function latestVersion(db: Db, pmId: string) {
+  const result = await db.query<PmVersion & { snapshot: PmSnapshot }>(
+    `SELECT id, number, created_at, created_by, created_by_name, snapshot
+      FROM pm_version WHERE pm_id=$1 ORDER BY number DESC LIMIT 1`,
+    [pmId],
+  );
+  const latest = result.rows[0];
+  if (!latest) throw new Error("pm_version_missing");
+  return latest;
+}
+
+async function detail(db: Db, pm: PmRow) {
+  const [outcomes, work, latest] = await Promise.all([
+    history(db, pm.id),
+    db.query<{ id: string; pm_due_on: string; pm_version: number }>(
+      `SELECT id, pm_due_on::text, pm_version FROM work_order WHERE pm_id=$1 AND ${OPEN_ORDER}`,
+      [pm.id],
+    ),
+    latestVersion(db, pm.id),
+  ]);
+  const open = work.rows[0];
+  const { snapshot, ...version } = latest;
+  return {
+    pm: view(pm),
+    version,
+    instructions: snapshot.instructions,
+    outcomes,
+    open_work_order: open
+      ? { ...open, group_key: pmGroupKey(pm.asset_id, open.pm_due_on) }
+      : null,
+  };
+}
+
+async function nextStepPosition(tx: ActorTx, orderId: string) {
+  const result = await tx.client.query<{ next: number }>(
+    "SELECT coalesce(max(position), 0) + 1 AS next FROM checklist_step WHERE work_order_id=$1",
+    [orderId],
+  );
+  return result.rows[0]?.next ?? 1;
+}
+
+async function copySteps(
+  tx: ActorTx,
+  site: string,
+  orderId: string,
+  version: { id: string; snapshot: PmSnapshot },
+) {
+  let position = await nextStepPosition(tx, orderId);
+  for (const step of version.snapshot.checklist)
+    await createRecord(tx, "checklist_step", {
+      site_id: site,
+      work_order_id: orderId,
+      position: position++,
+      from_pm_version_id: version.id,
+      ...step,
+    });
+}
+
+/** The work order's own copy of a PM instruction's version, issued as it is made. */
+async function copyVersion(
+  tx: ActorTx,
+  scope: { organisation_id: string; site_id: string },
+  documentId: string,
+  sourceVersionId: string,
+) {
+  const made = await createRecord(tx, "document_version", {
+    id: randomUUID(),
+    organisation_id: scope.organisation_id,
+    site_id: scope.site_id,
+    document_id: documentId,
+    copied_from_id: sourceVersionId,
+  });
+  return made.id;
+}
+
+async function copyInstruction(
+  tx: ActorTx,
+  scope: { organisation_id: string; site_id: string },
+  orderId: string,
+  instruction: CarriedInstruction,
+) {
+  const document = await createRecord(tx, "document", {
+    id: randomUUID(),
+    organisation_id: scope.organisation_id,
+    site_id: scope.site_id,
+    work_order_id: orderId,
+    kind: "instruction",
+    safety: instruction.safety,
+    title: instruction.title,
+  });
+  await copyVersion(tx, scope, document.id, instruction.version_id);
+}
+
+async function organisationOf(tx: ActorTx, site: string) {
+  const result = await tx.client.query<{ organisation_id: string }>(
+    "SELECT organisation_id FROM site WHERE id=$1",
+    [site],
+  );
+  const organisation = result.rows[0]?.organisation_id;
+  if (!organisation) throw new Error("site_missing");
+  return { organisation_id: organisation, site_id: site };
+}
+
+/** A new work order takes the PM version's checklist and instructions. */
+async function copyCarried(
+  tx: ActorTx,
+  site: string,
+  orderId: string,
+  version: { id: string; snapshot: PmSnapshot },
+) {
+  await copySteps(tx, site, orderId, version);
+  const scope = await organisationOf(tx, site);
+  for (const instruction of version.snapshot.instructions)
+    await copyInstruction(tx, scope, orderId, instruction);
+}
+
+/**
+ * Moves the open work order's copies of PM instructions to the version's:
+ * a changed source gets a new issued copy, a source the PM dropped is
+ * archived, a new one is copied. Instructions added on the work order stay.
+ */
+async function reconcileInstructions(
+  tx: ActorTx,
+  site: string,
+  orderId: string,
+  instructions: CarriedInstruction[],
+) {
+  const scope = await organisationOf(tx, site);
+  const copies = await tx.client.query<{
+    id: string;
+    title: string;
+    source_document_id: string;
+    source_version_id: string;
+  }>(
+    `SELECT d.id, d.title, src.document_id AS source_document_id,
+        src.id AS source_version_id
+      FROM document d
+      JOIN document_version issued ON issued.id = d.issued_version_id
+      JOIN document_version src ON src.id = issued.copied_from_id
+      WHERE d.work_order_id=$1 AND d.kind='instruction'
+        AND d.deleted_at IS NULL AND d.archived_at IS NULL
+      FOR NO KEY UPDATE OF d`,
+    [orderId],
+  );
+  const bySource = new Map(
+    copies.rows.map((copy) => [copy.source_document_id, copy]),
+  );
+  for (const instruction of instructions) {
+    const copy = bySource.get(instruction.document_id);
+    bySource.delete(instruction.document_id);
+    if (!copy) {
+      await copyInstruction(tx, scope, orderId, instruction);
+      continue;
+    }
+    const changes: Record<string, unknown> = {};
+    if (copy.source_version_id !== instruction.version_id)
+      changes.issued_version_id = await copyVersion(
+        tx,
+        scope,
+        copy.id,
+        instruction.version_id,
+      );
+    if (copy.title !== instruction.title) changes.title = instruction.title;
+    if (Object.keys(changes).length > 0)
+      await updateRecord(tx, "document", copy.id, changes);
+  }
+  for (const dropped of bySource.values())
+    await updateRecord(tx, "document", dropped.id, {
+      archived_at: new Date().toISOString(),
+    });
+}
+
+async function persist(
+  tx: ActorTx,
+  pm: PmRow,
+  step: PmStep,
+  order: CurrentOrder | null,
+) {
+  const state = step.state;
+  for (const record of step.records) {
+    const row = await createRecord(tx, "pm_cycle_outcome", {
+      site_id: pm.site_id,
+      pm_id: pm.id,
+      cycle_index: record.cycle,
+      due_on: dateOf(record.due_day),
+      ended_on: dateOf(record.day),
+      work_order_id: order?.pm_cycle_index === record.cycle ? order.id : null,
+      outcome: record.outcome,
+      reason: record.reason,
+    });
+    await emitEvent(tx, {
+      kind: "pm_cycle_outcome_recorded",
+      siteId: pm.site_id,
+      recordId: pm.id,
+      payload: { outcome: record.outcome, outcome_id: row.id },
+    });
+  }
+  for (const effect of step.effects) {
+    if (
+      effect.type !== "create_work_order" ||
+      effect.work_order.cycle !== state.open?.cycle ||
+      order?.pm_cycle_index === effect.work_order.cycle
+    )
+      continue;
+    const time = state.plan.time;
+    const due = effect.work_order.due_day;
+    if (!time || due === null) throw new Error("pm_time_due_missing");
+    time.tolerance_share = effectiveShare(pm);
+    await asSystem(
+      tx,
+      "pm_order",
+      [SYSTEM_PM, "", "", "hum"],
+      async (system) => {
+        const crew = await tx.client.query<{ id: string }>(
+          `SELECT id FROM site_crew WHERE id=$1 AND site_id=$2 AND archived_at IS NULL
+          AND deleted_at IS NULL FOR SHARE`,
+          [pm.default_crew_id, pm.site_id],
+        );
+        const version = await latestVersion(tx.client, pm.id);
+        const made = await insertWorkOrder(
+          system,
+          SYSTEM_PM,
+          pm.site_id,
+          {
+            asset_id: pm.asset_id,
+            location_id: pm.location_id,
+            title: pm.title,
+            work_type: "preventive",
+            sub_type_id: pm.sub_type_id,
+            description: null,
+            estimated_hours: pm.estimated_hours,
+            urgency: pm.urgency,
+          },
+          null,
+          {
+            pm_id: pm.id,
+            pm_cycle_index: effect.work_order.cycle,
+            pm_due_on: pmIsoDay(due),
+            pm_version: version.number,
+            pm_version_id: version.id,
+            pm_tolerance_days: time.tolerance_share * time.interval_days,
+            planned_parts: JSON.stringify(version.snapshot.parts),
+            crew_id: crew.rows[0]?.id ?? null,
+          },
+        );
+        await copyCarried(system, pm.site_id, made.id, version);
+      },
+    );
+  }
+
+  return updateRecord<RecordFields>(tx, "pm", pm.id, {
+    schedule: JSON.stringify(state),
+    next_due_on: dateOf(nextDue(state)),
+    next_check_on: dateOf(nextCheck(state)),
+    cycle_index: activeCycle(state),
+  });
+}
+
+function localDay(now: Date, pm: PmRow) {
+  return pmDay(siteToday(now, pm.time_zone));
+}
+
+/**
+ * A sweep can already have recorded later fixed cycles before an offline
+ * completion arrives. Preserve those facts and ask the engine to score the
+ * original order at the device day. Advance the schedule from the day it
+ * has already reached.
+ */
+function endCycle(
+  pm: PmRow,
+  state: PmState,
+  event: Extract<PmEvent, { type: "complete" | "skip" }>,
+  today: number,
+): PmStep {
+  const at = Math.max(event.day, state.day);
+  const step = stepPm(state, { ...event, day: at });
+  if (event.type === "complete" && event.day < at && state.open) {
+    const scored = stepPm({ ...state, day: event.day }, event).records.find(
+      (record) => record.cycle === state.open?.cycle,
+    );
+    if (scored)
+      step.records = step.records.map((record) =>
+        record.cycle === scored.cycle ? scored : record,
+      );
+  }
+  const updated = replan(pm, step, at);
+  if (updated.state.day >= today) return updated;
+  const caughtUp = stepPm(updated.state, { type: "advance", day: today });
+  return {
+    state: caughtUp.state,
+    records: [...updated.records, ...caughtUp.records],
+    effects: [...updated.effects, ...caughtUp.effects],
+  };
+}
+
+export async function checkPmCompletion(tx: ActorTx, assetId: string) {
+  const asset = await tx.client.query<{ state: PmAssetState }>(
+    "SELECT state FROM asset WHERE id=$1 FOR SHARE",
+    [assetId],
+  );
+  return asset.rows[0]?.state !== "retired";
+}
+
+/** The work-order authority has already locked and moved the order. */
+export async function endPmWorkOrder(
+  tx: ActorTx,
+  site: string,
+  pmId: string,
+  order: CurrentOrder,
+  reason: string | null,
+  madeAt: Date | null,
+  now: Date,
+) {
+  const pm = await readPm(tx.client, site, pmId, true);
+  const state = pm?.schedule;
+  if (!pm || !state?.open || state.open.cycle !== order.pm_cycle_index) return;
+  // A human cancellation still skips its cycle. #520 owns automatic cancellation.
+  if (pm.asset_state === "retired" && reason === null) return;
+  const today = localDay(now, pm);
+  const day = Math.max(
+    state.open.created_day,
+    Math.min(today, madeAt ? localDay(madeAt, pm) : today),
+  );
+  const event =
+    reason === null
+      ? { type: "complete" as const, day }
+      : { type: "skip" as const, day, reason };
+  const retired = pm.asset_state === "retired";
+  const assetState = retired ? "out_of_service" : pm.asset_state;
+  const source = { ...state, assets: { [pm.asset_id]: assetState } };
+  const step = endCycle(pm, source, event, today);
+  if (retired) {
+    step.state = stepPm(step.state, {
+      type: "asset_state",
+      day: step.state.day,
+      asset_id: pm.asset_id,
+      state: "retired",
+    }).state;
+  }
+  await persist(tx, pm, step, order);
+}
+
+export async function applyPmSkip(
+  tx: ActorTx,
+  person: string,
+  pmId: string,
+  site: string,
+  skip: PmSkip,
+  madeAt: Date | null = null,
+  now = Date.now,
+): Promise<
+  { row: Pick<RecordFields, "version" | "field_versions"> } | PmError
+> {
+  const held = await readablePmSite(tx.client, person, site);
+  if (!held) return { error: "not_found" };
+  if (!mayDo(held, "skipPmCycle")) return { error: "role_refused" };
+  // Take a work-order lock first, in the same order as ordinary completion.
+  const order = await lockOpenOrder(tx.client, site, pmId);
+  const pm = await readPm(tx.client, site, pmId, true);
+  if (!pm) return { error: "not_found" };
+  if (pm.asset_state === "retired" || pm.schedule?.ended)
+    return { error: "pm_asset_retired" };
+  const state = pm.schedule;
+  if (
+    !state ||
+    pm.switched_off ||
+    activeCycle(state) !== skip.cycle_index ||
+    (state.open?.cycle ?? null) !== (order?.pm_cycle_index ?? null)
+  )
+    return { error: "pm_cycle_changed" };
+
+  const today = localDay(new Date(now()), pm);
+  const day = madeAt ? Math.min(today, localDay(madeAt, pm)) : today;
+  const at = Math.max(state.day, day);
+  // An explicit skip for a paused asset uses the engine's paused verdict.
+  const source = { ...state, assets: { [pm.asset_id]: pm.asset_state } };
+  const step = endCycle(
+    pm,
+    source,
+    {
+      type: "skip",
+      day: at,
+      reason: skip.reason,
+      ...(skip.because && { because: skip.because }),
+    },
+    today,
+  );
+  if (
+    !step.records.some(
+      (record) =>
+        record.cycle === skip.cycle_index &&
+        (record.outcome === "skipped" || record.outcome === "paused"),
+    )
+  )
+    return { error: "pm_cycle_changed" };
+  await actAs(tx, held, "skipPmCycle", { siteId: site, madeAt });
+  if (order)
+    await cancelWorkOrder(tx, site, order.id, order.status, skip.reason);
+  return { row: await persist(tx, pm, step, order) };
+}
+
+/** A scheduler tick, also run at startup. Each candidate is rechecked under its row lock. */
+export async function runPmSweep(pool: Pool, now: Date): Promise<number> {
+  const candidates = await pool.query<{ id: string; site_id: string }>(
+    `SELECT p.id, p.site_id FROM pm p
+      JOIN site s ON s.id=p.site_id AND s.deleted_at IS NULL
+      JOIN asset a ON a.id=p.asset_id AND a.site_id=p.site_id AND a.deleted_at IS NULL
+      WHERE p.deleted_at IS NULL AND a.state <> 'retired'
+        AND (p.next_check_on <= ($1::timestamptz AT TIME ZONE s.time_zone)::date
+          OR (p.schedule IS NULL AND p.switched_off))
+      ORDER BY p.id`,
+    [now],
+  );
+  let processed = 0;
+  for (const id of candidates.rows) {
+    const changed = await withActor(pool, SYSTEM_PM, async (tx) => {
+      const pm = await readPm(tx.client, id.site_id, id.id, true);
+      if (!pm || pm.asset_state === "retired") return false;
+      const day = localDay(now, pm);
+      const state = pm.schedule;
+      const check = state && nextCheck(state);
+      if (state && (check === null || check > day || day <= state.day))
+        return false;
+      await tx.client.query("SELECT set_config('hum.source', 'hum', true)");
+      if (!state) {
+        const initial = startSchedule(pm, day);
+        const off = stepPm(
+          { ...initial.state, open: null },
+          {
+            type: "switch_off",
+            day,
+            reason: "import",
+          },
+        );
+        await persist(tx, pm, off, null);
+      } else {
+        const schedule = {
+          ...state,
+          assets: { [pm.asset_id]: pm.asset_state },
+        };
+        if (schedule.plan.time && !schedule.open)
+          schedule.plan = planFor(pm, schedule.plan.time.start_day);
+        await persist(tx, pm, stepPm(schedule, { type: "advance", day }), null);
+      }
+      return true;
+    });
+    if (changed) processed += 1;
+  }
+  return processed;
+}
+
+export function createPmsService(pool: Pool, now = Date.now) {
+  return {
+    async list(person: string, site: string) {
+      if (!(await readablePmSite(pool, person, site)))
+        return { error: "not_found" };
+      const rows = await pool.query<PmRow>(
+        `${PM_SELECT}
+        WHERE p.site_id=$1 AND p.deleted_at IS NULL ORDER BY p.title,p.id`,
+        [site],
+      );
+      return {
+        pms: await Promise.all(
+          rows.rows.map(async (pm) => {
+            const last = await pool.query<Outcome>(
+              `SELECT id, cycle_index, due_on::text, ended_on::text, outcome, reason, work_order_id
+           FROM pm_cycle_outcome WHERE pm_id=$1 ORDER BY cycle_index DESC LIMIT 1`,
+              [pm.id],
+            );
+            return { ...view(pm), last_outcome: last.rows[0] ?? null };
+          }),
+        ),
+      };
+    },
+
+    async detail(person: string, site: string, id: string) {
+      if (!(await readablePmSite(pool, person, site)))
+        return { error: "not_found" };
+      const pm = await readPm(pool, site, id);
+      return pm ? detail(pool, pm) : { error: "not_found" };
+    },
+
+    async save(person: string, site: string, id: string | null, raw: unknown) {
+      return withActor(pool, person, async (tx) => {
+        const held = await readablePmSite(tx.client, person, site);
+        if (!held) return { error: "not_found" };
+        if (!mayDo(held, "buildPms")) return { error: "role_refused" };
+        if (!object(raw)) return bad("pm");
+        if (
+          Object.keys(raw).some(
+            (key) =>
+              ![
+                "version",
+                "asset_id",
+                "title",
+                "work_type",
+                "sub_type_id",
+                "mode",
+                "interval_days",
+                "start_on",
+                "lead_days",
+                "estimated_hours",
+                "default_crew_id",
+                "urgency",
+                "tolerance_share",
+                "checklist",
+                "parts",
+              ].includes(key),
+          )
+        )
+          return bad("pm");
+        if (raw.work_type !== undefined && raw.work_type !== "preventive")
+          return bad("work_type");
+        if ("tolerance_share" in raw && !mayDo(held, "editSites"))
+          return { error: "role_refused" };
+
+        const current = id ? await readPm(tx.client, site, id, true) : null;
+        if (id && !current) return { error: "not_found" };
+        if (current && raw.version !== current.version)
+          return { error: "pm_changed" };
+        const assetId = "asset_id" in raw ? raw.asset_id : current?.asset_id;
+        if (
+          !uuid(assetId) ||
+          (current && assetId.toLowerCase() !== current.asset_id)
+        )
+          return bad("asset_id");
+        const found = await tx.client.query<
+          Pick<
+            PmRow,
+            "asset_state" | "location_id" | "time_zone" | "pm_tolerance_share"
+          >
+        >(
+          `SELECT a.state AS asset_state, a.location_id, s.time_zone, s.pm_tolerance_share
+            FROM asset a JOIN site s ON s.id=a.site_id AND s.deleted_at IS NULL
+            WHERE a.id=$1 AND a.site_id=$2 AND a.deleted_at IS NULL FOR SHARE OF a`,
+          [assetId, site],
+        );
+        const asset = found.rows[0];
+        if (!asset) return { error: "not_found" };
+        if (asset.asset_state === "retired" || current?.schedule?.ended)
+          return { error: "pm_asset_retired" };
+        const day = pmDay(siteToday(new Date(now()), asset.time_zone));
+        const input = readInputs(
+          { ...DEFAULTS, ...current, ...raw, asset_id: assetId },
+          day,
+        );
+        if ("error" in input) return input;
+        const carried = carriedOf(raw);
+        if (isPmCarriesRefusal(carried)) return refused(carried);
+        const refs = await tx.client.query<{ subtype: boolean; crew: boolean }>(
+          `SELECT ($2::uuid IS NULL OR EXISTS (
+              SELECT 1 FROM work_sub_type t JOIN site s ON s.organisation_id=t.organisation_id
+                WHERE s.id=$1 AND t.id=$2 AND t.work_type='preventive' AND t.deleted_at IS NULL
+            )) AS subtype, ($3::uuid IS NULL OR EXISTS (
+              SELECT 1 FROM site_crew WHERE site_id=$1 AND id=$3
+                AND deleted_at IS NULL AND archived_at IS NULL
+            )) AS crew`,
+          [site, input.sub_type_id, input.default_crew_id],
+        );
+        if (
+          !refs.rows[0]?.subtype &&
+          input.sub_type_id !== current?.sub_type_id
+        )
+          return bad("sub_type_id");
+        if (
+          !refs.rows[0]?.crew &&
+          input.default_crew_id !== current?.default_crew_id
+        )
+          return bad("default_crew_id");
+        await actAs(
+          tx,
+          held,
+          "tolerance_share" in raw ? "editSites" : "buildPms",
+        );
+        const stored = current
+          ? await updateRecord(tx, "pm", current.id, { ...input, ...carried })
+          : await createRecord(tx, "pm", {
+              ...input,
+              ...carried,
+              site_id: site,
+            });
+        const pm = await readPm(tx.client, site, stored.id);
+        if (!pm) throw new Error("pm_missing_after_save");
+        const old = pm.schedule;
+        if (
+          !pm.switched_off &&
+          !old?.open &&
+          (!old ||
+            !current ||
+            current.interval_days !== pm.interval_days ||
+            current.lead_days !== pm.lead_days ||
+            current.start_on !== pm.start_on ||
+            current.mode !== pm.mode)
+        ) {
+          const last = await tx.client.query<{ due: string | null }>(
+            "SELECT max(due_on)::text AS due FROM pm_cycle_outcome WHERE pm_id=$1",
+            [pm.id],
+          );
+          const priorDue = last.rows[0]?.due;
+          const step = startSchedule(
+            pm,
+            Math.max(day, priorDue ? pmDay(priorDue) + 1 : day),
+            old ?? undefined,
+          );
+          await persist(tx, pm, step, null);
+        }
+        return detail(tx.client, (await readPm(tx.client, site, pm.id)) ?? pm);
+      });
+    },
+
+    async skip(person: string, site: string, id: string, raw: unknown) {
+      const command = object(raw)
+        ? parsePmSkip({ ...raw, kind: "skip" })
+        : null;
+      if (!command) return bad("skip");
+      return withActor(pool, person, async (tx) => {
+        const applied = await applyPmSkip(
+          tx,
+          person,
+          id,
+          site,
+          command,
+          null,
+          now,
+        );
+        if ("error" in applied) return applied;
+        const pm = await readPm(tx.client, site, id);
+        if (!pm) throw new Error("pm_missing_after_skip");
+        return detail(tx.client, pm);
+      });
+    },
+
+    async versions(person: string, site: string, id: string) {
+      if (!(await readablePmSite(pool, person, site)))
+        return { error: "not_found" };
+      const pm = await readPm(pool, site, id);
+      if (!pm) return { error: "not_found" };
+      const result = await pool.query<PmVersion>(
+        `SELECT id, number, created_at, created_by, created_by_name
+          FROM pm_version WHERE pm_id=$1 ORDER BY number DESC`,
+        [pm.id],
+      );
+      return { versions: result.rows };
+    },
+
+    async version(person: string, site: string, id: string, number: string) {
+      if (!(await readablePmSite(pool, person, site)))
+        return { error: "not_found" };
+      if (!/^[1-9][0-9]{0,8}$/.test(number)) return bad("number");
+      const pm = await readPm(pool, site, id);
+      if (!pm) return { error: "not_found" };
+      const result = await pool.query<PmVersion & { snapshot: PmSnapshot }>(
+        `SELECT id, number, created_at, created_by, created_by_name, snapshot
+          FROM pm_version WHERE pm_id=$1 AND number=$2`,
+        [pm.id, Number(number)],
+      );
+      return result.rows[0] ?? { error: "not_found" };
+    },
+
+    /**
+     * Puts the latest PM version on its one open work order, while that
+     * order has never started and has no checklist results.
+     */
+    async apply(person: string, site: string, id: string, raw: unknown) {
+      if (
+        !object(raw) ||
+        !positiveInt(raw.pm_version) ||
+        !uuid(raw.work_order_id)
+      )
+        return bad("apply");
+      const target = { version: raw.pm_version, order: raw.work_order_id };
+      return withActor(pool, person, async (tx): Promise<object> => {
+        const held = await readablePmSite(tx.client, person, site);
+        if (!held) return { error: "not_found" };
+        if (!mayDo(held, "planWorkOrders")) return { error: "role_refused" };
+        const open = await lockOpenOrder(tx.client, site, id);
+        const pm = await readPm(tx.client, site, id, true);
+        if (!pm) return { error: "not_found" };
+        if (!open) return { error: "no_open_work_order" };
+        if (open.id !== target.order.toLowerCase())
+          return { error: "pm_work_order_changed" };
+        const latest = await latestVersion(tx.client, pm.id);
+        if (latest.number !== target.version)
+          return { error: "pm_version_changed" };
+        if (open.pm_version === latest.number) return detail(tx.client, pm);
+        const state = await tx.client.query<{
+          started: boolean;
+          results: boolean;
+        }>(
+          `SELECT hum_work_order_started($1) AS started,
+            EXISTS (SELECT 1 FROM checklist_result WHERE work_order_id=$1)
+              OR EXISTS (SELECT 1 FROM checklist_signoff WHERE work_order_id=$1)
+              AS results`,
+          [open.id],
+        );
+        if (state.rows[0]?.started) return { error: "work_order_started" };
+        if (state.rows[0]?.results) return { error: "checklist_frozen" };
+        await actAs(tx, held, "planWorkOrders");
+        await tx.client.query("SELECT set_config('hum.pm_apply', $1, true)", [
+          open.id,
+        ]);
+        await updateRecord(tx, "work_order", open.id, {
+          pm_version: latest.number,
+          pm_version_id: latest.id,
+          planned_parts: JSON.stringify(latest.snapshot.parts),
+        });
+        await tx.client.query("SELECT set_config('hum.pm_apply', '', true)");
+        const steps = await tx.client.query<{ id: string }>(
+          `SELECT id FROM checklist_step WHERE work_order_id=$1
+            AND from_pm_version_id IS NOT NULL AND deleted_at IS NULL`,
+          [open.id],
+        );
+        for (const step of steps.rows)
+          await removeRecord(tx, "checklist_step", step.id);
+        await copySteps(tx, site, open.id, latest);
+        await reconcileInstructions(
+          tx,
+          site,
+          open.id,
+          latest.snapshot.instructions,
+        );
+        return detail(tx.client, pm);
+      });
+    },
+
+    /** Adds a site template's steps to the end of the PM's checklist. */
+    async applyChecklistTemplate(
+      person: string,
+      site: string,
+      id: string,
+      raw: unknown,
+    ) {
+      if (!object(raw) || !positiveInt(raw.version) || !uuid(raw.template_id))
+        return bad("template");
+      const { version, template_id } = raw;
+      return withActor(pool, person, async (tx): Promise<object> => {
+        const held = await readablePmSite(tx.client, person, site);
+        if (!held) return { error: "not_found" };
+        if (!mayDo(held, "buildPms")) return { error: "role_refused" };
+        const pm = await readPm(tx.client, site, id, true);
+        if (!pm) return { error: "not_found" };
+        if (pm.version !== version) return { error: "pm_changed" };
+        if (pm.schedule?.ended) return { error: "pm_asset_retired" };
+        const template = await templateRow(tx.client, template_id);
+        if (!template || template.site_id !== site)
+          return { error: "not_found" };
+        if (template.retired_at !== null)
+          return { error: "checklist_template_retired" };
+        const steps = [...pm.checklist, ...template.steps];
+        if (steps.length > MAX_TEMPLATE_STEPS)
+          return refused({ field: "checklist", problem: "too_many_steps" });
+        await actAs(tx, held, "buildPms");
+        await updateRecord(tx, "pm", pm.id, {
+          checklist: JSON.stringify(steps),
+        });
+        const saved = await readPm(tx.client, site, pm.id);
+        if (!saved) throw new Error("pm_missing_after_save");
+        return detail(tx.client, saved);
+      });
+    },
+
+    /** Saves the PM's checklist as a site template (the Planner's row). */
+    async saveChecklistTemplate(
+      person: string,
+      site: string,
+      id: string,
+      raw: unknown,
+    ) {
+      if (!object(raw) || typeof raw.name !== "string") return bad("name");
+      const given = raw.name;
+      return withActor(pool, person, async (tx): Promise<object> => {
+        const held = await readablePmSite(tx.client, person, site);
+        if (!held) return { error: "not_found" };
+        if (!mayDo(held, "buildChecklists")) return { error: "role_refused" };
+        const problem = templateNameProblem(given);
+        if (problem) return { error: "bad_request", field: "name", problem };
+        const pm = await readPm(tx.client, site, id);
+        if (!pm) return { error: "not_found" };
+        if (pm.checklist.length === 0) return { error: "checklist_empty" };
+        const name = given.trim();
+        if (await nameTaken(tx, site, name, null))
+          return { error: "checklist_template_name_taken" };
+        await actAs(tx, held, "buildChecklists");
+        const made = await createRecord(tx, "checklist_template", {
+          site_id: site,
+          name,
+          steps: JSON.stringify(pm.checklist),
+          source_work_order_id: null,
+        });
+        return { template: await templateRow(tx.client, made.id) };
+      });
+    },
+
+    async tolerance(person: string, site: string) {
+      if (!(await readablePmSite(pool, person, site)))
+        return { error: "not_found" };
+      const result = await pool.query<{ pm_tolerance_share: number }>(
+        "SELECT pm_tolerance_share FROM site WHERE id=$1 AND deleted_at IS NULL",
+        [site],
+      );
+      return result.rows[0] ?? { error: "not_found" };
+    },
+
+    async saveTolerance(person: string, site: string, raw: unknown) {
+      return withActor(pool, person, async (tx) => {
+        const held = await readablePmSite(tx.client, person, site);
+        if (!held) return { error: "not_found" };
+        if (!mayDo(held, "editSites")) return { error: "role_refused" };
+        if (!object(raw) || !share(raw.pm_tolerance_share))
+          return bad("pm_tolerance_share");
+        await actAs(tx, held, "editSites");
+        const result = await tx.client.query<{ id: string }>(
+          "SELECT id FROM site WHERE id=$1 AND deleted_at IS NULL FOR NO KEY UPDATE",
+          [site],
+        );
+        if (!result.rows[0]) return { error: "not_found" };
+        await updateRecord(tx, "site", site, {
+          pm_tolerance_share: raw.pm_tolerance_share,
+        });
+        return { pm_tolerance_share: raw.pm_tolerance_share };
+      });
+    },
+  };
+}

@@ -1,4 +1,4 @@
-import { conflictFieldLabel, type FieldReview } from "@hum/session";
+import { conflictFieldLabel, type FieldReview, spokenText } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, View, type ViewInstance } from "react-native";
@@ -122,9 +122,9 @@ export function OpenClashes({
                 else rows.current.delete(review.conflictId);
               }}
               accessible
-              accessibilityLabel={[copy.clashed, field, time]
-                .filter(Boolean)
-                .join(", ")}
+              accessibilityLabel={spokenText(
+                [copy.clashed, field, time].filter(Boolean).join(", "),
+              )}
               style={styles.head}
             >
               <View style={styles.titleRow}>

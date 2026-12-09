@@ -53,6 +53,8 @@ export type AuditName = {
   name: string;
   code: string | null;
   typeField?: { order: number; choice: boolean };
+  /** A work photo's place among its work order's photos, so two read apart (#298). */
+  photo?: number;
 };
 
 export interface ShowContext {
@@ -141,6 +143,16 @@ const people = (name: string): Shown => {
   };
 };
 
+const toleranceShare = (): Shown => ({
+  name: t("server.pm.tolerance"),
+  show: (value) =>
+    typeof value === "number"
+      ? t("server.pm.tolerance_percent", {
+          value: Number((value * 100).toFixed(6)),
+        })
+      : UNSHOWN,
+});
+
 /** A calendar day (`2026-12-03`): `Thu 3 Dec 2026`. */
 const calendarDay = (name: string): Shown => ({
   name,
@@ -221,12 +233,12 @@ const pick = (name: string): Shown => ({
   },
 });
 
-/** Parts typed with a quantity, as typed; none is "No parts used" (Q11). */
-const partsUsed: Shown = perLanguage(() => ({
-  name: t("server.audit-columns.partsUsed.name"),
+/** Parts with a quantity, as typed, or the words for none. */
+const partsList = (name: string, none: string): Shown => ({
+  name,
   show: (v) => {
     if (!Array.isArray(v)) return UNSHOWN;
-    if (v.length === 0) return t("server.audit-columns.partsUsed.show");
+    if (v.length === 0) return none;
     const named = v.map((p) =>
       typeof p === "object" &&
       p !== null &&
@@ -237,7 +249,20 @@ const partsUsed: Shown = perLanguage(() => ({
     );
     return named.every((n) => n !== null) ? named.join(", ") : UNSHOWN;
   },
-}));
+});
+
+/** Parts typed with a quantity, as typed; none is "No parts used" (Q11). */
+const partsUsed: Shown = perLanguage(() =>
+  partsList(
+    t("server.audit-columns.partsUsed.name"),
+    t("server.audit-columns.partsUsed.show"),
+  ),
+);
+
+/** The parts a PM plans for each work order it makes (#521). */
+const plannedParts: Shown = perLanguage(() =>
+  partsList(t("server.pm.parts"), t("server.pm.no_parts")),
+);
 
 /** Sync and audit fields every record table carries. */
 const RECORD = hidden(
@@ -359,7 +384,9 @@ const mainPhoto: Shown = perLanguage(() => ({
       return source?.name ?? t("server.audit-columns.mainPhoto.show");
     if (!source) return t("server.audit-columns.mainPhoto.show.2");
     const on = [source.code, source.name].filter(Boolean).join(" ");
-    return t("server.audit-columns.mainPhoto.show.3", { on });
+    if (source.photo === undefined)
+      return t("server.audit-columns.mainPhoto.show.3", { on });
+    return t("server.audit-columns.mainPhoto.show.4", { n: source.photo, on });
   },
 }));
 
@@ -667,6 +694,7 @@ export const AUDIT_COLUMNS = perLanguage(
       ),
       site: {
         ...RECORD,
+        pm_tolerance_share: toleranceShare(),
         ...hidden("organisation_id"),
         name: literal(t("server.audit-columns.AUDIT_COLUMNS.site.name")),
         time_zone: literal(
@@ -1035,6 +1063,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "missing_by",
           "missing_by_name",
           "missing_by_role",
+          "peaks",
         ),
         kind: oneOf(t("server.audit-columns.AUDIT_COLUMNS.media.kind"), {
           photo: t("server.audit-columns.AUDIT_COLUMNS.media.kind.photo"),
@@ -1129,6 +1158,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "location_id",
           "asset_type_id",
           "work_order_id",
+          "pm_id",
           "archived_at",
           "archived_by",
         ),
@@ -1155,6 +1185,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "organisation_id",
           "site_id",
           "document_id",
+          "copied_from_id",
           "mime_type",
           "part_size",
           "part_count",
@@ -1338,7 +1369,7 @@ export const AUDIT_COLUMNS = perLanguage(
       // a phone adds, and the site's templates.
       checklist_step: {
         ...RECORD,
-        ...hidden("site_id", "work_order_id", "position"),
+        ...hidden("site_id", "work_order_id", "position", "from_pm_version_id"),
         section: literal(
           t("server.audit-columns.AUDIT_COLUMNS.checklist_step.section"),
         ),
@@ -1366,6 +1397,148 @@ export const AUDIT_COLUMNS = perLanguage(
             "server.audit-columns.AUDIT_COLUMNS.checklist_step.from_template_id",
           ),
         ),
+      },
+      pm: {
+        ...RECORD,
+        work_type: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.work_type"),
+          workTypeLabels,
+        ),
+        ...hidden("site_id", "schedule", "next_check_on", "cycle_index"),
+        asset_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.asset_id"),
+        ),
+        title: literal(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.title"),
+        ),
+        sub_type_id: reference(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.sub_type_id"),
+        ),
+        mode: oneOf(t("server.pm.mode"), {
+          fixed: t("server.pm.fixed"),
+          floating: t("server.pm.floating"),
+        }),
+        interval_days: count(t("server.pm.interval_days")),
+        start_on: calendarDay(t("server.pm.start_on")),
+        lead_days: count(t("server.pm.lead_days")),
+        estimated_hours: hours,
+        default_crew_id: reference(t("server.pm.default_crew")),
+        urgency: oneOf(
+          t("server.audit-columns.AUDIT_COLUMNS.work_order.urgency"),
+          urgencyLabels,
+        ),
+        tolerance_share: toleranceShare(),
+        switched_off: yesNo(t("server.pm.switch")),
+        checklist: {
+          name: t("server.pm.checklist"),
+          show: (v) =>
+            Array.isArray(v)
+              ? t("server.pm.checklist_steps", { count: v.length })
+              : UNSHOWN,
+        },
+        parts: plannedParts,
+        next_due_on: calendarDay(t("server.pm.next_due")),
+      },
+      pm_cycle_outcome: {
+        ...hidden(
+          "id",
+          "site_id",
+          "pm_id",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+        ),
+        cycle_index: count(t("server.pm.cycle")),
+        due_on: calendarDay(t("server.pm.due")),
+        ended_on: calendarDay(t("server.pm.ended_on")),
+        work_order_id: reference(t("server.pm.order")),
+        outcome: oneOf(t("server.pm.outcome"), {
+          on_time: t("server.pm.on_time"),
+          early: t("server.pm.early"),
+          late: t("server.pm.late"),
+          overdue: t("server.pm.overdue"),
+          skipped: t("server.pm.skipped"),
+          paused: t("server.pm.paused"),
+          switched_off: t("server.pm.switched_off"),
+        }),
+        reason: {
+          name: t("server.pm.reason"),
+          show: (value, { entry }) =>
+            entry.outcome === "switched_off" && value === "import"
+              ? t("server.pm.imported")
+              : typeof value === "string"
+                ? value
+                : UNSHOWN,
+        },
+      },
+      meter: {
+        ...RECORD,
+        ...hidden("site_id", "asset_id"),
+        name: literal(t("server.meter.name")),
+        unit: {
+          ...literal(t("server.meter.unit")),
+          words: { hr: t("server.meter.hours") },
+          show: (value: unknown) =>
+            value === "hr"
+              ? t("server.meter.hours")
+              : typeof value === "string"
+                ? value
+                : UNSHOWN,
+        },
+        kind: oneOf(t("server.meter.kind"), {
+          hours: t("server.meter.hours"),
+          counter: t("server.meter.counter"),
+        }),
+        flag_multiple: count(t("server.meter.flag_multiple")),
+      },
+      meter_reading: {
+        ...hidden(
+          "id",
+          "site_id",
+          "work_order_id",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+          "held",
+        ),
+        meter_id: reference(t("server.meter.name")),
+        value: count(t("server.meter.value")),
+        source: oneOf(t("server.meter.source"), {
+          typed: t("server.meter.typed"),
+          scanned: t("server.meter.scanned"),
+          route_checkpoint: t("server.meter.route_checkpoint"),
+          sensor: t("server.meter.sensor"),
+        }),
+        recorded_at: siteTime(t("server.meter.recorded_at")),
+        flag: oneOf(t("server.meter.flag"), {
+          lower: t("server.meter.lower"),
+          high_use: t("server.meter.high_use"),
+          hours_per_day: t("server.meter.hours_per_day"),
+        }),
+      },
+      meter_decision: {
+        ...hidden(
+          "id",
+          "site_id",
+          "kind",
+          "sync_seq",
+          "sync_txid",
+          "created_at",
+          "created_by",
+        ),
+        flag: oneOf(t("server.meter.flag"), {
+          lower: t("server.meter.lower"),
+          high_use: t("server.meter.high_use"),
+          hours_per_day: t("server.meter.hours_per_day"),
+        }),
+        meter_id: reference(t("server.meter.name")),
+        reading_id: reference(t("server.meter.value")),
+        reason: literal(t("server.meter.reason")),
+        effective_at: siteTime(t("server.meter.effective_at")),
+        old_final: count(t("server.meter.old_final")),
+        new_start: count(t("server.meter.new_start")),
       },
       checklist_result: {
         ...hidden(
@@ -1691,6 +1864,12 @@ export const AUDIT_COLUMNS = perLanguage(
       },
       work_order: {
         ...RECORD,
+        ...hidden("pm_cycle_ended", "pm_tolerance_days", "pm_version_id"),
+        planned_parts: plannedParts,
+        pm_id: reference(t("server.pm.record")),
+        pm_cycle_index: count(t("server.pm.cycle")),
+        pm_due_on: calendarDay(t("server.pm.due")),
+        pm_version: count(t("server.pm.version")),
         unplanned: yesNo(t("server.audit-columns.workOrder.unplanned")),
         follow_up_of: reference(
           t("server.audit-columns.AUDIT_COLUMNS.work_order.follow_up_of"),

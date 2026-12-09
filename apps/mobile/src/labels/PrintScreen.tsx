@@ -7,6 +7,7 @@ import {
   labelSizes,
   labelStocks,
   MAX_LABEL_COPIES,
+  spokenText,
   type Units,
 } from "@hum/session";
 import { nativeMonoFallback, radius, spacing } from "@hum/tokens";
@@ -267,7 +268,7 @@ export function PrintScreen({
               </Press>
               {finding !== null ? (
                 <TextInput
-                  accessibilityLabel={words.findLabel}
+                  accessibilityLabel={spokenText(words.findLabel)}
                   placeholder={words.findLabel}
                   placeholderTextColor={colors.textMuted}
                   value={finding}
@@ -312,7 +313,7 @@ export function PrintScreen({
                     </View>
                     <View
                       style={styles.stepper}
-                      accessibilityLabel={words.copiesOf(r.name)}
+                      accessibilityLabel={spokenText(words.copiesOf(r.name))}
                     >
                       <Press
                         label={n <= 1 ? words.remove(r.name) : words.fewer}

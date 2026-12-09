@@ -1,3 +1,4 @@
+import { spokenText } from "@hum/session";
 import { radius, shadows, spacing } from "@hum/tokens";
 import { Fragment } from "react";
 import {
@@ -60,7 +61,7 @@ export function RowMenu({
     return (
       <Modal visible transparent animationType="fade" onRequestClose={onClose}>
         <Pressable
-          accessibilityLabel={locations.back}
+          accessibilityLabel={spokenText(locations.back)}
           onPress={onClose}
           style={[
             StyleSheet.absoluteFill,

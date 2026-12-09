@@ -51,7 +51,7 @@ describe("the sync pill at every text size (#263)", () => {
       "Sync: Uploading, 0 of 2 changes sent",
     );
     const parts = source("../src/shell/parts.tsx");
-    assert.match(parts, /accessibilityLabel=\{p\.spokenLabel\}/);
+    assert.match(parts, /accessibilityLabel=\{spokenText\(p\.spokenLabel\)\}/);
   });
 
   it("grows its label to 15pt mono on iOS and 1.3× on Android, then holds", () => {

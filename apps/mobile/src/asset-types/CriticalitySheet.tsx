@@ -6,6 +6,7 @@ import {
   criticalityAnchors,
   criticalityLabels,
   criticalityQuestions,
+  spokenText,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
@@ -139,7 +140,7 @@ export function CriticalityQuestions({
             </HumText>
             <View
               accessibilityRole="radiogroup"
-              accessibilityLabel={label}
+              accessibilityLabel={spokenText(label)}
               style={styles.scale}
             >
               {[1, 2, 3, 4, 5].map((n) => {

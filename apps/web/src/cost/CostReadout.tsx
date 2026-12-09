@@ -1,9 +1,6 @@
+import { COST_KINDS, type CostKindId } from "@hum/session";
 import { costCopy as words } from "../cost-copy.ts";
-import {
-  COST_KINDS,
-  type CostKindId,
-  type CostReadout as Readout,
-} from "../cost-model.ts";
+import type { CostTile, CostReadout as Readout } from "../cost-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 
@@ -81,7 +78,7 @@ export function CostReadout({
                   <span className="cost-tile-amount wo-mono-reading">
                     {tile.amount}
                   </span>
-                  <span className="cost-tile-detail">{tile.detail}</span>
+                  <TileDetail tile={tile} />
                 </button>
               ) : (
                 <div key={tile.kind} className="cost-tile is-hidden">
@@ -90,7 +87,7 @@ export function CostReadout({
                     {tile.name}
                   </span>
                   <span className="cost-tile-amount">{words.notShown}</span>
-                  <span className="cost-tile-detail">{tile.detail}</span>
+                  <TileDetail tile={tile} />
                 </div>
               ),
             )
@@ -106,5 +103,20 @@ export function CostReadout({
             ))}
       </fieldset>
     </div>
+  );
+}
+
+/** Hours read in mono tabular digits, like the ledger's; counts don't. */
+function TileDetail({ tile }: { tile: CostTile }) {
+  return (
+    <span
+      className={
+        tile.kind === "labour"
+          ? "cost-tile-detail wo-mono-reading"
+          : "cost-tile-detail"
+      }
+    >
+      {tile.detail}
+    </span>
   );
 }

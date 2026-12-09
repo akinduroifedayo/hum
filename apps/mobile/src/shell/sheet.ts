@@ -11,12 +11,21 @@ import {
   type Site,
 } from "@hum/session";
 import { editsTypes } from "../asset-types/list.ts";
+import { hasInbox } from "../inbox/model.ts";
 import { sheet, sheetLinks } from "./copy.ts";
 
 export type LinkId = keyof typeof sheetLinks;
 
-export type ManageOverlay = "sites" | "people" | "asset-types" | "audit" | "ai";
-export type ScreenId = ManageOverlay | "locations";
+export type ManageOverlay =
+  | "sites"
+  | "people"
+  | "asset-types"
+  | "audit"
+  | "ai"
+  | "labour"
+  | "settings"
+  | "notifications";
+export type ScreenId = Exclude<ManageOverlay, "notifications"> | "locations";
 
 export type SheetRow =
   | { kind: "site"; site: Site; role: Role; current: boolean }
@@ -53,6 +62,7 @@ const manageRows: Record<ManageItem, SheetRow> = {
   Locations: { kind: "screen", id: "locations", label: sheet.locations },
   "People & roles": { kind: "screen", id: "people", label: sheet.people },
   "Audit trail": { kind: "screen", id: "audit", label: sheet.audit },
+  "Labour and cost": { kind: "screen", id: "labour", label: sheet.labour },
   "AI settings": { kind: "screen", id: "ai", label: sheet.ai },
 };
 
@@ -118,12 +128,16 @@ export function sheetGroups(
     });
   }
   const reads = mayHere(session, "readSiteRecords");
+  const notificationSettings: SheetRow =
+    !session.guest && hasInbox(session.rolesAt[session.currentSiteCode] ?? [])
+      ? { kind: "screen", id: "settings", label: sheetLinks.settings.label }
+      : link("settings");
   groups.push({
     id: "account",
     title: null,
     rows: [
       ...(!editor && reads ? [types] : []),
-      link("settings"),
+      notificationSettings,
       { kind: "sign-out", label: sheet.signOut },
     ],
   });

@@ -492,6 +492,81 @@ function siteGuestOf(row: {
 }
 
 /**
+ * Turning sign-in off at a site ends every Requester role there (#287, DESIGN
+ * *Turning off "Require sign-in" at a site with Requesters*). Someone left with
+ * no role anywhere loses access as *End access* does. Returns how many roles
+ * ended for people who still had access.
+ */
+export async function endRequesterRoles(
+  tx: ActorTx,
+  actorId: string,
+  siteId: string,
+): Promise<number> {
+  // The caller holds the site lock. Role removal and access changes can
+  // still run, so read the membership and access after locking the person.
+  const candidates = await tx.client.query<{ person_id: string }>(
+    `SELECT m.person_id
+     FROM site_member m JOIN person p ON p.id::text = m.person_id
+     WHERE m.site_id = $1 AND m.deleted_at IS NULL
+       AND 'Requester' = ANY(m.roles) AND p.deleted_at IS NULL
+     ORDER BY m.person_id`,
+    [siteId],
+  );
+  let ended = 0;
+  for (const { person_id: personId } of candidates.rows) {
+    await lockPerson(tx, personId);
+    const { rows } = await tx.client.query<{
+      id: string;
+      roles: string[];
+      active: boolean;
+    }>(
+      `SELECT m.id, m.roles, p.access_ended_at IS NULL AS active
+       FROM person p JOIN site_member m ON m.person_id = p.id::text
+       WHERE m.site_id = $1 AND p.id = $2 AND m.deleted_at IS NULL
+         AND 'Requester' = ANY(m.roles) AND p.deleted_at IS NULL`,
+      [siteId, personId],
+    );
+    const row = rows[0];
+    if (!row) continue;
+    // i18n-ignore: a role key, not words
+    const rest = row.roles.filter((r) => r !== "Requester");
+    if (rest.length === 0)
+      await removeRecord(tx, "site_member", row.id, { roles: [] });
+    else await updateRecord(tx, "site_member", row.id, { roles: rest });
+    if (!row.active) continue;
+    ended += 1;
+    const left = await tx.client.query<{
+      company_role: string | null;
+      sites: number;
+      login_id: string | null;
+      link_kind: string | null;
+      generation: number;
+    }>(
+      `SELECT p.company_role, p.access_generation AS generation,
+              l.id AS login_id, l.link_kind,
+              (SELECT count(*)::int FROM site_member m
+               WHERE m.person_id = p.id::text AND m.deleted_at IS NULL
+                 AND cardinality(m.roles) > 0) AS sites
+       FROM person p
+       LEFT JOIN login l ON l.person_id = p.id AND l.deleted_at IS NULL
+       WHERE p.id = $1`,
+      [personId],
+    );
+    const person = left.rows[0];
+    if (!person || person.company_role !== null || person.sites > 0) continue;
+    await updateRecord(tx, "person", personId, {
+      access_ended_at: new Date(),
+      access_ended_by: actorId,
+      access_generation: person.generation + 1,
+    });
+    await endOpenSessions(tx, personId, "access_ended");
+    if (person.login_id && person.link_kind)
+      await updateRecord(tx, "login", person.login_id, NO_LINK);
+  }
+  return ended;
+}
+
+/**
  * Locks the person, so every change to one person runs one at a time. Not
  * FOR UPDATE: a failed sign-in holding the email's lock references the
  * person, and must not wait on a change that waits on that lock.
@@ -545,6 +620,22 @@ async function changeCompanyRole(
   const current = companyRole(record);
   if (current === change.role) return null;
   if (current !== change.from) return { error: "roles_changed" };
+  // A company-level role waits until their Requester roles are removed: it
+  // already makes them a member of every site (#287, Sites rule 11).
+  if (change.role !== null) {
+    const requester = await tx.client.query(
+      `SELECT 1 FROM site_member
+       WHERE person_id = $1 AND deleted_at IS NULL AND 'Requester' = ANY(roles)
+       LIMIT 1`,
+      [record.id],
+    );
+    if (requester.rowCount)
+      return {
+        error: "invalid",
+        field: "roles",
+        problem: "company_role_requester",
+      };
+  }
   if (current === "Admin" && !(await anotherCompanyAdmin(tx, record.id)))
     return { error: "last_admin" };
   await updateRecord(tx, "person", record.id, { company_role: change.role });
@@ -557,6 +648,7 @@ async function changeSiteRoles(
   actor: PersonRoles,
   record: PersonRecord,
   change: Extract<RoleChange, { scope: "site" }>,
+  requesterProblem: PeopleError | null,
 ): Promise<PeopleError | null> {
   const site = await tx.client.query(
     `SELECT 1 FROM site s WHERE s.id = $2::uuid AND ${siteVisibleTo("$1")}`,
@@ -577,8 +669,14 @@ async function changeSiteRoles(
   // Requester is given only where the site requires sign-in (#287). One they
   // already hold is left to them.
   if (change.roles.includes("Requester") && !current.includes("Requester")) {
-    const problem = await requesterSitesProblem(tx, [change.site_id]);
-    if (problem) return problem;
+    // A company-level role already makes them a member here.
+    if (companyRole(record))
+      return {
+        error: "invalid",
+        field: "roles",
+        problem: "requester_company_role",
+      };
+    if (requesterProblem) return requesterProblem;
   }
   if (!row)
     await createRecord(tx, "site_member", {
@@ -963,6 +1061,22 @@ export function createPeopleService({
         pool,
         actorId,
         async (tx): Promise<PeopleError | null> => {
+          // Site sign-in shutdown locks the site before any person. Keep
+          // that order here and report validation in changeSiteRoles.
+          let requesterProblem: PeopleError | null = null;
+          if (change.scope === "site") {
+            if (change.roles.includes("Requester")) {
+              requesterProblem = await requesterSitesProblem(tx, [
+                change.site_id,
+              ]);
+            } else if (change.roles.length > 0 && change.from.length === 0) {
+              // A new membership also locks its site via the foreign key.
+              await tx.client.query(
+                "SELECT 1 FROM site WHERE id = $1 FOR KEY SHARE",
+                [change.site_id],
+              );
+            }
+          }
           await lockPerson(tx, personId);
           if (change.scope === "company") await lockOrganisation(tx, personId);
           const access = await readPersonAccess(tx.client, actorId, personId);
@@ -979,7 +1093,14 @@ export function createPeopleService({
           );
           return change.scope === "company"
             ? changeCompanyRole(tx, actor, record, change)
-            : changeSiteRoles(tx, actorId, actor, record, change);
+            : changeSiteRoles(
+                tx,
+                actorId,
+                actor,
+                record,
+                change,
+                requesterProblem,
+              );
         },
       );
       if (done) return done;

@@ -240,11 +240,31 @@ const problems: Partial<Record<PersonProblem, string>> = {
   duplicate_site: t("web.people-copy.problems.duplicate_site"),
 };
 
-/** The message for a problem with one of the add form's fields. */
+/**
+ * The message for a problem with one of the add form's fields, or with a role
+ * edit. `who` names the person, the first site where they hold Requester and
+ * how many other sites they hold it at (#287).
+ */
 export function personProblemMessage(
   field: PersonField,
   problem: PersonProblem,
+  who: { name: string; site?: string; others?: number } = { name: "" },
 ): string {
+  if (problem === "requester_company_role")
+    return t("web.people-copy.problems.requester_company_role", {
+      name: who.name,
+    });
+  if (problem === "company_role_requester")
+    return who.others
+      ? t("web.people-copy.problems.company_role_requester_more", {
+          name: who.name,
+          site: who.site ?? "",
+          count: who.others,
+        })
+      : t("web.people-copy.problems.company_role_requester", {
+          name: who.name,
+          site: who.site ?? "",
+        });
   if (problem === "blank") return blank[field] ?? "";
   if (problem === "too_long" || problem === "bad_email")
     return setupProblemMessage("admin.email", problem) ?? "";

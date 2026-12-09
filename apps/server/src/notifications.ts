@@ -114,6 +114,12 @@ async function recipientsOf(
       ];
       return all.filter((p) => !skip.has(p));
     }
+    case "mentioned":
+      if (!siteId) return [];
+      return [
+        ...textList(event.payload.person_ids),
+        ...(await crewMembers(db, siteId, textList(event.payload.crew_ids))),
+      ];
     case "siteRoles":
     case "mayDo": {
       if (!siteId && rule.kind === "siteRoles") return [];
@@ -143,6 +149,7 @@ async function recipientsOf(
     }
     // Requesters and conflict authors are told elsewhere (status page,
     // Waiting for you), never by an inbox row.
+    case "none":
     case "requester":
     case "author":
       return [];
@@ -150,11 +157,14 @@ async function recipientsOf(
 }
 
 const RECORD_TABLES: Record<NotificationRecord, string> = {
+  pm: "pm",
+  meter_reading: "meter_reading",
   work_order: "work_order",
   request: "request",
   equipment_flag: "equipment_flag",
   sync_conflict: "sync_conflict",
   document: "document",
+  asset: "asset",
 };
 
 function tableOf(table: string): string {
@@ -215,6 +225,15 @@ export async function canRead(
       return (
         !!request && mayDo(heldAt(person, request.site_id), "readSiteRecords")
       );
+    }
+    case "asset": {
+      const res = await db.query<{ site_id: string }>(
+        `SELECT a.site_id FROM asset a JOIN site s ON s.id = a.site_id
+         WHERE a.id = $1 AND a.deleted_at IS NULL AND s.deleted_at IS NULL`,
+        [recordId],
+      );
+      const asset = res.rows[0];
+      return !!asset && mayDo(heldAt(person, asset.site_id), "readSiteRecords");
     }
     case "sync_conflict": {
       const res = await db.query<{ site_id: string; author: string }>(

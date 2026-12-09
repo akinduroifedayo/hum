@@ -2,15 +2,16 @@ import { createRecord, updateRecord, withActor } from "@hum/db";
 import {
   choosesEmail,
   effectiveChannels,
+  type MyNotificationSettings,
+  type MySettingsInput,
   NOTIFICATION_SETTING_KINDS,
-  type NotificationChoices,
-  type NotificationKind,
-  type QuietHours,
-  type QuietReason,
+  type NotificationSettingsError,
+  type PushMode,
   quietReason,
   quietUntil,
   ruleThreeChannels,
-  type SiteNotificationDefaults,
+  type SiteDefaultsInput,
+  type SiteNotificationDefaultsView,
   siteChannels,
 } from "@hum/session";
 import pg, { type Pool } from "pg";
@@ -32,83 +33,15 @@ import {
  * turns email on is refused.
  */
 
-export interface NotificationSettingEvent {
-  kind: NotificationKind;
-  /** Always on (rule 4). */
-  inbox: true;
-  /** What this person gets now. */
-  push: boolean;
-  email: boolean;
-  /** What the site's default gives, for `Reset to site defaults`. */
-  site_push: boolean;
-  site_email: boolean;
-  /** The channels this person chose themselves; null follows the site. */
-  chosen: { push?: boolean; email?: boolean } | null;
-}
-
-export interface CrewView {
-  id: string;
-  name: string;
-  /** Its shift and hours at the site; null for a crew with no shift. */
-  shift: { name: string; start_time: string; end_time: string } | null;
-}
-
-export interface MyNotificationSettings {
-  version: number;
-  /** The site whose defaults and crews this view shows; null with none. */
-  site_id: string | null;
-  /** Whether Hum has a mail service; without one the Email column is hidden. */
-  mail: boolean;
-  events: NotificationSettingEvent[];
-  quiet: QuietHours | null;
-  any_hour_urgent: boolean;
-  /** The person's crews at the site; empty: only their own hours apply. */
-  crews: CrewView[];
-  now: {
-    /** Why pushes wait now, or null when they go. */
-    quiet: QuietReason | null;
-    /** When pushes start again, if it is quiet now. */
-    until: string | null;
-    /** Unread notifications whose push waited (rule 5). */
-    held: number;
-  };
-}
-
-export interface SiteNotificationDefaultsView {
-  site_id: string;
-  version: number;
-  mail: boolean;
-  events: Array<{
-    kind: NotificationKind;
-    inbox: true;
-    push: boolean;
-    email: boolean;
-    /** Rule 3's push, the starting point. */
-    rule_push: boolean;
-  }>;
-}
-
-export interface MySettingsInput {
-  version: number;
-  choices: NotificationChoices;
-  quiet: QuietHours | null;
-  any_hour_urgent: boolean;
-}
-
-export interface SiteDefaultsInput {
-  version: number;
-  defaults: SiteNotificationDefaults;
-}
-
-export type NotificationSettingsError = {
-  error:
-    | "no_inbox"
-    | "not_found"
-    | "role_refused"
-    | "notification_settings_changed"
-    | "no_mail"
-    | "bad_time_zone";
-};
+export type {
+  CrewView,
+  MyNotificationSettings,
+  MySettingsInput,
+  NotificationSettingEvent,
+  NotificationSettingsError,
+  SiteDefaultsInput,
+  SiteNotificationDefaultsView,
+} from "@hum/session";
 
 export interface NotificationSettingsService {
   mine(
@@ -154,11 +87,13 @@ export function createNotificationSettingsService({
   pool,
   now = () => new Date(),
   mail = () => false,
+  pushMode,
 }: {
   pool: Pool;
   now?: () => Date;
   /** Whether Hum has a mail service (Foundation rule 1). None yet. */
   mail?: () => boolean;
+  pushMode?: (personId: string) => Promise<PushMode | null>;
 }): NotificationSettingsService {
   /** The site the view uses: the one asked for if visible, else their first. */
   async function siteFor(
@@ -221,6 +156,7 @@ export function createNotificationSettingsService({
       version: setting.version,
       site_id: siteId,
       mail: hasMail,
+      push_mode: (await pushMode?.(personId)) ?? null,
       events,
       quiet: setting.own,
       any_hour_urgent: setting.any_hour_urgent,

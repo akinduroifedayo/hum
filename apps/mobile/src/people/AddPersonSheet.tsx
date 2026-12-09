@@ -6,7 +6,6 @@ import {
   type Role,
   type RoleToggleNotice,
   roleName,
-  rolesOfferedAt,
   roleToggleNotice,
   type TakenPerson,
 } from "@hum/session";
@@ -41,7 +40,13 @@ import { Icon } from "../shell/icons";
 import { PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
 import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
-import { addRequest, newAddForm, reduceAddForm } from "./add-form.ts";
+import {
+  addRequest,
+  newAddForm,
+  offeredAtSite,
+  reduceAddForm,
+  requesterGrants,
+} from "./add-form.ts";
 import type { PeopleApi } from "./api.ts";
 import { addPerson, noConnection, refusedAction } from "./copy.ts";
 import { firstName, type SiteChoice, shortDate } from "./model.ts";
@@ -103,7 +108,7 @@ export function AddPersonSheet({
   // The one line under a site's roles saying what the last pick cleared
   // (#287); it goes at the next change, save or cancel.
   const [cleared, setCleared] = useState<{
-    index: number;
+    indexes: readonly number[];
     notice: RoleToggleNotice;
   } | null>(null);
   const emailRef = useRef<TextInputInstance>(null);
@@ -115,13 +120,22 @@ export function AddPersonSheet({
       event.type === "role"
         ? roleToggleNotice(grants[event.index]?.roles ?? [], event.role)
         : null;
+    // A company-level role takes Requester away at every site (#287).
+    const companyCleared =
+      event.type === "company-role" && state.companyRole !== event.role
+        ? requesterGrants(state)
+        : [];
     setCleared(
-      notice && event.type === "role" ? { index: event.index, notice } : null,
+      notice && event.type === "role"
+        ? { indexes: [event.index], notice }
+        : companyCleared.length > 0
+          ? { indexes: companyCleared, notice: "requester_cleared" }
+          : null,
     );
     dispatch(event);
   };
   const noticeAt = (index: number) =>
-    cleared?.index !== index
+    !cleared?.indexes.includes(index)
       ? null
       : cleared.notice === "others_cleared"
         ? addPerson.othersCleared(siteName(grants[index]?.siteId ?? ""))
@@ -295,14 +309,11 @@ export function AddPersonSheet({
                           siteName(grants[0]?.siteId ?? ""),
                         )}
                         aside={addPerson.siteRolesAside(
-                          rolesOfferedAt(signInSites, grants[0]?.siteId ?? ""),
+                          offeredAtSite(state, grants[0]?.siteId ?? ""),
                         )}
                       />
                       <RoleList
-                        roles={rolesOfferedAt(
-                          signInSites,
-                          grants[0]?.siteId ?? "",
-                        )}
+                        roles={offeredAtSite(state, grants[0]?.siteId ?? "")}
                         chosen={grants[0]?.roles ?? []}
                         notice={noticeAt(0)}
                         onToggle={(role) =>
@@ -326,11 +337,11 @@ export function AddPersonSheet({
                           <SectionTitle
                             title={addPerson.rolesAt(siteName(grant.siteId))}
                             aside={addPerson.siteRolesAside(
-                              rolesOfferedAt(signInSites, grant.siteId),
+                              offeredAtSite(state, grant.siteId),
                             )}
                           />
                           <RoleList
-                            roles={rolesOfferedAt(signInSites, grant.siteId)}
+                            roles={offeredAtSite(state, grant.siteId)}
                             chosen={grant.roles}
                             notice={noticeAt(index)}
                             onToggle={(role) =>

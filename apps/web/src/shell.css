@@ -1003,6 +1003,7 @@ button.sync-pill {
   font-size: 12px;
   line-height: 17px;
 }
+.account-notifications,
 .account-sign-out {
   display: flex;
   align-items: center;
@@ -1018,11 +1019,19 @@ button.sync-pill {
   text-align: left;
   cursor: pointer;
 }
+.account-notifications {
+  border-radius: 0;
+}
+.account-notifications + .account-sign-out {
+  margin-top: 0;
+}
 @media (hover: hover) and (pointer: fine) {
+  .account-notifications:hover,
   .account-sign-out:hover {
     background: var(--bg-tray);
   }
 }
+.account-notifications .shell-icon,
 .account-sign-out .shell-icon {
   color: var(--text-muted);
 }
@@ -1070,4 +1079,9 @@ button.sync-pill {
     > :is(.shell-tray:not(.is-drawer), .shell-sheet, .shell-rail) {
     animation: shell-fade-in var(--duration-fade) linear both;
   }
+}
+
+/* A ·-joined line's spoken words (#547) stay out of copied text. */
+.sr-spoken {
+  user-select: none;
 }

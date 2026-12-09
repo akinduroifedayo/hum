@@ -1,20 +1,35 @@
+import { t } from "@hum/i18n/web";
 import {
   type HoldableStatus,
   type HoldReason,
   holdNoteProblem,
   holdReasonIconOf,
+  NORMAL_CATEGORY,
+  type TimeCategory,
+  type TimeEntryInput,
   type WorkOrder,
 } from "@hum/session";
-import { type FormEvent, type RefObject, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { holdCopy as words } from "../work-order-hold-copy.ts";
 import {
   type HoldPanelView,
+  holdFailureMessage,
   parseManualTimeInput,
   type TimeStripView,
 } from "../work-order-hold-model.ts";
+import type { WorkOrdersApi, WorkOrdersResult } from "../work-orders-api.ts";
 import { codeOf } from "../work-orders-model.ts";
+import { TimeCategoryControl } from "./TimeCategoryControl.tsx";
 
 /**
  * Approved Hold panel (DESIGN.md "Hold panel (work order on hold)" &
@@ -76,6 +91,7 @@ export function TimeWorkedStrip({
   onStartTimer,
   onStopTimer,
   onAddTime,
+  entries,
 }: {
   strip: TimeStripView;
   online: boolean;
@@ -85,6 +101,8 @@ export function TimeWorkedStrip({
   onStartTimer: () => void;
   onStopTimer: () => void;
   onAddTime: () => void;
+  /** Each entry's category and its correction (#416, rule 8). */
+  entries?: ReactNode;
 }) {
   const headingId = useId();
   return (
@@ -188,6 +206,8 @@ export function TimeWorkedStrip({
           ))}
         </ul>
       )}
+
+      {entries}
 
       {strip.lateEntries.length > 0 ? (
         <div className="wo-time-late">
@@ -378,22 +398,35 @@ export function PutOnHoldDialog({
   );
 }
 
-/** Add-only manual time entry dialog (WO rule 8). */
-export function ManualTimeDialog({
+type DialogTimeEntry = Extract<TimeEntryInput, { kind: "manual" | "stop" }>;
+
+export function TimeEntryDialog({
+  kind,
   order,
   online,
-  busy,
-  error,
-  onSubmit,
+  unavailable,
+  readCategories,
+  onSave,
   onClose,
 }: {
+  kind: DialogTimeEntry["kind"];
   order: WorkOrder;
   online: boolean;
-  busy: boolean;
-  error: string | null;
-  onSubmit: (startedAt: string, endedAt: string, duration: string) => void;
+  unavailable: string | null;
+  readCategories: WorkOrdersApi["timeCategories"];
+  onSave: (
+    entry: DialogTimeEntry,
+    duration?: string,
+  ) => Promise<WorkOrdersResult<unknown>>;
   onClose: () => void;
 }) {
+  const [category, setCategory] = useState(NORMAL_CATEGORY);
+  const [categories, setCategories] = useState<WorkOrdersResult<
+    TimeCategory[]
+  > | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [hours, setHours] = useState("0");
   const [minutes, setMinutes] = useState("30");
   const [fieldError, setFieldError] = useState<
@@ -422,9 +455,47 @@ export function ManualTimeDialog({
         ? durationErrorId
         : undefined;
 
+  useEffect(() => {
+    const controller = new AbortController();
+    void readCategories(order.site_id, controller.signal).then((result) => {
+      if (!controller.signal.aborted) setCategories(result);
+    });
+    return () => controller.abort();
+  }, [order.site_id, readCategories, attempt]);
+
+  const retry = () => {
+    setCategories(null);
+    setAttempt((n) => n + 1);
+  };
+  const manual = kind === "manual";
+  const problem = error ?? unavailable;
+  const canSave =
+    online &&
+    !busy &&
+    !unavailable &&
+    categories?.ok === true &&
+    categories.value.some((option) => option.key === category);
+
+  const save = async (entry: DialogTimeEntry, duration?: string) => {
+    setBusy(true);
+    setError(null);
+    const result = await onSave(entry, duration);
+    if (result.ok) {
+      onClose();
+      return;
+    }
+    setBusy(false);
+    setError(holdFailureMessage(result.error));
+    if (result.error.error === "work_order_time_category_invalid") retry();
+  };
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!online || busy) return;
+    if (!canSave) return;
+    if (!manual) {
+      void save({ kind: "stop", reason: "stopped_by_me", category });
+      return;
+    }
     if (hoursInput.current?.validity.valid === false) {
       setFieldError("hours");
       return;
@@ -437,85 +508,138 @@ export function ManualTimeDialog({
       hours,
       minutes,
       new Date().toISOString(),
+      category,
     );
     if (!parsed) {
       setFieldError("duration");
       return;
     }
     setFieldError(null);
-    onSubmit(parsed.started_at, parsed.ended_at, parsed.duration);
+    void save(parsed.entry, parsed.duration);
   };
 
   return (
     <Modal
       width={480}
-      title={words.manualTimeTitle(codeOf(order))}
-      intro={words.manualTimeIntro}
+      title={
+        manual
+          ? words.manualTimeTitle(codeOf(order))
+          : words.stopTimeTitle(codeOf(order))
+      }
+      intro={manual ? words.manualTimeIntro : words.stopTimeIntro}
       busy={busy}
       onClose={onClose}
       onSubmit={submit}
       note={!online ? words.offlineTimeNote : ""}
       body={
         <div className="wo-dialog-form">
-          <div className="wo-time-inputs">
-            <div className="wo-time-field">
-              <label htmlFor={hoursId}>{words.hoursLabel}</label>
-              <input
-                id={hoursId}
-                ref={hoursInput}
-                type="number"
-                min={0}
-                max={24}
-                inputMode="numeric"
-                className="hum-input"
-                aria-invalid={hoursInvalid || undefined}
-                aria-describedby={hoursDescribedBy}
-                value={hours}
-                onChange={(e) => {
-                  setHours(e.target.value);
-                  if (fieldError) setFieldError(null);
-                }}
-              />
-              {fieldError === "hours" ? (
-                <p id={hoursErrorId} className="hum-field-error" role="alert">
-                  {words.manualTimeHoursInvalid}
+          {manual ? (
+            <>
+              <div className="wo-time-inputs">
+                <div className="wo-time-field">
+                  <label htmlFor={hoursId}>{words.hoursLabel}</label>
+                  <input
+                    id={hoursId}
+                    ref={hoursInput}
+                    type="number"
+                    min={0}
+                    max={24}
+                    inputMode="numeric"
+                    className="hum-input"
+                    aria-invalid={hoursInvalid || undefined}
+                    aria-describedby={hoursDescribedBy}
+                    value={hours}
+                    onChange={(e) => {
+                      setHours(e.target.value);
+                      if (fieldError) setFieldError(null);
+                    }}
+                  />
+                  {fieldError === "hours" ? (
+                    <p
+                      id={hoursErrorId}
+                      className="hum-field-error"
+                      role="alert"
+                    >
+                      {words.manualTimeHoursInvalid}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="wo-time-field">
+                  <label htmlFor={minutesId}>{words.minutesLabel}</label>
+                  <input
+                    id={minutesId}
+                    ref={minutesInput}
+                    type="number"
+                    min={0}
+                    max={59}
+                    inputMode="numeric"
+                    className="hum-input"
+                    aria-invalid={minutesInvalid || undefined}
+                    aria-describedby={minutesDescribedBy}
+                    value={minutes}
+                    onChange={(e) => {
+                      setMinutes(e.target.value);
+                      if (fieldError) setFieldError(null);
+                    }}
+                  />
+                  {fieldError === "minutes" ? (
+                    <p
+                      id={minutesErrorId}
+                      className="hum-field-error"
+                      role="alert"
+                    >
+                      {words.manualTimeMinutesInvalid}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              {durationInvalid ? (
+                <p
+                  id={durationErrorId}
+                  className="hum-field-error"
+                  role="alert"
+                >
+                  {words.manualTimeInvalid}
                 </p>
               ) : null}
-            </div>
-            <div className="wo-time-field">
-              <label htmlFor={minutesId}>{words.minutesLabel}</label>
-              <input
-                id={minutesId}
-                ref={minutesInput}
-                type="number"
-                min={0}
-                max={59}
-                inputMode="numeric"
-                className="hum-input"
-                aria-invalid={minutesInvalid || undefined}
-                aria-describedby={minutesDescribedBy}
-                value={minutes}
-                onChange={(e) => {
-                  setMinutes(e.target.value);
-                  if (fieldError) setFieldError(null);
-                }}
-              />
-              {fieldError === "minutes" ? (
-                <p id={minutesErrorId} className="hum-field-error" role="alert">
-                  {words.manualTimeMinutesInvalid}
-                </p>
-              ) : null}
-            </div>
-          </div>
-          {durationInvalid ? (
-            <p id={durationErrorId} className="hum-field-error" role="alert">
-              {words.manualTimeInvalid}
-            </p>
+            </>
           ) : null}
-
-          {error ? (
+          {categories === null ? (
+            <div role="status">
+              <span className="sr-only">{words.timeCategoriesLoading}</span>
+              <span
+                className="skeleton wo-time-category-skeleton"
+                aria-hidden="true"
+              />
+            </div>
+          ) : categories.ok ? (
+            <TimeCategoryControl
+              categories={categories.value}
+              selected={category}
+              disabled={busy || !online || Boolean(unavailable)}
+              onChoose={(key) => {
+                setCategory(key);
+                setError(null);
+              }}
+            />
+          ) : (
+            <div className="wo-time-field">
+              <p className="hum-field-error" role="alert">
+                {words.timeCategoriesFailed}
+              </p>
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={retry}
+                disabled={!online}
+              >
+                {t("web.work-orders-copy.workOrdersCopy.tryAgain")}
+              </button>
+            </div>
+          )}
+          {problem ? (
             <p className="wo-dialog-error" role="alert">
-              {error}
+              {problem}
             </p>
           ) : null}
         </div>
@@ -533,9 +657,13 @@ export function ManualTimeDialog({
           <button
             type="submit"
             className="hum-btn hum-btn--primary"
-            disabled={!online || busy}
+            disabled={!canSave}
           >
-            {busy ? words.saving : words.manualTimeSubmit}
+            {busy
+              ? words.saving
+              : manual
+                ? words.manualTimeSubmit
+                : words.stopTimer}
           </button>
         </>
       }

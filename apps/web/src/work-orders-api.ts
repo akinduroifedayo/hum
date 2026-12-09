@@ -13,19 +13,24 @@ import {
   type HoldReasons,
   type HoldReasonsError,
   isWorkOrderRefusal,
+  liveTimeCategories,
   type Media,
   mediaOf,
+  NORMAL_CATEGORY,
   type PlanChanges,
   type Priority,
   type PrioritySetting,
   parseAssetWorkView,
   parseCloseOutSetting,
   parseHoldReasons,
+  parseLabourSetting,
   parsePrioritySetting,
   parseWorkOrderDetail,
   parseWorkOrdersView,
+  peaksOf,
   type ReadinessCheckName,
   SessionViewError,
+  type TimeCategory,
   type TimeEntryInput,
   type Urgency,
   type WorkOrderChanges,
@@ -153,6 +158,10 @@ export interface WorkOrdersApi {
     id: string,
     entry: TimeEntryInput,
   ): Promise<WorkOrdersResult<WorkOrderDetail>>;
+  timeCategories(
+    siteId: string,
+    signal?: AbortSignal,
+  ): Promise<WorkOrdersResult<TimeCategory[]>>;
   /** #158 / #151: site hold reasons and usage counts; saving needs an Admin. */
   holdReasons(siteId: string): Promise<HoldReasonsResult>;
   saveHoldReasons(
@@ -279,6 +288,42 @@ export type DeleteRecordingResult = api.Result<
 /** A photo's or recording's bytes; Hum checks who may load them. */
 export function mediaContentPath(mediaId: string): string {
   return `/api/media/${encodeURIComponent(mediaId)}/content`;
+}
+
+const askedPeaks = new Map<string, Promise<number[] | null>>();
+
+/**
+ * #282: a recording's 48 waveform peaks, or null when it has none or this
+ * person may not play it (Hum answers them only to those who may; AI rule 9).
+ * Each recording is asked once per page load: its peaks never change. No
+ * connection or a server error drops the answer so the next render asks again.
+ */
+export function mediaPeaks(
+  mediaId: string,
+  fetchImpl: api.Fetch = api.humFetch,
+): Promise<number[] | null> {
+  const known = fetchImpl === api.humFetch ? askedPeaks.get(mediaId) : null;
+  if (known) return known;
+  const answer = fetchImpl(`/api/media/${encodeURIComponent(mediaId)}/peaks`, {
+    method: "GET",
+    credentials: "same-origin",
+  })
+    .then(async (res) => {
+      if (res.status >= 500) askedPeaks.delete(mediaId);
+      if (!res.ok) return null;
+      const body: unknown = await res.json();
+      return peaksOf(
+        typeof body === "object" && body !== null && "peaks" in body
+          ? body.peaks
+          : null,
+      );
+    })
+    .catch(() => {
+      askedPeaks.delete(mediaId);
+      return null;
+    });
+  if (fetchImpl === api.humFetch) askedPeaks.set(mediaId, answer);
+  return answer;
 }
 
 function parseDeleteError(
@@ -511,6 +556,19 @@ export function createWorkOrdersApi(
         `${orderPath(id)}/time`,
         { method: "POST", body: entry },
         timeDetail,
+      ),
+    timeCategories: (siteId, signal) =>
+      call(
+        `/api/sites/${encodeURIComponent(siteId)}/time-categories`,
+        { method: "GET", signal },
+        parsed((body) => {
+          const setting = parseLabourSetting(body);
+          if (!setting) return null;
+          const categories = liveTimeCategories(setting.categories);
+          return categories.some((category) => category.key === NORMAL_CATEGORY)
+            ? categories
+            : null;
+        }),
       ),
     holdReasons: (siteId) =>
       callHoldReasons(

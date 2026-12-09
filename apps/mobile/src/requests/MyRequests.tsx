@@ -4,23 +4,64 @@ import {
   requestDescriptionProblem,
   type SiteRequest,
   siteRequestOf,
+  spokenText,
+  workOrderStatusLabels,
 } from "@hum/session";
-import type { DeviceStore, RefusedChange } from "@hum/sync/device";
+import {
+  type DeviceStore,
+  pruneVerifiedFiles,
+  type RefusedChange,
+} from "@hum/sync/device";
 import { radius, spacing } from "@hum/tokens";
-import { useState } from "react";
-import { Image, Linking, StyleSheet, TextInput, View } from "react-native";
+import { type ReactNode, useState } from "react";
+import {
+  Image,
+  Linking,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
 import { WideButton } from "../asset-types/ui";
+import { noSite } from "../auth/copy.ts";
 import { TextButton } from "../auth/ui";
 import { PhoneRequesterMessages } from "../comments/Thread";
 import { flagCopy } from "../flags/copy.ts";
 import { inboxCopy } from "../inbox/copy.ts";
-import { HumText, useShell } from "../shell/ui";
+import { RowPill } from "../locations/LocationRow";
+import { type Pill, recordPill, stateTag } from "../locations/view.ts";
+import { useBack } from "../shell/back-handler.ts";
+import { tabLabels } from "../shell/copy.ts";
+import { useBottomInset } from "../shell/frame";
+import { Icon } from "../shell/icons";
+import {
+  barShowsTitle,
+  fabSize,
+  largeTextScale,
+  screenMargin,
+  touchTarget,
+} from "../shell/layout.ts";
+import { HumText, Press, useShell } from "../shell/ui";
+import { ScreenBar } from "../sites/ui";
 import { PhotoCamera } from "../work-orders/Attachments";
 import { workOrderCopy } from "../work-orders/copy.ts";
+import { deleteFile } from "../work-orders/media-files.ts";
+import { discardQueuedRequest, type QueuedRequest } from "./offline.ts";
+import {
+  linkedStatus,
+  placeOf,
+  type RequestPlace,
+  requestLabels,
+  requestPlace,
+} from "./place.ts";
 
 const words = {
   title: t("mobile.requests.mine.title"),
   empty: t("mobile.requests.mine.empty"),
+  thisLabel: t("mobile.requests.mine.thisLabel"),
+  unread: t("mobile.requests.mine.unread"),
+  labelPaused: t("mobile.requests.mine.labelPaused"),
+  labelRefused: t("mobile.requests.mine.labelRefused"),
   edit: t("mobile.requests.mine.edit"),
   description: t("mobile.requests.mine.description"),
   entered: t("mobile.requests.mine.entered"),
@@ -71,61 +112,380 @@ function belongs(refused: RefusedChange, requestId: string): boolean {
   );
 }
 
-export function MyRequests({
-  store,
-  requests,
-  server,
-  canEdit,
-  photoLimit,
-  onWrite,
-  onPhoto,
-}: {
-  store: DeviceStore;
-  requests: SiteRequest[];
+interface SiteRequests {
+  siteId: string;
+  requests: readonly SiteRequest[];
+  unread: ReadonlySet<string>;
+  onRead: (requestId: string) => void;
   server: string;
   canEdit: boolean;
   photoLimit: number | null;
-  onWrite: () => void;
   onPhoto: (requestId: string, uri: string) => Promise<string | null>;
+}
+
+export type PhoneMyRequests = {
+  store: DeviceStore;
+  queued: readonly QueuedRequest[];
+  onWrite: () => void;
+} & (SiteRequests | { siteId: null });
+
+export function MyRequestsEntry({
+  unread,
+  onOpen,
+}: {
+  unread: boolean;
+  onOpen: () => void;
 }) {
-  const { colors } = useShell();
-  const [opened, setOpened] = useState<string | null>(null);
-  const request = requests.find(({ id }) => id === opened);
-  if (request)
-    return (
-      <>
-        <TextButton
-          align="start"
-          label={words.title}
-          onPress={() => setOpened(null)}
-        />
-        <PhoneRequesterMessages record={{ table: "request", id: request.id }} />
-        <RequestPage
-          key={request.id}
-          {...{ store, request, server, canEdit, photoLimit, onWrite, onPhoto }}
-        />
-      </>
-    );
+  const { colors, platform } = useShell();
   return (
-    <View style={styles.list}>
-      <HumText type="body" color={colors.textPrimary}>
+    <Press
+      label={unread ? [words.title, words.unread].join(". ") : words.title}
+      onPress={onOpen}
+      style={[
+        styles.row,
+        styles.entry,
+        {
+          minHeight: touchTarget[platform].size,
+          backgroundColor: colors.surface,
+          borderColor: colors.hairline,
+        },
+      ]}
+    >
+      <HumText type="body-large" color={colors.textPrimary} style={styles.fill}>
         {words.title}
       </HumText>
-      {requests.length === 0 ? (
-        <HumText type="body" color={colors.textMuted}>
-          {words.empty}
-        </HumText>
+      {unread ? <UnreadDot /> : null}
+      <Icon name="chevron-right" color={colors.textMuted} />
+    </Press>
+  );
+}
+
+export function MyRequests({
+  data,
+  onClose,
+  scanFab,
+}: {
+  data: PhoneMyRequests;
+  onClose: () => void;
+  scanFab?: ReactNode;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const bottom = useBottomInset();
+  const { store, queued, siteId } = data;
+  const [opened, setOpened] = useState<string | null>(null);
+  const labels = siteId === null ? null : requestLabels(store, siteId);
+  const rows = [
+    ...(data.siteId === null || !labels
+      ? []
+      : data.requests.map((request) => ({
+          kind: "confirmed" as const,
+          request,
+          source: data,
+          time: request.created_at,
+          place: requestPlace(labels, request),
+        }))),
+    ...queued.map((request) => ({
+      kind: "queued" as const,
+      request,
+      time: request.madeAt,
+      place:
+        request.refusal || request.formerSite || !labels
+          ? null
+          : placeOf(labels, request.label.id),
+    })),
+  ].sort((a, b) => b.time.localeCompare(a.time));
+  const active = rows.find(({ request }) => request.id === opened);
+  const titleInBody = platform === "ios" || !barShowsTitle(platform, fontScale);
+  const back = () => (active ? setOpened(null) : onClose());
+  useBack(back);
+
+  return (
+    <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
+      <ScreenBar
+        kind="screen"
+        title={
+          titleInBody
+            ? null
+            : active
+              ? (active.place?.name ?? words.thisLabel)
+              : words.title
+        }
+        back={{
+          label: active
+            ? words.title
+            : siteId === null
+              ? noSite.title
+              : tabLabels.today,
+          onPress: back,
+        }}
+      />
+      <ScrollView
+        style={active ? styles.hidden : styles.fill}
+        contentContainerStyle={[
+          styles.body,
+          {
+            paddingBottom:
+              bottom + (scanFab ? fabSize + 2 * spacing.lg : spacing["3xl"]),
+          },
+        ]}
+      >
+        {titleInBody ? (
+          <HumText
+            type="title-page"
+            color={colors.textPrimary}
+            accessibilityRole="header"
+            style={styles.listTitle}
+          >
+            {words.title}
+          </HumText>
+        ) : null}
+        {rows.length === 0 ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {words.empty}
+          </HumText>
+        ) : (
+          rows.map((row) => (
+            <RequestRow
+              key={row.request.id}
+              description={row.request.description}
+              state={row.kind === "confirmed" ? row.request.state : null}
+              place={row.place}
+              sync={
+                row.kind === "queued"
+                  ? row.request.sync
+                  : store.recordSyncState("request", row.request.id)
+              }
+              unread={
+                row.kind === "confirmed" &&
+                row.source.unread.has(row.request.id)
+              }
+              onOpen={() => {
+                if (row.kind === "confirmed") row.source.onRead(row.request.id);
+                setOpened(row.request.id);
+              }}
+            />
+          ))
+        )}
+      </ScrollView>
+      {active ? (
+        <ScrollView
+          key={active.request.id}
+          style={styles.fill}
+          contentContainerStyle={[
+            styles.body,
+            styles.list,
+            { paddingBottom: bottom + spacing["3xl"] },
+          ]}
+          keyboardShouldPersistTaps="handled"
+        >
+          {active.kind === "confirmed" ? (
+            <RequestPage
+              {...active.source}
+              request={active.request}
+              place={active.place}
+            />
+          ) : (
+            <QueuedRequestPage
+              store={store}
+              request={active.request}
+              place={active.place}
+              onDiscard={() => {
+                // A photo still being sent stops the discard (#606): the page
+                // stays open with the report and its photo.
+                if (discardQueuedRequest(store, active.request)) {
+                  void pruneVerifiedFiles(store, deleteFile);
+                  setOpened(null);
+                }
+                data.onWrite();
+              }}
+            />
+          )}
+        </ScrollView>
       ) : (
-        requests.map((row) => (
-          <WideButton
-            key={row.id}
-            tone="text"
-            label={row.description}
-            onPress={() => setOpened(row.id)}
-          />
-        ))
+        scanFab
       )}
     </View>
+  );
+}
+
+function decisionPill(state: SiteRequest["state"]): Pill {
+  return {
+    label: words.state[state],
+    tone:
+      state === "approved" ? "clear" : state === "rejected" ? "slate" : "focus",
+    reason: null,
+  };
+}
+
+function RequestRow({
+  description,
+  state,
+  place,
+  sync,
+  unread,
+  onOpen,
+}: {
+  description: string;
+  state: SiteRequest["state"] | null;
+  place: RequestPlace | null;
+  sync: ReturnType<DeviceStore["recordSyncState"]>;
+  unread: boolean;
+  onOpen: () => void;
+}) {
+  const { colors, fontScale } = useShell();
+  const name = place?.name ?? words.thisLabel;
+  const decision = state ? decisionPill(state) : null;
+  const status = recordPill(
+    sync && sync !== "synced" ? { ...stateTag(sync), reason: null } : null,
+  );
+  const large = fontScale >= largeTextScale;
+  return (
+    <Press
+      label={[
+        name,
+        place?.code,
+        description,
+        decision?.label,
+        status.label,
+        unread ? words.unread : null,
+      ]
+        .filter(Boolean)
+        .join(". ")}
+      onPress={onOpen}
+      style={[
+        styles.row,
+        large && styles.stacked,
+        { borderColor: colors.hairline },
+      ]}
+    >
+      <View style={large ? styles.rowText : [styles.fill, styles.rowText]}>
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          lines={{ normal: 2, large: "wrap" }}
+        >
+          {name}
+        </HumText>
+        {place?.code ? <LabelCode code={place.code} /> : null}
+        <HumText
+          type="meta"
+          color={colors.textSecondary}
+          lines={{ normal: 1, large: "wrap" }}
+        >
+          {description}
+        </HumText>
+      </View>
+      <View style={[styles.trailing, large && styles.trailingLarge]}>
+        {decision ? (
+          <View style={styles.decision}>
+            {unread ? <UnreadDot /> : null}
+            <RowPill pill={decision} />
+          </View>
+        ) : null}
+        <RowPill pill={status} />
+      </View>
+    </Press>
+  );
+}
+
+function QueuedRequestPage({
+  store,
+  request,
+  place,
+  onDiscard,
+}: {
+  store: DeviceStore;
+  request: QueuedRequest;
+  place: RequestPlace | null;
+  onDiscard: () => void;
+}) {
+  const { colors } = useShell();
+  const { copyPaths, refusal, sync } = request;
+  const paths =
+    copyPaths ??
+    store
+      .mediaOn("request", request.id)
+      .flatMap(({ path }) => (path ? [path] : []));
+  const status = recordPill(
+    sync === "synced" ? null : { ...stateTag(sync), reason: null },
+  );
+  return (
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: colors.surface, borderColor: colors.hairline },
+      ]}
+    >
+      <HumText
+        type="title-section"
+        color={colors.textPrimary}
+        accessibilityRole="header"
+      >
+        {place?.name ?? words.thisLabel}
+      </HumText>
+      {place?.code ? <LabelCode code={place.code} /> : null}
+      <View style={styles.trailingLarge}>
+        <RowPill pill={status} />
+      </View>
+      {refusal ? (
+        <HumText type="body" color={colors.textPrimary}>
+          {refusal.detail === "request_paused"
+            ? words.labelPaused
+            : words.labelRefused}
+        </HumText>
+      ) : null}
+      {copyPaths ? (
+        <HumText type="body" color={colors.textPrimary}>
+          {t(
+            copyPaths.length
+              ? "mobile.requests.report.photosKept"
+              : "mobile.requests.report.wordsKept",
+          )}
+        </HumText>
+      ) : null}
+      <HumText selectable type="body" color={colors.textPrimary}>
+        {request.description}
+      </HumText>
+      <View style={styles.photos}>
+        {paths.map((path) => (
+          <Image
+            key={path}
+            accessibilityLabel={spokenText(workOrderCopy.aPhoto)}
+            source={{ uri: path }}
+            style={styles.thumbnail}
+          />
+        ))}
+      </View>
+      {refusal || copyPaths ? (
+        <WideButton tone="text" label={inboxCopy.discard} onPress={onDiscard} />
+      ) : null}
+    </View>
+  );
+}
+
+function UnreadDot() {
+  const { colors } = useShell();
+  return (
+    <View
+      importantForAccessibility="no"
+      style={[styles.unreadDot, { backgroundColor: colors.textPrimary }]}
+    />
+  );
+}
+
+function LabelCode({ code }: { code: string }) {
+  const { colors } = useShell();
+  return (
+    <HumText
+      type="meta"
+      mono
+      color={colors.textSecondary}
+      ellipsizeMode="middle"
+      // Keep the label code readable as a single identifier at any text size.
+      lines={{ normal: 1, large: 1 }}
+    >
+      {code}
+    </HumText>
   );
 }
 
@@ -137,14 +497,13 @@ function RequestPage({
   photoLimit,
   onWrite,
   onPhoto,
-}: {
-  store: DeviceStore;
+  place,
+}: Pick<
+  SiteRequests & PhoneMyRequests,
+  "store" | "server" | "canEdit" | "photoLimit" | "onWrite" | "onPhoto"
+> & {
   request: SiteRequest;
-  server: string;
-  canEdit: boolean;
-  photoLimit: number | null;
-  onWrite: () => void;
-  onPhoto: (requestId: string, uri: string) => Promise<string | null>;
+  place: RequestPlace | null;
 }) {
   const { colors } = useShell();
   const [edit, setEdit] = useState<{ id?: string; text: string } | null>(null);
@@ -152,6 +511,10 @@ function RequestPage({
   const [camera, setCamera] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const mayEdit = canEdit && request.state === "sent";
+  const status =
+    request.state === "approved" || request.state === "merged"
+      ? linkedStatus(store, request.work_order_id)
+      : null;
   const refused = store
     .notApplied()
     .filter((entry) => belongs(entry, request.id))
@@ -304,7 +667,7 @@ function RequestPage({
                     return (
                       <View key={change.change_id}>
                         <Image
-                          accessibilityLabel={workOrderCopy.aPhoto}
+                          accessibilityLabel={spokenText(workOrderCopy.aPhoto)}
                           source={{ uri: file?.path ?? "" }}
                           style={styles.thumbnail}
                         />
@@ -374,7 +737,7 @@ function RequestPage({
       {edit && mayEdit ? (
         <View style={[styles.card, palette]}>
           <TextInput
-            accessibilityLabel={words.description}
+            accessibilityLabel={spokenText(words.description)}
             multiline
             value={edit.text}
             onChangeText={(text) => setEdit({ ...edit, text })}
@@ -404,9 +767,24 @@ function RequestPage({
         </View>
       ) : null}
       <View style={[styles.card, palette]}>
-        <HumText type="meta" color={colors.textSecondary}>
-          {words.state[request.state]}
+        <HumText
+          type="title-section"
+          color={colors.textPrimary}
+          accessibilityRole="header"
+        >
+          {place?.name ?? words.thisLabel}
         </HumText>
+        {place?.code ? <LabelCode code={place.code} /> : null}
+        <View style={styles.trailingLarge}>
+          <RowPill pill={decisionPill(request.state)} />
+        </View>
+        {status ? (
+          <HumText type="body" color={colors.textSecondary}>
+            {t("mobile.requests.mine.linkedStatus", {
+              status: workOrderStatusLabels[status],
+            })}
+          </HumText>
+        ) : null}
         <HumText selectable type="body" color={colors.textPrimary}>
           {request.description}
         </HumText>
@@ -436,6 +814,7 @@ function RequestPage({
           />
         ) : null}
       </View>
+      <PhoneRequesterMessages record={{ table: "request", id: request.id }} />
       {camera ? (
         <PhotoCamera
           onClose={() => setCamera(false)}
@@ -450,6 +829,28 @@ function RequestPage({
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  hidden: { display: "none" },
+  body: { paddingHorizontal: screenMargin, paddingTop: spacing.lg },
+  listTitle: { marginBottom: spacing.md },
+  row: {
+    alignItems: "center",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  entry: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+  },
+  rowText: { gap: spacing.unit },
+  decision: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  unreadDot: { width: 6, height: 6, borderRadius: radius.pill },
+  stacked: { alignItems: "stretch", flexDirection: "column" },
+  trailing: { alignItems: "flex-end", flexShrink: 1, gap: spacing.unit },
+  trailingLarge: { alignItems: "flex-start" },
   list: { gap: spacing.md },
   card: {
     gap: spacing.sm,

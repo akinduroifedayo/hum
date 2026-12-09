@@ -1,5 +1,8 @@
 import {
+  type CategoryChange,
+  COST_KINDS,
   type CostKind,
+  type CostKindId,
   dayIn,
   hundredths,
   type OtherCostLine,
@@ -10,9 +13,6 @@ import { formatDuration } from "./work-order-hold-model.ts";
 
 // The Cost section's readout and ledger (#416, DESIGN.md "Labour and other
 // cost"). Nothing here is work-order-only: the asset roll-up reuses it.
-
-export const COST_KINDS = ["labour", "parts", "services", "other"] as const;
-export type CostKindId = (typeof COST_KINDS)[number];
 
 /** What a readout reads: a work order's cost and an asset's period cost alike. */
 export interface CostSummary {
@@ -33,16 +33,22 @@ export function labourHidden(
   return summary.excludes_labour || summary.labour.amount === undefined;
 }
 
-/** `1284.5` → `1,284.50`, from the decimal text without floating point. */
+/**
+ * `1284.5` → `1,284.50`, from the decimal text without floating point. A
+ * third place rounds half up, away from zero: `12.345` → `12.35`.
+ */
 export function formatMoney(amount: string): string {
   const negative = amount.startsWith("-");
   const [whole = "0", part = ""] = (negative ? amount.slice(1) : amount).split(
     ".",
   );
-  const grouped = whole
-    .replace(/^0+(?=\d)/, "")
-    .replace(/\B(?=(\d{3})+$)/g, ",");
-  return `${negative ? "-" : ""}${grouped}.${part.padEnd(2, "0").slice(0, 2)}`;
+  const cents =
+    BigInt(whole || "0") * 100n +
+    BigInt(part.padEnd(2, "0").slice(0, 2)) +
+    ((part[2] ?? "0") >= "5" ? 1n : 0n);
+  const grouped = (cents / 100n).toString().replace(/\B(?=(\d{3})+$)/g, ",");
+  const sign = negative && cents > 0n ? "-" : "";
+  return `${sign}${grouped}.${(cents % 100n).toString().padStart(2, "0")}`;
 }
 
 export interface CostTile {
@@ -132,12 +138,15 @@ export type LedgerLine =
       person: string;
       /** `Overtime ×1.5`, `Normal`, or null before categories existed. */
       category: string | null;
+      categoryKey: string | null;
       hours: string;
       running: boolean;
       /** Formatted; null while not costed (a running timer). */
       amount: string | null;
       /** Admin-only: no rate applied, so `No rate` shows in place of the amount. */
       noRate: boolean;
+      /** Category corrections, oldest first (rule 8). */
+      corrections: CategoryChange[];
     }
   | {
       kind: "other";
@@ -157,10 +166,38 @@ export interface LedgerDay {
   lines: LedgerLine[];
 }
 
-function categoryText(category: { name: string; multiplier: string }) {
-  return Number(category.multiplier) === 1
+/**
+ * A time category as Time writes it (DESIGN.md "Time"): the name, with its
+ * multiplier when different from ×1, `Overtime × 1.5`.
+ */
+export function timeCategoryText(category: {
+  name: string;
+  multiplier: string;
+}): string {
+  const multiplier = Number(category.multiplier);
+  return multiplier === 1
     ? category.name
-    : words.categoryMultiplier(category.name, category.multiplier);
+    : words.timeCategory(category.name, String(multiplier));
+}
+
+/**
+ * What a correction replaced, as History strikes it through (rule 8): the
+ * category with its multiplier, and its cost only where rule 7 sent it.
+ */
+export function correctedFrom(change: CategoryChange): {
+  category: string | null;
+  amount: string | null;
+} {
+  const { from_category: name, from_multiplier, from_cost } = change;
+  return {
+    category:
+      name === null
+        ? null
+        : from_multiplier === undefined
+          ? name
+          : timeCategoryText({ name, multiplier: from_multiplier }),
+    amount: from_cost ? formatMoney(from_cost) : null,
+  };
 }
 
 /**
@@ -181,7 +218,8 @@ export function ledgerLines(input: {
             key: line.time_id ?? `${line.person_id}@${line.started_at}`,
             at: line.started_at,
             person: line.person_name,
-            category: line.category ? categoryText(line.category) : null,
+            category: line.category ? timeCategoryText(line.category) : null,
+            categoryKey: line.category?.key ?? null,
             hours: running ? words.timerRunning : formatDuration(line.ms),
             running,
             amount:
@@ -189,6 +227,7 @@ export function ledgerLines(input: {
                 ? null
                 : formatMoney(line.cost),
             noRate: line.no_rate === true,
+            corrections: line.corrections,
           };
         })
       : [];
@@ -241,6 +280,18 @@ export function ledgerDays(
       });
   }
   return days;
+}
+
+/**
+ * The key a cost read follows: a new key reads again, while null (still
+ * loading) or the same key keeps the last one, so a reload that changes
+ * nothing never reads twice.
+ */
+export function heldRefreshKey(
+  held: string | null,
+  next: string | null,
+): string | null {
+  return next ?? held;
 }
 
 /** One kind at a time: the same tile again clears it. */

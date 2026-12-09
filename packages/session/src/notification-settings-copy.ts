@@ -1,0 +1,114 @@
+import { t } from "@hum/i18n/session";
+import type { MyNotificationSettings } from "./notification-settings.ts";
+import type { NotificationKind } from "./notifications.ts";
+
+export const notificationSettingsCopy = {
+  title: t("session.notificationSettings.title"),
+  settings: t("session.notificationSettings.settings"),
+  siteDefaults: t("session.notificationSettings.siteDefaults"),
+  defaultsHelp: t("session.notificationSettings.defaultsHelp"),
+  choose: t("session.notificationSettings.choose"),
+  inbox: t("session.notificationSettings.inbox"),
+  inboxLocked: t("session.notificationSettings.inboxLocked"),
+  push: t("session.notificationSettings.push"),
+  email: t("session.notificationSettings.email"),
+  event: t("session.notificationSettings.event"),
+  channelFor: (channel: string, event: string) =>
+    t("session.notificationSettings.channelFor", { channel, event }),
+  noMail: t("session.notificationSettings.noMail"),
+  pushOff: t("session.notificationSettings.pushOff"),
+  androidForceStop: t("session.notificationSettings.androidForceStop"),
+  reset: t("session.notificationSettings.reset"),
+  quietHours: t("session.notificationSettings.quietHours"),
+  offShift: t("session.notificationSettings.offShift"),
+  noCrew: t("session.notificationSettings.noCrew"),
+  shift: (crew: string, shift: string, from: string, to: string) =>
+    t("session.notificationSettings.shift", { crew, shift, from, to }),
+  noShift: (crew: string) =>
+    t("session.notificationSettings.noShift", { crew }),
+  ownQuiet: t("session.notificationSettings.ownQuiet"),
+  from: t("session.notificationSettings.from"),
+  to: t("session.notificationSettings.to"),
+  timeZone: (zone: string) =>
+    t("session.notificationSettings.timeZone", { zone }),
+  urgent: t("session.notificationSettings.urgent"),
+  back: t("session.notificationSettings.back"),
+  loading: t("session.notificationSettings.loading"),
+  loadFailed: t("session.notificationSettings.loadFailed"),
+  saveFailed: t("session.notificationSettings.saveFailed"),
+  offline: t("session.notificationSettings.offline"),
+  changed: t("session.notificationSettings.changed"),
+  reload: t("session.notificationSettings.reload"),
+  retry: t("session.notificationSettings.retry"),
+  save: t("session.notificationSettings.save"),
+  saving: t("session.notificationSettings.saving"),
+  saved: t("session.notificationSettings.saved"),
+  invalidHours: t("session.notificationSettings.invalidHours"),
+  badTimeZone: t("session.notificationSettings.badTimeZone"),
+  noAccess: t("session.notificationSettings.noAccess"),
+};
+
+const eventLabels: Record<NotificationKind, string> = {
+  work_assigned: t("session.notificationSettings.events.assigned"),
+  work_on_hold: t("session.notificationSettings.events.onHold"),
+  work_moved_back: t("session.notificationSettings.events.movedBack"),
+  work_cancelled: t("session.notificationSettings.events.cancelled"),
+  work_reopened: t("session.notificationSettings.events.reopened"),
+  work_rescheduled: t("session.notificationSettings.events.rescheduled"),
+  breakdown_on_the_spot: t("session.notificationSettings.events.breakdown"),
+  safety_on_the_spot: t("session.notificationSettings.events.safety"),
+  priority_one_created: t("session.notificationSettings.events.priorityOne"),
+  safety_procedure_waiting: t(
+    "session.notifications.what.safetyProcedureWaiting",
+  ),
+  document_needs_update: t("session.notificationSettings.events.document"),
+  equipment_flagged: t("session.notifications.what.equipmentFlagged"),
+  flag_handled: t("session.notifications.what.flagHandled"),
+  request_waiting: t("session.notifications.what.requestWaiting"),
+  request_decided: t("session.notifications.what.requestDecided"),
+  requester_message: t("session.notifications.what.requesterMessage"),
+  conflict_waiting: t("session.notifications.what.conflictWaiting"),
+  review_entry_waiting: t("session.notifications.what.reviewEntryWaiting"),
+  pm_cycle_outcome_recorded: t("session.pm.outcome_recorded"),
+  mentioned: t("session.notificationSettings.events.mentioned"),
+  work_commented: t("session.notificationSettings.events.commented"),
+  meter_reading_recorded: t("session.meter.recorded"),
+  meter_reading_flagged: t("session.meter.flagged"),
+  meter_reading_confirmed: t("session.meter.confirmed"),
+  meter_reading_voided: t("session.meter.voided"),
+};
+
+export function notificationEventLabel(kind: NotificationKind): string {
+  return eventLabels[kind];
+}
+
+/** Render the server's current reason and unread held count, even while editing. */
+export function notificationQuietLine(
+  view: MyNotificationSettings,
+  siteZone: string,
+): string {
+  if (view.push_mode === "off")
+    return t("session.notificationSettings.quietWhenOff");
+  const { quiet, until, held } = view.now;
+  const zone =
+    quiet === "own_hours" ? (view.quiet?.time_zone ?? siteZone) : siteZone;
+  const time = until
+    ? new Intl.DateTimeFormat(undefined, {
+        timeZone: zone,
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : null;
+  const end = until && time ? time.format(new Date(until)) : null;
+  const status =
+    quiet === null
+      ? t("session.notificationSettings.nowActive")
+      : quiet === "off_shift"
+        ? end
+          ? t("session.notificationSettings.nowOffShiftUntil", { time: end })
+          : t("session.notificationSettings.nowOffShift")
+        : end
+          ? t("session.notificationSettings.nowQuietUntil", { time: end })
+          : t("session.notificationSettings.nowQuiet");
+  return `${status} ${t("session.notificationSettings.held", { count: held })}`;
+}

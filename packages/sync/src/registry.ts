@@ -214,8 +214,6 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
     ops: [],
     writable: [],
   },
-  // Each person's own time (#158, WO rule 8): only ever added, judged by
-  // `applyTimeEntry`, never sent to the Conflict Inbox or the review queue.
   {
     table: "work_order_time",
     scope: "site_id",
@@ -227,6 +225,7 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
       "started_at",
       "ended_at",
       "stop_reason",
+      "category",
     ],
     needs: "startAndCompleteWork",
   },
@@ -316,6 +315,12 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
   // Admins change them on the web only.
   {
     table: "site_other_cost_setting",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+  },
+  {
+    table: "site_labour_setting",
     scope: "site_id",
     ops: [],
     writable: [],
@@ -440,23 +445,60 @@ export const SYNC_REGISTRY: readonly SyncedTable[] = [
       // A comment's photo (#415, Comments rule 4): on the comment's work
       // order, judged by the comment's author and `commentOnRecords`.
       "comment_id",
+      // A recording's waveform (#282): 48 amplitudes, sent up once. Pull
+      // never sends them back (AI rule 9); `/api/media/:id/peaks` answers
+      // them to the people who may play the recording.
+      "peaks",
     ],
+    hidden: ["peaks"],
     needs: ATTACH_MEDIA_ACTIONS,
   },
-  // A request from a label (#167): made on the public form, never by a
-  // device. Its link's hash and the sender's hashes stay on the server. A
-  // Planner's approve, merge or reject comes only as a whole command (#168),
-  // queued on a phone with no signal; the first to reach Hum stands.
+  // A request from a label (#167, #287). Sync creates are only for a
+  // Requester's offline report. Link and sender hashes stay on the server.
+  // A Planner's approve, merge or reject is a whole command (#168).
   {
     table: "request",
     scope: "site_id",
     // A signed-in sender edits their own request's text while it is Sent
     // (#304): `decide` checks the sender and their current role.
-    ops: ["command", "update"],
+    ops: ["create", "command", "update"],
     writable: ["description"],
+    createOnly: ["label_token"],
     needs: "triageRequests",
     commands: requestCommandAction,
     hidden: ["token_hash", "device_hash", "ip_hash"],
+  },
+  {
+    table: "pm",
+    scope: "site_id",
+    hidden: ["schedule", "next_check_on"],
+    ops: ["command"],
+    writable: [],
+    needs: "skipPmCycle",
+    commands: { skip: "skipPmCycle" },
+  },
+  {
+    table: "pm_cycle_outcome",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+    addOnly: true,
+  },
+  { table: "meter", scope: "site_id", ops: [], writable: [] },
+  {
+    table: "meter_reading",
+    scope: "site_id",
+    ops: ["create"],
+    writable: ["meter_id", "work_order_id", "value", "source", "recorded_at"],
+    needs: "recordMeterReading",
+    addOnly: true,
+  },
+  {
+    table: "meter_decision",
+    scope: "site_id",
+    ops: [],
+    writable: [],
+    addOnly: true,
   },
 ];
 

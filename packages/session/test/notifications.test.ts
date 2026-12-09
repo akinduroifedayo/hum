@@ -39,10 +39,12 @@ describe("notification events (#413)", () => {
     const pushed = kinds.filter((k) => NOTIFICATION_EVENTS[k].channels.push);
     assert.deepEqual(pushed.sort(), [
       "breakdown_on_the_spot",
+      "mentioned",
       "priority_one_created",
       "safety_on_the_spot",
       "work_assigned",
       "work_cancelled",
+      "work_commented",
       "work_moved_back",
       "work_on_hold",
       "work_reopened",
@@ -63,8 +65,24 @@ describe("notification events (#413)", () => {
     assert.equal(isNotificationKind(""), false);
   });
 
-  it("has no mentions until comments come", () => {
-    assert.deepEqual(MENTION_KINDS, []);
+  it("counts a comment's mention under Mentions (Comments rule 3)", () => {
+    assert.deepEqual(MENTION_KINDS, ["mentioned"]);
+    assert.equal(makesNotification("mentioned"), true);
+    assert.equal(makesNotification("work_commented"), true);
+  });
+
+  it("lets only a mention be about more than one kind of record", () => {
+    const many = kinds.filter((k) => {
+      const record: unknown = NOTIFICATION_EVENTS[k].record;
+      return Array.isArray(record);
+    });
+    assert.deepEqual(many, ["mentioned"]);
+    assert.deepEqual(NOTIFICATION_EVENTS.mentioned.record, [
+      "work_order",
+      "request",
+      "asset",
+    ]);
+    assert.equal(NOTIFICATION_EVENTS.work_commented.record, "work_order");
   });
 
   it("says what happened in plain words", () => {
@@ -91,6 +109,16 @@ describe("notification events (#413)", () => {
     assert.equal(
       notificationWhat("priority_one_created"),
       "Priority 1 created",
+    );
+    assert.equal(notificationWhat("mentioned"), "Mentioned you");
+    assert.equal(
+      notificationWhat("mentioned", { who: "Luis Ortega" }),
+      "Luis Ortega mentioned you",
+    );
+    assert.equal(notificationWhat("work_commented"), "Commented");
+    assert.equal(
+      notificationWhat("work_commented", { who: "Luis Ortega" }),
+      "Luis Ortega commented",
     );
     for (const kind of kinds)
       assert.doesNotMatch(notificationWhat(kind), /^session\./, kind);

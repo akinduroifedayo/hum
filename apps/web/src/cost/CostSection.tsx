@@ -1,63 +1,124 @@
+import { type CostKindId, isLiveMedia, type Media } from "@hum/session";
 import { useEffect, useId, useMemo, useState } from "react";
 import {
   type CostApi,
   loadWorkOrderCost,
+  type OtherCostOperation,
   type WorkOrderCostView,
 } from "../cost-api.ts";
 import { costCopy as words } from "../cost-copy.ts";
 import {
   activeKind,
-  type CostKindId,
   costReadout,
+  heldRefreshKey,
   ledgerLines,
   ledgerView,
   toggledKind,
 } from "../cost-model.ts";
+import type { GuestsApi } from "../guest-api.ts";
 import { CostLedger } from "./CostLedger.tsx";
 import { CostReadout } from "./CostReadout.tsx";
+import { OtherCostDialog } from "./OtherCostDialog.tsx";
 
 /**
- * A work order's Cost section (#416): readout and ledger, read-only. Labour
- * money shows only where the server sends it (rule 7). `refreshKey` changes
- * when the work order or its time changes, so the section reads again.
+ * A work order's Cost section (#416): readout, ledger and other cost entry. Labour
+ * money shows only where the server sends it (rule 7). A new `refreshKey`
+ * (the work order or its time changed) reads again; null waits for the
+ * detail, and the same key again reads nothing.
  */
 export function CostSection({
   api,
   workOrderId,
   timeZone,
   refreshKey,
+  locked,
+  online,
+  media,
+  uploadReceipt,
+  onReceiptSaved,
 }: {
   api: CostApi;
   workOrderId: string;
   timeZone: string;
-  refreshKey: string;
+  refreshKey: string | null;
+  locked: boolean;
+  online: boolean;
+  media: readonly Media[];
+  uploadReceipt:
+    | ((
+        photo: Parameters<GuestsApi["addPhoto"]>[2],
+      ) => ReturnType<GuestsApi["addPhoto"]>)
+    | undefined;
+  onReceiptSaved: () => void;
 }) {
   const headingId = useId();
   const [state, setState] = useState<
     | { kind: "loading" }
-    | { kind: "loaded"; view: WorkOrderCostView }
-    | { kind: "failed" }
+    | {
+        kind: "loaded";
+        view: WorkOrderCostView;
+        key: string;
+        tryNumber: number;
+      }
+    | { kind: "failed"; previous: WorkOrderCostView | null }
   >({ kind: "loading" });
   const [tries, setTries] = useState(0);
+  const [operation, setOperation] = useState<OtherCostOperation | null>(null);
+  const refresh = () => setTries((n) => n + 1);
   const [selected, setSelected] = useState<CostKindId | null>(null);
+  const [key, setKey] = useState(refreshKey);
+  const nextKey = heldRefreshKey(key, refreshKey);
+  if (nextKey !== key) setKey(nextKey);
   useEffect(() => {
-    void tries;
-    void refreshKey;
+    if (key === null) return;
     let live = true;
     void loadWorkOrderCost(api, workOrderId).then((result) => {
       if (live)
-        setState(
+        setState((last) =>
           result.ok
-            ? { kind: "loaded", view: result.value }
-            : { kind: "failed" },
+            ? { kind: "loaded", view: result.value, key, tryNumber: tries }
+            : {
+                kind: "failed",
+                previous:
+                  last.kind === "loaded"
+                    ? last.view
+                    : last.kind === "failed"
+                      ? last.previous
+                      : null,
+              },
         );
     });
     return () => {
       live = false;
     };
-  }, [api, workOrderId, refreshKey, tries]);
+  }, [api, workOrderId, key, tries]);
 
   const view = state.kind === "loaded" ? state.view : null;
+  const other = (state.kind === "failed" ? state.previous : view)?.other;
+  const fresh =
+    state.kind === "loaded" &&
+    state.key === nextKey &&
+    state.tryNumber === tries;
+  const mayAdd = !locked && fresh && other?.may.add === true;
+  const mayCorrect = !locked && fresh && other?.may.correct === true;
+  const otherById = useMemo(
+    () => new Map(other?.lines.map((line) => [line.id, line])),
+    [other],
+  );
+  const receiptIds = useMemo(
+    () =>
+      new Set(
+        media
+          .filter(
+            (item) =>
+              item.kind === "photo" &&
+              item.verified_at !== null &&
+              isLiveMedia(item),
+          )
+          .map((item) => item.id),
+      ),
+    [media],
+  );
   const readout = useMemo(() => view && costReadout(view.cost), [view]);
   const lines = useMemo(
     () =>
@@ -93,7 +154,7 @@ export function CostSection({
             className="hum-btn hum-btn--secondary"
             onClick={() => {
               setState({ kind: "loading" });
-              setTries((n) => n + 1);
+              refresh();
             }}
           >
             {words.tryAgain}
@@ -111,9 +172,53 @@ export function CostSection({
             selected={kind}
             onSelect={(next) => setSelected(toggledKind(kind, next))}
           />
-          <CostLedger view={ledger} onClearFilter={() => setSelected(null)} />
+          <CostLedger
+            view={ledger}
+            otherById={otherById}
+            receiptIds={receiptIds}
+            timeZone={timeZone}
+            onAdd={
+              mayAdd
+                ? () => setOperation({ kind: "add", id: crypto.randomUUID() })
+                : undefined
+            }
+            onCorrect={
+              mayCorrect
+                ? (line) => setOperation({ kind: "correct", line })
+                : undefined
+            }
+            onClearFilter={() => setSelected(null)}
+          />
         </>
       )}
+      {operation ? (
+        <OtherCostDialog
+          operation={operation}
+          api={api}
+          workOrderId={workOrderId}
+          currency={other?.currency ?? ""}
+          categories={other?.categories ?? []}
+          online={online}
+          refreshFailed={state.kind === "failed"}
+          refreshing={!fresh && state.kind !== "failed" && !locked}
+          allowed={
+            operation.kind === "add"
+              ? mayAdd
+              : mayCorrect &&
+                otherById.get(operation.line.id)?.cost_id ===
+                  operation.line.cost_id
+          }
+          receiptIds={receiptIds}
+          uploadReceipt={uploadReceipt}
+          onRefresh={refresh}
+          onClose={() => setOperation(null)}
+          onSaved={(uploaded) => {
+            setOperation(null);
+            refresh();
+            if (uploaded) onReceiptSaved();
+          }}
+        />
+      ) : null}
     </section>
   );
 }

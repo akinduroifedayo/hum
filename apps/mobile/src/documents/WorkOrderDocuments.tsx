@@ -4,6 +4,7 @@ import {
   documentFileLine,
   documentPowersIn,
   documentViewOf,
+  spokenText,
   type WorkOrderDocuments,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
@@ -397,8 +398,10 @@ function ReadingListScreen({
       ) : null}
       {online && !list && !failed ? (
         <View
-          accessibilityLabel={t(
-            "mobile.documents.WorkOrderDocuments.ReadingListScreen.accessibilityLabel",
+          accessibilityLabel={spokenText(
+            t(
+              "mobile.documents.WorkOrderDocuments.ReadingListScreen.accessibilityLabel",
+            ),
           )}
           accessibilityRole="progressbar"
         >
@@ -730,8 +733,8 @@ function RowScreen({
       />
     ) : (
       <ActivityIndicator
-        accessibilityLabel={t(
-          "mobile.documents.WorkOrderDocuments.RowScreen.accessibilityLabel",
+        accessibilityLabel={spokenText(
+          t("mobile.documents.WorkOrderDocuments.RowScreen.accessibilityLabel"),
         )}
         color={colors.textSecondary}
       />
@@ -858,7 +861,7 @@ function RowScreen({
             {copy.keepOnPhones}
           </HumText>
           <Switch
-            accessibilityLabel={copy.keepOnPhones}
+            accessibilityLabel={spokenText(copy.keepOnPhones)}
             value={keep}
             disabled={working}
             onValueChange={changeKeep}

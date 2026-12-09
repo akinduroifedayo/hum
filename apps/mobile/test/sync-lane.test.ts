@@ -1126,6 +1126,46 @@ describe("photos and recordings in the phone sync lane (#160)", () => {
     assert.equal(store.mediaOn("work_order", ORDER)[0]?.verified, true);
   });
 
+  it("uploads an online request photo in the same sync that pulls its registration", async () => {
+    const store = openStore();
+    const server = humWithFiles();
+    const request = "ae46171a-ef2a-4d87-bca9-c51adb088663";
+    const media = "3ddaf07f-5e14-4776-a2dd-bc739eb1b79a";
+    const file = path.join(dir, "registered-request.jpg");
+    fs.writeFileSync(file, new Uint8Array(5).fill(7));
+    const fields = {
+      kind: "photo" as const,
+      mime_type: "image/jpeg",
+      byte_size: 5,
+      part_size: MEDIA_PART_BYTES,
+      part_count: 1,
+      duration_ms: null,
+      digest: "digest",
+    };
+    store.keepRequestCopy(
+      SITE,
+      request,
+      { label_token: "label", description: "A loud noise" },
+      [{ id: media, path: file, fields }],
+    );
+    store.requestCopyReceived(request);
+    server.media.set(media, {
+      fields: { ...fields, site_id: SITE, request_id: request },
+      parts: new Set(),
+      verified: null,
+    });
+    const { lane } = startWithFiles(store, server);
+    lane.sync();
+    await settle();
+    assert.deepEqual(server.log, [
+      "POST /api/sync/pull",
+      "GET /api/media/:id/parts",
+      "PUT /api/media/:id/parts/0",
+    ]);
+    assert.ok(server.media.get(media)?.verified);
+    assert.deepEqual(store.requestCopies(), []);
+  });
+
   it("counts a photo once while it waits, and keeps it counted until Hum verifies its file", async () => {
     const store = openStore();
     await photo(store);

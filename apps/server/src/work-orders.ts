@@ -116,6 +116,7 @@ import {
   emitWorkOrderCreated,
   readWorkPlan,
 } from "./events.ts";
+import { checkPmCompletion, endPmWorkOrder } from "./pms.ts";
 import {
   createScheduleService,
   crewsOf,
@@ -272,6 +273,8 @@ const COLUMNS = `w.id, w.site_id, w.code, w.asset_id, w.location_id, w.title,
   w.status, w.status_since, w.urgency, w.priority, w.priority_overridden,
   w.target_from, w.finish_by, w.lead_id, w.assignee_ids, w.crew_id,
   w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id, w.scheduled_start_time,
+  w.pm_id, w.pm_cycle_index, w.pm_due_on::text, w.pm_version, w.pm_tolerance_days,
+  w.pm_version_id, w.planned_parts,
   w.readiness, w.unplanned, w.follow_up_of, w.follow_up_step_id, w.created_by, w.created_at, w.version, w.field_versions`;
 
 const EVENT_COLUMNS = `e.id, e.site_id, e.work_order_id, e.kind, e.from_status,
@@ -551,6 +554,30 @@ export async function applyPriorityChange(
   return { row: await readRow(tx.client, id) };
 }
 
+/** Cancelling from a PM skip uses the same order write and event as a work-order move. */
+export async function cancelWorkOrder(
+  tx: ActorTx,
+  site: string,
+  id: string,
+  from: WorkOrder["status"],
+  reason: string,
+) {
+  await setReason(tx, reason);
+  if (from === "on_hold") {
+    const hold = await tx.client.query<{ id: string }>(
+      "SELECT id FROM work_order_hold WHERE work_order_id = $1 AND ended_at IS NULL",
+      [id],
+    );
+    if (hold.rows[0])
+      await updateRecord(tx, "work_order_hold", hold.rows[0].id, {
+        end_kind: "cancelled",
+      });
+  }
+  await updateRecord(tx, "work_order", id, { status: "cancelled" });
+  await setReason(tx, "");
+  await emitEvent(tx, { kind: "work_cancelled", siteId: site, recordId: id });
+}
+
 export async function applyWorkOrderCommand(
   tx: ActorTx,
   personId: string,
@@ -565,6 +592,10 @@ export async function applyWorkOrderCommand(
     site_id: string;
     status: WorkOrder["status"];
     readiness: unknown;
+    asset_id: string | null;
+    pm_id: string | null;
+    pm_cycle_index: number | null;
+    pm_cycle_ended: boolean;
     work_type: WorkOrder["work_type"];
     lead_id: string | null;
     assignee_ids: string[];
@@ -573,7 +604,8 @@ export async function applyWorkOrderCommand(
     scheduled_shift_id: string | null;
   }>(
     `SELECT w.site_id, w.status, w.readiness, w.work_type, w.lead_id, w.assignee_ids, w.crew_id,
-       w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id
+       w.scheduled_day::text AS scheduled_day, w.scheduled_shift_id,
+       w.asset_id, w.pm_id, w.pm_cycle_index, w.pm_cycle_ended
      FROM work_order w JOIN site s ON s.id = w.site_id
      WHERE w.id = $2::uuid AND ${workOrderVisibleTo("$1")}
      FOR NO KEY UPDATE OF w`,
@@ -657,20 +689,43 @@ export async function applyWorkOrderCommand(
   )
     return { error: "work_order_permit_not_met" };
 
+  if (
+    move.kind === "complete" &&
+    current.pm_id &&
+    current.asset_id &&
+    !(await checkPmCompletion(tx, current.asset_id))
+  )
+    return { error: "work_order_asset_retired" };
+
   await actAs(tx, held, action, { siteId: current.site_id, madeAt });
+  const endPm = async (reason: string | null) => {
+    if (current.pm_id && current.pm_cycle_index && !current.pm_cycle_ended)
+      await endPmWorkOrder(
+        tx,
+        current.site_id,
+        current.pm_id,
+        {
+          id,
+          status: current.status,
+          pm_cycle_index: current.pm_cycle_index,
+        },
+        reason,
+        madeAt,
+        new Date(now()),
+      );
+  };
+  if (move.kind === "cancel") {
+    await cancelWorkOrder(
+      tx,
+      current.site_id,
+      id,
+      move.from,
+      move.reason.trim(),
+    );
+    await endPm(move.reason.trim());
+    return { row: await readRow(tx.client, id) };
+  }
   if ("reason" in move) await setReason(tx, move.reason.trim());
-  // Cancelling while on hold ends the hold with it (WO rule 24).
-  const open =
-    current.status === "on_hold"
-      ? await tx.client.query<{ id: string }>(
-          "SELECT id FROM work_order_hold WHERE work_order_id = $1 AND ended_at IS NULL",
-          [id],
-        )
-      : null;
-  if (open?.rows[0])
-    await updateRecord(tx, "work_order_hold", open.rows[0].id, {
-      end_kind: "cancelled",
-    });
   // The database's Complete gate takes Hum's word that the site drafts (#165).
   if (draftPending) await setDraftPending(tx, id);
   // Back to Planned takes it off its day and shift (#144), in the same entry.
@@ -688,15 +743,16 @@ export async function applyWorkOrderCommand(
       recordId: id,
       payload: { to: step.to },
     });
-  else if (move.kind === "cancel" || move.kind === "reopen")
+  else if (move.kind === "reopen")
     await emitEvent(tx, {
-      kind: move.kind === "cancel" ? "work_cancelled" : "work_reopened",
+      kind: "work_reopened",
       siteId: current.site_id,
       recordId: id,
     });
   if (step.to === "complete") {
     // #383: Complete stops every running timer, as the person completing.
     await stopTimersForComplete(tx, current.site_id, id, madeAt, now);
+    await endPm(null);
     // WO rule 10: a type set to close automatically closes now if nothing holds it.
     await closeIfAutomatic(tx, id);
   }
@@ -862,6 +918,16 @@ export async function insertWorkOrder(
   siteId: string,
   input: WorkOrderInput & { location_id: string },
   madeAt: Date | null = null,
+  pm?: {
+    pm_id: string;
+    pm_cycle_index: number;
+    pm_due_on: string;
+    pm_version: number;
+    pm_version_id: string;
+    pm_tolerance_days: number;
+    planned_parts: string;
+    crew_id: string | null;
+  },
 ): Promise<{ id: string }> {
   const given = await givenPriority(
     tx.client,
@@ -883,6 +949,7 @@ export async function insertWorkOrder(
     urgency: input.urgency,
     ...given,
     ...stored(fieldsOf(input)),
+    ...pm,
   });
   const override = input.override;
   if (override && override.priority !== given.priority) {

@@ -442,10 +442,14 @@ export function currentCosts(
 export interface CategoryChange {
   id: string;
   from_category: string | null;
+  from_category_key?: string;
   to_category: string | null;
   reason: string;
   by_name: string;
   at: string;
+  /** Only with labour access: the replaced row's multiplier and what it cost. */
+  from_multiplier?: string;
+  from_cost?: string | null;
 }
 
 export interface LabourLine {
@@ -514,21 +518,33 @@ export function workOrderLabour(input: {
         interval.ended_at !== null && interval.stop_id
           ? current.get(interval.stop_id)
           : null;
+      const rate = rateRow?.rate ?? null;
       const corrections: CategoryChange[] = [];
       for (
         let row = categoryRow ?? undefined;
         row?.replaces_id;
         row = byId.get(row.replaces_id)
       ) {
+        const previous = byId.get(row.replaces_id);
+        const previousKey = previous?.category_key;
+        const fromMultiplier = previous?.multiplier ?? null;
         corrections.unshift({
           id: row.id,
-          from_category: nameOf(
-            byId.get(row.replaces_id)?.category_key ?? null,
-          ),
+          from_category: nameOf(previousKey ?? null),
+          ...(previousKey ? { from_category_key: previousKey } : {}),
           to_category: nameOf(row.category_key),
           reason: row.reason ?? "",
           by_name: row.actor_name,
           at: row.created_at,
+          ...(access.cost && fromMultiplier !== null
+            ? {
+                from_multiplier: fromMultiplier,
+                from_cost:
+                  rate === null
+                    ? null
+                    : money(labourCents(ms, rate, fromMultiplier)),
+              }
+            : {}),
         });
       }
       const line: LabourLine = {
@@ -551,7 +567,6 @@ export function workOrderLabour(input: {
         corrections,
       };
       if (access.cost) {
-        const rate = rateRow?.rate ?? null;
         const multiplier = categoryRow?.multiplier ?? null;
         const cents =
           rate !== null && multiplier !== null

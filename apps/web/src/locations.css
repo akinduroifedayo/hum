@@ -136,8 +136,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.loc-row-name:has(+ .loc-reading-warning) {
+  flex: 0 1 auto;
+}
 .loc-row.is-match .loc-row-name {
   font-weight: 600;
+}
+.loc-reading-warning {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--signal-amber-text);
 }
 .loc-row-more {
   display: grid;

@@ -59,6 +59,13 @@ export const mediaCopy = {
   deleteFailed: t("web.media-copy.mediaCopy.deleteFailed"),
   noConnection: t("web.media-copy.mediaCopy.noConnection"),
 
+  /** #282: the voice note's round button and its mono time while playing or scrubbed. */
+  playVoiceNote: (length: string) =>
+    t("web.media-copy.mediaCopy.playVoiceNote", { length }),
+  pauseVoiceNote: t("web.media-copy.mediaCopy.pauseVoiceNote"),
+  playbackPosition: (position: string, length: string) =>
+    t("web.media-copy.mediaCopy.playbackPosition", { position, length }),
+
   markMissing: t("web.media-copy.mediaCopy.markMissing"),
   markTitle: (kind: "photo" | "recording") =>
     t("web.media-copy.mediaCopy.markTitle", { kind }),

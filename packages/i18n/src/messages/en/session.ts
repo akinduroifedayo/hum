@@ -3,6 +3,19 @@ import type { Catalog } from "../../index.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.pm.build":
+    "Build, change and switch PMs and routes on or off; approve an AI-drafted PM",
+  "session.pm.skip": "Skip a PM cycle, with a reason",
+  "session.pm.outcome_recorded": "PM cycle outcome recorded",
+  "session.meter.value": "Meter reading",
+  "session.meter.record": "Record a meter reading",
+  "session.meter.manage":
+    "Confirm a flagged reading, record a meter rollover or replacement, void a reading",
+  "session.meter.readings": "Readings",
+  "session.meter.recorded": "Meter reading recorded",
+  "session.meter.flagged": "Meter reading flagged",
+  "session.meter.confirmed": "Meter reading confirmed",
+  "session.meter.voided": "Meter reading voided",
   "session.audit.display.edited": "Edited",
   "session.audit.display.priorityGiven": "Priority given",
   "session.audit.display.finishBy": "Finish by",
@@ -589,6 +602,13 @@ export const session = {
   "session.schedule.dayAndShiftSpoken.shift":
     "Shift, {shift}, {hours}, {start}.",
   "session.schedule.dayAndShiftSpoken.hours": "{start} to {end}",
+  "session.spoken.separator": ", ",
+  "session.spoken.to": "to",
+  "session.spoken.none": "none",
+  "session.waveform.waveformLabel": "Voice note",
+  "session.waveform.waveformValueText": "{position} seconds of {duration}",
+  "session.waveform.waveformFailure.text": "Couldn’t play this recording.",
+  "session.waveform.waveformFailure.retry": "Try again",
   "session.sites.MONTHS": "Jan",
   "session.sites.MONTHS.2": "Feb",
   "session.sites.MONTHS.3": "Mar",
@@ -818,8 +838,95 @@ export const session = {
   "session.notifications.what.flagHandled": "Your flag was handled",
   "session.notifications.what.requestWaiting": "New request",
   "session.notifications.what.requestDecided": "Your request was decided",
+  "session.notifications.what.requesterMessage": "New message on your request",
   "session.notifications.what.conflictWaiting":
     "Your change is waiting for you",
   "session.notifications.what.reviewEntryWaiting":
     "New entry in the review queue",
+  "session.notifications.what.mentioned": "Mentioned you",
+  "session.notifications.what.mentionedBy": "{who} mentioned you",
+  "session.notifications.what.commented": "Commented",
+  "session.notifications.what.commentedBy": "{who} commented",
+  "session.notificationSettings.title": "Notifications",
+  "session.notificationSettings.settings": "Settings",
+  "session.notificationSettings.siteDefaults": "Site defaults",
+  "session.notificationSettings.defaultsHelp":
+    "These defaults apply when someone hasn’t chosen a channel for an event.",
+  "session.notificationSettings.choose": "Choose what reaches you",
+  "session.notificationSettings.inbox": "Inbox",
+  "session.notificationSettings.inboxLocked": "Inbox is always on",
+  "session.notificationSettings.push": "Push",
+  "session.notificationSettings.email": "Email",
+  "session.notificationSettings.event": "Event",
+  "session.notificationSettings.channelFor": "{channel} for {event}",
+  "session.notificationSettings.pushOff":
+    "Your Admin has turned off push on this server. Your inbox keeps every notification.",
+  "session.notificationSettings.quietWhenOff":
+    "Quiet hours apply again when push is back on.",
+  "session.notificationSettings.androidForceStop":
+    "If Hum is force-stopped in Android settings, pushes stop until you open Hum again.",
+  "session.notificationSettings.noMail":
+    "Email comes when your Admin sets up mail.",
+  "session.notificationSettings.reset": "Reset to site defaults",
+  "session.notificationSettings.quietHours": "Quiet hours",
+  "session.notificationSettings.offShift": "Off shift: no pushes",
+  "session.notificationSettings.noCrew":
+    "You’re not in a crew, so only your own quiet hours apply.",
+  "session.notificationSettings.shift": "{crew} · {shift} · {from}–{to}",
+  "session.notificationSettings.noShift": "{crew} · No shift set",
+  "session.notificationSettings.ownQuiet": "My own quiet hours",
+  "session.notificationSettings.from": "From",
+  "session.notificationSettings.to": "To",
+  "session.notificationSettings.timeZone": "Time zone: {zone}",
+  "session.notificationSettings.urgent":
+    "Priority 1 and on-the-spot Safety at any hour",
+  "session.notificationSettings.back": "Back",
+  "session.notificationSettings.loading": "Loading notification settings…",
+  "session.notificationSettings.loadFailed":
+    "Notification settings didn’t load.",
+  "session.notificationSettings.saveFailed":
+    "Notification settings couldn’t be saved. Try again.",
+  "session.notificationSettings.offline":
+    "Connect to Hum to load or save notification settings.",
+  "session.notificationSettings.changed":
+    "These settings changed on another device. Reload to use the latest settings and discard your unsaved changes.",
+  "session.notificationSettings.reload": "Reload settings",
+  "session.notificationSettings.retry": "Try again",
+  "session.notificationSettings.save": "Save",
+  "session.notificationSettings.saving": "Saving…",
+  "session.notificationSettings.saved": "Notification settings saved.",
+  "session.notificationSettings.invalidHours":
+    "Enter two different times in 24-hour format (HH:MM).",
+  "session.notificationSettings.badTimeZone":
+    "Hum couldn’t save these quiet hours because it doesn’t recognise the time zone.",
+  "session.notificationSettings.noAccess":
+    "You don’t have access to these notification settings.",
+  "session.notificationSettings.nowActive": "Now: outside quiet hours.",
+  "session.notificationSettings.nowOffShiftUntil":
+    "Now: off shift until {time}.",
+  "session.notificationSettings.nowOffShift": "Now: off shift.",
+  "session.notificationSettings.nowQuietUntil": "Now: quiet until {time}.",
+  "session.notificationSettings.nowQuiet": "Now: in your quiet hours.",
+  "session.notificationSettings.held": {
+    one: "{count} push is waiting in your inbox.",
+    other: "{count} pushes are waiting in your inbox.",
+  },
+  "session.notificationSettings.events.assigned":
+    "Work assigned to me or my crew",
+  "session.notificationSettings.events.onHold": "Work I’m on is put on hold",
+  "session.notificationSettings.events.movedBack": "Work I’m on is moved back",
+  "session.notificationSettings.events.cancelled": "Work I’m on is cancelled",
+  "session.notificationSettings.events.reopened": "Work I’m on is reopened",
+  "session.notificationSettings.events.rescheduled":
+    "Work I’m on changes day or shift",
+  "session.notificationSettings.events.breakdown":
+    "On-the-spot Breakdown raised",
+  "session.notificationSettings.events.safety": "On-the-spot Safety raised",
+  "session.notificationSettings.events.priorityOne":
+    "Priority 1 work order created",
+  "session.notificationSettings.events.document":
+    "Document marked Needs update",
+  "session.notificationSettings.events.mentioned": "I’m mentioned",
+  "session.notificationSettings.events.commented":
+    "Someone comments on work I’m on",
 } as const satisfies Catalog;

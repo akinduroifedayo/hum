@@ -18,7 +18,6 @@ import {
   type AuditKind,
   type AuditPage,
   type AuditSource,
-  type AuditTable,
   auditActivityKinds,
   auditDisplayWords,
   auditKinds,
@@ -92,6 +91,7 @@ import {
 import { AUTO_CLOSE_ACTOR } from "./close-out.ts";
 import { csvCell } from "./csv.ts";
 import { readLabourSetting } from "./labour.ts";
+import { workPhotoNumber } from "./main-photo.ts";
 
 export { csvCell };
 
@@ -174,6 +174,10 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
   "sync_conflict",
   "asset_downtime",
+  "meter",
+  "meter_reading",
+  "meter_decision",
+  "pm_cycle_outcome",
   "site_ai_setting",
   "site_priority_setting",
   // A decided request's entry belongs to its work order's Activity (#168).
@@ -254,11 +258,13 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
   WHEN 'sync_change' THEN 'Conflicts and review'
   WHEN 'comment' THEN 'Comments' WHEN 'comment_version' THEN 'Comments'
   WHEN 'equipment_flag' THEN 'Flags'
+  WHEN 'pm' THEN 'Work orders' WHEN 'pm_cycle_outcome' THEN 'Work orders'
   WHEN 'work_order' THEN 'Work orders' WHEN 'media' THEN 'Work orders'
   WHEN 'work_order_time' THEN 'Work orders' WHEN 'work_order_closeout' THEN 'Work orders'
   WHEN 'checklist_step' THEN 'Work orders' WHEN 'checklist_result' THEN 'Work orders'
   WHEN 'checklist_signoff' THEN 'Work orders' WHEN 'checklist_template' THEN 'Work orders'
   WHEN 'closeout_draft' THEN 'Work orders' WHEN 'closeout_ai_field' THEN 'Work orders'
+  WHEN 'meter' THEN 'Readings' WHEN 'meter_reading' THEN 'Readings' WHEN 'meter_decision' THEN 'Readings'
   WHEN 'asset_downtime' THEN 'Assets'
   WHEN 'request' THEN 'Work orders' WHEN 'planner_week' THEN 'Work orders'
   WHEN 'document' THEN 'Documents' WHEN 'document_version' THEN 'Documents'
@@ -268,9 +274,10 @@ const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print
 /** The Activity kind of an entry; `changed` is its changed columns. */
 // i18n-ignore: SQL syntax and audit codes
 const ACTIVITY_SQL = `CASE
+  WHEN e.table_name IN ('meter','meter_reading','meter_decision') THEN 'Readings'
   WHEN e.table_name = 'equipment_flag' THEN 'Flags'
   WHEN e.table_name IN ('comment', 'comment_version') THEN 'Comments'
-  WHEN e.table_name IN ('work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
+  WHEN e.table_name IN ('pm', 'pm_cycle_outcome', 'work_order', 'media', 'work_order_time', 'work_order_closeout', 'asset_downtime', 'request',
                         'checklist_step', 'checklist_result', 'checklist_signoff',
                         'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                         'work_order_other_cost') THEN 'Work'
@@ -422,7 +429,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'checklist_step', 'checklist_result', 'checklist_signoff',
                                  'closeout_draft', 'closeout_ai_field', 'work_order_time_cost',
                                  'work_order_other_cost') THEN 'work_order'
-           WHEN e.table_name = 'asset_downtime' THEN 'asset'
+           WHEN e.table_name IN ('asset_downtime','meter','meter_reading','meter_decision') THEN 'asset'
+           WHEN e.table_name = 'pm_cycle_outcome' THEN 'pm'
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN 'work_order'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).kind
@@ -450,7 +458,10 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
                                  'checklist_signoff', 'closeout_ai_field', 'work_order_time_cost',
                                  'work_order_other_cost')
              THEN e.after_value ->> 'work_order_id'
-           WHEN e.table_name = 'asset_downtime' THEN e.after_value ->> 'asset_id'
+           WHEN e.table_name IN ('asset_downtime','meter') THEN e.after_value ->> 'asset_id'
+           WHEN e.table_name = 'pm_cycle_outcome' THEN e.after_value ->> 'pm_id'
+           WHEN e.table_name IN ('meter_reading','meter_decision') THEN
+             (SELECT m.asset_id::text FROM meter m WHERE m.id=(e.after_value ->> 'meter_id')::uuid AND m.site_id=e.site_id)
            WHEN e.table_name = 'request' AND e.after_value ->> 'work_order_id' IS NOT NULL
              THEN e.after_value ->> 'work_order_id'
            WHEN e.table_name IN ${DOCUMENT_TABLES_SQL} THEN (${DOCUMENT_OWNER_SQL}).id::text
@@ -484,7 +495,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
       AND ((e.site_id = ${site}::uuid
             AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'site_guest', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
-                                 'asset_downtime', 'document', 'document_version', 'document_note',
+                                 'asset_downtime', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'site_labour_setting', 'labour_rate',
                                  'work_order_time_cost', 'site_other_cost_setting',
                                  'work_order_other_cost')
@@ -544,7 +555,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
        OR (e.site_id IS NULL AND e.table_name IN ${DOCUMENT_TABLES_SQL})) AS company_wide,
       coalesce(a.code, l.code, s.code, w.code) AS code,
       CASE WHEN e.table_name = 'label_print' THEN 'QR labels'
-        ELSE coalesce(a.name, hum_location_name(l,${sql.add(sessionText("session.records.unplacedAssets"))}), s.name, t.name, o.name, p.name, f.name, w.title,
+        ELSE coalesce(a.name, hum_location_name(l,${sql.add(sessionText("session.records.unplacedAssets"))}), s.name, t.name, o.name, p.name, f.name, w.title, pm.title,
                       left(e.after_value ->> 'description', 80)) END AS label
     FROM visible e
     LEFT JOIN asset a ON e.subject_table = 'asset' AND a.id = e.subject_uuid AND a.site_id = ${site}::uuid
@@ -554,6 +565,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
     LEFT JOIN organisation o ON e.subject_table = 'organisation' AND o.id = e.subject_uuid AND o.id = ${org}::uuid
     LEFT JOIN person p ON e.subject_table = 'person' AND p.id = e.subject_uuid AND p.organisation_id = ${org}::uuid
     LEFT JOIN equipment_flag f ON e.subject_table = 'equipment_flag' AND f.id = e.subject_uuid AND f.site_id = ${site}::uuid
+    LEFT JOIN pm ON e.subject_table = 'pm' AND pm.id = e.subject_uuid AND pm.site_id = ${site}::uuid
     LEFT JOIN work_order w ON e.subject_table = 'work_order' AND w.id = e.subject_uuid AND w.site_id = ${site}::uuid
   )`;
 }
@@ -575,6 +587,7 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
   const c: Conditions = {};
   if (filter.record) {
     const record = sql.add(filter.record);
+    const readingDecisions = `(e.table_name = 'meter_decision' AND e.after_value ->> 'reading_id' = ${record})`;
     if (filter.table) {
       const table = sql.add(filter.table);
       c.record = `(e.table_name NOT IN ('comment', 'comment_version')
@@ -586,6 +599,12 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
             : filter.table === "work_order"
               ? `OR (e.table_name = 'asset_downtime' AND ${record} = e.after_value ->> 'work_order_id')`
               : ""
+        }
+        ${
+          filter.table === "meter_reading"
+            ? `OR (e.table_name = 'meter_reading' AND e.record_id::text = ${record})
+               OR ${readingDecisions}`
+            : ""
         }
         ${
           filter.table === "location"
@@ -601,11 +620,14 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
             ? `OR (e.table_name = 'equipment_flag'
                    AND ${record} IN (e.after_value ->> 'asset_id', e.after_value ->> 'near_asset_id',
                                      e.before_value ->> 'asset_id'))
-               OR (e.table_name = 'work_order' AND ${record} = e.after_value ->> 'asset_id')`
+               OR (e.table_name IN ('work_order', 'pm') AND ${record} = e.after_value ->> 'asset_id')
+               OR (e.table_name = 'pm_cycle_outcome' AND EXISTS (
+                 SELECT 1 FROM pm WHERE pm.id = e.subject_uuid AND pm.site_id = e.site_id
+                   AND pm.asset_id::text = ${record}))`
             : ""
         }))`;
     } else
-      c.record = `(e.subject_id = ${record} OR e.record_id::text = ${record})`;
+      c.record = `(e.subject_id = ${record} OR e.record_id::text = ${record} OR ${readingDecisions})`;
   }
   if (filter.q) {
     const q = sql.add(likePattern(filter.q));
@@ -830,6 +852,11 @@ async function readNames(
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM work_sub_type WHERE id = ANY ($1::uuid[]) AND organisation_id = $3
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_shift WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM site_crew WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, NULL, title, NULL, NULL FROM pm WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM meter WHERE id = ANY ($1::uuid[]) AND site_id = $2
+     UNION ALL SELECT r.id::text, NULL, concat(r.value, ' ', m.unit), NULL, NULL
+       FROM meter_reading r JOIN meter m ON m.site_id=r.site_id AND m.id=r.meter_id
+       WHERE r.id = ANY ($1::uuid[]) AND r.site_id = $2
      UNION ALL SELECT id::text, NULL, title, NULL, NULL FROM checklist_step WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT id::text, NULL, name, NULL, NULL FROM checklist_template WHERE id = ANY ($1::uuid[]) AND site_id = $2
      UNION ALL SELECT m.id::text, w.code, w.title, NULL, NULL
@@ -854,12 +881,21 @@ async function readNames(
       sessionText("session.records.nameplatePhoto"),
     ],
   );
+  const photos = await db.query<{ id: string; n: number }>(
+    `SELECT m.id::text, ${workPhotoNumber("m")} AS n
+     FROM media m
+     WHERE m.id = ANY ($1::uuid[]) AND m.site_id = $2
+       AND m.kind = 'photo' AND m.comment_id IS NULL`,
+    [[...ids], viewer.siteId],
+  );
+  const numbered = new Map(photos.rows.map((r) => [r.id, r.n]));
   return new Map(
     res.rows.map((r) => [
       r.id,
       {
         name: r.name,
         code: r.code,
+        ...(numbered.has(r.id) ? { photo: numbered.get(r.id) } : {}),
         ...(r.ord === null
           ? {}
           : { typeField: { order: Number(r.ord), choice: r.choice === true } }),
@@ -1938,6 +1974,37 @@ function actionOf(row: Row, viewer: Viewer): string {
       return after.kind === "corrected"
         ? t("server.audit.otherCost.corrected")
         : t("server.audit.otherCost.added");
+    case "pm":
+      return row.action === "create"
+        ? t("server.pm.created")
+        : t("server.pm.changed");
+    case "pm_cycle_outcome":
+      return t("server.pm.outcome_recorded");
+    case "meter":
+      return row.action === "create"
+        ? t("server.meter.added")
+        : t("server.meter.edited");
+    case "meter_reading":
+      return after.held
+        ? t("server.meter.held")
+        : after.flag
+          ? t("server.meter.flagged")
+          : t("server.meter.recorded");
+    case "meter_decision":
+      switch (after.kind) {
+        case "confirm":
+          return t("server.meter.confirm");
+        case "void":
+          return t("server.meter.void");
+        case "rollover":
+          return t("server.meter.rollover");
+        case "replacement":
+          return t("server.meter.replacement");
+        default:
+          return after.flag
+            ? t("server.meter.flagged")
+            : t("server.meter.release");
+      }
     case "asset_downtime":
       if (row.action === "create") return t("server.audit.actionOf.57");
       if (
@@ -2236,7 +2303,7 @@ async function readViewer(
 async function recordProblem(
   db: Db,
   viewer: Viewer,
-  table: AuditTable,
+  table: NonNullable<AuditFilter["table"]>,
   id: string,
 ): Promise<AuditError | null> {
   const one = async (text: string, params: unknown[]) =>
@@ -2244,12 +2311,20 @@ async function recordProblem(
   switch (table) {
     case "asset":
     case "location":
+    case "pm":
     case "work_order":
     case "request":
       return one(`SELECT 1 FROM ${table} WHERE id = $1 AND site_id = $2`, [
         id,
         viewer.siteId,
       ]);
+    case "meter_reading":
+      return one(
+        `SELECT 1 FROM meter_reading r
+         JOIN meter m ON m.site_id = r.site_id AND m.id = r.meter_id
+         WHERE r.id = $1 AND r.site_id = $2 AND m.deleted_at IS NULL`,
+        [id, viewer.siteId],
+      );
     case "site":
       return id === viewer.siteId ? null : NOT_FOUND;
     case "organisation":
@@ -2548,13 +2623,14 @@ export function createAuditService({
     async page(personId, siteId, filter) {
       const viewer = await readViewer(pool, personId, siteId);
       if ("error" in viewer) return viewer;
-      const activityTab = filter.table !== undefined;
-      if (activityTab) {
+      const { table } = filter;
+      const activityTab = table !== undefined;
+      if (table !== undefined) {
         if (!mayDo(viewer.held, "seeAuditTrail")) return NOT_ALLOWED;
         const problem = await recordProblem(
           pool,
           viewer,
-          filter.table as AuditTable,
+          table,
           filter.record ?? "",
         );
         if (problem) return problem;
@@ -2572,9 +2648,13 @@ export function createAuditService({
       const names = await readNames(pool, viewer, shown);
       const counts = await readCounts(pool, viewer, filter);
       const last = shown.at(-1);
-      const keys: readonly string[] = activityTab
-        ? auditActivityKinds[filter.table as AuditTable]
-        : [...auditKinds, ...auditSources];
+      // i18n-ignore: audit activity filter code
+      const keys: readonly string[] =
+        table === "pm"
+          ? ["Work"]
+          : table
+            ? auditActivityKinds[table]
+            : [...auditKinds, ...auditSources];
       return {
         entries: shown.map((r) => toView(r, viewer, names, true)),
         total: counts.total,

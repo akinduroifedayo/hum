@@ -190,6 +190,8 @@ const RECORD_SQL = `CASE c.table_name
     WHERE w.id = c.record_id AND w.site_id = c.site_id)
   WHEN 'work_order_time' THEN ${ENTRY_WORK_ORDER_SQL}
   WHEN 'media' THEN ${ENTRY_WORK_ORDER_SQL}
+  WHEN 'meter_reading' THEN (SELECT jsonb_build_object('name', m.name, 'version',0,'field_versions','{}'::jsonb,'id',r.work_order_id)
+    FROM meter_reading r JOIN meter m ON m.id=r.meter_id AND m.site_id=r.site_id WHERE r.id=c.record_id AND r.site_id=c.site_id)
   WHEN 'checklist_result' THEN ${ENTRY_WORK_ORDER_SQL}
   WHEN 'checklist_signoff' THEN ${ENTRY_WORK_ORDER_SQL}
   WHEN 'request' THEN (

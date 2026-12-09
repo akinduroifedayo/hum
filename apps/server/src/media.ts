@@ -63,6 +63,14 @@ export interface MediaService {
   ): Promise<MediaParts | MediaError>;
   /** A verified file someone may open: a photo for its site's readers, a recording for AI rule 9's few. */
   content(personId: string, id: string): Promise<MediaFile | MediaError>;
+  /**
+   * A recording's waveform (#282): its 48 peaks, or null when it has none,
+   * for exactly the people `content` plays it to (AI rule 9).
+   */
+  peaks(
+    personId: string,
+    id: string,
+  ): Promise<{ peaks: number[] | null } | MediaError>;
   /** Bytes `start` to `end` inclusive of a file `content` answered. */
   read(id: string, start: number, end: number): Promise<Uint8Array>;
   /**
@@ -314,6 +322,23 @@ export function createMediaService({
         byte_size: Number(row.byte_size),
         digest: row.digest,
         verified_at: row.verified_at.toISOString(),
+      };
+    },
+
+    async peaks(personId, id) {
+      const file = await this.content(personId, id);
+      if ("error" in file) return file;
+      if (file.kind !== "recording") return { error: "not_found" };
+      const found = await pool.query<{ peaks: unknown }>(
+        "SELECT peaks FROM media WHERE id = $1",
+        [id],
+      );
+      const peaks = found.rows[0]?.peaks;
+      return {
+        peaks:
+          Array.isArray(peaks) && peaks.every((p) => typeof p === "number")
+            ? peaks
+            : null,
       };
     },
 

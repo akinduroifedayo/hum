@@ -1,5 +1,5 @@
 import { t } from "@hum/i18n/mobile";
-import { type DocumentFile, documentViewOf } from "@hum/session";
+import { type DocumentFile, documentViewOf, spokenText } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { Asset } from "expo-asset";
 import { Directory, File, Paths } from "expo-file-system";
@@ -293,15 +293,15 @@ export function DocumentViewer({
             <WebView<object>
               key={`${preview.uri}:${reset}`}
               ref={web}
-              accessibilityLabel={
+              accessibilityLabel={spokenText(
                 view === "image"
                   ? t(
                       "mobile.documents.DocumentViewer.DocumentViewer.accessibilityLabel",
                     )
                   : t(
                       "mobile.documents.DocumentViewer.DocumentViewer.accessibilityLabel.2",
-                    )
-              }
+                    ),
+              )}
               source={{ uri: preview.uri }}
               originWhitelist={["*"]}
               onShouldStartLoadWithRequest={(request) =>
@@ -342,8 +342,10 @@ export function DocumentViewer({
           {!loaded ? (
             <View pointerEvents="none" style={styles.loading}>
               <ActivityIndicator
-                accessibilityLabel={t(
-                  "mobile.documents.DocumentViewer.DocumentViewer.accessibilityLabel.3",
+                accessibilityLabel={spokenText(
+                  t(
+                    "mobile.documents.DocumentViewer.DocumentViewer.accessibilityLabel.3",
+                  ),
                 )}
                 color={colors.textSecondary}
               />

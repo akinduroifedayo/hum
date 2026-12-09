@@ -7,6 +7,7 @@ import {
   type SessionView,
   signInLockedUntil,
   siteClock,
+  spokenText,
   withPerson,
 } from "@hum/session";
 import {
@@ -575,7 +576,7 @@ function Filter({
           placeholder={large ? undefined : peopleScreen.filter}
           placeholderTextColor={colors.textMuted}
           selectionColor={colors.focus}
-          accessibilityLabel={peopleScreen.filter}
+          accessibilityLabel={spokenText(peopleScreen.filter)}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"
@@ -603,7 +604,7 @@ function Skeleton() {
   return (
     <View
       accessible
-      accessibilityLabel={peopleScreen.loading}
+      accessibilityLabel={spokenText(peopleScreen.loading)}
       style={styles.skeleton}
     >
       {peopleStyle.native.skeleton.widths.map((width, i) => (

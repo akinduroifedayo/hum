@@ -135,6 +135,7 @@ export function Modal({
   body,
   note,
   actions,
+  headerActions,
 }: {
   width: 480 | 500 | 520 | 540 | 560 | 580 | 640 | 1010;
   className?: string;
@@ -146,6 +147,7 @@ export function Modal({
   body: ReactNode;
   note: ReactNode;
   actions: ReactNode;
+  headerActions?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -184,6 +186,7 @@ export function Modal({
           >
             <Icon id="close" size={16} />
           </button>
+          {headerActions}
         </header>
         {body === null ? null : (
           <div className={`at-dialog-body${busy ? " is-busy" : ""}`}>
@@ -266,6 +269,7 @@ export function Row({
   help,
   error,
   errorIcon = false,
+  hideLabel = false,
   children,
 }: {
   /** Set when an error summary links to this control. */
@@ -274,6 +278,7 @@ export function Row({
   help?: string | null;
   error?: string | null;
   errorIcon?: boolean;
+  hideLabel?: boolean;
   children: (control: {
     id: string;
     "aria-invalid": true | undefined;
@@ -287,7 +292,7 @@ export function Row({
     .join(" ");
   return (
     <div className="at-row-field">
-      <label className="at-label" htmlFor={id}>
+      <label className={hideLabel ? "sr-only" : "at-label"} htmlFor={id}>
         {label}
       </label>
       {children({

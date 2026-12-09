@@ -19,6 +19,7 @@ import {
   nameplateProblem,
   nameplateValue,
   readFieldDrafts,
+  spokenText,
   suggestedParent,
   yourFlags,
 } from "@hum/session";
@@ -665,7 +666,7 @@ function FlagDetail({
     <Image
       source={{ uri: `data:image/jpeg;base64,${photo}` }}
       style={styles.photo}
-      accessibilityLabel={words.photoAlt(flag.name)}
+      accessibilityLabel={spokenText(words.photoAlt(flag.name))}
     />
   ) : null;
   const refusal = flag.refusal;
@@ -893,7 +894,7 @@ function Input({
         {label}
       </HumText>
       <TextInput
-        accessibilityLabel={label}
+        accessibilityLabel={spokenText(label)}
         value={value}
         onChangeText={onChange}
         onFocus={onFocus}
@@ -1283,7 +1284,7 @@ function FlagForm({
             <Image
               source={{ uri: `data:image/jpeg;base64,${shownPhoto}` }}
               style={styles.thumb}
-              accessibilityLabel={words.photoAlt(name)}
+              accessibilityLabel={spokenText(words.photoAlt(name))}
             />
             <TextButton label={words.retake} onPress={() => setCamera(true)} />
             <TextButton
@@ -1912,7 +1913,7 @@ function AddForm({
           <Switch
             value={keepPhoto}
             onValueChange={setKeepPhoto}
-            accessibilityLabel={words.keepPhoto}
+            accessibilityLabel={spokenText(words.keepPhoto)}
           />
         </View>
       ) : null}

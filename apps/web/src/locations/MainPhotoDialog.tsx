@@ -286,9 +286,13 @@ function PhotoChoice({
   checked: boolean;
   onPick: () => void;
 }) {
+  // A work photo reads `WO-12 · Photo 2`, a document image `Version 3` (#298).
   const source =
-    choice.code ??
-    (choice.number === null ? null : words.version(choice.number));
+    choice.number === null
+      ? choice.code
+      : choice.code === null
+        ? words.version(choice.number)
+        : `${choice.code} · ${words.photo(choice.number)}`;
   return (
     <label
       className={`asset-choice asset-photo-choice${checked ? " is-chosen" : ""}`}

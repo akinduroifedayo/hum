@@ -37,8 +37,10 @@ export async function attachFile(
     kind: MediaKind;
     uri: string;
     durationMs: number | null;
+    peaks?: number[] | null;
   },
   site: FileLimit,
+  draftToPreserve?: { mayQueue: () => boolean },
 ): Promise<AttachResult> {
   const folder = new Directory(
     Paths.document,
@@ -48,19 +50,25 @@ export async function attachFile(
   // The camera and recorder name each file uniquely; it keeps that name.
   const source = new File(taken.uri);
   const kept = new File(folder, source.name);
-  source.moveSync(kept);
-  const result = await attachTaken(
-    store,
-    {
-      ...taken,
-      kind: taken.kind,
-      path: kept.uri,
-      byteSize: kept.size,
-      durationMs: taken.durationMs,
-    },
-    site,
-    readPart,
-  );
-  if (!result.ok) kept.delete();
-  return result;
+  if (draftToPreserve) source.copySync(kept);
+  else source.moveSync(kept);
+  let result: AttachResult | undefined;
+  try {
+    result = await attachTaken(
+      store,
+      {
+        ...taken,
+        kind: taken.kind,
+        path: kept.uri,
+        byteSize: kept.size,
+        durationMs: taken.durationMs,
+      },
+      site,
+      readPart,
+      draftToPreserve?.mayQueue,
+    );
+    return result;
+  } finally {
+    if (!result?.ok) kept.delete();
+  }
 }

@@ -95,6 +95,7 @@ describe("sites API (Sites rule 10, Foundation rules 6 and 7)", () => {
         may_edit: true,
         media: DEFAULT_SITE_MEDIA,
         requests: DEFAULT_SITE_REQUESTS,
+        requesters: 0,
       },
     );
     assert.ok(Date.now() - Date.parse(home.created_at) < 60_000);
@@ -117,6 +118,7 @@ describe("sites API (Sites rule 10, Foundation rules 6 and 7)", () => {
         may_edit: true,
         media: DEFAULT_SITE_MEDIA,
         requests: DEFAULT_SITE_REQUESTS,
+        requesters: 0,
       },
     );
     assert.deepEqual(await sessionCodes(ada), ["HOME", "T01"]);

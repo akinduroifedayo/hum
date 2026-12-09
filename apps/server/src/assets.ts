@@ -72,6 +72,7 @@ import {
   type MainPhotoFile,
   mainPhotoFile,
   readMainPhoto,
+  workPhotoNumber,
 } from "./main-photo.ts";
 import {
   type createNameplateProofs,
@@ -476,8 +477,22 @@ export function createAssetsService({
       if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
       // Codes are AST- and a zero-padded number that grows past four
       // digits, so shorter codes sort first.
-      const res = await pool.query<AssetRow>(
-        `SELECT ${ROW_COLUMNS} FROM asset a
+      // A decision supersedes the original flag. A release from review can flag a held reading.
+      const res = await pool.query<
+        AssetRow & { has_reading_to_check: boolean }
+      >(
+        `SELECT ${ROW_COLUMNS}, EXISTS (
+           SELECT 1 FROM meter m
+           JOIN meter_reading r ON r.site_id = m.site_id AND r.meter_id = m.id
+           WHERE m.site_id = a.site_id AND m.asset_id = a.id AND m.deleted_at IS NULL
+             AND (r.flag IS NOT NULL OR r.held)
+             AND coalesce((
+               SELECT d.kind = 'release' AND d.flag IS NOT NULL
+               FROM meter_decision d
+               WHERE d.site_id = r.site_id AND d.meter_id = r.meter_id AND d.reading_id = r.id
+               ORDER BY d.sync_seq DESC LIMIT 1
+             ), NOT r.held AND r.flag IS NOT NULL)
+         ) AS has_reading_to_check FROM asset a
          WHERE a.site_id = $1 AND a.deleted_at IS NULL
          ORDER BY length(a.code), a.code, a.id`,
         [siteId],
@@ -491,7 +506,10 @@ export function createAssetsService({
         [siteId, new Date(now().getTime() - MOVED_OUT_MS)],
       );
       return {
-        assets: res.rows.map(toRow),
+        assets: res.rows.map((row) => ({
+          ...toRow(row),
+          has_reading_to_check: row.has_reading_to_check,
+        })),
         may_edit: mayEditAssets(held),
         may_move: mayDo(held, "moveAsset"),
         may_retire: mayDo(held, "retireAsset"),
@@ -694,7 +712,8 @@ export function createAssetsService({
         number: number | null;
       }>(
         `SELECT s.kind, s.id::text, s.added_at, w.code,
-                coalesce(w.title, d.title) AS title, d.title_message_key, v.number
+                coalesce(w.title, d.title) AS title, d.title_message_key,
+                CASE WHEN m.id IS NULL THEN v.number ELSE ${workPhotoNumber("m")} END AS number
          FROM hum_asset_photo_sources($1::uuid) s
          LEFT JOIN media m ON s.kind = 'media' AND m.id = s.id
          LEFT JOIN work_order w ON w.id = m.work_order_id

@@ -24,7 +24,9 @@ import {
   personAccess,
   ROLE_SUMMARIES,
   requesterCombined,
+  requesterSites,
   requesterWithoutSignIn,
+  roleEditProblem,
   rolesOfferedAt,
   roleToggleNotice,
   sameRoles,
@@ -129,6 +131,12 @@ describe("roles on the add form", () => {
     // One they hold stays on offer, so it can be taken away.
     assert.deepEqual(rolesOfferedAt([], SITE, ["Requester"]), roles);
     assert.deepEqual(rolesOfferedAt([], SITE, ["Viewer"]), COMPANY_ROLES);
+    // A company-level role already makes them a member here (#287).
+    assert.deepEqual(rolesOfferedAt([SITE], SITE, [], "Viewer"), COMPANY_ROLES);
+    assert.deepEqual(
+      rolesOfferedAt([SITE], SITE, ["Requester"], "Viewer"),
+      roles,
+    );
   });
 
   it("names the sites given Requester without sign-in", () => {
@@ -541,6 +549,17 @@ describe("a role change (#67)", () => {
       ),
       { field: "roles", problem: "requester_alone" },
     );
+    assert.deepEqual(
+      addPersonProblem(
+        {
+          ...request,
+          company_role: "Viewer",
+          sites: [{ site_id: SITE, roles: ["Requester"] }],
+        },
+        [SITE],
+      ),
+      { field: "roles", problem: "requester_company_role" },
+    );
   });
 
   it("keeps Requester alone when a site's roles are tapped (#287)", () => {
@@ -572,6 +591,69 @@ describe("a role change (#67)", () => {
     assert.equal(roleToggleNotice(["Technician"], "Viewer"), null);
     assert.equal(roleToggleNotice(["Requester"], "Requester"), null);
     assert.equal(roleToggleNotice(["Viewer"], "Viewer"), null);
+  });
+
+  it("never holds Requester at a site with a company-level role (#287)", () => {
+    const site = (roles: PersonDetail["sites"][number]["roles"]) => ({
+      id: SITE,
+      name: "Dallas Plant 02",
+      code: "D02",
+      roles,
+      may_edit: true,
+    });
+    const requester = { company_role: null, sites: [site(["Requester"])] };
+    const company = { company_role: "Viewer" as const, sites: [] };
+    assert.deepEqual(
+      requesterSites(requester).map((s) => s.code),
+      ["D02"],
+    );
+    assert.deepEqual(requesterSites(company), []);
+    const two = {
+      company_role: null,
+      sites: [
+        site(["Requester"]),
+        { ...site(["Technician"]), id: OTHER_SITE, code: "D03" },
+        { ...site(["Requester"]), id: "s3", code: "D04" },
+      ],
+    };
+    assert.deepEqual(
+      requesterSites(two).map((s) => s.code),
+      ["D02", "D04"],
+    );
+    assert.equal(
+      roleEditProblem(requester, {
+        scope: "company",
+        role: "Viewer",
+        from: null,
+      }),
+      "company_role_requester",
+    );
+    assert.equal(
+      roleEditProblem(requester, { scope: "company", role: null, from: null }),
+      null,
+    );
+    const give = {
+      scope: "site",
+      site_id: SITE,
+      roles: ["Requester"],
+      from: [],
+    } as const;
+    assert.equal(
+      roleEditProblem(company, { ...give, roles: ["Requester"], from: [] }),
+      "requester_company_role",
+    );
+    assert.equal(
+      roleEditProblem(requester, { ...give, roles: ["Requester"], from: [] }),
+      null,
+    );
+    assert.equal(
+      roleEditProblem(company, {
+        ...give,
+        roles: ["Requester"],
+        from: ["Requester"],
+      }),
+      null,
+    );
   });
 
   it("refuses a company-level Requester and unknown roles as invalid, and off-shape bodies", () => {

@@ -94,6 +94,30 @@ const editDocuments = { kind: "action", action: "editDocuments" } as const;
 const exportAudit = { kind: "action", action: "exportAuditTrail" } as const;
 
 export const ROUTE_RULES = {
+  "GET /api/sites/:siteId/pms": read,
+  "POST /api/sites/:siteId/pms": { kind: "action", action: "buildPms" },
+  "GET /api/sites/:siteId/pms/:id": read,
+  "PATCH /api/sites/:siteId/pms/:id": { kind: "action", action: "buildPms" },
+  "POST /api/sites/:siteId/pms/:id/skip": {
+    kind: "action",
+    action: "skipPmCycle",
+  },
+  "GET /api/sites/:siteId/pms/:id/versions": read,
+  "GET /api/sites/:siteId/pms/:id/versions/:number": read,
+  "POST /api/sites/:siteId/pms/:id/apply": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
+  "POST /api/sites/:siteId/pms/:id/checklist/apply-template": {
+    kind: "action",
+    action: "buildPms",
+  },
+  "POST /api/sites/:siteId/pms/:id/checklist/template": buildChecklists,
+  "GET /api/sites/:siteId/pm-tolerance": read,
+  "PUT /api/sites/:siteId/pm-tolerance": {
+    kind: "action",
+    action: "editSites",
+  },
   "GET /health": health,
   "GET /api/health": health,
   "GET /api/comments": { ...readAssigned, requestOwner: true },
@@ -338,6 +362,10 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "seeLabourCost",
   },
+  "GET /api/sites/:siteId/time-sheet/count": {
+    kind: "action",
+    action: "seeLabourCost",
+  },
   "POST /api/work-order-time/:id/category": {
     kind: "action",
     action: "correctTimeCategory",
@@ -359,6 +387,7 @@ export const ROUTE_RULES = {
   },
   // Rule 6: by kind, labour's money only by rule 7.
   "GET /api/assets/:id/cost": read,
+  "GET /api/assets/:id/cost/lines": read,
   "GET /api/locations/:id/cost": read,
   "PUT /api/work-orders/:id/readiness/:check": {
     kind: "action",
@@ -422,6 +451,7 @@ export const ROUTE_RULES = {
     why: "only the author of a file on permitted work or their own request (#160, #176, #304)",
   },
   "GET /api/media/:id/content": { ...readAssigned, requestOwner: true },
+  "GET /api/media/:id/peaks": { ...readAssigned, requestOwner: true },
   "POST /api/media/:id/missing": {
     kind: "roles",
     roles: MARK_MEDIA_MISSING_ROLES,
@@ -435,6 +465,7 @@ export const ROUTE_RULES = {
   "GET /api/assets/:id/documents": read,
   "GET /api/locations/:id/documents": read,
   "GET /api/asset-types/:id/documents": read,
+  "GET /api/pms/:id/documents": read,
   "POST /api/documents": editDocuments,
   "GET /api/documents/:id": read,
   "POST /api/documents/:id/versions": editDocuments,
@@ -466,6 +497,15 @@ export const ROUTE_RULES = {
   "GET /api/public/requests/:token/refusals": {
     kind: "identity",
     why: "the signed-in sender's own refused changes on their own request (#304); the link alone shows none",
+  },
+  "GET /api/requester/labels/:token": {
+    kind: "identity",
+    why: "only a current Requester at the label's sign-in site sees its form; an open public label can redirect an outsider without site or record data",
+  },
+  "POST /api/requester/requests": {
+    kind: "roles",
+    roles: ["Requester"],
+    why: "only a current Requester at the label's sign-in site can send from the app (#287)",
   },
   "POST /api/sync/pull": {
     kind: "identity",

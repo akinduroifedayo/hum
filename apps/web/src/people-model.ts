@@ -442,9 +442,21 @@ export function offeredHere(
   signInSites: readonly string[],
   siteId: string,
   picked: readonly Role[],
+  companyRole: Role | null = null,
 ): Role[] {
-  const offered = rolesOfferedAt(signInSites, siteId);
+  const offered = rolesOfferedAt(signInSites, siteId, [], companyRole);
   return picked.filter((r) => offered.includes(r));
+}
+
+/**
+ * The add form's sites where picking a company-level role takes Requester
+ * away (#287): it already makes them a member everywhere.
+ */
+export function requesterClearedBy(values: AddValues): number[] {
+  return values.sites.flatMap((s, i) =>
+    // i18n-ignore: a role key, not words
+    s.roles.includes("Requester") ? [i] : [],
+  );
 }
 
 /** A role edit moved to another site, keeping only roles offered there. */
@@ -538,7 +550,12 @@ export function addFormReducer(form: AddForm, event: AddEvent): AddForm {
             i === event.index
               ? {
                   site_id: event.siteId,
-                  roles: offeredHere(form.signInSites, event.siteId, s.roles),
+                  roles: offeredHere(
+                    form.signInSites,
+                    event.siteId,
+                    s.roles,
+                    values.companyRole ?? null,
+                  ),
                 }
               : s,
           ),
@@ -588,7 +605,23 @@ export function addFormReducer(form: AddForm, event: AddEvent): AddForm {
         ? editValues(form, { ...values, companyRole: null }, true)
         : form;
     case "company_picked":
-      return editValues(form, { ...values, companyRole: event.role }, true);
+      return editValues(
+        form,
+        {
+          ...values,
+          companyRole: event.role,
+          sites: values.sites.map((s) => ({
+            ...s,
+            roles: offeredHere(
+              form.signInSites,
+              s.site_id,
+              s.roles,
+              event.role,
+            ),
+          })),
+        },
+        true,
+      );
     case "company_removed":
       return editValues(form, { ...values, companyRole: undefined }, true);
     case "submitted": {

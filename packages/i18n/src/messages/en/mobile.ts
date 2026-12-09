@@ -390,8 +390,104 @@ export const mobile = {
   "mobile.assets.AssetForm.AssetForm": " · Connection needed",
   "mobile.assets.AssetForm.AssetForm.2": "Keep this photo on the asset{value}",
   "mobile.assets.DowntimePanel.StoppedSignal": "● Stopped",
+  "mobile.cost.CostReadout.loading": "Loading cost…",
+  "mobile.cost.CostReadout.offline": "Cost needs a connection.",
+  "mobile.cost.CostReadout.denied": "Cost isn't available to you here.",
+  "mobile.cost.CostReadout.failed": "Cost couldn't load.",
+  "mobile.cost.CostReadout.retry": "Try again",
+  "mobile.cost.CostReadout.corrected":
+    "Corrected by {name}: was {was}. {reason}",
+  "mobile.cost.CostReadout.correct": "Correct",
+  "mobile.cost.correct.title": "Correct cost line",
+  "mobile.cost.correct.cancel": "Cancel",
+  "mobile.cost.correct.save": "Save correction",
+  "mobile.cost.time.loading": "Loading time entries…",
+  "mobile.cost.time.offline":
+    "Time entries and category corrections need a connection.",
+  "mobile.cost.time.failed": "Time entries couldn't load.",
+  "mobile.cost.time.duration": "{hours} h {minutes} min",
+  "mobile.cost.time.history": "Corrected by {name}. {time}. {reason}",
+  "mobile.cost.time.currentOption": "{category} (Current)",
+  "mobile.cost.time.correct": "Correct category",
+  "mobile.cost.time.title": "Correct category",
+  "mobile.cost.time.entry": "{name} · {duration} · {category}",
+  "mobile.cost.time.reason": "Reason",
+  "mobile.cost.time.reasonRequired": "Add a reason for the correction.",
+  "mobile.cost.time.save": "Save correction",
+  "mobile.cost.time.offlineSave":
+    "Correcting a category needs a connection. Your reason is kept.",
+  "mobile.cost.time.changed":
+    "This entry was changed since you opened it. Close and start again from the current entry. Your reason is kept until then.",
+  "mobile.cost.time.unchanged": "Choose a different category.",
+  "mobile.cost.time.categoryInvalid":
+    "That category isn't available any more. Choose another.",
+  "mobile.cost.time.notCorrectable":
+    "This entry can't be corrected now. The work order may be closed or your access changed.",
+  "mobile.cost.time.saveFailed": "The correction wasn't saved. Try again.",
+  "mobile.cost.correct.saving": "Saving…",
+  "mobile.cost.correct.description": "Description",
+  "mobile.cost.correct.amount": "Amount ({currency})",
+  "mobile.cost.correct.category": "Category",
+  "mobile.cost.correct.choose": "Choose",
+  "mobile.cost.correct.reason": "Reason",
+  "mobile.cost.correct.reasonHelp":
+    "Shown with the line, alongside what it was.",
+  "mobile.cost.correct.receiptKept": "The receipt stays attached as it is.",
+  "mobile.cost.correct.newer":
+    "This line has changed since you started: it now reads {now}. Your correction hasn't been saved.",
+  "mobile.cost.correct.useNewer": "Apply my correction to the new version",
+  "mobile.cost.correct.offline":
+    "Correcting needs a connection. Your changes are kept.",
+  "mobile.cost.correct.incomplete":
+    "Fill in every field. The amount needs two decimal places, like 12.50.",
+  "mobile.cost.correct.failed": "The correction couldn't be saved. Try again.",
+  "mobile.cost.correct.roleRefused":
+    "Only a Supervisor can correct cost lines.",
+  "mobile.cost.correct.notFound": "This cost line no longer exists.",
+  "mobile.cost.correct.locked":
+    "This work order is closed, so its cost can't be corrected.",
+  "mobile.cost.correct.changed":
+    "Someone changed this line while you were editing. Nothing was saved.",
+  "mobile.cost.correct.unchanged":
+    "Nothing has changed. Edit a field before saving.",
+  "mobile.cost.correct.categoryInvalid":
+    "That category is no longer in use. Choose another.",
+  "mobile.cost.correct.receiptInvalid":
+    "The receipt on this line couldn't be kept. Nothing was saved.",
+  "mobile.cost.correct.invalid": "Check the fields and try again.",
+  "mobile.cost.CostReadout.excludingLabour": "excluding labour",
+  "mobile.cost.CostReadout.notShown": "Not shown",
+  "mobile.cost.CostReadout.hours": "{value} h",
+  "mobile.cost.CostReadout.lines": "{value} lines",
+  "mobile.cost.CostReadout.labour": "Labour",
+  "mobile.cost.CostReadout.parts": "Parts",
+  "mobile.cost.CostReadout.services": "Services",
+  "mobile.cost.CostReadout.other": "Other",
+  "mobile.cost.CostReadout.title": "Cost",
+  "mobile.cost.CostReadout.all": "All",
+  "mobile.cost.CostReadout.kindLines": "{kind} · {value} lines",
+  "mobile.cost.CostReadout.clearKind": "Remove filter {kind}",
+  "mobile.cost.CostReadout.empty": "No cost yet",
+  "mobile.cost.CostReadout.emptyKind": "No {kind} lines",
+  "mobile.cost.CostReadout.noRate": "No rate",
+  "mobile.cost.CostReadout.pending": "—",
+  "mobile.cost.rollup.period.30d": "Last 30 days",
+  "mobile.cost.rollup.period.year": "This year",
+  "mobile.cost.rollup.scope": "{from} to {to}",
+  "mobile.cost.rollup.scopeWithChildren":
+    "{from} to {to} · includes {value} child assets",
+  "mobile.cost.rollup.direct":
+    "Direct charges to this asset: {amount} · {value} lines",
+  "mobile.cost.rollup.allAssets": "All assets",
+  "mobile.cost.rollup.newestFirst": "{value} lines · newest first",
+  "mobile.cost.rollup.noAssetLines": "No cost lines on {name} in this period",
+  "mobile.cost.rollup.groupTitle": "{kind} on {code} · {value} lines",
+  "mobile.cost.rollup.codeOnUpload": "Code on upload",
+  "mobile.cost.rollup.showMore": "Show more",
+  "mobile.cost.rollup.openWorkOrder": "Open work order {code}",
   "mobile.assets.DowntimePanel.AssetDowntimePanel":
     "Stopped {siteStepTime} · Restarted {value}",
+  "mobile.assets.DowntimePanel.AssetDowntimePanel.notYet": "not yet",
   "mobile.assets.DowntimePanel.AssetDowntimePanel.label":
     "Open linked work order",
   "mobile.assets.DowntimePanel.AssetDowntimePanel.label.2": "Record restart",
@@ -417,6 +513,7 @@ export const mobile = {
   "mobile.assets.DowntimePanel.DowntimeForm.label.2": "Save downtime",
   "mobile.assets.MainPhotoScreen.MainPhotoScreen.leading.label": "Cancel",
   "mobile.assets.MainPhotoScreen.MainPhotoScreen.meta": "Version {number}",
+  "mobile.assets.MainPhotoScreen.MainPhotoScreen.photo": "Photo {number}",
   "mobile.assets.NameplatePanel.notReadReason.cut_off": "it’s cut off",
   "mobile.assets.NameplatePanel.notReadReason.glare": "glare covers it",
   "mobile.assets.NameplatePanel.notReadReason.covered": "something covers it",
@@ -2013,6 +2110,15 @@ export const mobile = {
     "Requester is only for sites that require sign-in to make a request.",
   "mobile.people.copy.addPerson.problems.requesterAlone":
     "Requester can’t be combined with another role at the same site. Members can already report a problem.",
+  "mobile.people.copy.addPerson.problems.requesterCompanyRole":
+    "{name} is already a member here through their company role. Members can report problems without the Requester role.",
+  "mobile.people.copy.addPerson.problems.companyRoleRequester":
+    "Remove {name}’s Requester role at {site} first.",
+  "mobile.people.copy.addPerson.problems.companyRoleRequesterMore": {
+    one: "Remove {name}’s Requester roles at {site} and 1 other site first.",
+    other:
+      "Remove {name}’s Requester roles at {site} and {count} other sites first.",
+  },
   "mobile.people.copy.addPerson.problems.duplicateSite":
     "Give each site its roles once.",
   "mobile.people.copy.addPerson.problems.emailTaken":
@@ -2185,6 +2291,92 @@ export const mobile = {
   "mobile.shell.copy.sheet.assetTypes": "Asset types",
   "mobile.shell.copy.sheet.audit": "Audit trail",
   "mobile.shell.copy.sheet.ai": "AI settings",
+  "mobile.shell.copy.sheet.labour": "Labour and cost",
+  "mobile.labour.title": "Labour and cost",
+  "mobile.labour.manage": "Manage",
+  "mobile.labour.back": "Back",
+  "mobile.labour.siteCurrency": "{site} · {currency}",
+  "mobile.labour.rates": "Labour rates",
+  "mobile.labour.siteDefault": "Site default rate",
+  "mobile.labour.guestDefault": "Default guest rate",
+  "mobile.labour.guest": "Guest · contractor",
+  "mobile.labour.noRate": "No rate",
+  "mobile.labour.unset": "Not set",
+  "mobile.labour.noPeople":
+    "There are no people or guests listed at this site.",
+  "mobile.labour.scheduled": "{rate} from {date}",
+  "mobile.labour.hourly": "Rate per hour",
+  "mobile.labour.from": "From",
+  "mobile.labour.useDate": "Use date",
+  "mobile.labour.useDefault": "Use default rate",
+  "mobile.labour.save": "Save rate",
+  "mobile.labour.saving": "Saving…",
+  "mobile.labour.cancel": "Cancel",
+  "mobile.labour.rateInvalid":
+    "Enter an hourly rate with up to two decimal places.",
+  "mobile.labour.fixed":
+    "Costs already recorded never change. Pick today or a later date in the site’s time zone.",
+  "mobile.labour.offline":
+    "No connection. Connect to Hum to load settings, save changes or export.",
+  "mobile.labour.refused":
+    "Labour and cost is unavailable with your current access at this site.",
+  "mobile.labour.backdated":
+    "Choose today or a later date in the site’s time zone.",
+  "mobile.labour.personUnavailable":
+    "This person is no longer eligible for a rate at this site.",
+  "mobile.labour.changed":
+    "Labour settings changed since you opened them. Your draft is kept: check it and save again.",
+  "mobile.labour.tryAgain": "Hum couldn’t complete the request. Try again.",
+  "mobile.labour.retry": "Try again",
+  "mobile.labour.loading": "Loading…",
+  "mobile.labour.timeSheets": "Time sheets",
+  "mobile.labour.export": "Export time sheets",
+  "mobile.labour.exportOffline": "Connect to Hum to export",
+  "mobile.labour.people": "People",
+  "mobile.labour.everyone": "Everyone at {site} ({count})",
+  "mobile.labour.through": "Through",
+  "mobile.labour.csvHelp":
+    "CSV, one row per finished time entry, with person, date, work order, category, hours, rate, multiplier and cost. Corrected entries show once, as corrected. Dates are in the site’s time zone.",
+  "mobile.labour.periodInvalid":
+    "Choose a valid start and end date no more than 366 days apart.",
+  "mobile.labour.emptyExport":
+    "There are no finished time entries for this scope. Change the people or dates and try again.",
+  "mobile.labour.shareCsv": "Share CSV",
+  "mobile.labour.exporting": "Preparing…",
+  "mobile.labour.exportDialog": "Share time sheet CSV",
+  "mobile.labour.timeCategories": "Time categories",
+  "mobile.labour.otherCategories": "Other cost categories",
+  "mobile.labour.retired": "Retired",
+  "mobile.labour.retiredHelp":
+    "Not offered for new entries. Entries that already use it keep it.",
+  "mobile.labour.available": "Available",
+  "mobile.labour.status": "Status",
+  "mobile.labour.default": "Default",
+  "mobile.labour.multiplierValue": "× {value}",
+  "mobile.labour.editCategory": "Edit {name}",
+  "mobile.labour.addCategory": "Add category",
+  "mobile.labour.categoryName": "Category name",
+  "mobile.labour.multiplier": "Multiplier",
+  "mobile.labour.normalKept":
+    "Normal is the default time category and always stays available.",
+  "mobile.labour.open": "Who sees labour money",
+  "mobile.labour.openLabel":
+    "Open labour cost to everyone who can read this site",
+  "mobile.labour.openManagers": "Managers and Admins only",
+  "mobile.labour.openEveryone": "Everyone who can read this site",
+  "mobile.labour.visibilityOn":
+    "Site readers can see labour cost. Rates and time sheet exports are limited to Managers and Admins.",
+  "mobile.labour.visibilityOff":
+    "Only Managers and Admins see labour rates and cost. Other readers see totals excluding labour.",
+  "mobile.labour.saveSetting": "Save",
+  "mobile.labour.nameTaken":
+    "A category already uses that name. Pick a different name.",
+  "mobile.labour.keepOther": "Keep at least one other cost category available.",
+  "mobile.labour.categoryInvalid":
+    "Enter a category name of up to 120 characters. Time multipliers must be above 0 and at most 10, with up to two decimal places.",
+  "mobile.labour.stale":
+    "These settings changed while you were editing. Reload the saved settings and reopen the edit.",
+  "mobile.labour.reload": "Reload settings",
   "mobile.ai.title": "AI settings",
   "mobile.ai.manage": "Manage",
   "mobile.ai.back": "Back",
@@ -2322,6 +2514,12 @@ export const mobile = {
     "Left in the backlog · {length}",
   "mobile.work-orders.DraftWeekSheet.EditPlacement.label": "{name} · No crew",
   "mobile.work-orders.DraftWeekSheet.EditPlacement.placeholder": "HH:MM",
+  "mobile.work-orders.time.category": "Time category",
+  "mobile.work-orders.time.moreCategories": "More categories",
+  "mobile.work-orders.time.categoryMultiplier": "{name} ×{multiplier}",
+  "mobile.work-orders.time.stopTimer": "Stop timer",
+  "mobile.work-orders.time.stopAndSave": "Stop and save",
+  "mobile.work-orders.time.timerChanged": "This timer has changed.",
   "mobile.work-orders.HoldSection.PhoneHoldPanel.accessibilityLabel":
     "On hold: {reason}, {duration}, {heldByAt}",
   "mobile.work-orders.HoldSection.PhoneHoldPanel": "On hold",
@@ -2980,6 +3178,10 @@ export const mobile = {
   "mobile.work-orders.copy.workOrderCopy.stoppedAfter.3":
     "Stopped, {seconds} {value}",
   "mobile.work-orders.copy.workOrderCopy.voiceNoteRow": "Voice note, {length}",
+  "mobile.work-orders.copy.workOrderCopy.restrictedRecording":
+    "Recording {length}",
+  "mobile.work-orders.copy.workOrderCopy.recordingPermission":
+    "Only the speaker and the site’s Supervisors, Managers and Admins can play this recording.",
   "mobile.work-orders.copy.workOrderCopy.playVoiceNote":
     "Play voice note, {length}",
   "mobile.work-orders.copy.workOrderCopy.pauseVoiceNote": "Pause voice note",
@@ -3627,6 +3829,34 @@ export const mobile = {
   "mobile.documents.DocumentViewer.pdfPage": "PDF page",
   "mobile.requests.mine.title": "My requests",
   "mobile.requests.mine.empty": "Your sent requests appear here.",
+  "mobile.requests.mine.thisLabel": "This label",
+  "mobile.requests.mine.unread": "Unread update",
+  "mobile.requests.report.title": "Report a problem",
+  "mobile.requests.report.opened": "Opened from QR scan",
+  "mobile.requests.report.openedAt": "Opened from QR scan · {site}",
+  "mobile.requests.report.detailsAfter": "Details show once it sends",
+  "mobile.requests.report.savedFirst":
+    "Saved on this phone first. It sends even with no signal.",
+  "mobile.requests.report.addPhoto": "Add photo",
+  "mobile.requests.report.photosKept": "These photos are still on this phone.",
+  "mobile.requests.report.wordsKept": "Your words are still on this phone.",
+  "mobile.requests.report.sending": "Sending request",
+  "mobile.requests.report.sendFrom": "Send from {time}",
+  "mobile.requests.report.failed": "Couldn’t send the request. Try again.",
+  "mobile.requests.report.labelLimit":
+    "This label has reached its limit of {count} requests an hour. Your draft stays here. Try again from {time}. Urgent or unsafe? Tell your supervisor now.",
+  "mobile.requests.report.personLimit":
+    "You’ve reached this site’s limit of {count} requests an hour. Your draft stays here. Try again from {time}. Urgent or unsafe? Tell your supervisor now.",
+  "mobile.requests.report.networkLimit":
+    "This network has reached its hourly request limit. Your draft stays here. Try again from {time}. Urgent or unsafe? Tell your supervisor now.",
+  "mobile.requests.report.linkFailed":
+    "Couldn’t open the request form in your browser.",
+  "mobile.requests.report.scan": "Scan a label",
+  "mobile.requests.mine.labelPaused":
+    "Requests from this label are paused. Tell your supervisor or the maintenance team.",
+  "mobile.requests.mine.labelRefused":
+    "Hum couldn’t take this request from this label. Your words and photos are still here until you discard them.",
+  "mobile.requests.mine.linkedStatus": "Work order status: {status}",
   "mobile.requests.mine.edit": "Edit what's wrong",
   "mobile.requests.mine.description": "What's wrong?",
   "mobile.requests.mine.entered": "You entered",
@@ -3650,4 +3880,85 @@ export const mobile = {
     "A planner merged this request before your change arrived. A decided request can’t change.",
   "mobile.requests.mine.decidedRejected":
     "A planner rejected this request before your change arrived. A decided request can’t change.",
+  "mobile.work-orders.otherCost.open": "Add other cost",
+  "mobile.work-orders.otherCost.title": "Other cost",
+  "mobile.work-orders.otherCost.add": "Add",
+  "mobile.work-orders.otherCost.description": "What was it for?",
+  "mobile.work-orders.otherCost.amount": "Amount ({currency})",
+  "mobile.work-orders.otherCost.category": "Category",
+  "mobile.work-orders.otherCost.choose": "Choose a category",
+  "mobile.work-orders.otherCost.receipt": "Receipt (optional)",
+  "mobile.work-orders.otherCost.takePhoto": "Take photo",
+  "mobile.work-orders.otherCost.retake": "Retake",
+  "mobile.work-orders.otherCost.remove": "Remove photo",
+  "mobile.work-orders.otherCost.preview": "Receipt photo preview",
+  "mobile.work-orders.otherCost.receiptQueued": "Receipt queued",
+  "mobile.work-orders.otherCost.receiptUnavailable":
+    "This work order can no longer take a receipt. You can remove the photo.",
+  "mobile.work-orders.otherCost.offline":
+    "No signal. This phone sends your cost when it reconnects.",
+  "mobile.work-orders.otherCost.invalid":
+    "Enter a description, an amount with up to two decimal places, and a category.",
+  "mobile.work-orders.otherCost.unavailable":
+    "This cost can’t be added with the current work order or category.",
+  "mobile.work-orders.otherCost.failed":
+    "Hum couldn’t queue your cost. Tap Add to try again.",
+  "mobile.work-orders.otherCost.queued": "Other cost queued",
+  "mobile.inbox.notifications.waitingHeading": "Waiting for you",
+  "mobile.inbox.notifications.feedHeading": "Notifications",
+  "mobile.inbox.notifications.requests": "Requests",
+  "mobile.inbox.notifications.conflicts": "Conflicts and review",
+  "mobile.inbox.notifications.waitingLine": "{count} waiting · oldest {age}",
+  "mobile.inbox.notifications.needReview": {
+    one: "{count} needs review",
+    other: "{count} need review",
+  },
+  "mobile.inbox.notifications.nothingToReview": "Nothing to review",
+  "mobile.inbox.notifications.ageMinutes": "{count} min",
+  "mobile.inbox.notifications.ageHours": "{count} h",
+  "mobile.inbox.notifications.ageDays": "{count} d",
+  "mobile.inbox.notifications.today": "Today",
+  "mobile.inbox.notifications.earlier": "Earlier",
+  "mobile.inbox.notifications.filterAll": "All",
+  "mobile.inbox.notifications.filterUnread": "Unread",
+  "mobile.inbox.notifications.filterMentions": "Mentions",
+  "mobile.inbox.notifications.filterLabel": "Show notifications",
+  "mobile.inbox.notifications.markAllRead": "Mark all read",
+  "mobile.inbox.notifications.updatesLatest":
+    "{count} updates · latest: {what}",
+  "mobile.inbox.notifications.updatesWithin": "{count} updates within {span}",
+  "mobile.inbox.notifications.minutes": {
+    one: "{count} minute",
+    other: "{count} minutes",
+  },
+  "mobile.inbox.notifications.hum": "Hum",
+  "mobile.inbox.notifications.whoRole": "{name}, {role}",
+  "mobile.inbox.notifications.unread": "Unread",
+  "mobile.inbox.notifications.showUpdates": "Show the updates",
+  "mobile.inbox.notifications.hideUpdates": "Hide the updates",
+  "mobile.inbox.notifications.nounWorkOrder": "Work order",
+  "mobile.inbox.notifications.nounFlag": "Equipment flag",
+  "mobile.inbox.notifications.nounDocument": "Document",
+  "mobile.inbox.notifications.nounRequest": "Request",
+  "mobile.inbox.notifications.nounAsset": "Asset",
+  "mobile.inbox.notifications.emptyTitle": "You’re up to date",
+  "mobile.inbox.notifications.emptyBody":
+    "Work assigned to you, mentions and changes to your work orders show here.",
+  "mobile.inbox.notifications.offline":
+    "Showing what this phone had at {time}. New notifications come when it reconnects.",
+  "mobile.inbox.notifications.offlineNothingSaved":
+    "New notifications come when it reconnects.",
+  "mobile.inbox.notifications.errorTitle": "Notifications didn’t load",
+  "mobile.inbox.notifications.errorBody": "Showing the ones this phone saved.",
+  "mobile.inbox.notifications.tryAgain": "Try again",
+  "mobile.inbox.notifications.snackbar":
+    "Couldn’t refresh. Showing what this phone saved.",
+  "mobile.inbox.notifications.loading": "Loading notifications",
+  "mobile.inbox.notifications.fetchingTitle": "{code} isn’t on this phone yet",
+  "mobile.inbox.notifications.fetchingBody":
+    "Hum is fetching it. It opens here by itself when it arrives.",
+  "mobile.inbox.notifications.fetchingPill": "Fetching · {code}",
+  "mobile.inbox.notifications.fetchingWord": "Fetching",
+  "mobile.inbox.notifications.backToInbox": "Back to Inbox",
+  "mobile.inbox.notifications.inbox": "Inbox",
 } as const satisfies Catalog;

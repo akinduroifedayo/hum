@@ -32,6 +32,14 @@ import type { Assets } from "../locations/useAssets.ts";
 import type { Locations } from "../locations/useLocations.ts";
 import { locationsCopy as words } from "../locations-copy.ts";
 import type { NodeId, Tree } from "../locations-model.ts";
+import {
+  AssetMeters,
+  MeterHeaderActions,
+  MeterPage,
+  MeterTasks,
+  meterTitle,
+} from "../meters/MeterScreens.tsx";
+import type { Meters } from "../meters/useMeters.ts";
 import { nameplateCopy as plateWords } from "../nameplate-copy.ts";
 import { Icon } from "./Icon.tsx";
 
@@ -111,9 +119,12 @@ export function WorkSheet({
   labels,
   onFlag,
   assetWork,
+  assetCost,
   assetDocuments,
   locationDocuments,
   mainPhoto,
+  meters,
+  compactAssetView,
 }: {
   siteName: string;
   siteCode: string;
@@ -144,15 +155,23 @@ export function WorkSheet({
     near_asset_id: string | null;
   }) => void;
   assetWork?: (asset: AssetRow) => ReactNode;
+  assetCost?: (asset: AssetRow) => ReactNode;
   assetDocuments?: (asset: AssetRow) => ReactNode;
   locationDocuments?: (locationId: string) => ReactNode;
   mainPhoto?: MainPhotoAccess;
+  meters: Meters;
+  compactAssetView?: Meters["tab"];
 }) {
   const { state, dispatch, editable, startAdd } = locations;
   const { load, selected, edit, notice } = state;
   const tree = load.kind === "loaded" ? load.tree : null;
   const asset = assets.activeAsset;
   const form = assets.form;
+  const meter = meters.selected;
+  const meterProps = asset
+    ? { asset, meters, timeZone: assets.timeZone }
+    : null;
+  const compactView = !meter && !form && asset ? compactAssetView : undefined;
   const crumbs = crumbsFor(tree, siteName, selected, assets);
   const [savingTarget, setSavingTarget] = useState(form);
   const [aiMarks, setAiMarks] = useState<{
@@ -164,21 +183,31 @@ export function WorkSheet({
   const saving = form !== null && savingTarget === form;
   const sheet = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const recordId = asset ? `asset:${asset.id}` : `location:${selected ?? ""}`;
+  const recordId = meter
+    ? `meter:${meter.id}`
+    : asset
+      ? `asset:${asset.id}`
+      : `location:${selected ?? ""}`;
   useLayoutEffect(() => {
     void recordId;
     sheet.current?.scrollTo(0, 0);
     body.current?.scrollTo(0, 0);
   }, [recordId]);
+  const compactTab = rail ? (meter ? meters.tab : compactView) : undefined;
+  useLayoutEffect(() => {
+    if (compactTab) sheet.current?.scrollTo(0, 0);
+  }, [compactTab]);
   const mayEditAsset =
     assets.editable &&
     assets.activeDetail?.ok &&
     assets.activeDetail.value.may_edit;
   const openLocation = (id: NodeId) => {
+    meters.closeMeter();
     assets.openLocation(id);
     body.current?.scrollTo(0, 0);
   };
   const openAsset = (row: AssetRow) => {
+    meters.closeMeter();
     assets.openAsset(row);
     body.current?.scrollTo(0, 0);
   };
@@ -251,9 +280,11 @@ export function WorkSheet({
           </button>
         ) : null}
         <nav aria-label={words.breadcrumb} className="loc-crumbs-nav">
-          <ol className="sheet-crumbs is-chevron loc-crumbs">
+          <ol
+            className={`sheet-crumbs is-chevron loc-crumbs${meter ? " meter-crumbs" : ""}`}
+          >
             {crumbs.shown.map((c, i) => {
-              const last = i === crumbs.shown.length - 1;
+              const last = !meter && i === crumbs.shown.length - 1;
               return (
                 <li
                   key={c.id ?? ""}
@@ -284,6 +315,13 @@ export function WorkSheet({
                 </li>
               );
             })}
+            {meter ? (
+              <li aria-current="page">
+                <span className="loc-crumb" title={meterTitle(meters)}>
+                  {meterTitle(meters)}
+                </span>
+              </li>
+            ) : null}
           </ol>
         </nav>
         {form ? (
@@ -317,6 +355,8 @@ export function WorkSheet({
                   : assetWords.save}
             </button>
           </div>
+        ) : meter ? (
+          <MeterHeaderActions meters={meters} />
         ) : asset ? (
           <div key="asset-actions" className="loc-actions asset-header-actions">
             {printButton}
@@ -407,10 +447,15 @@ export function WorkSheet({
           </div>
         ) : null}
       </header>
+      {(meter || compactView) && rail ? rail : null}
       <div
         className="loc-body"
         ref={body}
-        key={asset?.id ?? selected ?? "site"}
+        key={recordId}
+        hidden={
+          !!(meter && rail && meters.tab !== "overview") ||
+          !!(compactView && compactView !== "overview")
+        }
       >
         {notice ? (
           <div className="sites-banner loc-banner" role="alert">
@@ -498,6 +543,8 @@ export function WorkSheet({
               )
             }
           />
+        ) : meter && meterProps ? (
+          <MeterPage {...meterProps} />
         ) : asset ? (
           <AssetPage
             key={asset.id}
@@ -506,6 +553,12 @@ export function WorkSheet({
             labelSelection={labels?.selection}
             documents={assetDocuments?.(asset)}
             work={assetWork?.(asset)}
+            cost={assetCost?.(asset)}
+            meters={
+              meters.actions.read && meterProps ? (
+                <AssetMeters {...meterProps} />
+              ) : null
+            }
             mainPhoto={mainPhoto}
           />
         ) : load.kind === "loading" ? (
@@ -586,7 +639,8 @@ export function WorkSheet({
           />
         ) : null}
       </div>
-      {rail}
+      {!meter && !compactView ? rail : null}
+      {meterProps ? <MeterTasks {...meterProps} /> : null}
       <AssetDialogs assets={assets} notify={notify} />
     </main>
   );

@@ -231,6 +231,11 @@ describe("a Requester's phone keeps their work orders' status (#287, call 4)", (
     assert.deepEqual(refused.body, { error: "cursor_refused", sites: [site] });
 
     const fresh = await pull("Requester");
+    assert.equal(
+      typeof rowsOf(fresh.body, "request").find(({ id }) => id === request)
+        ?.requester_update_id,
+      "string",
+    );
     assert.deepEqual(rowsOf(fresh.body, "request_work_order"), [
       {
         id: workOrder,
@@ -274,5 +279,68 @@ describe("a Requester's phone keeps their work orders' status (#287, call 4)", (
     const res = await pull("Requester");
     const ids = rowsOf(res.body, "request_work_order").map((w) => w.id);
     assert.ok(!ids.includes(order.body.work_order.id));
+  });
+});
+
+describe("a Requester only pulls update marks for visible messages", () => {
+  it("adds a mark on the next pull and removes it when the message is withdrawn", async () => {
+    const request = await sent("location", building);
+    const before = await pull("Requester");
+    const message = {
+      table: "request",
+      record: request,
+      body: "We will inspect this today",
+    };
+    const planner = tokens.get("Planner");
+    const internalId = randomUUID();
+    const messageId = randomUUID();
+    assert.equal(
+      (
+        await call("POST", "/api/comments", planner, {
+          ...message,
+          id: internalId,
+          to_requester: false,
+        })
+      ).status,
+      201,
+    );
+    assert.equal(
+      (
+        await call("POST", "/api/comments", planner, {
+          ...message,
+          id: messageId,
+          to_requester: true,
+        })
+      ).status,
+      201,
+    );
+    const next = await pull("Requester", { [site]: cursorOf(before.body) });
+    const messages = rowsOf(next.body, "comment_version");
+    assert.equal(
+      messages.some(({ comment_id }) => comment_id === internalId),
+      false,
+    );
+    assert.equal(
+      typeof messages.find(({ comment_id }) => comment_id === messageId)
+        ?.requester_update_id,
+      "string",
+    );
+
+    assert.equal(
+      (
+        await call("POST", `/api/comments/${messageId}/versions`, planner, {
+          id: randomUUID(),
+          kind: "withdraw",
+        })
+      ).status,
+      201,
+    );
+    const withdrawn = await pull("Requester", { [site]: cursorOf(next.body) });
+    assert.equal(
+      rowsOf(withdrawn.body, "comment_version").find(
+        ({ comment_id }) => comment_id === messageId,
+      )?.requester_update_id,
+      null,
+    );
   });
 });

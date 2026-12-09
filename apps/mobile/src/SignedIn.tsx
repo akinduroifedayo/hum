@@ -7,15 +7,21 @@ import {
   CODE_MESSAGES,
   currentRole,
   currentSite,
+  DEFAULT_SITE_REQUESTS,
   defaultPrioritySetting,
   flagsHeld,
   GUEST_WORK_ACTIONS,
   type InviteGuestRequest,
   type LabelRecord,
+  type LabelRef,
+  labelLink,
   labelRecordsUnder,
+  labelToken,
   mayHere,
+  notificationSettingsCopy,
   pickableAssetTypes,
   type Role,
+  readScannedLabel,
   roles,
   type SessionLoss,
   sessionFromView,
@@ -36,7 +42,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Alert, AppState, StyleSheet, View } from "react-native";
+import { Alert, AppState, Linking, StyleSheet, View } from "react-native";
 import { AiSettingsScreen } from "./ai/AiSettingsScreen";
 import { AssetTypesScreen } from "./asset-types/AssetTypesScreen";
 import { assetTypesApi } from "./asset-types/api.ts";
@@ -71,6 +77,7 @@ import type { AuditEntryView } from "./audit/types.ts";
 import type { AuditAccess } from "./audit/ui";
 import { authApi } from "./auth/api.ts";
 import { firstRun, noSite, signOut } from "./auth/copy.ts";
+import { newDeviceId } from "./auth/device-id.ts";
 import type { Profile } from "./auth/profile.ts";
 import {
   credentialFetch,
@@ -88,11 +95,16 @@ import {
 import {
   deviceId as loadDeviceId,
   markRecordingOffline,
+  phoneRequestReadMarks,
   phoneVoicePreference,
   wasRecordingOffline,
 } from "./auth/storage.ts";
 import { AuthFrame, PrimaryButton } from "./auth/ui";
 import { type PhoneCommentAccess, PhoneComments } from "./comments/Thread";
+import { AssetCostRollup } from "./cost/AssetCostRollup";
+import { costApi } from "./cost/api.ts";
+import { CostPanel } from "./cost/CostPanel";
+import { timeApi } from "./cost/time-api.ts";
 import { DocumentsAccess } from "./documents/DocumentsEntry";
 import { documentKeeper } from "./documents/document-shelf.ts";
 import { assetFlagsOf, flagPhotoSource } from "./flags/api.ts";
@@ -112,6 +124,7 @@ import { phoneFlagTip } from "./flags/tip-storage.ts";
 import {
   clashesOf,
   decisionFields,
+  hasInbox,
   inboxOf,
   lateOf,
   type RecentChoices,
@@ -119,6 +132,11 @@ import {
   reviewOf,
   settleFields,
 } from "./inbox/model.ts";
+import {
+  NotificationSettingsMenu,
+  NotificationSettingsScreen,
+} from "./inbox/NotificationSettingsScreen";
+import { useNotifications } from "./inbox/useNotifications.ts";
 import { lookUpLabel } from "./labels/api.ts";
 import { labelCopy as labelWords } from "./labels/copy.ts";
 import { EditCode } from "./labels/EditCode";
@@ -127,26 +145,43 @@ import {
   type LabelVia,
   matchOutcome,
   type OpenedLabel,
-  type PhoneLabelOutcome,
   savedMatches,
   scanOnPhone,
   serverScan,
 } from "./labels/lookup.ts";
 import { PrintScreen } from "./labels/PrintScreen";
 import { type PhonePrint, printRecord } from "./labels/print.ts";
-import { ScanScreen } from "./labels/ScanScreen";
+import { type ScanResolution, ScanScreen } from "./labels/ScanScreen";
+import { LabourSettingsScreen } from "./labour/LabourSettingsScreen";
 import type { AssetsData } from "./locations/AssetsTab";
 import { refusalText } from "./locations/copy.ts";
 import { editLocations, locationsOf } from "./locations/store.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
-import { MyRequests, ownRequests } from "./requests/MyRequests";
+import {
+  MyRequests,
+  MyRequestsEntry,
+  ownRequests,
+  type PhoneMyRequests,
+} from "./requests/MyRequests";
 import {
   requestsOf,
   decisionFields as triageDecisionFields,
 } from "./requests/model.ts";
+import { queuedRequests, resumeRequestSends } from "./requests/offline.ts";
+import { placeOf, requestLabels } from "./requests/place.ts";
+import {
+  type ReportNotice,
+  ReportProblemSheet,
+} from "./requests/ReportProblemSheet";
 import type { PhoneRequests } from "./requests/RequestsSection";
+import {
+  type RequesterReportSeed,
+  requesterReportApi,
+} from "./requests/report-api.ts";
+import { prepareReportPhotos } from "./requests/report-media.ts";
+import { requestUpdates } from "./requests/unread.ts";
 import { useSuggestions } from "./requests/useSuggestions.ts";
 import type { StoreStatus } from "./shell/copy";
 import { DevGroup } from "./shell/DevGroup";
@@ -179,6 +214,8 @@ import {
 } from "./work-orders/guest-invite.ts";
 import { attachFile, deleteFile, readPart } from "./work-orders/media-files.ts";
 import { emptySchedule } from "./work-orders/model.ts";
+import { addOtherCost, otherCostChoices } from "./work-orders/other-cost.ts";
+import { peaksApi } from "./work-orders/peaks-api.ts";
 import {
   changeReadiness,
   closeOutDraftShown,
@@ -198,6 +235,7 @@ import {
   editWorkOrder,
   eventsOf,
   holdReasonsOf,
+  labourSettingOf,
   lateCloseOutShown,
   logTime,
   moveWithCloseOut,
@@ -273,6 +311,9 @@ export function SignedIn({
   const [role, setRole] = useState<Role | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [screen, setScreen] = useState<ManageOverlay | null>(null);
+  const [notificationBack, setNotificationBack] = useState<"settings" | null>(
+    null,
+  );
   const [auditRecord, setAuditRecord] = useState<RecordPick | null>(null);
   const [labelScreen, setLabelScreen] = useState<
     | {
@@ -281,6 +322,7 @@ export function SignedIn({
         initial: readonly LabelRecord[];
       }
     | { kind: "scan" }
+    | { kind: "report"; id: string; report: RequesterReportSeed }
     | { kind: "code"; record: LabelRecord }
     | null
   >(null);
@@ -307,6 +349,9 @@ export function SignedIn({
   const [revision, setRevision] = useState(0);
   const refresh = useRef(() => {});
   const askAgain = useRef(() => {});
+  const reportSends = useRef<ReturnType<typeof resumeRequestSends> | null>(
+    null,
+  );
   const recentChoices = useRef<RecentChoices>(new Map());
   const lane = useRef<SyncLane | null>(null);
   const linkUp = useRef(!networkDown);
@@ -364,6 +409,14 @@ export function SignedIn({
       token: () => token,
       fetch: credentialFetch(server, devBuild),
     });
+    const reports = resumeRequestSends(
+      opened,
+      personId,
+      requesterReportApi(server, token).send,
+      () => started.sync(),
+      lost,
+    );
+    reportSends.current = reports;
     const started = syncLane({
       store: opened,
       transport,
@@ -384,6 +437,11 @@ export function SignedIn({
         if (live) {
           keepPictures();
           keptDocuments.refresh();
+          void reports
+            .afterSync()
+            .catch((err: unknown) =>
+              console.error("could not resume saved request:", err),
+            );
         }
       },
       onLost: lost,
@@ -458,6 +516,8 @@ export function SignedIn({
 
     return () => {
       live = false;
+      reports.stop();
+      reportSends.current = null;
       // Audit answers live only as long as this person's session here (#74).
       auditMemory.clear();
       keptDocuments.stop();
@@ -505,7 +565,11 @@ export function SignedIn({
         ).flatMap((g) =>
           g.rows.flatMap((r) => (r.kind === "screen" ? [r.id] : [])),
         );
-  const lostScreen = screen !== null && !offered.some((id) => id === screen);
+  const lostScreen =
+    screen !== null &&
+    !offered.some(
+      (id) => id === (screen === "notifications" ? "settings" : screen),
+    );
   useEffect(() => {
     if (lostScreen) setScreen(null);
   }, [lostScreen]);
@@ -559,10 +623,24 @@ export function SignedIn({
           },
     [ready, mayReadRecords, siteId, revision, held.join(), personId],
   );
+  // The notification feed (#409), kept here so the Inbox badge counts on every tab.
+  const notifications = useNotifications({
+    server,
+    token,
+    personId,
+    siteId,
+    enabled: session !== null && !guest && hasInbox(held),
+    online: connection === "online" && !networkDown,
+    syncedAt: profile.syncedAt,
+  });
   const [thisDevice, setThisDevice] = useState("");
   useEffect(() => {
     loadDeviceId().then(setThisDevice, () => {});
   }, []);
+  // Money is read live per session and kept in memory only (#416); a new
+  // token or server makes a new reader so old answers can't land.
+  const costReader = useMemo(() => costApi(server, token), [server, token]);
+  const timeReader = useMemo(() => timeApi(server, token), [server, token]);
   const typesScope = `${server}|${personId}|${siteId}`;
   const typeCache = useMemo(
     () => (siteId ? phoneTypesCache({ server, personId, siteId }) : null),
@@ -939,12 +1017,39 @@ export function SignedIn({
       : null,
   };
 
-  if (!session)
+  const opened = store.current;
+  const onLocalWrite = () => {
+    if (!opened) return;
+    setStoreStatus({ status: "ready", pending: pendingOf(opened) });
+    setRevision((r) => r + 1);
+    lane.current?.sync();
+  };
+  if (!session) {
+    const queued = opened ? queuedRequests(opened, null, new Set()) : [];
     return (
       <ShellProvider platform={platform}>
-        <NoSite onSignOut={confirmSignOut} />
+        <ShellStatusProvider
+          status={liveStatus({
+            ...syncStatus,
+            syncedAt: profile.syncedAt,
+            now: Date.now(),
+            needsReview: queued.filter(
+              (report) => report.sync === "needs_review",
+            ).length,
+          })}
+        >
+          <NoSite
+            onSignOut={confirmSignOut}
+            reports={
+              opened && queued.length
+                ? { store: opened, siteId: null, queued, onWrite: onLocalWrite }
+                : null
+            }
+          />
+        </ShellStatusProvider>
       </ShellProvider>
     );
+  }
   const shown = __DEV__ && role ? previewAs(role, session) : session;
   const typesSite = currentSite(session);
 
@@ -964,13 +1069,6 @@ export function SignedIn({
     if (!onDevice) refresh.current();
     return true;
   };
-  const opened = store.current;
-  const onLocalWrite = () => {
-    if (!opened) return;
-    setStoreStatus({ status: "ready", pending: pendingOf(opened) });
-    setRevision((r) => r + 1);
-    lane.current?.sync();
-  };
   const myRequestSite = currentSite(shown);
   const myRequestRoles = shown.rolesAt[myRequestSite.code] ?? [];
   const requester = myRequestRoles.includes("Requester");
@@ -982,6 +1080,24 @@ export function SignedIn({
     opened && mayShowMyRequests
       ? ownRequests(opened, myRequestSite.id, personId)
       : null;
+  const myQueuedRequests =
+    opened && !shown.guest
+      ? queuedRequests(
+          opened,
+          myRequestSite.id,
+          new Set(shown.sites.map(({ id }) => id)),
+        )
+      : [];
+  const requestRead = phoneRequestReadMarks(server, personId);
+  const myRequestUpdates =
+    opened && requester
+      ? requestUpdates(opened, myRequestSite.id, personId)
+      : null;
+  const unreadRequests = new Set(
+    [...(myRequestUpdates ?? [])]
+      .filter(([id, updates]) => requestRead.unread(id, updates))
+      .map(([id]) => id),
+  );
   const openRecord = (
     record: LabelRecord,
     via: LabelVia,
@@ -1022,8 +1138,43 @@ export function SignedIn({
     setPendingScan(null);
     setLabelScreen(null);
   };
+  const reportApi = requesterReportApi(server, token);
+  const reportFromPhone = (ref: LabelRef): RequesterReportSeed | null => {
+    if (!opened || session.guest) return null;
+    const sites = session.sites.filter(({ code }) =>
+      session.rolesAt[code]?.includes("Requester"),
+    );
+    for (const site of sites) {
+      const labels = requestLabels(opened, site.id);
+      const label = labels.get(ref.id);
+      if (!label || label.kind !== ref.kind || label.deleted) continue;
+      return {
+        ref,
+        siteId: site.id,
+        siteName: site.name,
+        place: placeOf(labels, ref.id),
+        photoLimit: requestPhotoLimit(site.id),
+        paused: label.paused,
+      };
+    }
+    if (!sites.some((site) => site.id === myRequestSite.id)) return null;
+    return {
+      ref,
+      siteId: myRequestSite.id,
+      siteName: null,
+      place: null,
+      photoLimit: requestPhotoLimit(myRequestSite.id),
+      paused: false,
+    };
+  };
+  const requestPhotoLimit = (id: string): number => {
+    const value = opened?.record("site", id)?.data.request_photo_limit;
+    return typeof value === "number"
+      ? value
+      : DEFAULT_SITE_REQUESTS.request_photo_limit;
+  };
   /** A scanned QR code: saved records first, then Hum when there's a connection. */
-  const resolveScan = async (text: string): Promise<PhoneLabelOutcome> => {
+  const resolveScan = async (text: string): Promise<ScanResolution> => {
     if (!opened) return { outcome: "offline_miss" };
     const local = scanOnPhone({
       text,
@@ -1033,17 +1184,159 @@ export function SignedIn({
       openSiteId: currentSite(session).id,
       online: connection === "online",
     });
+    if (local.outcome === "offline_miss") {
+      const ref = readScannedLabel(text, server);
+      const report = ref && reportFromPhone(ref);
+      return report ? { outcome: "requester_report", report } : local;
+    }
     if (local.outcome !== "ask_server") return local;
     const answer = await lookUpLabel(server, token, local.ref);
-    if (answer.kind === "ok")
-      return serverScan(answer.value, session, currentSite(session).id);
+    if (answer.kind === "ok") {
+      const scanned = serverScan(
+        answer.value,
+        session,
+        currentSite(session).id,
+      );
+      if (scanned.outcome !== "no_access" && scanned.outcome !== "unknown")
+        return scanned;
+      const found = await reportApi.label(local.ref);
+      if (found.kind === "ok") {
+        const label = found.value;
+        if (label.outcome === "public_form")
+          return { outcome: "public_request", ref: local.ref };
+        if (
+          label.outcome === "requester_form" ||
+          label.outcome === "requester_paused"
+        ) {
+          return {
+            outcome: "requester_report",
+            report: {
+              ref: local.ref,
+              siteId: label.siteId,
+              siteName: label.form.site,
+              place: label.form.place,
+              photoLimit: label.form.photo_limit,
+              paused: label.outcome === "requester_paused",
+            },
+          };
+        }
+      }
+      if (found.kind === "unreachable") {
+        const report = reportFromPhone(local.ref);
+        if (report) return { outcome: "requester_report", report };
+      }
+      if (
+        found.kind === "refused" &&
+        (found.error.error === "signed_out" ||
+          found.error.error === "session_ended")
+      )
+        onLost(found.error.error);
+      return scanned;
+    }
     if (
       answer.kind === "refused" &&
       (answer.error.error === "signed_out" ||
         answer.error.error === "session_ended")
     )
       onLost(answer.error.error);
+    if (answer.kind === "unreachable") {
+      const report = reportFromPhone(local.ref);
+      if (report) return { outcome: "requester_report", report };
+    }
     return { outcome: "offline_miss" };
+  };
+  const sendReport = async (
+    id: string,
+    report: RequesterReportSeed,
+    description: string,
+    photos: readonly string[],
+  ): Promise<ReportNotice | null> => {
+    const site = session.sites.find(({ id }) => id === report.siteId);
+    if (!opened || !site || !session.rolesAt[site.code]?.includes("Requester"))
+      return { tone: "redline", body: t("mobile.requests.mine.labelRefused") };
+    if (photos.length > report.photoLimit)
+      return {
+        tone: "redline",
+        body: t("mobile.requests.mine.photoLimit", {
+          count: photos.length,
+          limit: report.photoLimit,
+        }),
+      };
+
+    const prepared = await prepareReportPhotos(server, personId, photos, {
+      name: site.name,
+      time_zone: site.time_zone,
+      max_file_bytes: siteMediaOf(opened.record("site", site.id)?.data)
+        .max_file_bytes,
+    });
+    if ("problem" in prepared)
+      return { tone: "redline", body: prepared.problem };
+    const label = labelToken(report.ref);
+    const localReport = { label_token: label, description };
+    let saved = false;
+    try {
+      const sends = reportSends.current;
+      if (store.current !== opened || !sends) return null;
+      if (offlineAtEdit.current && !opened.requestCopyRefused(id)) {
+        opened.saveRequest(site.id, id, prepared.photos, localReport);
+        saved = true;
+        onLocalWrite();
+        return null;
+      }
+      opened.keepRequestCopy(site.id, id, localReport, prepared.photos);
+      saved = true;
+      const pending = opened.pendingRequest(id);
+      if (!pending) throw new Error("Saved request missing");
+      const reply = await sends.postCopy(pending);
+      if (store.current !== opened) return null;
+      if (reply.kind === "refused") {
+        const failure = reply.error;
+        if (
+          failure.error === "signed_out" ||
+          failure.error === "session_ended"
+        ) {
+          return { tone: "redline", body: t("mobile.requests.report.failed") };
+        }
+        onLocalWrite();
+        if (failure.error === "no_access")
+          return {
+            tone: "redline",
+            body: t("mobile.requests.mine.labelRefused"),
+          };
+        if (failure.error === "paused")
+          return {
+            tone: "redline",
+            body: t("mobile.requests.mine.labelPaused"),
+          };
+        if (
+          failure.error === "label_limit" ||
+          failure.error === "device_limit" ||
+          failure.error === "network_limit"
+        ) {
+          const deadline = new Date(failure.free_at);
+          const time = deadline.toLocaleTimeString([], {
+            hour: "numeric",
+            minute: "2-digit",
+            timeZone: site.time_zone,
+          });
+          const body =
+            failure.error === "network_limit"
+              ? t("mobile.requests.report.networkLimit", { time })
+              : t(
+                  failure.error === "label_limit"
+                    ? "mobile.requests.report.labelLimit"
+                    : "mobile.requests.report.personLimit",
+                  { count: failure.limit, time },
+                );
+          return { tone: "amber", body, time, retryAt: deadline.getTime() };
+        }
+        return { tone: "redline", body: t("mobile.requests.report.failed") };
+      }
+      onLocalWrite();
+      return null;
+    } finally {
+      if (!saved) prepared.discard();
+    }
   };
   /**
    * Makes the PDF on the phone, queues the print's record in the outbox (it
@@ -1318,6 +1611,18 @@ export function SignedIn({
           orders: workOrderData.orders,
           subTypes,
           eventsOf: (id) => eventsOf(opened, id, workOrderData.pending),
+          costOf: (id, revision) => (
+            <CostPanel
+              key={`${held.join("|")}#${id}`}
+              refreshKey={`${profile.syncedAt}/${revision}`}
+              api={costReader}
+              scope={
+                siteId ? { record: "work_order", id, siteId, personId } : null
+              }
+              timeZone={currentSite(session).time_zone}
+              online={connection === "online" && !networkDown}
+            />
+          ),
           assets: assetNodes,
           assetTypes: types ?? [],
           places: nodes.map((node) => ({
@@ -1348,6 +1653,8 @@ export function SignedIn({
             written(changeReadiness(opened, id, command)),
           holds: workOrderData.holds,
           holdReasons: holdReasonsOf(opened, currentSite(session).id).reasons,
+          timeCategories: labourSettingOf(opened, currentSite(session).id)
+            .categories,
           timeSheetOf: (id, nowIso) =>
             timeSheetOf(opened, id, workOrderData.holds, nowIso),
           putOnHold: (order, reasonKey, note) =>
@@ -1364,6 +1671,19 @@ export function SignedIn({
           },
           logTime: (order, entry) =>
             written(logTime(opened, order, personId, entry)),
+          time: guest ? null : timeReader,
+          otherCost: {
+            currency: currentSite(shown).currency,
+            categories: otherCostChoices(opened, currentSite(shown).id),
+            add: (order, input) =>
+              written(
+                addOtherCost(opened, order, input, new Date().toISOString(), {
+                  id: personId,
+                  roles: workRoles,
+                  crews: schedule.crews,
+                }),
+              ),
+          },
           personName: session.person.name,
           downtime: {
             record: (input) => {
@@ -1411,7 +1731,7 @@ export function SignedIn({
             guest,
             personId,
             limit: fileLimit(opened),
-            attach: async (id, taken) => {
+            attach: async (id, taken, draft) => {
               const result = await attachFile(
                 opened,
                 server,
@@ -1422,6 +1742,7 @@ export function SignedIn({
                   workOrderId: id,
                 },
                 fileLimit(opened),
+                draft,
               );
               if (
                 result.ok &&
@@ -1446,6 +1767,10 @@ export function SignedIn({
                     },
                   }
                 : null,
+            peaks: (id) =>
+              mayCarryCredentials(server, devBuild)
+                ? peaksApi(server, token)(id)
+                : Promise.resolve(null),
           },
           checklist: {
             read: (order) =>
@@ -1761,39 +2086,71 @@ export function SignedIn({
             onSignOut={confirmSignOut}
             onRetrySync={() => lane.current?.sync("try-again")}
             locations={locations}
+            assetCost={
+              siteId
+                ? (id, openOrder) => (
+                    <AssetCostRollup
+                      key={`${held.join("|")}#${siteId}/${personId}/${id}`}
+                      api={costReader}
+                      asset={{ id, name: flagTree.get(id)?.name ?? "" }}
+                      siteId={siteId}
+                      personId={personId}
+                      timeZone={currentSite(session).time_zone}
+                      online={connection === "online" && !networkDown}
+                      onOpenWorkOrder={openOrder}
+                      hasWorkOrder={(id) =>
+                        workOrders?.orders.some((order) => order.id === id) ??
+                        false
+                      }
+                      tree={{
+                        children: (of) => flagTree.children(of),
+                        parents: (of) => flagTree.parents(of),
+                        name: (of) => flagTree.get(of)?.name ?? "",
+                      }}
+                    />
+                  )
+                : undefined
+            }
             flags={flags}
             workOrders={workOrders}
             ownRequests={
-              opened && myRequests && (requester || myRequests.length > 0) ? (
-                <MyRequests
-                  key={myRequestSite.id}
-                  store={opened}
-                  requests={myRequests}
-                  server={server}
-                  canEdit={requester}
-                  photoLimit={
-                    typeof photoLimit === "number" ? photoLimit : null
+              opened &&
+              (requester || myRequests?.length || myQueuedRequests.length)
+                ? {
+                    store: opened,
+                    siteId: myRequestSite.id,
+                    requests: myRequests ?? [],
+                    queued: myQueuedRequests,
+                    unread: unreadRequests,
+                    onRead: (id) => {
+                      if (!unreadRequests.has(id)) return;
+                      requestRead.markRead(id, myRequestUpdates?.get(id) ?? []);
+                      setRevision((value) => value + 1);
+                    },
+                    server,
+                    canEdit: requester,
+                    photoLimit:
+                      typeof photoLimit === "number" ? photoLimit : null,
+                    onWrite: onLocalWrite,
+                    onPhoto: async (requestId, uri) => {
+                      const result = await attachFile(
+                        opened,
+                        server,
+                        personId,
+                        {
+                          requestId,
+                          uri,
+                          kind: "photo",
+                          durationMs: null,
+                          siteId: myRequestSite.id,
+                        },
+                        fileLimit(opened),
+                      );
+                      if (result.ok) onLocalWrite();
+                      return result.ok ? null : result.problem;
+                    },
                   }
-                  onWrite={onLocalWrite}
-                  onPhoto={async (requestId, uri) => {
-                    const result = await attachFile(
-                      opened,
-                      server,
-                      personId,
-                      {
-                        requestId,
-                        uri,
-                        kind: "photo",
-                        durationMs: null,
-                        siteId: myRequestSite.id,
-                      },
-                      fileLimit(opened),
-                    );
-                    if (result.ok) onLocalWrite();
-                    return result.ok ? null : result.problem;
-                  }}
-                />
-              ) : null
+                : null
             }
             keptPhotos={
               opened
@@ -1810,6 +2167,24 @@ export function SignedIn({
             inbox={{
               data: inbox,
               requests,
+              feed:
+                !guest && hasInbox(held)
+                  ? {
+                      ...notifications,
+                      online: connection === "online" && !networkDown,
+                      recordOnPhone: (table, id) => {
+                        const found = store.current?.record(table, id);
+                        return (
+                          found !== undefined && found.data.deleted_at == null
+                        );
+                      },
+                      fetchRecord: () => refresh.current(),
+                      openSettings: () => {
+                        setNotificationBack(null);
+                        setScreen("notifications");
+                      },
+                    }
+                  : undefined,
               deviceId: thisDevice,
               nameOf: (id) =>
                 placeNames.get(id) ??
@@ -1970,9 +2345,47 @@ export function SignedIn({
               onClose={() => setScreen(null)}
             />
           ) : null}
+          {visibleManageScreen === "settings" ? (
+            <NotificationSettingsMenu
+              onOpen={() => {
+                setNotificationBack("settings");
+                setScreen("notifications");
+              }}
+              onClose={() => setScreen(null)}
+            />
+          ) : null}
+          {visibleManageScreen === "notifications" ? (
+            <NotificationSettingsScreen
+              key={`${server}|${personId}|${currentSite(session).id}`}
+              server={server}
+              token={token}
+              siteId={currentSite(session).id}
+              timeZone={currentSite(session).time_zone}
+              online={connection === "online" && !networkDown}
+              returnLabel={
+                notificationBack
+                  ? notificationSettingsCopy.settings
+                  : notificationSettingsCopy.back
+              }
+              onClose={() => setScreen(notificationBack)}
+              onLost={onLost}
+            />
+          ) : null}
           {visibleManageScreen === "ai" ? (
             <AiSettingsScreen
               key={currentSite(session).id}
+              site={currentSite(session)}
+              server={server}
+              token={token}
+              connection={networkDown ? "offline" : connection}
+              onChanged={() => refresh.current()}
+              onLost={onLost}
+              onClose={() => setScreen(null)}
+            />
+          ) : null}
+          {visibleManageScreen === "labour" ? (
+            <LabourSettingsScreen
+              key={`${currentSite(session).id}|${personId}|${held.join(",")}`}
               site={currentSite(session)}
               server={server}
               token={token}
@@ -2047,7 +2460,31 @@ export function SignedIn({
                 if (site && openSite(site.code))
                   openRecord(record, via, siteId);
               }}
+              onReport={(report) =>
+                setLabelScreen({ kind: "report", id: newDeviceId(), report })
+              }
+              onPublicRequest={(ref) => {
+                closeScan();
+                void Linking.openURL(labelLink(server, ref)).catch(() =>
+                  Alert.alert(t("mobile.requests.report.linkFailed")),
+                );
+              }}
               onClose={closeScan}
+            />
+          ) : null}
+          {labelScreen?.kind === "report" ? (
+            <ReportProblemSheet
+              key={labelScreen.id}
+              {...labelScreen.report}
+              onClose={closeScan}
+              onSend={(description, photos) =>
+                sendReport(
+                  labelScreen.id,
+                  labelScreen.report,
+                  description,
+                  photos,
+                )
+              }
             />
           ) : null}
           {exportNotice && (!onTrail || exportNotice.siteId !== siteId) ? (
@@ -2085,14 +2522,25 @@ export function SignedIn({
 }
 
 /** A person who belongs to no site yet (choosing and joining sites are #65 and #66). */
-function NoSite({ onSignOut }: { onSignOut: () => void }) {
+function NoSite({
+  onSignOut,
+  reports,
+}: {
+  onSignOut: () => void;
+  reports: PhoneMyRequests | null;
+}) {
+  const [showReports, setShowReports] = useState(false);
+  if (showReports && reports)
+    return <MyRequests data={reports} onClose={() => setShowReports(false)} />;
   return (
     <AuthFrame
       title={noSite.title}
       help={noSite.body}
       primary={<PrimaryButton label={signOut.confirm} onPress={onSignOut} />}
     >
-      {null}
+      {reports ? (
+        <MyRequestsEntry unread={false} onOpen={() => setShowReports(true)} />
+      ) : null}
     </AuthFrame>
   );
 }

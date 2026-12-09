@@ -26,15 +26,21 @@ type Json =
   | readonly Json[]
   | { readonly [key: string]: Json };
 
-export type NewEvent = {
-  kind: NotificationKind;
+/** A kind whose event may be about more than one table names its table; any other may not. */
+type EventRecord = {
+  [K in NotificationKind]: (typeof NOTIFICATION_EVENTS)[K]["record"] extends readonly (infer T)[]
+    ? { kind: K; recordTable: T }
+    : { kind: K; recordTable?: never };
+}[NotificationKind];
+
+export type NewEvent = EventRecord & {
   recordId: string;
   /** Ids and short codes only: never notes, costs, photos or a requester's details (rule 8). */
   payload?: Record<string, Json>;
 } & (
-  | { siteId: string; organisationId?: never }
-  | { siteId: null; organisationId: string }
-);
+    | { siteId: string; organisationId?: never }
+    | { siteId: null; organisationId: string }
+  );
 
 /**
  * Records an event in the transaction that made the change. Reads the
@@ -62,7 +68,7 @@ export async function emitEvent(
     [
       event.siteId,
       event.kind,
-      entry.record,
+      typeof entry.record === "string" ? entry.record : event.recordTable,
       event.recordId,
       JSON.stringify(event.payload ?? {}),
       event.organisationId ?? null,

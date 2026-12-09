@@ -1,3 +1,4 @@
+import { spokenText } from "@hum/session";
 import {
   type HumColors,
   type NativePlatform,
@@ -30,6 +31,7 @@ import {
 } from "react-native";
 import { type HumAppearance, useHumAppearance } from "../appearance";
 import { type Lines, linesAt, recordTextMaxScale } from "./layout.ts";
+import { spokenLabel } from "./spoken.ts";
 import type { ShellStatus } from "./sync.ts";
 import { TextScaleOverride } from "./textScale.ts";
 
@@ -150,6 +152,7 @@ export function HumText({
   const { platform, fontScale } = useShell();
   const override = useContext(TextScaleOverride);
   const base = nativeTextStyle(platform, type);
+  const { accessibilityLabel, ...props } = rest;
   const scale =
     override === null ? 1 : Math.min(override, maxScale ?? override);
   return (
@@ -165,7 +168,8 @@ export function HumText({
         { color, fontSize: base.fontSize * scale },
         style,
       ]}
-      {...rest}
+      {...props}
+      accessibilityLabel={spokenLabel(accessibilityLabel, children)}
       numberOfLines={linesAt(lines, fontScale)}
     >
       {children}
@@ -250,7 +254,7 @@ export function Press({
   return (
     <AnimatedPressable
       accessibilityRole={role}
-      accessibilityLabel={label}
+      accessibilityLabel={spokenText(label)}
       accessibilityHint={hint}
       accessibilityState={state}
       onPress={onPress}

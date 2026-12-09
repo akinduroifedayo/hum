@@ -119,10 +119,17 @@ import {
 } from "./events.ts";
 import { applyFlagCommand, type FlagCommandError } from "./flags.ts";
 import {
+  parseMeterReading,
+  recordMeterReading,
+  settleLateReading,
+} from "./meters.ts";
+import {
   type createNameplateProofs,
   processNameplateProofs,
 } from "./nameplate.ts";
 import { applyOtherCost } from "./other-cost.ts";
+import { applyPmSkip, type PmError, parsePmSkip } from "./pms.ts";
+import { sendOfflineRequest } from "./requests.ts";
 import { applyTriageDecision, type TriageCommandError } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
 import { applyTimeEntry, switchTimersForStart } from "./work-order-time.ts";
@@ -164,7 +171,8 @@ export interface SyncService {
    * (#177, Roles rule 8), sent with the session their access ended: each
    * change made for a work order still assigned to them, of a kind a guest
    * makes there (no files: their bytes can't follow), queued before the end,
-   * goes whole to the review queue and nowhere else. Its receipt names the
+   * goes whole to the review queue. A meter reading is also recorded as a
+   * held physical fact, excluded from forecasts until accepted. Its receipt names the
    * entry only, never the record. Every other change gets no receipt and
    * stays on the phone.
    */
@@ -296,20 +304,20 @@ function decodeCursor(
 // and every flag when the person starts or stops handling flags (#98).
 // `members-v1`: phones pull the site's members from #157, rows written long
 // before their cursor included.
-function viewEpoch(
+function siteReaderCursorEpoch(
   epoch: string,
   visibility: ReturnType<typeof conflictVisibility>,
   handlesFlags: boolean,
   commentHistory: boolean,
 ): string {
   return epochOf(
-    `${epoch}:conflicts-v2:members-v1:record-keys-v2:comments-v1:${commentHistory}:${visibility}${handlesFlags ? ":flags-all" : ""}`,
+    `${epoch}:conflicts-v2:members-v1:record-keys-v2:comments-v1:labour-setting-v1:${commentHistory}:${visibility}${handlesFlags ? ":flags-all" : ""}`,
   );
 }
 
 /** A guest's view (#176): the work orders assigned to them, by id. */
 function guestViewEpoch(epoch: string, assigned: string): string {
-  return epochOf(`${epoch}:guest-v3:${assigned}`);
+  return epochOf(`${epoch}:guest-v4:${assigned}`);
 }
 
 /**
@@ -323,7 +331,7 @@ function requesterViewEpoch(
   personId: string,
   linked: string,
 ): string {
-  return epochOf(`${epoch}:requester-v3:${personId}:${linked}`);
+  return epochOf(`${epoch}:requester-v4:${personId}:${linked}`);
 }
 
 function epochOf(view: string): string {
@@ -348,6 +356,7 @@ function commandRefusal(
     | AssetCommandError
     | DowntimeError
     | WorkOrderCommandError
+    | PmError
     | TriageCommandError,
 ): Receipt {
   switch (result.error) {
@@ -414,6 +423,15 @@ function forDb(fields: Record<string, Json>): Record<string, unknown> {
   );
 }
 
+function storedPayload(change: Change): string {
+  if (change.table !== "media") return JSON.stringify(change);
+  // Peaks go with the recording. The permanent sync log and the late Review
+  // entry it feeds carry only the fields needed to replay the attachment.
+  const fields = { ...change.fields };
+  delete fields.peaks;
+  return JSON.stringify({ ...change, fields });
+}
+
 /**
  * The time a device says it made a change, or null when it isn't a time
  * Hum can keep. A time later than when Hum received it is kept as sent;
@@ -440,6 +458,7 @@ type ConflictRecord = {
   client_device_id: string;
   status: "open" | "resolved";
   resolution: string | null;
+  reject_reason: string | null;
   resolved_by: string | null;
   resolved_at: Date | null;
   resolved_change_id: string | null;
@@ -474,6 +493,7 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
   "location",
   "request",
   "work_order",
+  "pm",
   // Time is never refused for arriving late: it waits in review (#158).
   "work_order_time",
   // A close-out typed after Close or Cancel waits in review too (#162).
@@ -484,6 +504,7 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
   "comment",
   "comment_version",
   "work_order_other_cost",
+  "meter_reading",
   // A new file for a Closed or Cancelled work order, one on a Retired asset,
   // or one queued before its author's access ended (#177, WO rule 18). The
   // bytes of a file already attached and marked Missing are not an entry:
@@ -496,6 +517,14 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
  * field edits, its close-out, time, checklist entries, files and other costs. Its commands are judged by their authority, and a stale or
  * locked one is refused (WO rule 21).
  */
+function isCompletionCommand(table: string, change: Change) {
+  return (
+    table === "work_order" &&
+    change.op === "command" &&
+    change.fields.kind === "complete"
+  );
+}
+
 function entryWorkOrderOf(table: string, change: Change): string | null {
   if (table === "work_order")
     return change.op === "update" ? change.record_id : null;
@@ -527,6 +556,7 @@ interface RecordCommand {
     | AssetCommandError
     | DowntimeError
     | WorkOrderCommandError
+    | PmError
     | TriageCommandError
   >;
 }
@@ -536,6 +566,16 @@ function recordCommand(
   fields: Record<string, Json>,
   drafting: CloseOutDrafting,
 ): RecordCommand | null {
+  if (table === "pm") {
+    const command = parsePmSkip(fields);
+    return (
+      command && {
+        kind: command.kind,
+        apply: (tx, person, id, site, at, now) =>
+          applyPmSkip(tx, person, id, site, command, at, now),
+      }
+    );
+  }
   if (table === "asset_downtime") {
     const command = parseDowntimeCommand(fields);
     return (
@@ -625,6 +665,7 @@ const COMMAND_SHOWS: Record<string, readonly string[]> = {
   asset_downtime: ["stopped_at", "restarted_at"],
   request: ["state"],
   work_order: ["status", "priority", "readiness"],
+  pm: ["cycle_index", "next_due_on"],
   work_order_closeout: [
     "confirmed_at",
     "confirmed_for",
@@ -668,6 +709,17 @@ async function guestWorkOrderOf(
     return typeof value === "string" && UUID_TEXT.test(value) ? value : null;
   };
   switch (change.table) {
+    case "meter_reading": {
+      const meter = field("meter_id"),
+        order = field("work_order_id");
+      if (change.op !== "create" || !meter || !order) return null;
+      const found = await tx.client.query(
+        `SELECT 1 FROM work_order w JOIN meter m ON m.asset_id=w.asset_id AND m.site_id=w.site_id
+         WHERE w.id=$1 AND w.site_id=$2 AND m.id=$3 AND w.work_type='preventive' AND w.deleted_at IS NULL AND m.deleted_at IS NULL`,
+        [order, change.site_id, meter],
+      );
+      return found.rowCount ? order : null;
+    }
     case "work_order":
       return change.op === "command" ? change.record_id : null;
     case "work_order_closeout":
@@ -729,6 +781,15 @@ const GUEST_PULL: Readonly<
   Record<string, { where: string; row?: string; base?: string }>
 > = {
   site: { where: "x.id = $1" },
+  meter: {
+    where: `x.site_id=$1 AND EXISTS (SELECT 1 FROM work_order w WHERE w.site_id=$1 AND w.asset_id=x.asset_id AND w.work_type='preventive' AND w.assignee_ids ? $5::text)`,
+  },
+  meter_decision: {
+    where: `x.site_id=$1 AND EXISTS (SELECT 1 FROM meter_reading r WHERE r.site_id=x.site_id AND r.id=x.reading_id AND r.created_by=$5::text AND r.work_order_id IN ${GUEST_ASSIGNED})`,
+  },
+  meter_reading: {
+    where: `x.site_id=$1 AND x.created_by=$5::text AND x.work_order_id IN ${GUEST_ASSIGNED}`,
+  },
   site_guest: {
     where: "x.site_id = $1 AND x.person_id::text = $5",
     row: PERSON_NAME,
@@ -859,17 +920,23 @@ async function storedChange(
   tx: ActorTx,
   changeId: string,
 ): Promise<
-  { response: Receipt; person_id: string; device_id: string } | undefined
+  | { response: Receipt; person_id: string; device_id: string; payload: Change }
+  | undefined
 > {
   const prior = await tx.client.query<{
     response: Receipt;
     person_id: string;
     device_id: string;
+    payload: Change;
   }>(
-    "SELECT response, person_id, device_id FROM sync_change WHERE change_id = $1",
+    "SELECT response, person_id, device_id, payload FROM sync_change WHERE change_id = $1",
     [changeId],
   );
   return prior.rows[0];
+}
+
+function isRequestCreate(change: Change): boolean {
+  return change.table === "request" && change.op === "create";
 }
 
 /** The priority Hum gives a work order a device made (WO rule 6), or null with no urgency. */
@@ -1314,18 +1381,14 @@ export function createSyncService({
       ended_at,
       stop_reason,
     } = change.fields;
-    const parsed =
-      kind === "manual" && stop_reason === undefined
-        ? parseTimeEntryInput({ kind, started_at, ended_at })
-        : kind === "start" && stop_reason === undefined
-          ? parseTimeEntryInput({ kind })
-          : kind === "stop"
-            ? parseTimeEntryInput(
-                stop_reason === undefined
-                  ? { kind }
-                  : { kind, reason: stop_reason },
-              )
-            : null;
+    const parsed = parseTimeEntryInput({
+      kind,
+      ...(kind === "manual" ? { started_at, ended_at } : {}),
+      ...(stop_reason === undefined ? {} : { reason: stop_reason }),
+      ...("category" in change.fields
+        ? { category: change.fields.category }
+        : {}),
+    });
     const at = kind === "start" ? started_at : ended_at;
     if (
       !parsed ||
@@ -1657,13 +1720,16 @@ export function createSyncService({
     tx: ActorTx,
     who: Identity,
     change: Change,
+    formerSite = false,
   ): Promise<Receipt> {
     const target = change.fields.change_id;
-    if (typeof target !== "string")
+    if (typeof target !== "string" || !UUID_TEXT.test(target))
       return refuse(change, "invalid", "bad_request");
-    if (!(await waitingRefusal(tx, who, change, target)))
+    if (!(await waitingRefusal(tx, who, change, target, formerSite)))
       return refuse(change, "invalid", "not_discardable");
-    const now = await versionOf(tx, change.table, change.record_id);
+    const now = formerSite
+      ? { version: 0, field_versions: {} }
+      : await versionOf(tx, change.table, change.record_id);
     return {
       change_id: change.change_id,
       outcome: "applied",
@@ -1680,13 +1746,36 @@ export function createSyncService({
     who: Identity,
     change: Change,
     target: string,
+    formerSite = false,
   ): Promise<boolean> {
     const original = await tx.client.query<{ op: string }>(
-      `SELECT payload ->> 'op' AS op FROM sync_change
-       WHERE change_id = $1 AND person_id = $2 AND site_id = $3
-         AND table_name = $4 AND record_id = $5 AND outcome = 'refused'
-       FOR UPDATE`,
-      [target, who.person_id, change.site_id, change.table, change.record_id],
+      `SELECT refused.payload ->> 'op' AS op FROM sync_change refused
+       WHERE refused.change_id = $1 AND refused.person_id = $2 AND refused.site_id = $3
+         AND refused.table_name = $4 AND refused.record_id = $5
+         AND refused.outcome = 'refused'
+         AND (NOT $6::boolean OR (
+           refused.payload ->> 'op' = 'create'
+           AND EXISTS (
+             SELECT 1 FROM sync_change report
+             WHERE report.person_id = refused.person_id AND report.site_id = refused.site_id
+               AND report.table_name = 'request' AND report.outcome = 'refused'
+               AND report.payload ->> 'op' = 'create'
+               AND report.payload -> 'made_offline' = 'true'::jsonb
+               AND (report.change_id = refused.change_id OR (
+                 refused.table_name = 'media'
+                 AND report.record_id::text = refused.payload -> 'fields' ->> 'request_id'
+               ))
+           )
+         ))
+       FOR UPDATE OF refused`,
+      [
+        target,
+        who.person_id,
+        change.site_id,
+        change.table,
+        change.record_id,
+        formerSite,
+      ],
     );
     const refusedOp = original.rows[0]?.op;
     if (!refusedOp || (change.op !== "discard" && change.op !== refusedOp))
@@ -2065,6 +2154,28 @@ export function createSyncService({
     author: Author,
   ): Promise<Lateness> {
     if (!LATE_TABLES.has(entry.table)) return null;
+    if (entry.table === "meter_reading") {
+      // An ended guest's fact stays held even when its asset has retired.
+      if (
+        (await rolesForChange(tx, who, change)).guest &&
+        (await queuedBeforeAccessEnded(tx, who, change, author))
+      )
+        return { reason: "access_ended", at: await accessEndedAt(tx, who) };
+      if (!entryWorkOrderOf(entry.table, change)) {
+        const meter = change.fields.meter_id;
+        if (typeof meter === "string" && UUID_TEXT.test(meter)) {
+          const asset = await tx.client.query<{ retired_at: Date | null }>(
+            `SELECT CASE WHEN a.state='retired' THEN coalesce(
+               (SELECT max(e.created_at) FROM asset_event e WHERE e.asset_id=a.id AND e.site_id=a.site_id AND e.to_state='retired'),a.updated_at) END AS retired_at
+             FROM meter m JOIN asset a ON a.id=m.asset_id AND a.site_id=m.site_id
+             WHERE m.site_id=$1 AND m.id=$2 FOR SHARE OF a`,
+            [change.site_id, meter],
+          );
+          const at = asset.rows[0]?.retired_at;
+          if (at) return { reason: "retired", at };
+        }
+      }
+    }
     if (
       entry.table === "asset" &&
       change.op !== "create" &&
@@ -2082,7 +2193,10 @@ export function createSyncService({
       const retiredAt = asset.rows[0]?.retired_at;
       if (retiredAt) return { reason: "retired", at: retiredAt };
     }
-    const orderId = entryWorkOrderOf(entry.table, change);
+    const pmCompletion = isCompletionCommand(entry.table, change);
+    const orderId = pmCompletion
+      ? change.record_id
+      : entryWorkOrderOf(entry.table, change);
     if (orderId !== null) {
       const order = await tx.client.query<{
         status: string;
@@ -2093,8 +2207,8 @@ export function createSyncService({
         `SELECT status, status_since, asset_id,
                 coalesce((field_versions ->> 'status')::int, 1) AS status_version
          FROM work_order
-         WHERE id = $1 AND site_id = $2 FOR NO KEY UPDATE`,
-        [orderId, change.site_id],
+         WHERE id = $1 AND site_id = $2 AND (NOT $3::boolean OR pm_id IS NOT NULL) FOR NO KEY UPDATE`,
+        [orderId, change.site_id, pmCompletion],
       );
       const locked = order.rows[0];
       // Its asset Retired wins over Closed (#153): accepting attaches and
@@ -2164,9 +2278,9 @@ export function createSyncService({
   }
 
   /**
-   * Keeps the whole change as one late entry in the review queue, written
-   * nowhere else: no field, and no clash even if it would clash (WO rule
-   * 18). It notes what the record held for the entry's fields then.
+   * Keeps the whole change as one late entry with no field clash. Most wait
+   * for acceptance before they are written. A physical reading already
+   * exists when routed here (WO rule 18).
    */
   async function routeToReview(
     tx: ActorTx,
@@ -2186,6 +2300,7 @@ export function createSyncService({
     if (
       record &&
       change.op === "create" &&
+      entry.table !== "meter_reading" &&
       entry.table !== "work_order_closeout"
     )
       return refuse(change, "invalid", "record_already_exists");
@@ -2252,7 +2367,11 @@ export function createSyncService({
     if (!sent) return refuse(change, "unknown_record");
     const choice = parseLateChoice(conflict.late_choice);
     let resolution: "accepted" | "noted" | "rejected" = "rejected";
-    if (command.kind === "accept") {
+    if (entry.table === "meter_reading") {
+      // The review queue's own grant decides the late entry. Only finalization
+      // releases or voids its physical fact, after the normal Undo period.
+      resolution = command.kind === "accept" ? "accepted" : "rejected";
+    } else if (command.kind === "accept") {
       await lockBeforeReviewRecord(tx, entry, conflict, sent);
       const found = await tx.client.query<{ row: JsonRow }>(
         `SELECT to_jsonb(t) AS row FROM ${ident(entry.table)} t
@@ -2346,7 +2465,10 @@ export function createSyncService({
     sent: Change,
     record: JsonRow | undefined,
   ): Promise<{ state: string | null; assetRetired: boolean }> {
-    const orderId = entryWorkOrderOf(entry.table, sent);
+    const orderId =
+      isCompletionCommand(entry.table, sent) && record?.pm_id
+        ? sent.record_id
+        : entryWorkOrderOf(entry.table, sent);
     if (!orderId) return { state: lifecycleOf(record), assetRetired: false };
     const order = await tx.client.query<{
       status: string;
@@ -2518,6 +2640,7 @@ export function createSyncService({
         return false;
       const reviewer = conflict.resolved_by ?? "";
       if (
+        conflict.table_name !== "meter_reading" &&
         conflict.resolution === "accepted" &&
         !(await applyDecision(tx, conflict, reviewer))
       ) {
@@ -2527,6 +2650,22 @@ export function createSyncService({
       await tx.client.query("SELECT set_config('hum.actor', $1, true)", [
         reviewer,
       ]);
+      if (conflict.table_name === "meter_reading") {
+        const actorTx = { client: tx.client, actor: reviewer };
+        const held = await rolesAt(tx.client, reviewer, conflict.site_id);
+        await actAs(actorTx, held, "settleAnyConflict");
+        if (
+          !(await settleLateReading(
+            actorTx,
+            conflict.site_id,
+            conflict.record_id,
+            conflict.resolution === "rejected" ? conflict.reject_reason : null,
+          ))
+        ) {
+          await reopen(tx, conflict.id);
+          return true;
+        }
+      }
       await updateRecord(tx, "sync_conflict", conflict.id, {
         undo_until: null,
         undo_held_until: null,
@@ -2830,6 +2969,29 @@ export function createSyncService({
     return refusal;
   }
 
+  async function applyRequestCreate(
+    tx: ActorTx,
+    change: Change,
+  ): Promise<Receipt> {
+    const sent = await sendOfflineRequest(
+      tx,
+      change.site_id,
+      change.record_id,
+      change.fields,
+    );
+    if ("error" in sent)
+      return sent.error === "not_allowed"
+        ? refuse(change, "not_allowed")
+        : refuse(change, "invalid", sent.error);
+    return {
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: sent.record.version,
+      field_versions: sent.record.field_versions,
+      conflicts: [],
+    };
+  }
+
   async function decide(
     tx: ActorTx,
     who: Identity,
@@ -2841,8 +3003,19 @@ export function createSyncService({
          AND (${siteVisibleTo("$1")} OR hum_site_guest(s.id, ($1)::text))`,
       [who.person_id, change.site_id],
     );
-    if (visible.rows.length === 0) return refuse(change, "not_a_member");
     const reasonRefused = reasonProblem(change);
+    if (visible.rows.length === 0) {
+      // A still-signed-in sender can discard their own offline report and its
+      // refused photos, without reading anything from the old site (#287).
+      if (
+        change.op === "discard" &&
+        (change.table === "request" || change.table === "media") &&
+        !reasonRefused &&
+        change.resends === undefined
+      )
+        return discard(tx, who, change, true);
+      return refuse(change, "not_a_member");
+    }
     if (reasonRefused) return refuse(change, "invalid", reasonRefused);
     if (
       change.resends !== undefined &&
@@ -2859,6 +3032,7 @@ export function createSyncService({
       return entry.table === "sync_conflict"
         ? conflictCommand(tx, who, change, author)
         : command(tx, who, entry, change, author);
+    const requestCreate = isRequestCreate(change);
     const needs = isCommentPhoto(change)
       ? "commentOnRecords"
       : needsFor(entry, change.op);
@@ -2888,15 +3062,51 @@ export function createSyncService({
       );
       if (!heldList(requestRoles).some((role) => role !== "Viewer"))
         return refuse(change, "not_allowed");
-      if (own.rows[0].state !== "sent")
-        return refuse(change, "invalid", "request_decided");
       if (requestPhoto) {
         if (
           change.fields.work_order_id != null ||
           change.fields.kind !== "photo"
         )
           return refuse(change, "invalid", "media_request_photo");
+        // A lost response may turn the original online send into an offline
+        // retry. The online transaction registered this photo before triage.
+        const registered = await tx.client.query<{
+          digest: string;
+          byte_size: string;
+          part_size: number;
+          part_count: number;
+          mime_type: string;
+        }>(
+          `SELECT digest, byte_size::text, part_size, part_count, mime_type
+           FROM media WHERE id = $1 AND site_id = $2 AND request_id = $3
+           AND created_by = $4 AND kind = 'photo' AND deleted_at IS NULL
+           AND purged_at IS NULL`,
+          [change.record_id, change.site_id, requestId, who.person_id],
+        );
+        const photo = registered.rows[0];
+        if (
+          photo &&
+          photo.digest === change.fields.digest &&
+          typeof change.fields.byte_size === "number" &&
+          photo.byte_size === String(change.fields.byte_size) &&
+          photo.part_size === change.fields.part_size &&
+          photo.part_count === change.fields.part_count &&
+          photo.mime_type === change.fields.mime_type
+        ) {
+          const now = await versionOf(tx, "media", change.record_id);
+          return {
+            change_id: change.change_id,
+            outcome: "applied",
+            record_version: now.version,
+            field_versions: now.field_versions,
+            conflicts: [],
+          };
+        }
+        if (own.rows[0].state !== "sent")
+          return refuse(change, "invalid", "request_decided");
       } else {
+        if (own.rows[0].state !== "sent")
+          return refuse(change, "invalid", "request_decided");
         const description = change.fields.description;
         if (
           typeof description !== "string" ||
@@ -2905,9 +3115,17 @@ export function createSyncService({
         )
           return refuse(change, "invalid", "request_description_invalid");
       }
+    } else if (requestCreate) {
+      if (change.made_offline !== true) return refuse(change, "op_not_allowed");
+      if (await queuedBeforeAccessEnded(tx, who, change, author))
+        return refuse(change, "not_allowed");
     } else if (needs !== "membership") {
       const held = await rolesForChange(tx, who, change);
-      if (!mayDo(held, needs)) return refuse(change, "not_allowed");
+      if (
+        !(held.guest && entry.table === "meter_reading") &&
+        !mayDo(held, needs)
+      )
+        return refuse(change, "not_allowed");
       await actAs(tx, held, needs, {
         siteId: change.site_id,
         madeAt: deviceTime(change.made_at),
@@ -2920,20 +3138,37 @@ export function createSyncService({
         !(change.op === "update" && entry.updateOnly?.includes(f)),
     );
     if (unwritable) return refuse(change, "field_not_writable", unwritable);
-    const late = await lateness(tx, who, entry, change, author);
+    const late = requestCreate
+      ? null
+      : await lateness(tx, who, entry, change, author);
+    if (entry.table === "meter_reading") {
+      const heldGuest =
+        late?.reason === "access_ended" &&
+        (await rolesForChange(tx, who, change)).guest === true;
+      return fileReading(tx, who, entry, change, late, heldGuest);
+    }
     if (late) return routeToReview(tx, who, entry, change, late);
 
     await tx.client.query("SAVEPOINT apply_change");
     try {
-      const receipt = await apply(tx, who, entry, change);
-      if (change.on_the_spot && receipt.outcome === "refused")
+      const receipt = requestCreate
+        ? await applyRequestCreate(tx, change)
+        : await apply(tx, who, entry, change);
+      if (
+        receipt.outcome === "refused" &&
+        (change.on_the_spot || requestCreate)
+      )
         await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
       await tx.client.query("RELEASE SAVEPOINT apply_change");
       return receipt;
     } catch (err) {
       if (!isDataError(err)) throw err;
       await tx.client.query("ROLLBACK TO SAVEPOINT apply_change");
-      return refuse(change, "invalid", err.message);
+      return refuse(
+        change,
+        "invalid",
+        requestCreate ? "bad_request" : err.message,
+      );
     }
   }
 
@@ -2961,7 +3196,9 @@ export function createSyncService({
       const stored = await storedChange(tx, change.change_id);
       if (stored)
         return stored.person_id === who.person_id &&
-          stored.device_id === who.device_id
+          stored.device_id === who.device_id &&
+          (!(isRequestCreate(change) || isRequestCreate(stored.payload)) ||
+            isDeepStrictEqual(change, stored.payload))
           ? { ...stored.response, replayed: true }
           : refuse(change, "change_id_taken");
 
@@ -2989,7 +3226,7 @@ export function createSyncService({
           change.record_id,
           receipt.outcome,
           JSON.stringify(receipt),
-          JSON.stringify(change),
+          storedPayload(change),
         ],
       );
       return receipt;
@@ -3058,7 +3295,11 @@ export function createSyncService({
       const needs = isCommentPhoto(change)
         ? "commentOnRecords"
         : needsFor(entry, change.op);
-      if (needs === "membership" || !mayDo(guest, needs)) return null;
+      if (
+        needs === "membership" ||
+        (entry.table !== "meter_reading" && !mayDo(guest, needs))
+      )
+        return null;
       const unwritable = Object.keys(change.fields).some(
         (f) =>
           !entry.writable.includes(f) &&
@@ -3087,6 +3328,49 @@ export function createSyncService({
     return assigned.rows.length ? entry : null;
   }
 
+  async function fileReading(
+    tx: ActorTx,
+    who: Identity,
+    entry: SyncedTable,
+    change: Change,
+    late: Lateness,
+    held: boolean,
+  ): Promise<Receipt> {
+    const input = parseMeterReading(
+      change.record_id,
+      change.fields,
+      deviceTime(change.made_at),
+    );
+    if (!input) return refuse(change, "invalid", "meter_input_invalid");
+    const result = await recordMeterReading(tx, change.site_id, input, held);
+    if ("error" in result)
+      return refuse(
+        change,
+        result.error === "role_refused"
+          ? "not_allowed"
+          : result.error === "not_found"
+            ? "unknown_record"
+            : "invalid",
+        result.error,
+      );
+    if (!result.created) {
+      const existing = await tx.client.query<{ id: string }>(
+        `SELECT id FROM sync_conflict WHERE site_id=$1 AND table_name='meter_reading' AND record_id=$2
+         AND client_person_id=$3 AND route='review_queue'`,
+        [change.site_id, input.id, who.person_id],
+      );
+      if (existing.rows[0])
+        return bareLate(change.change_id, existing.rows[0].id);
+    } else if (late) return routeToReview(tx, who, entry, change, late);
+    return {
+      change_id: change.change_id,
+      outcome: "applied",
+      record_version: 1,
+      field_versions: {},
+      conflicts: [],
+    };
+  }
+
   async function pushEndedOne(
     who: EndedGuest,
     change: Change,
@@ -3103,8 +3387,8 @@ export function createSyncService({
       }>(
         `SELECT p.access_generation, p.access_ended_at,
                 hum_ended_guest_site($2::uuid) AS site_id
-         FROM person p WHERE p.id = $1 FOR SHARE`,
-        [who.person_id, who.session_id],
+         FROM person p JOIN auth_session a ON a.person_id=p.id AND a.id=$2 AND a.device_id=$3 WHERE p.id = $1 FOR SHARE OF p`,
+        [who.person_id, who.session_id, who.device_id],
       );
       const person = author.rows[0];
       if (!person?.access_ended_at || person.site_id !== who.site_id)
@@ -3130,6 +3414,15 @@ export function createSyncService({
         made.getTime() > person.access_ended_at.getTime() + DEVICE_SKEW_MS
       )
         return null;
+      if (change.table === "meter_reading") {
+        const input = parseMeterReading(change.record_id, change.fields, made);
+        if (
+          !input ||
+          change.access === undefined ||
+          +input.recorded_at > +person.access_ended_at + DEVICE_SKEW_MS
+        )
+          return null;
+      }
       const entry = await endedGuestMay(tx, who, change);
       if (!entry) return null;
       await setAuditContext(tx, {
@@ -3140,10 +3433,14 @@ export function createSyncService({
           madeOffline: change.made_offline,
         },
       });
-      const routed = await routeToReview(tx, who, entry, change, {
+      const late = {
         reason: "access_ended",
         at: person.access_ended_at,
-      });
+      } as const;
+      const routed =
+        entry.table === "meter_reading"
+          ? await fileReading(tx, who, entry, change, late, true)
+          : await routeToReview(tx, who, entry, change, late);
       if (routed.outcome !== "late") return null;
       const receipt = bareLate(change.change_id, routed.review_id);
       await tx.client.query(
@@ -3158,7 +3455,7 @@ export function createSyncService({
           change.table,
           change.record_id,
           JSON.stringify(receipt),
-          JSON.stringify(change),
+          storedPayload(change),
         ],
       );
       return receipt;
@@ -3211,7 +3508,13 @@ export function createSyncService({
                     : t.table === "site_member" || t.table === "site_guest"
                       ? // A name to pick and show, never an email (#157, #176).
                         `(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")}) || ${PERSON_NAME}`
-                      : `${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")})`
+                      : t.table === "site_labour_setting"
+                        ? `jsonb_build_object('id', x.id, 'site_id', x.site_id,
+                            'version', x.version, 'field_versions', x.field_versions,
+                            'deleted_at', x.deleted_at, 'sync_seq', x.sync_seq,
+                            'categories', x.categories, 'name_keys', x.name_keys,
+                            'labour_cost_open', x.labour_cost_open)`
+                        : `${"addOnly" in t && t.addOnly ? `jsonb_build_object('version', 1, 'field_versions', '{}'::jsonb) || ` : ""}(to_jsonb(x) - 'sync_txid'${(t.hidden ?? []).map((c) => ` - '${c}'`).join("")})`
                 }${
                   t.table === "comment_version"
                     ? ` || jsonb_build_object('comment_current', NOT ${params.commentHistory}::boolean)`
@@ -3286,7 +3589,11 @@ export function createSyncService({
         where: `x.site_id = $1 AND EXISTS (SELECT 1 FROM comment c
       WHERE c.id = x.comment_id AND ${requesterComments("c")})
       AND ${latestCommentVersion("x")}`,
-        row: "jsonb_build_object('comment_current', true)",
+        row: `jsonb_build_object('comment_current', true, 'requester_update_id', (
+          SELECT e.id FROM hum_event e JOIN comment c ON c.id = x.comment_id
+          WHERE e.site_id = x.site_id AND e.record_id = c.request_id
+            AND e.kind = 'requester_message' AND e.payload->>'version_id' = x.id::text
+          ORDER BY e.created_at DESC, e.id DESC LIMIT 1))`,
       },
       site: {
         where: "x.id = $1",
@@ -3295,7 +3602,13 @@ export function createSyncService({
         'field_versions', '{}'::jsonb, 'max_file_bytes', x.max_file_bytes,
         'request_photo_limit', x.request_photo_limit, 'deleted_at', x.deleted_at)`,
       },
-      request: { where: "x.site_id = $1 AND x.created_by = $5::text" },
+      request: {
+        where: "x.site_id = $1 AND x.created_by = $5::text",
+        row: `jsonb_build_object('requester_update_id', (
+          SELECT e.id FROM hum_event e
+          WHERE e.site_id = x.site_id AND e.record_id = x.id AND e.kind = 'request_decided'
+          ORDER BY e.created_at DESC, e.id DESC LIMIT 1))`,
+      },
       media: {
         where:
           "x.site_id = $1 AND EXISTS (SELECT 1 FROM request r WHERE r.id = x.request_id AND r.created_by = $5::text)",
@@ -3578,7 +3891,7 @@ export function createSyncService({
         const siteEpoch = (site: string) =>
           requestsOnly(site)
             ? requesterViewEpoch(epoch, who.person_id, linked.get(site) ?? "")
-            : viewEpoch(
+            : siteReaderCursorEpoch(
                 epoch,
                 visibility(site),
                 handlesFlags(site),

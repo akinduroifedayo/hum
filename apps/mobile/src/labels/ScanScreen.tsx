@@ -1,4 +1,5 @@
-import type { LabelRecord, LabelScanOutcome } from "@hum/session";
+import type { LabelRecord, LabelRef, LabelScanOutcome } from "@hum/session";
+import { spokenText } from "@hum/session";
 import { humTheme, primitives, radius, spacing } from "@hum/tokens";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { ImpactFeedbackStyle, impactAsync } from "expo-haptics";
@@ -16,6 +17,7 @@ import {
 } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { PrimaryButton, TextButton } from "../auth/ui";
+import type { RequesterReportSeed } from "../requests/report-api.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset, useSafeWidth, useTopInset } from "../shell/frame";
 import { showFullLabel } from "../shell/full-label";
@@ -33,6 +35,11 @@ import { labelCopy as words } from "./copy.ts";
 import type { LabelVia, PhoneLabelOutcome } from "./lookup.ts";
 
 type Found = { site_id: string; record: LabelRecord };
+
+export type ScanResolution =
+  | PhoneLabelOutcome
+  | { outcome: "requester_report"; report: RequesterReportSeed }
+  | { outcome: "public_request"; ref: LabelRef };
 
 type Step =
   | { kind: "scanning" }
@@ -54,10 +61,12 @@ export function ScanScreen({
   onClearOpening,
   onOpen,
   onSwitch,
+  onReport,
+  onPublicRequest,
   onClose,
 }: {
   siteName: string;
-  resolve: (text: string) => Promise<PhoneLabelOutcome>;
+  resolve: (text: string) => Promise<ScanResolution>;
   matches: (query: string) => Found[];
   decide: (found: Found) => LabelScanOutcome;
   nameOfSite: (siteId: string) => string;
@@ -65,6 +74,8 @@ export function ScanScreen({
   onClearOpening: () => void;
   onOpen: (record: LabelRecord, via: LabelVia) => void;
   onSwitch: (siteId: string, record: LabelRecord, via: LabelVia) => void;
+  onReport?: (report: RequesterReportSeed) => void;
+  onPublicRequest?: (ref: LabelRef) => void;
   onClose: () => void;
 }) {
   const { colors, platform } = useShell();
@@ -112,6 +123,16 @@ export function ScanScreen({
     try {
       const outcome = await resolve(data);
       if (!active.current) return;
+      if (outcome.outcome === "requester_report") {
+        if (onReport) onReport(outcome.report);
+        else settle({ outcome: "no_access" }, "scan");
+        return;
+      }
+      if (outcome.outcome === "public_request") {
+        if (onPublicRequest) onPublicRequest(outcome.ref);
+        else settle({ outcome: "no_access" }, "scan");
+        return;
+      }
       if (outcome.outcome === "open" || outcome.outcome === "switch")
         void impactAsync(ImpactFeedbackStyle.Light).catch(() => {});
       settle(outcome, "scan");
@@ -325,7 +346,7 @@ function ScannerBar({
       <Pressable
         accessible
         accessibilityRole="header"
-        accessibilityLabel={title}
+        accessibilityLabel={spokenText(title)}
         accessibilityShowsLargeContentViewer={ios}
         accessibilityLargeContentTitle={ios ? title : undefined}
         onLongPress={showFullLabel?.bind(null, title)}
@@ -525,7 +546,7 @@ function TypeCode({
           autoCorrect={false}
           placeholder={words.typePlaceholder}
           placeholderTextColor={colors.textMuted}
-          accessibilityLabel={words.typeTitle}
+          accessibilityLabel={spokenText(words.typeTitle)}
           style={[
             styles.input,
             { borderColor: colors.hairlineStrong, color: colors.textPrimary },

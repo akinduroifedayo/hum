@@ -830,8 +830,103 @@
   justify-self: start;
   font-size: var(--type-meta-size);
 }
-.wo-recording audio {
-  width: 100%;
+/* #282, DESIGN.md › Recording waveform: button, waveform, mono time. */
+.wo-voice {
+  display: grid;
+  gap: 6px;
+  container-type: inline-size;
+}
+.wo-voice-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-areas: "play track time";
+  align-items: center;
+  gap: var(--space-md);
+}
+/* 200% text: the button and time keep the first line, the waveform takes the width under them. */
+@container (max-width: 22em) {
+  .wo-voice-row {
+    grid-template-columns: 44px 1fr;
+    grid-template-areas: "play time" "track track";
+  }
+  .wo-voice-time {
+    justify-self: start;
+  }
+}
+.wo-voice-play {
+  grid-area: play;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bg-tray);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.wo-voice-play:disabled {
+  cursor: default;
+}
+.wo-voice-play:focus-visible,
+.wo-voice-track:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.wo-voice-track {
+  grid-area: track;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  touch-action: none;
+}
+.wo-voice-track[aria-disabled="true"] {
+  cursor: default;
+}
+.wo-voice-row.is-loading .wo-voice-track {
+  opacity: 0.45;
+}
+.wo-voice-bars {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  height: 24px;
+  pointer-events: none;
+}
+.wo-voice-bars > span {
+  border-radius: 1px;
+  background: var(--text-muted);
+}
+.wo-voice-bars > span.is-played {
+  background: var(--text-primary);
+}
+.wo-voice-flat {
+  position: relative;
+  flex: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text-muted);
+  overflow: hidden;
+  pointer-events: none;
+}
+.wo-voice-flat-played {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--text-primary);
+}
+.wo-voice-time {
+  grid-area: time;
+  white-space: nowrap;
+}
+.wo-voice-failure {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
 }
 .wo-media-note {
   color: var(--text-secondary);
@@ -1843,6 +1938,14 @@ td.wo-muted {
   border-bottom: 1px solid var(--border-hairline);
 }
 
+@media (max-width: 767px) {
+  .wo-time-entries .wo-time-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-sm);
+  }
+}
+
 .wo-time-person {
   display: flex;
   align-items: center;
@@ -2031,6 +2134,54 @@ td.wo-muted {
   -webkit-appearance: none;
   appearance: none;
   margin: 0;
+}
+
+.wo-time-categories {
+  display: grid;
+  gap: var(--space-sm);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.wo-time-categories legend {
+  margin-bottom: var(--space-sm);
+}
+
+.wo-time-categories .hum-segmented {
+  flex-wrap: wrap;
+}
+
+.wo-time-categories .hum-segmented label,
+.wo-time-extra-category {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  overflow-wrap: anywhere;
+}
+
+.wo-time-categories label:has(input:disabled),
+.wo-time-categories label input:disabled {
+  cursor: default;
+}
+
+.wo-time-current {
+  display: block;
+  font-weight: 400;
+}
+
+.wo-time-extra-category select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wo-time-categories svg {
+  flex: none;
+}
+
+.skeleton.wo-time-category-skeleton {
+  height: var(--height-input);
 }
 
 .wo-dialog-offline {

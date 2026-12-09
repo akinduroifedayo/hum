@@ -26,6 +26,7 @@ import { createLabelsService } from "./labels.ts";
 import { createLabourService } from "./labour.ts";
 import { createLocationsService } from "./locations.ts";
 import { createMediaService } from "./media.ts";
+import { createMetersService } from "./meters.ts";
 import {
   createNameplateProofs,
   createNameplateService,
@@ -35,6 +36,7 @@ import { createNotificationsService } from "./notification-inbox.ts";
 import { createNotificationSettingsService } from "./notification-settings.ts";
 import { dispatchEvents, pruneNotifications } from "./notifications.ts";
 import { createPeopleService } from "./people.ts";
+import { createPmsService, runPmSweep } from "./pms.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
@@ -140,7 +142,10 @@ if (relayUrl && !relayKey)
     "HUM_PUSH_RELAY_URL is set without HUM_PUSH_RELAY_KEY: no pushes.",
   );
 const notifications = createNotificationsService({ pool });
-const push = createPushService({ pool, notifications, relay });
+const push =
+  aiConfig.install === "self_host"
+    ? createPushService({ pool, notifications, relay })
+    : undefined;
 
 const services = databaseUrl
   ? {
@@ -153,6 +158,8 @@ const services = databaseUrl
       sites: createSitesService({ pool }),
       locations: createLocationsService({ pool }),
       assetTypes: createAssetTypesService({ pool }),
+      meters: createMetersService(pool),
+      pms: createPmsService(pool),
       assets: createAssetsService({ pool, proofs: nameplateProofs }),
       audit: createAuditService({ pool }),
       conflicts: createConflictsService({ pool }),
@@ -187,7 +194,10 @@ const services = databaseUrl
       labels: createLabelsService({ pool, fonts: labelFonts }),
       closeOutDrafts,
       notifications,
-      notificationSettings: createNotificationSettingsService({ pool }),
+      notificationSettings: createNotificationSettingsService({
+        pool,
+        pushMode: push?.modeForPerson,
+      }),
       push,
     }
   : undefined;
@@ -240,6 +250,21 @@ const guestSweep = services
   : undefined;
 void endGuests();
 
+let sweepingPms = false;
+const sweepPms = async () => {
+  if (!services || sweepingPms) return;
+  sweepingPms = true;
+  try {
+    await runPmSweep(pool, new Date());
+  } catch (err) {
+    console.error("could not issue scheduled PM work:", err);
+  } finally {
+    sweepingPms = false;
+  }
+};
+const pmSweep = services ? setInterval(sweepPms, 60 * 1000).unref() : undefined;
+void sweepPms();
+
 // Notifications (#413): events become inbox rows within a second, and
 // rows past their 90 days go once at start, then daily (rule 11). New rows
 // that may push go to the relay on a self-hosted server (#414); Hum Cloud's
@@ -252,7 +277,7 @@ const dispatchNotifications = async () => {
     const candidates = await dispatchEvents(pool);
     // Off the dispatch loop, so a slow relay never holds up the inbox. A
     // push lost to a crash here is still in the inbox (at most once).
-    if (candidates.length > 0)
+    if (push && candidates.length > 0)
       void push
         .send(candidates)
         .catch((err) => console.error("could not send pushes:", err));
@@ -298,6 +323,7 @@ function shutdown() {
   clearInterval(reviewFinalizer);
   clearInterval(retentionSweep);
   clearInterval(guestSweep);
+  clearInterval(pmSweep);
   clearInterval(notificationDispatch);
   clearInterval(notificationPrune);
   server.close(() => {

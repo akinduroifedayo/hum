@@ -1,9 +1,20 @@
 import {
+  type AssetCostGroup,
+  type AssetCostLines,
+  type AssetCostLinesQuery,
+  type AssetCostScope,
   type CategoryChange,
+  type CategoryCorrection,
   type CostKind,
+  isMultiplier,
   type LabourLine,
+  type OtherCostCategory,
   type OtherCostChange,
+  type OtherCostCorrection,
+  type OtherCostInput,
   type OtherCostLine,
+  type PeriodCost,
+  parseOtherCostCategories,
   SessionViewError,
   type WorkOrderCost,
   type WorkOrderLabour,
@@ -12,8 +23,42 @@ import * as api from "./api-call.ts";
 
 // A work order's cost (#416; Labour and other cost rules 5 to 7): its four
 // kinds, its labour lines and its other cost lines, as one reader may see them.
+// An asset's cost over a period rolls up its work orders and its children's
+// (rule 6), with its lines a page at a time (#568).
 
 export type CostError = { error: "not_found" } | { error: "role_refused" };
+const OTHER_COST_ERRORS = [
+  "bad_request",
+  "work_order_locked",
+  "work_order_not_assigned",
+  "other_cost_role_refused",
+  "other_cost_changed",
+  "other_cost_unchanged",
+  "other_cost_category_invalid",
+  "other_cost_receipt_invalid",
+] as const;
+
+type OtherCostError = CostError | { error: (typeof OTHER_COST_ERRORS)[number] };
+export type OtherCostFailure = api.Failure<OtherCostError>;
+export type OtherCostResult = api.Result<WorkOrderOtherCosts, OtherCostError>;
+
+// What `POST /api/work-order-time/:id/category` can refuse (rule 8).
+const TIME_CATEGORY_ERRORS = [
+  "bad_request",
+  "invalid",
+  "time_category_changed",
+  "time_category_unchanged",
+  "time_category_not_correctable",
+  "time_category_role_refused",
+  "work_order_time_category_invalid",
+] as const;
+
+type TimeCategoryError =
+  | CostError
+  | { error: (typeof TIME_CATEGORY_ERRORS)[number] };
+export type TimeCategoryFailure = api.Failure<TimeCategoryError>;
+export type TimeCategoryResult = api.Result<WorkOrderLabour, TimeCategoryError>;
+
 export type CostFailure = api.Failure<CostError>;
 export type CostResult<T> = api.Result<T, CostError>;
 
@@ -21,6 +66,7 @@ export type CostResult<T> = api.Result<T, CostError>;
 export interface WorkOrderOtherCosts {
   currency: string;
   lines: OtherCostLine[];
+  categories: OtherCostCategory[];
   may: { add: boolean; correct: boolean };
 }
 
@@ -31,10 +77,41 @@ export interface WorkOrderCostView {
   other: WorkOrderOtherCosts;
 }
 
+/** Days in the site's time zone, both included, a year at most. */
+export interface CostPeriod {
+  from: string;
+  to: string;
+}
+
+export type OtherCostOperation =
+  | { kind: "add"; id: string }
+  | { kind: "correct"; line: OtherCostLine };
+
 export interface CostApi {
   workOrderCost(id: string): Promise<CostResult<WorkOrderCost>>;
   workOrderLabour(id: string): Promise<CostResult<WorkOrderLabour>>;
   otherCosts(id: string): Promise<CostResult<WorkOrderOtherCosts>>;
+  addOtherCost(
+    workOrderId: string,
+    input: OtherCostInput & { id: string },
+  ): Promise<OtherCostResult>;
+  correctOtherCost(
+    lineId: string,
+    input: OtherCostCorrection,
+  ): Promise<OtherCostResult>;
+  /** Answers the work order's labour as this reader may see it. */
+  correctTimeCategory(
+    timeId: string,
+    input: CategoryCorrection,
+  ): Promise<TimeCategoryResult>;
+  assetCost(id: string, period: CostPeriod): Promise<CostResult<PeriodCost>>;
+  /** One page of the asset's ledger; `cursor` is the last page's `next_cursor`. */
+  assetCostLines(
+    id: string,
+    period: CostPeriod,
+    query: AssetCostLinesQuery,
+    signal: AbortSignal,
+  ): Promise<CostResult<AssetCostLines>>;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -47,6 +124,8 @@ const isTextOrNull = (v: unknown): v is string | null =>
   v === null || typeof v === "string";
 const isCount = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= 0;
+const isDay = (v: unknown): v is string =>
+  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 function listOf<T>(value: unknown, read: (item: unknown) => T | null) {
   if (!Array.isArray(value)) return null;
@@ -64,6 +143,20 @@ export function parseCostError(body: unknown): CostError | null {
   return body.error === "not_found" || body.error === "role_refused"
     ? { error: body.error }
     : null;
+}
+
+function parseOtherCostError(body: unknown): OtherCostError | null {
+  const readError = parseCostError(body);
+  if (readError || !isObject(body)) return readError;
+  const error = OTHER_COST_ERRORS.find((code) => code === body.error);
+  return error ? { error } : null;
+}
+
+function parseTimeCategoryError(body: unknown): TimeCategoryError | null {
+  const readError = parseCostError(body);
+  if (readError || !isObject(body)) return readError;
+  const error = TIME_CATEGORY_ERRORS.find((code) => code === body.error);
+  return error ? { error } : null;
 }
 
 function costKindOf(value: unknown): CostKind | null {
@@ -111,6 +204,31 @@ export function parseWorkOrderCost(body: unknown): WorkOrderCost | null {
   };
 }
 
+/**
+ * The answer of `GET /api/assets/:id/cost`: the work order cost's kinds and
+ * labour rule, plus the period, direct charges and work order count.
+ */
+export function parseAssetCost(body: unknown): PeriodCost | null {
+  const cost = parseWorkOrderCost(body);
+  if (
+    !cost ||
+    !isObject(body) ||
+    !isDay(body.from) ||
+    !isDay(body.to) ||
+    !isCount(body.work_orders)
+  )
+    return null;
+  const direct = costKindOf(body.direct);
+  if (!direct) return null;
+  return {
+    ...cost,
+    from: body.from,
+    to: body.to,
+    direct,
+    work_orders: body.work_orders,
+  };
+}
+
 function categoryChangeOf(value: unknown): CategoryChange | null {
   if (
     !isObject(value) ||
@@ -125,10 +243,18 @@ function categoryChangeOf(value: unknown): CategoryChange | null {
   return {
     id: value.id,
     from_category: value.from_category,
+    ...(isText(value.from_category_key)
+      ? { from_category_key: value.from_category_key }
+      : {}),
     to_category: value.to_category,
     reason: value.reason,
     by_name: value.by_name,
     at: value.at,
+    // Rule 7: only a reader with labour access gets the original's money.
+    ...(isMultiplier(value.from_multiplier) &&
+    (isMoney(value.from_cost) || value.from_cost === null)
+      ? { from_multiplier: value.from_multiplier, from_cost: value.from_cost }
+      : {}),
   };
 }
 
@@ -277,12 +403,75 @@ function otherCostLineOf(value: unknown): OtherCostLine | null {
 export function parseOtherCosts(body: unknown): WorkOrderOtherCosts | null {
   if (!isObject(body) || !isText(body.currency)) return null;
   const lines = listOf(body.lines, otherCostLineOf);
-  if (!lines) return null;
+  const categories = parseOtherCostCategories(body);
+  if (!lines || (body.categories !== undefined && !categories)) return null;
   const may = isObject(body.may) ? body.may : {};
   return {
     currency: body.currency,
     lines,
+    categories: categories?.categories ?? [],
     may: { add: may.add === true, correct: may.correct === true },
+  };
+}
+
+function costScopeOf(value: unknown): AssetCostScope | null {
+  if (!isObject(value) || !isText(value.asset_id) || !isMoney(value.total))
+    return null;
+  return { asset_id: value.asset_id, total: value.total };
+}
+
+function costGroupOf(value: unknown): AssetCostGroup | null {
+  if (
+    !isObject(value) ||
+    !isText(value.key) ||
+    !isText(value.at) ||
+    !isText(value.scope) ||
+    !isText(value.asset_id) ||
+    !isMoney(value.amount)
+  )
+    return null;
+  const order = value.work_order;
+  if (!isObject(order) || !isText(order.id) || !isText(order.code)) return null;
+  const base = {
+    key: value.key,
+    at: value.at,
+    scope: value.scope,
+    asset_id: value.asset_id,
+    work_order: { id: order.id, code: order.code },
+    amount: value.amount,
+  };
+  // Hum sends labour lines only to readers who may see their money (rule 7).
+  if (value.kind === "labour" && isCount(value.hours_ms)) {
+    const lines = listOf(value.lines, (item) => labourLineOf(item, true));
+    return (
+      lines && { ...base, kind: "labour", hours_ms: value.hours_ms, lines }
+    );
+  }
+  if (value.kind === "other" && value.hours_ms === null) {
+    const lines = listOf(value.lines, otherCostLineOf);
+    return lines && { ...base, kind: "other", hours_ms: null, lines };
+  }
+  return null;
+}
+
+/** The answer of `GET /api/assets/:id/cost/lines`. */
+export function parseAssetCostLines(body: unknown): AssetCostLines | null {
+  if (
+    !isObject(body) ||
+    !isCount(body.lines) ||
+    !isCount(body.more) ||
+    !isTextOrNull(body.next_cursor)
+  )
+    return null;
+  const scopes = listOf(body.scopes, costScopeOf);
+  const groups = listOf(body.groups, costGroupOf);
+  if (!scopes || !groups) return null;
+  return {
+    scopes,
+    groups,
+    lines: body.lines,
+    more: body.more,
+    next_cursor: body.next_cursor,
   };
 }
 
@@ -296,6 +485,8 @@ function parsed<T>(read: (body: unknown) => T | null) {
 
 export function createCostApi(fetchImpl: api.Fetch = api.humFetch): CostApi {
   const call = api.createCaller(fetchImpl, parseCostError);
+  const write = api.createCaller(fetchImpl, parseOtherCostError);
+  const correct = api.createCaller(fetchImpl, parseTimeCategoryError);
   const orderPath = (id: string) =>
     `/api/work-orders/${encodeURIComponent(id)}`;
   return {
@@ -317,6 +508,43 @@ export function createCostApi(fetchImpl: api.Fetch = api.humFetch): CostApi {
         { method: "GET" },
         parsed(parseOtherCosts),
       ),
+    addOtherCost: (id, body) =>
+      write(
+        `${orderPath(id)}/other-costs`,
+        { method: "POST", body },
+        parsed(parseOtherCosts),
+      ),
+    correctOtherCost: (id, body) =>
+      write(
+        `/api/other-costs/${encodeURIComponent(id)}/correct`,
+        { method: "POST", body },
+        parsed(parseOtherCosts),
+      ),
+    correctTimeCategory: (id, body) =>
+      correct(
+        `/api/work-order-time/${encodeURIComponent(id)}/category`,
+        { method: "POST", body },
+        parsed(parseWorkOrderLabour),
+      ),
+    assetCost: (id, period) =>
+      call(
+        `/api/assets/${encodeURIComponent(id)}/cost?${new URLSearchParams({
+          from: period.from,
+          to: period.to,
+        })}`,
+        { method: "GET" },
+        parsed(parseAssetCost),
+      ),
+    assetCostLines: (id, period, query, signal) => {
+      const params = new URLSearchParams({ from: period.from, to: period.to });
+      for (const [name, value] of Object.entries(query))
+        if (value !== null) params.set(name, value);
+      return call(
+        `/api/assets/${encodeURIComponent(id)}/cost/lines?${params}`,
+        { method: "GET", signal },
+        parsed(parseAssetCostLines),
+      );
+    },
   };
 }
 

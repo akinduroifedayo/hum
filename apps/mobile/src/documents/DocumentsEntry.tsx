@@ -8,6 +8,7 @@ import {
   documentViewOf,
   mayHere,
   type Session,
+  spokenText,
   type TechnicalOwnerKind,
 } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
@@ -301,8 +302,10 @@ function RecordDocuments({
           ) : null}
           {online && !list && !listError ? (
             <View
-              accessibilityLabel={t(
-                "mobile.documents.DocumentsEntry.RecordDocuments.content.accessibilityLabel",
+              accessibilityLabel={spokenText(
+                t(
+                  "mobile.documents.DocumentsEntry.RecordDocuments.content.accessibilityLabel",
+                ),
               )}
               accessibilityRole="progressbar"
             >
@@ -391,8 +394,10 @@ function RecordDocuments({
         />
       ) : (
         <ActivityIndicator
-          accessibilityLabel={t(
-            "mobile.documents.DocumentsEntry.RecordDocuments.content.accessibilityLabel.2",
+          accessibilityLabel={spokenText(
+            t(
+              "mobile.documents.DocumentsEntry.RecordDocuments.content.accessibilityLabel.2",
+            ),
           )}
           color={colors.textSecondary}
         />

@@ -37,11 +37,13 @@ import { createLabelsService } from "../src/labels.ts";
 import { createLabourService } from "../src/labour.ts";
 import { createLocationsService } from "../src/locations.ts";
 import { createMediaService } from "../src/media.ts";
+import { createMetersService } from "../src/meters.ts";
 import { createNameplateService } from "../src/nameplate.ts";
 import { createNotificationsService } from "../src/notification-inbox.ts";
 import { createNotificationSettingsService } from "../src/notification-settings.ts";
 import { hashPassword } from "../src/passwords.ts";
 import { createPeopleService } from "../src/people.ts";
+import { createPmsService } from "../src/pms.ts";
 import { createPushService, type RelayClient } from "../src/push.ts";
 import type { RelayPacket } from "../src/push-relay.ts";
 import { createRequestsService } from "../src/requests.ts";
@@ -50,6 +52,19 @@ import { createSyncService } from "../src/sync.ts";
 import { createWorkOrdersService } from "../src/work-orders.ts";
 
 export const PASSWORD = "sample password for tests";
+
+/**
+ * A fixed-offset zone where `now` falls between 12:00 and 13:00, so a site
+ * day can't roll over while a test runs. Cost fixtures start rates "today"
+ * (they can't be backdated) and add time a few minutes back; in a zone near
+ * midnight that time lands on the day before the rate (#608).
+ */
+export function noonZone(now = new Date()): string {
+  const offset = 12 - now.getUTCHours();
+  if (offset === 0) return "Etc/GMT";
+  // Etc/GMT names flip the sign: Etc/GMT-5 is five hours ahead of UTC.
+  return `Etc/GMT${offset > 0 ? "-" : "+"}${Math.abs(offset)}`;
+}
 
 export const WRITABLE_SITES: readonly SyncedTable[] = SYNC_REGISTRY.map(
   (t): SyncedTable =>
@@ -106,6 +121,7 @@ export function services(
   });
   const notifications = createNotificationsService({ pool, now });
   const relay = fakeRelay();
+  const push = createPushService({ pool, notifications, relay });
   return {
     closeOutDrafts,
     auth,
@@ -118,6 +134,8 @@ export function services(
     }),
     sites: createSitesService({ pool }),
     locations: createLocationsService({ pool }),
+    meters: createMetersService(pool),
+    pms: createPmsService(pool, now),
     assets: createAssetsService({ pool }),
     comments: createCommentsService(pool),
     conflicts: createConflictsService({ pool, now }),
@@ -139,8 +157,9 @@ export function services(
     notificationSettings: createNotificationSettingsService({
       pool,
       ...(now ? { now: () => new Date(now()) } : {}),
+      pushMode: push.modeForPerson,
     }),
-    push: createPushService({ pool, notifications, relay }),
+    push,
     relay,
   };
 }
@@ -260,13 +279,14 @@ export async function startSyncHarness(
       name: string,
       members: string[],
       memberRoles: readonly Role[] = ["Viewer"],
+      timeZone = "Europe/Berlin",
     ): Promise<Site> {
       return withActor(db.pool, admin, async (tx) => {
         const site = await createRecord<Site>(tx, "site", {
           organisation_id: organisationId,
           name,
           code: `S${++siteCodes}`,
-          time_zone: "Europe/Berlin",
+          time_zone: timeZone,
           currency: "EUR",
         });
         for (const person of members)

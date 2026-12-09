@@ -6,9 +6,9 @@ import {
   randomUUID,
 } from "node:crypto";
 import { test } from "node:test";
-import { createRecord, withActor } from "@hum/db";
+import { createRecord, removeRecord, withActor } from "@hum/db";
 import type { WorkOrder } from "@hum/session";
-import { dispatchEvents } from "../src/notifications.ts";
+import { dispatchEvents, pruneNotifications } from "../src/notifications.ts";
 import { createHttpRelayClient } from "../src/push.ts";
 import { sealedInfo } from "../src/push-sealed.ts";
 import {
@@ -77,8 +77,7 @@ async function setUp() {
     };
   };
 
-  /** Plans a new order for Dana, dispatches, and pushes what came of it. */
-  const assignDana = async (title: string) => {
+  const queueDana = async (title: string) => {
     const made = await request(
       plannerToken,
       "POST",
@@ -103,12 +102,26 @@ async function setUp() {
       { lead_id: dana },
     );
     assert.equal(planned.status, 200, JSON.stringify(planned.body));
-    const candidates = await dispatchEvents(h.appPool);
+    return { order, candidates: await dispatchEvents(h.appPool) };
+  };
+
+  const assignDana = async (title: string) => {
+    const { order, candidates } = await queueDana(title);
     const pushed = await h.push.send(candidates);
     return { order, candidates, pushed };
   };
 
-  return { h, site, planner, dana, rita, request, assignDana, danaPhone };
+  return {
+    h,
+    site,
+    planner,
+    dana,
+    rita,
+    request,
+    queueDana,
+    assignDana,
+    danaPhone,
+  };
 }
 
 /** The phone's side of sealed text: opens a body with its private key. */
@@ -392,6 +405,113 @@ test("an unregistered or signed-out phone gets no push; a refused packet counts 
     sent: 0,
     failed: 0,
   });
+});
+
+async function removeDanaFromSite(s: Awaited<ReturnType<typeof setUp>>) {
+  await withActor(s.h.pool, s.h.admin, async (tx) => {
+    const {
+      rows: [membership],
+    } = await tx.client.query<{ id: string }>(
+      "SELECT id FROM site_member WHERE site_id = $1 AND person_id = $2",
+      [s.site.id, s.dana],
+    );
+    assert.ok(membership);
+    await removeRecord(tx, "site_member", membership.id, { roles: [] });
+  });
+}
+
+test("a fetch wake stays off the relay when the recipient loses record access after dispatch", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const registration = await s.request(
+    s.danaPhone,
+    "POST",
+    "/api/push/device",
+    {
+      platform: "ios",
+      token: TOKEN,
+    },
+  );
+  assert.equal(registration.status, 200);
+
+  const { candidates } = await s.queueDana("Inspect guard latch");
+  assert.equal(candidates.length, 1);
+
+  await removeDanaFromSite(s);
+
+  assert.deepEqual(await s.h.push.send(candidates), { sent: 0, failed: 0 });
+  assert.deepEqual(s.h.relay.packets, []);
+});
+
+test("rechecks record access between relay sends to two devices", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+
+  const tablet = (await s.h.signIn(s.dana)).token;
+  for (const [session, token] of [
+    [s.danaPhone, TOKEN],
+    [tablet, `${TOKEN}-tablet`],
+  ] as const) {
+    const registration = await s.request(session, "POST", "/api/push/device", {
+      platform: "ios",
+      token,
+    });
+    assert.equal(registration.status, 200);
+  }
+
+  const send = s.h.relay.send.bind(s.h.relay);
+  s.h.relay.send = async (packet) => {
+    const accepted = await send(packet);
+    if (s.h.relay.packets.length === 1) await removeDanaFromSite(s);
+    return accepted;
+  };
+
+  assert.deepEqual((await s.assignDana("Check conveyor guard")).pushed, {
+    sent: 1,
+    failed: 0,
+  });
+  assert.equal(s.h.relay.packets.length, 1);
+});
+
+test("pruning a notification removes its relay wake", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const registration = await s.request(
+    s.danaPhone,
+    "POST",
+    "/api/push/device",
+    {
+      platform: "ios",
+      token: TOKEN,
+    },
+  );
+  assert.equal(registration.status, 200);
+
+  const { candidates, pushed } = await s.assignDana("Replace guard latch");
+  assert.deepEqual(pushed, { sent: 1, failed: 0 });
+  const id = candidates[0]?.notification_id;
+  assert.ok(id);
+  await s.h.pool.query(
+    "UPDATE notification SET last_event_at = now() - interval '91 days' WHERE id = $1",
+    [id],
+  );
+  assert.equal((await pruneNotifications(s.h.appPool)).notifications, 1);
+  const stale = await s.h.pool.query(
+    "SELECT 1 FROM push_wake WHERE notification_id = $1",
+    [id],
+  );
+  assert.equal(stale.rowCount, 0);
+});
+
+test("the relay client refuses a non-HTTPS relay URL", () => {
+  assert.throws(
+    () =>
+      createHttpRelayClient({
+        url: "http://relay.hum.test",
+        key: "fixture-key",
+      }),
+    /must use HTTPS/,
+  );
 });
 
 test("the relay client posts one packet to /v1/wake with the install's key", async () => {

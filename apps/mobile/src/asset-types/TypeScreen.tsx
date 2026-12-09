@@ -6,6 +6,7 @@ import {
   type AssetTypeField,
   drawingName as drawingLabel,
   type SessionView,
+  spokenText,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -715,8 +716,8 @@ export function TypeScreen({
             <View
               key={entry.id}
               accessible
-              accessibilityLabel={[activityTitle(entry), meta, ...changes].join(
-                ", ",
+              accessibilityLabel={spokenText(
+                [activityTitle(entry), meta, ...changes].join(", "),
               )}
               style={styles.entry}
             >

@@ -103,8 +103,17 @@ describe("site & account sheet", () => {
         ["Planner", ["Locations"]],
         ["Storekeeper", ["Locations"]],
         ["Supervisor", ["Locations"]],
-        ["Manager", ["Locations", "Audit trail"]],
-        ["Admin", ["Sites", "People & roles", "Audit trail", "AI settings"]],
+        ["Manager", ["Locations", "Audit trail", "Labour and cost"]],
+        [
+          "Admin",
+          [
+            "Sites",
+            "People & roles",
+            "Audit trail",
+            "Labour and cost",
+            "AI settings",
+          ],
+        ],
       ],
     );
     assert.deepEqual(
@@ -142,10 +151,24 @@ describe("site & account sheet", () => {
     assert.equal(sheetGroups(one)[0]?.rows.length, 1);
   });
 
-  it("shows later-version messages and no counts on Admin rows", () => {
+  it("opens Settings for inbox roles and keeps the Requester’s placeholder", () => {
+    const settings = (role: Role) =>
+      sheetGroups(previewAs(role))
+        .find((group) => group.id === "account")
+        ?.rows.find((row) => row.kind === "screen" && row.id === "settings");
+
     assert.deepEqual(
-      links("Admin").map((r) => [r.label, "count" in r, r.message]),
-      [["Settings", false, "Settings are coming in a later version."]],
+      roles.filter((role) => settings(role)),
+      roles.filter((role) => role !== "Requester"),
+    );
+    assert.deepEqual(settings("Admin"), {
+      kind: "screen",
+      id: "settings",
+      label: "Settings",
+    });
+    assert.deepEqual(
+      links("Requester").map((row) => [row.label, row.message]),
+      [["Settings", "Settings are coming in a later version."]],
     );
   });
 

@@ -3,12 +3,17 @@ import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
 import { currentLocale } from "@hum/i18n";
 import { forReader, t } from "@hum/i18n/server";
 import {
+  type AssetCostLines,
+  type AssetCostLinesQuery,
+  assetCostLines,
   type CategoryCorrection,
   costInPeriod,
   dayIn,
   defaultLabourSetting,
+  inRoleOrder,
   isDay,
   isLocked,
+  isRole,
   type LabourLine,
   type LabourRateInput,
   type LabourSetting,
@@ -27,6 +32,7 @@ import {
   type PeriodCost,
   parseLabourSetting,
   type RateSource,
+  type Role,
   savedOtherCostCategories,
   savedTimeCategories,
   type TimeCostRow,
@@ -143,6 +149,8 @@ export interface LabourPerson {
   person_id: string;
   name: string;
   guest: boolean;
+  /** Their roles at the site, in the spec's order; none for a guest. */
+  roles: Role[];
   /** The rate their time costs today and where it comes from. */
   rate: string;
   source: RateSource;
@@ -197,6 +205,12 @@ export interface LabourService {
     siteId: string,
     query: TimeSheetQuery,
   ): Promise<string | LabourError>;
+  /** How many rows that CSV holds, for the export button. */
+  timeSheetCount(
+    personId: string,
+    siteId: string,
+    query: TimeSheetQuery,
+  ): Promise<{ entries: number } | LabourError>;
   /** The categories a person picks an other cost's from (rule 5). */
   otherCostCategories(
     personId: string,
@@ -230,6 +244,13 @@ export interface LabourService {
     assetId: string,
     period: CostPeriod,
   ): Promise<PeriodCost | LabourError>;
+  /** The lines behind an asset's period cost, a page of groups at a time. */
+  assetCostLines(
+    personId: string,
+    assetId: string,
+    period: CostPeriod,
+    query: AssetCostLinesQuery,
+  ): Promise<AssetCostLines | LabourError>;
   /** A location's cost in a period: every work order in its tree (rule 6). */
   locationCost(
     personId: string,
@@ -319,14 +340,15 @@ async function siteLabour(
     person_id: string;
     name: string;
     guest: boolean;
+    roles: string[];
     rate: string;
     source: RateSource;
   }>(
-    `SELECT p.id AS person_id, p.name, w.guest, r.rate::text AS rate, r.source
-     FROM (SELECT m.person_id::uuid AS id, false AS guest FROM site_member m
+    `SELECT p.id AS person_id, p.name, w.guest, w.roles, r.rate::text AS rate, r.source
+     FROM (SELECT m.person_id::uuid AS id, false AS guest, m.roles FROM site_member m
            WHERE m.site_id = $1 AND m.deleted_at IS NULL AND cardinality(m.roles) > 0
            UNION
-           SELECT g.person_id, true FROM site_guest g
+           SELECT g.person_id, true, '{}'::text[] FROM site_guest g
            WHERE g.site_id = $1 AND g.deleted_at IS NULL) w
      JOIN person p ON p.id = w.id AND p.deleted_at IS NULL
      CROSS JOIN LATERAL hum_labour_rate_at($1, p.id, clock_timestamp()) r
@@ -352,7 +374,10 @@ async function siteLabour(
     currency: site.currency,
     time_zone: site.time_zone,
     setting: await readLabourSetting(db, siteId),
-    people: people.rows,
+    people: people.rows.map((p) => ({
+      ...p,
+      roles: inRoleOrder(p.roles.filter(isRole)),
+    })),
     rates: rates.rows.map((r) => ({ ...r, set_at: r.set_at.toISOString() })),
     may_edit: mayDo(held, "setLabourRates"),
   };
@@ -378,6 +403,49 @@ async function costRows(db: Db, orders: string | readonly string[]) {
     worked_at: r.worked_at.toISOString(),
     created_at: r.created_at.toISOString(),
   }));
+}
+
+/**
+ * The live work orders in an asset's tree with a line in the period's site
+ * days, each with the asset in scope it counts under: the asset itself, or
+ * the child whose branch holds it. Time only counts when labour shows.
+ */
+async function periodWorkOrders(
+  db: Db,
+  assetId: string,
+  period: CostPeriod,
+  timeZone: string,
+  labour: boolean,
+) {
+  const res = await db.query<{
+    id: string;
+    code: string;
+    asset_id: string;
+    scope: string;
+  }>(
+    `WITH RECURSIVE tree AS (
+       SELECT id, id AS scope FROM asset WHERE id = $1
+       UNION
+       SELECT a.id, CASE WHEN tree.id = $1 THEN a.id ELSE tree.scope END
+       FROM asset a JOIN tree ON a.parent_id = tree.id
+       WHERE a.deleted_at IS NULL),
+     bounds AS (
+       SELECT $2::date::timestamp AT TIME ZONE $4::text AS lo,
+              ($3::date + 1)::timestamp AT TIME ZONE $4::text AS hi)
+     SELECT w.id, w.code, w.asset_id, tree.scope
+     FROM work_order w JOIN tree ON tree.id = w.asset_id, bounds
+     WHERE w.deleted_at IS NULL
+       AND (($5::boolean AND EXISTS (
+              SELECT 1 FROM work_order_time t WHERE t.work_order_id = w.id
+              AND t.started_at >= bounds.lo AND t.started_at < bounds.hi))
+         OR EXISTS (
+              SELECT 1 FROM work_order_other_cost o WHERE o.work_order_id = w.id
+              AND o.kind = 'added'
+              AND o.recorded_at >= bounds.lo AND o.recorded_at < bounds.hi))
+     ORDER BY w.id`,
+    [assetId, period.from, period.to, timeZone, labour],
+  );
+  return res.rows;
 }
 
 /** A work order's labour as `personId` may see it (rule 7), or null when they can't. */
@@ -481,6 +549,16 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     return { site, held };
   }
 
+  /** A live asset's site, when the person sees it. */
+  async function assetSite(personId: string, assetId: string) {
+    const found = await pool.query<{ site_id: string }>(
+      `SELECT a.site_id FROM asset a JOIN site s ON s.id = a.site_id
+       WHERE a.id = $2 AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
+      [personId, assetId],
+    );
+    return found.rows[0]?.site_id ?? null;
+  }
+
   /**
    * The cost of some of a site's work orders in a period, by kind (rule
    * 6): labour's money only with rule 7's access, else left out and flagged.
@@ -522,6 +600,15 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
       access,
       workOrders,
     });
+  }
+
+  /** Rule 9: Managers and Admins; opening labour cost doesn't extend it. */
+  async function timeSheetReader(personId: string, siteId: string) {
+    const found = await at(personId, siteId);
+    if (!found) return { error: "not_found" } as const;
+    if (!mayDo(found.held, "seeLabourCost"))
+      return { error: "role_refused" } as const;
+    return found;
   }
 
   async function write<T>(
@@ -828,19 +915,73 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     },
 
     async assetCost(personId, assetId, period) {
-      const found = await pool.query<{ site_id: string }>(
-        `SELECT a.site_id FROM asset a JOIN site s ON s.id = a.site_id
-         WHERE a.id = $2 AND a.deleted_at IS NULL AND ${siteVisibleTo("$1")}`,
-        [personId, assetId],
-      );
-      const asset = found.rows[0];
-      if (!asset) return { error: "not_found" };
+      const siteId = await assetSite(personId, assetId);
+      if (!siteId) return { error: "not_found" };
       return periodCost(
         personId,
-        asset.site_id,
+        siteId,
         await assetTreeWorkOrders(pool, assetId),
         period,
       );
+    },
+
+    async assetCostLines(personId, assetId, period, query) {
+      const siteId = await assetSite(personId, assetId);
+      const found = siteId ? await at(personId, siteId) : null;
+      if (!siteId || !found) return { error: "not_found" };
+      const setting = await readLabourSetting(pool, siteId);
+      const access = labourAccess(
+        { roles: heldList(found.held) },
+        setting.labour_cost_open,
+      );
+      const children = await pool.query<{ id: string }>(
+        `SELECT id FROM asset WHERE parent_id = $1 AND deleted_at IS NULL
+         ORDER BY name, id`,
+        [assetId],
+      );
+      const orders = await periodWorkOrders(
+        pool,
+        assetId,
+        period,
+        found.site.time_zone,
+        access.cost,
+      );
+      const ids = orders.map((o) => o.id);
+      const [timeRows, holdRows, costRowsRead, otherRows] = await Promise.all([
+        access.cost ? timeOf(pool, ids) : [],
+        access.cost ? holdsOf(pool, ids) : [],
+        access.cost ? costRows(pool, ids) : [],
+        otherCostRows(pool, ids),
+      ]);
+      const people = await pool.query<{ id: string; name: string }>(
+        "SELECT id, name FROM person WHERE id = ANY($1::uuid[])",
+        [[...new Set(timeRows.map((t) => t.person_id))]],
+      );
+      const names = new Map(people.rows.map((p) => [p.id, p.name]));
+      const times = byOrder(timeRows);
+      const holds = byOrder(holdRows);
+      const costs = byOrder(costRowsRead);
+      const other = byOrder(otherRows);
+      const now = new Date().toISOString();
+      return assetCostLines({
+        timeZone: found.site.time_zone,
+        ...period,
+        access,
+        scopes: [assetId, ...children.rows.map((c) => c.id)],
+        workOrders: orders.map((o) => ({
+          ...o,
+          labour: workOrderLabour({
+            sheet: timeSheet(times.get(o.id) ?? [], holds.get(o.id) ?? [], now),
+            costs: costs.get(o.id) ?? [],
+            categories: setting.categories,
+            names,
+            currency: found.site.currency,
+            access,
+          }),
+          other: otherCostLines(other.get(o.id) ?? []),
+        })),
+        query,
+      });
     },
 
     async locationCost(personId, locationId, period) {
@@ -860,27 +1001,43 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     },
 
     async timeSheetCsv(personId, siteId, query) {
-      const found = await at(personId, siteId);
-      if (!found) return { error: "not_found" };
-      // Rule 9: Managers and Admins; opening labour cost doesn't extend it.
-      if (!mayDo(found.held, "seeLabourCost")) return { error: "role_refused" };
+      const found = await timeSheetReader(personId, siteId);
+      if ("error" in found) return found;
       return timeSheetCsv(pool, siteId, found.site, found.held, query);
+    },
+
+    async timeSheetCount(personId, siteId, query) {
+      const found = await timeSheetReader(personId, siteId);
+      if ("error" in found) return found;
+      const rows = await timeSheetRows(
+        pool,
+        siteId,
+        found.site,
+        found.held,
+        query,
+      );
+      return { entries: rows.length };
     },
   };
 }
 
+interface TimeSheetRow {
+  code: string;
+  title: string;
+  line: LabourLine;
+}
+
 /**
- * One row per finished stretch of time that started in the period, with its
- * category, hours, rate, multiplier and cost as recorded (rule 9). The No
- * rate column is the Admin's only (DESIGN.md, #411).
+ * The time sheet's rows: one per finished stretch of time that started in
+ * the period, as recorded (rule 9). The CSV and its count both read these.
  */
-async function timeSheetCsv(
+async function timeSheetRows(
   db: Db,
   siteId: string,
   site: SiteRow,
   held: HeldRoles,
   query: TimeSheetQuery,
-): Promise<string> {
+): Promise<TimeSheetRow[]> {
   const zone = site.time_zone;
   const access = labourAccess({ roles: heldList(held) }, false);
   const setting = await readLabourSetting(db, siteId);
@@ -895,7 +1052,7 @@ async function timeSheetCsv(
     [siteId, query.from, query.to, zone],
   );
   const now = new Date().toISOString();
-  const rows: { code: string; title: string; line: LabourLine }[] = [];
+  const rows: TimeSheetRow[] = [];
   for (const order of orders.rows) {
     const sheet = timeSheet(
       await timeOf(db, order.id),
@@ -922,12 +1079,28 @@ async function timeSheetCsv(
       rows.push({ code: order.code, title: order.title, line });
     }
   }
-  rows.sort(
+  return rows.sort(
     (a, b) =>
       a.line.person_name.localeCompare(b.line.person_name) ||
       a.line.person_id.localeCompare(b.line.person_id) ||
       Date.parse(a.line.started_at) - Date.parse(b.line.started_at),
   );
+}
+
+/**
+ * The time sheet as CSV, with category, hours, rate, multiplier and cost as
+ * recorded (rule 9). The No rate column is the Admin's only (DESIGN.md, #411).
+ */
+async function timeSheetCsv(
+  db: Db,
+  siteId: string,
+  site: SiteRow,
+  held: HeldRoles,
+  query: TimeSheetQuery,
+): Promise<string> {
+  const zone = site.time_zone;
+  const access = labourAccess({ roles: heldList(held) }, false);
+  const rows = await timeSheetRows(db, siteId, site, held, query);
   const clock = new Intl.DateTimeFormat("sv-SE", {
     timeZone: zone,
     year: "numeric",

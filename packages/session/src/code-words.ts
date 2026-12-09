@@ -28,6 +28,7 @@ const ROLE_NAMES = perLanguage(
 );
 const KIND_NAMES = perLanguage(
   (): Record<AuditKind, string> => ({
+    Readings: t("session.meter.readings"),
     Assets: t("session.code-words.auditKind.assets"),
     Locations: t("session.code-words.auditKind.locations"),
     "Asset types": t("session.code-words.auditKind.assetTypes"),
@@ -57,6 +58,7 @@ const ACTIVITY_NAMES = perLanguage(
     "Field edits": t("session.code-words.auditActivity.fieldEdits"),
     "State and moves": t("session.code-words.auditActivity.stateAndMoves"),
     Flags: t("session.code-words.auditActivity.flags"),
+    Readings: t("session.meter.readings"),
     Work: t("session.code-words.auditActivity.work"),
     Documents: t("session.code-words.auditActivity.documents"),
     Conflicts: t("session.code-words.auditActivity.conflicts"),

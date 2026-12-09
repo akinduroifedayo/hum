@@ -33,6 +33,7 @@ import {
   type Role,
   type SiteCrew,
   type SitePerson,
+  spokenText,
   type TimeSheet,
   type WorkOrderEvent,
   type WorkOrderMove,
@@ -854,7 +855,7 @@ export function CloseOutSheet({
                     multiline
                     placeholder={words.notePlaceholder}
                     placeholderTextColor={colors.textMuted}
-                    accessibilityLabel={words.note}
+                    accessibilityLabel={spokenText(words.note)}
                     style={[
                       styles.noteInput,
                       {
@@ -1147,7 +1148,9 @@ function PickRow({
           onChangeText={onType}
           placeholder={row.placeholder}
           placeholderTextColor={colors.textMuted}
-          accessibilityLabel={row.label.map((s) => s.text).join(", ")}
+          accessibilityLabel={spokenText(
+            row.label.map((s) => s.text).join(", "),
+          )}
           multiline
           style={[styles.typed, { color: colors.textPrimary }]}
         />
@@ -1253,7 +1256,9 @@ function PartsSection({
             </View>
             <View
               accessible
-              accessibilityLabel={words.quantityOf(part.name, part.quantity)}
+              accessibilityLabel={spokenText(
+                words.quantityOf(part.name, part.quantity),
+              )}
               accessibilityRole="adjustable"
               accessibilityActions={[
                 { name: "increment" },
@@ -1306,7 +1311,7 @@ function PartsSection({
                 autoFocus
                 placeholder={words.partNamePlaceholder}
                 placeholderTextColor={colors.textMuted}
-                accessibilityLabel={words.addPart}
+                accessibilityLabel={spokenText(words.addPart)}
                 returnKeyType="done"
                 onSubmitEditing={() => commit(text, false)}
                 style={[
@@ -1423,7 +1428,7 @@ function TimeRow({
   return (
     <View
       accessible
-      accessibilityLabel={`${label}: ${value ?? none}`}
+      accessibilityLabel={spokenText(`${label}: ${value ?? none}`)}
       style={[
         styles.row,
         large && styles.timeStacked,
@@ -1617,7 +1622,9 @@ function PickListScreen({
                         multiline
                         placeholder={words.otherPlaceholder}
                         placeholderTextColor={colors.textMuted}
-                        accessibilityLabel={`${words.fieldName[field]}, ${words.other}`}
+                        accessibilityLabel={spokenText(
+                          `${words.fieldName[field]}, ${words.other}`,
+                        )}
                         style={[
                           styles.noteInput,
                           {
@@ -1778,7 +1785,7 @@ export function ConfirmForScreen({
                     setError(null);
                   }}
                   multiline
-                  accessibilityLabel={words.reason}
+                  accessibilityLabel={spokenText(words.reason)}
                   accessibilityHint={words.reasonHelp(who.first)}
                   style={[
                     styles.noteInput,
@@ -1995,9 +2002,9 @@ function SummaryRows({
         <View
           key={row.label}
           accessible
-          accessibilityLabel={[row.label, row.value, row.provenance]
-            .filter(Boolean)
-            .join(". ")}
+          accessibilityLabel={spokenText(
+            [row.label, row.value, row.provenance].filter(Boolean).join(". "),
+          )}
           style={[styles.summaryRow, large && styles.summaryRowStacked]}
         >
           <HumText
@@ -2550,7 +2557,7 @@ function ProposalTextEditor({
                     trail={null}
                   />
                   <TextInput
-                    accessibilityLabel={proposalFieldLabels[field]}
+                    accessibilityLabel={spokenText(proposalFieldLabels[field])}
                     style={[
                       styles.noteInput,
                       {

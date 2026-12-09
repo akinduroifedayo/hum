@@ -10,6 +10,7 @@ import {
   siteDateTimeInput,
   siteInstantOf,
   siteStepTime,
+  spokenText,
 } from "@hum/session";
 import { useState } from "react";
 import { createCaller, humFetch } from "../api-call.ts";
@@ -94,12 +95,26 @@ export function AssetDowntimePanel({
       {stopped ? <StoppedSignal /> : null}
       {interval ? (
         <p className="hum-type-mono-meta">
-          {t("web.work-orders.AssetDowntime.AssetDowntimePanel", {
-            siteStepTime: siteStepTime(interval.stopped_at, timeZone),
-            value: interval.restarted_at
-              ? siteStepTime(interval.restarted_at, timeZone)
-              : "–",
-          })}
+          <span aria-hidden="true">
+            {t("web.work-orders.AssetDowntime.AssetDowntimePanel", {
+              siteStepTime: siteStepTime(interval.stopped_at, timeZone),
+              value: interval.restarted_at
+                ? siteStepTime(interval.restarted_at, timeZone)
+                : "–",
+            })}
+          </span>
+          <span className="sr-only">
+            {spokenText(
+              t("web.work-orders.AssetDowntime.AssetDowntimePanel", {
+                siteStepTime: siteStepTime(interval.stopped_at, timeZone),
+                value: interval.restarted_at
+                  ? siteStepTime(interval.restarted_at, timeZone)
+                  : t(
+                      "web.work-orders.AssetDowntime.AssetDowntimePanel.notYet",
+                    ),
+              }),
+            )}
+          </span>
         </p>
       ) : null}
       {stopped && !mayRestart && onOpenOrder ? (

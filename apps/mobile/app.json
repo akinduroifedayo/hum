@@ -6,7 +6,10 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.hum.app"
+      "bundleIdentifier": "com.hum.app",
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "Hum shows your words on the screen while you hold to talk."
+      }
     },
     "android": {
       "package": "com.hum.app",
@@ -33,7 +36,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Hum uses the microphone to record a voice note on a work order.",
+          "microphonePermission": "Hum uses the microphone to record a voice note on a work order and to show your words while you talk.",
           "enableBackgroundPlayback": false
         }
       ],

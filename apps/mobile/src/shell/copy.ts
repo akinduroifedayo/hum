@@ -60,6 +60,7 @@ export const sheet = {
   assetTypes: t("mobile.shell.copy.sheet.assetTypes"),
   audit: t("mobile.shell.copy.sheet.audit"),
   ai: t("mobile.shell.copy.sheet.ai"),
+  labour: t("mobile.shell.copy.sheet.labour"),
   assetTypesNote: t("mobile.shell.copy.sheet.assetTypesNote"),
   allSites: t("mobile.shell.copy.sheet.allSites"),
   currentSite: t("mobile.shell.copy.sheet.currentSite"),

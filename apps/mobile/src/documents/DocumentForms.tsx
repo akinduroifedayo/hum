@@ -8,6 +8,7 @@ import {
   MAX_DOCUMENT_NOTE,
   MAX_DOCUMENT_TITLE,
   mainPhotoMimeTypes,
+  spokenText,
   titleFromFileName,
 } from "@hum/session";
 import * as DocumentPicker from "expo-document-picker";
@@ -238,7 +239,7 @@ export function UploadDocumentForm({
             {instructionCopy.safety}
           </HumText>
           <Switch
-            accessibilityLabel={instructionCopy.safety}
+            accessibilityLabel={spokenText(instructionCopy.safety)}
             value={safety}
             disabled={sending || submitted}
             onValueChange={setSafety}

@@ -96,7 +96,7 @@ export function RolePicker({
         {roles.filter((role) => !solo || role !== REQUESTER).map(choice)}
       </div>
       {type === "checkbox" ? (
-        <p className="add-roles-notice" aria-live="polite">
+        <p className="add-roles-notice" role="status">
           {notice ?? ""}
         </p>
       ) : null}

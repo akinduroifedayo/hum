@@ -4,7 +4,7 @@ import {
   type NotificationEvent,
   type NotificationKind,
 } from "./notifications.ts";
-import { isObject } from "./parse.ts";
+import { bool, isObject, SessionViewError, str } from "./parse.ts";
 import {
   addDays,
   isClock,
@@ -339,4 +339,252 @@ export function quietUntil(
     if (quietReason(quiet, at) === null) return at;
   }
   return null;
+}
+
+export interface NotificationSettingEvent {
+  kind: NotificationKind;
+  /** Always on (rule 4). */
+  inbox: true;
+  /** What this person gets now. */
+  push: boolean;
+  email: boolean;
+  /** What the site's default gives, for `Reset to site defaults`. */
+  site_push: boolean;
+  site_email: boolean;
+  /** The channels this person chose themselves; null follows the site. */
+  chosen: { push?: boolean; email?: boolean } | null;
+}
+
+export interface CrewView {
+  id: string;
+  name: string;
+  /** Its shift and hours at the site; null for a crew with no shift. */
+  shift: { name: string; start_time: string; end_time: string } | null;
+}
+
+export const pushModes = ["fetch", "sealed", "off"] as const;
+export type PushMode = (typeof pushModes)[number];
+
+export function isPushMode(value: unknown): value is PushMode {
+  return (pushModes as readonly unknown[]).includes(value);
+}
+
+export function notificationSettingChannels(
+  mail: boolean,
+  pushMode?: PushMode | null,
+): Array<keyof Channels> {
+  const channels: Array<keyof Channels> = [];
+  if (pushMode !== "off") channels.push("push");
+  if (mail) channels.push("email");
+  return channels;
+}
+
+export interface MyNotificationSettings {
+  version: number;
+  /** The site whose defaults and crews this view shows; null with none. */
+  site_id: string | null;
+  /** Whether Hum has a mail service; without one the Email column is hidden. */
+  mail: boolean;
+  /** The self-hosted server mode, when this server reports one. */
+  push_mode: PushMode | null;
+  events: NotificationSettingEvent[];
+  quiet: QuietHours | null;
+  any_hour_urgent: boolean;
+  /** The person's crews at the site; empty: only their own hours apply. */
+  crews: CrewView[];
+  now: {
+    /** Why pushes wait now, or null when they go. */
+    quiet: QuietReason | null;
+    /** When pushes start again, if it is quiet now. */
+    until: string | null;
+    /** Unread notifications whose push waited (rule 5). */
+    held: number;
+  };
+}
+
+export interface SiteNotificationDefaultsView {
+  site_id: string;
+  version: number;
+  mail: boolean;
+  events: Array<{
+    kind: NotificationKind;
+    inbox: true;
+    push: boolean;
+    email: boolean;
+    /** Rule 3's push, the starting point. */
+    rule_push: boolean;
+  }>;
+}
+
+export interface MySettingsInput {
+  version: number;
+  choices: NotificationChoices;
+  quiet: QuietHours | null;
+  any_hour_urgent: boolean;
+}
+
+export interface SiteDefaultsInput {
+  version: number;
+  defaults: SiteNotificationDefaults;
+}
+
+export type NotificationSettingsError = {
+  error:
+    | "no_inbox"
+    | "not_found"
+    | "role_refused"
+    | "notification_settings_changed"
+    | "no_mail"
+    | "bad_time_zone";
+};
+
+export function parseNotificationSettingsError(body: unknown) {
+  if (!isObject(body)) return null;
+  switch (body.error) {
+    case "bad_request":
+    case "signed_out":
+    case "session_ended":
+    case "no_inbox":
+    case "not_found":
+    case "role_refused":
+    case "notification_settings_changed":
+    case "no_mail":
+    case "bad_time_zone":
+      return { error: body.error };
+    default:
+      return null;
+  }
+}
+
+function object(value: unknown): Record<string, unknown> {
+  if (!isObject(value)) throw new SessionViewError("Expected settings object");
+  return value;
+}
+
+function count(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw new SessionViewError("Expected settings count");
+  return value;
+}
+
+function eventChannels(event: Record<string, unknown>) {
+  if (!isNotificationSettingKind(event.kind) || event.inbox !== true)
+    throw new SessionViewError("Expected notification settings event");
+  return {
+    kind: event.kind,
+    inbox: true as const,
+    push: bool(event.push, "push"),
+    email: bool(event.email, "email"),
+  };
+}
+
+export function parseMyNotificationSettings(
+  body: unknown,
+): MyNotificationSettings {
+  const view = object(body);
+  const now = object(view.now);
+  const quiet = view.quiet === null ? null : parseQuietHours(view.quiet);
+  const pushMode = view.push_mode ?? null;
+  if (
+    (pushMode !== null && !isPushMode(pushMode)) ||
+    !Array.isArray(view.events) ||
+    !Array.isArray(view.crews) ||
+    (view.quiet !== null && quiet === null) ||
+    (now.quiet !== null &&
+      now.quiet !== "off_shift" &&
+      now.quiet !== "own_hours") ||
+    (now.until !== null &&
+      (typeof now.until !== "string" ||
+        !Number.isFinite(Date.parse(now.until))))
+  ) {
+    throw new SessionViewError("Invalid notification settings");
+  }
+  return {
+    site_id: view.site_id === null ? null : str(view.site_id, "site_id"),
+    version: count(view.version),
+    mail: bool(view.mail, "mail"),
+    push_mode: pushMode,
+    events: view.events.map((value: unknown) => {
+      const event = object(value);
+      if (event.chosen !== null && !isChannelChoice(event.chosen))
+        throw new SessionViewError("Invalid notification choices");
+      return {
+        ...eventChannels(event),
+        site_push: bool(event.site_push, "site_push"),
+        site_email: bool(event.site_email, "site_email"),
+        chosen: event.chosen,
+      };
+    }),
+    quiet,
+    any_hour_urgent: bool(view.any_hour_urgent, "any_hour_urgent"),
+    crews: view.crews.map((value: unknown) => {
+      const crew = object(value);
+      const shift = crew.shift === null ? null : object(crew.shift);
+      return {
+        id: str(crew.id, "crew.id"),
+        name: str(crew.name, "crew.name"),
+        shift: shift
+          ? {
+              name: str(shift.name, "shift.name"),
+              start_time: str(shift.start_time, "shift.start_time"),
+              end_time: str(shift.end_time, "shift.end_time"),
+            }
+          : null,
+      };
+    }),
+    now: { quiet: now.quiet, until: now.until, held: count(now.held) },
+  };
+}
+
+export function parseSiteNotificationView(
+  body: unknown,
+): SiteNotificationDefaultsView {
+  const view = object(body);
+  if (!Array.isArray(view.events))
+    throw new SessionViewError("Expected settings events");
+  return {
+    site_id: str(view.site_id, "site_id"),
+    version: count(view.version),
+    mail: bool(view.mail, "mail"),
+    events: view.events.map((value: unknown) => {
+      const event = object(value);
+      return {
+        ...eventChannels(event),
+        rule_push: bool(event.rule_push, "rule_push"),
+      };
+    }),
+  };
+}
+
+export function myNotificationDraft(
+  view: MyNotificationSettings,
+): MySettingsInput {
+  const choices: NotificationChoices = {};
+  for (const event of view.events) {
+    if (event.chosen) choices[event.kind] = event.chosen;
+  }
+  return {
+    version: view.version,
+    choices,
+    quiet: view.quiet,
+    any_hour_urgent: view.any_hour_urgent,
+  };
+}
+
+/** A hidden email channel cannot be sent back to a server with no mail service. */
+export function notificationChoicesForSave(
+  choices: NotificationChoices,
+  mail: boolean,
+): NotificationChoices {
+  if (mail) return choices;
+  const visible: NotificationChoices = {};
+  for (const kind of NOTIFICATION_SETTING_KINDS) {
+    const push = choices[kind]?.push;
+    if (push !== undefined) visible[kind] = { push };
+  }
+  return visible;
+}
+
+export function notificationSettingsPath(site: string): string {
+  return `/api/notification-settings?site=${encodeURIComponent(site)}`;
 }

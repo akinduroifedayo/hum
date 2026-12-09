@@ -5,6 +5,7 @@ import {
   type FieldKind,
   fieldKindLabels,
   fieldKinds,
+  spokenText,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
 import { useRef, useState } from "react";
@@ -281,7 +282,7 @@ export function FieldSheet({
           </HumText>
         </View>
         <Switch
-          accessibilityLabel={fieldForm.required}
+          accessibilityLabel={spokenText(fieldForm.required)}
           value={draft.required}
           onValueChange={(required) => set({ required })}
           trackColor={{

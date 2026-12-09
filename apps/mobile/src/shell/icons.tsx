@@ -437,6 +437,49 @@ const glyphs = {
     strokeWidth: 1.75,
     shapes: [{ circle: [12, 12, 8.5] }, { d: "M12 11v5.5M12 7.75h.01" }],
   },
+  // Notifications (#409): the kit's additions, all at 1.75.
+  bell: {
+    strokeWidth: 1.75,
+    shapes: [{ d: "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15ZM10 21h4" }],
+  },
+  "bell-off": {
+    strokeWidth: 1.75,
+    shapes: [
+      {
+        d: "M8.2 6.3A6 6 0 0 0 6 11v5.5l-1.5 2h12M18 14.5V11a6 6 0 0 0-8.4-5.5M10 21h4M3.5 3.5l17 17",
+      },
+    ],
+  },
+  at: {
+    strokeWidth: 1.75,
+    shapes: [
+      { circle: [12, 12, 3.75] },
+      { d: "M15.75 12v1.5a2.75 2.75 0 0 0 5.5 0V12a9.25 9.25 0 1 0-3.6 7.3" },
+    ],
+  },
+  person: {
+    strokeWidth: 1.75,
+    shapes: [
+      { circle: [12, 8.5, 3.5] },
+      { d: "M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" },
+    ],
+  },
+  moon: {
+    strokeWidth: 1.75,
+    shapes: [{ d: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" }],
+  },
+  mail: {
+    strokeWidth: 1.75,
+    shapes: [{ rect: [3, 5.5, 18, 13, 2] }, { d: "m3.5 7 8.5 6 8.5-6" }],
+  },
+  push: {
+    strokeWidth: 1.75,
+    shapes: [
+      { rect: [6, 2.75, 12, 18.5, 2.25] },
+      { d: "M11 18h2" },
+      { circle: [17.5, 5.5, 2.25], fill: true },
+    ],
+  },
   ...brandGlyphs,
 } satisfies Record<string, Glyph>;
 

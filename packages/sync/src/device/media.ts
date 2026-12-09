@@ -125,16 +125,17 @@ export async function uploadMedia(
 }
 
 /**
- * Deletes this device's copy of each file Hum verified (#282): from then on
- * it reads from Hum. The copy goes before its path, so a rerun after a stop
- * at any point finishes the job. A copy that won't delete waits for the next
- * round.
+ * Deletes verified uploads and photos from discarded reports. The copy goes
+ * before its path so a rerun can finish a deletion interrupted by a stop.
  */
 export async function pruneVerifiedFiles(
   store: DeviceStore,
   deleteFile: DeleteFile,
 ): Promise<void> {
-  for (const { media_id, path } of store.verifiedCopies()) {
+  for (const { media_id, path } of [
+    ...store.verifiedCopies(),
+    ...store.discardedReportCopies(),
+  ]) {
     try {
       await deleteFile(path);
     } catch {

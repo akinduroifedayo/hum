@@ -204,6 +204,9 @@ export function LocationTree({
           row.parent === selected && i > selectedAt && !list && selectedAt >= 0
             ? Math.min(selectedDepth, 10)
             : -1;
+        const readingWarning = row.asset?.has_reading_to_check
+          ? t("web.meters.treeReadingWarning")
+          : null;
         return (
           // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions lint/a11y/useAriaPropsSupportedByRole: both roles accept aria-label and use the parent keyboard controller.
           <div
@@ -214,6 +217,7 @@ export function LocationTree({
               row.name,
               row.code,
               row.count === undefined ? null : assetWords.count(row.count),
+              readingWarning,
             ]
               .filter(Boolean)
               .join(", ")}
@@ -266,6 +270,11 @@ export function LocationTree({
               size={14}
             />
             <span className="loc-row-name">{row.name}</span>
+            {readingWarning ? (
+              <span className="loc-reading-warning" title={readingWarning}>
+                <Icon id="warning" size={13} />
+              </span>
+            ) : null}
             {list && row.code ? (
               <span className="loc-count">{row.code}</span>
             ) : null}

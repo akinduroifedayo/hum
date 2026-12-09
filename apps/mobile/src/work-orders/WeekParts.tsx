@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/mobile";
+import { spokenText } from "@hum/session";
 import { radius, shadows, spacing } from "@hum/tokens";
 import type { ReactNode } from "react";
 import {
@@ -98,8 +99,8 @@ export function WeekBandGroup({
     return (
       <View
         style={group}
-        accessibilityLabel={t(
-          "mobile.work-orders.WeekParts.WeekBandGroup.accessibilityLabel",
+        accessibilityLabel={spokenText(
+          t("mobile.work-orders.WeekParts.WeekBandGroup.accessibilityLabel"),
         )}
       >
         {[0, 1, 2].map((i) => (
@@ -173,11 +174,11 @@ export function WeekBandGroup({
     <View style={group}>
       <View
         accessible
-        accessibilityLabel={
+        accessibilityLabel={spokenText(
           compliance.kind === "ratio"
             ? `${weekCopy.compliance}, ${compliance.value}, ${compliance.qualifier}`
-            : `${weekCopy.compliance}, ${compliance.value}`
-        }
+            : `${weekCopy.compliance}, ${compliance.value}`,
+        )}
       >
         {row(
           weekCopy.compliance,

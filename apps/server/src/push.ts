@@ -1,9 +1,11 @@
 import { updateRecord, withActor } from "@hum/db";
-import { notificationWhat } from "@hum/session";
+import { isPushMode, notificationWhat, type PushMode } from "@hum/session";
 import type { Pool } from "pg";
 import { heldAt, mayDo, rolesOf } from "./access.ts";
 import type { Identity } from "./auth.ts";
 import {
+  decodeCursor,
+  encodeCursor,
   hasInbox,
   type NotificationsService,
   type NotificationView,
@@ -31,12 +33,7 @@ import { isSealedKey, sealText } from "./push-sealed.ts";
  * gone with their notification after 90 days.
  */
 
-export const pushModes = ["fetch", "sealed", "off"] as const;
-export type PushMode = (typeof pushModes)[number];
-
-export function isPushMode(value: unknown): value is PushMode {
-  return (pushModes as readonly unknown[]).includes(value);
-}
+export { isPushMode, type PushMode, pushModes } from "@hum/session";
 
 /** Sends one packet to the relay Hum Cloud runs. */
 export interface RelayClient {
@@ -54,6 +51,44 @@ export interface WakeView {
   notification: NotificationView;
 }
 
+/** Where one wake got to (rule 11): the phone fetched it, else the relay call's outcome. */
+export const pushLogStatuses = [
+  "pending",
+  "sent",
+  "failed",
+  "delivered",
+] as const;
+export type PushLogStatus = (typeof pushLogStatuses)[number];
+
+export const PUSH_LOG_PAGE_SIZE = 50;
+export const PUSH_LOG_PAGE_MAX = 200;
+
+/** One wake in the delivery log: who, which phone, what about, never its words. */
+export interface PushLogEntry {
+  wake_id: string;
+  created_at: string;
+  person: { id: string; name: string };
+  platform: PushPlatform;
+  mode: "sealed" | "wake_only";
+  status: PushLogStatus;
+  sent_at: string | null;
+  delivered_at: string | null;
+  notification: { kind: string; record_table: string; record_id: string };
+}
+
+export interface PushLogPage {
+  wakes: PushLogEntry[];
+  /** Pass as `before` for the next page; null at the end. */
+  next: string | null;
+}
+
+export interface PushLogQuery {
+  before: string | null;
+  limit: number;
+  person_id: string | null;
+  status: PushLogStatus | null;
+}
+
 export type PushError = {
   error: "no_inbox" | "not_phone" | "bad_request" | "not_found" | "forbidden";
 };
@@ -68,11 +103,15 @@ export interface PushService {
   unregister(who: Identity): Promise<{ ok: true } | PushError>;
   /** The text behind a wake, for the phone it was sent to. */
   wake(who: Identity, wakeId: string): Promise<WakeView | PushError>;
+  /** The server mode shown to the person on their own notification settings. */
+  modeForPerson(personId: string): Promise<PushMode | null>;
   mode(personId: string): Promise<{ mode: PushMode } | PushError>;
   setMode(
     personId: string,
     mode: PushMode,
   ): Promise<{ mode: PushMode } | PushError>;
+  /** The organisation's delivery log of the last 90 days, newest first (rule 11). */
+  log(personId: string, query: PushLogQuery): Promise<PushLogPage | PushError>;
   /** Hands each candidate's wakes to the relay; returns how many went. */
   send(
     candidates: readonly PushCandidate[],
@@ -92,8 +131,31 @@ export function wakeText(view: NotificationView): WakeText {
   const title = [view.code, view.title].filter(Boolean).join(" ");
   return {
     title: clip(title, TITLE_MAX),
-    body: clip(notificationWhat(view.what.kind, view.what.params), BODY_MAX),
+    // A push has no who line, so a mention or comment names its writer here.
+    body: clip(
+      notificationWhat(view.what.kind, {
+        ...view.what.params,
+        who: view.actor?.name ?? null,
+      }),
+      BODY_MAX,
+    ),
   };
+}
+
+interface LogRow {
+  id: string;
+  cursor_at: string;
+  created_at: Date;
+  person_id: string;
+  name: string;
+  platform: PushPlatform;
+  sealed: boolean;
+  status: PushLogStatus;
+  sent_at: Date | null;
+  fetched_at: Date | null;
+  kind: string;
+  record_table: string;
+  record_id: string;
 }
 
 interface DeviceRow {
@@ -130,6 +192,11 @@ export function createPushService({
     return res.rows[0]?.organisation_id ?? null;
   }
 
+  async function modeForPerson(personId: string): Promise<PushMode | null> {
+    const organisationId = await organisationOf(personId);
+    return organisationId ? serverMode(organisationId) : null;
+  }
+
   async function mayChooseMode(personId: string): Promise<boolean> {
     const person = (await rolesOf(pool, [personId])).get(personId);
     // A server-wide choice: a company role that sets notification defaults.
@@ -150,26 +217,25 @@ export function createPushService({
       [candidate.person_id],
     );
     if (devices.rows.length === 0) return { sent: 0, failed: 0 };
-    let text: string | null = null;
-    if (mode === "sealed" && devices.rows.some((d) => d.sealed_key)) {
-      // The same check as the inbox (rule 7): no text for a record the
-      // person can no longer read.
+    let sent = 0;
+    let failed = 0;
+    for (const device of devices.rows) {
+      // A previous device's relay call may have waited while access changed.
       const view = await notifications.get(
         candidate.person_id,
         candidate.notification_id,
       );
-      if (!view || "error" in view) return { sent: 0, failed: 0 };
-      text = JSON.stringify({
-        ...wakeText(view),
-        notification_id: view.id,
-        record_table: view.record_table,
-        record_id: view.record_id,
-      });
-    }
-    let sent = 0;
-    let failed = 0;
-    for (const device of devices.rows) {
-      const sealed = text !== null && device.sealed_key !== null;
+      if (!view || "error" in view) break;
+
+      const sealed = mode === "sealed" && device.sealed_key !== null;
+      const text = sealed
+        ? JSON.stringify({
+            ...wakeText(view),
+            notification_id: view.id,
+            record_table: view.record_table,
+            record_id: view.record_id,
+          })
+        : null;
       const made = await pool.query<{ id: string }>(
         `INSERT INTO push_wake (notification_id, push_device_id, person_id, sealed)
          VALUES ($1, $2, $3, $4) RETURNING id`,
@@ -208,6 +274,8 @@ export function createPushService({
   }
 
   return {
+    modeForPerson,
+
     async register(who, { platform, token, sealed_key }) {
       if (who.client !== "phone" || !who.session_id)
         return { error: "not_phone" };
@@ -269,9 +337,8 @@ export function createPushService({
 
     async mode(personId) {
       if (!(await mayChooseMode(personId))) return { error: "forbidden" };
-      const organisationId = await organisationOf(personId);
-      if (!organisationId) return { error: "forbidden" };
-      return { mode: await serverMode(organisationId) };
+      const mode = await modeForPerson(personId);
+      return mode === null ? { error: "forbidden" } : { mode };
     },
 
     async setMode(personId, mode) {
@@ -286,6 +353,67 @@ export function createPushService({
           }),
         );
       return { mode };
+    },
+
+    async log(personId, { before, limit, person_id, status }) {
+      if (!(await mayChooseMode(personId))) return { error: "forbidden" };
+      const organisationId = await organisationOf(personId);
+      if (!organisationId) return { error: "forbidden" };
+      const cursor = before === null ? null : decodeCursor(before);
+      if (before !== null && cursor === null) return { error: "bad_request" };
+      // The retention sweep removes older wakes with their notification.
+      const res = await pool.query<LogRow>(
+        `SELECT * FROM (
+           SELECT w.id, w.created_at, w.sent_at, w.fetched_at, w.sealed,
+                  w.person_id, p.name, d.platform,
+                  n.kind, n.record_table, n.record_id,
+                  to_char(w.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
+                  CASE WHEN w.fetched_at IS NOT NULL THEN 'delivered'
+                       ELSE coalesce(w.outcome, 'pending') END AS status
+           FROM push_wake w
+           JOIN person p ON p.id = w.person_id
+           JOIN push_device d ON d.id = w.push_device_id
+           JOIN notification n ON n.id = w.notification_id
+           WHERE p.organisation_id = $1
+             AND w.created_at > now() - interval '90 days'
+             AND ($2::uuid IS NULL OR w.person_id = $2::uuid)
+             AND ($3::timestamptz IS NULL OR (w.created_at, w.id) < ($3::timestamptz, $4::uuid))
+         ) log
+         WHERE $5::text IS NULL OR log.status = $5::text
+         ORDER BY created_at DESC, id DESC
+         LIMIT $6`,
+        [
+          organisationId,
+          person_id,
+          cursor?.at ?? null,
+          cursor?.id ?? null,
+          status,
+          limit + 1,
+        ],
+      );
+      const page = res.rows.slice(0, limit);
+      const last = page.at(-1);
+      return {
+        wakes: page.map((row) => ({
+          wake_id: row.id,
+          created_at: row.created_at.toISOString(),
+          person: { id: row.person_id, name: row.name },
+          platform: row.platform,
+          mode: row.sealed ? "sealed" : "wake_only",
+          status: row.status,
+          sent_at: row.sent_at?.toISOString() ?? null,
+          delivered_at: row.fetched_at?.toISOString() ?? null,
+          notification: {
+            kind: row.kind,
+            record_table: row.record_table,
+            record_id: row.record_id,
+          },
+        })),
+        next:
+          res.rows.length > limit && last
+            ? encodeCursor(last.cursor_at, last.id)
+            : null,
+      };
     },
 
     async send(candidates) {
@@ -331,6 +459,8 @@ export function createHttpRelayClient({
   fetchImpl?: typeof fetch;
 }): RelayClient {
   const endpoint = new URL("v1/wake", url.endsWith("/") ? url : `${url}/`);
+  if (endpoint.protocol !== "https:")
+    throw new Error("The push relay URL must use HTTPS.");
   return {
     async send(packet) {
       const res = await fetchImpl(endpoint, {
