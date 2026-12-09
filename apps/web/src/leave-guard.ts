@@ -1,3 +1,6 @@
+import { t } from "@hum/i18n/web";
+import { priorityCopy } from "./priority-copy.ts";
+
 /**
  * Settings pages that ask before anything leaves them with unsaved edits
  * (DESIGN.md "Leaving with unsaved edits": the Hold-reasons discard dialog).
@@ -17,13 +20,13 @@ export type LeaveGuardedPage = (typeof LEAVE_GUARDED_PAGES)[number];
 
 export type DirtyPages = Readonly<Partial<Record<LeaveGuardedPage, boolean>>>;
 
-function isGuarded(page: string): page is LeaveGuardedPage {
+export function isLeaveGuarded(page: string): page is LeaveGuardedPage {
   return (LEAVE_GUARDED_PAGES as readonly string[]).includes(page);
 }
 
 /** Whether leaving the open page asks first. */
 export function asksBeforeLeaving(page: string, dirty: DirtyPages): boolean {
-  return isGuarded(page) && dirty[page] === true;
+  return isLeaveGuarded(page) && dirty[page] === true;
 }
 
 /** One page's report; the same object back when nothing changed. */
@@ -34,4 +37,24 @@ export function markDirty(
 ): DirtyPages {
   if ((dirty[page] === true) === value) return dirty;
   return { ...dirty, [page]: value };
+}
+
+/** The leave dialog's sentence for the page being left, at its site. */
+export function leaveIntro(page: LeaveGuardedPage, site: string): string {
+  switch (page) {
+    case "priority":
+      return priorityCopy.leaveIntro(site);
+    case "hold-reasons":
+      return t("web.leave-guard.intro.hold-reasons", { site });
+    case "close-out":
+      return t("web.leave-guard.intro.close-out", { site });
+    case "notification-settings":
+      return t("web.leave-guard.intro.notification-settings", { site });
+    case "notification-defaults":
+      return t("web.leave-guard.intro.notification-defaults", { site });
+    case "ai":
+      return t("web.leave-guard.intro.ai", { site });
+    case "labour":
+      return t("web.leave-guard.intro.labour", { site });
+  }
 }

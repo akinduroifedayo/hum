@@ -74,14 +74,16 @@ import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
 import { LabourSettingsPage } from "../labour/LabourSettingsPage.tsx";
 import { useTimeSheetExport } from "../labour/useTimeSheetExport.ts";
-import { emailLink } from "../links.ts";
 import {
   asksBeforeLeaving,
   type DirtyPages,
+  isLeaveGuarded,
   LEAVE_GUARDED_PAGES,
   type LeaveGuardedPage,
+  leaveIntro,
   markDirty,
 } from "../leave-guard.ts";
+import { emailLink } from "../links.ts";
 import { AssetRail } from "../locations/AssetPage.tsx";
 import type { MainPhotoAccess } from "../locations/MainPhotoDialog.tsx";
 import { MoveDialog } from "../locations/MoveDialog.tsx";
@@ -1957,9 +1959,9 @@ export function Shell({
             </>
           )}
           {settings === "assets" ? labelActions.layer : null}
-          {leaving ? (
+          {leaving && isLeaveGuarded(page) ? (
             <LeaveDialog
-              siteName={site.name}
+              intro={leaveIntro(page, site.name)}
               onStay={() => setLeaving(null)}
               onLeave={() => {
                 setLeaving(null);
