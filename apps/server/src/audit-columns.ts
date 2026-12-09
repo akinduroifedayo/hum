@@ -231,12 +231,12 @@ const pick = (name: string): Shown => ({
   },
 });
 
-/** Parts typed with a quantity, as typed; none is "No parts used" (Q11). */
-const partsUsed: Shown = perLanguage(() => ({
-  name: t("server.audit-columns.partsUsed.name"),
+/** Parts with a quantity, as typed, or the words for none. */
+const partsList = (name: string, none: string): Shown => ({
+  name,
   show: (v) => {
     if (!Array.isArray(v)) return UNSHOWN;
-    if (v.length === 0) return t("server.audit-columns.partsUsed.show");
+    if (v.length === 0) return none;
     const named = v.map((p) =>
       typeof p === "object" &&
       p !== null &&
@@ -247,7 +247,20 @@ const partsUsed: Shown = perLanguage(() => ({
     );
     return named.every((n) => n !== null) ? named.join(", ") : UNSHOWN;
   },
-}));
+});
+
+/** Parts typed with a quantity, as typed; none is "No parts used" (Q11). */
+const partsUsed: Shown = perLanguage(() =>
+  partsList(
+    t("server.audit-columns.partsUsed.name"),
+    t("server.audit-columns.partsUsed.show"),
+  ),
+);
+
+/** The parts a PM plans for each work order it makes (#521). */
+const plannedParts: Shown = perLanguage(() =>
+  partsList(t("server.pm.parts"), t("server.pm.no_parts")),
+);
 
 /** Sync and audit fields every record table carries. */
 const RECORD = hidden(
@@ -1141,6 +1154,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "location_id",
           "asset_type_id",
           "work_order_id",
+          "pm_id",
           "archived_at",
           "archived_by",
         ),
@@ -1167,6 +1181,7 @@ export const AUDIT_COLUMNS = perLanguage(
           "organisation_id",
           "site_id",
           "document_id",
+          "copied_from_id",
           "mime_type",
           "part_size",
           "part_count",
@@ -1350,7 +1365,7 @@ export const AUDIT_COLUMNS = perLanguage(
       // a phone adds, and the site's templates.
       checklist_step: {
         ...RECORD,
-        ...hidden("site_id", "work_order_id", "position"),
+        ...hidden("site_id", "work_order_id", "position", "from_pm_version_id"),
         section: literal(
           t("server.audit-columns.AUDIT_COLUMNS.checklist_step.section"),
         ),
@@ -1410,6 +1425,14 @@ export const AUDIT_COLUMNS = perLanguage(
         ),
         tolerance_share: toleranceShare(),
         switched_off: yesNo(t("server.pm.switch")),
+        checklist: {
+          name: t("server.pm.checklist"),
+          show: (v) =>
+            Array.isArray(v)
+              ? t("server.pm.checklist_steps", { count: v.length })
+              : UNSHOWN,
+        },
+        parts: plannedParts,
         next_due_on: calendarDay(t("server.pm.next_due")),
       },
       pm_cycle_outcome: {
@@ -1837,7 +1860,8 @@ export const AUDIT_COLUMNS = perLanguage(
       },
       work_order: {
         ...RECORD,
-        ...hidden("pm_cycle_ended", "pm_tolerance_days"),
+        ...hidden("pm_cycle_ended", "pm_tolerance_days", "pm_version_id"),
+        planned_parts: plannedParts,
         pm_id: reference(t("server.pm.record")),
         pm_cycle_index: count(t("server.pm.cycle")),
         pm_due_on: calendarDay(t("server.pm.due")),

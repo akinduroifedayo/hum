@@ -922,7 +922,9 @@ export async function insertWorkOrder(
     pm_cycle_index: number;
     pm_due_on: string;
     pm_version: number;
+    pm_version_id: string;
     pm_tolerance_days: number;
+    planned_parts: string;
     crew_id: string | null;
   },
 ): Promise<{ id: string }> {

@@ -1502,6 +1502,7 @@ export function createApp({
           site: string,
           id: string,
           body: unknown,
+          param: (name: string) => string,
         ) => Promise<object>,
         success: 200 | 201 = 200,
       ) =>
@@ -1517,6 +1518,7 @@ export function createApp({
           site,
           id ?? "",
           c.req.method === "GET" ? null : await readBody(c),
+          (name) => c.req.param(name) ?? "",
         );
         if ("error" in result)
           return c.json(
@@ -1545,6 +1547,22 @@ export function createApp({
     app.get(detail, pmRoute(pms.detail));
     app.patch(detail, pmRoute(pms.save));
     app.post(`${detail}/skip`, pmRoute(pms.skip));
+    app.get(`${detail}/versions`, pmRoute(pms.versions));
+    app.get(
+      `${detail}/versions/:number`,
+      pmRoute((person, site, id, _, param) =>
+        pms.version(person, site, id, param("number")),
+      ),
+    );
+    app.post(`${detail}/apply`, pmRoute(pms.apply));
+    app.post(
+      `${detail}/checklist/apply-template`,
+      pmRoute(pms.applyChecklistTemplate),
+    );
+    app.post(
+      `${detail}/checklist/template`,
+      pmRoute(pms.saveChecklistTemplate),
+    );
     app.get(tolerance, pmRoute(pms.tolerance));
     app.put(
       tolerance,
@@ -2587,6 +2605,7 @@ export function createApp({
     for (const [path, kind] of [
       ["/api/locations/:id/documents", "location"],
       ["/api/asset-types/:id/documents", "asset_type"],
+      ["/api/pms/:id/documents", "pm"],
     ] as const)
       app.get(path, async (c) => {
         const req = await documentRequest(c);

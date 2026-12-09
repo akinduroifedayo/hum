@@ -77,6 +77,7 @@ describe("schema contract", () => {
         "planner_week_event",
         "pm",
         "pm_cycle_outcome",
+        "pm_version",
         "push_device",
         "push_wake",
         "request",

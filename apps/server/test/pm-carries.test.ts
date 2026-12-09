@@ -1,0 +1,671 @@
+import assert from "node:assert/strict";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { after, before, it } from "node:test";
+import { createRecord, updateRecord, withActor } from "@hum/db";
+import type { Role } from "@hum/session";
+import { mediaDigest, sha256 } from "@hum/sync";
+import { runPmSweep } from "../src/pms.ts";
+import {
+  noCloseOutRequired,
+  readyToSchedule,
+  type SyncHarness,
+  startSyncHarness,
+} from "./sync-harness.ts";
+
+// Invented sample data only.
+const PART = 64 * 1024;
+
+let h: SyncHarness;
+let site: string;
+let clock: Date;
+const date = (n: number) => new Date(Date.UTC(2026, 9, 1 + n, 12));
+const on = (n: number) => date(n).toISOString().slice(0, 10);
+const people = new Map<Role, { id: string; token: string }>();
+
+// biome-ignore lint/suspicious/noExplicitAny: the helper reads several HTTP response shapes
+type Answer = Record<string, any>;
+
+async function call(
+  role: Role,
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+) {
+  const raw = body instanceof Uint8Array;
+  const res = await h.app.request(path, {
+    method,
+    headers: {
+      ...h.bearer(people.get(role)?.token ?? ""),
+      "content-type": raw ? "application/octet-stream" : "application/json",
+      ...headers,
+    },
+    ...(body === undefined ? {} : { body: raw ? body : JSON.stringify(body) }),
+  });
+  const type = res.headers.get("content-type") ?? "";
+  return {
+    status: res.status,
+    body: (type.includes("json")
+      ? await res.json()
+      : { bytes: (await res.arrayBuffer()).byteLength }) as Answer,
+  };
+}
+
+async function api(
+  role: Role,
+  method: string,
+  path: string,
+  body?: unknown,
+  status = 200,
+) {
+  const res = await call(role, method, path, body);
+  assert.equal(res.status, status, JSON.stringify(res.body));
+  return res.body;
+}
+
+const list = () => `/api/sites/${site}/pms`;
+const path = (id: string) => `${list()}/${id}`;
+
+async function makeAsset(name: string) {
+  return withActor(h.appPool, h.admin, async (tx) => {
+    const location = await createRecord(tx, "location", {
+      site_id: site,
+      name,
+    });
+    return (
+      await createRecord(tx, "asset", {
+        site_id: site,
+        location_id: location.id,
+        name: "Sample Pump",
+      })
+    ).id;
+  });
+}
+
+const steps = [
+  {
+    section: "Before",
+    kind: "pass_fail",
+    title: "Lock out the drive",
+    required: true,
+    reading_min: null,
+    reading_max: null,
+    reading_unit: null,
+  },
+  {
+    section: "Checks",
+    kind: "reading",
+    title: "Seal temperature",
+    required: true,
+    reading_min: 10,
+    reading_max: 60,
+    reading_unit: "°C",
+  },
+];
+const parts = [
+  { name: "Seal kit", quantity: 1 },
+  { name: "Grease", quantity: 0.25 },
+];
+
+async function make(name: string, overrides: Record<string, unknown> = {}) {
+  return api(
+    "Planner",
+    "POST",
+    list(),
+    {
+      asset_id: await makeAsset(name),
+      title: "Inspect seals",
+      interval_days: 10,
+      start_on: on(0),
+      lead_days: 4,
+      ...overrides,
+    },
+    201,
+  );
+}
+
+async function patch(pm: string, fields: Record<string, unknown>) {
+  const current = await api("Planner", "GET", path(pm));
+  return api("Planner", "PATCH", path(pm), {
+    version: current.pm.version,
+    ...fields,
+  });
+}
+
+async function sweep(day: number) {
+  clock = date(day);
+  return runPmSweep(h.appPool, clock);
+}
+
+function fileOf(name: string) {
+  const bytes = randomBytes(PART + 10);
+  const chunks: Uint8Array[] = [];
+  for (let at = 0; at < bytes.length; at += PART)
+    chunks.push(bytes.subarray(at, at + PART));
+  return {
+    chunks,
+    meta: {
+      version_id: randomUUID(),
+      file_name: name,
+      mime_type: "application/pdf",
+      byte_size: bytes.length,
+      part_size: PART,
+      part_count: chunks.length,
+      digest: mediaDigest(chunks.map((p) => sha256(p))),
+    },
+  };
+}
+
+async function upload(versionId: string, file: ReturnType<typeof fileOf>) {
+  let last: Answer | undefined;
+  for (const [i, chunk] of file.chunks.entries())
+    last = (
+      await call(
+        "Planner",
+        "PUT",
+        `/api/document-versions/${versionId}/parts/${i}`,
+        chunk,
+        {
+          "x-hum-part-sha256": createHash("sha256").update(chunk).digest("hex"),
+        },
+      )
+    ).body;
+  assert.ok(last?.verified_at, JSON.stringify(last));
+}
+
+/** Adds an instruction to the PM and uploads its first version. */
+async function instruct(pm: string, title: string) {
+  const file = fileOf("seal-change.pdf");
+  const made = await api(
+    "Planner",
+    "POST",
+    "/api/documents",
+    {
+      owner: { kind: "pm", id: pm },
+      kind: "instruction",
+      title,
+      file: file.meta,
+    },
+    201,
+  );
+  await upload(made.version_id, file);
+  return { id: made.document_id as string, version: made.version_id as string };
+}
+
+async function newVersion(documentId: string) {
+  const file = fileOf("seal-change-v2.pdf");
+  const made = await api(
+    "Planner",
+    "POST",
+    `/api/documents/${documentId}/versions`,
+    file.meta,
+    201,
+  );
+  await upload(made.version_id, file);
+  return made.version_id as string;
+}
+
+async function openOrder(pm: string): Promise<string> {
+  const detail = await api("Planner", "GET", path(pm));
+  assert.ok(detail.open_work_order?.id, "an open work order");
+  return detail.open_work_order.id;
+}
+
+async function order(id: string) {
+  return (
+    await h.pool.query(
+      "SELECT pm_version, pm_version_id, planned_parts, pm_due_on::text FROM work_order WHERE id=$1",
+      [id],
+    )
+  ).rows[0];
+}
+
+async function orderSteps(id: string) {
+  return (
+    await h.pool.query(
+      `SELECT title, from_pm_version_id, from_template_id FROM checklist_step
+        WHERE work_order_id=$1 AND deleted_at IS NULL ORDER BY position`,
+      [id],
+    )
+  ).rows;
+}
+
+async function orderInstructions(id: string) {
+  return (
+    await h.pool.query(
+      `SELECT d.id, d.title, d.archived_at, v.id AS version_id, v.copied_from_id, v.number
+        FROM document d JOIN document_version v ON v.id = d.issued_version_id
+        WHERE d.work_order_id=$1 ORDER BY d.created_at`,
+      [id],
+    )
+  ).rows;
+}
+
+async function move(
+  id: string,
+  kind: string,
+  from: string,
+  role: Role = "Planner",
+  reason?: string,
+) {
+  return api(role, "POST", `/api/work-orders/${id}/${kind}`, {
+    from,
+    ...(reason && { reason }),
+  });
+}
+
+const apply = (
+  pm: string,
+  body: { pm_version: number; work_order_id: string },
+  status = 200,
+  role: Role = "Planner",
+) => api(role, "POST", `${path(pm)}/apply`, body, status);
+
+before(async () => {
+  clock = date(5);
+  h = await startSyncHarness({ now: () => clock.getTime() });
+  site = (await h.createSite("Sample Works", [])).id;
+  await noCloseOutRequired(h.appPool, site);
+  for (const role of [
+    "Planner",
+    "Supervisor",
+    "Admin",
+    "Technician",
+    "Requester",
+  ] as const) {
+    const id = await h.person(`Sample Carry ${role}`);
+    await withActor(h.appPool, h.admin, (tx) =>
+      createRecord(tx, "site_member", {
+        site_id: site,
+        person_id: id,
+        roles: [role],
+      }),
+    );
+    people.set(role, { id, token: (await h.signIn(id)).token });
+  }
+});
+after(() => h?.close());
+
+it("writes one version per PM change, with who and when, and reads each snapshot back", async () => {
+  clock = date(5);
+  const { pm, version } = await make("Versions");
+  assert.equal(version.number, 1);
+  await patch(pm.id, { title: "Inspect seals and bearings" });
+  await patch(pm.id, { checklist: steps, parts });
+  const same = await patch(pm.id, { checklist: steps });
+  assert.equal(same.version.number, 3, "an unchanged save writes no version");
+  await instruct(pm.id, "Seal change");
+
+  const { versions } = await api(
+    "Technician",
+    "GET",
+    `${path(pm.id)}/versions`,
+  );
+  assert.deepEqual(
+    versions.map((v: Answer) => v.number),
+    [4, 3, 2, 1],
+  );
+  for (const v of versions) {
+    assert.equal(v.created_by, people.get("Planner")?.id);
+    assert.equal(v.created_by_name, "Sample Carry Planner");
+    assert.ok(Date.parse(v.created_at));
+  }
+  const v1 = await api("Technician", "GET", `${path(pm.id)}/versions/1`);
+  assert.equal(v1.snapshot.title, "Inspect seals");
+  assert.deepEqual(v1.snapshot.checklist, []);
+  assert.deepEqual(v1.snapshot.parts, []);
+  const v3 = await api("Technician", "GET", `${path(pm.id)}/versions/3`);
+  assert.equal(v3.snapshot.title, "Inspect seals and bearings");
+  assert.deepEqual(v3.snapshot.checklist, steps);
+  assert.deepEqual(v3.snapshot.parts, parts);
+  assert.deepEqual(v3.snapshot.instructions, []);
+  const v4 = await api("Technician", "GET", `${path(pm.id)}/versions/4`);
+  assert.equal(v4.snapshot.instructions.length, 1);
+  assert.equal(v4.snapshot.instructions[0].title, "Seal change");
+  await api("Technician", "GET", `${path(pm.id)}/versions/9`, undefined, 404);
+  await api("Technician", "GET", `${path(pm.id)}/versions/x`, undefined, 400);
+
+  await assert.rejects(
+    withActor(h.appPool, h.admin, (tx) =>
+      tx.client.query("UPDATE pm_version SET number = 7 WHERE pm_id=$1", [
+        pm.id,
+      ]),
+    ),
+  );
+  const bad = await api(
+    "Planner",
+    "PATCH",
+    path(pm.id),
+    {
+      version: (await api("Planner", "GET", path(pm.id))).pm.version,
+      parts: [{ name: " ", quantity: 1 }],
+    },
+    400,
+  );
+  assert.deepEqual(
+    [bad.field, bad.problem, bad.index],
+    ["parts", "part_name_blank", 0],
+  );
+});
+
+it("copies the checklist, instructions and planned parts into the work order it makes and links the version", async () => {
+  clock = date(5);
+  const { pm } = await make("Generate", { checklist: steps, parts });
+  const instruction = await instruct(pm.id, "Seal change");
+  const latest = (await api("Planner", "GET", path(pm.id))).version;
+  assert.equal(latest.number, 2);
+  await sweep(6);
+  const id = await openOrder(pm.id);
+  const made = await order(id);
+  assert.equal(made.pm_version, 2);
+  assert.equal(made.pm_version_id, latest.id);
+  assert.deepEqual(made.planned_parts, parts);
+  const copied = await orderSteps(id);
+  assert.deepEqual(
+    copied.map((s) => s.title),
+    steps.map((s) => s.title),
+  );
+  assert.ok(copied.every((s) => s.from_pm_version_id === latest.id));
+  const [copy] = await orderInstructions(id);
+  assert.equal(copy?.title, "Seal change");
+  assert.equal(copy?.copied_from_id, instruction.version);
+  assert.notEqual(copy?.version_id, instruction.version);
+  const content = await call(
+    "Technician",
+    "GET",
+    `/api/document-versions/${copy?.version_id}/content`,
+  );
+  assert.equal(content.status, 200);
+  assert.equal(content.body.bytes, PART + 10);
+  const shown = await api(
+    "Technician",
+    "GET",
+    `/api/work-orders/${id}/documents`,
+  );
+  assert.ok(JSON.stringify(shown).includes("Seal change"));
+
+  // Later PM edits don't reach the order until a Planner applies them.
+  await patch(pm.id, { parts: [{ name: "Seal kit", quantity: 2 }] });
+  assert.deepEqual((await order(id)).planned_parts, parts);
+});
+
+it("saves a PM checklist as a template and copies a template into another PM", async () => {
+  clock = date(5);
+  const source = await make("Template source", { checklist: steps });
+  await api(
+    "Supervisor",
+    "POST",
+    `${path(source.pm.id)}/checklist/template`,
+    { name: "Seal checks" },
+    403,
+  );
+  const saved = await api(
+    "Planner",
+    "POST",
+    `${path(source.pm.id)}/checklist/template`,
+    { name: "Seal checks" },
+  );
+  assert.equal(saved.template.steps.length, 2);
+  assert.equal(saved.template.source_work_order_id, null);
+  const taken = await api(
+    "Planner",
+    "POST",
+    `${path(source.pm.id)}/checklist/template`,
+    { name: "seal checks" },
+    409,
+  );
+  assert.equal(taken.error, "checklist_template_name_taken");
+  const empty = await make("Template empty");
+  assert.equal(
+    (
+      await api(
+        "Planner",
+        "POST",
+        `${path(empty.pm.id)}/checklist/template`,
+        { name: "Nothing" },
+        409,
+      )
+    ).error,
+    "checklist_empty",
+  );
+
+  const target = await make("Template target", { checklist: [steps[0]] });
+  await api(
+    "Supervisor",
+    "POST",
+    `${path(target.pm.id)}/checklist/apply-template`,
+    { version: target.pm.version - 1, template_id: saved.template.id },
+    409,
+  );
+  const applied = await api(
+    "Supervisor",
+    "POST",
+    `${path(target.pm.id)}/checklist/apply-template`,
+    { version: target.pm.version, template_id: saved.template.id },
+  );
+  assert.deepEqual(
+    applied.pm.checklist.map((s: Answer) => s.title),
+    ["Lock out the drive", "Lock out the drive", "Seal temperature"],
+  );
+  assert.equal(applied.version.number, 2);
+  await api(
+    "Technician",
+    "POST",
+    `${path(target.pm.id)}/checklist/apply-template`,
+    { version: applied.pm.version, template_id: saved.template.id },
+    403,
+  );
+  await api(
+    "Planner",
+    "PATCH",
+    `/api/checklist-templates/${saved.template.id}`,
+    {
+      retired: true,
+    },
+  );
+  const retired = await api(
+    "Planner",
+    "POST",
+    `${path(target.pm.id)}/checklist/apply-template`,
+    { version: applied.pm.version, template_id: saved.template.id },
+    409,
+  );
+  assert.equal(retired.error, "checklist_template_retired");
+});
+
+it("applies the latest version to the open work order that hasn't started", async () => {
+  clock = date(5);
+  const { pm } = await make("Apply", { checklist: steps, parts });
+  const kept = await instruct(pm.id, "Seal change");
+  const dropped = await instruct(pm.id, "Old guard notes");
+  await sweep(6);
+  const id = await openOrder(pm.id);
+  const before = await order(id);
+  await api(
+    "Planner",
+    "POST",
+    `/api/work-orders/${id}/checklist/steps`,
+    {
+      section: "Extra",
+      kind: "note",
+      title: "Note the noise",
+      required: false,
+      reading_min: null,
+      reading_max: null,
+      reading_unit: null,
+    },
+    201,
+  );
+
+  const replacement = await newVersion(kept.id);
+  await api("Planner", "POST", `/api/documents/${dropped.id}/archive`, {});
+  const added = await instruct(pm.id, "Bearing check");
+  const changed = await patch(pm.id, {
+    checklist: [steps[1]],
+    parts: [{ name: "Seal kit", quantity: 2 }],
+  });
+  const latest = changed.version.number;
+  assert.ok(latest > before.pm_version);
+  assert.equal(changed.open_work_order.pm_version, before.pm_version);
+
+  assert.equal(
+    (await apply(pm.id, { pm_version: latest - 1, work_order_id: id }, 409))
+      .error,
+    "pm_version_changed",
+  );
+  assert.equal(
+    (
+      await apply(
+        pm.id,
+        { pm_version: latest, work_order_id: randomUUID() },
+        409,
+      )
+    ).error,
+    "pm_work_order_changed",
+  );
+  const answer = await apply(pm.id, { pm_version: latest, work_order_id: id });
+  assert.equal(answer.open_work_order.pm_version, latest);
+  const now = await order(id);
+  assert.equal(now.pm_version, latest);
+  assert.equal(now.pm_version_id, changed.version.id);
+  assert.deepEqual(now.planned_parts, [{ name: "Seal kit", quantity: 2 }]);
+  assert.equal(now.pm_due_on, before.pm_due_on);
+  assert.deepEqual(
+    (await orderSteps(id)).map((s) => s.title),
+    ["Note the noise", "Seal temperature"],
+  );
+  const copies = await orderInstructions(id);
+  const byTitle = new Map(copies.map((c) => [c.title, c]));
+  assert.equal(byTitle.get("Seal change")?.copied_from_id, replacement);
+  assert.equal(byTitle.get("Seal change")?.number, 2);
+  assert.ok(byTitle.get("Old guard notes")?.archived_at);
+  assert.equal(byTitle.get("Bearing check")?.copied_from_id, added.version);
+
+  const again = await apply(pm.id, { pm_version: latest, work_order_id: id });
+  assert.equal(again.open_work_order.pm_version, latest);
+  assert.equal((await orderInstructions(id)).length, 3);
+
+  await assert.rejects(
+    withActor(h.appPool, h.admin, (tx) =>
+      updateRecord(tx, "work_order", id, { pm_version: 1 }),
+    ),
+    /work_order_pm_origin_fixed/,
+  );
+});
+
+it("refuses to move a started order, even one moved back to Scheduled", async () => {
+  clock = date(6);
+  const { pm } = await make("Started", { checklist: steps });
+  const id = await openOrder(pm.id);
+  await move(id, "plan", "approved");
+  await readyToSchedule(h.appPool, people.get("Planner")?.id ?? "", id);
+  await move(id, "schedule", "planned");
+  await move(id, "start", "scheduled", "Technician");
+  const changed = await patch(pm.id, { parts });
+  const body = { pm_version: changed.version.number, work_order_id: id };
+  assert.equal((await apply(pm.id, body, 409)).error, "work_order_started");
+  await move(id, "back", "in_progress", "Supervisor", "Wrong shift");
+  const back = await api("Planner", "GET", `/api/work-orders/${id}`);
+  assert.equal(back.work_order.status, "scheduled");
+  assert.equal((await apply(pm.id, body, 409)).error, "work_order_started");
+  assert.equal((await order(id)).pm_version, 1);
+});
+
+it("answers no_open_work_order when there is nothing to apply", async () => {
+  clock = date(6);
+  const { pm } = await make("No order", { start_on: on(60) });
+  const changed = await patch(pm.id, { parts });
+  assert.equal(changed.open_work_order, null);
+  const refused = await apply(
+    pm.id,
+    { pm_version: changed.version.number, work_order_id: randomUUID() },
+    409,
+  );
+  assert.equal(refused.error, "no_open_work_order");
+});
+
+it("lets only a Planner apply and only PM builders edit what a PM carries", async () => {
+  clock = date(6);
+  const { pm } = await make("Roles");
+  const id = await openOrder(pm.id);
+  const changed = await patch(pm.id, { parts });
+  const body = { pm_version: changed.version.number, work_order_id: id };
+  for (const role of ["Supervisor", "Admin", "Technician"] as const)
+    await apply(pm.id, body, 403, role);
+  await apply(pm.id, body, 404, "Requester");
+  await api(
+    "Technician",
+    "PATCH",
+    path(pm.id),
+    { version: changed.pm.version, checklist: steps },
+    403,
+  );
+  await api("Supervisor", "PATCH", path(pm.id), {
+    version: changed.pm.version,
+    checklist: steps,
+  });
+  await api("Requester", "GET", `${path(pm.id)}/versions`, undefined, 404);
+  const added = await call("Technician", "POST", "/api/documents", {
+    owner: { kind: "pm", id: pm.id },
+    kind: "instruction",
+    title: "Not mine",
+    file: fileOf("x.pdf").meta,
+  });
+  assert.equal(added.status, 403, JSON.stringify(added.body));
+});
+
+it("keeps one open order and its due point when a schedule edit comes with a new version", async () => {
+  clock = date(6);
+  const { pm } = await make("Schedule edit", { checklist: steps });
+  const id = await openOrder(pm.id);
+  const due = (await order(id)).pm_due_on;
+  const changed = await patch(pm.id, {
+    interval_days: 20,
+    lead_days: 5,
+    parts,
+  });
+  assert.equal(changed.open_work_order.id, id);
+  assert.equal(changed.open_work_order.pm_due_on, due);
+  await apply(pm.id, {
+    pm_version: changed.version.number,
+    work_order_id: id,
+  });
+  const open = await h.pool.query(
+    `SELECT id FROM work_order WHERE pm_id=$1 AND NOT pm_cycle_ended
+      AND status NOT IN ('complete','closed','cancelled') AND deleted_at IS NULL`,
+    [pm.id],
+  );
+  assert.deepEqual(
+    open.rows.map((r) => r.id),
+    [id],
+  );
+  await move(id, "plan", "approved");
+  await readyToSchedule(h.appPool, people.get("Planner")?.id ?? "", id);
+  await move(id, "schedule", "planned");
+  await move(id, "start", "scheduled", "Technician");
+  for (const step of await h.pool
+    .query(
+      "SELECT id, kind FROM checklist_step WHERE work_order_id=$1 AND deleted_at IS NULL",
+      [id],
+    )
+    .then((r) => r.rows))
+    await api(
+      "Technician",
+      "POST",
+      `/api/work-orders/${id}/checklist/results`,
+      {
+        id: randomUUID(),
+        step_id: step.id,
+        ...(step.kind === "reading" ? { reading: 20 } : { outcome: "pass" }),
+        recorded_at: clock.toISOString(),
+      },
+      201,
+    );
+  clock = date(10);
+  await move(id, "complete", "in_progress", "Technician");
+  const after = await api("Planner", "GET", path(pm.id));
+  assert.equal(after.outcomes[0].due_on, due);
+  const next = after.open_work_order?.pm_due_on ?? after.pm.next_due_on;
+  assert.equal(next, on(30));
+  assert.ok(next > due);
+});
