@@ -3707,9 +3707,9 @@ export const web = {
   "web.triage-copy.triageCopy.loadFailedTitleV2": "Couldn’t load requests",
   "web.triage-copy.triageCopy.loadFailedBody":
     "Hum couldn’t reach the request list. Your filters are kept.",
+  "web.triage-copy.triageCopy.loadOfflineBody": "Connect to Hum to load requests.",
   "web.triage-copy.triageCopy.stillFailing":
     "Still not loading. Check the status bar, or tell your admin.",
-  "web.triage-copy.triageCopy.tryAgain": "Try again",
   "web.triage-copy.triageCopy.lastUpdated": "Last updated {at}",
   "web.triage-copy.triageCopy.states.sent": "Sent",
   "web.triage-copy.triageCopy.states.approved": "Approved",
