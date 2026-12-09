@@ -3116,6 +3116,8 @@ export const web = {
     "Your changes to AI settings at {site} aren’t saved. Leaving discards them.",
   "web.leave-guard.intro.labour":
     "Your changes to labour and cost at {site} aren’t saved. Leaving discards them.",
+  "web.leave-guard.intro.mail-service":
+    "Your changes to mail service at {site} aren’t saved. Leaving discards them.",
   "web.priority-copy.priorityCopy.keepEditing": "Keep editing",
   "web.priority-copy.priorityCopy.leave": "Discard",
   "web.priority.PrioritySettingsPage.TablePage.cell": "Priority {p}",
@@ -5351,6 +5353,132 @@ export const web = {
   "web.pushMode.keep": "Keep push",
   "web.pushMode.turnOff": "Turn off push",
   "web.pushMode.turningOff": "Turning off…",
+  "web.mailService.title": "Mail service",
+  "web.mailService.lede":
+    "Hum emails invites, password resets, requester updates and the notifications people choose, through your own mail server. Applies to {site} only.",
+  "web.mailService.connections": "Connections",
+  "web.mailService.meta.off": "Off",
+  "web.mailService.meta.on": "On",
+  "web.mailService.meta.failed": "Failed",
+  "web.mailService.statusOff":
+    "Off · Nothing is emailed at {site}. Invites and password resets use copied links.",
+  "web.mailService.statusSent": "On · last email sent {time}",
+  "web.mailService.statusNoneSent": "On · no email sent yet",
+  "web.mailService.failedToday": "Last send failed · {time} today",
+  "web.mailService.failedOn": "Last send failed · {day}, {time}",
+  "web.mailService.failedRetry": "Emails wait and Hum tries again.",
+  "web.mailService.openDeliveryLog": "Open delivery log",
+  "web.mailService.server": "Server",
+  "web.mailService.host": "Host",
+  "web.mailService.hostPlaceholder": "smtp.example.com",
+  "web.mailService.port": "Port",
+  "web.mailService.security": "Security",
+  "web.mailService.securityTls": "TLS",
+  "web.mailService.securityStarttls": "STARTTLS",
+  "web.mailService.securityNone": "None",
+  "web.mailService.securityHelp":
+    "TLS usually uses port 465, STARTTLS 587. None sends mail unencrypted: use it only inside your own network.",
+  "web.mailService.signIn": "Sign-in",
+  "web.mailService.signInCaption":
+    "Optional. Leave both empty if your server doesn’t ask for one.",
+  "web.mailService.username": "Username",
+  "web.mailService.password": "Password",
+  "web.mailService.newPassword": "New password",
+  "web.mailService.show": "Show",
+  "web.mailService.passwordNew":
+    "Hum stores it encrypted. After saving it’s never shown again.",
+  "web.mailService.passwordSaved": "Password saved",
+  "web.mailService.passwordSavedHelp":
+    "Hum stores it encrypted and never shows it again.",
+  "web.mailService.replace": "Replace",
+  "web.mailService.keepHelp": "Leave it empty to keep the saved password.",
+  "web.mailService.keepSaved": "Keep saved password",
+  "web.mailService.removesSaved": "Saving removes the saved password.",
+  "web.mailService.usernameEmpty":
+    "Username is empty: clearing this and saving removes the saved password.",
+  "web.mailService.noSignIn":
+    "No sign-in saved. Fill both fields only if your server asks for one.",
+  "web.mailService.sender": "Sender",
+  "web.mailService.fromName": "From name",
+  "web.mailService.fromNamePlaceholder": "{site} Maintenance",
+  "web.mailService.fromAddress": "From address",
+  "web.mailService.fromAddressPlaceholder": "maintenance@example.com",
+  "web.mailService.senderHelp":
+    "People see this name and address on every email from {site}.",
+  "web.mailService.save": "Save mail service",
+  "web.mailService.saving": "Saving…",
+  "web.mailService.sendTest": "Send test email",
+  "web.mailService.sendingTest": "Sending test…",
+  "web.mailService.cancel": "Cancel",
+  "web.mailService.testHelp":
+    "The test goes to {address} (your address) and uses what’s typed above. Saving doesn’t need a passing test.",
+  "web.mailService.testSent":
+    "Test email sent to {address} at {time}. Check that inbox (and its spam folder).",
+  "web.mailService.testFailed":
+    "Hum couldn’t send the test. {reason} Nothing changed.",
+  "web.mailService.testUnreached":
+    "Hum couldn’t reach the server, so no test was sent. Try again.",
+  "web.mailService.deliveryLog": "Delivery log",
+  "web.mailService.deliveryLogHelp":
+    "Sent, delivered and failed emails, kept 90 days.",
+  "web.mailService.turnOffTitle": "Turn off mail service",
+  "web.mailService.turnOffHelp":
+    "Deletes these settings and the saved password. Email stops at {site}.",
+  "web.mailService.turnOff": "Turn off…",
+  "web.mailService.confirmTitle": "Turn off mail service?",
+  "web.mailService.confirmBody":
+    "Hum deletes the mail server settings and saved password, and stops emailing at {site}.",
+  "web.mailService.confirmDropped": {
+    one: "1 email waiting to send will be dropped and show as Not sent in the delivery log.",
+    other:
+      "{count} emails waiting to send will be dropped and show as Not sent in the delivery log.",
+  },
+  "web.mailService.confirmAfter":
+    "Invites and password resets go back to copied links. Requesters follow their status page. Email choices hide until mail is set up again.",
+  "web.mailService.keep": "Keep mail service",
+  "web.mailService.confirm": "Turn off and delete settings",
+  "web.mailService.turnOffFailed":
+    "Couldn’t turn off mail service. Nothing changed. Try again.",
+  "web.mailService.saved":
+    "Mail service saved. {site} now emails from {address}.",
+  "web.mailService.turnedOff": {
+    one: "Mail service turned off. 1 waiting email wasn’t sent.",
+    other: "Mail service turned off. {count} waiting emails weren’t sent.",
+  },
+  "web.mailService.turnedOffNone": "Mail service turned off.",
+  "web.mailService.saveFailed":
+    "Couldn’t save mail service. Nothing changed. Try again.",
+  "web.mailService.secretUnavailable":
+    "Hum can’t store passwords on this server yet. Nothing changed. Ask whoever runs Hum to set the mail secret key.",
+  "web.mailService.errors.host":
+    "Enter the server host, like smtp.example.com.",
+  "web.mailService.errors.port": "Enter a port from 1 to 65535.",
+  "web.mailService.errors.password":
+    "Enter the password too, or clear the username.",
+  "web.mailService.errors.username":
+    "Enter the username too, or clear the password.",
+  "web.mailService.errors.fromName":
+    "Enter a From name, like {site} Maintenance.",
+  "web.mailService.errors.fromAddress":
+    "Enter an email address, like maintenance@example.com.",
+  "web.mailService.summary": {
+    one: "Check the 1 field marked above.",
+    other: "Check the {count} fields marked above.",
+  },
+  "web.mailService.offline":
+    "No connection. Mail settings need a connection to save or test. What you type stays.",
+  "web.mailService.loadFailedPill": "Load failed",
+  "web.mailService.loadFailedTitle": "Couldn’t load mail service",
+  "web.mailService.loadFailedBody":
+    "Hum couldn’t reach the server. Nothing was changed.",
+  "web.mailService.offlineLoadBody": "Connect to Hum to load mail service.",
+  "web.mailService.tryAgain": "Try again",
+  "web.mailService.refusedTitle": "Your role changed",
+  "web.mailService.refusedBody":
+    "You no longer manage the mail service at {site}. Ask an Admin there if you need access.",
+  "web.mailService.lostAccess":
+    "You no longer manage the mail service at {site}.",
+  "web.mailService.loading": "Loading mail service",
   "web.states.loadFailed": "Load failed",
   "web.states.tryAgain": "Try again",
   "web.states.noConnection": "No connection",

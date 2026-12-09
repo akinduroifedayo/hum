@@ -425,6 +425,91 @@ test("runtime sends approved queued mail through SMTP and retries on the same de
   assert.match(smtp.attempts[0]?.message ?? "", /Synthetic fixture token/);
 });
 
+test("the mail setup read says when this setup last sent and whether its latest send failed", async (t) => {
+  const smtp = await smtpStub();
+  t.after(() => smtp.close());
+  const { admin, appPool, pool, createSite, close } = await startSyncHarness();
+  t.after(close);
+  const site = await createSite("Sample Status Plant", []);
+  const secretKey = Buffer.alloc(32, 13);
+  const host = "smtp.example.test";
+  const resolveTarget = async (name: string) =>
+    name === host ? "127.0.0.1" : null;
+  const setup = createMailSetup({
+    pool: appPool,
+    secretKey,
+    sendTest: createSmtpTestSender(resolveTarget),
+  });
+  const body = {
+    host,
+    port: smtp.port,
+    security: "none",
+    from_name: "Sample Maintenance",
+    from_address: "maintenance@example.test",
+    username: "mailer",
+    password: typedPassword,
+  };
+  const status = async () => {
+    const read = await setup.read(admin, site.id);
+    assert.ok("status" in read && read.status === "on");
+    return read.delivery;
+  };
+  const saved = await setup.save(admin, site.id, body);
+  assert.ok("status" in saved && saved.status === "on");
+  assert.deepEqual(saved.delivery, { last_sent_at: null, last_failure: null });
+
+  const id = randomUUID();
+  await withActor(appPool, admin, ({ client }) =>
+    enqueueMail(client, secretKey, {
+      id,
+      siteId: site.id,
+      event: "invite",
+      recipientAddress: "status@example.test",
+      message: { subject: "Sample invite", text: "Synthetic status token" },
+    }),
+  );
+  const dispatcher = createMailDispatcher({
+    pool: appPool,
+    secretKey,
+    maySend: async () => true,
+    send: createSmtpSender(resolveTarget),
+  });
+
+  smtp.refuseSignIn();
+  await dispatcher.dispatch();
+  const failed = await status();
+  assert.equal(failed.last_sent_at, null);
+  assert.deepEqual(
+    { ...failed.last_failure, at: typeof failed.last_failure?.at },
+    { at: "string", reason: "sign_in", code: 535, server: null },
+  );
+
+  // A save keeps the same setup, so the failure stays until mail goes through.
+  const resaved = await setup.save(admin, site.id, {
+    ...body,
+    password: undefined,
+    from_name: "Sample Maintenance Team",
+  });
+  assert.ok("status" in resaved && resaved.status === "on");
+  assert.equal(resaved.delivery.last_failure?.code, 535);
+
+  smtp.allowSignIn();
+  await pool.query(
+    "UPDATE mail_queue SET next_attempt_at = now() WHERE delivery_id = $1",
+    [id],
+  );
+  await dispatcher.dispatch();
+  const sent = await status();
+  assert.equal(sent.last_failure, null);
+  assert.ok(sent.last_sent_at && !Number.isNaN(Date.parse(sent.last_sent_at)));
+
+  // Turning off and setting up again starts a new setup with no history.
+  await setup.turnOff(admin, site.id);
+  const fresh = await setup.save(admin, site.id, body);
+  assert.ok("status" in fresh && fresh.status === "on");
+  assert.deepEqual(fresh.delivery, { last_sent_at: null, last_failure: null });
+});
+
 test("a send that outlasts its deadline is cut off before the claim lease can hand it out again (#705)", async (t) => {
   const smtp = await smtpStub();
   t.after(() => smtp.close());

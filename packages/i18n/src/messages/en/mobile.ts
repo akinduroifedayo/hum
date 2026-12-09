@@ -467,7 +467,6 @@ export const mobile = {
   "mobile.cost.CostReadout.title": "Cost",
   "mobile.cost.CostReadout.all": "All",
   "mobile.cost.CostReadout.kindLines": "{kind} · {value} lines",
-  "mobile.cost.CostReadout.clearKind": "Remove filter {kind}",
   "mobile.cost.CostReadout.empty": "No cost yet",
   "mobile.cost.CostReadout.emptyKind": "No {kind} lines",
   "mobile.cost.CostReadout.noRate": "No rate",
