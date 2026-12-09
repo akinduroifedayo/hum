@@ -6,6 +6,7 @@ import {
   closeOutOf,
   type LateCloseOut,
   lateCloseOutOf,
+  type PartUsed,
 } from "./close-out.ts";
 import {
   type CloseOutAiField,
@@ -15,6 +16,7 @@ import {
 } from "./close-out-draft.ts";
 import { type Media, mediaOf } from "./media.ts";
 import { isObject } from "./parse.ts";
+import { readPlannedParts } from "./pm-carries.ts";
 import { isRole, type Role } from "./roles.ts";
 import {
   addDays,
@@ -143,6 +145,8 @@ export interface WorkOrder extends WorkOrderPlan {
     on_time_through: string;
     group_key: string;
   };
+  pm_version_id?: string;
+  planned_parts?: PartUsed[];
   follow_up_of?: string | null;
   /** The checklist step it was raised from, on the work order it follows up (#171). */
   follow_up_step_id?: string | null;
@@ -460,6 +464,8 @@ export function workOrderOf(row: unknown): WorkOrder | null {
   const pmId = id(row.pm_id);
   const pmDue = row.pm_due_on;
   const pmWindow = row.pm_tolerance_days;
+  const pmVersionId = id(row.pm_version_id);
+  const plannedParts = readPlannedParts(row.planned_parts);
   const pm =
     asset &&
     pmId &&
@@ -484,6 +490,9 @@ export function workOrderOf(row: unknown): WorkOrder | null {
     code: code === "" ? null : code,
     asset_id: asset,
     ...(pm && { pm }),
+    ...(pmVersionId && { pm_version_id: pmVersionId }),
+    ...(pmVersionId &&
+      Array.isArray(plannedParts) && { planned_parts: plannedParts }),
     location_id: location,
     title,
     work_type: row.work_type,

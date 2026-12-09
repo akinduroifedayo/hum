@@ -3824,6 +3824,27 @@ export const mobile = {
   "mobile.requests.mine.empty": "Your sent requests appear here.",
   "mobile.requests.mine.thisLabel": "This label",
   "mobile.requests.mine.unread": "Unread update",
+  "mobile.requests.report.title": "Report a problem",
+  "mobile.requests.report.opened": "Opened from QR scan",
+  "mobile.requests.report.openedAt": "Opened from QR scan · {site}",
+  "mobile.requests.report.detailsAfter": "Details show once it sends",
+  "mobile.requests.report.savedFirst":
+    "Saved on this phone first. It sends even with no signal.",
+  "mobile.requests.report.addPhoto": "Add photo",
+  "mobile.requests.report.photosKept": "These photos are still on this phone.",
+  "mobile.requests.report.wordsKept": "Your words are still on this phone.",
+  "mobile.requests.report.sending": "Sending request",
+  "mobile.requests.report.sendFrom": "Send from {time}",
+  "mobile.requests.report.failed": "Couldn’t send the request. Try again.",
+  "mobile.requests.report.labelLimit":
+    "This label has reached its limit of {count} requests an hour. Your draft stays here. Try again from {time}. Urgent or unsafe? Tell your supervisor now.",
+  "mobile.requests.report.personLimit":
+    "You’ve reached this site’s limit of {count} requests an hour. Your draft stays here. Try again from {time}. Urgent or unsafe? Tell your supervisor now.",
+  "mobile.requests.report.networkLimit":
+    "This network has reached its hourly request limit. Your draft stays here. Try again from {time}. Urgent or unsafe? Tell your supervisor now.",
+  "mobile.requests.report.linkFailed":
+    "Couldn’t open the request form in your browser.",
+  "mobile.requests.report.scan": "Scan a label",
   "mobile.requests.mine.labelPaused":
     "Requests from this label are paused. Tell your supervisor or the maintenance team.",
   "mobile.requests.mine.labelRefused":

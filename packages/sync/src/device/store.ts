@@ -1,4 +1,4 @@
-import type { NameplateInput, OnTheSpotWork } from "@hum/session";
+import type { NameplateInput, NewRequest, OnTheSpotWork } from "@hum/session";
 import { type MediaMissing, mediaMissingOf } from "@hum/session";
 import {
   type Change,
@@ -122,6 +122,21 @@ export interface NewMedia {
   };
 }
 
+interface RequestPhotoCopy extends Pick<NewMedia, "path" | "fields"> {
+  id?: string;
+}
+
+interface RequestCopy {
+  id: string;
+  site_id: string;
+  label_token: string;
+  description: string;
+  made_at: string;
+  awaiting_receipt: number;
+  refusal: string | null;
+  paths: string[];
+}
+
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = FULL;
@@ -165,6 +180,16 @@ CREATE INDEX IF NOT EXISTS redownload_record_site ON redownload_record (site_id)
 CREATE TABLE IF NOT EXISTS sync_meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS request_copy (
+  id TEXT PRIMARY KEY,
+  site_id TEXT NOT NULL,
+  label_token TEXT NOT NULL,
+  description TEXT NOT NULL,
+  made_at TEXT NOT NULL,
+  awaiting_receipt INTEGER NOT NULL DEFAULT 1,
+  photo_ids TEXT NOT NULL DEFAULT '[]',
+  refusal TEXT
 );
 CREATE TABLE IF NOT EXISTS media_file (
   media_id TEXT PRIMARY KEY,
@@ -489,6 +514,7 @@ function isCompanyWide(table: string, row: ServerRow): boolean {
 export class DeviceStore {
   private readonly db: SqlDriver;
   private readonly isOffline: (() => boolean) | undefined;
+  private requestSender?: string;
   /** Changes out in a try Hum hasn't answered; a restart forgets them. */
   private readonly sending = new Set<string>();
   private closed = false;
@@ -501,6 +527,24 @@ export class DeviceStore {
   /** Opens (or creates) the store. Call once per app start. */
   static open(db: SqlDriver, isOffline?: () => boolean): DeviceStore {
     db.exec(SCHEMA);
+    if (
+      !db.get(
+        "SELECT 1 FROM pragma_table_info('request_copy') WHERE name = 'refusal'",
+      )
+    )
+      db.transaction(() => {
+        db.exec(`ALTER TABLE request_copy ADD COLUMN refusal TEXT;
+          ALTER TABLE request_copy ADD COLUMN photo_ids TEXT NOT NULL DEFAULT '[]';
+          UPDATE request_copy SET photo_ids = (
+            SELECT json_group_array(media_id) FROM (
+              SELECT f.media_id FROM media_file f
+              WHERE f.record_table = 'request' AND f.record_id = request_copy.id
+              AND f.site_id = request_copy.site_id AND f.failure IS NOT 'request_discarded'
+              AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.table_name = 'media' AND o.record_id = f.media_id)
+              ORDER BY f.rowid
+            )
+          );`);
+      });
     requeueInterruptedUploads(db);
     return new DeviceStore(db, isOffline);
   }
@@ -632,18 +676,24 @@ export class DeviceStore {
     });
   }
 
+  /** True while `withdraw` would succeed: the change waits on the phone and no try has it. */
+  mayWithdraw(changeId: string): boolean {
+    return (
+      !this.sending.has(changeId) &&
+      this.db.get(
+        "SELECT 1 FROM outbox WHERE change_id = ? AND state IN ('saved_on_device', 'queued')",
+        [changeId],
+      ) !== undefined
+    );
+  }
+
   /**
    * Takes back a change that hasn't started uploading (Undo, Foundation rule
    * 14). False once it is on its way: then it can only be undone on Hum.
    */
   withdraw(changeId: string): boolean {
     return this.db.transaction(() => {
-      const waiting =
-        !this.sending.has(changeId) &&
-        this.db.get(
-          "SELECT 1 FROM outbox WHERE change_id = ? AND state IN ('saved_on_device', 'queued')",
-          [changeId],
-        ) !== undefined;
+      const waiting = this.mayWithdraw(changeId);
       if (waiting)
         this.db.run("DELETE FROM outbox WHERE change_id = ?", [changeId]);
       return waiting;
@@ -863,47 +913,238 @@ export class DeviceStore {
    * Hum has them. Both are stored before this returns.
    */
   attachMedia(media: NewMedia): { media_id: string; change_id: string } {
-    return this.db.transaction(() => {
-      const mediaId = this.newId();
-      const parent = MEDIA_PARENT[media.recordTable];
-      if (!parent) throw new Error(`${media.recordTable} takes no media`);
-      if (
-        media.recordTable === "comment" &&
-        (!media.workOrderId || media.fields.kind !== "photo")
-      )
-        throw new Error("A comment attachment needs a work order and a photo");
-      const changeId = this.enqueue(
-        "create",
-        "media",
-        mediaId,
-        media.siteId,
-        {
-          ...media.fields,
-          [parent]: media.recordId,
-          ...(media.recordTable === "comment"
-            ? { work_order_id: media.workOrderId ?? null }
-            : {}),
-        },
-        {},
-      );
+    return this.db.transaction(() => this.insertMedia(media));
+  }
+
+  /** Saves the report and original photos before the first online send. */
+  keepRequestCopy(
+    siteId: string,
+    requestId: string,
+    report: { label_token: string; description: string },
+    photos: readonly (RequestPhotoCopy & { id: string })[],
+  ): void {
+    this.db.transaction(() => {
+      // An explicit resubmission from the open sheet replaces its refused draft atomically.
+      if (this.requestCopyRefused(requestId)) this.removeRequestCopy(requestId);
       this.db.run(
-        `INSERT INTO media_file (media_id, site_id, record_table, record_id, path,
-           byte_size, part_size, part_count, digest)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO request_copy (id, site_id, label_token, description, made_at, photo_ids)
+         VALUES (?, ?, ?, ?, ?, ?)`,
         [
-          mediaId,
-          media.siteId,
-          media.recordTable,
-          media.recordId,
-          media.path,
-          media.fields.byte_size,
-          media.fields.part_size,
-          media.fields.part_count,
-          media.fields.digest,
+          requestId,
+          siteId,
+          report.label_token,
+          report.description,
+          new Date().toISOString(),
+          JSON.stringify(photos.map((photo) => photo.id)),
         ],
       );
-      return { media_id: mediaId, change_id: changeId };
+      for (const photo of photos)
+        this.insertMediaCopy(photo.id, {
+          ...photo,
+          siteId,
+          recordTable: "request",
+          recordId: requestId,
+        });
     });
+  }
+
+  requestCopies(): RequestCopy[] {
+    return this.db
+      .all<Omit<RequestCopy, "paths"> & { photo_ids: string }>(
+        `SELECT c.* FROM request_copy c
+       WHERE c.awaiting_receipt = 1 OR EXISTS (
+         SELECT 1 FROM media_file f WHERE f.record_table = 'request'
+         AND f.record_id = c.id AND f.site_id = c.site_id
+         AND f.media_id IN (SELECT value FROM json_each(c.photo_ids))
+         AND f.path <> '' AND f.state <> 'verified'
+         AND f.failure IS NOT 'request_discarded')`,
+      )
+      .map(({ photo_ids, ...copy }) => ({
+        ...copy,
+        paths: this.db
+          .all<{ path: string }>(
+            `SELECT path FROM media_file WHERE record_table = 'request'
+         AND record_id = ? AND site_id = ? AND path <> '' AND state <> 'verified'
+         AND media_id IN (SELECT value FROM json_each(?))
+         AND failure IS NOT 'request_discarded' ORDER BY rowid`,
+            [copy.id, copy.site_id, photo_ids],
+          )
+          .map(({ path }) => path),
+      }));
+  }
+
+  /** Rebuilds the online POST from the saved submission, including each original photo ID. */
+  pendingRequest(id: string): NewRequest | undefined {
+    const copy = this.db.get<Omit<NewRequest, "photos">>(
+      `SELECT id, label_token AS label, description FROM request_copy
+       WHERE id = ? AND awaiting_receipt = 1 AND refusal IS NULL`,
+      [id],
+    );
+    if (!copy) return undefined;
+    const photos = this.db.all<NewRequest["photos"][number]>(
+      `SELECT f.media_id AS id, f.byte_size, f.part_size, f.digest FROM request_copy c,
+       json_each(c.photo_ids) p JOIN media_file f ON f.media_id = p.value
+       WHERE c.id = ? AND f.record_table = 'request' AND f.record_id = c.id AND f.site_id = c.site_id
+       ORDER BY p.key`,
+      [id],
+    );
+    return { ...copy, photos };
+  }
+
+  /** Called on opening the sender's store, before a new form can start a send. */
+  interruptedRequestIds(personId: string): string[] {
+    this.requestSender = personId;
+    // An earlier version may have pulled the request and already advanced its cursor.
+    this.db.transaction(() => this.reconcilePulledRequestCopies());
+    return this.db
+      .all<{ id: string }>(
+        "SELECT id FROM request_copy WHERE awaiting_receipt = 1 AND refusal IS NULL ORDER BY made_at",
+      )
+      .map(({ id }) => id);
+  }
+
+  refuseRequestCopy(id: string, reason: string): void {
+    this.db.run(
+      "UPDATE request_copy SET refusal = ? WHERE id = ? AND awaiting_receipt = 1",
+      [reason, id],
+    );
+  }
+
+  requestCopyRefused(id: string): boolean {
+    return !!this.db.get(
+      "SELECT 1 FROM request_copy WHERE id = ? AND refusal IS NOT NULL",
+      [id],
+    );
+  }
+
+  requestCopyReceived(requestId: string): void {
+    this.db.transaction(() => {
+      this.db.run(
+        "UPDATE request_copy SET awaiting_receipt = 0, refusal = NULL WHERE id = ?",
+        [requestId],
+      );
+      this.pruneReceivedRequestCopies();
+    });
+  }
+
+  discardRequestCopy(requestId: string): void {
+    this.db.transaction(() => this.removeRequestCopy(requestId));
+  }
+
+  private removeRequestCopy(requestId: string): void {
+    // Photo details not yet on their way are taken back with the copy.
+    const waiting = this.db.all<{ change_id: string }>(
+      `SELECT change_id FROM outbox WHERE table_name = 'media'
+         AND state IN ('saved_on_device', 'queued')
+         AND record_id IN (SELECT value FROM json_each(
+           (SELECT photo_ids FROM request_copy WHERE id = ?)))`,
+      [requestId],
+    );
+    for (const { change_id } of waiting)
+      if (!this.sending.has(change_id))
+        this.db.run("DELETE FROM outbox WHERE change_id = ?", [change_id]);
+    this.db.run(
+      `UPDATE media_file SET state = 'gone', failure = 'request_discarded'
+         WHERE record_table = 'request' AND record_id = ?
+         AND state <> 'verified'
+         AND EXISTS (SELECT 1 FROM request_copy c WHERE c.id = media_file.record_id
+           AND c.site_id = media_file.site_id
+           AND media_file.media_id IN (SELECT value FROM json_each(c.photo_ids)))`,
+      [requestId],
+    );
+    this.db.run("DELETE FROM request_copy WHERE id = ?", [requestId]);
+  }
+
+  /** Saves an offline report and its prepared photos together. */
+  saveRequest(
+    siteId: string,
+    requestId: string,
+    photos: readonly RequestPhotoCopy[],
+    offlineReport: { label_token: string; description: string },
+  ): void {
+    this.db.transaction(() => {
+      this.db.run("DELETE FROM request_copy WHERE id = ? AND site_id = ?", [
+        requestId,
+        siteId,
+      ]);
+      this.enqueue(
+        "create",
+        "request",
+        requestId,
+        siteId,
+        offlineReport,
+        {},
+        { made_offline: true },
+      );
+      for (const photo of photos) {
+        if (photo.id)
+          this.db.run(
+            `DELETE FROM media_file WHERE media_id = ? AND record_table = 'request'
+             AND record_id = ? AND site_id = ? AND path = ?`,
+            [photo.id, requestId, siteId, photo.path],
+          );
+        this.insertMedia(
+          {
+            ...photo,
+            siteId,
+            recordTable: "request",
+            recordId: requestId,
+          },
+          photo.id,
+        );
+      }
+    });
+  }
+
+  private insertMedia(
+    media: NewMedia,
+    mediaId = this.newId(),
+  ): {
+    media_id: string;
+    change_id: string;
+  } {
+    const parent = MEDIA_PARENT[media.recordTable];
+    if (!parent) throw new Error(`${media.recordTable} takes no media`);
+    if (
+      media.recordTable === "comment" &&
+      (!media.workOrderId || media.fields.kind !== "photo")
+    )
+      throw new Error("A comment attachment needs a work order and a photo");
+    const changeId = this.enqueue(
+      "create",
+      "media",
+      mediaId,
+      media.siteId,
+      {
+        ...media.fields,
+        [parent]: media.recordId,
+        ...(media.recordTable === "comment"
+          ? { work_order_id: media.workOrderId ?? null }
+          : {}),
+      },
+      {},
+    );
+    this.insertMediaCopy(mediaId, media);
+    return { media_id: mediaId, change_id: changeId };
+  }
+
+  private insertMediaCopy(mediaId: string, media: NewMedia): void {
+    this.db.run(
+      `INSERT INTO media_file (media_id, site_id, record_table, record_id, path,
+         byte_size, part_size, part_count, digest)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        mediaId,
+        media.siteId,
+        media.recordTable,
+        media.recordId,
+        media.path,
+        media.fields.byte_size,
+        media.fields.part_size,
+        media.fields.part_count,
+        media.fields.digest,
+      ],
+    );
   }
 
   /** A record's live photos and recordings, oldest first. */
@@ -963,6 +1204,7 @@ export class DeviceStore {
        WHERE media_id = ? AND state = 'sending'`,
       [answer.received, answer.verified ? 1 : 0, mediaId],
     );
+    if (answer.verified) this.pruneReceivedRequestCopies();
   }
 
   /** Files Hum verified whose copy is still on this device (#282). */
@@ -993,6 +1235,32 @@ export class DeviceStore {
         [mediaId],
       );
     });
+  }
+
+  private pruneReceivedRequestCopies(): void {
+    this.db.run(
+      `DELETE FROM request_copy WHERE awaiting_receipt = 0 AND NOT EXISTS (
+         SELECT 1 FROM media_file
+         WHERE record_table = 'request' AND record_id = request_copy.id
+         AND site_id = request_copy.site_id AND path <> '' AND state <> 'verified'
+         AND media_id IN (SELECT value FROM json_each(request_copy.photo_ids))
+         AND failure IS NOT 'request_discarded'
+       )`,
+    );
+  }
+
+  private reconcilePulledRequestCopies(): void {
+    // The per-account store can receive the request before it receives the POST receipt.
+    this.db.run(
+      `UPDATE request_copy SET awaiting_receipt = 0, refusal = NULL
+       WHERE awaiting_receipt = 1 AND EXISTS (
+         SELECT 1 FROM server_record r WHERE r.table_name = 'request'
+         AND r.id = request_copy.id AND r.site_id = request_copy.site_id
+         AND (? IS NULL OR json_extract(r.row, '$.created_by') = ?)
+       )`,
+      [this.requestSender ?? null, this.requestSender ?? null],
+    );
+    this.pruneReceivedRequestCopies();
   }
 
   /** Ends a file's upload: `failed` shows Needs review with the reason; `gone`, Hum no longer keeps it. */
@@ -1266,6 +1534,7 @@ export class DeviceStore {
           );
         }
         this.rebaseLaterEdits(entry, receipt);
+        this.keepAcceptedReportCopy(entry.change, receipt);
         this.dropSettledRefusal(entry.change, receipt);
       }
     });
@@ -1380,6 +1649,12 @@ export class DeviceStore {
         if (into === "redownload_record" && !page.more)
           this.finishRedownload(page.site_id);
       }
+      this.reconcilePulledRequestCopies();
+      this.db.run(
+        `UPDATE request_copy SET refusal = 'no_access' WHERE awaiting_receipt = 1
+         AND refusal IS NULL AND site_id NOT IN (SELECT value FROM json_each(?))`,
+        [JSON.stringify(response.sites)],
+      );
       this.dropChangesThePulledCopyShows(
         new Set(
           response.pages
@@ -1484,6 +1759,41 @@ export class DeviceStore {
       this.db.run("DELETE FROM outbox WHERE change_id = ?", [target]);
   }
 
+  /**
+   * An accepted offline report keeps its unsent photos as a report copy, as an
+   * online report does, so they stay listed with Discard if the sender loses
+   * the site before they upload. The copy goes once they verify.
+   */
+  private keepAcceptedReportCopy(change: Change, receipt: Receipt): void {
+    const { label_token, description } = change.fields;
+    if (
+      change.table !== "request" ||
+      change.op !== "create" ||
+      !change.made_offline ||
+      (receipt.outcome !== "applied" && receipt.outcome !== "merged") ||
+      typeof label_token !== "string" ||
+      typeof description !== "string"
+    )
+      return;
+    this.db.run(
+      `INSERT OR IGNORE INTO request_copy
+         (id, site_id, label_token, description, made_at, awaiting_receipt, photo_ids)
+       SELECT ?, ?, ?, ?, ?, 0, json_group_array(media_id) FROM media_file
+       WHERE record_table = 'request' AND record_id = ? AND site_id = ?
+         AND path <> '' AND state <> 'verified' AND failure IS NOT 'request_discarded'
+       HAVING count(*) > 0`,
+      [
+        change.record_id,
+        change.site_id,
+        label_token,
+        description,
+        change.made_at,
+        change.record_id,
+        change.site_id,
+      ],
+    );
+  }
+
   private rebaseLaterEdits(entry: OutboxEntry, receipt: Receipt): void {
     if (receipt.outcome !== "applied" && receipt.outcome !== "merged") return;
     const written = Object.keys(writtenFields(entry.change, receipt));
@@ -1511,6 +1821,20 @@ export class DeviceStore {
     );
     for (const { site_id } of held) {
       if (member.has(site_id) || site_id === COMPANY_WIDE) continue;
+      // Keep Hum's last verification before the site's pulled records go away.
+      this.db.run(
+        `UPDATE media_file AS f SET state = 'verified', acked = part_count, failure = NULL
+         WHERE f.site_id = ? AND f.record_table = 'request' AND f.state <> 'verified'
+         AND f.failure IS NOT 'request_discarded' AND EXISTS (
+           SELECT 1 FROM server_record r WHERE r.table_name = 'media' AND r.id = f.media_id
+           AND r.site_id = f.site_id AND json_extract(r.row, '$.request_id') = f.record_id
+           AND json_extract(r.row, '$.digest') = f.digest
+           AND json_extract(r.row, '$.byte_size') = f.byte_size
+           AND json_extract(r.row, '$.part_size') = f.part_size
+           AND json_extract(r.row, '$.verified_at') IS NOT NULL
+         )`,
+        [site_id],
+      );
       this.db.run("DELETE FROM server_record WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM sync_cursor WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [site_id]);
@@ -1552,7 +1876,11 @@ export class DeviceStore {
       nameplate,
       on_the_spot,
       reason,
-    }: Pick<Change, "resends" | "nameplate" | "on_the_spot" | "reason"> = {},
+      made_offline = this.isOffline?.(),
+    }: Pick<
+      Change,
+      "resends" | "nameplate" | "on_the_spot" | "reason" | "made_offline"
+    > = {},
   ): string {
     const change: Change = {
       change_id: this.newId(),
@@ -1563,7 +1891,7 @@ export class DeviceStore {
       fields,
       base,
       made_at: new Date().toISOString(),
-      ...(this.isOffline ? { made_offline: this.isOffline() } : {}),
+      ...(made_offline === undefined ? {} : { made_offline }),
       ...(resends ? { resends } : {}),
       ...(nameplate ? { nameplate } : {}),
       ...(on_the_spot ? { on_the_spot } : {}),

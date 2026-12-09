@@ -591,7 +591,7 @@ test("the relay client posts one packet to /v1/wake with the install's key", asy
     envelope: { mode: "wake_only" as const },
   };
   assert.equal(await relay.send(packet), true);
-  assert.equal(await relay.send(packet), false, "a refusal is not sent");
+  assert.deepEqual(await relay.send(packet), { failure: "relay_rate_limited" });
   assert.equal(seen[0]?.url, "https://relay.hum.test/base/v1/wake");
   assert.equal(seen[0]?.init?.method, "POST");
   assert.deepEqual(seen[0]?.init?.headers, {
@@ -632,4 +632,38 @@ test("a relay that explicitly rejects the scope receives a legacy retry", async 
   const scoped = { ...legacy, scope: relay.iosScope("test-phone") };
   assert.equal(await relay.send(scoped), true);
   assert.deepEqual(seen, [scoped, legacy]);
+});
+
+test("the relay client classifies transport errors and explicit device refusals", async () => {
+  const packet = {
+    platform: "ios" as const,
+    token: TOKEN,
+    wake_id: randomUUID(),
+    envelope: { mode: "wake_only" as const },
+  };
+  let respond: typeof fetch = async () => {
+    throw new TypeError("private diagnostic", {
+      cause: Object.assign(new Error("private host"), { code: "ECONNREFUSED" }),
+    });
+  };
+  const relay = createHttpRelayClient({
+    url: "https://relay.hum.test",
+    key: "install-key",
+    fetchImpl: (...args) => respond(...args),
+  });
+  assert.deepEqual(await relay.send(packet), { failure: "relay_unreachable" });
+
+  respond = async () => new Response("invalid_device", { status: 410 });
+  assert.equal(await relay.send(packet), false);
+  respond = async () =>
+    Response.json({ error: "provider_invalid_device" }, { status: 410 });
+  assert.equal(await relay.send(packet), false);
+  respond = async () =>
+    Response.json(
+      { error: "invalid_device", detail: "private diagnostic" },
+      { status: 410 },
+    );
+  assert.deepEqual(await relay.send(packet), { failure: "invalid_device" });
+  respond = async () => new Response(null, { status: 503 });
+  assert.equal(await relay.send(packet), false);
 });

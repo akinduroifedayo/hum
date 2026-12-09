@@ -13,7 +13,7 @@ import {
   type RefusedChange,
 } from "@hum/sync/device";
 import { radius, spacing } from "@hum/tokens";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   Image,
   Linking,
@@ -36,6 +36,7 @@ import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import {
   barShowsTitle,
+  fabSize,
   largeTextScale,
   screenMargin,
   touchTarget,
@@ -162,9 +163,11 @@ export function MyRequestsEntry({
 export function MyRequests({
   data,
   onClose,
+  scanFab,
 }: {
   data: PhoneMyRequests;
   onClose: () => void;
+  scanFab?: ReactNode;
 }) {
   const { colors, platform, fontScale } = useShell();
   const bottom = useBottomInset();
@@ -221,7 +224,8 @@ export function MyRequests({
         contentContainerStyle={[
           styles.body,
           {
-            paddingBottom: bottom + spacing["3xl"],
+            paddingBottom:
+              bottom + (scanFab ? fabSize + 2 * spacing.lg : spacing["3xl"]),
           },
         ]}
       >
@@ -286,15 +290,20 @@ export function MyRequests({
               request={active.request}
               place={active.place}
               onDiscard={() => {
-                discardQueuedRequest(store, active.request);
-                void pruneVerifiedFiles(store, deleteFile);
-                setOpened(null);
+                // A photo still being sent stops the discard (#606): the page
+                // stays open with the report and its photo.
+                if (discardQueuedRequest(store, active.request)) {
+                  void pruneVerifiedFiles(store, deleteFile);
+                  setOpened(null);
+                }
                 data.onWrite();
               }}
             />
           )}
         </ScrollView>
-      ) : null}
+      ) : (
+        scanFab
+      )}
     </View>
   );
 }
@@ -391,7 +400,12 @@ function QueuedRequestPage({
   onDiscard: () => void;
 }) {
   const { colors } = useShell();
-  const { refusal, sync } = request;
+  const { copyPaths, refusal, sync } = request;
+  const paths =
+    copyPaths ??
+    store
+      .mediaOn("request", request.id)
+      .flatMap(({ path }) => (path ? [path] : []));
   const status = recordPill(
     sync === "synced" ? null : { ...stateTag(sync), reason: null },
   );
@@ -420,24 +434,29 @@ function QueuedRequestPage({
             : words.labelRefused}
         </HumText>
       ) : null}
+      {copyPaths ? (
+        <HumText type="body" color={colors.textPrimary}>
+          {t(
+            copyPaths.length
+              ? "mobile.requests.report.photosKept"
+              : "mobile.requests.report.wordsKept",
+          )}
+        </HumText>
+      ) : null}
       <HumText selectable type="body" color={colors.textPrimary}>
         {request.description}
       </HumText>
       <View style={styles.photos}>
-        {store
-          .mediaOn("request", request.id)
-          .map(({ id, path }) =>
-            path ? (
-              <Image
-                key={id}
-                accessibilityLabel={spokenText(workOrderCopy.aPhoto)}
-                source={{ uri: path }}
-                style={styles.thumbnail}
-              />
-            ) : null,
-          )}
+        {paths.map((path) => (
+          <Image
+            key={path}
+            accessibilityLabel={spokenText(workOrderCopy.aPhoto)}
+            source={{ uri: path }}
+            style={styles.thumbnail}
+          />
+        ))}
       </View>
-      {refusal ? (
+      {refusal || copyPaths ? (
         <WideButton tone="text" label={inboxCopy.discard} onPress={onDiscard} />
       ) : null}
     </View>

@@ -20,6 +20,7 @@ import {
   databaseLoginProblem,
   databaseUnreachableMessage,
 } from "./database-login.ts";
+import { createDeliveryLogService } from "./delivery-log.ts";
 import { createDocumentsService } from "./documents.ts";
 import { createFlagsService } from "./flags.ts";
 import { createLabelsService } from "./labels.ts";
@@ -194,6 +195,7 @@ const services = databaseUrl
       labels: createLabelsService({ pool, fonts: labelFonts }),
       closeOutDrafts,
       notifications,
+      deliveryLog: createDeliveryLogService({ pool }),
       notificationSettings: createNotificationSettingsService({
         pool,
         pushMode: push?.modeForPerson,

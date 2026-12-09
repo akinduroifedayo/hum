@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { updateRecord, withActor } from "@hum/db";
 import { isPushMode, notificationWhat, type PushMode } from "@hum/session";
 import type { Pool } from "pg";
@@ -38,9 +38,14 @@ export { isPushMode, type PushMode, pushModes } from "@hum/session";
 
 /** Sends one packet to the relay Hum Cloud runs. */
 export interface RelayClient {
-  send(packet: RelayPacket): Promise<boolean>;
+  send(packet: RelayPacket): Promise<boolean | { failure: PushFailure }>;
   iosScope?(deviceId: string): string;
 }
+
+export type PushFailure =
+  | "relay_unreachable"
+  | "relay_rate_limited"
+  | "invalid_device";
 
 export interface WakeText {
   title: string;
@@ -237,6 +242,7 @@ export function createPushService({
       [candidate.person_id],
     );
     if (devices.rows.length === 0) return { sent: 0, failed: 0 };
+    const attemptId = randomUUID();
     let sent = 0;
     let failed = 0;
     for (const device of devices.rows) {
@@ -254,9 +260,18 @@ export function createPushService({
       const sealed = mode === "sealed" && device.sealed_key !== null;
       const text = sealed ? sealedPlaintext(view, scope) : null;
       const made = await pool.query<{ id: string }>(
-        `INSERT INTO push_wake (notification_id, push_device_id, person_id, sealed)
-         VALUES ($1, $2, $3, $4) RETURNING id`,
-        [candidate.notification_id, device.id, candidate.person_id, sealed],
+        `INSERT INTO push_wake (notification_id, push_device_id, person_id, sealed,
+                               attempt_id, event_kind, sealed_key_missing)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+        [
+          candidate.notification_id,
+          device.id,
+          candidate.person_id,
+          sealed,
+          attemptId,
+          candidate.kind,
+          mode === "sealed" && !sealed,
+        ],
       );
       const wakeId = made.rows[0]?.id as string;
       const packet: RelayPacket = {
@@ -275,15 +290,20 @@ export function createPushService({
             }
           : { mode: "wake_only" },
       };
-      let ok = false;
+      let result: Awaited<ReturnType<RelayClient["send"]>> = false;
       try {
-        ok = (await relay?.send(packet)) ?? false;
-      } catch (err) {
-        console.error("could not reach the push relay:", err);
+        result = (await relay?.send(packet)) ?? false;
+      } catch {
+        console.error("push relay client failed");
       }
+      const ok = result === true;
       await pool.query(
-        "UPDATE push_wake SET outcome = $2, sent_at = now() WHERE id = $1",
-        [wakeId, ok ? "sent" : "failed"],
+        "UPDATE push_wake SET outcome = $2, failure = $3, sent_at = now() WHERE id = $1",
+        [
+          wakeId,
+          ok ? "sent" : "failed",
+          typeof result === "object" ? result.failure : null,
+        ],
       );
       if (ok) sent++;
       else failed++;
@@ -466,6 +486,52 @@ export function createPushService({
   };
 }
 
+const transportCodes = new Set([
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EHOSTUNREACH",
+  "ENETDOWN",
+  "ENETUNREACH",
+  "ENOTFOUND",
+  "EPIPE",
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_SOCKET",
+]);
+
+function relayTransportFailure(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error instanceof AggregateError)
+    return error.errors.some(relayTransportFailure);
+  if (
+    "code" in error &&
+    typeof error.code === "string" &&
+    (transportCodes.has(error.code) ||
+      error.code.startsWith("ERR_TLS_") ||
+      error.code.startsWith("CERT_") ||
+      error.code === "UNABLE_TO_VERIFY_LEAF_SIGNATURE" ||
+      error.code === "DEPTH_ZERO_SELF_SIGNED_CERT" ||
+      error.code === "SELF_SIGNED_CERT_IN_CHAIN")
+  )
+    return true;
+  return relayTransportFailure(error.cause);
+}
+
+async function relayError(res: Response): Promise<unknown> {
+  if (
+    res.ok ||
+    res.status === 429 ||
+    res.headers.get("content-type")?.split(";")[0] !== "application/json"
+  )
+    return null;
+  const body: unknown = await res.json().catch(() => null);
+  return body && typeof body === "object" && "error" in body
+    ? body.error
+    : null;
+}
+
 /** The relay over HTTPS: `POST <url>/v1/wake` with this install's key. */
 export function createHttpRelayClient({
   url,
@@ -481,7 +547,7 @@ export function createHttpRelayClient({
   const endpoint = new URL("v1/wake", url.endsWith("/") ? url : `${url}/`);
   if (endpoint.protocol !== "https:")
     throw new Error("The push relay URL must use HTTPS.");
-  const post = (packet: RelayPacket) =>
+  const post = (packet: RelayPacket, signal: AbortSignal) =>
     fetchImpl(endpoint, {
       method: "POST",
       headers: {
@@ -490,7 +556,7 @@ export function createHttpRelayClient({
         "content-type": "application/json",
       },
       body: JSON.stringify(packet),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal,
     });
   return {
     iosScope: (deviceId) =>
@@ -500,20 +566,26 @@ export function createHttpRelayClient({
         .update(deviceId)
         .digest("hex"),
     async send(packet) {
-      const res = await post(packet);
-      if (!packet.scope || res.status !== 400) return res.ok;
-      // Older relays explicitly refuse the new field before forwarding.
-      // A legacy wake still shows the generic alert on updated phones.
-      const refusal = await res.json().catch(() => null);
-      if (
-        typeof refusal !== "object" ||
-        refusal === null ||
-        !("error" in refusal) ||
-        refusal.error !== "unknown_field"
-      )
+      const signal = AbortSignal.timeout(timeoutMs);
+      try {
+        let res = await post(packet, signal);
+        let error = await relayError(res);
+        // Older relays reject the new field before forwarding. Retry once
+        // with the original packet so older deployments still show a wake.
+        if (packet.scope && res.status === 400 && error === "unknown_field") {
+          const { scope: _scope, ...legacy } = packet;
+          res = await post(legacy, signal);
+          error = await relayError(res);
+        }
+        if (res.ok) return true;
+        if (res.status === 429) return { failure: "relay_rate_limited" };
+        if (error === "invalid_device") return { failure: "invalid_device" };
         return false;
-      const { scope: _scope, ...legacy } = packet;
-      return (await post(legacy)).ok;
+      } catch (err) {
+        if (signal.aborted || relayTransportFailure(err))
+          return { failure: "relay_unreachable" };
+        throw err;
+      }
     },
   };
 }

@@ -144,6 +144,7 @@ import {
   commentRecord,
 } from "./comments.ts";
 import type { ConflictsService } from "./conflicts.ts";
+import type { DeliveryLogService } from "./delivery-log.ts";
 import {
   type DocumentsService,
   readApprovalDigest,
@@ -487,6 +488,15 @@ const REQUEST_SEND_STATUS = {
   file_too_large: 413,
   request_id_taken: 409,
 } as const satisfies Record<RequestSendError["error"], ContentfulStatusCode>;
+
+const requestBodyLimit = bodyLimit({
+  maxSize: 64 * 1024,
+  onError: (c) =>
+    c.json(
+      { error: "invalid", field: "description", problem: "too_long" },
+      400,
+    ),
+});
 
 const REQUESTS_STATUS = {
   bad_request: 400,
@@ -955,6 +965,7 @@ export function createApp({
     notifications?: NotificationsService;
     /** Without it, the notification settings routes don't exist (#413). */
     notificationSettings?: NotificationSettingsService;
+    deliveryLog?: DeliveryLogService;
     /** Without it, the self-hosted push routes don't exist (#414). */
     push?: PushService;
   };
@@ -995,6 +1006,7 @@ export function createApp({
     labour,
     notifications,
     notificationSettings,
+    deliveryLog,
     push,
   } = services;
 
@@ -1502,6 +1514,7 @@ export function createApp({
           site: string,
           id: string,
           body: unknown,
+          param: (name: string) => string,
         ) => Promise<object>,
         success: 200 | 201 = 200,
       ) =>
@@ -1517,6 +1530,7 @@ export function createApp({
           site,
           id ?? "",
           c.req.method === "GET" ? null : await readBody(c),
+          (name) => c.req.param(name) ?? "",
         );
         if ("error" in result)
           return c.json(
@@ -1545,6 +1559,22 @@ export function createApp({
     app.get(detail, pmRoute(pms.detail));
     app.patch(detail, pmRoute(pms.save));
     app.post(`${detail}/skip`, pmRoute(pms.skip));
+    app.get(`${detail}/versions`, pmRoute(pms.versions));
+    app.get(
+      `${detail}/versions/:number`,
+      pmRoute((person, site, id, _, param) =>
+        pms.version(person, site, id, param("number")),
+      ),
+    );
+    app.post(`${detail}/apply`, pmRoute(pms.apply));
+    app.post(
+      `${detail}/checklist/apply-template`,
+      pmRoute(pms.applyChecklistTemplate),
+    );
+    app.post(
+      `${detail}/checklist/template`,
+      pmRoute(pms.saveChecklistTemplate),
+    );
     app.get(tolerance, pmRoute(pms.tolerance));
     app.put(
       tolerance,
@@ -2587,6 +2617,7 @@ export function createApp({
     for (const [path, kind] of [
       ["/api/locations/:id/documents", "location"],
       ["/api/asset-types/:id/documents", "asset_type"],
+      ["/api/pms/:id/documents", "pm"],
     ] as const)
       app.get(path, async (c) => {
         const req = await documentRequest(c);
@@ -2845,6 +2876,33 @@ export function createApp({
     return found ? c.json(found) : c.json({ error: "not_found" }, 404);
   });
 
+  app.get("/api/requester/labels/:token", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    if (!requests) return c.json({ error: "not_found" }, 404);
+    const ref = parseLabelToken(c.req.param("token"));
+    if (!ref) return c.json({ outcome: "unknown" });
+    return c.json(await requests.appLabel(who.identity.person_id, ref));
+  });
+
+  app.post("/api/requester/requests", requestBodyLimit, async (c) => {
+    c.header("Cache-Control", "no-store");
+    const who = await identify(c);
+    if (!who.ok) return deny(c, who.error, 401);
+    if (!requests) return c.json({ error: "not_found" }, 404);
+    const input = parseNewRequest(await readBody(c));
+    if ("error" in input) return c.json(input, 400);
+    const result = await requests.sendApp(
+      who.identity.person_id,
+      clientAddress(c, trustedProxy),
+      input,
+    );
+    return "error" in result
+      ? c.json(result, REQUEST_SEND_STATUS[result.error])
+      : c.json(result, 201);
+  });
+
   if (labour) {
     const labourError = (c: Context, error: LabourError) =>
       c.json(error, LABOUR_STATUS[error.error]);
@@ -3074,32 +3132,21 @@ export function createApp({
         : c.json({ error: "not_found" }, 404);
     });
 
-    app.post(
-      "/api/public/requests",
-      bodyLimit({
-        maxSize: 64 * 1024,
-        onError: (c) =>
-          c.json(
-            { error: "invalid", field: "description", problem: "too_long" },
-            400,
-          ),
-      }),
-      async (c) => {
-        const input = parseNewRequest(await readBody(c));
-        if ("error" in input) return c.json(input, 400);
-        const result = await requests.send(
-          {
-            personId: await caller(c),
-            device: requesterDevice(c),
-            address: clientAddress(c, trustedProxy),
-          },
-          input,
-        );
-        return "error" in result
-          ? c.json(result, REQUEST_SEND_STATUS[result.error])
-          : c.json(result, 201);
-      },
-    );
+    app.post("/api/public/requests", requestBodyLimit, async (c) => {
+      const input = parseNewRequest(await readBody(c));
+      if ("error" in input) return c.json(input, 400);
+      const result = await requests.send(
+        {
+          personId: await caller(c),
+          device: requesterDevice(c),
+          address: clientAddress(c, trustedProxy),
+        },
+        input,
+      );
+      return "error" in result
+        ? c.json(result, REQUEST_SEND_STATUS[result.error])
+        : c.json(result, 201);
+    });
 
     app.get("/api/public/requests/:token", async (c) => {
       const token = c.req.param("token");
@@ -3483,6 +3530,45 @@ export function createApp({
         { version: body.version, defaults },
       );
       return "error" in result ? answer(c, result) : c.json(result);
+    });
+  }
+
+  if (deliveryLog) {
+    const status = {
+      bad_request: 400,
+      forbidden: 403,
+      not_found: 404,
+    } as const;
+    app.get("/api/sites/:siteId/delivery-log", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return c.json({ error: "not_found" }, 404);
+      c.header("Cache-Control", "no-store");
+      const result = await deliveryLog.list(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        c.req.query(),
+      );
+      return "error" in result
+        ? c.json(result, status[result.error])
+        : c.json(result);
+    });
+
+    app.get("/api/sites/:siteId/delivery-log/recipients", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return c.json({ error: "not_found" }, 404);
+      c.header("Cache-Control", "no-store");
+      const result = await deliveryLog.recipients(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        c.req.query("q") ?? "",
+      );
+      return "error" in result
+        ? c.json(result, status[result.error])
+        : c.json(result);
     });
   }
 

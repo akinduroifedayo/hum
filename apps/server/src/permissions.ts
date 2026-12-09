@@ -102,6 +102,17 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "skipPmCycle",
   },
+  "GET /api/sites/:siteId/pms/:id/versions": read,
+  "GET /api/sites/:siteId/pms/:id/versions/:number": read,
+  "POST /api/sites/:siteId/pms/:id/apply": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
+  "POST /api/sites/:siteId/pms/:id/checklist/apply-template": {
+    kind: "action",
+    action: "buildPms",
+  },
+  "POST /api/sites/:siteId/pms/:id/checklist/template": buildChecklists,
   "GET /api/sites/:siteId/pm-tolerance": read,
   "PUT /api/sites/:siteId/pm-tolerance": {
     kind: "action",
@@ -454,6 +465,7 @@ export const ROUTE_RULES = {
   "GET /api/assets/:id/documents": read,
   "GET /api/locations/:id/documents": read,
   "GET /api/asset-types/:id/documents": read,
+  "GET /api/pms/:id/documents": read,
   "POST /api/documents": editDocuments,
   "GET /api/documents/:id": read,
   "POST /api/documents/:id/versions": editDocuments,
@@ -485,6 +497,15 @@ export const ROUTE_RULES = {
   "GET /api/public/requests/:token/refusals": {
     kind: "identity",
     why: "the signed-in sender's own refused changes on their own request (#304); the link alone shows none",
+  },
+  "GET /api/requester/labels/:token": {
+    kind: "identity",
+    why: "only a current Requester at the label's sign-in site sees its form; an open public label can redirect an outsider without site or record data",
+  },
+  "POST /api/requester/requests": {
+    kind: "roles",
+    roles: ["Requester"],
+    why: "only a current Requester at the label's sign-in site can send from the app (#287)",
   },
   "POST /api/sync/pull": {
     kind: "identity",

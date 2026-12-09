@@ -89,6 +89,14 @@ export interface RequestCaller {
   address: string;
 }
 
+export type AppRequestLabel =
+  | {
+      outcome: "requester_form" | "requester_paused";
+      site_id: string;
+      form: RequestForm;
+    }
+  | { outcome: "public_form" | "no_access" | "unknown" };
+
 export type RequestsError =
   | { error: "not_found" }
   | { error: "not_allowed" }
@@ -129,6 +137,7 @@ const CORRECTABLE_DETAILS: ReadonlySet<string> = new Set([
 export interface RequestsService {
   /** What opening a label comes to for this caller. */
   label(personId: string | null, ref: LabelRef): Promise<PublicLabel>;
+  appLabel(personId: string, ref: LabelRef): Promise<AppRequestLabel>;
   /**
    * An asset label's main photo (#298), wherever its form shows: that one
    * picture, by the label alone, and nothing that names its file.
@@ -140,6 +149,11 @@ export interface RequestsService {
   /** Sends a request; the same id and words again answer the same, once. */
   send(
     caller: RequestCaller,
+    input: NewRequest,
+  ): Promise<RequestSent | RequestSendError>;
+  sendApp(
+    personId: string,
+    address: string,
     input: NewRequest,
   ): Promise<RequestSent | RequestSendError>;
   /** The request a token names, or null for any token Hum doesn't hold. */
@@ -214,6 +228,7 @@ interface LabelRow extends SiteRequestSettings {
   location_id: string;
   parent_id: string | null;
   requests_paused: boolean;
+  retired: boolean;
   has_photo: boolean;
   /** The asset's type's icon; `typed` is false with no type, and on a location. */
   typed: boolean;
@@ -224,7 +239,7 @@ interface LabelRow extends SiteRequestSettings {
 async function labelRow(
   db: Db,
   ref: LabelRef,
-  offlineSite?: string,
+  appSite?: string,
 ): Promise<LabelRow | null> {
   const asset = ref.kind === "asset";
   const place = asset ? "r.location_id" : "r.id AS location_id";
@@ -236,14 +251,15 @@ async function labelRow(
   const res = await db.query<LabelRow>(
     `SELECT r.id::text, r.site_id::text, s.name AS site_name, s.time_zone,
             r.name, ${asset ? "NULL::text" : "r.name_message_key"} AS name_message_key, r.code, ${place}, r.parent_id::text, r.requests_paused,
+            ${asset ? "r.state = 'retired'" : "false"} AS retired,
             s.request_sign_in_required, s.request_limit_per_code,
             s.request_limit_per_device, s.request_photo_limit, ${picture}
      FROM ${asset ? "asset" : "location"} r
      JOIN site s ON s.id = r.site_id
      ${asset ? "LEFT JOIN asset_type t ON t.id = r.asset_type_id" : ""}
      WHERE r.id = $1::uuid AND r.deleted_at IS NULL AND s.deleted_at IS NULL
-     ${offlineSite === undefined ? "" : `AND r.site_id = $2::uuid ${activeAsset} FOR SHARE OF r`}`,
-    offlineSite === undefined ? [ref.id] : [ref.id, offlineSite],
+     ${appSite === undefined ? "" : `AND r.site_id = $2::uuid ${activeAsset} FOR SHARE OF r`}`,
+    appSite === undefined ? [ref.id] : [ref.id, appSite],
   );
   const row = res.rows[0];
   if (row) row.name = recordText(row.name_message_key, row.name);
@@ -331,6 +347,31 @@ async function standing(
     : { kind: "outsider" };
 }
 
+function isAppRequester(held: HeldRoles): boolean {
+  return (
+    held.company === null &&
+    held.site.length === 1 &&
+    held.site[0] === "Requester"
+  );
+}
+
+/** The site lock keeps the sign-in requirement in force through creation. */
+async function maySendAppRequest(
+  tx: ActorTx,
+  siteId: string,
+): Promise<boolean> {
+  const site = await tx.client.query(
+    `SELECT 1 FROM site s
+     WHERE s.id = $2 AND s.request_sign_in_required AND ${siteVisibleTo("$1")}
+     FOR SHARE OF s`,
+    [tx.actor, siteId],
+  );
+  return (
+    site.rows.length > 0 &&
+    isAppRequester(await rolesAt(tx.client, tx.actor, siteId))
+  );
+}
+
 /** Rows a label, device or address sent in the last hour, oldest first. */
 async function sentInLastHour(
   db: Db,
@@ -416,8 +457,43 @@ function insertRequest(
   });
 }
 
-const offlineDevice = (key: string, person: string) =>
+// Keep #584's namespace so every phone and both app paths use one budget.
+const appDevice = (key: string, person: string) =>
   keyedHash(key, "offline-request-device", person);
+
+type AppReplay = Pick<RecordFields, "version" | "field_versions"> & {
+  same: boolean;
+};
+
+/** The create audit entry keeps the submitted words even after an edit. */
+async function appReplay(
+  tx: ActorTx,
+  siteId: string,
+  input: Pick<NewRequest, "id" | "description">,
+  ref: LabelRef,
+  device: string,
+): Promise<AppReplay | undefined> {
+  const existing = await tx.client.query<AppReplay>(
+    `SELECT r.version, r.field_versions,
+            (r.created_by = $2 AND r.site_id = $3 AND r.device_hash = $4
+             AND r.deleted_at IS NULL AND r.asset_id IS NOT DISTINCT FROM $5::uuid
+             AND ($5::uuid IS NOT NULL OR r.location_id = $6::uuid)
+             AND EXISTS (SELECT 1 FROM audit_entry e WHERE e.table_name = 'request'
+                         AND e.record_id = r.id AND e.action = 'create'
+                         AND e.after_value ->> 'description' = $7)) AS same
+     FROM request r WHERE r.id = $1`,
+    [
+      input.id,
+      tx.actor,
+      siteId,
+      device,
+      ref.kind === "asset" ? ref.id : null,
+      ref.id,
+      input.description,
+    ],
+  );
+  return existing.rows[0];
+}
 
 type OfflineRequestResult =
   | { record: Pick<RecordFields, "version" | "field_versions"> }
@@ -436,15 +512,7 @@ export async function sendOfflineRequest(
   id: string,
   fields: { description?: unknown; label_token?: unknown },
 ): Promise<OfflineRequestResult> {
-  const held = await rolesAt(tx.client, tx.actor, siteId);
-  if (!held.site.includes("Requester") || mayDo(held, "readSiteRecords"))
-    return { error: "not_allowed" };
-  const site = await tx.client.query(
-    `SELECT 1 FROM site s
-     WHERE s.id = $2 AND s.request_sign_in_required AND ${siteVisibleTo("$1")}`,
-    [tx.actor, siteId],
-  );
-  if (!site.rows.length) return { error: "not_allowed" };
+  if (!(await maySendAppRequest(tx, siteId))) return { error: "not_allowed" };
 
   const ref =
     typeof fields.label_token === "string"
@@ -460,36 +528,14 @@ export async function sendOfflineRequest(
     return { error: "request_description_invalid" };
 
   const key = await installKey(tx.client);
-  const device = offlineDevice(key, tx.actor);
+  const device = appDevice(key, tx.actor);
+  const input = { id, description };
   await lock(tx, `request-id:${id}`);
-  // The sync payload retains the submitted words after the sender edits them.
-  const existing = await tx.client.query<
-    Pick<RecordFields, "version" | "field_versions"> & { same: boolean }
-  >(
-    `SELECT r.version, r.field_versions,
-            (r.created_by = $2 AND r.site_id = $3 AND r.device_hash = $4
-             AND r.deleted_at IS NULL AND r.asset_id IS NOT DISTINCT FROM $5::uuid
-             AND ($5::uuid IS NOT NULL OR r.location_id = $6::uuid)
-             AND EXISTS (SELECT 1 FROM sync_change ch WHERE ch.table_name = 'request'
-                         AND ch.record_id = r.id AND ch.person_id = r.created_by
-                         AND ch.site_id = r.site_id AND ch.outcome = 'applied'
-                         AND ch.payload ->> 'op' = 'create'
-                         AND ch.payload -> 'fields' ->> 'description' = $7)) AS same
-     FROM request r WHERE r.id = $1`,
-    [
-      id,
-      tx.actor,
-      siteId,
-      device,
-      ref.kind === "asset" ? ref.id : null,
-      ref.id,
-      description,
-    ],
-  );
-  const prior = existing.rows[0];
+  const prior = await appReplay(tx, siteId, input, ref, device);
   if (prior) return prior.same ? { record: prior } : { error: "not_allowed" };
 
   await lock(tx, `request-label:${ref.kind}:${ref.id}`);
+  await lock(tx, `request-device:${siteId}:${device}`);
   const place = await labelRow(tx.client, ref, siteId);
   if (!place) return { error: "request_place_missing" };
   if (place.requests_paused) return { error: "request_paused" };
@@ -499,7 +545,7 @@ export async function sendOfflineRequest(
   const address = keyedHash(key, "offline-request-address", tx.actor);
   await setAuditContext(tx, { role: { role: "Requester", company: false } });
   try {
-    const record = await insertRequest(tx, { id, description }, place, ref, {
+    const record = await insertRequest(tx, input, place, ref, {
       token: tokenFor(key, id),
       device,
       address,
@@ -651,19 +697,27 @@ export function createRequestsService({
     const token = tokenFor(key, input.id);
     const same =
       // Only a public send can replay through the public receipt path.
-      row.device_hash !== offlineDevice(key, row.created_by) &&
+      row.device_hash !== appDevice(key, row.created_by) &&
       row.token_hash === sha256Hex(token) &&
       row.description === input.description &&
       (ref.kind === "asset"
         ? row.asset_id === ref.id
         : row.asset_id === null && row.location_id === ref.id);
     if (!same) return { error: "request_id_taken" };
+    return sentReceipt(tx, input.id, token);
+  }
+
+  async function sentReceipt(
+    tx: ActorTx,
+    id: string,
+    token: string,
+  ): Promise<RequestSent> {
     const photos = await tx.client.query<{
       id: string;
       verified_at: Date | null;
     }>(
       "SELECT id::text, verified_at FROM media WHERE request_id = $1 ORDER BY created_at, id",
-      [input.id],
+      [id],
     );
     return {
       token,
@@ -677,125 +731,180 @@ export function createRequestsService({
     };
   }
 
-  async function send(
-    caller: RequestCaller,
+  async function photoProblem(
+    db: Db,
+    row: LabelRow,
     input: NewRequest,
-    ref: LabelRef,
-  ): Promise<RequestSent | RequestSendError> {
-    const opened = await gate(pool, caller.personId, ref);
-    if (!opened.open) return { error: opened.answer.outcome };
-    const { row } = opened;
+  ): Promise<RequestSendError | null> {
     if (input.photos.length > row.request_photo_limit)
       return { error: "too_many_photos", limit: row.request_photo_limit };
-    const sizes = await pool.query<{ max_file_bytes: string }>(
+    const sizes = await db.query<{ max_file_bytes: string }>(
       "SELECT max_file_bytes FROM site WHERE id = $1",
       [row.site_id],
     );
     const largest = Number(sizes.rows[0]?.max_file_bytes);
     if (input.photos.some((p) => p.byte_size > largest))
       return { error: "file_too_large", max_file_bytes: largest };
+    return null;
+  }
 
-    const actor = opened.as ?? `request:${input.id}`;
-    return withActor(pool, actor, async (tx) => {
-      const key = await installKey(tx.client);
-      const device = keyedHash(key, "device", caller.device);
-      const address = keyedHash(key, "address", caller.address);
-      // One send of an id at a time, then one per label, device and address,
-      // always in this order, so two sends can never both pass a limit.
-      await lock(tx, `request-id:${input.id}`);
-      const again = await existing(tx, key, input, ref);
-      if (again) return again;
-      await lock(tx, `request-label:${ref.kind}:${ref.id}`);
-      await lock(tx, `request-device:${row.site_id}:${device}`);
-      await lock(tx, `request-address:${row.site_id}:${address}`);
+  async function send(
+    caller: RequestCaller | { personId: string; address: string },
+    input: NewRequest,
+  ): Promise<RequestSent | RequestSendError> {
+    const ref = parseLabelToken(input.label);
+    if (!ref) return { error: "unknown" };
+    const app = !("device" in caller);
+    const opened = app ? null : await gate(pool, caller.personId, ref);
+    if (opened?.open === false) return { error: opened.answer.outcome };
+    const labelRowBeforeSend = opened?.row ?? (await labelRow(pool, ref));
+    if (!labelRowBeforeSend) return { error: "unknown" };
+    if (!app) {
+      const problem = await photoProblem(pool, labelRowBeforeSend, input);
+      if (problem) return problem;
+    }
 
-      // Read again under the locks: an Admin may have just changed them.
-      const settings = await tx.client.query<SiteRequestSettings>(
-        `SELECT request_limit_per_code, request_limit_per_device
+    const siteId = labelRowBeforeSend.site_id;
+    const actor = app ? caller.personId : (opened?.as ?? `request:${input.id}`);
+    return withActor<RequestSent | RequestSendError>(
+      pool,
+      actor,
+      async (tx) => {
+        if (app) {
+          // Role changes and ending access take the person's lock first.
+          await tx.client.query(
+            "SELECT 1 FROM person WHERE id = $1 FOR SHARE",
+            [actor],
+          );
+          if (!(await maySendAppRequest(tx, siteId)))
+            return { error: "no_access" };
+        }
+        const key = await installKey(tx.client);
+        const device = app
+          ? appDevice(key, actor)
+          : keyedHash(key, "device", caller.device);
+        const address = keyedHash(key, "address", caller.address);
+        // One send of an id at a time, then one per label, device and address,
+        // always in this order, so two sends can never both pass a limit.
+        await lock(tx, `request-id:${input.id}`);
+        if (app) {
+          const prior = await appReplay(tx, siteId, input, ref, device);
+          if (prior)
+            return prior.same
+              ? sentReceipt(tx, input.id, tokenFor(key, input.id))
+              : { error: "no_access" };
+        } else {
+          const again = await existing(tx, key, input, ref);
+          if (again) return again;
+        }
+        await lock(tx, `request-label:${ref.kind}:${ref.id}`);
+        await lock(tx, `request-device:${siteId}:${device}`);
+        await lock(tx, `request-address:${siteId}:${address}`);
+
+        const row = app
+          ? await labelRow(tx.client, ref, siteId)
+          : labelRowBeforeSend;
+        if (!row) return { error: "unknown" };
+        if (app) {
+          if (row.requests_paused) return { error: "paused" };
+          const problem = await photoProblem(tx.client, row, input);
+          if (problem) return problem;
+        }
+
+        // Read again under the locks: an Admin may have just changed them.
+        const settings = await tx.client.query<SiteRequestSettings>(
+          `SELECT request_limit_per_code, request_limit_per_device
          FROM site WHERE id = $1`,
-        [row.site_id],
-      );
-      const limits = settings.rows[0] as SiteRequestSettings;
-      const label = freeAt(
-        await sentInLastHour(tx.client, labelWhere(ref), [ref.id]),
-        limits.request_limit_per_code,
-      );
-      if (label)
-        return {
-          error: "label_limit",
-          limit: limits.request_limit_per_code,
-          free_at: label,
-        } as const;
-      const phone = freeAt(
-        await sentInLastHour(
-          tx.client,
-          "site_id = $1::uuid AND device_hash = $2",
-          [row.site_id, device],
-        ),
-        limits.request_limit_per_device,
-      );
-      if (phone)
-        return {
-          error: "device_limit",
-          limit: limits.request_limit_per_device,
-          free_at: phone,
-        } as const;
-      const network = freeAt(
-        await sentInLastHour(tx.client, "site_id = $1::uuid AND ip_hash = $2", [
-          row.site_id,
-          address,
-        ]),
-        REQUESTS_PER_ADDRESS,
-      );
-      if (network) return { error: "network_limit", free_at: network } as const;
-
-      const token = tokenFor(key, input.id);
-      try {
-        await tx.client.query("SAVEPOINT request_send");
-        await insertRequest(tx, input, row, ref, { token, device, address });
-        for (const photo of input.photos)
-          await createRecord(tx, "media", {
-            id: photo.id,
-            site_id: row.site_id,
-            request_id: input.id,
-            kind: "photo",
-            mime_type: "image/jpeg",
-            byte_size: photo.byte_size,
-            part_size: photo.part_size,
-            part_count: partCountOf(photo.byte_size, photo.part_size),
-            digest: photo.digest,
-          });
-        // Counted under Requests in Waiting for you (rule 4).
-        await emitEvent(tx, {
-          kind: "request_waiting",
-          siteId: row.site_id,
-          recordId: input.id,
-        });
-      } catch (err) {
-        await tx.client.query("ROLLBACK TO SAVEPOINT request_send");
-        if (err instanceof pg.DatabaseError && err.code === "23505")
+          [siteId],
+        );
+        const limits = settings.rows[0] as SiteRequestSettings;
+        const label = freeAt(
+          await sentInLastHour(tx.client, labelWhere(ref), [ref.id]),
+          limits.request_limit_per_code,
+        );
+        if (label)
           return {
-            error: "invalid",
-            field: "photos",
-            problem: "bad_photo",
+            error: "label_limit",
+            limit: limits.request_limit_per_code,
+            free_at: label,
           } as const;
-        const code = refusal(err);
-        if (code === "request_paused") return { error: "paused" } as const;
-        if (code === "request_sign_in_required")
-          return { error: "sign_in_required" } as const;
-        if (code === "request_place_missing")
-          return { error: "unknown" } as const;
-        throw err;
-      }
-      return {
-        token,
-        photos: input.photos.map((p) => ({
-          id: p.id,
-          received: [],
-          verified_at: null,
-        })),
-      };
-    });
+        const phone = freeAt(
+          await sentInLastHour(
+            tx.client,
+            "site_id = $1::uuid AND device_hash = $2",
+            [siteId, device],
+          ),
+          limits.request_limit_per_device,
+        );
+        if (phone)
+          return {
+            error: "device_limit",
+            limit: limits.request_limit_per_device,
+            free_at: phone,
+          } as const;
+        const network = freeAt(
+          await sentInLastHour(
+            tx.client,
+            "site_id = $1::uuid AND ip_hash = $2",
+            [siteId, address],
+          ),
+          REQUESTS_PER_ADDRESS,
+        );
+        if (network)
+          return { error: "network_limit", free_at: network } as const;
+
+        const token = tokenFor(key, input.id);
+        if (app)
+          await setAuditContext(tx, {
+            role: { role: "Requester", company: false },
+          });
+        try {
+          await tx.client.query("SAVEPOINT request_send");
+          await insertRequest(tx, input, row, ref, { token, device, address });
+          for (const photo of input.photos)
+            await createRecord(tx, "media", {
+              id: photo.id,
+              site_id: siteId,
+              request_id: input.id,
+              kind: "photo",
+              mime_type: "image/jpeg",
+              byte_size: photo.byte_size,
+              part_size: photo.part_size,
+              part_count: partCountOf(photo.byte_size, photo.part_size),
+              digest: photo.digest,
+            });
+          // Counted under Requests in Waiting for you (rule 4).
+          await emitEvent(tx, {
+            kind: "request_waiting",
+            siteId,
+            recordId: input.id,
+          });
+        } catch (err) {
+          await tx.client.query("ROLLBACK TO SAVEPOINT request_send");
+          if (err instanceof pg.DatabaseError && err.code === "23505")
+            return {
+              error: "invalid",
+              field: "photos",
+              problem: "bad_photo",
+            } as const;
+          const code = refusal(err);
+          if (code === "request_paused") return { error: "paused" } as const;
+          if (code === "request_sign_in_required")
+            return { error: "sign_in_required" } as const;
+          if (code === "request_place_missing")
+            return { error: "unknown" } as const;
+          throw err;
+        }
+        return {
+          token,
+          photos: input.photos.map((p) => ({
+            id: p.id,
+            received: [],
+            verified_at: null,
+          })),
+        };
+      },
+    );
   }
 
   return {
@@ -813,6 +922,30 @@ export function createRequestsService({
         : { outcome: "form", form: opened.form };
     },
 
+    async appLabel(personId, ref) {
+      const row = await labelRow(pool, ref);
+      if (!row) return { outcome: "unknown" };
+      const who = await standing(pool, personId, row.site_id);
+      if (
+        who.kind === "outsider" &&
+        !row.request_sign_in_required &&
+        !row.requests_paused
+      )
+        return { outcome: "public_form" };
+      if (
+        who.kind !== "member" ||
+        !row.request_sign_in_required ||
+        !isAppRequester(who.held)
+      )
+        return { outcome: "no_access" };
+      if (row.retired) return { outcome: "unknown" };
+      return {
+        outcome: row.requests_paused ? "requester_paused" : "requester_form",
+        site_id: row.site_id,
+        form: await formOf(pool, ref, row),
+      };
+    },
+
     async labelPhoto(personId, ref) {
       if (ref.kind !== "asset") return null;
       const opened = await gate(pool, personId, ref);
@@ -822,12 +955,8 @@ export function createRequestsService({
       return file && bytes ? { file, bytes } : null;
     },
 
-    send: (caller, input) => {
-      const ref = parseLabelToken(input.label);
-      return ref
-        ? send(caller, input, ref)
-        : Promise.resolve({ error: "unknown" });
-    },
+    send,
+    sendApp: (personId, address, input) => send({ personId, address }, input),
 
     async status(token) {
       const found = await pool.query<

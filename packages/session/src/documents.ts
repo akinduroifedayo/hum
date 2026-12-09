@@ -17,10 +17,14 @@ export const documentOwnerKinds = [
   "location",
   "asset_type",
   "work_order",
+  "pm",
 ] as const;
 export type DocumentOwnerKind = (typeof documentOwnerKinds)[number];
-/** A technical document's owner: everything but a work order, which owns only instructions. */
-export type TechnicalOwnerKind = Exclude<DocumentOwnerKind, "work_order">;
+/** A technical document's owner: everything but a work order or PM, which own only instructions. */
+export type TechnicalOwnerKind = Exclude<
+  DocumentOwnerKind,
+  "work_order" | "pm"
+>;
 
 /**
  * Where an asset's documents come from, in source order (DESIGN.md): its
@@ -114,8 +118,10 @@ export interface AssetDocuments {
 }
 
 /** `GET /api/locations/:id/documents` and `GET /api/asset-types/:id/documents`. */
-export interface OwnerDocuments {
-  owner: DocumentOwner<"location" | "asset_type">;
+export interface OwnerDocuments<
+  K extends "location" | "asset_type" | "pm" = "location" | "asset_type",
+> {
+  owner: DocumentOwner<K>;
   documents: DocumentSummary[];
   powers: DocumentPowers;
   max_file_bytes: number;

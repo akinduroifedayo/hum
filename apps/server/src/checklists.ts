@@ -401,7 +401,7 @@ export async function reorderSteps(
 
 // Templates.
 
-async function templateRow(
+export async function templateRow(
   db: Db,
   id: string,
 ): Promise<ChecklistTemplate | null> {
@@ -411,7 +411,7 @@ async function templateRow(
   return checklistTemplateOf(res.rows[0]);
 }
 
-async function nameTaken(
+export async function nameTaken(
   tx: ActorTx,
   siteId: string,
   name: string,
