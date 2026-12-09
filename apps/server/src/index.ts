@@ -241,7 +241,18 @@ const services = databaseUrl
           ...(devAi ?? { config: aiConfig }),
         }),
       }),
-      people: createPeopleService({ pool, auth }),
+      people: createPeopleService({
+        pool,
+        auth,
+        ...(mailSecretKey && mailLinkBase
+          ? {
+              accountMail: {
+                secretKey: mailSecretKey,
+                publicUrl: mailLinkBase,
+              },
+            }
+          : {}),
+      }),
       labels: createLabelsService({ pool, fonts: labelFonts }),
       closeOutDrafts,
       notifications,
