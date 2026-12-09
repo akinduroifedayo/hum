@@ -334,6 +334,11 @@
   color: var(--signal-amber-text);
 }
 
+/* The warning keeps its 14px box when the label wraps in a narrow tile. */
+.pw-not-ready > .shell-icon {
+  flex-shrink: 0;
+}
+
 .pw-not-ready-list {
   display: flex;
   flex-direction: column;
@@ -692,6 +697,9 @@
 }
 
 .pw-day-chip-wk {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   font-size: 11px;
   font-weight: 500;
 }

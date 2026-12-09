@@ -135,6 +135,7 @@ export const weekCopy = {
     }),
   confirmFailed: t("web.week-copy.weekCopy.confirmFailed"),
   discardTitle: t("web.week-copy.weekCopy.discardTitle"),
+  discardBody: t("web.week-copy.weekCopy.discardBody"),
   keepEditing: t("web.week-copy.weekCopy.keepEditing"),
   discard: t("web.week-copy.weekCopy.discard"),
   confirmedToast: (scheduled: number, left: number) =>

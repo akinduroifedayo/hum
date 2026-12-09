@@ -848,7 +848,7 @@ export function CloseOutSheet({
 
               {layout.note || draft.note !== "" ? (
                 <View>
-                  <SectionHead title={words.note} trail={words.optional} />
+                  <SectionHead title={words.noteOptional} trail={null} />
                   <TextInput
                     value={draft.note}
                     onChangeText={(note) => change({ ...draft, note })}
@@ -1774,10 +1774,11 @@ export function ConfirmForScreen({
                 </Box>
               </View>
               <View style={styles.section}>
-                <SectionHead
-                  title={words.reason}
-                  trail={reason === "other" ? words.required : words.optional}
-                />
+                {reason === "other" ? (
+                  <SectionHead title={words.reason} trail={words.required} />
+                ) : (
+                  <SectionHead title={words.reasonOptional} trail={null} />
+                )}
                 <TextInput
                   value={note}
                   onChangeText={(next) => {

@@ -240,12 +240,22 @@ test("a second holder is busy, times out waiting, then gets the lock on release"
   assert.equal(readHolder(root).holder, "B");
 });
 
-test("a stale lock is broken only when old, its pid is gone and it is on this host", async (t) => {
+test("a lock is broken when its pid is gone on this host, at any age", async (t) => {
   const host = os.hostname();
   const cases = [
     { why: "old, dead pid", pid: deadPid(), at: hoursAgo(2), host, code: 0 },
     { why: "old, live pid", pid: process.pid, at: hoursAgo(2), host, code: 1 },
-    { why: "fresh, dead pid", pid: deadPid(), at: new Date(), host, code: 1 },
+    { why: "fresh, live pid", pid: process.pid, at: new Date(), host, code: 1 },
+    // A holder that died without releasing (builder-720, 2026-12-09) must not
+    // block every merge for staleMin.
+    { why: "fresh, dead pid", pid: deadPid(), at: new Date(), host, code: 0 },
+    {
+      why: "fresh, dead pid, other host",
+      pid: deadPid(),
+      at: new Date(),
+      host: "other-host.invalid",
+      code: 1,
+    },
     {
       why: "old, dead pid, other host",
       pid: deadPid(),
@@ -267,6 +277,22 @@ test("a stale lock is broken only when old, its pid is gone and it is on this ho
     assert.equal(readHolder(root).holder, code === 0 ? "B" : "A", why);
     if (code === 0) assert.match(result.stdout, /broke stale lock.*held by A/);
   }
+});
+
+test("status marks a fresh dead holder breakable and wait takes it at once", async (t) => {
+  const root = freshRoot(t);
+  writeLock(root, {
+    holder: "builder-720",
+    pid: deadPid(),
+    host: os.hostname(),
+    acquiredAt: new Date().toISOString(),
+  });
+  const status = await run(root, ["status", "--json"]);
+  assert.equal(JSON.parse(status.stdout)[0].stale, true);
+  const got = await run(root, ["wait", "merge", "B", "--timeout-min", "0"]);
+  assert.equal(got.code, 0, got.stdout);
+  assert.match(got.stdout, /broke stale lock.*held by builder-720/);
+  assert.equal(readHolder(root).holder, "B");
 });
 
 test("a bare lock directory is broken once its mtime is past staleMin", async (t) => {
@@ -305,12 +331,19 @@ test("status shows free locks, holder details and matching JSON", async (t) => {
   assert.equal(free.code, 0);
   assert.equal(free.stdout, "merge: free\ndevice: free\n");
 
-  await run(root, ["acquire", "device", "hum#301 device run", "--pid", "4242"]);
+  // A live pid: a dead one would be breakable at once.
+  await run(root, [
+    "acquire",
+    "device",
+    "hum#301 device run",
+    "--pid",
+    String(process.pid),
+  ]);
   const held = await run(root, ["status"]);
   assert.match(
     held.stdout,
     new RegExp(
-      `device: held by hum#301 device run \\(pid 4242 on ${os.hostname().replace(/\./g, "\\.")}\\) since \\S+, 0m, stale after 60m`,
+      `device: held by hum#301 device run \\(pid ${process.pid} on ${os.hostname().replace(/\./g, "\\.")}\\) since \\S+, 0m, stale after 60m`,
     ),
   );
   assert.match(held.stdout, /^merge: free$/m);
@@ -322,7 +355,7 @@ test("status shows free locks, holder details and matching JSON", async (t) => {
     name: "device",
     state: "held",
     holder: "hum#301 device run",
-    pid: 4242,
+    pid: process.pid,
     host: os.hostname(),
     acquiredAt: record.acquiredAt,
     ageMin: 0,

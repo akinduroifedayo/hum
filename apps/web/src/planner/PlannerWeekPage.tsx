@@ -27,6 +27,7 @@ import {
   weekStartOf,
   workOrderStatusLabels,
 } from "@hum/session";
+import { iconSize } from "@hum/tokens";
 import {
   type DragEvent,
   type FormEvent,
@@ -774,7 +775,7 @@ export function PlannerWeekPage({
               </span>
               {!card.ready ? (
                 <div className="pw-not-ready">
-                  <span aria-hidden="true">▲</span>
+                  <Icon id="warning" size={iconSize.compact} />
                   <div className="pw-not-ready-list">
                     <span>{words.notReady}</span>
                     {card.unmetLabels.map((lbl) => (
@@ -1092,7 +1093,9 @@ export function PlannerWeekPage({
               >
                 <span className="pw-day-chip-wk">
                   {d.shortWeekday}
-                  {d.overloaded ? " ▲" : ""}
+                  {d.overloaded ? (
+                    <Icon id="warning" size={iconSize.compact} />
+                  ) : null}
                 </span>
                 <span className="pw-day-chip-num">{d.dayNumber}</span>
               </button>
@@ -1113,7 +1116,7 @@ export function PlannerWeekPage({
               </div>
               {agenda.day.overloaded ? (
                 <div className="pw-cell-delta">
-                  <span aria-hidden="true">▲</span>
+                  <Icon id="warning" size={iconSize.compact} />
                   <span>{overCapacityText(agenda.day.excessHours)}</span>
                 </div>
               ) : null}
@@ -1136,7 +1139,7 @@ export function PlannerWeekPage({
                   </div>
                   {crew.overloaded ? (
                     <div className="pw-cell-delta">
-                      <span aria-hidden="true">▲</span>
+                      <Icon id="warning" size={iconSize.compact} />
                       <span>{excessDeltaText(crew.excessHours)}</span>
                     </div>
                   ) : null}
@@ -1192,7 +1195,7 @@ export function PlannerWeekPage({
                       {breakIn.has(tile.order.id) ? <BreakInMarker /> : null}
                       {!tile.ready ? (
                         <div className="pw-not-ready">
-                          <span aria-hidden="true">▲</span>
+                          <Icon id="warning" size={iconSize.compact} />
                           <span>
                             {words.notReady} · {tile.unmetLabels.join(", ")}
                           </span>
@@ -1262,7 +1265,7 @@ export function PlannerWeekPage({
                           {d.shortWeekday} {d.dayNumber}
                           {d.overloaded ? (
                             <>
-                              <span aria-hidden="true">▲</span>
+                              <Icon id="warning" size={iconSize.compact} />
                               <span className="sr-only">
                                 {overCapacityText(d.excessHours)}
                               </span>
@@ -1347,7 +1350,10 @@ export function PlannerWeekPage({
                                 </span>
                                 {cell.overloaded ? (
                                   <span className="pw-cell-delta">
-                                    <span aria-hidden="true">▲</span>
+                                    <Icon
+                                      id="warning"
+                                      size={iconSize.compact}
+                                    />
                                     <span>
                                       {excessDeltaText(cell.excessHours)}
                                     </span>
@@ -1426,7 +1432,10 @@ export function PlannerWeekPage({
                                       ) : null}
                                       {!tile.ready ? (
                                         <div className="pw-not-ready">
-                                          <span aria-hidden="true">▲</span>
+                                          <Icon
+                                            id="warning"
+                                            size={iconSize.compact}
+                                          />
                                           <span>
                                             {words.notReady} ·{" "}
                                             {tile.unmetLabels.join(", ")}
@@ -1489,7 +1498,7 @@ export function PlannerWeekPage({
               ) : null}
 
               <label className="hum-field">
-                <span className="hum-field-label">{words.dayLabel}</span>
+                <span className="hum-label">{words.dayLabel}</span>
                 <input
                   type="date"
                   className="hum-input"
@@ -1502,7 +1511,7 @@ export function PlannerWeekPage({
               </label>
 
               <label className="hum-field">
-                <span className="hum-field-label">{words.shiftLabel}</span>
+                <span className="hum-label">{words.shiftLabel}</span>
                 <select
                   className="hum-input"
                   value={placement.shiftId}
@@ -1522,7 +1531,7 @@ export function PlannerWeekPage({
               </label>
 
               <label className="hum-field">
-                <span className="hum-field-label">{words.crewLabel}</span>
+                <span className="hum-label">{words.crewLabel}</span>
                 <select
                   className="hum-input"
                   value={placement.crewId}
@@ -1550,7 +1559,7 @@ export function PlannerWeekPage({
               </label>
 
               <label className="hum-field">
-                <span className="hum-field-label">{words.leadLabel}</span>
+                <span className="hum-label">{words.leadLabel}</span>
                 <select
                   className="hum-input"
                   value={placement.leadId}
@@ -1570,7 +1579,7 @@ export function PlannerWeekPage({
               </label>
 
               <label className="hum-field">
-                <span className="hum-field-label">{words.startTimeLabel}</span>
+                <span className="hum-label">{words.startTimeLabel}</span>
                 <input
                   type="time"
                   className="hum-input"
@@ -1607,7 +1616,7 @@ export function PlannerWeekPage({
                     </div>
                     {!placementPreview.ready ? (
                       <div className="pw-not-ready">
-                        <span aria-hidden="true">▲</span>
+                        <Icon id="warning" size={iconSize.compact} />
                         <div>
                           <div>
                             {words.readinessWarningTitle}:{" "}
@@ -1645,7 +1654,7 @@ export function PlannerWeekPage({
 
               {placementNeedsReason ? (
                 <label className="hum-field">
-                  <span className="hum-field-label">
+                  <span className="hum-label">
                     {weekCopy.changeReasonLabel}
                   </span>
                   <textarea

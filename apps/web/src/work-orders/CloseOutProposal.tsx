@@ -317,7 +317,7 @@ function RowEditor({
   const which = field as PickList;
   return (
     <div className="co-row-editor">
-      <label htmlFor={id} className="co-label">
+      <label htmlFor={id} className="hum-label">
         {field === "follow_up" ? words.followUpTitle : row.label}
       </label>
       {field === "follow_up" ? (

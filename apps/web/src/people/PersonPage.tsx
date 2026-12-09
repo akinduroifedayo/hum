@@ -27,11 +27,11 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
-  useId,
   useReducer,
   useRef,
   useState,
 } from "react";
+import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { firstName } from "../device.ts";
 import { linkUrl } from "../links.ts";
 import type { PeopleApi, PeopleFailure, PeopleResult } from "../people-api.ts";
@@ -488,61 +488,52 @@ function EndConfirm({
   onEnd: () => void;
   onKeep: () => void;
 }) {
-  const titleId = useId();
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const keepRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
-    keepRef.current?.focus();
-  }, []);
   return (
-    <dialog
-      ref={dialogRef}
+    <Modal
+      width={480}
       className="end-confirm"
-      aria-labelledby={titleId}
-      onCancel={(e) => {
+      title={peopleCopy.endTitle(person.name)}
+      intro={peopleCopy.endBody(firstName(person.name))}
+      busy={busy}
+      onClose={onKeep}
+      onSubmit={(e) => {
         e.preventDefault();
-        if (!busy) onKeep();
+        if (!busy) onEnd();
       }}
-    >
-      <h2 id={titleId} className="end-confirm-title">
-        {peopleCopy.endTitle(person.name)}
-      </h2>
-      <p className="hum-type-body end-confirm-body">
-        {peopleCopy.endBody(firstName(person.name))}
-      </p>
-      <div className="end-confirm-roles">
-        <p>{peopleCopy.rolesThatEnd}</p>
-        <ul>
-          {rolesThatEnd(person).map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      </div>
-      <div className="end-confirm-actions">
-        <button
-          ref={keepRef}
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          disabled={busy}
-          onClick={onKeep}
-        >
-          {peopleCopy.keepAccess}
-        </button>
-        <button
-          type="button"
-          className="hum-btn is-destructive"
-          aria-busy={busy}
-          onClick={() => {
-            if (!busy) onEnd();
-          }}
-        >
-          {busy ? <span className="hum-spinner" aria-hidden="true" /> : null}
-          {peopleCopy.endAccess}
-        </button>
-      </div>
-    </dialog>
+      note={null}
+      body={
+        <div className="end-confirm-roles">
+          <p>{peopleCopy.rolesThatEnd}</p>
+          <ul>
+            {rolesThatEnd(person).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      }
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            // biome-ignore lint/a11y/noAutofocus: the dialog opens on the safe choice
+            autoFocus
+            onClick={onKeep}
+          >
+            {peopleCopy.keepAccess}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn is-destructive"
+            aria-busy={busy}
+          >
+            {busy ? <span className="hum-spinner" aria-hidden="true" /> : null}
+            {peopleCopy.endAccess}
+          </button>
+        </>
+      }
+    />
   );
 }
 
@@ -974,7 +965,7 @@ export function PersonPage({
                 >
                   {person.guest ? (
                     <label className="person-guest-date">
-                      <span className="at-label">
+                      <span className="hum-label">
                         {peopleCopy.guestNewEndDate}
                       </span>
                       <input
