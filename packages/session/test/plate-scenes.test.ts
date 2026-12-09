@@ -24,7 +24,10 @@ describe("Plate scenes (#659)", () => {
   });
 
   it("is reachable from @hum/session", () => {
-    const index = fs.readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+    const index = fs.readFileSync(
+      new URL("../src/index.ts", import.meta.url),
+      "utf8",
+    );
     assert.match(index, /export \* from "\.\/plate-scenes\.ts";/);
   });
 });
