@@ -11,6 +11,7 @@ import {
   type AddPersonRequest,
   addPersonProblem,
   type Client,
+  type Emailing,
   type GuestEndReason,
   type GuestError,
   type GuestInvited,
@@ -47,6 +48,12 @@ import {
 } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
 import {
+  type AccountMail,
+  dropAccountMail,
+  firstSiteWithMail,
+  queueAccountEmail,
+} from "./account-mail.ts";
+import {
   actAs,
   actingRole,
   heldAt,
@@ -82,14 +89,20 @@ export interface PeopleService {
     actorId: string,
     personId: string,
   ): Promise<PersonDetail | PeopleError>;
+  /**
+   * `siteId`, here and on `issueLink` and `restore`, is the site the Admin
+   * is acting in: the one whose mail service emails the link (#413).
+   */
   add(
     actorId: string,
     request: AddPersonRequest,
+    siteId?: string,
   ): Promise<PersonWithLink | PeopleError>;
   /** A new link for the person, cancelling their old one. */
   issueLink(
     actorId: string,
     personId: string,
+    siteId?: string,
   ): Promise<PersonWithLink | PeopleError>;
   /** Signs them out everywhere and blocks sign-in; running it again changes nothing. */
   endAccess(
@@ -106,6 +119,7 @@ export interface PeopleService {
     actorId: string,
     personId: string,
     endsOn?: string,
+    siteId?: string,
   ): Promise<PersonWithLink | PeopleError>;
   /**
    * Gives, changes or takes away one role assignment (#67). Sending the roles
@@ -707,6 +721,37 @@ function newLink(kind: LinkKind): {
   };
 }
 
+/**
+ * The sites whose mail service may email a person's link, best first (#413).
+ * Only a site the person belongs to (`sites`; null for a company role, who
+ * belongs to every site) where the actor manages people: never a site
+ * either of them is a stranger to. When the Admin names the site they are
+ * acting in, it is that site or none, so the email never comes from a site
+ * they didn't choose. Otherwise `order` (the sites as the Admin listed them
+ * when adding) comes first, then site code, so the choice is the same every
+ * time.
+ */
+async function linkMailSites(
+  db: Db,
+  actorId: string,
+  actor: PersonRoles,
+  sites: readonly string[] | null,
+  selected: string | undefined,
+  order: readonly string[] = [],
+): Promise<string[]> {
+  const res = await db.query<{ id: string }>(
+    `SELECT s.id FROM site s
+     WHERE ${siteVisibleTo("$1")} AND ($2::uuid[] IS NULL OR s.id = ANY($2::uuid[]))
+     ORDER BY array_position($3::uuid[], s.id) NULLS LAST, s.code, s.id`,
+    [actorId, sites, order],
+  );
+  const mayEmail = res.rows
+    .map((r) => r.id)
+    .filter((site) => mayManagePeople(heldAt(actor, site)));
+  if (selected === undefined) return mayEmail;
+  return mayEmail.includes(selected) ? [selected] : [];
+}
+
 async function endOpenSessions(
   tx: ActorTx,
   personId: string,
@@ -757,18 +802,58 @@ async function linkHolder(
 export function createPeopleService({
   pool,
   auth,
+  accountMail,
 }: {
   pool: Pool;
   auth: Pick<AuthService, "view">;
+  /** Without it (no mail key or web address), links are only copied. */
+  accountMail?: AccountMail;
 }): PeopleService {
+  type Issued = { link: IssuedLink; emailing: Emailing | null };
+
   async function withLink(
     actorId: string,
     personId: string,
-    link: IssuedLink | PeopleError,
+    issued: Issued | PeopleError,
   ): Promise<PersonWithLink | PeopleError> {
-    if ("error" in link) return link;
+    if ("error" in issued) return issued;
     const person = await readDetail(pool, actorId, personId);
-    return "error" in person ? person : { person, link };
+    return "error" in person ? person : { person, ...issued };
+  }
+
+  /**
+   * In the transaction that wrote a new link: drops any older link's email
+   * still waiting, then queues this one through the first of `sites` with
+   * a mail service. Queuing is marked on the login, which the person's
+   * Activity shows as "Invite emailed" or "Reset link emailed".
+   */
+  async function emailLink(
+    tx: ActorTx,
+    to: {
+      personId: string;
+      loginId: string;
+      address: string;
+      link: IssuedLink;
+      sites: readonly string[];
+    },
+  ): Promise<Issued> {
+    await dropAccountMail(tx.client, to.personId);
+    const siteId = accountMail
+      ? await firstSiteWithMail(tx.client, to.sites)
+      : null;
+    if (!accountMail || !siteId) return { link: to.link, emailing: null };
+    const queued = await queueAccountEmail(tx.client, accountMail, {
+      siteId,
+      personId: to.personId,
+      actorId: tx.actor,
+      address: to.address,
+      link: to.link,
+    });
+    if (!queued) return { link: to.link, emailing: null };
+    await updateRecord(tx, "login", to.loginId, {
+      link_emailed_at: new Date(),
+    });
+    return { link: to.link, emailing: { to: to.address } };
   }
 
   async function taken(
@@ -838,7 +923,7 @@ export function createPeopleService({
       return readDetail(pool, actorId, personId);
     },
 
-    async add(actorId, request) {
+    async add(actorId, request, selectedSite) {
       const actor = await personRoles(pool, actorId);
       if (!managesAnyone(actor)) return NOT_ALLOWED;
       const problem = addPersonProblem(
@@ -866,9 +951,7 @@ export function createPeopleService({
         actorId,
         async (
           tx,
-        ): Promise<
-          { holderId: string } | { link: IssuedLink } | { error: PeopleError }
-        > => {
+        ): Promise<{ holderId: string } | Issued | { error: PeopleError }> => {
           const org = await tx.client.query<{ organisation_id: string }>(
             "SELECT organisation_id FROM person WHERE id = $1",
             [actorId],
@@ -898,7 +981,7 @@ export function createPeopleService({
             company_role: request.company_role,
           });
           const { fields, link } = newLink("invite");
-          await createRecord(tx, "login", {
+          const login = await createRecord(tx, "login", {
             organisation_id: organisationId,
             person_id: personId,
             email,
@@ -910,27 +993,38 @@ export function createPeopleService({
               person_id: personId,
               roles: site.roles,
             });
-          return { link };
+          return emailLink(tx, {
+            personId,
+            loginId: login.id,
+            address: email,
+            link,
+            sites: await linkMailSites(
+              tx.client,
+              actorId,
+              actor,
+              request.company_role ? null : siteIds,
+              selectedSite,
+              siteIds,
+            ),
+          });
         },
       );
       if ("error" in added) return added.error;
       if ("holderId" in added) return taken(actorId, added.holderId);
-      return withLink(actorId, personId, added.link);
+      return withLink(actorId, personId, added);
     },
 
-    async issueLink(actorId, personId) {
+    async issueLink(actorId, personId, selectedSite) {
       const link = await withActor(
         pool,
         actorId,
-        async (tx): Promise<IssuedLink | PeopleError> => {
+        async (tx): Promise<Issued | PeopleError> => {
           await lockPerson(tx, personId);
           const record = await guard(tx.client, actorId, personId);
           if ("error" in record) return record;
-          await actOnPeople(
-            tx,
-            await personRoles(tx.client, actorId),
-            await targetSites(tx.client, personId),
-          );
+          const actor = await personRoles(tx.client, actorId);
+          const sites = await targetSites(tx.client, personId);
+          await actOnPeople(tx, actor, sites);
           if (record.access_ended_at) return { error: "access_ended" };
           // A person with a password gets a reset link; one without keeps
           // their current link's kind (invite from adding, reset from a restore).
@@ -939,7 +1033,19 @@ export function createPeopleService({
             : (record.link_kind ?? "reset");
           const { fields, link } = newLink(kind);
           await updateRecord(tx, "login", record.login_id, fields);
-          return link;
+          return emailLink(tx, {
+            personId,
+            loginId: record.login_id,
+            address: record.email,
+            link,
+            sites: await linkMailSites(
+              tx.client,
+              actorId,
+              actor,
+              sites,
+              selectedSite,
+            ),
+          });
         },
       );
       return withLink(actorId, personId, link);
@@ -1007,21 +1113,19 @@ export function createPeopleService({
       return done ?? readDetail(pool, actorId, personId);
     },
 
-    async restore(actorId, personId, endsOn) {
+    async restore(actorId, personId, endsOn, selectedSite) {
       if (endsOn !== undefined && !isDay(endsOn))
         return { error: "bad_request" };
       const link = await withActor(
         pool,
         actorId,
-        async (tx): Promise<IssuedLink | PeopleError> => {
+        async (tx): Promise<Issued | PeopleError> => {
           await lockPerson(tx, personId);
           const record = await guard(tx.client, actorId, personId);
           if ("error" in record) return record;
-          await actOnPeople(
-            tx,
-            await personRoles(tx.client, actorId),
-            await targetSites(tx.client, personId),
-          );
+          const actor = await personRoles(tx.client, actorId);
+          const sites = await targetSites(tx.client, personId);
+          await actOnPeople(tx, actor, sites);
           if (!record.access_ended_at) return { error: "not_ended" };
           if (record.guest_site_id && record.guest_ends_on) {
             // A guest comes back with an end date still ahead (#176).
@@ -1050,7 +1154,19 @@ export function createPeopleService({
             password_hash: null,
             ...fields,
           });
-          return link;
+          return emailLink(tx, {
+            personId,
+            loginId: record.login_id,
+            address: record.email,
+            link,
+            sites: await linkMailSites(
+              tx.client,
+              actorId,
+              actor,
+              sites,
+              selectedSite,
+            ),
+          });
         },
       );
       return withLink(actorId, personId, link);
@@ -1133,7 +1249,7 @@ export function createPeopleService({
       const added = await withActor(
         pool,
         actorId,
-        async (tx): Promise<{ holderId: string } | { link: IssuedLink }> => {
+        async (tx): Promise<{ holderId: string } | Issued> => {
           await lockEmail(tx.client, found.organisation_id, email);
           const holder = await tx.client.query<{ person_id: string }>(
             "SELECT person_id FROM login WHERE organisation_id = $1 AND email = $2",
@@ -1148,7 +1264,7 @@ export function createPeopleService({
             name: request.name.trim(),
           });
           const { fields, link } = newLink("invite");
-          await createRecord(tx, "login", {
+          const login = await createRecord(tx, "login", {
             organisation_id: found.organisation_id,
             person_id: personId,
             email,
@@ -1160,7 +1276,14 @@ export function createPeopleService({
             person_id: personId,
             ends_on: request.ends_on,
           });
-          return { link };
+          // The site inviting them is the only one a guest belongs to.
+          return emailLink(tx, {
+            personId,
+            loginId: login.id,
+            address: email,
+            link,
+            sites: [siteId],
+          });
         },
       );
       if ("holderId" in added) {
@@ -1177,7 +1300,7 @@ export function createPeopleService({
       const made = await pool.query(`${GUEST_ROWS} WHERE p.id = $1`, [
         personId,
       ]);
-      return { guest: siteGuestOf(made.rows[0]), link: added.link };
+      return { guest: siteGuestOf(made.rows[0]), ...added };
     },
 
     async siteGuests(actorId, siteId) {
