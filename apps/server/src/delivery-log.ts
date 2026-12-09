@@ -165,7 +165,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
   async function authorise(
     personId: string,
     siteId: string,
-  ): Promise<{ organisation_id: string } | LogError> {
+  ): Promise<{ organisation_id: string; canOpenRequest: boolean } | LogError> {
     const found = await pool.query<{ organisation_id: string }>(
       `SELECT s.organisation_id FROM site s
        WHERE s.id = $2 AND ${siteVisibleTo("$1")}`,
@@ -175,7 +175,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
     if (!site) return { error: "not_found" };
     const held = await rolesAt(pool, personId, siteId);
     return mayDo(held, "setNotificationDefaults")
-      ? site
+      ? { ...site, canOpenRequest: mayDo(held, "triageRequests") }
       : { error: "forbidden" };
   }
 
@@ -183,6 +183,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
     personId: string,
     siteId: string,
     { record_table: table, record_id: id }: SendRow,
+    canOpenRequest: boolean,
   ): Promise<DeliveryRecord | null> {
     if (!table || !id || !Object.hasOwn(recordTitles, table)) return null;
     const kind = table as RecordKind;
@@ -201,15 +202,21 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
     );
     const row = result.rows[0];
     if (!row) return null;
-    const open = row.live && (await canRead(pool, personId, kind, id));
+    const readable = row.live && (await canRead(pool, personId, kind, id));
     // A document or flag can have record-specific permissions.
-    if (!open && (row.live || kind === "document" || kind === "equipment_flag"))
+    if (
+      !readable &&
+      (row.live || kind === "document" || kind === "equipment_flag")
+    )
       return null;
     return {
       kind,
       code: row.code,
       title: recordText(row.title_key, row.title),
-      target: open ? { kind, id } : null,
+      target:
+        readable && (kind !== "request" || canOpenRequest)
+          ? { kind, id }
+          : null,
     };
   }
 
@@ -254,7 +261,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
           const send = {
             id: row.id,
             created_at: row.created_at,
-            record: await recordFor(personId, siteId, row),
+            record: await recordFor(personId, siteId, row, site.canOpenRequest),
             attempt_count: row.attempt_count,
           };
           if (row.channel === "email") {

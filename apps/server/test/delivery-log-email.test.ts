@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
+import { createRecord, withActor } from "@hum/db";
 import type {
   DeliveryLogPage,
   EmailDeliveryEntry,
@@ -133,4 +134,59 @@ test("the mixed ledger scopes recipients and counts, and pages through equal sen
     `/api/sites/${other.id}/delivery-log/recipients?q=example.test`,
     403,
   );
+});
+
+test("the ledger only links a request for an Admin who can open request triage", async (t) => {
+  const h = await startSyncHarness();
+  t.after(() => h.close());
+  const admin = await h.person("Admin");
+  const planner = await h.person("Admin with Planner access");
+  const site = await h.createSite("Request site", [admin], ["Admin"]);
+  const requestId = randomUUID();
+  await withActor(h.pool, h.admin, async (tx) => {
+    await createRecord(tx, "site_member", {
+      site_id: site.id,
+      person_id: planner,
+      roles: ["Admin", "Planner"],
+    });
+    const location = await createRecord(tx, "location", {
+      site_id: site.id,
+      name: "Packing hall",
+    });
+    await createRecord(tx, "request", {
+      id: requestId,
+      site_id: site.id,
+      location_id: location.id,
+      description: "Test request",
+      token_hash: "a".repeat(64),
+      device_hash: "b".repeat(64),
+      ip_hash: "c".repeat(64),
+    });
+    await tx.client.query(
+      `INSERT INTO mail_delivery (id, site_id, event, recipient_address, record_table, record_id, outcome)
+       VALUES ($1, $2, 'request_decided', 'outside@example.test', 'request', $3, 'not_sent')`,
+      [randomUUID(), site.id, requestId],
+    );
+  });
+
+  for (const [person, target] of [
+    [admin, null],
+    [planner, { kind: "request", id: requestId }],
+  ] as const) {
+    const { token } = await h.signIn(person);
+    const response = await h.app.request(
+      `http://hum.test/api/sites/${site.id}/delivery-log`,
+      {
+        headers: h.bearer(token),
+      },
+    );
+    assert.equal(response.status, 200, await response.clone().text());
+    const log = (await response.json()) as DeliveryLogPage<EmailDeliveryEntry>;
+    assert.deepEqual(log.entries[0]?.record, {
+      kind: "request",
+      code: null,
+      title: "Packing hall",
+      target,
+    });
+  }
 });
