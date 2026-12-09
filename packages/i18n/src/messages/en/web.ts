@@ -5185,9 +5185,9 @@ export const web = {
   "web.meters.noConnection": "No connection",
   "web.meters.offlineTitle": "Couldn’t load readings",
   "web.meters.offlineBody": "Connect to Hum to load readings.",
+  "web.meters.loadFailedTitle": "Couldn’t load readings",
   "web.meters.offlineSaved": "Saved {when}",
   "web.meters.tryAgain": "Try again",
-  "web.meters.loadFailed": "Couldn’t load readings.",
   "web.meters.refreshFailed":
     "Couldn’t refresh. Showing the last readings this device saved.",
   "web.meters.noFlagged": "No readings to check",

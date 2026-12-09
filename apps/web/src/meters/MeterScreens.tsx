@@ -39,7 +39,8 @@ import {
   useForReading,
 } from "../meters-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed } from "../shell/States.tsx";
+import { LoadFailed, TryAgain } from "../shell/States.tsx";
+import { statesCopy } from "../states-copy.ts";
 import {
   EditMeterDialog,
   PointReadout,
@@ -99,19 +100,22 @@ function LoadingState({
         </p>
       </div>
     );
+  // A first load that failed online: the Error anatomy in place of the
+  // table (DESIGN.md Meters and readings › Error).
+  if (failed && !loaded)
+    return (
+      <LoadFailed
+        title={t("web.meters.loadFailedTitle")}
+        body={statesCopy.serverBody}
+        offline={!online}
+        onRetry={retry}
+      />
+    );
   if (failed)
     return (
       <div className="loc-failed meter-load-note" role="alert">
-        <p>
-          {t(loaded ? "web.meters.refreshFailed" : "web.meters.loadFailed")}
-        </p>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={retry}
-        >
-          {t("web.meters.tryAgain")}
-        </button>
+        <p>{t("web.meters.refreshFailed")}</p>
+        <TryAgain onClick={retry} />
       </div>
     );
   if (loaded) return null;
