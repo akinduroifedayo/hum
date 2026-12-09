@@ -1043,9 +1043,9 @@ function RowCode({
 }) {
   const { colors } = useShell();
   if (!code && table !== "asset" && table !== "location") return null;
-  // A work order or asset code is the tag chip; a location or site code
-  // stays plain mono.
-  if (code && table !== "location" && table !== "site") {
+  // A work order or asset code is the tag chip (as on web, recordCodeClass);
+  // any other code stays plain mono.
+  if (code && (table === "work_order" || table === "asset")) {
     return <RecordTag code={code} />;
   }
   return (

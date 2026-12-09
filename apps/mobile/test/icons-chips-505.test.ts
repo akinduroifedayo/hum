@@ -86,6 +86,11 @@ describe("work order IDs use RecordTag (#647)", () => {
     assert.match(decided, /<RecordTag code=\{item\.record\.code\} \/>/);
     assert.doesNotMatch(decided, /item\.record\?\.code, lateName/);
     assert.match(fn(inbox, "RowCode"), /<RecordTag code=\{code\} \/>/);
+    assert.match(
+      fn(inbox, "RowCode"),
+      /table === "work_order" \|\| table === "asset"/,
+      "only work order and asset codes are tag chips, as on web",
+    );
   });
 
   it("chips the code on the work order's reading list", () => {
