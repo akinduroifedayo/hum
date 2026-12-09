@@ -1408,9 +1408,10 @@ export const web = {
     "Code given when it uploads",
   "web.checklist-copy.checklistCopy.loading": "Getting the checklist…",
   "web.checklist-copy.checklistCopy.failed": "Couldn’t get the checklist.",
-  "web.checklist-copy.checklistCopy.offlineNever":
-    "Connect to load the checklist.",
-  "web.checklist-copy.checklistCopy.tryAgain": "Try again",
+  "web.checklist-copy.checklistCopy.loadFailedTitle":
+    "Couldn’t load the checklist",
+  "web.checklist-copy.checklistCopy.loadOfflineBody":
+    "Connect to Hum to load the checklist.",
   "web.checklist-copy.checklistCopy.blockTitle":
     "1 required step left on the checklist",
   "web.checklist-copy.checklistCopy.blockTitle.2":

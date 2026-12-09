@@ -96,8 +96,8 @@ export const checklistCopy = {
   // Loading.
   loading: t("web.checklist-copy.checklistCopy.loading"),
   failed: t("web.checklist-copy.checklistCopy.failed"),
-  offlineNever: t("web.checklist-copy.checklistCopy.offlineNever"),
-  tryAgain: t("web.checklist-copy.checklistCopy.tryAgain"),
+  loadFailedTitle: t("web.checklist-copy.checklistCopy.loadFailedTitle"),
+  loadOfflineBody: t("web.checklist-copy.checklistCopy.loadOfflineBody"),
 
   // Close-out (DESIGN "Close-out and follow-up").
   blockTitle: (n: number) =>
