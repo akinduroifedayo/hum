@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useRef } from "react";
-import { restoreFocus } from "./focus-return.ts";
+import { pageHeading, restoreFocus } from "./focus-return.ts";
 
 /**
  * Remembers the control that had focus when `ref` mounted and, when it
@@ -19,7 +19,7 @@ export function useReturnFocus(ref: RefObject<HTMLElement | null>) {
     )
       opener.current = active;
     return () => {
-      restoreFocus(opener.current, document);
+      restoreFocus(opener.current, document, () => pageHeading());
     };
   }, [ref]);
 }

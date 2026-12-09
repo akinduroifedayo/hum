@@ -233,6 +233,29 @@ describe("dialogs give focus back to their opener (#679)", () => {
     assert.deepEqual(focused, ["opener", "opener"]);
   });
 
+  it("falls back to the page heading when the opener is gone", async () => {
+    const { restoreFocus } = await import("../src/focus-return.ts");
+    const focused: string[] = [];
+    const body = { isConnected: true };
+    const gone = { isConnected: false, focus: () => focused.push("gone") };
+    const heading = { isConnected: true, focus: () => focused.push("heading") };
+    assert.equal(
+      restoreFocus(gone, { activeElement: body, body }, () => heading),
+      true,
+    );
+    const field = { isConnected: true };
+    assert.equal(
+      restoreFocus(gone, { activeElement: field, body }, () => heading),
+      false,
+    );
+    assert.equal(
+      restoreFocus(gone, { activeElement: body, body }, () => null),
+      false,
+    );
+    assert.deepEqual(focused, ["heading"]);
+    assert.match(read("modal-dialog.ts"), /restoreFocus\(.*pageHeading/);
+  });
+
   it("every dialog opened on mount goes through useModalDialog", () => {
     // These open and close one long-lived <dialog> from state and give focus
     // back by hand when they close.
