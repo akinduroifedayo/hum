@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   asksBeforeLeaving,
   type DirtyPages,
   LEAVE_GUARDED_PAGES,
+  leaveIntro,
   markDirty,
 } from "../src/leave-guard.ts";
 
@@ -43,5 +45,36 @@ describe("leaving a settings page with unsaved edits (#669)", () => {
     assert.equal(markDirty(dirty, "ai", true), dirty);
     const clean: DirtyPages = {};
     assert.equal(markDirty(clean, "labour", false), clean);
+  });
+});
+
+describe("the leave dialog names the page being left (#669)", () => {
+  it("says which settings hold the unsaved changes, at which site", () => {
+    const said = Object.fromEntries(
+      LEAVE_GUARDED_PAGES.map((p) => [p, leaveIntro(p, "Dallas Plant 02")]),
+    );
+    assert.deepEqual(said, {
+      priority:
+        "Your changes to priority at Dallas Plant 02 aren’t saved. Leaving discards them.",
+      "hold-reasons":
+        "Your changes to hold reasons at Dallas Plant 02 aren’t saved. Leaving discards them.",
+      "close-out":
+        "Your changes to close-out at Dallas Plant 02 aren’t saved. Leaving discards them.",
+      "notification-settings":
+        "Your changes to your notifications at Dallas Plant 02 aren’t saved. Leaving discards them.",
+      "notification-defaults":
+        "Your changes to notification defaults at Dallas Plant 02 aren’t saved. Leaving discards them.",
+      ai: "Your changes to AI settings at Dallas Plant 02 aren’t saved. Leaving discards them.",
+      labour:
+        "Your changes to labour and cost at Dallas Plant 02 aren’t saved. Leaving discards them.",
+    });
+  });
+
+  it("the Shell gives the dialog the open page's words", () => {
+    const shell = readFileSync(
+      new URL("../src/shell/Shell.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(shell, /<LeaveDialog\s+intro=\{leaveIntro\(/);
   });
 });
