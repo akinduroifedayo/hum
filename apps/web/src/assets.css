@@ -605,6 +605,7 @@
 .asset-photo-choice {
   align-items: center;
 }
+.asset-state-choices .asset-choice.is-chosen,
 .asset-photo-choice.is-chosen {
   border-color: var(--text-primary);
   box-shadow: inset 0 0 0 1px var(--text-primary);
