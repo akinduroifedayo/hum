@@ -155,9 +155,20 @@ describe("receiveWake", () => {
     );
   });
 
-  it("leaves the placeholder when the text is later still", async () => {
-    const io = phone({ fetch: () => after(200, answer()) });
+  it("leaves the placeholder when the text is later still", {
+    timeout: 2_000,
+  }, async () => {
+    // The answer comes only once the late window has closed, however slow the machine.
+    let arrive = (_value: unknown) => {};
+    const io = phone({
+      fetch: () =>
+        new Promise((resolve) => {
+          arrive = resolve;
+        }),
+    });
     await receiveWake(fetchWake, io, WAIT);
+    arrive(answer());
+    await after(0, null);
     assert.equal(io.shown.length, 1);
     assert.deepEqual(
       io.tray.map((n) => n.identifier),
