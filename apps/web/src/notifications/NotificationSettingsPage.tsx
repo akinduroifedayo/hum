@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   type MyNotificationSettings,
   type MySettingsInput,
@@ -38,6 +39,7 @@ export function NotificationSettingsPage({
   timeZone,
   online,
   onBack,
+  onOpenDeliveryLog,
   onSessionChanged,
 }: {
   mode: Editor["mode"];
@@ -46,6 +48,7 @@ export function NotificationSettingsPage({
   timeZone: string;
   online: boolean;
   onBack: () => void;
+  onOpenDeliveryLog?: (mailEnabled: boolean) => void;
   onSessionChanged: () => void;
 }) {
   const path =
@@ -276,6 +279,15 @@ export function NotificationSettingsPage({
             <h2>{words.siteDefaults}</h2>
             <p>{siteName}</p>
             <p>{words.defaultsHelp}</p>
+            {onOpenDeliveryLog ? (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                onClick={() => onOpenDeliveryLog(editor?.view.mail ?? false)}
+              >
+                {t("web.deliveryLog.openLog")}
+              </button>
+            ) : null}
           </section>
         ) : null}
         {!online ? <p role="status">{words.offline}</p> : null}
