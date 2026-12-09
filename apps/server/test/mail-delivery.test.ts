@@ -7,6 +7,7 @@ import {
   enqueueMail,
   finishMailAttempt,
 } from "../src/mail-delivery.ts";
+import { createMailDispatcher } from "../src/mail-dispatch.ts";
 import { createMailSetup } from "../src/mail-setup.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
@@ -144,4 +145,109 @@ test("mail attempts update one site-scoped row and turn-off drops just the waiti
     [waiting],
   );
   assert.equal(pruned.rowCount, 0);
+});
+
+test("a claim left by a crash comes back as interrupted and is sent again (#705)", async (t) => {
+  const harness = await startSyncHarness();
+  t.after(() => harness.close());
+  const { admin, appPool, pool } = harness;
+  const site = await harness.createSite("Sample Plant", []);
+  const key = Buffer.alloc(32, 8);
+  const setup = createMailSetup({
+    pool: appPool,
+    secretKey: key,
+    sendTest: async () => null,
+  });
+  assert.ok(
+    "status" in
+      (await setup.save(admin, site.id, {
+        host: "smtp.example.test",
+        port: 587,
+        security: "starttls",
+        from_name: "Sample Maintenance",
+        from_address: "maintenance@example.test",
+      })),
+  );
+  const enqueue = (id: string) =>
+    withActor(appPool, admin, ({ client }) =>
+      enqueueMail(client, key, {
+        id,
+        siteId: site.id,
+        event: "invite",
+        recipientAddress: "person@example.test",
+        message: { subject: "Sample", text: "synthetic-link-token" },
+      }),
+    );
+  const sent: string[] = [];
+  const dispatcher = createMailDispatcher({
+    pool: appPool,
+    secretKey: key,
+    maySend: async () => true,
+    send: async ({ recipient }) => {
+      sent.push(recipient);
+      return null;
+    },
+  });
+  const row = async (id: string) =>
+    (
+      await pool.query(
+        `SELECT d.outcome, d.attempt_count, d.failure_reason,
+                q.next_attempt_at IS NOT NULL AS waiting
+         FROM mail_delivery d JOIN mail_queue q ON q.delivery_id = d.id WHERE d.id = $1`,
+        [id],
+      )
+    ).rows[0];
+  const crashAgo = (id: string, minutes: number) =>
+    pool.query(
+      `UPDATE mail_delivery SET last_attempt_at = now() - make_interval(mins => $2)
+       WHERE id = $1`,
+      [id, minutes],
+    );
+
+  // The process claims the send, then dies before SMTP answers.
+  const id = randomUUID();
+  assert.equal(await enqueue(id), true);
+  assert.ok(await beginMailAttempt(appPool, site.id, id));
+
+  // A send still inside its lease may be in flight: leave it alone.
+  await crashAgo(id, 5);
+  await dispatcher.dispatch();
+  assert.deepEqual(sent, []);
+  assert.equal((await row(id)).outcome, "sent");
+
+  // Past the lease, the claim is interrupted and goes out on the next attempt.
+  await crashAgo(id, 11);
+  await dispatcher.dispatch();
+  assert.deepEqual(sent, ["person@example.test"]);
+  assert.deepEqual(await row(id), {
+    outcome: "delivered",
+    attempt_count: 2,
+    failure_reason: null,
+    waiting: false,
+  });
+  // A late reply to the crashed attempt can't overwrite the new one.
+  assert.equal(
+    await finishMailAttempt(appPool, site.id, id, 1, {
+      outcome: "failed",
+      failure: { reason: "timeout" },
+      server: { host: "smtp.example.test", port: 587 },
+      retryAt: new Date(0),
+    }),
+    false,
+  );
+
+  // With mail turned off since, the crashed claim shows as interrupted and stops.
+  const stopped = randomUUID();
+  assert.equal(await enqueue(stopped), true);
+  assert.ok(await beginMailAttempt(appPool, site.id, stopped));
+  assert.ok("dropped" in (await setup.turnOff(admin, site.id)));
+  await crashAgo(stopped, 11);
+  await dispatcher.dispatch();
+  assert.deepEqual(sent, ["person@example.test"]);
+  assert.deepEqual(await row(stopped), {
+    outcome: "failed",
+    attempt_count: 1,
+    failure_reason: "interrupted",
+    waiting: false,
+  });
 });

@@ -5254,6 +5254,9 @@ export const web = {
   "web.deliveryLog.mail.senderHint":
     "Use an address this server is allowed to send from.",
   "web.deliveryLog.mail.refused": "The server refused the email ({code}).",
+  "web.deliveryLog.mail.interrupted": "Hum stopped before the server answered.",
+  "web.deliveryLog.mail.interruptedHint":
+    "Hum didn’t hear whether it left, and tries again while mail service is on.",
   "web.deliveryLog.mail.unknown": "Hum couldn’t send the email.",
   "web.deliveryLog.mail.settingsHint": "Check the settings, then send a test.",
   "web.deliveryLog.tried": "Tried {count} times",

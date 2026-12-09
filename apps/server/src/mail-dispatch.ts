@@ -12,6 +12,12 @@ import type { MailSmtpSender } from "./smtp-test.ts";
 
 const BATCH_SIZE = 16;
 const MINUTE = 60_000;
+/**
+ * How long a claimed send may wait for SMTP before Hum treats it as cut off
+ * by a crash (#705). Well past the sender's 30-second timeouts, so a live
+ * attempt has always finished; the attempt count fences a late reply.
+ */
+export const MAIL_CLAIM_LEASE = "10 minutes";
 
 export type DueMail = {
   id: string;
@@ -38,6 +44,26 @@ export function createMailDispatcher({
 }) {
   return {
     async dispatch(): Promise<void> {
+      // A claim still `sent` past its lease lost its process before SMTP
+      // answered. Show it as interrupted and send it again, unless the
+      // site's mail was turned off since.
+      await withActor(pool, "mail", ({ client }) =>
+        client.query(
+          `WITH interrupted AS (
+             UPDATE mail_delivery d SET outcome = 'failed', failure_reason = 'interrupted'
+             FROM mail_queue q
+             WHERE q.delivery_id = d.id AND d.outcome = 'sent' AND q.next_attempt_at IS NOT NULL
+               AND d.last_attempt_at <= now() - $1::interval
+             RETURNING d.id, q.setting_id
+           )
+           UPDATE mail_queue q SET
+             next_attempt_at = CASE WHEN s.deleted_at IS NULL THEN now() END,
+             payload_ciphertext = CASE WHEN s.deleted_at IS NULL THEN q.payload_ciphertext END
+           FROM interrupted JOIN site_mail_setting s ON s.id = interrupted.setting_id
+           WHERE q.delivery_id = interrupted.id`,
+          [MAIL_CLAIM_LEASE],
+        ),
+      );
       const { rows } = await pool.query<DueMail>(
         `SELECT d.id, d.site_id, d.event, d.recipient_person_id, d.recipient_address,
                 d.record_table, d.record_id
