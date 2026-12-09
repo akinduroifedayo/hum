@@ -222,6 +222,36 @@ test("a photo still being sent stops the discard; the report and photo stay (#60
   );
 });
 
+test("an accepted photo does not block discard of a refused report (#606)", (t) => {
+  const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
+  t.after(() => store.close());
+  const report = store.create("request", site, fields);
+  const photo = store.create("media", site, {
+    kind: "photo",
+    request_id: report.record_id,
+  });
+  store.applyReceipts([
+    { change_id: report.change_id, outcome: "refused", reason: "not_allowed" },
+    {
+      change_id: photo.change_id,
+      outcome: "applied",
+      record_version: 1,
+      field_versions: {},
+      conflicts: [],
+    },
+  ]);
+  const request = queuedRequests(store, site, members)[0];
+  assert.ok(request);
+
+  assert.equal(discardQueuedRequest(store, request), true);
+  assert.deepEqual(queuedRequests(store, site, members), []);
+  assert.equal(
+    store.outbox().find(({ change }) => change.change_id === photo.change_id)
+      ?.state,
+    "sent",
+  );
+});
+
 test("a photo still being sent stops a kept copy's discard too (#606)", (t) => {
   const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
   t.after(() => store.close());
