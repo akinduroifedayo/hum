@@ -306,6 +306,34 @@ export const frostedBack = {
   gap: 2,
 };
 
+/**
+ * The flex styles of an iOS bar row with the frosted back pill (#672):
+ * `row` is the bar, `lead` and `side` the leading and trailing slots, `fill` the title,
+ * `push` the gap that sends the sync pill and More to the end. The back pill
+ * and its slot shrink first and the label ends in an ellipsis, so a long
+ * parent name never pushes the trailing controls off the bar; the pill keeps
+ * its 40pt chrome. Shared with the layout test, which runs them through Yoga.
+ */
+export const backBar = {
+  row: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  side: { minWidth: 72 },
+  lead: { minWidth: 72, flexShrink: 1 },
+  fill: { flex: 1 },
+  push: { flexGrow: 1, flexDirection: "row", justifyContent: "flex-end" },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    flexShrink: 1,
+    minWidth: frostedBack.height,
+    gap: frostedBack.gap,
+    height: frostedBack.height,
+    paddingLeft: frostedBack.padStart,
+    paddingRight: frostedBack.padEnd,
+  },
+  label: { flexShrink: 1 },
+} as const;
+
 export function frostedBackWidth(label: string) {
   return (
     frostedBack.padStart +

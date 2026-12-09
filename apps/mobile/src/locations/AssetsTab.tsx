@@ -74,6 +74,7 @@ import {
 import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import {
+  backBar,
   iconBarLayout,
   largeTextScale,
   screenMargin,
@@ -1724,17 +1725,8 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: radius.sheet,
   },
   header: { paddingHorizontal: screenMargin, gap: spacing.unit },
-  topRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  topRowEnd: {
-    flexGrow: 1,
-    flexDirection: "row",
-    justifyContent: "flex-end",
-  },
+  topRow: { ...backBar.row, marginBottom: spacing.sm },
+  topRowEnd: backBar.push,
   metaRow: {
     flexDirection: "row",
     flexWrap: "wrap",

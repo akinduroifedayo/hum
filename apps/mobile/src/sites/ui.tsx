@@ -12,6 +12,7 @@ import { useSafeWidth, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import {
   androidTopBar,
+  backBar,
   barText,
   chevronOnly,
   frostedBack,
@@ -125,7 +126,7 @@ export function BackControl({
           color={colors.textPrimary}
           maxScale={barText.maxScale.ios}
           lines={{ normal: 1, large: 1 }}
-          style={styles.shrink}
+          style={styles.backLabel}
         >
           {label}
         </HumText>
@@ -309,7 +310,7 @@ function Bar({
         { paddingTop: topInset + (ios ? 0 : spacing.sm) },
       ]}
     >
-      <View style={ios ? styles.iosSide : null}>{start}</View>
+      <View style={ios ? styles.iosLead : null}>{start}</View>
       {title && (!layout || layout.title) ? (
         <HumText
           type={ios || sheet ? "title-section" : "title-page"}
@@ -319,7 +320,7 @@ function Bar({
           lines={{ normal: 1, large: 1 }}
           maxScale={ios ? 1 : undefined}
           style={[
-            styles.fill,
+            styles.titleFill,
             ios
               ? styles.centre
               : sheet
@@ -330,7 +331,7 @@ function Bar({
           {title}
         </HumText>
       ) : (
-        <View style={styles.fill} />
+        <View style={styles.titleFill} />
       )}
       <View
         style={[
@@ -566,17 +567,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     marginHorizontal: -spacing.sm,
   },
-  shrink: { flexShrink: 1 },
-  frosted: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "flex-start",
-    gap: frostedBack.gap,
-    height: frostedBack.height,
-    paddingLeft: frostedBack.padStart,
-    paddingRight: frostedBack.padEnd,
-    borderRadius: radius.pill,
-  },
+  frosted: { ...backBar.pill, borderRadius: radius.pill },
+  backLabel: backBar.label,
   round: {
     width: frostedBack.height,
     height: frostedBack.height,
@@ -591,13 +583,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   iosBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
+    ...backBar.row,
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.sm,
   },
-  iosSide: { minWidth: 72 },
+  iosSide: backBar.side,
+  iosLead: backBar.lead,
+  titleFill: backBar.fill,
   androidBar: {
     flexDirection: "row",
     alignItems: "center",
