@@ -63,7 +63,7 @@ export function AssetWork({
       <SectionLoadFailed
         title={words.workLoadFailed}
         body={statesCopy.serverBody}
-        offlineBody={words.workOfflineBody}
+        offlineBody={t("web.work-orders.AssetWork.offlineBody")}
         offline={!online}
         onRetry={() => setTries((n) => n + 1)}
       />

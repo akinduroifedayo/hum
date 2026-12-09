@@ -34,7 +34,7 @@ describe("#767 in-record sections offline", () => {
     const page = read("work-orders/AssetWork.tsx");
     assert.match(
       page,
-      /<SectionLoadFailed\s+title=\{words\.workLoadFailed\}\s+body=\{statesCopy\.serverBody\}\s+offlineBody=\{words\.workOfflineBody\}\s+offline=\{!online\}\s+onRetry=\{/,
+      /<SectionLoadFailed\s+title=\{words\.workLoadFailed\}\s+body=\{statesCopy\.serverBody\}\s+offlineBody=\{t\("web\.work-orders\.AssetWork\.offlineBody"\)\}\s+offline=\{!online\}\s+onRetry=\{/,
     );
     assert.doesNotMatch(page, /loc-failed/);
     assert.doesNotMatch(page, retryButton);
@@ -43,7 +43,7 @@ describe("#767 in-record sections offline", () => {
       "Couldn’t load work",
     );
     assert.equal(
-      t("web.work-orders-copy.workOrdersCopy.workOfflineBody"),
+      t("web.work-orders.AssetWork.offlineBody"),
       "Connect to Hum to load work.",
     );
   });
