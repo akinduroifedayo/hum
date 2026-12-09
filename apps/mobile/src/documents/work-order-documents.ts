@@ -433,16 +433,19 @@ export function mayAddInstruction(
 }
 
 /**
- * An open Add work instruction form stays mounted when the signal drops: per
- * DESIGN.md Actions that need a connection, its primary goes disabled with a
- * `No connection` note and what was picked stays (#702). Only the entry point
- * (`mayAddInstruction`) hides offline.
+ * What an upload form keeps once it opens (#702): the size limit from Hum's
+ * current answer. Offline the list has no powers and no limit, so the route
+ * keeps what the form opened with, and the open form disables Upload itself
+ * (DESIGN.md Actions that need a connection). `may` is the entry point's own
+ * permission, checked online.
  */
-export function formStaysOffline(
+export function formOpening(
   list: ReadingList | null,
-  status: string,
-): boolean {
-  return mayAddInstruction(list, true, status);
+  may: boolean,
+): { maxBytes: number } | null {
+  return may && list?.maxFileBytes != null
+    ? { maxBytes: list.maxFileBytes }
+    : null;
 }
 
 type Refused = Answer<unknown, DocumentError>;

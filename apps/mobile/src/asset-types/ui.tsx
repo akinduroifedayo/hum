@@ -919,11 +919,6 @@ function SheetBar({
 }
 
 /**
- * A form over the type page. iOS: a form sheet with Cancel, title and the
- * confirm in its bar. Android: a full-screen dialog (close, title, filled
- * confirm), or with `bottom` a modal bottom sheet whose buttons sit below.
- */
-/**
  * The No connection note inside an open form (DESIGN.md Actions that need a
  * connection): the primary stays at 45% disabled and what was typed stays.
  */
@@ -933,6 +928,11 @@ export function OfflineFormNote() {
   );
 }
 
+/**
+ * A form over the type page. iOS: a form sheet with Cancel, title and the
+ * confirm in its bar. Android: a full-screen dialog (close, title, filled
+ * confirm), or with `bottom` a modal bottom sheet whose buttons sit below.
+ */
 export function FormSheet({
   title,
   confirm,
