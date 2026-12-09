@@ -375,7 +375,7 @@ describe("field stacks measure 6px end to end (#653)", () => {
   it("the field error adds no paragraph margin to the 6px gap", () => {
     assert.match(
       read("work-orders.css"),
-      /\n\.wo-time-field > \.hum-field-error \{\s*margin: 0;/,
+      /\.wo-time-field > \.hum-field-error \{\s*margin: 0;/,
     );
   });
 
@@ -383,6 +383,28 @@ describe("field stacks measure 6px end to end (#653)", () => {
     assert.match(
       read("auth.css"),
       /\n\.auth-field-group \{\s*display: grid;\s*gap: 6px;/,
+    );
+  });
+
+  it("the hold reason legend sits 6px above its radios (a legend is no flex item)", () => {
+    const css = read("work-orders.css");
+    assert.match(
+      css,
+      /\n\.wo-hold-reasons-fieldset \{[^}]*display: flex;[^}]*gap: 6px;/,
+    );
+    assert.match(
+      css,
+      /\n\.wo-hold-reasons-fieldset > legend \{\s*margin: 0 0 6px;\s*padding: 0;/,
+    );
+  });
+
+  it("hold errors and help use the standard lines with no paragraph margin", () => {
+    const hold = read("work-orders/HoldPanel.tsx");
+    assert.doesNotMatch(hold, /wo-field-(?:error|help)/);
+    assert.match(hold, /<p className="hum-field-help">\{words\.reasonListNote/);
+    assert.match(
+      read("work-orders.css"),
+      /\n\.wo-hold-reasons-fieldset > \.hum-field-error,\n\.wo-hold-note-field > \.hum-field-error,\n\.wo-time-field > \.hum-field-error \{\s*margin: 0;/,
     );
   });
 

@@ -328,11 +328,11 @@ export function PutOnHoldDialog({
               })}
             </div>
             {reasonError ? (
-              <p className="wo-field-error" role="alert">
+              <p className="hum-field-error" role="alert">
                 {reasonError}
               </p>
             ) : null}
-            <p className="wo-field-help">{words.reasonListNote(siteName)}</p>
+            <p className="hum-field-help">{words.reasonListNote(siteName)}</p>
           </fieldset>
 
           <div className="wo-hold-note-field">
@@ -352,7 +352,7 @@ export function PutOnHoldDialog({
               }}
             />
             {noteError ? (
-              <p className="wo-field-error" role="alert">
+              <p className="hum-field-error" role="alert">
                 {noteError}
               </p>
             ) : null}

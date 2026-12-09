@@ -2045,6 +2045,8 @@ td.wo-muted {
 }
 
 /* The error's paragraph margin would add 12px to the 6px stack (L1572). */
+.wo-hold-reasons-fieldset > .hum-field-error,
+.wo-hold-note-field > .hum-field-error,
 .wo-time-field > .hum-field-error {
   margin: 0;
 }
@@ -2063,7 +2065,13 @@ td.wo-muted {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+}
+
+/* A rendered legend is not a flex item, so the gap never reaches it. */
+.wo-hold-reasons-fieldset > legend {
+  margin: 0 0 6px;
+  padding: 0;
 }
 
 .wo-hold-reason-options {
