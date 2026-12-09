@@ -52,6 +52,22 @@ describe("Phone empties: Plate on whole views only (#733)", () => {
     );
   });
 
+  it("gives the site empty no icon, so dark stays text only (DESIGN.md L821)", () => {
+    const site =
+      assets.match(/<EmptyState[^>]*?title=\{emptySite\.title\}[\s\S]*?\/>/)?.[0] ??
+      "";
+    assert.ok(site, "AssetsTab has a site empty");
+    assert.doesNotMatch(site, /\bicon=/);
+  });
+
+  it("draws the Plate in light only: the 170pt light scene, none in dark", () => {
+    const parts = read("../src/shell/parts.tsx");
+    assert.match(parts, /art === "plate" && !dark/);
+    assert.match(parts, /xml=\{plateScenes\.emptyLight\}/);
+    assert.match(parts, /const plateWidth = 170;/);
+    assert.doesNotMatch(parts, /plateScenes\.emptyDark/);
+  });
+
   it("keeps the asset search empty text only, with no icon tile", () => {
     const search =
       assets.match(
