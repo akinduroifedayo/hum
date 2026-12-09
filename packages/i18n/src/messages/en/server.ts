@@ -334,6 +334,7 @@ export const server = {
   "server.audit-columns.mainPhoto.show": "Image from Documents",
   "server.audit-columns.mainPhoto.show.2": "Work photo",
   "server.audit-columns.mainPhoto.show.3": "Work photo on {on}",
+  "server.audit-columns.mainPhoto.show.4": "Work photo {n} on {on}",
   "server.audit-columns.drawing.name": "Icon",
   "server.audit-columns.hours.name": "Estimated duration",
   "server.audit-columns.siteRoles.name": "Roles",

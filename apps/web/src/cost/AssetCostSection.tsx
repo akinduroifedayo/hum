@@ -1,37 +1,34 @@
-import type { AssetRow } from "@hum/session";
-import { useEffect, useId, useMemo, useState } from "react";
+import type {
+  AssetCostLines,
+  AssetRow,
+  CostKindId,
+  PeriodCost,
+} from "@hum/session";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
-  branchOf,
+  anyCostLines,
   COST_PERIODS,
   type CostPeriodId,
   costPeriod,
   DEFAULT_COST_PERIOD,
   groupDetail,
   groupTitle,
-  ROLLUP_PAGE,
+  type RollupFilter,
   type RollupGroup,
-  rollupGroups,
+  rollupGroupOf,
   rollupView,
-  scopeTotals,
 } from "../asset-cost-model.ts";
 import { TypeIconSvg } from "../asset-types/Drawing.tsx";
-import {
-  type AssetCostView,
-  type CostApi,
-  type CostPeriod,
-  loadAssetCost,
-} from "../cost-api.ts";
+import type { CostApi } from "../cost-api.ts";
 import { costCopy as words } from "../cost-copy.ts";
 import {
   activeKind,
-  type CostKindId,
   costReadout,
+  formatMoney,
   toggledKind,
 } from "../cost-model.ts";
 import type { Assets } from "../locations/useAssets.ts";
 import { Icon } from "../shell/Icon.tsx";
-import type { WorkOrdersApi } from "../work-orders-api.ts";
-import { workOrdersCopy } from "../work-orders-copy.ts";
 import {
   CostFilter,
   CostLedgerSkeleton,
@@ -40,24 +37,40 @@ import {
 } from "./CostLedger.tsx";
 import { COST_KIND_ICONS, CostReadout } from "./CostReadout.tsx";
 
+/** The pages read so far for one filter. */
+interface LedgerPages {
+  filter: RollupFilter;
+  groups: RollupGroup[];
+  lines: number;
+  more: number;
+  cursor: string | null;
+  /** A `Show more` read is on its way. */
+  reading: boolean;
+}
+
+const pagesOf = (answer: AssetCostLines) => ({
+  groups: answer.groups.map(rollupGroupOf),
+  lines: answer.lines,
+  more: answer.more,
+  cursor: answer.next_cursor,
+});
+
 /**
  * An asset's cost roll-up (#416, DESIGN.md "Labour and other cost", Asset
  * roll-up): the readout for a period, a selector for the asset and each
  * child with its branch's total, and the ledger newest first, each work
  * order's lines grouped by kind. Read-only; labour money shows only where
- * the server sends it (rule 7). Hum sends no asset ledger, so the lines come
- * from each work order in scope and page here.
+ * the server sends it (rule 7). Hum groups, filters and pages the lines
+ * (#568): a filter or period reads the first page again, `Show more` the next.
  */
 export function AssetCostSection({
   costApi,
-  workOrdersApi,
   asset,
   assets,
   timeZone,
   onOpenWorkOrder,
 }: {
   costApi: CostApi;
-  workOrdersApi: WorkOrdersApi;
   asset: AssetRow;
   assets: Assets;
   timeZone: string;
@@ -66,43 +79,83 @@ export function AssetCostSection({
   const headingId = useId();
   const { id: assetId, version } = asset;
   const [periodId, setPeriodId] = useState<CostPeriodId>(DEFAULT_COST_PERIOD);
-  const [state, setState] = useState<
+  const [cost, setCost] = useState<
     | { kind: "loading" }
-    | { kind: "loaded"; view: AssetCostView; period: CostPeriod }
+    | { kind: "loaded"; cost: PeriodCost }
     | { kind: "failed" }
   >({ kind: "loading" });
+  const [ledger, setLedger] = useState<
+    | { kind: "loading" }
+    | ({ kind: "loaded" } & LedgerPages)
+    | { kind: "failed" }
+  >({ kind: "loading" });
+  // Each selector's total over every kind, formatted; the filters never move it.
+  const [totals, setTotals] = useState<ReadonlyMap<string, string> | null>(
+    null,
+  );
   const [tries, setTries] = useState(0);
   const [selected, setSelected] = useState<CostKindId | null>(null);
   const [scope, setScope] = useState<string | null>(null);
-  const [shown, setShown] = useState(ROLLUP_PAGE);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  useEffect(() => {
+  // The first page's read; a later filter or period aborts it and its pages.
+  const reads = useRef<AbortController | null>(null);
+  const period = useMemo(() => {
     void tries;
     void version;
+    return costPeriod(periodId, timeZone, new Date());
+  }, [periodId, timeZone, tries, version]);
+
+  useEffect(() => {
     let live = true;
-    const period = costPeriod(periodId, timeZone, new Date());
-    void loadAssetCost(
-      costApi,
-      async () => {
-        const result = await workOrdersApi.forAsset(assetId);
-        return result.ok
-          ? { ok: true, value: result.value.work_orders }
-          : { ok: false };
-      },
-      assetId,
-      period,
-    ).then((result) => {
+    void costApi.assetCost(assetId, period).then((result) => {
       if (live)
-        setState(
+        setCost(
           result.ok
-            ? { kind: "loaded", view: result.value, period }
+            ? { kind: "loaded", cost: result.value }
             : { kind: "failed" },
         );
     });
     return () => {
       live = false;
     };
-  }, [costApi, workOrdersApi, assetId, version, periodId, timeZone, tries]);
+  }, [costApi, assetId, period]);
+
+  const readout = useMemo(
+    () => (cost.kind === "loaded" ? costReadout(cost.cost) : null),
+    [cost],
+  );
+  // Until the readout arrives the pick stands; then a tile that no longer
+  // filters (labour after access was taken away) clears it.
+  const kind = readout ? activeKind(selected, readout) : selected;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    reads.current = controller;
+    const filter = { scope, kind };
+    void costApi
+      .assetCostLines(
+        assetId,
+        period,
+        { ...filter, cursor: null },
+        controller.signal,
+      )
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (!result.ok) return setLedger({ kind: "failed" });
+        setTotals(
+          new Map(
+            result.value.scopes.map((s) => [s.asset_id, formatMoney(s.total)]),
+          ),
+        );
+        setLedger({
+          kind: "loaded",
+          filter,
+          ...pagesOf(result.value),
+          reading: false,
+        });
+      });
+    return () => controller.abort();
+  }, [costApi, assetId, period, scope, kind]);
 
   const children = useMemo(
     () => assets.tree.children(assetId),
@@ -112,65 +165,72 @@ export function AssetCostSection({
     () => [assetId, ...children.map((child) => child.id)],
     [assetId, children],
   );
-  const loaded = state.kind === "loaded" ? state : null;
-  const readout = useMemo(
-    () => loaded && costReadout(loaded.view.cost),
-    [loaded],
-  );
-  const groups = useMemo(
-    () =>
-      loaded &&
-      rollupGroups({
-        orders: loaded.view.orders,
-        period: loaded.period,
-        timeZone,
-        labourShown: !loaded.view.cost.excludes_labour,
-        scopeOf: (id) =>
-          branchOf(
-            assetId,
-            id,
-            assets.tree.parents(id).map((row) => row.id),
-          ),
-        selfId: assetId,
-      }),
-    [loaded, timeZone, assetId, assets.tree],
-  );
-  const totals = useMemo(
-    () => groups && scopeTotals(groups, scopes),
-    [groups, scopes],
-  );
-  const kind = readout ? activeKind(selected, readout) : null;
   const nameOf = (id: string) => assets.tree.get(id)?.name ?? "";
-  const ledger =
-    groups && loaded
+  const pages = ledger.kind === "loaded" ? ledger : null;
+  const view =
+    pages && cost.kind === "loaded"
       ? rollupView({
-          groups,
-          filter: { scope, kind },
-          shown,
+          groups: pages.groups,
+          more: pages.more,
+          lines: pages.lines,
+          anyLines: anyCostLines(cost.cost),
+          filter: pages.filter,
           timeZone,
-          period: loaded.period,
-          scopeName: scope === null ? null : nameOf(scope),
+          period,
+          scopeName:
+            pages.filter.scope === null ? null : nameOf(pages.filter.scope),
         })
       : null;
+  const failed = cost.kind === "failed" || ledger.kind === "failed";
+  const loading = cost.kind === "loading" || ledger.kind === "loading";
   const excluding = readout?.excludesLabour === true;
   const periodName = words.periods[periodId];
 
+  const showMore = () => {
+    const controller = reads.current;
+    if (!controller || !pages || pages.cursor === null || pages.reading) return;
+    setLedger({ ...pages, reading: true });
+    void costApi
+      .assetCostLines(
+        assetId,
+        period,
+        { ...pages.filter, cursor: pages.cursor },
+        controller.signal,
+      )
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (!result.ok) return setLedger({ kind: "failed" });
+        const next = pagesOf(result.value);
+        setLedger((was) =>
+          was.kind === "loaded"
+            ? {
+                ...was,
+                ...next,
+                groups: [...was.groups, ...next.groups],
+                reading: false,
+              }
+            : was,
+        );
+      });
+  };
   const choosePeriod = (next: CostPeriodId) => {
     if (next === periodId) return;
     setPeriodId(next);
-    setState({ kind: "loading" });
-    setShown(ROLLUP_PAGE);
+    setCost({ kind: "loading" });
+    setLedger({ kind: "loading" });
+    setTotals(null);
     setOpen(new Set());
   };
   const chooseScope = (next: string | null) => {
     setScope(next);
-    setShown(ROLLUP_PAGE);
+    setLedger({ kind: "loading" });
+  };
+  const chooseKind = (next: CostKindId | null) => {
+    setSelected(next);
+    setLedger({ kind: "loading" });
   };
   // `All` and the chip clear the kind only; the asset scope stays.
-  const clearKind = () => {
-    setSelected(null);
-    setShown(ROLLUP_PAGE);
-  };
+  const clearKind = () => chooseKind(null);
   const toggleGroup = (key: string) =>
     setOpen((was) => {
       const next = new Set(was);
@@ -182,7 +242,7 @@ export function AssetCostSection({
     <section
       className="cost-section asset-cost"
       aria-labelledby={headingId}
-      aria-busy={state.kind === "loading"}
+      aria-busy={loading || pages?.reading === true}
     >
       <div className="asset-cost-head">
         <div className="asset-cost-heading">
@@ -209,14 +269,15 @@ export function AssetCostSection({
           ))}
         </fieldset>
       </div>
-      {state.kind === "failed" ? (
+      {failed ? (
         <div className="cost-failed" role="alert">
           <p>{words.loadFailed}</p>
           <button
             type="button"
             className="hum-btn hum-btn--secondary"
             onClick={() => {
-              setState({ kind: "loading" });
+              setCost({ kind: "loading" });
+              setLedger({ kind: "loading" });
               setTries((n) => n + 1);
             }}
           >
@@ -225,18 +286,15 @@ export function AssetCostSection({
         </div>
       ) : (
         <>
-          {state.kind === "loading" ? (
+          {loading ? (
             <p className="sr-only" role="status">
               {words.loading}
             </p>
           ) : null}
           <CostReadout
             readout={readout}
-            selected={kind}
-            onSelect={(next) => {
-              setSelected(toggledKind(kind, next));
-              setShown(ROLLUP_PAGE);
-            }}
+            selected={readout ? kind : null}
+            onSelect={(next) => chooseKind(toggledKind(kind, next))}
           />
           {children.length > 0 ? (
             <fieldset className="asset-cost-scopes">
@@ -259,7 +317,11 @@ export function AssetCostSection({
                       assets.assetTypes.get(row?.asset_type_id ?? "")
                         ?.drawing ?? null
                     }
-                    total={totals?.get(id) ?? null}
+                    total={
+                      totals === null
+                        ? null
+                        : (totals.get(id) ?? formatMoney("0"))
+                    }
                     excluding={excluding}
                     pressed={scope === id}
                     onPress={() => chooseScope(scope === id ? null : id)}
@@ -268,20 +330,20 @@ export function AssetCostSection({
               })}
             </fieldset>
           ) : null}
-          {ledger ? (
+          {view ? (
             <div className="cost-ledger">
-              {ledger.chip ? (
-                <CostFilter chip={ledger.chip} onClear={clearKind} />
+              {view.chip ? (
+                <CostFilter chip={view.chip} onClear={clearKind} />
               ) : null}
-              {ledger.empty ? (
-                <p className="cost-empty">{ledger.empty}</p>
+              {view.empty ? (
+                <p className="cost-empty">{view.empty}</p>
               ) : (
                 <>
                   <h3 className="asset-cost-ledger-head">
-                    {words.ledgerNewestFirst(ledger.lines)}
+                    {words.ledgerNewestFirst(view.lines)}
                   </h3>
                   <ul className="cost-days" aria-label={words.ledger}>
-                    {ledger.months.map((month) => (
+                    {view.months.map((month) => (
                       <li key={month.month} className="cost-day">
                         <h4 className="cost-day-head">{month.label}</h4>
                         <ul className="cost-rows">
@@ -299,11 +361,12 @@ export function AssetCostSection({
                       </li>
                     ))}
                   </ul>
-                  {ledger.more > 0 ? (
+                  {view.more > 0 ? (
                     <button
                       type="button"
                       className="hum-btn hum-btn--secondary asset-cost-more"
-                      onClick={() => setShown((n) => n + ROLLUP_PAGE)}
+                      disabled={pages?.reading === true}
+                      onClick={showMore}
                     >
                       {words.showMore}
                     </button>
@@ -371,7 +434,7 @@ function GroupRow({
   onToggle: () => void;
   onOpenWorkOrder: (id: string) => void;
 }) {
-  const code = group.workOrder.code ?? workOrdersCopy.codeOnUpload;
+  const { code } = group.workOrder;
   const [only] = group.lines;
   const single = group.lines.length === 1 ? only : undefined;
   const linesId = useId();

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { type ActorTx, createRecord, updateRecord, withActor } from "@hum/db";
-import type { Action } from "@hum/session";
+import type { Action, LateReason } from "@hum/session";
 import type { Pool } from "pg";
 import { actAs, heldList, mayDo, rolesAt, rolesOnWorkOrder } from "./access.ts";
 import { emitEvent } from "./events.ts";
@@ -138,7 +138,7 @@ async function lockMeter(
   // i18n-ignore: PostgreSQL row lock modes
   const lock = shared ? "SHARE" : "NO KEY UPDATE";
   const { rows } = await tx.client.query<Meter>(
-    `SELECT m.id,m.site_id,m.asset_id,m.name,m.unit,m.kind,m.flag_multiple
+    `SELECT m.id,m.site_id,m.asset_id,m.name,m.unit,m.kind,m.flag_multiple,m.created_at
      FROM meter m JOIN site s ON s.id=m.site_id JOIN person p ON p.organisation_id=s.organisation_id
      WHERE p.id=$1 AND m.site_id=$2 AND m.id=$3 AND m.deleted_at IS NULL AND s.deleted_at IS NULL
      FOR ${lock} OF m`,
@@ -335,7 +335,7 @@ export function createMetersService(pool: Pool) {
         const access = await assetAccess(tx, site, asset, "readSiteRecords");
         if ("error" in access) return access;
         const { rows } = await tx.client.query<Meter>(
-          `SELECT id,site_id,asset_id,name,unit,kind,flag_multiple FROM meter WHERE site_id=$1 AND asset_id=$2 AND deleted_at IS NULL ORDER BY id FOR SHARE`,
+          `SELECT id,site_id,asset_id,name,unit,kind,flag_multiple,created_at FROM meter WHERE site_id=$1 AND asset_id=$2 AND deleted_at IS NULL ORDER BY id FOR SHARE`,
           [site, asset],
         );
         const meters = [];
@@ -356,7 +356,32 @@ export function createMetersService(pool: Pool) {
         if (!meter) return missing;
         if (!mayDo(await rolesAt(tx.client, person, site), "readSiteRecords"))
           return denied;
-        return readMeterHistory(tx.client, meter, new Date());
+        const history = {
+          ...(await readMeterHistory(tx.client, meter, new Date())),
+          // Meter-based PM links arrive in #519.
+          pm_plans: [],
+        };
+        if (!history.readings.length) return { ...history, readings: [] };
+        const { rows } = await tx.client.query<{
+          record_id: string;
+          late_reason: LateReason;
+        }>(
+          `SELECT DISTINCT ON (record_id) record_id,late_reason FROM sync_conflict
+           WHERE site_id=$1 AND table_name='meter_reading' AND route='review_queue'
+             AND deleted_at IS NULL AND record_id=ANY($2::uuid[])
+           ORDER BY record_id,sync_seq DESC`,
+          [site, history.readings.map((reading) => reading.id)],
+        );
+        const late = new Map(
+          rows.map((row) => [row.record_id, row.late_reason]),
+        );
+        return {
+          ...history,
+          readings: history.readings.map((reading) => ({
+            ...reading,
+            late_reason: late.get(reading.id) ?? null,
+          })),
+        };
       }),
     save: (
       person: string,

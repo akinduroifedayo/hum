@@ -1,4 +1,8 @@
 import {
+  type AssetCostGroup,
+  type AssetCostLines,
+  type AssetCostLinesQuery,
+  type AssetCostScope,
   type CategoryChange,
   type CategoryCorrection,
   type CostKind,
@@ -12,7 +16,6 @@ import {
   type PeriodCost,
   parseOtherCostCategories,
   SessionViewError,
-  type WorkOrder,
   type WorkOrderCost,
   type WorkOrderLabour,
 } from "@hum/session";
@@ -21,7 +24,7 @@ import * as api from "./api-call.ts";
 // A work order's cost (#416; Labour and other cost rules 5 to 7): its four
 // kinds, its labour lines and its other cost lines, as one reader may see them.
 // An asset's cost over a period rolls up its work orders and its children's
-// (rule 6).
+// (rule 6), with its lines a page at a time (#568).
 
 export type CostError = { error: "not_found" } | { error: "role_refused" };
 const OTHER_COST_ERRORS = [
@@ -102,6 +105,13 @@ export interface CostApi {
     input: CategoryCorrection,
   ): Promise<TimeCategoryResult>;
   assetCost(id: string, period: CostPeriod): Promise<CostResult<PeriodCost>>;
+  /** One page of the asset's ledger; `cursor` is the last page's `next_cursor`. */
+  assetCostLines(
+    id: string,
+    period: CostPeriod,
+    query: AssetCostLinesQuery,
+    signal: AbortSignal,
+  ): Promise<CostResult<AssetCostLines>>;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -404,6 +414,67 @@ export function parseOtherCosts(body: unknown): WorkOrderOtherCosts | null {
   };
 }
 
+function costScopeOf(value: unknown): AssetCostScope | null {
+  if (!isObject(value) || !isText(value.asset_id) || !isMoney(value.total))
+    return null;
+  return { asset_id: value.asset_id, total: value.total };
+}
+
+function costGroupOf(value: unknown): AssetCostGroup | null {
+  if (
+    !isObject(value) ||
+    !isText(value.key) ||
+    !isText(value.at) ||
+    !isText(value.scope) ||
+    !isText(value.asset_id) ||
+    !isMoney(value.amount)
+  )
+    return null;
+  const order = value.work_order;
+  if (!isObject(order) || !isText(order.id) || !isText(order.code)) return null;
+  const base = {
+    key: value.key,
+    at: value.at,
+    scope: value.scope,
+    asset_id: value.asset_id,
+    work_order: { id: order.id, code: order.code },
+    amount: value.amount,
+  };
+  // Hum sends labour lines only to readers who may see their money (rule 7).
+  if (value.kind === "labour" && isCount(value.hours_ms)) {
+    const lines = listOf(value.lines, (item) => labourLineOf(item, true));
+    return (
+      lines && { ...base, kind: "labour", hours_ms: value.hours_ms, lines }
+    );
+  }
+  if (value.kind === "other" && value.hours_ms === null) {
+    const lines = listOf(value.lines, otherCostLineOf);
+    return lines && { ...base, kind: "other", hours_ms: null, lines };
+  }
+  return null;
+}
+
+/** The answer of `GET /api/assets/:id/cost/lines`. */
+export function parseAssetCostLines(body: unknown): AssetCostLines | null {
+  if (
+    !isObject(body) ||
+    !isCount(body.lines) ||
+    !isCount(body.more) ||
+    !isTextOrNull(body.next_cursor)
+  )
+    return null;
+  const scopes = listOf(body.scopes, costScopeOf);
+  const groups = listOf(body.groups, costGroupOf);
+  if (!scopes || !groups) return null;
+  return {
+    scopes,
+    groups,
+    lines: body.lines,
+    more: body.more,
+    next_cursor: body.next_cursor,
+  };
+}
+
 function parsed<T>(read: (body: unknown) => T | null) {
   return (body: unknown): T => {
     const value = read(body);
@@ -464,6 +535,16 @@ export function createCostApi(fetchImpl: api.Fetch = api.humFetch): CostApi {
         { method: "GET" },
         parsed(parseAssetCost),
       ),
+    assetCostLines: (id, period, query, signal) => {
+      const params = new URLSearchParams({ from: period.from, to: period.to });
+      for (const [name, value] of Object.entries(query))
+        if (value !== null) params.set(name, value);
+      return call(
+        `/api/assets/${encodeURIComponent(id)}/cost/lines?${params}`,
+        { method: "GET", signal },
+        parsed(parseAssetCostLines),
+      );
+    },
   };
 }
 
@@ -484,54 +565,4 @@ export async function loadWorkOrderCost(
     ok: true,
     value: { cost: cost.value, labour: labour.value, other: other.value },
   };
-}
-
-/** One work order under an asset, with the lines its cost comes from. */
-export interface AssetCostOrder {
-  order: Pick<WorkOrder, "id" | "code" | "asset_id">;
-  labour: WorkOrderLabour;
-  other: OtherCostLine[];
-}
-
-/** Everything the asset's Cost section shows. */
-export interface AssetCostView {
-  cost: PeriodCost;
-  orders: AssetCostOrder[];
-}
-
-/**
- * The asset's period cost, then each of its tree's work orders' lines (Hum
- * has no asset ledger read, so the lines come one work order at a time). A
- * period with no work order in it reads no lines. Any failed read fails the
- * whole view, so no partial money shows.
- */
-export async function loadAssetCost(
-  costApi: CostApi,
-  workOrders: () => Promise<
-    { ok: true; value: readonly AssetCostOrder["order"][] } | { ok: false }
-  >,
-  assetId: string,
-  period: CostPeriod,
-): Promise<{ ok: true; value: AssetCostView } | { ok: false }> {
-  const [cost, list] = await Promise.all([
-    costApi.assetCost(assetId, period),
-    workOrders(),
-  ]);
-  if (!cost.ok || !list.ok) return { ok: false };
-  if (cost.value.work_orders === 0)
-    return { ok: true, value: { cost: cost.value, orders: [] } };
-  const orders = await Promise.all(
-    list.value.map(async (order): Promise<AssetCostOrder | null> => {
-      const [labour, other] = await Promise.all([
-        costApi.workOrderLabour(order.id),
-        costApi.otherCosts(order.id),
-      ]);
-      return labour.ok && other.ok
-        ? { order, labour: labour.value, other: other.value.lines }
-        : null;
-    }),
-  );
-  const read = orders.filter((o): o is AssetCostOrder => o !== null);
-  if (read.length !== orders.length) return { ok: false };
-  return { ok: true, value: { cost: cost.value, orders: read } };
 }

@@ -657,6 +657,18 @@ export class DeviceStore {
   discard(changeId: string): string {
     return this.db.transaction(() => {
       const { change } = this.refusedEntry(changeId);
+      if (
+        change.table === "request" &&
+        change.op === "create" &&
+        change.made_offline
+      ) {
+        this.db.run(
+          `UPDATE media_file SET state = 'gone', failure = 'request_discarded'
+           WHERE record_table = 'request' AND record_id = ? AND site_id = ?
+             AND state IN ('sending', 'failed')`,
+          [change.record_id, change.site_id],
+        );
+      }
       return this.enqueue(
         "discard",
         change.table,
@@ -960,7 +972,13 @@ export class DeviceStore {
     );
   }
 
-  /** Forgets a verified file's copy once it is deleted: it reads from Hum from now on (#282). */
+  discardedReportCopies(): { media_id: string; path: string }[] {
+    return this.db.all<{ media_id: string; path: string }>(
+      "SELECT media_id, path FROM media_file WHERE failure = 'request_discarded' AND path <> '' ORDER BY rowid",
+    );
+  }
+
+  /** Forgets a local copy once the file was deleted; a verified file reads from Hum from now on (#282). */
   copyDeleted(mediaId: string): void {
     this.db.transaction(() => {
       this.db.run(
@@ -971,7 +989,7 @@ export class DeviceStore {
         [mediaId, mediaId],
       );
       this.db.run(
-        "UPDATE media_file SET path = '' WHERE media_id = ? AND state = 'verified'",
+        "UPDATE media_file SET path = '' WHERE media_id = ? AND (state = 'verified' OR failure = 'request_discarded')",
         [mediaId],
       );
     });
@@ -1498,10 +1516,26 @@ export class DeviceStore {
       this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM sync_redownload WHERE site_id = ?", [site_id]);
     }
-    // Answered changes are kept on the server; unsent ones stay until answered.
+    // A refused offline report and its photos stay on this phone until the
+    // sender discards them, even after they lose the site (#287).
     this.db.run(
-      `DELETE FROM outbox WHERE state = 'sent' AND json_extract(change, '$.site_id')
-         NOT IN (SELECT value FROM json_each(?))`,
+      `DELETE FROM outbox AS detached
+       WHERE state = 'sent' AND json_extract(change, '$.site_id')
+         NOT IN (SELECT value FROM json_each(?))
+       AND NOT EXISTS (
+         SELECT 1 FROM outbox AS report
+         WHERE report.table_name = 'request'
+           AND json_extract(report.change, '$.op') = 'create'
+           AND json_extract(report.change, '$.made_offline') = 1
+           AND json_extract(report.receipt, '$.outcome') = 'refused'
+           AND (
+             detached.seq = report.seq
+             OR (detached.table_name = 'media'
+               AND json_extract(detached.receipt, '$.outcome') = 'refused'
+               AND json_extract(detached.change, '$.fields.request_id') = report.record_id
+               AND json_extract(detached.change, '$.site_id') = json_extract(report.change, '$.site_id'))
+           )
+       )`,
       [JSON.stringify(sites)],
     );
   }

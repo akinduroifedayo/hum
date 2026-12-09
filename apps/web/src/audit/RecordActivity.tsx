@@ -89,11 +89,12 @@ export function useRecordActivity(
   recordId: string,
   label: string,
   enabled = true,
+  initialKind: string | null = null,
 ): RecordActivityState | null {
   const context = useContext(AuditContext);
   const allowed =
     enabled && context !== null && maySeeActivity(context.session);
-  const [kind, setKind] = useState<string | null>(null);
+  const [kind, setKind] = useState<string | null>(initialKind);
   const [state, dispatch] = useReducer(trailReducer, EMPTY_TRAIL);
   const [allCount, setAllCount] = useState<{
     key: string;

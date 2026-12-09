@@ -90,6 +90,8 @@ export interface AssetRow extends TreeAsset {
   downtime?: AssetDowntime | null;
   /** The photo a person picked (#298); null shows the type's icon. Left out by older servers. */
   main_photo?: MainPhoto | null;
+  /** At least one reading on this asset is waiting to be checked. */
+  has_reading_to_check?: boolean;
 }
 
 /** What `GET /api/sites/:siteId/assets` answers: every live asset, flat and slim. */
@@ -403,6 +405,14 @@ export function parseAssetRow(body: unknown, path = "asset"): AssetRow {
       : {}),
     ...(body.main_photo !== undefined
       ? { main_photo: mainPhotoOf(body.main_photo) }
+      : {}),
+    ...(body.has_reading_to_check !== undefined
+      ? {
+          has_reading_to_check: bool(
+            body.has_reading_to_check,
+            `${path}.has_reading_to_check`,
+          ),
+        }
       : {}),
   };
 }

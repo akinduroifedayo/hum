@@ -513,6 +513,7 @@ export const mobile = {
   "mobile.assets.DowntimePanel.DowntimeForm.label.2": "Save downtime",
   "mobile.assets.MainPhotoScreen.MainPhotoScreen.leading.label": "Cancel",
   "mobile.assets.MainPhotoScreen.MainPhotoScreen.meta": "Version {number}",
+  "mobile.assets.MainPhotoScreen.MainPhotoScreen.photo": "Photo {number}",
   "mobile.assets.NameplatePanel.notReadReason.cut_off": "it’s cut off",
   "mobile.assets.NameplatePanel.notReadReason.glare": "glare covers it",
   "mobile.assets.NameplatePanel.notReadReason.covered": "something covers it",
@@ -3823,6 +3824,10 @@ export const mobile = {
   "mobile.requests.mine.empty": "Your sent requests appear here.",
   "mobile.requests.mine.thisLabel": "This label",
   "mobile.requests.mine.unread": "Unread update",
+  "mobile.requests.mine.labelPaused":
+    "Requests from this label are paused. Tell your supervisor or the maintenance team.",
+  "mobile.requests.mine.labelRefused":
+    "Hum couldn’t take this request from this label. Your words and photos are still here until you discard them.",
   "mobile.requests.mine.linkedStatus": "Work order status: {status}",
   "mobile.requests.mine.edit": "Edit what's wrong",
   "mobile.requests.mine.description": "What's wrong?",

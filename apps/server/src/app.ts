@@ -57,6 +57,7 @@ import {
   parseCloseOutChanges,
   parseCloseOutCommand,
   parseCloseOutSettingInput,
+  parseCostLinesQuery,
   parseDowntimeCommand,
   parseFlagCommand,
   parseHoldCommand,
@@ -183,7 +184,15 @@ import {
   pictureSizeOf,
 } from "./picture-rendition.ts";
 import type { createPmsService } from "./pms.ts";
-import { isPushMode, type PushError, type PushService } from "./push.ts";
+import {
+  isPushMode,
+  PUSH_LOG_PAGE_MAX,
+  PUSH_LOG_PAGE_SIZE,
+  type PushError,
+  type PushLogStatus,
+  type PushService,
+  pushLogStatuses,
+} from "./push.ts";
 import type { createRequestSuggestions } from "./request-suggestions.ts";
 import {
   DEVICE_COOKIE,
@@ -2992,6 +3001,21 @@ export function createApp({
       return "error" in result ? labourError(c, result) : c.json(result);
     });
 
+    app.get("/api/assets/:id/cost/lines", async (c) => {
+      const req = await labourRequest(c, "id");
+      if ("answer" in req) return req.answer;
+      const period = parseCostPeriod(c.req.query());
+      const query = parseCostLinesQuery(c.req.query());
+      if (!period || !query) return c.json({ error: "bad_request" }, 400);
+      const result = await labour.assetCostLines(
+        req.personId,
+        req.id,
+        period,
+        query,
+      );
+      return "error" in result ? labourError(c, result) : c.json(result);
+    });
+
     app.get("/api/locations/:id/cost", async (c) => {
       const req = await labourRequest(c, "id");
       if ("answer" in req) return req.answer;
@@ -3535,6 +3559,32 @@ export function createApp({
       )
         return c.json({ error: "bad_request" }, 400);
       const result = await push.setMode(who.identity.person_id, mode);
+      return "error" in result ? answer(c, result) : c.json(result);
+    });
+
+    // The delivery log (rule 11), for whoever picks the mode.
+    app.get("/api/push/log", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const limit = c.req.query("limit") ?? String(PUSH_LOG_PAGE_SIZE);
+      const personId = c.req.query("person_id") ?? null;
+      const status = c.req.query("status") ?? null;
+      if (
+        !/^\d{1,3}$/.test(limit) ||
+        Number(limit) < 1 ||
+        Number(limit) > PUSH_LOG_PAGE_MAX ||
+        (personId !== null && !UUID.test(personId)) ||
+        (status !== null &&
+          !(pushLogStatuses as readonly string[]).includes(status))
+      )
+        return c.json({ error: "bad_request" }, 400);
+      const result = await push.log(who.identity.person_id, {
+        before: c.req.query("before") ?? null,
+        limit: Number(limit),
+        person_id: personId?.toLowerCase() ?? null,
+        status: status as PushLogStatus | null,
+      });
       return "error" in result ? answer(c, result) : c.json(result);
     });
   }

@@ -1,10 +1,6 @@
+import { COST_KINDS, type CostKindId } from "@hum/session";
 import { costCopy as words } from "../cost-copy.ts";
-import {
-  COST_KINDS,
-  type CostKindId,
-  type CostTile,
-  type CostReadout as Readout,
-} from "../cost-model.ts";
+import type { CostTile, CostReadout as Readout } from "../cost-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 

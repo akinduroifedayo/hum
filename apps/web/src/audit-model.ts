@@ -629,6 +629,7 @@ export function isLongValue(value: string | null): boolean {
 const recordIcons: Record<AuditTable, IconId> = {
   request: "note",
   asset: "motor",
+  meter_reading: "reading",
   location: "pin",
   asset_type: "cube",
   site: "building",

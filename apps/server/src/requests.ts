@@ -3,6 +3,7 @@ import {
   type ActorTx,
   createRecord,
   type RecordFields,
+  setAuditContext,
   updateRecord,
   withActor,
 } from "@hum/db";
@@ -28,6 +29,7 @@ import {
   type RequestSent,
   type RequestState,
   type RequestStatus,
+  requestDescriptionProblem,
   type SiteRequest,
   type SiteRequestSettings,
   type TriageDecision,
@@ -219,12 +221,18 @@ interface LabelRow extends SiteRequestSettings {
 }
 
 /** The live record a label names, with its site's request settings. */
-async function labelRow(db: Db, ref: LabelRef): Promise<LabelRow | null> {
+async function labelRow(
+  db: Db,
+  ref: LabelRef,
+  offlineSite?: string,
+): Promise<LabelRow | null> {
   const asset = ref.kind === "asset";
   const place = asset ? "r.location_id" : "r.id AS location_id";
   const picture = asset
     ? "r.main_photo IS NOT NULL AS has_photo, t.id IS NOT NULL AS typed, t.drawing"
     : "false AS has_photo, false AS typed, NULL::text AS drawing";
+  // i18n-ignore: SQL predicate
+  const activeAsset = asset ? "AND r.state <> 'retired'" : "";
   const res = await db.query<LabelRow>(
     `SELECT r.id::text, r.site_id::text, s.name AS site_name, s.time_zone,
             r.name, ${asset ? "NULL::text" : "r.name_message_key"} AS name_message_key, r.code, ${place}, r.parent_id::text, r.requests_paused,
@@ -233,8 +241,9 @@ async function labelRow(db: Db, ref: LabelRef): Promise<LabelRow | null> {
      FROM ${asset ? "asset" : "location"} r
      JOIN site s ON s.id = r.site_id
      ${asset ? "LEFT JOIN asset_type t ON t.id = r.asset_type_id" : ""}
-     WHERE r.id = $1::uuid AND r.deleted_at IS NULL AND s.deleted_at IS NULL`,
-    [ref.id],
+     WHERE r.id = $1::uuid AND r.deleted_at IS NULL AND s.deleted_at IS NULL
+     ${offlineSite === undefined ? "" : `AND r.site_id = $2::uuid ${activeAsset} FOR SHARE OF r`}`,
+    offlineSite === undefined ? [ref.id] : [ref.id, offlineSite],
   );
   const row = res.rows[0];
   if (row) row.name = recordText(row.name_message_key, row.name);
@@ -388,6 +397,129 @@ function refusal(err: unknown): string | null {
     : null;
 }
 
+function insertRequest(
+  tx: ActorTx,
+  input: Pick<NewRequest, "id" | "description">,
+  place: Pick<LabelRow, "site_id" | "location_id">,
+  ref: LabelRef,
+  hashes: { token: string; device: string; address: string },
+): Promise<RecordFields> {
+  return createRecord(tx, "request", {
+    id: input.id,
+    site_id: place.site_id,
+    asset_id: ref.kind === "asset" ? ref.id : null,
+    location_id: place.location_id,
+    description: input.description,
+    token_hash: sha256Hex(hashes.token),
+    device_hash: hashes.device,
+    ip_hash: hashes.address,
+  });
+}
+
+const offlineDevice = (key: string, person: string) =>
+  keyedHash(key, "offline-request-device", person);
+
+type OfflineRequestResult =
+  | { record: Pick<RecordFields, "version" | "field_versions"> }
+  | {
+      error:
+        | "not_allowed"
+        | "request_description_invalid"
+        | "request_paused"
+        | "request_place_missing";
+    };
+
+/** Writes a queued report as the authenticated actor, inside sync's savepoint. */
+export async function sendOfflineRequest(
+  tx: ActorTx,
+  siteId: string,
+  id: string,
+  fields: { description?: unknown; label_token?: unknown },
+): Promise<OfflineRequestResult> {
+  const held = await rolesAt(tx.client, tx.actor, siteId);
+  if (!held.site.includes("Requester") || mayDo(held, "readSiteRecords"))
+    return { error: "not_allowed" };
+  const site = await tx.client.query(
+    `SELECT 1 FROM site s
+     WHERE s.id = $2 AND s.request_sign_in_required AND ${siteVisibleTo("$1")}`,
+    [tx.actor, siteId],
+  );
+  if (!site.rows.length) return { error: "not_allowed" };
+
+  const ref =
+    typeof fields.label_token === "string"
+      ? parseLabelToken(fields.label_token)
+      : null;
+  if (!ref) return { error: "request_place_missing" };
+  const { description } = fields;
+  if (
+    typeof description !== "string" ||
+    description !== description.trim() ||
+    requestDescriptionProblem(description) !== null
+  )
+    return { error: "request_description_invalid" };
+
+  const key = await installKey(tx.client);
+  const device = offlineDevice(key, tx.actor);
+  await lock(tx, `request-id:${id}`);
+  // The sync payload retains the submitted words after the sender edits them.
+  const existing = await tx.client.query<
+    Pick<RecordFields, "version" | "field_versions"> & { same: boolean }
+  >(
+    `SELECT r.version, r.field_versions,
+            (r.created_by = $2 AND r.site_id = $3 AND r.device_hash = $4
+             AND r.deleted_at IS NULL AND r.asset_id IS NOT DISTINCT FROM $5::uuid
+             AND ($5::uuid IS NOT NULL OR r.location_id = $6::uuid)
+             AND EXISTS (SELECT 1 FROM sync_change ch WHERE ch.table_name = 'request'
+                         AND ch.record_id = r.id AND ch.person_id = r.created_by
+                         AND ch.site_id = r.site_id AND ch.outcome = 'applied'
+                         AND ch.payload ->> 'op' = 'create'
+                         AND ch.payload -> 'fields' ->> 'description' = $7)) AS same
+     FROM request r WHERE r.id = $1`,
+    [
+      id,
+      tx.actor,
+      siteId,
+      device,
+      ref.kind === "asset" ? ref.id : null,
+      ref.id,
+      description,
+    ],
+  );
+  const prior = existing.rows[0];
+  if (prior) return prior.same ? { record: prior } : { error: "not_allowed" };
+
+  await lock(tx, `request-label:${ref.kind}:${ref.id}`);
+  const place = await labelRow(tx.client, ref, siteId);
+  if (!place) return { error: "request_place_missing" };
+  if (place.requests_paused) return { error: "request_paused" };
+
+  // These hashes count toward the hourly budgets. Queued reports bypass
+  // admission limits, and a session supplies no sender address for them.
+  const address = keyedHash(key, "offline-request-address", tx.actor);
+  await setAuditContext(tx, { role: { role: "Requester", company: false } });
+  try {
+    const record = await insertRequest(tx, { id, description }, place, ref, {
+      token: tokenFor(key, id),
+      device,
+      address,
+    });
+    await emitEvent(tx, { kind: "request_waiting", siteId, recordId: id });
+    return { record };
+  } catch (err) {
+    // The caller rolls back the savepoint before recording the refusal.
+    const code = refusal(err);
+    if (code === "request_paused" || code === "request_place_missing")
+      return { error: code };
+    if (
+      code === "request_sign_in_required" ||
+      (err instanceof pg.DatabaseError && err.code === "23505")
+    )
+      return { error: "not_allowed" };
+    throw err;
+  }
+}
+
 interface PhotoRow {
   id: string;
   site_id: string;
@@ -507,14 +639,19 @@ export function createRequestsService({
       description: string;
       asset_id: string | null;
       location_id: string;
+      created_by: string;
+      device_hash: string;
     }>(
-      "SELECT token_hash, description, asset_id::text, location_id::text FROM request WHERE id = $1",
+      `SELECT token_hash, description, asset_id::text, location_id::text, created_by, device_hash
+       FROM request WHERE id = $1`,
       [input.id],
     );
     const row = found.rows[0];
     if (!row) return null;
     const token = tokenFor(key, input.id);
     const same =
+      // Only a public send can replay through the public receipt path.
+      row.device_hash !== offlineDevice(key, row.created_by) &&
       row.token_hash === sha256Hex(token) &&
       row.description === input.description &&
       (ref.kind === "asset"
@@ -615,16 +752,7 @@ export function createRequestsService({
       const token = tokenFor(key, input.id);
       try {
         await tx.client.query("SAVEPOINT request_send");
-        await createRecord(tx, "request", {
-          id: input.id,
-          site_id: row.site_id,
-          asset_id: ref.kind === "asset" ? ref.id : null,
-          location_id: row.location_id,
-          description: input.description,
-          token_hash: sha256Hex(token),
-          device_hash: device,
-          ip_hash: address,
-        });
+        await insertRequest(tx, input, row, ref, { token, device, address });
         for (const photo of input.photos)
           await createRecord(tx, "media", {
             id: photo.id,

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   createCostApi,
-  loadAssetCost,
   loadWorkOrderCost,
   parseAssetCost,
+  parseAssetCostLines,
   parseOtherCosts,
   parseWorkOrderCost,
   parseWorkOrderLabour,
@@ -404,74 +404,88 @@ describe("asset cost", () => {
     assert.equal(parseAssetCost({ ...managerAsset, direct: null }), null);
     assert.equal(parseAssetCost({ ...managerAsset, work_orders: -1 }), null);
   });
+});
 
-  const order = { id: ORDER, code: "WO-1039", asset_id: ASSET };
-  const orderRoutes = {
-    [`/api/work-orders/${ORDER}/labour`]: {
-      status: 200,
-      body: {
-        currency: "USD",
-        lines: [labourLine],
-        total_ms: 9_000_000,
-        total_cost: "112.50",
-        excludes_labour: false,
-      },
-    },
-    [`/api/work-orders/${ORDER}/other-costs`]: {
-      status: 200,
-      body: { currency: "USD", lines: [otherLine], may: {} },
-    },
+describe("asset cost lines", () => {
+  const CHILD = "00000000-0000-4000-8000-0000000000e2";
+  const linesPath = `/api/assets/${ASSET}/cost/lines`;
+  const base = {
+    at: labourLine.started_at,
+    scope: CHILD,
+    asset_id: CHILD,
+    work_order: { id: ORDER, code: "WO-1039" },
   };
+  // The client keeps `no_rate` only when it is true.
+  const { no_rate, ...seenLine } = labourLine;
+  const page = {
+    scopes: [
+      { asset_id: ASSET, total: "0.00" },
+      { asset_id: CHILD, total: "152.50" },
+    ],
+    groups: [
+      {
+        ...base,
+        key: `${ORDER}:labour`,
+        kind: "labour",
+        amount: "112.50",
+        hours_ms: 9_000_000,
+        lines: [seenLine],
+      },
+      {
+        ...base,
+        key: `${ORDER}:other`,
+        kind: "other",
+        at: otherLine.recorded_at,
+        amount: "40.00",
+        hours_ms: null,
+        lines: [otherLine],
+      },
+    ],
+    lines: 12,
+    more: 10,
+    next_cursor: `1796652000000~${ORDER}:other`,
+  };
+  const signal = new AbortController().signal;
 
-  it("loads the period cost and each work order's lines", async () => {
+  it("reads a page under the filters, and the next from its cursor", async () => {
+    const first = `${linesPath}?from=2026-01-01&to=2026-12-08&scope=${CHILD}&kind=other`;
+    const next = `${linesPath}?from=2026-01-01&to=2026-12-08&cursor=1796652000000%7E${ORDER}%3Aother`;
     const { api, sent } = server({
-      [assetPath]: { status: 200, body: managerAsset },
-      ...orderRoutes,
-    });
-    const result = await loadAssetCost(
-      api,
-      async () => ({ ok: true, value: [order] }),
-      ASSET,
-      PERIOD,
-    );
-    assert.equal(result.ok, true);
-    if (result.ok) {
-      assert.equal(result.value.cost.total, "152.50");
-      assert.equal(result.value.orders[0]?.order.code, "WO-1039");
-      assert.equal(result.value.orders[0]?.labour.lines.length, 1);
-      assert.equal(result.value.orders[0]?.other.length, 1);
-    }
-    assert.equal(sent.length, 3);
-  });
-
-  it("reads no lines for a period with no work order in it", async () => {
-    const { api, sent } = server({
-      [assetPath]: { status: 200, body: { ...managerAsset, work_orders: 0 } },
-    });
-    const result = await loadAssetCost(
-      api,
-      async () => ({ ok: true, value: [order] }),
-      ASSET,
-      PERIOD,
-    );
-    assert.deepEqual(result.ok && result.value.orders, []);
-    assert.deepEqual(sent, [assetPath]);
-  });
-
-  it("fails the whole view when any read fails", async () => {
-    const { api } = server({
-      [assetPath]: { status: 200, body: managerAsset },
-      [`/api/work-orders/${ORDER}/labour`]: orderRoutes[
-        `/api/work-orders/${ORDER}/labour`
-      ] as { status: number; body: unknown },
-    });
-    const list = async () => ({ ok: true as const, value: [order] });
-    assert.deepEqual(await loadAssetCost(api, list, ASSET, PERIOD), {
-      ok: false,
+      [first]: { status: 200, body: page },
+      [next]: { status: 200, body: { ...page, more: 0, next_cursor: null } },
     });
     assert.deepEqual(
-      await loadAssetCost(api, async () => ({ ok: false }), ASSET, PERIOD),
-      { ok: false },
+      await api.assetCostLines(
+        ASSET,
+        PERIOD,
+        { scope: CHILD, kind: "other", cursor: null },
+        signal,
+      ),
+      { ok: true, value: page },
     );
+    const last = await api.assetCostLines(
+      ASSET,
+      PERIOD,
+      { scope: null, kind: null, cursor: page.next_cursor },
+      signal,
+    );
+    assert.equal(last.ok && last.value.next_cursor, null);
+    assert.deepEqual(sent, [first, next]);
+  });
+
+  it("refuses lines that don't read", () => {
+    assert.deepEqual(parseAssetCostLines(page), page);
+    const [labour, other] = page.groups;
+    for (const broken of [
+      { ...page, next_cursor: 4 },
+      { ...page, more: -1 },
+      { ...page, scopes: [{ asset_id: ASSET, total: "lots" }] },
+      { ...page, groups: [{ ...labour, hours_ms: null }] },
+      { ...page, groups: [{ ...other, hours_ms: 0 }] },
+      { ...page, groups: [{ ...other, kind: "parts" }] },
+      { ...page, groups: [{ ...other, work_order: { id: ORDER } }] },
+      { ...page, groups: [{ ...other, lines: [labourLine] }] },
+    ])
+      assert.equal(parseAssetCostLines(broken), null, JSON.stringify(broken));
   });
 });

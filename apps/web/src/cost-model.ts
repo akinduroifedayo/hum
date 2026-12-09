@@ -1,6 +1,8 @@
 import {
   type CategoryChange,
+  COST_KINDS,
   type CostKind,
+  type CostKindId,
   dayIn,
   hundredths,
   type OtherCostLine,
@@ -11,9 +13,6 @@ import { formatDuration } from "./work-order-hold-model.ts";
 
 // The Cost section's readout and ledger (#416, DESIGN.md "Labour and other
 // cost"). Nothing here is work-order-only: the asset roll-up reuses it.
-
-export const COST_KINDS = ["labour", "parts", "services", "other"] as const;
-export type CostKindId = (typeof COST_KINDS)[number];
 
 /** What a readout reads: a work order's cost and an asset's period cost alike. */
 export interface CostSummary {
