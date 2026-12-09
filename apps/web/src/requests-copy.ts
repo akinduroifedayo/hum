@@ -11,7 +11,7 @@ export function count(
   one: string,
   many = t("web.requests-copy.count", { one }),
 ): string {
-  return `${n} ${n === 1 ? one : many}`;
+  return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 }
 
 const MB = 1024 * 1024;
@@ -46,7 +46,7 @@ export const requestsCopy = {
   whatsWrongHint: t("web.requests-copy.requestsCopy.whatsWrongHint"),
   tooLong: (max: number, over: number) =>
     t("web.requests-copy.requestsCopy.tooLong.2", {
-      max,
+      max: max.toLocaleString("en-US"),
       countText: count(over, t("web.requests-copy.requestsCopy.tooLong")),
     }),
   send: t("web.requests-copy.requestsCopy.send"),

@@ -162,10 +162,10 @@ export const words = {
     too_long: (field: "title" | "note") =>
       field === "title"
         ? t("web.documents-copy.words.problems.too_long", {
-            MAX_DOCUMENT_TITLE,
+            MAX_DOCUMENT_TITLE: MAX_DOCUMENT_TITLE.toLocaleString("en-US"),
           })
         : t("web.documents-copy.words.problems.too_long.2", {
-            MAX_DOCUMENT_NOTE,
+            MAX_DOCUMENT_NOTE: MAX_DOCUMENT_NOTE.toLocaleString("en-US"),
           }),
   } satisfies Record<DocumentTextProblem, (field: "title" | "note") => string>,
 };
