@@ -52,7 +52,6 @@ import {
   unreadCount,
 } from "../inbox/notifications.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
-import { BackButton } from "../people/ui";
 import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
 import { tapPlan } from "../push/tap.ts";
@@ -62,6 +61,7 @@ import {
   type PhoneMyRequests,
 } from "../requests/MyRequests";
 import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
+import { BackControl, useBackStep } from "../sites/ui";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import { cancelReasonOf, noWorkOrdersOf } from "../work-orders/model.ts";
 import { assetWorkOf } from "../work-orders/store.ts";
@@ -179,25 +179,45 @@ function InboxBar({
   const { colors, platform, fontScale } = useShell();
   const status = useShellStatus();
   const { width } = useWindowDimensions();
+  const sync = pill ?? syncPill(status.sync);
   const layout = iconBarLayout({
     platform,
     fontScale,
     windowWidth: width,
     actions: false,
-    pillLabel: (pill ?? syncPill(status.sync)).label,
+    pillLabel: sync.label,
+  });
+  // iOS: the sync pill's suffix gives way first, then the back pill steps
+  // down, so neither crowds the bar (#717).
+  const fit = useBackStep({
+    parent: back,
+    title: null,
+    inset: screenMargin * 2,
+    sync,
+    trailing: null,
   });
   return (
-    <View style={[styles.inboxNavigation, { backgroundColor: background }]}>
-      <BackButton label={inboxCopy.backTo(back)} onPress={onBack} />
-      <HumText
-        type="body-large"
-        color={colors.textPrimary}
-        style={styles.fill}
-        accessibilityRole="header"
-      >
-        {back}
-      </HumText>
-      <BarPill fit={layout.pill} pill={pill} />
+    <View
+      style={[styles.inboxNavigation, { backgroundColor: background }]}
+      onLayout={fit.row.onLayout}
+    >
+      <BackControl label={back} step={fit.step} onPress={onBack} />
+      {/* iOS names the list in the back pill; Android's arrow carries no
+          words, so the Material 3 bar names it inline (#672 #673). */}
+      {platform === "ios" ? (
+        <View style={styles.fill} />
+      ) : (
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          style={styles.fill}
+          accessibilityRole="header"
+        >
+          {back}
+        </HumText>
+      )}
+      <BarPill fit={fit.pill ?? layout.pill} pill={pill} />
+      {fit.measure}
     </View>
   );
 }

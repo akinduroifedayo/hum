@@ -894,6 +894,7 @@ export const session = {
     "Priority 1 and on-the-spot Safety at any hour",
   "session.notificationSettings.back": "Back",
   "session.notificationSettings.loading": "Loading notification settings…",
+  "session.notificationSettings.loadingLabel": "Loading notification settings",
   "session.notificationSettings.loadFailed":
     "Notification settings didn’t load.",
   "session.notificationSettings.saveFailed":

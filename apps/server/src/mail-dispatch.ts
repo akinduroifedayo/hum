@@ -8,10 +8,20 @@ import {
   type MailMessage,
 } from "./mail-delivery.ts";
 import { openMailPassword, openMailPayload } from "./mail-setup-secret.ts";
-import type { MailSmtpSender } from "./smtp-test.ts";
+import { MAIL_SEND_DEADLINE_MS, type MailSmtpSender } from "./smtp-test.ts";
 
 const BATCH_SIZE = 16;
 const MINUTE = 60_000;
+/**
+ * How long a claim may stay `sent` before Hum treats it as cut off by a crash
+ * (#705). Each send's deadline starts before its claim transaction opens, so
+ * the claim's stamp (that transaction's start) is never earlier than the
+ * deadline's start, and a live process has let go of SMTP by stamp + deadline.
+ * The attempt count fences its late database write.
+ */
+export const MAIL_CLAIM_LEASE_MS = 10 * MINUTE;
+if (MAIL_SEND_DEADLINE_MS * 2 > MAIL_CLAIM_LEASE_MS)
+  throw new Error("The mail claim lease must outlast the send deadline.");
 
 export type DueMail = {
   id: string;
@@ -29,15 +39,49 @@ export function createMailDispatcher({
   maySend,
   send,
   now = () => new Date(),
+  sendDeadlineMs = MAIL_SEND_DEADLINE_MS,
 }: {
   pool: Pool;
   secretKey: Buffer;
   maySend: (mail: DueMail, db: PoolClient, now: Date) => Promise<boolean>;
   send: MailSmtpSender;
   now?: () => Date;
+  /** Tests shorten this; production keeps it well inside the lease. */
+  sendDeadlineMs?: number;
 }) {
   return {
     async dispatch(): Promise<void> {
+      // A claim still `sent` past its lease lost its process before SMTP
+      // answered. Show it as interrupted and send it again, unless the
+      // site's mail was turned off since. Each claim is settled under its
+      // site's lock, so turn-off is either already visible or comes after.
+      const { rows: stale } = await pool.query<{ id: string; site_id: string }>(
+        `SELECT d.id, d.site_id FROM mail_delivery d JOIN mail_queue q ON q.delivery_id = d.id
+         WHERE d.outcome = 'sent' AND q.next_attempt_at IS NOT NULL
+           AND d.last_attempt_at <= now() - make_interval(secs => $1)`,
+        [MAIL_CLAIM_LEASE_MS / 1000],
+      );
+      for (const claim of stale)
+        await withActor(pool, "mail", async ({ client }) => {
+          await lockSiteMail(client, claim.site_id);
+          await client.query(
+            `WITH interrupted AS (
+               UPDATE mail_delivery d SET outcome = 'failed', failure_reason = 'interrupted',
+                 may_have_left = true
+               FROM mail_queue q
+               WHERE d.id = $1 AND q.delivery_id = d.id AND d.outcome = 'sent'
+                 AND q.next_attempt_at IS NOT NULL
+                 AND d.last_attempt_at <= now() - make_interval(secs => $2)
+               RETURNING d.id, q.setting_id
+             )
+             UPDATE mail_queue q SET
+               next_attempt_at = CASE WHEN s.deleted_at IS NULL THEN now() END,
+               payload_ciphertext = CASE WHEN s.deleted_at IS NULL THEN q.payload_ciphertext END
+             FROM interrupted JOIN site_mail_setting s ON s.id = interrupted.setting_id
+             WHERE q.delivery_id = interrupted.id`,
+            [claim.id, MAIL_CLAIM_LEASE_MS / 1000],
+          );
+        });
       const { rows } = await pool.query<DueMail>(
         `SELECT d.id, d.site_id, d.event, d.recipient_person_id, d.recipient_address,
                 d.record_table, d.record_id
@@ -48,10 +92,17 @@ export function createMailDispatcher({
         [BATCH_SIZE],
       );
       for (const row of rows) {
+        // Started before the claim's transaction, whose start is the stamp
+        // the lease counts from: lock waits and checks spend the deadline too.
+        const signal = AbortSignal.timeout(sendDeadlineMs);
         const claim = await withActor(pool, "mail", async ({ client }) => {
           await lockSiteMail(client, row.site_id);
-          if (await maySend(row, client, now()))
+          if (await maySend(row, client, now())) {
+            // Spent waiting or checking: leave it due for the next pass
+            // rather than claim a send that has no time left.
+            if (signal.aborted) return null;
             return beginMailAttempt(client, row.site_id, row.id);
+          }
 
           // Keep any previous attempt visible, but clear the private queued message.
           await client.query(
@@ -71,6 +122,7 @@ export function createMailDispatcher({
           ...settings
         } = claim;
         let failure: Awaited<ReturnType<MailSmtpSender>>;
+        let sending = false;
         try {
           const message: MailMessage = JSON.parse(
             openMailPayload(secretKey, row.site_id, row.id, payload_ciphertext),
@@ -78,6 +130,7 @@ export function createMailDispatcher({
           const password = password_ciphertext
             ? openMailPassword(secretKey, row.site_id, password_ciphertext)
             : null;
+          sending = true;
           failure = await send({
             settings,
             password,
@@ -85,9 +138,10 @@ export function createMailDispatcher({
             subject: message.subject,
             text: message.text,
             html: message.html,
+            signal,
           });
         } catch {
-          failure = { reason: "send", code: null };
+          failure = { reason: "send", code: null, mayHaveLeft: sending };
         }
         const retryAt = new Date(
           now().getTime() + MINUTE * Math.min(60, 2 ** (attempt_count - 1)),

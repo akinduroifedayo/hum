@@ -44,11 +44,11 @@ export const holdReasonsCopy = {
   save: t("web.hold-reasons-copy.holdReasonsCopy.save"),
   saving: t("web.hold-reasons-copy.holdReasonsCopy.saving"),
   discard: t("web.hold-reasons-copy.holdReasonsCopy.discard"),
-  retry: t("web.hold-reasons-copy.holdReasonsCopy.retry"),
   savedToast: (siteName: string) =>
     t("web.hold-reasons-copy.holdReasonsCopy.savedToast", { siteName }),
+  loadingLabel: t("web.hold-reasons-copy.holdReasonsCopy.loadingLabel"),
+  loadOfflineBody: t("web.hold-reasons-copy.holdReasonsCopy.loadOfflineBody"),
   loadFailedTitle: t("web.hold-reasons-copy.holdReasonsCopy.loadFailedTitle"),
-  loadFailedBody: t("web.hold-reasons-copy.holdReasonsCopy.loadFailedBody"),
   offlineNote: t("web.hold-reasons-copy.holdReasonsCopy.offlineNote"),
   staleError: t("web.hold-reasons-copy.holdReasonsCopy.staleError"),
   reload: t("web.hold-reasons-copy.holdReasonsCopy.reload"),

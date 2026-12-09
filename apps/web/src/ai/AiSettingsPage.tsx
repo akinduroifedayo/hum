@@ -42,10 +42,13 @@ import {
 } from "../ai-model.ts";
 import { Field, PasswordInput, SheetNote } from "../auth/Field.tsx";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed, TryAgain } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
 import type { SitesApi } from "../sites-api.ts";
 import { sitesCopy } from "../sites-copy.ts";
+import { statesCopy } from "../states-copy.ts";
+import { loadFailureBody } from "../states-model.ts";
 import { RecordingSettings } from "./RecordingSettings.tsx";
 
 const skeletonRows = [0, 1, 2, 3, 4, 5];
@@ -362,22 +365,19 @@ export function AiSettingsPage({
           ) : null}
           {refused ? null : load.kind === "failed" && !view ? (
             <div className="sites-failed ai-failed">
-              <SheetNote
-                tone="neutral"
-                icon="wifi-off"
+              <LoadFailed
                 title={aiCopy.loadFailed}
-                body={online ? aiCopy.serverError : aiCopy.offlineBody}
-              />
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => {
+                body={
+                  loadFailureBody(online) === "server"
+                    ? statesCopy.serverBody
+                    : aiCopy.loadOfflineBody
+                }
+                offline={!online}
+                onRetry={() => {
                   setLoad({ kind: "loading" });
                   fetchView();
                 }}
-              >
-                {aiCopy.tryAgain}
-              </button>
+              />
             </div>
           ) : setup && view ? (
             <ProviderSetup
@@ -549,7 +549,7 @@ function Overview({
                 onChange={onSiteToggle}
               />
             ) : (
-              <span className="skeleton is-switch" />
+              <span className="hum-skeleton is-switch" />
             )}
           </div>
         </div>
@@ -567,7 +567,7 @@ function Overview({
                   : ""}
               </span>
             ) : (
-              <span className="skeleton" style={{ width: 120 }} />
+              <span className="hum-skeleton" style={{ width: 120 }} />
             )}
           </div>
         </div>
@@ -587,14 +587,9 @@ function Overview({
           </button>
         ) : null}
         {current === "unavailable" ? (
-          <button
-            className="hum-btn hum-btn--secondary ai-retry"
-            type="button"
-            disabled={disabled}
-            onClick={onRetry}
-          >
-            {aiCopy.tryAgain}
-          </button>
+          <div className="ai-retry">
+            <TryAgain disabled={disabled} onClick={onRetry} />
+          </div>
         ) : null}
         {failed ? (
           <p className="hum-field-error ai-inline-error" role="alert">
@@ -637,10 +632,10 @@ function Overview({
             : skeletonRows.map((i) => (
                 <li key={i} className="ai-row is-skeleton" aria-hidden="true">
                   <span className="ai-row-text">
-                    <span className="skeleton" style={{ width: 140 }} />
-                    <span className="skeleton" style={{ width: 210 }} />
+                    <span className="hum-skeleton" style={{ width: 140 }} />
+                    <span className="hum-skeleton" style={{ width: 210 }} />
                   </span>
-                  <span className="skeleton is-switch" />
+                  <span className="hum-skeleton is-switch" />
                 </li>
               ))}
         </ul>

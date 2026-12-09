@@ -480,7 +480,7 @@ describe("feed states", () => {
       feedNotice({ online: true, failed: false, savedAt: 1, timeZone: UTC }),
       null,
     );
-    assert.equal(copy.errorTitle, "Notifications didn’t load");
+    assert.equal(copy.errorTitle, "Couldn’t load notifications");
     assert.equal(copy.errorBody, "Showing the ones this phone saved.");
     assert.equal(
       copy.snackbar,

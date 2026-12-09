@@ -144,7 +144,11 @@ export interface OutcomeView {
   sealed: boolean;
 }
 
-function emailReason(failure: EmailFailure): { text: string; mono: string[] } {
+/** The reason and its fix hint, word for word wherever a send failed. */
+export function emailReason(failure: EmailFailure): {
+  text: string;
+  mono: string[];
+} {
   const { code, server } = failure;
   const mail = words.mail;
   const pair = (reason: string, hint: string) => words.reasonHint(reason, hint);
@@ -185,6 +189,11 @@ function emailReason(failure: EmailFailure): { text: string; mono: string[] } {
       return code
         ? { text: pair(mail.refused(code), mail.settingsHint()), mono: [code] }
         : { text: pair(mail.unknown(), mail.settingsHint()), mono: [] };
+    case "interrupted":
+      return {
+        text: pair(mail.interrupted(), mail.interruptedHint()),
+        mono: [],
+      };
     case "unknown":
       return { text: pair(mail.unknown(), mail.settingsHint()), mono: [] };
   }

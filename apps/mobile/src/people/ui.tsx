@@ -13,7 +13,7 @@ import { Icon, type IconName } from "../shell/icons";
 import { touchTarget } from "../shell/layout.ts";
 import { PinnedActionBar } from "../shell/pinned-bar";
 import { codeTile, HumText, Press, useShell } from "../shell/ui";
-import { BarIcon, ScreenBar } from "../sites/ui";
+import { ScreenBar } from "../sites/ui";
 import type { Chip } from "./model.ts";
 
 /**
@@ -32,38 +32,6 @@ export async function shareLink(url: string, title: string): Promise<boolean> {
   }
 }
 
-/** The page's way back: a round button on iOS, the arrow on Android. */
-export function BackButton({
-  label,
-  onPress,
-}: {
-  label: string;
-  onPress: () => void;
-}) {
-  const { colors, platform, scheme } = useShell();
-  if (platform !== "ios")
-    return <BarIcon label={label} icon="arrow-left" onPress={onPress} />;
-  return (
-    <Press
-      label={label}
-      onPress={onPress}
-      style={[
-        styles.back,
-        {
-          backgroundColor: colors.surface,
-          borderColor: scheme === "dark" ? colors.hairline : "transparent",
-        },
-      ]}
-    >
-      <Icon
-        name="chevron-left"
-        size={iconSize.prominent}
-        color={colors.textPrimary}
-      />
-    </Press>
-  );
-}
-
 export function PeopleHeader({
   title,
   backLabel,
@@ -77,7 +45,7 @@ export function PeopleHeader({
     <ScreenBar
       kind="screen"
       title={title}
-      leading={<BackButton label={backLabel} onPress={onBack} />}
+      back={{ label: backLabel, onPress: onBack }}
     />
   );
 }
@@ -481,14 +449,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: peopleStyle.native.outlineWidth,
-  },
-  back: {
-    width: touchTarget.ios.size,
-    height: touchTarget.ios.size,
-    borderRadius: touchTarget.ios.size / 2,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: "center",
-    justifyContent: "center",
   },
   badge: {
     flexDirection: "row",

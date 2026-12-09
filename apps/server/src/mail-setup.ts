@@ -40,7 +40,19 @@ export type MailSetupView =
       recipient: string;
       settings: MailSettings;
       password_saved: boolean;
+      delivery: MailDeliveryStatus;
     };
+
+/** What this setup last did, so the screen can say `On · last email sent 09:41`. */
+export interface MailDeliveryStatus {
+  last_sent_at: string | null;
+  last_failure: {
+    at: string;
+    reason: MailSendFailure["reason"];
+    code: number | null;
+    server: string | null;
+  } | null;
+}
 
 export type MailSetupError =
   | MailSetupInputError
@@ -49,6 +61,14 @@ export type MailSetupError =
 export type MailSendFailure =
   | { reason: "connect" | "timeout" | "starttls" | "tls" | "certificate" }
   | { reason: "sign_in" | "sender" | "send"; code: number | null };
+
+/**
+ * A failed send, and whether the message may have reached the server: true
+ * once the server answered DATA, so it could hold the message before the
+ * failure, whatever the failure was.
+ */
+/** `mayHaveLeft`: the server may have queued the message despite the failure. */
+export type MailAttemptFailure = MailSendFailure & { mayHaveLeft: boolean };
 
 type MailTestResult =
   | { outcome: "sent"; recipient: string; sent_at: string }
@@ -63,7 +83,11 @@ export type MailTestSender = (message: {
   recipient: string;
 }) => Promise<MailSendFailure | null>;
 
-function view(row: MailRow | null, recipient: string): MailSetupView {
+async function view(
+  db: Pool | PoolClient,
+  row: MailRow | null,
+  recipient: string,
+): Promise<MailSetupView> {
   if (!row) return { status: "off", recipient };
   const { host, port, security, username, from_name, from_address } = row;
   return {
@@ -71,6 +95,57 @@ function view(row: MailRow | null, recipient: string): MailSetupView {
     recipient,
     settings: { host, port, security, username, from_name, from_address },
     password_saved: row.password_ciphertext !== null,
+    delivery: await deliveryStatus(db, row.id),
+  };
+}
+
+// Only this setup's sends count, so turning off and setting up again starts clean.
+async function deliveryStatus(
+  db: Pool | PoolClient,
+  settingId: string,
+): Promise<MailDeliveryStatus> {
+  const result = await db.query<{
+    last_sent_at: Date | null;
+    outcome: string | null;
+    at: Date | null;
+    failure_reason: MailSendFailure["reason"] | null;
+    failure_code: number | null;
+    failure_host: string | null;
+    failure_port: number | null;
+  }>(
+    `SELECT
+       (SELECT max(d.last_attempt_at) FROM mail_delivery d
+          JOIN mail_queue q ON q.delivery_id = d.id
+         WHERE q.setting_id = $1 AND d.outcome = 'delivered') AS last_sent_at,
+       latest.outcome, latest.last_attempt_at AS at, latest.failure_reason,
+       latest.failure_code, latest.failure_host, latest.failure_port
+     FROM (SELECT 1) one
+     LEFT JOIN LATERAL (
+       SELECT d.outcome, d.last_attempt_at, d.failure_reason, d.failure_code,
+              d.failure_host, d.failure_port
+       FROM mail_delivery d JOIN mail_queue q ON q.delivery_id = d.id
+       WHERE q.setting_id = $1 AND d.outcome IN ('delivered', 'failed')
+       ORDER BY d.last_attempt_at DESC, d.id DESC LIMIT 1
+     ) latest ON true`,
+    [settingId],
+  );
+  const found = result.rows[0];
+  const host = found?.failure_host ?? null;
+  const port = found?.failure_port ?? null;
+  return {
+    last_sent_at: found?.last_sent_at?.toISOString() ?? null,
+    last_failure:
+      found?.outcome === "failed" && found.at && found.failure_reason
+        ? {
+            at: found.at.toISOString(),
+            reason: found.failure_reason,
+            code: found.failure_code,
+            server:
+              host && port !== null
+                ? `${host.includes(":") && !host.startsWith("[") ? `[${host}]` : host}:${port}`
+                : null,
+          }
+        : null,
   };
 }
 
@@ -122,7 +197,7 @@ export function createMailSetup({
     ): Promise<MailSetupView | MailSetupError> {
       const allowed = await access(pool, personId, siteId);
       if ("error" in allowed) return { error: allowed.error };
-      return view(await readSetup(pool, siteId), allowed.recipient);
+      return view(pool, await readSetup(pool, siteId), allowed.recipient);
     },
 
     async save(
@@ -161,7 +236,7 @@ export function createMailSetup({
           if (saved) {
             const fields = Object.keys(values) as Array<keyof typeof values>;
             if (fields.every((field) => values[field] === saved[field]))
-              return view(saved, allowed.recipient);
+              return view(tx.client, saved, allowed.recipient);
           }
           await actAs(tx, allowed.held, "editSites");
           const row = saved
@@ -170,7 +245,7 @@ export function createMailSetup({
                 site_id: siteId,
                 ...values,
               });
-          return view(row, allowed.recipient);
+          return view(tx.client, row, allowed.recipient);
         },
       );
     },

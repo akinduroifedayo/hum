@@ -112,6 +112,7 @@ const grace: PersonWithLink = {
     token: "7Q4M-XK2P-91RD-3FZA",
     expires_at: "2026-12-10T09:00:00.000Z",
   },
+  emailing: null,
 };
 
 const ruth: TakenPerson = {

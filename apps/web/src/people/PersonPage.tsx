@@ -1041,29 +1041,35 @@ export function PersonSkeleton() {
   return (
     <div className="person-page" aria-hidden="true">
       <div className="person-head">
-        <span className="skeleton is-avatar" />
+        <span className="hum-skeleton is-avatar" />
         <div className="person-head-text">
-          <span className="skeleton" style={peopleStyle.web.skeleton.title} />
           <span
-            className="skeleton"
+            className="hum-skeleton"
+            style={peopleStyle.web.skeleton.title}
+          />
+          <span
+            className="hum-skeleton"
             style={peopleStyle.web.skeleton.subtitle}
           />
         </div>
       </div>
       <div className="person-section">
-        <span className="skeleton" style={peopleStyle.web.skeleton.section} />
+        <span
+          className="hum-skeleton"
+          style={peopleStyle.web.skeleton.section}
+        />
         <div className="person-rows">
           {peopleStyle.web.skeleton.roles.map((w) => (
             <div key={w} className="site-role-row">
-              <span className="skeleton is-tile" />
-              <span className="skeleton" style={{ width: w }} />
+              <span className="hum-skeleton is-tile" />
+              <span className="hum-skeleton" style={{ width: w }} />
             </div>
           ))}
         </div>
       </div>
       <div className="person-section">
         {peopleStyle.web.skeleton.actions.map((w) => (
-          <span key={w} className="skeleton" style={{ width: w }} />
+          <span key={w} className="hum-skeleton" style={{ width: w }} />
         ))}
       </div>
     </div>

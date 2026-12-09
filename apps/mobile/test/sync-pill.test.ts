@@ -168,9 +168,12 @@ describe("the sync pill at every text size (#263)", () => {
     assert.equal(chevronOnly("android", 3), false);
 
     const tab = source("../src/locations/AssetsTab.tsx");
-    assert.match(tab, /label=\{bar\.backTo\(back\)\}/);
+    assert.match(tab, /<BackControl label=\{back\}/);
     const sites = source("../src/sites/ui.tsx");
     assert.match(sites, /label=\{back \? bar\.backTo\(label\) : label\}/);
+    const control = sites.slice(sites.indexOf("export function BackControl("));
+    assert.match(control, /label=\{bar\.backTo\(label\)\}/);
+    assert.match(control, /chevronOnly\(platform, fontScale\)/);
   });
 
   it("hides a bar's title from AX1 on iOS and from 1.5× on Android", () => {

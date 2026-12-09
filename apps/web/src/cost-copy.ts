@@ -70,7 +70,9 @@ export const costCopy = {
   timeCategory: (name: string, multiplier: string) =>
     t("web.cost.timeCategory", { name, multiplier }),
   loading: t("web.cost.loading"),
-  loadFailed: t("web.cost.loadFailed"),
+  loadFailedTitle: t("web.cost.loadFailedTitle"),
+  loadOfflineBody: t("web.cost.loadOfflineBody"),
+  refreshFailed: t("web.cost.refreshFailed"),
   tryAgain: t("web.cost.tryAgain"),
   periods: {
     "30d": t("web.cost.period.30d"),

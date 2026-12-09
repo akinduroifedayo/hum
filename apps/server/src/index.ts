@@ -29,6 +29,7 @@ import { createLabelsService } from "./labels.ts";
 import { createLabourService } from "./labour.ts";
 import { createLocationsService } from "./locations.ts";
 import { createMailDispatcher } from "./mail-dispatch.ts";
+import { createMailSetup } from "./mail-setup.ts";
 import { createMediaService } from "./media.ts";
 import { createMetersService } from "./meters.ts";
 import {
@@ -51,7 +52,7 @@ import { siteHasMail } from "./push-rules.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSitesService } from "./sites.ts";
-import { createSmtpSender } from "./smtp-test.ts";
+import { createSmtpSender, createSmtpTestSender } from "./smtp-test.ts";
 import { createSyncService } from "./sync.ts";
 import { createTimeSheetExports } from "./time-sheet-exports.ts";
 import { createWeekDrafts } from "./week-draft.ts";
@@ -242,7 +243,18 @@ const services = databaseUrl
           ...(devAi ?? { config: aiConfig }),
         }),
       }),
-      people: createPeopleService({ pool, auth }),
+      people: createPeopleService({
+        pool,
+        auth,
+        ...(mailSecretKey && mailLinkBase
+          ? {
+              accountMail: {
+                secretKey: mailSecretKey,
+                publicUrl: mailLinkBase,
+              },
+            }
+          : {}),
+      }),
       labels: createLabelsService({ pool, fonts: labelFonts }),
       closeOutDrafts,
       notifications,
@@ -251,6 +263,12 @@ const services = databaseUrl
         pool,
         mail: siteMail,
         pushMode: push?.modeForPerson,
+      }),
+      // Settings › Mail service (#413): the site's SMTP setup and its test send.
+      mailSetup: createMailSetup({
+        pool,
+        secretKey: mailSecretKey,
+        sendTest: createSmtpTestSender(mailTarget),
       }),
       push,
     }

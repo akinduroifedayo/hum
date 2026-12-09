@@ -16,8 +16,9 @@ import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale } from "../shell/layout.ts";
+import { EmptyState } from "../shell/parts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
+import { Banner, ScreenBar } from "../sites/ui";
 import { type AwayExport, JOB_POLL_MS } from "./away.ts";
 import {
   exporting,
@@ -197,11 +198,14 @@ export function AuditTrailScreen({
       );
     else
       empty = (
-        <Empty
-          title={words.emptyTitle}
-          body={words.emptyBody(access.siteName)}
-          action={null}
-        />
+        <View style={styles.plateEmpty}>
+          <EmptyState
+            art="plate"
+            title={words.emptyTitle}
+            body={words.emptyBody(access.siteName)}
+            action={null}
+          />
+        </View>
       );
   }
 
@@ -377,17 +381,7 @@ export function AuditTrailScreen({
       <ScreenBar
         kind="screen"
         title={ios ? null : words.title}
-        leading={
-          ios ? (
-            <BarButton
-              label={words.back}
-              icon="chevron-left"
-              onPress={onClose}
-            />
-          ) : (
-            <BarIcon label={words.back} icon="arrow-left" onPress={onClose} />
-          )
-        }
+        back={{ label: words.back, onPress: onClose }}
         action={
           showExport
             ? {
@@ -585,6 +579,7 @@ export function AuditTrailScreen({
           siteName={access.siteName}
           timeZone={zone}
           onOpen={access.openRecord?.(open)}
+          backLabel={words.title}
           onBack={() => setOpen(null)}
         />
       ) : null}
@@ -1020,6 +1015,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  plateEmpty: { padding: spacing.lg },
   empty: {
     alignItems: "center",
     gap: spacing.sm,

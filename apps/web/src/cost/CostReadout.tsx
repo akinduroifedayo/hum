@@ -97,8 +97,8 @@ export function CostReadout({
                   <Icon id={COST_KIND_ICONS[kind]} size={16} />
                   {words.kinds[kind]}
                 </span>
-                <span className="skeleton cost-skel-amount" />
-                <span className="skeleton cost-skel-detail" />
+                <span className="hum-skeleton cost-skel-amount" />
+                <span className="hum-skeleton cost-skel-detail" />
               </div>
             ))}
       </fieldset>

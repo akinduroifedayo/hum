@@ -8,6 +8,7 @@ import {
   roleName,
 } from "@hum/session";
 import type { PoolClient } from "pg";
+import { accountLinkLive } from "./account-mail.ts";
 import { enqueueMail, type MailMessage } from "./mail-delivery.ts";
 import type { DueMail } from "./mail-dispatch.ts";
 import { notificationEmail } from "./mail-templates.ts";
@@ -188,15 +189,16 @@ function webUrl(publicUrl: string, query: Record<string, string>): string {
  * for the event and still signs in with the address it was queued for. A
  * due-work reminder also needs its row still in the inbox (not done, not
  * superseded by a later shift's) and its shift not yet over (#748).
- * Invites and password resets belong to their own flows, which decide when
- * they queue one; this keeps the #684 behaviour of sending them as queued.
+ * Invites and password resets have no record: they send while the link
+ * they carry still works (`accountLinkLive`).
  */
 export async function mayEmail(
   mail: DueMail,
   db: PoolClient,
   now: Date = new Date(),
 ): Promise<boolean> {
-  if (mail.event === "invite" || mail.event === "password_reset") return true;
+  if (mail.event === "invite" || mail.event === "password_reset")
+    return accountLinkLive(db, mail);
   const person = mail.recipient_person_id;
   if (
     !person ||

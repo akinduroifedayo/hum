@@ -56,6 +56,7 @@ export const emailFailureReasons = [
   "certificate",
   "sender",
   "refused",
+  "interrupted",
   "unknown",
 ] as const;
 export type EmailFailureReason = (typeof emailFailureReasons)[number];
@@ -205,7 +206,7 @@ function hostPort(v: unknown): string | null {
  * and `server` also read beside it. An unknown reason keeps the row, read as
  * a refusal with its code or an unnamed failure.
  */
-function parseEmailFailure(
+export function parseEmailFailure(
   entry: Record<string, unknown>,
 ): EmailFailure | null {
   const raw = entry.failure;

@@ -66,9 +66,10 @@ import {
 } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
+import { EmptyState } from "../shell/parts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
-import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
+import { ScreenBar } from "../sites/ui";
 import { flagProblemText, flagCopy as words } from "./copy.ts";
 import { pictureSizeFor, usablePhoto } from "./photo.ts";
 import { locationFromScan, locationMatches } from "./scan.ts";
@@ -588,14 +589,12 @@ function FlagList({
   return (
     <>
       {waiting.length + handled.length === 0 ? (
-        <View style={styles.group}>
-          <HumText type="body-large" color={colors.textPrimary}>
-            {words.emptyTitle}
-          </HumText>
-          <HumText type="body" color={colors.textSecondary}>
-            {words.emptyBody}
-          </HumText>
-        </View>
+        <EmptyState
+          art="plate"
+          title={words.emptyTitle}
+          body={words.emptyBody}
+          action={null}
+        />
       ) : (
         <>
           <Group title={words.waitingGroup(waiting.length)}>
@@ -1377,13 +1376,11 @@ function FlagForm({
         <ScreenBar
           kind="sheet"
           title={editing ? words.editTitle : words.formTitle}
-          leading={
-            ios ? (
-              <BarButton label={words.cancel} onPress={onCancel} />
-            ) : (
-              <BarIcon label={words.close} icon="close" onPress={onCancel} />
-            )
-          }
+          dismiss={{
+            cancel: words.cancel,
+            close: words.close,
+            onPress: onCancel,
+          }}
         />
         <PinnedBarScope
           bar={
@@ -1476,13 +1473,11 @@ function FlagLocationPicker({
         <ScreenBar
           kind="sheet"
           title={words.whereIsIt}
-          leading={
-            ios ? (
-              <BarButton label={words.cancel} onPress={onCancel} />
-            ) : (
-              <BarIcon label={words.close} icon="close" onPress={onCancel} />
-            )
-          }
+          dismiss={{
+            cancel: words.cancel,
+            close: words.close,
+            onPress: onCancel,
+          }}
         />
         <PinnedBarScope
           bar={

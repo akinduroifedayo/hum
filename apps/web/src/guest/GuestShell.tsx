@@ -32,8 +32,10 @@ import type { DraftPhoto } from "../requests-model.ts";
 import { GuestDock, type GuestPage } from "../shell/Dock.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { useLayout, useNav } from "../shell/Shell.tsx";
+import { LoadFailed, OfflineNote } from "../shell/States.tsx";
 import { StatusBar } from "../shell/StatusBar.tsx";
 import { Toast, type ToastMessage } from "../shell/Toast.tsx";
+import { statesCopy } from "../states-copy.ts";
 import {
   CloseOutEditor,
   type CloseOutSettingState,
@@ -46,7 +48,7 @@ import type { WorkOrdersApi } from "../work-orders-api.ts";
 type GuestSession = Session & { guest: { ends_on: string } };
 type Load<T> =
   | { kind: "loading" }
-  | { kind: "failed"; offline: boolean }
+  | { kind: "failed" }
   | { kind: "ready"; value: T };
 
 const subscribeOnline = (onChange: () => void) => {
@@ -150,7 +152,12 @@ export function GuestShell({
               onBack={() => setOpen(null)}
             />
           ) : (
-            <Today session={session} guests={guests} onOpen={setOpen} />
+            <Today
+              session={session}
+              guests={guests}
+              online={online}
+              onOpen={setOpen}
+            />
           )}
         </div>
       </main>
@@ -168,26 +175,24 @@ function Retry({
   onRetry: () => void;
 }) {
   return (
-    <div className="guest-note">
-      <p>{offline ? guestCopy.reconnect : guestCopy.loadFailed}</p>
-      <button
-        type="button"
-        className="hum-btn hum-btn--secondary"
-        onClick={onRetry}
-      >
-        {guestCopy.retry}
-      </button>
-    </div>
+    <LoadFailed
+      title={guestCopy.loadFailedTitle}
+      body={offline ? statesCopy.connectGuestWork : statesCopy.serverBody}
+      offline={offline}
+      onRetry={onRetry}
+    />
   );
 }
 
 function Today({
   session,
   guests,
+  online,
   onOpen,
 }: {
   session: GuestSession;
   guests: GuestsApi;
+  online: boolean;
   onOpen: (id: string) => void;
 }) {
   const [rows, setRows] = useState<Load<GuestWorkRow[]>>({ kind: "loading" });
@@ -197,7 +202,7 @@ function Today({
     setRows(
       got.ok
         ? { kind: "ready", value: got.value.work_orders }
-        : { kind: "failed", offline: got.error.error === "no_connection" },
+        : { kind: "failed" },
     );
   }, [guests]);
   useEffect(() => {
@@ -235,7 +240,7 @@ function Today({
       <>
         {title}
         {access}
-        <Retry offline={rows.offline} onRetry={() => void load()} />
+        <Retry offline={!online} onRetry={() => void load()} />
       </>
     );
   const today = guestToday(rows.value);
@@ -321,9 +326,7 @@ function Work({
   const load = useCallback(async () => {
     const got = await works.detail(id);
     setDetail(
-      got.ok
-        ? { kind: "ready", value: got.value }
-        : { kind: "failed", offline: got.error.error === "no_connection" },
+      got.ok ? { kind: "ready", value: got.value } : { kind: "failed" },
     );
   }, [works, id]);
   const loadSetting = useCallback(async () => {
@@ -356,7 +359,7 @@ function Work({
     return (
       <>
         {back}
-        <Retry offline={detail.offline} onRetry={() => void load()} />
+        <Retry offline={!online} onRetry={() => void load()} />
       </>
     );
 
@@ -470,7 +473,7 @@ function Work({
       onCompleted={afterSave}
       onChecklistBlocked={() => undefined}
       onRetryLists={() => void loadSetting()}
-      onTryAgain={() => {
+      onReconnect={() => {
         void loadSetting();
         void load();
       }}
@@ -601,7 +604,7 @@ function Work({
       </section>
 
       {closeOut}
-      {!online ? <p className="guest-note">{guestCopy.reconnect}</p> : null}
+      {!online ? <OfflineNote body={statesCopy.connectGuestWork} /> : null}
     </>
   );
 }

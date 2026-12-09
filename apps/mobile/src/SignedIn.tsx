@@ -855,6 +855,16 @@ export function SignedIn({
         session.rolesAt[session.currentSiteCode] ?? [],
       )
     : "";
+  // Each asset's type drawing, for the Cost roll-up's scope chips (#650).
+  const assetDrawing = useMemo(() => {
+    const drawings = new Map((types ?? []).map((t) => [t.id, t.drawing]));
+    return new Map(
+      assetNodes.map((a) => [
+        a.id,
+        drawings.get(a.asset_type_id ?? "") ?? null,
+      ]),
+    );
+  }, [types, assetNodes]);
   const typeNames = useMemo(
     () => new Map((types ?? []).map((t) => [t.id, t.name])),
     [types],
@@ -2117,6 +2127,7 @@ export function SignedIn({
                         children: (of) => flagTree.children(of),
                         parents: (of) => flagTree.parents(of),
                         name: (of) => flagTree.get(of)?.name ?? "",
+                        drawing: (of) => assetDrawing.get(of) ?? null,
                       }}
                     />
                   )

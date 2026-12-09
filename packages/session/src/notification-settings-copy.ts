@@ -34,6 +34,7 @@ export const notificationSettingsCopy = {
   urgent: t("session.notificationSettings.urgent"),
   back: t("session.notificationSettings.back"),
   loading: t("session.notificationSettings.loading"),
+  loadingLabel: t("session.notificationSettings.loadingLabel"),
   loadFailed: t("session.notificationSettings.loadFailed"),
   saveFailed: t("session.notificationSettings.saveFailed"),
   offline: t("session.notificationSettings.offline"),

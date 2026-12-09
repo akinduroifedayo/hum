@@ -16,6 +16,7 @@ describe("leaving a settings page with unsaved edits (#669)", () => {
       "close-out",
       "hold-reasons",
       "labour",
+      "mail-service",
       "notification-defaults",
       "notification-settings",
       "priority",
@@ -67,6 +68,8 @@ describe("the leave dialog names the page being left (#669)", () => {
       ai: "Your changes to AI settings at Dallas Plant 02 aren’t saved. Leaving discards them.",
       labour:
         "Your changes to labour and cost at Dallas Plant 02 aren’t saved. Leaving discards them.",
+      "mail-service":
+        "Your changes to mail service at Dallas Plant 02 aren’t saved. Leaving discards them.",
     });
   });
 
@@ -87,5 +90,48 @@ describe("the leave dialog names the page being left (#669)", () => {
     // Review pill did). Each one must be wrapped: `guard(() => leavePage(`.
     const unguarded = shell.match(/(?<!guard\()\(\) => leavePage\(/g) ?? [];
     assert.deepEqual(unguarded, []);
+  });
+
+  it("Mail service reports its edits, and its ways out ask first", () => {
+    const shell = readFileSync(
+      new URL("../src/shell/Shell.tsx", import.meta.url),
+      "utf8",
+    );
+    const start = shell.indexOf("<MailServicePage");
+    assert.ok(start >= 0);
+    const block = shell.slice(start, shell.indexOf("/>", start));
+    assert.match(block, /onDirty=\{dirtyFor\["mail-service"\]\}/);
+    const bare =
+      block.match(
+        /(?<!guard\()\(\) =>\s*(setPage|openTrail|openDeliveryLog)\(/g,
+      ) ?? [];
+    assert.deepEqual(bare, []);
+    assert.doesNotMatch(block, /onRequestLinks,/);
+  });
+
+  it("Mail service's tray offers every settings page the Sites tray does", () => {
+    const read = (path: string) =>
+      readFileSync(new URL(path, import.meta.url), "utf8");
+    const sites = read("../src/sites/SitesPage.tsx");
+    const sitesStart = sites.indexOf('<SettingsTray\n      current="sites"');
+    assert.ok(sitesStart >= 0);
+    const sitesTray = sites.slice(
+      sitesStart,
+      sites.indexOf("onClose=", sitesStart),
+    );
+    const offered = [...sitesTray.matchAll(/\b(on[A-Z]\w+)=/g)].map(
+      (m) => m[1],
+    );
+    const shell = read("../src/shell/Shell.tsx");
+    const start = shell.indexOf("<MailServicePage");
+    const nav = shell.slice(start, shell.indexOf("onStatus=", start));
+    // Sites is a row in the Mail service tray, not in its own.
+    for (const row of [...offered, "onSites"]) {
+      assert.match(
+        nav,
+        new RegExp(`\\b${row}:`),
+        `Mail service tray lacks ${row}`,
+      );
+    }
   });
 });

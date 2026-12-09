@@ -101,8 +101,11 @@ import {
   TriagePage,
 } from "../requests/TriagePage.tsx";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed, OfflineNote, TryAgain } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
 import type { Layout } from "../shell-model.ts";
+import { statesCopy } from "../states-copy.ts";
+import { loadFailureBody } from "../states-model.ts";
 import type { TriageApi } from "../triage-api.ts";
 import { holdCopy } from "../work-order-hold-copy.ts";
 import {
@@ -947,6 +950,7 @@ export function WorkOrdersPage({
         <WorkOrderList
           boardSwitch={boardSwitch(null)}
           siteName={site.name}
+          timeZone={site.time_zone}
           list={list}
           rows={listed.rows}
           breakIn={breakIn}
@@ -1084,7 +1088,7 @@ export function WorkOrdersPage({
         checklistReady={checklist.load.kind === "loaded"}
         onChecklistBlocked={() => setMissingChecklistFor(order.id)}
         onRetryLists={() => void loadCloseOutSetting()}
-        onTryAgain={() => {
+        onReconnect={() => {
           void loadCloseOutSetting();
           loadDetail(order.id);
         }}
@@ -1384,13 +1388,9 @@ export function WorkOrdersPage({
                 </p>
                 <p>{words.refreshBody(clockTime(state.at, site.time_zone))}</p>
               </div>
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => loadDetail(order.id)}
-              >
-                {words.tryAgain}
-              </button>
+              {online ? (
+                <TryAgain onClick={() => loadDetail(order.id)} />
+              ) : null}
             </div>
           ) : null}
           {moveProblem ? (
@@ -1591,6 +1591,7 @@ export function WorkOrdersPage({
             <OpenFailed
               notHere={state.failure.error === "not_found"}
               tried={clockTime(state.tried, site.time_zone, true)}
+              offline={!online}
               onBack={() => setSelected(null)}
               onRetry={() => selected !== null && loadDetail(selected)}
             />
@@ -1740,9 +1741,24 @@ function Search({
   );
 }
 
+/** The offline list note's sentence with the time Hum last sent it, in mono. */
+function ListSentAt({ at }: { at: string }) {
+  const text = words.listOfflineBodyAt(at);
+  const i = text.indexOf(at);
+  if (i < 0) return text;
+  return (
+    <>
+      {text.slice(0, i)}
+      <span className="wo-mono">{at}</span>
+      {text.slice(i + at.length)}
+    </>
+  );
+}
+
 function WorkOrderList({
   boardSwitch,
   siteName,
+  timeZone,
   list,
   rows,
   breakIn,
@@ -1766,6 +1782,7 @@ function WorkOrderList({
   onRetry,
 }: {
   siteName: string;
+  timeZone: string;
   list: ReturnType<typeof useWorkOrders>["list"];
   rows: readonly WorkOrder[];
   breakIn: ReadonlySet<string>;
@@ -1862,28 +1879,27 @@ function WorkOrderList({
         ) : null}
       </div>
       {list.kind === "failed" && list.view === null ? (
-        <div className="wo-empty" role="alert">
-          <Icon id="wifi-off" size={20} />
-          <h2 className="hum-type-title-section">{words.loadFailedTitle}</h2>
-          <p className="hum-type-body">{words.loadFailedBody}</p>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={onRetry}
-          >
-            {words.tryAgain}
-          </button>
-        </div>
+        <LoadFailed
+          className="wo-empty is-centred"
+          title={words.loadFailedTitle}
+          body={
+            loadFailureBody(online) === "server"
+              ? statesCopy.serverBody
+              : statesCopy.connectWorkOrders
+          }
+          offline={!online}
+          onRetry={onRetry}
+        />
       ) : list.kind === "loading" ? (
         <div className="wo-table-skeleton" role="status" aria-busy="true">
           <span className="sr-only">{words.loading}</span>
           {[0, 1, 2, 3, 4, 5].map((i) => (
-            <span key={i} className="skeleton" />
+            <span key={i} className="hum-skeleton" />
           ))}
         </div>
       ) : rows.length === 0 ? (
         <div className="wo-empty">
-          <Icon id="check-circle" size={24} />
+          {filtered ? null : <Icon id="check-circle" size={24} />}
           <h2 className="hum-type-title-section">
             {searched
               ? words.noMatches(query.trim())
@@ -1924,17 +1940,21 @@ function WorkOrderList({
         </div>
       ) : (
         <div className="wo-table-wrap">
-          {list.kind === "failed" ? (
+          {list.kind === "failed" && !online ? (
+            <OfflineNote
+              body={
+                list.at ? (
+                  <ListSentAt at={clockTime(list.at, timeZone)} />
+                ) : (
+                  words.listOfflineBody
+                )
+              }
+            />
+          ) : list.kind === "failed" ? (
             <div className="wo-note" role="status">
               <Icon id="alert" size={16} />
               <p>{words.loadFailedTitle}</p>
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={onRetry}
-              >
-                {words.tryAgain}
-              </button>
+              <TryAgain onClick={onRetry} />
             </div>
           ) : null}
           <table className="wo-table">
@@ -2150,9 +2170,20 @@ function Queue({
         ))}
         {rows.length === 0 ? (
           <li className="tray-empty-hint">
-            {query.trim()
-              ? words.noMatches(query.trim())
-              : words.emptyOpenTitle}
+            {query.trim() ? (
+              <>
+                {words.noMatches(query.trim())}{" "}
+                <button
+                  type="button"
+                  className="audit-link"
+                  onClick={() => onQuery("")}
+                >
+                  {words.clearSearch}
+                </button>
+              </>
+            ) : (
+              words.emptyOpenTitle
+            )}
           </li>
         ) : null}
       </ul>
@@ -2947,47 +2978,46 @@ function RailValue({
 function OpenFailed({
   notHere,
   tried,
+  offline,
   onBack,
   onRetry,
 }: {
   notHere: boolean;
   tried: string;
+  offline: boolean;
   onBack: () => void;
   onRetry: () => void;
 }) {
-  return (
-    <div className="wo-empty" role="alert">
-      <Icon id="wifi-off" size={20} />
-      <h2 className="hum-type-title-section">
-        {notHere ? words.gone : words.openFailedTitle(words.thisWorkOrder)}
-      </h2>
-      {notHere ? null : (
-        <>
-          <p className="hum-type-body">
-            {words.openFailedBody(words.thisWorkOrder)}
-          </p>
-          <p className="wo-mono">{words.lastTried(tried)}</p>
-        </>
-      )}
-      <div className="sheet-actions">
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={onBack}
-        >
-          {words.backToList}
-        </button>
-        {notHere ? null : (
-          <button
-            type="button"
-            className="hum-btn hum-btn--primary"
-            onClick={onRetry}
-          >
-            {words.tryAgain}
-          </button>
-        )}
+  const back = (
+    <button
+      type="button"
+      className="hum-btn hum-btn--secondary"
+      onClick={onBack}
+    >
+      {words.backToList}
+    </button>
+  );
+  if (notHere)
+    return (
+      <div className="wo-empty" role="alert">
+        <h2 className="hum-type-title-section">{words.gone}</h2>
+        <div className="sheet-actions">{back}</div>
       </div>
-    </div>
+    );
+  return (
+    <LoadFailed
+      className="wo-empty is-centred"
+      title={words.openFailedTitle(words.thisWorkOrder)}
+      body={
+        offline
+          ? words.openOfflineBody(words.thisWorkOrder)
+          : words.openFailedBody(words.thisWorkOrder)
+      }
+      detail={<p className="wo-mono">{words.lastTried(tried)}</p>}
+      actions={back}
+      offline={offline}
+      onRetry={onRetry}
+    />
   );
 }
 
@@ -2995,10 +3025,10 @@ function SheetSkeleton() {
   return (
     <div className="wo-page" role="status" aria-busy="true">
       <span className="sr-only">{words.loading}</span>
-      <span className="skeleton wo-skel-meta" />
-      <span className="skeleton wo-skel-title" />
-      <span className="skeleton wo-skel-block" />
-      <span className="skeleton wo-skel-block" />
+      <span className="hum-skeleton wo-skel-meta" />
+      <span className="hum-skeleton wo-skel-title" />
+      <span className="hum-skeleton wo-skel-block" />
+      <span className="hum-skeleton wo-skel-block" />
     </div>
   );
 }

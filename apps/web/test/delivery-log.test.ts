@@ -279,6 +279,17 @@ describe("delivery log rows", () => {
       outcomeView(email({ outcome: "not_sent" })).detail,
       "mail service turned off",
     );
+    const parsed = parseDeliveryLogPage({
+      entries: [{ ...email(), outcome: "failed", failure: "interrupted" }],
+      total: 1,
+      matched: 1,
+      next: null,
+    }).entries[0];
+    assert.ok(parsed);
+    assert.equal(
+      outcomeView(parsed).detail,
+      "Hum stopped before the server answered. Hum didn’t hear whether it left, and tries again while mail service is on.",
+    );
   });
 
   it("marks retries, placeholders and Sealed text", () => {
