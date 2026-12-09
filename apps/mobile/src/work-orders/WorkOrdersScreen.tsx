@@ -4096,7 +4096,7 @@ function Fact({
 
 /**
  * `Invite a contractor as a guest` in Assign people (#152): name, email and
- * a required end date, then Share invite link. Online only; the guest is
+ * a required end date, then Copy invite link (opens the Share sheet). Online only; the guest is
  * ticked as another person on the work at once.
  */
 function GuestInvitePanel({

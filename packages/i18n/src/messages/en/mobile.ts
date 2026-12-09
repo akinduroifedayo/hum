@@ -2038,8 +2038,8 @@ export const mobile = {
   "mobile.people.copy.personScreen.moreThanOne": "More than one is fine",
   "mobile.people.copy.personScreen.inherited": "{role} · company",
   "mobile.people.copy.personScreen.signIn": "Sign-in and access",
-  "mobile.people.copy.personScreen.shareInvite": "Share invite link",
-  "mobile.people.copy.personScreen.shareReset": "Share reset link",
+  "mobile.people.copy.personScreen.shareInvite": "Copy invite link",
+  "mobile.people.copy.personScreen.shareReset": "Copy password reset link",
   "mobile.people.copy.personScreen.shared": "Shared",
   "mobile.people.copy.personScreen.endAccess": "End access",
   "mobile.people.copy.personScreen.locked.badge": "Locked",
@@ -2159,7 +2159,7 @@ export const mobile = {
     "Send it yourself by message or email. {first} opens it, sets a password and signs in.",
   "mobile.people.copy.linkStep.invite.help":
     "The link works once, for 7 days. Hum emails invites itself once this site has a mail service set up.",
-  "mobile.people.copy.linkStep.invite.share": "Share invite link",
+  "mobile.people.copy.linkStep.invite.share": "Copy invite link",
   "mobile.people.copy.linkStep.invite.copy": "Copy invite link",
   "mobile.people.copy.linkStep.invite.emailing":
     "Hum is emailing the invite to {email}.",
@@ -2170,7 +2170,7 @@ export const mobile = {
     "Send it yourself by message or email. {first} opens it, sets a new password and signs in.",
   "mobile.people.copy.linkStep.reset.help":
     "The link works once, for 24 hours.",
-  "mobile.people.copy.linkStep.reset.share": "Share reset link",
+  "mobile.people.copy.linkStep.reset.share": "Copy password reset link",
   "mobile.people.copy.linkStep.reset.copy": "Copy password reset link",
   "mobile.people.copy.linkStep.reset.emailing":
     "Hum is emailing a reset link to {email}.",
