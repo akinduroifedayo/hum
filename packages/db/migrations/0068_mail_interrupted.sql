@@ -11,3 +11,7 @@ ALTER TABLE mail_delivery
     failure_reason IN ('connect', 'timeout', 'starttls', 'tls', 'certificate', 'sign_in', 'sender', 'send', 'interrupted')
   ),
   ADD COLUMN may_have_left boolean NOT NULL DEFAULT false;
+
+-- Before this column, each attempt overwrote the last one's reason, so any
+-- send already attempted may hide an earlier attempt the server accepted.
+UPDATE mail_delivery SET may_have_left = true WHERE attempt_count > 0;
