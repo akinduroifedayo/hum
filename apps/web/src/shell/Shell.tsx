@@ -1584,28 +1584,42 @@ export function Shell({
               notify={notify}
               nav={{
                 onSites: managesSites(session)
-                  ? () => setPage("sites")
+                  ? () => guard(() => setPage("sites"))
                   : undefined,
-                onPeople: mayPeople ? () => setPage("people") : undefined,
-                onAssetTypes: () => setPage("asset-types"),
-                onAudit: mayTrail ? () => openTrail(null) : undefined,
-                onAi: mayAi ? () => setPage("ai") : undefined,
-                onPriority: mayPriority ? () => setPage("priority") : undefined,
+                onPeople: mayPeople
+                  ? () => guard(() => setPage("people"))
+                  : undefined,
+                onAssetTypes: () => guard(() => setPage("asset-types")),
+                onAudit: mayTrail
+                  ? () => guard(() => openTrail(null))
+                  : undefined,
+                onAi: mayAi ? () => guard(() => setPage("ai")) : undefined,
+                onPriority: mayPriority
+                  ? () => guard(() => setPage("priority"))
+                  : undefined,
                 onHoldReasons: mayPriority
-                  ? () => setPage("hold-reasons")
+                  ? () => guard(() => setPage("hold-reasons"))
                   : undefined,
                 onCloseOut: mayPriority
-                  ? () => setPage("close-out")
+                  ? () => guard(() => setPage("close-out"))
                   : undefined,
-                onRequestLinks,
-                onCrews: mayCrews ? () => setPage("crews") : undefined,
+                onRequestLinks: onRequestLinks
+                  ? () => guard(onRequestLinks)
+                  : undefined,
+                onCrews: mayCrews
+                  ? () => guard(() => setPage("crews"))
+                  : undefined,
               }}
               onStatus={onMailStatus}
               onOpenDeliveryLog={
                 mayNotificationDefaults
-                  ? () => openDeliveryLog(true, "email", "mail-service")
+                  ? () =>
+                      guard(() =>
+                        openDeliveryLog(true, "email", "mail-service"),
+                      )
                   : undefined
               }
+              onDirty={dirtyFor["mail-service"]}
               onSignedOut={sites.onSitesChanged}
               onRefused={sites.onSitesChanged}
             />

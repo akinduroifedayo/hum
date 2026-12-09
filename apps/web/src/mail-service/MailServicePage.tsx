@@ -24,6 +24,7 @@ import {
   checkDraft,
   confirmLines,
   fieldError,
+  holdsUnsavedEdits,
   initialMailService,
   type MailFieldName,
   mailServiceReducer,
@@ -57,6 +58,8 @@ export interface MailServicePageProps {
   /** Every answer that changes the status, so the tray meta follows. */
   onStatus: (view: MailServiceView) => void;
   onOpenDeliveryLog?: () => void;
+  /** Typed edits, a typed password included; the Shell asks before leaving (#669). */
+  onDirty: (dirty: boolean) => void;
   onSignedOut: () => void;
   /** The server refused: the person's roles changed; refresh the session. */
   onRefused: () => void;
@@ -100,6 +103,7 @@ export function MailServicePage({
   nav,
   onStatus,
   onOpenDeliveryLog,
+  onDirty,
   onSignedOut,
   onRefused,
 }: MailServicePageProps) {
@@ -110,6 +114,15 @@ export function MailServicePage({
     undefined,
     initialMailService,
   );
+  const dirty = holdsUnsavedEdits(state);
+  useEffect(() => {
+    onDirty(dirty);
+    if (!dirty) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
   const [refused, setRefused] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [skeleton, setSkeleton] = useState(false);

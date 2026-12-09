@@ -3108,6 +3108,8 @@ export const web = {
     "Your changes to AI settings at {site} aren’t saved. Leaving discards them.",
   "web.leave-guard.intro.labour":
     "Your changes to labour and cost at {site} aren’t saved. Leaving discards them.",
+  "web.leave-guard.intro.mail-service":
+    "Your changes to mail service at {site} aren’t saved. Leaving discards them.",
   "web.priority-copy.priorityCopy.keepEditing": "Keep editing",
   "web.priority-copy.priorityCopy.leave": "Discard",
   "web.priority.PrioritySettingsPage.TablePage.cell": "Priority {p}",

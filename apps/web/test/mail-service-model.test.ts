@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { sampleSession, withRole } from "@hum/session";
+import { leaveIntro } from "../src/leave-guard.ts";
 import {
   createMailServiceApi,
   type MailServiceView,
@@ -10,6 +11,7 @@ import { mailServiceCopy as words } from "../src/mail-service-copy.ts";
 import {
   checkDraft,
   confirmLines,
+  holdsUnsavedEdits,
   initialMailService,
   isDirty,
   type MailServiceAction,
@@ -568,5 +570,49 @@ describe("mail service words", () => {
       .map((w) => (w as (...a: unknown[]) => string)("Sample Plant", "09:41"))
       .concat([words.summary(2), words.confirmDropped(2), words.turnedOff(2)]);
     assertNoBannedTerms(all);
+  });
+});
+
+describe("leaving Mail service with unsaved edits (#669)", () => {
+  it("a typed password alone is an unsaved edit", () => {
+    let state = loaded(on(), { type: "replace" });
+    assert.equal(holdsUnsavedEdits(state), false);
+    state = mailServiceReducer(state, edit("password", "fake-password"));
+    assert.equal(holdsUnsavedEdits(state), true);
+  });
+
+  it("any typed field on a fresh setup is an unsaved edit", () => {
+    let state = loaded(off);
+    assert.equal(holdsUnsavedEdits(state), false);
+    state = mailServiceReducer(state, edit("host", "smtp.example.test"));
+    assert.equal(holdsUnsavedEdits(state), true);
+  });
+
+  it("is clean once saved or cancelled, and while nothing has loaded", () => {
+    assert.equal(holdsUnsavedEdits(initialMailService()), false);
+    assert.equal(holdsUnsavedEdits(run({ type: "loadFailed" })), false);
+    const typed = loaded(on(), edit("fromName", "Sample Team"));
+    assert.equal(holdsUnsavedEdits(typed), true);
+    assert.equal(
+      holdsUnsavedEdits(mailServiceReducer(typed, { type: "cancel" })),
+      false,
+    );
+    const view = on({
+      settings: { ...SETTINGS, from_name: "Sample Team" },
+    });
+    assert.equal(
+      holdsUnsavedEdits(mailServiceReducer(typed, { type: "saved", view })),
+      false,
+    );
+  });
+
+  it("the leave prompt names the page and site, never the password", () => {
+    const said = leaveIntro("mail-service", SITE);
+    assert.equal(
+      said,
+      `Your changes to mail service at ${SITE} aren’t saved. Leaving discards them.`,
+    );
+    assert.ok(!said.includes("fake-password"));
+    assertNoBannedTerms([said]);
   });
 });

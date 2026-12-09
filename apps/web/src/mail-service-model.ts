@@ -250,6 +250,14 @@ export function isDirty(state: MailServiceState): boolean {
   );
 }
 
+/**
+ * Leaving now would lose typed edits, a typed password included: the Shell
+ * asks first (#669). Nothing loaded means nothing to lose.
+ */
+export function holdsUnsavedEdits(state: MailServiceState): boolean {
+  return state.load === "loaded" && isDirty(state);
+}
+
 const ADDRESS =
   /^[^\s@<>,:;()[\]"\\]+@[^\s@<>,:;()[\]"\\]+\.[^\s@<>,:;()[\]"\\]+$/u;
 
