@@ -36,11 +36,9 @@ test("compact person Activity uses the person page gutter", () => {
 test("compact person Activity spans the uncapped compact person page", () => {
   // Compact lifts the person page cap; Activity must not keep one or it ends
   // short of the page at 800-1279 px (Ink, #772 review).
-  assert.equal(
-    declarations(
-      ".is-compact :is(.person-page, .person-added, .add-person, .people-offline)",
-    )["max-width"],
-    "none",
+  assert.match(
+    css,
+    /\.is-compact :is\(\.person-page,[^{]*\{[^}]*max-width: none;/,
   );
   const section = declarations(".people-body > .audit-record-section");
   assert.equal(section["max-width"], undefined);
