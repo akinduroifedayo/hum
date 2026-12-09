@@ -435,7 +435,9 @@ export function PlannerWeekScreen({
     <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
       <WeekBar
         onClose={onClose}
-        onOptions={options.length > 0 || optionsNote ? openOptions : null}
+        // More only with an action to pick: the offline note alone isn't
+        // one (design lead, #717 issuecomment-7561665155).
+        onOptions={options.length > 0 ? openOptions : null}
       />
 
       <ScrollView

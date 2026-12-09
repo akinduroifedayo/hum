@@ -81,7 +81,12 @@ function transpiled(key: string, node: ts.Node) {
 
 const styled = new Map<string, Record<string, Style>>();
 const stylesIn = (file: string) => {
-  if (!styled.has(file)) styled.set(file, stylesOf(file));
+  // A file with no StyleSheet (a hook's, say) draws nothing styled.
+  if (!styled.has(file))
+    styled.set(
+      file,
+      src(file).includes("StyleSheet.create(") ? stylesOf(file) : {},
+    );
   return styled.get(file) as Record<string, Style>;
 };
 
@@ -206,11 +211,12 @@ function compiler(
   world: World,
   hooks: Tree,
   extra: Record<string, unknown> = {},
+  more: string[] = [],
 ) {
   const compiled = new Map<string, unknown>();
   const owner = new Map<string, string>();
   const sources = new Map<string, Map<string, ts.Node>>();
-  for (const file of files) {
+  for (const file of [...files, ...more]) {
     const fns = functionsOf(file);
     sources.set(file, fns);
     for (const name of fns.keys()) if (!owner.has(name)) owner.set(name, file);
@@ -234,6 +240,13 @@ function compiler(
     useEffect: hooks.useEffect,
     useCallback: hooks.useCallback,
     useMemo: hooks.useMemo,
+    useReducer: <S, A>(reduce: (state: S, action: A) => S, init: S) => {
+      const [state, set] = hooks.useState(init) as [
+        S,
+        (next: (old: S) => S) => void,
+      ];
+      return [state, (action: A) => set((old) => reduce(old, action))];
+    },
     // Read live, so a mounted bar sees the text size or platform change.
     useShell: () => ({
       ...shell,
@@ -429,9 +442,12 @@ export function mount(
   file: string,
   name: string,
   extra: Record<string, unknown> = {},
+  /** More source files whose functions are drawn as shipped, after the bar
+   * files: a screen's own hooks, say. */
+  more: string[] = [],
 ) {
   const hooks = new Tree();
-  const get = compiler(world, hooks, extra);
+  const get = compiler(world, hooks, extra, more);
   const named = (n: string) =>
     get(files.find((f) => functionsOf(f).has(n)) ?? file, n);
   const sent = new Map<string, string>();

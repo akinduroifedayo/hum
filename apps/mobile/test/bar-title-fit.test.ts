@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
+import * as session from "@hum/session";
 import ts from "typescript";
 import { documentCopy } from "../src/documents/model.ts";
 import { workOrderDocumentsCopy } from "../src/documents/work-order-documents.ts";
 import type { SyncState } from "../src/shell/sync.ts";
+import * as draftWeek from "../src/work-orders/draft-week.ts";
+import * as workOrderModel from "../src/work-orders/model.ts";
+import * as weekLock from "../src/work-orders/week-lock.ts";
 import { weekCopy } from "../src/work-orders/week-lock.ts";
-import { type Drawn, mount, type World } from "./render-bar.ts";
+import { type Drawn, h, mount, type World } from "./render-bar.ts";
 import { frame } from "./yoga-style.ts";
 
 // #717: title in content. Android pushed screens with a sync pill (Planner
@@ -333,6 +337,20 @@ function sweep() {
   return { out: [...new Set(out)], cases };
 }
 
+/** A stand-in component: draws its children in a View; a Modal draws
+ * nothing while it isn't visible. */
+function stub(name: string) {
+  const drawn = (props: { children?: unknown; visible?: boolean }) =>
+    h("View", {
+      children:
+        name === "Modal" && props.visible === false
+          ? []
+          : (props.children ?? []),
+    });
+  Object.defineProperty(drawn, "name", { value: name });
+  return drawn;
+}
+
 const android = (): World => ({
   platform: "android",
   fontScale: 1,
@@ -404,6 +422,102 @@ describe("Android pushed screens with a sync pill keep the title in the content 
       extra,
     ).show(() => ({ onClose: () => spies.back++, onOptions: null }));
     for (const d of frames) assert.equal(pressOf(d, "MoreControl"), undefined);
+  });
+
+  it("Planner offline: More only when the week has an overflow action, on both platforms (#717 r13)", () => {
+    // The real call site: PlannerWeekScreen with its real useWeekControls and
+    // weekActionsOf, so an offline note with no actions can't turn More on.
+    const week = (kind: "never" | "locked") => ({
+      api: null,
+      refresh: () => {},
+      read: () =>
+        kind === "never"
+          ? null
+          : {
+              view: {
+                state: { kind },
+                changeCount: 2,
+                breakIn: new Set(),
+              },
+              rows: [],
+            },
+    });
+    const planner = (platform: "android" | "ios", kind: "never" | "locked") => {
+      const opened: string[] = [];
+      const frames = mount(
+        { ...android(), platform },
+        "work-orders/PlannerWeekScreen.tsx",
+        "PlannerWeekScreen",
+        {
+          ...extra,
+          ...session,
+          ...workOrderModel,
+          ...weekLock,
+          ...draftWeek,
+          weekBandOf: () => null,
+          useShellStatus: () => ({
+            connection: "offline",
+            syncError: null,
+            sync: states.Synced,
+          }),
+          useBottomInset: () => 0,
+          useBack: () => {},
+          Platform: { OS: platform },
+          AccessibilityInfo: { announceForAccessibility: () => {} },
+          showWeekOptions: () => {
+            opened.push("options");
+            return platform === "ios";
+          },
+          ...Object.fromEntries(
+            [
+              "ScrollView",
+              "Modal",
+              "ScheduleChangesScreen",
+              "TextButton",
+              "PrimaryButton",
+              "ReasonField",
+              "ProposalRow",
+              "DialogFailure",
+              "WeekBandGroup",
+              "BreakInMarker",
+              "DraftWeekSheet",
+              "LockWeekSheet",
+              "UnlockWeekSheet",
+              "WeekOptionsSheet",
+              "Snackbar",
+            ].map((name) => [name, stub(name)]),
+          ),
+        },
+        ["work-orders/useWeekControls.ts"],
+      ).show(() => ({
+        data: {
+          siteName: "Dallas Plant 02",
+          timeZone: "America/Chicago",
+          may: () => true,
+          revision: 0,
+          orders: [],
+          assets: [],
+          places: [],
+          schedule: { shifts: [], crews: [], people: [] },
+          week: week(kind),
+        },
+        onClose: () => {},
+        onOpenOrder: () => {},
+        onMessage: () => {},
+      }));
+      return frames.at(-1) as Drawn;
+    };
+    for (const platform of ["android", "ios"] as const) {
+      assert.equal(
+        pressOf(planner(platform, "never"), "MoreControl"),
+        undefined,
+        `${platform}: offline, never locked: only the offline note, so no More`,
+      );
+      assert.ok(
+        pressOf(planner(platform, "locked"), "MoreControl"),
+        `${platform}: offline, locked: Schedule changes is an action, so More`,
+      );
+    }
   });
 
   it("leaves iPhone's content title a heading", () => {
