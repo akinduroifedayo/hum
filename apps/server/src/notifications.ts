@@ -20,7 +20,7 @@ import {
 } from "./access.ts";
 import { canSeeDocumentUpdate } from "./documents.ts";
 import { crewMembers, peopleOn, readWorkPlan } from "./events.ts";
-import { pushDecisions } from "./push-rules.ts";
+import { emailRecipients, pushDecisions } from "./push-rules.ts";
 
 /**
  * Notifications (#413): the dispatcher and keep time. `dispatchEvents`
@@ -44,6 +44,25 @@ interface EventRow {
   actor_person_id: string | null;
   payload: Record<string, unknown>;
   created_at: string;
+}
+
+/** A new notification to email, in the dispatcher's transaction (#413, rule 8). */
+export interface NotificationMail {
+  notificationId: string;
+  personId: string;
+  address: string;
+  siteId: string;
+  kind: NotificationKind;
+  record: { table: string; id: string };
+}
+
+/**
+ * Writes and queues the email for a new notification on the dispatcher's
+ * client, so the email is queued exactly when the notification commits.
+ * Only a server that can send mail passes one (`./notification-mail.ts`).
+ */
+export interface NotificationMailer {
+  enqueue(db: PoolClient, mail: NotificationMail): Promise<void>;
 }
 
 /**
@@ -331,6 +350,7 @@ async function dispatchOne(
   client: PoolClient,
   event: EventRow,
   now: Date,
+  mailer: NotificationMailer | null,
 ): Promise<PushCandidate[]> {
   if (!isNotificationKind(event.kind) || !makesNotification(event.kind))
     return [];
@@ -358,7 +378,7 @@ async function dispatchOne(
     )
       continue;
     const told = await deliver(client, event, kind, person);
-    // Only a new notification pushes; one joining a group doesn't (rule 6).
+    // Only a new notification pushes or emails; one joining a group doesn't (rule 6).
     if (told?.created) {
       created.push(person);
       notificationOf.set(person, told.id);
@@ -394,6 +414,20 @@ async function dispatchOne(
       "UPDATE notification SET push_held_at = $2 WHERE id = ANY($1::uuid[])",
       [held, now],
     );
+  // Rule 8: email whoever chose it at a site with a mail service. A row with
+  // no site has no mail service to send it.
+  if (mailer && event.site_id) {
+    const emails = await emailRecipients(client, kind, event.site_id, created);
+    for (const [person, address] of emails)
+      await mailer.enqueue(client, {
+        notificationId: notificationOf.get(person) as string,
+        personId: person,
+        address,
+        siteId: event.site_id,
+        kind,
+        record: { table: event.record_table, id: event.record_id },
+      });
+  }
   return candidates;
 }
 
@@ -403,14 +437,21 @@ export const UUID_TEXT =
 /**
  * Turns ready events into notifications and marks them dispatched in the
  * same transaction, so a retry after a crash tells nobody twice. Several
- * servers share the work (`SKIP LOCKED`). Returns new notifications that may push.
+ * servers share the work (`SKIP LOCKED`). Returns new notifications that may
+ * push; with a `mailer`, new notifications that may email are queued in the
+ * same transaction.
  */
 export async function dispatchEvents(
   pool: Pool,
   {
     batch = 100,
     now = () => new Date(),
-  }: { batch?: number; now?: () => Date } = {},
+    mailer = null,
+  }: {
+    batch?: number;
+    now?: () => Date;
+    mailer?: NotificationMailer | null;
+  } = {},
 ): Promise<PushCandidate[]> {
   const client = await pool.connect();
   try {
@@ -429,7 +470,7 @@ export async function dispatchEvents(
     for (const event of claimed.rows) {
       await client.query("SAVEPOINT hum_event_dispatch");
       try {
-        candidates.push(...(await dispatchOne(client, event, now())));
+        candidates.push(...(await dispatchOne(client, event, now(), mailer)));
         dispatched.push(event.id);
       } catch (err) {
         await client.query("ROLLBACK TO SAVEPOINT hum_event_dispatch");

@@ -1,0 +1,175 @@
+import { t } from "@hum/i18n/server";
+import {
+  isNotificationKind,
+  isRole,
+  localClock,
+  NOTIFICATION_EVENTS,
+  notificationWhat,
+  roleName,
+} from "@hum/session";
+import type { PoolClient } from "pg";
+import { enqueueMail, type MailMessage } from "./mail-delivery.ts";
+import type { DueMail } from "./mail-dispatch.ts";
+import { notificationEmail } from "./mail-templates.ts";
+import {
+  type NotificationView,
+  notificationView,
+} from "./notification-inbox.ts";
+import { canRead, type NotificationMailer } from "./notifications.ts";
+import { wakeText } from "./push.ts";
+import { emailRecipients } from "./push-rules.ts";
+
+/**
+ * Staff notification email (#413, Notifications rule 8). The dispatcher
+ * hands each new notification a person chose email for to `enqueue`, which
+ * writes the message from the inbox's own view of the row and queues it
+ * sealed in the same transaction (`enqueueMail`). Just before sending,
+ * `mayEmail` asks again whether the person may still read the record and
+ * still wants the email.
+ */
+
+export interface EmailPlace {
+  site_name: string;
+  time_zone: string;
+  organisation_name: string;
+}
+
+export function createNotificationMailer({
+  secretKey,
+  publicUrl,
+}: {
+  secretKey: Buffer;
+  /** Hum's web address (`HUM_PUBLIC_URL`), which the button opens. */
+  publicUrl: string;
+}): NotificationMailer {
+  return {
+    async enqueue(db, mail) {
+      const view = await notificationView(
+        db,
+        mail.personId,
+        mail.notificationId,
+      );
+      if (!view || "error" in view) return;
+      const place = (
+        await db.query<EmailPlace>(
+          `SELECT s.name AS site_name, s.time_zone, o.name AS organisation_name
+           FROM site s JOIN organisation o ON o.id = s.organisation_id
+           WHERE s.id = $1`,
+          [mail.siteId],
+        )
+      ).rows[0];
+      if (!place) return;
+      await enqueueMail(db, secretKey, {
+        id: mail.notificationId,
+        siteId: mail.siteId,
+        event: mail.kind,
+        record: mail.record,
+        recipientPersonId: mail.personId,
+        recipientAddress: mail.address,
+        message: notificationMessage(view, place, publicUrl),
+      });
+    },
+  };
+}
+
+/** The email for one notification: what the inbox row says, a link and why. */
+export function notificationMessage(
+  view: NotificationView,
+  place: EmailPlace,
+  publicUrl: string,
+): Required<MailMessage> {
+  const wake = wakeText(view);
+  const what = notificationWhat(view.what.kind, view.what.params);
+  const time = localClock(new Date(view.at), place.time_zone).clock;
+  const actor = view.actor;
+  const whatLine = !actor
+    ? t("server.mail.notification.whatAt", { what, time })
+    : actor.role && isRole(actor.role)
+      ? t("server.mail.notification.whatBy", {
+          what,
+          who: actor.name,
+          role: roleName(actor.role),
+          time,
+        })
+      : t("server.mail.notification.whatByNoRole", {
+          what,
+          who: actor.name,
+          time,
+        });
+  return notificationEmail({
+    organisationName: place.organisation_name,
+    siteName: place.site_name,
+    heading: wake.title,
+    summary: wake.body,
+    whatLine,
+    reason: reasonFor(view, place.site_name),
+    recordUrl: webUrl(publicUrl, {
+      record: view.record_table,
+      id: view.record_id,
+    }),
+    settingsUrl: webUrl(publicUrl, { page: "notification-settings" }),
+  });
+}
+
+/** Why the person was told, from the event's recipient rule. */
+function reasonFor(view: NotificationView, siteName: string): string {
+  const tell = NOTIFICATION_EVENTS[view.kind].tell;
+  switch (tell.kind) {
+    case "assigned":
+      return view.what.params.crew
+        ? t("server.mail.notification.reason.assignedToCrew", {
+            crew: view.what.params.crew,
+          })
+        : t("server.mail.notification.reason.assigned");
+    case "workPeople":
+      return t("server.mail.notification.reason.workPeople");
+    case "mentioned":
+      return t("server.mail.notification.reason.mentioned");
+    case "siteRoles":
+    case "mayDo":
+      return t("server.mail.notification.reason.role", { site: siteName });
+    case "raiser":
+      return t("server.mail.notification.reason.raiser");
+    default:
+      return t("server.mail.notification.reason.chosen");
+  }
+}
+
+/**
+ * A link into the web app. It has no record or settings paths yet (records
+ * open from state, DESIGN.md "Copy link stays hidden until work orders have
+ * deep links"), so these ride as a query on its root: today they open Hum
+ * after sign-in, and the web can read them once it routes by address.
+ */
+function webUrl(publicUrl: string, query: Record<string, string>): string {
+  const url = new URL(`${publicUrl.replace(/\/+$/, "")}/`);
+  for (const [key, value] of Object.entries(query))
+    url.searchParams.set(key, value);
+  return url.href;
+}
+
+/**
+ * Asked again just before each send: the person may still read the record
+ * (access ended or a role taken away means no, rule 7), still has email on
+ * for the event and still signs in with the address it was queued for.
+ * Invites and password resets belong to their own flows, which decide when
+ * they queue one; this keeps the #684 behaviour of sending them as queued.
+ */
+export async function mayEmail(
+  mail: DueMail,
+  db: PoolClient,
+): Promise<boolean> {
+  if (mail.event === "invite" || mail.event === "password_reset") return true;
+  const person = mail.recipient_person_id;
+  if (
+    !person ||
+    !mail.record_table ||
+    !mail.record_id ||
+    !isNotificationKind(mail.event)
+  )
+    return false;
+  if (!(await canRead(db, person, mail.record_table, mail.record_id)))
+    return false;
+  const to = await emailRecipients(db, mail.event, mail.site_id, [person]);
+  return to.get(person) === mail.recipient_address;
+}
