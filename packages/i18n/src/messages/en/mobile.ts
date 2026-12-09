@@ -2082,6 +2082,10 @@ export const mobile = {
   "mobile.people.copy.endAccess.confirm": "End access",
   "mobile.people.copy.endAccess.keep": "Keep access",
   "mobile.people.copy.addPerson.title": "Add person",
+  "mobile.people.copy.addPerson.intro":
+    "You’ll get an invite link to copy and send. They set their own password.",
+  "mobile.people.copy.addPerson.introMailOn":
+    "Hum emails them an invite link. They set their own password.",
   "mobile.people.copy.addPerson.cancel": "Cancel",
   "mobile.people.copy.addPerson.close": "Close",
   "mobile.people.copy.addPerson.name": "Full name",

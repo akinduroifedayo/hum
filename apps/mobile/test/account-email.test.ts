@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import type {
   Emailing,
@@ -242,5 +243,31 @@ describe("the phone's helpers read the site's mail service before the add (#413)
       copy.personScreen.ended.restoreHelp("<First name>", true),
     ])
       assert.ok(designMd.includes(text), `"${text}" is not in DESIGN.md`);
+  });
+});
+
+describe("the phone Add person sheet says who sends the invite (#413, Ink call 2, verifier r2)", () => {
+  const sheet = readFileSync(
+    new URL("../src/people/AddPersonSheet.tsx", import.meta.url),
+    "utf8",
+  );
+
+  it("with mail on, the intro says Hum emails them an invite link", () => {
+    assert.equal(
+      copy.addPerson.intro(true),
+      "Hum emails them an invite link. They set their own password.",
+    );
+  });
+
+  it("with mail off, the intro keeps the web's copy-and-send line", () => {
+    assert.equal(
+      copy.addPerson.intro(false),
+      "You’ll get an invite link to copy and send. They set their own password.",
+    );
+  });
+
+  it("renders the intro from the selected site's mail state, the same as the footer helper", () => {
+    assert.match(sheet, /addPerson\.intro\(mailOn\)/);
+    assert.match(sheet, /addPerson\.helper\(first, mailOn\)/);
   });
 });
