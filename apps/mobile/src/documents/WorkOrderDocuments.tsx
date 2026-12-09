@@ -22,8 +22,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
+import { titlePlacement } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Banner, BarButton, ScreenBar } from "../sites/ui";
+import { Banner, ScreenBar } from "../sites/ui";
 import type { DocumentsApi } from "./api.ts";
 import { UploadDocumentForm } from "./DocumentForms";
 import { useDocumentsAccess } from "./DocumentsEntry";
@@ -105,7 +106,8 @@ export function WorkOrderDocumentsEntry({
   status: string;
 }) {
   const access = useDocumentsAccess();
-  const { colors, platform, reduceMotion } = useShell();
+  const { colors, platform, fontScale, reduceMotion } = useShell();
+  const place = titlePlacement(platform, fontScale);
   const saved = useSavedDocuments(workOrderId);
   const [answer, setAnswer] = useState<WorkOrderDocuments | null>(null);
   const [failed, setFailed] = useState(false);
@@ -162,14 +164,14 @@ export function WorkOrderDocumentsEntry({
     void refresh();
   }
 
-  function title() {
-    switch (route?.kind) {
+  function title(at: Route | undefined = route) {
+    switch (at?.kind) {
       case "add":
         return copy.add;
       case "replace":
         return documentCopy.replace;
       case "document":
-        return row?.title ?? copy.entry;
+        return (list ? findRow(list, at.id)?.title : undefined) ?? copy.entry;
       default:
         return copy.entry;
     }
@@ -307,19 +309,16 @@ export function WorkOrderDocumentsEntry({
             edges={["bottom", "left", "right"]}
             style={[styles.screen, { backgroundColor: colors.canvas }]}
           >
+            {/* The pushed-screen standard (#672 #673): back to the screen
+                underneath, and one title placed for the platform. */}
             <ScreenBar
               kind="screen"
-              title={null}
-              leading={
-                <BarButton
-                  label={t(
-                    "mobile.documents.WorkOrderDocuments.WorkOrderDocumentsEntry.leading.label",
-                  )}
-                  icon={platform === "ios" ? "chevron-left" : "arrow-left"}
-                  disabled={busy}
-                  onPress={back}
-                />
-              }
+              title={place.bar ? title() : null}
+              back={{
+                label: routes.length > 1 ? title(routes.at(-2)) : code,
+                disabled: busy,
+                onPress: back,
+              }}
             />
             <ScrollView
               key={`${route.kind}:${"id" in route ? route.id : ""}`}
@@ -334,14 +333,16 @@ export function WorkOrderDocumentsEntry({
                 ) : undefined
               }
             >
-              <HumText
-                accessibilityRole="header"
-                type="title-page"
-                maxScale={2}
-                color={colors.textPrimary}
-              >
-                {title()}
-              </HumText>
+              {place.content ? (
+                <HumText
+                  accessibilityRole="header"
+                  type="title-page"
+                  maxScale={2}
+                  color={colors.textPrimary}
+                >
+                  {title()}
+                </HumText>
+              ) : null}
               {content()}
             </ScrollView>
           </SafeAreaView>

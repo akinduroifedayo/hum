@@ -9,10 +9,6 @@ import * as layout from "../src/shell/layout.ts";
 // sheet header; screens pass words and callbacks to it and draw none of them.
 
 const OWNER = "sites/ui.tsx";
-/** Files another lane owns (#711); they move to the standard there. */
-const ELSEWHERE = (file: string) =>
-  file.startsWith("asset-types/") ||
-  file === "documents/WorkOrderDocuments.tsx";
 
 const source = (file: string) =>
   readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
@@ -27,9 +23,7 @@ const files = (dir = ""): string[] =>
         : [],
   );
 const screens = () =>
-  files().filter(
-    (f) => f !== OWNER && f !== "shell/icons.tsx" && !ELSEWHERE(f),
-  );
+  files().filter((f) => f !== OWNER && f !== "shell/icons.tsx");
 
 type Jsx = ts.JsxElement | ts.JsxSelfClosingElement;
 const parse = (file: string) =>
@@ -94,7 +88,10 @@ describe("one pushed-screen header on iPhone and Android (#672, #673)", () => {
   it("draws More only in the shared bar, the frosted round control on iOS", () => {
     assert.deepEqual(
       counts(/"more-(?:horizontal|vertical)"/g),
-      { "work-orders/TodayScreen.tsx": 1 }, // a card's More, not a bar's
+      {
+        "work-orders/TodayScreen.tsx": 1, // a card's More, not a bar's
+        "asset-types/ui.tsx": 1, // a field row's menu, not a bar's
+      },
       "use MoreControl from src/sites/ui.tsx",
     );
   });
@@ -139,6 +136,10 @@ describe("one pushed-screen header on iPhone and Android (#672, #673)", () => {
     );
     assert.match(inbox, /<BackControl\b/);
     assert.doesNotMatch(source("people/ui.tsx"), /function BackButton\b/);
+    assert.doesNotMatch(
+      source("asset-types/TypeScreen.tsx"),
+      /function MoreButton\b/,
+    );
   });
 
   it("shows the iOS back pill's chevron alone from AX1, and gives the room back", () => {
@@ -181,12 +182,30 @@ describe("one pushed-screen header on iPhone and Android (#672, #673)", () => {
     for (const file of [
       "work-orders/PlannerWeekScreen.tsx",
       "documents/DocumentsEntry.tsx",
+      "documents/WorkOrderDocuments.tsx",
     ])
       assert.match(source(file), /titlePlacement\(/, file);
   });
 });
 
 describe("one phone sheet header (#655)", () => {
+  it("dismisses the asset-type forms and drawing picker with the shared controls", () => {
+    const forms = source("asset-types/ui.tsx");
+    const sheet = forms.slice(forms.indexOf("function SheetBar("));
+    assert.equal(
+      sheet.match(/<SheetDismiss\b/g)?.length ?? 0,
+      2,
+      "FormSheet's iOS bar and Android dialog both use SheetDismiss",
+    );
+    for (const file of ["asset-types/ui.tsx", "asset-types/NewTypeSheet.tsx"])
+      assert.doesNotMatch(
+        source(file),
+        /name="close"/,
+        `${file} draws its own ×`,
+      );
+    assert.match(source("asset-types/NewTypeSheet.tsx"), /<SheetHeader\b/);
+  });
+
   it("builds no title-and-Cancel row by hand: SheetHeader owns it", () => {
     const problems: string[] = [];
     // The draft week's row is a step back to the draft above its title, not

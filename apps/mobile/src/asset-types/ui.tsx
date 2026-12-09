@@ -26,6 +26,7 @@ import { Screen, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { SheetDismiss } from "../sites/ui";
 import { fieldForm, saveError, typePage, typesScreen } from "./copy.ts";
 
 export function TypeTile({
@@ -874,11 +875,13 @@ function SheetBar({
         style={[styles.grabber, { backgroundColor: colors.hairlineStrong }]}
       />
       <View style={[styles.sheetBar, { borderBottomColor: colors.hairline }]}>
-        <Press label={typePage.cancel} onPress={cancel} style={styles.barSide}>
-          <HumText type="body-large" color={colors.textPrimary} maxScale={1}>
-            {typePage.cancel}
-          </HumText>
-        </Press>
+        <View style={styles.barSide}>
+          <SheetDismiss
+            cancel={typePage.cancel}
+            close={fieldForm.close}
+            onPress={cancel}
+          />
+        </View>
         <HumText
           type="title-section"
           color={colors.textPrimary}
@@ -1087,15 +1090,13 @@ export function FormSheet({
         ]}
       >
         <View style={styles.androidBar}>
-          <Press
-            label={fieldForm.close}
+          <SheetDismiss
+            cancel={typePage.cancel}
+            close={fieldForm.close}
             onPress={onClose}
-            style={styles.iconButton}
-          >
-            <Icon name="close" color={colors.textPrimary} />
-          </Press>
+          />
           <HumText
-            type="title-page"
+            type="title-section"
             color={colors.textPrimary}
             accessibilityRole="header"
             lines={{ normal: 2, large: "wrap" }}
@@ -1322,18 +1323,12 @@ const styles = StyleSheet.create({
     paddingRight: spacing.lg,
     minHeight: 64,
   },
-  androidTitle: { paddingHorizontal: spacing.sm, fontWeight: "400" },
+  androidTitle: { paddingHorizontal: spacing.sm },
   androidConfirm: {
     minHeight: 40,
     minWidth: 64,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  iconButton: {
-    width: 48,
-    height: 48,
     alignItems: "center",
     justifyContent: "center",
   },
