@@ -307,39 +307,51 @@ export const frostedBack = {
 };
 
 /**
- * The flex styles of an iOS bar row with the frosted back pill (#672):
- * `row` is the bar, `lead` and `side` the leading and trailing slots, `fill` the title,
- * `push` the gap that sends the sync pill and More to the end. The back pill
- * and its slot shrink first and the label ends in an ellipsis, so a long
- * parent name never pushes the trailing controls off the bar; the pill keeps
- * its 40pt chrome. Shared with the layout test, which runs them through Yoga.
+ * The flex styles of an iOS bar row with the frosted back pill (#672, #717):
+ * `row` is the bar, `lead` and `side` the leading and trailing slots, `fill`
+ * the title, `end` the sync pill and More. The pill and its label never
+ * shrink: like the native back button it steps down instead, from the
+ * parent's name to `Back` to the chevron alone (`backStep` in
+ * `sites/back-step.ts`), so the title keeps its width and the trailing
+ * controls stay on the bar. Shared with the layout tests, which run them
+ * through Yoga.
  */
 export const backBar = {
   row: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   side: { minWidth: 72 },
-  lead: { minWidth: 72, flexShrink: 1 },
+  lead: { minWidth: 72, flexShrink: 0 },
   fill: { flex: 1 },
-  push: { flexGrow: 1, flexDirection: "row", justifyContent: "flex-end" },
+  end: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   pill: {
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
-    flexShrink: 1,
+    flexShrink: 0,
     minWidth: frostedBack.height,
     gap: frostedBack.gap,
     height: frostedBack.height,
     paddingLeft: frostedBack.padStart,
     paddingRight: frostedBack.padEnd,
   },
-  label: { flexShrink: 1 },
+  label: { flexShrink: 0 },
 } as const;
+
+/** A back label's width before onLayout has measured it. */
+export function backLabelWidth(label: string) {
+  return textWidth(label.length, nativeType.ios["body-large"].size, 1);
+}
+
+/** An iOS bar title's width before onLayout has measured it. */
+export function barTitleWidth(title: string) {
+  return textWidth(title.length, nativeType.ios["title-section"].size, 1);
+}
 
 export function frostedBackWidth(label: string) {
   return (
     frostedBack.padStart +
     frostedBack.chevron +
     frostedBack.gap +
-    textWidth(label.length, nativeType.ios["body-large"].size, 1) +
+    backLabelWidth(label) +
     frostedBack.padEnd
   );
 }
@@ -348,7 +360,10 @@ export function frostedBackWidth(label: string) {
  * A pushed screen's bar: leading button, title, sync pill, then a text
  * `action` or a `trailing` icon button. The action keeps a fixed slot
  * (`action` wide), the pill drops its suffix before it would crowd the
- * action, and the title gets only `titleRoom`.
+ * action, and the title gets only `titleRoom`. On iOS the pill also drops its
+ * suffix before it would make the back pill step down from the parent's name
+ * beside a `title` (#717), so the bar gives way in one order as it narrows:
+ * the pill's suffix, the back label, then the title.
  */
 export function screenBarPillLayout({
   platform,
@@ -359,6 +374,7 @@ export function screenBarPillLayout({
   pillLabel,
   pillWord = pillLabel,
   back,
+  title,
 }: {
   platform: NativePlatform;
   fontScale: number;
@@ -369,6 +385,8 @@ export function screenBarPillLayout({
   pillWord?: string;
   /** The frosted back pill's label, which keeps its room on iOS below AX1. */
   back?: string;
+  /** The bar's title, which keeps its room on iOS beside the back label. */
+  title?: string | null;
 }): { pill: PillFit; title: boolean; action: number; titleRoom: number } {
   const ios = platform === "ios";
   const type = nativeType[platform];
@@ -398,11 +416,16 @@ export function screenBarPillLayout({
     : trailing
       ? touchTarget[platform].size + headerGap
       : 0;
+  const showsTitle = barShowsTitle(platform, fontScale);
+  // iOS: the title (or the fill in its place) has a gap on each side.
+  const middle = ios
+    ? headerGap + (title && showsTitle ? barTitleWidth(title) : 0)
+    : 0;
   const room = windowWidth - margins - leading - end;
-  const fit = pillFit(platform, fontScale, pillLabel, room);
+  const fit = pillFit(platform, fontScale, pillLabel, room - middle);
   return {
     pill: fit,
-    title: barShowsTitle(platform, fontScale),
+    title: showsTitle,
     action: actionWidth,
     titleRoom:
       room -

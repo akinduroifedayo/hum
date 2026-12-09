@@ -61,7 +61,7 @@ import {
   type PhoneMyRequests,
 } from "../requests/MyRequests";
 import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
-import { BackControl } from "../sites/ui";
+import { BackControl, useBackStep } from "../sites/ui";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import { cancelReasonOf, noWorkOrdersOf } from "../work-orders/model.ts";
 import { assetWorkOf } from "../work-orders/store.ts";
@@ -183,9 +183,18 @@ function InboxBar({
     actions: false,
     pillLabel: (pill ?? syncPill(status.sync)).label,
   });
+  // The back pill steps down rather than crowd the sync pill (#717).
+  const fit = useBackStep({
+    parent: back,
+    title: null,
+    inset: screenMargin * 2,
+  });
   return (
-    <View style={[styles.inboxNavigation, { backgroundColor: background }]}>
-      <BackControl label={back} onPress={onBack} />
+    <View
+      style={[styles.inboxNavigation, { backgroundColor: background }]}
+      onLayout={fit.onBar}
+    >
+      <BackControl label={back} step={fit.step} onPress={onBack} />
       {/* iOS names the list in the back pill; Android's arrow carries no
           words, so the Material 3 bar names it inline (#672 #673). */}
       {platform === "ios" ? (
@@ -200,7 +209,10 @@ function InboxBar({
           {back}
         </HumText>
       )}
-      <BarPill fit={layout.pill} pill={pill} />
+      <View onLayout={fit.onEnd}>
+        <BarPill fit={layout.pill} pill={pill} />
+      </View>
+      {fit.measure}
     </View>
   );
 }

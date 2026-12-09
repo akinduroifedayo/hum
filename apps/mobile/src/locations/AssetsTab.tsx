@@ -83,7 +83,7 @@ import {
 import { BarPill, EmptyState } from "../shell/parts";
 import { syncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
-import { BackControl, MoreControl } from "../sites/ui";
+import { BackControl, MoreControl, useBackStep } from "../sites/ui";
 import { emptySite, locations, rowPill, search as searchCopy } from "./copy.ts";
 import { LocationForm, RenameDialog } from "./LocationForm";
 import { LocationRow, RowPill } from "./LocationRow";
@@ -1228,16 +1228,20 @@ function LevelBar({
     actions: onActions !== undefined,
     pillLabel: syncPill(status.sync).label,
   });
+  // The back pill steps down rather than crowd the sync pill and More (#717).
+  const fit = useBackStep({ parent: back, title: null, inset: 0 });
   return (
     <View style={styles.header}>
-      <View style={styles.topRow}>
-        <BackControl label={back} onPress={onBack} />
-        <View style={styles.topRowEnd}>
+      <View style={styles.topRow} onLayout={fit.onBar}>
+        <BackControl label={back} step={fit.step} onPress={onBack} />
+        <View style={styles.topRowFill} />
+        <View style={styles.topRowEnd} onLayout={fit.onEnd}>
           <BarPill fit={layout.pill} />
+          {onActions ? (
+            <MoreControl label={assetCopy.actions} onPress={onActions} />
+          ) : null}
         </View>
-        {onActions ? (
-          <MoreControl label={assetCopy.actions} onPress={onActions} />
-        ) : null}
+        {fit.measure}
       </View>
     </View>
   );
@@ -1726,7 +1730,8 @@ const styles = StyleSheet.create({
   },
   header: { paddingHorizontal: screenMargin, gap: spacing.unit },
   topRow: { ...backBar.row, marginBottom: spacing.sm },
-  topRowEnd: backBar.push,
+  topRowFill: backBar.fill,
+  topRowEnd: backBar.end,
   metaRow: {
     flexDirection: "row",
     flexWrap: "wrap",

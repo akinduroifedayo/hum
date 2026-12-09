@@ -10,12 +10,15 @@ import Yoga, {
   type Node,
 } from "yoga-layout";
 import { backBar, frostedBack } from "../src/shell/layout.ts";
+import { type BackStep, backStep } from "../src/sites/back-step.ts";
 import { bar } from "../src/sites/copy.ts";
 
 // #672: a long parent name must not push the bar's trailing controls off
 // screen. These run the bar's shipped flex styles (`backBar`) through Yoga,
 // the engine React Native lays out with. The verifier's case: a 343pt bar, a
-// 290pt back label and a 100pt sync pill put More at x=450.
+// 290pt back label and a 100pt sync pill put More at x=450. Since the #717
+// ruling the label never truncates: the pill steps down to `Back` or the
+// chevron alone (`backStep`, fed the widths these bars measure).
 
 type Style = Record<string, string | number>;
 
@@ -72,10 +75,16 @@ function text(natural: number, style: Style): Node {
 const fixed = (width: number) =>
   box({ width, height: frostedBack.height, flexShrink: 0 });
 
-function backPill(label: number) {
-  const name = text(label, backBar.label);
+/** The words each step draws: the parent's name, `Back` (37pt), none. */
+const BACK = 37;
+
+function backPill(label: number, step: BackStep) {
+  const width = step === "parent" ? label : step === "back" ? BACK : null;
+  if (width === null)
+    return { pill: fixed(frostedBack.height), name: null, width }; // round
+  const name = text(width, backBar.label);
   const pill = box(backBar.pill, [fixed(frostedBack.chevron), name]);
-  return { pill, name };
+  return { pill, name, width };
 }
 
 function right(node: Node, parents: Node[]) {
@@ -92,58 +101,95 @@ const MARGIN = 16;
 const BAR = SCREEN - MARGIN * 2; // 343
 const PILL = 100;
 
-/** AssetsTab's LevelBar: back, the sync pill pushed to the end, More. */
+/** AssetsTab's LevelBar: back, a fill, then the sync pill and More. */
 function levelBar(label: number) {
-  const { pill, name } = backPill(label);
-  const more = fixed(frostedBack.height);
-  const push = box(backBar.push, [fixed(PILL)]);
-  const row = box({ ...backBar.row, width: BAR }, [pill, push, more]);
-  row.calculateLayout(BAR, undefined);
-  return { row, pill, name, more };
+  const draw = (step: BackStep) => {
+    const { pill, name, width } = backPill(label, step);
+    const more = fixed(frostedBack.height);
+    const end = box(backBar.end, [fixed(PILL), more]);
+    const row = box({ ...backBar.row, width: BAR }, [
+      pill,
+      box(backBar.fill),
+      end,
+    ]);
+    row.calculateLayout(BAR, undefined);
+    return { row, end, pill, name, width, more, step };
+  };
+  const first = draw("parent");
+  return draw(
+    backStep({
+      bar: BAR,
+      end: first.end.getComputedLayout().width,
+      title: 0,
+      parent: label,
+      back: BACK,
+    }),
+  );
 }
 
 /** ScreenBar's iOS bar (nested Documents, every pushed screen). */
 function screenBar(label: number) {
-  const { pill, name } = backPill(label);
-  const more = fixed(frostedBack.height);
-  const start = box(backBar.lead, [pill]);
-  const end = box(
-    { ...backBar.side, flexDirection: "row", alignItems: "center", gap: 8 },
-    [fixed(PILL), more],
+  const draw = (step: BackStep) => {
+    const { pill, name, width } = backPill(label, step);
+    const more = fixed(frostedBack.height);
+    const start = box(backBar.lead, [pill]);
+    const end = box(
+      { ...backBar.side, flexDirection: "row", alignItems: "center", gap: 8 },
+      [fixed(PILL), more],
+    );
+    const row = box(
+      { ...backBar.row, width: SCREEN, paddingHorizontal: MARGIN },
+      [start, box(backBar.fill), end],
+    );
+    row.calculateLayout(SCREEN, undefined);
+    return { row, start, end, pill, name, width, more, step };
+  };
+  const first = draw("parent");
+  return draw(
+    backStep({
+      bar: BAR,
+      end: first.end.getComputedLayout().width,
+      title: 0,
+      parent: label,
+      back: BACK,
+      lead: backBar.lead.minWidth,
+    }),
   );
-  const row = box(
-    { ...backBar.row, width: SCREEN, paddingHorizontal: MARGIN },
-    [start, box(backBar.fill), end],
-  );
-  row.calculateLayout(SCREEN, undefined);
-  return { row, start, end, pill, name, more };
+}
+
+/** A label is never cut: it draws at its natural width or not at all. */
+function whole(name: Node | null, width: number | null) {
+  if (name === null) return;
+  assert.equal(name.getComputedLayout().width, width, "the label is whole");
 }
 
 describe("iOS back pill beside trailing controls (#672)", () => {
   it("keeps More inside the asset level bar with a long parent name", () => {
-    const { row, pill, name, more } = levelBar(290);
+    const { row, end, pill, name, width, more, step } = levelBar(290);
     assert.ok(
-      right(more, [row]) <= BAR,
-      `More ends at x=${right(more, [row])}, past the ${BAR}pt bar`,
+      right(more, [row, end]) <= BAR,
+      `More ends at x=${right(more, [row, end])}, past the ${BAR}pt bar`,
     );
-    assert.ok(name.getComputedLayout().width < 290, "the label truncates");
+    assert.equal(step, "back");
+    whole(name, width);
     assert.equal(pill.getComputedLayout().height, frostedBack.height);
     assert.ok(pill.getComputedLayout().width >= frostedBack.height);
   });
 
   it("keeps More inside ScreenBar with a long parent name", () => {
-    const { row, end, pill, name, more } = screenBar(290);
+    const { row, end, pill, name, width, more, step } = screenBar(290);
     const edge = SCREEN - MARGIN;
     const at = right(more, [row, end]);
     assert.ok(at <= edge, `More ends at x=${at}, past the bar at ${edge}`);
-    assert.ok(name.getComputedLayout().width < 290, "the label truncates");
+    assert.equal(step, "back");
+    whole(name, width);
     assert.equal(pill.getComputedLayout().height, frostedBack.height);
     assert.ok(pill.getComputedLayout().width >= frostedBack.height);
   });
 
   it("leaves a short parent name whole", () => {
-    assert.equal(levelBar(60).name.getComputedLayout().width, 60);
-    assert.equal(screenBar(60).name.getComputedLayout().width, 60);
+    assert.equal(levelBar(60).name?.getComputedLayout().width, 60);
+    assert.equal(screenBar(60).name?.getComputedLayout().width, 60);
   });
 
   it("still says the whole parent name and keeps the 48pt hit", () => {

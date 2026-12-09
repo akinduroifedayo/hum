@@ -10,6 +10,7 @@ import Yoga, {
   Justify,
   MeasureMode,
   type Node,
+  PositionType,
 } from "yoga-layout";
 import * as layout from "../src/shell/layout.ts";
 
@@ -93,6 +94,10 @@ const direction: Record<string, FlexDirection> = {
   column: FlexDirection.Column,
   "column-reverse": FlexDirection.ColumnReverse,
 };
+const position: Record<string, PositionType> = {
+  absolute: PositionType.Absolute,
+  relative: PositionType.Relative,
+};
 const edges: Record<string, Edge> = {
   Left: Edge.Left,
   Right: Edge.Right,
@@ -132,6 +137,8 @@ function apply(node: Node, style: Style) {
     else if (key === "alignSelf") node.setAlignSelf(pick(align, value, key));
     else if (key === "justifyContent")
       node.setJustifyContent(pick(justify, value, key));
+    else if (key === "position")
+      node.setPositionType(pick(position, value, key));
     else {
       assert.equal(
         typeof value,
@@ -151,6 +158,8 @@ function apply(node: Node, style: Style) {
       else if (key === "flex") node.setFlex(n);
       else if (key === "flexGrow") node.setFlexGrow(n);
       else if (key === "flexShrink") node.setFlexShrink(n);
+      else if (key === "left") node.setPosition(Edge.Left, n);
+      else if (key === "top") node.setPosition(Edge.Top, n);
       else assert.fail(`yoga-style: no Yoga mapping for ${key}`);
     }
   }

@@ -2466,6 +2466,7 @@ export const mobile = {
     "Connect to the internet once to open it. You can keep working at {current}.",
   "mobile.sites.copy.notOnDevice.ok": "OK",
   "mobile.sites.copy.bar.backTo": "Back to {parent}",
+  "mobile.sites.copy.bar.back": "Back",
   "mobile.sites.copy.sitesScreen.title": "Sites",
   "mobile.sites.copy.sitesScreen.back": "Back",
   "mobile.sites.copy.sitesScreen.manage": "Manage",

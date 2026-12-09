@@ -6,23 +6,34 @@ import {
   shadows,
   spacing,
 } from "@hum/tokens";
-import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import { useState } from "react";
+import {
+  type LayoutChangeEvent,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from "react-native";
 import { TextButton } from "../auth/ui";
 import { useSafeWidth, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import {
   androidTopBar,
   backBar,
+  backLabelWidth,
   barText,
+  barTitleWidth,
   chevronOnly,
   frostedBack,
   largeTextScale,
   screenBarPillLayout,
+  screenMargin,
   touchTarget,
 } from "../shell/layout.ts";
 import { BarPill } from "../shell/parts";
 import { syncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
+import { type BackStep, backFace, backStep } from "./back-step.ts";
 import { bar, noConnection } from "./copy.ts";
 
 export function BarButton({
@@ -73,17 +84,21 @@ export function BarButton({
 
 /**
  * A pushed screen's way back (WO-1039, #672, #673). iOS: the frosted pill,
- * chevron and the parent's name in ink on the fill of the round More; from
- * AX1 the chevron alone, still read as Back to the parent. Android: the
- * Material 3 top app bar's back arrow.
+ * chevron and the parent's name in ink on the fill of the round More. Short
+ * of room it steps to `Back`, then the chevron alone (`step`, from
+ * `useBackStep`); from AX1 it is always the chevron alone. Every step is read
+ * as Back to the parent, and a long press shows the parent's name. Android:
+ * the Material 3 top app bar's back arrow.
  */
 export function BackControl({
   label,
+  step = "parent",
   disabled = false,
   onPress,
 }: {
   /** The parent screen's name. */
   label: string;
+  step?: BackStep;
   disabled?: boolean;
   onPress: () => void;
 }) {
@@ -97,16 +112,19 @@ export function BackControl({
         onPress={onPress}
       />
     );
-  const alone = chevronOnly(platform, fontScale);
+  const face = backFace(
+    chevronOnly(platform, fontScale) ? "chevron" : step,
+    label,
+  );
   return (
     <Press
-      label={bar.backTo(label)}
+      label={face.spoken}
       state={{ disabled }}
       onPress={disabled ? undefined : onPress}
       hitSlop={(frostedBack.hit - frostedBack.height) / 2}
       largeContentTitle={label}
       style={[
-        alone ? styles.round : styles.frosted,
+        face.shown === null ? styles.round : styles.frosted,
         {
           backgroundColor:
             scheme === "dark" ? colors.surfaceElevated : colors.surface,
@@ -119,20 +137,105 @@ export function BackControl({
         size={frostedBack.chevron}
         color={colors.textPrimary}
       />
-      {alone ? null : (
-        // A bar item: one line at its 1× cap; a long press shows it whole.
+      {face.shown === null ? null : (
+        // A bar item at its 1× cap, never clamped: it steps down instead.
         <HumText
           type="body-large"
           color={colors.textPrimary}
           maxScale={barText.maxScale.ios}
-          lines={{ normal: 1, large: 1 }}
           style={styles.backLabel}
         >
-          {label}
+          {face.shown}
         </HumText>
       )}
     </Press>
   );
+}
+
+type Measured = "bar" | "end" | "parent" | "back" | "title";
+
+/**
+ * The iOS back pill's step for one bar (#717 ruling), from what the bar
+ * measures: put `onBar` on the bar row (whose horizontal padding is `inset`),
+ * `onEnd` on its trailing slot, and `measure` anywhere in the row, then hand
+ * `step` to `BackControl`. The bar must be laid out as back, title (or a
+ * fill), end. `title` is the title as the bar shows it, or null; `lead` is the
+ * leading slot's minimum width. Until onLayout reports, it estimates.
+ */
+export function useBackStep({
+  parent,
+  title,
+  inset,
+  lead = 0,
+}: {
+  parent: string | undefined;
+  title: string | null;
+  inset: number;
+  lead?: number;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const safeWidth = useSafeWidth();
+  const [seen, setSeen] = useState<Partial<Record<Measured, number>>>({});
+  const on =
+    (key: Measured, less = 0) =>
+    (event: LayoutChangeEvent) => {
+      const width = event.nativeEvent.layout.width - less;
+      setSeen((old) => (old[key] === width ? old : { ...old, [key]: width }));
+    };
+  if (platform !== "ios" || parent === undefined)
+    return {
+      step: "parent" as BackStep,
+      onBar: undefined,
+      onEnd: undefined,
+      measure: null,
+    };
+  const step = backStep({
+    bar: seen.bar ?? safeWidth - screenMargin * 2,
+    end: seen.end ?? backBar.side.minWidth,
+    title: title === null ? 0 : (seen.title ?? barTitleWidth(title)),
+    parent: seen.parent ?? backLabelWidth(parent),
+    back: seen.back ?? backLabelWidth(bar.back),
+    lead,
+    alone: chevronOnly(platform, fontScale),
+  });
+  // The words at their natural width, unseen and unread: what each step
+  // would draw, so the step can go back up when room returns.
+  const measure = (
+    <View
+      style={styles.measure}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <HumText
+        type="body-large"
+        color={colors.textPrimary}
+        maxScale={barText.maxScale.ios}
+        onLayout={on("parent")}
+      >
+        {parent}
+      </HumText>
+      <HumText
+        type="body-large"
+        color={colors.textPrimary}
+        maxScale={barText.maxScale.ios}
+        onLayout={on("back")}
+      >
+        {bar.back}
+      </HumText>
+      {title === null ? null : (
+        <HumText
+          type="title-section"
+          color={colors.textPrimary}
+          maxScale={1}
+          onLayout={on("title")}
+        >
+          {title}
+        </HumText>
+      )}
+    </View>
+  );
+  return { step, onBar: on("bar", inset), onEnd: on("end"), measure };
 }
 
 /**
@@ -266,6 +369,7 @@ function PillBar(props: ScreenBarProps) {
     pillLabel: pill.label,
     pillWord: pill.word,
     back: props.back?.label,
+    title: props.title,
   });
   return <Bar {...props} layout={layout} />;
 }
@@ -286,8 +390,16 @@ function Bar({
   const { colors, platform } = useShell();
   const topInset = useTopInset();
   const ios = platform === "ios";
+  const shown = title && (!layout || layout.title) ? title : null;
+  // The title wins: the back pill steps down to leave it whole (#717).
+  const fit = useBackStep({
+    parent: back?.label,
+    title: shown,
+    inset: spacing.lg * 2, // styles.iosBar's padding
+    lead: backBar.lead.minWidth,
+  });
   const start = back ? (
-    <BackControl {...back} />
+    <BackControl {...back} step={fit.step} />
   ) : dismiss ? (
     <SheetDismiss {...dismiss} />
   ) : (
@@ -309,9 +421,10 @@ function Bar({
         ios ? styles.iosBar : styles.androidBar,
         { paddingTop: topInset + (ios ? 0 : spacing.sm) },
       ]}
+      onLayout={fit.onBar}
     >
       <View style={ios ? styles.iosLead : null}>{start}</View>
-      {title && (!layout || layout.title) ? (
+      {shown ? (
         <HumText
           type={ios || sheet ? "title-section" : "title-page"}
           color={placeholder ? colors.textMuted : colors.textPrimary}
@@ -328,7 +441,7 @@ function Bar({
                 : styles.androidTitle,
           ]}
         >
-          {title}
+          {shown}
         </HumText>
       ) : (
         <View style={styles.titleFill} />
@@ -338,10 +451,12 @@ function Bar({
           ios ? [styles.iosSide, styles.end] : styles.androidEnd,
           layout && styles.inlineStatus,
         ]}
+        onLayout={fit.onEnd}
       >
         {layout ? <BarPill fit={layout.pill} /> : null}
         {end}
       </View>
+      {fit.measure}
     </View>
   );
 }
@@ -584,6 +699,14 @@ const styles = StyleSheet.create({
     height: androidTopBar.target,
     alignItems: "center",
     justifyContent: "center",
+  },
+  measure: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    width: 4096,
+    alignItems: "flex-start",
+    opacity: 0,
   },
   iosBar: {
     ...backBar.row,
