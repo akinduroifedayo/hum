@@ -40,6 +40,7 @@ import {
 import { Icon } from "../shell/Icon.tsx";
 import { copy } from "../shell-model.ts";
 import type { TimeSheetSelection } from "../time-sheet-export-api.ts";
+import { exportAnnouncement } from "../time-sheet-export-model.ts";
 import {
   exportStripCopy,
   TimeSheetExportStrip,
@@ -260,7 +261,7 @@ export function LabourSettingsPage({
   const heading = useRef<HTMLHeadingElement>(null);
   const exportTrigger = useRef<HTMLButtonElement | null>(null);
   const exportFocus = useRef<HTMLElement | null>(null);
-  const nextFocus = useRef<"strip" | "trigger" | null>(null);
+  const nextFocus = useRef<"press" | "strip" | "trigger" | null>(null);
   const [announcement, setAnnouncement] = useState("");
 
   const trackExportFocus: {
@@ -290,7 +291,7 @@ export function LabourSettingsPage({
     });
   }
 
-  function closeExport(focus: "strip" | "trigger") {
+  function closeExport(focus: "press" | "trigger") {
     nextFocus.current = focus;
     setDraft(null);
   }
@@ -315,6 +316,7 @@ export function LabourSettingsPage({
       focused &&
       !focused.isConnected &&
       document.activeElement === document.body;
+    const pressed = nextFocus.current === "press";
     let target: HTMLElement | null = null;
     if (nextFocus.current === "trigger" && exportTrigger.current?.isConnected)
       target = exportTrigger.current;
@@ -322,15 +324,14 @@ export function LabourSettingsPage({
       target = stripTitle.current ?? heading.current;
     nextFocus.current = null;
     target?.focus();
-    // Only a new title or a new download failure speaks; a focused title
-    // already speaks itself, and a failure clearing leaves the title as it was.
     const was = spoken.current;
     spoken.current = { title: stripTitleText, failed: downloadFailed };
-    if (downloadFailed && !was.failed)
-      setAnnouncement(t("web.labour.exportDownloadFailed"));
-    else if (stripTitleText !== was.title)
-      setAnnouncement(target === stripTitle.current ? "" : stripTitleText);
-    else if (was.failed && !downloadFailed) setAnnouncement("");
+    const said = exportAnnouncement(was, spoken.current, {
+      pressed,
+      titleFocused: target !== null && target === stripTitle.current,
+      failureText: t("web.labour.exportDownloadFailed"),
+    });
+    if (said !== null) setAnnouncement(said);
   }, [
     accessLost,
     draft,
@@ -802,7 +803,7 @@ export function LabourSettingsPage({
           locale={locale}
           onClose={() => closeExport("trigger")}
           onSubmit={(selection) => {
-            if (exports.start(selection)) closeExport("strip");
+            if (exports.start(selection)) closeExport("press");
           }}
           onRefused={exports.loseAccess}
         />

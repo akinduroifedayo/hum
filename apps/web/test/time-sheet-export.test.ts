@@ -7,6 +7,7 @@ import {
 } from "../src/time-sheet-export-api.ts";
 import {
   emptyExport,
+  exportAnnouncement,
   pressable,
   pressOutcome,
   receiveExport,
@@ -191,4 +192,48 @@ test("on reconnect an unanswered press yields to a record that changed since the
     starting.local?.since,
   );
   assert.equal(visibleExport(reconnected).record?.state, "expired");
+});
+
+test("with no press in this tab the record shows, and leaving the page drops the press (#692 step 3)", () => {
+  const finished = receiveExport(emptyExport, earlier);
+  assert.equal(visibleExport(finished).record, earlier);
+  assert.equal(visibleExport(emptyExport).record, null);
+  const starting = pressOutcome(finished, "starting", repeat);
+  const left = { ...starting, local: null };
+  assert.equal(visibleExport(left).record, earlier);
+});
+
+test("another tab sees only records, never this tab's press (#692)", () => {
+  // The other tab holds no local press, so each record of this tab's press shows as it arrives.
+  const other = receiveExport(emptyExport, earlier);
+  const live = { ...counting, pressId: repeat.pressId, version: "42" };
+  const seen = visibleExport(receiveExport(other, live));
+  assert.equal(seen.record, live);
+  assert.equal(seen.local, null);
+  // Before that record arrives it keeps the earlier result, download link included.
+  assert.equal(visibleExport(other).record?.state, "ready");
+});
+
+test("a press drops held speech, and only new titles or failures speak", () => {
+  const options = { pressed: false, titleFocused: false, failureText: "fail" };
+  const held = { title: "Your export is ready", failed: true };
+  const now = { title: "Starting your export", failed: false };
+  assert.equal(
+    exportAnnouncement(held, now, { ...options, pressed: true }),
+    "",
+  );
+  assert.equal(exportAnnouncement(held, held, options), null);
+  assert.equal(
+    exportAnnouncement({ ...held, failed: false }, held, options),
+    "fail",
+  );
+  assert.equal(exportAnnouncement(held, now, options), "Starting your export");
+  assert.equal(
+    exportAnnouncement(held, now, { ...options, titleFocused: true }),
+    "",
+  );
+  assert.equal(
+    exportAnnouncement(held, { ...held, failed: false }, options),
+    "",
+  );
 });

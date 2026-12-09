@@ -200,6 +200,7 @@
 }
 
 .labour-export-strip.audit-strip {
+  margin-block-start: var(--space-md);
   align-items: start;
   flex-wrap: wrap;
   overflow-wrap: anywhere;

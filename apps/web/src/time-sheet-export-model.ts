@@ -81,3 +81,27 @@ export function visibleExport(view: TimeSheetExportView): TimeSheetExportView {
 export function pressable(view: TimeSheetExportView) {
   return !activeExport(view.record) && view.local?.kind !== "starting";
 }
+
+export type SpokenExport = { title: string; failed: boolean };
+
+/**
+ * What the header's polite region says for a strip change: the text, "" to
+ * clear it, or null to leave it. Exactly one source speaks each change, so a
+ * title that just took focus speaks itself, and a press drops whatever the
+ * open dialog was holding (#692).
+ */
+export function exportAnnouncement(
+  was: SpokenExport,
+  now: SpokenExport,
+  {
+    pressed,
+    titleFocused,
+    failureText,
+  }: { pressed: boolean; titleFocused: boolean; failureText: string },
+): string | null {
+  if (pressed) return "";
+  if (now.failed && !was.failed) return failureText;
+  if (now.title !== was.title) return titleFocused ? "" : now.title;
+  if (was.failed && !now.failed) return "";
+  return null;
+}
