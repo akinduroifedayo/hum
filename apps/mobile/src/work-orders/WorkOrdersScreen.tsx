@@ -4116,6 +4116,8 @@ function GuestInvitePanel({
   const [sending, setSending] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  // With the site's mail on, Hum emails the invite itself (#413, #759).
+  const [emailing, setEmailing] = useState<string | null>(null);
   const [shared, setShared] = useState(false);
   const problem = tried ? guestFormProblem(form, invite.today) : null;
 
@@ -4141,6 +4143,7 @@ function GuestInvitePanel({
     setNote(outcome.note);
     if (outcome.kind === "invited") {
       setUrl(outcome.url);
+      setEmailing(outcome.emailing);
       onGuest(outcome.guest);
     } else if (outcome.kind === "existing") onGuest(outcome.guest);
   };
@@ -4150,11 +4153,18 @@ function GuestInvitePanel({
         {words.inviteGuestHelp}
       </HumText>
       {url ? (
-        <PrimaryButton
-          label={shared ? words.guestInviteShared : words.shareGuestInvite}
-          gloved
-          onPress={() => void invite.share(url).then(setShared)}
-        />
+        <>
+          {emailing ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {emailing}
+            </HumText>
+          ) : null}
+          <PrimaryButton
+            label={shared ? words.guestInviteShared : words.shareGuestInvite}
+            gloved
+            onPress={() => void invite.share(url).then(setShared)}
+          />
+        </>
       ) : (
         <>
           <Input

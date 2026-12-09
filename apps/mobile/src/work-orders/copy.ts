@@ -432,6 +432,8 @@ export const workOrderCopy = {
   ),
   guestInvited: (name: string) =>
     t("mobile.work-orders.copy.workOrderCopy.guestInvited", { name }),
+  guestInvitedMailOn: (name: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.guestInvitedMailOn", { name }),
   guestAlready: (name: string) =>
     t("mobile.work-orders.copy.workOrderCopy.guestAlready", { name }),
   guestEmailTaken: t("mobile.work-orders.copy.workOrderCopy.guestEmailTaken"),

@@ -3139,6 +3139,8 @@ export const mobile = {
     "Invite link shared",
   "mobile.work-orders.copy.workOrderCopy.guestInvited":
     "{name} is invited and ticked. Share the link so they can set a password.",
+  "mobile.work-orders.copy.workOrderCopy.guestInvitedMailOn":
+    "{name} is invited and ticked.",
   "mobile.work-orders.copy.workOrderCopy.guestAlready":
     "{name} is already a guest here and is now ticked.",
   "mobile.work-orders.copy.workOrderCopy.guestEmailTaken":
