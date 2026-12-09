@@ -2,14 +2,21 @@ import { recordText } from "@hum/i18n/session";
 import { isNotificationKind, type NotificationKind } from "@hum/session";
 import type { Pool } from "pg";
 import { mayDo, rolesAt, siteVisibleTo } from "./access.ts";
-import { decodeCursor, encodeCursor } from "./notification-inbox.ts";
-import { canRead, UUID_TEXT } from "./notifications.ts";
+import {
+  type DeliveryOutcome,
+  deliveryPageSql,
+  deliveryRecipientsSql,
+  deliverySends,
+  encodeDeliveryCursor,
+  parseDeliveryLogQuery,
+} from "./delivery-log-query.ts";
+import { canRead } from "./notifications.ts";
 import type { PushFailure } from "./push.ts";
 
-const PAGE_SIZE = 50;
-const outcomes = ["sent", "delivered", "failed", "not_sent"] as const;
-type Outcome = (typeof outcomes)[number];
 type Recipient = { id: string; name: string };
+type RecipientChoice =
+  | Recipient
+  | { address: string; id: string | null; name: string | null };
 type LogError = { error: "bad_request" | "not_found" | "forbidden" };
 
 const recordTitles = {
@@ -34,7 +41,7 @@ type DeliveryRecord = {
 export interface DeliverySend {
   id: string;
   created_at: string;
-  outcome: Outcome;
+  outcome: DeliveryOutcome;
   attempt_count: number | null;
   record: DeliveryRecord | null;
 }
@@ -43,13 +50,24 @@ export interface PushDeliveryEntry extends DeliverySend {
   channel: "push";
   event: NotificationKind | null;
   recipient: Recipient;
-  outcome: Exclude<Outcome, "not_sent">;
+  outcome: Exclude<DeliveryOutcome, "not_sent">;
   failure: PushFailure | null;
   sealed: boolean;
   sealed_key_missing: boolean | null;
 }
 
-// The SMTP lane can supply its own entry variant through the same page contract.
+export interface EmailDeliveryEntry extends DeliverySend {
+  channel: "email";
+  event: NotificationKind | "invite" | "password_reset" | null;
+  recipient: { id: string | null; name: string | null; address: string };
+  failure: {
+    reason: string;
+    code: number | null;
+    server: string | null;
+  } | null;
+}
+
+type DeliveryEntry = PushDeliveryEntry | EmailDeliveryEntry;
 export interface DeliveryLogPage<
   Entry extends DeliverySend = PushDeliveryEntry,
 > {
@@ -57,21 +75,38 @@ export interface DeliveryLogPage<
   total: number;
   matched: number;
   next: string | null;
+  email_available: boolean;
 }
 
-interface PushRow {
+interface SendRow {
   id: string;
   created_at: string;
+  person_id: string | null;
+  name: string | null;
+  event: string | null;
+  record_table: string | null;
+  record_id: string | null;
+  attempt_count: number | null;
+}
+
+interface PushRow extends SendRow {
+  channel: "push";
   person_id: string;
   name: string;
-  event: string | null;
-  record_table: string;
-  record_id: string;
   outcome: PushDeliveryEntry["outcome"];
-  attempt_count: number | null;
   failure: PushFailure | null;
   sealed: boolean;
   sealed_key_missing: boolean | null;
+}
+
+interface EmailRow extends SendRow {
+  channel: "email";
+  outcome: DeliveryOutcome;
+  address: string;
+  mail_failure: string | null;
+  failure_code: number | null;
+  failure_host: string | null;
+  failure_port: number | null;
 }
 
 // Match the notification's actual site (null means no proven sending site).
@@ -109,28 +144,20 @@ const pushRows = `
   WHERE n.site_id = $1 AND n.organisation_id = $2
 `;
 
-function parseQuery(query: Record<string, string>) {
-  const before = query.before === undefined ? null : decodeCursor(query.before);
-  const limit = query.limit ?? String(PAGE_SIZE);
-  const personId = query.person_id ?? null;
-  const selected = query.outcome?.split(",") ?? [];
-  const channel = query.channel ?? null;
-  if (
-    (query.before !== undefined && !before) ||
-    !/^\d{1,2}$/.test(limit) ||
-    Number(limit) < 1 ||
-    Number(limit) > PAGE_SIZE ||
-    (personId !== null && !UUID_TEXT.test(personId)) ||
-    selected.some((value) => !outcomes.some((outcome) => outcome === value)) ||
-    (channel !== null && channel !== "push" && channel !== "email")
-  )
-    return null;
+const sends = deliverySends(pushRows);
+const pageSql = deliveryPageSql(sends);
+const recipientsSql = deliveryRecipientsSql(sends);
+
+function mailFailure(row: EmailRow): EmailDeliveryEntry["failure"] {
+  if (row.outcome !== "failed" || !row.mail_failure) return null;
+  const host = row.failure_host;
   return {
-    before,
-    limit: Number(limit),
-    personId,
-    outcomes: selected as Outcome[],
-    channel,
+    reason: row.mail_failure,
+    code: row.failure_code,
+    server:
+      host && row.failure_port !== null
+        ? `${host.includes(":") && !host.startsWith("[") ? `[${host}]` : host}:${row.failure_port}`
+        : null,
   };
 }
 
@@ -138,7 +165,7 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
   async function authorise(
     personId: string,
     siteId: string,
-  ): Promise<{ organisation_id: string } | LogError> {
+  ): Promise<{ organisation_id: string; canOpenRequest: boolean } | LogError> {
     const found = await pool.query<{ organisation_id: string }>(
       `SELECT s.organisation_id FROM site s
        WHERE s.id = $2 AND ${siteVisibleTo("$1")}`,
@@ -148,16 +175,17 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
     if (!site) return { error: "not_found" };
     const held = await rolesAt(pool, personId, siteId);
     return mayDo(held, "setNotificationDefaults")
-      ? site
+      ? { ...site, canOpenRequest: mayDo(held, "triageRequests") }
       : { error: "forbidden" };
   }
 
   async function recordFor(
     personId: string,
     siteId: string,
-    { record_table: table, record_id: id }: PushRow,
+    { record_table: table, record_id: id }: SendRow,
+    canOpenRequest: boolean,
   ): Promise<DeliveryRecord | null> {
-    if (!Object.hasOwn(recordTitles, table)) return null;
+    if (!table || !id || !Object.hasOwn(recordTitles, table)) return null;
     const kind = table as RecordKind;
     const result = await pool.query<{
       code: string | null;
@@ -174,15 +202,21 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
     );
     const row = result.rows[0];
     if (!row) return null;
-    const open = row.live && (await canRead(pool, personId, kind, id));
+    const readable = row.live && (await canRead(pool, personId, kind, id));
     // A document or flag can have record-specific permissions.
-    if (!open && (row.live || kind === "document" || kind === "equipment_flag"))
+    if (
+      !readable &&
+      (row.live || kind === "document" || kind === "equipment_flag")
+    )
       return null;
     return {
       kind,
       code: row.code,
       title: recordText(row.title_key, row.title),
-      target: open ? { kind, id } : null,
+      target:
+        readable && (kind !== "request" || canOpenRequest)
+          ? { kind, id }
+          : null,
     };
   }
 
@@ -191,78 +225,82 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
       personId: string,
       siteId: string,
       raw: Record<string, string>,
-    ): Promise<DeliveryLogPage | LogError> {
+    ): Promise<DeliveryLogPage<DeliveryEntry> | LogError> {
       const site = await authorise(personId, siteId);
       if ("error" in site) return site;
-      const query = parseQuery(raw);
+      const query = parseDeliveryLogQuery(raw);
       if (!query) return { error: "bad_request" };
       const result = await pool.query<{
         total: number;
         matched: number;
-        rows: PushRow[];
-      }>(
-        `WITH sends AS (${pushRows}), matches AS (
-           SELECT * FROM sends
-           WHERE ($3::uuid IS NULL OR person_id = $3)
-             AND (cardinality($4::text[]) = 0 OR outcome = ANY($4))
-             AND ($5::text IS NULL OR $5 = 'push')
-         ), page AS (
-           SELECT * FROM matches
-           WHERE ($6::timestamptz IS NULL OR (created_at, id) < ($6, $7::uuid))
-           ORDER BY created_at DESC, id DESC
-           LIMIT $8
-         ), details AS (
-           SELECT page.id, page.person_id, page.name, page.record_table, page.record_id,
-                  page.outcome, page.failure, page.attempt_count, page.sealed, page.sealed_key_missing,
-                  page.event,
-                  to_char(page.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
-           FROM page
-         )
-         SELECT (SELECT count(*)::integer FROM sends) AS total,
-                (SELECT count(*)::integer FROM matches) AS matched,
-                coalesce((
-                  SELECT jsonb_agg(details ORDER BY created_at DESC, id DESC) FROM details
-                ), '[]'::jsonb) AS rows`,
-        [
-          siteId,
-          site.organisation_id,
-          query.personId,
-          query.outcomes,
-          query.channel,
-          query.before?.at ?? null,
-          query.before?.id ?? null,
-          query.limit + 1,
-        ],
-      );
-      const { total = 0, matched = 0, rows = [] } = result.rows[0] ?? {};
+        rows: (PushRow | EmailRow)[];
+        email_available: boolean;
+      }>(pageSql, [
+        siteId,
+        site.organisation_id,
+        query.personId,
+        query.address,
+        query.outcomes,
+        query.channel,
+        query.before?.at ?? null,
+        query.before?.id ?? null,
+        query.before?.channel ?? null,
+        query.limit + 1,
+      ]);
+      const {
+        total = 0,
+        matched = 0,
+        rows = [],
+        email_available = false,
+      } = result.rows[0] ?? {};
       const page = rows.slice(0, query.limit);
       const last = page.at(-1);
-      return {
-        entries: await Promise.all(
-          page.map(
-            async (row): Promise<PushDeliveryEntry> => ({
-              id: row.id,
-              created_at: row.created_at,
-              channel: "push",
+      const entries = await Promise.all(
+        page.map(async (row): Promise<DeliveryEntry> => {
+          const event = isNotificationKind(row.event) ? row.event : null;
+          const send = {
+            id: row.id,
+            created_at: row.created_at,
+            record: await recordFor(personId, siteId, row, site.canOpenRequest),
+            attempt_count: row.attempt_count,
+          };
+          if (row.channel === "email") {
+            return {
+              ...send,
+              channel: "email",
               event:
-                row.event !== null && isNotificationKind(row.event)
+                row.event === "invite" || row.event === "password_reset"
                   ? row.event
-                  : null,
-              recipient: { id: row.person_id, name: row.name },
-              record: await recordFor(personId, siteId, row),
+                  : event,
+              recipient: {
+                id: row.person_id,
+                name: row.name,
+                address: row.address,
+              },
               outcome: row.outcome,
-              failure: row.failure,
-              attempt_count: row.attempt_count,
-              sealed: row.sealed || row.sealed_key_missing === true,
-              sealed_key_missing: row.sealed_key_missing,
-            }),
-          ),
-        ),
+              failure: mailFailure(row),
+            };
+          }
+          return {
+            ...send,
+            channel: "push",
+            event,
+            recipient: { id: row.person_id, name: row.name },
+            outcome: row.outcome,
+            failure: row.failure,
+            sealed: row.sealed || row.sealed_key_missing === true,
+            sealed_key_missing: row.sealed_key_missing,
+          };
+        }),
+      );
+      return {
+        entries,
         total,
         matched,
+        email_available,
         next:
           rows.length > query.limit && last
-            ? encodeCursor(last.created_at, last.id)
+            ? encodeDeliveryCursor(last.created_at, last.id, last.channel)
             : null,
       };
     },
@@ -271,23 +309,25 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
       personId: string,
       siteId: string,
       search: string,
-    ): Promise<{ recipients: Recipient[] } | LogError> {
+    ): Promise<{ recipients: RecipientChoice[] } | LogError> {
       const site = await authorise(personId, siteId);
       if ("error" in site) return site;
       const term = search.trim();
       if (term.length > 254 || term.includes("\0"))
         return { error: "bad_request" };
-      const list = await pool.query<Recipient>(
-        `WITH sends AS (${pushRows})
-         SELECT DISTINCT sends.person_id AS id, sends.name
-         FROM sends
-         LEFT JOIN login l ON l.person_id = sends.person_id AND l.deleted_at IS NULL
-         WHERE strpos(lower(sends.name), lower($3)) > 0
-            OR strpos(l.email, lower($3)) > 0 OR $3 = ''
-         ORDER BY sends.name, id LIMIT 50`,
-        [siteId, site.organisation_id, term],
-      );
-      return { recipients: list.rows };
+      const list = await pool.query<{
+        id: string | null;
+        name: string | null;
+        address: string | null;
+      }>(recipientsSql, [siteId, site.organisation_id, term]);
+      return {
+        recipients: list.rows.flatMap(
+          ({ id, name, address }): RecipientChoice[] => {
+            if (address !== null) return [{ id, name, address }];
+            return id !== null && name !== null ? [{ id, name }] : [];
+          },
+        ),
+      };
     },
   };
 }

@@ -128,6 +128,7 @@ export function BoardSwitch({
 type Panel = "approve" | "merge" | "reject" | null;
 
 export interface TriagePageProps {
+  initialRequestId?: string | null;
   api: TriageApi;
   siteId: string;
   siteName: string;
@@ -149,6 +150,7 @@ export interface TriagePageProps {
 }
 
 export function TriagePage({
+  initialRequestId = null,
   api,
   siteId,
   siteName,
@@ -191,7 +193,7 @@ export function TriagePage({
 
   const [query, setQuery] = useState("");
   const [likelyOnly, setLikelyOnly] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState(initialRequestId);
   const [panel, setPanel] = useState<Panel>(null);
   const [first, setFirst] = useState<TriageResult | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -219,7 +221,9 @@ export function TriagePage({
     (selected === null
       ? undefined
       : requests?.find((r) => r.id === selected)) ??
-    (first ? undefined : shown[0]);
+    (first || (initialRequestId !== null && selected === initialRequestId)
+      ? undefined
+      : shown[0]);
   const current = request ?? null;
   const suggestion = current ? suggestions[current.id] : null;
 

@@ -1,0 +1,877 @@
+import { iconSize } from "@hum/tokens";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { ChipMenu, MenuOption } from "../audit/AuditTrailPage.tsx";
+import {
+  createDeliveryLogApi,
+  type DeliveryChannel,
+  type DeliveryEntry,
+  type DeliveryFilters,
+  type DeliveryLogApi,
+  type DeliveryRecipient,
+  type DeliveryRecordTarget,
+  deliveryOutcomes,
+  NO_DELIVERY_FILTERS,
+} from "../delivery-log-api.ts";
+import { Icon } from "../shell/Icon.tsx";
+import { deliveryLogCopy as words } from "./copy.ts";
+import {
+  activeFilterCount,
+  channelChipLabel,
+  channelIcon,
+  channelText,
+  clockText,
+  countText,
+  deliveryDays,
+  eventText,
+  logFooter,
+  logView,
+  matchText,
+  monoSegments,
+  type OutcomeView,
+  outcomeChipLabel,
+  outcomeView,
+  personChipLabel,
+  type RecordView,
+  recipientView,
+  recordView,
+  sameRecipient,
+  showsChannelFilter,
+  toggleOutcome,
+} from "./model.ts";
+import { useDeliveryLog } from "./useDeliveryLog.ts";
+
+const SKELETON_AFTER_MS = 300;
+const SEARCH_AFTER_MS = 200;
+
+// Below 768px each row is a stacked entry, never a table.
+const narrowQuery = "(max-width: 767px)";
+
+function subscribeNarrow(onChange: () => void) {
+  const media = window.matchMedia(narrowQuery);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function useNarrow(): boolean {
+  return useSyncExternalStore(
+    subscribeNarrow,
+    () => window.matchMedia(narrowQuery).matches,
+  );
+}
+
+function useDelayed(on: boolean, ms: number): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!on) {
+      setShown(false);
+      return;
+    }
+    const timer = setTimeout(() => setShown(true), ms);
+    return () => clearTimeout(timer);
+  }, [on, ms]);
+  return shown;
+}
+
+export interface DeliveryLogPageProps {
+  siteId: string;
+  siteName: string;
+  /** Times and day headers read in the site's time zone. */
+  timeZone: string;
+  /** A mail service is set up at the site: the Channel chip shows. */
+  emailAvailable: boolean;
+  online: boolean;
+  /** `email` when opened from the Mail service page's `Open delivery log`. */
+  initialChannel?: DeliveryChannel | null;
+  api?: DeliveryLogApi;
+  /** Opens a row's record; rows link only when Hum says the Admin can open it. */
+  onOpenRecord?: (target: DeliveryRecordTarget) => void;
+  /** The narrow back link `Notifications`, and the breadcrumb's. */
+  onBack?: () => void;
+  onSignedOut?: () => void;
+  onRefused?: () => void;
+}
+
+/** `Manage › Notifications › Delivery log` (Notifications rule 11), Admin only. */
+export function DeliveryLogPage({
+  siteId,
+  siteName,
+  timeZone,
+  emailAvailable,
+  online,
+  initialChannel = null,
+  api: apiProp,
+  onOpenRecord,
+  onBack,
+  onSignedOut,
+  onRefused,
+}: DeliveryLogPageProps) {
+  const api = useMemo(() => apiProp ?? createDeliveryLogApi(), [apiProp]);
+  const initial = useMemo<DeliveryFilters>(
+    () => ({ ...NO_DELIVERY_FILTERS, channel: initialChannel }),
+    [initialChannel],
+  );
+  const log = useDeliveryLog({
+    api,
+    siteId,
+    online,
+    initial,
+    ...(onSignedOut ? { onSignedOut } : {}),
+    ...(onRefused ? { onRefused } : {}),
+  });
+  const { state } = log;
+  const narrow = useNarrow();
+  const view = logView(state, online);
+  const showSkeleton = useDelayed(view === "loading", SKELETON_AFTER_MS);
+  const days = deliveryDays(state.entries, timeZone, new Date());
+  const foot = logFooter(state);
+  const filtered = activeFilterCount(state.filters) > 0;
+  const showChannel = showsChannelFilter(
+    state.emailAvailable ?? emailAvailable,
+    state.filters,
+    state.entries,
+  );
+  const asOf =
+    !online && state.loadedAt ? clockText(state.loadedAt, timeZone) : null;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const focusFrom = useRef<number | null>(null);
+
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+
+  // After `Load older entries`, focus goes to the first new row.
+  useEffect(() => {
+    const from = focusFrom.current;
+    if (from === null || state.more === "loading") return;
+    focusFrom.current = null;
+    list.current?.querySelector<HTMLElement>(`[data-index="${from}"]`)?.focus();
+  }, [state.more]);
+
+  const set = (patch: Partial<DeliveryFilters>) =>
+    log.setFilters({ ...state.filters, ...patch });
+  const clear = () => log.setFilters(NO_DELIVERY_FILTERS);
+  const older = () => {
+    focusFrom.current = state.entries.length;
+    log.loadMore();
+  };
+
+  return (
+    <main className="dlog-page">
+      <header className="dlog-head">
+        {narrow && onBack ? (
+          <button type="button" className="dlog-back" onClick={onBack}>
+            <Icon id="chevron-right" size={iconSize.compact} />
+            {words.back()}
+          </button>
+        ) : (
+          <nav aria-label={words.breadcrumb()}>
+            <ol className="sheet-crumbs is-chevron">
+              <li>{words.manage()}</li>
+              <li>
+                {onBack ? (
+                  <button type="button" className="dlog-crumb" onClick={onBack}>
+                    {words.notifications()}
+                  </button>
+                ) : (
+                  words.notifications()
+                )}
+              </li>
+              <li aria-current="page">{words.title()}</li>
+            </ol>
+          </nav>
+        )}
+      </header>
+      <div className="dlog-body">
+        <div className="dlog-title">
+          <h1 ref={heading} tabIndex={-1} className="hum-type-title-page">
+            {words.title()}
+          </h1>
+          {state.status === "loaded" && state.total > 0 ? (
+            <span className="dlog-count is-mono">{countText(state)}</span>
+          ) : null}
+          {view === "empty" ? null : (
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary dlog-refresh"
+              disabled={!online || view === "loading"}
+              onClick={log.reload}
+            >
+              <Icon id="refresh" size={iconSize.small} />
+              {words.refresh()}
+            </button>
+          )}
+        </div>
+        <p className="dlog-subtitle">{words.subtitle(siteName)}</p>
+
+        {asOf && view !== "offline" ? (
+          <div className="audit-offline dlog-offline" role="status">
+            <Icon id="wifi-off" size={16} />
+            <p className="audit-strip-body">{words.offline(asOf)}</p>
+          </div>
+        ) : null}
+
+        {view === "empty" || view === "offline" || view === "failed" ? null : (
+          <Filters
+            api={api}
+            siteId={siteId}
+            filters={state.filters}
+            online={online}
+            narrow={narrow}
+            showChannel={showChannel}
+            filtered={filtered}
+            matchCount={
+              filtered && state.status === "loaded" ? matchText(state) : null
+            }
+            onSet={set}
+            onClear={clear}
+          />
+        )}
+
+        {view === "failed" || view === "offline" ? (
+          <div className="audit-state" role="alert">
+            <p className="audit-state-title">{words.failedTitle()}</p>
+            <p className="audit-state-body">
+              {view === "offline" ? words.offlineNothing() : words.failedBody()}
+            </p>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={!online}
+              onClick={log.reload}
+            >
+              {words.tryAgain()}
+            </button>
+          </div>
+        ) : view === "empty" ? (
+          <div className="audit-state dlog-empty">
+            <Icon id="history" size={iconSize.large} />
+            <p className="audit-state-title">{words.emptyTitle()}</p>
+            <p className="audit-state-body">{words.emptyBody(siteName)}</p>
+          </div>
+        ) : view === "noMatches" ? (
+          <div className="audit-state">
+            <p className="audit-state-body">{words.noMatches()}</p>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={!online}
+              onClick={clear}
+            >
+              {words.clearFilters()}
+            </button>
+          </div>
+        ) : (
+          <div
+            ref={list}
+            className="dlog-list"
+            aria-busy={view === "loading" ? true : undefined}
+          >
+            {view === "loading" ? (
+              showSkeleton ? (
+                <Skeleton narrow={narrow} />
+              ) : (
+                <span className="sr-only" role="status">
+                  {words.loading()}
+                </span>
+              )
+            ) : narrow ? (
+              <StackedList
+                days={days}
+                siteName={siteName}
+                timeZone={timeZone}
+                onOpenRecord={onOpenRecord}
+              />
+            ) : (
+              <Ledger
+                days={days}
+                siteName={siteName}
+                timeZone={timeZone}
+                onOpenRecord={onOpenRecord}
+              />
+            )}
+          </div>
+        )}
+
+        {foot.kind === "none" ? null : (
+          <div className="audit-foot dlog-foot">
+            <span className="dlog-foot-count">{foot.text}</span>
+            {foot.kind === "end" ? null : state.more === "failed" ? (
+              <span className="dlog-foot-failed" role="alert">
+                <span className="dlog-dot is-failed" aria-hidden="true" />
+                {words.olderFailed()}
+                <button
+                  type="button"
+                  className="audit-link"
+                  disabled={!online}
+                  onClick={older}
+                >
+                  {words.tryAgain()}
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="hum-btn hum-btn--secondary"
+                aria-busy={state.more === "loading" ? true : undefined}
+                disabled={!online || state.more === "loading"}
+                onClick={older}
+              >
+                {state.more === "loading"
+                  ? words.loadingOlder()
+                  : words.loadOlder()}
+              </button>
+            )}
+            {foot.kind === "end" ? (
+              <p className="dlog-foot-end">{words.olderRemoved()}</p>
+            ) : null}
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function Filters({
+  api,
+  siteId,
+  filters,
+  online,
+  narrow,
+  showChannel,
+  filtered,
+  matchCount,
+  onSet,
+  onClear,
+}: {
+  api: DeliveryLogApi;
+  siteId: string;
+  filters: DeliveryFilters;
+  online: boolean;
+  narrow: boolean;
+  showChannel: boolean;
+  filtered: boolean;
+  matchCount: string | null;
+  onSet: (patch: Partial<DeliveryFilters>) => void;
+  onClear: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const outcome = (
+    <ChipMenu
+      key="outcome"
+      label={outcomeChipLabel(filters.outcomes)}
+      active={filters.outcomes.length > 0}
+      onClear={() => onSet({ outcomes: [] })}
+    >
+      {() => (
+        <>
+          <MenuOption
+            label={words.filter.allOutcomes()}
+            checked={filters.outcomes.length === 0}
+            onPick={() => onSet({ outcomes: [] })}
+          />
+          <hr className="audit-menu-rule" />
+          {deliveryOutcomes.map((o) => {
+            const picked = filters.outcomes.includes(o);
+            return (
+              <button
+                key={o}
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={picked}
+                className="audit-menu-row"
+                onClick={() =>
+                  onSet({ outcomes: toggleOutcome(filters.outcomes, o) })
+                }
+              >
+                <span className="audit-menu-box" aria-hidden="true">
+                  {picked ? <Icon id="check" size={12} /> : null}
+                </span>
+                <span className={`dlog-dot is-${o}`} aria-hidden="true" />
+                <span className="audit-menu-label">{words.outcome[o]()}</span>
+              </button>
+            );
+          })}
+        </>
+      )}
+    </ChipMenu>
+  );
+  const channel = showChannel ? (
+    <ChipMenu
+      key="channel"
+      label={channelChipLabel(filters.channel)}
+      active={filters.channel !== null}
+      onClear={() => onSet({ channel: null })}
+    >
+      {(close) =>
+        ([null, "push", "email"] as const).map((c) => (
+          <MenuOption
+            key={c ?? "all"}
+            label={c ? channelText(c) : words.filter.all()}
+            icon={c ? <Icon id={channelIcon(c)} size={14} /> : undefined}
+            checked={filters.channel === c}
+            onPick={() => {
+              onSet({ channel: c });
+              close();
+            }}
+          />
+        ))
+      }
+    </ChipMenu>
+  ) : null;
+  const person = (
+    <ChipMenu
+      key="person"
+      label={personChipLabel(filters.recipient)}
+      active={filters.recipient !== null}
+      onClear={() => onSet({ recipient: null })}
+    >
+      {(close) => (
+        <PersonMenu
+          api={api}
+          siteId={siteId}
+          online={online}
+          picked={filters.recipient}
+          onPick={(recipient) => {
+            onSet({ recipient });
+            close();
+          }}
+        />
+      )}
+    </ChipMenu>
+  );
+  const chips = [
+    { chip: outcome, active: filters.outcomes.length > 0 },
+    ...(channel ? [{ chip: channel, active: filters.channel !== null }] : []),
+    { chip: person, active: filters.recipient !== null },
+  ];
+  // Narrow web keeps the active chips and folds the rest under More filters.
+  const folded = narrow && !expanded;
+  const hidden = folded ? chips.filter((c) => !c.active).length : 0;
+  return (
+    <fieldset
+      className={`audit-filters dlog-filters${online ? "" : " is-offline"}`}
+      disabled={!online}
+    >
+      <legend className="sr-only">{words.filters()}</legend>
+      {chips.filter((c) => !folded || c.active).map((c) => c.chip)}
+      {narrow && (hidden > 0 || expanded) ? (
+        <button
+          type="button"
+          className="audit-chip dlog-more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((was) => !was)}
+        >
+          {expanded ? words.filter.fewer() : words.filter.more(hidden)}
+        </button>
+      ) : null}
+      {filtered ? (
+        <span className="dlog-filter-end">
+          <button type="button" className="audit-link" onClick={onClear}>
+            {words.clearFilters()}
+          </button>
+          {matchCount ? (
+            <span className="dlog-match is-mono" role="status">
+              {matchCount}
+            </span>
+          ) : null}
+        </span>
+      ) : null}
+    </fieldset>
+  );
+}
+
+interface Search {
+  status: "searching" | "found" | "failed";
+  found: DeliveryRecipient[];
+}
+
+/** Search by name or email address, including people outside Hum. */
+function PersonMenu({
+  api,
+  siteId,
+  online,
+  picked,
+  onPick,
+}: {
+  api: DeliveryLogApi;
+  siteId: string;
+  online: boolean;
+  picked: DeliveryRecipient | null;
+  onPick: (recipient: DeliveryRecipient | null) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState<Search>({
+    status: "searching",
+    found: [],
+  });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!online) return;
+    const request = new AbortController();
+    setSearch((was) => ({ status: "searching", found: was.found }));
+    // `attempt` asks again after a failed search.
+    const timer = setTimeout(
+      () => {
+        void api.recipients(siteId, query.trim(), request.signal).then((r) => {
+          if (request.signal.aborted) return;
+          setSearch(
+            r.ok
+              ? { status: "found", found: r.value }
+              : { status: "failed", found: [] },
+          );
+        });
+      },
+      query === "" && attempt === 0 ? 0 : SEARCH_AFTER_MS,
+    );
+    return () => {
+      clearTimeout(timer);
+      request.abort();
+    };
+  }, [api, siteId, online, query, attempt]);
+
+  const choices = [
+    ...(picked && !search.found.some((r) => sameRecipient(r, picked))
+      ? [picked]
+      : []),
+    ...search.found,
+  ];
+  return (
+    <>
+      <label className="audit-search dlog-person-search">
+        <Icon id="search" size={14} />
+        <span className="sr-only">{words.filter.search()}</span>
+        <input
+          type="search"
+          placeholder={words.filter.search()}
+          value={query}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && query !== "") {
+              e.preventDefault();
+              e.stopPropagation();
+              setQuery("");
+            }
+          }}
+        />
+      </label>
+      <MenuOption
+        label={words.filter.anyone()}
+        icon={<Icon id="person" size={14} />}
+        checked={picked === null}
+        onPick={() => onPick(null)}
+      />
+      {choices.map((r) => (
+        <MenuOption
+          key={r.kind === "person" ? r.id : `@${r.address}`}
+          label={
+            r.kind === "person"
+              ? r.address
+                ? `${r.name} · ${r.address}`
+                : r.name
+              : `${words.outsideHum()} · ${r.address}`
+          }
+          checked={sameRecipient(r, picked)}
+          onPick={() => onPick(r)}
+        />
+      ))}
+      <p className="dlog-person-note" role="status">
+        {search.status === "searching"
+          ? words.filter.searching()
+          : search.status === "failed"
+            ? words.filter.searchFailed()
+            : search.found.length === 0
+              ? words.filter.noPeople()
+              : ""}
+      </p>
+      {search.status === "failed" ? (
+        <button
+          type="button"
+          className="audit-link dlog-person-retry"
+          onClick={() => setAttempt((n) => n + 1)}
+        >
+          {words.tryAgain()}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+function OutcomeLine({ outcome }: { outcome: OutcomeView }) {
+  return (
+    <span className="dlog-outcome">
+      <span className={`dlog-dot is-${outcome.outcome}`} aria-hidden="true" />
+      <span className="dlog-outcome-text">
+        <span className="dlog-outcome-word">{outcome.word}</span>
+        {outcome.detail ? (
+          <span className="dlog-outcome-detail">
+            {" · "}
+            {monoSegments(outcome.detail, outcome.mono).map((s, i) =>
+              s.mono ? (
+                <span key={i} className="is-mono">
+                  {s.text}
+                </span>
+              ) : (
+                s.text
+              ),
+            )}
+          </span>
+        ) : null}
+        {outcome.tried ? (
+          <span className="dlog-tried is-mono"> {outcome.tried}</span>
+        ) : null}
+        {outcome.sealed ? (
+          <span className="audit-mark dlog-sealed">{words.sealed()}</span>
+        ) : null}
+      </span>
+    </span>
+  );
+}
+
+function RecordCell({
+  record,
+  onOpenRecord,
+}: {
+  record: RecordView | null;
+  onOpenRecord: ((target: DeliveryRecordTarget) => void) | undefined;
+}) {
+  if (!record) return <span className="dlog-muted">{words.noRecord()}</span>;
+  const body = (
+    <>
+      <Icon id={record.icon} size={14} />
+      {record.code ? <span className="is-mono">{record.code}</span> : null}
+      {record.title ? (
+        <span className="dlog-record-title">{record.title}</span>
+      ) : null}
+    </>
+  );
+  const target = record.target;
+  return target && onOpenRecord ? (
+    <button
+      type="button"
+      className="dlog-record is-link"
+      title={record.label}
+      onClick={() => onOpenRecord(target)}
+    >
+      {body}
+    </button>
+  ) : (
+    <span className="dlog-record" title={record.label}>
+      {body}
+    </span>
+  );
+}
+
+function RecipientCell({ entry }: { entry: DeliveryEntry }) {
+  const who = recipientView(entry);
+  return (
+    <span className="dlog-recipient">
+      <span className="dlog-recipient-name" title={who.name}>
+        {who.name}
+      </span>
+      {who.address ? (
+        <span className="dlog-address is-mono" title={who.address}>
+          {who.address}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+interface ListProps {
+  days: ReturnType<typeof deliveryDays>;
+  siteName: string;
+  timeZone: string;
+  onOpenRecord: ((target: DeliveryRecordTarget) => void) | undefined;
+}
+
+function Ledger({ days, siteName, timeZone, onOpenRecord }: ListProps) {
+  let index = 0;
+  return (
+    <table
+      className="audit-ledger dlog-ledger"
+      aria-label={words.ledgerLabel(siteName)}
+    >
+      <thead>
+        <tr>
+          <th scope="col" className="dlog-col-when">
+            {words.columns.when()}
+          </th>
+          <th scope="col" className="dlog-col-channel">
+            {words.columns.channel()}
+          </th>
+          <th scope="col" className="dlog-col-event">
+            {words.columns.event()}
+          </th>
+          <th scope="col" className="dlog-col-recipient">
+            {words.columns.recipient()}
+          </th>
+          <th scope="col" className="dlog-col-record">
+            {words.columns.record()}
+          </th>
+          <th scope="col">
+            <span className="dlog-outcome-head">
+              {words.columns.outcome()}
+              <span
+                className="dlog-info"
+                role="img"
+                aria-label={words.outcomeTip()}
+                title={words.outcomeTip()}
+              >
+                <Icon id="information" size={14} />
+              </span>
+            </span>
+          </th>
+        </tr>
+      </thead>
+      {days.map((day) => (
+        <tbody key={day.key}>
+          <tr className="audit-day">
+            <th scope="rowgroup" colSpan={6}>
+              {day.label}
+            </th>
+          </tr>
+          {day.entries.map((entry) => {
+            const event = eventText(entry);
+            const at = index++;
+            return (
+              <tr
+                key={`${entry.channel}:${entry.id}`}
+                className="dlog-row"
+                data-index={at}
+                tabIndex={-1}
+              >
+                <td className="dlog-when is-mono">
+                  <time dateTime={entry.created_at}>
+                    {clockText(entry.created_at, timeZone)}
+                  </time>
+                </td>
+                <td>
+                  <span className="dlog-channel">
+                    <Icon id={channelIcon(entry.channel)} size={14} />
+                    {channelText(entry.channel)}
+                  </span>
+                </td>
+                <td>
+                  <span className="dlog-trunc" title={event}>
+                    {event}
+                  </span>
+                </td>
+                <td>
+                  <RecipientCell entry={entry} />
+                </td>
+                <td>
+                  <RecordCell
+                    record={recordView(entry.record)}
+                    onOpenRecord={onOpenRecord}
+                  />
+                </td>
+                <td>
+                  <OutcomeLine outcome={outcomeView(entry)} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      ))}
+    </table>
+  );
+}
+
+function StackedList({ days, siteName, timeZone, onOpenRecord }: ListProps) {
+  let index = 0;
+  return (
+    <section className="dlog-stacked" aria-label={words.ledgerLabel(siteName)}>
+      {days.map((day) => (
+        <section
+          key={day.key}
+          className="dlog-stacked-day"
+          aria-labelledby={`dlog-day-${day.key}`}
+        >
+          <h2 id={`dlog-day-${day.key}`} className="dlog-day">
+            {day.label}
+          </h2>
+          <ol className="dlog-stacked-list">
+            {day.entries.map((entry) => {
+              const at = index++;
+              return (
+                <li
+                  key={`${entry.channel}:${entry.id}`}
+                  className="dlog-entry"
+                  data-index={at}
+                  tabIndex={-1}
+                >
+                  <OutcomeLine outcome={outcomeView(entry)} />
+                  <span className="dlog-entry-line">
+                    <time dateTime={entry.created_at}>
+                      {words.stackedLine(
+                        clockText(entry.created_at, timeZone),
+                        channelText(entry.channel),
+                        eventText(entry),
+                      )}
+                    </time>
+                  </span>
+                  <RecipientCell entry={entry} />
+                  <RecordCell
+                    record={recordView(entry.record)}
+                    onOpenRecord={onOpenRecord}
+                  />
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ))}
+    </section>
+  );
+}
+
+function Skeleton({ narrow }: { narrow: boolean }) {
+  const rows = Array.from({ length: 6 }, (_, i) => i);
+  return narrow ? (
+    <ol className="dlog-stacked-list" aria-hidden="true">
+      {rows.map((i) => (
+        <li key={i} className="dlog-entry is-skeleton">
+          <span className="skeleton" style={{ width: 160 }} />
+          <span className="skeleton" style={{ width: 220 }} />
+          <span className="skeleton" style={{ width: 120 }} />
+        </li>
+      ))}
+    </ol>
+  ) : (
+    <table className="audit-ledger dlog-ledger" aria-hidden="true">
+      <tbody>
+        {rows.map((i) => (
+          <tr key={i} className="dlog-row is-skeleton">
+            <td className="dlog-col-when">
+              <span className="skeleton" style={{ width: 36 }} />
+            </td>
+            <td className="dlog-col-channel">
+              <span className="skeleton" style={{ width: 56 }} />
+            </td>
+            <td className="dlog-col-event">
+              <span className="skeleton" style={{ width: 170 }} />
+            </td>
+            <td className="dlog-col-recipient">
+              <span className="skeleton" style={{ width: 120 }} />
+            </td>
+            <td className="dlog-col-record">
+              <span className="skeleton" style={{ width: 140 }} />
+            </td>
+            <td>
+              <span className="skeleton" style={{ width: 160 }} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
