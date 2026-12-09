@@ -14,6 +14,8 @@ export const closeOutCopy = {
         }),
   required: t("web.close-out-copy.closeOutCopy.required"),
   optional: t("web.close-out-copy.closeOutCopy.optional"),
+  optionalLabel: (label: string) =>
+    t("web.close-out-copy.closeOutCopy.optionalLabel", { label }),
   pickCount: (filled: number, of: number) =>
     t("web.close-out-copy.closeOutCopy.pickCount", { filled, of }),
   choose: t("web.close-out-copy.closeOutCopy.choose"),

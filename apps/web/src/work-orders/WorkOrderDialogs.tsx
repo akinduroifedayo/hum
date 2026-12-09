@@ -383,7 +383,7 @@ function FormDialog({
           ) : (
             <>
               <fieldset className="wo-fieldset">
-                <legend className="at-label">{words.workIsOn}</legend>
+                <legend className="hum-label">{words.workIsOn}</legend>
                 <div className="hum-segmented wo-on">
                   {(["asset", "location"] as const).map((on) => (
                     <label key={on}>
@@ -537,7 +537,7 @@ function FormDialog({
           </Row>
           {editing ? null : (
             <fieldset className="wo-fieldset">
-              <legend className="at-label">{words.urgency}</legend>
+              <legend className="hum-label">{words.urgency}</legend>
               <div className="wo-urgency">
                 {urgencies.map((u) => (
                   <label key={u} className="wo-urgency-row">
@@ -1589,7 +1589,7 @@ function PlanDialog({
             )}
           </Row>
           <fieldset className="wo-plan-people">
-            <legend className="at-label">{words.otherTechnicians}</legend>
+            <legend className="hum-label">{words.otherTechnicians}</legend>
             {others.length === 0 ? (
               <p className="at-help">{words.noWorkers}</p>
             ) : (
@@ -1619,7 +1619,7 @@ function PlanDialog({
             ) : null}
           </fieldset>
           <fieldset className="wo-plan-people">
-            <legend className="at-label">{words.contractors}</legend>
+            <legend className="hum-label">{words.contractors}</legend>
             {contractors.length === 0 ? (
               <p className="at-help">{words.noContractors}</p>
             ) : (
@@ -1741,8 +1741,7 @@ function PlanDialog({
             </Row>
           </div>
           <Row
-            label={words.startTime}
-            help={words.optional}
+            label={words.startTimeOptional}
             error={"start" in shown ? shown.start : null}
             errorIcon
           >

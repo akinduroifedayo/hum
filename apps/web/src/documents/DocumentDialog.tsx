@@ -19,6 +19,7 @@ import { humFetch } from "../api-call.ts";
 import type { DocumentsApi, DocumentsFailure } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
 import { contentPath, showsNewestTag, showsSend } from "../documents-model.ts";
+import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
   type Approval,
@@ -81,6 +82,14 @@ export function DocumentDialog({
   const [picked, setPicked] = useState({ id: version ?? null, opening: 0 });
   const [kept, setKept] = useState(keep);
   const [panel, setPanel] = useState<Panel>(null);
+  const archiveRef = useRef<HTMLButtonElement>(null);
+  const shownPanel = useRef<Panel>(null);
+  // Cancelling the archive confirmation gives focus back to Archive (#679).
+  useEffect(() => {
+    if (shownPanel.current === "archive" && panel === null)
+      archiveRef.current?.focus();
+    shownPanel.current = panel;
+  }, [panel]);
   const [uploading, setUploading] = useState(false);
   const [viewing, report] = useReducer(viewingAfter, null);
   const [approving, setApproving] = useState(false);
@@ -98,15 +107,7 @@ export function DocumentDialog({
     else setFailed(true);
   }, [api, documentId]);
 
-  useEffect(() => {
-    const dialog = ref.current;
-    const returnTo =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    if (dialog && !dialog.open) dialog.showModal();
-    return () => returnTo?.focus();
-  }, []);
+  useModalDialog(ref);
 
   useEffect(() => {
     void load();
@@ -384,6 +385,7 @@ export function DocumentDialog({
                 />
               ) : (
                 <button
+                  ref={archiveRef}
                   type="button"
                   className="doc-text-action doc-archive"
                   onClick={() => setPanel("archive")}
@@ -746,17 +748,21 @@ function NoteForm({
         // biome-ignore lint/a11y/noAutofocus: the person just asked to write a note
         autoFocus
         aria-invalid={problem !== null}
-        aria-describedby={`${fieldId}-help`}
+        aria-describedby={
+          problem ? `${fieldId}-error ${fieldId}-help` : `${fieldId}-help`
+        }
         onChange={(e) => {
           setNote(e.target.value);
           setProblem(null);
         }}
       />
-      <p
-        id={`${fieldId}-help`}
-        className={problem ? "hum-field-error" : "doc-muted"}
-      >
-        {problem ?? words.noteHelp}
+      {problem ? (
+        <p id={`${fieldId}-error`} className="hum-field-error">
+          {problem}
+        </p>
+      ) : null}
+      <p id={`${fieldId}-help`} className="doc-muted">
+        {words.noteHelp}
       </p>
       {showsSend(online, sending) ? null : (
         <p className="doc-muted doc-offline" role="status">
@@ -793,26 +799,50 @@ function ArchiveConfirm({
 }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const bodyId = useId();
+  useEffect(() => cancelRef.current?.focus(), []);
+  // Inside the document dialog no dialog opens over another (DESIGN.md
+  // Dialogs (web), exception 1): this confirmation keeps a dialog's parts.
   return (
     <section
       className="doc-confirm"
       role="alertdialog"
-      aria-label={words.archiveTitle}
+      aria-labelledby={titleId}
+      aria-describedby={bodyId}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!busy) onCancel();
+      }}
     >
-      <p className="doc-title">{words.archiveTitle}</p>
-      <p className="doc-muted">{words.archiveBody(title)}</p>
-      {problem ? <p className="hum-field-error">{problem}</p> : null}
+      <p id={titleId} className="hum-type-title-section doc-title">
+        {words.archiveTitle}
+      </p>
+      <p id={bodyId} className="doc-muted">
+        {words.archiveBody(title)}
+      </p>
+      {problem ? (
+        <p className="hum-field-error" role="alert">
+          {problem}
+        </p>
+      ) : null}
       <div className="doc-dialog-actions">
         <button
+          ref={cancelRef}
           type="button"
           className="hum-btn hum-btn--secondary"
+          disabled={busy}
           onClick={onCancel}
         >
           {words.cancel}
         </button>
         <button
           type="button"
-          className="hum-btn"
+          className="hum-btn is-destructive"
+          aria-busy={busy}
           disabled={busy}
           onClick={async () => {
             setBusy(true);
@@ -880,7 +910,7 @@ function KeepOnPhones({
           role="switch"
           className="ai-switch"
           aria-checked={keep}
-          aria-describedby={helpId}
+          aria-describedby={problem ? `${helpId}-error ${helpId}` : helpId}
           aria-busy={busy}
           checked={keep}
           disabled={busy}
@@ -891,8 +921,13 @@ function KeepOnPhones({
           }}
         />
       </label>
-      <p id={helpId} className={problem ? "hum-field-error" : "doc-muted"}>
-        {problem ?? words.keepHelp}
+      {problem ? (
+        <p id={`${helpId}-error`} className="hum-field-error">
+          {problem}
+        </p>
+      ) : null}
+      <p id={helpId} className="doc-muted">
+        {words.keepHelp}
       </p>
     </div>
   );

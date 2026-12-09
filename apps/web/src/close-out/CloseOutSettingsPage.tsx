@@ -449,7 +449,7 @@ export function CloseOutSettingsPage({
           </li>
         </ul>
         <form className="wo-hold-add-form" onSubmit={addTo(which)}>
-          <label htmlFor={addId} className="wo-field-label">
+          <label htmlFor={addId} className="hum-label wo-field-label">
             {words.addLabel[which]}
           </label>
           <div className="wo-hold-add-row">
