@@ -72,9 +72,12 @@ type ApprovalProblem = ReturnType<typeof approveProblem> & {
 
 type Route =
   | { kind: "list" }
-  | { kind: "add" }
+  // An open upload form keeps the file limit it opened with, so it stays in
+  // place when the signal drops (#702): what was typed and picked stays, and
+  // the form itself disables its primary with the No connection note.
+  | { kind: "add"; maxBytes: number }
   | { kind: "document"; id: string; version?: string }
-  | { kind: "replace"; id: string };
+  | { kind: "replace"; id: string; maxBytes: number };
 
 /** The saved copy of this work order's documents, kept current as the keeper runs. */
 function useSavedDocuments(workOrderId: string) {
@@ -191,50 +194,42 @@ export function WorkOrderDocumentsEntry({
                 : { kind: "document", id },
             )
           }
-          onAdd={() => push({ kind: "add" })}
+          onAdd={() => {
+            if (list?.maxFileBytes != null)
+              push({ kind: "add", maxBytes: list.maxFileBytes });
+          }}
           onRetry={refresh}
         />
       );
     if (route.kind === "add")
-      return mayAddInstruction(list, online, status) &&
-        list?.maxFileBytes != null ? (
+      return (
         <UploadDocumentForm
           api={api}
           target={{
             kind: "new",
             owner: { kind: "work_order", id: workOrderId, name: code },
           }}
-          maxBytes={list.maxFileBytes}
+          maxBytes={route.maxBytes}
           online={online}
           onBusy={setBusy}
           onSaved={onSaved}
         />
-      ) : (
-        <DocumentProblem text={documentCopy.connection} offline />
+      );
+    if (route.kind === "replace")
+      return (
+        <UploadDocumentForm
+          api={api}
+          target={{ kind: "version", documentId: route.id }}
+          maxBytes={route.maxBytes}
+          online={online}
+          onBusy={setBusy}
+          onSaved={onSaved}
+        />
       );
     const problem = refusal?.route === route ? refusal : null;
     if (!row || !list)
       return problem ? (
         <DocumentProblem text={problem.text} />
-      ) : (
-        <DocumentProblem text={documentCopy.connection} offline />
-      );
-    if (route.kind === "replace")
-      return rowActions(row, list, {
-        online,
-        viewing: row.open.id,
-        previewable: false,
-        shown: null,
-        keepAllowed: false,
-      }).replace && list.maxFileBytes !== null ? (
-        <UploadDocumentForm
-          api={api}
-          target={{ kind: "version", documentId: row.id }}
-          maxBytes={list.maxFileBytes}
-          online={online}
-          onBusy={setBusy}
-          onSaved={onSaved}
-        />
       ) : (
         <DocumentProblem text={documentCopy.connection} offline />
       );
@@ -263,7 +258,14 @@ export function WorkOrderDocumentsEntry({
           onOpenVersion={(version) =>
             push({ kind: "document", id: row.id, version })
           }
-          onReplace={() => push({ kind: "replace", id: row.id })}
+          onReplace={() => {
+            if (list.maxFileBytes !== null)
+              push({
+                kind: "replace",
+                id: row.id,
+                maxBytes: list.maxFileBytes,
+              });
+          }}
           onArchived={() => {
             setRoutes([{ kind: "list" }]);
             void refresh();

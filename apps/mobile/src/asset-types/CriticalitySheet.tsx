@@ -29,11 +29,14 @@ const complete = (draft: Draft): CriticalityAnswers | null =>
 /** Default criticality answers: the four 1 to 5 questions, level set by the highest. */
 export function CriticalitySheet({
   type,
+  online,
   run,
   onDone,
   onClose,
 }: {
   type: AssetType;
+  /** The type page's connection: the primary waits for it (#702). */
+  online: boolean;
   run: (command: AssetTypeCommand) => Promise<Outcome>;
   onDone: () => void;
   onClose: () => void;
@@ -46,6 +49,7 @@ export function CriticalitySheet({
   const summary = critSummary(answers);
 
   const save = () => {
+    if (!online) return;
     if (!answers) return setFailed(criticality.incomplete);
     setSaving(true);
     setFailed(null);
@@ -63,13 +67,21 @@ export function CriticalitySheet({
       title={criticality.title}
       confirm={{
         label: criticality.save,
-        disabled: !answers,
+        disabled: !online || !answers,
         busy: saving,
         onPress: save,
       }}
       onClose={onClose}
     >
-      {failed ? <Note tone="redline" icon="alert" body={failed} /> : null}
+      {failed ? (
+        <Note tone="redline" icon="alert" body={failed} />
+      ) : !online ? (
+        <Note
+          tone="neutral"
+          icon="no-connection"
+          body={saveError.noConnection}
+        />
+      ) : null}
       {summary ? (
         <LevelBanner level={summary.level} body={summary.body} />
       ) : (

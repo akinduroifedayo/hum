@@ -19,6 +19,7 @@ export function RemoveFieldSheet({
   type,
   field,
   organisation,
+  online,
   run,
   onDone,
   onClose,
@@ -26,6 +27,8 @@ export function RemoveFieldSheet({
   type: AssetType;
   field: AssetTypeField;
   organisation: string;
+  /** The type page's connection: the primary waits for it (#702). */
+  online: boolean;
   run: (command: AssetTypeCommand) => Promise<Outcome>;
   onDone: () => void;
   onClose: () => void;
@@ -36,6 +39,7 @@ export function RemoveFieldSheet({
   const impact = removeImpact(type, field);
 
   const remove = () => {
+    if (!online) return;
     setSaving(true);
     setFailed(null);
     run({ kind: "remove-field", fieldId: field.id }).then((outcome) => {
@@ -57,6 +61,7 @@ export function RemoveFieldSheet({
           <WideButton
             label={removeField.confirm}
             busy={saving}
+            disabled={!online}
             onPress={remove}
           />
           <WideButton
@@ -81,7 +86,15 @@ export function RemoveFieldSheet({
           {removeField.sub(organisation)}
         </HumText>
       </View>
-      {failed ? <Note tone="redline" icon="alert" body={failed} /> : null}
+      {failed ? (
+        <Note tone="redline" icon="alert" body={failed} />
+      ) : !online ? (
+        <Note
+          tone="neutral"
+          icon="no-connection"
+          body={saveError.noConnection}
+        />
+      ) : null}
       {impact.impact ? (
         <View
           accessible

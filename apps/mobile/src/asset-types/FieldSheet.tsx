@@ -38,6 +38,7 @@ export function FieldSheet({
   type,
   field,
   organisation,
+  online,
   run,
   onDone,
   onClose,
@@ -45,6 +46,8 @@ export function FieldSheet({
   type: AssetType;
   field?: AssetTypeField;
   organisation: string;
+  /** The type page's connection: the primary waits for it (#702). */
+  online: boolean;
   run: (command: AssetTypeCommand) => Promise<Outcome>;
   onDone: () => void;
   onClose: () => void;
@@ -74,6 +77,7 @@ export function FieldSheet({
   };
 
   const save = () => {
+    if (!online) return;
     const found = fieldErrors(draft, type, field);
     setErrors(found);
     const first = Object.values(found)[0];
@@ -230,7 +234,7 @@ export function FieldSheet({
       title={field ? fieldForm.editTitle : fieldForm.addTitle}
       confirm={{
         label: field ? fieldForm.save : fieldForm.add,
-        disabled: draft.name.trim() === "",
+        disabled: !online || draft.name.trim() === "",
         busy: saving,
         onPress: save,
       }}
@@ -241,6 +245,12 @@ export function FieldSheet({
       </HumText>
       {failed ? (
         <Note tone="redline" icon="alert" body={failed} />
+      ) : !online ? (
+        <Note
+          tone="neutral"
+          icon="no-connection"
+          body={saveError.noConnection}
+        />
       ) : errorCount > 0 ? (
         <Note
           tone="redline"

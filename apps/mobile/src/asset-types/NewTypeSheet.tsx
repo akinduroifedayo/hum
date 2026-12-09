@@ -34,7 +34,8 @@ type Props =
       types: readonly AssetType[];
       organisation: string;
       startName: string;
-      connected: boolean;
+      /** The list's connection: the primary waits for it (#702). */
+      online: boolean;
       onUnreachable: () => void;
       onLost: (error: "signed_out" | "session_ended") => void;
       onDone: (detail: AssetTypeDetail) => void;
@@ -46,6 +47,8 @@ type Props =
       editing: AssetType;
       types: readonly AssetType[];
       organisation: string;
+      /** The type page's connection: the primary waits for it (#702). */
+      online: boolean;
       run: (command: AssetTypeCommand) => Promise<Outcome>;
       onDone: () => void;
       onClose: () => void;
@@ -55,6 +58,7 @@ type Props =
 export function NewTypeSheet(props: Props) {
   const { colors } = useShell();
   const editing = props.editing;
+  const online = props.online;
   const [name, setName] = useState(
     editing?.name ?? (props.editing ? "" : props.startName),
   );
@@ -73,7 +77,7 @@ export function NewTypeSheet(props: Props) {
     const problem = typeNameError(name);
     setNameError(problem);
     if (problem) return;
-    if (!props.editing && !props.connected) return props.onUnreachable();
+    if (!online) return;
     setSaving(true);
     setFailed(null);
     if (props.editing) {
@@ -113,13 +117,21 @@ export function NewTypeSheet(props: Props) {
       title={editing ? newType.editTitle : newType.title}
       confirm={{
         label: editing ? newType.save : newType.create,
-        disabled: name.trim() === "",
+        disabled: !online || name.trim() === "",
         busy: saving,
         onPress: save,
       }}
       onClose={props.onClose}
     >
-      {failed ? <Note tone="redline" icon="alert" body={failed} /> : null}
+      {failed ? (
+        <Note tone="redline" icon="alert" body={failed} />
+      ) : !online ? (
+        <Note
+          tone="neutral"
+          icon="no-connection"
+          body={saveError.noConnection}
+        />
+      ) : null}
       <FieldGroup>
         <Field
           label={newType.name}
