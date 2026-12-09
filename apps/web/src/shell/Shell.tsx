@@ -1609,6 +1609,12 @@ export function Shell({
                 onCrews: mayCrews
                   ? () => guard(() => setPage("crews"))
                   : undefined,
+                onLabour: mayLabour
+                  ? () => guard(() => setPage("labour"))
+                  : undefined,
+                onNotificationDefaults: mayNotificationDefaults
+                  ? () => guard(() => setPage("notification-defaults"))
+                  : undefined,
               }}
               onStatus={onMailStatus}
               onOpenDeliveryLog={
