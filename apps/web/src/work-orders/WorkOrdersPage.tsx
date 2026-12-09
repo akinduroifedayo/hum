@@ -1087,7 +1087,7 @@ export function WorkOrdersPage({
         checklistReady={checklist.load.kind === "loaded"}
         onChecklistBlocked={() => setMissingChecklistFor(order.id)}
         onRetryLists={() => void loadCloseOutSetting()}
-        onTryAgain={() => {
+        onReconnect={() => {
           void loadCloseOutSetting();
           loadDetail(order.id);
         }}

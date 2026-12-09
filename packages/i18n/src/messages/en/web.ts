@@ -1535,10 +1535,8 @@ export const web = {
   "web.close-out-copy.closeOutCopy.noteLong": "Use 2,000 characters or fewer.",
   "web.close-out-copy.closeOutCopy.offlineBody":
     "You can read this work order. Completing needs a connection; the web keeps nothing on this computer. Your phone can complete with no signal.",
-  "web.close-out-copy.closeOutCopy.offlineTitle": "No connection.",
   "web.close-out-copy.closeOutCopy.needsConnection":
     "Needs a connection. Your phone can complete with no signal.",
-  "web.close-out-copy.closeOutCopy.tryAgain": "Try again",
   "web.close-out-copy.closeOutCopy.waitingFor": "Waiting for {name} to confirm",
   "web.close-out-copy.closeOutCopy.waitingForSomeone":
     "Waiting for the technician to confirm",
