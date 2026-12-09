@@ -26,6 +26,7 @@ export const priorityCopy = {
   saved: (site: string) => t("web.priority-copy.priorityCopy.saved", { site }),
   loading: t("web.priority-copy.priorityCopy.loading"),
   loadFailed: t("web.priority-copy.priorityCopy.loadFailed"),
+  loadOfflineBody: t("web.priority-copy.priorityCopy.loadOfflineBody"),
   tryAgain: t("web.priority-copy.priorityCopy.tryAgain"),
   noConnection: t("web.priority-copy.priorityCopy.noConnection"),
   offlineBody: t("web.priority-copy.priorityCopy.offlineBody"),

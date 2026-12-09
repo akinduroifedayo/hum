@@ -19,6 +19,7 @@ import {
   whoText,
 } from "../notifications-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed, TryAgain } from "../shell/States.tsx";
 import { copy } from "../shell-model.ts";
 import type { Notifications } from "./useNotifications.ts";
 
@@ -204,19 +205,14 @@ function Skeleton() {
   );
 }
 
-/** `Notifications didn't load` / `Hum couldn't reach the list.` + `Try again`, with no skeletons behind it. */
+/** `Couldn't load notifications` / `Hum couldn't reach the list.` + `Try again`, with no skeletons behind it. */
 export function LoadError({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="notif-error" role="alert">
-      <Icon id="alert" size={iconSize.small} />
-      <p>
-        <span className="notif-error-title">{words.loadFailed}</span>{" "}
-        {words.loadFailedBody}{" "}
-        <button type="button" className="notif-link" onClick={onRetry}>
-          {words.tryAgain}
-        </button>
-      </p>
-    </div>
+    <LoadFailed
+      title={words.loadFailedTitle}
+      body={words.loadFailedBody}
+      onRetry={onRetry}
+    />
   );
 }
 
@@ -322,13 +318,7 @@ export function NotificationList({
             feed.more === "failed" ? (
               <div className="notif-more" role="alert">
                 <p>{words.olderFailed}</p>
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={n.loadMore}
-                >
-                  {words.tryAgain}
-                </button>
+                <TryAgain onClick={n.loadMore} />
               </div>
             ) : (
               <button

@@ -1,0 +1,101 @@
+/* DESIGN.md Empty, Loading, Error and Offline: the shared blocks in
+   shell/States.tsx (#659 #661 #662 #664 #668 #677). */
+
+.hum-pill {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-unit);
+  min-height: 22px;
+  box-sizing: border-box;
+  padding: 0 var(--space-sm) 0 6px;
+  border-radius: var(--radius-status);
+  font-size: var(--type-meta-size);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hum-pill.is-redline {
+  background: var(--signal-redline-bg);
+  color: var(--signal-redline-text);
+}
+
+/* Loading: static bars on the first online load only. */
+.state-skeleton {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md) 0;
+}
+.hum-skeleton {
+  display: block;
+  height: 12px;
+  border-radius: var(--radius-status);
+  background: var(--bg-tray);
+}
+
+/* Empty: the Plate scene shows in light only; dark is text only. */
+.state-empty {
+  margin-inline: auto;
+}
+.state-plate {
+  display: block;
+  width: 200px;
+  height: auto;
+  margin-bottom: var(--space-lg);
+}
+[data-theme="dark"] .state-plate {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .state-plate {
+    display: none;
+  }
+}
+.state-tile {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--space-lg);
+  border-radius: var(--radius-md);
+  background: var(--bg-tray);
+  color: var(--text-secondary);
+}
+.state-tile.is-clear {
+  background: var(--signal-clear-bg);
+  color: var(--signal-clear-text);
+}
+
+/* Error: pill or glyph, title, body, then Try again. */
+.state-failed {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+  padding: var(--space-lg) 0;
+}
+.state-failed h2,
+.state-failed p {
+  margin: 0;
+}
+.state-failed p {
+  color: var(--text-secondary);
+}
+.state-failed-actions {
+  margin-top: var(--space-sm);
+}
+.state-failed.is-centred {
+  justify-items: center;
+  text-align: center;
+}
+
+/* Offline: the no-connection glyph, amber in light, secondary in dark. */
+.state-offline > .shell-icon {
+  color: var(--signal-amber);
+}
+[data-theme="dark"] .state-offline > .shell-icon {
+  color: var(--text-secondary);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .state-offline > .shell-icon {
+    color: var(--text-secondary);
+  }
+}

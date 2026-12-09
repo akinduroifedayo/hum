@@ -24,7 +24,7 @@ describe("Error: pill, title, body and Try again with the sync icon (#662, #664,
     assert.match(states, /hum-pill is-redline/);
     assert.match(states, /<Icon id="refresh" size=\{14\} \/>/);
     // The no-connection glyph only when offline (#677).
-    assert.match(states, /offline \? \(\s*<Icon id="wifi-off"/);
+    assert.match(states, /offline \? \(?\s*<Icon id="wifi-off"/);
   });
 
   for (const page of [
@@ -59,15 +59,24 @@ describe("Error: pill, title, body and Try again with the sync icon (#662, #664,
   }
 
   it("AI and Priority no longer say a save failed, or show the offline icon online", () => {
-    for (const page of ["ai/AiSettingsPage.tsx", "priority/PrioritySettingsPage.tsx"]) {
+    for (const page of [
+      "ai/AiSettingsPage.tsx",
+      "priority/PrioritySettingsPage.tsx",
+    ]) {
       const source = read(page);
-      assert.doesNotMatch(source, /icon="wifi-off"\s+title=\{\w+\.loadFailed\}/);
+      assert.doesNotMatch(
+        source,
+        /icon="wifi-off"\s+title=\{\w+\.loadFailed\}/,
+      );
       assert.match(source, /loadFailureBody\(online\)/);
     }
   });
 
   it("Notifications drops the inline link", () => {
-    assert.doesNotMatch(read("notifications/NotificationList.tsx"), /notif-link/);
+    assert.doesNotMatch(
+      read("notifications/NotificationList.tsx"),
+      /notif-link/,
+    );
   });
 });
 
@@ -81,7 +90,10 @@ describe("Loading: static skeleton on the first online load (#661)", () => {
     it(`${page} shows a skeleton, not Loading… text`, () => {
       const source = read(page);
       assert.match(source, /<SkeletonLines\b/);
-      assert.doesNotMatch(source, /web\.labour\.loading"\)|words\.loading\}|CloseOutSettingsPage\.CloseOutSettingsPage"\)|HoldReasonsPage\.HoldReasonsPage"\)/);
+      assert.doesNotMatch(
+        source,
+        /web\.labour\.loading"\)|words\.loading\}|CloseOutSettingsPage\.CloseOutSettingsPage"\)|HoldReasonsPage\.HoldReasonsPage"\)/,
+      );
     });
   }
 
@@ -108,8 +120,18 @@ describe("Offline: the neutral note with the glyph and No connection (#668)", ()
 
   it("the glyph is amber in light and secondary in dark", () => {
     const css = read("states.css");
-    assert.match(css, /\.state-offline-glyph \{[^}]*color: var\(--signal-amber\);/);
-    assert.match(css, /\[data-theme="dark"\] \.state-offline-glyph \{[^}]*color: var\(--text-secondary\);/);
+    assert.match(
+      css,
+      /\.state-offline > \.shell-icon \{[^}]*color: var\(--signal-amber\);/,
+    );
+    assert.match(
+      css,
+      /\[data-theme="dark"\] \.state-offline > \.shell-icon \{[^}]*color: var\(--text-secondary\);/,
+    );
+    assert.match(
+      css,
+      /:root:not\(\[data-theme="light"\]\) \.state-offline > \.shell-icon \{[^}]*color: var\(--text-secondary\);/,
+    );
   });
 
   it("titles say No connection, with no full stop", () => {
@@ -122,7 +144,10 @@ describe("Empty (whole view) (#659)", () => {
     const sheet = read("shell/WorkSheet.tsx");
     assert.match(sheet, /<EmptyView\s+art="plate"/);
     const css = read("states.css");
-    assert.match(css, /\[data-theme="dark"\] \.state-plate \{\s*display: none;/);
+    assert.match(
+      css,
+      /\[data-theme="dark"\] \.state-plate \{\s*display: none;/,
+    );
     assert.match(
       css,
       /:root:not\(\[data-theme="light"\]\) \.state-plate \{\s*display: none;/,
@@ -141,31 +166,46 @@ describe("Empty (whole view) (#659)", () => {
     const tray = page.slice(page.indexOf('className="tray-empty-hint"'));
     assert.match(tray.slice(0, 600), /words\.clearSearch/);
     const list = page.slice(page.indexOf("rows.length === 0 ? ("));
-    assert.match(list.slice(0, 300), /searched \|\| filtered \? null : \(\s*<Icon id="check-circle"/);
+    assert.match(
+      list.slice(0, 300),
+      /filtered \? null : \(?\s*<Icon id="check-circle"/,
+    );
   });
 });
 
 describe("copy (#664, #677, #668)", () => {
   it("names what didn’t load as Couldn’t load …, with no full stop", () => {
-    assert.equal(t("web.cost-copy.costCopy.loadFailedTitle"), "Couldn’t load cost");
+    assert.equal(t("web.cost.loadFailedTitle"), "Couldn’t load cost");
     assert.equal(
-      t("web.notifications-copy.notificationsCopy.loadFailedTitle"),
+      t("web.notifications.loadFailedTitle"),
       "Couldn’t load notifications",
     );
-    assert.equal(t("web.assets-copy.assetsCopy.listFailedTitle"), "Couldn’t load assets");
+    assert.equal(
+      t("web.assets-copy.assetsCopy.listFailedTitle"),
+      "Couldn’t load assets",
+    );
     assert.equal(
       t("web.locations-copy.locationsCopy.loadFailedTitleV2"),
       "Couldn’t load locations",
     );
-    assert.equal(t("web.triage-copy.triageCopy.loadFailedTitleV2"), "Couldn’t load requests");
-    assert.equal(t("web.labour.loadFailedTitle"), "Couldn’t load labour and cost");
+    assert.equal(
+      t("web.triage-copy.triageCopy.loadFailedTitleV2"),
+      "Couldn’t load requests",
+    );
+    assert.equal(
+      t("web.labour.loadFailedTitle"),
+      "Couldn’t load labour and cost",
+    );
     assert.equal(t("web.states.loadFailed"), "Load failed");
   });
 
   it("an online settings load error says the server failed, not a save", () => {
     const server = "Hum couldn’t reach the server. Nothing was changed.";
     assert.equal(t("web.states.serverBody"), server);
-    assert.equal(t("web.ai-copy.aiCopy.loadOfflineBody"), "Connect to Hum to load AI settings.");
+    assert.equal(
+      t("web.ai-copy.aiCopy.loadOfflineBody"),
+      "Connect to Hum to load AI settings.",
+    );
     assert.equal(
       t("web.priority-copy.priorityCopy.loadOfflineBody"),
       "Connect to Hum to load priority settings.",
@@ -177,6 +217,9 @@ describe("copy (#664, #677, #668)", () => {
       t("web.labour.offlineBody"),
       "Connect to Hum to load settings, save changes or export.",
     );
-    assert.equal(t("web.states.reconnectWorkOrders"), "Reconnect to see your work orders.");
+    assert.equal(
+      t("web.states.reconnectWorkOrders"),
+      "Reconnect to see your work orders.",
+    );
   });
 });

@@ -39,7 +39,14 @@ import {
   validPeriod,
 } from "../labour-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import {
+  LoadFailed,
+  OfflineNote,
+  SkeletonLines,
+  TryAgain,
+} from "../shell/States.tsx";
 import { copy } from "../shell-model.ts";
+import { firstLoadView, loadFailureBody } from "../states-model.ts";
 import type { TimeSheetSelection } from "../time-sheet-export-api.ts";
 import { exportAnnouncement } from "../time-sheet-export-model.ts";
 import {
@@ -262,6 +269,15 @@ export function LabourSettingsPage({
   }, [online, admin, loadOther]);
 
   const data = permissions.read && !blocked ? saved : null;
+  // DESIGN.md Loading: the skeleton only on the first online load; offline
+  // before anything loaded is the load error view.
+  const firstView = canRead
+    ? firstLoadView({
+        loaded: data !== null,
+        failed: loadIssue !== null,
+        online,
+      })
+    : "ready";
   const today = data ? dayIn(data.time_zone, new Date()) : "";
   const strip = exportStripCopy(
     exports.view,
@@ -551,19 +567,39 @@ export function LabourSettingsPage({
             currency: currencyLabel(data?.currency ?? site.currency, locale),
           })}
         </p>
-        {!online ? <p>{offline()}</p> : null}
-        {loadIssue ? (
+        {data && !online ? (
+          <OfflineNote body={t("web.labour.offlineBody")} />
+        ) : null}
+        {data && loadIssue ? (
           <p role="status">
             {failed(loadIssue)}{" "}
             {online ? (
-              <Button onClick={() => void reload()} disabled={loading}>
-                {t("web.labour.retry")}
-              </Button>
+              <TryAgain onClick={() => void reload()} busy={loading} />
             ) : null}
           </p>
         ) : null}
-        {!data && loading ? (
-          <p role="status">{t("web.labour.loading")}</p>
+        {firstView === "failed" ? (
+          <LoadFailed
+            title={t("web.labour.loadFailedTitle")}
+            body={
+              loadFailureBody(
+                online,
+                loadIssue ? { error: loadIssue } : undefined,
+              ) === "offline"
+                ? t("web.labour.offlineBody")
+                : failed(loadIssue ?? "")
+            }
+            offline={
+              loadFailureBody(
+                online,
+                loadIssue ? { error: loadIssue } : undefined,
+              ) === "offline"
+            }
+            onRetry={online ? () => void reload() : undefined}
+            busy={loading}
+          />
+        ) : firstView === "skeleton" ? (
+          <SkeletonLines label={t("web.labour.loadingLabel")} />
         ) : null}
         {data ? (
           <div className="labour-columns">
@@ -748,18 +784,19 @@ export function LabourSettingsPage({
                     </ul>
                   ) : null}
                   {loadingOther ? (
-                    <p role="status">{t("web.labour.loading")}</p>
+                    <SkeletonLines
+                      rows={2}
+                      label={t("web.labour.loadingOther")}
+                    />
                   ) : null}
                   {otherIssue ? (
                     <p role="status">
                       {failed(otherIssue)}{" "}
                       {online ? (
-                        <Button
-                          disabled={loadingOther}
+                        <TryAgain
+                          busy={loadingOther}
                           onClick={() => void loadOther()}
-                        >
-                          {t("web.labour.retry")}
-                        </Button>
+                        />
                       ) : null}
                     </p>
                   ) : null}

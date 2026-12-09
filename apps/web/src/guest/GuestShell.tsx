@@ -32,8 +32,10 @@ import type { DraftPhoto } from "../requests-model.ts";
 import { GuestDock, type GuestPage } from "../shell/Dock.tsx";
 import { Icon } from "../shell/Icon.tsx";
 import { useLayout, useNav } from "../shell/Shell.tsx";
+import { LoadFailed, OfflineNote } from "../shell/States.tsx";
 import { StatusBar } from "../shell/StatusBar.tsx";
 import { Toast, type ToastMessage } from "../shell/Toast.tsx";
+import { statesCopy } from "../states-copy.ts";
 import {
   CloseOutEditor,
   type CloseOutSettingState,
@@ -168,16 +170,12 @@ function Retry({
   onRetry: () => void;
 }) {
   return (
-    <div className="guest-note">
-      <p>{offline ? guestCopy.reconnect : guestCopy.loadFailed}</p>
-      <button
-        type="button"
-        className="hum-btn hum-btn--secondary"
-        onClick={onRetry}
-      >
-        {guestCopy.retry}
-      </button>
-    </div>
+    <LoadFailed
+      title={guestCopy.loadFailedTitle}
+      body={offline ? statesCopy.reconnectWorkOrders : statesCopy.serverBody}
+      offline={offline}
+      onRetry={onRetry}
+    />
   );
 }
 
@@ -601,7 +599,7 @@ function Work({
       </section>
 
       {closeOut}
-      {!online ? <p className="guest-note">{guestCopy.reconnect}</p> : null}
+      {!online ? <OfflineNote body={statesCopy.reconnectWorkOrders} /> : null}
     </>
   );
 }

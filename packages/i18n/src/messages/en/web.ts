@@ -109,6 +109,7 @@ export const web = {
     "A Proposal does nothing until someone with permission selects Confirm.",
   "web.ai-copy.aiCopy.loading": "Loading AI settings",
   "web.ai-copy.aiCopy.loadFailed": "Couldn’t load AI settings",
+  "web.ai-copy.aiCopy.loadOfflineBody": "Connect to Hum to load AI settings.",
   "web.ai-copy.aiCopy.tryAgain": "Try again",
   "web.ai-copy.aiCopy.noConnection": "No connection",
   "web.ai-copy.aiCopy.offlineBody":
@@ -706,7 +707,9 @@ export const web = {
   "web.assets-copy.assetsCopy.retired": "This asset is retired and read-only.",
   "web.assets-copy.assetsCopy.loadList": "Loading assets",
   "web.assets-copy.assetsCopy.loadDetail": "Loading asset details",
-  "web.assets-copy.assetsCopy.listFailed": "Assets didn’t load",
+  "web.assets-copy.assetsCopy.listFailedTitle": "Couldn’t load assets",
+  "web.assets-copy.assetsCopy.listOfflineBody":
+    "Connect to Hum to load assets.",
   "web.assets-copy.assetsCopy.detailFailed": "Asset details didn’t load",
   "web.assets-copy.assetsCopy.problems": "Check these fields before saving",
   "web.assets-copy.assetsCopy.prev": "Previous",
@@ -1165,10 +1168,9 @@ export const web = {
   "web.guest-copy.guestCopy.waiting": "Complete, waiting to be closed",
   "web.guest-copy.guestCopy.none": "No work orders assigned",
   "web.guest-copy.guestCopy.loading": "Loading your assigned work orders",
-  "web.guest-copy.guestCopy.retry": "Try again",
-  "web.guest-copy.guestCopy.loadFailed": "Your work didn’t load.",
   "web.guest-copy.guestCopy.reconnect":
     "No connection. Reconnect to see your work orders.",
+  "web.guest-copy.guestCopy.loadFailedTitle": "Couldn’t load your work",
   "web.guest-copy.guestCopy.start": "Start work",
   "web.guest-copy.guestCopy.startTimer": "Start my timer",
   "web.guest-copy.guestCopy.stopTimer": "Stop my timer",
@@ -1670,7 +1672,6 @@ export const web = {
   "web.close-out-settings-copy.closeOutSettingsCopy.save": "Save changes",
   "web.close-out-settings-copy.closeOutSettingsCopy.saving": "Saving…",
   "web.close-out-settings-copy.closeOutSettingsCopy.discard": "Discard",
-  "web.close-out-settings-copy.closeOutSettingsCopy.retry": "Try again",
   "web.close-out-settings-copy.closeOutSettingsCopy.reload": "Reload settings",
   "web.close-out-settings-copy.closeOutSettingsCopy.savedToast":
     "Close-out settings saved for {siteName}.",
@@ -1678,6 +1679,10 @@ export const web = {
     "Couldn’t load close-out settings",
   "web.close-out-settings-copy.closeOutSettingsCopy.loadFailedBody":
     "Hum didn’t answer. Try loading them again.",
+  "web.close-out-settings-copy.closeOutSettingsCopy.loadingLabel":
+    "Loading close-out settings",
+  "web.close-out-settings-copy.closeOutSettingsCopy.loadOfflineBody":
+    "Connect to Hum to load close-out settings.",
   "web.close-out-settings-copy.closeOutSettingsCopy.offlineNote":
     "No connection. Changing close-out settings needs a connection; the web keeps nothing on this computer.",
   "web.close-out-settings-copy.closeOutSettingsCopy.staleError":
@@ -1698,7 +1703,6 @@ export const web = {
     "Couldn’t save close-out settings. Try again.",
   "web.close-out.CloseOutSettingsPage.CloseOutSettingsPage.title":
     "No connection",
-  "web.close-out.CloseOutSettingsPage.CloseOutSettingsPage": "Loading…",
   "web.conflicts-copy.conflictsCopy.title": "Conflict Inbox",
   "web.conflicts-copy.conflictsCopy.intro":
     "Values that clashed or weren’t applied. Nothing changes until someone chooses.",
@@ -1817,7 +1821,6 @@ export const web = {
     "Couldn’t load the Conflict Inbox",
   "web.conflicts-copy.conflictsCopy.loadFailedBody":
     "Your choices so far are saved. Nothing was lost.",
-  "web.conflicts-copy.conflictsCopy.tryAgain": "Try again",
   "web.conflicts-copy.conflictsCopy.offline":
     "No connection. Showing the inbox as of {at}. Reconnect to choose; phones keep working offline.",
   "web.conflicts-copy.conflictsCopy.none": "None",
@@ -2261,13 +2264,15 @@ export const web = {
   "web.hold-reasons-copy.holdReasonsCopy.save": "Save changes",
   "web.hold-reasons-copy.holdReasonsCopy.saving": "Saving…",
   "web.hold-reasons-copy.holdReasonsCopy.discard": "Discard",
-  "web.hold-reasons-copy.holdReasonsCopy.retry": "Try again",
   "web.hold-reasons-copy.holdReasonsCopy.savedToast":
     "Hold reasons saved for {siteName}.",
   "web.hold-reasons-copy.holdReasonsCopy.loadFailedTitle":
     "Couldn’t load hold reasons",
   "web.hold-reasons-copy.holdReasonsCopy.loadFailedBody":
     "Hum didn’t answer. Try loading the list again.",
+  "web.hold-reasons-copy.holdReasonsCopy.loadingLabel": "Loading hold reasons",
+  "web.hold-reasons-copy.holdReasonsCopy.loadOfflineBody":
+    "Connect to Hum to load hold reasons.",
   "web.hold-reasons-copy.holdReasonsCopy.offlineNote":
     "No connection. Changing hold reasons needs a connection; the web keeps nothing on this computer.",
   "web.hold-reasons-copy.holdReasonsCopy.staleError":
@@ -2289,7 +2294,6 @@ export const web = {
   "web.hold-reasons-copy.holdReasonsCopy.keepEditing": "Keep editing",
   "web.hold-reasons-copy.holdReasonsCopy.discardAndLeave": "Discard",
   "web.hold-reasons.HoldReasonsPage.HoldReasonsPage.title": "No connection",
-  "web.hold-reasons.HoldReasonsPage.HoldReasonsPage": "Loading…",
   "web.labels-copy.labelsCopy.printOne": "Print QR label",
   "web.labels-copy.labelsCopy.printMany": "Print QR labels",
   "web.labels-copy.labelsCopy.title": "Print QR labels",
@@ -2530,10 +2534,10 @@ export const web = {
   "web.locations-copy.locationsCopy.rows.inAll": "Locations in all",
   "web.locations-copy.locationsCopy.fullPathHeading": "Full path",
   "web.locations-copy.locationsCopy.loading": "Loading locations",
-  "web.locations-copy.locationsCopy.loadFailedTitle": "Locations didn’t load",
+  "web.locations-copy.locationsCopy.loadFailedTitleV2":
+    "Couldn’t load locations",
   "web.locations-copy.locationsCopy.loadNoConnection":
     "Locations need a connection to load. {checkNetwork}",
-  "web.locations-copy.locationsCopy.tryAgain": "Try again",
   "web.locations-copy.locationsCopy.offlineBody":
     "Adding, renaming and moving need a connection. Nothing is saved on this computer. {checkNetwork}",
   "web.locations-copy.locationsCopy.noConnection": "No connection.",
@@ -3086,6 +3090,8 @@ export const web = {
   "web.priority-copy.priorityCopy.loadFailed":
     "Couldn’t load priority settings",
   "web.priority-copy.priorityCopy.tryAgain": "Try again",
+  "web.priority-copy.priorityCopy.loadOfflineBody":
+    "Connect to Hum to load priority settings.",
   "web.priority-copy.priorityCopy.noConnection": "No connection",
   "web.priority-copy.priorityCopy.offlineBody":
     "Connect to change priority settings. You can still read them here.",
@@ -3695,7 +3701,7 @@ export const web = {
     "Approved {a} · Merged {m} · Rejected {r}",
   "web.triage-copy.triageCopy.noMatches": "No waiting requests match “{q}”.",
   "web.triage-copy.triageCopy.loading": "Loading requests",
-  "web.triage-copy.triageCopy.loadFailedTitle": "Requests didn’t load",
+  "web.triage-copy.triageCopy.loadFailedTitleV2": "Couldn’t load requests",
   "web.triage-copy.triageCopy.loadFailedBody":
     "Hum couldn’t reach the request list. Your filters are kept.",
   "web.triage-copy.triageCopy.stillFailing":
@@ -4777,6 +4783,8 @@ export const web = {
   "web.cost.timeCategory": "{name} × {multiplier}",
   "web.cost.loading": "Loading cost",
   "web.cost.loadFailed": "Cost didn’t load",
+  "web.cost.loadFailedTitle": "Couldn’t load cost",
+  "web.cost.loadOfflineBody": "Connect to Hum to load cost.",
   "web.cost.tryAgain": "Try again",
   "web.cost.period.30d": "30 days",
   "web.cost.period.year": "This year",
@@ -4884,7 +4892,11 @@ export const web = {
   "web.labour.unset": "Not set",
   "web.labour.siteCurrency": "{site} · {currency}",
   "web.labour.retry": "Try again",
-  "web.labour.loading": "Loading…",
+  "web.labour.loadFailedTitle": "Couldn’t load labour and cost",
+  "web.labour.offlineBody":
+    "Connect to Hum to load settings, save changes or export.",
+  "web.labour.loadingLabel": "Loading labour and cost",
+  "web.labour.loadingOther": "Loading other cost categories",
   "web.labour.rates": "Labour rates",
   "web.labour.noPeople": "There are no people or guests listed at this site.",
   "web.labour.person": "Person",
@@ -4978,9 +4990,8 @@ export const web = {
   "web.notifications.emptyWaiting":
     "Requests and conflicts keep their counts in Waiting for you.",
   "web.notifications.loading": "Loading notifications",
-  "web.notifications.loadFailed": "Notifications didn’t load",
   "web.notifications.loadFailedBody": "Hum couldn’t reach the list.",
-  "web.notifications.tryAgain": "Try again",
+  "web.notifications.loadFailedTitle": "Couldn’t load notifications",
   "web.notifications.loadOlder": "Load older notifications",
   "web.notifications.loadingOlder": "Loading…",
   "web.notifications.olderFailed": "Couldn’t load older notifications.",
@@ -5338,4 +5349,10 @@ export const web = {
   "web.pushMode.keep": "Keep push",
   "web.pushMode.turnOff": "Turn off push",
   "web.pushMode.turningOff": "Turning off…",
+  "web.states.loadFailed": "Load failed",
+  "web.states.tryAgain": "Try again",
+  "web.states.noConnection": "No connection",
+  "web.states.serverBody":
+    "Hum couldn’t reach the server. Nothing was changed.",
+  "web.states.reconnectWorkOrders": "Reconnect to see your work orders.",
 } as const satisfies Catalog;

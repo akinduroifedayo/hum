@@ -42,10 +42,13 @@ import {
 } from "../ai-model.ts";
 import { Field, PasswordInput, SheetNote } from "../auth/Field.tsx";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed, TryAgain } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
 import type { SitesApi } from "../sites-api.ts";
 import { sitesCopy } from "../sites-copy.ts";
+import { statesCopy } from "../states-copy.ts";
+import { loadFailureBody } from "../states-model.ts";
 import { RecordingSettings } from "./RecordingSettings.tsx";
 
 const skeletonRows = [0, 1, 2, 3, 4, 5];
@@ -361,24 +364,19 @@ export function AiSettingsPage({
             </div>
           ) : null}
           {refused ? null : load.kind === "failed" && !view ? (
-            <div className="sites-failed ai-failed">
-              <SheetNote
-                tone="neutral"
-                icon="wifi-off"
-                title={aiCopy.loadFailed}
-                body={online ? aiCopy.serverError : aiCopy.offlineBody}
-              />
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => {
-                  setLoad({ kind: "loading" });
-                  fetchView();
-                }}
-              >
-                {aiCopy.tryAgain}
-              </button>
-            </div>
+            <LoadFailed
+              title={aiCopy.loadFailed}
+              body={
+                loadFailureBody(online) === "server"
+                  ? statesCopy.serverBody
+                  : aiCopy.loadOfflineBody
+              }
+              offline={!online}
+              onRetry={() => {
+                setLoad({ kind: "loading" });
+                fetchView();
+              }}
+            />
           ) : setup && view ? (
             <ProviderSetup
               key={view.site_id}
@@ -587,14 +585,9 @@ function Overview({
           </button>
         ) : null}
         {current === "unavailable" ? (
-          <button
-            className="hum-btn hum-btn--secondary ai-retry"
-            type="button"
-            disabled={disabled}
-            onClick={onRetry}
-          >
-            {aiCopy.tryAgain}
-          </button>
+          <div className="ai-retry">
+            <TryAgain disabled={disabled} onClick={onRetry} />
+          </div>
         ) : null}
         {failed ? (
           <p className="hum-field-error ai-inline-error" role="alert">
