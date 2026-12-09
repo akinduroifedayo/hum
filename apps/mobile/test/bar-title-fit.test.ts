@@ -225,8 +225,7 @@ function barFrames(c: Case, spies: Spies) {
   );
 }
 
-/** Every frame of the content title. TalkBack's focus on it is the
- * screen's, once per route visit: title-arrival.test.ts. */
+/** Every frame of the content title: the screen's heading. */
 function contentFrames(c: Case) {
   return mount(world(c), "sites/ui.tsx", "PageTitle").show(() => ({
     children: c.title,

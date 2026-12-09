@@ -33,7 +33,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
 import { HumText, useShell } from "../shell/ui";
-import { PageTitle, ScreenBar, useTitleArrival } from "../sites/ui";
+import { PageTitle, ScreenBar } from "../sites/ui";
 import { documentsApi } from "./api.ts";
 import { DocumentNoteForm, UploadDocumentForm } from "./DocumentForms";
 import { DocumentViewer } from "./DocumentViewer";
@@ -176,16 +176,6 @@ function RecordDocuments({
     !current.archived_at &&
     current.powers.note &&
     openedPowers.note;
-  // Focus on the title once per route visit, once a document's real title
-  // is in, or its problem shows instead (#717).
-  const arrival = useTitleArrival(
-    route,
-    route !== undefined &&
-      (route.kind !== "document" ||
-        current !== null ||
-        documentError ||
-        !online),
-  );
   const back = () => {
     if (!busy) setRoutes((old) => old.slice(0, -1));
   };
@@ -492,9 +482,6 @@ function RecordDocuments({
             onBack={back}
             onSaved={(answer) => {
               setDocument(answer);
-              // The route goes back under the alert: not an arrival, so
-              // TalkBack's focus stays in the alert (#717).
-              arrival.settle(routes.at(-2));
               setRoutes((old) => old.slice(0, -1));
               void refresh();
               Alert.alert(
@@ -651,9 +638,7 @@ function RecordDocuments({
                 ) : undefined
               }
             >
-              <PageTitle maxScale={2} ref={arrival.title}>
-                {titleOf(route)}
-              </PageTitle>
+              <PageTitle maxScale={2}>{titleOf(route)}</PageTitle>
               {content()}
             </ScrollView>
           </SafeAreaView>

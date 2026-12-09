@@ -29,13 +29,7 @@ import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import {
-  MoreControl,
-  PageTitle,
-  ScreenBar,
-  Snackbar,
-  useTitleArrival,
-} from "../sites/ui";
+import { MoreControl, PageTitle, ScreenBar, Snackbar } from "../sites/ui";
 import { DraftWeekSheet } from "./DraftWeekSheet";
 import { draftCopy } from "./draft-week.ts";
 import { codeOf, unbroken } from "./model.ts";
@@ -424,15 +418,6 @@ export function PlannerWeekScreen({
     setBacklogOpen(false);
   };
 
-  // The week and Schedule changes are the two route visits here: focus on
-  // the week's title on arrival and on the way back, never on a week step,
-  // sheet or refresh (#717).
-  const changesShown = Boolean(changesOpen && lock);
-  const arrival = useTitleArrival(
-    changesShown ? "changes" : "week",
-    !changesShown,
-  );
-
   if (changesOpen && lock)
     return (
       <ScheduleChangesScreen
@@ -463,7 +448,7 @@ export function PlannerWeekScreen({
         <View style={styles.headerBlock}>
           {/* One title, here on both platforms: the Android bar holds
               Back, the sync pill and More, with no title (#717). */}
-          <PageTitle ref={arrival.title}>
+          <PageTitle>
             {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen")}
           </PageTitle>
           <View style={styles.metaLine}>

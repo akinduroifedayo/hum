@@ -6,11 +6,8 @@ import {
   shadows,
   spacing,
 } from "@hum/tokens";
-import { type Ref, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
-  AccessibilityInfo,
-  findNodeHandle,
-  type HostInstance,
   type LayoutChangeEvent,
   type StyleProp,
   StyleSheet,
@@ -530,22 +527,19 @@ export function BarIcon({
 /**
  * A pushed screen's page title in its content (#717): the screen's heading,
  * on both platforms. On an Android pushed screen with a sync pill (Planner
- * week, both Documents flows) the bar holds no title, so this is also the
- * pane title. Its screen moves TalkBack's focus here with `useTitleArrival`.
+ * week, both Documents flows) the bar holds no title, so this heading names
+ * the screen.
  */
 export function PageTitle({
   children,
   maxScale,
-  ref,
 }: {
   children: string;
   maxScale?: number;
-  ref?: Ref<HostInstance>;
 }) {
   const { colors } = useShell();
   return (
     <HumText
-      ref={ref}
       type="title-page"
       color={colors.textPrimary}
       maxScale={maxScale}
@@ -554,42 +548,6 @@ export function PageTitle({
       {children}
     </HumText>
   );
-}
-
-/**
- * TalkBack's focus on a pushed screen's PageTitle, once per route visit
- * (#717): React Native has no pane-title prop, so the screen moves focus to
- * its title when the person arrives. `visit` is the route on top, by
- * identity: a push, a back or a replace makes a new visit, and nothing else
- * does. A new title on the same visit (a rename, a fallback while offline),
- * a remount of the title, a resize or a later render never moves focus
- * again. `ready` is false until the visit's title has its real text, so an
- * async title gets focus once it arrives, not the fallback before it. Kept
- * on the screen, outside any keyed subtree, so a remount can't reset it.
- * `settle(visit)` marks a visit as arrived without moving focus: for a route
- * that changes under an open alert.
- */
-export function useTitleArrival(visit: unknown, ready: boolean) {
-  const { platform } = useShell();
-  const title = useRef<HostInstance>(null);
-  const seen = useRef<{ visit: unknown; done: boolean }>({
-    visit: undefined,
-    done: false,
-  });
-  useEffect(() => {
-    if (seen.current.visit !== visit) seen.current = { visit, done: false };
-    if (seen.current.done || !ready || platform !== "android") return;
-    const node = findNodeHandle(title.current);
-    if (!node) return;
-    seen.current.done = true;
-    AccessibilityInfo.setAccessibilityFocus(node);
-  }, [visit, ready, platform]);
-  return {
-    title,
-    settle: (next: unknown) => {
-      seen.current = { visit: next, done: true };
-    },
-  };
 }
 
 /**

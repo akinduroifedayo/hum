@@ -92,8 +92,6 @@ export interface World {
   sync: SyncState;
   /** The pill's words in another language, in place of `sync`'s. */
   pill?: SyncPill;
-  /** Where a screen reader's focus was moved to, in order. */
-  focus?: unknown[];
 }
 
 /** One component instance's hooks: state kept across renders, in call order. */
@@ -236,10 +234,6 @@ function compiler(
     useEffect: hooks.useEffect,
     useCallback: hooks.useCallback,
     useMemo: hooks.useMemo,
-    findNodeHandle: (host: unknown) => host ?? null,
-    AccessibilityInfo: {
-      setAccessibilityFocus: (node: unknown) => world.focus?.push(node),
-    },
     // Read live, so a mounted bar sees the text size or platform change.
     useShell: () => ({
       ...shell,
