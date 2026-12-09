@@ -12,17 +12,87 @@ const script = path.join(
   "hum-lock.mjs",
 );
 const hoursAgo = (hours) => new Date(Date.now() - hours * 3_600_000);
+const mainSha = "c4b0672d52ab06108fa28355d799f6d035332d21";
+const oldSha = "577945103ccbd6ac80cabe8a422c6129dd973e5c";
 
 function freshRoot(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "hum-lock-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const bin = path.join(root, "bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(
+    path.join(bin, "fake-tool.mjs"),
+    `
+    import fs from "node:fs";
+    import path from "node:path";
+    const args = process.argv.slice(2);
+    const [command] = args;
+    const pages = (rows) => console.log(JSON.stringify(args.includes("--slurp") ? [rows] : rows));
+    switch (path.basename(command)) {
+      case "git": {
+        const moved = path.join(process.env.HUM_LOCK_DIR, "main-moved");
+        const sha = fs.existsSync(moved) ? "${oldSha}" : "${mainSha}";
+        if (process.env.TEST_MAIN_MOVES === "1") {
+          fs.writeFileSync(moved, "");
+        }
+        console.log(sha + "\\trefs/heads/main");
+        break;
+      }
+      case "gh":
+        if (process.env.TEST_GH_DOWN === "1") process.exit(1);
+        if (args.some((arg) => arg.includes("/commits/"))) {
+          pages([{
+            number: 585,
+            base: { ref: "main" },
+            merged_at: "2026-12-09T01:54:25Z",
+            merge_commit_sha: process.env.TEST_MERGE_SHA ?? "${mainSha}",
+          }]);
+        } else {
+          const receipt = process.env.TEST_RECEIPT ?? "${mainSha}";
+          pages(receipt ? [{
+            body: process.env.TEST_RECEIPT_BODY ??
+              "**Post-merge main gate PASS** · \`" + receipt + "\` (main after #585).",
+          }] : []);
+        }
+        break;
+      case "slot":
+        if (process.env.TEST_MAIN_MOVES_IN_SLOT_CHECK === "1") {
+          const checked = path.join(process.env.HUM_LOCK_DIR, "slots-checked");
+          if (fs.existsSync(checked)) {
+            fs.writeFileSync(path.join(process.env.HUM_LOCK_DIR, "main-moved"), "");
+          }
+          fs.writeFileSync(checked, "");
+        }
+        console.log("load 10 (limit 0) · free memory 43% (minimum 25%)");
+        console.log(process.env.TEST_SLOTS ?? "no slots held");
+        // The real status command exits 1 whenever a slot is held.
+        process.exitCode = process.env.TEST_SLOTS ? 1 : 0;
+        break;
+    }
+  `,
+  );
+  for (const tool of ["git", "gh", "slot"]) {
+    fs.writeFileSync(
+      path.join(bin, tool),
+      '#!/bin/sh\nexec node "$(dirname "$0")/fake-tool.mjs" "$0" "$@"\n',
+      { mode: 0o755 },
+    );
+  }
   return root;
 }
 
-function run(root, args) {
+function run(root, args, overrides) {
   return new Promise((resolve) => {
+    const bin = path.join(root, "bin");
     const child = spawn(process.execPath, [script, ...args], {
-      env: { ...process.env, HUM_LOCK_DIR: root, HUM_LOCK_POLL_MS: "50" },
+      env: {
+        ...process.env,
+        PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+        HUM_LOCK_DIR: root,
+        HUM_LOCK_POLL_MS: "50",
+        HUM_SLOT_COMMAND: path.join(bin, "slot"),
+        ...overrides,
+      },
     });
     let stdout = "";
     child.stdout.on("data", (chunk) => {
@@ -37,6 +107,87 @@ function run(root, args) {
 
 const readHolder = (root, name = "merge") =>
   JSON.parse(fs.readFileSync(path.join(root, name, "holder.json"), "utf8"));
+
+test("an active main gate blocks acquire and wait, even with the exact SHA", async (t) => {
+  const root = freshRoot(t);
+  for (const verb of ["acquire", "wait"]) {
+    for (const flags of [[], ["--main-gated", mainSha]]) {
+      const args = [verb, "merge", "A", ...flags];
+      if (verb === "wait") args.push("--timeout-min", "0");
+      const result = await run(root, args, {
+        TEST_SLOTS: "heavy.1  pid 124  since 8:00 PM  hum main gate post-#585",
+      });
+      assert.notEqual(result.code, 0);
+      assert.match(result.stdout, /main gate/i);
+      assert.equal(fs.existsSync(path.join(root, "merge")), false);
+    }
+  }
+});
+
+test("missing and wrong-head receipts leave the merge lock free", async (t) => {
+  const root = freshRoot(t);
+  for (const overrides of [
+    { TEST_RECEIPT: "" },
+    { TEST_RECEIPT: oldSha },
+    { TEST_MERGE_SHA: oldSha },
+    {
+      TEST_RECEIPT_BODY: `Post-merge main gate FAIL ${mainSha}\nPrevious: Post-merge main gate PASS ${mainSha}`,
+    },
+    { TEST_GH_DOWN: "1" },
+  ]) {
+    const result = await run(root, ["acquire", "merge", "A"], overrides);
+    assert.notEqual(result.code, 0, JSON.stringify(overrides));
+    assert.match(result.stdout, /main/i);
+    assert.equal(fs.existsSync(path.join(root, "merge")), false);
+  }
+});
+
+test("acquire accepts the exact main SHA by receipt or explicit confirmation", async (t) => {
+  const root = freshRoot(t);
+  const unrelated = {
+    TEST_SLOTS: "medium.1  pid 123  since 8:00 PM  hum PR gate",
+  };
+  assert.equal((await run(root, ["acquire", "merge", "A"], unrelated)).code, 0);
+  await run(root, ["release", "merge", "A"]);
+  const noReceipt = { TEST_RECEIPT: "" };
+  const stale = await run(
+    root,
+    ["acquire", "merge", "A", "--main-gated", oldSha],
+    noReceipt,
+  );
+  assert.notEqual(stale.code, 0);
+  assert.equal(fs.existsSync(path.join(root, "merge")), false);
+  const confirmed = await run(
+    root,
+    ["acquire", "merge", "A", "--main-gated", mainSha],
+    noReceipt,
+  );
+  assert.equal(confirmed.code, 0, confirmed.stdout);
+});
+
+test("a moving main invalidates an otherwise matching receipt", async (t) => {
+  const root = freshRoot(t);
+  const result = await run(root, ["acquire", "merge", "A"], {
+    TEST_MAIN_MOVES: "1",
+  });
+  assert.notEqual(result.code, 0);
+  assert.match(result.stdout, /origin\/main changed/);
+  assert.equal(fs.existsSync(path.join(root, "merge")), false);
+});
+
+test("a head change during the final slot check blocks both merge commands", async (t) => {
+  for (const verb of ["acquire", "wait"]) {
+    for (const flags of [[], ["--main-gated", mainSha]]) {
+      const root = freshRoot(t);
+      const result = await run(root, [verb, "merge", "A", ...flags], {
+        TEST_MAIN_MOVES_IN_SLOT_CHECK: "1",
+      });
+      assert.notEqual(result.code, 0);
+      assert.match(result.stdout, /origin\/main changed/);
+      assert.equal(fs.existsSync(path.join(root, "merge")), false);
+    }
+  }
+});
 
 function writeLock(root, record) {
   fs.mkdirSync(path.join(root, "merge"), { recursive: true });
@@ -192,6 +343,18 @@ test("the same holder acquiring again succeeds and refreshes acquiredAt", async 
   assert.equal(again.code, 0);
   const age = Date.now() - Date.parse(readHolder(root).acquiredAt);
   assert.ok(age < 60_000, `acquiredAt refreshed, ${age}ms old`);
+});
+
+test("a holder cannot refresh the merge lock if main becomes ungated", async (t) => {
+  const root = freshRoot(t);
+  assert.equal((await run(root, ["acquire", "merge", "A"])).code, 0);
+  const original = readHolder(root);
+  const refused = await run(root, ["acquire", "merge", "A"], {
+    TEST_RECEIPT: "",
+  });
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.stdout, /Post-merge main gate PASS/);
+  assert.deepEqual(readHolder(root), original);
 });
 
 test("bad arguments print usage and exit 2", async (t) => {
