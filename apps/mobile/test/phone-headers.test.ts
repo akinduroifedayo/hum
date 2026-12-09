@@ -302,6 +302,9 @@ describe("one phone sheet header (#655)", () => {
       "cost/CorrectOtherCostSheet.tsx",
       "work-orders/HoldSection.tsx",
       "cost/TimeEntries.tsx",
+      // A pinned primary: title leading, Cancel trailing on iPhone (L565).
+      "people/AddPersonSheet.tsx",
+      "locations/MovePicker.tsx",
     ])
       assert.match(source(file), /<SheetHeader\b/, file);
   });

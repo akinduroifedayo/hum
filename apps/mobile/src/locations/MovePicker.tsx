@@ -2,11 +2,12 @@ import { radius, spacing } from "@hum/tokens";
 import { Fragment, useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { PrimaryButton, useBackground } from "../auth/ui";
+import { useTopInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
-import { ScreenBar } from "../sites/ui";
+import { ScreenBar, SheetHeader } from "../sites/ui";
 import { movePicker, refusalText } from "./copy.ts";
 import type { EditResult } from "./store.ts";
 import {
@@ -43,6 +44,7 @@ export function MovePicker({
 }) {
   const { colors, platform, scheme } = useShell();
   const background = useBackground();
+  const topInset = useTopInset();
   const ios = platform === "ios";
   const now = moveStart(tree, moving);
   const [browse, setBrowse] = useState<string | null>(now);
@@ -83,15 +85,26 @@ export function MovePicker({
         accessibilityViewIsModal
         style={[styles.fill, { backgroundColor: background }]}
       >
-        <ScreenBar
-          kind="sheet"
-          title={movePicker.title(name)}
-          dismiss={{
-            cancel: movePicker.cancel,
-            close: movePicker.close,
-            onPress: onCancel,
-          }}
-        />
+        {/* A pinned primary (Phone sheet headers, L565, #502): title
+            leading and Cancel trailing on iPhone; × on Android. */}
+        {ios ? (
+          <SheetHeader
+            title={movePicker.title(name)}
+            cancel={movePicker.cancel}
+            style={[styles.sheetHead, { paddingTop: topInset }]}
+            onClose={onCancel}
+          />
+        ) : (
+          <ScreenBar
+            kind="sheet"
+            title={movePicker.title(name)}
+            dismiss={{
+              cancel: movePicker.cancel,
+              close: movePicker.close,
+              onPress: onCancel,
+            }}
+          />
+        )}
         <View style={styles.nowIn}>
           <HumText type="meta" color={colors.textSecondary}>
             {movePicker.nowIn}
@@ -314,6 +327,7 @@ function Choice({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  sheetHead: { paddingHorizontal: spacing.lg },
   shrink: { flexShrink: 1 },
   strong: { fontWeight: "600" },
   square: { alignItems: "center", justifyContent: "center" },
