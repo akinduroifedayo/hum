@@ -156,14 +156,14 @@
 }
 
 /* Skeletons: field bars and help lines, shown only after 300ms. */
-.skeleton.mail-skel.is-field {
+.hum-skeleton.mail-skel.is-field {
   height: 40px;
   border-radius: var(--radius-md);
 }
-.skeleton.mail-skel.is-help {
+.hum-skeleton.mail-skel.is-help {
   width: 80%;
 }
-.skeleton.mail-skel.is-short {
+.hum-skeleton.mail-skel.is-short {
   width: 50%;
 }
 

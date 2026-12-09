@@ -233,14 +233,14 @@
   }
 }
 
-.skeleton.is-avatar,
-.skeleton.is-avatar-row {
+.hum-skeleton.is-avatar,
+.hum-skeleton.is-avatar-row {
   flex-shrink: 0;
   width: var(--person-avatar-detail);
   height: var(--person-avatar-detail);
   border-radius: var(--radius-pill);
 }
-.skeleton.is-avatar-row {
+.hum-skeleton.is-avatar-row {
   width: var(--person-avatar-row);
   height: var(--person-avatar-row);
 }

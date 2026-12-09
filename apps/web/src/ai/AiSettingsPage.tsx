@@ -549,7 +549,7 @@ function Overview({
                 onChange={onSiteToggle}
               />
             ) : (
-              <span className="skeleton is-switch" />
+              <span className="hum-skeleton is-switch" />
             )}
           </div>
         </div>
@@ -567,7 +567,7 @@ function Overview({
                   : ""}
               </span>
             ) : (
-              <span className="skeleton" style={{ width: 120 }} />
+              <span className="hum-skeleton" style={{ width: 120 }} />
             )}
           </div>
         </div>
@@ -632,10 +632,10 @@ function Overview({
             : skeletonRows.map((i) => (
                 <li key={i} className="ai-row is-skeleton" aria-hidden="true">
                   <span className="ai-row-text">
-                    <span className="skeleton" style={{ width: 140 }} />
-                    <span className="skeleton" style={{ width: 210 }} />
+                    <span className="hum-skeleton" style={{ width: 140 }} />
+                    <span className="hum-skeleton" style={{ width: 210 }} />
                   </span>
-                  <span className="skeleton is-switch" />
+                  <span className="hum-skeleton is-switch" />
                 </li>
               ))}
         </ul>

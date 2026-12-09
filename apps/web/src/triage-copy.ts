@@ -51,8 +51,8 @@ export const triageCopy = {
   loading: t("web.triage-copy.triageCopy.loading"),
   loadFailedTitle: t("web.triage-copy.triageCopy.loadFailedTitleV2"),
   loadFailedBody: t("web.triage-copy.triageCopy.loadFailedBody"),
+  loadOfflineBody: t("web.triage-copy.triageCopy.loadOfflineBody"),
   stillFailing: t("web.triage-copy.triageCopy.stillFailing"),
-  tryAgain: t("web.triage-copy.triageCopy.tryAgain"),
   lastUpdated: (at: string) =>
     t("web.triage-copy.triageCopy.lastUpdated", { at }),
 

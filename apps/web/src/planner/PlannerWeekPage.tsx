@@ -39,9 +39,11 @@ import {
 } from "react";
 import { plannerWeekCopy as words } from "../planner-week-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed, TryAgain } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
 import type { Layout } from "../shell-model.ts";
 import { siteTimeZoneName } from "../site-fields.ts";
+import { statesCopy } from "../states-copy.ts";
 import { createWeekApi, type WeekApi } from "../week-api.ts";
 import { weekCopy } from "../week-copy.ts";
 import {
@@ -611,17 +613,13 @@ export function PlannerWeekPage({
             </div>
           </div>
         </header>
-        <div className="wo-empty">
-          <Icon id="calendar" size={24} />
-          <h2 className="hum-type-title-section">{words.loadFailedTitle}</h2>
-          <p className="hum-type-body">{words.loadFailedBody}</p>
-          <button
-            type="button"
-            className="hum-btn hum-btn-primary"
-            onClick={onReload}
-          >
-            {words.tryAgain}
-          </button>
+        <div className="pw-agenda">
+          <LoadFailed
+            title={words.loadFailedTitle}
+            body={online ? statesCopy.serverBody : words.loadOfflineBody}
+            offline={!online}
+            onRetry={onReload}
+          />
         </div>
       </main>
     );
@@ -934,13 +932,7 @@ export function PlannerWeekPage({
           {showsConnectionNote(weekAccess) ? (
             <span className="wk-meta">{weekCopy.needsConnection}</span>
           ) : null}
-          <button
-            type="button"
-            className="hum-btn hum-btn-secondary"
-            onClick={onReload}
-          >
-            {words.tryAgain}
-          </button>
+          <TryAgain onClick={onReload} />
         </div>
       ) : null}
 

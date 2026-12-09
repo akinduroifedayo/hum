@@ -31,7 +31,6 @@ describe("Error: pill, title, body and Try again with the sync icon (#662, #664,
   for (const page of [
     "ai/AiSettingsPage.tsx",
     "priority/PrioritySettingsPage.tsx",
-    "cost/CostSection.tsx",
     "conflicts/ConflictInboxPage.tsx",
     "notifications/NotificationList.tsx",
     "shell/WorkSheet.tsx",
@@ -307,7 +306,6 @@ describe("offline with nothing loaded: no Try again, reload on reconnect (#662)"
     "priority/PrioritySettingsPage.tsx",
     "close-out/CloseOutSettingsPage.tsx",
     "hold-reasons/HoldReasonsPage.tsx",
-    "cost/CostSection.tsx",
     "shell/WorkSheet.tsx",
     "work-orders/WorkOrdersPage.tsx",
     "guest/GuestShell.tsx",
@@ -349,13 +347,12 @@ describe("offline with nothing loaded: no Try again, reload on reconnect (#662)"
     });
   }
 
-  it("Meters with no cache offline: the Error anatomy, no Try again (DESIGN Meters › Loading)", () => {
+  it("Meters with no cache offline: the inset note, no Try again (a section of the open asset, Ink on #761)", () => {
     const meters = read("meters/MeterScreens.tsx");
     assert.match(
       meters,
-      /if \(!online && !loaded && !savedAt\)\s*return \(\s*<LoadFailed\s+offline\s+title=\{t\("web\.meters\.offlineTitle"\)\}\s+body=\{t\("web\.meters\.offlineBody"\)\}\s+onRetry=\{retry\}/,
+      /if \(!loaded && !savedAt && \(!online \|\| failed\)\)\s*return \(\s*<SectionLoadFailed\b[\s\S]*?offlineBody=\{t\("web\.meters\.offlineBody"\)\}\s+offline=\{!online\}\s+onRetry=\{retry\}/,
     );
-    assert.equal(t("web.meters.offlineTitle"), "Couldn’t load readings");
     assert.equal(
       t("web.meters.offlineBody"),
       "Connect to Hum to load readings.",

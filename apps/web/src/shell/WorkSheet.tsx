@@ -910,8 +910,11 @@ function SheetSkeleton() {
   return (
     <div role="status" aria-busy="true" aria-label={words.loading}>
       <div className="loc-title">
-        <span className="skeleton" style={{ width: 90 }} />
-        <span className="skeleton loc-skeleton-title" style={{ width: 160 }} />
+        <span className="hum-skeleton" style={{ width: 90 }} />
+        <span
+          className="hum-skeleton loc-skeleton-title"
+          style={{ width: 160 }}
+        />
       </div>
       <table className="loc-table">
         <thead>
@@ -931,13 +934,13 @@ function SheetSkeleton() {
             // biome-ignore lint/suspicious/noArrayIndexKey: fixed skeleton rows
             <tr key={i} className="is-skeleton">
               <td className="loc-col-code">
-                <span className="skeleton" style={{ width: 62 }} />
+                <span className="hum-skeleton" style={{ width: 62 }} />
               </td>
               <td>
-                <span className="skeleton" style={{ width: w }} />
+                <span className="hum-skeleton" style={{ width: w }} />
               </td>
               <td className="loc-col-inside">
-                <span className="skeleton" style={{ width: 70 }} />
+                <span className="hum-skeleton" style={{ width: 70 }} />
               </td>
               <td />
             </tr>

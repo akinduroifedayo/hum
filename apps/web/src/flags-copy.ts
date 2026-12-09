@@ -45,7 +45,8 @@ export const flagsCopy = {
   emptyTitle: t("web.flags-copy.flagsCopy.emptyTitle"),
   emptyBody: t("web.flags-copy.flagsCopy.emptyBody"),
   emptyYours: t("web.flags-copy.flagsCopy.emptyYours"),
-  loadFailed: t("web.flags-copy.flagsCopy.loadFailed"),
+  loadFailedTitle: t("web.flags-copy.flagsCopy.loadFailedTitle"),
+  loadOfflineBody: t("web.flags-copy.flagsCopy.loadOfflineBody"),
   tryAgain: t("web.flags-copy.flagsCopy.tryAgain"),
 
   formTitle: t("web.flags-copy.flagsCopy.formTitle"),
