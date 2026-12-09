@@ -754,6 +754,19 @@ function RecordingRow({
             />
           </View>
         )}
+        {wave && large ? (
+          // 200% text and AX sizes: the time stays on the button's line (#282).
+          <HumText
+            type="meta"
+            mono
+            color={colors.textSecondary}
+            style={styles.timeBeside}
+            importantForAccessibility="no"
+            accessibilityElementsHidden
+          >
+            {time}
+          </HumText>
+        ) : null}
         <View style={styles.fill}>
           <View accessible accessibilityLabel={spokenText(row.label)}>
             <HumText type="body-large" color={colors.textPrimary}>
@@ -761,7 +774,7 @@ function RecordingRow({
                 ? words.restrictedRecording(row.length ?? "")
                 : words.voiceNote}
             </HumText>
-            {row.playRestricted || (wave && !large) ? null : (
+            {row.playRestricted || wave ? null : (
               <HumText type="meta" mono color={colors.textSecondary}>
                 {time}
               </HumText>
@@ -1022,6 +1035,7 @@ const styles = StyleSheet.create({
   recording: { paddingBottom: spacing.unit },
   waveLine: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   waveFull: { paddingHorizontal: spacing.md },
+  timeBeside: { flexShrink: 0 },
   failure: {
     paddingHorizontal: spacing.md,
     flexDirection: "row",

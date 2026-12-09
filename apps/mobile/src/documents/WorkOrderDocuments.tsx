@@ -23,10 +23,10 @@ import { Section } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
 import { SkeletonBars } from "../shell/states";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
-import { Banner, BarButton, ScreenBar } from "../sites/ui";
+import { Banner, PageTitle } from "../sites/ui";
 import type { DocumentsApi } from "./api.ts";
 import { UploadDocumentForm } from "./DocumentForms";
-import { useDocumentsAccess } from "./DocumentsEntry";
+import { DocumentsBar, useDocumentsAccess } from "./DocumentsEntry";
 import { DocumentViewer } from "./DocumentViewer";
 import { documentCopy, fileIcon } from "./model.ts";
 import {
@@ -105,7 +105,7 @@ export function WorkOrderDocumentsEntry({
   status: string;
 }) {
   const access = useDocumentsAccess();
-  const { colors, platform, reduceMotion } = useShell();
+  const { colors, reduceMotion } = useShell();
   const saved = useSavedDocuments(workOrderId);
   const [answer, setAnswer] = useState<WorkOrderDocuments | null>(null);
   const [failed, setFailed] = useState(false);
@@ -162,14 +162,14 @@ export function WorkOrderDocumentsEntry({
     void refresh();
   }
 
-  function title() {
-    switch (route?.kind) {
+  function title(at: Route | undefined = route) {
+    switch (at?.kind) {
       case "add":
         return copy.add;
       case "replace":
         return documentCopy.replace;
       case "document":
-        return row?.title ?? copy.entry;
+        return (list ? findRow(list, at.id)?.title : undefined) ?? copy.entry;
       default:
         return copy.entry;
     }
@@ -307,19 +307,15 @@ export function WorkOrderDocumentsEntry({
             edges={["bottom", "left", "right"]}
             style={[styles.screen, { backgroundColor: colors.canvas }]}
           >
-            <ScreenBar
-              kind="screen"
-              title={null}
-              leading={
-                <BarButton
-                  label={t(
-                    "mobile.documents.WorkOrderDocuments.WorkOrderDocumentsEntry.leading.label",
-                  )}
-                  icon={platform === "ios" ? "chevron-left" : "arrow-left"}
-                  disabled={busy}
-                  onPress={back}
-                />
-              }
+            {/* The pushed-screen standard (#672 #673): back to the screen
+                underneath. The title stays in the content on both
+                platforms; the bar holds Back and the sync pill (#717). */}
+            <DocumentsBar
+              back={{
+                label: routes.length > 1 ? title(routes.at(-2)) : code,
+                disabled: busy,
+                onPress: back,
+              }}
             />
             <ScrollView
               key={`${route.kind}:${"id" in route ? route.id : ""}`}
@@ -334,14 +330,7 @@ export function WorkOrderDocumentsEntry({
                 ) : undefined
               }
             >
-              <HumText
-                accessibilityRole="header"
-                type="title-page"
-                maxScale={2}
-                color={colors.textPrimary}
-              >
-                {title()}
-              </HumText>
+              <PageTitle maxScale={2}>{title()}</PageTitle>
               {content()}
             </ScrollView>
           </SafeAreaView>

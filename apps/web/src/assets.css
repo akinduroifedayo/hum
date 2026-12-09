@@ -225,7 +225,7 @@
   gap: var(--space-lg) var(--space-md);
   margin: 0;
 }
-.asset-detail-skeleton .skeleton {
+.asset-detail-skeleton .hum-skeleton {
   max-width: 100%;
   height: 12px;
 }

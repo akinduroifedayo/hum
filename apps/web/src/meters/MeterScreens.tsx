@@ -39,7 +39,8 @@ import {
   useForReading,
 } from "../meters-model.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed } from "../shell/States.tsx";
+import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
+import { statesCopy } from "../states-copy.ts";
 import {
   EditMeterDialog,
   PointReadout,
@@ -74,14 +75,17 @@ function LoadingState({
   savedAt?: string;
   timeZone: string;
 }) {
-  // Nothing on this device and no connection: the Error anatomy with no
-  // Try again; LoadFailed reloads by itself on reconnect.
-  if (!online && !loaded && !savedAt)
+  // Nothing on this device: a section of the open asset, so offline it is
+  // the inset note with no Try again and it reloads on reconnect; a first
+  // load that failed online is the Error block in place of the table
+  // (DESIGN.md Meters and readings › Error).
+  if (!loaded && !savedAt && (!online || failed))
     return (
-      <LoadFailed
-        offline
-        title={t("web.meters.offlineTitle")}
-        body={t("web.meters.offlineBody")}
+      <SectionLoadFailed
+        title={t("web.meters.loadFailedTitle")}
+        body={statesCopy.serverBody}
+        offlineBody={t("web.meters.offlineBody")}
+        offline={!online}
         onRetry={retry}
       />
     );
@@ -102,16 +106,8 @@ function LoadingState({
   if (failed)
     return (
       <div className="loc-failed meter-load-note" role="alert">
-        <p>
-          {t(loaded ? "web.meters.refreshFailed" : "web.meters.loadFailed")}
-        </p>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={retry}
-        >
-          {t("web.meters.tryAgain")}
-        </button>
+        <p>{t("web.meters.refreshFailed")}</p>
+        <TryAgain onClick={retry} />
       </div>
     );
   if (loaded) return null;
@@ -125,7 +121,7 @@ function LoadingState({
       {["a", "b", "c"].map((row) => (
         <div key={row} aria-hidden="true">
           {["icon", "name", "value", "rate"].map((part) => (
-            <span key={part} className="skeleton" />
+            <span key={part} className="hum-skeleton" />
           ))}
         </div>
       ))}

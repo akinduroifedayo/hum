@@ -444,22 +444,15 @@
   font-size: 11px;
   line-height: 16px;
 }
-.skeleton {
-  display: block;
-  height: 8px;
-  max-width: 100%;
-  border-radius: var(--radius-pill);
-  background: var(--sites-skeleton);
-}
-.is-number .skeleton {
+.is-number .hum-skeleton {
   margin-left: auto;
 }
-.skeleton.is-tile {
+.hum-skeleton.is-tile {
   width: 40px;
   height: 24px;
   border-radius: var(--radius-sm);
 }
-.skeleton.is-button {
+.hum-skeleton.is-button {
   width: 92px;
   height: 32px;
   border-radius: var(--radius-md);

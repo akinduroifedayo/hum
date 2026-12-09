@@ -284,20 +284,20 @@ function SkeletonRows({ count, wide }: { count: number; wide: boolean }) {
         // biome-ignore lint/suspicious/noArrayIndexKey: fixed skeleton rows
         <tr key={i} className="audit-row is-skeleton">
           <td>
-            <span className="skeleton" style={{ width: 36 }} />
+            <span className="hum-skeleton" style={{ width: 36 }} />
           </td>
           <td>
-            <span className="skeleton" style={{ width: 110 }} />
+            <span className="hum-skeleton" style={{ width: 110 }} />
           </td>
           <td>
-            <span className="skeleton" style={{ width: 150 }} />
+            <span className="hum-skeleton" style={{ width: 150 }} />
           </td>
           <td>
-            <span className="skeleton" style={{ width: 120 }} />
+            <span className="hum-skeleton" style={{ width: 120 }} />
           </td>
           {wide ? (
             <td>
-              <span className="skeleton" style={{ width: 140 }} />
+              <span className="hum-skeleton" style={{ width: 140 }} />
             </td>
           ) : null}
         </tr>
@@ -311,8 +311,8 @@ function PhoneSkeleton({ count }: { count: number }) {
     <>
       {Array.from({ length: count }, (_, i) => (
         <li key={i} className="audit-phone-entry is-skeleton">
-          <span className="skeleton" style={{ width: 150 }} />
-          <span className="skeleton" style={{ width: 110 }} />
+          <span className="hum-skeleton" style={{ width: 150 }} />
+          <span className="hum-skeleton" style={{ width: 110 }} />
         </li>
       ))}
     </>

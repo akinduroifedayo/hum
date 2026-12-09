@@ -27,14 +27,7 @@ import {
   sitesStatus,
 } from "./list.ts";
 import { SiteForm } from "./SiteForm";
-import {
-  Banner,
-  BarButton,
-  BarIcon,
-  NoConnectionBanner,
-  ScreenBar,
-  Snackbar,
-} from "./ui";
+import { Banner, NoConnectionBanner, ScreenBar, Snackbar } from "./ui";
 
 export function SitesScreen({
   view,
@@ -134,21 +127,7 @@ export function SitesScreen({
         <ScreenBar
           kind="screen"
           title={ios ? null : sitesScreen.title}
-          leading={
-            ios ? (
-              <BarButton
-                label={sitesScreen.manage}
-                icon="chevron-left"
-                onPress={onClose}
-              />
-            ) : (
-              <BarIcon
-                label={sitesScreen.back}
-                icon="arrow-left"
-                onPress={onClose}
-              />
-            )
-          }
+          back={{ label: sitesScreen.manage, onPress: onClose }}
           action={
             ios && list.mayCreate
               ? {

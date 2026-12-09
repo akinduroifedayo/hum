@@ -44,13 +44,7 @@ import type { Connection } from "../shell/sync.ts";
 import { HumText, useShell } from "../shell/ui";
 import { sitesApi } from "../sites/api.ts";
 import { RETRY_MS, type Reach } from "../sites/list.ts";
-import {
-  Banner,
-  BarButton,
-  BarIcon,
-  NoConnectionBanner,
-  ScreenBar,
-} from "../sites/ui";
+import { Banner, NoConnectionBanner, ScreenBar } from "../sites/ui";
 import { aiApi } from "./api.ts";
 import { aiCopy } from "./copy.ts";
 import {
@@ -327,17 +321,7 @@ export function AiSettingsScreen({
       <ScreenBar
         kind="screen"
         title={ios ? null : aiCopy.title}
-        leading={
-          ios ? (
-            <BarButton
-              label={aiCopy.manage}
-              icon="chevron-left"
-              onPress={onClose}
-            />
-          ) : (
-            <BarIcon label={aiCopy.back} icon="arrow-left" onPress={onClose} />
-          )
-        }
+        back={{ label: aiCopy.manage, onPress: onClose }}
       />
       {!ios && status.notice === "no-connection" ? (
         <NoConnectionBanner body={offlineBody} action={retryOffline} />

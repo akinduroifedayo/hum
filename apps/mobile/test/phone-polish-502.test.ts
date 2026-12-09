@@ -117,19 +117,25 @@ describe("phone polish from iPhone batch 5 (#502)", () => {
   it("keeps a hold sheet's Cancel on screen at accessibility sizes", () => {
     const hold = read("../src/work-orders/HoldSection.tsx");
     assert.equal([...hold.matchAll(/<SheetHeader\b/g)].length, 2);
-    const header = hold.slice(hold.indexOf("function SheetHeader("));
+    // The one sheet header lives with the bars (#655).
+    const ui = read("../src/sites/ui.tsx");
+    const header = ui.slice(ui.indexOf("export function SheetHeader("));
     const body = header.slice(0, header.indexOf("\n}\n"));
     assert.match(body, /fontScale >= largeTextScale/);
     assert.match(body, /large && styles\.sheetHeaderStacked/);
-    assert.match(body, /style=\{styles\.sheetTitle\}/);
+    // Stacked, the title takes the full width; in one row it stays centred.
+    assert.match(
+      body,
+      /style=\{\[styles\.sheetHeaderTitle, large && styles\.sheetHeaderTitleStacked\]\}/,
+    );
     // Trailing on its own row: TextButton's own alignSelf beats alignItems.
     assert.match(body, /align=\{large \? "end" : "center"\}/);
-    const styles = hold.slice(hold.indexOf("  sheetHeaderStacked: {"));
+    const styles = ui.slice(ui.indexOf("  sheetHeaderStacked: {"));
     assert.match(
       styles.slice(0, styles.indexOf("},")),
       /flexDirection: "column-reverse"/,
     );
-    const title = hold.slice(hold.indexOf("  sheetTitle: {"));
+    const title = ui.slice(ui.indexOf("  sheetHeaderTitle: {"));
     assert.match(title.slice(0, title.indexOf("},")), /flexShrink: 1/);
   });
 });
