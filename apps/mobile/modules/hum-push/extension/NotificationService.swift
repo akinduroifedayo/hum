@@ -71,15 +71,18 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   /// The relay's alert as it came, naming no record. There is no collapse ID
-  /// (it would replace pushes that have text too), so earlier placeholders go
-  /// here, and only the first one since the person last opened or cleared one
-  /// makes a sound.
+  /// (it would replace pushes that have text too), so this server's earlier
+  /// marked placeholders go here, and only the first one since the person
+  /// last opened or cleared one makes a sound.
   private func showPlaceholder() {
     guard case let (handler, content)? = take() else { return }
+    let server = HumPushKeychain.wakeAccess()?.server.trimmingTrailingSlashes ?? ""
+    Placeholders.mark(&content.userInfo, server: server)
     let center = UNUserNotificationCenter.current()
     center.getDeliveredNotifications { delivered in
-      let earlier = delivered.filter { isPlaceholder($0.request.content.userInfo) }
-        .map(\.request.identifier)
+      let earlier = Placeholders.toReplace(
+        delivered.map { (id: $0.request.identifier, userInfo: $0.request.content.userInfo) },
+        server: server)
       if !earlier.isEmpty {
         center.removeDeliveredNotifications(withIdentifiers: earlier)
         content.sound = nil
@@ -99,10 +102,6 @@ final class NotificationService: UNNotificationServiceExtension {
       return (handler, content)
     }
   }
-}
-
-private func isPlaceholder(_ userInfo: [AnyHashable: Any]) -> Bool {
-  userInfo["hum_wake"] is String && (userInfo["body"] as? [String: Any])?["hum_record_id"] == nil
 }
 
 /// The push's Hum data, as `parsePushData` in packages/session/src/push-payload.ts reads it.

@@ -1,7 +1,7 @@
 // The iOS notification service extension that gives a push from a
 // self-hosted Hum its real text (#414, Notifications rule 10). It adds the
 // HumPushExtension target, embedded in the app, built from
-// modules/hum-push/extension/NotificationService.swift plus the module's
+// modules/hum-push/extension/NotificationService.swift and Placeholders.swift plus the module's
 // SealedBox.swift and HumPushKeychain.swift, copied in at prebuild. App and
 // extension share one Keychain access group for the sealed-text key and the
 // wake access; each reads its name from HumKeychainGroup in its Info.plist.
@@ -21,6 +21,7 @@ const moduleDir = path.join(__dirname, "../modules/hum-push");
 /** File in the extension folder → its source in the module. */
 const sources = {
   "NotificationService.swift": "extension/NotificationService.swift",
+  "Placeholders.swift": "extension/Placeholders.swift",
   "SealedBox.swift": "ios/SealedBox.swift",
   "HumPushKeychain.swift": "ios/HumPushKeychain.swift",
 };
