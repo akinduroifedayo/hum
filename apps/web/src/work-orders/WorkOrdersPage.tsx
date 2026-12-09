@@ -101,7 +101,7 @@ import {
   TriagePage,
 } from "../requests/TriagePage.tsx";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed, LoadFailedPill, TryAgain } from "../shell/States.tsx";
+import { LoadFailed, TryAgain } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
 import type { Layout } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
@@ -1594,6 +1594,7 @@ export function WorkOrdersPage({
             <OpenFailed
               notHere={state.failure.error === "not_found"}
               tried={clockTime(state.tried, site.time_zone, true)}
+              offline={!online}
               onBack={() => setSelected(null)}
               onRetry={() => selected !== null && loadDetail(selected)}
             />
@@ -2954,39 +2955,46 @@ function RailValue({
 function OpenFailed({
   notHere,
   tried,
+  offline,
   onBack,
   onRetry,
 }: {
   notHere: boolean;
   tried: string;
+  offline: boolean;
   onBack: () => void;
   onRetry: () => void;
 }) {
-  return (
-    <div className="wo-empty" role="alert">
-      {notHere ? null : <LoadFailedPill />}
-      <h2 className="hum-type-title-section">
-        {notHere ? words.gone : words.openFailedTitle(words.thisWorkOrder)}
-      </h2>
-      {notHere ? null : (
-        <>
-          <p className="hum-type-body">
-            {words.openFailedBody(words.thisWorkOrder)}
-          </p>
-          <p className="wo-mono">{words.lastTried(tried)}</p>
-        </>
-      )}
-      <div className="sheet-actions">
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={onBack}
-        >
-          {words.backToList}
-        </button>
-        {notHere ? null : <TryAgain onClick={onRetry} />}
+  const back = (
+    <button
+      type="button"
+      className="hum-btn hum-btn--secondary"
+      onClick={onBack}
+    >
+      {words.backToList}
+    </button>
+  );
+  if (notHere)
+    return (
+      <div className="wo-empty" role="alert">
+        <h2 className="hum-type-title-section">{words.gone}</h2>
+        <div className="sheet-actions">{back}</div>
       </div>
-    </div>
+    );
+  return (
+    <LoadFailed
+      className="wo-empty is-centred"
+      title={words.openFailedTitle(words.thisWorkOrder)}
+      body={
+        offline
+          ? words.openOfflineBody(words.thisWorkOrder)
+          : words.openFailedBody(words.thisWorkOrder)
+      }
+      detail={<p className="wo-mono">{words.lastTried(tried)}</p>}
+      actions={back}
+      offline={offline}
+      onRetry={onRetry}
+    />
   );
 }
 

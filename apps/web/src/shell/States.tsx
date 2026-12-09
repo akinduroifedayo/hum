@@ -16,12 +16,15 @@ export function EmptyView({
   art,
   title,
   body,
+  detail,
   actions,
   className,
 }: {
   art: "plate" | { icon: IconId; tone?: "clear" };
   title: string;
   body?: string;
+  /** A line under the body, such as what was decided today. */
+  detail?: ReactNode;
   actions?: ReactNode;
   className?: string;
 }) {
@@ -44,6 +47,7 @@ export function EmptyView({
       )}
       <h2 className="hum-type-title-section">{title}</h2>
       {body ? <p className="hum-type-body sheet-empty-body">{body}</p> : null}
+      {detail}
       {actions ? <div className="sheet-actions">{actions}</div> : null}
     </div>
   );
@@ -97,11 +101,17 @@ export function LoadFailed({
   onRetry,
   busy,
   disabled,
+  detail,
+  actions,
   className,
 }: {
   title: string;
   body: string;
   offline?: boolean;
+  /** A line under the body, such as when Hum last tried. */
+  detail?: ReactNode;
+  /** Ways out that stay offline too, before Try again. */
+  actions?: ReactNode;
   onRetry?: () => void;
   busy?: boolean;
   disabled?: boolean;
@@ -121,9 +131,13 @@ export function LoadFailed({
       {offline ? <Icon id="wifi-off" size={20} /> : <LoadFailedPill />}
       <h2 className="hum-type-title-section">{title}</h2>
       <p className="hum-type-body">{body}</p>
-      {onRetry && !offline ? (
+      {detail}
+      {actions || (onRetry && !offline) ? (
         <div className="state-failed-actions">
-          <TryAgain onClick={onRetry} busy={busy} disabled={disabled} />
+          {actions}
+          {onRetry && !offline ? (
+            <TryAgain onClick={onRetry} busy={busy} disabled={disabled} />
+          ) : null}
         </div>
       ) : null}
     </div>

@@ -2999,8 +2999,8 @@ export const web = {
   "web.planner-week-copy.plannerWeekCopy.tryAgain": "Try again",
   "web.planner-week-copy.plannerWeekCopy.loadFailedTitle":
     "Couldn’t load the planner’s week",
-  "web.planner-week-copy.plannerWeekCopy.loadFailedBody":
-    "Check your connection and try again.",
+  "web.planner-week-copy.plannerWeekCopy.loadOfflineBody":
+    "Connect to Hum to load the planner’s week.",
   "web.planner-week-copy.plannerWeekCopy.roleChanged": "Your roles changed.",
   "web.planner-week-copy.plannerWeekCopy.placementTitle": "Schedule {code}",
   "web.planner-week-copy.plannerWeekCopy.placementPlanTitle":
@@ -4279,6 +4279,8 @@ export const web = {
   "web.work-orders-copy.workOrdersCopy.openFailedTitle": "Couldn’t open {code}",
   "web.work-orders-copy.workOrdersCopy.openFailedBody":
     "Hum didn’t answer, and this computer has nothing saved for {code} yet. Work orders you’ve opened before still open.",
+  "web.work-orders-copy.workOrdersCopy.openOfflineBody":
+    "Connect to Hum to load {code}.",
   "web.work-orders-copy.workOrdersCopy.lastTried": "Last tried {time}",
   "web.work-orders-copy.workOrdersCopy.thisWorkOrder": "this work order",
   "web.work-orders-copy.workOrdersCopy.noConnectionBanner":
