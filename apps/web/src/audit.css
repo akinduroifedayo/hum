@@ -220,7 +220,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-unit);
-  height: 30px;
+  height: 36px;
   box-sizing: border-box;
   padding: 0 var(--space-sm) 0 10px;
   border: 1px solid var(--border-strong);
