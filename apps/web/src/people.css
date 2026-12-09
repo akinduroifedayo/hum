@@ -222,7 +222,6 @@
 }
 .lock-pill {
   background: var(--bg-tray);
-  font-weight: 500;
 }
 
 .skeleton.is-avatar,
