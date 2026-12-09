@@ -209,7 +209,10 @@ function RefusedChanges({
         return (
           <article key={refusal.change_id} className="req-refusal">
             <div className="req-refusal-meta">
-              <span className="req-refusal-pill">{words.needsReview}</span>
+              <span className="req-refusal-pill">
+                <Icon id="alert" size={14} />
+                {words.needsReview}
+              </span>
               <time dateTime={refusal.received_at}>
                 {words.notSavedAt(
                   stampText(refusal.received_at, status.site.time_zone),

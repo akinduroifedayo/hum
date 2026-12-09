@@ -440,16 +440,12 @@ export const web = {
     "Fix {value} before {value2} this field",
   "web.asset-types-copy.assetTypesCopy.problems.nameBlank":
     "Give the field a name.",
-  "web.asset-types-copy.assetTypesCopy.problems.nameTooLong":
-    "Use 80 characters or fewer.",
   "web.asset-types-copy.assetTypesCopy.problems.nameTaken":
     "{name} is already a field on {type}. Choose a different name, or edit {name2} instead.",
   "web.asset-types-copy.assetTypesCopy.problems.choicesFew":
     "Add at least two choices so people can pick one.",
   "web.asset-types-copy.assetTypesCopy.problems.choicesRepeat":
     "“{label}” is listed twice.",
-  "web.asset-types-copy.assetTypesCopy.problems.unitTooLong":
-    "Use 16 characters or fewer.",
   "web.asset-types-copy.assetTypesCopy.summary.name": "Field name",
   "web.asset-types-copy.assetTypesCopy.summary.choices": "Choices",
   "web.asset-types-copy.assetTypesCopy.summary.unit": "Unit",
@@ -527,8 +523,6 @@ export const web = {
   "web.asset-types-copy.assetTypesCopy.creatingType": "Creating…",
   "web.asset-types-copy.assetTypesCopy.typeProblems.nameBlank":
     "Give the asset type a name.",
-  "web.asset-types-copy.assetTypesCopy.typeProblems.nameTooLong":
-    "Use 80 characters or fewer.",
   "web.asset-types-copy.assetTypesCopy.typeProblems.nameTaken":
     "{name} is already an asset type at {org}. Choose a different name.",
   "web.asset-types-copy.assetTypesCopy.editTypeTitle": "Edit type · {type}",

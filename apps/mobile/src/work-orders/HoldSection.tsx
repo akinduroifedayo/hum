@@ -35,6 +35,7 @@ import {
   parsePhoneManualTime,
 } from "./hold-model.ts";
 import { codeOf } from "./model.ts";
+import { StatusChip } from "./StatusChip";
 
 /**
  * Approved phone Hold panel (PHONE STANDARD · WO-1039).
@@ -62,16 +63,7 @@ export function PhoneHoldPanel({ panel }: { panel: PhoneHoldPanelView }) {
       )}
     >
       <View style={styles.holdHead}>
-        <View style={[styles.amberPill, { backgroundColor: colors.amberBg }]}>
-          <Icon name="hold" size={14} color={colors.amberText} />
-          <HumText
-            type="meta"
-            color={colors.amberText}
-            lines={{ normal: 1, large: "wrap" }}
-          >
-            {t("mobile.work-orders.HoldSection.PhoneHoldPanel")}
-          </HumText>
-        </View>
+        <StatusChip status="on_hold" />
         <View style={styles.durationWrap}>
           <HumText
             type="meta"
@@ -1050,14 +1042,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: spacing.sm,
     flexWrap: "wrap",
-  },
-  amberPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radius.pill,
   },
   durationWrap: {
     flexDirection: "row",

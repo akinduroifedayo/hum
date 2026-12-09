@@ -120,13 +120,14 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-unit);
-  padding: 4px var(--space-md);
-  border-radius: var(--radius-md);
   background: var(--signal-redline-bg);
   color: var(--signal-redline-text);
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 13px;
+  min-height: 22px;
+  box-sizing: border-box;
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-status);
+  font-size: var(--type-meta-size);
   font-weight: 600;
 }
 
