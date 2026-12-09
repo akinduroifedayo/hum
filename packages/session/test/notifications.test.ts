@@ -45,6 +45,7 @@ describe("notification events (#413)", () => {
       "work_assigned",
       "work_cancelled",
       "work_commented",
+      "work_due",
       "work_moved_back",
       "work_on_hold",
       "work_reopened",
@@ -109,6 +110,11 @@ describe("notification events (#413)", () => {
     assert.equal(
       notificationWhat("priority_one_created"),
       "Priority 1 created",
+    );
+    assert.equal(notificationWhat("work_due", { due: "today" }), "Due today");
+    assert.equal(
+      notificationWhat("work_due", { due: "overdue", more: 2 }),
+      "Overdue · 2 more due or overdue",
     );
     assert.equal(notificationWhat("mentioned"), "Mentioned you");
     assert.equal(

@@ -87,6 +87,8 @@ function whatOf(value: unknown): NotificationWhat {
   if (isWorkOrderStatus(p.status)) params.status = p.status;
   if (typeof p.day === "string") params.day = p.day;
   if (typeof p.shift === "string") params.shift = p.shift;
+  if (p.due === "today" || p.due === "overdue") params.due = p.due;
+  if (typeof p.more === "number") params.more = p.more;
   return { kind: v.kind, key: text(v.key), params };
 }
 

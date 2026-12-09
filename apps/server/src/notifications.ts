@@ -166,6 +166,14 @@ async function recipientsOf(
       );
       return res.rows.map((r) => r.created_by);
     }
+    case "lead": {
+      // The lead the sweep named, while they still lead it and it isn't done.
+      const plan = await readWorkPlan(db, event.record_id);
+      const lead = event.payload.lead_id;
+      if (!plan || typeof lead !== "string" || plan.lead_id !== lead) return [];
+      if (plan.site_id !== siteId || DONE.has(plan.status)) return [];
+      return [lead];
+    }
     // Requesters and conflict authors are told elsewhere (status page,
     // Waiting for you), never by an inbox row.
     case "none":
@@ -174,6 +182,9 @@ async function recipientsOf(
       return [];
   }
 }
+
+/** Work that is done: never due or overdue. */
+const DONE: ReadonlySet<string> = new Set(["complete", "closed", "cancelled"]);
 
 const RECORD_TABLES: Record<NotificationRecord, string> = {
   pm: "pm",
@@ -403,12 +414,14 @@ async function dispatchOne(
     }
   }
   // Rules 4 and 5: the person's choice, else the site default, else rule 3;
-  // then off shift or quiet hours hold it in the inbox.
+  // then off shift or quiet hours hold it in the inbox. An event that says
+  // `push: false` is inbox only: another event of the same batch carries
+  // its one push (work_due, rule 6).
   const decisions = await pushDecisions(
     client,
     kind,
     event.site_id,
-    created,
+    event.payload.push === false ? [] : created,
     now,
   );
   const candidates: PushCandidate[] = [];

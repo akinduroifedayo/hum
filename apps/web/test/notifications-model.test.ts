@@ -214,6 +214,7 @@ describe("rows", () => {
     assert.equal(kindIcon("work_moved_back"), "history");
     assert.equal(kindIcon("mentioned"), "at");
     assert.equal(kindIcon("work_commented"), "comment");
+    assert.equal(kindIcon("work_due"), "today");
   });
 });
 

@@ -299,6 +299,7 @@ describe("the feed", () => {
     assert.equal(kindIcon("equipment_flagged"), "status-requested");
     assert.equal(kindIcon("mentioned"), "at");
     assert.equal(kindIcon("work_commented"), "comment");
+    assert.equal(kindIcon("work_due"), "today");
   });
 
   it("folds updates to one record into `N updates`, opened in place", () => {

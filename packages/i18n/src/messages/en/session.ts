@@ -849,6 +849,12 @@ export const session = {
   "session.notifications.what.mentionedBy": "{who} mentioned you",
   "session.notifications.what.commented": "Commented",
   "session.notifications.what.commentedBy": "{who} commented",
+  "session.notifications.what.dueToday": "Due today",
+  "session.notifications.what.overdue": "Overdue",
+  "session.notifications.what.dueMore": {
+    one: "{what} · {count} more due or overdue",
+    other: "{what} · {count} more due or overdue",
+  },
   "session.notificationSettings.title": "Notifications",
   "session.notificationSettings.settings": "Settings",
   "session.notificationSettings.siteDefaults": "Site defaults",
@@ -931,4 +937,5 @@ export const session = {
   "session.notificationSettings.events.mentioned": "I’m mentioned",
   "session.notificationSettings.events.commented":
     "Someone comments on work I’m on",
+  "session.notificationSettings.events.due": "My work is due today or overdue",
 } as const satisfies Catalog;

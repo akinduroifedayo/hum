@@ -194,6 +194,9 @@ async function whatOf(
       typeof p.shift_id === "string"
         ? (names.shifts.get(p.shift_id) ?? null)
         : null;
+  } else if (kind === "work_due") {
+    params.due = p.due === "overdue" ? "overdue" : "today";
+    if (typeof p.more === "number" && p.more > 0) params.more = p.more;
   }
   return { kind, key: NOTIFICATION_EVENTS[kind].what, params };
 }

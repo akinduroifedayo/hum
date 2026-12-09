@@ -72,6 +72,7 @@ const eventLabels: Record<NotificationKind, string> = {
   pm_cycle_outcome_recorded: t("session.pm.outcome_recorded"),
   mentioned: t("session.notificationSettings.events.mentioned"),
   work_commented: t("session.notificationSettings.events.commented"),
+  work_due: t("session.notificationSettings.events.due"),
   meter_reading_recorded: t("session.meter.recorded"),
   meter_reading_flagged: t("session.meter.flagged"),
   meter_reading_confirmed: t("session.meter.confirmed"),

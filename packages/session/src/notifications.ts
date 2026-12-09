@@ -56,7 +56,12 @@ export type RecipientRule =
   /** The person who made the change (the sync conflict's author). */
   | { kind: "author" }
   /** The people a comment mentions: `payload.person_ids` and the members of `payload.crew_ids` at the site. */
-  | { kind: "mentioned" };
+  | { kind: "mentioned" }
+  /**
+   * The work's lead, `payload.lead_id`, while they still lead it and it is
+   * not done (complete, closed or cancelled).
+   */
+  | { kind: "lead" };
 
 export interface NotificationChannels {
   inbox: boolean;
@@ -266,6 +271,22 @@ export const NOTIFICATION_EVENTS = {
     tell: { kind: "workPeople" },
     what: "session.notifications.what.commented",
   },
+  /**
+   * Rule 3: my work is due today, or overdue. The lead is told at the start
+   * of their shift (`./due-work.ts` on the server). A work order's due date
+   * is its scheduled day; overdue is past it and not done. `payload.due` is
+   * `today` or `overdue`, `payload.shift_start` the site-local start of the
+   * shift (`YYYY-MM-DD HH:MM`), `payload.push` false on every row of that
+   * start but the one that may push (rule 6), and `payload.more` how many
+   * other rows came with that one.
+   */
+  work_due: {
+    record: "work_order",
+    queue: null,
+    channels: pushAndInbox,
+    tell: { kind: "lead" },
+    what: "session.notifications.what.dueToday",
+  },
   meter_reading_recorded: {
     record: "meter_reading",
     queue: null,
@@ -332,6 +353,10 @@ export interface NotificationWhatParams {
   shift?: string | null;
   /** mentioned, work_commented: who wrote it, for a push body that has no who line. */
   who?: string | null;
+  /** work_due: due today, or overdue. */
+  due?: "today" | "overdue" | null;
+  /** work_due: how many more due or overdue rows came at the same shift start. */
+  more?: number | null;
 }
 
 /** What happened, in the reader's words: `Assigned to you`, `Moved back to Approved`. */
@@ -368,6 +393,15 @@ export function notificationWhat(
       return params.who
         ? t("session.notifications.what.commentedBy", { who: params.who })
         : t("session.notifications.what.commented");
+    case "work_due": {
+      const what =
+        params.due === "overdue"
+          ? t("session.notifications.what.overdue")
+          : t("session.notifications.what.dueToday");
+      return params.more && params.more > 0
+        ? t("session.notifications.what.dueMore", { what, count: params.more })
+        : what;
+    }
     default:
       return t(NOTIFICATION_EVENTS[kind].what);
   }

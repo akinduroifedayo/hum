@@ -23,6 +23,7 @@ import {
 } from "./database-login.ts";
 import { createDeliveryLogService } from "./delivery-log.ts";
 import { createDocumentsService } from "./documents.ts";
+import { sweepDueWork } from "./due-work.ts";
 import { createFlagsService } from "./flags.ts";
 import { createLabelsService } from "./labels.ts";
 import { createLabourService } from "./labour.ts";
@@ -327,6 +328,26 @@ const sweepPms = async () => {
 const pmSweep = services ? setInterval(sweepPms, 60 * 1000).unref() : undefined;
 void sweepPms();
 
+// Notifications (#413): at the start of a lead's shift, their work due
+// today or overdue reaches the inbox, with one push. The dispatcher below
+// turns the events into rows.
+let sweepingDueWork = false;
+const sweepDue = async () => {
+  if (!services || sweepingDueWork) return;
+  sweepingDueWork = true;
+  try {
+    await sweepDueWork(pool, new Date());
+  } catch (err) {
+    console.error("could not tell leads of due work:", err);
+  } finally {
+    sweepingDueWork = false;
+  }
+};
+const dueWorkSweep = services
+  ? setInterval(sweepDue, 60 * 1000).unref()
+  : undefined;
+void sweepDue();
+
 // Notifications (#413): events become inbox rows within a second, and
 // rows past their 90 days go once at start, then daily (rule 11). New rows
 // that may push go to the relay on a self-hosted server (#414); Hum Cloud's
@@ -418,6 +439,7 @@ function shutdown() {
   clearInterval(retentionSweep);
   clearInterval(guestSweep);
   clearInterval(pmSweep);
+  clearInterval(dueWorkSweep);
   clearInterval(notificationDispatch);
   clearInterval(notificationPrune);
   clearInterval(mailDispatch);

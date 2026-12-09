@@ -173,6 +173,8 @@ export function kindIcon(
       return "at";
     case "work_commented":
       return "comment";
+    case "work_due":
+      return "today";
     default:
       // Queue kinds never reach the feed (rule 4).
       return "info";
