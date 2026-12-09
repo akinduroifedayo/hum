@@ -27,6 +27,7 @@ import {
   expiredInvite,
   filterPeople,
   firstName,
+  linkStepOf,
   linkUrl,
   manageableSites,
   mayEndAccess,
@@ -901,9 +902,32 @@ describe("people copy", () => {
     );
   });
 
-  it("says Share where the artboards say Copy: the phone has no clipboard", () => {
-    assert.equal(copy.linkStep.invite.share, "Share invite link");
-    assert.equal(copy.personScreen.shareReset, "Share reset link");
+  // #765: the button label stays Copy invite link / Copy password reset
+  // link and opens the Share sheet (DESIGN.md, Phones copy through the
+  // system Share sheet); only the helper and the Shared swap say share.
+  it("labels the link buttons Copy, mail off too; they open the Share sheet (#765)", () => {
+    assert.equal(copy.linkStep.invite.share, "Copy invite link");
+    assert.equal(copy.linkStep.reset.share, "Copy password reset link");
+    assert.equal(copy.personScreen.shareInvite, "Copy invite link");
+    assert.equal(copy.personScreen.shareReset, "Copy password reset link");
+    for (const label of [
+      copy.linkStep.invite.share,
+      copy.linkStep.reset.share,
+      copy.personScreen.shareInvite,
+      copy.personScreen.shareReset,
+    ])
+      assert.ok(
+        designMd.includes(`\`${label}\``),
+        `"${label}" is not in DESIGN.md`,
+      );
+    assert.equal(
+      linkStepOf({ kind: "invite" }, null, "Grace").share,
+      "Copy invite link",
+    );
+    assert.equal(
+      linkStepOf({ kind: "reset" }, null, "Grace").share,
+      "Copy password reset link",
+    );
     assert.equal(copy.linkStep.shared, "Shared");
     assert.equal(
       copy.addPerson.helper("Grace", false),
