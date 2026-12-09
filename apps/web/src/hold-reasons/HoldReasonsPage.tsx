@@ -400,7 +400,7 @@ export function HoldReasonsPage({
             ) : (
               <>
                 <form className="wo-hold-add-form" onSubmit={addNew}>
-                  <label htmlFor={addId} className="wo-field-label">
+                  <label htmlFor={addId} className="hum-label wo-field-label">
                     {words.addLabel}
                   </label>
                   <div className="wo-hold-add-row">
@@ -417,7 +417,7 @@ export function HoldReasonsPage({
                     className="wo-hold-add-icons"
                     disabled={phase === "saving"}
                   >
-                    <legend className="wo-field-label">
+                    <legend className="hum-label wo-field-label">
                       {words.iconLegend}
                     </legend>
                     <div className="wo-hold-add-icon-row">

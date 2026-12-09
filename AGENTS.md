@@ -171,7 +171,14 @@ One Mac runs every bot. Limits in [MACHINE-LOAD.md](</Users/ifedayoakinduro/Open
 - at most two heavy jobs on the whole Mac at a time (Ife, 2026-12-06): full gates, or a phone session held from booting the device to shutting it down. Only one phone device runs at a time (`hum-lock` device lock), so the second heavy job is a gate. The memory floor still applies;
 - `SLOT_WHAT="hum#<pr> <step>" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <cmd>` for heavy work and `slot run medium` for installs, dev servers and captures;
 - put Hum builds, dependency trees and scratch work under `/Volumes/Expansion/Development/Build/`, with Xcode DerivedData in `Hum-DerivedData/` there;
-- `node scripts/hum-lock.mjs` keeps merges one at a time (`acquire merge` / `release merge`). Hold it only for the merge. Acquisition refuses while a main gate occupies a machine slot or the current remote `main` lacks a PASS receipt. If a gate passed but its receipt cannot be read from the merged PR, pass its verified full SHA as `--main-gated <sha>`.
+- `node scripts/hum-lock.mjs` keeps merges one at a time (`acquire merge` / `release merge`). Hold it only for the merge. Acquisition refuses while a main gate occupies a machine slot or the current remote `main` lacks a PASS receipt. If a gate passed but its receipt cannot be read from the merged PR, pass its verified full SHA as `--main-gated <sha>`. Take every merge lock under a `trap … release … EXIT` with a live `--pid`, so an exit or error never leaves it held (a refused acquire makes the trap's release a harmless refusal):
+  ```sh
+  sleep 300 & P=$!
+  trap 'node scripts/hum-lock.mjs release merge builder-<pr>; kill $P 2>/dev/null' EXIT
+  node scripts/hum-lock.mjs acquire merge builder-<pr> --pid $P &&
+    gh pr merge <pr> --squash --match-head-commit <sha>
+  ```
+  A lock whose holder pid is gone on this host is breakable at once; a live pid, or a holder on another host, keeps it.
 
 ## Rules and what enforces them
 
@@ -192,4 +199,5 @@ The only table of Hum's check rules: each rule and what fails when it is broken.
 | A Markdown-only PR runs every test that reads Markdown | `scripts/gate.mjs` finds them in the source (`markdownTests` in `scripts/gate-rules.mjs`); the full gate's Markdown-read guard (`scripts/md-read-guard.mjs`) fails a test that reads Markdown the scan can't see. `pnpm test` (`scripts/gate.test.mjs`) | #405 (failed `roles.test.ts`), #441's hand-kept list (left out `packages/db/test/asset-types.test.ts`) |
 | The full gate runs only on the PR's head, after an independent PASS names it or its patch | `scripts/gate.mjs` refuses before running and won't post a result for a head that moved; `scripts/gate.test.mjs` replays #397 | #397 (gates at `b953b0e`, `c116252`, `36fbc33` superseded), #386 |
 | Each post-merge main gate passes before the next merge | `scripts/hum-lock.mjs` checks active slots and the current remote main receipt before granting the merge lock; `scripts/hum-lock.test.mjs` covers refusals and success | #619 |
+| A merge lock never outlives its holder | `scripts/hum-lock.mjs` breaks a lock at once when its holder pid is gone on this host; `scripts/hum-lock.test.mjs` covers fresh and old, live and dead, this host and another | builder-720's lock left by pid 75811 (2026-12-09) |
 | After two FAIL verdicts, the next round attacks the premise (poteto-mode) | `scripts/gate.mjs` refuses until a comment with `Premise:`, `Test:` and `Seat:` lines follows the latest FAIL. It checks the step was recorded, not that it was done well | #397 (8 FAILs), #430 (7), #432 (8), #375 (5) |

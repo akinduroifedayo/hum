@@ -1498,7 +1498,7 @@ export function PlannerWeekPage({
               ) : null}
 
               <label className="hum-field">
-                <span className="hum-field-label">{words.dayLabel}</span>
+                <span className="hum-label">{words.dayLabel}</span>
                 <input
                   type="date"
                   className="hum-input"
@@ -1511,7 +1511,7 @@ export function PlannerWeekPage({
               </label>
 
               <label className="hum-field">
-                <span className="hum-field-label">{words.shiftLabel}</span>
+                <span className="hum-label">{words.shiftLabel}</span>
                 <select
                   className="hum-input"
                   value={placement.shiftId}
@@ -1531,7 +1531,7 @@ export function PlannerWeekPage({
               </label>
 
               <label className="hum-field">
-                <span className="hum-field-label">{words.crewLabel}</span>
+                <span className="hum-label">{words.crewLabel}</span>
                 <select
                   className="hum-input"
                   value={placement.crewId}
@@ -1559,7 +1559,7 @@ export function PlannerWeekPage({
               </label>
 
               <label className="hum-field">
-                <span className="hum-field-label">{words.leadLabel}</span>
+                <span className="hum-label">{words.leadLabel}</span>
                 <select
                   className="hum-input"
                   value={placement.leadId}
@@ -1579,7 +1579,7 @@ export function PlannerWeekPage({
               </label>
 
               <label className="hum-field">
-                <span className="hum-field-label">{words.startTimeLabel}</span>
+                <span className="hum-label">{words.startTimeLabel}</span>
                 <input
                   type="time"
                   className="hum-input"
@@ -1654,7 +1654,7 @@ export function PlannerWeekPage({
 
               {placementNeedsReason ? (
                 <label className="hum-field">
-                  <span className="hum-field-label">
+                  <span className="hum-label">
                     {weekCopy.changeReasonLabel}
                   </span>
                   <textarea
