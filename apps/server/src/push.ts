@@ -245,14 +245,15 @@ export function createPushService({
         : null;
       const made = await pool.query<{ id: string }>(
         `INSERT INTO push_wake (notification_id, push_device_id, person_id, sealed,
-                               attempt_id, sealed_key_missing)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+                               attempt_id, event_kind, sealed_key_missing)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
         [
           candidate.notification_id,
           device.id,
           candidate.person_id,
           sealed,
           attemptId,
+          candidate.kind,
           mode === "sealed" && !sealed,
         ],
       );

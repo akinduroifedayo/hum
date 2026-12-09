@@ -2,6 +2,7 @@
 -- Legacy wakes carry neither an attempt identity nor an observed reason.
 ALTER TABLE push_wake
   ADD COLUMN attempt_id uuid,
+  ADD COLUMN event_kind text,
   ADD COLUMN failure text CHECK (
     failure IS NULL OR (
       failure IN ('relay_unreachable', 'relay_rate_limited', 'invalid_device')

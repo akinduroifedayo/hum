@@ -279,6 +279,34 @@ test("two phones share an attempt, and a repeat updates the same ledger row", as
     /relay-secret|raw diagnostic|test-device-token|wake_id|platform/i,
   );
 
+  assert.equal(first.entries[0]?.event, candidate.kind);
+
+  // An earlier event that arrives after the push joins the existing group.
+  await h.pool.query(
+    `WITH event AS (
+       INSERT INTO hum_event
+           (organisation_id, site_id, kind, record_table, record_id, actor, source, created_at)
+       VALUES ($1, $2, 'work_commented', 'asset', $3, $4, 'web', now() - interval '10 seconds')
+       RETURNING id
+     ), item AS (
+       INSERT INTO notification_item (notification_id, event_id, person_id)
+       SELECT $5, id, $6 FROM event
+     )
+     UPDATE notification SET update_count = update_count + 1 WHERE id = $5`,
+    [
+      site.organisation_id,
+      site.id,
+      record.id,
+      h.admin,
+      candidate.notification_id,
+      recipient,
+    ],
+  );
+  const grouped = await page(h, admin, ledger(site));
+  assert.equal(grouped.total, 1);
+  assert.equal(grouped.entries[0]?.event, candidate.kind);
+  assert.equal(grouped.entries[0]?.attempt_count, 1);
+
   await push.setMode(h.admin, "sealed");
   reply = () => new Response(null, { status: 202 });
   assert.deepEqual(await push.send([candidate]), { sent: 2, failed: 0 });

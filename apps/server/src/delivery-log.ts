@@ -64,7 +64,7 @@ interface PushRow {
   created_at: string;
   person_id: string;
   name: string;
-  event: string;
+  event: string | null;
   record_table: string;
   record_id: string;
   outcome: PushDeliveryEntry["outcome"];
@@ -77,7 +77,8 @@ interface PushRow {
 // Match the notification's actual site (null means no proven sending site).
 // Start time and attempts belong to the logical send even after a repeat.
 const pushRows = `
-  SELECT n.id, n.person_id, p.name, n.kind, n.record_table, n.record_id,
+  SELECT n.id, n.person_id, p.name, n.record_table, n.record_id,
+         coalesce(counts.event_kind, CASE WHEN n.update_count = 1 THEN n.kind END) AS event,
          counts.created_at, counts.attempt_count,
          CASE WHEN best.fetched_at IS NOT NULL THEN 'delivered'
               ELSE best.outcome END AS outcome,
@@ -88,6 +89,7 @@ const pushRows = `
   JOIN person p ON p.id = n.person_id AND p.organisation_id = n.organisation_id
   JOIN LATERAL (
     SELECT min(w.created_at) AS created_at,
+           (array_agg(w.event_kind ORDER BY w.created_at, w.id))[1] AS event_kind,
            CASE WHEN bool_and(w.attempt_id IS NOT NULL)
                 THEN count(DISTINCT w.attempt_id)::integer END AS attempt_count
     FROM push_wake w
@@ -212,16 +214,9 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
          ), details AS (
            SELECT page.id, page.person_id, page.name, page.record_table, page.record_id,
                   page.outcome, page.failure, page.attempt_count, page.sealed, page.sealed_key_missing,
-                  coalesce(first_event.kind, page.kind) AS event,
+                  page.event,
                   to_char(page.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
            FROM page
-           LEFT JOIN LATERAL (
-             SELECT e.kind FROM notification_item i JOIN hum_event e ON e.id = i.event_id
-             WHERE i.notification_id = page.id AND i.person_id = page.person_id
-               AND e.site_id = $1 AND e.organisation_id = $2
-             ORDER BY e.created_at, i.created_at, i.id
-             LIMIT 1
-           ) first_event ON true
          )
          SELECT (SELECT count(*)::integer FROM sends) AS total,
                 (SELECT count(*)::integer FROM matches) AS matched,
@@ -249,7 +244,10 @@ export function createDeliveryLogService({ pool }: { pool: Pool }) {
               id: row.id,
               created_at: row.created_at,
               channel: "push",
-              event: isNotificationKind(row.event) ? row.event : null,
+              event:
+                row.event !== null && isNotificationKind(row.event)
+                  ? row.event
+                  : null,
               recipient: { id: row.person_id, name: row.name },
               record: await recordFor(personId, siteId, row),
               outcome: row.outcome,
