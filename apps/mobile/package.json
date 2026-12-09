@@ -49,6 +49,7 @@
     "@types/node": "^22.20.7",
     "@types/react": "~19.3.3",
     "pdfjs-dist": "6.5.438",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "yoga-layout": "3.2.1"
   }
 }

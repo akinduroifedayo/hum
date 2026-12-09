@@ -22,7 +22,7 @@ import {
 import { SheetInsets, useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { HumText, ShellProvider, useShell } from "../shell/ui";
-import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
+import { Banner, BarButton, ScreenBar } from "../sites/ui";
 import { RoleList } from "./AddPersonSheet";
 import { addPerson, noConnection, roleSheet } from "./copy.ts";
 import { companyRequesterNote, companyRequesterText } from "./model.ts";
@@ -129,13 +129,11 @@ export function RolesSheet({
       <ScreenBar
         kind="sheet"
         title={title}
-        leading={
-          ios ? (
-            <BarButton label={addPerson.cancel} onPress={onClose} />
-          ) : (
-            <BarIcon label={addPerson.close} icon="close" onPress={onClose} />
-          )
-        }
+        dismiss={{
+          cancel: addPerson.cancel,
+          close: addPerson.close,
+          onPress: onClose,
+        }}
         trailing={save}
       />
       {live ? null : (

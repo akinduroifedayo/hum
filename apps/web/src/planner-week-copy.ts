@@ -68,7 +68,7 @@ export const plannerWeekCopy = {
       : t("web.planner-week-copy.plannerWeekCopy.offlineBanner.2"),
   tryAgain: t("web.planner-week-copy.plannerWeekCopy.tryAgain"),
   loadFailedTitle: t("web.planner-week-copy.plannerWeekCopy.loadFailedTitle"),
-  loadFailedBody: t("web.planner-week-copy.plannerWeekCopy.loadFailedBody"),
+  loadOfflineBody: t("web.planner-week-copy.plannerWeekCopy.loadOfflineBody"),
   roleChanged: t("web.planner-week-copy.plannerWeekCopy.roleChanged"),
   placementTitle: (code: string) =>
     t("web.planner-week-copy.plannerWeekCopy.placementTitle", { code }),

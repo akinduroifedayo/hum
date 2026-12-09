@@ -21,8 +21,8 @@ import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
-import { NoConnectionBanner } from "../sites/ui";
-import { SheetHeader, TimeCategoryField } from "../work-orders/HoldSection";
+import { NoConnectionBanner, SheetHeader } from "../sites/ui";
+import { TimeCategoryField } from "../work-orders/HoldSection";
 import { Input } from "../work-orders/WorkOrdersScreen";
 import type { TimeApi, TimeRead, TimeRefusal } from "./time-api.ts";
 import {

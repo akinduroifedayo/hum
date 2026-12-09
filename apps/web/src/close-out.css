@@ -77,7 +77,7 @@
   padding-block: var(--space-sm);
   resize: vertical;
 }
-.co-skeleton {
+.hum-skeleton.co-skeleton {
   display: block;
   height: var(--height-input);
   border-radius: var(--radius-sm);

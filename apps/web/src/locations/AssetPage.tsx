@@ -387,7 +387,7 @@ export function AssetPage({
           aria-label={words.loadDetail}
         >
           {[85, 110, 76, 92].map((width) => (
-            <span key={width} className="skeleton" style={{ width }} />
+            <span key={width} className="hum-skeleton" style={{ width }} />
           ))}
         </div>
       ) : detail.ok ? (

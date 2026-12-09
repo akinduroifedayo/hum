@@ -487,17 +487,17 @@
   display: grid;
   gap: var(--space-md);
 }
-.req-skeleton .skeleton {
+.req-skeleton .hum-skeleton {
   height: 16px;
 }
-.req-skeleton .skeleton.is-card {
+.req-skeleton .hum-skeleton.is-card {
   height: 80px;
 }
-.req-skeleton .skeleton.is-tile {
+.req-skeleton .hum-skeleton.is-tile {
   inline-size: 76px;
   aspect-ratio: 1;
 }
-.req-skeleton .skeleton.is-field {
+.req-skeleton .hum-skeleton.is-field {
   height: 112px;
 }
 

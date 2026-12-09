@@ -325,13 +325,13 @@ button.loc-crumb {
   color: var(--text-secondary);
   font-size: 12px;
 }
-.loc-skeleton-title {
+.hum-skeleton.loc-skeleton-title {
   height: 16px;
   margin-top: 6px;
 }
-.loc-sheet .skeleton,
-.loc-tree .skeleton,
-.loc-rail-skeleton .skeleton {
+.loc-sheet .hum-skeleton,
+.loc-tree .hum-skeleton,
+.loc-rail-skeleton .hum-skeleton {
   animation: loc-pulse 1.4s ease-in-out infinite;
 }
 @keyframes loc-pulse {
@@ -740,9 +740,9 @@ button.loc-crumb {
   .loc-menu {
     animation-name: loc-fade-in;
   }
-  .loc-sheet .skeleton,
-  .loc-tree .skeleton,
-  .loc-rail-skeleton .skeleton {
+  .loc-sheet .hum-skeleton,
+  .loc-tree .hum-skeleton,
+  .loc-rail-skeleton .hum-skeleton {
     animation: none;
   }
 }

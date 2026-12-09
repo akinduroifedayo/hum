@@ -400,6 +400,7 @@ export const mobile = {
   "mobile.cost.CostReadout.correct": "Correct",
   "mobile.cost.correct.title": "Correct cost line",
   "mobile.cost.correct.cancel": "Cancel",
+  "mobile.cost.correct.close": "Close",
   "mobile.cost.correct.save": "Save correction",
   "mobile.cost.time.loading": "Loading time entries…",
   "mobile.cost.time.offline":
@@ -597,7 +598,7 @@ export const mobile = {
   "mobile.assets.copy.assetCopy.mainPhoto": "Main photo",
   "mobile.assets.copy.assetCopy.chooseMainPhoto": "Choose main photo",
   "mobile.assets.copy.assetCopy.changeMainPhoto": "Change main photo",
-  "mobile.assets.copy.assetCopy.useMainPhoto": "Use as main photo",
+  "mobile.assets.copy.assetCopy.useMainPhoto": "Use this photo",
   "mobile.assets.copy.assetCopy.clearMainPhoto": "Clear main photo",
   "mobile.assets.copy.assetCopy.uploadMainPhoto": "Upload a photo",
   "mobile.assets.copy.assetCopy.mainPhotoChosen": "Main photo saved",
@@ -1996,6 +1997,7 @@ export const mobile = {
   "mobile.locations.copy.movePicker.moved": "{name} moved to {into}.",
   "mobile.people.copy.peopleScreen.title": "People & roles",
   "mobile.people.copy.peopleScreen.back": "Back",
+  "mobile.people.copy.peopleScreen.manage": "Manage",
   "mobile.people.copy.peopleScreen.addPerson": "Add person",
   "mobile.people.copy.peopleScreen.filter": "Filter name or email",
   "mobile.people.copy.peopleScreen.clearFilter": "Clear filter",
@@ -2323,6 +2325,7 @@ export const mobile = {
   "mobile.labour.scheduled": "{rate} from {date}",
   "mobile.labour.hourly": "Rate per hour",
   "mobile.labour.from": "From",
+  "mobile.labour.appliesFrom": "Applies from",
   "mobile.labour.useDate": "Use date",
   "mobile.labour.useDefault": "Use default rate",
   "mobile.labour.save": "Save rate",
@@ -2483,6 +2486,7 @@ export const mobile = {
     "Connect to the internet once to open it. You can keep working at {current}.",
   "mobile.sites.copy.notOnDevice.ok": "OK",
   "mobile.sites.copy.bar.backTo": "Back to {parent}",
+  "mobile.sites.copy.bar.back": "Back",
   "mobile.sites.copy.sitesScreen.title": "Sites",
   "mobile.sites.copy.sitesScreen.back": "Back",
   "mobile.sites.copy.sitesScreen.manage": "Manage",
@@ -2603,8 +2607,6 @@ export const mobile = {
     "Scheduled {codeOf} for {dayLabel} · {shiftName}.",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.moveWithReason.3":
     "Saved {codeOf} for {dayLabel}; it isn’t Scheduled yet.",
-  "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.title":
-    "Planner’s week",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.back.label":
     "Work orders",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen": "Planner’s week",
@@ -3905,6 +3907,8 @@ export const mobile = {
     "A planner rejected this request before your change arrived. A decided request can’t change.",
   "mobile.work-orders.otherCost.open": "Add other cost",
   "mobile.work-orders.otherCost.title": "Other cost",
+  "mobile.work-orders.otherCost.close": "Close",
+  "mobile.work-orders.WorkOrdersScreen.more": "More",
   "mobile.work-orders.otherCost.add": "Add",
   "mobile.work-orders.otherCost.description": "What was it for?",
   "mobile.work-orders.otherCost.amount": "Amount ({currency})",

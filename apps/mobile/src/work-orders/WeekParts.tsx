@@ -11,9 +11,10 @@ import {
   View,
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
-import { useBottomInset } from "../shell/frame";
+import { useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
+import { useKeyboardShown } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { draftCopy, preparingLine } from "./draft-week.ts";
 import { type WeekBand, weekCopy } from "./week-lock.ts";
@@ -362,6 +363,10 @@ export function WeekDialog({
 }) {
   const { colors, scheme, reduceMotion } = useShell();
   const bottomInset = useBottomInset();
+  const topInset = useTopInset();
+  // The keyboard takes the sheet to the large detent, with the actions
+  // pinned above it (DESIGN.md › Unlock with a reason, #175).
+  const keyboard = useKeyboardShown();
   return (
     <Modal
       visible
@@ -379,8 +384,12 @@ export function WeekDialog({
             styles.card,
             {
               backgroundColor: colors.surface,
-              paddingBottom: bottomInset + spacing.md,
+              paddingBottom: keyboard ? spacing.md : bottomInset + spacing.md,
             },
+            keyboard && [
+              styles.cardLarge,
+              { marginTop: topInset + spacing.sm },
+            ],
           ]}
         >
           <HumText
@@ -391,7 +400,7 @@ export function WeekDialog({
             {title}
           </HumText>
           <ScrollView
-            style={styles.cardScroll}
+            style={keyboard ? styles.cardScrollLarge : styles.cardScroll}
             contentContainerStyle={styles.cardContent}
             keyboardShouldPersistTaps="handled"
           >
@@ -586,6 +595,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   cardScroll: { flexGrow: 0 },
+  cardLarge: { flex: 1, maxHeight: "100%" },
+  cardScrollLarge: { flex: 1 },
   cardContent: { gap: spacing.md, paddingBottom: spacing.sm },
   cardActions: { gap: spacing.unit },
   failure: {

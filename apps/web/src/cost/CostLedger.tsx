@@ -24,7 +24,7 @@ export function CostLedgerSkeleton() {
     <ul className="cost-rows" aria-hidden="true">
       {ROWS.map((row) => (
         <li key={row} className="cost-row">
-          <span className="skeleton cost-skel-row" />
+          <span className="hum-skeleton cost-skel-row" />
         </li>
       ))}
     </ul>

@@ -9,6 +9,8 @@ import type { Role } from "@hum/session";
 export const peopleScreen = {
   title: t("mobile.people.copy.peopleScreen.title"),
   back: t("mobile.people.copy.peopleScreen.back"),
+  /** The back pill names the screen underneath (#672). */
+  manage: t("mobile.people.copy.peopleScreen.manage"),
   addPerson: t("mobile.people.copy.peopleScreen.addPerson"),
   filter: t("mobile.people.copy.peopleScreen.filter"),
   clearFilter: t("mobile.people.copy.peopleScreen.clearFilter"),

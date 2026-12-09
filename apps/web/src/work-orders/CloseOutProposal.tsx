@@ -85,8 +85,8 @@ export function CloseOutProposal({
         <ul className="co-proposal-rows" aria-hidden="true">
           {view.skeletons.map((field) => (
             <li key={field} className="co-proposal-row is-skeleton">
-              <span className="skeleton" style={{ width: 72 }} />
-              <span className="skeleton" style={{ width: "60%" }} />
+              <span className="hum-skeleton" style={{ width: 72 }} />
+              <span className="hum-skeleton" style={{ width: "60%" }} />
             </li>
           ))}
         </ul>

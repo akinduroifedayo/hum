@@ -188,7 +188,7 @@ export function TypeRail({
           aria-label={words.activityLoading}
         >
           {[180, 140, 200, 120].map((w) => (
-            <span key={w} className="skeleton" style={{ width: w }} />
+            <span key={w} className="hum-skeleton" style={{ width: w }} />
           ))}
         </div>
       )
@@ -270,7 +270,7 @@ export function TypeRailSkeleton() {
       <div className="rail-body at-rail-skeleton">
         {[88, 166, 88, 166, 88, 166, 88, 166].map((w, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: fixed skeleton rows
-          <span key={i} className="skeleton" style={{ width: w }} />
+          <span key={i} className="hum-skeleton" style={{ width: w }} />
         ))}
       </div>
     </div>

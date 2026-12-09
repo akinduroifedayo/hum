@@ -71,8 +71,8 @@ export function StatusPage({
       return (
         <Frame>
           <div className="req-skeleton" aria-busy="true">
-            <span className="skeleton is-card" />
-            <span className="skeleton is-field" />
+            <span className="hum-skeleton is-card" />
+            <span className="hum-skeleton is-field" />
             <p className="req-muted" role="status">
               {words.statusLoading}
             </p>

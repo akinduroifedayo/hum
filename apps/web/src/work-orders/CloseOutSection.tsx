@@ -66,6 +66,8 @@ import {
   workedMsOf,
 } from "../close-out-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { reconnectWatch } from "../shell/reconnect.ts";
+import { OfflineNote, TryAgain } from "../shell/States.tsx";
 import type { WorkOrdersFailure } from "../work-orders-api.ts";
 import { codeOf, refusalReloads, refusalText } from "../work-orders-model.ts";
 import { CloseOutProposal } from "./CloseOutProposal.tsx";
@@ -124,7 +126,7 @@ export function CloseOutEditor({
   onCancel,
   onCompleted,
   onRetryLists,
-  onTryAgain,
+  onReconnect,
   onChecklistBlocked,
   checklistReady,
   mayDecideDraft,
@@ -139,7 +141,8 @@ export function CloseOutEditor({
   onCancel: () => void;
   onCompleted: () => void;
   onRetryLists: () => void;
-  onTryAgain: () => void;
+  /** The connection came back: reload what the editor shows. */
+  onReconnect: () => void;
   /** Complete found blank required steps: the checklist marks them (#171). */
   onChecklistBlocked: () => void;
   checklistReady: boolean;
@@ -166,6 +169,13 @@ export function CloseOutEditor({
     workType: order.work_type,
     mayAuthor: mayBuildChecklists,
   };
+  // The offline note has no Try again; the editor reloads when Hum is back.
+  const reconnected = useRef(reconnectWatch(!online));
+  const reconnect = useRef(onReconnect);
+  reconnect.current = onReconnect;
+  useEffect(() => {
+    if (reconnected.current(!online)) reconnect.current();
+  }, [online]);
   const base = useId();
   const nextRow = useRef(1);
   const newId = () => `${base}-part-${nextRow.current++}`;
@@ -423,7 +433,7 @@ export function CloseOutEditor({
             <Icon id="chevron-down" size={14} />
           </div>
         ) : (
-          <span className="skeleton co-skeleton" aria-hidden="true" />
+          <span className="hum-skeleton co-skeleton" aria-hidden="true" />
         )}
         {current?.key === OTHER_KEY ? (
           <input
@@ -452,23 +462,7 @@ export function CloseOutEditor({
 
   return (
     <section className="co-section" aria-labelledby={`${base}-heading`}>
-      {!online ? (
-        <div className="wo-note" role="status">
-          <Icon id="wifi-off" size={16} />
-          <p>
-            <strong className="wo-note-title">{words.offlineTitle}</strong>{" "}
-            {words.offlineBody}
-          </p>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={onTryAgain}
-          >
-            <Icon id="refresh" size={14} />
-            {words.tryAgain}
-          </button>
-        </div>
-      ) : null}
+      {!online ? <OfflineNote body={words.offlineBody} /> : null}
       <div className="co-head">
         <h2
           id={`${base}-heading`}
@@ -504,14 +498,7 @@ export function CloseOutEditor({
         <div className="wo-note" role="alert">
           <Icon id="alert" size={16} />
           <p>{words.listsFailed(siteName)}</p>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={!online}
-            onClick={onRetryLists}
-          >
-            {words.tryAgain}
-          </button>
+          {online ? <TryAgain onClick={onRetryLists} /> : null}
         </div>
       ) : null}
 
