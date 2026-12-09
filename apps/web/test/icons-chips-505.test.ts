@@ -73,11 +73,11 @@ describe("planner overload and not-ready marks use the warning icon (#646)", () 
 
   it("draws the Hum warning icon in the overload and not-ready marks", () => {
     const delta = planner.match(
-      /className="pw-cell-delta">\s*<Icon id="warning" size=\{iconSize\.compact\} \/>/g,
+      /className="pw-cell-delta">\s*<Icon\s+id="warning"\s+size=\{iconSize\.compact\}\s*\/>/g,
     );
     assert.equal(delta?.length, 3, "each pw-cell-delta leads with the icon");
     const notReady = planner.match(
-      /className="pw-not-ready">\s*<Icon id="warning" size=\{iconSize\.compact\} \/>/g,
+      /className="pw-not-ready">\s*<Icon\s+id="warning"\s+size=\{iconSize\.compact\}\s*\/>/g,
     );
     assert.equal(notReady?.length, 4, "each pw-not-ready leads with the icon");
   });
@@ -131,7 +131,7 @@ describe("work order IDs use the Asset-tag ID chip (#647)", () => {
       );
       assert.match(
         source,
-        /<span className=\{recordCodeClass\(entry\)\}>\{entry\.code\}<\/span>/,
+        /<span className=\{recordCodeClass\(entry\)\}>\s*\{entry\.code\}\s*<\/span>/,
         `${file} does not use recordCodeClass`,
       );
     }

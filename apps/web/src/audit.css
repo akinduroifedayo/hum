@@ -449,7 +449,8 @@
   color: var(--text-secondary);
 }
 .audit-record.is-match .audit-record-name,
-.audit-record.is-match .is-mono {
+.audit-record.is-match .is-mono,
+.audit-record.is-match .hum-tag-id {
   font-weight: 600;
 }
 .audit-change-cell {

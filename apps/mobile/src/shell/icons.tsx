@@ -381,6 +381,10 @@ const glyphs = {
       },
     ],
   },
+  power: { shapes: [{ d: "M12 3v8M6.5 6a8 8 0 1 0 11 0" }] },
+  "pause-circle": {
+    shapes: [{ circle: [12, 12, 9] }, { d: "M9.5 9v6M14.5 9v6" }],
+  },
   play: { shapes: [{ d: "M8 5.5v13l10.5-6.5z", fill: true }] },
   pause: {
     shapes: [

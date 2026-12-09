@@ -90,6 +90,19 @@ body {
   border-radius: var(--radius-pill);
   background: var(--text-muted);
 }
+/* A tag chip that opens its record: the same chip, with a button reset. */
+button.hum-tag-id {
+  padding-block: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  line-height: inherit;
+  cursor: pointer;
+}
+button.hum-tag-id:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 
 /* Buttons: default, hover (fine pointer only), focus-visible, active, disabled, loading. */
 .hum-btn {
