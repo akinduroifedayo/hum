@@ -1,7 +1,7 @@
 import { withActor } from "@hum/db";
 import type { NotificationKind } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
-import type { MailSendFailure } from "./mail-setup.ts";
+import type { MailAttemptFailure } from "./mail-setup.ts";
 import type { MailSettings } from "./mail-setup-input.ts";
 import { sealMailPayload } from "./mail-setup-secret.ts";
 
@@ -99,7 +99,7 @@ type AttemptResult =
   | { outcome: "delivered" }
   | {
       outcome: "failed";
-      failure: MailSendFailure;
+      failure: MailAttemptFailure;
       server: Pick<MailSettings, "host" | "port">;
       retryAt: Date | null;
     };
@@ -124,7 +124,7 @@ export async function finishMailAttempt(
     const saved = await client.query(
       `WITH finished AS (
          UPDATE mail_delivery SET outcome = $4, failure_reason = $5, failure_code = $6,
-           failure_host = $7, failure_port = $8
+           failure_host = $7, failure_port = $8, may_have_left = may_have_left OR $10
          WHERE site_id = $1 AND id = $2 AND attempt_count = $3 AND outcome = 'sent'
          RETURNING id
        ), retry AS (
@@ -145,6 +145,7 @@ export async function finishMailAttempt(
         server?.host ?? null,
         server?.port ?? null,
         result.outcome === "failed" ? result.retryAt : null,
+        failure?.mayHaveLeft ?? false,
       ],
     );
     return saved.rowCount === 1;
@@ -158,28 +159,42 @@ export async function countWaitingMail(
   const { rows } = await db.query<{ count: number }>(
     `SELECT count(*)::int AS count FROM mail_delivery d JOIN mail_queue q ON q.delivery_id = d.id
      WHERE d.site_id = $1 AND (d.outcome IS NULL OR d.outcome = 'failed')
+       AND NOT d.may_have_left
        AND q.next_attempt_at IS NOT NULL`,
     [siteId],
   );
   return rows[0]?.count ?? 0;
 }
 
-/** In the same transaction as turning off the site's setup. In-flight SMTP stays observable. */
+/**
+ * In the same transaction as turning off the site's setup. In-flight SMTP stays
+ * observable. Waiting mail stops either way, but an email whose earlier attempt
+ * may have left keeps its last result rather than reading Not sent, even after
+ * a later attempt failed.
+ */
 export async function dropWaitingMail(
   db: PoolClient,
   siteId: string,
 ): Promise<number> {
-  const result = await db.query(
-    `WITH dropped AS (
+  const { rows } = await db.query<{ dropped: number }>(
+    `WITH waiting AS (
+       SELECT d.id, d.may_have_left AS uncertain
+       FROM mail_delivery d JOIN mail_queue q ON q.delivery_id = d.id
+       WHERE d.site_id = $1 AND (d.outcome IS NULL OR d.outcome = 'failed')
+         AND q.next_attempt_at IS NOT NULL
+     ), dropped AS (
        UPDATE mail_delivery d SET outcome = 'not_sent',
          failure_reason = NULL, failure_code = NULL, failure_host = NULL, failure_port = NULL
-       FROM mail_queue q WHERE d.site_id = $1 AND (d.outcome IS NULL OR d.outcome = 'failed')
-         AND q.delivery_id = d.id AND q.next_attempt_at IS NOT NULL
+       FROM waiting w WHERE d.id = w.id AND NOT w.uncertain
        RETURNING d.id
+     ), stopped AS (
+       UPDATE mail_queue q SET next_attempt_at = NULL, payload_ciphertext = NULL
+       FROM waiting w WHERE q.delivery_id = w.id
+       RETURNING q.delivery_id
      )
-     UPDATE mail_queue q SET next_attempt_at = NULL, payload_ciphertext = NULL
-     FROM dropped WHERE q.delivery_id = dropped.id`,
+     SELECT (SELECT count(*)::int FROM dropped) AS dropped,
+       (SELECT count(*)::int FROM stopped) AS stopped`,
     [siteId],
   );
-  return result.rowCount ?? 0;
+  return rows[0]?.dropped ?? 0;
 }

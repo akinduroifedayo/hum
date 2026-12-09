@@ -88,6 +88,8 @@ export const deliveryLogCopy = {
         : t("web.deliveryLog.mail.senderNoCode"),
     senderHint: () => t("web.deliveryLog.mail.senderHint"),
     refused: (code: string) => t("web.deliveryLog.mail.refused", { code }),
+    interrupted: () => t("web.deliveryLog.mail.interrupted"),
+    interruptedHint: () => t("web.deliveryLog.mail.interruptedHint"),
     unknown: () => t("web.deliveryLog.mail.unknown"),
     settingsHint: () => t("web.deliveryLog.mail.settingsHint"),
   },
