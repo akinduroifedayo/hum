@@ -533,7 +533,7 @@ export const OPENS_BY_ID: readonly string[] = [
 ];
 
 export function rowTarget(
-  row: NotificationView,
+  row: Pick<NotificationView, "record_table" | "record_id" | "code" | "title">,
   onPhone: (table: string, id: string) => boolean,
 ): RowTarget {
   if (!OPENS_BY_ID.includes(row.record_table)) return { kind: "none" };
@@ -542,4 +542,28 @@ export function rowTarget(
   return onPhone(row.record_table, row.record_id)
     ? { kind: "open", ...ref, code: row.code }
     : { kind: "fetch", ...ref, code: row.code ?? name };
+}
+
+/**
+ * A tapped push's record (#414), opened as its feed row would be: the
+ * saved row's code and title when the feed has one, else the code the push
+ * carried, else the record's noun.
+ */
+export function recordTarget(
+  record: { table: string; id: string; code?: string | null },
+  rows: readonly NotificationView[],
+  onPhone: (table: string, id: string) => boolean,
+): RowTarget {
+  const row = rows.find(
+    (r) => r.record_table === record.table && r.record_id === record.id,
+  );
+  return rowTarget(
+    {
+      record_table: record.table,
+      record_id: record.id,
+      title: row?.title ?? null,
+      code: row?.code ?? record.code ?? null,
+    },
+    onPhone,
+  );
 }

@@ -67,7 +67,7 @@ export function apiCaller<E>(
   return async function call<T, F = never>(
     path: string,
     init: {
-      method: "GET" | "POST" | "PATCH" | "PUT";
+      method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
       secret: boolean;
       token?: string;
       body?: unknown;

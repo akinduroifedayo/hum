@@ -34,6 +34,7 @@ import {
   saveSignIn,
   sendPendingSignOut,
 } from "./src/auth/storage";
+import { clearPushAccess, endPush } from "./src/push/phone";
 import { SignedIn } from "./src/SignedIn";
 import { ShellProvider } from "./src/shell/ui";
 import { openPhoneStore } from "./src/sync";
@@ -102,6 +103,8 @@ export function App() {
   const loseSession = useCallback((error: SessionLoss) => {
     dispatch({ type: "session-lost", error });
     void forgetToken();
+    // Hum ended the push device with the session; the extension lets it go.
+    void clearPushAccess();
   }, []);
   useEffect(() => {
     if (!token || !server) return;
@@ -213,6 +216,7 @@ export function App() {
             onChoose={(siteCode) => dispatch({ type: "site-chosen", siteCode })}
             onSignOut={() => {
               const leave = async () => {
+                await endPush(platform, state.profile.server, state.token);
                 await holdSignOut(state.profile, state.token);
                 dispatch({ type: "signed-out" });
                 sendPendingSignOut(authApi);
@@ -240,6 +244,7 @@ export function App() {
             }
             onLost={loseSession}
             onSignOut={async () => {
+              await endPush(platform, state.profile.server, state.token);
               await holdSignOut(state.profile, state.token);
               dispatch({ type: "signed-out" });
               sendPendingSignOut(authApi);
