@@ -176,7 +176,7 @@ const monoWidth = (chars: number, size: number, scale: number) =>
 /** `word` shows the pill's state word alone: `Uploading` for `Uploading · 0 of 2`. */
 export type PillFit = "full" | "word";
 
-function syncPillWidth(
+export function syncPillWidth(
   platform: NativePlatform,
   fontScale: number,
   label: string,

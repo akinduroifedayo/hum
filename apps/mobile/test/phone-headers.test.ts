@@ -393,7 +393,10 @@ describe("one phone sheet header (#655)", () => {
       ui.indexOf("export function SheetHeader("),
       ui.indexOf("\n}\n", ui.indexOf("export function SheetHeader(")),
     );
-    const android = header.slice(0, header.indexOf("const large"));
+    const android = header.slice(
+      0,
+      header.indexOf("styles.sheetHeaderStacked"),
+    );
     // The shared header owns the inset: it comes after the caller's style,
     // so a screen's own margin can't push the × in.
     assert.match(android, /style,\s*styles\.sheetHeaderAndroid\]/);

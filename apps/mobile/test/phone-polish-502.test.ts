@@ -123,7 +123,11 @@ describe("phone polish from iPhone batch 5 (#502)", () => {
     const body = header.slice(0, header.indexOf("\n}\n"));
     assert.match(body, /fontScale >= largeTextScale/);
     assert.match(body, /large && styles\.sheetHeaderStacked/);
-    assert.match(body, /style=\{styles\.sheetHeaderTitle\}/);
+    // Stacked, the title takes the full width; in one row it stays centred.
+    assert.match(
+      body,
+      /style=\{\[styles\.sheetHeaderTitle, large && styles\.sheetHeaderTitleStacked\]\}/,
+    );
     // Trailing on its own row: TextButton's own alignSelf beats alignItems.
     assert.match(body, /align=\{large \? "end" : "center"\}/);
     const styles = ui.slice(ui.indexOf("  sheetHeaderStacked: {"));

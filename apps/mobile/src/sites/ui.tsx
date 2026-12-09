@@ -371,24 +371,27 @@ export function SheetHeader({
   onClose: () => void;
 }) {
   const { colors, platform, fontScale } = useShell();
+  const android = fullScreen && platform !== "ios";
+  const large = !android && fontScale >= largeTextScale;
+  // One row centres the title on its control. Stacked, the title takes the
+  // full width under Cancel; stretching it in a row would draw it at the top.
   const heading = (
     <HumText
       type="title-section"
       accessibilityRole="header"
       color={colors.textPrimary}
-      style={styles.sheetHeaderTitle}
+      style={[styles.sheetHeaderTitle, large && styles.sheetHeaderTitleStacked]}
     >
       {title}
     </HumText>
   );
-  if (fullScreen && platform !== "ios")
+  if (android)
     return (
       <View style={[styles.sheetHeader, style, styles.sheetHeaderAndroid]}>
         <SheetDismiss cancel={cancel} close={close} onPress={onClose} />
         {heading}
       </View>
     );
-  const large = fontScale >= largeTextScale;
   return (
     <View
       style={[styles.sheetHeader, large && styles.sheetHeaderStacked, style]}
@@ -617,7 +620,8 @@ const styles = StyleSheet.create({
     paddingLeft: androidTopBar.edge,
     gap: androidTopBar.keyline - androidTopBar.edge - androidTopBar.target,
   },
-  sheetHeaderTitle: { flexShrink: 1, alignSelf: "stretch" },
+  sheetHeaderTitle: { flexShrink: 1 },
+  sheetHeaderTitleStacked: { alignSelf: "stretch" },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   top: { alignItems: "flex-start" },
   banner: {

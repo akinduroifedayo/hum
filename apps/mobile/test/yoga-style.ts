@@ -1,0 +1,232 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import * as tokens from "@hum/tokens";
+import ts from "typescript";
+import Yoga, {
+  Align,
+  Edge,
+  FlexDirection,
+  Gutter,
+  Justify,
+  MeasureMode,
+  type Node,
+} from "yoga-layout";
+import * as layout from "../src/shell/layout.ts";
+
+// React Native styles through Yoga, the engine React Native lays out with.
+// `stylesOf` reads a component file's `StyleSheet.create` object as shipped,
+// so a layout test runs the real values rather than a copy of them.
+
+export type Style = Readonly<Record<string, unknown>>;
+type Part = Style | false | null | undefined;
+
+/** React Native's style array, flattened: later entries win. */
+export const flat = (...parts: Part[]): Style =>
+  Object.assign({}, ...parts.filter(Boolean));
+
+/** A stand-in for names a stylesheet uses that no header style reads. */
+const inert: unknown = new Proxy(() => inert, {
+  get: (_, key) => (key === Symbol.toPrimitive ? () => Number.NaN : inert),
+  apply: () => inert,
+});
+
+/** `name = StyleSheet.create({...})` in `src/<file>`, evaluated. */
+export function stylesOf(file: string, name = "styles"): Record<string, Style> {
+  const path = new URL(`../src/${file}`, import.meta.url);
+  const tree = ts.createSourceFile(
+    file,
+    readFileSync(path, "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  let found: ts.Expression | undefined;
+  const walk = (n: ts.Node) => {
+    if (
+      ts.isVariableDeclaration(n) &&
+      n.name.getText() === name &&
+      n.initializer &&
+      ts.isCallExpression(n.initializer) &&
+      n.initializer.expression.getText() === "StyleSheet.create"
+    )
+      found = n.initializer.arguments[0];
+    ts.forEachChild(n, walk);
+  };
+  walk(tree);
+  assert.ok(found, `${file}: no ${name} = StyleSheet.create(...)`);
+  const js = ts
+    .transpileModule(`(${found.getText()})`, {
+      compilerOptions: { target: ts.ScriptTarget.ES2022 },
+    })
+    .outputText.replace(/^"use strict";/, "")
+    .trim()
+    .replace(/;$/, "");
+  const scope: Record<string, unknown> = {
+    ...tokens,
+    ...layout,
+    StyleSheet: { hairlineWidth: 0.5, absoluteFill: {} },
+  };
+  const names = new Proxy(scope, {
+    has: (_, key) => typeof key === "string" && !(key in globalThis),
+    // No `Symbol.unscopables`: `with` would hide every name behind it.
+    get: (target, key) =>
+      typeof key !== "string" ? undefined : key in target ? target[key] : inert,
+  });
+  // `with` is sloppy-mode only, so the object is built outside strict mode.
+  return new Function("names", `with (names) { return ${js}; }`)(names);
+}
+
+const align: Record<string, Align> = {
+  center: Align.Center,
+  "flex-start": Align.FlexStart,
+  "flex-end": Align.FlexEnd,
+  stretch: Align.Stretch,
+};
+const justify: Record<string, Justify> = {
+  center: Justify.Center,
+  "flex-start": Justify.FlexStart,
+  "flex-end": Justify.FlexEnd,
+  "space-between": Justify.SpaceBetween,
+};
+const direction: Record<string, FlexDirection> = {
+  row: FlexDirection.Row,
+  column: FlexDirection.Column,
+  "column-reverse": FlexDirection.ColumnReverse,
+};
+const edges: Record<string, Edge> = {
+  Left: Edge.Left,
+  Right: Edge.Right,
+  Top: Edge.Top,
+  Bottom: Edge.Bottom,
+  Horizontal: Edge.Horizontal,
+  Vertical: Edge.Vertical,
+  "": Edge.All,
+};
+/** Drawing only: no effect on geometry. */
+const paint = new Set([
+  "backgroundColor",
+  "borderColor",
+  "borderRadius",
+  "color",
+  "fontWeight",
+  "opacity",
+  "textAlign",
+]);
+
+function pick<T>(table: Record<string, T>, value: unknown, key: string): T {
+  const found = table[String(value)];
+  assert.ok(found !== undefined, `yoga-style: ${key}: ${String(value)}`);
+  return found;
+}
+
+function apply(node: Node, style: Style) {
+  for (const [key, value] of Object.entries(style)) {
+    if (paint.has(key)) continue;
+    const spaced =
+      /^(padding|margin)(Left|Right|Top|Bottom|Horizontal|Vertical|)$/.exec(
+        key,
+      );
+    if (key === "flexDirection")
+      node.setFlexDirection(pick(direction, value, key));
+    else if (key === "alignItems") node.setAlignItems(pick(align, value, key));
+    else if (key === "alignSelf") node.setAlignSelf(pick(align, value, key));
+    else if (key === "justifyContent")
+      node.setJustifyContent(pick(justify, value, key));
+    else {
+      assert.equal(
+        typeof value,
+        "number",
+        `yoga-style: ${key} is not a number`,
+      );
+      const n = value as number;
+      if (spaced) {
+        const edge = pick(edges, spaced[2], key);
+        if (spaced[1] === "padding") node.setPadding(edge, n);
+        else node.setMargin(edge, n);
+      } else if (key === "gap") node.setGap(Gutter.All, n);
+      else if (key === "width") node.setWidth(n);
+      else if (key === "height") node.setHeight(n);
+      else if (key === "minWidth") node.setMinWidth(n);
+      else if (key === "minHeight") node.setMinHeight(n);
+      else if (key === "flex") node.setFlex(n);
+      else if (key === "flexGrow") node.setFlexGrow(n);
+      else if (key === "flexShrink") node.setFlexShrink(n);
+      else assert.fail(`yoga-style: no Yoga mapping for ${key}`);
+    }
+  }
+}
+
+/** Layout rounds to a 3× screen's pixels, as on a current iPhone or Pixel. */
+const config = Yoga.Config.create();
+config.setPointScaleFactor(3);
+
+export function box(style: Style = {}, children: Node[] = []): Node {
+  const node = Yoga.Node.create(config);
+  apply(node, style);
+  for (const [i, child] of children.entries()) node.insertChild(child, i);
+  return node;
+}
+
+/** The glyph-width ratio and line height the tests assume for a font. */
+const GLYPH = 0.5;
+const LEADING = 1.2;
+
+export interface Text {
+  node: Node;
+  /** One line's height: where the glyphs sit from the box's top. */
+  line: number;
+  /** The width the text wants on one line. */
+  natural: number;
+  /** The height of its lines at the width Yoga last gave it. */
+  measured: () => number;
+}
+
+/**
+ * React Native text: `chars` glyphs at `size` × `scale`, one line when
+ * `lines` is 1 (tail ellipsis), otherwise wrapped to the width it gets.
+ */
+export function text(
+  style: Style,
+  {
+    chars,
+    size,
+    scale,
+    lines,
+  }: { chars: number; size: number; scale: number; lines?: 1 },
+): Text {
+  const node = box(style);
+  const natural = chars * size * GLYPH * scale;
+  const line = size * LEADING * scale;
+  node.setMeasureFunc((width, mode) => {
+    const fits = mode === MeasureMode.Undefined || natural <= width;
+    const rows = fits || lines === 1 ? 1 : Math.ceil(natural / width);
+    return { width: fits ? natural : width, height: line * rows };
+  });
+  // Lines of glyphs at the box's final width.
+  const measured = () => {
+    const width = node.getComputedLayout().width;
+    return natural <= width + 0.01 || lines === 1
+      ? line
+      : line * Math.ceil(natural / width);
+  };
+  return { node, line, natural, measured };
+}
+
+export interface Frame {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** A node's box in its root's coordinates, after `calculateLayout`. */
+export function frame(node: Node): Frame {
+  const own = node.getComputedLayout();
+  let x = own.left;
+  let y = own.top;
+  for (let p = node.getParent(); p; p = p.getParent()) {
+    x += p.getComputedLayout().left;
+    y += p.getComputedLayout().top;
+  }
+  return { x, y, width: own.width, height: own.height };
+}
