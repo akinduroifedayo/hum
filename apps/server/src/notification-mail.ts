@@ -15,7 +15,11 @@ import {
   type NotificationView,
   notificationView,
 } from "./notification-inbox.ts";
-import { canRead, type NotificationMailer } from "./notifications.ts";
+import {
+  canRead,
+  type NotificationMailer,
+  opensOnWeb,
+} from "./notifications.ts";
 import { wakeText } from "./push.ts";
 import { emailRecipients } from "./push-rules.ts";
 
@@ -166,7 +170,7 @@ function webUrl(publicUrl: string, query: Record<string, string>): string {
 
 /**
  * Asked again just before each send: the person may still read the record
- * (access ended or a role taken away means no, rule 7), still has email on
+ * (access ended or a role taken away means no, rule 7) and open it on web, still has email on
  * for the event and still signs in with the address it was queued for.
  * Invites and password resets belong to their own flows, which decide when
  * they queue one; this keeps the #684 behaviour of sending them as queued.
@@ -184,7 +188,10 @@ export async function mayEmail(
     !isNotificationKind(mail.event)
   )
     return false;
-  if (!(await canRead(db, person, mail.record_table, mail.record_id)))
+  if (
+    !(await canRead(db, person, mail.record_table, mail.record_id)) ||
+    !(await opensOnWeb(db, person, mail.record_table, mail.site_id))
+  )
     return false;
   const to = await emailRecipients(db, mail.event, mail.site_id, [person]);
   return to.get(person) === mail.recipient_address;

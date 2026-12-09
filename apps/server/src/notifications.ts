@@ -193,6 +193,24 @@ function tableOf(table: string): string {
 }
 
 /**
+ * Whether the record opens for the person on web, where an email's link
+ * lands (rule 8). Reading a record is not always enough: web shows requests
+ * only to people who triage them (#147), so other readers get no email
+ * about one until web can show it to them.
+ */
+export async function opensOnWeb(
+  db: Db,
+  personId: string,
+  recordTable: string,
+  siteId: string,
+  roles?: PersonRoles,
+): Promise<boolean> {
+  if (recordTable !== "request") return true;
+  const person = roles ?? (await rolesOf(db, [personId])).get(personId);
+  return !!person && mayDo(heldAt(person, siteId), "triageRequests");
+}
+
+/**
  * Whether the person can read the record now (rule 7): access not ended,
  * and the same check the record's own reads make.
  */
@@ -414,11 +432,22 @@ async function dispatchOne(
       "UPDATE notification SET push_held_at = $2 WHERE id = ANY($1::uuid[])",
       [held, now],
     );
-  // Rule 8: email whoever chose it at a site with a mail service. A row with
-  // no site has no mail service to send it.
+  // Rule 8: email whoever chose it at a site with a mail service, when the
+  // link can open the record for them. A row with no site has no mail
+  // service to send it.
   if (mailer && event.site_id) {
     const emails = await emailRecipients(client, kind, event.site_id, created);
     for (const [person, address] of emails) {
+      if (
+        !(await opensOnWeb(
+          client,
+          person,
+          event.record_table,
+          event.site_id,
+          roles.get(person),
+        ))
+      )
+        continue;
       const notificationId = notificationOf.get(person) as string;
       // An email that fails to write never costs the inbox row: only the
       // email's own work rolls back.

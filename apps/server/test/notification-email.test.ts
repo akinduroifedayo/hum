@@ -8,6 +8,7 @@ import {
   createRecord,
   type RecordFields,
   removeRecord,
+  updateRecord,
   withActor,
 } from "@hum/db";
 import type { NotificationChoices, Role, WorkOrder } from "@hum/session";
@@ -303,11 +304,16 @@ async function setUp(t: { after: (fn: () => unknown) => void }) {
     );
     assert.equal(res.status, 200, JSON.stringify(res.body));
   };
-  const mention = async (order: string, body: string, people: Who[]) => {
-    const res = await call("planner", "POST", "/api/comments", {
+  const mention = async (
+    record: string,
+    body: string,
+    people: Who[],
+    { table = "work_order", by = "planner" }: { table?: string; by?: Who } = {},
+  ) => {
+    const res = await call(by, "POST", "/api/comments", {
       id: randomUUID(),
-      table: "work_order",
-      record: order,
+      table,
+      record,
       body,
       mentions: people.map((who) => {
         const label = MEMBERS.find(([w]) => w === who)?.[1] as string;
@@ -337,6 +343,30 @@ async function setUp(t: { after: (fn: () => unknown) => void }) {
         defaults: choices,
       }),
     );
+  const createRequest = async () => {
+    const motor = assets.get(site.id) as string;
+    const { location_id } = (
+      await h.pool.query<{ location_id: string }>(
+        "SELECT location_id FROM asset WHERE id = $1",
+        [motor],
+      )
+    ).rows[0] as { location_id: string };
+    const request = randomUUID();
+    await withActor(h.pool, h.admin, (tx) =>
+      createRecord(tx, "request", {
+        id: request,
+        site_id: site.id,
+        location_id,
+        asset_id: motor,
+        description: "Drive motor is loud near the coupling",
+        state: "sent",
+        token_hash: "a".repeat(64),
+        device_hash: "b".repeat(64),
+        ip_hash: "c".repeat(64),
+      }),
+    );
+    return request;
+  };
   const dispatch = () => dispatchEvents(h.appPool, { mailer });
   /** Moves every notification back in time, so the next event starts a new row. */
   const later = () =>
@@ -391,6 +421,7 @@ async function setUp(t: { after: (fn: () => unknown) => void }) {
     id,
     sender,
     createOrder,
+    createRequest,
     plan,
     mention,
     choose,
@@ -402,6 +433,42 @@ async function setUp(t: { after: (fn: () => unknown) => void }) {
     notificationOf,
   };
 }
+
+test("a request mention emails only people web opens requests for, and asks again before sending", async (t) => {
+  const s = await setUp(t);
+  for (const who of ["dana", "planner"] as const)
+    await s.choose(who, { mentioned: { email: true } });
+  const request = await s.createRequest();
+  await s.dispatch();
+
+  const body = "@Dana Reyes @Priya Nair the coupling guard is loose";
+  await s.mention(request, body, ["dana", "planner"], {
+    table: "request",
+    by: "owen",
+  });
+  await s.dispatch();
+
+  // Dana, a Technician, reads the request but web shows requests only to
+  // people who triage them: her inbox row stays, with no email to a dead end.
+  assert.ok(await s.notificationOf("dana", request));
+  const rows = await s.queued();
+  assert.deepEqual(
+    rows.map((r) => [r.recipient_person_id, r.record_table, r.record_id]),
+    [[s.id("planner"), "request", request]],
+  );
+
+  // Priya stops triaging before the send: nothing goes out.
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    updateRecord(
+      tx,
+      "site_member",
+      s.members.get(`${s.site.id}:planner`) as string,
+      { roles: ["Technician"] },
+    ),
+  );
+  await s.sender.dispatch();
+  assert.equal(s.smtp.messages.length, 0);
+});
 
 test("a save at a site without mail keeps email chosen at a site with it, and refuses turning email on", async (t) => {
   const s = await setUp(t);
