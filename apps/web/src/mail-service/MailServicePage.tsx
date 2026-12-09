@@ -394,23 +394,23 @@ export function MailServicePage({
         aria-label={words.loading()}
       >
         <div className="mail-group">
-          <span className="skeleton mail-skel is-field" />
+          <span className="hum-skeleton mail-skel is-field" />
           <div className="mail-pair">
-            <span className="skeleton mail-skel is-field" />
-            <span className="skeleton mail-skel is-field" />
+            <span className="hum-skeleton mail-skel is-field" />
+            <span className="hum-skeleton mail-skel is-field" />
           </div>
-          <span className="skeleton mail-skel is-help" />
-          <span className="skeleton mail-skel is-help is-short" />
+          <span className="hum-skeleton mail-skel is-help" />
+          <span className="hum-skeleton mail-skel is-help is-short" />
         </div>
         <div className="mail-group">
-          <span className="skeleton mail-skel is-field" />
-          <span className="skeleton mail-skel is-field" />
-          <span className="skeleton mail-skel is-help" />
+          <span className="hum-skeleton mail-skel is-field" />
+          <span className="hum-skeleton mail-skel is-field" />
+          <span className="hum-skeleton mail-skel is-help" />
         </div>
         <div className="mail-group">
-          <span className="skeleton mail-skel is-field" />
-          <span className="skeleton mail-skel is-field" />
-          <span className="skeleton mail-skel is-help" />
+          <span className="hum-skeleton mail-skel is-field" />
+          <span className="hum-skeleton mail-skel is-field" />
+          <span className="hum-skeleton mail-skel is-help" />
         </div>
       </div>
     ) : null
