@@ -200,9 +200,10 @@ body {
   }
 }
 
+/* Label, control, error, help: a 6px stack (DESIGN.md › Field labels (web)). */
 .hum-field {
   display: grid;
-  gap: var(--space-unit);
+  gap: 6px;
 }
 .hum-input {
   box-sizing: border-box;

@@ -2041,7 +2041,7 @@ td.wo-muted {
 .wo-hold-note-field,
 .wo-time-field {
   display: grid;
-  gap: var(--space-sm);
+  gap: 6px;
 }
 
 .wo-hold-note-input {

@@ -72,6 +72,17 @@ describe("one field label style (#653)", () => {
     assert.doesNotMatch(read("auth.css"), /\.auth-label[\s,{]/);
   });
 
+  it("stacks label, control, error and help 6px apart", () => {
+    assert.match(
+      read("primitives.css"),
+      /\n\.hum-field \{\s*display: grid;\s*gap: 6px;/,
+    );
+    assert.match(
+      read("work-orders.css"),
+      /\n\.wo-time-field \{\s*display: grid;\s*gap: 6px;/,
+    );
+  });
+
   it("labels the hold panel's time fields with hum-label", () => {
     const hold = read("work-orders/HoldPanel.tsx");
     assert.doesNotMatch(hold, /<label htmlFor=\{(hours|minutes)Id\}>/);
