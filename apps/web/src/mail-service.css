@@ -124,11 +124,10 @@
   font-weight: 600;
 }
 
-/* Turn off… confirm. */
-.mail-dialog-title {
+/* Turn off… confirm: the second paragraph reads like the dialog's intro. */
+.mail-dialog-after {
   margin: 0;
-  font-size: var(--dialog-title-size);
-  font-weight: 600;
+  color: var(--text-secondary);
 }
 
 /* Load failure: pill, two lines, Try again. */

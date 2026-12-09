@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import type { Failure } from "../api-call.ts";
+import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { Field, PasswordInput, SheetNote } from "../auth/Field.tsx";
 import { monoSegments } from "../delivery-log/model.ts";
 import {
@@ -137,9 +138,6 @@ export function MailServicePage({
   const formId = useId();
   const drawerRef = useRef<HTMLElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const keepRef = useRef<HTMLButtonElement>(null);
-  const turnOffRef = useRef<HTMLButtonElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const focusPassword = useRef(false);
   const fields = useRef(new Map<MailFieldName, HTMLElement>());
@@ -204,15 +202,6 @@ export function MailServicePage({
     const timer = setTimeout(() => setSkeleton(true), 300);
     return () => clearTimeout(timer);
   }, [loading]);
-
-  const confirming = confirm !== null;
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!confirming || !dialog) return;
-    if (!dialog.open) dialog.showModal();
-    keepRef.current?.focus();
-    return () => turnOffRef.current?.focus();
-  }, [confirming]);
 
   useLayoutEffect(() => {
     if (!focusPassword.current) return;
@@ -293,10 +282,7 @@ export function MailServicePage({
       );
     });
   };
-  const closeConfirm = () => {
-    dialogRef.current?.close();
-    setConfirm(null);
-  };
+  const closeConfirm = () => setConfirm(null);
   const turnOff = async () => {
     setConfirm((was) => (was ? { ...was, busy: true, failed: false } : was));
     const result = await api.turnOff(site.id);
@@ -791,7 +777,6 @@ export function MailServicePage({
             <p className="auth-help-text">{words.turnOffHelp(site.name)}</p>
           </div>
           <button
-            ref={turnOffRef}
             type="button"
             className="hum-btn hum-btn--secondary"
             onClick={openConfirm}
@@ -864,53 +849,90 @@ export function MailServicePage({
         </div>
       </main>
       {confirm ? (
-        <dialog
-          ref={dialogRef}
-          className="notif-push-dialog mail-dialog"
-          aria-labelledby={`${formId}-off-title`}
-          aria-describedby={`${formId}-off-body`}
-          onCancel={(event) => {
-            event.preventDefault();
-            if (!confirm.busy) closeConfirm();
-          }}
-        >
-          <h2 id={`${formId}-off-title`} className="mail-dialog-title">
-            {words.confirmTitle()}
-          </h2>
-          <div id={`${formId}-off-body`}>
-            {confirmLines(site.name, confirm.waiting ?? 0).map((text) => (
-              <p key={text} className="notif-push-dialog-body">
-                {text}
-              </p>
-            ))}
-          </div>
-          {confirm.failed ? (
-            <p className="hum-field-error notif-push-dialog-error" role="alert">
-              {words.turnOffFailed()}
-            </p>
-          ) : null}
-          <div className="notif-push-dialog-actions">
-            <button
-              ref={keepRef}
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              disabled={confirm.busy}
-              onClick={closeConfirm}
-            >
-              {words.keep()}
-            </button>
-            <button
-              type="button"
-              className="hum-btn is-destructive"
-              disabled={confirm.busy || !online || confirm.waiting === null}
-              aria-busy={confirm.busy}
-              onClick={() => void turnOff()}
-            >
-              {words.confirm()}
-            </button>
-          </div>
-        </dialog>
+        <TurnOffDialog
+          site={site.name}
+          waiting={confirm.waiting}
+          busy={confirm.busy}
+          failed={confirm.failed}
+          online={online}
+          onKeep={closeConfirm}
+          onTurnOff={() => void turnOff()}
+        />
       ) : null}
     </>
+  );
+}
+
+/**
+ * Turn off… confirm (DESIGN.md Mail service › Turning it off): the shared
+ * 480px dialog frame, `Keep mail service` focused first, one destructive
+ * button. The Modal gives focus back to `Turn off…`, or to the page heading
+ * once mail service is off and that button is gone (Dialogs (web), #679).
+ */
+function TurnOffDialog({
+  site,
+  waiting,
+  busy,
+  failed,
+  online,
+  onKeep,
+  onTurnOff,
+}: {
+  site: string;
+  /** Emails waiting to send, from the server; null until it answers. */
+  waiting: number | null;
+  busy: boolean;
+  failed: boolean;
+  online: boolean;
+  onKeep: () => void;
+  onTurnOff: () => void;
+}) {
+  const keepRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    keepRef.current?.focus();
+  }, []);
+  const [intro, after] = confirmLines(site, waiting ?? 0);
+  return (
+    <Modal
+      width={480}
+      className="mail-dialog"
+      title={words.confirmTitle()}
+      intro={intro ?? ""}
+      busy={busy}
+      onClose={onKeep}
+      onSubmit={(event) => {
+        event.preventDefault();
+      }}
+      body={<p className="mail-dialog-after">{after}</p>}
+      note={
+        failed ? (
+          <span className="hum-field-error" role="alert">
+            {words.turnOffFailed()}
+          </span>
+        ) : null
+      }
+      actions={
+        <>
+          <button
+            ref={keepRef}
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            onClick={onKeep}
+          >
+            {words.keep()}
+          </button>
+          <button
+            type="button"
+            className="hum-btn is-destructive"
+            disabled={busy || !online || waiting === null}
+            aria-busy={busy}
+            onClick={onTurnOff}
+          >
+            {words.confirm()}
+          </button>
+        </>
+      }
+    />
   );
 }
