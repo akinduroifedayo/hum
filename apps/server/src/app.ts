@@ -211,6 +211,11 @@ import {
 } from "./schedule.ts";
 import type { SitesService } from "./sites.ts";
 import { AccessEnded, type SyncService } from "./sync.ts";
+import {
+  parseTimeSheetPress,
+  type TimeSheetExportError,
+  type TimeSheetExportService,
+} from "./time-sheet-exports.ts";
 import { readDraftConfirm, type WeekDraftsService } from "./week-draft.ts";
 import type { WeekLockError } from "./week-lock.ts";
 import {
@@ -227,6 +232,16 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const MAX_EMAIL = 320;
 const MAX_PASSWORD = 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const TIME_SHEET_EXPORT_STATUS: Record<
+  TimeSheetExportError["error"],
+  ContentfulStatusCode
+> = {
+  not_found: 404,
+  role_refused: 403,
+  press_reused: 409,
+  expired: 410,
+};
 
 const LABOUR_STATUS: Record<LabourError["error"], ContentfulStatusCode> = {
   not_found: 404,
@@ -958,6 +973,8 @@ export function createApp({
     weekDrafts?: WeekDraftsService;
     /** Without it, the labour cost routes don't exist (#416). */
     labour?: LabourService;
+    /** Without it, the time sheet export press routes don't exist (#691). */
+    timeSheetExports?: TimeSheetExportService;
     /** Without it, the nameplate reading routes don't exist. */
     nameplate?: NameplateService;
     /** Without it, no site drafts close-outs and Try again answers AI off (#165). */
@@ -1006,6 +1023,7 @@ export function createApp({
     weekDrafts,
     nameplate,
     labour,
+    timeSheetExports,
     notifications,
     notificationSettings,
     deliveryLog,
@@ -3084,6 +3102,60 @@ export function createApp({
       if (!period) return c.json({ error: "bad_request" }, 400);
       const result = await labour.locationCost(req.personId, req.id, period);
       return "error" in result ? labourError(c, result) : c.json(result);
+    });
+  }
+
+  if (timeSheetExports) {
+    const exportError = (c: Context, error: TimeSheetExportError) =>
+      c.json(error, TIME_SHEET_EXPORT_STATUS[error.error]);
+    const exportRequest = async (c: Context) => {
+      c.header("Cache-Control", "no-store");
+      const who = await identify(c);
+      if (!who.ok) return { answer: deny(c, who.error, 401) };
+      const siteId = c.req.param("siteId");
+      if (!siteId || !UUID.test(siteId))
+        return { answer: exportError(c, { error: "not_found" }) };
+      return { personId: who.identity.person_id, siteId: siteId.toLowerCase() };
+    };
+
+    app.post("/api/sites/:siteId/time-sheet/exports", async (c) => {
+      const req = await exportRequest(c);
+      if ("answer" in req) return req.answer;
+      const press = parseTimeSheetPress(await readBody(c));
+      if (!press) return c.json({ error: "bad_request" }, 400);
+      const result = await timeSheetExports.press(
+        req.personId,
+        req.siteId,
+        press,
+      );
+      if ("error" in result) return exportError(c, result);
+      return c.json(result, result.decision === "accepted" ? 202 : 409);
+    });
+
+    app.get("/api/sites/:siteId/time-sheet/exports", async (c) => {
+      const req = await exportRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await timeSheetExports.latest(req.personId, req.siteId);
+      return "error" in result ? exportError(c, result) : c.json(result.record);
+    });
+
+    app.get("/api/sites/:siteId/time-sheet/exports/:pressId", async (c) => {
+      const req = await exportRequest(c);
+      if ("answer" in req) return req.answer;
+      const pressId = c.req.param("pressId");
+      if (!UUID.test(pressId)) return exportError(c, { error: "not_found" });
+      const result = await timeSheetExports.download(
+        req.personId,
+        req.siteId,
+        pressId.toLowerCase(),
+      );
+      if ("error" in result) return exportError(c, result);
+      c.header("Content-Type", "text/csv; charset=utf-8");
+      c.header(
+        "Content-Disposition",
+        `attachment; filename="hum-time-sheet-${result.from}-${result.to}.csv"`,
+      );
+      return c.body(result.csv, 200);
     });
   }
 

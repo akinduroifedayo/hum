@@ -144,9 +144,9 @@ export interface AuditService {
 export const PAGE_SIZE = 50;
 /** An engineering setting, never shown (Foundation rule 13). */
 export const BACKGROUND_EXPORT_ABOVE = 5000;
-const EXPORT_LIFE_MS = 7 * 24 * 60 * 60 * 1000;
+export const EXPORT_LIFE_MS = 7 * 24 * 60 * 60 * 1000;
 /** A preparing export no process has finished by then failed (a restart). */
-const STALE_EXPORT_MS = 15 * 60 * 1000;
+export const STALE_EXPORT_MS = 15 * 60 * 1000;
 /** A queued change that waited longer than this on its device was made offline. */
 export const OFFLINE_AFTER_MS = 60 * 1000;
 

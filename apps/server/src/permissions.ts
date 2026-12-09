@@ -366,6 +366,18 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "seeLabourCost",
   },
+  "POST /api/sites/:siteId/time-sheet/exports": {
+    kind: "action",
+    action: "seeLabourCost",
+  },
+  "GET /api/sites/:siteId/time-sheet/exports": {
+    kind: "action",
+    action: "seeLabourCost",
+  },
+  "GET /api/sites/:siteId/time-sheet/exports/:pressId": {
+    kind: "action",
+    action: "seeLabourCost",
+  },
   "POST /api/work-order-time/:id/category": {
     kind: "action",
     action: "correctTimeCategory",

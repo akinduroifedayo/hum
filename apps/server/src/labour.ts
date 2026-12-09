@@ -299,8 +299,8 @@ export function parseTimeSheetQuery(query: {
 
 /** A period from the URL, a year at most, or null when it doesn't read. */
 export function parseCostPeriod(query: {
-  from?: string;
-  to?: string;
+  from?: unknown;
+  to?: unknown;
 }): CostPeriod | null {
   const { from, to } = query;
   if (!isDay(from) || !isDay(to)) return null;
@@ -312,7 +312,7 @@ export function parseCostPeriod(query: {
   return { from, to };
 }
 
-interface SiteRow {
+export interface SiteRow {
   currency: string;
   time_zone: string;
 }
@@ -600,15 +600,6 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
       access,
       workOrders,
     });
-  }
-
-  /** Rule 9: Managers and Admins; opening labour cost doesn't extend it. */
-  async function timeSheetReader(personId: string, siteId: string) {
-    const found = await at(personId, siteId);
-    if (!found) return { error: "not_found" } as const;
-    if (!mayDo(found.held, "seeLabourCost"))
-      return { error: "role_refused" } as const;
-    return found;
   }
 
   async function write<T>(
@@ -1001,13 +992,7 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
     },
 
     async timeSheetCsv(personId, siteId, query) {
-      const found = await timeSheetReader(personId, siteId);
-      if ("error" in found) return found;
-      return timeSheetCsv(pool, siteId, found.site, found.held, query);
-    },
-
-    async timeSheetCount(personId, siteId, query) {
-      const found = await timeSheetReader(personId, siteId);
+      const found = await timeSheetExporter(pool, personId, siteId);
       if ("error" in found) return found;
       const rows = await timeSheetRows(
         pool,
@@ -1015,13 +1000,46 @@ export function createLabourService({ pool }: { pool: Pool }): LabourService {
         found.site,
         found.held,
         query,
+        query.person === null ? null : [query.person],
+      );
+      return timeSheetCsv(found.site, found.held, rows);
+    },
+
+    async timeSheetCount(personId, siteId, query) {
+      const found = await timeSheetExporter(pool, personId, siteId);
+      if ("error" in found) return found;
+      const rows = await timeSheetRows(
+        pool,
+        siteId,
+        found.site,
+        found.held,
+        query,
+        query.person === null ? null : [query.person],
       );
       return { entries: rows.length };
     },
   };
 }
 
-interface TimeSheetRow {
+/** Rule 9: Managers and Admins; opening labour cost doesn't extend it. */
+export async function timeSheetExporter(
+  db: Db,
+  personId: string,
+  siteId: string,
+): Promise<
+  | { site: SiteRow; held: HeldRoles }
+  | { error: "not_found" }
+  | { error: "role_refused" }
+> {
+  const site = await visibleSite(db, personId, siteId);
+  if (!site) return { error: "not_found" };
+  const held = await rolesAt(db, personId, siteId);
+  if (!mayDo(held, "readSiteRecords")) return { error: "not_found" };
+  if (!mayDo(held, "seeLabourCost")) return { error: "role_refused" };
+  return { site, held };
+}
+
+export interface TimeSheetRow {
   code: string;
   title: string;
   line: LabourLine;
@@ -1029,14 +1047,16 @@ interface TimeSheetRow {
 
 /**
  * The time sheet's rows: one per finished stretch of time that started in
- * the period, as recorded (rule 9). The CSV and its count both read these.
+ * the period, as recorded (rule 9), for `people` or, when null, everyone.
+ * The CSV and its count both read these.
  */
-async function timeSheetRows(
+export async function timeSheetRows(
   db: Db,
   siteId: string,
   site: SiteRow,
   held: HeldRoles,
-  query: TimeSheetQuery,
+  query: CostPeriod,
+  people: readonly string[] | null,
 ): Promise<TimeSheetRow[]> {
   const zone = site.time_zone;
   const access = labourAccess({ roles: heldList(held) }, false);
@@ -1052,6 +1072,7 @@ async function timeSheetRows(
     [siteId, query.from, query.to, zone],
   );
   const now = new Date().toISOString();
+  const selected = people === null ? null : new Set(people);
   const rows: TimeSheetRow[] = [];
   for (const order of orders.rows) {
     const sheet = timeSheet(
@@ -1075,7 +1096,7 @@ async function timeSheetRows(
       if (line.ended_at === null) continue;
       const day = dayIn(zone, new Date(line.started_at));
       if (day < query.from || day > query.to) continue;
-      if (query.person !== null && line.person_id !== query.person) continue;
+      if (selected !== null && !selected.has(line.person_id)) continue;
       rows.push({ code: order.code, title: order.title, line });
     }
   }
@@ -1091,16 +1112,13 @@ async function timeSheetRows(
  * The time sheet as CSV, with category, hours, rate, multiplier and cost as
  * recorded (rule 9). The No rate column is the Admin's only (DESIGN.md, #411).
  */
-async function timeSheetCsv(
-  db: Db,
-  siteId: string,
+export function timeSheetCsv(
   site: SiteRow,
   held: HeldRoles,
-  query: TimeSheetQuery,
-): Promise<string> {
+  rows: readonly TimeSheetRow[],
+): string {
   const zone = site.time_zone;
   const access = labourAccess({ roles: heldList(held) }, false);
-  const rows = await timeSheetRows(db, siteId, site, held, query);
   const clock = new Intl.DateTimeFormat("sv-SE", {
     timeZone: zone,
     year: "numeric",
