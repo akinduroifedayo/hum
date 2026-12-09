@@ -4181,20 +4181,25 @@ export function Input({
   label,
   help,
   error,
+  invalid,
   value,
   onChange,
   multiline,
   keyboard,
   editable,
+  placeholder,
 }: {
   label: string;
   help?: string;
   error?: string | null;
+  /** Red border only, for a pair of fields that share one error beneath. */
+  invalid?: boolean;
   value: string;
   onChange: (text: string) => void;
   multiline?: boolean;
-  keyboard?: "decimal-pad" | "email-address";
+  keyboard?: "decimal-pad" | "number-pad" | "email-address";
   editable?: boolean;
+  placeholder?: string;
 }) {
   const { colors } = useShell();
   return (
@@ -4211,6 +4216,8 @@ export function Input({
         keyboardType={keyboard}
         autoCapitalize={keyboard === "email-address" ? "none" : undefined}
         autoCorrect={keyboard === "email-address" ? false : undefined}
+        placeholder={placeholder}
+        placeholderTextColor={placeholder ? colors.textMuted : undefined}
         selectionColor={colors.focus}
         style={[
           styles.input,
@@ -4218,7 +4225,7 @@ export function Input({
           {
             color: colors.textPrimary,
             backgroundColor: colors.surface,
-            borderColor: error ? colors.redline : colors.hairline,
+            borderColor: error || invalid ? colors.redline : colors.hairline,
           },
         ]}
       />

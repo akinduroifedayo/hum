@@ -18,6 +18,10 @@ describe("request copy", () => {
     assert.equal(count(1, "photo"), "1 photo");
     assert.equal(count(5, "photo"), "5 photos");
     assert.equal(
+      requestsCopy.tooLong(2000, 1500),
+      "Use 2,000 characters or fewer. Remove 1,500 characters.",
+    );
+    assert.equal(
       requestsCopy.tooManyPhotos(5, 7, 5),
       "This site allows 5 photos per request. You picked 7, so Hum kept the first 5. Remove one to add another.",
     );

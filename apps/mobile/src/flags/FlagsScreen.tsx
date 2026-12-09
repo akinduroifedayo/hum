@@ -1914,6 +1914,12 @@ function AddForm({
             value={keepPhoto}
             onValueChange={setKeepPhoto}
             accessibilityLabel={spokenText(words.keepPhoto)}
+            trackColor={{
+              true: colors.textPrimary,
+              false: colors.hairlineStrong,
+            }}
+            thumbColor={colors.surface}
+            ios_backgroundColor={colors.hairlineStrong}
           />
         </View>
       ) : null}

@@ -383,7 +383,7 @@ function GroupRow({
         />
       )}
       <View style={{ flex: 1 }}>
-        <HumText type="body" color={colors.textPrimary}>
+        <HumText type="row-title" color={colors.textPrimary}>
           {title}
         </HumText>
         <HumText type="meta" color={colors.textSecondary}>

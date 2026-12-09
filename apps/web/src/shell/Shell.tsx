@@ -73,6 +73,7 @@ import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
 import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
 import { LabourSettingsPage } from "../labour/LabourSettingsPage.tsx";
+import { useTimeSheetExport } from "../labour/useTimeSheetExport.ts";
 import { emailLink } from "../links.ts";
 import { AssetRail } from "../locations/AssetPage.tsx";
 import type { MainPhotoAccess } from "../locations/MainPhotoDialog.tsx";
@@ -309,6 +310,9 @@ export function Shell({
     [],
   );
   const clearToast = useCallback(() => setToast(null), []);
+  const clearExportToast = useCallback((text: string) => {
+    setToast((current) => (current?.text === text ? null : current));
+  }, []);
 
   useEffect(() => {
     if (announced) notify(announced.text, announced.done);
@@ -449,7 +453,6 @@ export function Shell({
     aiSiteWas.current = site.id;
   }, [lostAi, notify, session, site.id, site.name, setPage]);
   const mayLabour = mayHere(session, "seeLabourCost");
-  const maySetRates = mayHere(session, "setLabourRates");
   const mayPriority = workOrders !== undefined && mayHere(session, "editSites");
   // Everyone at the site sees Crews & shifts; editing is editCrewsAndShifts.
   const mayCrews =
@@ -968,6 +971,17 @@ export function Shell({
     load.kind === "loaded" && locations.state.selected !== null
       ? load.tree.get(locations.state.selected)
       : undefined;
+
+  const timeSheetExports = useTimeSheetExport({
+    scope: scopeKey(assetTypes.identity, site.id),
+    siteId: site.id,
+    enabled: mayLabour,
+    online: sites.online,
+    onPage: settings === "labour",
+    notify,
+    clearExportToast,
+    onAccessChange: sites.onSitesChanged,
+  });
 
   const auditApi = audit?.api;
   const auditScope = trailScope(assetTypes.identity, site.id, mayPeople);
@@ -1643,8 +1657,9 @@ export function Shell({
             />
           ) : settings === "labour" ? (
             <LabourSettingsPage
-              key={`${scopeKey(assetTypes.identity, site.id)}:${maySetRates}`}
+              key={scopeKey(assetTypes.identity, site.id)}
               session={session}
+              exports={timeSheetExports}
               narrow={nav === "bar"}
               online={sites.online}
               locale={sites.locale}
