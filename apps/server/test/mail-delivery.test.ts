@@ -433,3 +433,119 @@ test("an email that may have left stays uncertain after a refused retry, so turn
     queued: false,
   });
 });
+
+async function queuedSite(t: { after: (fn: () => Promise<void>) => void }) {
+  const harness = await startSyncHarness();
+  t.after(() => harness.close());
+  const { admin, appPool } = harness;
+  const site = await harness.createSite("Sample Plant", []);
+  const key = Buffer.alloc(32, 8);
+  const setup = createMailSetup({
+    pool: appPool,
+    secretKey: key,
+    sendTest: async () => null,
+  });
+  assert.ok(
+    "status" in
+      (await setup.save(admin, site.id, {
+        host: "smtp.example.test",
+        port: 587,
+        security: "starttls",
+        from_name: "Sample Maintenance",
+        from_address: "maintenance@example.test",
+      })),
+  );
+  const id = randomUUID();
+  assert.equal(
+    await withActor(appPool, admin, ({ client }) =>
+      enqueueMail(client, key, {
+        id,
+        siteId: site.id,
+        event: "invite",
+        recipientAddress: "person@example.test",
+        message: { subject: "Sample", text: "synthetic-link-token" },
+      }),
+    ),
+    true,
+  );
+  const row = async () =>
+    (
+      await harness.pool.query(
+        `SELECT d.outcome, d.attempt_count, d.failure_reason,
+           q.next_attempt_at IS NOT NULL AS waiting
+         FROM mail_delivery d JOIN mail_queue q ON q.delivery_id = d.id WHERE d.id = $1`,
+        [id],
+      )
+    ).rows[0];
+  return { harness, site, key, setup, id, row };
+}
+
+for (const { name, failure, mayHaveLeft } of [
+  {
+    name: "a timed-out reply after DATA",
+    failure: { reason: "timeout" } as const,
+    mayHaveLeft: true,
+  },
+  {
+    name: "a dropped connection with no reply",
+    failure: { reason: "send", code: null } as const,
+    mayHaveLeft: true,
+  },
+  {
+    name: "an explicit refusal with a reply code",
+    failure: { reason: "send", code: 550 } as const,
+    mayHaveLeft: false,
+  },
+]) {
+  test(`turn-off after ${name} ${mayHaveLeft ? "keeps the failure, not Not sent" : "drops it as Not sent"} (#705)`, async (t) => {
+    const { harness, site, key, setup, row } = await queuedSite(t);
+    const dispatcher = createMailDispatcher({
+      pool: harness.appPool,
+      secretKey: key,
+      maySend: async () => true,
+      send: async () => failure,
+    });
+    await dispatcher.dispatch();
+    assert.deepEqual(await row(), {
+      outcome: "failed",
+      attempt_count: 1,
+      failure_reason: failure.reason,
+      waiting: true,
+    });
+    const off = await setup.turnOff(harness.admin, site.id);
+    assert.ok("dropped" in off);
+    assert.equal(off.dropped, mayHaveLeft ? 0 : 1);
+    assert.deepEqual(await row(), {
+      outcome: mayHaveLeft ? "failed" : "not_sent",
+      attempt_count: 1,
+      failure_reason: mayHaveLeft ? failure.reason : null,
+      waiting: false,
+    });
+  });
+}
+
+test("a permission check that outlasts the send deadline never claims the send (#705)", async (t) => {
+  const { harness, key, row } = await queuedSite(t);
+  const sent: string[] = [];
+  const dispatcher = createMailDispatcher({
+    pool: harness.appPool,
+    secretKey: key,
+    sendDeadlineMs: 300,
+    maySend: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      return true;
+    },
+    send: async ({ recipient }) => {
+      sent.push(recipient);
+      return null;
+    },
+  });
+  await dispatcher.dispatch();
+  assert.deepEqual(sent, []);
+  assert.deepEqual(await row(), {
+    outcome: null,
+    attempt_count: 0,
+    failure_reason: null,
+    waiting: true,
+  });
+});

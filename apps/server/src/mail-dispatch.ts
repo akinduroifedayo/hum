@@ -97,11 +97,12 @@ export function createMailDispatcher({
         const signal = AbortSignal.timeout(sendDeadlineMs);
         const claim = await withActor(pool, "mail", async ({ client }) => {
           await lockSiteMail(client, row.site_id);
-          // Spent waiting: leave it due for the next pass rather than claim
-          // a send that has no time left.
-          if (signal.aborted) return null;
-          if (await maySend(row, client))
+          if (await maySend(row, client)) {
+            // Spent waiting or checking: leave it due for the next pass
+            // rather than claim a send that has no time left.
+            if (signal.aborted) return null;
             return beginMailAttempt(client, row.site_id, row.id);
+          }
 
           // Keep any previous attempt visible, but clear the private queued message.
           await client.query(

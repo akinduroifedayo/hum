@@ -104,6 +104,28 @@ type AttemptResult =
       retryAt: Date | null;
     };
 
+/**
+ * Whether the server might have accepted the message despite this failure.
+ * Only a failure that proves it never did is false: a refused TLS or sign-in,
+ * a refused sender, or any explicit reply code. A timeout, a dropped connection
+ * or no reply can come after the server already queued it.
+ */
+export function mayHaveLeft(failure: MailSendFailure): boolean {
+  switch (failure.reason) {
+    case "certificate":
+    case "starttls":
+    case "tls":
+    case "sign_in":
+    case "sender":
+      return false;
+    case "send":
+      return failure.code === null;
+    case "timeout":
+    case "connect":
+      return true;
+  }
+}
+
 export async function finishMailAttempt(
   pool: Pool,
   siteId: string,
@@ -124,7 +146,7 @@ export async function finishMailAttempt(
     const saved = await client.query(
       `WITH finished AS (
          UPDATE mail_delivery SET outcome = $4, failure_reason = $5, failure_code = $6,
-           failure_host = $7, failure_port = $8
+           failure_host = $7, failure_port = $8, may_have_left = may_have_left OR $10
          WHERE site_id = $1 AND id = $2 AND attempt_count = $3 AND outcome = 'sent'
          RETURNING id
        ), retry AS (
@@ -145,6 +167,7 @@ export async function finishMailAttempt(
         server?.host ?? null,
         server?.port ?? null,
         result.outcome === "failed" ? result.retryAt : null,
+        failure !== null && mayHaveLeft(failure),
       ],
     );
     return saved.rowCount === 1;
