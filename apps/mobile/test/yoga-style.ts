@@ -117,6 +117,7 @@ const paint = new Set([
   "color",
   "fontWeight",
   "opacity",
+  "pointerEvents",
   "textAlign",
 ]);
 
@@ -142,7 +143,10 @@ function apply(node: Node, style: Style) {
     else if (key === "position")
       node.setPositionType(pick(position, value, key));
     else if (key === "flexWrap") node.setFlexWrap(pick(wrap, value, key));
-    else {
+    else if (key === "maxWidth" && typeof value === "string") {
+      assert.match(value, /^\d+%$/, `yoga-style: maxWidth: ${value}`);
+      node.setMaxWidth(value as `${number}%`);
+    } else {
       assert.equal(
         typeof value,
         "number",
@@ -154,6 +158,8 @@ function apply(node: Node, style: Style) {
         if (spaced[1] === "padding") node.setPadding(edge, n);
         else node.setMargin(edge, n);
       } else if (key === "gap") node.setGap(Gutter.All, n);
+      else if (key === "columnGap") node.setGap(Gutter.Column, n);
+      else if (key === "maxWidth") node.setMaxWidth(n);
       else if (key === "width") node.setWidth(n);
       else if (key === "height") node.setHeight(n);
       else if (key === "minWidth") node.setMinWidth(n);
