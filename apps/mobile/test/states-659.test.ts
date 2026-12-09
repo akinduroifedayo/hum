@@ -22,14 +22,14 @@ type States = {
 };
 
 async function states(): Promise<States> {
-  const module = (await import("../src/shell/states.ts").catch(
+  const module = (await import("../src/shell/states-model.ts").catch(
     () => ({}),
   )) as Partial<States>;
-  assert.ok(module.skeletonRows, "src/shell/states.ts exists");
+  assert.ok(module.skeletonRows, "src/shell/states-model.ts exists");
   return module as States;
 }
 
-const words = mobile as Record<string, string>;
+const words = mobile as unknown as Record<string, string>;
 
 describe("phone states helpers (#659 #661 #664 #667)", () => {
   it("draws skeleton bars 12pt high with a 6pt radius", async () => {
