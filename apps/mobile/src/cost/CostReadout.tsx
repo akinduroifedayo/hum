@@ -4,6 +4,7 @@ import { spacing } from "@hum/tokens";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { Section } from "../asset-types/ui";
+import { Chip } from "../audit/ui";
 import { TextButton } from "../auth/ui";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
@@ -263,26 +264,7 @@ function Ledger({
             gap: 8,
           }}
         >
-          <Press
-            label={t("mobile.cost.CostReadout.clearKind", { kind: chip })}
-            onPress={onClear}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 4,
-              paddingVertical: 6,
-              paddingHorizontal: 10,
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: colors.hairline,
-              backgroundColor: colors.surfaceElevated,
-            }}
-          >
-            <HumText type="meta" color={colors.textPrimary}>
-              {chip}
-            </HumText>
-            <Icon name="close" size={14} color={colors.textSecondary} />
-          </Press>
+          <Chip label={chip} chosen onPress={onClear} onClear={onClear} />
           <TextButton
             label={t("mobile.cost.CostReadout.all")}
             onPress={onClear}

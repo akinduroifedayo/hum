@@ -4,6 +4,7 @@ import { spacing } from "@hum/tokens";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { Section, Tabs } from "../asset-types/ui";
+import { Chip } from "../audit/ui";
 import { TextButton } from "../auth/ui";
 import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
@@ -57,6 +58,8 @@ export function AssetCostRollup({
     children: (id: string) => readonly { id: string; name: string }[];
     parents: (id: string) => readonly { id: string }[];
     name: (id: string) => string;
+    /** The asset type's drawing, for the scope chip's icon. */
+    drawing: (id: string) => string | null;
   };
 }) {
   const { colors } = useShell();
@@ -160,31 +163,17 @@ export function AssetCostRollup({
     on: boolean,
     onPress: () => void,
     total?: string,
+    drawing: string | null = null,
   ) => (
-    <Press
+    <Chip
       key={id}
       label={spokenParts([label, total ? `${currency} ${total}` : ""])}
-      role="button"
-      state={{ selected: on }}
+      name={label}
+      detail={total ? `${currency} ${total}` : undefined}
+      drawing={drawing}
+      chosen={on}
       onPress={onPress}
-      style={{
-        paddingVertical: 6,
-        paddingHorizontal: 10,
-        borderRadius: 16,
-        borderWidth: on ? 2 : 1,
-        borderColor: on ? colors.textPrimary : colors.hairline,
-        backgroundColor: on ? colors.surfaceElevated : colors.surface,
-      }}
-    >
-      <HumText type="meta" color={colors.textPrimary}>
-        {label}
-      </HumText>
-      {total ? (
-        <HumText type="meta" mono color={colors.textSecondary}>
-          {`${currency} ${total}`}
-        </HumText>
-      ) : null}
-    </Press>
+    />
   );
 
   return (
@@ -252,6 +241,7 @@ export function AssetCostRollup({
                       shown: ROLLUP_PAGE,
                     }),
                   totals?.get(id),
+                  tree.drawing(id),
                 ),
               )}
             </View>
