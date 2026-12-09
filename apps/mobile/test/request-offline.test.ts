@@ -310,6 +310,47 @@ test("an online report keeps unverified photo copies after access is lost", asyn
   assert.deepEqual(queuedRequests(store, otherSite, new Set([otherSite])), []);
 });
 
+test("an accepted offline report keeps its unsent photo after access is lost", async (t) => {
+  const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
+  t.after(() => store.close());
+  store.applyPull({ sites: [site, otherSite], pages: [] });
+  const photo = originalPhoto(64, 64);
+  store.saveRequest(site, randomUUID(), [photo], fields);
+  const [report, media] = store.outbox().map(({ change }) => change);
+  assert.equal(report?.table, "request");
+  assert.equal(media?.table, "media");
+  if (!report || !media) return;
+  store.applyReceipts(
+    [report, media].map(({ change_id }) => ({
+      change_id,
+      outcome: "applied" as const,
+      record_version: 1,
+      field_versions: {},
+      conflicts: [],
+    })),
+  );
+  assert.equal(store.mediaToUpload()[0]?.media_id, media.record_id);
+  store.applyPull({ sites: [otherSite], pages: [] });
+
+  const memberSites = new Set([otherSite]);
+  const copy = queuedRequests(store, otherSite, memberSites)[0];
+  assert.ok(copy);
+  assert.equal(copy.id, report.record_id);
+  assert.equal(copy.description, description);
+  assert.equal(copy.formerSite, true);
+  assert.equal(copy.sync, "needs_review");
+  assert.deepEqual(copy.copyPaths, [photo.path]);
+  assert.deepEqual(store.mediaToUpload(), []);
+
+  discardQueuedRequest(store, copy);
+  const deleted: string[] = [];
+  await pruneVerifiedFiles(store, async (file) => {
+    deleted.push(file);
+  });
+  assert.deepEqual(deleted, [photo.path]);
+  assert.deepEqual(queuedRequests(store, otherSite, memberSites), []);
+});
+
 test("converting a saved copy to an offline report preserves its photo ID", (t) => {
   const store = DeviceStore.open(nodeSqliteDriver(":memory:"), () => true);
   t.after(() => store.close());

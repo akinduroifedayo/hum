@@ -1787,6 +1787,33 @@ export class DeviceStore {
       this.db.run("DELETE FROM redownload_record WHERE site_id = ?", [site_id]);
       this.db.run("DELETE FROM sync_redownload WHERE site_id = ?", [site_id]);
     }
+    // An accepted offline report whose photos never reached Hum keeps them as
+    // a report copy, as an online report does, until the sender discards it.
+    this.db.run(
+      `INSERT OR IGNORE INTO request_copy
+         (id, site_id, label_token, description, made_at, awaiting_receipt, photo_ids)
+       SELECT r.record_id, json_extract(r.change, '$.site_id'),
+         json_extract(r.change, '$.fields.label_token'),
+         json_extract(r.change, '$.fields.description'),
+         json_extract(r.change, '$.made_at'), 0,
+         (SELECT json_group_array(f.media_id) FROM media_file f
+          WHERE f.record_table = 'request' AND f.record_id = r.record_id
+          AND f.site_id = json_extract(r.change, '$.site_id')
+          AND f.path <> '' AND f.state <> 'verified'
+          AND f.failure IS NOT 'request_discarded')
+       FROM outbox r
+       WHERE r.table_name = 'request' AND r.state = 'sent'
+         AND json_extract(r.change, '$.op') = 'create'
+         AND json_extract(r.change, '$.made_offline') = 1
+         AND json_extract(r.receipt, '$.outcome') IN ('applied', 'merged')
+         AND json_extract(r.change, '$.site_id') NOT IN (SELECT value FROM json_each(?))
+         AND EXISTS (SELECT 1 FROM media_file f
+           WHERE f.record_table = 'request' AND f.record_id = r.record_id
+           AND f.site_id = json_extract(r.change, '$.site_id')
+           AND f.path <> '' AND f.state <> 'verified'
+           AND f.failure IS NOT 'request_discarded')`,
+      [JSON.stringify(sites)],
+    );
     // A refused offline report and its photos stay on this phone until the
     // sender discards them, even after they lose the site (#287).
     this.db.run(
