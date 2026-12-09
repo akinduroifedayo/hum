@@ -91,6 +91,7 @@ import {
 import { AUTO_CLOSE_ACTOR } from "./close-out.ts";
 import { csvCell } from "./csv.ts";
 import { readLabourSetting } from "./labour.ts";
+import { workPhotoNumber } from "./main-photo.ts";
 
 export { csvCell };
 
@@ -873,12 +874,8 @@ async function readNames(
       sessionText("session.records.nameplatePhoto"),
     ],
   );
-  // Numbered in the order they were taken, counting removed ones, so a number never shifts.
   const photos = await db.query<{ id: string; n: number }>(
-    `SELECT m.id::text, (SELECT count(*)::int FROM media x
-       WHERE x.work_order_id = m.work_order_id AND x.site_id = m.site_id
-         AND x.kind = 'photo' AND x.comment_id IS NULL
-         AND (x.created_at, x.id) <= (m.created_at, m.id)) AS n
+    `SELECT m.id::text, ${workPhotoNumber("m")} AS n
      FROM media m
      WHERE m.id = ANY ($1::uuid[]) AND m.site_id = $2
        AND m.kind = 'photo' AND m.comment_id IS NULL`,

@@ -346,6 +346,7 @@ export const mainPhotoCopy = {
   none: t("web.assets-copy.mainPhotoCopy.none"),
   current: t("web.assets-copy.mainPhotoCopy.current"),
   version: (n: number) => t("web.assets-copy.mainPhotoCopy.version", { n }),
+  photo: (n: number) => t("web.assets-copy.mainPhotoCopy.photo", { n }),
   /** Day and site clock, so two photos from one work order read apart (#298). */
   verified: (iso: string, timeZone: string) => sitePhotoTime(iso, timeZone),
   upload: t("web.assets-copy.mainPhotoCopy.upload"),

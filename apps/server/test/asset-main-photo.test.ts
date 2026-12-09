@@ -490,6 +490,7 @@ describe("picking the main photo (#298)", () => {
     assert.equal(nameplate.title, "Nameplate photo");
     assert.equal(nameplate.number, 1);
     assert.match(job.code ?? "", /^WO-\d+$/);
+    assert.equal(job.number, 1);
     assert.equal(planner.body.may_edit, true);
     assert.equal(planner.body.main_photo, null);
     const tech = await call(as("Technician"), "GET", photos);
