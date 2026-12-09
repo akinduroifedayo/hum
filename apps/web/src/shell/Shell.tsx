@@ -74,6 +74,7 @@ import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
 import { LabourSettingsPage } from "../labour/LabourSettingsPage.tsx";
 import { useTimeSheetExport } from "../labour/useTimeSheetExport.ts";
+import { emailLink } from "../links.ts";
 import { AssetRail } from "../locations/AssetPage.tsx";
 import type { MainPhotoAccess } from "../locations/MainPhotoDialog.tsx";
 import { MoveDialog } from "../locations/MoveDialog.tsx";
@@ -94,6 +95,8 @@ import type {
 import {
   badgeText,
   hasInbox,
+  type PendingAsset,
+  pendingAssetStep,
   type RecordTarget,
   recordTarget,
   type WaitingView,
@@ -624,20 +627,78 @@ export function Shell({
   useEffect(() => {
     if (nav === "bar") setPanelOpen(false);
   }, [nav]);
+  // Which page and site an open started on, so a late flag lookup can tell
+  // the person has moved on.
+  const placeNow = useRef("");
+  placeNow.current = `${page}:${site.id}`;
+  const showNotifications = () => {
+    if (page === "notifications") return;
+    if (page !== "notification-settings") setNotificationsBack(page);
+    setPage("notifications");
+  };
   const openTarget = (target: RecordTarget) => {
-    if (target.kind === "work_order") openWorkOrder(target.id);
-    else if (target.kind === "document") setOpenDocument(target.id);
-    else if (target.kind === "asset") {
-      setPage("assets");
-      const row = assets.tree.get(target.id);
-      if (row) assets.openAsset(row);
-    } else {
-      setPage("assets");
-      openFlagList(target.list);
+    switch (target.kind) {
+      case "work_order":
+        openWorkOrder(target.id);
+        return;
+      case "document":
+        setOpenDocument(target.id);
+        return;
+      case "asset":
+        setPage("assets");
+        setPendingAsset({ siteId: site.id, id: target.id });
+        return;
+      case "equipment_flag":
+        openFlagById(target.id, target.list);
+        return;
+      case "request":
+        if (!workOrders?.triage || !mayHere(session, "triageRequests")) {
+          showNotifications();
+          return;
+        }
+        setRequestsOpening(target.id);
+        setPage("work-orders");
+        return;
+      case "conflicts":
+        openInbox(null);
+        return;
+      case "notifications":
+        showNotifications();
+        return;
     }
   };
   const openTargetRef = useRef(openTarget);
   openTargetRef.current = openTarget;
+  const [pendingAsset, setPendingAsset] = useState<PendingAsset | null>(null);
+  const openAssetRef = useRef(assets.openAsset);
+  openAssetRef.current = assets.openAsset;
+  const assetsList =
+    assets.view === null ? "loading" : assets.view.ok ? "loaded" : "failed";
+  const locationsReady =
+    locations.state.siteId === site.id &&
+    locations.state.load.kind !== "loading";
+  const pendingAssetRow =
+    pendingAsset === null ? undefined : assets.tree.get(pendingAsset.id);
+  useEffect(() => {
+    if (pendingAsset === null) return;
+    const step = pendingAssetStep(pendingAsset, {
+      siteId: site.id,
+      onAssets: page === "assets",
+      list: assetsList,
+      locationsReady,
+      row: pendingAssetRow,
+    });
+    if (step.kind === "wait") return;
+    setPendingAsset(null);
+    if (step.kind === "open") openAssetRef.current(step.row);
+  }, [
+    pendingAsset,
+    site.id,
+    page,
+    assetsList,
+    locationsReady,
+    pendingAssetRow,
+  ]);
   // A record at another site opens once Hum has switched to that site.
   const [pendingRecord, setPendingRecord] = useState<{
     siteId: string;
@@ -652,7 +713,6 @@ export function Shell({
     notifications.markRead(row);
     setPanelOpen(false);
     const target = recordTarget(row);
-    if (!target) return;
     const elsewhere =
       row.site_id !== null &&
       row.site_id !== site.id &&
@@ -703,6 +763,35 @@ export function Shell({
       }),
     );
   };
+  // An email's link (#413, rule 8) opens its notification or the settings
+  // once, after sign-in; then the address is plain again.
+  const emailLinkRef = useRef(emailLink(window.location.search));
+  const openNotificationRef = useRef(openNotification);
+  openNotificationRef.current = openNotification;
+  const openNotificationsPageRef = useRef(openNotificationsPage);
+  openNotificationsPageRef.current = openNotificationsPage;
+  const openNotificationSettingsRef = useRef(
+    mayNotificationSettings ? openNotificationSettings : null,
+  );
+  openNotificationSettingsRef.current = mayNotificationSettings
+    ? openNotificationSettings
+    : null;
+  const notificationsApi = notificationsProp?.api;
+  useEffect(() => {
+    const link = emailLinkRef.current;
+    if (!link) return;
+    emailLinkRef.current = null;
+    window.history.replaceState(null, "", "/");
+    if (link.kind === "notification-settings") {
+      openNotificationSettingsRef.current?.();
+      return;
+    }
+    notificationsApi?.get(link.id).then((result) => {
+      if (result.ok) openNotificationRef.current(result.value);
+      else if (result.error.error === "not_found")
+        openNotificationsPageRef.current();
+    });
+  }, [notificationsApi]);
   const pressBell = () => {
     if (nav === "bar" || page === "notifications") openNotificationsPage();
     else setPanelOpen((open) => !open);
@@ -766,33 +855,39 @@ export function Shell({
       },
     });
   const flagsApi = flagsProp?.api;
-  const deliveryLogSite = useRef<string | null>(null);
-  deliveryLogSite.current = settings === "delivery-log" ? site.id : null;
-  const openDeliveryLogRecord = (target: DeliveryRecordTarget) => {
-    if (target.kind === "request") {
-      if (!workOrders?.triage || !mayHere(session, "triageRequests")) return;
-      setRequestsOpening(target.id);
-      setPage("work-orders");
-    } else if (target.kind === "equipment_flag") {
-      const flag =
-        flags.state.load.kind === "loaded" && flags.state.key === flags.scope
-          ? flags.state.load.view.flags.find((row) => row.id === target.id)
+  /** One flag by id; its list when Hum can't find it, if a list is given. */
+  const openFlagById = (id: string, list: "handle" | "yours" | null) => {
+    const flag =
+      flags.state.load.kind === "loaded" && flags.state.key === flags.scope
+        ? flags.state.load.view.flags.find((row) => row.id === id)
+        : undefined;
+    const show = (found: Flag) => {
+      setPage("assets");
+      openFlag(found);
+    };
+    const showList = () => {
+      if (list === null) return;
+      setPage("assets");
+      openFlagList(list);
+    };
+    if (flag) show(flag);
+    else if (flagsApi && sites.online) {
+      const startedAt = placeNow.current;
+      void flagsApi.list(site.id).then((result) => {
+        if (placeNow.current !== startedAt) return;
+        const found = result.ok
+          ? result.value.flags.find((row) => row.id === id)
           : undefined;
-      const show = (found: Flag) => {
-        setPage("assets");
-        openFlag(found);
-      };
-      if (flag) show(flag);
-      else if (flagsApi && sites.online) {
-        void flagsApi.list(site.id).then((result) => {
-          if (!result.ok || deliveryLogSite.current !== site.id) return;
-          const found = result.value.flags.find((row) => row.id === target.id);
-          if (found) show(found);
-        });
-      }
-    } else {
-      openTarget({ kind: target.kind, id: target.id });
-    }
+        if (found) show(found);
+        else showList();
+      });
+    } else showList();
+  };
+  const openDeliveryLogRecord = ({ kind, id }: DeliveryRecordTarget) => {
+    if (kind === "equipment_flag") openFlagById(id, null);
+    else if (kind !== "request") openTarget({ kind, id });
+    else if (workOrders?.triage && mayHere(session, "triageRequests"))
+      openTarget({ kind, id });
   };
   const flagPersonId = assetTypes.identity.personId;
   // One loader per asset and flags scope, so a re-render doesn't ask again

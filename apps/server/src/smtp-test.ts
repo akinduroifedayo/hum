@@ -78,6 +78,8 @@ export type MailSmtpSender = (message: {
   recipient: string;
   subject: string;
   text: string;
+  /** The same message as HTML; the text part stays for clients that show only text. */
+  html?: string;
   /** Ends the whole send, connection included, when it aborts. */
   signal: AbortSignal;
 }) => Promise<MailSendFailure | null>;
@@ -89,7 +91,15 @@ export type MailSmtpSender = (message: {
 export function createSmtpSender(
   resolveTarget: (host: string, port: number) => Promise<string | null>,
 ): MailSmtpSender {
-  return async ({ settings, password, recipient, subject, text, signal }) => {
+  return async ({
+    settings,
+    password,
+    recipient,
+    subject,
+    text,
+    html,
+    signal,
+  }) => {
     const target = await Promise.race([
       resolveTarget(settings.host, settings.port),
       new Promise<never>((_, reject) => {
@@ -132,6 +142,7 @@ export function createSmtpSender(
         to: { name: "", address: recipient },
         subject,
         text,
+        ...(html === undefined ? {} : { html }),
         signal,
       });
       return result.accepted.length === 1

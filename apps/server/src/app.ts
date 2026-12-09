@@ -3491,6 +3491,19 @@ export function createApp({
       return "error" in result ? answer(c, result) : c.json(result);
     });
 
+    // One notification, as its row in the list: an email's Open in Hum
+    // button names it, and the web opens its record after sign-in (rule 8).
+    app.get("/api/notifications/:id", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const id = c.req.param("id");
+      if (!UUID.test(id)) return c.json({ error: "not_found" }, 404);
+      const result = await notifications.get(who.identity.person_id, id);
+      if (result === null) return c.json({ error: "not_found" }, 404);
+      return "error" in result ? answer(c, result) : c.json(result);
+    });
+
     app.post("/api/notifications/read", async (c) => {
       const who = await identify(c);
       if (!who.ok) return deny(c, who.error, 401);

@@ -214,30 +214,10 @@
   color: var(--text-secondary);
 }
 
+/* The shared segmented control (primitives.css) draws the track and thumb. */
 .pw-backlog-tabs {
-  display: flex;
-  gap: var(--space-unit);
-  border: 0;
-  margin: 0;
-  padding: 0 var(--space-lg) var(--space-sm);
-}
-
-.pw-backlog-tab {
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  padding: 4px 8px;
-  cursor: pointer;
-}
-
-.pw-backlog-tab[aria-pressed="true"] {
-  background: var(--bg-sheet);
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-  font-weight: 600;
+  align-self: flex-start;
+  margin: 0 var(--space-lg) var(--space-sm);
 }
 
 .pw-backlog-search-wrap {

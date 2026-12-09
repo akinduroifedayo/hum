@@ -1688,7 +1688,7 @@ td.wo-muted {
 .triage-chip {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
+  min-height: 36px;
   padding: 0 var(--space-md);
   border: 0;
   border-radius: var(--radius-pill);

@@ -2,7 +2,6 @@ import {
   type MyNotificationSettings,
   type MySettingsInput,
   myNotificationDraft,
-  notificationChoicesForSave,
   notificationEventLabel,
   notificationQuietLine,
   notificationSettingChannels,
@@ -207,13 +206,7 @@ export function NotificationSettingsScreen({
         method: "PUT",
         secret: true,
         token,
-        body: {
-          ...editor.draft,
-          choices: notificationChoicesForSave(
-            editor.draft.choices,
-            editor.view.mail,
-          ),
-        },
+        body: editor.draft,
       },
       parseMyNotificationSettings,
     );

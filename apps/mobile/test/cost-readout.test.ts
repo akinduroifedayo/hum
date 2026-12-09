@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   correctionBody,
@@ -350,4 +351,48 @@ test("a line without receipt_media_id can't be corrected", () => {
     categoryKey: "hire",
     receiptId: "media-9",
   });
+});
+
+test("groups each ledger day in the shared inset section (#649)", () => {
+  const source = readFileSync(
+    new URL("../src/cost/CostReadout.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /import \{ Section \} from "\.\.\/asset-types\/ui";/);
+  assert.match(
+    source,
+    /<Section key=\{day\.day \|\| "all"\} title=\{day\.label \|\| undefined\}>\s*\{day\.lines\.map\(\(line\) => \(\s*<LineRow/,
+  );
+  // No hand-built day header: the Section draws it (uppercase on iOS).
+  assert.doesNotMatch(source, /\{day\.label\}/);
+  // Rows sit on the section's inset, like the shared InfoRow.
+  assert.match(
+    source,
+    /paddingHorizontal: spacing\.lg,\s*paddingVertical: spacing\.sm,/,
+  );
+});
+
+test("the asset roll-up ledger is one shared section, not a card in a card (#649)", () => {
+  const rollup = readFileSync(
+    new URL("../src/cost/AssetCostRollup.tsx", import.meta.url),
+    "utf8",
+  );
+  const details = readFileSync(
+    new URL("../src/assets/AssetDetails.tsx", import.meta.url),
+    "utf8",
+  );
+  // The details screen no longer wraps the roll-up (and its tiles) in a card.
+  assert.doesNotMatch(details, /<Section bare>\{cost\}<\/Section>/);
+  assert.match(details, /\{cost \?\? null\}/);
+  // The groups sit in one Section titled with the newest-first count.
+  assert.match(
+    rollup,
+    /<Section\s+title=\{t\("mobile\.cost\.rollup\.newestFirst",[\s\S]*?\}\)\}\s*>\s*\{view\.groups\.map\(\(group\) => \(\s*<GroupRow/,
+  );
+  assert.doesNotMatch(rollup, /accessibilityRole="header"/);
+  // Show more stays below the section.
+  assert.match(rollup, /<\/Section>\s*\{view\.more > 0 \?/);
+  // Rows take the section inset; child lines sit under the title text.
+  assert.match(rollup, /<View style=\{\{ paddingHorizontal: spacing\.lg \}\}>/);
+  assert.match(rollup, /paddingLeft: 24,\s*paddingBottom: spacing\.sm,/);
 });

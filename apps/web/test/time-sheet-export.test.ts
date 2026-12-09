@@ -194,6 +194,34 @@ test("on reconnect an unanswered press yields to a record that changed since the
   assert.equal(visibleExport(reconnected).record?.state, "expired");
 });
 
+test("a late answer clears Couldn't confirm, and the earlier strip stays away (#692)", () => {
+  // The hook's sequence: press over a finished strip, 15 seconds with no
+  // answer, then the press's answer arrives late.
+  const starting = pressOutcome(
+    receiveExport(emptyExport, earlier),
+    "starting",
+    repeat,
+  );
+  const unanswered = pressOutcome(starting, "unconfirmed", repeat);
+  assert.equal(visibleExport(unanswered).local?.kind, "unconfirmed");
+  assert.equal(pressable(unanswered), true);
+  // Accepted: the press's own record answers it and shows.
+  const own = { ...counting, pressId: repeat.pressId, version: "42" };
+  const accepted = receiveExport(unanswered, own);
+  assert.equal(accepted.local, null);
+  assert.equal(visibleExport(accepted).record, own);
+  assert.equal(pressable(accepted), false);
+  // A replay of the earlier record cannot bring back Couldn't confirm or the old strip.
+  assert.equal(receiveExport(accepted, earlier), accepted);
+  // Refused with the record the tab already holds: Couldn't start replaces
+  // Couldn't confirm, and the earlier strip stays hidden.
+  const sameRecord = receiveExport(unanswered, earlier);
+  assert.equal(sameRecord, unanswered);
+  const refused = visibleExport(pressOutcome(sameRecord, "refused", repeat));
+  assert.equal(refused.local?.kind, "refused");
+  assert.equal(refused.record, null);
+});
+
 test("with no press in this tab the record shows, and leaving the page drops the press (#692 step 3)", () => {
   const finished = receiveExport(emptyExport, earlier);
   assert.equal(visibleExport(finished).record, earlier);
