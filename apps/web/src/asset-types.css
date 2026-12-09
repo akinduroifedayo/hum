@@ -1415,6 +1415,11 @@ button.at-crumb {
     width: 100%;
     height: 44px;
   }
+  /* #745: column-reverse draws the highest order first, so the note (first in
+     the DOM) sits above Discard and Keep editing. DOM and Tab order stay put. */
+  .at-confirm-sheet .at-dialog-note {
+    order: 1;
+  }
   .at-confirm-sheet .at-dialog-note:empty {
     display: none;
   }
