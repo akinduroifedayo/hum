@@ -33,7 +33,7 @@ import {
 } from "../shell/layout.ts";
 import { BarPill, BarText } from "../shell/parts";
 import { syncPill } from "../shell/sync.ts";
-import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
+import { HumText, Inert, Press, useShell, useShellStatus } from "../shell/ui";
 import { type BackStep, backBarFit, backFace } from "./back-step.ts";
 import { bar, noConnection } from "./copy.ts";
 
@@ -159,9 +159,11 @@ export function BackControl({
  * the text size and the window width; it is drawn hidden with that key as its
  * React key, so new inputs mount it afresh and it reports again. The row is
  * keyed by the window width, which changes in the render after a resize,
- * before the row has reported its new width. A control (`slot`) is keyed by
- * the window width and text size and remounts on either, for the same reason.
- * A width not yet measured for its key is NaN.
+ * before the row has reported its new width. A control (`slot`) is measured
+ * through a hidden, inert copy keyed by the window width and text size, so
+ * the copy, never the live control, remounts on either: the control a
+ * screen reader or keyboard has focus on keeps its identity for the life of
+ * the bar. A width not yet measured for its key is NaN.
  */
 function useMeasured() {
   const { fontScale } = useShell();
@@ -179,12 +181,12 @@ function useMeasured() {
     key === null ? 0 : (seen[key] ?? Number.NaN);
   // i18n-ignore: a measurement key, not words
   const row = `row\u0000${window}`;
-  /** A control, measured as drawn: wrap it in this. */
+  /** A control's width, from `copy`: put the copy in a `MeasureLayer`. */
   const slot = (name: string) => {
     const key = words(name, "");
     return {
       width: width(key),
-      wrap: (control: React.ReactNode) =>
+      copy: (control: React.ReactNode) =>
         control ? (
           <View key={key} onLayout={on(key)}>
             {control}
@@ -201,7 +203,10 @@ function useMeasured() {
   };
 }
 
-/** Hidden, unread text at its natural width, in a bar's measuring layer. */
+/**
+ * A bar's measuring layer: hidden, unread text and inert copies of its
+ * controls, each at its natural width, that nothing can tap or focus.
+ */
 function MeasureLayer({ children }: { children: React.ReactNode }) {
   return (
     <View
@@ -210,7 +215,7 @@ function MeasureLayer({ children }: { children: React.ReactNode }) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {children}
+      <Inert>{children}</Inert>
     </View>
   );
 }
@@ -247,13 +252,13 @@ function pillMeasures(
 /**
  * The iOS back pill's step and the sync pill's fit for one bar (#717), from
  * what the bar measures (`backBarFit`): spread `row` on the bar row (whose
- * horizontal padding is `inset`), wrap the control after the sync pill (More,
- * an action) in `trailing`, and put `measure` anywhere in the row; hand
+ * horizontal padding is `inset`) and put `measure` anywhere in the row; hand
  * `step` to `BackControl` and `pill` to `BarPill`. The bar must be laid out
  * as back, title (or a fill), then an end slot of the sync pill and the
  * trailing control. `title` is the title as the bar shows it, or null; `lead`
- * and `endMin` are the leading and end slots' minimum widths; `trailing` says
- * whether there is a trailing control.
+ * and `endMin` are the leading and end slots' minimum widths; `trailing` is
+ * the control after the sync pill (More, an action), drawn as the bar draws
+ * it: it is measured through an inert copy, and the bar draws the live one.
  *
  * No step is chosen from a guess. Every width the fit reads (the row, the
  * trailing control, the parent's name, `Back`, the title, the pill with and
@@ -277,7 +282,7 @@ export function useBackStep({
   inset: number;
   /** The sync pill's words, with and without the suffix; null for none. */
   sync: { label: string; word: string } | null;
-  trailing: boolean;
+  trailing: React.ReactNode;
   lead?: number;
   endMin?: number;
 }) {
@@ -288,7 +293,6 @@ export function useBackStep({
       step: "parent" as BackStep,
       pill: null,
       row: { onLayout: undefined },
-      trailing: (control: React.ReactNode) => control,
       measure: null,
     };
   const end = m.slot("trailing");
@@ -349,13 +353,13 @@ export function useBackStep({
         </HumText>
       )}
       {pills.nodes}
+      {end.copy(trailing)}
     </MeasureLayer>
   );
   return {
     step: fit.step,
     pill: fit.pill,
     row: { onLayout: row.onLayout },
-    trailing: end.wrap,
     measure,
   };
 }
@@ -366,8 +370,9 @@ export function useBackStep({
  * measured width beside it; otherwise it drops its suffix, and if the title
  * still doesn't fit beside the state word, the title truncates. The pill
  * never goes icon-only (DESIGN.md › Sync pill at accessibility text sizes).
- * Spread `row` on the bar row (padding `inset`), wrap the leading control in
- * `lead` and the trailing one in `trailing`, and put `measure` in the row.
+ * Spread `row` on the bar row (padding `inset`) and put `measure` in the
+ * row; `lead` and `trailing` are the bar's controls, measured through inert
+ * copies while the bar draws the live ones.
  * Until every width is measured for the current inputs (`useMeasured`), the
  * pill shows its state word. `pill` is null off Android, or with no pill.
  */
@@ -381,8 +386,8 @@ export function useTitleFirst({
   title: string | null;
   inset: number;
   sync: { label: string; word: string } | null;
-  lead: boolean;
-  trailing: boolean;
+  lead: React.ReactNode;
+  trailing: React.ReactNode;
 }) {
   const { colors, platform, fontScale } = useShell();
   const m = useMeasured();
@@ -390,8 +395,6 @@ export function useTitleFirst({
     return {
       pill: null,
       row: { onLayout: undefined },
-      lead: (control: React.ReactNode) => control,
-      trailing: (control: React.ReactNode) => control,
       measure: null,
     };
   const start = m.slot("lead");
@@ -417,8 +420,6 @@ export function useTitleFirst({
   return {
     pill,
     row: { onLayout: row.onLayout },
-    lead: start.wrap,
-    trailing: end.wrap,
     measure: (
       <MeasureLayer>
         {key === null || title === null ? null : (
@@ -433,6 +434,8 @@ export function useTitleFirst({
           </HumText>
         )}
         {pills.nodes}
+        {start.copy(lead)}
+        {end.copy(trailing)}
       </MeasureLayer>
     ),
   };
@@ -595,22 +598,21 @@ function Bar({
   // The sync pill's suffix gives way first, then the back pill steps down,
   // and the title last (#717).
   const sync = layout ? syncPill(status.sync) : null;
+  const end = action ? (
+    <View style={[styles.actionSlot, layout && { minWidth: layout.action }]}>
+      <BarButton {...action} />
+    </View>
+  ) : (
+    trailing
+  );
   const fit = useBackStep({
     parent: back?.label,
     title: shown,
     inset: spacing.lg * 2, // styles.iosBar's padding
     sync,
-    trailing: Boolean(action ?? trailing),
+    trailing: end,
     lead: backBar.lead.minWidth,
     endMin: backBar.side.minWidth,
-  });
-  // Android: the title before the pill's suffix (#673).
-  const android = useTitleFirst({
-    title: shown,
-    inset: androidScreenBar.padX * 2,
-    sync,
-    lead: Boolean(back ?? dismiss ?? leading),
-    trailing: Boolean(action ?? trailing),
   });
   const start = back ? (
     <BackControl {...back} step={fit.step} />
@@ -619,16 +621,17 @@ function Bar({
   ) : (
     leading
   );
+  // Android: the title before the pill's suffix (#673).
+  const android = useTitleFirst({
+    title: shown,
+    inset: androidScreenBar.padX * 2,
+    sync,
+    lead: start,
+    trailing: end,
+  });
   // A sheet's title is `title-section` on both platforms (#655); a screen's
   // Android title is the top app bar's.
   const sheet = kind === "sheet";
-  const end = action ? (
-    <View style={[styles.actionSlot, layout && { minWidth: layout.action }]}>
-      <BarButton {...action} />
-    </View>
-  ) : (
-    trailing
-  );
   return (
     <View
       style={[
@@ -637,7 +640,7 @@ function Bar({
       ]}
       onLayout={fit.row.onLayout ?? android.row.onLayout}
     >
-      <View style={ios ? styles.iosLead : null}>{android.lead(start)}</View>
+      <View style={ios ? styles.iosLead : null}>{start}</View>
       {shown ? (
         <HumText
           type={ios || sheet ? "title-section" : "title-page"}
@@ -669,7 +672,7 @@ function Bar({
         {layout ? (
           <BarPill fit={fit.pill ?? android.pill ?? layout.pill} />
         ) : null}
-        {android.trailing(fit.trailing(end))}
+        {end}
       </View>
       {fit.measure}
       {android.measure}

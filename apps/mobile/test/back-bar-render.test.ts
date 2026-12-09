@@ -48,8 +48,11 @@ const screenBar = (back: string, title: string | null, w = world) =>
 
 const named = (type: unknown) =>
   typeof type === "function" ? type.name : String(type);
+/** The live `name` elements: not the hidden, inert copies a bar measures. */
 const parts = (d: Drawn, name: string) =>
-  d.parts.filter((p) => named(p.type) === name);
+  d.parts.filter(
+    (p) => named(p.type) === name && !p.path.includes("/MeasureLayer"),
+  );
 const one = (d: Drawn, name: string) => {
   const found = parts(d, name);
   assert.equal(found.length, 1, `one ${name}`);
@@ -317,5 +320,121 @@ describe("the bar refits on resize, and Android titles before the pill (#717 rou
       shown && shown.width >= natural(said, 1) - 0.5,
       `the title is whole: ${shown?.width} of ${natural(said, 1)}`,
     );
+  });
+});
+
+// #717 round 6: a resize or a new text size re-measures the controls without
+// remounting them. React keeps a host instance, and the screen reader's or
+// keyboard's focus on it, only while its key path stays the same.
+
+describe("the live controls keep their identity as the bar refits (#717 round 6)", () => {
+  /** Key paths of the live `name` controls. */
+  const live = (d: Drawn, name: string) => parts(d, name).map((p) => p.path);
+
+  /**
+   * Shows `bar` mounted at 650 wide and 1×, then narrowed to `narrow` and
+   * then at `scale`, and lists every frame whose live Back or More is not
+   * where it was (so would be a new host instance), or is past the bar.
+   */
+  function refit(
+    w: World,
+    narrow: number,
+    scale: number,
+    file: string,
+    name: string,
+    props: Parameters<ReturnType<typeof mount>["show"]>[0],
+    pad: number,
+  ) {
+    w.width = 650;
+    w.fontScale = 1;
+    const kept = mount(w, file, name);
+    const first = kept.show(props).at(-1) as Drawn;
+    const was = {
+      BackControl: live(first, "BackControl"),
+      MoreControl: live(first, "MoreControl"),
+    };
+    assert.equal(was.BackControl.length, 1, `${name}: one live Back`);
+    assert.equal(was.MoreControl.length, 1, `${name}: one live More`);
+    const out: string[] = [];
+    for (const [change, apply] of [
+      [`${650}→${narrow}`, () => (w.width = narrow)],
+      [`1×→${scale}×`, () => (w.fontScale = scale)],
+    ] as const) {
+      apply();
+      for (const [i, d] of kept.show(props).entries()) {
+        for (const [control, path] of Object.entries(was)) {
+          const now = live(d, control);
+          if (now.length !== 1 || now[0] !== path[0])
+            out.push(
+              `${name}, ${change}, frame ${i}: ${control} at ${now.join(" | ")}, was ${path[0]}`,
+            );
+        }
+        for (const o of outside(d, { start: pad, end: w.width - pad }))
+          out.push(`${name}, ${change}, frame ${i}: ${o}`);
+        // The copies it measures can't be tapped or focused.
+        for (const p of d.parts)
+          if (p.path.includes("/MeasureLayer") && p.type === "Press")
+            if (!p.path.includes("/Inert"))
+              out.push(`${name}, ${change}, frame ${i}: live copy ${p.path}`);
+      }
+    }
+    return out;
+  }
+
+  it("keeps the iPhone back pill and More when the window narrows 650→375pt and the text grows", () => {
+    const w: World = { ...world };
+    const out = [
+      ...refit(
+        w,
+        375,
+        1.15,
+        "locations/AssetsTab.tsx",
+        "LevelBar",
+        levelProps("Main Pump Bay"),
+        16,
+      ),
+      ...refit(
+        w,
+        375,
+        1.15,
+        "sites/ui.tsx",
+        "ScreenBar",
+        (component) => ({
+          kind: "screen",
+          title: "Alerts",
+          back: { label: "Main Pump Bay", onPress: noop },
+          trailing: h(component("MoreControl"), {
+            label: "More",
+            onPress: noop,
+          }),
+        }),
+        16,
+      ),
+    ];
+    assert.deepEqual(out, []);
+  });
+
+  it("keeps the Android back arrow and More when the window narrows 650→360dp and the text grows", () => {
+    const w: World = { ...world, platform: "android" };
+    const out = refit(
+      w,
+      360,
+      1.3,
+      "sites/ui.tsx",
+      "ScreenBar",
+      (component) => ({
+        kind: "screen",
+        title: t(
+          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.title",
+        ),
+        back: { label: "Work orders", onPress: noop },
+        trailing: h(component("MoreControl"), {
+          label: "More",
+          onPress: noop,
+        }),
+      }),
+      4,
+    );
+    assert.deepEqual(out, []);
   });
 });

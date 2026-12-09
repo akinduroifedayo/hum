@@ -108,7 +108,8 @@ function compiler(world: World, hooks: Hooks) {
     showFullLabel: undefined,
     spokenText: (s: unknown) => s,
     useState: hooks.useState,
-    useShell: () => shell,
+    // Read live, so a mounted bar sees the text size change.
+    useShell: () => ({ ...shell, fontScale: world.fontScale }),
     useShellStatus: () => ({ sync: world.sync }),
     useSafeWidth: () => world.width,
     useWindowDimensions: () => ({ width: world.width, height: 800 }),
@@ -119,6 +120,7 @@ function compiler(world: World, hooks: Hooks) {
     Pressable: "Pressable",
     HumText: "HumText",
     Icon: "Icon",
+    Inert: "Inert",
     StyleSheet: {
       absoluteFill: { position: "absolute", left: 0, top: 0 },
       hairlineWidth: 0.5,
@@ -176,6 +178,12 @@ export interface Drawn {
     node: Node;
     /** The nodes drawn inside it. */
     kids: Node[];
+    /**
+     * Where React would find it: each ancestor's type and its key, or its
+     * place among its siblings. React keeps an element's host instance (and
+     * a screen reader's focus on it) only while this stays the same.
+     */
+    path: string;
   }[];
 }
 
@@ -193,18 +201,41 @@ const words = (children: unknown): string =>
       ? String(children)
       : "";
 
-function draw(world: World, el: unknown, parts: Drawn["parts"]): Node[] {
-  if (Array.isArray(el)) return el.flatMap((e) => draw(world, e, parts));
+const typeName = (type: unknown) =>
+  typeof type === "function" ? type.name : String(type);
+
+function draw(
+  world: World,
+  el: unknown,
+  parts: Drawn["parts"],
+  at = "",
+): Node[] {
+  if (Array.isArray(el))
+    return el.flatMap((e, i) => {
+      const key =
+        e && typeof e === "object" && element in e
+          ? (e as Element).props.key
+          : undefined;
+      return draw(
+        world,
+        e,
+        parts,
+        `${at}[${key === undefined || key === null ? i : `key=${String(key)}`}]`,
+      );
+    });
   if (!el || typeof el !== "object" || !(element in el)) return [];
   const { type, props } = el as Element;
+  const path = `${at}/${typeName(type)}`;
   let inside: Node[] = [];
   const kids = () => {
-    inside = draw(world, props.children, parts);
+    inside = draw(world, props.children, parts, path);
     return inside;
   };
+  // A context provider: no host view of its own.
+  if (type === "Inert") return kids();
   let node: Node;
   if (typeof type === "function") {
-    const out = draw(world, type(props), parts);
+    const out = draw(world, type(props), parts, `${path}>`);
     assert.equal(out.length, 1, "a component draws one root");
     node = out[0] as Node;
   } else if (type === "View" || type === "Press" || type === "Pressable")
@@ -223,7 +254,7 @@ function draw(world: World, el: unknown, parts: Drawn["parts"]): Node[] {
       ...(props.lines ? { lines: 1 as const } : {}),
     }).node;
   } else assert.fail(`render-bar: no drawing for ${String(type)}`);
-  parts.push({ type, props, node, kids: inside });
+  parts.push({ type, props, node, kids: inside, path });
   return [node];
 }
 

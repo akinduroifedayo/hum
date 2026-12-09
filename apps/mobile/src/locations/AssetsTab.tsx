@@ -1229,6 +1229,9 @@ function LevelBar({
     actions: onActions !== undefined,
     pillLabel: sync.label,
   });
+  const more = onActions ? (
+    <MoreControl label={assetCopy.actions} onPress={onActions} />
+  ) : null;
   // iOS: the sync pill's suffix gives way first, then the back pill steps
   // down, so neither pushes More off the bar (#717).
   const fit = useBackStep({
@@ -1236,7 +1239,7 @@ function LevelBar({
     title: null,
     inset: 0,
     sync,
-    trailing: onActions !== undefined,
+    trailing: more,
   });
   return (
     <View style={styles.header}>
@@ -1245,11 +1248,7 @@ function LevelBar({
         <View style={styles.topRowFill} />
         <View style={styles.topRowEnd}>
           <BarPill fit={fit.pill ?? layout.pill} />
-          {onActions
-            ? fit.trailing(
-                <MoreControl label={assetCopy.actions} onPress={onActions} />,
-              )
-            : null}
+          {more}
         </View>
         {fit.measure}
       </View>
