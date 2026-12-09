@@ -410,9 +410,9 @@ describe("field stacks measure 6px end to end (#653)", () => {
 
   it("field help is 12px / 17px like the error line", () => {
     const help = read("primitives.css").match(/\n\.hum-field-help \{([^}]*)\}/);
-    assert.ok(help, ".hum-field-help exists");
-    assert.match(help[1], /font-size: var\(--helper-size\);/);
-    assert.match(help[1], /line-height: 17px;/);
+    const rule = help?.[1] ?? "";
+    assert.match(rule, /font-size: var\(--helper-size\);/);
+    assert.match(rule, /line-height: 17px;/);
   });
 
   it("settings and hold reason labels use hum-label", () => {
