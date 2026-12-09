@@ -32,7 +32,7 @@ export function createMailDispatcher({
 }: {
   pool: Pool;
   secretKey: Buffer;
-  maySend: (mail: DueMail, db: PoolClient) => Promise<boolean>;
+  maySend: (mail: DueMail, db: PoolClient, now: Date) => Promise<boolean>;
   send: MailSmtpSender;
   now?: () => Date;
 }) {
@@ -50,7 +50,7 @@ export function createMailDispatcher({
       for (const row of rows) {
         const claim = await withActor(pool, "mail", async ({ client }) => {
           await lockSiteMail(client, row.site_id);
-          if (await maySend(row, client))
+          if (await maySend(row, client, now()))
             return beginMailAttempt(client, row.site_id, row.id);
 
           // Keep any previous attempt visible, but clear the private queued message.

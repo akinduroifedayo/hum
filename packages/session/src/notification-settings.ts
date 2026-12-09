@@ -371,7 +371,11 @@ export interface NotificationSettingEvent {
   /** What this person gets now. */
   push: boolean;
   email: boolean;
-  /** What the site's default gives, for `Reset to site defaults`. */
+  /**
+   * What the site's default gives a person who hasn't chosen, for `Reset to
+   * site defaults` and the switches: due work's email is off until they
+   * turn it on themselves.
+   */
   site_push: boolean;
   site_email: boolean;
   /** The channels this person chose themselves; null follows the site. */

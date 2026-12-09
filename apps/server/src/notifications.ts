@@ -324,6 +324,35 @@ async function deliver(
     [event.id, personId],
   );
   if ((told.rowCount ?? 0) > 0) return null;
+  // Due work turning overdue in the same stretch (#748 round 4): the
+  // stretch's row takes the event, so its line reads Overdue. It keeps its
+  // place, read mark and count, and pushes nothing.
+  if (kind === "work_due") {
+    const same = await client.query<{ id: string }>(
+      `SELECT n.id FROM notification n
+       JOIN notification_item i ON i.notification_id = n.id
+       JOIN hum_event e ON e.id = i.event_id
+       WHERE n.person_id = $1 AND n.kind = 'work_due'
+         AND n.record_table = $2 AND n.record_id = $3
+         AND e.payload->>'shift_start' = $4
+       ORDER BY n.first_event_at DESC, n.id DESC LIMIT 1`,
+      [
+        personId,
+        event.record_table,
+        event.record_id,
+        String(event.payload.shift_start ?? ""),
+      ],
+    );
+    const row = same.rows[0];
+    if (row) {
+      await client.query(
+        `INSERT INTO notification_item (notification_id, event_id, person_id)
+         VALUES ($1, $2, $3) ON CONFLICT (event_id, person_id) DO NOTHING`,
+        [row.id, event.id, personId],
+      );
+      return { id: row.id, created: false };
+    }
+  }
   // A reminder neither joins another row nor takes others in: it keeps its
   // own push and email, and leaves alone when the order is done.
   const group = await client.query<{ id: string }>(
@@ -426,7 +455,12 @@ async function dispatchOne(
   // then off shift or quiet hours hold it in the inbox. An event that says
   // `push: false` is inbox only, with no push or email: another event of the
   // same batch carries its one push and email (work_due, rule 6).
-  const inboxOnly = event.payload.push === false;
+  // Due work whose shift has ended by the time it is dispatched is inbox
+  // only too (#748 round 4).
+  const inboxOnly =
+    event.payload.push === false ||
+    (typeof event.payload.shift_end === "string" &&
+      now.getTime() >= Date.parse(event.payload.shift_end));
   const decisions = await pushDecisions(
     client,
     kind,

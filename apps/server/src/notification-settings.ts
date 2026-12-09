@@ -145,7 +145,9 @@ export function createNotificationSettingsService({
         push: mine.push,
         email: mine.email,
         site_push: base.push,
-        site_email: hasMail && base.email,
+        // What they get without a choice of their own: due work emails
+        // only on their own choice (#748), whatever the site's default.
+        site_email: effectiveChannels(kind, {}, site.defaults, hasMail).email,
         chosen: chosen ? { ...chosen } : null,
       };
     });

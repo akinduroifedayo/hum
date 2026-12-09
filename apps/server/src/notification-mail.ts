@@ -12,6 +12,7 @@ import { enqueueMail, type MailMessage } from "./mail-delivery.ts";
 import type { DueMail } from "./mail-dispatch.ts";
 import { notificationEmail } from "./mail-templates.ts";
 import {
+  DUE_ROW_GONE,
   type NotificationView,
   notificationView,
 } from "./notification-inbox.ts";
@@ -184,13 +185,16 @@ function webUrl(publicUrl: string, query: Record<string, string>): string {
 /**
  * Asked again just before each send: the person may still read the record
  * (access ended or a role taken away means no, rule 7) and open it on web, still has email on
- * for the event and still signs in with the address it was queued for.
+ * for the event and still signs in with the address it was queued for. A
+ * due-work reminder also needs its row still in the inbox (not done, not
+ * superseded by a later shift's) and its shift not yet over (#748).
  * Invites and password resets belong to their own flows, which decide when
  * they queue one; this keeps the #684 behaviour of sending them as queued.
  */
 export async function mayEmail(
   mail: DueMail,
   db: PoolClient,
+  now: Date = new Date(),
 ): Promise<boolean> {
   if (mail.event === "invite" || mail.event === "password_reset") return true;
   const person = mail.recipient_person_id;
@@ -206,6 +210,17 @@ export async function mayEmail(
     !(await opensOnWeb(db, person, mail.record_table, mail.site_id))
   )
     return false;
+  if (mail.event === "work_due") {
+    const live = await db.query(
+      `SELECT 1 FROM notification n
+       WHERE n.id = $1 AND n.person_id = $2 AND NOT ${DUE_ROW_GONE}
+         AND EXISTS (SELECT 1 FROM notification_item i JOIN hum_event e ON e.id = i.event_id
+                     WHERE i.notification_id = n.id
+                       AND (e.payload->>'shift_end')::timestamptz > $3)`,
+      [mail.id, person, now],
+    );
+    if ((live.rowCount ?? 0) === 0) return false;
+  }
   const to = await emailRecipients(db, mail.event, mail.site_id, [person]);
   return to.get(person) === mail.recipient_address;
 }
