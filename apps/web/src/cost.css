@@ -433,20 +433,7 @@ button.cost-tile:focus-visible {
   margin-top: calc(var(--space-unit) / 2);
   color: var(--text-secondary);
 }
-.asset-cost-wo {
-  padding: 0 var(--space-unit);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  background: var(--bg-sheet);
-  color: var(--text-primary);
-  font: inherit;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.asset-cost-group-toggle:focus-visible,
-.asset-cost-wo:focus-visible {
+.asset-cost-group-toggle:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
