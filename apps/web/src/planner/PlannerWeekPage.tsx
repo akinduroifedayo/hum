@@ -683,7 +683,7 @@ export function PlannerWeekPage({
           </button>
         ) : null}
       </div>
-      <fieldset className="pw-backlog-tabs">
+      <fieldset className="hum-segmented pw-backlog-tabs">
         <legend className="sr-only">
           {t("web.planner.PlannerWeekPage.PlannerWeekPage.backlogPanel.2")}
         </legend>
@@ -697,7 +697,6 @@ export function PlannerWeekPage({
           <button
             key={val}
             type="button"
-            className="pw-backlog-tab"
             aria-pressed={readinessFilter === val}
             onClick={() => setReadinessFilter(val)}
           >
