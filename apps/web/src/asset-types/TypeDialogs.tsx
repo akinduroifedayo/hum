@@ -824,6 +824,9 @@ function FieldDialog({
                     />
                     <Icon id={kindIcons[k]} size={14} />
                     {fieldKindLabels[k]}
+                    <span className="at-kind-check">
+                      <Icon id="check" size={14} />
+                    </span>
                   </label>
                 ))}
               </div>
