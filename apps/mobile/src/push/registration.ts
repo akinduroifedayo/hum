@@ -41,6 +41,11 @@ export interface RegistrationState {
   phase: Phase;
   /** What the server last accepted from this session, or in flight. */
   sent: DeviceRegistration | null;
+  /**
+   * A newer token the provider handed over while `sent` was in flight,
+   * registered when it ends: one register at a time, the latest last.
+   */
+  next: DeviceRegistration | null;
 }
 
 export type RegistrationEvent =
@@ -72,7 +77,7 @@ export interface Step {
 }
 
 export function initialRegistration(platform: PushPlatform): RegistrationState {
-  return { platform, phase: "idle", sent: null };
+  return { platform, phase: "idle", sent: null, next: null };
 }
 
 /** Modes that never register. */
@@ -117,7 +122,7 @@ function to(
 
 function register(state: RegistrationState, body: DeviceRegistration): Step {
   return {
-    state: { ...state, phase: "registering", sent: body },
+    state: { ...state, phase: "registering", sent: body, next: null },
     effects: [{ kind: "set_wake_access" }, { kind: "register", body }],
   };
 }
@@ -162,28 +167,33 @@ const HANDLERS: Handlers = {
       : register(state, body);
   },
   token_changed: (state, event) => {
-    if (state.phase !== "registered" && state.phase !== "unavailable")
-      return stay(state);
     const body: DeviceRegistration = {
       platform: state.platform,
       token: event.token,
       sealed_key: event.sealedKey,
     };
-    return sameRegistration(state.sent, body)
-      ? stay(state)
-      : register(state, body);
+    const fresh = !sameRegistration(state.sent, body);
+    if (state.phase === "registering")
+      return stay({ ...state, next: fresh ? body : null });
+    if (state.phase !== "registered" && state.phase !== "unavailable")
+      return stay(state);
+    return fresh ? register(state, body) : stay(state);
   },
   register_done: (state, event) => {
     if (state.phase !== "registering") return stay(state);
-    return event.ok
-      ? to(state, "registered")
-      : { state: { ...state, phase: "idle", sent: null }, effects: [] };
+    // A failed register drops `next` too: the next start reads the token.
+    if (!event.ok)
+      return {
+        state: { ...state, phase: "idle", sent: null, next: null },
+        effects: [],
+      };
+    return state.next ? register(state, state.next) : to(state, "registered");
   },
   signed_out: (state) =>
     state.phase === "signed_out"
       ? stay(state)
       : {
-          state: { ...state, phase: "signed_out", sent: null },
+          state: { ...state, phase: "signed_out", sent: null, next: null },
           effects: [{ kind: "unregister" }, { kind: "clear_wake_access" }],
         },
 };

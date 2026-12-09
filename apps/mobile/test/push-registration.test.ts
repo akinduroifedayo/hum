@@ -143,6 +143,58 @@ describe("push registration", () => {
     ]);
   });
 
+  describe("a token change while a register is in flight", () => {
+    const registering = run(toRegistered.slice(0, 4)).state;
+    const changed = (token: string): RegistrationEvent => ({
+      kind: "token_changed",
+      token,
+      sealedKey: KEY,
+    });
+    const done: RegistrationEvent = { kind: "register_done", ok: true };
+    const posted = (effects: RegistrationEffect[]) =>
+      effects.flatMap((e) => (e.kind === "register" ? [e.body.token] : []));
+
+    it("registers the new token once the first register ends", () => {
+      const rotated = run([changed("apns-token-2")], registering);
+      assert.deepEqual(posted(rotated.effects), [], "one register at a time");
+      const first = run([done], rotated.state);
+      assert.deepEqual(posted(first.effects), ["apns-token-2"]);
+      const second = run([done], first.state);
+      assert.equal(second.state.phase, "registered");
+      assert.deepEqual(second.state.sent, {
+        platform: "ios",
+        token: "apns-token-2",
+        sealed_key: KEY,
+      });
+    });
+
+    it("sends nothing more when the token changes back", () => {
+      const { state, effects } = run(
+        [changed("apns-token-2"), changed("apns-token-1"), done],
+        registering,
+      );
+      assert.deepEqual(posted(effects), []);
+      assert.equal(state.phase, "registered");
+      assert.equal(state.sent?.token, "apns-token-1");
+    });
+
+    it("registers only the latest of several changes", () => {
+      const rotated = run(
+        [
+          changed("apns-token-2"),
+          changed("apns-token-3"),
+          changed("apns-token-4"),
+        ],
+        registering,
+      );
+      assert.deepEqual(posted(rotated.effects), []);
+      const { state, effects } = run([done, done], rotated.state);
+      assert.deepEqual(posted(effects), ["apns-token-4"]);
+      assert.equal(state.phase, "registered");
+      assert.equal(state.sent?.token, "apns-token-4");
+    });
+  });
+
   it("ignores a token change that brings the same token", () => {
     const registered = run(toRegistered).state;
     const { effects } = run(
