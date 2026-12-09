@@ -14,6 +14,7 @@ const script = path.join(
 const hoursAgo = (hours) => new Date(Date.now() - hours * 3_600_000);
 const mainSha = "c4b0672d52ab06108fa28355d799f6d035332d21";
 const oldSha = "577945103ccbd6ac80cabe8a422c6129dd973e5c";
+const prHead = "9d1e2f30a4b5c6d7e8f90a1b2c3d4e5f60718293";
 
 function freshRoot(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "hum-lock-"));
@@ -30,6 +31,12 @@ function freshRoot(t) {
     const pages = (rows) => console.log(JSON.stringify(args.includes("--slurp") ? [rows] : rows));
     switch (path.basename(command)) {
       case "git": {
+        if (args.includes("rev-parse")) {
+          // Only the script's own checkout counts.
+          if (args[args.indexOf("-C") + 1] !== process.env.TEST_SCRIPT_DIR) process.exit(128);
+          console.log(process.env.TEST_CHECKOUT_SHA ?? "${mainSha}");
+          break;
+        }
         const moved = path.join(process.env.HUM_LOCK_DIR, "main-moved");
         const sha = fs.existsSync(moved) ? "${oldSha}" : "${mainSha}";
         if (process.env.TEST_MAIN_MOVES === "1") {
@@ -40,13 +47,27 @@ function freshRoot(t) {
       }
       case "gh":
         if (process.env.TEST_GH_DOWN === "1") process.exit(1);
-        if (args.some((arg) => arg.includes("/commits/"))) {
+        const endpoint = args.find((arg) => arg.startsWith("repos/"));
+        const pull = endpoint.match(/\\/pulls\\/(\\d+)$/);
+        if (endpoint.includes("/commits/")) {
           pages([{
             number: 585,
             base: { ref: "main" },
             merged_at: "2026-12-09T01:54:25Z",
             merge_commit_sha: process.env.TEST_MERGE_SHA ?? "${mainSha}",
           }]);
+        } else if (pull) {
+          console.log(JSON.stringify({
+            number: Number(pull[1]),
+            state: process.env.TEST_PR_STATE ?? "open",
+            base: { ref: "main" },
+            head: { sha: "${prHead}" },
+          }));
+        } else if (!endpoint.includes("/issues/585/")) {
+          pages(JSON.parse(process.env.TEST_PR_COMMENTS ?? "null") ?? [
+            { body: "**Gate PASS** · \`${prHead}\` · full: ran it. Exit 0." },
+            { body: "PASS · ${prHead.slice(0, 7)} · claude-opus-5-5" },
+          ]);
         } else {
           const receipt = process.env.TEST_RECEIPT ?? "${mainSha}";
           pages(receipt ? [{
@@ -91,6 +112,7 @@ function run(root, args, overrides) {
         HUM_LOCK_DIR: root,
         HUM_LOCK_POLL_MS: "50",
         HUM_SLOT_COMMAND: path.join(bin, "slot"),
+        TEST_SCRIPT_DIR: path.dirname(script),
         ...overrides,
       },
     });
@@ -390,6 +412,188 @@ test("a holder cannot refresh the merge lock if main becomes ungated", async (t)
   assert.deepEqual(readHolder(root), original);
 });
 
+// main went red: the PR that fixes it can't wait for a PASS receipt (#755).
+const red = {
+  TEST_RECEIPT_BODY: `**Post-merge main gate FAILED** · \`${mainSha}\` · see the gate log.`,
+};
+const fixRed = (pr, failed = mainSha) => [
+  "acquire",
+  "merge",
+  `builder-${pr}`,
+  "--fix-red",
+  failed,
+  "--pr",
+  String(pr),
+];
+const claimFile = (root, sha = mainSha) =>
+  path.join(root, `fix-red-${sha}.json`);
+const prComments = (...bodies) =>
+  JSON.stringify(bodies.map((body) => ({ body })));
+const gatePass = (sha) => `**Gate PASS** · \`${sha}\` · full: ran it. Exit 0.`;
+
+test("a fix-for-red merge is allowed on a FAIL receipt and recorded", async (t) => {
+  const root = freshRoot(t);
+  const got = await run(root, fixRed(790), red);
+  assert.equal(got.code, 0, got.stdout);
+  assert.match(
+    got.stdout,
+    /merge: acquired by builder-790 \(fix-for-red of c4b0672, PR #790\)/,
+  );
+  assert.deepEqual(readHolder(root).fixRed, { failedSha: mainSha, pr: 790 });
+  assert.equal(JSON.parse(fs.readFileSync(claimFile(root), "utf8")).pr, 790);
+  const status = await run(root, ["status"]);
+  assert.match(
+    status.stdout,
+    /merge: held by builder-790.*fix-for-red of c4b0672, PR #790/,
+  );
+  const json = JSON.parse((await run(root, ["status", "--json"])).stdout);
+  assert.deepEqual(json[0].fixRed, { failedSha: mainSha, pr: 790 });
+
+  // The plain FAIL shape, without bold or backticks, counts too.
+  await run(root, ["release", "merge", "builder-790"]);
+  const plain = await run(root, fixRed(790), {
+    TEST_RECEIPT_BODY: `Post-merge main gate FAIL ${mainSha}`,
+  });
+  assert.equal(plain.code, 0, plain.stdout);
+});
+
+test("fix-for-red is refused without a FAIL receipt or on a stale SHA", async (t) => {
+  const root = freshRoot(t);
+  for (const [args, overrides, why] of [
+    [fixRed(790), {}, "PASS receipt only"],
+    [fixRed(790), { TEST_RECEIPT: "" }, "no receipt"],
+    [fixRed(790), { ...red, TEST_MERGE_SHA: oldSha }, "FAIL on another PR"],
+    [fixRed(790, oldSha), red, "failed SHA is not origin/main"],
+    [
+      fixRed(790),
+      { TEST_RECEIPT_BODY: `**Post-merge main gate FAILED** · \`${oldSha}\`` },
+      "FAIL names another SHA",
+    ],
+  ]) {
+    const result = await run(root, args, overrides);
+    assert.equal(result.code, 1, `${why}: ${result.stdout}`);
+    assert.match(result.stdout, /merge lock refused/, why);
+    assert.equal(fs.existsSync(path.join(root, "merge")), false, why);
+    assert.equal(fs.existsSync(claimFile(root)), false, why);
+    assert.equal(fs.existsSync(claimFile(root, oldSha)), false, why);
+  }
+});
+
+test("fix-for-red is refused without a PR gate PASS on the PR's head", async (t) => {
+  const root = freshRoot(t);
+  const verifierPass = `PASS · ${prHead.slice(0, 7)} · claude-opus-5-5`;
+  for (const [comments, why] of [
+    [prComments(verifierPass), "no gate PASS"],
+    [prComments(gatePass(oldSha), verifierPass), "gate PASS on an older head"],
+    [
+      prComments(
+        `**Gate FAIL** · \`${prHead}\` · full: pnpm test`,
+        verifierPass,
+      ),
+      "gate FAIL",
+    ],
+  ]) {
+    const result = await run(root, fixRed(790), {
+      ...red,
+      TEST_PR_COMMENTS: comments,
+    });
+    assert.equal(result.code, 1, `${why}: ${result.stdout}`);
+    assert.match(result.stdout, /Gate PASS/, why);
+    assert.equal(fs.existsSync(path.join(root, "merge")), false, why);
+    assert.equal(fs.existsSync(claimFile(root)), false, why);
+  }
+  const closed = await run(root, fixRed(790), {
+    ...red,
+    TEST_PR_STATE: "closed",
+  });
+  assert.equal(closed.code, 1, closed.stdout);
+  assert.equal(fs.existsSync(claimFile(root)), false);
+});
+
+test("fix-for-red is refused without an independent PASS on the PR's head", async (t) => {
+  const root = freshRoot(t);
+  const gate = gatePass(prHead);
+  for (const [comments, why] of [
+    [prComments(gate), "no verdict"],
+    [prComments(gate, `PASS · ${oldSha.slice(0, 7)}`), "PASS on an older head"],
+    [prComments(gate, `FAIL · ${prHead.slice(0, 7)}`), "FAIL at the head"],
+    [
+      prComments(
+        gate,
+        `PASS · ${prHead.slice(0, 7)}`,
+        `FAIL · ${prHead.slice(0, 7)} · found a regression`,
+      ),
+      "latest verdict at the head is FAIL",
+    ],
+  ]) {
+    const result = await run(root, fixRed(790), {
+      ...red,
+      TEST_PR_COMMENTS: comments,
+    });
+    assert.equal(result.code, 1, `${why}: ${result.stdout}`);
+    assert.match(result.stdout, /independent PASS/, why);
+    assert.equal(fs.existsSync(path.join(root, "merge")), false, why);
+    assert.equal(fs.existsSync(claimFile(root)), false, why);
+  }
+});
+
+test("one fix-for-red merge per failed SHA; the same PR may retry", async (t) => {
+  const root = freshRoot(t);
+  assert.equal((await run(root, fixRed(790), red)).code, 0);
+  await run(root, ["release", "merge", "builder-790"]);
+
+  const retry = await run(root, fixRed(790), red);
+  assert.equal(retry.code, 0, retry.stdout);
+  await run(root, ["release", "merge", "builder-790"]);
+
+  const second = await run(root, fixRed(791), red);
+  assert.equal(second.code, 1, second.stdout);
+  assert.match(second.stdout, /PR #790/);
+  assert.equal(fs.existsSync(path.join(root, "merge")), false);
+  assert.equal(JSON.parse(fs.readFileSync(claimFile(root), "utf8")).pr, 790);
+});
+
+test("a fix-for-red claim is given back when main moves during verification", async (t) => {
+  const root = freshRoot(t);
+  const result = await run(root, fixRed(790), {
+    ...red,
+    TEST_MAIN_MOVES_IN_SLOT_CHECK: "1",
+  });
+  assert.equal(result.code, 1, result.stdout);
+  assert.match(result.stdout, /origin\/main changed/);
+  assert.equal(fs.existsSync(claimFile(root)), false);
+  assert.equal(fs.existsSync(path.join(root, "merge")), false);
+});
+
+test("the merge lock refuses a checkout that isn't current origin/main", async (t) => {
+  const root = freshRoot(t);
+  const stale = { TEST_CHECKOUT_SHA: oldSha };
+  for (const args of [
+    ["acquire", "merge", "A"],
+    ["acquire", "merge", "A", "--main-gated", mainSha],
+    ["wait", "merge", "A", "--timeout-min", "0"],
+    fixRed(790),
+  ]) {
+    const result = await run(root, args, { ...red, ...stale });
+    assert.equal(result.code, 1, `${args.join(" ")}: ${result.stdout}`);
+    assert.match(result.stdout, /git checkout -q --detach origin\/main/);
+    assert.equal(fs.existsSync(path.join(root, "merge")), false);
+    assert.equal(fs.existsSync(claimFile(root)), false);
+  }
+
+  // A trap's release and the device lock work from any checkout.
+  assert.equal((await run(root, ["acquire", "merge", "A"])).code, 0);
+  assert.equal((await run(root, ["release", "merge", "A"], stale)).code, 0);
+  const device = await run(
+    root,
+    ["acquire", "device", "D", "--pid", String(process.pid)],
+    stale,
+  );
+  assert.equal(device.code, 0, device.stdout);
+  assert.equal((await run(root, ["release", "device", "D"], stale)).code, 0);
+  assert.match((await run(root, ["status"], stale)).stdout, /merge: free/);
+});
+
 test("bad arguments print usage and exit 2", async (t) => {
   const root = freshRoot(t);
   for (const args of [
@@ -399,6 +603,16 @@ test("bad arguments print usage and exit 2", async (t) => {
     ["acquire", "merge", ""],
     ["acquire", "merge", "A", "--pid", "x"],
     ["wait", "merge", "A", "--timeout-min"],
+    ["acquire", "merge", "A", "--fix-red", mainSha],
+    ["acquire", "merge", "A", "--pr", "790"],
+    ["acquire", "merge", "A", "--fix-red", mainSha.slice(0, 7), "--pr", "790"],
+    ["acquire", "merge", "A", "--fix-red", mainSha, "--pr", "x"],
+    ["acquire", "merge", "A", "--fix-red", mainSha, "--pr", "0"],
+    [...fixRed(790), "--main-gated", mainSha],
+    ["acquire", "device", "A", "--fix-red", mainSha, "--pr", "790"],
+    ["release", "merge", "A", "--fix-red", mainSha, "--pr", "790"],
+    ["status", "--fix-red", mainSha, "--pr", "790"],
+    ["acquire", "merge", "A", "--fix-red"],
   ]) {
     const result = await run(root, args);
     assert.equal(result.code, 2, args.join(" "));
