@@ -331,12 +331,19 @@ test("status shows free locks, holder details and matching JSON", async (t) => {
   assert.equal(free.code, 0);
   assert.equal(free.stdout, "merge: free\ndevice: free\n");
 
-  await run(root, ["acquire", "device", "hum#301 device run", "--pid", "4242"]);
+  // A live pid: a dead one would be breakable at once.
+  await run(root, [
+    "acquire",
+    "device",
+    "hum#301 device run",
+    "--pid",
+    String(process.pid),
+  ]);
   const held = await run(root, ["status"]);
   assert.match(
     held.stdout,
     new RegExp(
-      `device: held by hum#301 device run \\(pid 4242 on ${os.hostname().replace(/\./g, "\\.")}\\) since \\S+, 0m, stale after 60m`,
+      `device: held by hum#301 device run \\(pid ${process.pid} on ${os.hostname().replace(/\./g, "\\.")}\\) since \\S+, 0m, stale after 60m`,
     ),
   );
   assert.match(held.stdout, /^merge: free$/m);
@@ -348,7 +355,7 @@ test("status shows free locks, holder details and matching JSON", async (t) => {
     name: "device",
     state: "held",
     holder: "hum#301 device run",
-    pid: 4242,
+    pid: process.pid,
     host: os.hostname(),
     acquiredAt: record.acquiredAt,
     ageMin: 0,
