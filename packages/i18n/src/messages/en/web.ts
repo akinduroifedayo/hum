@@ -4793,6 +4793,50 @@ export const web = {
   "web.cost.timeSaveFailed": "The correction didn’t save. Try again.",
   "web.labour.title": "Labour and cost",
   "web.labour.export": "Export time sheets",
+  "web.labour.exportAccessLost": "You no longer have access to time sheets.",
+  "web.labour.exportStartingChip": "Starting export…",
+  "web.labour.exportPreparingChip": "Preparing export…",
+  "web.labour.exportStartingTitle": "Starting your export",
+  "web.labour.exportStartingBody": "Hum is counting the entries.",
+  "web.labour.exportPreparingTitle":
+    "Preparing your export of {entries} time entries",
+  "web.labour.exportPreparingBody":
+    "Started {time}. You can keep working or leave this page; we’ll tell you when it’s ready.",
+  "web.labour.exportReadyTitle": "Your export is ready",
+  "web.labour.exportReadyBody": {
+    one: "{entries} entry · CSV · {time}",
+    other: "{entries} entries · CSV · {time}",
+  },
+  "web.labour.exportReadyToast": "Time sheet export is ready",
+  "web.labour.exportDownload": "Download",
+  "web.labour.exportDownloadCsv": "Download CSV",
+  "web.labour.exportDownloadAgain": "Download again",
+  "web.labour.exportDownloadOffline": "Download when you’re back online",
+  "web.labour.exportDownloadFailed": "The download didn’t start. Try again.",
+  "web.labour.exportEmptyTitle": "Nothing to export",
+  "web.labour.exportEmptyPeople":
+    "No time logged by these people in this period.",
+  "web.labour.exportEmptySite": "No time logged at {site} in this period.",
+  "web.labour.exportChange": "Change export",
+  "web.labour.exportFailedTitle": "Couldn’t prepare the export",
+  "web.labour.exportFailedBody":
+    "Nothing was lost; every time entry is still kept.",
+  "web.labour.exportExpiredTitle": "This download has expired",
+  "web.labour.exportExpiredBody":
+    "Prepare it again with the same people and period.",
+  "web.labour.exportPrepareAgain": "Prepare again",
+  "web.labour.exportRefusedTitle":
+    "Another of your time sheet exports is still running",
+  "web.labour.exportRefusedBody": "Try again when it’s done.",
+  "web.labour.exportUnconfirmedTitle": "Couldn’t confirm the export started",
+  "web.labour.exportUnconfirmedBody":
+    "It may already be running. Nothing was lost.",
+  "web.labour.exportCountingNote": "Counting entries…",
+  "web.labour.exportNeedsConnection":
+    "Exporting time sheets needs a connection.",
+  "web.labour.exportPrepareEntries": "Prepare {entries} entries",
+  "web.labour.exportLargeHelp":
+    "This is a large export, so Hum prepares it in the background. You can keep working or leave this page; you’ll get a download link here when the file is ready. Time entries stay in Hum after you export.",
   "web.labour.siteDefault": "Site default rate",
   "web.labour.guestDefault": "Default guest rate",
   "web.labour.otherCategories": "Other cost categories",

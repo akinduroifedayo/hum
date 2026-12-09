@@ -14,6 +14,7 @@ import {
 } from "@hum/session";
 import {
   cloneElement,
+  type FocusEventHandler,
   type ReactElement,
   type ReactNode,
   useCallback,
@@ -24,16 +25,10 @@ import {
   useState,
 } from "react";
 import { Modal } from "../asset-types/TypeDialogs.tsx";
-import { saveFile } from "../audit/useAuditExport.ts";
-import {
-  createLabourApi,
-  type SiteLabour,
-  type TimeSheetScope,
-} from "../labour-api.ts";
+import { createLabourApi, type SiteLabour } from "../labour-api.ts";
 import {
   calendarWeekEnding,
   categoryInput,
-  type ExportCount,
   exportAction,
   labourInput,
   labourPermissions,
@@ -44,6 +39,13 @@ import {
 } from "../labour-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { copy } from "../shell-model.ts";
+import type { TimeSheetSelection } from "../time-sheet-export-api.ts";
+import { exportAnnouncement } from "../time-sheet-export-model.ts";
+import {
+  exportStripCopy,
+  TimeSheetExportStrip,
+} from "./TimeSheetExportStrip.tsx";
+import type { TimeSheetExports } from "./useTimeSheetExport.ts";
 import "./labour-settings.css";
 
 const api = createLabourApi();
@@ -69,7 +71,7 @@ type Draft =
   | { kind: "time"; category: TimeCategoryInput }
   | { kind: "other"; category: Omit<TimeCategoryInput, "multiplier"> }
   | { kind: "visibility"; open: boolean }
-  | { kind: "export"; scope: TimeSheetScope };
+  | { kind: "export"; scope: TimeSheetSelection };
 
 function Button({
   children,
@@ -160,6 +162,7 @@ function errorCode(error: { error: string; status?: number }): string {
 
 export function LabourSettingsPage({
   session,
+  exports,
   narrow,
   online,
   locale,
@@ -167,6 +170,7 @@ export function LabourSettingsPage({
   onAccessChange,
 }: {
   session: Session;
+  exports: TimeSheetExports;
   narrow: boolean;
   online: boolean;
   locale: string;
@@ -246,6 +250,98 @@ export function LabourSettingsPage({
 
   const data = permissions.read && !blocked ? saved : null;
   const today = data ? dayIn(data.time_zone, new Date()) : "";
+  const strip = exportStripCopy(
+    exports.view,
+    site.name,
+    site.time_zone,
+    locale,
+  );
+  const exportOpen = draft?.kind === "export" && !exports.lost && canRead;
+  const stripTitle = useRef<HTMLParagraphElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const exportTrigger = useRef<HTMLButtonElement | null>(null);
+  const exportFocus = useRef<HTMLElement | null>(null);
+  const nextFocus = useRef<"press" | "strip" | "trigger" | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+
+  const trackExportFocus: {
+    onFocus: FocusEventHandler<HTMLElement>;
+    onBlur: FocusEventHandler<HTMLElement>;
+  } = {
+    onFocus: (event) => {
+      exportFocus.current = event.currentTarget;
+    },
+    onBlur: (event) => {
+      if (event.relatedTarget) exportFocus.current = null;
+    },
+  };
+
+  function openExport(
+    selection: TimeSheetSelection,
+    trigger: HTMLButtonElement,
+  ) {
+    exportTrigger.current = trigger;
+    setDraft({
+      kind: "export",
+      scope: {
+        from: selection.from,
+        to: selection.to,
+        people: selection.people,
+      },
+    });
+  }
+
+  function closeExport(focus: "press" | "trigger") {
+    nextFocus.current = focus;
+    setDraft(null);
+  }
+
+  const stripTitleText = strip?.title ?? "";
+  const downloadFailed = exports.view.downloadFailed;
+  // What the page shows on arrival isn't a change, so it isn't spoken.
+  const spoken = useRef({ title: stripTitleText, failed: downloadFailed });
+  const accessLost = exports.lost || !canRead;
+  useLayoutEffect(() => {
+    if (accessLost) {
+      if (exportFocus.current || draft?.kind === "export")
+        heading.current?.focus();
+      if (draft?.kind === "export") setDraft(null);
+      spoken.current = { title: "", failed: false };
+      setAnnouncement("");
+      return;
+    }
+    if (exportOpen) return;
+    const focused = exportFocus.current;
+    const focusRemoved =
+      focused &&
+      !focused.isConnected &&
+      document.activeElement === document.body;
+    const pressed = nextFocus.current === "press";
+    let target: HTMLElement | null = null;
+    if (nextFocus.current === "trigger" && exportTrigger.current?.isConnected)
+      target = exportTrigger.current;
+    else if (nextFocus.current || focusRemoved)
+      target = stripTitle.current ?? heading.current;
+    nextFocus.current = null;
+    target?.focus();
+    const was = spoken.current;
+    spoken.current = { title: stripTitleText, failed: downloadFailed };
+    const said = exportAnnouncement(was, spoken.current, {
+      pressed,
+      titleFocused: target !== null && target === stripTitle.current,
+      failureText: t("web.labour.exportDownloadFailed"),
+    });
+    if (said !== null) setAnnouncement(said);
+  }, [
+    accessLost,
+    draft,
+    exportOpen,
+    downloadFailed,
+    stripTitleText,
+    online,
+    exports.available,
+  ]);
+
   const edit = permissions.edit && !loading;
   const money = (rate: string) =>
     new Intl.NumberFormat(locale, {
@@ -390,33 +486,59 @@ export function LabourSettingsPage({
           </li>
           <li aria-current="page">{title()}</li>
         </ol>
-        {data && permissions.export ? (
-          <Button
-            onClick={() =>
-              setDraft({
-                kind: "export",
-                scope: {
+        <div className="sr-only" aria-live="polite" aria-atomic="true">
+          {announcement}
+        </div>
+        {strip?.chip ? (
+          <span className="audit-preparing">
+            <span className="audit-ring" aria-hidden="true" />
+            {strip.chip}
+          </span>
+        ) : data && permissions.export && !exports.lost && exports.available ? (
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary audit-export-button"
+            {...trackExportFocus}
+            onClick={(event) =>
+              openExport(
+                {
                   from: calendarWeekEnding(today),
                   to: today,
-                  person: null,
+                  people: "everyone",
                 },
-              })
+                event.currentTarget,
+              )
             }
           >
             <Icon id="download" size={16} />
             {exportTitle()}
-          </Button>
+          </button>
         ) : null}
       </header>
       <div className="labour-body">
-        <h1 className="hum-type-title-page">{title()}</h1>
+        <h1 className="hum-type-title-page" tabIndex={-1} ref={heading}>
+          {title()}
+        </h1>
+        {strip ? (
+          <TimeSheetExportStrip
+            copy={strip}
+            titleRef={stripTitle}
+            focus={trackExportFocus}
+            exports={exports}
+            open={openExport}
+            online={online}
+            retry={() => {
+              if (exports.retry()) nextFocus.current = "strip";
+            }}
+          />
+        ) : null}
         <p className="labour-secondary">
           {t("web.labour.siteCurrency", {
             site: site.name,
             currency: currencyLabel(data?.currency ?? site.currency, locale),
           })}
         </p>
-        {!online ? <p role="status">{offline()}</p> : null}
+        {!online ? <p>{offline()}</p> : null}
         {loadIssue ? (
           <p role="status">
             {failed(loadIssue)}{" "}
@@ -670,7 +792,22 @@ export function LabourSettingsPage({
           </div>
         ) : null}
       </div>
-      {draft && data && (draft.kind === "export" || admin) ? (
+      {data && draft?.kind === "export" && exportOpen ? (
+        <TimeSheetExportDialog
+          initial={draft.scope}
+          data={data}
+          siteName={site.name}
+          siteId={site.id}
+          online={online}
+          available={exports.available && exports.pressable}
+          locale={locale}
+          onClose={() => closeExport("trigger")}
+          onSubmit={(selection) => {
+            if (exports.start(selection)) closeExport("press");
+          }}
+          onRefused={exports.loseAccess}
+        />
+      ) : data && draft && draft.kind !== "export" && admin ? (
         <LabourDialog
           initial={draft}
           data={data}
@@ -716,10 +853,10 @@ function LabourDialog({
   onRefused,
   reload,
 }: {
-  initial: Draft;
+  initial: Exclude<Draft, { kind: "export" }>;
   data: SiteLabour;
-  other: OtherCostCategories | null;
   siteName: string;
+  other: OtherCostCategories | null;
   siteId: string;
   signal: AbortSignal | undefined;
   online: boolean;
@@ -746,50 +883,13 @@ function LabourDialog({
   const today = dayIn(data.time_zone, new Date());
   const stale =
     issue === "labour_changed" || issue === "other_cost_categories_changed";
-  const exportScope = draft.kind === "export" ? draft.scope : null;
-  const [count, setCount] = useState<ExportCount>(null);
-  // Count the scope's entries before export; a later scope's answer wins.
-  useEffect(() => {
-    if (!exportScope || !online || !validPeriod(exportScope)) {
-      setCount(null);
-      return;
-    }
-    const controller = new AbortController();
-    setIssue((was) => (was === "empty" ? "" : was));
-    setCount("counting");
-    void api
-      .timeSheetCount(siteId, exportScope, controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted)
-          setCount(result.ok ? result.value : null);
-      });
-    return () => controller.abort();
-  }, [exportScope, online, siteId]);
-  const exporting = exportAction(count);
-
   async function submit() {
     if (!online || !ready || !signal || pending.current || stale) return;
     setIssue("");
     pending.current = true;
     setBusy(true);
     try {
-      if (draft.kind === "export") {
-        if (!validPeriod(draft.scope)) {
-          setIssue("period");
-          return;
-        }
-        const result = await api.timeSheet(siteId, draft.scope, signal);
-        if (signal.aborted || !mounted.current) return;
-        if (!result.ok) {
-          fail(errorCode(result.error));
-          return;
-        }
-        if (result.value.empty) {
-          setIssue("empty");
-          return;
-        }
-        saveFile(result.value);
-      } else if (draft.kind === "other") {
+      if (draft.kind === "other") {
         if (!openedSnapshot.other) return;
         const category = draft.category;
         const categories = openedSnapshot.other.categories.map((row) =>
@@ -991,95 +1091,20 @@ function LabourDialog({
         </>
       );
       break;
-    case "export":
-      heading = exportTitle();
-      body = (
-        <>
-          <Field name={t("web.labour.people")}>
-            <select
-              className="hum-input"
-              value={draft.scope.person ?? ""}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  scope: { ...draft.scope, person: e.target.value || null },
-                })
-              }
-            >
-              <option value="">
-                {t("web.labour.everyone", {
-                  site: siteName,
-                  count: data.people.length,
-                })}
-              </option>
-              {data.people.map((person) => (
-                <option key={person.person_id} value={person.person_id}>
-                  {person.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <fieldset className="labour-period">
-            <legend>{t("web.labour.period")}</legend>
-            <div className="labour-fields">
-              <Field name={t("web.labour.from")}>
-                <input
-                  className="hum-input"
-                  type="date"
-                  max={draft.scope.to || undefined}
-                  value={draft.scope.from}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      scope: { ...draft.scope, from: e.target.value },
-                    })
-                  }
-                />
-              </Field>
-              <Field name={t("web.labour.through")}>
-                <input
-                  className="hum-input"
-                  type="date"
-                  min={draft.scope.from || undefined}
-                  value={draft.scope.to}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      scope: { ...draft.scope, to: e.target.value },
-                    })
-                  }
-                />
-              </Field>
-            </div>
-          </fieldset>
-          <p className="labour-note">
-            <Icon id="receipt" size={16} />
-            {t("web.labour.csvHelp")}
-          </p>
-        </>
-      );
-      break;
   }
 
   const note = !online
     ? offline()
     : stale
       ? t(reloadFailed ? "web.labour.reloadFailed" : "web.labour.stale")
-      : issue === "period"
-        ? t("web.labour.periodInvalid")
-        : issue === "empty" || (draft.kind === "export" && exporting.empty)
-          ? t("web.labour.emptyExport")
-          : issue === "rate"
-            ? t("web.labour.rateInvalid")
-            : issue
-              ? failed(issue)
-              : "";
-  const action =
-    draft.kind === "export"
-      ? exporting.label
-      : draft.kind === "rate"
-        ? t("web.labour.saveRate")
-        : t("web.labour.save");
+      : issue === "rate"
+        ? t("web.labour.rateInvalid")
+        : issue
+          ? failed(issue)
+          : "";
+  const action = t(
+    draft.kind === "rate" ? "web.labour.saveRate" : "web.labour.save",
+  );
   return (
     <Modal
       width={480}
@@ -1126,16 +1151,223 @@ function LabourDialog({
             <button
               className="hum-btn hum-btn--primary"
               type="submit"
-              disabled={
-                busy ||
-                !online ||
-                !ready ||
-                (draft.kind === "export" && exporting.empty)
-              }
+              disabled={busy || !online || !ready}
             >
               {busy ? t("web.labour.working") : action}
             </button>
           )}
+        </>
+      }
+    />
+  );
+}
+
+function TimeSheetExportDialog({
+  initial,
+  data,
+  siteName,
+  siteId,
+  online,
+  available,
+  locale,
+  onClose,
+  onSubmit,
+  onRefused,
+}: {
+  initial: TimeSheetSelection;
+  data: SiteLabour;
+  siteName: string;
+  siteId: string;
+  online: boolean;
+  available: boolean;
+  locale: string;
+  onClose: () => void;
+  onSubmit: (selection: TimeSheetSelection) => void;
+  onRefused: () => void;
+}) {
+  const [selection, select] = useState(initial);
+  const { from, to, people } = selection;
+  const person =
+    people === "everyone" ? null : people.length === 1 ? people[0] : undefined;
+  const periodValid = validPeriod(selection);
+  const countKey = JSON.stringify([from, to, person]);
+  const [answer, putAnswer] = useState<{
+    key: string;
+    count: number | null;
+  } | null>(null);
+  const count = answer?.key === countKey ? answer.count : "counting";
+  const hasCount = typeof count === "number";
+  const canCount = periodValid && person !== undefined;
+  const large = hasCount && count > 5000;
+  const canPress = online && available && canCount && hasCount && count > 0;
+  const peopleFocus = useRef<HTMLSelectElement>(null);
+  const cancelFocus = useRef<HTMLButtonElement>(null);
+  const primaryFocused = useRef(false);
+  const selectedLabel = people === "everyone" ? "" : people.join(",");
+  const rosterContainsPick =
+    people === "everyone" ||
+    (people.length === 1 &&
+      data.people.some((row) => row.person_id === people[0]));
+
+  useEffect(() => {
+    peopleFocus.current?.focus();
+  }, []);
+  useLayoutEffect(() => {
+    if (!online && primaryFocused.current) cancelFocus.current?.focus();
+  }, [online]);
+  useEffect(() => {
+    if (!online || !canCount || person === undefined || hasCount) return;
+    const controller = new AbortController();
+    const retry = setTimeout(() => {
+      void api
+        .timeSheetCount(siteId, { from, to, person }, controller.signal)
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          if (!result.ok && announcesLostAccess(errorCode(result.error))) {
+            onRefused();
+            return;
+          }
+          putAnswer({ key: countKey, count: result.ok ? result.value : null });
+        });
+    }, 300);
+    return () => {
+      clearTimeout(retry);
+      controller.abort();
+    };
+  }, [
+    canCount,
+    online,
+    hasCount,
+    countKey,
+    from,
+    to,
+    person,
+    siteId,
+    onRefused,
+  ]);
+
+  const note = !online
+    ? t("web.labour.exportNeedsConnection")
+    : !periodValid
+      ? t("web.labour.periodInvalid")
+      : count === 0
+        ? t("web.labour.emptyExport")
+        : canCount && count === "counting"
+          ? t("web.labour.exportCountingNote")
+          : count === null
+            ? t("web.labour.tryAgain")
+            : "";
+  const button = large
+    ? t("web.labour.exportPrepareEntries", {
+        entries: count.toLocaleString(locale),
+      })
+    : exportAction(count ?? "counting").label;
+
+  return (
+    <Modal
+      width={480}
+      title={exportTitle()}
+      intro=""
+      busy={false}
+      onClose={onClose}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canPress) onSubmit(selection);
+      }}
+      body={
+        <fieldset className="labour-form">
+          <Field name={t("web.labour.people")}>
+            <select
+              ref={peopleFocus}
+              className="hum-input"
+              value={selectedLabel}
+              onChange={(event) => {
+                const pick = event.target.value;
+                if (pick !== selectedLabel) {
+                  putAnswer(null);
+                  select({ ...selection, people: pick ? [pick] : "everyone" });
+                }
+              }}
+            >
+              <option value="">
+                {t("web.labour.everyone", {
+                  site: siteName,
+                  count: data.people.length,
+                })}
+              </option>
+              {!rosterContainsPick ? (
+                <option value={selectedLabel}>
+                  {t("web.labour.peopleCount", { count: people.length })}
+                </option>
+              ) : null}
+              {data.people.map((row) => (
+                <option key={row.person_id} value={row.person_id}>
+                  {row.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <fieldset className="labour-period">
+            <legend>{t("web.labour.period")}</legend>
+            <div className="labour-fields">
+              <Field name={t("web.labour.from")}>
+                <input
+                  className="hum-input"
+                  type="date"
+                  max={to || undefined}
+                  value={from}
+                  onChange={(event) => {
+                    putAnswer(null);
+                    select({ ...selection, from: event.target.value });
+                  }}
+                />
+              </Field>
+              <Field name={t("web.labour.through")}>
+                <input
+                  className="hum-input"
+                  type="date"
+                  min={from || undefined}
+                  value={to}
+                  onChange={(event) => {
+                    putAnswer(null);
+                    select({ ...selection, to: event.target.value });
+                  }}
+                />
+              </Field>
+            </div>
+          </fieldset>
+          <p className="labour-note">
+            <Icon id="receipt" size={16} />
+            {t(large ? "web.labour.exportLargeHelp" : "web.labour.csvHelp")}
+          </p>
+        </fieldset>
+      }
+      note={note}
+      actions={
+        <>
+          <button
+            ref={cancelFocus}
+            className="hum-btn hum-btn--secondary"
+            type="button"
+            onClick={onClose}
+          >
+            {t("web.labour.cancel")}
+          </button>
+          {online ? (
+            <button
+              className="hum-btn hum-btn--primary"
+              type="submit"
+              disabled={!canPress}
+              onFocus={() => {
+                primaryFocused.current = true;
+              }}
+              onBlur={(event) => {
+                if (event.relatedTarget) primaryFocused.current = false;
+              }}
+            >
+              {button}
+            </button>
+          ) : null}
         </>
       }
     />
