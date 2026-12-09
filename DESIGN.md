@@ -2593,12 +2593,12 @@ There are no new tokens. It covers the web export drawn on board `411-03` only. 
   - The primary reads `Export 214 entries`, with N in mono tabular, and `Export 1 entry` for one.
   - N is one current row per time entry for the picked people and `Period`. A corrected entry counts once, so N matches the rows the CSV writes. N is the sum of the picked people’s row counts, or with `Everyone` on, the site total for the period. Each entry belongs to one person, so the sum is exact. A pick changes N at once from the answer already held. With nobody picked, N is `0` (row 3), and the rows still show their counts.
   - **Recount:** on opening, and on any `Period` change, the primary is disabled at once. Hum asks for the period’s answer `300ms` after the last change and uses only the answer for the latest `Period`; older answers are dropped. A count is never shown for a `Period` other than the current one.
-  - **At submission:** Submission follows Background export (Foundation rule 13, `56-23`). The full submit and recovery protocol is #610.
+  - **At submission:** see *Export time sheets: after the press (#610)* below.
   - **Large export:** above the background-export threshold, the primary reads `Prepare 12,480 entries`, on wide and narrow web alike. Everything else follows **Background export**, with these words changed for time sheets:
     - Dialog body: `This is a large export, so Hum prepares it in the background. You can keep working or leave this page; you’ll get a download link here when the file is ready. Time entries stay in Hum after you export.`
-    - The status chip and tray strip replace `Export time sheets` in the Manage › Labour and cost header.
+    - The status chip replaces `Export time sheets` in the Manage › Labour and cost header while the export is active, and the tray strip sits under the page title (#610 › *Header slot*).
     - Strip: `Preparing your export of 12,480 time entries`. Toast: `Time sheet export is ready` + `Download`.
-    - *Couldn’t prepare (D)* and the link-expired strip read `… with the same people and period.` in place of `… with the same filters.`
+    - The link-expired strip reads `Prepare it again with the same people and period.` *Couldn’t prepare (D)* reads `Nothing was lost; every time entry is still kept.`, and its `Try again` uses the same people and period.
 - **Primary and message states.** The table is the single source for the primary and the one export message, both shown and spoken. The first row that applies wins, and only one export message shows at a time, wherever its row places it.
 
 | # | When | Primary | Export message (where) |
@@ -2649,6 +2649,53 @@ There are no new tokens. It covers the web export drawn on board `411-03` only. 
   - [Zendesk web, Share dashboard](https://mobbin.com/screens/4a5f6ceb-a531-480c-8a62-00108daba55f): search pinned above a checkbox list of people with a secondary line. Hum uses search on top and the role beside the name.
   - [Square web, Add or remove customers](https://mobbin.com/screens/8b317877-df63-4b01-a60d-35c69b10d591): a live count line beside the list. Hum puts the count on the export button.
   - Not used: removable name chips in the field (Asana, Discord). The field would grow with each pick, and the Source filter’s summary rule already covers it.
+
+**Export time sheets: after the press (#610).** This covers the web export on board `411-03` from the moment `Export N entries` or `Prepare N entries` is pressed until the file is in hand or the attempt has ended. It builds on **Background export** (Foundation rule 13, `56-23`) and keeps its chip, strip style, *Preparing (B)*, *Ready (C)*, *Couldn’t prepare (D)*, *Link expired (E)*, toast, offline and *Who sees it* rules, with the time sheet wording from the People picker section above. It adds only what time sheets need, because here the server, not the dialog, decides the size at the press. There are no new tokens or components. The audit trail export and the native `Share CSV` flow (#596) are unchanged.
+
+- **One owner: the server’s export record.** For each person and site, the server keeps at most one time sheet export record: the latest attempt and its result. Every tab and device signed in as that person at that site shows that record in the Manage › Labour and cost header, and nothing else. The dialog never shows a result. Engineering picks how tabs hear about changes; a tab checks at the latest when it opens, regains focus or comes back online.
+- **The press.**
+  - Each press makes a new attempt ID and saves the submission on the device: the account, the site, the picks (`Everyone` or the named people) and the `Period`.
+  - The dialog closes at once, whatever the size. This differs from the audit trail, where a small export downloads from the open dialog, because here the size is known only after the server counts again.
+  - The device sends the submission. Until the server answers, the header shows **Starting** (below).
+  - The server counts again at the press and keeps exactly those rows for the CSV. `Everyone` means everyone with time at the submission’s site in that `Period`, worked out by the server at the press. The fresh count picks the result.
+- **Sending again.** Until the server has answered for an ID, the device sends the same submission with the same ID: 30s after a send with no answer, when the connection returns, and when Hum next loads on that device for the same account. The server runs each ID at most once and answers a repeat with that ID’s result, so sending again never starts a second export. The device drops its copy when the server has answered for the ID, or when the person signs out. If a press never reached the server and the device no longer has its copy, there is no attempt and nothing shows.
+- **One active export per person, across tabs and devices.** An export is active while the server is counting it or it is *Preparing (B)*. The server accepts a new ID only when the person has no active time sheet export at that site. Otherwise it refuses that ID for good, so a late copy can never start later. A refused tab shows the active export instead, and the header live region says `Another time sheet export is already running.` once. A tab that already knows about the active export shows the chip, with no `Export time sheets`, so it can’t start a second one.
+- **Results.** Each result is the record every tab shows:
+
+| Server result | Header | Strip under the page title |
+|---|---|---|
+| Fresh count over the background-export threshold | Chip `Preparing export…` | *Preparing (B)* with the server’s count and start time (`Preparing your export of 12,480 time entries` / `Started 09:40. …`), then *Ready (C)*, *Couldn’t prepare (D)* or *Link expired (E)* |
+| Fresh count from 1 up to the threshold | `Export time sheets` | *Ready (C)*: `Your export is ready` / `214 entries · CSV · 09:46` + `Download CSV`. If the answer reaches the tab that pressed, in the same visit, the CSV also downloads at once, the button reads `Download again`, and no toast shows. Learned any other way (sent again after a reload, another tab, an outage in between), nothing downloads by itself. |
+| Fresh count is 0 | `Export time sheets` | **Nothing to export**: `Nothing to export` / `No time logged by these people in this period.` (with `Everyone`: `No time logged at Dallas Plant 02 in this period.`) + secondary `Change export`. No file is made. A neutral info icon in ink, not the crimson alert. |
+| The file couldn’t be made, or a job failed | `Export time sheets` | *Couldn’t prepare (D)*: `Couldn’t prepare the export` / `Nothing was lost; every time entry is still kept.` + `Try again` |
+| Role may no longer export | — | Picker table row 1: no chip, strip, link or toast. The server refuses the ID and the device drops its copy. |
+
+- **Starting (count-free).** From the press until the server answers.
+  - Chip: `Starting export…` with the 12px ring. Strip: `Starting your export` / `Hum is counting the entries.` It shows no count and no start time, because only the server knows them. *Preparing (B)* shows them once the server answers.
+  - Offline, or no answer yet after a send: the second line reads `Waiting for a connection. Hum sends it when you’re back online.` The chip stays.
+  - Leaving the page is safe on that device: Hum sends it again on the next load.
+- **Header slot.**
+  - The chip replaces `Export time sheets` only while the export is active: Starting or *Preparing (B)*.
+  - At every result, `Export time sheets` comes back and the result’s strip stays under the page title. A strip stays until a new export replaces it, *Link expired (E)* included; there is no dismiss.
+  - A new press replaces the old strip with Starting. The old download link is no longer shown; its file still expires on its own after 7 days.
+  - Offline, `Export time sheets` is hidden, as the offline rule hides Export. The chip and strip keep their last state, and `Download CSV` reads `Download when you’re back online`.
+- **Retry.**
+  - *Couldn’t prepare (D)* `Try again`: a new attempt with a new ID and the same people and period. It is offered only once the server has recorded the failure, and it works exactly like a new press.
+  - *Link expired (E)* `Prepare again`: the same, a new attempt with the same people and period.
+  - *Ready (C)* `Download again`: fetches the same file. No new attempt.
+  - *Nothing to export* `Change export`: opens the dialog with the same people and period, so they can be changed. Pressing the primary is a new press.
+- **Bound to account and site.** A record and a saved submission belong to the account and site where they started. They show only in that site’s Labour and cost header and are sent only for that site. Switching sites never moves them, and `Everyone` never means another site’s people.
+- **Focus and speech.**
+  - On the press, focus moves to the strip title (`tabindex="-1"`). The strip is one container that stays mounted from Starting to the result; only its text and action change, so focus stays put. The focused title is the only announcement of `Starting your export`.
+  - The strip’s action comes next in the Tab order.
+  - The header has one polite live region, always mounted and separate from the strip. It speaks each later change once: `Preparing export of 12,480 time entries`, `Time sheet export is ready`, `Nothing to export`, `Couldn’t prepare the export`, `This download has expired`, `Another time sheet export is already running.` These never move focus.
+  - `Change export` opens the dialog with focus on its first field, as on any open. The *Nothing to export* strip stays while the dialog is open. `Cancel` or `Esc` closes the dialog and returns focus to `Change export`. A press replaces the strip with Starting and focus goes to its title.
+  - If the strip goes away while it holds focus (role loss), focus moves to the page’s main heading.
+- **Layout.** Strips use the **Background export** strip style, including its 200% rule (the button drops below the text at full width). Below `768px` the strip spans the content width under the page title, and its button always sits below the text at full width. Long counts, site names and people wrap; nothing truncates.
+- **References (Mobbin, checked 2026-12-08; ideas only, nothing copied):**
+  - [Expensify web, Your file is ready](https://mobbin.com/screens/7775e14b-8230-4f96-9a83-1f47c3fd2fb8): the file downloads by itself with a button as the fallback. Hum keeps the *Ready (C)* strip with `Download again`.
+  - [Plane web, Exports](https://mobbin.com/screens/9374340d-8182-4ae9-9677-8b9b24918dc3): one server-kept export record with its status and download, the same from any tab. Hum keeps one record per person and site.
+  - Not used: [Klaviyo web, Export campaign analytics](https://mobbin.com/screens/b4e5fc30-0acb-4764-b008-5ac728bd67a6) keeps progress inside the modal, which ties the person to the dialog. Hum closes the dialog at the press.
 
 ### Outside agents: proposals and agent settings (#229, #554)
 
