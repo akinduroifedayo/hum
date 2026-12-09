@@ -18,7 +18,8 @@ export function WeekSheet({
   labelledBy: string;
   title: ReactNode;
   subtitle?: ReactNode;
-  onClose: () => void;
+  /** `from` is the control that asked to close: the × button, or the focused element on Esc. */
+  onClose: (from: HTMLElement | null) => void;
   footer?: ReactNode;
   children: ReactNode;
 }) {
@@ -31,7 +32,8 @@ export function WeekSheet({
       aria-labelledby={labelledBy}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        const active = event.currentTarget.ownerDocument.activeElement;
+        onClose(active instanceof HTMLElement ? active : null);
       }}
     >
       <header className="wk-sheet-head">
@@ -45,7 +47,7 @@ export function WeekSheet({
           type="button"
           className="site-form-close"
           aria-label={words.close}
-          onClick={onClose}
+          onClick={(event) => onClose(event.currentTarget)}
         >
           <Icon id="close" size={16} />
         </button>

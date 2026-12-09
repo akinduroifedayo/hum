@@ -3,18 +3,15 @@
 :root {
   --people-fill: var(--bg-tray);
   --people-link-bg: var(--bg-sheet);
-  --people-destructive-fg: var(--hum-white);
 }
 [data-theme="dark"] {
   --people-fill: var(--bg-elevated);
   --people-link-bg: var(--bg-tray);
-  --people-destructive-fg: var(--bg-dock);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --people-fill: var(--bg-elevated);
     --people-link-bg: var(--bg-tray);
-    --people-destructive-fg: var(--bg-dock);
   }
 }
 
@@ -468,10 +465,6 @@
   flex-shrink: 0;
 }
 
-.hum-btn.is-destructive {
-  --btn-bg: var(--signal-redline);
-  --btn-fg: var(--people-destructive-fg);
-}
 .hum-btn.is-destructive-outline {
   --btn-fg: var(--signal-redline-text);
   --btn-border: color-mix(in srgb, var(--signal-redline) 45%, transparent);

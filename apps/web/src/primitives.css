@@ -159,6 +159,27 @@ body {
   transform: scale(var(--press-scale));
 }
 
+/* Destructive fill: #D92D20 with a white label in light and dark; hover
+   #C4251A, press #B42318 (DESIGN.md › Hum accents, Dialogs (web) footer). */
+.hum-btn.is-destructive {
+  --btn-bg: var(--hum-crimson-600);
+  --btn-fg: var(--hum-white);
+  --btn-border: transparent;
+  --btn-hover-overlay: transparent;
+}
+.hum-btn.is-destructive.is-hover {
+  --btn-bg: #c4251a;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hum-btn.is-destructive:hover:not(:disabled, [aria-busy="true"]) {
+    --btn-bg: #c4251a;
+  }
+}
+.hum-btn.is-destructive:active:not(:disabled, [aria-busy="true"]),
+.hum-btn.is-destructive.is-active {
+  --btn-bg: var(--hum-crimson-700);
+}
+
 .hum-spinner {
   width: 12px;
   height: 12px;

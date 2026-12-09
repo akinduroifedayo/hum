@@ -841,7 +841,7 @@ function ArchiveConfirm({
         </button>
         <button
           type="button"
-          className="hum-btn hum-btn--primary"
+          className="hum-btn is-destructive"
           aria-busy={busy}
           disabled={busy}
           onClick={async () => {

@@ -457,10 +457,21 @@ export function DraftWeekSheet({
   const keepEditingRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const asked = useRef(false);
-  // The inline confirmation takes focus on open and hands it back to Cancel (#679).
+  // The control that asked to close: Cancel, the header ×, or wherever Esc was.
+  const opener = useRef<HTMLElement | null>(null);
+  const askToClose = (from: HTMLElement | null) => {
+    opener.current = from;
+    dispatch({ type: "cancel" });
+  };
+  // The inline confirmation takes focus on open and hands it back to the
+  // control that opened it, or to Cancel when that control is gone (#679).
   useEffect(() => {
     if (state.askingDiscard) keepEditingRef.current?.focus();
-    else if (asked.current) cancelRef.current?.focus();
+    else if (asked.current) {
+      const from = opener.current;
+      (from?.isConnected ? from : cancelRef.current)?.focus();
+      opener.current = null;
+    }
     asked.current = state.askingDiscard;
   }, [state.askingDiscard]);
   const footer = state.askingDiscard ? (
@@ -510,7 +521,7 @@ export function DraftWeekSheet({
         type="button"
         className="hum-btn hum-btn--secondary"
         disabled={state.confirming}
-        onClick={() => dispatch({ type: "cancel" })}
+        onClick={() => askToClose(cancelRef.current)}
       >
         {words.cancel}
       </button>
@@ -533,7 +544,7 @@ export function DraftWeekSheet({
           {words.draftWeek} <ProposalMark />
         </>
       }
-      onClose={() => dispatch({ type: "cancel" })}
+      onClose={askToClose}
       footer={footer}
     >
       {sheet.flagged > 0 ? (

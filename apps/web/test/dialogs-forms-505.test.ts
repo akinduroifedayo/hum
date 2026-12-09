@@ -31,6 +31,7 @@ describe("one field label style (#653)", () => {
     assert.ok(rule, "primitives.css has no .hum-label rule");
     assert.match(rule[0], /--type-row-title-size/);
     assert.match(rule[0], /--type-row-title-weight/);
+    assert.doesNotMatch(rule[0], /display: none|clip|position: absolute/);
   });
 
   it("uses hum-label instead of the four local label styles", () => {
@@ -95,8 +96,36 @@ describe("confirmations follow Dialogs (web) (#654)", () => {
       assert.match(confirm[0], /aria-labelledby=/, "labelled by its title");
       assert.match(confirm[0], /hum-type-title-section/, "Section title");
       assert.match(confirm[0], /"Escape"/, "Esc cancels it");
+      // One destructive fill, never the primary (Dialogs (web) › Footer).
+      assert.equal(confirm[0].match(/"hum-btn is-destructive"/g)?.length, 1);
+      assert.doesNotMatch(confirm[0], /hum-btn--primary/);
     });
   }
+
+  it("fills destructive buttons #D92D20 with a white label in both themes", () => {
+    const primitives = read("primitives.css");
+    const rule = primitives.match(/\n\.hum-btn\.is-destructive \{[^}]*\}/);
+    assert.ok(rule, "primitives.css has no .hum-btn.is-destructive rule");
+    assert.match(rule[0], /--btn-bg: var\(--hum-crimson-600\)/);
+    assert.match(rule[0], /--btn-fg: var\(--hum-white\)/);
+    assert.match(
+      primitives,
+      /is-destructive:hover[^{]*\{\s*--btn-bg: #c4251a/i,
+    );
+    assert.match(
+      primitives,
+      /is-destructive:active[^{]*,\s*\.hum-btn\.is-destructive\.is-active \{\s*--btn-bg: var\(--hum-crimson-700\)/,
+    );
+    // No sheet swaps the fill per theme (the dark redline is #F87171).
+    const overrides = css
+      .filter((path) =>
+        /is-destructive(?![\w-])[^{,]*\{[^}]*--btn-(bg|fg)/.test(
+          readFileSync(path, "utf8"),
+        ),
+      )
+      .map(relative);
+    assert.deepEqual(overrides, ["primitives.css"]);
+  });
 
   it("the Draft week Discard reads as destructive", () => {
     const source = read("planner/DraftWeek.tsx");
@@ -170,7 +199,11 @@ describe("comment composer follows Core Primitives › Inputs (#657)", () => {
     assert.match(area[0], /className="hum-input\b/);
     assert.match(area[0], /id=\{/);
     assert.doesNotMatch(area[0], /aria-label=/);
-    assert.match(thread, /<label htmlFor=\{[^}]+\} className="hum-label/);
+    const label = thread.match(
+      /<label htmlFor=\{([^}]+)\} className="hum-label/,
+    );
+    assert.ok(label);
+    assert.match(area[0], new RegExp(`id=\\{${label[1]}\\}`), "label names it");
   });
 
   it("keeps the strong border and small radius out of its own sheet", () => {
@@ -254,6 +287,26 @@ describe("dialogs give focus back to their opener (#679)", () => {
     );
     assert.deepEqual(focused, ["heading"]);
     assert.match(read("modal-dialog.ts"), /restoreFocus\(.*pageHeading/);
+  });
+
+  it("the side sheet tells its owner which control asked to close", () => {
+    const sheet = read("planner/WeekSheet.tsx");
+    assert.match(
+      sheet,
+      /onClick=\{\(event\) => onClose\(event\.currentTarget\)\}/,
+    );
+    assert.match(sheet, /onCancel=[\s\S]*?activeElement[\s\S]*?onClose\(/);
+  });
+
+  it("Draft week's discard prompt hands focus back to whoever opened it", () => {
+    const draft = read("planner/DraftWeek.tsx");
+    assert.match(draft, /onClose=\{askToClose\}/);
+    assert.match(draft, /onClick=\{\(\) => askToClose\(cancelRef\.current\)\}/);
+    assert.match(draft, /from\?\.isConnected \? from : cancelRef\.current/);
+    assert.doesNotMatch(
+      draft,
+      /else if \(asked\.current\) cancelRef\.current\?\.focus\(\)/,
+    );
   });
 
   it("every dialog opened on mount goes through useModalDialog", () => {
