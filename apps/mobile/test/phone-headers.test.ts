@@ -59,55 +59,85 @@ const jsxIn = (node: ts.Node): Jsx[] => {
 const line = (file: string, tree: ts.SourceFile, el: ts.Node) =>
   `${file}:${tree.getLineAndCharacterOfPosition(el.getStart()).line + 1}`;
 
-/**
- * Presses `el`'s `prop` handler as the screen wrote it: an inline function,
- * or the name of one declared in an enclosing block. Every name it closes
- * over comes from `scope`; anything else is an inert stand-in.
- */
-const press = (el: Jsx, prop: string, scope: Record<string, unknown>) => {
-  const found = opening(el).attributes.properties.find(
-    (a) => ts.isJsxAttribute(a) && a.name.getText() === prop,
-  );
-  assert.ok(found && ts.isJsxAttribute(found), `no ${prop}`);
-  const value = found.initializer;
-  assert.ok(value && ts.isJsxExpression(value) && value.expression);
-  let fn: ts.Node = value.expression;
-  if (ts.isIdentifier(fn)) {
-    const name = fn.text;
-    let declared: ts.Node | undefined;
-    for (let at: ts.Node | undefined = el; at && !declared; at = at.parent) {
-      if (!ts.isBlock(at)) continue;
-      for (const statement of at.statements) {
-        if (
-          ts.isFunctionDeclaration(statement) &&
-          statement.name?.text === name
-        )
-          declared = statement;
-        if (ts.isVariableStatement(statement))
-          for (const d of statement.declarationList.declarations)
-            if (d.name.getText() === name) declared = d.initializer;
-      }
+/** A name's function, declared in a block enclosing `from`. */
+const declaredAbove = (from: ts.Node, name: string) => {
+  for (let at: ts.Node | undefined = from; at; at = at.parent) {
+    if (!ts.isBlock(at)) continue;
+    for (const statement of at.statements) {
+      if (ts.isFunctionDeclaration(statement) && statement.name?.text === name)
+        return statement;
+      if (ts.isVariableStatement(statement))
+        for (const d of statement.declarationList.declarations)
+          if (d.name.getText() === name && d.initializer) return d.initializer;
     }
-    assert.ok(declared, `${prop}={${name}} is declared nowhere above it`);
-    fn = declared;
   }
-  const js = ts
-    .transpileModule(`(${fn.getText()})`, {
-      compilerOptions: { target: ts.ScriptTarget.ES2022 },
-    })
-    .outputText.replace(/^"use strict";/, "")
-    .trim()
-    .replace(/;$/, "");
-  const names = new Proxy(scope, {
+  return undefined;
+};
+
+const element = Symbol("element");
+interface Element {
+  [element]: true;
+  type: unknown;
+  props: Record<string, unknown>;
+}
+
+/**
+ * Runs `node` (an expression, JSX included) as the screen wrote it. A free
+ * name comes from `fakes`, else from a function declared above `node`, run
+ * the same way, else an inert stand-in. JSX builds plain `{ type, props }`.
+ */
+const run = (node: ts.Node, fakes: Record<string, unknown>): unknown => {
+  const cache = new Map<string, unknown>();
+  const names: Record<string, unknown> = new Proxy(fakes, {
     has: (_, key) => typeof key === "string" && !(key in globalThis),
-    get: (target, key) =>
-      typeof key === "string" && key in target ? target[key] : { key },
+    // No `Symbol.unscopables`: `with` would hide every name behind it.
+    get: (target, key) => {
+      if (typeof key !== "string") return undefined;
+      if (key === "React")
+        return {
+          createElement: (
+            type: unknown,
+            props: object,
+            ...children: unknown[]
+          ) =>
+            ({
+              [element]: true,
+              type,
+              props: { ...props, children },
+            }) as Element,
+        };
+      if (key in target) return target[key];
+      if (!cache.has(key)) {
+        const declared = declaredAbove(node, key);
+        cache.set(
+          key,
+          declared &&
+            (ts.isArrowFunction(declared) ||
+              ts.isFunctionExpression(declared) ||
+              ts.isFunctionDeclaration(declared))
+            ? compile(declared)
+            : { inert: key },
+        );
+      }
+      return cache.get(key);
+    },
   });
-  // `with` is sloppy-mode only, so the handler runs outside strict mode.
-  const handler = new Function("names", `with (names) { return ${js}; }`)(
-    names,
-  ) as () => void;
-  handler();
+  const compile = (code: ts.Node) => {
+    const js = ts
+      .transpileModule(`(${code.getText()})`, {
+        fileName: "screen.tsx",
+        compilerOptions: {
+          target: ts.ScriptTarget.ES2022,
+          jsx: ts.JsxEmit.React,
+        },
+      })
+      .outputText.replace(/^"use strict";/, "")
+      .trim()
+      .replace(/;$/, "");
+    // `with` is sloppy-mode only, so the code runs outside strict mode.
+    return new Function("names", `with (names) { return ${js}; }`)(names);
+  };
+  return compile(node);
 };
 
 /** How often `pattern` appears in each screen file, where it appears at all. */
@@ -434,22 +464,39 @@ describe("one phone sheet header (#655)", () => {
       '{move === "cancel" ? words.close : undefined}',
     );
   });
-  it("opens the work order's More from its bar on both platforms", () => {
+  it("renders the work order's More and opens it on both platforms", () => {
     const tree = parse("work-orders/WorkOrdersScreen.tsx");
     const more = jsxIn(tree).filter((el) => tag(el) === "MoreControl");
     assert.equal(more.length, 1);
+    // The ScreenBar prop that holds it, run for an open order with actions.
+    let slot: ts.Node | undefined = more[0];
+    while (slot && !ts.isJsxAttribute(slot)) slot = slot.parent;
+    assert.ok(slot && ts.isJsxAttribute(slot), "More sits in a bar prop");
+    assert.equal(slot.name.getText(), "trailing");
+    assert.equal(tag(slot.parent.parent as Jsx), "ScreenBar");
+    const value = slot.initializer;
+    assert.ok(value && ts.isJsxExpression(value) && value.expression);
+    const MoreControl = () => null;
     const actions = [{ kind: "edit" }];
     for (const native of [true, false]) {
       const menus: unknown[][] = [];
       const steps: unknown[] = [];
-      press(more[0] as Jsx, "onPress", {
+      const shown = run(value.expression, {
+        MoreControl,
         actions,
+        step: { kind: "page" },
+        t: (key: string) => key,
         showMenu: (...args: unknown[]) => {
           menus.push(args);
           return native; // iOS shows its own menu; Android has none
         },
-        setStep: (step: unknown) => steps.push(step),
-      });
+        setStep: (next: unknown) => steps.push(next),
+      }) as Element | undefined;
+      assert.equal(shown?.[element], true, "the bar renders More");
+      assert.equal(shown?.type, MoreControl);
+      const onPress = shown?.props.onPress;
+      assert.equal(typeof onPress, "function", "More has an onPress");
+      (onPress as () => void)();
       if (native) {
         assert.equal(menus.length, 1, "iOS opens the action menu");
         assert.equal(menus[0]?.[1], actions, "with the order's actions");
