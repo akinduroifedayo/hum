@@ -395,10 +395,19 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
       // A refresh keeps the older pages already shown below the first.
       const fresh = action.page.notifications;
       const ids = new Set(fresh.map((r) => r.id));
+      // An order has one due row (#748): a newer one up top drops the old.
+      const dueOrders = new Set(
+        fresh.filter((r) => r.kind === "work_due").map((r) => r.record_id),
+      );
       const oldest = fresh.at(-1)?.at;
       const keptOlder =
         state.load === "loaded" && action.page.next !== null && oldest
-          ? state.rows.filter((r) => !ids.has(r.id) && r.at < oldest)
+          ? state.rows.filter(
+              (r) =>
+                !ids.has(r.id) &&
+                r.at < oldest &&
+                !(r.kind === "work_due" && dueOrders.has(r.record_id)),
+            )
           : [];
       return {
         ...state,

@@ -76,9 +76,13 @@ export function siteChannels(
   return defaults[kind] ?? ruleThreeChannels(kind);
 }
 
+/** Events that email only when the person turned Email on themselves, never from a site default (#748 ruling). */
+const OWN_EMAIL_ONLY: ReadonlySet<NotificationKind> = new Set(["work_due"]);
+
 /**
  * The channels one notification goes out on. Email only where there is a
- * mail service (rule 1); the inbox always.
+ * mail service (rule 1), and for due work only on the person's own choice;
+ * the inbox always.
  */
 export function effectiveChannels(
   kind: NotificationKind,
@@ -90,7 +94,11 @@ export function effectiveChannels(
   const chosen = choices[kind] ?? {};
   return {
     push: chosen.push ?? base.push,
-    email: mail && (chosen.email ?? base.email),
+    email:
+      mail &&
+      (OWN_EMAIL_ONLY.has(kind)
+        ? chosen.email === true
+        : (chosen.email ?? base.email)),
   };
 }
 

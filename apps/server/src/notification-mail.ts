@@ -64,7 +64,7 @@ export function createNotificationMailer({
       ).rows[0];
       if (!place) return;
       await enqueueMail(db, secretKey, {
-        id: mail.deliveryId,
+        id: mail.notificationId,
         siteId: mail.siteId,
         event: mail.kind,
         record: mail.record,

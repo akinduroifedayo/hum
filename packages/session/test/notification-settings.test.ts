@@ -58,6 +58,27 @@ describe("notification settings (#413, Notifications rules 4 and 5)", () => {
     });
   });
 
+  it("emails due work only when the person turned Email on themselves, never from the site default (#748 ruling)", () => {
+    const siteOn = { work_due: { push: true, email: true } };
+    assert.equal(effectiveChannels("work_due", {}, siteOn, true).email, false);
+    assert.equal(
+      effectiveChannels("work_due", { work_due: { push: false } }, siteOn, true)
+        .email,
+      false,
+    );
+    assert.equal(
+      effectiveChannels("work_due", { work_due: { email: true } }, {}, true)
+        .email,
+      true,
+    );
+    assert.equal(
+      effectiveChannels("work_due", { work_due: { email: true } }, {}, false)
+        .email,
+      false,
+      "no mail service, no email",
+    );
+  });
+
   it("follows a person's choice, else the site default, else rule 3", () => {
     assert.deepEqual(siteChannels("work_assigned", {}), {
       push: true,

@@ -261,6 +261,7 @@ async function setUp() {
     id,
     order,
     finish,
+    inbox,
     list,
     reads,
     named,
@@ -370,9 +371,9 @@ test("one push per shift start across two crews, a restart and two servers at on
   assert.deepEqual(await s.dispatch(tuesday), ["dana"], "still one push");
   assert.equal(await s.dueEvents(), 2);
   assert.equal(
-    (await s.rows("dana")).length,
+    (await s.list("dana")).length,
     1,
-    "Tuesday's reminder replaces Monday's row for the same order",
+    "Tuesday's reminder takes the place of Monday's row for the same order",
   );
   await Promise.all([restarted.end(), second.end()]);
 });
@@ -496,9 +497,11 @@ test("rows read Due today or Overdue, from Hum at the shift start; the push name
   assert.equal(wakeText(omar as NotificationView).body, "Overdue");
 });
 
-test("email: one per lead per shift start, only with Email on for this event, saying what the push says; inbox-only rows never email", async (t) => {
-  const s = await setUp();
-  t.after(() => s.h.close());
+/** A site mail service on the local SMTP stub, with the mailer and sender around it. */
+async function mailOn(
+  s: Awaited<ReturnType<typeof setUp>>,
+  t: { after: (fn: () => unknown) => void },
+) {
   const smtp = await smtpStub();
   t.after(() => smtp.close());
   const resolveTarget = async (name: string) =>
@@ -535,6 +538,13 @@ test("email: one per lead per shift start, only with Email on for this event, sa
          WHERE event = 'work_due' ORDER BY created_at, id`,
       )
     ).rows;
+  return { smtp, mailer, sender, queued };
+}
+
+test("email: one per lead per shift start, only with Email on for this event, saying what the push says; inbox-only rows never email", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const { smtp, mailer, sender, queued } = await mailOn(s, t);
 
   // Dana turned Email on for this event; Lee keeps the default (off).
   await s.choose("dana", { choices: { work_due: { email: true } } });
@@ -582,7 +592,7 @@ test("email: one per lead per shift start, only with Email on for this event, sa
   assert.equal(tuesday.text.split("\n")[3], "Overdue · 3 more due or overdue");
 });
 
-test("one row per work order: the next shift start replaces the earlier row, unread and on top, now reading Overdue", async (t) => {
+test("one row per work order: the next shift start writes a new row on top, unread, now reading Overdue; yesterday's row and its read mark stay out of it", async (t) => {
   const s = await setUp();
   t.after(() => s.h.close());
   const first = await s.order("dana", MONDAY);
@@ -593,9 +603,10 @@ test("one row per work order: the next shift start replaces the earlier row, unr
   await s.dispatch(berlin(MONDAY, "06:01"));
   const monday = await s.list("dana");
   assert.equal(monday.length, 2);
-  await s.h.pool.query(
-    "UPDATE notification SET read_at = now() WHERE person_id = $1",
-    [s.id("dana")],
+  // Dana reads Monday's rows.
+  assert.deepEqual(
+    await s.inbox.markRead(s.id("dana"), { ids: monday.map((v) => v.id) }),
+    { read: 2 },
   );
 
   // Something else reaches Dana at noon: a newer row above them.
@@ -619,19 +630,33 @@ test("one row per work order: the next shift start replaces the earlier row, unr
   assert.deepEqual(
     [a?.record_id, b?.record_id].sort(),
     [first, second].sort(),
-    "moved to the top",
+    "on top",
   );
   assert.equal(c?.record_id, lees);
   for (const view of [a, b] as NotificationView[]) {
     assert.ok(
-      monday.some((m) => m.id === view.id),
-      "the same row, replaced",
+      !monday.some((m) => m.id === view.id),
+      "a new row, not Monday's again",
     );
-    assert.equal(view.unread, true);
+    assert.equal(view.unread, true, "Monday's read mark doesn't carry over");
     assert.equal(view.at, berlin(TUESDAY, "06:00").toISOString());
     assert.equal(s.reads(view), "Overdue");
-    assert.equal(view.update_count, 1, "a fresh reminder, not N updates");
+    assert.equal(view.update_count, 1, "a reminder, not N updates");
   }
+
+  // A phone that read Monday's rows offline sends those marks late: they
+  // land on Monday's rows, and Tuesday's stay unread.
+  await s.inbox.markRead(s.id("dana"), { ids: monday.map((v) => v.id) });
+  const unread = await s.inbox.list(s.id("dana"), "unread", null);
+  assert.ok(!("error" in unread));
+  assert.deepEqual(
+    unread.notifications.map((v) => v.record_id).sort(),
+    [first, second, lees].sort(),
+    "Tuesday's reminders and the noon assignment",
+  );
+  // Monday's rows are gone from the list, and opening one finds nothing.
+  for (const old of monday)
+    assert.equal(await s.inbox.get(s.id("dana"), old.id), null);
 });
 
 test("a due row leaves the inbox once its order is complete, closed or cancelled", async (t) => {
@@ -652,5 +677,147 @@ test("a due row leaves the inbox once its order is complete, closed or cancelled
   assert.deepEqual(
     (await s.list("dana")).map((v) => v.record_id),
     [open],
+  );
+});
+
+// Verifier findings on 71ba1967 (#748 round 3).
+
+test("a reminder never joins another kind's row: an assignment held off shift at 05:59 leaves the 06:00 reminder its own row, push and email", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const { mailer, queued } = await mailOn(s, t);
+  await s.choose("dana", { choices: { work_due: { email: true } } });
+  const order = await s.order("dana", MONDAY);
+
+  // 05:59: Dana is put on the work by name, off shift, so it's held.
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    emitEvent(tx, {
+      kind: "work_assigned",
+      siteId: s.site.id,
+      recordId: order,
+      at: berlin(MONDAY, "05:59"),
+      payload: { person_ids: [s.id("dana")] },
+    }),
+  );
+  assert.deepEqual(await s.dispatch(berlin(MONDAY, "05:59"), mailer), []);
+
+  await s.sweep(berlin(MONDAY, "06:00"));
+  assert.deepEqual(
+    await s.dispatch(berlin(MONDAY, "06:00"), mailer),
+    ["dana"],
+    "the shift start's push",
+  );
+  assert.deepEqual(
+    (await queued()).map((m) => m.record_id),
+    [order],
+    "the shift start's email",
+  );
+  const rows = await s.list("dana");
+  assert.deepEqual(
+    rows.map((v) => [v.kind, s.reads(v), v.update_count]),
+    [
+      ["work_due", "Due today", 1],
+      ["work_assigned", "Assigned to you", 1],
+    ],
+  );
+});
+
+test("an assignment after the reminder keeps its own row; completing the order takes away only the reminder", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const order = await s.order("dana", MONDAY);
+  await s.sweep(berlin(MONDAY, "06:00"));
+  await s.dispatch(berlin(MONDAY, "06:00"));
+
+  // 06:01, a minute later on the same order: Dana is put on it by name.
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    emitEvent(tx, {
+      kind: "work_assigned",
+      siteId: s.site.id,
+      recordId: order,
+      at: berlin(MONDAY, "06:01"),
+      payload: { person_ids: [s.id("dana")] },
+    }),
+  );
+  assert.deepEqual(
+    await s.dispatch(berlin(MONDAY, "06:01")),
+    ["dana"],
+    "its own push",
+  );
+  assert.deepEqual(
+    (await s.list("dana")).map((v) => [v.kind, v.update_count]),
+    [
+      ["work_assigned", 1],
+      ["work_due", 1],
+    ],
+  );
+
+  // Tuesday's reminder doesn't touch the assignment row.
+  await s.sweep(berlin(TUESDAY, "06:00"));
+  await s.dispatch(berlin(TUESDAY, "06:00"));
+  const tuesday = await s.list("dana");
+  assert.deepEqual(
+    tuesday.map((v) => [v.kind, s.reads(v), v.update_count]),
+    [
+      ["work_due", "Overdue", 1],
+      ["work_assigned", "Assigned to you", 1],
+    ],
+  );
+
+  await s.finish(order, "complete");
+  assert.deepEqual(
+    (await s.list("dana")).map((v) => v.kind),
+    ["work_assigned"],
+    "the assignment stays; only the reminder leaves",
+  );
+});
+
+test("work first due at 09:00 after a shift start with nothing due: an inbox row dated 09:00, no push and no email", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const { mailer, queued } = await mailOn(s, t);
+  await s.choose("dana", { choices: { work_due: { email: true } } });
+
+  assert.equal(await s.sweep(berlin(MONDAY, "06:00")), 0, "nothing due");
+  await s.dispatch(berlin(MONDAY, "06:00"), mailer);
+
+  const late = await s.order("dana", MONDAY);
+  await s.sweep(berlin(MONDAY, "09:00"));
+  assert.deepEqual(
+    await s.dispatch(berlin(MONDAY, "09:00"), mailer),
+    [],
+    "no push mid-shift",
+  );
+  assert.deepEqual(await queued(), [], "no email mid-shift");
+  const [row, ...rest] = await s.list("dana");
+  assert.equal(rest.length, 0);
+  assert.equal(row?.record_id, late);
+  assert.equal(row?.at, berlin(MONDAY, "09:00").toISOString());
+  assert.equal(row?.what.params.more, undefined);
+});
+
+test("a site default of Email on doesn't email a lead who hasn't turned Email on themselves", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const { mailer, queued } = await mailOn(s, t);
+  await withActor(s.h.pool, s.h.admin, (tx) =>
+    createRecord(tx, "site_notification_setting", {
+      site_id: s.site.id,
+      defaults: { work_due: { push: true, email: true } },
+    }),
+  );
+  await s.order("lee", MONDAY);
+  await s.order("dana", MONDAY);
+  await s.choose("dana", { choices: { work_due: { email: true } } });
+
+  await s.sweep(berlin(MONDAY, "06:00"));
+  assert.deepEqual(await s.dispatch(berlin(MONDAY, "06:00"), mailer), [
+    "dana",
+    "lee",
+  ]);
+  assert.deepEqual(
+    (await queued()).map((m) => m.recipient_address),
+    ["dana.reyes@example.test"],
+    "Dana chose it; Lee only has the site default",
   );
 });

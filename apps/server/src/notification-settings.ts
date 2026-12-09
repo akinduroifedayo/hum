@@ -18,7 +18,7 @@ import {
 } from "@hum/session";
 import pg, { type Pool } from "pg";
 import { actAs, mayDo, rolesAt, rolesOf, siteVisibleTo } from "./access.ts";
-import { hasInbox } from "./notification-inbox.ts";
+import { DUE_ROW_GONE, hasInbox } from "./notification-inbox.ts";
 import {
   crewsAt,
   type PersonNotificationSetting,
@@ -155,9 +155,7 @@ export function createNotificationSettingsService({
     const held = await pool.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM notification n
        WHERE n.person_id = $1 AND n.push_held_at IS NOT NULL AND n.read_at IS NULL
-         AND NOT (n.kind = 'work_due' AND EXISTS (
-           SELECT 1 FROM work_order w WHERE w.id = n.record_id
-             AND w.status IN ('complete', 'closed', 'cancelled')))`,
+         AND NOT (n.kind = 'work_due' AND ${DUE_ROW_GONE})`,
       [personId],
     );
     return {

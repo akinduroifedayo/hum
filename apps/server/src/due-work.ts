@@ -21,12 +21,13 @@ import { crewsAt } from "./push-rules.ts";
  * starting mid-shift doesn't push again. Off shift, nothing happens until
  * the next start.
  *
- * At a stretch's start it writes one `work_due` event per due work order,
- * dated at the start; the dispatcher makes the inbox rows, one per work
- * order (a new start's row replaces that order's earlier one). Only the
- * first, the most overdue, may push and email (`payload.push`, with
- * `payload.more` counting the rest); the others are inbox only, and so is
- * work that falls due later in the same stretch (rule 6). The push still
+ * At a stretch's start (within `SHIFT_START_WINDOW_MS` of it, by the
+ * site's schedule) it writes one `work_due` event per due work order,
+ * dated at the start; the dispatcher makes one inbox row each, and the
+ * inbox shows only an order's latest. Only the first, the most overdue,
+ * may push and email (`payload.push`, with `payload.more` counting the
+ * rest); the others are inbox only, and so is work that falls due later in
+ * the stretch or is first found after the window, dated when found (rule 6). The push still
  * follows the lead's choice and quiet hours (rules 4–5) in the dispatcher.
  *
  * Never twice, across restarts and server processes, comes from the event
@@ -49,6 +50,11 @@ interface DueRow {
   shift_id: string | null;
 }
 
+/**
+ * How long after a stretch's start the sweep still counts as the shift
+ * start: the sweep runs every minute, and this covers a short restart.
+ */
+export const SHIFT_START_WINDOW_MS = 15 * 60 * 1000;
 /** How far back overlapping shifts are followed to find a stretch's start. */
 const STRETCH_STEPS = 14;
 /** The longest a stretch is assumed to have run, for finding its events. */
@@ -172,18 +178,22 @@ async function tellLead(
     );
     const done = new Set(told.rows.map((r) => r.record_id));
     const fresh = due.filter((r) => !done.has(r.id));
-    // The stretch's first batch carries its one push and is dated at the
-    // shift start (`Hum · 06:00`); work that falls due later is dated when
-    // the sweep finds it.
-    const mayPush = told.rows.length === 0;
-    const at = mayPush
-      ? ((
-          await tx.client.query<{ at: Date }>(
-            "SELECT ($1::timestamp AT TIME ZONE $2) AS at",
-            [start, first.time_zone],
-          )
-        ).rows[0]?.at ?? now)
-      : now;
+    // The shift start's batch, written in the first minutes after the
+    // start by the site's schedule, carries the stretch's one push and email
+    // and is dated at the start (`Hum · 06:00`). Anything later, including a
+    // first order due only after an empty start, is inbox only and dated
+    // when the sweep finds it.
+    const startAt =
+      (
+        await tx.client.query<{ at: Date }>(
+          "SELECT ($1::timestamp AT TIME ZONE $2) AS at",
+          [start, first.time_zone],
+        )
+      ).rows[0]?.at ?? now;
+    const mayPush =
+      told.rows.length === 0 &&
+      now.getTime() - startAt.getTime() < SHIFT_START_WINDOW_MS;
+    const at = mayPush ? startAt : now;
     for (const [i, row] of fresh.entries()) {
       const push = mayPush && i === 0;
       await emitEvent(tx, {

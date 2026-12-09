@@ -426,6 +426,46 @@ describe("the feed", () => {
     assert.equal(feed.next, "c2");
   });
 
+  it("a refresh drops an order's older due row once a newer one for it comes in (#748)", () => {
+    const due = (id: string, record: string, at: string) =>
+      row({
+        id,
+        kind: "work_due",
+        record_id: record,
+        at,
+        actor: null,
+        what: { kind: "work_due", key: "dueToday", params: { due: "today" } },
+      });
+    let feed = feedReducer(initialFeed(), {
+      type: "loaded",
+      page: page([row({ id: "a", at: "2026-12-08T15:00:00Z" })], "c1"),
+    });
+    feed = feedReducer(feed, {
+      type: "moreLoaded",
+      page: page(
+        [
+          due("mon-1", "wo-1", "2026-12-07T05:00:00Z"),
+          due("mon-2", "wo-2", "2026-12-07T05:00:00Z"),
+        ],
+        "c2",
+      ),
+    });
+    feed = feedReducer(feed, {
+      type: "loaded",
+      page: page(
+        [
+          due("tue-1", "wo-1", "2026-12-08T16:00:00Z"),
+          row({ id: "a", at: "2026-12-08T15:00:00Z" }),
+        ],
+        "c1b",
+      ),
+    });
+    assert.deepEqual(
+      feed.rows.map((r) => r.id),
+      ["tue-1", "a", "mon-2"],
+    );
+  });
+
   it("a site switch drops the other site's rows and keeps the filter", () => {
     let feed = feedReducer(initialFeed("unread"), {
       type: "loaded",
