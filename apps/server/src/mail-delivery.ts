@@ -8,7 +8,8 @@ import { sealMailPayload } from "./mail-setup-secret.ts";
 type Db = Pool | PoolClient;
 type MailRecord = { table: string; id: string };
 
-export type MailMessage = { subject: string; text: string };
+/** A queued message. `html` is optional: payloads queued before it still send as text. */
+export type MailMessage = { subject: string; text: string; html?: string };
 
 type NewMail = {
   id: string;
