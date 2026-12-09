@@ -32,9 +32,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
-import { titlePlacement } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
-import { ScreenBar } from "../sites/ui";
+import { ScreenBar, useBarTitle } from "../sites/ui";
 import { documentsApi } from "./api.ts";
 import { DocumentNoteForm, UploadDocumentForm } from "./DocumentForms";
 import { DocumentViewer } from "./DocumentViewer";
@@ -126,8 +125,8 @@ function RecordDocuments({
   owner: DocumentOwner<TechnicalOwnerKind>;
   access: DocumentsContext;
 }) {
-  const { colors, platform, fontScale, reduceMotion } = useShell();
-  const place = titlePlacement(platform, fontScale);
+  const { colors, platform, reduceMotion } = useShell();
+  const place = useBarTitle();
   const [list, setList] = useState<List | null>(null);
   const [listError, setListError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -593,10 +592,11 @@ function RecordDocuments({
             style={[styles.screen, { backgroundColor: colors.canvas }]}
           >
             {/* The pushed-screen standard (#672 #673): back to the screen
-                underneath, and one title placed for the platform. */}
+                underneath, and one title, placed by fit (#717). */}
             <ScreenBar
               kind="screen"
-              title={place.bar ? titleOf(route) : null}
+              title={platform === "ios" ? null : titleOf(route)}
+              place={place}
               back={{
                 label: routes.length > 1 ? titleOf(routes.at(-2)) : owner.name,
                 disabled: busy,

@@ -27,9 +27,9 @@ import { PrimaryButton, TextButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { largeTextScale, titlePlacement } from "../shell/layout.ts";
+import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { MoreControl, ScreenBar, Snackbar } from "../sites/ui";
+import { MoreControl, ScreenBar, Snackbar, useBarTitle } from "../sites/ui";
 import { DraftWeekSheet } from "./DraftWeekSheet";
 import { draftCopy } from "./draft-week.ts";
 import { codeOf, unbroken } from "./model.ts";
@@ -77,7 +77,7 @@ export function PlannerWeekScreen({
   const { colors, platform, fontScale } = useShell();
   const bottomInset = useBottomInset();
   const large = fontScale >= largeTextScale;
-  const place = titlePlacement(platform, fontScale);
+  const place = useBarTitle();
   const canSchedule = data.may("planWorkOrders");
 
   const today = useMemo(
@@ -406,10 +406,11 @@ export function PlannerWeekScreen({
       <ScreenBar
         kind="screen"
         title={
-          place.bar
-            ? t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.title")
-            : null
+          platform === "ios"
+            ? null
+            : t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.title")
         }
+        place={place}
         back={{
           label: t(
             "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.back.label",
@@ -431,8 +432,8 @@ export function PlannerWeekScreen({
         ]}
       >
         <View style={styles.headerBlock}>
-          {/* One title (#673): in the Android bar to 1.3x, in the content
-              from 1.5x and always on iPhone. */}
+          {/* One title, by fit (#717): in the Android bar only when the
+              whole title fits there, else here; always here on iPhone. */}
           {place.content ? (
             <HumText type="title-page" color={colors.textPrimary}>
               {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen")}

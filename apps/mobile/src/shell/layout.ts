@@ -137,20 +137,6 @@ export function barShowsTitle(platform: NativePlatform, fontScale: number) {
 }
 
 /**
- * Where a pushed screen's title goes. iOS keeps it as the large title in the
- * content. Android puts it inline in the top app bar and moves it into the
- * content from `1.5×`, when the bar hides it (Phone shells › Android, #673).
- */
-export function titlePlacement(
-  platform: NativePlatform,
-  fontScale: number,
-): { bar: boolean; content: boolean } {
-  if (platform === "ios") return { bar: false, content: true };
-  const bar = barShowsTitle(platform, fontScale);
-  return { bar, content: !bar };
-}
-
-/**
  * A bottom sheet of choices. It never grows past the safe area, and its rows
  * scroll. At accessibility sizes it opens at the large detent, and on iOS
  * its Cancel moves to the top bar so it stays in reach.

@@ -4,6 +4,7 @@ import * as tokens from "@hum/tokens";
 import ts from "typescript";
 import type { Node } from "yoga-layout";
 import * as layout from "../src/shell/layout.ts";
+import * as sync from "../src/shell/sync.ts";
 import { type SyncPill, type SyncState, syncPill } from "../src/shell/sync.ts";
 import * as backStep from "../src/sites/back-step.ts";
 import { bar } from "../src/sites/copy.ts";
@@ -66,6 +67,8 @@ export interface World {
 class Hooks {
   states: unknown[] = [];
   at = 0;
+  /** Layout effects due after this render, run before any onLayout. */
+  due: (() => void)[] = [];
   useState = (init: unknown) => {
     const k = this.at++;
     if (!(k in this.states))
@@ -74,6 +77,13 @@ class Hooks {
       this.states[k] = typeof next === "function" ? next(this.states[k]) : next;
     };
     return [this.states[k], set];
+  };
+  useLayoutEffect = (run: () => void, deps: unknown[]) => {
+    const k = this.at++;
+    const was = this.states[k] as unknown[] | undefined;
+    if (was && deps.every((d, i) => Object.is(d, was[i]))) return;
+    this.states[k] = deps;
+    this.due.push(run);
   };
 }
 
@@ -103,11 +113,13 @@ function compiler(world: World, hooks: Hooks) {
     ...tokens,
     ...layout,
     ...backStep,
+    ...sync,
     bar,
     syncPill: (state: SyncState) => world.pill ?? syncPill(state),
     showFullLabel: undefined,
     spokenText: (s: unknown) => s,
     useState: hooks.useState,
+    useLayoutEffect: hooks.useLayoutEffect,
     // Read live, so a mounted bar sees the text size change.
     useShell: () => ({ ...shell, fontScale: world.fontScale }),
     useShellStatus: () => ({ sync: world.sync }),
@@ -263,7 +275,9 @@ function draw(
  * draws it with `props`, hands its onLayout handlers Yoga's widths and draws
  * again until the state stops changing, and returns every frame: [0] before
  * any onLayout. The mount keeps its state across shows, as a component kept
- * on screen while its props change does.
+ * on screen while its props change does. Layout effects run after each
+ * render, before onLayout, as on the phone; `props` is read again each
+ * render, so a parent's state a callback changes (kept by the test) counts.
  */
 export function mount(world: World, file: string, name: string) {
   const hooks = new Hooks();
@@ -278,11 +292,13 @@ export function mount(world: World, file: string, name: string) {
       for (let pass = 0; pass < 8; pass++) {
         hooks.at = 0;
         const parts: Drawn["parts"] = [];
-        const [top] = draw(world, h(get(file, name), props(named)), parts);
+        const given = props(named);
+        const [top] = draw(world, h(get(file, name), given), parts);
         const root = box({ width: world.width }, [top as Node]);
         root.calculateLayout(world.width, undefined);
         frames.push({ root, parts });
-        const before = JSON.stringify(hooks.states);
+        const before = JSON.stringify(hooks.states) + JSON.stringify(given);
+        for (const run of hooks.due.splice(0)) run();
         for (const part of parts) {
           const onLayout = part.props.onLayout;
           if (typeof onLayout !== "function") continue;
@@ -293,7 +309,9 @@ export function mount(world: World, file: string, name: string) {
             },
           });
         }
-        if (JSON.stringify(hooks.states) === before) return frames;
+        const after =
+          JSON.stringify(hooks.states) + JSON.stringify(props(named));
+        if (after === before) return frames;
       }
       assert.fail(`${name}: onLayout never settled`);
     },

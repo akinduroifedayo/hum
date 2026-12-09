@@ -22,9 +22,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
-import { titlePlacement } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Banner, ScreenBar } from "../sites/ui";
+import { Banner, ScreenBar, useBarTitle } from "../sites/ui";
 import type { DocumentsApi } from "./api.ts";
 import { UploadDocumentForm } from "./DocumentForms";
 import { useDocumentsAccess } from "./DocumentsEntry";
@@ -106,8 +105,8 @@ export function WorkOrderDocumentsEntry({
   status: string;
 }) {
   const access = useDocumentsAccess();
-  const { colors, platform, fontScale, reduceMotion } = useShell();
-  const place = titlePlacement(platform, fontScale);
+  const { colors, platform, reduceMotion } = useShell();
+  const place = useBarTitle();
   const saved = useSavedDocuments(workOrderId);
   const [answer, setAnswer] = useState<WorkOrderDocuments | null>(null);
   const [failed, setFailed] = useState(false);
@@ -310,10 +309,11 @@ export function WorkOrderDocumentsEntry({
             style={[styles.screen, { backgroundColor: colors.canvas }]}
           >
             {/* The pushed-screen standard (#672 #673): back to the screen
-                underneath, and one title placed for the platform. */}
+                underneath, and one title, placed by fit (#717). */}
             <ScreenBar
               kind="screen"
-              title={place.bar ? title() : null}
+              title={platform === "ios" ? null : title()}
+              place={place}
               back={{
                 label: routes.length > 1 ? title(routes.at(-2)) : code,
                 disabled: busy,

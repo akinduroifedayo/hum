@@ -246,26 +246,24 @@ describe("one pushed-screen header on iPhone and Android (#672, #673)", () => {
     );
   });
 
-  it("puts an Android title inline in the bar, and in the content from 1.5×", () => {
-    const place = (layout as Record<string, unknown>).titlePlacement as
-      | ((
-          p: "ios" | "android",
-          s: number,
-        ) => { bar: boolean; content: boolean })
-      | undefined;
-    assert.equal(typeof place, "function", "layout.ts exports titlePlacement");
-    if (!place) return;
-    assert.deepEqual(place("android", 1), { bar: true, content: false });
-    assert.deepEqual(place("android", 1.3), { bar: true, content: false });
-    assert.deepEqual(place("android", 1.5), { bar: false, content: true });
-    assert.deepEqual(place("ios", 1), { bar: false, content: true });
-    assert.deepEqual(place("ios", 3), { bar: false, content: true });
+  it("places the Android title by fit: the screens take the bar's answer for their content title", () => {
+    assert.equal(
+      (layout as Record<string, unknown>).titlePlacement,
+      undefined,
+      "no title placement by text size alone (#717)",
+    );
+    const ui = source("sites/ui.tsx");
+    assert.match(ui, /export function useBarTitle\(/);
     for (const file of [
       "work-orders/PlannerWeekScreen.tsx",
       "documents/DocumentsEntry.tsx",
       "documents/WorkOrderDocuments.tsx",
-    ])
-      assert.match(source(file), /titlePlacement\(/, file);
+    ]) {
+      const s = source(file);
+      assert.match(s, /const place = useBarTitle\(\);/, file);
+      assert.match(s, /place=\{place\}/, file);
+      assert.match(s, /\{place\.content \? \(/, file);
+    }
   });
 });
 
