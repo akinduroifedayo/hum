@@ -13,7 +13,7 @@ import type {
 type Subscription = { remove(): void };
 
 let session: Subscription[] = [];
-let aborting = false;
+let abortState: "pending" | "acknowledged" | undefined;
 let pendingStart: (() => void) | undefined;
 
 const drop = () => {
@@ -28,7 +28,7 @@ function startSession(
   drop();
   session = [
     ExpoSpeechRecognitionModule.addListener("result", (event) => {
-      if (aborting) return;
+      if (abortState) return;
       listener({
         kind: "result",
         transcript: event.results[0]?.transcript ?? "",
@@ -36,15 +36,18 @@ function startSession(
       });
     }),
     ExpoSpeechRecognitionModule.addListener("error", (event) => {
-      if (!aborting) listener({ kind: "error", code: event.error });
+      if (!abortState) listener({ kind: "error", code: event.error });
+      else if (event.error === "aborted") abortState = "acknowledged";
     }),
     ExpoSpeechRecognitionModule.addListener("end", () => {
+      // A natural end may be queued ahead of the explicit abort's events.
+      if (abortState === "pending") return;
       drop();
-      if (!aborting) {
+      if (!abortState) {
         listener({ kind: "end" });
         return;
       }
-      aborting = false;
+      abortState = undefined;
       const start = pendingStart;
       pendingStart = undefined;
       start?.();
@@ -91,7 +94,7 @@ export const phoneRecognizer: Recognizer = {
   start(options, listener) {
     // Native events carry no session ID. Keep this hold out of the native
     // recognizer until the previous abort's terminal event is delivered.
-    if (aborting) {
+    if (abortState) {
       pendingStart = () => startSession(options, listener);
       return;
     }
@@ -99,12 +102,12 @@ export const phoneRecognizer: Recognizer = {
   },
   abort() {
     pendingStart = undefined;
-    if (aborting || session.length === 0) return;
-    aborting = true;
+    if (abortState || session.length === 0) return;
+    abortState = "pending";
     try {
       ExpoSpeechRecognitionModule.abort();
     } catch (error) {
-      aborting = false;
+      abortState = undefined;
       drop();
       throw error;
     }
