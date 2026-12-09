@@ -72,6 +72,7 @@ import {
   type MainPhotoFile,
   mainPhotoFile,
   readMainPhoto,
+  workPhotoNumber,
 } from "./main-photo.ts";
 import {
   type createNameplateProofs,
@@ -711,7 +712,8 @@ export function createAssetsService({
         number: number | null;
       }>(
         `SELECT s.kind, s.id::text, s.added_at, w.code,
-                coalesce(w.title, d.title) AS title, d.title_message_key, v.number
+                coalesce(w.title, d.title) AS title, d.title_message_key,
+                CASE WHEN m.id IS NULL THEN v.number ELSE ${workPhotoNumber("m")} END AS number
          FROM hum_asset_photo_sources($1::uuid) s
          LEFT JOIN media m ON s.kind = 'media' AND m.id = s.id
          LEFT JOIN work_order w ON w.id = m.work_order_id

@@ -256,6 +256,22 @@ export function siteDayTime(instant: string | Date, timeZone: string): string {
   return `${siteDate(instant, timeZone, true)}, ${siteClock(instant, timeZone)}`;
 }
 
+/** `8 Dec 2026, 14:05`: a photo's date and site clock, year included (#298). */
+export function sitePhotoTime(
+  instant: string | Date,
+  timeZone: string,
+): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone,
+  }).format(new Date(instant));
+}
+
 /** `5 Dec 07:51`: a dated step of a work order's history, at its site. */
 export function siteStepTime(instant: string | Date, timeZone: string): string {
   return `${siteDate(instant, timeZone, false)} ${siteClock(instant, timeZone)}`;

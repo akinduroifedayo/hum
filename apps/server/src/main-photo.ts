@@ -15,6 +15,17 @@ export interface MainPhotoFile {
 
 type Db = Pool | PoolClient;
 
+/**
+ * SQL for work photo `m`'s number among its work order's photos (#298), so two
+ * from one order read apart. Counted in the order they were added, removed
+ * ones included, so a number never shifts. Comment photos don't count.
+ */
+export const workPhotoNumber = (m: string): string =>
+  `(SELECT count(*)::int FROM media x
+     WHERE x.work_order_id = ${m}.work_order_id AND x.site_id = ${m}.site_id
+       AND x.kind = 'photo' AND x.comment_id IS NULL
+       AND (x.created_at, x.id) <= (${m}.created_at, ${m}.id))`;
+
 /** The asset's main photo, or null when it has none or `photoId` isn't it any more. */
 export async function mainPhotoFile(
   db: Db,

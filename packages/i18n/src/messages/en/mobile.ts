@@ -513,6 +513,7 @@ export const mobile = {
   "mobile.assets.DowntimePanel.DowntimeForm.label.2": "Save downtime",
   "mobile.assets.MainPhotoScreen.MainPhotoScreen.leading.label": "Cancel",
   "mobile.assets.MainPhotoScreen.MainPhotoScreen.meta": "Version {number}",
+  "mobile.assets.MainPhotoScreen.MainPhotoScreen.photo": "Photo {number}",
   "mobile.assets.NameplatePanel.notReadReason.cut_off": "it’s cut off",
   "mobile.assets.NameplatePanel.notReadReason.glare": "glare covers it",
   "mobile.assets.NameplatePanel.notReadReason.covered": "something covers it",

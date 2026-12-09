@@ -91,6 +91,7 @@ import {
 import { AUTO_CLOSE_ACTOR } from "./close-out.ts";
 import { csvCell } from "./csv.ts";
 import { readLabourSetting } from "./labour.ts";
+import { workPhotoNumber } from "./main-photo.ts";
 
 export { csvCell };
 
@@ -880,12 +881,21 @@ async function readNames(
       sessionText("session.records.nameplatePhoto"),
     ],
   );
+  const photos = await db.query<{ id: string; n: number }>(
+    `SELECT m.id::text, ${workPhotoNumber("m")} AS n
+     FROM media m
+     WHERE m.id = ANY ($1::uuid[]) AND m.site_id = $2
+       AND m.kind = 'photo' AND m.comment_id IS NULL`,
+    [[...ids], viewer.siteId],
+  );
+  const numbered = new Map(photos.rows.map((r) => [r.id, r.n]));
   return new Map(
     res.rows.map((r) => [
       r.id,
       {
         name: r.name,
         code: r.code,
+        ...(numbered.has(r.id) ? { photo: numbered.get(r.id) } : {}),
         ...(r.ord === null
           ? {}
           : { typeField: { order: Number(r.ord), choice: r.choice === true } }),

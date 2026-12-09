@@ -53,6 +53,8 @@ export type AuditName = {
   name: string;
   code: string | null;
   typeField?: { order: number; choice: boolean };
+  /** A work photo's place among its work order's photos, so two read apart (#298). */
+  photo?: number;
 };
 
 export interface ShowContext {
@@ -369,7 +371,9 @@ const mainPhoto: Shown = perLanguage(() => ({
       return source?.name ?? t("server.audit-columns.mainPhoto.show");
     if (!source) return t("server.audit-columns.mainPhoto.show.2");
     const on = [source.code, source.name].filter(Boolean).join(" ");
-    return t("server.audit-columns.mainPhoto.show.3", { on });
+    if (source.photo === undefined)
+      return t("server.audit-columns.mainPhoto.show.3", { on });
+    return t("server.audit-columns.mainPhoto.show.4", { n: source.photo, on });
   },
 }));
 

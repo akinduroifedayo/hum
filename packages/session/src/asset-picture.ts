@@ -116,7 +116,7 @@ export interface AssetPhotoChoice {
   title: string;
   /** The work order's code; null for a document. */
   code: string | null;
-  /** The document version's number; null for a work photo. */
+  /** The document version's number, or a work photo's number on its work order (#298). */
   number: number | null;
   /** When Hum verified the file (ISO 8601). */
   added_at: string;
