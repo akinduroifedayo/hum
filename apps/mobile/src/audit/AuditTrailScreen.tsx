@@ -16,6 +16,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale } from "../shell/layout.ts";
+import { EmptyState } from "../shell/parts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { Banner, ScreenBar } from "../sites/ui";
 import { type AwayExport, JOB_POLL_MS } from "./away.ts";
@@ -197,11 +198,14 @@ export function AuditTrailScreen({
       );
     else
       empty = (
-        <Empty
-          title={words.emptyTitle}
-          body={words.emptyBody(access.siteName)}
-          action={null}
-        />
+        <View style={styles.plateEmpty}>
+          <EmptyState
+            art="plate"
+            title={words.emptyTitle}
+            body={words.emptyBody(access.siteName)}
+            action={null}
+          />
+        </View>
       );
   }
 
@@ -1011,6 +1015,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  plateEmpty: { padding: spacing.lg },
   empty: {
     alignItems: "center",
     gap: spacing.sm,

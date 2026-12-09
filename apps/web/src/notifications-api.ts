@@ -70,8 +70,13 @@ export interface WaitingCounts {
 }
 
 export type NotificationsError = {
-  /** `no_inbox`: a Requester (rule 1), answered 403. */
-  error: "no_inbox" | "bad_request" | "signed_out" | "session_ended";
+  /** `no_inbox`: a Requester (rule 1), answered 403. `not_found`: no such notification of theirs, or its record is gone from them. */
+  error:
+    | "no_inbox"
+    | "bad_request"
+    | "not_found"
+    | "signed_out"
+    | "session_ended";
 };
 
 export type NotificationsResult<T> = api.Result<T, NotificationsError>;
@@ -87,6 +92,8 @@ export interface NotificationsApi {
     before: string | null,
   ): Promise<NotificationsResult<NotificationPage>>;
   waiting(site: string): Promise<NotificationsResult<WaitingCounts>>;
+  /** One notification, as its row in the list: an email's Open in Hum button names it. */
+  get(id: string): Promise<NotificationsResult<NotificationView>>;
   /** Marks these notifications read, or all of the open site's; Hum answers how many changed. */
   markRead(
     site: string,
@@ -209,6 +216,7 @@ function parseError(body: unknown): NotificationsError | null {
   if (!isObject(body)) return null;
   return body.error === "no_inbox" ||
     body.error === "bad_request" ||
+    body.error === "not_found" ||
     body.error === "signed_out" ||
     body.error === "session_ended"
     ? { error: body.error }
@@ -237,6 +245,12 @@ export function createNotificationsApi(
         `/api/notifications/waiting?${new URLSearchParams({ site }).toString()}`,
         { method: "GET" },
         parseWaitingCounts,
+      ),
+    get: (id) =>
+      call(
+        `/api/notifications/${encodeURIComponent(id)}`,
+        { method: "GET" },
+        parseNotification,
       ),
     markRead: (site, which) =>
       call(

@@ -26,7 +26,7 @@ export function FieldError({ id, text }: { id: string; text: string | null }) {
   );
 }
 
-/** Label above, the control, then help and the inline error beneath. */
+/** Label above, the control, then the inline error and help beneath (DESIGN.md › Field labels (web)). */
 export function Field({
   label,
   aside,
@@ -63,7 +63,7 @@ export function Field({
   return (
     <div className={`hum-field auth-field${helpBeside ? " is-beside" : ""}`}>
       <div className="auth-label-row">
-        <label className="auth-label" htmlFor={id}>
+        <label className="hum-label auth-label" htmlFor={id}>
           {label}
         </label>
         {aside}
@@ -73,12 +73,12 @@ export function Field({
         "aria-invalid": error || errorId ? true : undefined,
         "aria-describedby": describedBy || undefined,
       })}
+      {error !== undefined ? <FieldError id={ownErrorId} text={error} /> : null}
       {help ? (
         <p id={helpId} className="auth-help-text">
           {help}
         </p>
       ) : null}
-      {error !== undefined ? <FieldError id={ownErrorId} text={error} /> : null}
     </div>
   );
 }

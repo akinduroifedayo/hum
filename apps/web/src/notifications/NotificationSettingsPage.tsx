@@ -3,7 +3,6 @@ import {
   type MyNotificationSettings,
   type MySettingsInput,
   myNotificationDraft,
-  notificationChoicesForSave,
   notificationEventLabel,
   notificationQuietLine,
   notificationSettingChannels,
@@ -20,6 +19,8 @@ import { useEffect, useRef, useState } from "react";
 import { AiSwitch } from "../ai/AiSettingsPage.tsx";
 import { createCaller, humFetch } from "../api-call.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { OfflineNote, SkeletonLines, TryAgain } from "../shell/States.tsx";
+import { copy } from "../shell-model.ts";
 import { PushModeSection } from "./PushModeSection.tsx";
 
 const call = createCaller(humFetch, parseNotificationSettingsError);
@@ -43,6 +44,7 @@ export function NotificationSettingsPage({
   onOpenDeliveryLog,
   onNotice,
   onSessionChanged,
+  onDirty,
 }: {
   mode: Editor["mode"];
   siteId: string;
@@ -53,6 +55,8 @@ export function NotificationSettingsPage({
   onOpenDeliveryLog?: (mailEnabled: boolean) => void;
   onNotice?: (text: string) => void;
   onSessionChanged: () => void;
+  /** Edits since the last load or save; the Shell asks before leaving (#669). */
+  onDirty: (dirty: boolean) => void;
 }) {
   const path =
     mode === "mine"
@@ -73,6 +77,15 @@ export function NotificationSettingsPage({
     heading.current?.focus();
     return () => activeSave.current?.abort();
   }, []);
+
+  useEffect(() => {
+    onDirty(dirty);
+    if (!dirty) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
 
   const loaded = editor !== null;
   useEffect(() => {
@@ -178,13 +191,7 @@ export function NotificationSettingsPage({
             {
               method: "PUT",
               signal: request.signal,
-              body: {
-                ...editor.draft,
-                choices: notificationChoicesForSave(
-                  editor.draft.choices,
-                  editor.view.mail,
-                ),
-              },
+              body: editor.draft,
             },
             parseMyNotificationSettings,
           )
@@ -263,18 +270,40 @@ export function NotificationSettingsPage({
   );
   return (
     <main className="notif-page">
+      {mode === "site" ? (
+        <header className="sheet-head notif-settings-head">
+          <ol className="sheet-crumbs is-chevron at-crumbs">
+            <li>
+              <button type="button" className="at-crumb" onClick={onBack}>
+                {copy.manage}
+              </button>
+            </li>
+            <li aria-current="page">{words.title}</li>
+          </ol>
+        </header>
+      ) : null}
       <div
-        className={`notif-page-column notif-settings${mode === "mine" ? " notif-settings-personal" : ""}`}
+        className={
+          mode === "site"
+            ? "notif-settings notif-settings-body"
+            : "notif-page-column notif-settings notif-settings-personal"
+        }
       >
-        <button
-          type="button"
-          className="notif-text-btn notif-back"
-          onClick={onBack}
+        {mode === "mine" ? (
+          <button
+            type="button"
+            className="notif-text-btn notif-back"
+            onClick={onBack}
+          >
+            <Icon id="chevron-right" size={iconSize.compact} />
+            {words.back}
+          </button>
+        ) : null}
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className={mode === "site" ? "hum-type-title-page" : undefined}
         >
-          <Icon id="chevron-right" size={iconSize.compact} />
-          {words.back}
-        </button>
-        <h1 ref={heading} tabIndex={-1}>
           {words.title}
         </h1>
         {mode === "site" ? (
@@ -305,9 +334,9 @@ export function NotificationSettingsPage({
             ) : null}
           </div>
         ) : null}
-        {!online ? <p role="status">{words.offline}</p> : null}
+        {!online ? <OfflineNote body={words.offline} /> : null}
         {online && !editor && !problem ? (
-          <p role="status">{words.loading}</p>
+          <SkeletonLines label={words.loadingLabel} />
         ) : null}
         {problem ? (
           <div role="alert">
@@ -323,17 +352,14 @@ export function NotificationSettingsPage({
               }
             </p>
             {problem === "load" || problem === "changed" ? (
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
+              <TryAgain
                 disabled={!online}
                 onClick={() => {
                   setEditor(null);
                   setReload((value) => value + 1);
                 }}
-              >
-                {problem === "changed" ? words.reload : words.retry}
-              </button>
+                label={problem === "changed" ? words.reload : words.retry}
+              />
             ) : null}
           </div>
         ) : null}

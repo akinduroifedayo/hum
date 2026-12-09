@@ -212,7 +212,7 @@ function PlacementEditor({
   return (
     <div className="wk-editor">
       <label className="hum-field">
-        <span className="hum-field-label">{words.dayLabel}</span>
+        <span className="hum-label">{words.dayLabel}</span>
         <select
           className="hum-input"
           value={editor.day}
@@ -226,7 +226,7 @@ function PlacementEditor({
         </select>
       </label>
       <label className="hum-field">
-        <span className="hum-field-label">{words.shiftAndCrew}</span>
+        <span className="hum-label">{words.shiftAndCrew}</span>
         <select
           className="hum-input"
           value={`${editor.shiftId}|${editor.crewId ?? ""}`}
@@ -246,7 +246,7 @@ function PlacementEditor({
         </select>
       </label>
       <label className="hum-field">
-        <span className="hum-field-label">{plannerWeekCopy.leadLabel}</span>
+        <span className="hum-label">{plannerWeekCopy.leadLabel}</span>
         <select
           className="hum-input"
           value={editor.leadId ?? ""}
@@ -264,9 +264,7 @@ function PlacementEditor({
         </select>
       </label>
       <label className="hum-field">
-        <span className="hum-field-label">
-          {plannerWeekCopy.startTimeLabel}
-        </span>
+        <span className="hum-label">{plannerWeekCopy.startTimeLabel}</span>
         <input
           type="time"
           className="hum-input"
@@ -456,17 +454,51 @@ export function DraftWeekSheet({
   useEffect(() => {
     if (sheet.flagged > 0) summary.current?.focus();
   }, [sheet.flagged, state.flags]);
+  const keepEditingRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
+  // The control that asked to close: Cancel, the header ×, or wherever Esc was.
+  const opener = useRef<HTMLElement | null>(null);
+  const askToClose = (from: HTMLElement | null) => {
+    opener.current = from;
+    dispatch({ type: "cancel" });
+  };
+  // The inline confirmation takes focus on open and hands it back to the
+  // control that opened it, or to Cancel when that control is gone (#679).
+  useEffect(() => {
+    if (state.askingDiscard) keepEditingRef.current?.focus();
+    else if (asked.current) {
+      const from = opener.current;
+      (from?.isConnected ? from : cancelRef.current)?.focus();
+      opener.current = null;
+    }
+    asked.current = state.askingDiscard;
+  }, [state.askingDiscard]);
   const footer = state.askingDiscard ? (
     <div
       className="wk-discard"
       role="alertdialog"
       aria-labelledby="wk-discard-title"
+      aria-describedby="wk-discard-body"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        dispatch({ type: "keepEditing" });
+      }}
     >
-      <p id="wk-discard-title" className="wk-discard-title">
+      <p
+        id="wk-discard-title"
+        className="hum-type-title-section wk-discard-title"
+      >
         {words.discardTitle}
+      </p>
+      <p id="wk-discard-body" className="wk-discard-body">
+        {words.discardBody}
       </p>
       <div className="wk-row-actions">
         <button
+          ref={keepEditingRef}
           type="button"
           className="hum-btn hum-btn--secondary"
           onClick={() => dispatch({ type: "keepEditing" })}
@@ -475,7 +507,7 @@ export function DraftWeekSheet({
         </button>
         <button
           type="button"
-          className="hum-btn hum-btn--secondary"
+          className="hum-btn is-destructive"
           onClick={() => dispatch({ type: "close" })}
         >
           {words.discard}
@@ -485,10 +517,11 @@ export function DraftWeekSheet({
   ) : (
     <div className="wk-row-actions">
       <button
+        ref={cancelRef}
         type="button"
         className="hum-btn hum-btn--secondary"
         disabled={state.confirming}
-        onClick={() => dispatch({ type: "cancel" })}
+        onClick={() => askToClose(cancelRef.current)}
       >
         {words.cancel}
       </button>
@@ -511,7 +544,7 @@ export function DraftWeekSheet({
           {words.draftWeek} <ProposalMark />
         </>
       }
-      onClose={() => dispatch({ type: "cancel" })}
+      onClose={askToClose}
       footer={footer}
     >
       {sheet.flagged > 0 ? (

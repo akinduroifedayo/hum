@@ -124,11 +124,14 @@ import {
 
 const tabIcons: Record<TabId, IconName> = {
   today: "today",
-  assets: "assets",
-  parts: "parts",
+  assets: "asset",
+  parts: "part",
   inbox: "inbox",
   account: "people",
 };
+
+/** Every tab icon draws at the brand nav stroke (#678; web's NAV_STROKE). */
+const navStroke = 1.75;
 
 const messageDuration = 4000;
 
@@ -450,7 +453,11 @@ function TabItems({
                   />
                 </Svg>
               ) : null}
-              <Icon name={tabIcons[tab.id]} color={color} />
+              <Icon
+                name={tabIcons[tab.id]}
+                color={color}
+                strokeWidth={navStroke}
+              />
               {badges[tab.id] ? (
                 <TabBadgeView
                   badge={badges[tab.id] as TabBadge}

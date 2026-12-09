@@ -26,6 +26,7 @@ import { webLabelOutcome } from "../labels-model.ts";
 import type { Assets } from "../locations/useAssets.ts";
 import type { Locations } from "../locations/useLocations.ts";
 import type { LocationsApi } from "../locations-api.ts";
+import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { CodeDialog } from "./CodeDialog.tsx";
 import type { LabelSelection } from "./LabelChoice.tsx";
@@ -54,9 +55,7 @@ function OutcomeDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal();
-  }, []);
+  useModalDialog(ref);
   const [title, body] =
     outcome.outcome === "switch"
       ? [words.scan.otherSite(siteName(outcome.site_id)), outcome.record.name]

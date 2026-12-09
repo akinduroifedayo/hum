@@ -29,6 +29,7 @@ import { createLabourApi, type SiteLabour } from "../labour-api.ts";
 import {
   calendarWeekEnding,
   categoryInput,
+  draftChanged,
   exportAction,
   labourInput,
   labourPermissions,
@@ -38,7 +39,14 @@ import {
   validPeriod,
 } from "../labour-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import {
+  LoadFailed,
+  OfflineNote,
+  SkeletonLines,
+  TryAgain,
+} from "../shell/States.tsx";
 import { copy } from "../shell-model.ts";
+import { firstLoadView, loadFailureBody } from "../states-model.ts";
 import type { TimeSheetSelection } from "../time-sheet-export-api.ts";
 import { exportAnnouncement } from "../time-sheet-export-model.ts";
 import {
@@ -167,6 +175,7 @@ export function LabourSettingsPage({
   online,
   locale,
   onManage,
+  onDirty,
   onAccessChange,
 }: {
   session: Session;
@@ -175,9 +184,20 @@ export function LabourSettingsPage({
   online: boolean;
   locale: string;
   onManage: () => void;
+  /** An open edit or export with changed values; the Shell asks before leaving (#669). */
+  onDirty: (dirty: boolean) => void;
   onAccessChange: () => void;
 }) {
   const site = currentSite(session);
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    onDirty(dirty);
+    if (!dirty) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
   const [saved, setSaved] = useState<SiteLabour | null>(null);
   const [other, setOther] = useState<OtherCostCategories | null>(null);
   const [loadIssue, setLoadIssue] = useState<string | null>(null);
@@ -249,6 +269,15 @@ export function LabourSettingsPage({
   }, [online, admin, loadOther]);
 
   const data = permissions.read && !blocked ? saved : null;
+  // DESIGN.md Loading: the skeleton only on the first online load; offline
+  // before anything loaded is the load error view.
+  const firstView = canRead
+    ? firstLoadView({
+        loaded: data !== null,
+        failed: loadIssue !== null,
+        online,
+      })
+    : "ready";
   const today = data ? dayIn(data.time_zone, new Date()) : "";
   const strip = exportStripCopy(
     exports.view,
@@ -538,19 +567,31 @@ export function LabourSettingsPage({
             currency: currencyLabel(data?.currency ?? site.currency, locale),
           })}
         </p>
-        {!online ? <p>{offline()}</p> : null}
-        {loadIssue ? (
+        {data && !online ? (
+          <OfflineNote body={t("web.labour.offlineBody")} />
+        ) : null}
+        {data && loadIssue ? (
           <p role="status">
             {failed(loadIssue)}{" "}
             {online ? (
-              <Button onClick={() => void reload()} disabled={loading}>
-                {t("web.labour.retry")}
-              </Button>
+              <TryAgain onClick={() => void reload()} busy={loading} />
             ) : null}
           </p>
         ) : null}
-        {!data && loading ? (
-          <p role="status">{t("web.labour.loading")}</p>
+        {firstView === "failed" ? (
+          <LoadFailed
+            title={t("web.labour.loadFailedTitle")}
+            body={
+              loadFailureBody(online) === "offline"
+                ? t("web.labour.offlineBody")
+                : failed(loadIssue ?? "")
+            }
+            offline={!online}
+            onRetry={online ? () => void reload() : undefined}
+            busy={loading}
+          />
+        ) : firstView === "skeleton" ? (
+          <SkeletonLines label={t("web.labour.loadingLabel")} />
         ) : null}
         {data ? (
           <div className="labour-columns">
@@ -735,18 +776,19 @@ export function LabourSettingsPage({
                     </ul>
                   ) : null}
                   {loadingOther ? (
-                    <p role="status">{t("web.labour.loading")}</p>
+                    <SkeletonLines
+                      rows={2}
+                      label={t("web.labour.loadingOther")}
+                    />
                   ) : null}
                   {otherIssue ? (
                     <p role="status">
                       {failed(otherIssue)}{" "}
                       {online ? (
-                        <Button
-                          disabled={loadingOther}
+                        <TryAgain
+                          busy={loadingOther}
                           onClick={() => void loadOther()}
-                        >
-                          {t("web.labour.retry")}
-                        </Button>
+                        />
                       ) : null}
                     </p>
                   ) : null}
@@ -806,6 +848,7 @@ export function LabourSettingsPage({
             if (exports.start(selection)) closeExport("press");
           }}
           onRefused={exports.loseAccess}
+          onDirty={setDirty}
         />
       ) : data && draft && draft.kind !== "export" && admin ? (
         <LabourDialog
@@ -832,6 +875,7 @@ export function LabourSettingsPage({
           }}
           onRefused={refusal}
           reload={draft.kind === "other" ? loadOther : reload}
+          onDirty={setDirty}
         />
       ) : null}
     </section>
@@ -852,6 +896,7 @@ function LabourDialog({
   onOtherSaved,
   onRefused,
   reload,
+  onDirty,
 }: {
   initial: Exclude<Draft, { kind: "export" }>;
   data: SiteLabour;
@@ -866,8 +911,14 @@ function LabourDialog({
   onOtherSaved: (data: OtherCostCategories) => void;
   onRefused: (code: string) => void;
   reload: () => Promise<boolean>;
+  onDirty: (dirty: boolean) => void;
 }) {
   const [draft, setDraft] = useState(initial);
+  const dirty = draftChanged(initial, draft);
+  useEffect(() => {
+    onDirty(dirty);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
   const [openedSnapshot] = useState(() => ({ setting: data.setting, other }));
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
@@ -1173,6 +1224,7 @@ function TimeSheetExportDialog({
   onClose,
   onSubmit,
   onRefused,
+  onDirty,
 }: {
   initial: TimeSheetSelection;
   data: SiteLabour;
@@ -1184,8 +1236,14 @@ function TimeSheetExportDialog({
   onClose: () => void;
   onSubmit: (selection: TimeSheetSelection) => void;
   onRefused: () => void;
+  onDirty: (dirty: boolean) => void;
 }) {
   const [selection, select] = useState(initial);
+  const dirty = draftChanged(initial, selection);
+  useEffect(() => {
+    onDirty(dirty);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
   const { from, to, people } = selection;
   const person =
     people === "everyone" ? null : people.length === 1 ? people[0] : undefined;

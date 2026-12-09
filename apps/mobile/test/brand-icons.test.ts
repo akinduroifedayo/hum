@@ -51,3 +51,25 @@ describe("brand icons on the phone", () => {
       assert.deepEqual(drawn, fileShapes(name));
     });
 });
+
+describe("phone tab bar icons (#678)", () => {
+  const shell = readFileSync(
+    new URL("../src/shell/PhoneShell.tsx", import.meta.url),
+    "utf8",
+  );
+  it("Today, Assets, Parts and Inbox draw their brand icons", () => {
+    for (const name of ["today", "asset", "part", "inbox"])
+      assert.ok(name in brandGlyphs, name);
+    assert.match(shell, /today: "today",/);
+    assert.match(shell, /assets: "asset",/);
+    assert.match(shell, /parts: "part",/);
+    assert.match(shell, /inbox: "inbox",/);
+  });
+  it("every tab icon draws at the 1.75 nav stroke", () => {
+    assert.match(shell, /const navStroke = 1\.75;/);
+    assert.match(
+      shell,
+      /<Icon\s+name=\{tabIcons\[tab\.id\]\}\s+color=\{color\}\s+strokeWidth=\{navStroke\}\s*\/>/,
+    );
+  });
+});

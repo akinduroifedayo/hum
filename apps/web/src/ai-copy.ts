@@ -47,6 +47,7 @@ export const aiCopy = {
   proposalNote: t("web.ai-copy.aiCopy.proposalNote"),
   loading: t("web.ai-copy.aiCopy.loading"),
   loadFailed: t("web.ai-copy.aiCopy.loadFailed"),
+  loadOfflineBody: t("web.ai-copy.aiCopy.loadOfflineBody"),
   tryAgain: t("web.ai-copy.aiCopy.tryAgain"),
   noConnection: t("web.ai-copy.aiCopy.noConnection"),
   offlineBody: t("web.ai-copy.aiCopy.offlineBody"),

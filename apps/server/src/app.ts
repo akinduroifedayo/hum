@@ -1266,14 +1266,26 @@ export function createApp({
     );
   });
 
+  /**
+   * `?site=`: the site the Admin is acting in, whose mail service emails
+   * the new link (#413). Absent is fine; anything but an id is refused.
+   */
+  const actingSite = (c: Context): string | undefined | PeopleError => {
+    const site = c.req.query("site");
+    if (site === undefined) return undefined;
+    return UUID.test(site) ? site.toLowerCase() : { error: "bad_request" };
+  };
+
   app.post("/api/people", async (c) => {
     const who = await identify(c);
     if (!who.ok) return deny(c, who.error, 401);
+    const site = actingSite(c);
+    if (typeof site === "object") return peopleAnswer(c, site);
     const request = parseAddPersonRequest(await readBody(c));
     if ("error" in request) return peopleAnswer(c, request);
     return peopleAnswer(
       c,
-      await people.add(who.identity.person_id, request),
+      await people.add(who.identity.person_id, request, site),
       201,
     );
   });
@@ -1293,7 +1305,13 @@ export function createApp({
     };
 
   app.get("/api/people/:id", personRoute(people.detail));
-  app.post("/api/people/:id/link", personRoute(people.issueLink));
+  app.post("/api/people/:id/link", async (c) => {
+    const site = actingSite(c);
+    if (typeof site === "object") return peopleAnswer(c, site);
+    return personRoute((actorId, personId) =>
+      people.issueLink(actorId, personId, site),
+    )(c);
+  });
   app.post("/api/people/:id/end-access", personRoute(people.endAccess));
   app.post("/api/people/:id/unlock", personRoute(people.unlock));
   app.post("/api/people/:id/restore", async (c) => {
@@ -1301,6 +1319,8 @@ export function createApp({
     if (!who.ok) return deny(c, who.error, 401);
     const id = c.req.param("id") ?? "";
     if (!UUID.test(id)) return peopleAnswer(c, { error: "not_found" });
+    const site = actingSite(c);
+    if (typeof site === "object") return peopleAnswer(c, site);
     // A guest's restore may carry a new end date (#176); nothing else does.
     const endsOn = field(await readBody(c), "ends_on");
     return peopleAnswer(
@@ -1309,6 +1329,7 @@ export function createApp({
         who.identity.person_id,
         id.toLowerCase(),
         endsOn === "" ? undefined : endsOn,
+        site,
       ),
     );
   });
@@ -3488,6 +3509,19 @@ export function createApp({
       const site = siteOf(c.req.query("site"));
       if (site === false) return c.json({ error: "bad_request" }, 400);
       const result = await notifications.waiting(who.identity.person_id, site);
+      return "error" in result ? answer(c, result) : c.json(result);
+    });
+
+    // One notification, as its row in the list: an email's Open in Hum
+    // button names it, and the web opens its record after sign-in (rule 8).
+    app.get("/api/notifications/:id", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      c.header("Cache-Control", "no-store");
+      const id = c.req.param("id");
+      if (!UUID.test(id)) return c.json({ error: "not_found" }, 404);
+      const result = await notifications.get(who.identity.person_id, id);
+      if (result === null) return c.json({ error: "not_found" }, 404);
       return "error" in result ? answer(c, result) : c.json(result);
     });
 

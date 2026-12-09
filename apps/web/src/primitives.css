@@ -90,6 +90,19 @@ body {
   border-radius: var(--radius-pill);
   background: var(--text-muted);
 }
+/* A tag chip that opens its record: the same chip, with a button reset. */
+button.hum-tag-id {
+  padding-block: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  line-height: inherit;
+  cursor: pointer;
+}
+button.hum-tag-id:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 
 /* Buttons: default, hover (fine pointer only), focus-visible, active, disabled, loading. */
 .hum-btn {
@@ -159,6 +172,27 @@ body {
   transform: scale(var(--press-scale));
 }
 
+/* Destructive fill: #D92D20 with a white label in light and dark; hover
+   #C4251A, press #B42318 (DESIGN.md › Hum accents, Dialogs (web) footer). */
+.hum-btn.is-destructive {
+  --btn-bg: var(--hum-crimson-600);
+  --btn-fg: var(--hum-white);
+  --btn-border: transparent;
+  --btn-hover-overlay: transparent;
+}
+.hum-btn.is-destructive.is-hover {
+  --btn-bg: #c4251a;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hum-btn.is-destructive:hover:not(:disabled, [aria-busy="true"]) {
+    --btn-bg: #c4251a;
+  }
+}
+.hum-btn.is-destructive:active:not(:disabled, [aria-busy="true"]),
+.hum-btn.is-destructive.is-active {
+  --btn-bg: var(--hum-crimson-700);
+}
+
 .hum-spinner {
   width: 12px;
   height: 12px;
@@ -179,9 +213,10 @@ body {
   }
 }
 
+/* Label, control, error, help: a 6px stack (DESIGN.md › Field labels (web)). */
 .hum-field {
   display: grid;
-  gap: var(--space-unit);
+  gap: 6px;
 }
 .hum-input {
   box-sizing: border-box;
@@ -220,8 +255,30 @@ body {
   opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
+/* Field error under its control (DESIGN.md › Field labels (web)). */
 .hum-field-error {
   color: var(--signal-redline);
+  font-size: 12px;
+  line-height: 17px;
+}
+/* One field label for every form: the Row title role (DESIGN.md › Type). */
+.hum-label {
+  padding: 0;
+  color: var(--text-primary);
+  font-family: var(--type-row-title-family);
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  line-height: var(--type-row-title-line-height);
+  letter-spacing: var(--type-row-title-tracking);
+  overflow-wrap: anywhere;
+}
+/* Field help: 12px / 17px, muted (DESIGN.md › Field labels (web) L572). The
+   shared helper token is 16px for other helper text, so the field line sets 17. */
+.hum-field-help {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--helper-size);
+  line-height: 17px;
 }
 
 /* Segmented control: recessed tray track, elevated thumb. */

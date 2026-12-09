@@ -45,6 +45,7 @@ import {
   toSettingInput,
 } from "../close-out-settings-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed, SkeletonLines } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
@@ -449,7 +450,7 @@ export function CloseOutSettingsPage({
           </li>
         </ul>
         <form className="wo-hold-add-form" onSubmit={addTo(which)}>
-          <label htmlFor={addId} className="wo-field-label">
+          <label htmlFor={addId} className="hum-label wo-field-label">
             {words.addLabel[which]}
           </label>
           <div className="wo-hold-add-row">
@@ -565,23 +566,15 @@ export function CloseOutSettingsPage({
             ) : null}
 
             {load.kind === "loading" ? (
-              <p className="wo-muted">
-                {t("web.close-out.CloseOutSettingsPage.CloseOutSettingsPage")}
-              </p>
+              <SkeletonLines label={words.loadingLabel} />
             ) : load.kind === "failed" || !loaded || !typeDraft ? (
-              <div className="wo-empty">
-                <h2 className="hum-type-title-section">
-                  {words.loadFailedTitle}
-                </h2>
-                <p className="wo-muted">{words.loadFailedBody}</p>
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={fetchSetting}
-                >
-                  {words.retry}
-                </button>
-              </div>
+              <LoadFailed
+                className="wo-empty is-centred"
+                title={words.loadFailedTitle}
+                body={online ? words.loadFailedBody : words.loadOfflineBody}
+                offline={!online}
+                onRetry={fetchSetting}
+              />
             ) : (
               <>
                 <fieldset className="hum-segmented cos-types">

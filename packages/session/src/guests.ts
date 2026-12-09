@@ -1,6 +1,6 @@
 import { emailProblem } from "./auth.ts";
 import { isObject, SessionViewError, str } from "./parse.ts";
-import type { IssuedLink, PersonAccess } from "./people.ts";
+import type { Emailing, IssuedLink, PersonAccess } from "./people.ts";
 import { type Action, can, type Role } from "./roles.ts";
 import { isDay } from "./schedule.ts";
 import { nameProblem } from "./sites.ts";
@@ -111,6 +111,8 @@ export type GuestProblem =
 export interface GuestInvited {
   guest: SiteGuest;
   link: IssuedLink;
+  /** Null when the site has no mail service: copy the link instead (#413). */
+  emailing: Emailing | null;
 }
 
 /** The `error` of every 4xx answer from the guests API. */
@@ -246,7 +248,15 @@ export function parseGuestInvited(body: unknown): GuestInvited {
       token: str(token, "link.token"),
       expires_at: str(expires_at, "link.expires_at"),
     },
+    emailing: emailingOf(body.emailing),
   };
+}
+
+/** A server from before #413 sends no `emailing`. */
+function emailingOf(value: unknown): Emailing | null {
+  if (value === undefined || value === null) return null;
+  if (!isObject(value)) throw new SessionViewError("emailing is not an object");
+  return { to: str(value.to, "emailing.to") };
 }
 
 const GUEST_FIELDS: readonly GuestField[] = ["name", "email", "ends_on"];

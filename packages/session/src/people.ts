@@ -364,10 +364,20 @@ export interface IssuedLink {
   expires_at: string;
 }
 
+/**
+ * The link was queued to email to this address through the site's mail
+ * service (#413). Queued, not delivered: the delivery log tells the rest.
+ */
+export interface Emailing {
+  to: string;
+}
+
 /** What adding a person (201) and restoring access answer. */
 export interface PersonWithLink {
   person: PersonDetail;
   link: IssuedLink;
+  /** Null when no site of theirs has a mail service: copy the link instead. */
+  emailing: Emailing | null;
 }
 
 export interface AddPersonRequest {
@@ -827,7 +837,14 @@ export function parsePersonWithLink(value: unknown): PersonWithLink {
   return {
     person: parsePersonDetail(body.person),
     link: parseIssuedLink(body.link),
+    emailing: parseEmailing(body.emailing),
   };
+}
+
+/** Reads `emailing`; a server from before #413 sends none. */
+export function parseEmailing(value: unknown): Emailing | null {
+  if (value === undefined || value === null) return null;
+  return { to: str(object(value, "emailing").to, "emailing.to") };
 }
 
 /** Reads `GET /api/links/:token`, or throws SessionViewError. */

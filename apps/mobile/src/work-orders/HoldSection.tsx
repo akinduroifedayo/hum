@@ -21,7 +21,7 @@ import {
   View,
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
-import { segmentedLook } from "../primitives";
+import { buttonLook, segmentedLook } from "../primitives";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset, useSafeWidth } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
@@ -35,7 +35,7 @@ import {
   parsePhoneManualTime,
 } from "./hold-model.ts";
 import { codeOf } from "./model.ts";
-import { StatusChip } from "./StatusChip";
+import { StatusChip, TimerRunningChip } from "./StatusChip";
 import { Input } from "./WorkOrdersScreen";
 
 /**
@@ -143,7 +143,15 @@ export function PhoneTimeStrip({
   onStopTimer: () => void;
   onAddTime: () => void;
 }) {
-  const { colors } = useShell();
+  const { colors, scheme, motion } = useShell();
+  // One primary per view: the pinned bar holds it, so Start timer, Stop
+  // timer and Add time are the standard secondary (DESIGN.md One primary).
+  const secondary = buttonLook(colors, scheme, "secondary", "default", motion);
+  const secondaryStyle = {
+    backgroundColor: secondary.backgroundColor,
+    borderColor: secondary.borderColor,
+    borderWidth: secondary.borderWidth,
+  };
   return (
     <View
       style={[
@@ -221,23 +229,30 @@ export function PhoneTimeStrip({
                       ? t("mobile.work-orders.HoldSection.PhoneTimeStrip.6")
                       : ""}
                   </HumText>
-                  <HumText
-                    type="meta"
-                    color={
-                      person.running
-                        ? colors.focus
-                        : person.whileOnHold
+                  {person.running ? (
+                    <View style={styles.runningLine}>
+                      <TimerRunningChip />
+                      {person.whileOnHold ? (
+                        <HumText type="meta" color={colors.amberText}>
+                          {t("mobile.work-orders.HoldSection.PhoneTimeStrip.9")}
+                        </HumText>
+                      ) : null}
+                    </View>
+                  ) : (
+                    <HumText
+                      type="meta"
+                      color={
+                        person.whileOnHold
                           ? colors.amberText
                           : colors.textSecondary
-                    }
-                  >
-                    {person.running
-                      ? t("mobile.work-orders.HoldSection.PhoneTimeStrip.7")
-                      : t("mobile.work-orders.HoldSection.PhoneTimeStrip.8")}
-                    {person.whileOnHold
-                      ? t("mobile.work-orders.HoldSection.PhoneTimeStrip.9")
-                      : ""}
-                  </HumText>
+                      }
+                    >
+                      {t("mobile.work-orders.HoldSection.PhoneTimeStrip.8")}
+                      {person.whileOnHold
+                        ? t("mobile.work-orders.HoldSection.PhoneTimeStrip.9")
+                        : ""}
+                    </HumText>
+                  )}
                 </View>
               </View>
               <HumText type="body" mono color={colors.textPrimary}>
@@ -257,17 +272,15 @@ export function PhoneTimeStrip({
               style={[
                 styles.actionBtn,
                 {
-                  backgroundColor: colors.ctaPrimaryBg,
+                  backgroundColor: secondary.backgroundColor,
+                  borderColor: secondary.borderColor,
+                  borderWidth: secondary.borderWidth,
                   opacity: startGuarded ? 0.5 : 1,
                 },
               ]}
             >
-              <Icon name="timer" size={16} color={colors.ctaPrimaryFg} />
-              <HumText
-                type="body"
-                color={colors.ctaPrimaryFg}
-                style={styles.bold}
-              >
+              <Icon name="timer" size={16} color={secondary.color} />
+              <HumText type="body" color={secondary.color} style={styles.bold}>
                 {t("mobile.work-orders.HoldSection.PhoneTimeStrip.10")}
               </HumText>
             </Press>
@@ -275,21 +288,10 @@ export function PhoneTimeStrip({
             <Press
               label={t("mobile.work-orders.HoldSection.PhoneTimeStrip.label.2")}
               onPress={onStopTimer}
-              style={[
-                styles.actionBtn,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.hairlineStrong,
-                  borderWidth: 1,
-                },
-              ]}
+              style={[styles.actionBtn, secondaryStyle]}
             >
-              <Icon name="pause" size={16} color={colors.textPrimary} />
-              <HumText
-                type="body"
-                color={colors.textPrimary}
-                style={styles.bold}
-              >
+              <Icon name="pause" size={16} color={secondary.color} />
+              <HumText type="body" color={secondary.color} style={styles.bold}>
                 {t("mobile.work-orders.HoldSection.PhoneTimeStrip.11")}
               </HumText>
             </Press>
@@ -297,16 +299,9 @@ export function PhoneTimeStrip({
           <Press
             label={t("mobile.work-orders.HoldSection.PhoneTimeStrip.label.3")}
             onPress={onAddTime}
-            style={[
-              styles.actionBtn,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.hairlineStrong,
-                borderWidth: 1,
-              },
-            ]}
+            style={[styles.actionBtn, secondaryStyle]}
           >
-            <HumText type="body" color={colors.textPrimary}>
+            <HumText type="body" color={secondary.color}>
               {t("mobile.work-orders.HoldSection.PhoneTimeStrip.12")}
             </HumText>
           </Press>
@@ -1052,6 +1047,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
     flexWrap: "wrap",
+  },
+  runningLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: spacing.unit,
+    marginTop: 2,
   },
   actionBtn: {
     minHeight: 48,

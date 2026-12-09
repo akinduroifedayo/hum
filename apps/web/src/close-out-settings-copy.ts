@@ -92,12 +92,17 @@ export const closeOutSettingsCopy = {
   save: t("web.close-out-settings-copy.closeOutSettingsCopy.save"),
   saving: t("web.close-out-settings-copy.closeOutSettingsCopy.saving"),
   discard: t("web.close-out-settings-copy.closeOutSettingsCopy.discard"),
-  retry: t("web.close-out-settings-copy.closeOutSettingsCopy.retry"),
   reload: t("web.close-out-settings-copy.closeOutSettingsCopy.reload"),
   savedToast: (siteName: string) =>
     t("web.close-out-settings-copy.closeOutSettingsCopy.savedToast", {
       siteName,
     }),
+  loadingLabel: t(
+    "web.close-out-settings-copy.closeOutSettingsCopy.loadingLabel",
+  ),
+  loadOfflineBody: t(
+    "web.close-out-settings-copy.closeOutSettingsCopy.loadOfflineBody",
+  ),
   loadFailedTitle: t(
     "web.close-out-settings-copy.closeOutSettingsCopy.loadFailedTitle",
   ),

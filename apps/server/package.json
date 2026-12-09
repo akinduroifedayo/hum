@@ -20,6 +20,7 @@
     "@hum/labels": "workspace:*",
     "@hum/session": "workspace:*",
     "@hum/sync": "workspace:*",
+    "@hum/tokens": "workspace:*",
     "hono": "^4.13.23",
     "nodemailer": "10.6.5",
     "pg": "^8.23.1",

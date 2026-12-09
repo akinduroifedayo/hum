@@ -66,6 +66,7 @@ import {
 } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
+import { EmptyState } from "../shell/parts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
 import { ScreenBar } from "../sites/ui";
@@ -588,14 +589,12 @@ function FlagList({
   return (
     <>
       {waiting.length + handled.length === 0 ? (
-        <View style={styles.group}>
-          <HumText type="body-large" color={colors.textPrimary}>
-            {words.emptyTitle}
-          </HumText>
-          <HumText type="body" color={colors.textSecondary}>
-            {words.emptyBody}
-          </HumText>
-        </View>
+        <EmptyState
+          art="plate"
+          title={words.emptyTitle}
+          body={words.emptyBody}
+          action={null}
+        />
       ) : (
         <>
           <Group title={words.waitingGroup(waiting.length)}>

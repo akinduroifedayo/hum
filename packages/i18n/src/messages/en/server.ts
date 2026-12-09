@@ -224,6 +224,8 @@ export const server = {
   "server.audit.loginAction.unlocked": "Sign-in unlocked",
   "server.audit.loginAction.invited": "Invite link copied",
   "server.audit.loginAction.resetLink": "Reset link copied",
+  "server.audit.loginAction.inviteEmailed": "Invite emailed",
+  "server.audit.loginAction.resetEmailed": "Reset link emailed",
   "server.audit.loginAction.passwordReset": "Password set from a reset link",
   "server.audit.loginAction.emailChanged": "Email changed",
   "server.audit.actionOf.53": "Sign-in locked after 10 wrong tries",
@@ -828,4 +830,35 @@ export const server = {
   "server.audit.mail.setUp": "Mail service set up",
   "server.audit.mail.changed": "Mail service changed",
   "server.audit.mail.turnedOff": "Mail service turned off",
+  "server.mail.notification.place": "{site} · {organisation}",
+  "server.mail.notification.open": "Open in Hum",
+  "server.mail.notification.signIn":
+    "You’ll be asked to sign in. Notes, photos and costs stay in Hum.",
+  "server.mail.notification.why": "Why you got this: {reason}",
+  "server.mail.notification.change": "Change what reaches you",
+  "server.mail.notification.whatBy": "{what} by {who}, {role}, at {time}.",
+  "server.mail.notification.whatByNoRole": "{what} by {who} at {time}.",
+  "server.mail.notification.whatAt": "{what} at {time}.",
+  "server.mail.notification.reason.assigned":
+    "this work order was assigned to you.",
+  "server.mail.notification.reason.assignedToCrew":
+    "this work order was assigned to {crew}, a crew you’re in.",
+  "server.mail.notification.reason.workPeople": "you’re on this work order.",
+  "server.mail.notification.reason.role":
+    "your role at {site} is told about this.",
+  "server.mail.notification.reason.raiser": "you raised this flag.",
+  "server.mail.notification.reason.mentioned":
+    "you or a crew you’re in were mentioned.",
+  "server.mail.notification.reason.chosen": "you chose email for this in Hum.",
+  "server.mail.account.invite.subject": "Join {organisation} on Hum",
+  "server.mail.account.invite.line": "{who} invited you to Hum at {site}.",
+  "server.mail.account.invite.action": "Set your password",
+  "server.mail.account.invite.lifetime": "This link works once, for 7 days.",
+  "server.mail.account.reset.subject": "Reset your Hum password",
+  "server.mail.account.reset.line":
+    "{who} sent you a link to set a new password for Hum.",
+  "server.mail.account.reset.action": "Set a new password",
+  "server.mail.account.reset.lifetime": "This link works once, for 24 hours.",
+  "server.mail.account.ignore":
+    "If you weren’t expecting this, you can ignore it.",
 } as const satisfies Catalog;

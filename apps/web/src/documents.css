@@ -830,10 +830,6 @@
   flex-shrink: 0;
 }
 
-.doc-subline-confirm {
-  margin: 0 var(--space-sm) var(--space-sm) calc(24px + var(--space-md));
-}
-
 @media (max-width: 767px) {
   .doc-subline-action {
     height: 44px;

@@ -110,6 +110,7 @@ export function Badge({ label, icon }: { label: string; icon?: IconName }) {
         {
           backgroundColor:
             scheme === "dark" ? colors.surfaceElevated : colors.surfaceSubtle,
+          borderColor: colors.hairline,
         },
       ]}
     >
@@ -120,7 +121,11 @@ export function Badge({ label, icon }: { label: string; icon?: IconName }) {
           color={colors.textSecondary}
         />
       ) : null}
-      <HumText type="meta" color={colors.textSecondary}>
+      <HumText
+        type="meta"
+        color={colors.textSecondary}
+        style={styles.badgeLabel}
+      >
         {label}
       </HumText>
     </View>
@@ -451,9 +456,12 @@ const styles = StyleSheet.create({
     gap: spacing.unit,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.unit / 2,
-    borderRadius: radius.pill,
+    minHeight: 22,
+    borderRadius: radius.status,
+    borderWidth: StyleSheet.hairlineWidth,
     alignSelf: "center",
   },
+  badgeLabel: { fontWeight: "600" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   chip: {
     minHeight: peopleStyle.native.tileSize,

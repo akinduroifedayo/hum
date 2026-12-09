@@ -3,18 +3,15 @@
 :root {
   --people-fill: var(--bg-tray);
   --people-link-bg: var(--bg-sheet);
-  --people-destructive-fg: var(--hum-white);
 }
 [data-theme="dark"] {
   --people-fill: var(--bg-elevated);
   --people-link-bg: var(--bg-tray);
-  --people-destructive-fg: var(--bg-dock);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --people-fill: var(--bg-elevated);
     --people-link-bg: var(--bg-tray);
-    --people-destructive-fg: var(--bg-dock);
   }
 }
 
@@ -220,8 +217,20 @@
   font-size: var(--type-meta-size);
   font-weight: 600;
 }
+/* Locked badge (DESIGN.md Locked badge, #191): tray fill in light; #1C222D
+   fill with #9CA3AF text in dark. */
 .lock-pill {
   background: var(--bg-tray);
+}
+[data-theme="dark"] .lock-pill {
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .lock-pill {
+    background: var(--bg-elevated);
+    color: var(--text-muted);
+  }
 }
 
 .skeleton.is-avatar,
@@ -468,10 +477,6 @@
   flex-shrink: 0;
 }
 
-.hum-btn.is-destructive {
-  --btn-bg: var(--signal-redline);
-  --btn-fg: var(--people-destructive-fg);
-}
 .hum-btn.is-destructive-outline {
   --btn-fg: var(--signal-redline-text);
   --btn-border: color-mix(in srgb, var(--signal-redline) 45%, transparent);
@@ -595,36 +600,7 @@
   align-self: center;
 }
 
-.end-confirm {
-  width: var(--confirm-width);
-  max-width: calc(100vw - var(--space-3xl));
-  box-sizing: border-box;
-  padding: var(--space-2xl);
-  border-radius: var(--radius-sheet);
-  background: var(--bg-sheet);
-  border: var(--hairline-width) solid var(--border-hairline);
-  box-shadow: var(--shadow-modal);
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
-.end-confirm::backdrop {
-  background: var(--scrim);
-}
-.end-confirm :focus-visible {
-  outline: var(--focus-width) solid var(--focus-ring);
-  outline-offset: var(--focus-width);
-}
-.end-confirm-title {
-  margin: 0;
-  font-size: var(--dialog-title-size);
-  font-weight: 600;
-}
-.end-confirm-body {
-  margin: var(--space-md) 0 0;
-  color: var(--text-secondary);
-}
 .end-confirm-roles {
-  margin-top: var(--space-lg);
   padding: var(--space-md);
   border-radius: var(--radius-md);
   background: var(--bg-tray);
@@ -640,12 +616,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-.end-confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--compact-gutter);
-  margin-top: var(--space-xl);
 }
 
 .add-head {

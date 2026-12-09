@@ -699,6 +699,8 @@ export const closeOutCopy = {
     t("mobile.work-orders.copy.closeOutCopy.requiredCount", { filled, of }),
   required: t("mobile.work-orders.copy.closeOutCopy.required"),
   optional: t("mobile.work-orders.copy.closeOutCopy.optional"),
+  noteOptional: t("mobile.work-orders.copy.closeOutCopy.noteOptional"),
+  reasonOptional: t("mobile.work-orders.copy.closeOutCopy.reasonOptional"),
   other: t("mobile.work-orders.copy.closeOutCopy.other"),
   keptAsOther: t("mobile.work-orders.copy.closeOutCopy.keptAsOther"),
   chooseFromList: t("mobile.work-orders.copy.closeOutCopy.chooseFromList"),

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PersonDetail, PersonRow } from "@hum/session";
-import { createLinksApi, linkRoute, linkUrl } from "../src/links.ts";
+import { createLinksApi, emailLink, linkRoute, linkUrl } from "../src/links.ts";
 import { createPeopleApi } from "../src/people-api.ts";
 
 const SITE = "00000000-0000-4000-8000-000000000d02";
@@ -111,13 +111,27 @@ describe("people API client", () => {
       sites: [{ site_id: SITE, roles: ["Technician" as const] }],
       company_role: null,
     };
+    // A server from before #413 sends no `emailing`; it reads as null.
     assert.deepEqual(await createPeopleApi(fetchImpl).add(request), {
       ok: true,
-      value: { person: owen, link },
+      value: { person: owen, link, emailing: null },
     });
     assert.deepEqual(sent, [
       { url: "/api/people", method: "POST", body: request },
     ]);
+    const mailed = server(201, {
+      person: owen,
+      link,
+      emailing: { to: "owen.clarke@northfieldfoods.example" },
+    });
+    assert.deepEqual(await createPeopleApi(mailed.fetchImpl).add(request), {
+      ok: true,
+      value: {
+        person: owen,
+        link,
+        emailing: { to: "owen.clarke@northfieldfoods.example" },
+      },
+    });
   });
 
   it("posts each person action to its own path", async () => {
@@ -218,6 +232,21 @@ describe("links", () => {
     assert.equal(linkRoute("/"), null);
     assert.equal(linkRoute("/tokens"), null);
     assert.equal(linkRoute("/invite/"), null);
+  });
+
+  it("reads where an email's link asks to go, and nothing else", () => {
+    const id = "00000000-0000-4000-8000-0000000000a7";
+    assert.deepEqual(emailLink(`?notification=${id}`), {
+      kind: "notification",
+      id,
+    });
+    assert.deepEqual(emailLink("?page=notification-settings"), {
+      kind: "notification-settings",
+    });
+    assert.equal(emailLink("?notification=../api/people"), null);
+    assert.equal(emailLink("?page=people"), null);
+    assert.equal(emailLink("?role=Admin"), null);
+    assert.equal(emailLink(""), null);
   });
 
   it("reads a link's state and sets the password as the web client", async () => {

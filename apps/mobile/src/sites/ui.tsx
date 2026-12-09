@@ -32,6 +32,7 @@ import {
   touchTarget,
 } from "../shell/layout.ts";
 import { BarPill, BarText } from "../shell/parts";
+import { offlineGlyph } from "../shell/states-model.ts";
 import { syncPill } from "../shell/sync.ts";
 import { HumText, Inert, Press, useShell, useShellStatus } from "../shell/ui";
 import { type BackStep, backBarFit, backFace } from "./back-step.ts";
@@ -824,7 +825,15 @@ export function Banner({
         accessibilityLiveRegion="polite"
         style={[styles.row, styles.fill, stacked && styles.top]}
       >
-        <Icon name={icon} size={18} color={colors.textSecondary} />
+        <Icon
+          name={icon}
+          size={18}
+          color={
+            icon === "no-connection"
+              ? colors[offlineGlyph(scheme)]
+              : colors.textSecondary
+          }
+        />
         {text}
       </View>
       {action ? (
@@ -845,14 +854,21 @@ export function Banner({
   );
 }
 
-/** No connection, then what waits for one: the sites line unless `body` says otherwise. */
+/**
+ * The one offline note: the amber glyph, `No connection` above what waits
+ * for one (the sites line unless `body` says otherwise). `action` is for one
+ * that works offline, such as checking again; leave out a Try again that only
+ * the connection can answer.
+ */
 export function NoConnectionBanner({
   inset = false,
   body = noConnection.body,
+  stacked = true,
   action,
 }: {
   inset?: boolean;
   body?: string;
+  stacked?: boolean;
   action?: { label: string; onPress: () => void };
 }) {
   return (
@@ -861,6 +877,7 @@ export function NoConnectionBanner({
       lead={noConnection.title}
       body={body}
       inset={inset}
+      stacked={stacked}
       action={action}
     />
   );

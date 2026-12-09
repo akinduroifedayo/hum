@@ -22,7 +22,6 @@ import {
   useState,
 } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Modal,
   RefreshControl,
@@ -32,6 +31,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
+import { SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
 import { PageTitle, ScreenBar } from "../sites/ui";
 import { documentsApi } from "./api.ts";
@@ -406,13 +406,11 @@ function RecordDocuments({
           retry={documentId ? () => load(documentId) : undefined}
         />
       ) : (
-        <ActivityIndicator
-          accessibilityLabel={spokenText(
-            t(
-              "mobile.documents.DocumentsEntry.RecordDocuments.content.accessibilityLabel.2",
-            ),
+        <SkeletonBars
+          shape="document"
+          label={t(
+            "mobile.documents.DocumentsEntry.RecordDocuments.content.accessibilityLabel.2",
           )}
-          color={colors.textSecondary}
         />
       );
     }

@@ -70,7 +70,6 @@ export const workOrdersCopy = {
   noReadBody: (site: string) =>
     t("web.work-orders-copy.workOrdersCopy.noReadBody", { site }),
   loadFailedTitle: t("web.work-orders-copy.workOrdersCopy.loadFailedTitle"),
-  loadFailedBody: t("web.work-orders-copy.workOrdersCopy.loadFailedBody"),
   tryAgain: t("web.work-orders-copy.workOrdersCopy.tryAgain"),
 
   status: t("web.work-orders-copy.workOrdersCopy.status"),
@@ -154,6 +153,7 @@ export const workOrdersCopy = {
   otherShifts: t("web.work-orders-copy.workOrdersCopy.otherShifts"),
   startTime: t("web.work-orders-copy.workOrdersCopy.startTime"),
   optional: t("web.work-orders-copy.workOrdersCopy.optional"),
+  startTimeOptional: t("web.work-orders-copy.workOrdersCopy.startTimeOptional"),
   clearSchedule: t("web.work-orders-copy.workOrdersCopy.clearSchedule"),
   offShift: (shift: string, day: string, runs = "") =>
     runs === ""

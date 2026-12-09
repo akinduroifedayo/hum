@@ -19,8 +19,9 @@ import { useBack } from "../shell/back-handler.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
+import { SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
-import { SheetHeader } from "../sites/ui";
+import { NoConnectionBanner, SheetHeader } from "../sites/ui";
 import { TimeCategoryField } from "../work-orders/HoldSection";
 import { Input } from "../work-orders/WorkOrdersScreen";
 import type { TimeApi, TimeRead, TimeRefusal } from "./time-api.ts";
@@ -128,17 +129,13 @@ export function TimeEntries({
   return (
     <View style={styles.list}>
       {!online ? (
-        <HumText type="meta" color={colors.textSecondary}>
-          {t("mobile.cost.time.offline")}
-        </HumText>
+        <NoConnectionBanner inset body={t("mobile.cost.time.offline")} />
       ) : state === null ? (
-        <HumText type="meta" color={colors.textSecondary}>
-          {t("mobile.cost.time.loading")}
-        </HumText>
+        <SkeletonBars shape="lines" label={t("mobile.cost.time.loading")} />
       ) : state.status === "failed" ? (
         <View>
           <HumText type="meta" color={colors.textSecondary}>
-            {t("mobile.cost.time.failed")}
+            {t("mobile.cost.time.loadFailedTitle")}
           </HumText>
           <TextButton
             align="start"
