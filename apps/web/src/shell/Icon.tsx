@@ -489,12 +489,6 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M2.5 20.5h19M5 17v3.5M19 17v3.5" />
     </>
   ),
-  part: (
-    <>
-      <path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9Z" />
-      <circle cx="12" cy="12" r="3" />
-    </>
-  ),
   reports: (
     <>
       <path d="M3.5 20.5h17M7 17v-5M12 17V6.5M17 17v-7.5" />

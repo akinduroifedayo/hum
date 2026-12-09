@@ -55,7 +55,10 @@ describe("web nav icons (#678)", () => {
     it(`${where} uses brand/icons/${file}.svg`, () => {
       const at = dockSource.indexOf(where);
       assert.notEqual(at, -1);
-      assert.match(dockSource.slice(at, at + 220), new RegExp(`icon: "${file}"`));
+      assert.match(
+        dockSource.slice(at, at + 220),
+        new RegExp(`icon: "${file}"`),
+      );
     });
 
   it("the dock's bells draw brand/icons/notifications.svg", () => {

@@ -76,7 +76,10 @@ export const brandGlyphs = {
   },
   part: {
     strokeWidth: 1.75,
-    shapes: [{ d: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9Z" }, { circle: [12, 12, 3] }],
+    shapes: [
+      { d: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9Z" },
+      { circle: [12, 12, 3] },
+    ],
   },
   inbox: {
     strokeWidth: 1.75,
