@@ -59,6 +59,57 @@ const jsxIn = (node: ts.Node): Jsx[] => {
 const line = (file: string, tree: ts.SourceFile, el: ts.Node) =>
   `${file}:${tree.getLineAndCharacterOfPosition(el.getStart()).line + 1}`;
 
+/**
+ * Presses `el`'s `prop` handler as the screen wrote it: an inline function,
+ * or the name of one declared in an enclosing block. Every name it closes
+ * over comes from `scope`; anything else is an inert stand-in.
+ */
+const press = (el: Jsx, prop: string, scope: Record<string, unknown>) => {
+  const found = opening(el).attributes.properties.find(
+    (a) => ts.isJsxAttribute(a) && a.name.getText() === prop,
+  );
+  assert.ok(found && ts.isJsxAttribute(found), `no ${prop}`);
+  const value = found.initializer;
+  assert.ok(value && ts.isJsxExpression(value) && value.expression);
+  let fn: ts.Node = value.expression;
+  if (ts.isIdentifier(fn)) {
+    const name = fn.text;
+    let declared: ts.Node | undefined;
+    for (let at: ts.Node | undefined = el; at && !declared; at = at.parent) {
+      if (!ts.isBlock(at)) continue;
+      for (const statement of at.statements) {
+        if (
+          ts.isFunctionDeclaration(statement) &&
+          statement.name?.text === name
+        )
+          declared = statement;
+        if (ts.isVariableStatement(statement))
+          for (const d of statement.declarationList.declarations)
+            if (d.name.getText() === name) declared = d.initializer;
+      }
+    }
+    assert.ok(declared, `${prop}={${name}} is declared nowhere above it`);
+    fn = declared;
+  }
+  const js = ts
+    .transpileModule(`(${fn.getText()})`, {
+      compilerOptions: { target: ts.ScriptTarget.ES2022 },
+    })
+    .outputText.replace(/^"use strict";/, "")
+    .trim()
+    .replace(/;$/, "");
+  const names = new Proxy(scope, {
+    has: (_, key) => typeof key === "string" && !(key in globalThis),
+    get: (target, key) =>
+      typeof key === "string" && key in target ? target[key] : { key },
+  });
+  // `with` is sloppy-mode only, so the handler runs outside strict mode.
+  const handler = new Function("names", `with (names) { return ${js}; }`)(
+    names,
+  ) as () => void;
+  handler();
+};
+
 /** How often `pattern` appears in each screen file, where it appears at all. */
 const counts = (pattern: RegExp) =>
   Object.fromEntries(
@@ -379,6 +430,28 @@ describe("one phone sheet header (#655)", () => {
       attr(named[0] as Jsx, "dismiss"),
       '{move === "cancel" ? words.close : undefined}',
     );
+  });
+  it("opens the work order's More from its bar on both platforms", () => {
+    const tree = parse("work-orders/WorkOrdersScreen.tsx");
+    const more = jsxIn(tree).filter((el) => tag(el) === "MoreControl");
+    assert.equal(more.length, 1);
+    const actions = [{ kind: "edit" }];
+    for (const native of [true, false]) {
+      const menus: unknown[][] = [];
+      const steps: unknown[] = [];
+      press(more[0] as Jsx, "onPress", {
+        actions,
+        showMenu: (...args: unknown[]) => {
+          menus.push(args);
+          return native; // iOS shows its own menu; Android has none
+        },
+        setStep: (step: unknown) => steps.push(step),
+      });
+      if (native) {
+        assert.equal(menus.length, 1, "iOS opens the action menu");
+        assert.equal(menus[0]?.[1], actions, "with the order's actions");
+      } else assert.deepEqual(steps, [{ kind: "more" }], "Android opens More");
+    }
   });
 });
 
