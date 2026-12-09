@@ -56,6 +56,13 @@ function freshRoot(t) {
         }
         break;
       case "slot":
+        if (process.env.TEST_MAIN_MOVES_IN_SLOT_CHECK === "1") {
+          const checked = path.join(process.env.HUM_LOCK_DIR, "slots-checked");
+          if (fs.existsSync(checked)) {
+            fs.writeFileSync(path.join(process.env.HUM_LOCK_DIR, "main-moved"), "");
+          }
+          fs.writeFileSync(checked, "");
+        }
         console.log("load 10 (limit 0) · free memory 43% (minimum 25%)");
         console.log(process.env.TEST_SLOTS ?? "no slots held");
         // The real status command exits 1 whenever a slot is held.
@@ -166,6 +173,20 @@ test("a moving main invalidates an otherwise matching receipt", async (t) => {
   assert.notEqual(result.code, 0);
   assert.match(result.stdout, /origin\/main changed/);
   assert.equal(fs.existsSync(path.join(root, "merge")), false);
+});
+
+test("a head change during the final slot check blocks both merge commands", async (t) => {
+  for (const verb of ["acquire", "wait"]) {
+    for (const flags of [[], ["--main-gated", mainSha]]) {
+      const root = freshRoot(t);
+      const result = await run(root, [verb, "merge", "A", ...flags], {
+        TEST_MAIN_MOVES_IN_SLOT_CHECK: "1",
+      });
+      assert.notEqual(result.code, 0);
+      assert.match(result.stdout, /origin\/main changed/);
+      assert.equal(fs.existsSync(path.join(root, "merge")), false);
+    }
+  }
 });
 
 function writeLock(root, record) {

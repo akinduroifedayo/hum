@@ -231,9 +231,10 @@ function verifyMainGate(mainGated) {
       `no Post-merge main gate PASS receipt for origin/main ${sha}`,
     );
   }
+  checkGateSlots();
+  // Re-read the head after the slot lookup, which can race an outside merge.
   if (remoteMain() !== sha)
     throw new Error("origin/main changed during verification");
-  checkGateSlots();
 }
 
 // One attempt. Returns true when this holder now holds the lock.
