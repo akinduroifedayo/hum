@@ -9,6 +9,8 @@ import {
 } from "@hum/session";
 import { useEffect, useState } from "react";
 import { Icon } from "../shell/Icon.tsx";
+import { SectionLoadFailed } from "../shell/States.tsx";
+import { statesCopy } from "../states-copy.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 import { workOrdersCopy as words } from "../work-orders-copy.ts";
 import { codeOf } from "../work-orders-model.ts";
@@ -58,16 +60,13 @@ export function AssetWork({
 
   if (state.kind === "failed")
     return (
-      <div className="loc-failed" role="alert">
-        <p>{words.workLoadFailed}</p>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={() => setTries((n) => n + 1)}
-        >
-          {words.tryAgain}
-        </button>
-      </div>
+      <SectionLoadFailed
+        title={words.workLoadFailed}
+        body={statesCopy.serverBody}
+        offlineBody={words.workOfflineBody}
+        offline={!online}
+        onRetry={() => setTries((n) => n + 1)}
+      />
     );
   const view = state.kind === "loaded" ? state.view : null;
   const lists = view ? workOrderLists(view.work_orders) : null;

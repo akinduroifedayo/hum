@@ -8,6 +8,8 @@ import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
 import { CategoryHistory, TimeCategoryChip } from "../cost/CostLedger.tsx";
 import type { CostApi, TimeCategoryFailure } from "../cost-api.ts";
 import { costCopy as words } from "../cost-copy.ts";
+import { SectionLoadFailed } from "../shell/States.tsx";
+import { statesCopy } from "../states-copy.ts";
 import {
   categoryCorrection,
   correctionProblem,
@@ -81,16 +83,13 @@ export function TimeEntries({
         {words.timeEntries}
       </h3>
       {state.kind === "failed" ? (
-        <div className="cost-failed" role="alert">
-          <p>{words.timeEntriesFailed}</p>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={refresh}
-          >
-            {words.tryAgain}
-          </button>
-        </div>
+        <SectionLoadFailed
+          title={words.timeEntriesFailed}
+          body={statesCopy.serverBody}
+          offlineBody={words.timeEntriesOfflineBody}
+          offline={!online}
+          onRetry={refresh}
+        />
       ) : (
         <ul className="wo-time-list">
           {rows.map((row) => (

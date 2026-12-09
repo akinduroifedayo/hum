@@ -4469,8 +4469,9 @@ export const web = {
     "No open work on this asset.",
   "web.work-orders-copy.workOrdersCopy.noWorkHistory":
     "No closed or cancelled work yet.",
-  "web.work-orders-copy.workOrdersCopy.workLoadFailed":
-    "Couldn’t load the work on this asset.",
+  "web.work-orders-copy.workOrdersCopy.workLoadFailed": "Couldn’t load work",
+  "web.work-orders-copy.workOrdersCopy.workOfflineBody":
+    "Connect to Hum to load work.",
   "web.work-orders-copy.workOrdersCopy.openWorkOrder": "Open {code}",
   "web.work-orders-model.statusLabel.requested": "Requested",
   "web.work-orders-model.statusLabel.approved": "Approved",
@@ -4812,7 +4813,8 @@ export const web = {
   "web.cost.noAssetLines": "No cost lines for {asset}",
   "web.cost.openWorkOrder": "Open {code}",
   "web.cost.timeEntries": "Time entries",
-  "web.cost.timeEntriesFailed": "Time entries didn’t load.",
+  "web.cost.timeEntriesFailed": "Couldn’t load time entries",
+  "web.cost.timeEntriesOfflineBody": "Connect to Hum to load time entries.",
   "web.cost.correctCategory": "Correct category",
   "web.cost.correctCategoryFor": "Correct category for {name}, {duration}",
   "web.cost.correctCategoryIntro":

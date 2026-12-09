@@ -452,6 +452,14 @@ export function WorkOrdersPage({
   const queue = queueOf(orders, shown, query);
   const row = orders.find((w) => w.id === selected);
   const state = selected === null ? undefined : details[selected];
+
+  // Opened offline, a work order shows from its list row while its detail
+  // stays failed, and Cost and Time entries wait on that detail. Read it
+  // again when the connection comes back (#767).
+  const detailFailed = state?.kind === "failed";
+  useEffect(() => {
+    if (online && detailFailed && selected !== null) loadDetail(selected);
+  }, [online, detailFailed, selected, loadDetail]);
   const detail = shownDetail(state, row);
   const order = detail?.work_order ?? null;
   // While Hum drafts the close-out (#165), read the work order again until

@@ -293,18 +293,6 @@ button.cost-tile:focus-visible {
   height: 20px;
 }
 
-.cost-failed {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-md);
-}
-.cost-failed p {
-  margin: 0;
-  font-size: 13px;
-  color: var(--text-primary);
-}
-
 @container cost (width < 34rem) {
   .cost-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));

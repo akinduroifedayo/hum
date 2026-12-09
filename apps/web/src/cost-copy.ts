@@ -94,6 +94,7 @@ export const costCopy = {
   openWorkOrder: (code: string) => t("web.cost.openWorkOrder", { code }),
   timeEntries: t("web.cost.timeEntries"),
   timeEntriesFailed: t("web.cost.timeEntriesFailed"),
+  timeEntriesOfflineBody: t("web.cost.timeEntriesOfflineBody"),
   correctCategory: t("web.cost.correctCategory"),
   correctCategoryFor: (name: string, duration: string) =>
     t("web.cost.correctCategoryFor", { name, duration }),

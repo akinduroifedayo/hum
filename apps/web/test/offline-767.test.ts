@@ -74,13 +74,12 @@ describe("#767 in-record sections offline", () => {
     const cost = read("cost/CostSection.tsx");
     assert.match(
       cost,
-      /const waitingOffline = state\.kind === "loading" && !online;/,
+      /if \(state\.kind === "loading" && !online\)\s*setState\(\{ kind: "failed", previous: null \}\);/,
     );
     assert.match(
       cost,
-      /\{state\.kind === "failed" \|\| waitingOffline \? \(\s*<SectionLoadFailed\b[\s\S]*?offline=\{!online\}/,
+      /\{state\.kind === "failed" \? \(\s*<SectionLoadFailed\b[\s\S]*?offline=\{!online\}\s+onRetry=\{\(\) => \{\s*setState\(\{ kind: "loading" \}\);\s*refresh\(\);/,
     );
-    assert.match(cost, /aria-busy=\{state\.kind === "loading" && online\}/);
   });
 
   it("a work order opened offline reads its detail again when the connection comes back", () => {

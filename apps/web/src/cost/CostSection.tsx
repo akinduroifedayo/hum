@@ -95,6 +95,10 @@ export function CostSection({
     };
   }, [api, workOrderId, key, tries]);
 
+  // The connection dropped before the cost came: fail to the offline note,
+  // which reads again on reconnect, not skeleton bars that never fill (#767).
+  if (state.kind === "loading" && !online)
+    setState({ kind: "failed", previous: null });
   const view = state.kind === "loaded" ? state.view : null;
   const other = (state.kind === "failed" ? state.previous : view)?.other;
   const fresh =
