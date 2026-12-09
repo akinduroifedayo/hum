@@ -220,8 +220,11 @@ body {
   opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
+/* Field error under its control (DESIGN.md › Field labels (web)). */
 .hum-field-error {
   color: var(--signal-redline);
+  font-size: 12px;
+  line-height: 17px;
 }
 /* One field label for every form: the Row title role (DESIGN.md › Type). */
 .hum-label {

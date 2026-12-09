@@ -50,6 +50,13 @@ describe("one field label style (#653)", () => {
     assert.deepEqual(rules, []);
   });
 
+  it("sets the field error to 12px / 17px in the primitives", () => {
+    const rule = read("primitives.css").match(/\n\.hum-field-error \{[^}]*\}/);
+    assert.ok(rule, "primitives.css has no .hum-field-error rule");
+    assert.match(rule[0], /font-size: 12px/);
+    assert.match(rule[0], /line-height: 17px/);
+  });
+
   it("labels the hold panel's time fields with hum-label", () => {
     const hold = read("work-orders/HoldPanel.tsx");
     assert.doesNotMatch(hold, /<label htmlFor=\{(hours|minutes)Id\}>/);
