@@ -27,7 +27,7 @@ describe("schema contract", () => {
     assert.deepEqual(await migrate(pool), []);
   });
 
-  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, locked weeks, checklists, contractor guests, labour rates, time categories and time costs, other costs and their categories, comments and their versions, the notifications class (events, notifications and their items, push devices and wakes) and notification settings", async () => {
+  it("covers the tables so far: organisation, site, the audit trail and its exports, sync, sign-in, locations, asset types, label prints, equipment flags, AI settings, work orders and their photos and recordings, priority settings, documents, requests, crews and shifts, holds, hold reasons and time, close-outs and their settings, AI close-out drafts and their ledger, locked weeks, checklists, contractor guests, labour rates, time categories, time costs and time sheet exports, other costs and their categories, comments and their versions, the notifications class (events, notifications and their items, push devices and wakes) and notification settings", async () => {
     const res = await pool.query<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
        WHERE table_schema = 'public' ORDER BY table_name`,
@@ -61,6 +61,8 @@ describe("schema contract", () => {
         "labour_rate",
         "location",
         "login",
+        "mail_delivery",
+        "mail_queue",
         "media",
         "media_part",
         "meter",
@@ -91,6 +93,7 @@ describe("schema contract", () => {
         "site_guest",
         "site_hold_reasons",
         "site_labour_setting",
+        "site_mail_setting",
         "site_member",
         "site_notification_setting",
         "site_other_cost_setting",
@@ -100,6 +103,7 @@ describe("schema contract", () => {
         "sync_conflict",
         "sync_epoch",
         "time_category_multiplier",
+        "time_sheet_export",
         "work_order",
         "work_order_closeout",
         "work_order_event",
@@ -120,6 +124,10 @@ describe("schema contract", () => {
           [table],
         )
       ).rows[0]?.cols;
+    assert.deepEqual(await redacted("site_mail_setting"), [
+      "password_ciphertext",
+    ]);
+    assert.deepEqual(await redacted("time_sheet_export"), ["content"]);
     assert.deepEqual(await redacted("media_part"), ["data"]);
     assert.deepEqual(await redacted("document_part"), ["data"]);
     assert.deepEqual(await redacted("request"), [

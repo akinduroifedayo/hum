@@ -1,3 +1,4 @@
+import "../delivery-log.css";
 import {
   type AssetFlagsView,
   currentSite,
@@ -47,6 +48,8 @@ import type { ConflictsApi } from "../conflicts-api.ts";
 import { fieldReviews, queueOf, reviewOf } from "../conflicts-model.ts";
 import { AssetCostSection } from "../cost/AssetCostSection.tsx";
 import { createCostApi } from "../cost-api.ts";
+import { DeliveryLogPage } from "../delivery-log/DeliveryLogPage.tsx";
+import type { DeliveryRecordTarget } from "../delivery-log-api.ts";
 import { deviceId, type KeyValueStore } from "../device.ts";
 import { DocumentDialog } from "../documents/DocumentDialog.tsx";
 import { DocumentsSection } from "../documents/DocumentsSection.tsx";
@@ -507,7 +510,8 @@ export function Shell({
               ? "assets"
               : page === "notification-settings" && !mayNotificationSettings
                 ? "assets"
-                : (page === "notification-defaults" &&
+                : ((page === "notification-defaults" ||
+                      page === "delivery-log") &&
                       !mayNotificationDefaults) ||
                     (page === "ai" && !mayAi) ||
                     (page === "priority" && !mayPriority) ||
@@ -597,7 +601,22 @@ export function Shell({
     useState<ShellPage>("assets");
   const bellRef = useRef<HTMLButtonElement>(null);
   const [openDocument, setOpenDocument] = useState<string | null>(null);
-  const [requestsOpening, setRequestsOpening] = useState(false);
+  const [requestsOpening, setRequestsOpening] = useState<boolean | string>(
+    false,
+  );
+  const [deliveryLog, setDeliveryLog] = useState<{
+    siteId: string;
+    channel: "email" | null;
+    mailEnabled: boolean;
+  } | null>(null);
+  const openDeliveryLog = (
+    mailEnabled: boolean,
+    channel: "email" | null = null,
+  ) => {
+    if (!mayNotificationDefaults) return;
+    setDeliveryLog({ siteId: site.id, channel, mailEnabled });
+    setPage("delivery-log");
+  };
   const clearRequestsOpening = useCallback(() => setRequestsOpening(false), []);
   useEffect(() => {
     if (nav === "bar") setPanelOpen(false);
@@ -744,6 +763,34 @@ export function Shell({
       },
     });
   const flagsApi = flagsProp?.api;
+  const deliveryLogSite = useRef<string | null>(null);
+  deliveryLogSite.current = settings === "delivery-log" ? site.id : null;
+  const openDeliveryLogRecord = (target: DeliveryRecordTarget) => {
+    if (target.kind === "request") {
+      if (!workOrders?.triage || !mayHere(session, "triageRequests")) return;
+      setRequestsOpening(target.id);
+      setPage("work-orders");
+    } else if (target.kind === "equipment_flag") {
+      const flag =
+        flags.state.load.kind === "loaded" && flags.state.key === flags.scope
+          ? flags.state.load.view.flags.find((row) => row.id === target.id)
+          : undefined;
+      const show = (found: Flag) => {
+        setPage("assets");
+        openFlag(found);
+      };
+      if (flag) show(flag);
+      else if (flagsApi && sites.online) {
+        void flagsApi.list(site.id).then((result) => {
+          if (!result.ok || deliveryLogSite.current !== site.id) return;
+          const found = result.value.flags.find((row) => row.id === target.id);
+          if (found) show(found);
+        });
+      }
+    } else {
+      openTarget({ kind: target.kind, id: target.id });
+    }
+  };
   const flagPersonId = assetTypes.identity.personId;
   // One loader per asset and flags scope, so a re-render doesn't ask again
   // and a site switch or role change asks again in the new scope.
@@ -1219,6 +1266,24 @@ export function Shell({
               onOpenWaiting={openWaiting}
               onOpenSettings={openNotificationSettings}
             />
+          ) : settings === "delivery-log" ? (
+            <DeliveryLogPage
+              key={site.id}
+              siteId={site.id}
+              siteName={site.name}
+              timeZone={site.time_zone}
+              online={sites.online}
+              emailAvailable={
+                deliveryLog?.siteId === site.id && deliveryLog.mailEnabled
+              }
+              initialChannel={
+                deliveryLog?.siteId === site.id ? deliveryLog.channel : null
+              }
+              onBack={() => setPage("notification-defaults")}
+              onOpenRecord={openDeliveryLogRecord}
+              onSignedOut={sites.onSitesChanged}
+              onRefused={sites.onSitesChanged}
+            />
           ) : settings === "notification-settings" ||
             settings === "notification-defaults" ? (
             <NotificationSettingsPage
@@ -1235,6 +1300,12 @@ export function Shell({
                     : "sites",
                 )
               }
+              onOpenDeliveryLog={
+                settings === "notification-defaults"
+                  ? openDeliveryLog
+                  : undefined
+              }
+              onNotice={(text) => notify(text, true)}
               onSessionChanged={sites.onSitesChanged}
             />
           ) : settings === "audit" && audit ? (

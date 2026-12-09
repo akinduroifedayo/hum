@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
+import { parsePushData } from "@hum/session";
 import {
   type PushProvider,
+  providerMessage,
   type RelayPacket,
   relayWake,
 } from "../src/push-relay.ts";
@@ -37,6 +39,33 @@ describe("push relay ingress", () => {
     const { result, sent } = await relayed(JSON.parse(JSON.stringify(raw)));
     assert.deepEqual(result, { ok: true });
     assert.deepEqual(sent, [raw]);
+  });
+
+  it("carries only a valid iOS source scope into APNs", async () => {
+    const raw = {
+      platform: "ios",
+      token: TOKEN,
+      wake_id: randomUUID(),
+      scope: "a".repeat(64),
+      envelope: { mode: "wake_only" },
+    } as const;
+    const { result, sent } = await relayed(raw);
+    assert.deepEqual(result, { ok: true });
+    const [packet] = sent;
+    assert.ok(packet);
+    const message = providerMessage(packet);
+    assert.equal(message.platform, "ios");
+    assert.equal(message.payload.hum_scope, raw.scope);
+    for (const extra of [
+      { scope: "https://hum.example.test" },
+      { scope: "" },
+      { platform: "android" },
+    ]) {
+      assert.deepEqual(await relayed({ ...raw, ...extra }), {
+        result: { ok: false, error: "bad_scope" },
+        sent: [],
+      });
+    }
   });
 
   it("forwards a sealed packet with its ciphertext untouched", async () => {
@@ -175,5 +204,60 @@ describe("push relay ingress", () => {
       assert.deepEqual(result, { ok: false, error: "not_object" });
       assert.deepEqual(sent, []);
     }
+  });
+});
+
+describe("provider message", () => {
+  const wake_id = "0d8f6b2e-41a7-4c3e-9b0a-5f2d7e1c8a64";
+
+  it("gives APNs the placeholder alert the extension rewrites", () => {
+    const message = providerMessage({
+      platform: "ios",
+      token: TOKEN,
+      wake_id,
+      envelope: { mode: "sealed", ciphertext: "q7Xk-2_bPz0aVw" },
+    });
+    assert.deepEqual(message, {
+      platform: "ios",
+      token: TOKEN,
+      headers: { "apns-push-type": "alert", "apns-priority": "10" },
+      payload: {
+        aps: {
+          alert: { title: "Hum", body: "New activity in Hum" },
+          "mutable-content": 1,
+          "thread-id": "hum",
+          sound: "default",
+        },
+        hum_wake: wake_id,
+        hum_sealed: "q7Xk-2_bPz0aVw",
+      },
+    });
+    assert.deepEqual(
+      parsePushData(message.platform === "ios" ? message.payload : null),
+      { wakeId: wake_id, sealed: "q7Xk-2_bPz0aVw" },
+    );
+  });
+
+  it("gives FCM a data-only message at high priority", () => {
+    const message = providerMessage({
+      platform: "android",
+      token: "fcm-device_01:APA91bHq.Zx",
+      wake_id,
+      envelope: { mode: "wake_only" },
+    });
+    assert.deepEqual(message, {
+      platform: "android",
+      message: {
+        token: "fcm-device_01:APA91bHq.Zx",
+        data: { hum_wake: wake_id },
+        android: { priority: "high" },
+      },
+    });
+    assert.deepEqual(
+      parsePushData(
+        message.platform === "android" ? message.message.data : null,
+      ),
+      { wakeId: wake_id, sealed: null },
+    );
   });
 });

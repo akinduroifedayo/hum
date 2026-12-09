@@ -212,8 +212,8 @@ export interface WorkOrdersPageProps {
   onRefused: () => void;
   opening: string | null;
   onOpened: () => void;
-  /** Notifications › Waiting for you › Requests (#413): open the Requests board once. */
-  requestsOpening?: boolean;
+  /** Open the Requests board, or one request on it, once. */
+  requestsOpening?: boolean | string;
   onRequestsOpened?: () => void;
   onOpenAsset: (id: string) => void;
   onDowntimeChanged: () => void;
@@ -252,6 +252,7 @@ export function WorkOrdersPage({
   const noRead = noReadOf(session);
   const reads = noRead === null;
   const [board, setBoard] = useState<Board>("work_orders");
+  const [requestOpening, setRequestOpening] = useState<string | null>(null);
   const works = useWorkOrders({
     api,
     siteId: site.id,
@@ -378,6 +379,9 @@ export function WorkOrdersPage({
 
   useEffect(() => {
     if (!requestsOpening) return;
+    setRequestOpening(
+      typeof requestsOpening === "string" ? requestsOpening : null,
+    );
     setBoard("requests");
     onRequestsOpened?.();
   }, [requestsOpening, onRequestsOpened]);
@@ -865,7 +869,10 @@ export function WorkOrdersPage({
       requests={waiting}
       workOrders={orders.filter((w) => !isLocked(w.status)).length}
       showRequests={triages}
-      onBoard={setBoard}
+      onBoard={(next) => {
+        setRequestOpening(null);
+        setBoard(next);
+      }}
     />
   );
 
@@ -905,6 +912,8 @@ export function WorkOrdersPage({
     return (
       <>
         <TriagePage
+          key={requestOpening}
+          initialRequestId={requestOpening}
           api={triage}
           siteId={site.id}
           siteName={site.name}

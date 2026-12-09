@@ -159,6 +159,7 @@ import { editLocations, locationsOf } from "./locations/store.ts";
 import { newPeopleMemory } from "./people/model.ts";
 import { PeopleScreen } from "./people/PeopleScreen";
 import { shareLink } from "./people/ui";
+import { usePushRegistration, usePushTap } from "./push/phone";
 import {
   MyRequests,
   MyRequestsEntry,
@@ -633,6 +634,9 @@ export function SignedIn({
     online: connection === "online" && !networkDown,
     syncedAt: profile.syncedAt,
   });
+  // Self-hosted push (#414): this session's device, and a tapped push.
+  usePushRegistration({ platform, server, token, siteId });
+  const [pushTap, pushTapOpened] = usePushTap();
   const [thisDevice, setThisDevice] = useState("");
   useEffect(() => {
     loadDeviceId().then(setThisDevice, () => {});
@@ -2081,6 +2085,13 @@ export function SignedIn({
                 : null
             }
             onAuditPlaceOpened={() => setAuditRecord(null)}
+            pushTap={pushTap}
+            onPushTapOpened={() => {
+              // A tapped push opens over whatever screen was up.
+              setScreen(null);
+              setLabelScreen(null);
+              pushTapOpened();
+            }}
             onExportNoticeBottom={setExportNoticeBottom}
             typesCount={typesCount}
             onSignOut={confirmSignOut}

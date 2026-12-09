@@ -144,6 +144,7 @@ import {
   commentRecord,
 } from "./comments.ts";
 import type { ConflictsService } from "./conflicts.ts";
+import type { DeliveryLogService } from "./delivery-log.ts";
 import {
   type DocumentsService,
   readApprovalDigest,
@@ -163,6 +164,7 @@ import {
   parseTimeSheetQuery,
 } from "./labour.ts";
 import type { LocationsService } from "./locations.ts";
+import type { MailSetup } from "./mail-setup.ts";
 import type { MainPhotoFile } from "./main-photo.ts";
 import { MAX_RANGE_BYTES, type MediaService } from "./media.ts";
 import type { createMetersService } from "./meters.ts";
@@ -209,6 +211,11 @@ import {
 } from "./schedule.ts";
 import type { SitesService } from "./sites.ts";
 import { AccessEnded, type SyncService } from "./sync.ts";
+import {
+  parseTimeSheetPress,
+  type TimeSheetExportError,
+  type TimeSheetExportService,
+} from "./time-sheet-exports.ts";
 import { readDraftConfirm, type WeekDraftsService } from "./week-draft.ts";
 import type { WeekLockError } from "./week-lock.ts";
 import {
@@ -225,6 +232,16 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const MAX_EMAIL = 320;
 const MAX_PASSWORD = 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const TIME_SHEET_EXPORT_STATUS: Record<
+  TimeSheetExportError["error"],
+  ContentfulStatusCode
+> = {
+  not_found: 404,
+  role_refused: 403,
+  press_reused: 409,
+  expired: 410,
+};
 
 const LABOUR_STATUS: Record<LabourError["error"], ContentfulStatusCode> = {
   not_found: 404,
@@ -956,6 +973,8 @@ export function createApp({
     weekDrafts?: WeekDraftsService;
     /** Without it, the labour cost routes don't exist (#416). */
     labour?: LabourService;
+    /** Without it, the time sheet export press routes don't exist (#691). */
+    timeSheetExports?: TimeSheetExportService;
     /** Without it, the nameplate reading routes don't exist. */
     nameplate?: NameplateService;
     /** Without it, no site drafts close-outs and Try again answers AI off (#165). */
@@ -964,6 +983,8 @@ export function createApp({
     notifications?: NotificationsService;
     /** Without it, the notification settings routes don't exist (#413). */
     notificationSettings?: NotificationSettingsService;
+    deliveryLog?: DeliveryLogService;
+    mailSetup?: MailSetup;
     /** Without it, the self-hosted push routes don't exist (#414). */
     push?: PushService;
   };
@@ -1002,8 +1023,11 @@ export function createApp({
     weekDrafts,
     nameplate,
     labour,
+    timeSheetExports,
     notifications,
     notificationSettings,
+    deliveryLog,
+    mailSetup,
     push,
   } = services;
 
@@ -3081,6 +3105,60 @@ export function createApp({
     });
   }
 
+  if (timeSheetExports) {
+    const exportError = (c: Context, error: TimeSheetExportError) =>
+      c.json(error, TIME_SHEET_EXPORT_STATUS[error.error]);
+    const exportRequest = async (c: Context) => {
+      c.header("Cache-Control", "no-store");
+      const who = await identify(c);
+      if (!who.ok) return { answer: deny(c, who.error, 401) };
+      const siteId = c.req.param("siteId");
+      if (!siteId || !UUID.test(siteId))
+        return { answer: exportError(c, { error: "not_found" }) };
+      return { personId: who.identity.person_id, siteId: siteId.toLowerCase() };
+    };
+
+    app.post("/api/sites/:siteId/time-sheet/exports", async (c) => {
+      const req = await exportRequest(c);
+      if ("answer" in req) return req.answer;
+      const press = parseTimeSheetPress(await readBody(c));
+      if (!press) return c.json({ error: "bad_request" }, 400);
+      const result = await timeSheetExports.press(
+        req.personId,
+        req.siteId,
+        press,
+      );
+      if ("error" in result) return exportError(c, result);
+      return c.json(result, result.decision === "accepted" ? 202 : 409);
+    });
+
+    app.get("/api/sites/:siteId/time-sheet/exports", async (c) => {
+      const req = await exportRequest(c);
+      if ("answer" in req) return req.answer;
+      const result = await timeSheetExports.latest(req.personId, req.siteId);
+      return "error" in result ? exportError(c, result) : c.json(result.record);
+    });
+
+    app.get("/api/sites/:siteId/time-sheet/exports/:pressId", async (c) => {
+      const req = await exportRequest(c);
+      if ("answer" in req) return req.answer;
+      const pressId = c.req.param("pressId");
+      if (!UUID.test(pressId)) return exportError(c, { error: "not_found" });
+      const result = await timeSheetExports.download(
+        req.personId,
+        req.siteId,
+        pressId.toLowerCase(),
+      );
+      if ("error" in result) return exportError(c, result);
+      c.header("Content-Type", "text/csv; charset=utf-8");
+      c.header(
+        "Content-Disposition",
+        `attachment; filename="hum-time-sheet-${result.from}-${result.to}.csv"`,
+      );
+      return c.body(result.csv, 200);
+    });
+  }
+
   if (requests) {
     const requestsError = (c: Context, error: RequestsError) =>
       c.json(error, REQUESTS_STATUS[error.error]);
@@ -3442,6 +3520,41 @@ export function createApp({
     });
   }
 
+  if (mailSetup) {
+    const path = "/api/sites/:siteId/mail-service";
+    const routes = [
+      ["GET", path, mailSetup.read, false],
+      ["GET", `${path}/waiting`, mailSetup.waiting, false],
+      ["PUT", path, mailSetup.save, true],
+      ["POST", `${path}/test`, mailSetup.test, true],
+      ["DELETE", path, mailSetup.turnOff, false],
+    ] as const;
+    for (const [method, url, run, needsBody] of routes) {
+      app.on(method, url, async (c) => {
+        const who = await identify(c);
+        if (!who.ok) return deny(c, who.error, 401);
+        const siteId = c.req.param("siteId");
+        if (!siteId || !UUID.test(siteId))
+          return c.json({ error: "not_found" }, 404);
+        c.header("Cache-Control", "no-store");
+        const result = await run(
+          who.identity.person_id,
+          siteId.toLowerCase(),
+          needsBody ? await readBody(c) : undefined,
+        );
+        if (!("error" in result)) return c.json(result);
+        const status = {
+          bad_request: 400,
+          invalid_mail_settings: 400,
+          not_allowed: 403,
+          not_found: 404,
+          mail_secret_unavailable: 503,
+        } as const;
+        return c.json(result, status[result.error]);
+      });
+    }
+  }
+
   if (notificationSettings) {
     // Notification settings (#413, Notifications rules 4 and 5): a person's
     // own, and a site's defaults, which its Admin sets.
@@ -3527,6 +3640,45 @@ export function createApp({
         { version: body.version, defaults },
       );
       return "error" in result ? answer(c, result) : c.json(result);
+    });
+  }
+
+  if (deliveryLog) {
+    const status = {
+      bad_request: 400,
+      forbidden: 403,
+      not_found: 404,
+    } as const;
+    app.get("/api/sites/:siteId/delivery-log", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return c.json({ error: "not_found" }, 404);
+      c.header("Cache-Control", "no-store");
+      const result = await deliveryLog.list(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        c.req.query(),
+      );
+      return "error" in result
+        ? c.json(result, status[result.error])
+        : c.json(result);
+    });
+
+    app.get("/api/sites/:siteId/delivery-log/recipients", async (c) => {
+      const who = await identify(c);
+      if (!who.ok) return deny(c, who.error, 401);
+      const siteId = c.req.param("siteId");
+      if (!UUID.test(siteId)) return c.json({ error: "not_found" }, 404);
+      c.header("Cache-Control", "no-store");
+      const result = await deliveryLog.recipients(
+        who.identity.person_id,
+        siteId.toLowerCase(),
+        c.req.query("q") ?? "",
+      );
+      return "error" in result
+        ? c.json(result, status[result.error])
+        : c.json(result);
     });
   }
 

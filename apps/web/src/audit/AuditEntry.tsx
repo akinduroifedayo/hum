@@ -6,7 +6,7 @@ import {
   auditSourceName,
   humMarkTiles,
 } from "@hum/session";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { AuditEntryView, AuditField, AuditSource } from "../audit-api.ts";
 import { auditCopy as words } from "../audit-copy.ts";
 import {
@@ -87,12 +87,26 @@ function Value({
   const shown = valueText(value);
   if (shown.empty) return <span className="audit-empty">{words.empty}</span>;
   const long = isLongValue(shown.text);
+  const parts: ReactNode[] = [];
+  let end = 0;
+  for (const { 0: code, index } of shown.text.matchAll(
+    /(?<![\p{L}\p{N}_-])[A-Z]+-\d+(?![\p{L}\p{N}_-])/gu,
+  )) {
+    parts.push(
+      shown.text.slice(end, index),
+      <span className="audit-value-code" key={index}>
+        {code}
+      </span>,
+    );
+    end = index + code.length;
+  }
+  parts.push(shown.text.slice(end));
   return (
     <>
       <span
         className={`audit-value${auditMonoValue(name, shown.text) ? " is-mono" : ""}${strong ? " is-now" : ""}${long && !full ? " is-clamped" : ""}`}
       >
-        {shown.text}
+        {parts}
       </span>
       {long && !full ? (
         <button

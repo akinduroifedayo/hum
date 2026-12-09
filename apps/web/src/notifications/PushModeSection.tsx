@@ -1,0 +1,193 @@
+import { pushModes } from "@hum/session";
+import { useEffect, useReducer, useRef } from "react";
+import {
+  createPushModeApi,
+  type PushMode,
+  pushModeStart,
+  readPushModeAnswer,
+  stepPushMode,
+} from "../push-mode-api.ts";
+import { pushModeCopy as words } from "../push-mode-copy.ts";
+
+const pushApi = createPushModeApi();
+
+export function PushModeSection({
+  online,
+  onNotice,
+  onSessionChanged,
+}: {
+  online: boolean;
+  onNotice?: (text: string) => void;
+  onSessionChanged: () => void;
+}) {
+  const [state, dispatch] = useReducer(stepPushMode, pushModeStart);
+  const radios = useRef(new Map<PushMode, HTMLInputElement>());
+  const keepButton = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const callbacks = useRef({ onNotice, onSessionChanged });
+  callbacks.current = { onNotice, onSessionChanged };
+
+  const loading = state.kind === "loading";
+  useEffect(() => {
+    if (!online || !loading) return;
+    const request = new AbortController();
+    void pushApi.get(request.signal).then((result) => {
+      if (request.signal.aborted) return;
+      const answer = readPushModeAnswer(result);
+      if (answer.kind === "signed_out") callbacks.current.onSessionChanged();
+      dispatch({ kind: "answered", answer, saving: false });
+    });
+    return () => request.abort();
+  }, [online, loading]);
+
+  const pending = state.kind === "ready" ? state.pending : null;
+  useEffect(() => {
+    if (pending === null) return;
+    const request = new AbortController();
+    void pushApi.set(pending, request.signal).then((result) => {
+      if (request.signal.aborted) return;
+      const answer = readPushModeAnswer(result);
+      if (answer.kind === "signed_out") callbacks.current.onSessionChanged();
+      if (answer.kind === "mode")
+        callbacks.current.onNotice?.(words.done[answer.mode]);
+      dispatch({ kind: "answered", answer, saving: true });
+    });
+    return () => request.abort();
+  }, [pending]);
+
+  const confirming = state.kind === "ready" && state.confirming;
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!confirming || !dialog) return;
+    if (!dialog.open) dialog.showModal();
+    keepButton.current?.focus();
+    return () => radios.current.get("off")?.focus();
+  }, [confirming]);
+
+  if (state.kind === "loading" || state.kind === "hidden") return null;
+
+  const heading = (
+    <div className="notif-push-heading">
+      <h2 id="notif-push-title">{words.title}</h2>
+      <span className="notif-push-tag">{words.selfHosted}</span>
+    </div>
+  );
+
+  if (state.kind === "failed")
+    return (
+      <section className="notif-push" aria-labelledby="notif-push-title">
+        {heading}
+        <div role="alert">
+          <p>{words.loadFailed}</p>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={!online}
+            onClick={() => dispatch({ kind: "retry" })}
+          >
+            {words.tryAgain}
+          </button>
+        </div>
+      </section>
+    );
+
+  const busy = state.pending !== null;
+  const disabled = !online || busy || state.confirming;
+  const shown = state.pending ?? state.mode;
+  return (
+    <section className="notif-push" aria-labelledby="notif-push-title">
+      {heading}
+      <fieldset
+        className={`notif-push-cards${online ? "" : " is-offline"}`}
+        aria-labelledby="notif-push-title"
+        aria-describedby="notif-push-scope"
+        aria-busy={busy}
+        disabled={!online}
+      >
+        {pushModes.map((mode) => (
+          <label
+            key={mode}
+            className={`notif-push-card${shown === mode ? " is-chosen" : ""}`}
+          >
+            <input
+              ref={(input) => {
+                if (input) radios.current.set(mode, input);
+                else radios.current.delete(mode);
+              }}
+              type="radio"
+              name="push-from-server"
+              className="notif-push-radio"
+              value={mode}
+              checked={shown === mode}
+              disabled={disabled && shown !== mode}
+              onChange={() => dispatch({ kind: "pick", mode })}
+            />
+            <span className="notif-push-card-text">
+              <span className="notif-push-card-title">
+                {words.modes[mode].title}
+              </span>
+              <span className="notif-push-card-body">
+                {words.modes[mode].body}
+              </span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <p id="notif-push-scope">{words.scope}</p>
+      {!online ? (
+        <p className="notif-push-offline" role="status">
+          {words.noConnection}
+        </p>
+      ) : null}
+      {busy && !state.confirming ? <p role="status">{words.saving}</p> : null}
+      {state.saveFailed && !state.confirming ? (
+        <p role="alert">{words.saveFailed}</p>
+      ) : null}
+      <p>{words.relayNote}</p>
+      {state.confirming ? (
+        <dialog
+          ref={dialogRef}
+          className="notif-push-dialog"
+          aria-labelledby="notif-push-off-title"
+          aria-describedby="notif-push-off-body"
+          onCancel={(event) => {
+            event.preventDefault();
+            dispatch({ kind: "cancel" });
+          }}
+        >
+          <h2 id="notif-push-off-title" className="notif-push-dialog-title">
+            {words.offTitle}
+          </h2>
+          <p id="notif-push-off-body" className="notif-push-dialog-body">
+            {words.offBody}
+          </p>
+          {state.saveFailed ? (
+            <p className="notif-push-dialog-error" role="alert">
+              {words.saveFailed}
+            </p>
+          ) : null}
+          <div className="notif-push-dialog-actions">
+            <button
+              ref={keepButton}
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              disabled={busy}
+              onClick={() => dispatch({ kind: "cancel" })}
+            >
+              {words.keep}
+            </button>
+            <button
+              type="button"
+              className="hum-btn hum-btn--primary"
+              disabled={busy || !online}
+              aria-busy={busy}
+              onClick={() => dispatch({ kind: "confirm" })}
+            >
+              {busy ? words.turningOff : words.turnOff}
+            </button>
+          </div>
+        </dialog>
+      ) : null}
+    </section>
+  );
+}

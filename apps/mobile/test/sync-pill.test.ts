@@ -397,11 +397,10 @@ describe("every full screen shows the sync pill in its bar (#241, #263)", () => 
 
   it("scrolls Today's and Inbox's large title and site line away, and pins only the bar with the pill", () => {
     const shell = source("../src/shell/PhoneShell.tsx");
-    const scroll = shell.slice(
-      shell.indexOf("<ScrollView"),
-      shell.indexOf("</ScrollView>"),
-    );
-    const pinned = shell.slice(0, shell.indexOf("<ScrollView"));
+    // The element, not a `useRef<ScrollViewInstance>` above it.
+    const opens = shell.search(/<ScrollView[\s>]/);
+    const scroll = shell.slice(opens, shell.indexOf("</ScrollView>"));
+    const pinned = shell.slice(0, opens);
     assert.match(scroll, /<HeaderTitle \{\.\.\.headerProps\} \/>/);
     assert.doesNotMatch(scroll, /<HeaderBar/);
     assert.match(pinned, /<HeaderBar \{\.\.\.headerProps\} \/>/);

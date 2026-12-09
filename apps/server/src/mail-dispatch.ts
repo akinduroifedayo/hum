@@ -1,0 +1,106 @@
+import { withActor } from "@hum/db";
+import type { NotificationKind } from "@hum/session";
+import type { Pool, PoolClient } from "pg";
+import {
+  beginMailAttempt,
+  finishMailAttempt,
+  lockSiteMail,
+  type MailMessage,
+} from "./mail-delivery.ts";
+import { openMailPassword, openMailPayload } from "./mail-setup-secret.ts";
+import type { MailSmtpSender } from "./smtp-test.ts";
+
+const BATCH_SIZE = 16;
+const MINUTE = 60_000;
+
+export type DueMail = {
+  id: string;
+  site_id: string;
+  event: NotificationKind | "invite" | "password_reset";
+  recipient_person_id: string | null;
+  recipient_address: string;
+  record_table: string | null;
+  record_id: string | null;
+};
+
+export function createMailDispatcher({
+  pool,
+  secretKey,
+  maySend,
+  send,
+  now = () => new Date(),
+}: {
+  pool: Pool;
+  secretKey: Buffer;
+  maySend: (mail: DueMail, db: PoolClient) => Promise<boolean>;
+  send: MailSmtpSender;
+  now?: () => Date;
+}) {
+  return {
+    async dispatch(): Promise<void> {
+      const { rows } = await pool.query<DueMail>(
+        `SELECT d.id, d.site_id, d.event, d.recipient_person_id, d.recipient_address,
+                d.record_table, d.record_id
+         FROM mail_queue q JOIN mail_delivery d ON d.id = q.delivery_id
+         WHERE q.next_attempt_at <= now() AND (d.outcome IS NULL OR d.outcome = 'failed')
+           AND d.created_at >= now() - interval '90 days'
+         ORDER BY q.next_attempt_at, d.id LIMIT $1`,
+        [BATCH_SIZE],
+      );
+      for (const row of rows) {
+        const claim = await withActor(pool, "mail", async ({ client }) => {
+          await lockSiteMail(client, row.site_id);
+          if (await maySend(row, client))
+            return beginMailAttempt(client, row.site_id, row.id);
+
+          // Keep any previous attempt visible, but clear the private queued message.
+          await client.query(
+            `UPDATE mail_queue q SET next_attempt_at = NULL, payload_ciphertext = NULL
+             FROM mail_delivery d WHERE q.delivery_id = d.id AND d.id = $1
+               AND (d.outcome IS NULL OR d.outcome = 'failed')`,
+            [row.id],
+          );
+          return null;
+        });
+        if (!claim) continue;
+        const {
+          payload_ciphertext,
+          password_ciphertext,
+          attempt_count,
+          recipient_address,
+          ...settings
+        } = claim;
+        let failure: Awaited<ReturnType<MailSmtpSender>>;
+        try {
+          const message: MailMessage = JSON.parse(
+            openMailPayload(secretKey, row.site_id, row.id, payload_ciphertext),
+          );
+          const password = password_ciphertext
+            ? openMailPassword(secretKey, row.site_id, password_ciphertext)
+            : null;
+          failure = await send({
+            settings,
+            password,
+            recipient: recipient_address,
+            subject: message.subject,
+            text: message.text,
+          });
+        } catch {
+          failure = { reason: "send", code: null };
+        }
+        const retryAt = new Date(
+          now().getTime() + MINUTE * Math.min(60, 2 ** (attempt_count - 1)),
+        );
+        await finishMailAttempt(
+          pool,
+          row.site_id,
+          row.id,
+          attempt_count,
+          failure
+            ? { outcome: "failed", failure, server: settings, retryAt }
+            : { outcome: "delivered" },
+        );
+      }
+    },
+  };
+}

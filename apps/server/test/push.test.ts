@@ -7,10 +7,11 @@ import {
 } from "node:crypto";
 import { test } from "node:test";
 import { createRecord, removeRecord, withActor } from "@hum/db";
-import type { WorkOrder } from "@hum/session";
+import { SEALED_TEXT, type WorkOrder } from "@hum/session";
+import type { NotificationView } from "../src/notification-inbox.ts";
 import { dispatchEvents, pruneNotifications } from "../src/notifications.ts";
-import { createHttpRelayClient } from "../src/push.ts";
-import { sealedInfo } from "../src/push-sealed.ts";
+import { createHttpRelayClient, sealedPlaintext } from "../src/push.ts";
+import { sealedInfo, sealText } from "../src/push-sealed.ts";
 import {
   noCloseOutRequired,
   PASSWORD,
@@ -148,11 +149,28 @@ test("a phone registers its token; a fetch wake carries no record words and only
   const s = await setUp();
   t.after(() => s.h.close());
 
+  const relay = createHttpRelayClient({
+    url: "https://relay.hum.test",
+    key: "test-install-key",
+  });
+  s.h.relay.iosScope = relay.iosScope;
   const registered = await s.request(s.danaPhone, "POST", "/api/push/device", {
     platform: "ios",
     token: TOKEN,
   });
-  assert.deepEqual([registered.status, registered.body], [200, { ok: true }]);
+  assert.equal(registered.status, 200);
+  assert.equal(registered.body.ok, true);
+  assert.match(registered.body.scope, /^[a-f0-9]{64}$/);
+  const rotatedToken = `${TOKEN}-rotated`;
+  const rotated = await s.request(s.danaPhone, "POST", "/api/push/device", {
+    platform: "ios",
+    token: rotatedToken,
+  });
+  assert.deepEqual(
+    rotated,
+    registered,
+    "APNs token rotation preserves the phone's source scope",
+  );
 
   const { candidates, pushed } = await s.assignDana(
     "Replace bearing on Drive Motor M-304",
@@ -164,11 +182,13 @@ test("a phone registers its token; a fetch wake carries no record words and only
   assert.deepEqual(Object.keys(packet).sort(), [
     "envelope",
     "platform",
+    "scope",
     "token",
     "wake_id",
   ]);
   assert.equal(packet.platform, "ios");
-  assert.equal(packet.token, TOKEN);
+  assert.equal(packet.token, rotatedToken);
+  assert.equal(packet.scope, registered.body.scope);
   assert.deepEqual(packet.envelope, { mode: "wake_only" });
   assert.doesNotMatch(JSON.stringify(packet), /bearing|M-304|Dallas/i);
 
@@ -310,6 +330,9 @@ test("sealed text opens only with the phone's key and that wake; a phone with no
   assert.match(text.title, /Grease conveyor C-12 bearings/);
   assert.equal(text.record_table, "work_order");
   assert.equal(text.record_id, order.id);
+  // The tap switches to the record's site and names it while it loads (DESIGN.md 2187, 2222).
+  assert.equal(text.site_id, s.site.id);
+  assert.equal(text.code, order.code);
   assert.throws(
     () => open(phoneKey.getPrivateKey(), plain.wake_id, ciphertext),
     "a sealed body opens only for the wake it came with",
@@ -319,6 +342,43 @@ test("sealed text opens only with the phone's key and that wake; a phone with no
   assert.throws(() =>
     open(stranger.getPrivateKey(), sealed.wake_id, ciphertext),
   );
+});
+
+test("the longest sealed text still fits the relay's bound", () => {
+  // Three UTF-8 bytes for every UTF-16 unit is the most a name or title
+  // without control characters can take.
+  const wide = "設".repeat(1000);
+  const view: NotificationView = {
+    id: randomUUID(),
+    site_id: randomUUID(),
+    kind: "work_assigned",
+    record_table: "work_order",
+    record_id: randomUUID(),
+    code: "ABCDEFGHIJKL",
+    title: wide,
+    what: { kind: "work_assigned", key: "", params: { crew: wide } },
+    actor: { name: wide, role: null },
+    at: "2026-12-08T09:00:00Z",
+    first_at: "2026-12-08T09:00:00Z",
+    unread: true,
+    update_count: 1,
+    items: [],
+  };
+  const scope = "a".repeat(64);
+  const plaintext = sealedPlaintext(view, scope);
+  const phone = createECDH("prime256v1");
+  phone.generateKeys();
+  const wakeId = randomUUID();
+  const sealed = sealText(
+    phone.getPublicKey().toString("base64url"),
+    wakeId,
+    plaintext,
+  );
+  assert.match(sealed, SEALED_TEXT, `${sealed.length} characters`);
+  const text = JSON.parse(open(phone.getPrivateKey(), wakeId, sealed));
+  assert.equal(text.site_id, view.site_id);
+  assert.equal(text.code, "ABCDEFGHIJKL");
+  assert.equal(text.scope, scope);
 });
 
 test("only a company Admin sees and sets the mode, the change is audited, and off sends nothing", async (t) => {
@@ -531,7 +591,7 @@ test("the relay client posts one packet to /v1/wake with the install's key", asy
     envelope: { mode: "wake_only" as const },
   };
   assert.equal(await relay.send(packet), true);
-  assert.equal(await relay.send(packet), false, "a refusal is not sent");
+  assert.deepEqual(await relay.send(packet), { failure: "relay_rate_limited" });
   assert.equal(seen[0]?.url, "https://relay.hum.test/base/v1/wake");
   assert.equal(seen[0]?.init?.method, "POST");
   assert.deepEqual(seen[0]?.init?.headers, {
@@ -539,4 +599,71 @@ test("the relay client posts one packet to /v1/wake with the install's key", asy
     "content-type": "application/json",
   });
   assert.deepEqual(JSON.parse(String(seen[0]?.init?.body)), packet);
+});
+
+test("iOS source scope is stable per phone and differs across installs", () => {
+  const makeRelay = (key: string) =>
+    createHttpRelayClient({ url: "https://relay.hum.test", key });
+  const scope = makeRelay("install-a").iosScope("test-phone");
+  assert.match(scope, /^[a-f0-9]{64}$/);
+  assert.equal(makeRelay("install-a").iosScope("test-phone"), scope);
+  assert.notEqual(makeRelay("install-b").iosScope("test-phone"), scope);
+  assert.notEqual(makeRelay("install-a").iosScope("another-phone"), scope);
+});
+
+test("a relay that explicitly rejects the scope receives a legacy retry", async () => {
+  const seen: unknown[] = [];
+  const relay = createHttpRelayClient({
+    url: "https://relay.hum.test",
+    key: "test-install-key",
+    fetchImpl: async (_url, init) => {
+      seen.push(JSON.parse(String(init?.body)));
+      return seen.length === 1
+        ? Response.json({ error: "unknown_field" }, { status: 400 })
+        : new Response(null, { status: 202 });
+    },
+  });
+  const legacy = {
+    platform: "ios" as const,
+    token: TOKEN,
+    wake_id: randomUUID(),
+    envelope: { mode: "wake_only" as const },
+  };
+  const scoped = { ...legacy, scope: relay.iosScope("test-phone") };
+  assert.equal(await relay.send(scoped), true);
+  assert.deepEqual(seen, [scoped, legacy]);
+});
+
+test("the relay client classifies transport errors and explicit device refusals", async () => {
+  const packet = {
+    platform: "ios" as const,
+    token: TOKEN,
+    wake_id: randomUUID(),
+    envelope: { mode: "wake_only" as const },
+  };
+  let respond: typeof fetch = async () => {
+    throw new TypeError("private diagnostic", {
+      cause: Object.assign(new Error("private host"), { code: "ECONNREFUSED" }),
+    });
+  };
+  const relay = createHttpRelayClient({
+    url: "https://relay.hum.test",
+    key: "install-key",
+    fetchImpl: (...args) => respond(...args),
+  });
+  assert.deepEqual(await relay.send(packet), { failure: "relay_unreachable" });
+
+  respond = async () => new Response("invalid_device", { status: 410 });
+  assert.equal(await relay.send(packet), false);
+  respond = async () =>
+    Response.json({ error: "provider_invalid_device" }, { status: 410 });
+  assert.equal(await relay.send(packet), false);
+  respond = async () =>
+    Response.json(
+      { error: "invalid_device", detail: "private diagnostic" },
+      { status: 410 },
+    );
+  assert.deepEqual(await relay.send(packet), { failure: "invalid_device" });
+  respond = async () => new Response(null, { status: 503 });
+  assert.equal(await relay.send(packet), false);
 });

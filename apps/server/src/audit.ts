@@ -144,9 +144,9 @@ export interface AuditService {
 export const PAGE_SIZE = 50;
 /** An engineering setting, never shown (Foundation rule 13). */
 export const BACKGROUND_EXPORT_ABOVE = 5000;
-const EXPORT_LIFE_MS = 7 * 24 * 60 * 60 * 1000;
+export const EXPORT_LIFE_MS = 7 * 24 * 60 * 60 * 1000;
 /** A preparing export no process has finished by then failed (a restart). */
-const STALE_EXPORT_MS = 15 * 60 * 1000;
+export const STALE_EXPORT_MS = 15 * 60 * 1000;
 /** A queued change that waited longer than this on its device was made offline. */
 export const OFFLINE_AFTER_MS = 60 * 1000;
 
@@ -168,7 +168,7 @@ const DOCUMENT_OWNER_SQL = `hum_document_owner(CASE WHEN e.table_name = 'documen
 /** A site's settings and locked weeks (#175): their entries are about the site. */
 // i18n-ignore: SQL syntax and audit codes
 const SITE_SETTING_SQL =
-  "('site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting')";
+  "('site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'site_labour_setting', 'labour_rate', 'site_other_cost_setting')";
 
 const SUBJECT_IS_ANOTHER_RECORD = [
   ...SUBJECT_IS_PERSON,
@@ -179,6 +179,7 @@ const SUBJECT_IS_ANOTHER_RECORD = [
   "meter_decision",
   "pm_cycle_outcome",
   "site_ai_setting",
+  "site_mail_setting",
   "site_priority_setting",
   // A decided request's entry belongs to its work order's Activity (#168).
   "request",
@@ -231,6 +232,7 @@ const INTERNAL = [
   "profile_id",
   "secret",
   "secret_last4",
+  "password_ciphertext",
   "priority_overridden",
   "target_from",
 ];
@@ -247,7 +249,7 @@ const SOURCE_SQL = `CASE WHEN e.source = 'hum' OR e.table_name = 'sign_in_failur
 const KIND_SQL = `CASE e.table_name WHEN 'asset' THEN 'Assets' WHEN 'label_print' THEN 'Assets'
   WHEN 'location' THEN 'Locations' WHEN 'asset_type' THEN 'Asset types'
   WHEN 'site' THEN 'Sites' WHEN 'organisation' THEN 'Settings'
-  WHEN 'site_ai_setting' THEN 'Settings'
+  WHEN 'site_ai_setting' THEN 'Settings' WHEN 'site_mail_setting' THEN 'Settings'
   WHEN 'site_priority_setting' THEN 'Settings' WHEN 'site_hold_reasons' THEN 'Settings'
   WHEN 'site_closeout_setting' THEN 'Settings'
   WHEN 'site_shift' THEN 'Settings' WHEN 'site_crew' THEN 'Settings'
@@ -493,7 +495,7 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
         OR CASE WHEN e.site_id IS NULL THEN ${editsCompanyDocuments}::boolean
                 ELSE ${editsSiteDocuments}::boolean END)
       AND ((e.site_id = ${site}::uuid
-            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'site_guest', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
+            AND e.table_name IN ('asset', 'location', 'site', 'site_member', 'site_guest', 'sync_conflict', 'sync_change', 'site_ai_setting', 'site_mail_setting', 'site_priority_setting', 'site_hold_reasons', 'site_closeout_setting', 'site_shift', 'site_crew', 'planner_week', 'label_print', 'equipment_flag', 'work_order', 'media', 'work_order_time', 'work_order_closeout',
                                  'checklist_step', 'checklist_result', 'checklist_signoff', 'checklist_template',
                                  'asset_downtime', 'pm', 'pm_cycle_outcome', 'meter','meter_reading','meter_decision', 'document', 'document_version', 'document_note',
                                  'closeout_ai_field', 'site_labour_setting', 'labour_rate',
@@ -1144,6 +1146,7 @@ function fieldsOf(row: Row, context: ShowContext, emails: boolean) {
     ];
   }
   if (row.table_name === "site_ai_setting") return aiFields(row, show);
+  if (row.table_name === "site_mail_setting") return mailFields(row, show);
   if (row.table_name === "site_priority_setting") return priorityFields(row);
   if (row.table_name === "site_hold_reasons") return holdReasonFields(row);
   if (row.table_name === "site_other_cost_setting")
@@ -1690,6 +1693,44 @@ function labourFields(
 const onOff = (value: unknown) =>
   value === false ? t("server.audit.onOff") : t("server.audit.onOff.2");
 
+function mailFields(row: Row, show: Show): AuditField[] {
+  const fields: AuditField[] = [];
+  for (const column of [
+    "host",
+    "port",
+    "security",
+    "username",
+    "from_name",
+    "from_address",
+  ]) {
+    if (!row.changed.includes(column)) continue;
+    const before = show(column, row.before_value?.[column]);
+    const after = show(column, row.after_value[column]);
+    if (before === null && after === null) continue;
+    fields.push({
+      name: columnName("site_mail_setting", column),
+      before,
+      after,
+    });
+  }
+  const previous = row.before_value?.password_generation ?? null;
+  const current = row.after_value.password_generation ?? null;
+  if (previous !== current) {
+    fields.push({
+      name: t("server.audit.mail.password"),
+      before: null,
+      after: t(
+        current === null
+          ? "server.audit.mail.passwordRemoved"
+          : previous === null
+            ? "server.audit.mail.passwordSet"
+            : "server.audit.mail.passwordReplaced",
+      ),
+    });
+  }
+  return fields;
+}
+
 function aiFields(row: Row, show: Show): AuditField[] {
   const before = row.before_value ?? {};
   const after = row.after_value;
@@ -1960,6 +2001,15 @@ function actionOf(row: Row, viewer: Viewer): string {
       return t("server.audit.actionOf.53");
     case "site_ai_setting":
       return t("server.audit.actionOf.54");
+    case "site_mail_setting":
+      return t(
+        row.action === "remove"
+          ? "server.audit.mail.turnedOff"
+          : row.action === "create"
+            ? "server.audit.mail.setUp"
+            : "server.audit.mail.changed",
+      );
+
     case "site_priority_setting":
       return t("server.audit.actionOf.55");
     case "site_hold_reasons":

@@ -154,7 +154,10 @@ function StateDialog(props: DialogProps) {
       onSubmit={onSubmit}
       body={
         <>
-          <fieldset className="asset-choices" disabled={busy}>
+          <fieldset
+            className="asset-choices asset-state-choices"
+            disabled={busy}
+          >
             <legend className="sr-only">{words.changeState}</legend>
             {liveAssetStates.map((state) => (
               <label
@@ -177,6 +180,7 @@ function StateDialog(props: DialogProps) {
                   </span>
                   <span className="at-help">{words.stateHelp[state]}</span>
                 </span>
+                {(to ?? from) === state ? <Icon id="check" size={16} /> : null}
               </label>
             ))}
             {assets.mayRetire ? (

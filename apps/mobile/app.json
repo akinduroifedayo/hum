@@ -41,7 +41,9 @@
         }
       ],
       "expo-speech-recognition",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-notifications",
+      "./plugins/ios-push-extension.cjs"
     ]
   }
 }

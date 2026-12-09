@@ -1,3 +1,4 @@
+import { t } from "@hum/i18n/web";
 import {
   currentRole,
   currentSite,
@@ -396,7 +397,8 @@ export type ShellPage =
   | "conflicts"
   | "notifications"
   | "notification-settings"
-  | "notification-defaults";
+  | "notification-defaults"
+  | "delivery-log";
 
 /** The sidebar's `Notifications` item (#413): every signed-in person except a Requester. */
 export interface DockBell {
@@ -570,10 +572,12 @@ export function Dock({
   if (nav === "bar") {
     const more = [...moreModules.map(moduleAt), ...below];
     const title =
-      page === "notifications" || page === "notification-settings"
-        ? notificationsCopy.title
-        : ([...modules.map(moduleAt), ...below].find((d) => d.current)?.label ??
-          manageLabel);
+      page === "delivery-log"
+        ? t("web.deliveryLog.title")
+        : page === "notifications" || page === "notification-settings"
+          ? notificationsCopy.title
+          : ([...modules.map(moduleAt), ...below].find((d) => d.current)
+              ?.label ?? manageLabel);
     return (
       <>
         <header className="shell-narrow-head" data-theme="dark">

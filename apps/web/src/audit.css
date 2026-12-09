@@ -575,6 +575,9 @@
   color: var(--text-secondary);
   white-space: pre-wrap;
 }
+.audit-value-code {
+  white-space: nowrap;
+}
 .audit-value.is-now {
   color: var(--text-primary);
   font-weight: 600;
