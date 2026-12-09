@@ -67,6 +67,7 @@ export interface MailServiceState {
 export type MailServiceAction =
   | { type: "loaded"; view: MailServiceView }
   | { type: "loadFailed" }
+  | { type: "reload" }
   | { type: "edit"; field: TypedField; value: string }
   | { type: "security"; value: MailSecurity }
   | { type: "replace" }
@@ -148,6 +149,8 @@ export function mailServiceReducer(
       };
     case "loadFailed":
       return state.load === "loaded" ? state : { ...state, load: "failed" };
+    case "reload":
+      return state.load === "loaded" ? state : { ...state, load: "loading" };
     case "edit": {
       const name = fieldName[action.field];
       const pair = name === "username" || name === "password";
@@ -256,6 +259,33 @@ export function isDirty(state: MailServiceState): boolean {
  */
 export function holdsUnsavedEdits(state: MailServiceState): boolean {
   return state.load === "loaded" && isDirty(state);
+}
+
+export type FailedLoad = {
+  kind: "error" | "offline";
+  title: string;
+  body: string;
+  tryAgain: boolean;
+};
+
+/**
+ * A load that failed. Offline it takes the offline form: no Try again, and
+ * the page reloads by itself on reconnect (DESIGN.md Mail service, #714).
+ */
+export function failedLoad(online: boolean): FailedLoad {
+  return online
+    ? {
+        kind: "error",
+        title: words.loadFailedTitle(),
+        body: words.loadFailedBody(),
+        tryAgain: true,
+      }
+    : {
+        kind: "offline",
+        title: words.loadFailedTitle(),
+        body: words.offlineLoadBody(),
+        tryAgain: false,
+      };
 }
 
 const ADDRESS =

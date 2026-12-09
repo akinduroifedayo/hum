@@ -11,6 +11,7 @@ import { mailServiceCopy as words } from "../src/mail-service-copy.ts";
 import {
   checkDraft,
   confirmLines,
+  failedLoad,
   holdsUnsavedEdits,
   initialMailService,
   isDirty,
@@ -614,5 +615,37 @@ describe("leaving Mail service with unsaved edits (#669)", () => {
     );
     assert.ok(!said.includes("fake-password"));
     assertNoBannedTerms([said]);
+  });
+});
+
+describe("a load that failed (DESIGN.md Mail service, #714)", () => {
+  it("online: the Load failed pill, what failed, and Try again", () => {
+    const view = failedLoad(true);
+    assert.deepEqual(view, {
+      kind: "error",
+      title: "Couldn’t load mail service",
+      body: "Hum couldn’t reach the server. Nothing was changed.",
+      tryAgain: true,
+    });
+  });
+
+  it("offline: the offline form, no Try again; it reloads on reconnect", () => {
+    assert.deepEqual(failedLoad(false), {
+      kind: "offline",
+      title: "Couldn’t load mail service",
+      body: "Connect to Hum to load mail service.",
+      tryAgain: false,
+    });
+    const failed = run({ type: "loadFailed" });
+    assert.equal(failed.load, "failed");
+    assert.equal(
+      mailServiceReducer(failed, { type: "reload" }).load,
+      "loading",
+    );
+  });
+
+  it("a reload never drops a loaded form", () => {
+    const typed = loaded(on(), edit("fromName", "Sample Team"));
+    assert.equal(mailServiceReducer(typed, { type: "reload" }), typed);
   });
 });

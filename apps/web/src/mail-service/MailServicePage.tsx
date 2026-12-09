@@ -23,6 +23,7 @@ import { mailServiceCopy as words } from "../mail-service-copy.ts";
 import {
   checkDraft,
   confirmLines,
+  failedLoad,
   fieldError,
   holdsUnsavedEdits,
   initialMailService,
@@ -184,6 +185,17 @@ export function MailServicePage({
     });
   }, [api, site.id, onFailure]);
   useEffect(load, [load]);
+  // Offline, a failed load waits for the connection and then reloads (#714).
+  const failedOffline = state.load === "failed" && !online;
+  const reconnectReload = useRef(false);
+  useEffect(() => {
+    if (failedOffline) reconnectReload.current = true;
+    else if (online && reconnectReload.current) {
+      reconnectReload.current = false;
+      dispatch({ type: "reload" });
+      load();
+    }
+  }, [failedOffline, online, load]);
 
   // Skeletons wait 300ms, so a quick answer never flashes them.
   const loading = state.load === "loading";
@@ -344,6 +356,7 @@ export function MailServicePage({
     state.errors.includes(field) ? fieldError(field, site.name) : null;
   const line = passwordLine(state);
   const result = testLine(state, timeZone);
+  const failure = failedLoad(online);
   const status_ = saved
     ? statusLine(saved, site.name, timeZone, new Date())
     : null;
@@ -355,6 +368,15 @@ export function MailServicePage({
         <p>{words.refusedBody(site.name)}</p>
       </div>
     </div>
+  ) : state.load === "failed" && failure.kind === "offline" ? (
+    <div className="sites-failed mail-failed" role="status">
+      <SheetNote
+        tone="neutral"
+        icon="wifi-off"
+        title={failure.title}
+        body={failure.body}
+      />
+    </div>
   ) : state.load === "failed" ? (
     <div className="sites-failed mail-failed">
       <span className="mail-pill" role="status">
@@ -362,8 +384,8 @@ export function MailServicePage({
         {words.loadFailedPill()}
       </span>
       <div>
-        <p className="mail-failed-title">{words.loadFailedTitle()}</p>
-        <p>{words.loadFailedBody()}</p>
+        <p className="mail-failed-title">{failure.title}</p>
+        <p>{failure.body}</p>
       </div>
       <button
         type="button"
