@@ -13,14 +13,14 @@ const css = read("../src/notifications.css");
 
 /** The CSS declarations of every rule whose selector list matches `pick`. */
 const declarations = (sheet: string, pick: (selector: string) => boolean) =>
-  [...sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .filter(([, selectors]) =>
+  [...sheet.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, selectors = ""]) =>
       selectors
         .split(",")
         .map((s) => s.trim())
         .some(pick),
     )
-    .map(([, , body]) => body.trim());
+    .map(([, , body = ""]) => body.trim());
 
 describe("Manage › Notifications uses the settings page frame (#723)", () => {
   it("shows the breadcrumb Manage › Notifications in a sheet header, like Labour and cost", () => {
@@ -62,7 +62,10 @@ describe("Manage › Notifications uses the settings page frame (#723)", () => {
   });
 
   it("keeps the personal page's back button and column", () => {
-    assert.match(page, /"notif-page-column notif-settings notif-settings-personal"/);
+    assert.match(
+      page,
+      /"notif-page-column notif-settings notif-settings-personal"/,
+    );
     assert.match(page, /className="notif-text-btn notif-back"/);
   });
 });
@@ -73,7 +76,7 @@ describe("the settings heading draws no focus ring on load (#723)", () => {
       /^\.notif-settings h1\[tabindex="-1"\]:focus$/.test(s),
     );
     assert.equal(rules.length, 1, "one rule for the heading's focus");
-    assert.match(rules[0], /outline:\s*none/);
+    assert.match(rules[0] ?? "", /outline:\s*none/);
     // The heading still takes focus from code, so screen readers land on it.
     assert.match(page, /heading\.current\?\.focus\(\)/);
   });

@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import { AiSwitch } from "../ai/AiSettingsPage.tsx";
 import { createCaller, humFetch } from "../api-call.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { copy } from "../shell-model.ts";
 import { PushModeSection } from "./PushModeSection.tsx";
 
 const call = createCaller(humFetch, parseNotificationSettingsError);
@@ -268,18 +269,40 @@ export function NotificationSettingsPage({
   );
   return (
     <main className="notif-page">
+      {mode === "site" ? (
+        <header className="sheet-head notif-settings-head">
+          <ol className="sheet-crumbs is-chevron at-crumbs">
+            <li>
+              <button type="button" className="at-crumb" onClick={onBack}>
+                {copy.manage}
+              </button>
+            </li>
+            <li aria-current="page">{words.title}</li>
+          </ol>
+        </header>
+      ) : null}
       <div
-        className={`notif-page-column notif-settings${mode === "mine" ? " notif-settings-personal" : ""}`}
+        className={
+          mode === "site"
+            ? "notif-settings notif-settings-body"
+            : "notif-page-column notif-settings notif-settings-personal"
+        }
       >
-        <button
-          type="button"
-          className="notif-text-btn notif-back"
-          onClick={onBack}
+        {mode === "mine" ? (
+          <button
+            type="button"
+            className="notif-text-btn notif-back"
+            onClick={onBack}
+          >
+            <Icon id="chevron-right" size={iconSize.compact} />
+            {words.back}
+          </button>
+        ) : null}
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className={mode === "site" ? "hum-type-title-page" : undefined}
         >
-          <Icon id="chevron-right" size={iconSize.compact} />
-          {words.back}
-        </button>
-        <h1 ref={heading} tabIndex={-1}>
           {words.title}
         </h1>
         {mode === "site" ? (

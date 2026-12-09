@@ -519,8 +519,26 @@
 .notif-settings .notif-back {
   margin-inline-start: 0;
 }
-.notif-settings h1 {
+.notif-settings-personal h1 {
   font-size: var(--type-title-section-size);
+}
+/* The heading takes focus from code on load (tabindex=-1), never from Tab, so
+   it draws no ring (#723, as #403). */
+.notif-settings h1[tabindex="-1"]:focus {
+  outline: none;
+}
+/* Manage › Notifications: the Labour and cost frame (#723). The body sits at
+   the page inset, left-aligned, under the sheet header's breadcrumb. */
+.notif-settings-body {
+  padding: var(--space-2xl);
+}
+.notif-settings-body > h1 {
+  margin-block-end: var(--space-xl);
+}
+@media (max-width: 640px) {
+  .notif-settings-body {
+    padding: var(--space-lg);
+  }
 }
 .notif-settings h2,
 .notif-settings h3 {
