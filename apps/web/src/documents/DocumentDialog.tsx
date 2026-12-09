@@ -16,7 +16,6 @@ import {
   useState,
 } from "react";
 import { humFetch } from "../api-call.ts";
-import { Modal } from "../asset-types/TypeDialogs.tsx";
 import type { DocumentsApi, DocumentsFailure } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
 import { contentPath, showsNewestTag, showsSend } from "../documents-model.ts";
@@ -83,6 +82,14 @@ export function DocumentDialog({
   const [picked, setPicked] = useState({ id: version ?? null, opening: 0 });
   const [kept, setKept] = useState(keep);
   const [panel, setPanel] = useState<Panel>(null);
+  const archiveRef = useRef<HTMLButtonElement>(null);
+  const shownPanel = useRef<Panel>(null);
+  // Cancelling the archive confirmation gives focus back to Archive (#679).
+  useEffect(() => {
+    if (shownPanel.current === "archive" && panel === null)
+      archiveRef.current?.focus();
+    shownPanel.current = panel;
+  }, [panel]);
   const [uploading, setUploading] = useState(false);
   const [viewing, report] = useReducer(viewingAfter, null);
   const [approving, setApproving] = useState(false);
@@ -363,8 +370,22 @@ export function DocumentDialog({
               />
             ) : null}
             {online && powers?.edit && !archived ? (
-              <>
+              panel === "archive" ? (
+                <ArchiveConfirm
+                  title={detail.title}
+                  onCancel={() => setPanel(null)}
+                  onArchive={async () => {
+                    const result = await api.archive(documentId);
+                    if (!result.ok) return words.archiveFailed;
+                    changed.current = true;
+                    notify(words.archivedToast(detail.title), true);
+                    onClose(true);
+                    return null;
+                  }}
+                />
+              ) : (
                 <button
+                  ref={archiveRef}
                   type="button"
                   className="doc-text-action doc-archive"
                   onClick={() => setPanel("archive")}
@@ -372,21 +393,7 @@ export function DocumentDialog({
                   <Icon id="archive" size={16} />
                   {words.archive}
                 </button>
-                {panel === "archive" ? (
-                  <ArchiveConfirm
-                    title={detail.title}
-                    onCancel={() => setPanel(null)}
-                    onArchive={async () => {
-                      const result = await api.archive(documentId);
-                      if (!result.ok) return words.archiveFailed;
-                      changed.current = true;
-                      notify(words.archivedToast(detail.title), true);
-                      onClose(true);
-                      return null;
-                    }}
-                  />
-                ) : null}
-              </>
+              )
             ) : null}
           </aside>
         ) : null}
@@ -792,49 +799,61 @@ function ArchiveConfirm({
 }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const bodyId = useId();
+  useEffect(() => cancelRef.current?.focus(), []);
+  // Inside the document dialog no dialog opens over another (DESIGN.md
+  // Dialogs (web), exception 1): this confirmation keeps a dialog's parts.
   return (
-    <Modal
-      width={480}
-      title={words.archiveTitle}
-      intro={words.archiveBody(title)}
-      busy={busy}
-      onClose={onCancel}
-      onSubmit={async (e) => {
+    <section
+      className="doc-confirm"
+      role="alertdialog"
+      aria-labelledby={titleId}
+      aria-describedby={bodyId}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
         e.preventDefault();
-        if (busy) return;
-        setBusy(true);
-        setProblem(await onArchive());
-        setBusy(false);
+        e.stopPropagation();
+        if (!busy) onCancel();
       }}
-      body={
-        problem ? (
-          <p className="hum-field-error" role="alert">
-            {problem}
-          </p>
-        ) : null
-      }
-      note={null}
-      actions={
-        <>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            disabled={busy}
-            onClick={onCancel}
-          >
-            {words.cancel}
-          </button>
-          <button
-            type="submit"
-            className="hum-btn hum-btn--primary"
-            aria-busy={busy}
-            disabled={busy}
-          >
-            {words.archive}
-          </button>
-        </>
-      }
-    />
+    >
+      <p id={titleId} className="hum-type-title-section doc-title">
+        {words.archiveTitle}
+      </p>
+      <p id={bodyId} className="doc-muted">
+        {words.archiveBody(title)}
+      </p>
+      {problem ? (
+        <p className="hum-field-error" role="alert">
+          {problem}
+        </p>
+      ) : null}
+      <div className="doc-dialog-actions">
+        <button
+          ref={cancelRef}
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          disabled={busy}
+          onClick={onCancel}
+        >
+          {words.cancel}
+        </button>
+        <button
+          type="button"
+          className="hum-btn hum-btn--primary"
+          aria-busy={busy}
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setProblem(await onArchive());
+            setBusy(false);
+          }}
+        >
+          {words.archive}
+        </button>
+      </div>
+    </section>
   );
 }
 

@@ -6,7 +6,6 @@ import {
   weekDaysOf,
 } from "@hum/session";
 import { useEffect, useReducer, useRef } from "react";
-import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { plannerWeekCopy } from "../planner-week-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { WeekApi } from "../week-api.ts";
@@ -455,40 +454,59 @@ export function DraftWeekSheet({
   useEffect(() => {
     if (sheet.flagged > 0) summary.current?.focus();
   }, [sheet.flagged, state.flags]);
-  const discard = state.askingDiscard ? (
-    <Modal
-      width={480}
-      title={words.discardTitle}
-      intro={words.discardBody}
-      busy={false}
-      onClose={() => dispatch({ type: "keepEditing" })}
-      onSubmit={(e) => {
+  const keepEditingRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
+  // The inline confirmation takes focus on open and hands it back to Cancel (#679).
+  useEffect(() => {
+    if (state.askingDiscard) keepEditingRef.current?.focus();
+    else if (asked.current) cancelRef.current?.focus();
+    asked.current = state.askingDiscard;
+  }, [state.askingDiscard]);
+  const footer = state.askingDiscard ? (
+    <div
+      className="wk-discard"
+      role="alertdialog"
+      aria-labelledby="wk-discard-title"
+      aria-describedby="wk-discard-body"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
         e.preventDefault();
-        dispatch({ type: "close" });
+        e.stopPropagation();
+        dispatch({ type: "keepEditing" });
       }}
-      body={null}
-      note={null}
-      actions={
-        <>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            // biome-ignore lint/a11y/noAutofocus: the dialog opens on the safe choice
-            autoFocus
-            onClick={() => dispatch({ type: "keepEditing" })}
-          >
-            {words.keepEditing}
-          </button>
-          <button type="submit" className="hum-btn is-destructive">
-            {words.discard}
-          </button>
-        </>
-      }
-    />
-  ) : null;
-  const footer = (
+    >
+      <p
+        id="wk-discard-title"
+        className="hum-type-title-section wk-discard-title"
+      >
+        {words.discardTitle}
+      </p>
+      <p id="wk-discard-body" className="wk-discard-body">
+        {words.discardBody}
+      </p>
+      <div className="wk-row-actions">
+        <button
+          ref={keepEditingRef}
+          type="button"
+          className="hum-btn hum-btn--secondary"
+          onClick={() => dispatch({ type: "keepEditing" })}
+        >
+          {words.keepEditing}
+        </button>
+        <button
+          type="button"
+          className="hum-btn is-destructive"
+          onClick={() => dispatch({ type: "close" })}
+        >
+          {words.discard}
+        </button>
+      </div>
+    </div>
+  ) : (
     <div className="wk-row-actions">
       <button
+        ref={cancelRef}
         type="button"
         className="hum-btn hum-btn--secondary"
         disabled={state.confirming}
@@ -518,7 +536,6 @@ export function DraftWeekSheet({
       onClose={() => dispatch({ type: "cancel" })}
       footer={footer}
     >
-      {discard}
       {sheet.flagged > 0 ? (
         <p ref={summary} tabIndex={-1} className="wk-flag wk-invalid-summary">
           <Icon id="alert" size={16} />

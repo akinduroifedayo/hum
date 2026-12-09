@@ -447,6 +447,18 @@ summary.wk-section-title {
   display: grid;
   gap: var(--space-unit);
 }
+.wk-discard {
+  display: grid;
+  gap: var(--space-sm);
+}
+.wk-discard-title,
+.wk-discard-body {
+  margin: 0;
+}
+.wk-discard-body {
+  color: var(--text-muted);
+}
+
 /* 768–1279px: Week options beside Backlog. */
 .wk-options {
   position: relative;

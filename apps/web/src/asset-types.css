@@ -806,9 +806,6 @@ button.at-crumb {
   padding: var(--space-xl) var(--space-2xl) var(--space-lg);
   border-bottom: 1px solid var(--border-hairline);
 }
-.at-dialog-title {
-  font-size: 17px;
-}
 .at-dialog-intro {
   margin: var(--space-unit) 0 0;
   color: var(--text-secondary);

@@ -71,16 +71,38 @@ describe("one field label style (#653)", () => {
   });
 });
 
-describe("confirmations use the shared dialog (#654)", () => {
-  it("drops the inline alertdialog sections", () => {
-    for (const path of [
-      "documents/DocumentDialog.tsx",
-      "documents/WorkOrderDocuments.tsx",
-      "planner/DraftWeek.tsx",
-    ]) {
-      assert.doesNotMatch(read(path), /role="alertdialog"/, path);
-      assert.match(read(path), /<Modal\b/, `${path} has no shared Modal`);
-    }
+describe("confirmations follow Dialogs (web) (#654)", () => {
+  // DESIGN.md Dialogs (web), Exception 1 (#700): a confirmation inside a
+  // dialog or side sheet stays inline but keeps the dialog's parts.
+  for (const path of [
+    "documents/DocumentDialog.tsx",
+    "planner/DraftWeek.tsx",
+  ]) {
+    it(`${path} keeps its in-dialog confirmation inline with the dialog's parts`, () => {
+      const source = read(path);
+      assert.doesNotMatch(source, /<Modal\b/, `${path} stacks a second Modal`);
+      const confirm = source.match(
+        /role="alertdialog"[\s\S]*?\n {4,6}<\/(?:section|div)>/,
+      );
+      assert.ok(confirm, `${path}: no inline alertdialog`);
+      assert.match(confirm[0], /aria-labelledby=/, "labelled by its title");
+      assert.match(confirm[0], /hum-type-title-section/, "Section title");
+      assert.match(confirm[0], /"Escape"/, "Esc cancels it");
+    });
+  }
+
+  it("the Draft week Discard reads as destructive", () => {
+    const source = read("planner/DraftWeek.tsx");
+    assert.match(
+      source,
+      /className="hum-btn is-destructive"[^<]*\{words\.discard\}/,
+    );
+  });
+
+  it("the Documents Use version confirmation is a 480 Modal", () => {
+    const source = read("documents/WorkOrderDocuments.tsx");
+    assert.doesNotMatch(source, /role="alertdialog"/);
+    assert.match(source, /<Modal\b[^>]*\s+width=\{480\}/);
   });
 
   it("drops the standalone dialogs in Sites, People and Request links", () => {
@@ -116,6 +138,11 @@ describe("dialog titles use title-section (#656)", () => {
       assert.match(found[0], /hum-type-title-section/);
     });
   }
+
+  it("the shared Modal title keeps the title-section size", () => {
+    const rule = read("asset-types.css").match(/\n\.at-dialog-title \{[^}]*\}/);
+    assert.doesNotMatch(rule?.[0] ?? "", /font-size/);
+  });
 
   it("no web dialog title reads the 18px dialog size", () => {
     const uses = css
