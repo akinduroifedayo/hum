@@ -718,7 +718,10 @@ export function SitesPage({
                   ? skeletonRows.map((i) => (
                       <tr key={i} className="is-skeleton">
                         <td>
-                          <span className="hum-skeleton" style={{ width: "80%" }} />
+                          <span
+                            className="hum-skeleton"
+                            style={{ width: "80%" }}
+                          />
                         </td>
                         <td>
                           <span
@@ -729,13 +732,22 @@ export function SitesPage({
                           />
                         </td>
                         <td>
-                          <span className="hum-skeleton" style={{ width: "75%" }} />
+                          <span
+                            className="hum-skeleton"
+                            style={{ width: "75%" }}
+                          />
                         </td>
                         <td>
-                          <span className="hum-skeleton" style={{ width: "50%" }} />
+                          <span
+                            className="hum-skeleton"
+                            style={{ width: "50%" }}
+                          />
                         </td>
                         <td className="is-number">
-                          <span className="hum-skeleton" style={{ width: "40%" }} />
+                          <span
+                            className="hum-skeleton"
+                            style={{ width: "40%" }}
+                          />
                         </td>
                         {compact ? <td className="sites-chevron" /> : null}
                       </tr>

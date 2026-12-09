@@ -15,9 +15,9 @@ import type {
 import { costCopy as words } from "../cost-copy.ts";
 import type { GuestsApi } from "../guest-api.ts";
 import { preparePhoto } from "../requests/photo.ts";
+import type { DraftPhoto } from "../requests-model.ts";
 import { reconnectWatch } from "../shell/reconnect.ts";
 import { TryAgain } from "../shell/States.tsx";
-import type { DraftPhoto } from "../requests-model.ts";
 import { mediaContentPath } from "../work-orders-api.ts";
 
 export function OtherCostDialog({

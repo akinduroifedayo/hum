@@ -82,8 +82,12 @@ export const requestLinksCopy = {
   loading: t("web.request-links-copy.requestLinksCopy.loading"),
   loadFailed: t("web.request-links-copy.requestLinksCopy.loadFailed"),
   loadOfflineBody: t("web.request-links-copy.requestLinksCopy.loadOfflineBody"),
-  codesFailedTitle: t("web.request-links-copy.requestLinksCopy.codesFailedTitle"),
-  codesOfflineBody: t("web.request-links-copy.requestLinksCopy.codesOfflineBody"),
+  codesFailedTitle: t(
+    "web.request-links-copy.requestLinksCopy.codesFailedTitle",
+  ),
+  codesOfflineBody: t(
+    "web.request-links-copy.requestLinksCopy.codesOfflineBody",
+  ),
   offlineBody: t("web.request-links-copy.requestLinksCopy.offlineBody"),
   serverError: t("web.request-links-copy.requestLinksCopy.serverError"),
   refusedTitle: t("web.request-links-copy.requestLinksCopy.refusedTitle"),

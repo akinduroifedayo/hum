@@ -911,7 +911,10 @@ function SheetSkeleton() {
     <div role="status" aria-busy="true" aria-label={words.loading}>
       <div className="loc-title">
         <span className="hum-skeleton" style={{ width: 90 }} />
-        <span className="hum-skeleton loc-skeleton-title" style={{ width: 160 }} />
+        <span
+          className="hum-skeleton loc-skeleton-title"
+          style={{ width: 160 }}
+        />
       </div>
       <table className="loc-table">
         <thead>

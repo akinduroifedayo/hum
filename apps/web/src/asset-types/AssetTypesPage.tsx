@@ -1225,12 +1225,18 @@ function SheetSkeleton() {
           <span className="hum-skeleton" style={{ width: 200, height: 14 }} />
           <span className="hum-skeleton" style={{ width: 350 }} />
           <span className="at-chips">
-            <span className="hum-skeleton at-skeleton-chip" style={{ width: 92 }} />
+            <span
+              className="hum-skeleton at-skeleton-chip"
+              style={{ width: 92 }}
+            />
             <span
               className="hum-skeleton at-skeleton-chip"
               style={{ width: 106 }}
             />
-            <span className="hum-skeleton at-skeleton-chip" style={{ width: 80 }} />
+            <span
+              className="hum-skeleton at-skeleton-chip"
+              style={{ width: 80 }}
+            />
           </span>
         </div>
       </div>

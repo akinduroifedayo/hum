@@ -302,7 +302,10 @@ function PeopleTray({
                   <li key={w} className="person-row is-skeleton">
                     <span className="hum-skeleton is-avatar-row" />
                     <span className="person-row-text">
-                      <span className="hum-skeleton" style={{ width: `${w}%` }} />
+                      <span
+                        className="hum-skeleton"
+                        style={{ width: `${w}%` }}
+                      />
                       <span
                         className="hum-skeleton"
                         style={{

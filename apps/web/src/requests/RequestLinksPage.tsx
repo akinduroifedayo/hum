@@ -475,7 +475,10 @@ export function RequestLinksPage({
                               }}
                             />
                           ) : (
-                            <span className="hum-skeleton" style={{ width: 96 }} />
+                            <span
+                              className="hum-skeleton"
+                              style={{ width: 96 }}
+                            />
                           )
                         }
                       </Field>

@@ -1043,7 +1043,10 @@ export function PersonSkeleton() {
       <div className="person-head">
         <span className="hum-skeleton is-avatar" />
         <div className="person-head-text">
-          <span className="hum-skeleton" style={peopleStyle.web.skeleton.title} />
+          <span
+            className="hum-skeleton"
+            style={peopleStyle.web.skeleton.title}
+          />
           <span
             className="hum-skeleton"
             style={peopleStyle.web.skeleton.subtitle}
@@ -1051,7 +1054,10 @@ export function PersonSkeleton() {
         </div>
       </div>
       <div className="person-section">
-        <span className="hum-skeleton" style={peopleStyle.web.skeleton.section} />
+        <span
+          className="hum-skeleton"
+          style={peopleStyle.web.skeleton.section}
+        />
         <div className="person-rows">
           {peopleStyle.web.skeleton.roles.map((w) => (
             <div key={w} className="site-role-row">

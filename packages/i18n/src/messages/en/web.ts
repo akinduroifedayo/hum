@@ -3252,9 +3252,12 @@ export const web = {
   "web.request-links-copy.requestLinksCopy.loading": "Loading request links",
   "web.request-links-copy.requestLinksCopy.loadFailed":
     "Couldn’t load request links",
-  "web.request-links-copy.requestLinksCopy.loadOfflineBody": "Connect to Hum to load request links.",
-  "web.request-links-copy.requestLinksCopy.codesFailedTitle": "Couldn’t load QR codes",
-  "web.request-links-copy.requestLinksCopy.codesOfflineBody": "Connect to Hum to load QR codes.",
+  "web.request-links-copy.requestLinksCopy.loadOfflineBody":
+    "Connect to Hum to load request links.",
+  "web.request-links-copy.requestLinksCopy.codesFailedTitle":
+    "Couldn’t load QR codes",
+  "web.request-links-copy.requestLinksCopy.codesOfflineBody":
+    "Connect to Hum to load QR codes.",
   "web.request-links-copy.requestLinksCopy.offlineBody":
     "Connect to change request links. You can still read them here.",
   "web.request-links-copy.requestLinksCopy.serverError":
@@ -3543,7 +3546,8 @@ export const web = {
     "Hum couldn’t save this. Try again.",
   "web.schedule-copy.scheduleCopy.loading": "Loading crews and shifts",
   "web.schedule-copy.scheduleCopy.loadFailed": "Couldn’t load crews and shifts",
-  "web.schedule-copy.scheduleCopy.loadOfflineBody": "Connect to Hum to load crews and shifts.",
+  "web.schedule-copy.scheduleCopy.loadOfflineBody":
+    "Connect to Hum to load crews and shifts.",
   "web.schedule-copy.scheduleCopy.offlineBody":
     "Connect to change crews and shifts. You can still read them here.",
   "web.shell-model.modules.label": "Work orders",
@@ -3704,7 +3708,8 @@ export const web = {
   "web.triage-copy.triageCopy.loadFailedTitleV2": "Couldn’t load requests",
   "web.triage-copy.triageCopy.loadFailedBody":
     "Hum couldn’t reach the request list. Your filters are kept.",
-  "web.triage-copy.triageCopy.loadOfflineBody": "Connect to Hum to load requests.",
+  "web.triage-copy.triageCopy.loadOfflineBody":
+    "Connect to Hum to load requests.",
   "web.triage-copy.triageCopy.stillFailing":
     "Still not loading. Check the status bar, or tell your admin.",
   "web.triage-copy.triageCopy.lastUpdated": "Last updated {at}",
