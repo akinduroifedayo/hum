@@ -18,7 +18,6 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
@@ -36,6 +35,7 @@ import {
 } from "./hold-model.ts";
 import { codeOf } from "./model.ts";
 import { StatusChip, TimerRunningChip } from "./StatusChip";
+import { Input } from "./WorkOrdersScreen";
 
 /**
  * Approved phone Hold panel (PHONE STANDARD · WO-1039).
@@ -506,36 +506,19 @@ export function PutOnHoldSheet({
               })}
             </HumText>
 
-            <View style={styles.fieldGroup}>
-              <HumText type="meta" color={colors.textSecondary}>
-                {t("mobile.work-orders.HoldSection.PutOnHoldSheet.5")}
-              </HumText>
-              <TextInput
-                value={note}
-                onChangeText={(v) => {
-                  setNote(v);
-                  if (noteError) setNoteError(null);
-                }}
-                multiline
-                placeholder={t(
-                  "mobile.work-orders.HoldSection.PutOnHoldSheet.placeholder",
-                )}
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  styles.noteInput,
-                  {
-                    color: colors.textPrimary,
-                    borderColor: colors.controlLine,
-                    backgroundColor: colors.surfaceElevated,
-                  },
-                ]}
-              />
-              {noteError ? (
-                <HumText type="meta" color={colors.redlineText}>
-                  {noteError}
-                </HumText>
-              ) : null}
-            </View>
+            <Input
+              label={t("mobile.work-orders.HoldSection.PutOnHoldSheet.5")}
+              value={note}
+              onChange={(v) => {
+                setNote(v);
+                if (noteError) setNoteError(null);
+              }}
+              multiline
+              placeholder={t(
+                "mobile.work-orders.HoldSection.PutOnHoldSheet.placeholder",
+              )}
+              error={noteError}
+            />
 
             {error ? (
               <View
@@ -868,50 +851,33 @@ export function ManualTimeSheet({
       </HumText>
       <View style={styles.manualRow}>
         <View style={styles.flex}>
-          <HumText type="meta" color={colors.textSecondary}>
-            {t("mobile.work-orders.HoldSection.ManualTimeSheet.3")}
-          </HumText>
-          <TextInput
+          <Input
+            label={t("mobile.work-orders.HoldSection.ManualTimeSheet.3")}
             value={hours}
-            onChangeText={(v) => {
+            onChange={(v) => {
               setHours(v);
               if (error) setError(null);
             }}
-            keyboardType="number-pad"
-            style={[
-              styles.numInput,
-              {
-                color: colors.textPrimary,
-                borderColor: colors.controlLine,
-                backgroundColor: colors.surfaceElevated,
-              },
-            ]}
+            keyboard="number-pad"
+            invalid={!!error}
           />
         </View>
         <View style={styles.flex}>
-          <HumText type="meta" color={colors.textSecondary}>
-            {t("mobile.work-orders.HoldSection.ManualTimeSheet.4")}
-          </HumText>
-          <TextInput
+          <Input
+            label={t("mobile.work-orders.HoldSection.ManualTimeSheet.4")}
             value={minutes}
-            onChangeText={(v) => {
+            onChange={(v) => {
               setMinutes(v);
               if (error) setError(null);
             }}
-            keyboardType="number-pad"
-            style={[
-              styles.numInput,
-              {
-                color: colors.textPrimary,
-                borderColor: colors.controlLine,
-                backgroundColor: colors.surfaceElevated,
-              },
-            ]}
+            keyboard="number-pad"
+            invalid={!!error}
           />
         </View>
       </View>
+      {/* One error for the pair: it is about the total, not either field. */}
       {error ? (
-        <HumText type="meta" color={colors.redlineText}>
+        <HumText type="body" color={colors.redlineText}>
           {error}
         </HumText>
       ) : null}
@@ -1190,14 +1156,6 @@ const styles = StyleSheet.create({
   fieldGroup: {
     gap: 6,
   },
-  noteInput: {
-    minHeight: 76,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: spacing.sm,
-    textAlignVertical: "top",
-    fontSize: 15,
-  },
   errorBox: {
     flexDirection: "row",
     alignItems: "center",
@@ -1223,13 +1181,6 @@ const styles = StyleSheet.create({
   manualRow: {
     flexDirection: "row",
     gap: spacing.sm,
-  },
-  numInput: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.sm,
-    fontSize: 16,
   },
   undoBar: {
     flexDirection: "row",

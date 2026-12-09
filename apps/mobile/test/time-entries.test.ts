@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { TimeCategory } from "@hum/session";
 import {
@@ -214,4 +215,22 @@ test("never retargets a draft onto a newer row", () => {
 test("duration in hours and minutes", () => {
   assert.deepEqual(durationParts(7_500_000), { hours: 2, minutes: 5 });
   assert.deepEqual(durationParts(0), { hours: 0, minutes: 0 });
+});
+
+test("cost and time row titles use the row title type (#652)", () => {
+  const read = (path: string) =>
+    readFileSync(new URL(path, import.meta.url), "utf8");
+  // 16pt / 600 on iOS and Android (`row-title` in @hum/tokens nativeType).
+  assert.match(
+    read("../src/cost/TimeEntries.tsx"),
+    /<HumText\s+type="row-title"[^>]*>\s*\{entry\.personName\}/,
+  );
+  assert.match(
+    read("../src/cost/AssetCostRollup.tsx"),
+    /<HumText type="row-title" color=\{colors\.textPrimary\}>\s*\{title\}/,
+  );
+  assert.match(
+    read("../src/cost/CostReadout.tsx"),
+    /<HumText type="row-title" color=\{colors\.textPrimary\}>\s*\{line\.title\}/,
+  );
 });
