@@ -251,3 +251,99 @@ test("a claim left by a crash comes back as interrupted and is sent again (#705)
     waiting: false,
   });
 });
+
+test("turning mail off while a crashed claim is being recovered still drops the queued message (#705)", async (t) => {
+  const harness = await startSyncHarness();
+  t.after(() => harness.close());
+  const { admin, appPool, pool } = harness;
+  const site = await harness.createSite("Sample Plant", []);
+  const key = Buffer.alloc(32, 8);
+  const setup = createMailSetup({
+    pool: appPool,
+    secretKey: key,
+    sendTest: async () => null,
+  });
+  assert.ok(
+    "status" in
+      (await setup.save(admin, site.id, {
+        host: "smtp.example.test",
+        port: 587,
+        security: "starttls",
+        from_name: "Sample Maintenance",
+        from_address: "maintenance@example.test",
+      })),
+  );
+  const id = randomUUID();
+  assert.equal(
+    await withActor(appPool, admin, ({ client }) =>
+      enqueueMail(client, key, {
+        id,
+        siteId: site.id,
+        event: "invite",
+        recipientAddress: "person@example.test",
+        message: { subject: "Sample", text: "synthetic-link-token" },
+      }),
+    ),
+    true,
+  );
+  assert.ok(await beginMailAttempt(appPool, site.id, id));
+  await pool.query(
+    "UPDATE mail_delivery SET last_attempt_at = now() - interval '11 minutes' WHERE id = $1",
+    [id],
+  );
+  const sent: string[] = [];
+  const dispatcher = createMailDispatcher({
+    pool: appPool,
+    secretKey: key,
+    maySend: async () => true,
+    send: async ({ recipient }) => {
+      sent.push(recipient);
+      return null;
+    },
+  });
+
+  // Hold the queued row so recovery stalls on it, then turn mail off.
+  // Release the holder inside the test: the harness closes its pool first.
+  const holder = await pool.connect();
+  try {
+    await holder.query("BEGIN");
+    await holder.query(
+      "SELECT 1 FROM mail_queue WHERE delivery_id = $1 FOR UPDATE",
+      [id],
+    );
+    const lockWaits = async () =>
+      (
+        await pool.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock'",
+        )
+      ).rows[0]?.n ?? 0;
+    const waitFor = async (check: () => Promise<boolean>) => {
+      for (let i = 0; i < 200 && !(await check()); i++)
+        await new Promise((resolve) => setTimeout(resolve, 25));
+    };
+    const recovering = dispatcher.dispatch();
+    await waitFor(async () => (await lockWaits()) >= 1);
+    let turnedOff = false;
+    const turningOff = setup.turnOff(admin, site.id).then((result) => {
+      turnedOff = true;
+      return result;
+    });
+    // Turn-off either finishes or queues behind recovery's site lock.
+    await waitFor(async () => turnedOff || (await lockWaits()) >= 2);
+    await holder.query("COMMIT");
+    assert.ok("dropped" in (await turningOff));
+    await recovering;
+  } finally {
+    await holder.query("ROLLBACK").catch(() => {});
+    holder.release();
+  }
+  await dispatcher.dispatch();
+
+  assert.deepEqual(sent, []);
+  const { rows } = await pool.query(
+    `SELECT q.next_attempt_at IS NOT NULL AS waiting, q.payload_ciphertext IS NOT NULL AS queued
+     FROM mail_queue q WHERE q.delivery_id = $1`,
+    [id],
+  );
+  assert.deepEqual(rows[0], { waiting: false, queued: false });
+});

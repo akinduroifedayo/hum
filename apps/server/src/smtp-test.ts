@@ -6,6 +6,12 @@ import type { MailSendFailure, MailTestSender } from "./mail-setup.ts";
 import type { MailSecurity, MailSettings } from "./mail-setup-input.ts";
 
 const TIMEOUT_MS = 30_000;
+/**
+ * The longest one send may take, connection to last reply. The socket
+ * timeouts above only measure silence, so a server that trickles bytes could
+ * hold a send open far longer without this.
+ */
+export const MAIL_SEND_DEADLINE_MS = 2 * 60_000;
 const CERTIFICATE_ERRORS = new Set([
   "CERT_HAS_EXPIRED",
   "CERT_NOT_YET_VALID",
@@ -44,7 +50,11 @@ function failureOf(error: unknown, security: MailSecurity): MailSendFailure {
       ? response
       : null;
   if (CERTIFICATE_ERRORS.has(original)) return { reason: "certificate" };
-  if (protocol === "ETIMEOUT" || original === "ETIMEDOUT")
+  if (
+    protocol === "ETIMEOUT" ||
+    protocol === "EABORT" ||
+    original === "ETIMEDOUT"
+  )
     return { reason: "timeout" };
   if (protocol === "EAUTH" || command.startsWith("AUTH"))
     return { reason: "sign_in", code };
@@ -68,6 +78,8 @@ export type MailSmtpSender = (message: {
   recipient: string;
   subject: string;
   text: string;
+  /** Ends the whole send, connection included, when it aborts. */
+  signal: AbortSignal;
 }) => Promise<MailSendFailure | null>;
 
 /**
@@ -77,10 +89,17 @@ export type MailSmtpSender = (message: {
 export function createSmtpSender(
   resolveTarget: (host: string, port: number) => Promise<string | null>,
 ): MailSmtpSender {
-  return async ({ settings, password, recipient, subject, text }) => {
-    const target = await resolveTarget(settings.host, settings.port).catch(
-      () => null,
-    );
+  return async ({ settings, password, recipient, subject, text, signal }) => {
+    const target = await Promise.race([
+      resolveTarget(settings.host, settings.port),
+      new Promise<never>((_, reject) => {
+        signal.throwIfAborted();
+        signal.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        });
+      }),
+    ]).catch(() => null);
+    if (signal.aborted) return { reason: "timeout" };
     if (!target || !isIP(target)) return { reason: "connect" };
 
     const transport = nodemailer.createTransport({
@@ -99,6 +118,7 @@ export function createSmtpSender(
       connectionTimeout: TIMEOUT_MS,
       greetingTimeout: TIMEOUT_MS,
       socketTimeout: TIMEOUT_MS,
+      socketCloseTimeout: 0,
       disableFileAccess: true,
       disableUrlAccess: true,
       ...(settings.username && password
@@ -112,6 +132,7 @@ export function createSmtpSender(
         to: { name: "", address: recipient },
         subject,
         text,
+        signal,
       });
       return result.accepted.length === 1
         ? null
@@ -133,5 +154,6 @@ export function createSmtpTestSender(
       ...message,
       subject: t("server.mailService.testSubject"),
       text: t("server.mailService.testBody"),
+      signal: AbortSignal.timeout(MAIL_SEND_DEADLINE_MS),
     });
 }
