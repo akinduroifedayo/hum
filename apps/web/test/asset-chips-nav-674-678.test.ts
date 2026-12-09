@@ -38,6 +38,17 @@ describe("Not scored carries its icon (#674)", () => {
     const css = read("../src/asset-types.css");
     assert.match(css, /\.at-chip\.is-amber \{[^}]*gap: 4px;/);
   });
+
+  it("keeps the icon and Not scored on one line in narrow table cells", () => {
+    const css = read("../src/asset-types.css");
+    assert.match(css, /\.at-chip\.is-amber \{[^}]*white-space: nowrap;/);
+    // The criticality column fits the chip with its icon (was 92px).
+    const assets = read("../src/assets.css");
+    const col = assets.match(
+      /\.asset-table \.asset-col-crit \{[^}]*width: (\d+)px;/,
+    );
+    assert.ok(Number(col?.[1] ?? 0) >= 108, "criticality column fits the chip");
+  });
 });
 
 describe("sidebar icons come from brand/icons (#678)", () => {
