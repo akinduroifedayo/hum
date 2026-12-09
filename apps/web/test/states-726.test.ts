@@ -193,6 +193,29 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
     );
     assert.equal(note.match(/<TryAgain\b/g)?.length, 1);
   });
+
+  it("Work orders: a detail kept after a failed refresh offers the shared Try again online only", () => {
+    const page = read("work-orders/WorkOrdersPage.tsx");
+    const at = page.indexOf('state?.kind === "stale" && order');
+    const note = page.slice(
+      at,
+      page.indexOf("</div>\n          ) : null}", at),
+    );
+    assert.match(
+      note,
+      /\{online \? \(\s*<TryAgain onClick=\{\(\) => loadDetail\(order\.id\)\} \/>\s*\) : null\}/,
+    );
+    assert.doesNotMatch(note, retryButton);
+  });
+
+  it("Planner's week: the band's failed load uses the shared Try again, online only", () => {
+    const band = read("planner/WeekBand.tsx");
+    assert.match(
+      band,
+      /\{online \? <TryAgain onClick=\{onRetry\} \/> : null\}/,
+    );
+    assert.doesNotMatch(band, retryButton);
+  });
 });
 
 describe("Other blocks (#726 #732)", () => {

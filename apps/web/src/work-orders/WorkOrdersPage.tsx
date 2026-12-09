@@ -1387,13 +1387,9 @@ export function WorkOrdersPage({
                 </p>
                 <p>{words.refreshBody(clockTime(state.at, site.time_zone))}</p>
               </div>
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => loadDetail(order.id)}
-              >
-                {words.tryAgain}
-              </button>
+              {online ? (
+                <TryAgain onClick={() => loadDetail(order.id)} />
+              ) : null}
             </div>
           ) : null}
           {moveProblem ? (
