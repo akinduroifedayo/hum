@@ -19,13 +19,14 @@ import {
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { TypeIconSvg } from "../assets/picture";
+import { Note } from "../auth/ui";
 import { buttonLook, segmentedLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { Screen, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { fieldForm, typePage, typesScreen } from "./copy.ts";
+import { fieldForm, saveError, typePage, typesScreen } from "./copy.ts";
 
 export function TypeTile({
   drawing,
@@ -914,6 +915,16 @@ function SheetBar({
         </View>
       </View>
     </>
+  );
+}
+
+/**
+ * The No connection note inside an open form (DESIGN.md Actions that need a
+ * connection): the primary stays at 45% disabled and what was typed stays.
+ */
+export function OfflineFormNote() {
+  return (
+    <Note tone="neutral" icon="no-connection" body={saveError.noConnection} />
   );
 }
 

@@ -371,3 +371,28 @@ test("groups each ledger day in the shared inset section (#649)", () => {
     /paddingHorizontal: spacing\.lg,\s*paddingVertical: spacing\.sm,/,
   );
 });
+
+test("the asset roll-up ledger is one shared section, not a card in a card (#649)", () => {
+  const rollup = readFileSync(
+    new URL("../src/cost/AssetCostRollup.tsx", import.meta.url),
+    "utf8",
+  );
+  const details = readFileSync(
+    new URL("../src/assets/AssetDetails.tsx", import.meta.url),
+    "utf8",
+  );
+  // The details screen no longer wraps the roll-up (and its tiles) in a card.
+  assert.doesNotMatch(details, /<Section bare>\{cost\}<\/Section>/);
+  assert.match(details, /\{cost \?\? null\}/);
+  // The groups sit in one Section titled with the newest-first count.
+  assert.match(
+    rollup,
+    /<Section\s+title=\{t\("mobile\.cost\.rollup\.newestFirst",[\s\S]*?\}\)\}\s*>\s*\{view\.groups\.map\(\(group\) => \(\s*<GroupRow/,
+  );
+  assert.doesNotMatch(rollup, /accessibilityRole="header"/);
+  // Show more stays below the section.
+  assert.match(rollup, /<\/Section>\s*\{view\.more > 0 \?/);
+  // Rows take the section inset; child lines sit under the title text.
+  assert.match(rollup, /<View style=\{\{ paddingHorizontal: spacing\.lg \}\}>/);
+  assert.match(rollup, /paddingLeft: 24,\s*paddingBottom: spacing\.sm,/);
+});

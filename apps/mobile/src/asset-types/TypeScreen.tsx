@@ -852,6 +852,7 @@ export function TypeScreen({
           field={overlay.kind === "edit-field" ? field : undefined}
           organisation={view.organisation.name}
           run={run}
+          online={online}
           onDone={() => setOverlay(null)}
           onClose={() => setOverlay(null)}
         />
@@ -862,6 +863,7 @@ export function TypeScreen({
           field={field}
           organisation={view.organisation.name}
           run={run}
+          online={online}
           onDone={() => setOverlay(null)}
           onClose={() => setOverlay(null)}
         />
@@ -870,6 +872,7 @@ export function TypeScreen({
         <CriticalitySheet
           type={type}
           run={run}
+          online={online}
           onDone={() => setOverlay(null)}
           onClose={() => setOverlay(null)}
         />
@@ -880,6 +883,7 @@ export function TypeScreen({
           organisation={view.organisation.name}
           editing={type}
           run={run}
+          online={online}
           onDone={() => setOverlay(null)}
           onClose={() => setOverlay(null)}
         />

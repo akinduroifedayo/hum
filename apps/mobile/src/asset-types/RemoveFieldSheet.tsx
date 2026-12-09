@@ -1,6 +1,6 @@
 import type { AssetType, AssetTypeCommand, AssetTypeField } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { noteBorder } from "../auth/look.ts";
 import { Note } from "../auth/ui";
@@ -9,7 +9,7 @@ import { HumText, useShell } from "../shell/ui";
 import { removeField, saveError } from "./copy.ts";
 import { removeImpact } from "./page.ts";
 import type { Outcome } from "./TypeScreen";
-import { FormSheet, WideButton } from "./ui";
+import { FormSheet, OfflineFormNote, WideButton } from "./ui";
 
 /**
  * Remove an extra field, with exactly what happens to the assets that have a
@@ -20,6 +20,7 @@ export function RemoveFieldSheet({
   field,
   organisation,
   run,
+  online,
   onDone,
   onClose,
 }: {
@@ -27,12 +28,17 @@ export function RemoveFieldSheet({
   field: AssetTypeField;
   organisation: string;
   run: (command: AssetTypeCommand) => Promise<Outcome>;
+  online: boolean;
   onDone: () => void;
   onClose: () => void;
 }) {
   const { colors, scheme } = useShell();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  // A failure from before the drop must not come back on reconnect.
+  useEffect(() => {
+    if (!online) setFailed(null);
+  }, [online]);
   const impact = removeImpact(type, field);
 
   const remove = () => {
@@ -56,6 +62,7 @@ export function RemoveFieldSheet({
         <>
           <WideButton
             label={removeField.confirm}
+            disabled={!online}
             busy={saving}
             onPress={remove}
           />
@@ -81,7 +88,11 @@ export function RemoveFieldSheet({
           {removeField.sub(organisation)}
         </HumText>
       </View>
-      {failed ? <Note tone="redline" icon="alert" body={failed} /> : null}
+      {!online ? (
+        <OfflineFormNote />
+      ) : failed ? (
+        <Note tone="redline" icon="alert" body={failed} />
+      ) : null}
       {impact.impact ? (
         <View
           accessible
