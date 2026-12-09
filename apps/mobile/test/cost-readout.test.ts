@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   correctionBody,
@@ -350,4 +351,23 @@ test("a line without receipt_media_id can't be corrected", () => {
     categoryKey: "hire",
     receiptId: "media-9",
   });
+});
+
+test("groups each ledger day in the shared inset section (#649)", () => {
+  const source = readFileSync(
+    new URL("../src/cost/CostReadout.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /import \{ Section \} from "\.\.\/asset-types\/ui";/);
+  assert.match(
+    source,
+    /<Section key=\{day\.day \|\| "all"\} title=\{day\.label \|\| undefined\}>\s*\{day\.lines\.map\(\(line\) => \(\s*<LineRow/,
+  );
+  // No hand-built day header: the Section draws it (uppercase on iOS).
+  assert.doesNotMatch(source, /\{day\.label\}/);
+  // Rows sit on the section's inset, like the shared InfoRow.
+  assert.match(
+    source,
+    /paddingHorizontal: spacing\.lg,\s*paddingVertical: spacing\.sm,/,
+  );
 });
