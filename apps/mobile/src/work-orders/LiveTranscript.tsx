@@ -1,3 +1,4 @@
+import { spokenText } from "@hum/session";
 import { radius, spacing } from "@hum/tokens";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -58,7 +59,7 @@ export function LiveTranscript({
     <View style={box}>
       <View
         accessible
-        accessibilityLabel={preview.text || words.livePreview}
+        accessibilityLabel={spokenText(preview.text || words.livePreview)}
         style={[styles.words, { maxHeight }]}
       >
         <HumText

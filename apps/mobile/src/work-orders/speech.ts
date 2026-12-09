@@ -1,6 +1,10 @@
 import { ExpoSpeechRecognitionModule } from "expo-speech-recognition";
 import { Linking, Platform } from "react-native";
-import type { Recognizer, RecognizerEvent } from "./live-transcript.ts";
+import type {
+  Recognizer,
+  RecognizerEvent,
+  RecognizerStart,
+} from "./live-transcript.ts";
 
 // The phone's speech recognizer for the live transcript (#408): iOS
 // SFSpeechRecognizer and Android SpeechRecognizer via expo-speech-recognition.
@@ -9,44 +13,44 @@ import type { Recognizer, RecognizerEvent } from "./live-transcript.ts";
 type Subscription = { remove(): void };
 
 let session: Subscription[] = [];
+let aborting = false;
+let pendingStart: (() => void) | undefined;
 
 const drop = () => {
   for (const s of session) s.remove();
   session = [];
 };
 
-export const phoneRecognizer: Recognizer = {
-  available: () => ExpoSpeechRecognitionModule.isRecognitionAvailable(),
-  onDeviceSupported: () =>
-    ExpoSpeechRecognitionModule.supportsOnDeviceRecognition(),
-  async permission() {
-    const now =
-      await ExpoSpeechRecognitionModule.getSpeechRecognizerPermissionsAsync();
-    if (now.granted || !now.canAskAgain)
-      return { granted: now.granted, canAskAgain: now.canAskAgain };
-    // First hold only: the microphone ask has already come (DESIGN.md).
-    const asked =
-      await ExpoSpeechRecognitionModule.requestSpeechRecognizerPermissionsAsync();
-    return { granted: asked.granted, canAskAgain: asked.canAskAgain };
-  },
-  start({ lang, onDevice }, listener: (e: RecognizerEvent) => void) {
-    drop();
-    session = [
-      ExpoSpeechRecognitionModule.addListener("result", (e) =>
-        listener({
-          kind: "result",
-          transcript: e.results[0]?.transcript ?? "",
-          final: e.isFinal,
-        }),
-      ),
-      ExpoSpeechRecognitionModule.addListener("error", (e) =>
-        listener({ kind: "error", code: e.error }),
-      ),
-      ExpoSpeechRecognitionModule.addListener("end", () => {
-        drop();
+function startSession(
+  { lang, onDevice }: RecognizerStart,
+  listener: (event: RecognizerEvent) => void,
+) {
+  drop();
+  session = [
+    ExpoSpeechRecognitionModule.addListener("result", (event) => {
+      if (aborting) return;
+      listener({
+        kind: "result",
+        transcript: event.results[0]?.transcript ?? "",
+        final: event.isFinal,
+      });
+    }),
+    ExpoSpeechRecognitionModule.addListener("error", (event) => {
+      if (!aborting) listener({ kind: "error", code: event.error });
+    }),
+    ExpoSpeechRecognitionModule.addListener("end", () => {
+      drop();
+      if (!aborting) {
         listener({ kind: "end" });
-      }),
-    ];
+        return;
+      }
+      aborting = false;
+      const start = pendingStart;
+      pendingStart = undefined;
+      start?.();
+    }),
+  ];
+  try {
     ExpoSpeechRecognitionModule.start({
       lang,
       interimResults: true,
@@ -64,10 +68,46 @@ export const phoneRecognizer: Recognizer = {
         mode: "default",
       },
     });
+  } catch {
+    drop();
+    listener({ kind: "error", code: "unknown" });
+  }
+}
+
+export const phoneRecognizer: Recognizer = {
+  available: () => ExpoSpeechRecognitionModule.isRecognitionAvailable(),
+  onDeviceSupported: () =>
+    ExpoSpeechRecognitionModule.supportsOnDeviceRecognition(),
+  async permission() {
+    const now =
+      await ExpoSpeechRecognitionModule.getSpeechRecognizerPermissionsAsync();
+    if (now.granted || !now.canAskAgain)
+      return { granted: now.granted, canAskAgain: now.canAskAgain };
+    // First hold only: the microphone ask has already come (DESIGN.md).
+    const asked =
+      await ExpoSpeechRecognitionModule.requestSpeechRecognizerPermissionsAsync();
+    return { granted: asked.granted, canAskAgain: asked.canAskAgain };
+  },
+  start(options, listener) {
+    // Native events carry no session ID. Keep this hold out of the native
+    // recognizer until the previous abort's terminal event is delivered.
+    if (aborting) {
+      pendingStart = () => startSession(options, listener);
+      return;
+    }
+    startSession(options, listener);
   },
   abort() {
-    drop();
-    ExpoSpeechRecognitionModule.abort();
+    pendingStart = undefined;
+    if (aborting || session.length === 0) return;
+    aborting = true;
+    try {
+      ExpoSpeechRecognitionModule.abort();
+    } catch (error) {
+      aborting = false;
+      drop();
+      throw error;
+    }
   },
   ...(Platform.OS === "ios"
     ? { openSettings: () => void Linking.openSettings() }

@@ -138,15 +138,16 @@ export function livePreview(
   phone: { online: () => boolean; lang: string; ios: boolean },
   show: (preview: LivePreview) => void,
 ) {
+  let hold = 0;
   let live = false;
   let restarts = 0;
   let words = new LiveWords();
   let fellBack = false;
   let onNetwork = false;
 
-  const run = (onDevice: boolean) => {
+  const run = (currentHold: number, onDevice: boolean) => {
     recognizer.start({ lang: phone.lang, onDevice }, (event) => {
-      if (!live) return;
+      if (!live || currentHold !== hold) return;
       if (event.kind === "result") {
         show({
           kind: "listening",
@@ -155,11 +156,11 @@ export function livePreview(
         return;
       }
       if (event.kind === "error") {
-        // Phone-level on-device support can still lack this language's
-        // model (iOS says not-allowed): online, listen over the network.
+        // Both platforms can lack the model for a particular language.
         if (
           onDevice &&
-          event.code === "not-allowed" &&
+          (event.code === "not-allowed" ||
+            event.code === "language-not-supported") &&
           !fellBack &&
           phone.online()
         ) {
@@ -186,7 +187,7 @@ export function livePreview(
       }
       restarts += 1;
       words.restart();
-      guard(() => run(onDevice && !onNetwork));
+      guard(() => run(currentHold, onDevice && !onNetwork));
     });
   };
 
@@ -205,6 +206,7 @@ export function livePreview(
 
   return {
     async begin(): Promise<void> {
+      const currentHold = ++hold;
       live = true;
       restarts = 0;
       fellBack = false;
@@ -224,16 +226,16 @@ export function livePreview(
         }
         show({ kind: "listening", text: "" });
         const permission = await recognizer.permission();
-        if (!live) return;
+        if (!live || currentHold !== hold) return;
         if (!permission.granted) {
           live = false;
           show({ kind: "off", settings: phone.ios });
           return;
         }
-        run(plan.onDevice);
+        run(currentHold, plan.onDevice);
       } catch {
         // A recognizer that throws never stops the recording.
-        if (live) {
+        if (live && currentHold === hold) {
           live = false;
           show(HIDDEN);
         }

@@ -26,7 +26,7 @@ function fakeRecognizer(
   }> = {},
 ) {
   const starts: RecognizerStart[] = [];
-  let listener: ((e: RecognizerEvent) => void) | null = null;
+  const listeners: ((e: RecognizerEvent) => void)[] = [];
   let aborts = 0;
   let asked = 0;
   const recognizer: Recognizer = {
@@ -39,7 +39,7 @@ function fakeRecognizer(
     },
     start: (options, l) => {
       starts.push(options);
-      listener = l;
+      listeners.push(l);
     },
     abort: () => {
       aborts += 1;
@@ -48,7 +48,8 @@ function fakeRecognizer(
   return {
     recognizer,
     starts,
-    emit: (e: RecognizerEvent) => listener?.(e),
+    emit: (e: RecognizerEvent, session = listeners.length - 1) =>
+      listeners[session]?.(e),
     aborts: () => aborts,
     asked: () => asked,
   };
@@ -127,8 +128,35 @@ describe("the words while Dana holds to talk (#408)", () => {
     fake.emit({ kind: "result", transcript: "First note", final: true });
     preview.end();
     await preview.begin();
+    fake.emit(
+      { kind: "result", transcript: "Late first note", final: true },
+      0,
+    );
+    fake.emit({ kind: "end" }, 0);
+    assert.deepEqual(last(), { kind: "listening", text: "" });
+    assert.equal(fake.starts.length, 2);
     fake.emit({ kind: "result", transcript: "Second", final: false });
     assert.deepEqual(last(), { kind: "listening", text: "Second" });
+  });
+
+  it("ignores a permission result from a hold that ended", async () => {
+    const fake = fakeRecognizer();
+    const { preview } = run(fake);
+    let grantFirst: () => void = () => assert.fail("first hold did not ask");
+    const firstPermission = new Promise<{ granted: true; canAskAgain: true }>(
+      (resolve) => {
+        grantFirst = () => resolve({ granted: true, canAskAgain: true });
+      },
+    );
+    const permission = fake.recognizer.permission;
+    fake.recognizer.permission = () => firstPermission;
+    const first = preview.begin();
+    preview.end();
+    fake.recognizer.permission = permission;
+    await preview.begin();
+    grantFirst();
+    await first;
+    assert.equal(fake.starts.length, 1);
   });
 
   it("starts again when the recognizer stops on a pause, keeping the final words", async () => {
@@ -196,14 +224,16 @@ describe("when the live words can't show (#408)", () => {
   });
 
   it("listens over the network when online and the on-device model is missing", async () => {
-    const fake = fakeRecognizer();
-    const { preview, last } = run(fake, { online: true });
-    await preview.begin();
-    fake.emit({ kind: "error", code: "not-allowed" });
-    fake.emit({ kind: "end" });
-    assert.deepEqual(fake.starts.at(-1), { lang: "en-US", onDevice: false });
-    fake.emit({ kind: "result", transcript: "Belt tension", final: false });
-    assert.deepEqual(last(), { kind: "listening", text: "Belt tension" });
+    for (const code of ["not-allowed", "language-not-supported"]) {
+      const fake = fakeRecognizer();
+      const { preview, last } = run(fake, { online: true });
+      await preview.begin();
+      fake.emit({ kind: "error", code });
+      fake.emit({ kind: "end" });
+      assert.deepEqual(fake.starts.at(-1), { lang: "en-US", onDevice: false });
+      fake.emit({ kind: "result", transcript: "Belt tension", final: false });
+      assert.deepEqual(last(), { kind: "listening", text: "Belt tension" });
+    }
   });
 
   it("stops the preview quietly when a restart throws", async () => {
