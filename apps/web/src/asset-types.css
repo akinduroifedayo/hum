@@ -243,7 +243,6 @@ button.at-crumb {
   overflow: visible;
 }
 .at-note,
-.at-failed,
 .at-banner,
 .at-archived {
   display: flex;
@@ -256,10 +255,10 @@ button.at-crumb {
   background: var(--bg-elevated);
   color: var(--text-secondary);
 }
-:is(.at-note, .at-failed, .at-banner, .at-archived) p {
+:is(.at-note, .at-banner, .at-archived) p {
   margin: 0;
 }
-:is(.at-note, .at-failed, .at-banner) .hum-btn {
+:is(.at-note, .at-banner) .hum-btn {
   flex-shrink: 0;
   margin-left: auto;
 }
@@ -267,9 +266,6 @@ button.at-crumb {
 .at-banner-title {
   color: var(--text-primary);
   font-weight: 600;
-}
-.at-failed {
-  max-width: 720px;
 }
 .at-banner.is-redline {
   align-items: center;
@@ -1197,7 +1193,7 @@ button.at-crumb {
 }
 
 /* Icons, by specificity */
-:is(.at-note, .at-failed, .at-banner, .at-archived) > .shell-icon {
+:is(.at-note, .at-banner, .at-archived) > .shell-icon {
   flex-shrink: 0;
   margin-top: 2px;
   color: var(--text-primary);
@@ -1281,7 +1277,7 @@ button.at-crumb {
   .at-page {
     padding-inline: var(--space-lg);
   }
-  :is(.at-note, .at-failed, .at-banner) {
+  :is(.at-note, .at-banner) {
     flex-wrap: wrap;
     margin-inline: var(--space-lg);
   }
