@@ -249,11 +249,8 @@ function SiteAssetTypes({
                 types={types.types}
                 organisation={view.organisation.name}
                 startName={creating}
-                connected={connected}
-                onUnreachable={() => {
-                  setCreating(null);
-                  unreachable();
-                }}
+                online={connected}
+                onUnreachable={unreachable}
                 onLost={onLost}
                 onDone={(detail) => {
                   setCreating(null);

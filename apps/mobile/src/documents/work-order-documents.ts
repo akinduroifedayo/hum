@@ -432,6 +432,22 @@ export function mayAddInstruction(
   );
 }
 
+/**
+ * What an upload form keeps once it opens (#702): the size limit from Hum's
+ * current answer. Offline the list has no powers and no limit, so the route
+ * keeps what the form opened with, and the open form disables Upload itself
+ * (DESIGN.md Actions that need a connection). `may` is the entry point's own
+ * permission, checked online.
+ */
+export function formOpening(
+  list: ReadingList | null,
+  may: boolean,
+): { maxBytes: number } | null {
+  return may && list?.maxFileBytes != null
+    ? { maxBytes: list.maxFileBytes }
+    : null;
+}
+
 type Refused = Answer<unknown, DocumentError>;
 
 /** The inline line after Use vN fails. */

@@ -8,7 +8,7 @@ import {
   spokenText,
 } from "@hum/session";
 import { spacing } from "@hum/tokens";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, StyleSheet, Switch, View } from "react-native";
 import { ChoiceField, Field, FieldGroup, Note } from "../auth/ui";
 import { HumText, useShell } from "../shell/ui";
@@ -24,7 +24,7 @@ import {
   newFieldDraft,
 } from "./form.ts";
 import type { Outcome } from "./TypeScreen";
-import { FormSheet, OptionSheet, TextAction } from "./ui";
+import { FormSheet, OfflineFormNote, OptionSheet, TextAction } from "./ui";
 
 const formFields: Record<string, keyof FieldErrors> = {
   "field.name": "name",
@@ -39,6 +39,7 @@ export function FieldSheet({
   field,
   organisation,
   run,
+  online,
   onDone,
   onClose,
 }: {
@@ -46,6 +47,7 @@ export function FieldSheet({
   field?: AssetTypeField;
   organisation: string;
   run: (command: AssetTypeCommand) => Promise<Outcome>;
+  online: boolean;
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -56,6 +58,10 @@ export function FieldSheet({
   );
   const [errors, setErrors] = useState<FieldErrors>({});
   const [failed, setFailed] = useState<string | null>(null);
+  // A failure from before the drop must not come back on reconnect.
+  useEffect(() => {
+    if (!online) setFailed(null);
+  }, [online]);
   const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState(false);
   const newChoice = useRef(0);
@@ -230,7 +236,7 @@ export function FieldSheet({
       title={field ? fieldForm.editTitle : fieldForm.addTitle}
       confirm={{
         label: field ? fieldForm.save : fieldForm.add,
-        disabled: draft.name.trim() === "",
+        disabled: draft.name.trim() === "" || !online,
         busy: saving,
         onPress: save,
       }}
@@ -239,7 +245,9 @@ export function FieldSheet({
       <HumText type="body" color={colors.textSecondary} style={styles.strong}>
         {fieldForm.context(type.name, organisation)}
       </HumText>
-      {failed ? (
+      {!online ? (
+        <OfflineFormNote />
+      ) : failed ? (
         <Note tone="redline" icon="alert" body={failed} />
       ) : errorCount > 0 ? (
         <Note
