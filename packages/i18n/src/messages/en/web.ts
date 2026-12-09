@@ -2087,7 +2087,8 @@ export const web = {
   "web.flags-copy.flagsCopy.emptyBody":
     "When someone finds equipment with no record in Hum, their flag shows up here so you can add it as an asset or dismiss it.",
   "web.flags-copy.flagsCopy.emptyYours": "You haven’t flagged anything yet.",
-  "web.flags-copy.flagsCopy.loadFailed": "Flags didn’t load.",
+  "web.flags-copy.flagsCopy.loadFailedTitle": "Couldn’t load flags",
+  "web.flags-copy.flagsCopy.loadOfflineBody": "Connect to Hum to load flags.",
   "web.flags-copy.flagsCopy.tryAgain": "Try again",
   "web.flags-copy.flagsCopy.formTitle": "Flag equipment",
   "web.flags-copy.flagsCopy.editTitle": "Edit flag",
