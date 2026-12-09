@@ -54,4 +54,39 @@ export const brandGlyphs = {
       { d: "M17.8 3.5v3.6h-3.6M6.2 20.5v-3.6h3.6" },
     ],
   },
+  // The tab bar's icons (#678); Ink's board 02 "After · 1.75".
+  today: {
+    strokeWidth: 1.75,
+    shapes: [
+      { rect: [3, 5, 18, 16, 2] },
+      { d: "M3 9.5h18M8 3v4M16 3v4" },
+      { rect: [7, 12.75, 4.5, 4.5, 1] },
+    ],
+  },
+  asset: {
+    strokeWidth: 1.75,
+    shapes: [
+      { circle: [8, 11.5, 5.5] },
+      { circle: [8, 11.5, 1.6] },
+      {
+        d: "M13.5 7.5h6.5a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-6.5M16.5 7.5v9",
+      },
+      { d: "M2.5 20.5h19M5 17v3.5M19 17v3.5" },
+    ],
+  },
+  part: {
+    strokeWidth: 1.75,
+    shapes: [{ d: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9Z" }, { circle: [12, 12, 3] }],
+  },
+  inbox: {
+    strokeWidth: 1.75,
+    shapes: [
+      {
+        d: "M3.5 13.5 5.9 5.6A1.5 1.5 0 0 1 7.3 4.5h9.4a1.5 1.5 0 0 1 1.4 1.1l2.4 7.9",
+      },
+      {
+        d: "M3.5 13.5v5a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5h-5a3.5 3.5 0 0 1-7 0Z",
+      },
+    ],
+  },
 } as const;
