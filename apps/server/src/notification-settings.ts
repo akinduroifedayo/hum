@@ -5,6 +5,7 @@ import {
   type MyNotificationSettings,
   type MySettingsInput,
   NOTIFICATION_SETTING_KINDS,
+  type NotificationChoices,
   type NotificationSettingsError,
   type PushMode,
   quietReason,
@@ -13,6 +14,7 @@ import {
   type SiteDefaultsInput,
   type SiteNotificationDefaultsView,
   siteChannels,
+  turnsEmailOn,
 } from "@hum/session";
 import pg, { type Pool } from "pg";
 import { actAs, mayDo, rolesAt, rolesOf, siteVisibleTo } from "./access.ts";
@@ -222,20 +224,25 @@ export function createNotificationSettingsService({
       if (!(await inboxOwner(personId))) return { error: "no_inbox" };
       const site = await siteFor(personId, siteId);
       if (!site) return { error: "not_found" };
-      if (
-        choosesEmail(input.choices) &&
-        (site.id === null || !(await mail(site.id)))
-      )
-        return { error: "no_mail" };
+      // Choices are one object for the whole organisation, mail is per site:
+      // a site without mail refuses turning email on, and keeps the email
+      // choices saved at a site that has it.
+      const siteMail = site.id !== null && (await mail(site.id));
       try {
         const saved = await withActor(pool, personId, async (tx) => {
-          const row = await tx.client.query<{ id: string; version: number }>(
-            `SELECT id, version FROM person_notification_setting
+          const row = await tx.client.query<{
+            id: string;
+            version: number;
+            choices: NotificationChoices;
+          }>(
+            `SELECT id, version, choices FROM person_notification_setting
              WHERE person_id = $1 AND deleted_at IS NULL FOR UPDATE`,
             [personId],
           );
           const existing = row.rows[0];
-          if ((existing?.version ?? 0) !== input.version) return false;
+          if ((existing?.version ?? 0) !== input.version) return "changed";
+          if (!siteMail && turnsEmailOn(existing?.choices ?? {}, input.choices))
+            return "no_mail";
           const fields = {
             choices: JSON.stringify(input.choices),
             quiet_from: input.quiet?.from ?? null,
@@ -261,9 +268,10 @@ export function createNotificationSettingsService({
               person_id: personId,
               ...fields,
             });
-          return true;
+          return "saved";
         });
-        if (!saved) return CHANGED;
+        if (saved === "changed") return CHANGED;
+        if (saved === "no_mail") return { error: "no_mail" };
       } catch (err) {
         // Two first saves at once: the first to reach Hum stands.
         if (isUniqueViolation(err, "person_notification_setting_once"))

@@ -403,6 +403,55 @@ async function setUp(t: { after: (fn: () => unknown) => void }) {
   };
 }
 
+test("a save at a site without mail keeps email chosen at a site with it, and refuses turning email on", async (t) => {
+  const s = await setUp(t);
+  const at = (siteId: string) => `/api/notification-settings?site=${siteId}`;
+  const first = await s.call("dana", "PUT", at(s.site.id), {
+    version: 0,
+    choices: { mentioned: { email: true } },
+    quiet: null,
+    any_hour_urgent: false,
+  });
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const version = (first.body as { version: number }).version;
+
+  // Where mail is hidden, the screen sends back what it read, plus a push change.
+  const pushOnly = await s.call("dana", "PUT", at(s.quietSite.id), {
+    version,
+    choices: { mentioned: { email: true, push: false } },
+    quiet: null,
+    any_hour_urgent: false,
+  });
+  assert.equal(pushOnly.status, 200, JSON.stringify(pushOnly.body));
+  const there = pushOnly.body as {
+    version: number;
+    events: { kind: string; email: boolean }[];
+  };
+  assert.equal(there.events.find((e) => e.kind === "mentioned")?.email, false);
+
+  const back = await s.call("dana", "GET", at(s.site.id));
+  const mailSite = back.body as {
+    events: { kind: string; push: boolean; email: boolean }[];
+  };
+  assert.deepEqual(
+    mailSite.events
+      .filter((e) => e.kind === "mentioned")
+      .map(({ push, email }) => ({ push, email })),
+    [{ push: false, email: true }],
+  );
+
+  const turnOn = await s.call("dana", "PUT", at(s.quietSite.id), {
+    version: there.version,
+    choices: {
+      mentioned: { email: true, push: false },
+      work_assigned: { email: true },
+    },
+    quiet: null,
+    any_hour_urgent: false,
+  });
+  assert.deepEqual([turnOn.status, turnOn.body], [400, { error: "no_mail" }]);
+});
+
 test("a mention emails each person who chose email once, never the writer, with the record, what happened and both links, and never the comment's words", async (t) => {
   const s = await setUp(t);
   // Email can be chosen only at a site with a mail service.
