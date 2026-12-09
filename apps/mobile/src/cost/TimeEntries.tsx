@@ -19,7 +19,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
-import { SkeletonBars } from "../shell/states";
+import { LoadFailedNote, SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
 import { NoConnectionBanner } from "../sites/ui";
 import { SheetHeader, TimeCategoryField } from "../work-orders/HoldSection";
@@ -97,7 +97,6 @@ export function TimeEntries({
   timeZone: string;
   onCorrected: () => void;
 }) {
-  const { colors } = useShell();
   const [read, setRead] = useState<{
     api: TimeApi;
     key: string;
@@ -133,16 +132,13 @@ export function TimeEntries({
       ) : state === null ? (
         <SkeletonBars shape="lines" label={t("mobile.cost.time.loading")} />
       ) : state.status === "failed" ? (
-        <View>
-          <HumText type="meta" color={colors.textSecondary}>
-            {t("mobile.cost.time.loadFailedTitle")}
-          </HumText>
-          <TextButton
-            align="start"
-            label={t("mobile.cost.CostReadout.retry")}
-            onPress={reload}
-          />
-        </View>
+        <LoadFailedNote
+          title={t("mobile.cost.time.loadFailedTitle")}
+          action={{
+            label: t("mobile.cost.CostReadout.retry"),
+            onPress: reload,
+          }}
+        />
       ) : (
         state.entries.map((entry) => (
           <EntryRow

@@ -54,8 +54,9 @@ describe("Phone empties: Plate on whole views only (#733)", () => {
 
   it("gives the site empty no icon, so dark stays text only (DESIGN.md L821)", () => {
     const site =
-      assets.match(/<EmptyState[^>]*?title=\{emptySite\.title\}[\s\S]*?\/>/)?.[0] ??
-      "";
+      assets.match(
+        /<EmptyState[^>]*?title=\{emptySite\.title\}[\s\S]*?\/>/,
+      )?.[0] ?? "";
     assert.ok(site, "AssetsTab has a site empty");
     assert.doesNotMatch(site, /\bicon=/);
   });

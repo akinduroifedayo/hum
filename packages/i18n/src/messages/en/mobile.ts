@@ -38,7 +38,6 @@ export const mobile = {
   "mobile.comments.save": "Save edit",
   "mobile.comments.send": "Send to requester",
   "mobile.comments.comment": "Comment",
-  "mobile.comments.loadFailed": "Comments didn’t load.",
   "mobile.comments.loading": "Loading comments",
   "mobile.comments.empty": "No comments yet",
   "mobile.comments.confirmWithdraw": "Withdraw this comment?",
