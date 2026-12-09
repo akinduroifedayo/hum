@@ -589,3 +589,127 @@
     margin-block-start: 0;
   }
 }
+
+@media (min-width: 1000px) {
+  .notif-settings:has(.notif-push) {
+    display: flow-root;
+    max-width: 1120px;
+  }
+  .notif-settings-side:has(.notif-push) {
+    float: inline-end;
+    width: 34%;
+    margin-inline-start: var(--space-xl);
+  }
+  .notif-settings:has(.notif-push) .notif-settings-editor {
+    display: flow-root;
+  }
+  .notif-settings-side:has(.notif-push) .notif-push {
+    margin-block-start: 0;
+  }
+}
+
+.notif-push {
+  margin-block-start: var(--space-lg);
+  max-width: 480px;
+}
+.notif-push-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+.notif-push-heading h2 {
+  margin-block: var(--space-unit);
+}
+.notif-push-tag {
+  color: var(--text-muted);
+  font-size: var(--helper-size);
+}
+.notif-push-cards {
+  display: grid;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.notif-push-cards.is-offline {
+  opacity: var(--opacity-disabled);
+}
+.notif-push-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+  cursor: pointer;
+}
+.notif-push-card.is-chosen {
+  border-color: var(--text-primary);
+}
+.notif-push-card:has(.notif-push-radio:disabled) {
+  cursor: not-allowed;
+}
+.notif-push-radio {
+  flex-shrink: 0;
+  width: var(--checkbox-size);
+  height: var(--checkbox-size);
+  margin: 0;
+  accent-color: var(--text-primary);
+}
+.notif-push-radio:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-width);
+}
+.notif-push-card-text {
+  display: grid;
+  gap: var(--space-unit);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.notif-push-card-title {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.notif-push-card-body {
+  color: var(--text-secondary);
+  font-size: var(--helper-size);
+}
+.notif-push-dialog {
+  width: 480px;
+  max-width: calc(100vw - var(--space-3xl));
+  box-sizing: border-box;
+  padding: var(--space-2xl);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-sheet);
+  border: var(--hairline-width) solid var(--border-hairline);
+  box-shadow: var(--shadow-modal);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.notif-push-dialog::backdrop {
+  background: var(--scrim);
+}
+.notif-push-dialog :focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-width);
+}
+.notif-settings .notif-push-dialog-title {
+  margin: 0;
+  font-size: var(--dialog-title-size);
+  font-weight: 600;
+}
+.notif-push-dialog-body {
+  margin: var(--space-md) 0 0;
+}
+.notif-push-dialog-error {
+  margin: var(--space-sm) 0 0;
+}
+.notif-push-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-md);
+  margin-top: var(--space-xl);
+}

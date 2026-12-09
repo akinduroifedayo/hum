@@ -310,7 +310,7 @@ export const mobile = {
     "Adding a field with the same name later starts it as a new field.",
   "mobile.asset-types.copy.removeField.confirm": "Remove field",
   "mobile.asset-types.copy.removeField.keep": "Keep field",
-  "mobile.asset-types.copy.archiveType.title": 'Archive "{type}"?',
+  "mobile.asset-types.copy.archiveType.title": "Archive “{type}”?",
   "mobile.asset-types.copy.archiveType.body":
     "{type} has no assets across {org}. Archiving hides {type2} from asset type lists and pickers. Its fields and audit trail stay in Hum, and a company-level Manager or Admin can bring it back any time. Nothing is deleted.",
   "mobile.asset-types.copy.archiveType.keep": "Keep active",
@@ -392,8 +392,8 @@ export const mobile = {
   "mobile.assets.DowntimePanel.StoppedSignal": "● Stopped",
   "mobile.cost.CostReadout.loading": "Loading cost…",
   "mobile.cost.CostReadout.offline": "Cost needs a connection.",
-  "mobile.cost.CostReadout.denied": "Cost isn't available to you here.",
-  "mobile.cost.CostReadout.failed": "Cost couldn't load.",
+  "mobile.cost.CostReadout.denied": "Cost isn’t available to you here.",
+  "mobile.cost.CostReadout.failed": "Cost couldn’t load.",
   "mobile.cost.CostReadout.retry": "Try again",
   "mobile.cost.CostReadout.corrected":
     "Corrected by {name}: was {was}. {reason}",
@@ -404,7 +404,7 @@ export const mobile = {
   "mobile.cost.time.loading": "Loading time entries…",
   "mobile.cost.time.offline":
     "Time entries and category corrections need a connection.",
-  "mobile.cost.time.failed": "Time entries couldn't load.",
+  "mobile.cost.time.failed": "Time entries couldn’t load.",
   "mobile.cost.time.duration": "{hours} h {minutes} min",
   "mobile.cost.time.history": "Corrected by {name}. {time}. {reason}",
   "mobile.cost.time.currentOption": "{category} (Current)",
@@ -420,10 +420,10 @@ export const mobile = {
     "This entry was changed since you opened it. Close and start again from the current entry. Your reason is kept until then.",
   "mobile.cost.time.unchanged": "Choose a different category.",
   "mobile.cost.time.categoryInvalid":
-    "That category isn't available any more. Choose another.",
+    "That category isn’t available any more. Choose another.",
   "mobile.cost.time.notCorrectable":
-    "This entry can't be corrected now. The work order may be closed or your access changed.",
-  "mobile.cost.time.saveFailed": "The correction wasn't saved. Try again.",
+    "This entry can’t be corrected now. The work order may be closed or your access changed.",
+  "mobile.cost.time.saveFailed": "The correction wasn’t saved. Try again.",
   "mobile.cost.correct.saving": "Saving…",
   "mobile.cost.correct.description": "Description",
   "mobile.cost.correct.amount": "Amount ({currency})",
@@ -434,18 +434,18 @@ export const mobile = {
     "Shown with the line, alongside what it was.",
   "mobile.cost.correct.receiptKept": "The receipt stays attached as it is.",
   "mobile.cost.correct.newer":
-    "This line has changed since you started: it now reads {now}. Your correction hasn't been saved.",
+    "This line has changed since you started: it now reads {now}. Your correction hasn’t been saved.",
   "mobile.cost.correct.useNewer": "Apply my correction to the new version",
   "mobile.cost.correct.offline":
     "Correcting needs a connection. Your changes are kept.",
   "mobile.cost.correct.incomplete":
     "Fill in every field. The amount needs two decimal places, like 12.50.",
-  "mobile.cost.correct.failed": "The correction couldn't be saved. Try again.",
+  "mobile.cost.correct.failed": "The correction couldn’t be saved. Try again.",
   "mobile.cost.correct.roleRefused":
     "Only a Supervisor can correct cost lines.",
   "mobile.cost.correct.notFound": "This cost line no longer exists.",
   "mobile.cost.correct.locked":
-    "This work order is closed, so its cost can't be corrected.",
+    "This work order is closed, so its cost can’t be corrected.",
   "mobile.cost.correct.changed":
     "Someone changed this line while you were editing. Nothing was saved.",
   "mobile.cost.correct.unchanged":
@@ -453,7 +453,7 @@ export const mobile = {
   "mobile.cost.correct.categoryInvalid":
     "That category is no longer in use. Choose another.",
   "mobile.cost.correct.receiptInvalid":
-    "The receipt on this line couldn't be kept. Nothing was saved.",
+    "The receipt on this line couldn’t be kept. Nothing was saved.",
   "mobile.cost.correct.invalid": "Check the fields and try again.",
   "mobile.cost.CostReadout.excludingLabour": "excluding labour",
   "mobile.cost.CostReadout.notShown": "Not shown",
@@ -2554,8 +2554,8 @@ export const mobile = {
     "An admin can change this list for {siteName}.",
   "mobile.work-orders.HoldSection.PutOnHoldSheet.5": "Note (optional)",
   "mobile.work-orders.HoldSection.PutOnHoldSheet.placeholder":
-    "Supplier ETA, permit number, or context",
-  "mobile.work-orders.HoldSection.PutOnHoldSheet.label.2": "Retry",
+    "Vendor ETA, permit number, or context",
+  "mobile.work-orders.HoldSection.PutOnHoldSheet.label.2": "Try again",
   "mobile.work-orders.HoldSection.PutOnHoldSheet.label.4": "Put on hold",
   "mobile.work-orders.HoldSection.ManualTimeSheet.confirm":
     "Enter a duration between 1 minute and 24 hours.",
@@ -2725,7 +2725,7 @@ export const mobile = {
   "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold":
     "That hold reason is no longer offered at this site.",
   "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold.2":
-    "Couldn't put this work order on hold. Try again.",
+    "Couldn’t put this work order on hold. Try again.",
   "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold.3":
     "On hold. Your timer stopped.",
   "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold.4":
@@ -3475,7 +3475,7 @@ export const mobile = {
   "mobile.work-orders.draft-week.draftCopy.cancel": "Cancel",
   "mobile.work-orders.draft-week.draftCopy.editPlacement": "Edit placement",
   "mobile.work-orders.draft-week.draftCopy.leave": "Leave in backlog",
-  "mobile.work-orders.draft-week.draftCopy.update": "Update Proposal",
+  "mobile.work-orders.draft-week.draftCopy.update": "Update proposal",
   "mobile.work-orders.draft-week.draftCopy.proposalOnly":
     "Changes the Proposal only",
   "mobile.work-orders.draft-week.draftCopy.drafting": "Drafting…",
@@ -3730,6 +3730,13 @@ export const mobile = {
   "mobile.work-orders.copy.closeOutCopy.voice.off": "Off",
   "mobile.work-orders.copy.closeOutCopy.voice.preferenceFailed":
     "Couldn’t save this recording preference. Try again.",
+  "mobile.work-orders.copy.closeOutCopy.voice.livePreview":
+    "Live preview · not saved",
+  "mobile.work-orders.copy.closeOutCopy.voice.liveNeedsConnection":
+    "Live words need a connection on this phone. Hum still records and drafts from the recording when it uploads.",
+  "mobile.work-orders.copy.closeOutCopy.voice.liveOff":
+    "Live words are off. Turn on Speech Recognition for Hum in Settings to see them while you talk.",
+  "mobile.work-orders.copy.closeOutCopy.voice.openSettings": "Open Settings",
   "mobile.work-orders.copy.closeOutCopy.ai.proposal":
     "Proposal from voice · Fields aren’t saved until you confirm",
   "mobile.work-orders.copy.closeOutCopy.ai.confirm": "Confirm all",

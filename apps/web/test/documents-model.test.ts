@@ -501,11 +501,11 @@ describe("a document form's send action (#438)", () => {
   it("says offline what stays on the page and when to send it, never that it is kept (#465)", () => {
     assert.equal(
       words.noteNoConnection,
-      "No connection. Your note stays here. Send it when you're back online.",
+      "No connection. Your note stays here. Send it when you’re back online.",
     );
     assert.equal(
       words.noConnection,
-      "No connection. Your file and title stay here. Upload them when you're back online.",
+      "No connection. Your file and title stay here. Upload them when you’re back online.",
     );
   });
 

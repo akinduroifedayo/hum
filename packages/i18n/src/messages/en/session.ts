@@ -894,7 +894,7 @@ export const session = {
     "These settings changed on another device. Reload to use the latest settings and discard your unsaved changes.",
   "session.notificationSettings.reload": "Reload settings",
   "session.notificationSettings.retry": "Try again",
-  "session.notificationSettings.save": "Save",
+  "session.notificationSettings.save": "Save changes",
   "session.notificationSettings.saving": "Saving…",
   "session.notificationSettings.saved": "Notification settings saved.",
   "session.notificationSettings.invalidHours":

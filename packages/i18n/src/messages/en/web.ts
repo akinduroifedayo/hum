@@ -1187,7 +1187,7 @@ export const web = {
     "No photos or recordings yet",
   "web.guest-copy.guestCopy.addPhoto": "Add photo",
   "web.guest-copy.guestCopy.photoAdded": "Photo uploaded and verified",
-  "web.guest-copy.guestCopy.retryPhoto": "Retry photo upload",
+  "web.guest-copy.guestCopy.retryPhoto": "Try again",
   "web.guest-copy.guestCopy.photoUnreadable":
     "That file isn’t a photo Hum can read. Choose a JPEG, PNG or HEIC.",
   "web.guest-copy.guestCopy.photoTooLarge":
@@ -1558,8 +1558,7 @@ export const web = {
     "Required with Other. Type why {first} can’t confirm.",
   "web.close-out-copy.closeOutCopy.reasonBlank":
     "Type why {first} can’t confirm.",
-  "web.close-out-copy.closeOutCopy.reasonLong":
-    "Keep the reason under 500 characters.",
+  "web.close-out-copy.closeOutCopy.reasonLong": "Use 500 characters or fewer.",
   "web.close-out-copy.closeOutCopy.recorded":
     "Recorded as “{line}” in Activity and the audit trail",
   "web.close-out-copy.closeOutCopy.confirmedForLine":
@@ -1950,7 +1949,7 @@ export const web = {
   "web.conflicts-copy.conflictsCopy.rejectProblem":
     "Enter a reason to reject this entry.",
   "web.conflicts-copy.conflictsCopy.rejectTooLong":
-    "Keep the reason to 500 characters.",
+    "Use 500 characters or fewer.",
   "web.conflicts-copy.conflictsCopy.reviewFooter":
     "Your decision and your name go in the audit trail. {name} sees what you decided.",
   "web.conflicts-copy.conflictsCopy.reviewEmptyTitle":
@@ -1986,8 +1985,8 @@ export const web = {
   "web.documents-copy.words.add": "Add technical document",
   "web.documents-copy.words.loading": "Loading documents",
   "web.documents-copy.words.refreshFailed":
-    "Couldn't refresh documents. Showing the last list.",
-  "web.documents-copy.words.loadFailed": "Couldn't load documents.",
+    "Couldn’t refresh documents. Showing the last list.",
+  "web.documents-copy.words.loadFailed": "Couldn’t load documents.",
   "web.documents-copy.words.tryAgain": "Try again",
   "web.documents-copy.words.download": "Download",
   "web.documents-copy.words.open": "Open {title}",
@@ -2011,12 +2010,12 @@ export const web = {
     "{title} leaves everyday views. Nothing is deleted: every version stays in its history and the audit trail.",
   "web.documents-copy.words.cancel": "Cancel",
   "web.documents-copy.words.archiveFailed":
-    "Couldn't archive the document. Try again.",
+    "Couldn’t archive the document. Try again.",
   "web.documents-copy.words.fit": "Fit",
   "web.documents-copy.words.zoomIn": "Zoom in",
   "web.documents-copy.words.zoomOut": "Zoom out",
   "web.documents-copy.words.viewerLoading": "Loading file",
-  "web.documents-copy.words.viewerFailed": "Couldn't open this file.",
+  "web.documents-copy.words.viewerFailed": "Couldn’t open this file.",
   "web.documents-copy.words.downloadOnly": "This file type opens outside Hum.",
   "web.documents-copy.words.notesTitle": "1 open note",
   "web.documents-copy.words.notesTitle.2": "{n} open notes",
@@ -2031,7 +2030,7 @@ export const web = {
   "web.documents-copy.words.sendNote": "Send note",
   "web.documents-copy.words.noteSent":
     "Note sent. People who can change this document will see it.",
-  "web.documents-copy.words.noteFailed": "Couldn't send the note. Try again.",
+  "web.documents-copy.words.noteFailed": "Couldn’t send the note. Try again.",
   "web.documents-copy.words.chooseFile": "Choose file",
   "web.documents-copy.words.changeFile": "Change file",
   "web.documents-copy.words.titleLabel": "Title",
@@ -2044,9 +2043,9 @@ export const web = {
   "web.documents-copy.words.uploadFailed":
     "Upload stopped. Your file and title are kept. Try again to send the rest.",
   "web.documents-copy.words.noConnectionStays":
-    "No connection. Your file and title stay here. Upload them when you're back online.",
+    "No connection. Your file and title stay here. Upload them when you’re back online.",
   "web.documents-copy.words.noteNoConnectionStays":
-    "No connection. Your note stays here. Send it when you're back online.",
+    "No connection. Your note stays here. Send it when you’re back online.",
   "web.documents-copy.words.added": "{title} added",
   "web.documents-copy.words.newVersionAdded":
     "v{n} uploaded. It is now the newest.",
@@ -2272,9 +2271,9 @@ export const web = {
   "web.hold-reasons-copy.holdReasonsCopy.savedToast":
     "Hold reasons saved for {siteName}.",
   "web.hold-reasons-copy.holdReasonsCopy.loadFailedTitle":
-    "Couldn't load hold reasons",
+    "Couldn’t load hold reasons",
   "web.hold-reasons-copy.holdReasonsCopy.loadFailedBody":
-    "Hum didn't answer. Try loading the list again.",
+    "Hum didn’t answer. Try loading the list again.",
   "web.hold-reasons-copy.holdReasonsCopy.offlineNote":
     "No connection. Changing hold reasons needs a connection; the web keeps nothing on this computer.",
   "web.hold-reasons-copy.holdReasonsCopy.staleError":
@@ -2285,17 +2284,16 @@ export const web = {
   "web.hold-reasons-copy.holdReasonsCopy.tooLongError":
     "Keep each reason under 120 characters.",
   "web.hold-reasons-copy.holdReasonsCopy.duplicateError":
-    "Two active hold reasons can't have the same name.",
+    "Two active hold reasons can’t have the same name.",
   "web.hold-reasons-copy.holdReasonsCopy.noneLiveError":
     "Keep at least one active hold reason.",
   "web.hold-reasons-copy.holdReasonsCopy.genericError":
-    "Couldn't save hold reasons. Try again.",
-  "web.hold-reasons-copy.holdReasonsCopy.unsavedTitle":
-    "Discard unsaved changes?",
+    "Couldn’t save hold reasons. Try again.",
+  "web.hold-reasons-copy.holdReasonsCopy.unsavedTitle": "Discard your changes?",
   "web.hold-reasons-copy.holdReasonsCopy.unsavedBody":
-    "Your edits to hold reasons haven't been saved yet.",
+    "Your edits to hold reasons haven’t been saved yet.",
   "web.hold-reasons-copy.holdReasonsCopy.keepEditing": "Keep editing",
-  "web.hold-reasons-copy.holdReasonsCopy.discardAndLeave": "Discard changes",
+  "web.hold-reasons-copy.holdReasonsCopy.discardAndLeave": "Discard",
   "web.hold-reasons.HoldReasonsPage.HoldReasonsPage.title": "No connection",
   "web.hold-reasons.HoldReasonsPage.HoldReasonsPage": "Loading…",
   "web.labels-copy.labelsCopy.printOne": "Print QR label",
@@ -3104,11 +3102,11 @@ export const web = {
     "You no longer manage priority settings at {site}. Ask an Admin there if you need access.",
   "web.priority-copy.priorityCopy.staleBody":
     "Another Admin changed these settings. Hum shows their values, with your changes on top. Review them, then save again.",
-  "web.priority-copy.priorityCopy.leaveTitle": "Leave without saving?",
+  "web.priority-copy.priorityCopy.leaveTitle": "Discard your changes?",
   "web.priority-copy.priorityCopy.leaveIntro":
     "Your changes to priority at {site} aren’t saved. Leaving discards them.",
   "web.priority-copy.priorityCopy.keepEditing": "Keep editing",
-  "web.priority-copy.priorityCopy.leave": "Discard and leave",
+  "web.priority-copy.priorityCopy.leave": "Discard",
   "web.priority.PrioritySettingsPage.TablePage.cell": "Priority {p}",
   "web.readiness-copy.readinessCopy.heading": "Readiness",
   "web.readiness-copy.readinessCopy.ready": "Ready",
@@ -3234,8 +3232,7 @@ export const web = {
     "Requests from {name} paused.",
   "web.request-links-copy.requestLinksCopy.resumedToast":
     "Requests from {name} resumed.",
-  "web.request-links-copy.requestLinksCopy.leaveTitle":
-    "Discard unsaved changes?",
+  "web.request-links-copy.requestLinksCopy.leaveTitle": "Discard your changes?",
   "web.request-links-copy.requestLinksCopy.leaveBody":
     "Your changes to request links aren’t saved.",
   "web.request-links-copy.requestLinksCopy.keepEditing": "Keep editing",
@@ -3900,7 +3897,7 @@ export const web = {
   "web.week-copy.weekCopy.shiftAndCrew": "Shift and crew",
   "web.week-copy.weekCopy.noCrew": "No crew",
   "web.week-copy.weekCopy.changesProposalOnly": "Changes the Proposal only",
-  "web.week-copy.weekCopy.updateProposal": "Update Proposal",
+  "web.week-copy.weekCopy.updateProposal": "Update proposal",
   "web.week-copy.weekCopy.invalidSummary": "placement",
   "web.week-copy.weekCopy.invalidSummary.2": "placements",
   "web.week-copy.weekCopy.invalidSummary.3":
@@ -3958,7 +3955,7 @@ export const web = {
   "web.work-order-hold-copy.holdCopy.timersStopped": "Timers stopped",
   "web.work-order-hold-copy.holdCopy.timeSeparateNote":
     "Time on hold is counted separately from time worked.",
-  "web.work-order-hold-copy.holdCopy.noTimeYet": "No time logged yet.",
+  "web.work-order-hold-copy.holdCopy.noTimeYet": "No time logged yet",
   "web.work-order-hold-copy.holdCopy.youSuffix": "(you)",
   "web.work-order-hold-copy.holdCopy.running": "Running",
   "web.work-order-hold-copy.holdCopy.stopped": "Stopped",
@@ -3984,7 +3981,7 @@ export const web = {
     "An admin can change this list for {siteName}.",
   "web.work-order-hold-copy.holdCopy.noteLabel": "Note (optional)",
   "web.work-order-hold-copy.holdCopy.notePlaceholder":
-    "Supplier ETA, permit number, or context for the team",
+    "Vendor ETA, permit number, or context for the team",
   "web.work-order-hold-copy.holdCopy.noteTooLong":
     "Keep the note under 1,000 characters.",
   "web.work-order-hold-copy.holdCopy.keepStatus":
@@ -4568,11 +4565,11 @@ export const web = {
   "web.documents-copy.words.approveBody":
     "Check v{n} before approving. Field work sees only approved versions.",
   "web.documents-copy.words.approveFailed":
-    "Couldn't approve this version. Try again.",
+    "Couldn’t approve this version. Try again.",
   "web.documents-copy.words.approveNotOffered":
-    "You can't approve this version now. Hum's answer changed; ask an admin if that's wrong.",
+    "You can’t approve this version now. Hum’s answer changed; ask an admin if that’s wrong.",
   "web.documents-copy.words.approveMismatch":
-    "What's on screen doesn't match Hum's file. Open it again, then approve.",
+    "What’s on screen doesn’t match Hum’s file. Open it again, then approve.",
   "web.documents-copy.words.approveNeedsPdf":
     "Upload this procedure as a PDF or image to approve it.",
   "web.documents-copy.words.approveNewer":
@@ -4590,12 +4587,12 @@ export const web = {
   "web.documents-copy.words.workStarted":
     "Work started on {code}, so it keeps v{n}.",
   "web.documents-copy.words.useFailed":
-    "Couldn't change the version. Try again.",
+    "Couldn’t change the version. Try again.",
   "web.documents-copy.words.keepOnPhones": "Keep on phones",
   "web.documents-copy.words.keepHelp":
     "Phones keep the newest version for the people assigned to work on this asset.",
   "web.documents-copy.words.keepFailed":
-    "Couldn't change Keep on phones. Try again.",
+    "Couldn’t change Keep on phones. Try again.",
   "web.documents-copy.words.offlineNote":
     "No connection. Adding, approving and changing documents need a connection; the web keeps nothing on this computer.",
   "web.documents-copy.words.sourceNamed.parent": "From {name}",
@@ -4614,7 +4611,7 @@ export const web = {
   "web.ai.recordings.retention": "Recording retention",
   "web.ai.recordings.retentionDetail":
     "Voice notes on work orders. The transcript stays on the record.",
-  "web.ai.recordings.save": "Save",
+  "web.ai.recordings.save": "Save changes",
   "web.ai.recordings.saved": "Recording settings saved for {site}.",
   "web.ai.recordings.saving": "Saving…",
   "web.closeOut.confirmAllFor": "Confirm all for {first}",
@@ -4890,7 +4887,7 @@ export const web = {
   "web.labour.exportCounting": "Export — entries",
   "web.labour.exportPlain": "Export",
   "web.labour.saveRate": "Save rate",
-  "web.labour.save": "Save",
+  "web.labour.save": "Save changes",
   "web.labour.cancel": "Cancel",
   "web.labour.reload": "Reload settings",
   "web.labour.working": "Working…",
@@ -5261,4 +5258,33 @@ export const web = {
   "web.deliveryLog.offlineNothing":
     "No connection. The delivery log needs a connection to load.",
   "web.deliveryLog.loading": "Loading delivery log",
+  "web.pushMode.title": "Push from this server",
+  "web.pushMode.selfHosted": "Self-hosted only",
+  "web.pushMode.fetch.title": "Fetch text from this server",
+  "web.pushMode.fetch.body":
+    "Default. The relay carries a sealed wake-up; each phone fetches the words from your server. If it can’t reach the server in time, the push says only “New activity in Hum”.",
+  "web.pushMode.sealed.title": "Sealed text",
+  "web.pushMode.sealed.body":
+    "The short text travels inside the push, encrypted for that phone only. The relay, Apple and Google see ciphertext. Works off-site and over VPN.",
+  "web.pushMode.off.title": "Off",
+  "web.pushMode.off.body": "No pushes. Inbox and email still work.",
+  "web.pushMode.scope": "Applies to every site on this server.",
+  "web.pushMode.relayNote":
+    "Pushes reach phones through Hum’s free relay, then Apple and Google. The relay never sees record content.",
+  "web.pushMode.noConnection": "No connection",
+  "web.pushMode.saving": "Saving…",
+  "web.pushMode.loadFailed": "Couldn’t load how pushes travel.",
+  "web.pushMode.tryAgain": "Try again",
+  "web.pushMode.saveFailed": "Couldn’t confirm the push setting. Try again.",
+  "web.pushMode.done.fetch": "Pushes now fetch their text from this server.",
+  "web.pushMode.done.sealed":
+    "Pushes now carry sealed text. Phones get their key the next time they open Hum.",
+  "web.pushMode.done.off":
+    "Push from this server is off. Inbox and email still work.",
+  "web.pushMode.offTitle": "Turn off push from this server?",
+  "web.pushMode.offBody":
+    "Nobody on this server gets pushes on their phone. Inbox and email still work, and you can turn push back on here.",
+  "web.pushMode.keep": "Keep push",
+  "web.pushMode.turnOff": "Turn off push",
+  "web.pushMode.turningOff": "Turning off…",
 } as const satisfies Catalog;

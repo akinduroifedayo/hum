@@ -20,6 +20,7 @@ import { useEffect, useRef, useState } from "react";
 import { AiSwitch } from "../ai/AiSettingsPage.tsx";
 import { createCaller, humFetch } from "../api-call.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { PushModeSection } from "./PushModeSection.tsx";
 
 const call = createCaller(humFetch, parseNotificationSettingsError);
 const refreshMs = 30_000;
@@ -40,6 +41,7 @@ export function NotificationSettingsPage({
   online,
   onBack,
   onOpenDeliveryLog,
+  onNotice,
   onSessionChanged,
 }: {
   mode: Editor["mode"];
@@ -49,6 +51,7 @@ export function NotificationSettingsPage({
   online: boolean;
   onBack: () => void;
   onOpenDeliveryLog?: (mailEnabled: boolean) => void;
+  onNotice?: (text: string) => void;
   onSessionChanged: () => void;
 }) {
   const path =
@@ -281,17 +284,26 @@ export function NotificationSettingsPage({
             <p>{words.defaultsHelp}</p>
           </section>
         ) : null}
-        {mode === "site" && onOpenDeliveryLog ? (
-          <section className="notif-delivery-log">
-            <h2>{t("web.deliveryLog.title")}</h2>
-            <button
-              type="button"
-              className="hum-btn hum-btn--secondary"
-              onClick={() => onOpenDeliveryLog(editor?.view.mail ?? false)}
-            >
-              {t("web.deliveryLog.openLog")}
-            </button>
-          </section>
+        {mode === "site" ? (
+          <div className="notif-settings-side">
+            <PushModeSection
+              online={online}
+              onNotice={onNotice}
+              onSessionChanged={onSessionChanged}
+            />
+            {onOpenDeliveryLog ? (
+              <section className="notif-delivery-log">
+                <h2>{t("web.deliveryLog.title")}</h2>
+                <button
+                  type="button"
+                  className="hum-btn hum-btn--secondary"
+                  onClick={() => onOpenDeliveryLog(editor?.view.mail ?? false)}
+                >
+                  {t("web.deliveryLog.openLog")}
+                </button>
+              </section>
+            ) : null}
+          </div>
         ) : null}
         {!online ? <p role="status">{words.offline}</p> : null}
         {online && !editor && !problem ? (

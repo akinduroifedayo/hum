@@ -1014,7 +1014,7 @@ export function PhoneHoldUndoBar({
         onPress={onUndo}
         style={styles.undoAction}
       >
-        <HumText type="body" color={colors.ctaPrimaryBg} style={styles.bold}>
+        <HumText type="body" color={colors.textOnFill} style={styles.bold}>
           {t("mobile.work-orders.HoldSection.PhoneHoldUndoBar")}
         </HumText>
       </Press>

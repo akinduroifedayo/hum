@@ -31,6 +31,7 @@ function servedRoutes(): string[] {
       requestSuggestions: unused,
       weekDrafts: unused,
       labour: unused,
+      timeSheetExports: unused,
     },
   });
   return [

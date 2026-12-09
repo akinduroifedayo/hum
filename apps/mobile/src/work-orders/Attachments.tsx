@@ -25,6 +25,7 @@ import {
   Alert,
   Image,
   Linking,
+  Platform,
   type StyleProp,
   StyleSheet,
   type TextStyle,
@@ -38,6 +39,8 @@ import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { closeOutCopy, workOrderCopy as words } from "./copy.ts";
+import { LiveTranscript } from "./LiveTranscript";
+import { HIDDEN, type LivePreview, livePreview } from "./live-transcript.ts";
 import {
   type AttachmentRow,
   type AttachResult,
@@ -46,6 +49,7 @@ import {
   playbackText,
   stoppedText,
 } from "./media.ts";
+import { phoneLang, phoneRecognizer } from "./speech.ts";
 import type { WorkOrderNode } from "./store.ts";
 import {
   type VoiceEvent,
@@ -104,6 +108,7 @@ export function Attachments({
   heading = true,
   voice,
   onVoiceBusy,
+  online = true,
 }: {
   media: PhoneMedia;
   order: WorkOrderNode;
@@ -114,6 +119,8 @@ export function Attachments({
   /** Only the AI-enabled close-out uses hold to talk. */
   voice?: VoicePreference;
   onVoiceBusy?: (busy: boolean) => void;
+  /** For the live transcript: without an offline speech model it needs a connection (#408). */
+  online?: boolean;
 }) {
   const { colors, reduceMotion, fontScale } = useShell();
   const view = attachmentsOf(
@@ -138,6 +145,24 @@ export function Attachments({
     mounted: false,
   });
   const [toggle, setToggle] = useState(() => voice?.tapToToggle() ?? false);
+  const [preview, setPreview] = useState<LivePreview>(HIDDEN);
+  const onlineNow = useRef(online);
+  onlineNow.current = online;
+  const liveTranscript = useRef<ReturnType<typeof livePreview> | null>(null);
+  const liveWords = () => {
+    liveTranscript.current ??= livePreview(
+      phoneRecognizer,
+      {
+        online: () => onlineNow.current,
+        lang: phoneLang(),
+        ios: Platform.OS === "ios",
+      },
+      (next) => {
+        if (capture.current.mounted) setPreview(next);
+      },
+    );
+    return liveTranscript.current;
+  };
   const [screenReader, setScreenReader] = useState(false);
   useEffect(() => {
     capture.current.mounted = true;
@@ -155,6 +180,7 @@ export function Attachments({
       active.mounted = false;
       active.cancelled = true;
       subscription.remove();
+      liveTranscript.current?.end();
       if (active.phase === "recording") {
         // The recorder hook releases the native recorder when this screen unmounts.
         void setAudioModeAsync({ allowsRecording: false }).catch(() => {});
@@ -229,6 +255,8 @@ export function Attachments({
       setVoicePhase("recording");
       say(null);
       AccessibilityInfo.announceForAccessibility(words.recordingNow);
+      // The live words start only once the recording has (#408).
+      if (voice) void liveWords().begin();
     } catch {
       if (active.mounted) say(words.notSaved(words.aVoiceNote));
     } finally {
@@ -240,6 +268,7 @@ export function Attachments({
     }
   };
   const stop = async (discard: boolean) => {
+    liveTranscript.current?.end();
     setVoicePhase("stopping");
     try {
       const ms = recorder.getStatus().durationMillis;
@@ -464,6 +493,12 @@ export function Attachments({
             )}
           </Press>
         </View>
+      ) : null}
+      {voice ? (
+        <LiveTranscript
+          preview={preview}
+          onOpenSettings={phoneRecognizer.openSettings}
+        />
       ) : null}
       {voice && view.capture && !screenReader ? (
         <Press

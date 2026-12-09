@@ -591,7 +591,7 @@ describe("when Approve vN may appear (the matrix, web)", () => {
         "document_version_not_waiting",
       ] as const)
         assert.deepEqual(approvalRefusal({ error }), {
-          text: "You can't approve this version now. Hum's answer changed; ask an admin if that's wrong.",
+          text: "You can’t approve this version now. Hum’s answer changed; ask an admin if that’s wrong.",
           invalidate: true,
         });
       assert.deepEqual(approvalRefusal({ error: "document_not_approvable" }), {
@@ -603,7 +603,7 @@ describe("when Approve vN may appear (the matrix, web)", () => {
         { error: "server_error", status: 503 },
       ] as const)
         assert.deepEqual(approvalRefusal(failure), {
-          text: "Couldn't approve this version. Try again.",
+          text: "Couldn’t approve this version. Try again.",
           invalidate: false,
         });
     });
@@ -666,7 +666,7 @@ describe("when Approve vN may appear (the matrix, web)", () => {
       );
       assert.equal(
         words.approveFailed,
-        "Couldn't approve this version. Try again.",
+        "Couldn’t approve this version. Try again.",
       );
     });
   });
@@ -724,7 +724,7 @@ describe("approval submission", () => {
     const result = await api.approve(approve.versionId, action.digest);
     assert.ok(!result.ok);
     assert.deepEqual(approvalRefusal(result.error), {
-      text: "What's on screen doesn't match Hum's file. Open it again, then approve.",
+      text: "What’s on screen doesn’t match Hum’s file. Open it again, then approve.",
       invalidate: true,
     });
     const refused = viewingAfter(viewing, { kind: "refused", versionId: "v2" });
