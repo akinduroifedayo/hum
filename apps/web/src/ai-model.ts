@@ -1,5 +1,6 @@
 import {
   AI_MODE_LABELS,
+  type AiFeature,
   type AiMode,
   type AiProviderRequest,
   type AiSettingsError,
@@ -8,6 +9,9 @@ import {
   aiChoices,
   aiModes,
   isAiSetupMode,
+  type RecordingDraft,
+  recordingChanges,
+  type SiteMediaSettings,
 } from "@hum/session";
 import { aiCopy } from "./ai-copy.ts";
 import type { Failure } from "./api-call.ts";
@@ -232,6 +236,39 @@ export function savedSecretLine(
   return saved.secret.last4
     ? { prefix: aiCopy.savedSecret[mode], last4: saved.secret.last4 }
     : { prefix: aiCopy.savedSecretShort[mode], last4: null };
+}
+
+/** Whether the setup holds edits Save hasn't kept: another mode, profile or a typed key. */
+export function aiSetupDirty(
+  view: AiSettingsView,
+  state: AiSetupState,
+): boolean {
+  if (state.chosen !== view.mode) return true;
+  return (Object.keys(state.drafts) as AiSetupMode[]).some((mode) => {
+    const draft = state.drafts[mode];
+    return (
+      draft.secret !== "" || draft.profileId !== draftFor(view, mode).profileId
+    );
+  });
+}
+
+/** Whether a feature sheet's switch differs from what is saved. */
+export function aiFeatureDirty(
+  view: AiSettingsView,
+  feature: AiFeature,
+  on: boolean,
+): boolean {
+  return on !== view.features[feature];
+}
+
+/** Whether the recording rows hold a change, or days that can't be saved yet. */
+export function recordingSettingsDirty(
+  saved: SiteMediaSettings | null,
+  draft: RecordingDraft | null,
+): boolean {
+  if (!saved || !draft) return false;
+  const built = recordingChanges(draft, saved);
+  return !built.ok || Object.keys(built.changes).length > 0;
 }
 
 /** Whether `Save provider mode` can run. */

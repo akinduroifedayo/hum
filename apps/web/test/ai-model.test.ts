@@ -5,10 +5,13 @@ import { createAiApi } from "../src/ai-api.ts";
 import { aiCopy } from "../src/ai-copy.ts";
 import {
   aiFailureEffect,
+  aiFeatureDirty,
   aiModeRows,
+  aiSetupDirty,
   aiSetupReducer,
   initialAiSetup,
   maySaveSetup,
+  recordingSettingsDirty,
   savedSecretLine,
   setupRequest,
 } from "../src/ai-model.ts";
@@ -284,5 +287,89 @@ describe("recording settings words (#165)", () => {
       aiCopy.languageHelp,
       ...Object.values(aiCopy.keep),
     ]);
+  });
+});
+
+describe("unsaved AI settings (#669)", () => {
+  it("an opened, untouched provider setup is clean", () => {
+    const v = view();
+    const opened = aiSetupReducer(initialAiSetup(v), {
+      type: "choose",
+      mode: "own_key",
+    });
+    assert.equal(aiSetupDirty(v, initialAiSetup(v)), false);
+    assert.equal(aiSetupDirty(v, opened), false);
+  });
+
+  it("a typed key, another profile or another mode is unsaved", () => {
+    const v = view();
+    const opened = aiSetupReducer(initialAiSetup(v), {
+      type: "choose",
+      mode: "own_key",
+    });
+    const typed = aiSetupReducer(opened, {
+      type: "edit",
+      mode: "own_key",
+      field: "secret",
+      value: "sk-sample",
+    });
+    assert.equal(aiSetupDirty(v, typed), true);
+    const profile = aiSetupReducer(opened, {
+      type: "edit",
+      mode: "own_key",
+      field: "profileId",
+      value: "other-ai",
+    });
+    assert.equal(aiSetupDirty(v, profile), true);
+    const off = aiSetupReducer(initialAiSetup(v), {
+      type: "choose",
+      mode: "off",
+    });
+    assert.equal(aiSetupDirty(v, off), true);
+  });
+
+  it("saving or cancelling the setup leaves it clean", () => {
+    const v = view();
+    const typed = aiSetupReducer(
+      aiSetupReducer(initialAiSetup(v), { type: "choose", mode: "own_key" }),
+      { type: "edit", mode: "own_key", field: "secret", value: "sk-sample" },
+    );
+    assert.equal(
+      aiSetupDirty(v, aiSetupReducer(typed, { type: "cancel", view: v })),
+      false,
+    );
+    const next = view({ version: 4 });
+    assert.equal(
+      aiSetupDirty(next, aiSetupReducer(typed, { type: "saved", view: next })),
+      false,
+    );
+  });
+
+  it("a feature sheet is unsaved only while its switch differs", () => {
+    const v = view();
+    assert.equal(aiFeatureDirty(v, "structured_close_out", true), false);
+    assert.equal(aiFeatureDirty(v, "structured_close_out", false), true);
+  });
+
+  it("recording rows are unsaved while the draft differs from what is saved", () => {
+    const saved = {
+      max_file_bytes: 100,
+      recording_keep: "days" as const,
+      recording_keep_days: 90,
+      language: "en" as const,
+    };
+    const draft = {
+      keep: "days" as const,
+      days: "90",
+      language: "en" as const,
+    };
+    assert.equal(recordingSettingsDirty(saved, draft), false);
+    assert.equal(recordingSettingsDirty(saved, { ...draft, days: "30" }), true);
+    assert.equal(recordingSettingsDirty(saved, { ...draft, days: "" }), true);
+    assert.equal(
+      recordingSettingsDirty(saved, { ...draft, keep: "forever" }),
+      true,
+    );
+    assert.equal(recordingSettingsDirty(null, draft), false);
   });
 });
