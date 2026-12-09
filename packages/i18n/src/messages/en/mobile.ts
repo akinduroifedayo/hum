@@ -2721,6 +2721,7 @@ export const mobile = {
   "mobile.work-orders.WeekParts.WeekOptionsSheet.label": "Close week options",
   "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label": "Planner’s week",
   "mobile.work-orders.WorkOrdersScreen.WorkOrdersList": "Planner’s week",
+  "mobile.work-orders.WorkOrdersScreen.clearSearch": "Clear search",
   "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label.2": "Asset stopped",
   "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label.3": "Break-in work",
   "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold":
