@@ -329,6 +329,20 @@ describe("offline with nothing loaded: no Try again, reload on reconnect (#662)"
     });
   }
 
+  it("Meters with no cache offline: the Error anatomy, no Try again (DESIGN Meters › Loading)", () => {
+    const meters = read("meters/MeterScreens.tsx");
+    assert.match(
+      meters,
+      /if \(!online && !loaded && !savedAt\)\s*return \(\s*<LoadFailed\s+offline\s+title=\{t\("web\.meters\.offlineTitle"\)\}\s+body=\{t\("web\.meters\.offlineBody"\)\}\s+onRetry=\{retry\}/,
+    );
+    assert.equal(t("web.meters.offlineTitle"), "Couldn’t load readings");
+    assert.equal(
+      t("web.meters.offlineBody"),
+      "Connect to Hum to load readings.",
+    );
+    assert.doesNotMatch(meters, /web\.meters\.offlineNoCache/);
+  });
+
   it("Labour keeps its own reload on reconnect and no Try again offline", () => {
     const labour = read("labour/LabourSettingsPage.tsx");
     assert.match(labour, /onRetry=\{online \? /);
