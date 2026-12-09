@@ -15,6 +15,8 @@ import type {
 import { costCopy as words } from "../cost-copy.ts";
 import type { GuestsApi } from "../guest-api.ts";
 import { preparePhoto } from "../requests/photo.ts";
+import { reconnectWatch } from "../shell/reconnect.ts";
+import { TryAgain } from "../shell/States.tsx";
 import type { DraftPhoto } from "../requests-model.ts";
 import { mediaContentPath } from "../work-orders-api.ts";
 
@@ -70,6 +72,13 @@ export function OtherCostDialog({
   const [receiptProblem, setReceiptProblem] = useState<string | null>(null);
   const [retryingSameAdd, setRetryingSameAdd] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  // Offline, the failed refresh shows no Try again; it reloads on reconnect.
+  const reconnected = useRef(reconnectWatch(!online));
+  const refreshOnReturn = useRef<(() => void) | null>(null);
+  refreshOnReturn.current = refreshFailed ? onRefresh : null;
+  useEffect(() => {
+    if (reconnected.current(!online)) refreshOnReturn.current?.();
+  }, [online]);
   useEffect(() => {
     if (!photo) return;
     const url = URL.createObjectURL(photo.file);
@@ -112,7 +121,8 @@ export function OtherCostDialog({
     (photo !== null && !uploadReceipt && !retryingSameAdd);
   let problem: string | null = null;
   if (changed) problem = words.changed;
-  else if (refreshFailed) problem = words.loadFailed;
+  else if (refreshFailed)
+    problem = online ? words.refreshFailed : words.loadOfflineBody;
   else if (refreshing) problem = words.loading;
   else if (!allowed || refused) problem = words.stopped;
   else if (!online) problem = words.offline;
@@ -391,15 +401,8 @@ export function OtherCostDialog({
           >
             {words.cancel}
           </button>
-          {refreshFailed && !refused && !changed ? (
-            <button
-              type="button"
-              className="hum-btn hum-btn--primary"
-              disabled={!online}
-              onClick={onRefresh}
-            >
-              {words.tryAgain}
-            </button>
+          {refreshFailed && !refused && !changed && online ? (
+            <TryAgain onClick={onRefresh} />
           ) : (
             <button
               type="submit"
