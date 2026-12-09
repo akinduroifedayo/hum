@@ -34,7 +34,7 @@ import {
 } from "../shell-model.ts";
 import { managesSites } from "../sites-model.ts";
 import { HumMark } from "./HumMark.tsx";
-import { Icon } from "./Icon.tsx";
+import { Icon, navStroke } from "./Icon.tsx";
 import { SiteSwitcher } from "./SiteSwitcher.tsx";
 
 const tipGap = 18;
@@ -331,7 +331,7 @@ export function GuestDock({
               aria-current={page === d.key ? "page" : undefined}
               onClick={() => onPage(d.key)}
             >
-              <Icon id={d.icon} size={20} />
+              <Icon id={d.icon} size={20} strokeWidth={navStroke} />
               <span>{labels[d.key]}</span>
             </button>
           ))}
@@ -370,7 +370,7 @@ export function GuestDock({
               }
               onPress={() => onPage(d.key)}
             >
-              <Icon id={d.icon} size={20} />
+              <Icon id={d.icon} size={20} strokeWidth={navStroke} />
               <span className="dock-label">{labels[d.key]}</span>
             </DockButton>
           </li>
@@ -633,7 +633,7 @@ export function Dock({
               aria-current={d.current ? "page" : undefined}
               onClick={d.go}
             >
-              <Icon id={d.icon} size={20} />
+              <Icon id={d.icon} size={20} strokeWidth={navStroke} />
               <span>{d.label}</span>
             </button>
           ))}
@@ -668,7 +668,7 @@ export function Dock({
                   d.go();
                 }}
               >
-                <Icon id={d.icon} size={16} />
+                <Icon id={d.icon} size={16} strokeWidth={navStroke} />
                 <span className="account-item-label">{d.label}</span>
                 {d.tooltip.badge ? (
                   <span className="account-item-note">{d.tooltip.badge}</span>
@@ -692,7 +692,7 @@ export function Dock({
       {...tipFor(d.key)}
       onPress={d.go}
     >
-      <Icon id={d.icon} size={20} />
+      <Icon id={d.icon} size={20} strokeWidth={navStroke} />
       <span className="dock-label">{d.label}</span>
     </DockButton>
   );

@@ -125,6 +125,14 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M12 9.5v4.5M12 17v.01" />
     </>
   ),
+  // Criticality not scored: the warning triangle with a question mark
+  // (DESIGN.md › Criticality chip, #674).
+  "not-scored": (
+    <>
+      <path d="M10.3 4.4 2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.7 4.4a2 2 0 0 0-3.4 0Z" />
+      <path d="M10 10.25a2 2 0 1 1 2.75 1.85c-.5.2-.75.6-.75 1.15v.5M12 17v.01" />
+    </>
+  ),
   lock: (
     <>
       <rect x="5" y="10.5" width="14" height="10" rx="2" />
@@ -386,6 +394,24 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M8.5 10.5h7M8.5 14h7M8.5 17.5h4" />
     </>
   ),
+  // Navigation icons from brand/icons (DESIGN.md › Navigation icons, #678);
+  // Work orders and Parts use `work-order` and `part` below.
+  asset: (
+    <>
+      <circle cx="8" cy="11.5" r="5.5" />
+      <circle cx="8" cy="11.5" r="1.6" />
+      <path d="M13.5 7.5h6.5a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-6.5M16.5 7.5v9" />
+      <path d="M2.5 20.5h19M5 17v3.5M19 17v3.5" />
+    </>
+  ),
+  "pm-schedule": (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 9.5h18M8 3v4M16 3v4" />
+      <path d="M15.2 15.6a3.2 3.2 0 1 1-.9-2.6" />
+      <path d="M14.6 11.6v1.8h1.8" />
+    </>
+  ),
   "planner-week": (
     <>
       <rect x="3" y="5" width="18" height="16" rx="2" />
@@ -474,9 +500,21 @@ const paths: Record<IconId, ReactNode> = {
 };
 
 /** Kit icons drawn at the heavier stroke (DESIGN.md, Notifications #409; brand/icons). */
-const heavy = new Set<IconId>(["bell", "downtime", "at"]);
+const heavy = new Set<IconId>(["bell", "downtime", "at", "not-scored"]);
 
-export function Icon({ id, size = 18 }: { id: IconId; size?: number }) {
+/** One stroke for every nav item on every platform (BRAND.md §5, #678). */
+export const navStroke = 1.75;
+
+export function Icon({
+  id,
+  size = 18,
+  strokeWidth,
+}: {
+  id: IconId;
+  size?: number;
+  /** Overrides the icon's own weight; nav items pass `navStroke`. */
+  strokeWidth?: number;
+}) {
   return (
     <svg
       className="shell-icon"
@@ -485,7 +523,9 @@ export function Icon({ id, size = 18 }: { id: IconId; size?: number }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={id.startsWith("status-") || heavy.has(id) ? 1.75 : 1.5}
+      strokeWidth={
+        strokeWidth ?? (id.startsWith("status-") || heavy.has(id) ? 1.75 : 1.5)
+      }
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

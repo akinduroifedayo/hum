@@ -87,6 +87,9 @@ export type IconId =
   | "site"
   | "crew"
   | "work-order"
+  | "asset"
+  | "pm-schedule"
+  | "not-scored"
   | "planner-week"
   | "eye-off"
   | "receipt"
@@ -106,25 +109,25 @@ export const modules: readonly ShellModule[] = [
   {
     id: "work-orders",
     label: t("web.shell-model.modules.label"),
-    icon: "doc",
+    icon: "work-order",
     built: true,
   },
   {
     id: "pms",
     label: t("web.shell-model.modules.label.2"),
-    icon: "calendar",
+    icon: "pm-schedule",
     built: false,
   },
   {
     id: "assets",
     label: t("web.shell-model.modules.label.3"),
-    icon: "motor",
+    icon: "asset",
     built: true,
   },
   {
     id: "parts",
     label: t("web.shell-model.modules.label.4"),
-    icon: "cube",
+    icon: "part",
     built: false,
   },
   {

@@ -41,6 +41,25 @@ export const brandGlyphs = {
       { d: "M8.5 10.5h7M8.5 14h7M8.5 17.5h4" },
     ],
   },
+  // Tab bar icons (DESIGN.md › Navigation icons, #678).
+  asset: {
+    strokeWidth: 1.75,
+    shapes: [
+      { circle: [8, 11.5, 5.5] },
+      { circle: [8, 11.5, 1.6] },
+      {
+        d: "M13.5 7.5h6.5a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-6.5M16.5 7.5v9",
+      },
+      { d: "M2.5 20.5h19M5 17v3.5M19 17v3.5" },
+    ],
+  },
+  part: {
+    strokeWidth: 1.75,
+    shapes: [
+      { d: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9Z" },
+      { circle: [12, 12, 3] },
+    ],
+  },
   // A notification's on-the-spot Breakdown or Safety lane (#409).
   downtime: {
     strokeWidth: 1.75,

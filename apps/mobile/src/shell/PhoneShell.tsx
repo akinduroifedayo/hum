@@ -122,10 +122,13 @@ import {
   useShellStatus,
 } from "./ui";
 
+/** One stroke for every nav item on every platform (BRAND.md §5, #678). */
+export const navStroke = 1.75;
+
 const tabIcons: Record<TabId, IconName> = {
   today: "today",
-  assets: "assets",
-  parts: "parts",
+  assets: "asset",
+  parts: "part",
   inbox: "inbox",
   account: "people",
 };
@@ -430,7 +433,11 @@ function TabItems({
                   />
                 </Svg>
               ) : null}
-              <Icon name={tabIcons[tab.id]} color={color} />
+              <Icon
+                name={tabIcons[tab.id]}
+                color={color}
+                strokeWidth={navStroke}
+              />
               {badges[tab.id] ? (
                 <TabBadgeView
                   badge={badges[tab.id] as TabBadge}
