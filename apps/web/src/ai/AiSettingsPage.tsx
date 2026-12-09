@@ -31,7 +31,9 @@ import {
   type AiFailure,
   type AiLoad,
   aiFailureEffect,
+  aiFeatureDirty,
   aiModeRows,
+  aiSetupDirty,
   aiSetupReducer,
   initialAiSetup,
   maySaveSetup,
@@ -69,6 +71,8 @@ export interface AiSettingsPageProps {
     onRequestLinks?: () => void;
     onCrews?: () => void;
   };
+  /** An unsaved setup, feature sheet or recording rows; the Shell asks before leaving (#669). */
+  onDirty: (dirty: boolean) => void;
   onSignedOut: () => void;
   /** The server refused: the person's roles changed; refresh the session. */
   onRefused: () => void;
@@ -85,6 +89,7 @@ export function AiSettingsPage({
   notify,
   clearNotice,
   nav,
+  onDirty,
   onSignedOut,
   onRefused,
 }: AiSettingsPageProps) {
@@ -97,6 +102,18 @@ export function AiSettingsPage({
   const [pending, setPending] = useState<AiFeature | "site" | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [setupDirty, setSetupDirty] = useState(false);
+  const [featureDirty, setFeatureDirty] = useState(false);
+  const [recordingsDirty, setRecordingsDirty] = useState(false);
+  const dirty = setupDirty || featureDirty || recordingsDirty;
+  useEffect(() => {
+    onDirty(dirty);
+    if (!dirty) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
   const drawerId = useId();
   const overviewId = useId();
   const drawerRef = useRef<HTMLElement>(null);
@@ -376,6 +393,7 @@ export function AiSettingsPage({
               onReload={fetchView}
               onFailure={onFailure}
               onBack={closeDetail}
+              onDirty={setSetupDirty}
             />
           ) : feature && view ? (
             <FeatureSetting
@@ -385,6 +403,7 @@ export function AiSettingsPage({
               failed={failed}
               disabled={!online || pending !== null}
               onBack={closeDetail}
+              onDirty={setFeatureDirty}
               onSave={async (on) => {
                 if (await toggle(feature, on, AI_FEATURES[feature].label))
                   closeDetail();
@@ -423,6 +442,7 @@ export function AiSettingsPage({
                   onRefused();
                 }}
                 onSignedOut={onSignedOut}
+                onDirty={setRecordingsDirty}
               />
             </>
           )}
@@ -636,6 +656,7 @@ function FeatureSetting({
   disabled,
   onBack,
   onSave,
+  onDirty,
 }: {
   feature: AiFeature;
   view: AiSettingsView;
@@ -643,9 +664,15 @@ function FeatureSetting({
   disabled: boolean;
   onBack: () => void;
   onSave: (on: boolean) => void;
+  onDirty: (dirty: boolean) => void;
 }) {
   const { label, sends } = AI_FEATURES[feature];
   const [on, setOn] = useState(view.features[feature]);
+  const dirty = aiFeatureDirty(view, feature, on);
+  useEffect(() => {
+    onDirty(dirty);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
   const provider =
     view.status.kind === "ready" ? view.status.provider.label : null;
   const siteDisabled = view.mode === "off";
@@ -726,6 +753,7 @@ function ProviderSetup({
   onReload,
   onFailure,
   onBack,
+  onDirty,
 }: {
   view: AiSettingsView;
   siteId: string;
@@ -738,8 +766,14 @@ function ProviderSetup({
   onReload: () => void;
   onFailure: (failure: AiFailure) => string;
   onBack: () => void;
+  onDirty: (dirty: boolean) => void;
 }) {
   const [state, dispatch] = useReducer(aiSetupReducer, view, initialAiSetup);
+  const dirty = aiSetupDirty(view, state);
+  useEffect(() => {
+    onDirty(dirty);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
   const setUpRefs = useRef(new Map<string, HTMLElement>());
   const restoreFocus = useRef<AiSetupMode | null>(null);
   const firstField = useRef<HTMLElement | null>(null);
