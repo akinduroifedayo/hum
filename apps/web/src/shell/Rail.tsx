@@ -83,7 +83,7 @@ export function Rail({
         ) : load.kind === "loading" ? (
           <div className="loc-rail-skeleton" aria-hidden="true">
             {[60, 200, 180, 190, 170].map((w) => (
-              <span key={w} className="skeleton" style={{ width: w }} />
+              <span key={w} className="hum-skeleton" style={{ width: w }} />
             ))}
           </div>
         ) : null}

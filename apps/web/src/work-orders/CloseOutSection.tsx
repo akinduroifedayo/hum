@@ -433,7 +433,7 @@ export function CloseOutEditor({
             <Icon id="chevron-down" size={14} />
           </div>
         ) : (
-          <span className="skeleton co-skeleton" aria-hidden="true" />
+          <span className="hum-skeleton co-skeleton" aria-hidden="true" />
         )}
         {current?.key === OTHER_KEY ? (
           <input

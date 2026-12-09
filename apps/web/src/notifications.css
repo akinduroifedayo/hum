@@ -388,7 +388,7 @@
   gap: var(--space-md);
   padding: var(--space-md) var(--space-xl);
 }
-.notif-skeleton-icon {
+.hum-skeleton.notif-skeleton-icon {
   width: 20px;
   height: 20px;
   flex-shrink: 0;

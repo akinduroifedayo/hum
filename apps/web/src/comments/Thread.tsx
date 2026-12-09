@@ -831,11 +831,11 @@ function CommentSkeleton() {
           aria-hidden="true"
           key={row}
         >
-          <span className="skeleton comment-avatar" />
+          <span className="hum-skeleton comment-avatar" />
           <div className="comment-skeleton-lines">
-            <span className="skeleton" />
-            <span className="skeleton" />
-            <span className="skeleton" />
+            <span className="hum-skeleton" />
+            <span className="hum-skeleton" />
+            <span className="hum-skeleton" />
           </div>
         </div>
       ))}

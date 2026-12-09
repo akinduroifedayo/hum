@@ -444,7 +444,7 @@ export function RequestLinksPage({
                         }
                       />
                     ) : (
-                      <span className="skeleton is-switch" />
+                      <span className="hum-skeleton is-switch" />
                     )}
                   </div>
                 </div>
@@ -475,7 +475,7 @@ export function RequestLinksPage({
                               }}
                             />
                           ) : (
-                            <span className="skeleton" style={{ width: 96 }} />
+                            <span className="hum-skeleton" style={{ width: 96 }} />
                           )
                         }
                       </Field>

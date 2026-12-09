@@ -163,7 +163,7 @@
 .at-row.is-skeleton {
   cursor: default;
 }
-.at-skeleton-tile {
+.hum-skeleton.at-skeleton-tile {
   flex-shrink: 0;
   width: 24px;
   height: 24px;
@@ -588,10 +588,10 @@ button.at-crumb {
 }
 
 /* Loading geometry */
-.at-skeleton .skeleton {
+.at-skeleton .hum-skeleton {
   animation: at-pulse 1.4s ease-in-out infinite;
 }
-.at-skeleton-plate {
+.hum-skeleton.at-skeleton-plate {
   width: 48px;
   height: 48px;
   flex-shrink: 0;
@@ -600,7 +600,7 @@ button.at-crumb {
 .at-skeleton .at-nameplate-text {
   gap: 10px;
 }
-.at-skeleton-chip {
+.hum-skeleton.at-skeleton-chip {
   height: 20px;
   border-radius: var(--radius-sm);
 }
@@ -612,7 +612,7 @@ button.at-crumb {
   height: 30px;
   border-bottom: 1px solid var(--border-hairline);
 }
-.at-skeleton-block {
+.hum-skeleton.at-skeleton-block {
   height: 64px;
   margin-top: var(--space-md);
   border-radius: var(--radius-lg);
@@ -1248,7 +1248,7 @@ button.at-crumb {
   .at-dialog {
     animation-name: at-fade;
   }
-  .at-skeleton .skeleton {
+  .at-skeleton .hum-skeleton {
     animation: none;
   }
   .at-kind-options label:active,
@@ -1375,7 +1375,7 @@ button.at-crumb {
   .at-skeleton-row {
     grid-template-columns: minmax(0, 1fr) 70px;
   }
-  .at-skeleton-row .skeleton:nth-child(n + 3) {
+  .at-skeleton-row .hum-skeleton:nth-child(n + 3) {
     display: none;
   }
 }

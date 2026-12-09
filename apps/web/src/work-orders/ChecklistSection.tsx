@@ -135,8 +135,8 @@ export function ChecklistSection({
           <p className="cl-meta" role="status">
             {words.loading}
           </p>
-          <span className="skeleton cl-skeleton" aria-hidden="true" />
-          <span className="skeleton cl-skeleton" aria-hidden="true" />
+          <span className="hum-skeleton cl-skeleton" aria-hidden="true" />
+          <span className="hum-skeleton cl-skeleton" aria-hidden="true" />
         </section>
       );
     return (

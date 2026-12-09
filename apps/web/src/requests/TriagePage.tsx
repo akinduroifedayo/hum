@@ -576,9 +576,9 @@ export function TriagePage({
           {list.kind === "loading" ? (
             <div className="wo-page" role="status" aria-busy="true">
               <span className="sr-only">{words.loading}</span>
-              <span className="skeleton wo-skel-meta" />
-              <span className="skeleton wo-skel-title" />
-              <span className="skeleton wo-skel-block" />
+              <span className="hum-skeleton wo-skel-meta" />
+              <span className="hum-skeleton wo-skel-title" />
+              <span className="hum-skeleton wo-skel-block" />
             </div>
           ) : current && !first ? (
             <RequestSheet

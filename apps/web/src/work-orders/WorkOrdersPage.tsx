@@ -1881,7 +1881,7 @@ function WorkOrderList({
         <div className="wo-table-skeleton" role="status" aria-busy="true">
           <span className="sr-only">{words.loading}</span>
           {[0, 1, 2, 3, 4, 5].map((i) => (
-            <span key={i} className="skeleton" />
+            <span key={i} className="hum-skeleton" />
           ))}
         </div>
       ) : rows.length === 0 ? (
@@ -3002,10 +3002,10 @@ function SheetSkeleton() {
   return (
     <div className="wo-page" role="status" aria-busy="true">
       <span className="sr-only">{words.loading}</span>
-      <span className="skeleton wo-skel-meta" />
-      <span className="skeleton wo-skel-title" />
-      <span className="skeleton wo-skel-block" />
-      <span className="skeleton wo-skel-block" />
+      <span className="hum-skeleton wo-skel-meta" />
+      <span className="hum-skeleton wo-skel-title" />
+      <span className="hum-skeleton wo-skel-block" />
+      <span className="hum-skeleton wo-skel-block" />
     </div>
   );
 }

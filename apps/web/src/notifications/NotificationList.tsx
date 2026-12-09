@@ -194,10 +194,10 @@ function Skeleton() {
     <ul className="notif-skeleton" aria-hidden="true">
       {[0, 1, 2, 3].map((i) => (
         <li key={i} className="notif-skeleton-row">
-          <span className="skeleton notif-skeleton-icon" />
+          <span className="hum-skeleton notif-skeleton-icon" />
           <span className="notif-skeleton-lines">
-            <span className="skeleton" style={{ width: "70%" }} />
-            <span className="skeleton" style={{ width: "45%" }} />
+            <span className="hum-skeleton" style={{ width: "70%" }} />
+            <span className="hum-skeleton" style={{ width: "45%" }} />
           </span>
         </li>
       ))}

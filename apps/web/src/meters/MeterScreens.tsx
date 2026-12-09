@@ -129,7 +129,7 @@ function LoadingState({
       {["a", "b", "c"].map((row) => (
         <div key={row} aria-hidden="true">
           {["icon", "name", "value", "rate"].map((part) => (
-            <span key={part} className="skeleton" />
+            <span key={part} className="hum-skeleton" />
           ))}
         </div>
       ))}
