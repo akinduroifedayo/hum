@@ -160,6 +160,11 @@
   overflow-wrap: anywhere;
 }
 
+.labour-rate-card-head small {
+  display: block;
+  font-weight: normal;
+}
+
 .labour-rate-card-head .hum-btn {
   flex: none;
 }

@@ -3,6 +3,10 @@ import type { Catalog } from "../../index.ts";
 // English words for the session surface, keyed "session.<area>.<what>". Keys never
 // change meaning: give changed words a new key so translations can't go stale.
 export const session = {
+  "session.pm.build":
+    "Build, change and switch PMs and routes on or off; approve an AI-drafted PM",
+  "session.pm.skip": "Skip a PM cycle, with a reason",
+  "session.pm.outcome_recorded": "PM cycle outcome recorded",
   "session.meter.value": "Meter reading",
   "session.meter.record": "Record a meter reading",
   "session.meter.manage":
@@ -841,6 +845,10 @@ export const session = {
     "Your change is waiting for you",
   "session.notifications.what.reviewEntryWaiting":
     "New entry in the review queue",
+  "session.notifications.what.mentioned": "Mentioned you",
+  "session.notifications.what.mentionedBy": "{who} mentioned you",
+  "session.notifications.what.commented": "Commented",
+  "session.notifications.what.commentedBy": "{who} commented",
   "session.notificationSettings.title": "Notifications",
   "session.notificationSettings.settings": "Settings",
   "session.notificationSettings.siteDefaults": "Site defaults",
@@ -920,4 +928,7 @@ export const session = {
     "Priority 1 work order created",
   "session.notificationSettings.events.document":
     "Document marked Needs update",
+  "session.notificationSettings.events.mentioned": "I’m mentioned",
+  "session.notificationSettings.events.commented":
+    "Someone comments on work I’m on",
 } as const satisfies Catalog;

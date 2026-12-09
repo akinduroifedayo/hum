@@ -182,6 +182,7 @@ import {
   type PictureSize,
   pictureSizeOf,
 } from "./picture-rendition.ts";
+import type { createPmsService } from "./pms.ts";
 import { isPushMode, type PushError, type PushService } from "./push.ts";
 import type { createRequestSuggestions } from "./request-suggestions.ts";
 import {
@@ -913,6 +914,7 @@ export function createApp({
     /** Without it, the assets routes don't exist. */
     assets?: AssetsService;
     meters?: ReturnType<typeof createMetersService>;
+    pms?: ReturnType<typeof createPmsService>;
     /** Without it, the audit trail routes don't exist. */
     audit?: AuditService;
     /** Without it, the QR label routes don't exist. */
@@ -967,6 +969,7 @@ export function createApp({
     assetTypes,
     assets,
     meters,
+    pms,
     audit,
     labels,
     conflicts,
@@ -1480,6 +1483,64 @@ export function createApp({
         await assetTypes.change(req.personId, req.siteId, req.id, patch),
       );
     });
+  }
+
+  if (pms) {
+    const pmRoute =
+      (
+        run: (
+          person: string,
+          site: string,
+          id: string,
+          body: unknown,
+        ) => Promise<object>,
+        success: 200 | 201 = 200,
+      ) =>
+      async (c: Context) => {
+        const who = await identify(c);
+        if (!who.ok) return deny(c, who.error, 401);
+        const site = c.req.param("siteId") ?? "";
+        const id = c.req.param("id");
+        if (!UUID.test(site) || (id !== undefined && !UUID.test(id)))
+          return c.json({ error: "not_found" }, 404);
+        const result = await run(
+          who.identity.person_id,
+          site,
+          id ?? "",
+          c.req.method === "GET" ? null : await readBody(c),
+        );
+        if ("error" in result)
+          return c.json(
+            result,
+            result.error === "role_refused"
+              ? 403
+              : result.error === "not_found"
+                ? 404
+                : result.error === "bad_request"
+                  ? 400
+                  : 409,
+          );
+        return c.json(result, success);
+      };
+    const list = "/api/sites/:siteId/pms";
+    const detail = "/api/sites/:siteId/pms/:id";
+    const tolerance = "/api/sites/:siteId/pm-tolerance";
+    app.get(list, pmRoute(pms.list));
+    app.post(
+      list,
+      pmRoute(
+        (person, site, _, body) => pms.save(person, site, null, body),
+        201,
+      ),
+    );
+    app.get(detail, pmRoute(pms.detail));
+    app.patch(detail, pmRoute(pms.save));
+    app.post(`${detail}/skip`, pmRoute(pms.skip));
+    app.get(tolerance, pmRoute(pms.tolerance));
+    app.put(
+      tolerance,
+      pmRoute((person, site, _, body) => pms.saveTolerance(person, site, body)),
+    );
   }
 
   if (meters) {
@@ -2847,6 +2908,15 @@ export function createApp({
       );
       c.header("Cache-Control", "no-store");
       return c.body(result, 200);
+    });
+
+    app.get("/api/sites/:siteId/time-sheet/count", async (c) => {
+      const req = await labourRequest(c, "siteId");
+      if ("answer" in req) return req.answer;
+      const query = parseTimeSheetQuery(c.req.query());
+      if (!query) return c.json({ error: "bad_request" }, 400);
+      const result = await labour.timeSheetCount(req.personId, req.id, query);
+      return "error" in result ? labourError(c, result) : c.json(result);
     });
 
     app.post("/api/work-order-time/:id/category", async (c) => {

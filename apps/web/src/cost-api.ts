@@ -2,6 +2,7 @@ import {
   type CategoryChange,
   type CategoryCorrection,
   type CostKind,
+  isMultiplier,
   type LabourLine,
   type OtherCostCategory,
   type OtherCostChange,
@@ -239,6 +240,11 @@ function categoryChangeOf(value: unknown): CategoryChange | null {
     reason: value.reason,
     by_name: value.by_name,
     at: value.at,
+    // Rule 7: only a reader with labour access gets the original's money.
+    ...(isMultiplier(value.from_multiplier) &&
+    (isMoney(value.from_cost) || value.from_cost === null)
+      ? { from_multiplier: value.from_multiplier, from_cost: value.from_cost }
+      : {}),
   };
 }
 

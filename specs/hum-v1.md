@@ -293,7 +293,7 @@ Decided with Ife on 2026-12-02 (map ticket "Preventive maintenance rules"). Term
 11. **Checklist steps** are pass or fail (two choices, no third), a reading with limits, or a note. A failed step prompts a follow-up Corrective work order, pre-filled and linked. The PM can still be completed.
 12. **PM changes are versioned** with who and when. Open work orders keep the version they were created with unless the planner chooses to update them. History shows what was asked at the time.
 13. **Parts** listed on a PM are reserved when its work order is created. If stock is short, the work order shows not ready for parts and Hum suggests a purchase request.
-14. **AI drafts and suggests; a planner approves.** Hum drafts a PM from a manual or description, and suggests interval changes from history with the evidence shown. Nothing changes until a planner approves. With AI off, PMs are built and tuned by hand.
+14. **AI drafts and suggests; a person with the PM build row approves.** Hum drafts a PM from a manual or description, and suggests interval changes from history with the evidence shown. Nothing changes until a person with the PM build row approves. With AI off, PMs are built and tuned by hand.
 
 ## Parts, storeroom and purchasing rules
 
@@ -484,6 +484,10 @@ Drafted by the product lead; Ife moved assets and locations to master data (not 
 | Correct an other cost, with a reason, before Close | no | no | no | no | no | no | yes | no | no |
 | Record a meter reading (a guest only on PM work assigned to them) | no | no | yes | yes | yes | no | yes | no | no |
 | Confirm a flagged reading, record a meter rollover or replacement, void a reading | no | no | no | yes | yes | no | yes | no | no |
+| Build, change and switch PMs and routes on or off; approve an AI-drafted PM | no | no | no | no | yes | no | yes | yes | yes |
+| Skip a PM cycle, with a reason | no | no | no | yes | yes | no | yes | no | no |
+
+A PM's checklist steps follow the PM build row. Build checklists and save checklist templates stays Planner only.
 
 The four work order rows are Ife's picks of 2026-12-03 (Q8: "Planner owns it"; close-out: "Also Planner"). The work order rows from editing to cancelling are the product lead's call of 2026-12-05 (comment on #155): creating and planning a work order also covers Approved to Planned to Scheduled, and until assignment exists any Technician, Team lead, Planner or Supervisor at the site can start and complete work; the assignment ticket narrows that to assignees and leads. Manager and Admin get no other work order actions. Overriding priority is the planner of WO rule 6, as the #144 role and status rules draw it (#156). Inviting a contractor guest is Ife's pick of 2026-12-03 ("Also Planner", beside Supervisor, Manager and Admin). The readiness rows are the product lead's calls of 2026-12-06 (#159): a person marks a check, never AI or an agent (AI rule 5); a Planner or Supervisor picks which checks a work order needs while it is Requested, Approved, Planned or Scheduled, and none apply until they do; the roles that mark a check can also set it back to Not met with an optional note; and Parts kitted is marked by hand until kitting replaces it. Any Technician at the site could mark Permit or lockout until assignment existed; with assignment (#157) a Technician marks it on assigned work only as its lead, another technician on it or a member of its crew, the same people who may start it, while Team leads, Planners and Supervisors keep the row. Other work order rows (downtime, locking the week) and the PM, parts and purchasing rows come with their tickets. 
 **Rows to add with their tickets (Atlas gaps, product lead's calls of 2026-12-07; Ife can overturn any of them).** Each row joins the table above in the same PR as the code that adds its action, as the table is checked against the code. Roles are listed by who gets "yes"; everyone else gets "no".
@@ -509,7 +513,7 @@ Added on 2026-12-02 at Ife's request: people must be able to attach assembly dra
 Added on 2026-12-07 (Atlas gap, decision 12). The defaults are the product lead's calls; Ife can change any of them.
 
 1. **Channels.** Every signed-in person except a Requester has a notification inbox on web and phone. A Requester follows their requests in *My requests* and on the status page, where a request with a new decision or message carries an unread mark. Phones also get push. Email is used when the site has a mail service (Foundation rule 1) and the person has chosen it for that event. Slack and Teams come in Launch 2; until then, webhooks reach other tools.
-2. **One event list.** Notifications, webhooks and automation rules work from the same list of events (Implementation Decisions). Each milestone adds the events of its own records.
+2. **One event list.** Notifications, webhooks and automation rules work from the same list of events (Implementation Decisions). Each milestone adds the events of its own records. Recording a PM cycle outcome adds an event to the list.
 3. **Who is told by default.**
 
    | Event | Told by default |
@@ -636,7 +640,7 @@ Decided with Ife on 2026-12-02 from the import proof's findings ("Apply them").
 2. **Undo** removes everything a batch created, as long as nothing made since depends on it. If something does, undo is blocked and shows what depends on it. Undo never hard-deletes a Retired asset or a Cancelled work order, nor any record from the same batch that one of them links to (its parent, its location, the asset a work order belongs to). Those stay, marked as undone and hidden from everyday lists, so no kept record is left with a broken link.
 3. **Re-importing** a file skips records already imported, matched by their ID in the source system, and reports them as skipped. It never updates or duplicates them. A record that was undone and kept is brought back by a re-import, not skipped. (Product lead's call, from the import proof's last finding.)
 4. **Unclear parents are errors.** When a parent is given by name and two assets have that name, the row errors for a person to fix. It is never imported unlinked.
-5. **Imported PMs start paused for review.** A planner switches each on, so no work orders fire on day one.
+5. **Imported PMs start Switched off for review.** Someone with the PM build role switches each on, so no work orders fire on day one.
 6. **Imported history is history.** Work orders already closed in the old system come in as Closed and marked imported, without today's required close-out fields.
 7. **Opening stock** is booked as an opening balance at the imported cost, so the cost books balance from the first day.
 8. **Restore** only into a clean install; a non-empty one is refused. The audit trail is restored as it was, with one added entry recording the restore. Photos and recordings are in the export with checksums, and a recording an admin deleted is restored as deleted.

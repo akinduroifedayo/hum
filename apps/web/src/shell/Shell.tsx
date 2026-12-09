@@ -586,7 +586,11 @@ export function Shell({
   const openTarget = (target: RecordTarget) => {
     if (target.kind === "work_order") openWorkOrder(target.id);
     else if (target.kind === "document") setOpenDocument(target.id);
-    else {
+    else if (target.kind === "asset") {
+      setPage("assets");
+      const row = assets.tree.get(target.id);
+      if (row) assets.openAsset(row);
+    } else {
       setPage("assets");
       openFlagList(target.list);
     }

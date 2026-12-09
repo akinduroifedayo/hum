@@ -2383,6 +2383,110 @@ The #411 boards use the existing Sample Cast. Grace Mensah is the Manager on the
 | Closed or access changed | Hide actions the current role or record state forbids. Remove other-cost correction after Close. Apply the new labour visibility immediately, including to filtered rows, totals, correction history and open detail, if access changes. |
 | Long text, narrow web and 200% | Let row titles, categories and asset chips wrap. At narrow widths move metadata beneath the title and stack actions before they would clip. Use four tiles across on wide web, `2 × 2` on phone or narrow web, then one column when text size or width requires it. Keep the total first, preserve the amount label and let ledger entries reflow without sideways scrolling. Respect safe areas, native Back and Reduce Motion. |
 
+**Export time sheets: People picker (#416).** Board `411-03` drew `People` as a single select (`Everyone at Dallas Plant 02 (12)`). It becomes a multi-person picker, so a Manager or Admin can export several chosen people. It reuses three existing rules:
+
+- the Audit trail **Source filter** menu: checkbox rows, its `All sources` row on top (here `Everyone at Dallas Plant 02`), the chip summary rule
+- the **Export CSV dialog**: the count is always on the button
+- **Background export**: large exports are prepared in the background
+
+There are no new tokens. It covers the web export drawn on board `411-03` only. The native app’s Time sheets › `Export time sheets` › `Share CSV` flow (#596) keeps its own behaviour and is unchanged here. `Export time sheets` stays where board `411-01` puts it, in the Manage › Labour and cost header. Where the board differs from this text, the text wins.
+
+- **Field.** It keeps the dialog’s field: label `People`, trailing chevron. It is always one line and never truncates a name. It reads:
+  - `Everyone at Dallas Plant 02 (12)`: the default, as today.
+  - The number is how many people are in the current `Period` answer’s list, so it can change with the `Period`. It refreshes when that answer lands. With no current answer (pending, failed, or offline with none held), the field reads `Everyone at Dallas Plant 02` with no number, and the accessible name drops the headcount. `Everyone` stays selected either way.
+  - One person: `Marco Vélez`. If that name doesn’t fit on one line, `1 person`.
+  - Two people: `Marco Vélez, Dana Reyes`. If they don’t fit on one line, `2 people`.
+  - Three or more: `3 people`.
+  - None: `Nobody picked`, in `--text-secondary`.
+  - With `Everyone` on, the field drops the site name (`Everyone (12)`) before the site name would be clipped. This fallback applies only to `Everyone`.
+- **Menu (web).** Clicking the field, or `Enter`, `Space` or `↓` on it, opens a popover under it.
+  - Size: the field’s width, `280px` minimum. This adapts the Source filter’s fixed `248px` to the field it hangs from.
+  - Chrome, as the Source filter: `6px` padding, `8px` radius, inset `1px` `--border-strong` line, `--shadow-float`.
+  - Top: search field `Search people`, focused on open.
+  - Then the `Everyone at Dallas Plant 02` row, a hairline, and one row per person, A–Z by name.
+  - The list scrolls inside the menu at `320px` max height. The search field and footer stay put.
+  - Footer below a hairline: `3 picked` (count in mono) and a text button `Clear`. With `Everyone` on, it reads `Everyone` and `Clear` is hidden.
+  - The popover belongs to the export dialog: it stays inside the dialog’s focus scope, and the dialog stays open while it is open.
+- **Person row.** At least `32px` tall: checkbox, name in `body`, then the role in `--text-secondary` (`Marco Vélez · Technician`). On the right, a mono tabular count of that person’s entries in the chosen `Period` (`38`). It comes from the `Period` answer (below). Until that answer lands, or if it failed, the count shows `–` in `--text-secondary`, spoken as `entry count unavailable`. `0` means a confirmed zero only. The same applies to the `Everyone` row’s site total.
+  - Guests: the neutral `Guest` login badge and no role, as in People & roles.
+  - Ended access: people whose access ended but who logged time in the period are listed with `Access ended` in place of the role. Their time is still in the time sheets. The `Period` answer lists them.
+  - Zero entries: people with `0` entries in the period are listed with `0` in `--text-secondary`.
+  - Picked people always stay in the list until unticked, whatever the `Period`; a search can hide them from view (see below). A picked former worker who has no time in the new `Period` is not in its answer. They stay in the list with `Access ended` and `0`, because the answer lists everyone with time in that `Period`.
+  - Selected: a checked row follows the picker rule in *Rollout kit (#296)*, an ink border and a check, never Marigold or Porcelain.
+- **How picking works.**
+  - `Everyone` and named people are never on together. With `Everyone` on, ticking a person turns `Everyone` off and picks just that person. Ticking `Everyone` clears the named people.
+  - Unticking `Everyone`, unticking the last named person and `Clear` all leave `Nobody picked`. Nothing ever falls back to `Everyone` on its own, which would export more than the person meant.
+  - Search never changes the selection. People already picked stay picked while hidden, and the footer count still includes them. The `Everyone` row is hidden while a search is active.
+  - Search matches name and role. It matches email only for an Admin, because a Manager sees names, not emails (as in the Audit trail entry rail).
+  - Picks apply as they are made, with no `Apply` button.
+- **The `Period` answer.** One request, keyed by `Period` alone, feeds the whole dialog. Its answer carries:
+  - the people list: everyone with current access to the site, plus people whose access ended but who have time in that `Period`
+  - each listed person’s entry count for the `Period`
+  - the site total for the `Period` (the `Everyone` row)
+  - whether the site has any time entries at all
+
+  Every listed person has a count in the same answer, so a listed person can never lack a number. N is worked out from that answer and the picks, so changing picks never sends a request. Until the answer lands, or if it failed, the menu shows its loading or failure state and the primary follows rows 4 and 5.
+- **`Export N entries` count.**
+  - The primary reads `Export 214 entries`, with N in mono tabular, and `Export 1 entry` for one.
+  - N is one current row per time entry for the picked people and `Period`. A corrected entry counts once, so N matches the rows the CSV writes. N is the sum of the picked people’s row counts, or with `Everyone` on, the site total for the period. Each entry belongs to one person, so the sum is exact. A pick changes N at once from the answer already held. With nobody picked, N is `0` (row 3), and the rows still show their counts.
+  - **Recount:** on opening, and on any `Period` change, the primary is disabled at once. Hum asks for the period’s answer `300ms` after the last change and uses only the answer for the latest `Period`; older answers are dropped. A count is never shown for a `Period` other than the current one.
+  - **At submission:** Submission follows Background export (Foundation rule 13, `56-23`). The full submit and recovery protocol is #610.
+  - **Large export:** above the background-export threshold, the primary reads `Prepare 12,480 entries`, on wide and narrow web alike. Everything else follows **Background export**, with these words changed for time sheets:
+    - Dialog body: `This is a large export, so Hum prepares it in the background. You can keep working or leave this page; you’ll get a download link here when the file is ready. Time entries stay in Hum after you export.`
+    - The status chip and tray strip replace `Export time sheets` in the Manage › Labour and cost header.
+    - Strip: `Preparing your export of 12,480 time entries`. Toast: `Time sheet export is ready` + `Download`.
+    - *Couldn’t prepare (D)* and the link-expired strip read `… with the same people and period.` in place of `… with the same filters.`
+- **Primary and message states.** The table is the single source for the primary and the one export message, both shown and spoken. The first row that applies wins, and only one export message shows at a time, wherever its row places it.
+
+| # | When | Primary | Export message (where) |
+|---|---|---|---|
+| 1 | Role may no longer export (checked on export, on background download and whenever access changes) | — | The #411 *Closed or access changed* rule applies at once. The dialog closes, `Export time sheets`, the preparing strip and any download link are hidden, and a toast reads `You no longer have access to time sheets.` This covers late background job updates too: a job that becomes ready or fails after the role is lost raises no strip, toast, `Download` or `Try again`. |
+| 2 | No connection | Hidden, as DESIGN.md hides write actions offline (not greyed). `Cancel` stays. | `Exporting time sheets needs a connection.` with the web offline glyph (`wifi-off`), under the fields. When the connection returns, a `Period` answer that was pending or failed is asked for again once (row 4). An answer already held for the `Period` stands. |
+| 3 | Nobody picked | `Export 0 entries`, disabled | `Pick at least one person, or Everyone.` (under `People`) |
+| 4 | `Period` answer pending (on opening, or a `Period` change) | `Export – entries`, disabled, same width. The dash is the #411 rule for a pending total. | `Counting entries…` in `--text-secondary` (under the primary) |
+| 5 | `Period` answer failed | `Export – entries`, disabled | `Couldn’t count entries.` + text button `Try again` (under the primary). This stays until `Try again`, a new `Period` or a reconnect (row 2), whatever the picks do. |
+| 6 | The answer says the site has no time entries at all | `Export 0 entries`, disabled | `No time logged at Dallas Plant 02 yet.` (under `Period`). The field still opens, with every count at `0`. This keeps the current choices and offers to change it, as in the #411 state table. |
+| 7 | N is 0: the picked people (or the whole site, with `Everyone`) have no time in this `Period` | `Export 0 entries`, disabled | `No time logged by these people in this period.`, or with `Everyone`, `No time logged at Dallas Plant 02 in this period.` (under `Period`). The picks stay, so the period can be widened. |
+| 8 | Count ready, N ≥ 1 | `Export N entries`, or `Prepare N entries` over the threshold | None |
+
+- **Labour access (rules 7 and 9).** Only Managers and Admins export time sheets (rule 9), and rule 7 always lets them see labour money, so the CSV carries the rate, multiplier and cost. The picker’s row counts are entries, never money. Losing the role is row 1.
+- **Menu states** (wide menu and narrow `People` view alike):
+  - **Picked rows without an answer.** Whenever no `Period` answer is held (loading, failed or offline), the people already picked stay at the top of the list, A–Z, with count `–`. They stay operable, so they can be unticked. Search still works and filters them. The state’s message sits under them.
+  - **Loading people:** static skeleton rows (five, `32px`) under the picked rows, labelled `Loading people`. This is the DESIGN.md loading rule: a skeleton on the first online load only, then the long-wait loader after `2s`.
+  - **People didn’t load:** `People didn’t load` with `Try again`, which asks for the `Period` answer again (the same retry as row 5). The selection stays.
+  - **Offline:** at the top of the list, `Offline. Picks still work.` with the web offline glyph (`wifi-off`). With an answer already held, the list, counts, search and picks all keep working, because they need no request. With no answer held, the picked rows show under that line, then `People need a connection to load.`, with no `Try again`. On reconnect, the row 2 rule asks for the answer again once, and the loading state shows. Picks never change.
+  - With no answer held, a typed query filters only the picked rows; the state’s message stays under them. With an answer held, the offline line sits above search results.
+  - **No search match** (only after the list loaded): the section-search empty copy: `No results for “kowal”`, the scope hint `Searching people at Dallas Plant 02.` and `Reset search`. The footer count stays.
+- **Long text and 200% text.** This follows the DESIGN.md *Long text* and *200% text* rows.
+  - Names and roles wrap in full, on as many lines as they need (`overflow-wrap: anywhere`), and the row grows.
+  - The count sits top-right in a slot at least `48px` wide that widens to fit (`flex-shrink: 0`). It never clips or wraps.
+  - Side-by-side footer actions (`Cancel` + primary; `3 picked` + `Clear` + `Done`) stack full width when they don’t fit.
+  - At 200% text the dialog becomes the full-screen sheet below.
+- **Narrow web (below `768px`) and 200%.**
+  - The dialog is a full-screen sheet with a pinned footer: `Cancel` and the primary from the table.
+  - Here the `People` field is a plain button that navigates within the sheet; it has no `aria-haspopup`. Tapping it pushes a `People` view inside the sheet, titled and labelled `People`. While that view is open, the export view is out of the focus and accessibility order (`inert`) until Back or `Done`. Export-state announcements wait while the view is open. The view’s own live region speaks only its matches, loading, failure and the offline line. On Back or `Done`, focus lands on the `People` field and the winning row is announced once, with its retry reachable on the export view. Row 1 (role loss) stays immediate and closes the whole sheet. It has a full-width search field, then rows at least `44px` tall that grow with text, with the same anatomy and order. Its own pinned footer replaces the export footer while the view is open: `3 picked`, `Clear` and a primary `Done`. `Done` is the view’s only filled button.
+  - The list scrolls between the search field and the pinned footer. The footer sits above the on-screen keyboard and the bottom safe area, so it is never covered.
+  - **Focus:** on opening, focus goes to the search field. Tab order: Back, search, every checkbox shown, `Reset search` or `Try again` when shown, `Clear` when shown, then `Done`. `Esc` acts as Back.
+  - Back and `Done` both keep the picks and return to the sheet, with focus on the `People` field.
+- **Keyboard and screen reader.**
+  - **Field (wide web, with the popover):** a button with `aria-haspopup="dialog"` and `aria-expanded`. On narrow web and at 200% it is the plain navigating button described above. Its accessible name always carries the full state:
+    - `People, Everyone at Dallas Plant 02, 12 people` (with no current answer: `People, Everyone at Dallas Plant 02`)
+    - `People, 3 picked: Marco Vélez, Dana Reyes, Sam Kim`
+    - `People, nobody picked`
+  - **Menu:** a non-modal dialog labelled `People`. It holds the search box, then a group of native checkboxes, then the footer. The group is labelled by the field’s visible `People` label (`aria-labelledby`).
+  - **Tab order:** only controls that are shown take part. Search, then every checkbox shown, top to bottom, then `Reset search` or `Try again` when shown, then `Clear` when shown. An empty list is skipped. `Shift+Tab` goes back the same way. `Space` toggles a checkbox. `↑` and `↓` also move between checkboxes as a shortcut, never the only way. If the focused control disappears (a row hidden by search, or `Clear` hidden when `Everyone` is ticked), focus moves to the search field.
+  - **Leaving the menu:** `Tab` from the last control shown, or `Shift+Tab` from search, closes the menu and moves focus to the field. `Esc` closes the menu only, never the export dialog, and returns focus to the field. A click outside the menu closes it.
+  - **Row names:** the name, the role or `Guest` or `Access ended`, then `38 entries`. The checked state comes from the checkbox. The `Everyone` row reads `Everyone at Dallas Plant 02, 214 entries`.
+  - **Announcements:** a polite live region in the menu (or the `People` view) says `4 people match` after a search settles, and speaks the menu states (`Loading people`, `People didn’t load`, `Offline. Picks still work.`) once each when they appear. A separate polite live region in the export view speaks only the winning table row for the export state: the new label (`214 entries`) or that row’s message (`Couldn’t count entries`). When a higher row wins (offline, nobody picked, access lost), a count that lands is not announced. It never speaks on every keystroke.
+- **Motion:**
+  - The menu uses the filter popover motion: `150ms` `--ease-out` from `scale(0.95)` and opacity at the trigger, exit `100ms`. With Reduce Motion it uses opacity only.
+  - The narrow-web `People` view uses the sheet’s existing push.
+- **References (Mobbin, checked 2026-12-08; ideas only, nothing copied):**
+  - [Docusign web, Sharing](https://mobbin.com/screens/ea865523-f3fe-49a9-ae18-f5aa64dec6f9): the selection count stays visible while a search filters the list. Hum uses the `3 picked` footer.
+  - [Zendesk web, Share dashboard](https://mobbin.com/screens/4a5f6ceb-a531-480c-8a62-00108daba55f): search pinned above a checkbox list of people with a secondary line. Hum uses search on top and the role beside the name.
+  - [Square web, Add or remove customers](https://mobbin.com/screens/8b317877-df63-4b01-a60d-35c69b10d591): a live count line beside the list. Hum puts the count on the export button.
+  - Not used: removable name chips in the field (Asana, Discord). The field would grow with each pick, and the Source filter’s summary rule already covers it.
+
 ### Outside agents: proposals and agent settings (#229, #554)
 
 Approved by Ife on 2026-12-08: layout B + A, with the small calls recorded in [Ife's decisions on #554](https://github.com/akinduroifedayo/hum/issues/554) (2026-12-08, 14:00 UTC). Agents in People: [#552](https://github.com/akinduroifedayo/hum/issues/552) (Ife, 2026-12-08). Last activity: [#553](https://github.com/akinduroifedayo/hum/issues/553) (Ife, 2026-12-08, “Changes + key last used”). Rules: AI rules 2, 3, 5, 6 and 7, Notifications rule 13, and the map decisions in #550 (service-account keys on `/api` plus a first MCP server), #551 (grants) and #557 (keys), all folded into #229’s acceptance checks. Terms: GLOSSARY *Agent*, *Service account*, *Proposal*, *Confirm*. Boards: `Shared/hum/design/554/` (`554-00` variants to `554-08` states, light and dark), drawn as HTML on the #296 kit because Paper Desktop wasn’t running. Where a board and this text differ, the text wins: `554-07` drew #552 and #553 as open options, and this section records the decisions. No new tokens.

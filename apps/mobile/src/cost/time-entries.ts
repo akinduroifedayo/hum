@@ -1,5 +1,7 @@
+import { t } from "@hum/i18n/mobile";
 import {
   type CategoryCorrection,
+  isMultiplier,
   liveTimeCategories,
   parseCategoryCorrection,
   type TimeCategory,
@@ -10,11 +12,16 @@ import {
 // rule 8). Time carries hours and categories only: whatever the labour
 // endpoint sends, no rate, cost, currency or total is ever copied out
 // (rule 7), so a Supervisor forbidden to see labour money can still correct.
+// The one exception is a correction's original multiplier and cost, which
+// the server sends only to a reader with labour access.
 
-/** A correction as History shows it: words only, no money. */
+/** A correction as History shows it: words, and money only with access. */
 export interface TimeChange {
   id: string;
   from: string | null;
+  /** Only with labour access: the replaced row's multiplier and cost. */
+  fromMultiplier?: string;
+  fromCost?: string | null;
   to: string | null;
   reason: string;
   byName: string;
@@ -40,6 +47,8 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 const isText = (v: unknown): v is string => typeof v === "string" && v !== "";
 const isCount = (v: unknown): v is number =>
   typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+const isMoney = (v: unknown): v is string =>
+  typeof v === "string" && /^-?[0-9]{1,12}\.[0-9]{2}$/.test(v);
 const textOrNull = (v: unknown): string | null | undefined =>
   v === null ? null : isText(v) ? v : undefined;
 
@@ -55,9 +64,14 @@ function changeOf(value: unknown): TimeChange | null {
   const from = textOrNull(value.from_category);
   const to = textOrNull(value.to_category);
   if (from === undefined || to === undefined) return null;
+  const { from_multiplier, from_cost } = value;
   return {
     id: value.id,
     from,
+    ...(isMultiplier(from_multiplier) &&
+    (isMoney(from_cost) || from_cost === null)
+      ? { fromMultiplier: from_multiplier, fromCost: from_cost }
+      : {}),
     to,
     reason: value.reason,
     byName: value.by_name,
@@ -103,6 +117,27 @@ export function timeEntries(body: unknown): TimeEntry[] | null {
     });
   }
   return out;
+}
+
+/** A category's words, with its multiplier unless it is ×1. */
+export const categoryCaption = (name: string, multiplier: string) =>
+  Number(multiplier) === 1
+    ? name
+    : t("mobile.work-orders.time.categoryMultiplier", { name, multiplier });
+
+/** What History strikes: the original category, and its cost with access. */
+export function correctedFrom(change: TimeChange): {
+  category: string | null;
+  amount: string | null;
+} {
+  const { from, fromMultiplier, fromCost } = change;
+  return {
+    category:
+      from === null || fromMultiplier === undefined
+        ? from
+        : categoryCaption(from, fromMultiplier),
+    amount: fromCost ?? null,
+  };
 }
 
 /**

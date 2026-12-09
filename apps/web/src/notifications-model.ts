@@ -168,6 +168,10 @@ export function kindIcon(
     case "equipment_flagged":
     case "flag_handled":
       return "flag";
+    case "mentioned":
+      return "at";
+    case "work_commented":
+      return "comment";
     default:
       // Queue kinds never reach the feed (rule 4).
       return "info";
@@ -264,6 +268,7 @@ export function waitingRows(
 export type RecordTarget =
   | { kind: "work_order"; id: string }
   | { kind: "document"; id: string }
+  | { kind: "asset"; id: string }
   | { kind: "flags"; list: "handle" | "yours" };
 
 export function recordTarget(row: NotificationView): RecordTarget | null {
@@ -272,6 +277,8 @@ export function recordTarget(row: NotificationView): RecordTarget | null {
       return { kind: "work_order", id: row.record_id };
     case "document":
       return { kind: "document", id: row.record_id };
+    case "asset":
+      return { kind: "asset", id: row.record_id };
     case "equipment_flag":
       // A flag raised waits in Flags to handle; my handled flag is in Your flags.
       return {

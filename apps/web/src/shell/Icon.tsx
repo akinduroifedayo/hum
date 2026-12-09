@@ -464,10 +464,17 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M10 9v6M14 9v6" />
     </>
   ),
+  at: (
+    <>
+      <circle cx="12" cy="12" r="3.75" />
+      <path d="M15.75 12v1.5a2.75 2.75 0 0 0 5.5 0V12a9.25 9.25 0 1 0-3.6 7.3" />
+    </>
+  ),
+  comment: <path d="M5 5h14v11H9l-4 3zM8 9h8M8 12h6" />,
 };
 
 /** Kit icons drawn at the heavier stroke (DESIGN.md, Notifications #409; brand/icons). */
-const heavy = new Set<IconId>(["bell", "downtime"]);
+const heavy = new Set<IconId>(["bell", "downtime", "at"]);
 
 export function Icon({ id, size = 18 }: { id: IconId; size?: number }) {
   return (

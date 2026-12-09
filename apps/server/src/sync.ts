@@ -128,6 +128,7 @@ import {
   processNameplateProofs,
 } from "./nameplate.ts";
 import { applyOtherCost } from "./other-cost.ts";
+import { applyPmSkip, type PmError, parsePmSkip } from "./pms.ts";
 import { applyTriageDecision, type TriageCommandError } from "./triage.ts";
 import { REVIEW_UNDO_GRACE_MS, REVIEW_UNDO_TRIP_MS } from "./undo-time.ts";
 import { applyTimeEntry, switchTimersForStart } from "./work-order-time.ts";
@@ -354,6 +355,7 @@ function commandRefusal(
     | AssetCommandError
     | DowntimeError
     | WorkOrderCommandError
+    | PmError
     | TriageCommandError,
 ): Receipt {
   switch (result.error) {
@@ -490,6 +492,7 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
   "location",
   "request",
   "work_order",
+  "pm",
   // Time is never refused for arriving late: it waits in review (#158).
   "work_order_time",
   // A close-out typed after Close or Cancel waits in review too (#162).
@@ -513,6 +516,14 @@ const LATE_TABLES: ReadonlySet<string> = new Set([
  * field edits, its close-out, time, checklist entries, files and other costs. Its commands are judged by their authority, and a stale or
  * locked one is refused (WO rule 21).
  */
+function isCompletionCommand(table: string, change: Change) {
+  return (
+    table === "work_order" &&
+    change.op === "command" &&
+    change.fields.kind === "complete"
+  );
+}
+
 function entryWorkOrderOf(table: string, change: Change): string | null {
   if (table === "work_order")
     return change.op === "update" ? change.record_id : null;
@@ -544,6 +555,7 @@ interface RecordCommand {
     | AssetCommandError
     | DowntimeError
     | WorkOrderCommandError
+    | PmError
     | TriageCommandError
   >;
 }
@@ -553,6 +565,16 @@ function recordCommand(
   fields: Record<string, Json>,
   drafting: CloseOutDrafting,
 ): RecordCommand | null {
+  if (table === "pm") {
+    const command = parsePmSkip(fields);
+    return (
+      command && {
+        kind: command.kind,
+        apply: (tx, person, id, site, at, now) =>
+          applyPmSkip(tx, person, id, site, command, at, now),
+      }
+    );
+  }
   if (table === "asset_downtime") {
     const command = parseDowntimeCommand(fields);
     return (
@@ -642,6 +664,7 @@ const COMMAND_SHOWS: Record<string, readonly string[]> = {
   asset_downtime: ["stopped_at", "restarted_at"],
   request: ["state"],
   work_order: ["status", "priority", "readiness"],
+  pm: ["cycle_index", "next_due_on"],
   work_order_closeout: [
     "confirmed_at",
     "confirmed_for",
@@ -2137,7 +2160,10 @@ export function createSyncService({
       const retiredAt = asset.rows[0]?.retired_at;
       if (retiredAt) return { reason: "retired", at: retiredAt };
     }
-    const orderId = entryWorkOrderOf(entry.table, change);
+    const pmCompletion = isCompletionCommand(entry.table, change);
+    const orderId = pmCompletion
+      ? change.record_id
+      : entryWorkOrderOf(entry.table, change);
     if (orderId !== null) {
       const order = await tx.client.query<{
         status: string;
@@ -2148,8 +2174,8 @@ export function createSyncService({
         `SELECT status, status_since, asset_id,
                 coalesce((field_versions ->> 'status')::int, 1) AS status_version
          FROM work_order
-         WHERE id = $1 AND site_id = $2 FOR NO KEY UPDATE`,
-        [orderId, change.site_id],
+         WHERE id = $1 AND site_id = $2 AND (NOT $3::boolean OR pm_id IS NOT NULL) FOR NO KEY UPDATE`,
+        [orderId, change.site_id, pmCompletion],
       );
       const locked = order.rows[0];
       // Its asset Retired wins over Closed (#153): accepting attaches and
@@ -2406,7 +2432,10 @@ export function createSyncService({
     sent: Change,
     record: JsonRow | undefined,
   ): Promise<{ state: string | null; assetRetired: boolean }> {
-    const orderId = entryWorkOrderOf(entry.table, sent);
+    const orderId =
+      isCompletionCommand(entry.table, sent) && record?.pm_id
+        ? sent.record_id
+        : entryWorkOrderOf(entry.table, sent);
     if (!orderId) return { state: lifecycleOf(record), assetRetired: false };
     const order = await tx.client.query<{
       status: string;

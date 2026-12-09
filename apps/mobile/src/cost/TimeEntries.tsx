@@ -24,6 +24,8 @@ import { SheetHeader, TimeCategoryField } from "../work-orders/HoldSection";
 import { Input } from "../work-orders/WorkOrdersScreen";
 import type { TimeApi, TimeRead, TimeRefusal } from "./time-api.ts";
 import {
+  categoryCaption,
+  correctedFrom,
   currentEntry,
   durationParts,
   mayCorrectTime,
@@ -61,11 +63,6 @@ const STALE: readonly TimeRefusal[] = [
   "role_refused",
   "not_found",
 ];
-
-const caption = (name: string, multiplier: string) =>
-  Number(multiplier) === 1
-    ? name
-    : t("mobile.work-orders.time.categoryMultiplier", { name, multiplier });
 
 const duration = (ms: number) =>
   t("mobile.cost.time.duration", durationParts(ms));
@@ -217,7 +214,7 @@ function EntryRow({
   onCorrect: (() => void) | null;
 }) {
   const { colors } = useShell();
-  const category = caption(entry.categoryName, entry.multiplier);
+  const category = categoryCaption(entry.categoryName, entry.multiplier);
   const time = duration(entry.ms);
   return (
     <View style={[styles.row, { borderColor: colors.hairline }]}>
@@ -249,25 +246,40 @@ function EntryRow({
           time: siteClock(change.at, timeZone),
           reason: change.reason,
         });
+        const was = correctedFrom(change);
         return (
           <View
             key={change.id}
             accessible
-            accessibilityLabel={spokenParts([note, change.from ?? ""])}
+            accessibilityLabel={spokenParts([
+              note,
+              was.category ?? "",
+              was.amount ?? "",
+            ])}
           >
             <HumText type="meta" color={colors.textSecondary}>
               {note}
             </HumText>
-            {change.from ? (
+            {was.category || was.amount ? (
               <View style={styles.rowLine}>
                 <Icon name="history" size={16} color={colors.textSecondary} />
                 <HumText
                   type="meta"
                   color={colors.textSecondary}
-                  style={styles.prior}
+                  style={[styles.flex, styles.prior]}
                 >
-                  {change.from}
+                  {was.category}
                 </HumText>
+                {was.amount ? (
+                  <HumText
+                    type="meta"
+                    mono
+                    color={colors.textSecondary}
+                    style={styles.prior}
+                  >
+                    {was.amount}
+                  </HumText>
+                ) : null}
               </View>
             ) : null}
           </View>
@@ -392,7 +404,7 @@ function CorrectTimeSheet({
                   {t("mobile.cost.time.entry", {
                     name: draft.entry.personName,
                     duration: duration(draft.entry.ms),
-                    category: caption(
+                    category: categoryCaption(
                       draft.entry.categoryName,
                       draft.entry.multiplier,
                     ),

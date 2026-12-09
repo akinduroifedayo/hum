@@ -94,6 +94,19 @@ const editDocuments = { kind: "action", action: "editDocuments" } as const;
 const exportAudit = { kind: "action", action: "exportAuditTrail" } as const;
 
 export const ROUTE_RULES = {
+  "GET /api/sites/:siteId/pms": read,
+  "POST /api/sites/:siteId/pms": { kind: "action", action: "buildPms" },
+  "GET /api/sites/:siteId/pms/:id": read,
+  "PATCH /api/sites/:siteId/pms/:id": { kind: "action", action: "buildPms" },
+  "POST /api/sites/:siteId/pms/:id/skip": {
+    kind: "action",
+    action: "skipPmCycle",
+  },
+  "GET /api/sites/:siteId/pm-tolerance": read,
+  "PUT /api/sites/:siteId/pm-tolerance": {
+    kind: "action",
+    action: "editSites",
+  },
   "GET /health": health,
   "GET /api/health": health,
   "GET /api/comments": { ...readAssigned, requestOwner: true },
@@ -335,6 +348,10 @@ export const ROUTE_RULES = {
   "GET /api/work-orders/:id/labour": readAssigned,
   "GET /api/work-orders/:id/cost": readAssigned,
   "GET /api/sites/:siteId/time-sheet": {
+    kind: "action",
+    action: "seeLabourCost",
+  },
+  "GET /api/sites/:siteId/time-sheet/count": {
     kind: "action",
     action: "seeLabourCost",
   },

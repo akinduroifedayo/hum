@@ -297,6 +297,8 @@ describe("the feed", () => {
     assert.equal(kindIcon("breakdown_on_the_spot"), "downtime");
     assert.equal(kindIcon("priority_one_created"), "alert");
     assert.equal(kindIcon("equipment_flagged"), "status-requested");
+    assert.equal(kindIcon("mentioned"), "at");
+    assert.equal(kindIcon("work_commented"), "comment");
   });
 
   it("folds updates to one record into `N updates`, opened in place", () => {
@@ -340,6 +342,8 @@ describe("the feed", () => {
       row({ id: "a", unread: true }),
       row({ id: "b", unread: false }),
       row({ id: "d", site_id: null }),
+      row({ id: "m", kind: "mentioned", unread: false }),
+      row({ id: "c", kind: "work_commented", unread: false }),
     ];
     assert.deepEqual(
       filterRows(here, "unread").map((r) => r.id),
@@ -347,10 +351,13 @@ describe("the feed", () => {
     );
     assert.deepEqual(
       filterRows(here, "all").map((r) => r.id),
-      ["a", "b", "d"],
+      ["a", "b", "d", "m", "c"],
     );
-    // No mention events exist yet (MENTION_KINDS is empty).
-    assert.deepEqual(filterRows(here, "mentions"), []);
+    // A comment that mentions the reader, never one that only comments.
+    assert.deepEqual(
+      filterRows(here, "mentions").map((r) => r.id),
+      ["m"],
+    );
     assert.equal(unreadCount(here), 2);
   });
 
@@ -387,6 +394,24 @@ describe("the feed", () => {
       ),
       { kind: "none" },
     );
+    const mention = row({
+      kind: "mentioned",
+      record_table: "asset",
+      record_id: "a1",
+      code: "M-304",
+      title: "Drive Motor M-304",
+    });
+    assert.deepEqual(
+      rowTarget(mention, () => true),
+      {
+        kind: "open",
+        table: "asset",
+        id: "a1",
+        code: "M-304",
+        name: "Drive Motor M-304",
+      },
+    );
+    assert.equal(rowTarget(mention, () => false).kind, "fetch");
   });
 
   it("opens a tapped push's record with its feed row's words", () => {

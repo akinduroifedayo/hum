@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { TimeCategory } from "@hum/session";
 import {
   choicesFor,
+  correctedFrom,
   currentEntry,
   durationParts,
   mayCorrectTime,
@@ -95,6 +96,47 @@ test("keeps correction history as words only", () => {
       at: "2026-12-08T11:00:00Z",
     },
   ]);
+});
+
+test("keeps a correction's original multiplier and cost only when the server sent both (rule 7)", () => {
+  const correction = {
+    id: "c1",
+    from_category: "Overtime",
+    from_category_key: "overtime",
+    to_category: "Normal",
+    reason: "Booked wrong",
+    by_name: "Sam Kim",
+    at: "2026-12-08T11:00:00Z",
+  };
+  const read = (extra: Record<string, unknown>) =>
+    timeEntries({
+      lines: [line({ corrections: [{ ...correction, ...extra }] })],
+    })?.[0]?.corrections[0];
+  const shown = read({ from_multiplier: "1.50", from_cost: "120.00" });
+  assert.equal(shown?.fromMultiplier, "1.50");
+  assert.equal(shown?.fromCost, "120.00");
+  assert.deepEqual(shown && correctedFrom(shown), {
+    category: "Overtime ×1.50",
+    amount: "120.00",
+  });
+  const noRate = read({ from_multiplier: "1.50", from_cost: null });
+  assert.deepEqual(noRate && correctedFrom(noRate), {
+    category: "Overtime ×1.50",
+    amount: null,
+  });
+  for (const extra of [{}, { from_multiplier: "1.50", from_cost: "lots" }]) {
+    const hidden = read(extra);
+    assert.equal(hidden && "fromCost" in hidden, false);
+    assert.deepEqual(hidden && correctedFrom(hidden), {
+      category: "Overtime",
+      amount: null,
+    });
+  }
+  const normal = read({ from_multiplier: "1.00", from_cost: "80.00" });
+  assert.deepEqual(normal && correctedFrom(normal), {
+    category: "Overtime",
+    amount: "80.00",
+  });
 });
 
 test("leaves out running timers and entries without a category", () => {

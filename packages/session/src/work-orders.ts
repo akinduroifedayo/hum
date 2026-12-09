@@ -17,7 +17,10 @@ import { type Media, mediaOf } from "./media.ts";
 import { isObject } from "./parse.ts";
 import { isRole, type Role } from "./roles.ts";
 import {
+  addDays,
   byScheduledDay,
+  isDay,
+  isoWeekday,
   type SiteCrew,
   type SitePerson,
   type SiteShift,
@@ -130,6 +133,16 @@ export interface WorkOrder extends WorkOrderPlan {
   finish_by: string;
   /** The readiness checks that apply, met or not (#159); none is Ready. */
   readiness: ReadinessCheck[];
+  pm?: {
+    id: string;
+    cycle_index: number;
+    due_on: string;
+    version: number;
+    tolerance_days: number;
+    on_time_from: string;
+    on_time_through: string;
+    group_key: string;
+  };
   follow_up_of?: string | null;
   /** The checklist step it was raised from, on the work order it follows up (#171). */
   follow_up_step_id?: string | null;
@@ -411,6 +424,10 @@ const hours = (v: unknown): number | null => {
   return typeof n === "number" && Number.isFinite(n) ? n : null;
 };
 
+export function pmGroupKey(assetId: string, dueOn: string) {
+  return `${assetId}:${addDays(dueOn, 1 - isoWeekday(dueOn))}`;
+}
+
 export function workOrderOf(row: unknown): WorkOrder | null {
   if (!isObject(row)) return null;
   const orderId = id(row.id);
@@ -439,11 +456,34 @@ export function workOrderOf(row: unknown): WorkOrder | null {
   )
     return null;
   const code = text(row.code);
+  const asset = id(row.asset_id);
+  const pmId = id(row.pm_id);
+  const pmDue = row.pm_due_on;
+  const pmWindow = row.pm_tolerance_days;
+  const pm =
+    asset &&
+    pmId &&
+    isDay(pmDue) &&
+    typeof row.pm_version === "number" &&
+    typeof row.pm_cycle_index === "number" &&
+    typeof pmWindow === "number"
+      ? {
+          id: pmId,
+          cycle_index: row.pm_cycle_index,
+          due_on: pmDue,
+          version: row.pm_version,
+          tolerance_days: pmWindow,
+          on_time_from: addDays(pmDue, -Math.floor(pmWindow)),
+          on_time_through: addDays(pmDue, Math.floor(pmWindow)),
+          group_key: pmGroupKey(asset, pmDue),
+        }
+      : null;
   return {
     id: orderId,
     site_id: site,
     code: code === "" ? null : code,
-    asset_id: id(row.asset_id),
+    asset_id: asset,
+    ...(pm && { pm }),
     location_id: location,
     title,
     work_type: row.work_type,

@@ -3907,6 +3907,7 @@ export const mobile = {
   "mobile.inbox.notifications.nounFlag": "Equipment flag",
   "mobile.inbox.notifications.nounDocument": "Document",
   "mobile.inbox.notifications.nounRequest": "Request",
+  "mobile.inbox.notifications.nounAsset": "Asset",
   "mobile.inbox.notifications.emptyTitle": "You’re up to date",
   "mobile.inbox.notifications.emptyBody":
     "Work assigned to you, mentions and changes to your work orders show here.",

@@ -4,6 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { createRecord, withActor } from "@hum/db";
 import { dayIn, type Role } from "@hum/session";
 import {
+  noonZone,
   PASSWORD,
   type SyncHarness,
   startSyncHarness,
@@ -46,7 +47,9 @@ async function call(who: string, method: string, path: string, body?: unknown) {
 const id = (who: string) => ids.get(who) as string;
 const minutesAgo = (n: number) =>
   new Date(Date.now() - n * 60_000).toISOString();
-const today = () => dayIn("Europe/Berlin", new Date());
+// A zone at midday, so "today" holds for the whole run (#608).
+const zone = noonZone();
+const today = () => dayIn(zone, new Date());
 
 let site: string;
 let wo: string;
@@ -58,7 +61,7 @@ before(async () => {
     tokens.set(who, (await h.signIn(id(who))).token);
   }
   ids.set("Ahmed", await h.person("Ahmed Siddiqui"));
-  const made = await h.createSite("Lakeside Plant", []);
+  const made = await h.createSite("Lakeside Plant", [], undefined, zone);
   site = made.id;
   const asset = await withActor(h.pool, h.admin, async (tx) => {
     for (const [who, [, role]] of Object.entries(staff))

@@ -264,6 +264,10 @@ export function kindIcon(
     case "equipment_flagged":
     case "flag_handled":
       return "status-requested";
+    case "mentioned":
+      return "at";
+    case "work_commented":
+      return "comment";
     default:
       return "inbox";
   }
@@ -521,8 +525,12 @@ export type RowTarget =
   /** The phone has no page for it by itself (a document). */
   | { kind: "none" };
 
-/** The records a phone opens by id: work orders and equipment flags. */
-export const OPENS_BY_ID: readonly string[] = ["work_order", "equipment_flag"];
+/** The records a phone opens by id: work orders, equipment flags and assets. */
+export const OPENS_BY_ID: readonly string[] = [
+  "work_order",
+  "equipment_flag",
+  "asset",
+];
 
 export function rowTarget(
   row: Pick<NotificationView, "record_table" | "record_id" | "code" | "title">,

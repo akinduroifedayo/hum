@@ -182,6 +182,26 @@ export function timeCategoryText(category: {
 }
 
 /**
+ * What a correction replaced, as History strikes it through (rule 8): the
+ * category with its multiplier, and its cost only where rule 7 sent it.
+ */
+export function correctedFrom(change: CategoryChange): {
+  category: string | null;
+  amount: string | null;
+} {
+  const { from_category: name, from_multiplier, from_cost } = change;
+  return {
+    category:
+      name === null
+        ? null
+        : from_multiplier === undefined
+          ? name
+          : timeCategoryText({ name, multiplier: from_multiplier }),
+    amount: from_cost ? formatMoney(from_cost) : null,
+  };
+}
+
+/**
  * Every cost line the reader may see, oldest first. Labour lines are left out
  * entirely when the reader may not see labour cost (rule 7); their hours stay
  * on the Labour tile.

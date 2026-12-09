@@ -1,9 +1,13 @@
+import { t as sessionText } from "@hum/i18n/session";
+import { t } from "@hum/i18n/web";
 import {
+  inRoleOrder,
   type LabourRateTarget,
   type LabourSetting,
   type LabourSettingInput,
   mayHere,
   type OtherCostCategoryInput,
+  roleName,
   type Session,
   type TimeCategoryInput,
 } from "@hum/session";
@@ -28,6 +32,14 @@ export function labourPermissions(
     edit: admin && online,
     export: read && data !== null && online,
   };
+}
+
+/** The roster's Role words: a member's site roles in spec order, or Guest. */
+export function rosterRole(person: LabourPerson): string {
+  if (person.guest) return t("web.labour.roleGuest");
+  return inRoleOrder(person.roles)
+    .map(roleName)
+    .join(sessionText("session.spoken.separator"));
 }
 
 export function rateDates(
@@ -119,6 +131,25 @@ export function validPeriod({
 }: Pick<TimeSheetScope, "from" | "to">): boolean {
   const distance = dayTime(to) - dayTime(from);
   return distance >= 0 && distance <= 366 * 86_400_000;
+}
+
+/** The export's entry count: a number, still counting, or unknown (failed). */
+export type ExportCount = number | "counting" | null;
+
+/**
+ * The export button's words and whether there is anything to export. An
+ * unknown count says plain Export and still exports; none keeps the scope.
+ */
+export function exportAction(count: ExportCount) {
+  return {
+    label:
+      count === null
+        ? t("web.labour.exportPlain")
+        : count === "counting"
+          ? t("web.labour.exportCounting")
+          : t("web.labour.exportEntries", { count }),
+    empty: count === 0,
+  };
 }
 
 export function calendarWeekEnding(today: string): string {
