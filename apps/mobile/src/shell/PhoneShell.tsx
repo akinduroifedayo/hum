@@ -256,8 +256,10 @@ function HeaderBar({
           },
         ]}
       >
-        <View style={[styles.avatar, { backgroundColor: colors.ctaPrimaryBg }]}>
-          <HumText type="meta" color={colors.ctaPrimaryFg} maxScale={1}>
+        <View
+          style={[styles.avatar, { backgroundColor: colors.surfaceElevated }]}
+        >
+          <HumText type="meta" color={colors.textPrimary} maxScale={1}>
             {session.person.initials}
           </HumText>
         </View>

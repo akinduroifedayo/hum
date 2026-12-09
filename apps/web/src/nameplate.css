@@ -220,11 +220,6 @@
   border-radius: var(--radius-lg);
   background: var(--bg-sheet);
 }
-.plate-tonal {
-  --btn-bg: var(--signal-focus-bg);
-  color: var(--signal-focus);
-  border-color: var(--plate-ai-border);
-}
 .plate-ai-off {
   display: grid;
   gap: var(--space-unit);
@@ -233,10 +228,15 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--signal-focus);
+  color: var(--text-primary);
   font: inherit;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .plate-link:hover {
+    text-decoration: underline;
+  }
 }
 .plate-link:focus-visible {
   outline: var(--focus-width) solid var(--focus-ring);

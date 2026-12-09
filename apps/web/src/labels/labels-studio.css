@@ -43,9 +43,15 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--signal-focus);
+  color: var(--text-primary);
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .lst-link:hover {
+    text-decoration: underline;
+  }
 }
 .lst-icon-btn {
   display: grid;
