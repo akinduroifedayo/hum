@@ -76,6 +76,20 @@ function failureOf(error: unknown, security: MailSecurity): MailSendFailure {
   return { reason: "send", code: null };
 }
 
+/**
+ * Nodemailer raises EMESSAGE after the stream only from a complete final
+ * reply that refuses the message; a dropped connection, even one ending in
+ * an unterminated "421 …", is ECONNECTION and proves nothing.
+ */
+function refusedMessage(error: unknown): boolean {
+  return (
+    !!error &&
+    typeof error === "object" &&
+    "code" in error &&
+    error.code === "EMESSAGE"
+  );
+}
+
 export type MailSmtpSender = (message: {
   settings: MailSettings;
   password: string | null;
@@ -113,21 +127,17 @@ export function createSmtpSender(
         });
       }),
     ]).catch(() => null);
-    if (signal.aborted) return { reason: "timeout", submitted: false };
+    if (signal.aborted) return { reason: "timeout", mayHaveLeft: false };
     if (!target || !isIP(target))
-      return { reason: "connect", submitted: false };
+      return { reason: "connect", mayHaveLeft: false };
 
-    // Once the server answers DATA it may queue the message at any point, so
-    // a failure from then on cannot prove the message stayed here. Reads only
-    // reply codes and the DATA command; never keeps or prints a line, which
-    // can hold the sign-in.
-    let dataSent = false;
-    let submitted = false;
-    const watch = (entry: { tnx?: unknown }, line: unknown) => {
-      if (typeof line !== "string") return;
-      if (entry.tnx === "client") dataSent ||= line === "DATA";
-      else if (entry.tnx === "server" && /^(354|2\d\d)/.test(line))
-        submitted ||= line.startsWith("354") || dataSent;
+    // The server can queue the message only once the whole stream, its
+    // final dot included, is on the wire; Nodemailer logs that at the
+    // stream's end. Reads only that marker; never keeps or prints a line,
+    // which can hold the sign-in.
+    let streamed = false;
+    const watch = (entry: { tnx?: unknown }) => {
+      streamed ||= entry.tnx === "message";
     };
     const ignore = () => {};
 
@@ -151,8 +161,8 @@ export function createSmtpSender(
       transactionLog: true,
       logger: {
         trace: ignore,
-        debug: watch,
-        info: ignore,
+        debug: ignore,
+        info: watch,
         warn: ignore,
         error: ignore,
         fatal: ignore,
@@ -175,9 +185,12 @@ export function createSmtpSender(
       });
       return result.accepted.length === 1
         ? null
-        : { reason: "send", code: null, submitted };
+        : { reason: "send", code: null, mayHaveLeft: streamed };
     } catch (error) {
-      return { ...failureOf(error, settings.security), submitted };
+      return {
+        ...failureOf(error, settings.security),
+        mayHaveLeft: streamed && !refusedMessage(error),
+      };
     } finally {
       transport.close();
     }

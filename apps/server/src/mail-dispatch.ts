@@ -141,7 +141,7 @@ export function createMailDispatcher({
             signal,
           });
         } catch {
-          failure = { reason: "send", code: null, submitted: sending };
+          failure = { reason: "send", code: null, mayHaveLeft: sending };
         }
         const retryAt = new Date(
           now().getTime() + MINUTE * Math.min(60, 2 ** (attempt_count - 1)),

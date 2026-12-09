@@ -104,17 +104,6 @@ type AttemptResult =
       retryAt: Date | null;
     };
 
-/**
- * Whether the server might have accepted the message despite this failure.
- * The stage decides, not the kind of error: before the server answered DATA
- * it never had the message, and after it only a reply code refusing the
- * message proves it was not taken. A timeout, a dropped connection or a broken
- * TLS stream after DATA can all come after the server queued it.
- */
-export function mayHaveLeft(failure: MailAttemptFailure): boolean {
-  return failure.submitted && !("code" in failure && failure.code !== null);
-}
-
 export async function finishMailAttempt(
   pool: Pool,
   siteId: string,
@@ -156,7 +145,7 @@ export async function finishMailAttempt(
         server?.host ?? null,
         server?.port ?? null,
         result.outcome === "failed" ? result.retryAt : null,
-        failure !== null && mayHaveLeft(failure),
+        failure?.mayHaveLeft ?? false,
       ],
     );
     return saved.rowCount === 1;

@@ -55,7 +55,8 @@ export type MailSendFailure =
  * once the server answered DATA, so it could hold the message before the
  * failure, whatever the failure was.
  */
-export type MailAttemptFailure = MailSendFailure & { submitted: boolean };
+/** `mayHaveLeft`: the server may have queued the message despite the failure. */
+export type MailAttemptFailure = MailSendFailure & { mayHaveLeft: boolean };
 
 type MailTestResult =
   | { outcome: "sent"; recipient: string; sent_at: string }

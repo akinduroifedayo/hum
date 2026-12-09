@@ -91,7 +91,7 @@ test("mail attempts update one site-scoped row and turn-off drops just the waiti
 
   const failure = {
     outcome: "failed" as const,
-    failure: { reason: "sign_in" as const, code: 535, submitted: false },
+    failure: { reason: "sign_in" as const, code: 535, mayHaveLeft: false },
     server: settings,
     retryAt: new Date(0),
   };
@@ -242,7 +242,7 @@ test("a claim left by a crash comes back as interrupted and is sent again (#705)
   assert.equal(
     await finishMailAttempt(appPool, site.id, id, 1, {
       outcome: "failed",
-      failure: { reason: "timeout", submitted: true },
+      failure: { reason: "timeout", mayHaveLeft: true },
       server: { host: "smtp.example.test", port: 587 },
       retryAt: new Date(0),
     }),
@@ -417,7 +417,7 @@ test("an email that may have left stays uncertain after a refused retry, so turn
     secretKey: key,
     maySend: async () => true,
     // The retry is refused at MAIL FROM.
-    send: async () => ({ reason: "sender", code: 550, submitted: false }),
+    send: async () => ({ reason: "sender", code: 550, mayHaveLeft: false }),
   });
   await dispatcher.dispatch();
   const retried = await pool.query(
@@ -501,22 +501,22 @@ async function queuedSite(
 for (const { name, failure, mayHaveLeft } of [
   {
     name: "a timed-out reply after DATA",
-    failure: { reason: "timeout", submitted: true } as const,
+    failure: { reason: "timeout", mayHaveLeft: true } as const,
     mayHaveLeft: true,
   },
   {
     name: "a dropped connection with no reply after DATA",
-    failure: { reason: "send", code: null, submitted: true } as const,
+    failure: { reason: "send", code: null, mayHaveLeft: true } as const,
     mayHaveLeft: true,
   },
   {
     name: "an explicit refusal of the message",
-    failure: { reason: "send", code: 550, submitted: true } as const,
+    failure: { reason: "send", code: 550, mayHaveLeft: false } as const,
     mayHaveLeft: false,
   },
   {
     name: "a timeout before the server took the message",
-    failure: { reason: "timeout", submitted: false } as const,
+    failure: { reason: "timeout", mayHaveLeft: false } as const,
     mayHaveLeft: false,
   },
 ]) {
@@ -556,7 +556,8 @@ for (const { name, failure, mayHaveLeft } of [
 async function brokenSmtps(
   t: { after: (fn: () => void | Promise<void>) => void },
   breakAt: "rcpt" | "end_of_data",
-  endOfData: "break" | "refuse" = "break",
+  endOfData: "break" | "refuse" | "unterminated_421" = "break",
+  dataReply = "354 end data with dot",
 ) {
   const dir = mkdtempSync(join(tmpdir(), "hum-smtps-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -607,6 +608,8 @@ async function brokenSmtps(
         queued.push(data.join("\n"));
         data = null;
         if (endOfData === "refuse") socket.write("550 refused locally\r\n");
+        else if (endOfData === "unterminated_421")
+          socket.end("421 service shutting down");
         else raw.write(brokenRecord);
       } else if (line.startsWith("EHLO ")) {
         socket.write("250 stub.example.test\r\n");
@@ -617,7 +620,7 @@ async function brokenSmtps(
         else socket.write("250 recipient accepted\r\n");
       } else if (line === "DATA") {
         data = [];
-        socket.write("354 end data with dot\r\n");
+        socket.write(`${dataReply}\r\n`);
       } else {
         socket.write("500 unrecognised fixture command\r\n");
       }
@@ -634,10 +637,27 @@ async function brokenSmtps(
   return { port: address.port, queued };
 }
 
-for (const { name, breakAt, endOfData, queued, mayHaveLeft } of [
+for (const { name, breakAt, endOfData, dataReply, queued, mayHaveLeft } of [
+  {
+    name: "an unterminated 421 after the server queued the message",
+    breakAt: "end_of_data",
+    endOfData: "unterminated_421",
+    dataReply: undefined,
+    queued: 1,
+    mayHaveLeft: true,
+  },
+  {
+    name: "a TLS error after a nonstandard 334 go-ahead to DATA",
+    breakAt: "end_of_data",
+    endOfData: "break",
+    dataReply: "334 go ahead",
+    queued: 1,
+    mayHaveLeft: true,
+  },
   {
     name: "a TLS error after the server queued the message",
     breakAt: "end_of_data",
+    dataReply: undefined,
     endOfData: "break",
     queued: 1,
     mayHaveLeft: true,
@@ -645,6 +665,7 @@ for (const { name, breakAt, endOfData, queued, mayHaveLeft } of [
   {
     name: "the same TLS error before DATA",
     breakAt: "rcpt",
+    dataReply: undefined,
     endOfData: "break",
     queued: 0,
     mayHaveLeft: false,
@@ -652,13 +673,14 @@ for (const { name, breakAt, endOfData, queued, mayHaveLeft } of [
   {
     name: "a 550 refusal of the message",
     breakAt: "end_of_data",
+    dataReply: undefined,
     endOfData: "refuse",
     queued: 1,
     mayHaveLeft: false,
   },
 ] as const) {
   test(`turn-off after ${name} over real SMTPS ${mayHaveLeft ? "keeps the failure" : "drops it as Not sent"} (#705)`, async (t) => {
-    const smtps = await brokenSmtps(t, breakAt, endOfData);
+    const smtps = await brokenSmtps(t, breakAt, endOfData, dataReply);
     const { harness, site, key, setup, row } = await queuedSite(t, {
       port: smtps.port,
       security: "tls",
