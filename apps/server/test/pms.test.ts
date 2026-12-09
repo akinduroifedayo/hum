@@ -310,9 +310,9 @@ it("sweeps at site lead time, catches a past start, and serializes two server pr
     withActor(h.appPool, h.admin, (tx) =>
       tx.client.query(
         `INSERT INTO work_order(site_id, asset_id, location_id, title, work_type,
-       urgency, priority, target_from, finish_by, pm_id, pm_cycle_index, pm_due_on, pm_version, pm_tolerance_days)
+       urgency, priority, target_from, finish_by, pm_id, pm_cycle_index, pm_due_on, pm_version, pm_version_id, pm_tolerance_days)
      SELECT site_id, asset_id, location_id, title, work_type, urgency, priority,
-       target_from, finish_by, pm_id, pm_cycle_index + 1, pm_due_on + 10, pm_version, pm_tolerance_days
+       target_from, finish_by, pm_id, pm_cycle_index + 1, pm_due_on + 10, pm_version, pm_version_id, pm_tolerance_days
      FROM work_order WHERE id=$1`,
         [order.id],
       ),

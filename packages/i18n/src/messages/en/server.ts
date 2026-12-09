@@ -23,6 +23,13 @@ export const server = {
   "server.pm.ended_on": "Cycle ended",
   "server.pm.order": "Work order",
   "server.pm.version": "PM version",
+  "server.pm.checklist": "PM checklist",
+  "server.pm.checklist_steps": {
+    one: "{count} step",
+    other: "{count} steps",
+  },
+  "server.pm.parts": "Planned parts",
+  "server.pm.no_parts": "No planned parts",
   "server.pm.outcome": "Outcome",
   "server.pm.reason": "Reason",
   "server.pm.on_time": "On time",

@@ -102,6 +102,17 @@ export const ROUTE_RULES = {
     kind: "action",
     action: "skipPmCycle",
   },
+  "GET /api/sites/:siteId/pms/:id/versions": read,
+  "GET /api/sites/:siteId/pms/:id/versions/:number": read,
+  "POST /api/sites/:siteId/pms/:id/apply": {
+    kind: "action",
+    action: "planWorkOrders",
+  },
+  "POST /api/sites/:siteId/pms/:id/checklist/apply-template": {
+    kind: "action",
+    action: "buildPms",
+  },
+  "POST /api/sites/:siteId/pms/:id/checklist/template": buildChecklists,
   "GET /api/sites/:siteId/pm-tolerance": read,
   "PUT /api/sites/:siteId/pm-tolerance": {
     kind: "action",
@@ -454,6 +465,7 @@ export const ROUTE_RULES = {
   "GET /api/assets/:id/documents": read,
   "GET /api/locations/:id/documents": read,
   "GET /api/asset-types/:id/documents": read,
+  "GET /api/pms/:id/documents": read,
   "POST /api/documents": editDocuments,
   "GET /api/documents/:id": read,
   "POST /api/documents/:id/versions": editDocuments,

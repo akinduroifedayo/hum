@@ -62,6 +62,7 @@ import {
   type HeldRoles,
   heldAt,
   heldList,
+  mayDo,
   personRoles,
   siteVisibleTo,
 } from "./access.ts";
@@ -98,12 +99,12 @@ export interface DocumentsService {
     personId: string,
     workOrderId: string,
   ): Promise<WorkOrderDocuments | DocumentError>;
-  /** A location's or asset type's own documents. */
+  /** A location's, asset type's or PM's own documents. */
   forOwner(
     personId: string,
-    kind: "location" | "asset_type",
+    kind: "location" | "asset_type" | "pm",
     id: string,
-  ): Promise<OwnerDocuments | DocumentError>;
+  ): Promise<OwnerDocuments<"location" | "asset_type" | "pm"> | DocumentError>;
   detail(personId: string, id: string): Promise<DocumentDetail | DocumentError>;
   /** A new document and its first version, to upload. The same `version_id` again answers the same. */
   create(
@@ -155,7 +156,7 @@ export interface DocumentsService {
     personId: string,
     versionId: string,
     digest: string | null,
-  ): Promise<WorkOrderDocuments | DocumentError>;
+  ): Promise<WorkOrderDocuments | DocumentDetail | DocumentError>;
   /** The Planner's Use vN before work starts (Doc rule 5). */
   useVersion(
     personId: string,
@@ -241,7 +242,7 @@ export function readNewDocument(body: unknown): NewDocument | DocumentError {
   if (!isObject(body) || !isObject(body.owner)) return { error: "bad_request" };
   const { kind, id } = body.owner;
   const file = readDocumentFile(body.file);
-  const instruction = kind === "work_order";
+  const instruction = kind === "work_order" || kind === "pm";
   const preset = body.title_preset;
   const safety = body.safety ?? false;
   if (
@@ -330,6 +331,7 @@ async function refusing<T>(work: () => Promise<T>): Promise<T | DocumentError> {
 interface Scope {
   organisation_id: string;
   site_id: string | null;
+  owner_kind?: DocumentOwnerKind;
 }
 
 /** What a person may do in a scope, and the roles behind it for the audit trail. */
@@ -366,14 +368,22 @@ async function accessIn(
     scope.site_id === null
       ? { company: person.company, site: [...person.sites.values()].flat() }
       : heldAt(person, scope.site_id);
-  return {
-    powers: documentPowers(
-      scope.site_id === null ? "organisation" : "site",
-      heldList(held),
-      person.company,
-    ),
-    held,
-  };
+  const powers = documentPowers(
+    scope.site_id === null ? "organisation" : "site",
+    heldList(held),
+    person.company,
+  );
+  if (scope.owner_kind === "pm")
+    return {
+      powers: {
+        ...powers,
+        edit: powers.edit && mayDo(held, "buildPms"),
+        use_version: false,
+        keep_on_phones: false,
+      },
+      held,
+    };
+  return { powers, held };
 }
 
 /** Stamps the role a document write acted in: an asset type's changes are the company role's. */
@@ -413,13 +423,15 @@ interface DocumentRow extends Scope {
 const OWNER_SQL = `CASE WHEN d.asset_id IS NOT NULL THEN 'asset'
                        WHEN d.location_id IS NOT NULL THEN 'location'
                        WHEN d.work_order_id IS NOT NULL THEN 'work_order'
+                       WHEN d.pm_id IS NOT NULL THEN 'pm'
                        ELSE 'asset_type' END AS owner_kind,
-  coalesce(d.asset_id, d.location_id, d.work_order_id, d.asset_type_id)::text AS owner_id,
-  coalesce(a.name, l.name, w.title, t.name) AS owner_name, l.name_message_key AS owner_name_key`;
+  coalesce(d.asset_id, d.location_id, d.work_order_id, d.pm_id, d.asset_type_id)::text AS owner_id,
+  coalesce(a.name, l.name, w.title, pm.title, t.name) AS owner_name, l.name_message_key AS owner_name_key`;
 
 const OWNER_JOINS = `LEFT JOIN asset a ON a.id = d.asset_id
   LEFT JOIN location l ON l.id = d.location_id
   LEFT JOIN work_order w ON w.id = d.work_order_id
+  LEFT JOIN pm ON pm.id = d.pm_id
   LEFT JOIN asset_type t ON t.id = d.asset_type_id`;
 
 async function documentRow(
@@ -497,7 +509,12 @@ async function maxBytes(db: Db, scope: Scope): Promise<number> {
  */
 async function summaries(
   db: Db,
-  owners: { asset: string[]; location: string[]; asset_type: string[] },
+  owners: {
+    asset: string[];
+    location: string[];
+    asset_type: string[];
+    pm?: string[];
+  },
   notesFor: (kind: DocumentOwnerKind) => boolean,
 ): Promise<DocumentSummary[]> {
   const res = await db.query<
@@ -528,9 +545,9 @@ async function summaries(
                    ORDER BY v.number DESC LIMIT 1) v ON true
      WHERE d.archived_at IS NULL AND d.deleted_at IS NULL
        AND (d.asset_id = ANY ($1::uuid[]) OR d.location_id = ANY ($2::uuid[])
-            OR d.asset_type_id = ANY ($3::uuid[]))
+            OR d.asset_type_id = ANY ($3::uuid[]) OR d.pm_id = ANY ($4::uuid[]))
      ORDER BY lower(d.title), d.created_at, d.id`,
-    [owners.asset, owners.location, owners.asset_type],
+    [owners.asset, owners.location, owners.asset_type, owners.pm ?? []],
   );
   return res.rows.map((r) => ({
     id: r.id,
@@ -666,7 +683,9 @@ async function approvalRefusal(
 
 async function partsOf(db: Db, row: VersionRow): Promise<MediaParts> {
   const res = await db.query<{ part_index: number }>(
-    "SELECT part_index FROM document_part WHERE version_id = $1 ORDER BY part_index",
+    `SELECT part_index FROM document_part
+     WHERE version_id = (SELECT coalesce(copied_from_id, id) FROM document_version WHERE id = $1)
+     ORDER BY part_index`,
     [row.id],
   );
   return {
@@ -768,6 +787,9 @@ async function ownerScope(
     work_order: `SELECT s.organisation_id, w.site_id, w.title AS name FROM work_order w
                  JOIN site s ON s.id = w.site_id
                  WHERE w.id = $1 AND w.deleted_at IS NULL AND s.deleted_at IS NULL`,
+    pm: `SELECT s.organisation_id, p.site_id, p.title AS name FROM pm p
+         JOIN site s ON s.id = p.site_id
+         WHERE p.id = $1 AND p.deleted_at IS NULL AND s.deleted_at IS NULL`,
   }[kind];
   const res = await db.query<Scope & { name: string }>(
     sql,
@@ -775,7 +797,8 @@ async function ownerScope(
       ? [id, sessionText("session.records.unplacedAssets")]
       : [id],
   );
-  return res.rows[0] ?? null;
+  const row = res.rows[0];
+  return row ? { ...row, owner_kind: kind } : null;
 }
 
 /** An asset's places its documents come from, with its scope. */
@@ -1015,6 +1038,7 @@ export function createDocumentsService({
           asset: [],
           location: kind === "location" ? [id] : [],
           asset_type: kind === "asset_type" ? [id] : [],
+          pm: kind === "pm" ? [id] : [],
         },
         () => access.powers.edit,
       );
@@ -1067,7 +1091,9 @@ export function createDocumentsService({
             site_id: scope.site_id,
             [`${input.owner.kind}_id`]: input.owner.id,
             kind:
-              input.owner.kind === "work_order" ? "instruction" : "technical",
+              input.owner.kind === "work_order" || input.owner.kind === "pm"
+                ? "instruction"
+                : "technical",
             safety: input.safety,
             title: input.title.trim(),
             title_message_key: input.title_preset
@@ -1212,8 +1238,8 @@ export function createDocumentsService({
         `SELECT substring(p.data
                   FROM (greatest($2::bigint - p.part_index::bigint * v.part_size, 0) + 1)::int
                   FOR ($3::bigint - greatest($2::bigint, p.part_index::bigint * v.part_size) + 1)::int) AS chunk
-         FROM document_part p JOIN document_version v ON v.id = p.version_id
-         WHERE p.version_id = $1
+         FROM document_version v JOIN document_part p ON p.version_id = coalesce(v.copied_from_id, v.id)
+         WHERE v.id = $1
            AND p.part_index BETWEEN $2::bigint / v.part_size AND $3::bigint / v.part_size
          ORDER BY p.part_index`,
         [versionId, start, end],
@@ -1301,18 +1327,21 @@ export function createDocumentsService({
             const refused = await approvalRefusal(tx.client, version, digest);
             if (refused) return { error: refused } as const;
           }
+          const pm = found.row.safety && found.row.owner_kind === "pm";
           const order =
             found.row.safety && found.row.owner_kind === "work_order"
               ? await workOrderRow(tx.client, found.row.owner_id)
               : null;
-          if (!order) return { error: "document_not_safety" } as const;
+          if (!order && !pm) return { error: "document_not_safety" } as const;
           if (!version.approved_at) {
             await actAs(tx, found.access.held, "approveSafetyProcedure");
             await updateRecord(tx, "document_version", versionId, {
               approved_at: new Date(),
             });
           }
-          return workOrderAnswer(tx.client, personId, order, found.access);
+          return order
+            ? workOrderAnswer(tx.client, personId, order, found.access)
+            : readDetail(tx.client, found.row, found.access);
         }),
       );
     },
@@ -1320,12 +1349,7 @@ export function createDocumentsService({
     async useVersion(personId, workOrderId, documentId, input) {
       return refusing(() =>
         withActor(pool, personId, async (tx) => {
-          const found = await opened(
-            tx.client,
-            personId,
-            documentId,
-            "FOR UPDATE OF d",
-          );
+          const found = await opened(tx.client, personId, documentId);
           if (
             found?.row.owner_kind !== "work_order" ||
             found.row.owner_id !== workOrderId
@@ -1333,16 +1357,22 @@ export function createDocumentsService({
             return { error: "not_found" } as const;
           if (!found.access.powers.use_version)
             return { error: "not_allowed" } as const;
-          // The trigger takes the same lock, so work can't start in between.
+          // PM apply also locks the work order before its instructions.
           await tx.client.query(
             "SELECT 1 FROM work_order WHERE id = $1 FOR SHARE",
             [workOrderId],
           );
           const order = await workOrderRow(tx.client, workOrderId);
           if (!order) return { error: "not_found" } as const;
+          const document = await documentRow(
+            tx.client,
+            documentId,
+            "FOR UPDATE OF d",
+          );
+          if (!document) return { error: "not_found" } as const;
           const answer = () =>
             workOrderAnswer(tx.client, personId, order, found.access);
-          const issued = found.row.issued_version_id;
+          const issued = document.issued_version_id;
           if (issued === input.version_id) return answer();
           if (issued !== input.seen)
             return { error: "work_order_changed" } as const;
