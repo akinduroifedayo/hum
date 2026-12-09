@@ -55,19 +55,11 @@
   gap: 6px;
   min-width: 0;
 }
-.co-label {
-  display: block;
-  padding: 0;
-  color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
 .co-required {
   font-weight: 600;
 }
-.co-label.is-invalid,
-.co-label.is-invalid .co-required {
+.hum-label.is-invalid,
+.hum-label.is-invalid .co-required {
   color: var(--signal-redline-text);
 }
 .co-help {

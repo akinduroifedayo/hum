@@ -155,7 +155,10 @@ export function PushModeSection({
             dispatch({ kind: "cancel" });
           }}
         >
-          <h2 id="notif-push-off-title" className="notif-push-dialog-title">
+          <h2
+            id="notif-push-off-title"
+            className="hum-type-title-section notif-push-dialog-title"
+          >
             {words.offTitle}
           </h2>
           <p id="notif-push-off-body" className="notif-push-dialog-body">

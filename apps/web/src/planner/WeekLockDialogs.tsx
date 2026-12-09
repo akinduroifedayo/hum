@@ -1,10 +1,5 @@
-import {
-  type FormEvent,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type FormEvent, type ReactNode, useRef, useState } from "react";
+import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 import { weekCopy as words } from "../week-copy.ts";
@@ -25,10 +20,7 @@ function WeekDialog({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useModalDialog(ref);
   return (
     <dialog
       ref={ref}
@@ -82,7 +74,7 @@ export function LockWeekDialog({
       busy={sending === "sending"}
       onClose={onClose}
     >
-      <h2 id="wk-lock-title" className="wk-dialog-title">
+      <h2 id="wk-lock-title" className="hum-type-title-section wk-dialog-title">
         {words.lockTitle(preview.weekNumber)}
       </h2>
       <ul className="wk-preview">
@@ -167,12 +159,15 @@ export function UnlockWeekDialog({
       onClose={onClose}
     >
       <form onSubmit={submit}>
-        <h2 id="wk-unlock-title" className="wk-dialog-title">
+        <h2
+          id="wk-unlock-title"
+          className="hum-type-title-section wk-dialog-title"
+        >
           {words.unlockTitle(weekNumber)}
         </h2>
         <p className="wk-dialog-body">{words.unlockBody(lockedAt)}</p>
         <label className="hum-field wk-reason">
-          <span className="hum-field-label">{words.reasonLabel}</span>
+          <span className="hum-label">{words.reasonLabel}</span>
           <textarea
             className="hum-input wk-textarea"
             value={reason}

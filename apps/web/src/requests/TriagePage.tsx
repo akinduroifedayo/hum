@@ -1047,7 +1047,7 @@ function RequestSheet({
             )}
           </Row>
           <fieldset className="wo-fieldset">
-            <legend className="at-label">{words.urgency}</legend>
+            <legend className="hum-label">{words.urgency}</legend>
             <div className="wo-urgency">
               {urgencies.map((u) => (
                 <label key={u} className="wo-urgency-row">
@@ -1158,7 +1158,7 @@ function RequestSheet({
             ).map(([label, rows]) =>
               rows.length === 0 ? null : (
                 <div key={label} className="wo-urgency">
-                  <p className="at-label">{label}</p>
+                  <p className="hum-label">{label}</p>
                   {rows.map((w) => (
                     <label key={w.id} className="wo-urgency-row">
                       <input

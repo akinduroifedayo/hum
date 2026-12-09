@@ -466,6 +466,7 @@ export function CommentComposer({
   const [failure, setFailure] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [id] = useState(() => crypto.randomUUID());
+  const fieldId = useId();
   const text = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const ref = thread.ref;
@@ -571,8 +572,13 @@ export function CommentComposer({
           )}
         </p>
       ) : null}
+      <label htmlFor={fieldId} className="hum-label">
+        {t("web.comments.label")}
+      </label>
       <textarea
         ref={text}
+        id={fieldId}
+        className="hum-input"
         value={body}
         onChange={(event) =>
           change(event.target.value, event.target.selectionStart)
@@ -585,7 +591,6 @@ export function CommentComposer({
           }
         }}
         readOnly={busy || saved}
-        aria-label={t("web.comments.write")}
         placeholder={t("web.comments.write")}
       />
       {candidate && picks.length ? (
@@ -711,7 +716,7 @@ export function CommentComposer({
         {edit ? (
           <button
             type="button"
-            className="audit-link"
+            className="hum-btn hum-btn--secondary"
             onClick={closeEdit}
             disabled={busy}
           >
