@@ -332,6 +332,35 @@ describe("one phone sheet header (#655)", () => {
     assert.match(sheetHeader, /type="title-section"/);
   });
 
+  it("sets an Android full-screen sheet's × at the top app bar inset, not the screen margin", () => {
+    const bar = (layout as Record<string, unknown>).androidTopBar;
+    // Material 3: a 24dp icon in a 48dp target 4dp from the edge, the title
+    // on the 72dp keyline.
+    assert.deepEqual(bar, { edge: 4, target: 48, icon: 24, keyline: 72 });
+    const ui = source(OWNER);
+    const header = ui.slice(
+      ui.indexOf("export function SheetHeader("),
+      ui.indexOf("\n}\n", ui.indexOf("export function SheetHeader(")),
+    );
+    const android = header.slice(0, header.indexOf("const large"));
+    // The shared header owns the inset: it comes after the caller's style,
+    // so a screen's own margin can't push the × in.
+    assert.match(android, /style,\s*styles\.sheetHeaderAndroid\]/);
+    const styleOf = (name: string) => {
+      const at = ui.indexOf(`  ${name}: {`);
+      return ui.slice(at, ui.indexOf("},", at));
+    };
+    assert.match(
+      styleOf("sheetHeaderAndroid"),
+      /paddingLeft: androidTopBar\.edge/,
+    );
+    assert.match(
+      styleOf("sheetHeaderAndroid"),
+      /gap: androidTopBar\.keyline - androidTopBar\.edge - androidTopBar\.target/,
+    );
+    assert.match(styleOf("barIcon"), /width: androidTopBar\.target/);
+  });
+
   it("names the Cancel work order sheet's dismiss Close on iPhone, Cancel elsewhere", () => {
     const file = "work-orders/WorkOrdersScreen.tsx";
     const text = source(file);

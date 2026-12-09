@@ -6,6 +6,17 @@ import {
   spacing,
 } from "@hum/tokens";
 
+/**
+ * The Material 3 top app bar's leading inset (#655): a 24dp icon in a 48dp
+ * target, 4dp from the edge, the title on the 72dp keyline.
+ */
+export const androidTopBar = {
+  edge: 4,
+  target: 48,
+  icon: 24,
+  keyline: 72,
+} as const;
+
 export const touchTarget: Readonly<
   Record<NativePlatform, { size: number; gap: number }>
 > = {

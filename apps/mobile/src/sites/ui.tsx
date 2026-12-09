@@ -11,6 +11,7 @@ import { TextButton } from "../auth/ui";
 import { useSafeWidth, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import {
+  androidTopBar,
   barText,
   chevronOnly,
   frostedBack,
@@ -381,7 +382,7 @@ export function SheetHeader({
   );
   if (fullScreen && platform !== "ios")
     return (
-      <View style={[styles.sheetHeader, styles.sheetHeaderAndroid, style]}>
+      <View style={[styles.sheetHeader, style, styles.sheetHeaderAndroid]}>
         <SheetDismiss cancel={cancel} close={close} onPress={onClose} />
         {heading}
       </View>
@@ -584,8 +585,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   barIcon: {
-    width: 48,
-    height: 48,
+    width: androidTopBar.target,
+    height: androidTopBar.target,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -619,7 +620,11 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     gap: 0,
   },
-  sheetHeaderAndroid: { justifyContent: "flex-start" },
+  sheetHeaderAndroid: {
+    justifyContent: "flex-start",
+    paddingLeft: androidTopBar.edge,
+    gap: androidTopBar.keyline - androidTopBar.edge - androidTopBar.target,
+  },
   sheetHeaderTitle: { flexShrink: 1, alignSelf: "stretch" },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   top: { alignItems: "flex-start" },
