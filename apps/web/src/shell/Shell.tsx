@@ -1275,7 +1275,11 @@ export function Shell({
       sync={
         reviewCount > 0 ? { kind: "needs_review", count: reviewCount } : sync
       }
-      onReview={mayInbox ? () => leavePage(() => openInbox(null)) : undefined}
+      onReview={
+        mayInbox
+          ? () => guard(() => leavePage(() => openInbox(null)))
+          : undefined
+      }
       online={sites.online}
       siteName={site.name}
       layout={layout}
