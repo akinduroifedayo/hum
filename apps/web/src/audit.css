@@ -1081,9 +1081,8 @@ dl.audit-export-summary > div {
   margin-bottom: var(--space-md);
 }
 /* Compact person page: Activity sits outside .person-page, so it takes the
-   same gutter and width cap here (#760). */
+   same gutter here (#760). Compact has no width cap, like .person-page. */
 .people-body > .audit-record-section {
-  max-width: calc(var(--people-detail-max) - 2 * var(--people-gutter));
   margin-inline: var(--people-gutter);
 }
 

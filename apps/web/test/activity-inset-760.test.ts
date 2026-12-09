@@ -33,12 +33,17 @@ test("compact person Activity uses the person page gutter", () => {
   assert.equal(section["margin-inline"], "var(--people-gutter)");
 });
 
-test("compact person Activity is no wider than the person page content", () => {
-  const section = declarations(".people-body > .audit-record-section");
+test("compact person Activity spans the uncapped compact person page", () => {
+  // Compact lifts the person page cap; Activity must not keep one or it ends
+  // short of the page at 800-1279 px (Ink, #772 review).
   assert.equal(
-    section["max-width"],
-    "calc(var(--people-detail-max) - 2 * var(--people-gutter))",
+    declarations(
+      ".is-compact :is(.person-page, .person-added, .add-person, .people-offline)",
+    )["max-width"],
+    "none",
   );
+  const section = declarations(".people-body > .audit-record-section");
+  assert.equal(section["max-width"], undefined);
 });
 
 test("the site panel keeps its own 16px Activity inset", () => {
