@@ -125,6 +125,12 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M12 9.5v4.5M12 17v.01" />
     </>
   ),
+  "not-scored": (
+    <>
+      <path d="M10.3 4.4 2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.7 4.4a2 2 0 0 0-3.4 0Z" />
+      <path d="M10 10.25a2 2 0 1 1 2.75 1.85c-.5.2-.75.6-.75 1.15v.5M12 17v.01" />
+    </>
+  ),
   lock: (
     <>
       <rect x="5" y="10.5" width="14" height="10" rx="2" />
@@ -471,12 +477,78 @@ const paths: Record<IconId, ReactNode> = {
     </>
   ),
   comment: <path d="M5 5h14v11H9l-4 3zM8 9h8M8 12h6" />,
+
+  // Navigation icons, copied from their brand/icons files (#678).
+  "pm-schedule": (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 9.5h18M8 3v4M16 3v4" />
+      <path d="M15.2 15.6a3.2 3.2 0 1 1-.9-2.6" />
+      <path d="M14.6 11.6v1.8h1.8" />
+    </>
+  ),
+  asset: (
+    <>
+      <circle cx="8" cy="11.5" r="5.5" />
+      <circle cx="8" cy="11.5" r="1.6" />
+      <path d="M13.5 7.5h6.5a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-6.5M16.5 7.5v9" />
+      <path d="M2.5 20.5h19M5 17v3.5M19 17v3.5" />
+    </>
+  ),
+  reports: (
+    <>
+      <path d="M3.5 20.5h17M7 17v-5M12 17V6.5M17 17v-7.5" />
+    </>
+  ),
+  today: (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 9.5h18M8 3v4M16 3v4" />
+      <rect x="7" y="12.75" width="4.5" height="4.5" rx="1" />
+    </>
+  ),
+  inbox: (
+    <>
+      <path d="M3.5 13.5 5.9 5.6A1.5 1.5 0 0 1 7.3 4.5h9.4a1.5 1.5 0 0 1 1.4 1.1l2.4 7.9" />
+      <path d="M3.5 13.5v5a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5h-5a3.5 3.5 0 0 1-7 0Z" />
+    </>
+  ),
+  manage: (
+    <>
+      <path d="M10.34 5.2L10.66 3.1L13.34 3.1L13.66 5.2L15.63 6.02L17.34 4.76L19.24 6.66L17.98 8.37L18.8 10.34L20.9 10.66L20.9 13.34L18.8 13.66L17.98 15.63L19.24 17.34L17.34 19.24L15.63 17.98L13.66 18.8L13.34 20.9L10.66 20.9L10.34 18.8L8.37 17.98L6.66 19.24L4.76 17.34L6.02 15.63L5.2 13.66L3.1 13.34L3.1 10.66L5.2 10.34L6.02 8.37L4.76 6.66L6.66 4.76L8.37 6.02Z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  notifications: (
+    <>
+      <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z" />
+      <path d="M10 21.25h4" />
+    </>
+  ),
 };
 
 /** Kit icons drawn at the heavier stroke (DESIGN.md, Notifications #409; brand/icons). */
-const heavy = new Set<IconId>(["bell", "downtime", "at"]);
+const heavy = new Set<IconId>([
+  "bell",
+  "notifications",
+  "downtime",
+  "at",
+  "not-scored",
+]);
 
-export function Icon({ id, size = 18 }: { id: IconId; size?: number }) {
+/** Every navigation icon, on the dock and the phone tab bar, draws at 1.75 (#678). */
+export const NAV_STROKE = 1.75;
+
+export function Icon({
+  id,
+  size = 18,
+  stroke,
+}: {
+  id: IconId;
+  size?: number;
+  /** Overrides the icon's own stroke; navigation passes NAV_STROKE. */
+  stroke?: number;
+}) {
   return (
     <svg
       className="shell-icon"
@@ -485,7 +557,9 @@ export function Icon({ id, size = 18 }: { id: IconId; size?: number }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={id.startsWith("status-") || heavy.has(id) ? 1.75 : 1.5}
+      strokeWidth={
+        stroke ?? (id.startsWith("status-") || heavy.has(id) ? 1.75 : 1.5)
+      }
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

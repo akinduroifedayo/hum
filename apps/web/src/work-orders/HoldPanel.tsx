@@ -9,6 +9,7 @@ import {
   type TimeEntryInput,
   type WorkOrder,
 } from "@hum/session";
+import { iconSize } from "@hum/tokens";
 import {
   type FormEvent,
   type ReactNode,
@@ -131,7 +132,7 @@ export function TimeWorkedStrip({
               <button
                 ref={startButtonRef}
                 type="button"
-                className="hum-btn hum-btn--primary"
+                className="hum-btn hum-btn--secondary"
                 disabled={!online || busy || Boolean(startGuarded)}
                 onClick={onStartTimer}
               >
@@ -189,7 +190,10 @@ export function TimeWorkedStrip({
                   ) : null}
                 </span>
                 {person.running ? (
-                  <span className="wo-pill is-cobalt">{words.running}</span>
+                  <span className="wo-pill is-active">
+                    <Icon id="timer" size={iconSize.compact} />
+                    {words.running}
+                  </span>
                 ) : (
                   <span className="wo-time-state">{words.stopped}</span>
                 )}
@@ -298,7 +302,9 @@ export function PutOnHoldDialog({
           ) : null}
 
           <fieldset className="wo-hold-reasons-fieldset">
-            <legend className="wo-field-label">{words.reasonLegend}</legend>
+            <legend className="hum-label wo-field-label">
+              {words.reasonLegend}
+            </legend>
             <div className="wo-hold-reason-options" role="radiogroup">
               {reasons.map((r) => {
                 const checked = reasonKey === r.key;
@@ -326,15 +332,15 @@ export function PutOnHoldDialog({
               })}
             </div>
             {reasonError ? (
-              <p className="wo-field-error" role="alert">
+              <p className="hum-field-error" role="alert">
                 {reasonError}
               </p>
             ) : null}
-            <p className="wo-field-help">{words.reasonListNote(siteName)}</p>
+            <p className="hum-field-help">{words.reasonListNote(siteName)}</p>
           </fieldset>
 
           <div className="wo-hold-note-field">
-            <label htmlFor={noteId} className="wo-hold-note-label">
+            <label htmlFor={noteId} className="hum-label">
               {words.noteLabel}
             </label>
             <textarea
@@ -350,7 +356,7 @@ export function PutOnHoldDialog({
               }}
             />
             {noteError ? (
-              <p className="wo-field-error" role="alert">
+              <p className="hum-field-error" role="alert">
                 {noteError}
               </p>
             ) : null}
@@ -540,7 +546,9 @@ export function TimeEntryDialog({
             <>
               <div className="wo-time-inputs">
                 <div className="wo-time-field">
-                  <label htmlFor={hoursId}>{words.hoursLabel}</label>
+                  <label htmlFor={hoursId} className="hum-label">
+                    {words.hoursLabel}
+                  </label>
                   <input
                     id={hoursId}
                     ref={hoursInput}
@@ -568,7 +576,9 @@ export function TimeEntryDialog({
                   ) : null}
                 </div>
                 <div className="wo-time-field">
-                  <label htmlFor={minutesId}>{words.minutesLabel}</label>
+                  <label htmlFor={minutesId} className="hum-label">
+                    {words.minutesLabel}
+                  </label>
                   <input
                     id={minutesId}
                     ref={minutesInput}

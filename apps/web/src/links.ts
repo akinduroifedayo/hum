@@ -40,6 +40,28 @@ export function linkUrl(origin: string, link: IssuedLink): string {
   return `${origin}/${link.kind}/${link.token}`;
 }
 
+/**
+ * Where an email's link asks the signed-in web app to go (#413, rule 8):
+ * `?notification=<id>` opens that notification's record the way its inbox
+ * row does, and `?page=notification-settings` opens the person's settings.
+ */
+export type EmailLink =
+  | { kind: "notification"; id: string }
+  | { kind: "notification-settings" };
+
+const NOTIFICATION_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function emailLink(search: string): EmailLink | null {
+  const query = new URLSearchParams(search);
+  const id = query.get("notification");
+  if (id !== null)
+    return NOTIFICATION_ID.test(id) ? { kind: "notification", id } : null;
+  return query.get("page") === "notification-settings"
+    ? { kind: "notification-settings" }
+    : null;
+}
+
 export type LinkFailure = api.Failure<LinkError>;
 
 export type LinkResult<T> = api.Result<T, LinkError>;

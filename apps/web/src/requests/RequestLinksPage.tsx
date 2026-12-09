@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { Field, SheetNote } from "../auth/Field.tsx";
 import type { RequestLinksApi } from "../request-links-api.ts";
 import { requestLinksCopy as words } from "../request-links-copy.ts";
@@ -724,69 +725,58 @@ function Confirm({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
-  const titleId = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    const returnTo =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    if (dialog && !dialog.open) dialog.showModal();
-    return () => returnTo?.focus();
-  }, []);
   useLayoutEffect(() => {
     if (!busy && error) confirmRef.current?.focus();
   }, [busy, error]);
   return (
-    <dialog
-      ref={ref}
-      className={
-        destructive
-          ? "lbl-code req-confirm req-sign-in-off"
-          : "lbl-code req-confirm"
-      }
-      aria-labelledby={titleId}
-      onCancel={(event) => {
+    <Modal
+      width={480}
+      className={destructive ? "req-confirm req-sign-in-off" : "req-confirm"}
+      title={title}
+      intro={body}
+      busy={busy}
+      onClose={onCancel}
+      onSubmit={(event) => {
         event.preventDefault();
-        if (!busy) onCancel();
+        if (!busy) onConfirm();
       }}
-    >
-      <h2 id={titleId} className="hum-type-title-section">
-        {title}
-      </h2>
-      <p className="hum-type-body">{body}</p>
-      {error ? (
-        <p className="hum-field-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      <div className="lbl-code-actions">
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          disabled={busy}
-          onClick={onCancel}
-        >
-          {cancel}
-        </button>
-        <button
-          ref={confirmRef}
-          type="button"
-          className={
-            destructive ? "hum-btn is-destructive" : "hum-btn hum-btn--primary"
-          }
-          aria-busy={busy}
-          disabled={busy}
-          onClick={onConfirm}
-        >
-          {busy && destructive ? (
-            <span className="hum-spinner" aria-hidden="true" />
-          ) : null}
-          {confirm}
-        </button>
-      </div>
-    </dialog>
+      body={
+        error ? (
+          <p className="hum-field-error" role="alert">
+            {error}
+          </p>
+        ) : null
+      }
+      note={null}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            {cancel}
+          </button>
+          <button
+            ref={confirmRef}
+            type="submit"
+            className={
+              destructive
+                ? "hum-btn is-destructive"
+                : "hum-btn hum-btn--primary"
+            }
+            aria-busy={busy}
+            disabled={busy}
+          >
+            {busy && destructive ? (
+              <span className="hum-spinner" aria-hidden="true" />
+            ) : null}
+            {confirm}
+          </button>
+        </>
+      }
+    />
   );
 }

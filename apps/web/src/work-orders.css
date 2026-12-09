@@ -1688,7 +1688,7 @@ td.wo-muted {
 .triage-chip {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
+  min-height: 36px;
   padding: 0 var(--space-md);
   border: 0;
   border-radius: var(--radius-pill);
@@ -2041,14 +2041,14 @@ td.wo-muted {
 .wo-hold-note-field,
 .wo-time-field {
   display: grid;
-  gap: var(--space-sm);
+  gap: 6px;
 }
 
-.wo-hold-note-label,
-.wo-time-field > label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-primary);
+/* The error's paragraph margin would add 12px to the 6px stack (L1572). */
+.wo-hold-reasons-fieldset > .hum-field-error,
+.wo-hold-note-field > .hum-field-error,
+.wo-time-field > .hum-field-error {
+  margin: 0;
 }
 
 .wo-hold-note-input {
@@ -2065,7 +2065,13 @@ td.wo-muted {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+}
+
+/* A rendered legend is not a flex item, so the gap never reaches it. */
+.wo-hold-reasons-fieldset > legend {
+  margin: 0 0 6px;
+  padding: 0;
 }
 
 .wo-hold-reason-options {

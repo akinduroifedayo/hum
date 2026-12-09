@@ -61,10 +61,6 @@ const glyphs = {
       { d: "M5 8.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5M10 12.5h4" },
     ],
   },
-  today: {
-    strokeWidth: 1.8,
-    shapes: [{ rect: [4, 3, 16, 18, 2] }, { d: "M8 8h8M8 12h8M8 16h5" }],
-  },
   assets: {
     strokeWidth: 1.85,
     shapes: [
@@ -89,18 +85,6 @@ const glyphs = {
       { d: "M8.5 9v14M13 9v14M17.5 9v14", muted: true, strokeWidth: 1.4 },
       { d: "M22 13h4.5v6H22M26.5 16H29" },
     ],
-  },
-  parts: {
-    strokeWidth: 1.8,
-    shapes: [
-      {
-        d: "M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z",
-      },
-    ],
-  },
-  inbox: {
-    strokeWidth: 1.8,
-    shapes: [{ rect: [3, 5, 18, 14, 2] }, { d: "m3 8 9 6 9-6" }],
   },
   scan: {
     strokeWidth: 1.8,
@@ -381,6 +365,20 @@ const glyphs = {
       },
     ],
   },
+  power: { shapes: [{ d: "M12 3v8M6.5 6a8 8 0 1 0 11 0" }] },
+  "pause-circle": {
+    shapes: [{ circle: [12, 12, 9] }, { d: "M9.5 9v6M14.5 9v6" }],
+  },
+  // Criticality not scored, as on the web (DESIGN.md › Criticality chip, #674).
+  "not-scored": {
+    strokeWidth: 1.75,
+    shapes: [
+      {
+        d: "M10.3 4.4 2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.7 4.4a2 2 0 0 0-3.4 0Z",
+      },
+      { d: "M10 10.25a2 2 0 1 1 2.75 1.85c-.5.2-.75.6-.75 1.15v.5M12 17v.01" },
+    ],
+  },
   play: { shapes: [{ d: "M8 5.5v13l10.5-6.5z", fill: true }] },
   pause: {
     shapes: [
@@ -397,13 +395,6 @@ const glyphs = {
     shapes: [
       { circle: [12, 13.5, 7.5] },
       { d: "M12 13.5V9.75M10 2.75h4M18.25 6.75l1.25-1.25" },
-    ],
-  },
-  part: {
-    strokeWidth: 1.75,
-    shapes: [
-      { d: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9Z" },
-      { circle: [12, 12, 3] },
     ],
   },
   "machine-access": {

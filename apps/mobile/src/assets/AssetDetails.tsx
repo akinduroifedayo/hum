@@ -28,6 +28,7 @@ import { type Pill, stateTag } from "../locations/view.ts";
 import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
+import { AssetStatePill } from "./AssetStatePill";
 import {
   assetRefusal,
   assetCopy as copy,
@@ -215,7 +216,7 @@ export function AssetDetails({
               {asset.sync === "saved_on_device" || asset.sync === "queued" ? (
                 <Tag label={rowPill[asset.sync]} />
               ) : null}
-              <Tag label={assetStateLabels[asset.state]} />
+              <AssetStatePill state={asset.state} />
               {asset.downtime?.restarted_at === null ? <StoppedSignal /> : null}
             </View>
           }
@@ -273,7 +274,8 @@ export function AssetDetails({
           ))}
         </Section>
       ) : null}
-      {cost ? <Section bare>{cost}</Section> : null}
+      {/* The roll-up draws its own section; no card around its tiles. */}
+      {cost ?? null}
       <Section title={copy.place}>
         <InfoRow
           label={copy.location}

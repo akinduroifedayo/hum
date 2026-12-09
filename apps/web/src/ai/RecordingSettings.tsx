@@ -12,6 +12,7 @@ import {
 } from "@hum/session";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { aiCopy } from "../ai-copy.ts";
+import { recordingSettingsDirty } from "../ai-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { SitesApi } from "../sites-api.ts";
 
@@ -31,6 +32,7 @@ export function RecordingSettings({
   notify,
   onRefused,
   onSignedOut,
+  onDirty,
 }: {
   sitesApi: SitesApi;
   siteId: string;
@@ -39,6 +41,7 @@ export function RecordingSettings({
   notify: (message: string, done?: boolean) => void;
   onRefused: () => void;
   onSignedOut: () => void;
+  onDirty: (dirty: boolean) => void;
 }) {
   const base = useId();
   const [saved, setSaved] = useState<SiteMediaSettings | null>(null);
@@ -81,8 +84,11 @@ export function RecordingSettings({
   useEffect(read, [read]);
 
   const built = saved && draft ? recordingChanges(draft, saved) : null;
-  const dirty =
-    built !== null && (!built.ok || Object.keys(built.changes).length > 0);
+  const dirty = recordingSettingsDirty(saved, draft);
+  useEffect(() => {
+    onDirty(dirty);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
 
   const edit = (next: RecordingDraft) => {
     setDraft(next);

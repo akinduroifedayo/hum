@@ -29,6 +29,7 @@ import { createLabourApi, type SiteLabour } from "../labour-api.ts";
 import {
   calendarWeekEnding,
   categoryInput,
+  draftChanged,
   exportAction,
   labourInput,
   labourPermissions,
@@ -167,6 +168,7 @@ export function LabourSettingsPage({
   online,
   locale,
   onManage,
+  onDirty,
   onAccessChange,
 }: {
   session: Session;
@@ -175,9 +177,20 @@ export function LabourSettingsPage({
   online: boolean;
   locale: string;
   onManage: () => void;
+  /** An open edit or export with changed values; the Shell asks before leaving (#669). */
+  onDirty: (dirty: boolean) => void;
   onAccessChange: () => void;
 }) {
   const site = currentSite(session);
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    onDirty(dirty);
+    if (!dirty) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
   const [saved, setSaved] = useState<SiteLabour | null>(null);
   const [other, setOther] = useState<OtherCostCategories | null>(null);
   const [loadIssue, setLoadIssue] = useState<string | null>(null);
@@ -806,6 +819,7 @@ export function LabourSettingsPage({
             if (exports.start(selection)) closeExport("press");
           }}
           onRefused={exports.loseAccess}
+          onDirty={setDirty}
         />
       ) : data && draft && draft.kind !== "export" && admin ? (
         <LabourDialog
@@ -832,6 +846,7 @@ export function LabourSettingsPage({
           }}
           onRefused={refusal}
           reload={draft.kind === "other" ? loadOther : reload}
+          onDirty={setDirty}
         />
       ) : null}
     </section>
@@ -852,6 +867,7 @@ function LabourDialog({
   onOtherSaved,
   onRefused,
   reload,
+  onDirty,
 }: {
   initial: Exclude<Draft, { kind: "export" }>;
   data: SiteLabour;
@@ -866,8 +882,14 @@ function LabourDialog({
   onOtherSaved: (data: OtherCostCategories) => void;
   onRefused: (code: string) => void;
   reload: () => Promise<boolean>;
+  onDirty: (dirty: boolean) => void;
 }) {
   const [draft, setDraft] = useState(initial);
+  const dirty = draftChanged(initial, draft);
+  useEffect(() => {
+    onDirty(dirty);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
   const [openedSnapshot] = useState(() => ({ setting: data.setting, other }));
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
@@ -1173,6 +1195,7 @@ function TimeSheetExportDialog({
   onClose,
   onSubmit,
   onRefused,
+  onDirty,
 }: {
   initial: TimeSheetSelection;
   data: SiteLabour;
@@ -1184,8 +1207,14 @@ function TimeSheetExportDialog({
   onClose: () => void;
   onSubmit: (selection: TimeSheetSelection) => void;
   onRefused: () => void;
+  onDirty: (dirty: boolean) => void;
 }) {
   const [selection, select] = useState(initial);
+  const dirty = draftChanged(initial, selection);
+  useEffect(() => {
+    onDirty(dirty);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
   const { from, to, people } = selection;
   const person =
     people === "everyone" ? null : people.length === 1 ? people[0] : undefined;

@@ -28,6 +28,8 @@ export const checklistCopy = {
   unit: t("web.checklist-copy.checklistCopy.unit"),
   unitPlaceholder: "mm/s",
   optional: t("web.checklist-copy.checklistCopy.optional"),
+  optionalLabel: (label: string) =>
+    t("web.checklist-copy.checklistCopy.optionalLabel", { label }),
   saveStep: t("web.checklist-copy.checklistCopy.saveStep"),
   saving: t("web.checklist-copy.checklistCopy.saving"),
   cancel: t("web.checklist-copy.checklistCopy.cancel"),

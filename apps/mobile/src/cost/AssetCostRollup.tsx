@@ -1,11 +1,12 @@
 import { t } from "@hum/i18n/mobile";
 import { spokenParts } from "@hum/session";
+import { spacing } from "@hum/tokens";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import { Tabs } from "../asset-types/ui";
+import { Section, Tabs } from "../asset-types/ui";
 import { TextButton } from "../auth/ui";
 import { Icon } from "../shell/icons";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import type { CostApi, RollupState } from "./api.ts";
 import { CostReadout } from "./CostReadout";
 import { type CostLine, scopeKey } from "./model.ts";
@@ -290,34 +291,32 @@ export function AssetCostRollup({
             </HumText>
           ) : (
             <>
-              <HumText
-                type="meta"
-                accessibilityRole="header"
-                color={colors.textSecondary}
-              >
-                {t("mobile.cost.rollup.newestFirst", {
+              {/* One shared inset section: the roll-up has no days. */}
+              <Section
+                title={t("mobile.cost.rollup.newestFirst", {
                   value: String(view.lines),
                 })}
-              </HumText>
-              {view.groups.map((group) => (
-                <GroupRow
-                  key={group.key}
-                  group={group}
-                  currency={currency}
-                  assetName={tree.name(group.assetId)}
-                  open={f.open.has(group.key)}
-                  onOpenWorkOrder={
-                    hasWorkOrder(group.workOrder.id)
-                      ? () => onOpenWorkOrder(group.workOrder.id)
-                      : undefined
-                  }
-                  onToggle={() => {
-                    const open = new Set(f.open);
-                    if (!open.delete(group.key)) open.add(group.key);
-                    set({ open });
-                  }}
-                />
-              ))}
+              >
+                {view.groups.map((group) => (
+                  <GroupRow
+                    key={group.key}
+                    group={group}
+                    currency={currency}
+                    assetName={tree.name(group.assetId)}
+                    open={f.open.has(group.key)}
+                    onOpenWorkOrder={
+                      hasWorkOrder(group.workOrder.id)
+                        ? () => onOpenWorkOrder(group.workOrder.id)
+                        : undefined
+                    }
+                    onToggle={() => {
+                      const open = new Set(f.open);
+                      if (!open.delete(group.key)) open.add(group.key);
+                      set({ open });
+                    }}
+                  />
+                ))}
+              </Section>
               {view.more > 0 ? (
                 <TextButton
                   label={t("mobile.cost.rollup.showMore")}
@@ -372,7 +371,7 @@ function GroupRow({
   const meta = spokenParts([detail ?? "", code, assetName]);
   const amount = `${currency} ${group.amount}`;
   const body = (
-    <View style={{ flexDirection: "row", gap: 8, paddingVertical: 8 }}>
+    <View style={{ flexDirection: "row", gap: 8, paddingVertical: spacing.sm }}>
       {single ? (
         <View style={{ width: 16 }} />
       ) : (
@@ -383,20 +382,42 @@ function GroupRow({
         />
       )}
       <View style={{ flex: 1 }}>
-        <HumText type="body" color={colors.textPrimary}>
+        <HumText type="row-title" color={colors.textPrimary}>
           {title}
         </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
-          {meta}
-        </HumText>
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: 6,
+          }}
+        >
+          {detail ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {detail}
+            </HumText>
+          ) : null}
+          {group.workOrder.code ? (
+            <RecordTag code={group.workOrder.code} />
+          ) : (
+            <HumText type="meta" color={colors.textSecondary}>
+              {code}
+            </HumText>
+          )}
+          <HumText type="meta" color={colors.textSecondary}>
+            {assetName}
+          </HumText>
+        </View>
       </View>
       <HumText type="body" mono color={colors.textPrimary}>
         {amount}
       </HumText>
     </View>
   );
+  // The section's row inset; child lines sit under the title text.
   return (
-    <View>
+    <View style={{ paddingHorizontal: spacing.lg }}>
       {single ? (
         <View
           accessible
@@ -426,7 +447,12 @@ function GroupRow({
             <View
               key={line.key}
               accessible
-              style={{ flexDirection: "row", gap: 8, paddingLeft: 24 }}
+              style={{
+                flexDirection: "row",
+                gap: 8,
+                paddingLeft: 24,
+                paddingBottom: spacing.sm,
+              }}
             >
               <HumText
                 type="meta"

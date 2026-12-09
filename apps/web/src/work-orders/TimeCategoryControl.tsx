@@ -74,7 +74,9 @@ export function TimeCategoryControl({
       </div>
       {extra.length ? (
         <div className="wo-time-field">
-          <label htmlFor={extraId}>{words.moreTimeCategories}</label>
+          <label htmlFor={extraId} className="hum-label">
+            {words.moreTimeCategories}
+          </label>
           <div className="wo-time-extra-category">
             <Icon id="clock" size={16} />
             <select

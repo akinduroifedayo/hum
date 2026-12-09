@@ -318,7 +318,7 @@ export function OtherCostDialog({
           ) : null}
           {uploadReceipt || photo || existingReceipt ? (
             <fieldset className="cost-form-receipt">
-              <legend className="at-label">{words.optionalReceipt}</legend>
+              <legend className="hum-label">{words.optionalReceipt}</legend>
               <div className="cost-form-receipt-controls">
                 {receiptUrl ? (
                   <img

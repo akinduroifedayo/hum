@@ -230,7 +230,11 @@ function EntryRow({
           size={16}
           color={colors.textSecondary}
         />
-        <HumText type="body" color={colors.textPrimary} style={styles.flex}>
+        <HumText
+          type="row-title"
+          color={colors.textPrimary}
+          style={styles.flex}
+        >
           {entry.personName}
         </HumText>
         <HumText type="body" mono color={colors.textPrimary}>

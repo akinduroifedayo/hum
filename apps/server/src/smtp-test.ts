@@ -68,6 +68,8 @@ export type MailSmtpSender = (message: {
   recipient: string;
   subject: string;
   text: string;
+  /** The same message as HTML; the text part stays for clients that show only text. */
+  html?: string;
 }) => Promise<MailSendFailure | null>;
 
 /**
@@ -77,7 +79,7 @@ export type MailSmtpSender = (message: {
 export function createSmtpSender(
   resolveTarget: (host: string, port: number) => Promise<string | null>,
 ): MailSmtpSender {
-  return async ({ settings, password, recipient, subject, text }) => {
+  return async ({ settings, password, recipient, subject, text, html }) => {
     const target = await resolveTarget(settings.host, settings.port).catch(
       () => null,
     );
@@ -112,6 +114,7 @@ export function createSmtpSender(
         to: { name: "", address: recipient },
         subject,
         text,
+        ...(html === undefined ? {} : { html }),
       });
       return result.accepted.length === 1
         ? null

@@ -2608,7 +2608,7 @@ export const mobile = {
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.6":
     "{codeOf}, {title}, {formatHours} hours{value}{value2}",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.5":
-    "▲ Not ready · {join}",
+    "Not ready · {join}",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.6": "Off shift",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.7":
     "Backlog, {length} work orders, {formatHours} hours",
@@ -3237,6 +3237,8 @@ export const mobile = {
     "{filled} of {of} required",
   "mobile.work-orders.copy.closeOutCopy.required": "Required",
   "mobile.work-orders.copy.closeOutCopy.optional": "Optional",
+  "mobile.work-orders.copy.closeOutCopy.noteOptional": "Note (optional)",
+  "mobile.work-orders.copy.closeOutCopy.reasonOptional": "Reason (optional)",
   "mobile.work-orders.copy.closeOutCopy.other": "Other",
   "mobile.work-orders.copy.closeOutCopy.keptAsOther": "kept as Other",
   "mobile.work-orders.copy.closeOutCopy.chooseFromList":

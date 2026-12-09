@@ -19,13 +19,14 @@ import {
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { TypeIconSvg } from "../assets/picture";
+import { Note } from "../auth/ui";
 import { buttonLook, segmentedLook } from "../primitives.ts";
 import { useBack } from "../shell/back-handler.ts";
 import { Screen, useBottomInset, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale, touchTarget } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { fieldForm, typePage, typesScreen } from "./copy.ts";
+import { fieldForm, saveError, typePage, typesScreen } from "./copy.ts";
 
 export function TypeTile({
   drawing,
@@ -70,12 +71,14 @@ export function CritChip({ level }: { level: CriticalityLevel | null }) {
       <View
         style={[
           styles.chip,
+          styles.iconChip,
           {
             backgroundColor: colors.amberBg,
             borderColor: colors.interlockBlockedBorder,
           },
         ]}
       >
+        <Icon name="not-scored" size={14} color={colors.amberText} />
         <HumText type="meta" color={colors.amberText} style={styles.strong}>
           {typesScreen.notScored}
         </HumText>
@@ -918,6 +921,16 @@ function SheetBar({
 }
 
 /**
+ * The No connection note inside an open form (DESIGN.md Actions that need a
+ * connection): the primary stays at 45% disabled and what was typed stays.
+ */
+export function OfflineFormNote() {
+  return (
+    <Note tone="neutral" icon="no-connection" body={saveError.noConnection} />
+  );
+}
+
+/**
  * A form over the type page. iOS: a form sheet with Cancel, title and the
  * confirm in its bar. Android: a full-screen dialog (close, title, filled
  * confirm), or with `bottom` a modal bottom sheet whose buttons sit below.
@@ -1148,6 +1161,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignSelf: "center",
   },
+  iconChip: { flexDirection: "row", alignItems: "center", gap: 4 },
   section: { gap: spacing.sm },
   iosHead: {
     flexDirection: "row",

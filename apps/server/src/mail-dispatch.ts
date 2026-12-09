@@ -84,6 +84,7 @@ export function createMailDispatcher({
             recipient: recipient_address,
             subject: message.subject,
             text: message.text,
+            html: message.html,
           });
         } catch {
           failure = { reason: "send", code: null };

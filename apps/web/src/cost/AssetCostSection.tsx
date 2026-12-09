@@ -480,7 +480,7 @@ function GroupRow({
             )}
             <button
               type="button"
-              className="asset-cost-wo"
+              className="hum-tag-id"
               aria-label={words.openWorkOrder(code)}
               onClick={() => onOpenWorkOrder(group.workOrder.id)}
             >

@@ -161,6 +161,9 @@ importers:
       '@hum/sync':
         specifier: workspace:*
         version: link:../../packages/sync
+      '@hum/tokens':
+        specifier: workspace:*
+        version: link:../../packages/tokens
       hono:
         specifier: ^4.13.23
         version: 4.13.23
