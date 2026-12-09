@@ -201,7 +201,7 @@ export function NameplatePanel({
             {onChoose ? (
               <button
                 type="button"
-                className="hum-btn hum-btn--secondary plate-tonal"
+                className="hum-btn hum-btn--secondary"
                 onClick={choose}
               >
                 {words.retakePhoto}
@@ -225,7 +225,7 @@ export function NameplatePanel({
           <div className="plate-card-actions">
             <button
               type="button"
-              className="hum-btn hum-btn--secondary plate-tonal"
+              className="hum-btn hum-btn--secondary"
               onClick={onRead}
             >
               {words.readAgain}
@@ -255,7 +255,7 @@ export function NameplatePanel({
         <div className="plate-card-actions">
           <button
             type="button"
-            className="hum-btn hum-btn--secondary plate-tonal"
+            className="hum-btn hum-btn--secondary"
             onClick={onRead}
           >
             {words.readNameplate}

@@ -420,11 +420,16 @@ summary.wk-section-title {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--signal-focus);
+  color: var(--text-primary);
   font: inherit;
   font-size: var(--type-meta-size);
   font-weight: 600;
   cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .wk-link:hover {
+    text-decoration: underline;
+  }
 }
 .wk-left-reason {
   display: inline-flex;
