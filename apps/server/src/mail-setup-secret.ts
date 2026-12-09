@@ -49,3 +49,12 @@ export function sealMailPayload(
 ): string {
   return sealMailPassword(key, `${siteId}:delivery:${deliveryId}`, payload);
 }
+
+export function openMailPayload(
+  key: Buffer,
+  siteId: string,
+  deliveryId: string,
+  ciphertext: string,
+): string {
+  return openMailPassword(key, `${siteId}:delivery:${deliveryId}`, ciphertext);
+}

@@ -6,15 +6,19 @@ import type { MailSettings } from "./mail-setup-input.ts";
 import { sealMailPayload } from "./mail-setup-secret.ts";
 
 type Db = Pool | PoolClient;
+type MailRecord = { table: string; id: string };
+
+export type MailMessage = { subject: string; text: string };
+
 type NewMail = {
   id: string;
   siteId: string;
   recipientAddress: string;
   recipientPersonId?: string;
-  message: { subject: string; text: string };
+  message: MailMessage;
 } & (
   | { event: "invite" | "password_reset"; record?: never }
-  | { event: NotificationKind; record: { table: string; id: string } }
+  | { event: NotificationKind; record: MailRecord }
 );
 
 export function lockSiteMail(db: PoolClient, siteId: string) {
@@ -68,15 +72,23 @@ export async function beginMailAttempt(db: Db, siteId: string, id: string) {
     attempt_count: number;
     recipient_address: string;
     payload_ciphertext: string;
+    password_ciphertext: string | null;
+    host: string;
+    port: number;
+    security: MailSettings["security"];
+    username: string | null;
+    from_name: string;
+    from_address: string;
   }>(
     `UPDATE mail_delivery d SET
        outcome = 'sent', attempt_count = attempt_count + 1, last_attempt_at = now(),
        failure_reason = NULL, failure_code = NULL, failure_host = NULL, failure_port = NULL
-     FROM mail_queue q
-     WHERE d.site_id = $1 AND d.id = $2 AND q.delivery_id = d.id
+     FROM mail_queue q JOIN site_mail_setting s ON s.id = q.setting_id
+     WHERE d.site_id = $1 AND d.id = $2 AND q.delivery_id = d.id AND s.deleted_at IS NULL
        AND (d.outcome IS NULL OR d.outcome = 'failed') AND q.next_attempt_at <= now()
-       AND EXISTS (SELECT 1 FROM site_mail_setting s WHERE s.id = q.setting_id AND s.deleted_at IS NULL)
-     RETURNING d.attempt_count, d.recipient_address, q.payload_ciphertext`,
+       AND d.created_at >= now() - interval '90 days'
+     RETURNING d.attempt_count, d.recipient_address, q.payload_ciphertext,
+       s.password_ciphertext, s.host, s.port, s.security, s.username, s.from_name, s.from_address`,
     [siteId, id],
   );
   return result.rows[0] ?? null;

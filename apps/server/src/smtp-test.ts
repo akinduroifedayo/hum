@@ -3,7 +3,7 @@ import { checkServerIdentity } from "node:tls";
 import { t } from "@hum/i18n/server";
 import nodemailer from "nodemailer";
 import type { MailSendFailure, MailTestSender } from "./mail-setup.ts";
-import type { MailSecurity } from "./mail-setup-input.ts";
+import type { MailSecurity, MailSettings } from "./mail-setup-input.ts";
 
 const TIMEOUT_MS = 30_000;
 const CERTIFICATE_ERRORS = new Set([
@@ -62,15 +62,25 @@ function failureOf(error: unknown, security: MailSecurity): MailSendFailure {
   return { reason: "send", code: null };
 }
 
+export type MailSmtpSender = (message: {
+  settings: MailSettings;
+  password: string | null;
+  recipient: string;
+  subject: string;
+  text: string;
+}) => Promise<MailSendFailure | null>;
+
 /**
  * The caller owns the installation's outbound network policy. Connect only to
  * its approved IP, so the transport cannot perform a second DNS lookup.
  */
-export function createSmtpTestSender(
-  resolveTarget: (host: string) => Promise<string | null>,
-): MailTestSender {
-  return async ({ settings, password, recipient }) => {
-    const target = await resolveTarget(settings.host).catch(() => null);
+export function createSmtpSender(
+  resolveTarget: (host: string, port: number) => Promise<string | null>,
+): MailSmtpSender {
+  return async ({ settings, password, recipient, subject, text }) => {
+    const target = await resolveTarget(settings.host, settings.port).catch(
+      () => null,
+    );
     if (!target || !isIP(target)) return { reason: "connect" };
 
     const transport = nodemailer.createTransport({
@@ -97,17 +107,31 @@ export function createSmtpTestSender(
     });
 
     try {
-      await transport.sendMail({
+      const result = await transport.sendMail({
         from: { name: settings.from_name, address: settings.from_address },
         to: { name: "", address: recipient },
-        subject: t("server.mailService.testSubject"),
-        text: t("server.mailService.testBody"),
+        subject,
+        text,
       });
-      return null;
+      return result.accepted.length === 1
+        ? null
+        : { reason: "send", code: null };
     } catch (error) {
       return failureOf(error, settings.security);
     } finally {
       transport.close();
     }
   };
+}
+
+export function createSmtpTestSender(
+  resolveTarget: (host: string, port: number) => Promise<string | null>,
+): MailTestSender {
+  const send = createSmtpSender(resolveTarget);
+  return (message) =>
+    send({
+      ...message,
+      subject: t("server.mailService.testSubject"),
+      text: t("server.mailService.testBody"),
+    });
 }

@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type Socket } from "node:net";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
-import { readAuditTrail } from "@hum/db";
+import { readAuditTrail, withActor } from "@hum/db";
 import type { AuditPage } from "@hum/session";
 import { createApp } from "../src/app.ts";
+import { enqueueMail } from "../src/mail-delivery.ts";
+import { createMailDispatcher } from "../src/mail-dispatch.ts";
 import { createMailSetup } from "../src/mail-setup.ts";
-import { createSmtpTestSender } from "../src/smtp-test.ts";
+import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
 import { services, startSyncHarness } from "./sync-harness.ts";
 
 const typedPassword = "synthetic-SMTP-password";
@@ -311,4 +314,107 @@ test("site mail setup keeps a write-only password and reaches only the signed-in
     assert.ok(!output.includes(row.password_ciphertext));
     assert.ok(!output.includes("password_generation"));
   }
+});
+
+test("runtime sends approved queued mail through SMTP and retries on the same delivery row", async (t) => {
+  const smtp = await smtpStub();
+  t.after(() => smtp.close());
+  const { admin, appPool, pool, createSite, close } = await startSyncHarness();
+  t.after(close);
+  const site = await createSite("Sample Mail Plant", []);
+  const secretKey = Buffer.alloc(32, 12);
+  const host = "smtp.example.test";
+  const resolveTarget = async (name: string) =>
+    name === host ? "127.0.0.1" : null;
+  const setup = createMailSetup({
+    pool: appPool,
+    secretKey,
+    sendTest: createSmtpTestSender(resolveTarget),
+  });
+  const saved = await setup.save(admin, site.id, {
+    host,
+    port: smtp.port,
+    security: "none",
+    from_name: "Sample Maintenance",
+    from_address: "maintenance@example.test",
+    username: "mailer",
+    password: typedPassword,
+  });
+  assert.ok("status" in saved && saved.status === "on");
+
+  const approved = randomUUID();
+  const denied = randomUUID();
+  for (const [id, recipientAddress] of [
+    [approved, "approved@example.test"],
+    [denied, "denied@example.test"],
+  ] as const) {
+    assert.equal(
+      await withActor(appPool, admin, ({ client }) =>
+        enqueueMail(client, secretKey, {
+          id,
+          siteId: site.id,
+          event: "invite",
+          recipientAddress,
+          message: {
+            subject: "Sample invite",
+            text: "Synthetic fixture token",
+          },
+        }),
+      ),
+      true,
+    );
+  }
+
+  const dispatcher = createMailDispatcher({
+    pool: appPool,
+    secretKey,
+    maySend: async (mail) => mail.id === approved,
+    send: createSmtpSender(resolveTarget),
+  });
+  const delivery = async (id: string) =>
+    (
+      await pool.query(
+        `SELECT d.outcome, d.attempt_count, d.failure_code,
+            q.next_attempt_at IS NOT NULL AS waiting, q.payload_ciphertext IS NOT NULL AS queued
+     FROM mail_delivery d JOIN mail_queue q ON q.delivery_id = d.id WHERE d.id = $1`,
+        [id],
+      )
+    ).rows[0];
+
+  smtp.refuseSignIn();
+  await dispatcher.dispatch();
+  assert.deepEqual(await delivery(approved), {
+    outcome: "failed",
+    attempt_count: 1,
+    failure_code: 535,
+    waiting: true,
+    queued: true,
+  });
+  assert.deepEqual(await delivery(denied), {
+    outcome: null,
+    attempt_count: 0,
+    failure_code: null,
+    waiting: false,
+    queued: false,
+  });
+  assert.equal(smtp.attempts.length, 0);
+
+  smtp.allowSignIn();
+  await dispatcher.dispatch();
+  assert.equal(smtp.attempts.length, 0);
+  await pool.query(
+    "UPDATE mail_queue SET next_attempt_at = now() WHERE delivery_id = $1",
+    [approved],
+  );
+  await Promise.all([dispatcher.dispatch(), dispatcher.dispatch()]);
+  assert.deepEqual(await delivery(approved), {
+    outcome: "delivered",
+    attempt_count: 2,
+    failure_code: null,
+    waiting: false,
+    queued: false,
+  });
+  assert.equal(smtp.attempts.length, 1);
+  assert.match(smtp.attempts[0]?.recipient ?? "", /approved@example\.test/);
+  assert.match(smtp.attempts[0]?.message ?? "", /Synthetic fixture token/);
 });
