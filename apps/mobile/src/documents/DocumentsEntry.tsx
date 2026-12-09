@@ -33,7 +33,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
 import { HumText, useShell } from "../shell/ui";
-import { ScreenBar, useBarTitle } from "../sites/ui";
+import { PageTitle, ScreenBar } from "../sites/ui";
 import { documentsApi } from "./api.ts";
 import { DocumentNoteForm, UploadDocumentForm } from "./DocumentForms";
 import { DocumentViewer } from "./DocumentViewer";
@@ -125,8 +125,7 @@ function RecordDocuments({
   owner: DocumentOwner<TechnicalOwnerKind>;
   access: DocumentsContext;
 }) {
-  const { colors, platform, reduceMotion } = useShell();
-  const place = useBarTitle();
+  const { colors, reduceMotion } = useShell();
   const [list, setList] = useState<List | null>(null);
   const [listError, setListError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -592,11 +591,11 @@ function RecordDocuments({
             style={[styles.screen, { backgroundColor: colors.canvas }]}
           >
             {/* The pushed-screen standard (#672 #673): back to the screen
-                underneath, and one title, placed by fit (#717). */}
+                underneath. The title stays in the content on both
+                platforms; the bar holds Back and the sync pill (#717). */}
             <ScreenBar
               kind="screen"
-              title={platform === "ios" ? null : titleOf(route)}
-              place={place}
+              title={null}
               back={{
                 label: routes.length > 1 ? titleOf(routes.at(-2)) : owner.name,
                 disabled: busy,
@@ -628,16 +627,7 @@ function RecordDocuments({
                 ) : undefined
               }
             >
-              {place.content ? (
-                <HumText
-                  accessibilityRole="header"
-                  type="title-page"
-                  maxScale={2}
-                  color={colors.textPrimary}
-                >
-                  {titleOf(route)}
-                </HumText>
-              ) : null}
+              <PageTitle maxScale={2}>{titleOf(route)}</PageTitle>
               {content()}
             </ScrollView>
           </SafeAreaView>

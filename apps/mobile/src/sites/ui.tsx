@@ -6,8 +6,11 @@ import {
   shadows,
   spacing,
 } from "@hum/tokens";
-import { useLayoutEffect, useState } from "react";
+import { useRef, useState } from "react";
 import {
+  AccessibilityInfo,
+  findNodeHandle,
+  type HostInstance,
   type LayoutChangeEvent,
   type StyleProp,
   StyleSheet,
@@ -32,7 +35,7 @@ import {
   touchTarget,
 } from "../shell/layout.ts";
 import { BarPill, BarText } from "../shell/parts";
-import { barSyncStates, syncPill } from "../shell/sync.ts";
+import { syncPill } from "../shell/sync.ts";
 import { HumText, Inert, Press, useShell, useShellStatus } from "../shell/ui";
 import { type BackStep, backBarFit, backFace } from "./back-step.ts";
 import { bar, noConnection } from "./copy.ts";
@@ -365,31 +368,25 @@ export function useBackStep({
 }
 
 /**
- * The Android screen bar's title and sync pill (#673 #717), from what the bar
- * measures. Bar title by fit: `fits` is true only when the whole of `title`
- * (the title the bar could show) fits on one line beside the leading
- * control, the widest sync label the bar can show at this scale (the full
- * label of each of `barSyncStates`, so the answer doesn't change with the
- * state) and the trailing control. `inBar` says whether the bar draws the
- * title now. The pill keeps its full label only where a title in the bar
- * keeps its measured width beside it, and otherwise shows its state word;
- * it never goes icon-only (DESIGN.md › Sync pill at accessibility text
- * sizes). Spread `row` on the bar row (padding `inset`) and put `measure` in
- * the row; `lead` and `trailing` are the bar's controls, measured through
- * inert copies while the bar draws the live ones. Until every width is
- * measured for the current inputs (`useMeasured`), the pill shows its state
- * word and `fits` is false. `pill` is null off Android, or with no pill.
+ * The sync pill's fit in an Android screen bar (#673 #717): the title comes
+ * first. The pill keeps its full label only where the title keeps its
+ * measured width beside it; otherwise it drops its suffix, and if the title
+ * still doesn't fit beside the state word, the title truncates. The pill
+ * never goes icon-only (DESIGN.md › Sync pill at accessibility text sizes).
+ * Spread `row` on the bar row (padding `inset`) and put `measure` in the
+ * row; `lead` and `trailing` are the bar's controls, measured through inert
+ * copies while the bar draws the live ones.
+ * Until every width is measured for the current inputs (`useMeasured`), the
+ * pill shows its state word. `pill` is null off Android, or with no pill.
  */
 export function useTitleFirst({
   title,
-  inBar,
   inset,
   sync,
   lead,
   trailing,
 }: {
   title: string | null;
-  inBar: boolean;
   inset: number;
   sync: { label: string; word: string } | null;
   lead: React.ReactNode;
@@ -400,7 +397,6 @@ export function useTitleFirst({
   if (platform !== "android" || sync === null)
     return {
       pill: null,
-      fits: false,
       row: { onLayout: undefined },
       measure: null,
     };
@@ -410,45 +406,22 @@ export function useTitleFirst({
   const key = title === null ? null : m.words("title", title);
   const pills = pillMeasures(m, colors.textPrimary, sync);
   const chrome = syncPillChrome(platform, fontScale);
-  // Every label the bar can show, never the one it shows now, so the fit
-  // stays put as the state changes; each is measured once under its words'
-  // key, beside the pill's own.
-  const labels = [
-    ...new Set(barSyncStates.map((state) => syncPill(state).label)),
-  ];
-  const widest = Math.max(
-    ...labels.map((said) => m.width(m.words("pill", said))),
-  );
-  const extra = labels.filter(
-    (said) => said !== sync.label && said !== sync.word,
-  );
   const widths = {
     row: row.width,
     lead: lead ? start.width : 0,
     title: m.width(key),
     full: chrome + pills.full,
     word: chrome + pills.word,
-    widest: chrome + widest,
     trailing: trailing ? end.width : 0,
   };
-  const measured = !Object.values(widths).some(Number.isNaN);
-  const pill = measured
-    ? titleFirstPill({
+  const pill = Object.values(widths).some(Number.isNaN)
+    ? ("word" as const)
+    : titleFirstPill({
         ...widths,
-        title: inBar ? widths.title : 0,
         pill: { full: widths.full, word: widths.word },
-      })
-    : ("word" as const);
-  const fits =
-    measured &&
-    title !== null &&
-    titleFirstPill({
-      ...widths,
-      pill: { full: widths.widest, word: widths.widest },
-    }) === "full";
+      });
   return {
     pill,
-    fits,
     row: { onLayout: row.onLayout },
     measure: (
       <MeasureLayer>
@@ -464,46 +437,12 @@ export function useTitleFirst({
           </HumText>
         )}
         {pills.nodes}
-        {extra.map((said) => {
-          const at = m.words("pill", said);
-          return (
-            <View key={at} onLayout={m.on(at)}>
-              {/* i18n-ignore: "pill" names a bar label style, not words */}
-              <BarText label="pill" color={colors.textPrimary}>
-                {said}
-              </BarText>
-            </View>
-          );
-        })}
         {start.copy(lead)}
         {end.copy(trailing)}
       </MeasureLayer>
     ),
   };
 }
-
-/**
- * Where a pushed screen's title goes, bar title by fit (#717): the bar shows
- * the inline title only when the whole title fits on one line beside Back,
- * the widest sync label the bar can show at that scale, and the overflow
- * menu; otherwise, and always from 1.5×, the bar shows no title and the
- * title stays in the content. The title is never in both places, never
- * ellipsized in the bar, and doesn't move when the sync label changes.
- * Hand it to `ScreenBar` as `place` and draw the content title only while
- * `content`. It starts in the content, before the bar has measured anything;
- * the bar reports its fit before the phone draws (a layout effect), and the
- * bar draws the title only once `bar` says so, so no frame has two.
- */
-export function useBarTitle(): BarTitle {
-  const [bar, setBar] = useState(false);
-  return { bar, content: !bar, onFit: setBar };
-}
-
-export type BarTitle = {
-  bar: boolean;
-  content: boolean;
-  onFit: (fits: boolean) => void;
-};
 
 /**
  * A pushed screen's More (WO-1039): the frosted round control on iOS, 40pt
@@ -589,6 +528,43 @@ export function BarIcon({
 }
 
 /**
+ * A pushed screen's page title in its content (#717): the screen's heading,
+ * on both platforms. On an Android pushed screen with a sync pill (Planner
+ * week, both Documents flows) the bar holds no title, so this is also the
+ * pane title: TalkBack's focus moves to it once each time a title arrives,
+ * which React Native's lack of a pane-title prop leaves to us.
+ */
+export function PageTitle({
+  children,
+  maxScale,
+}: {
+  children: string;
+  maxScale?: number;
+}) {
+  const { colors, platform } = useShell();
+  const ref = useRef<HostInstance>(null);
+  const heard = useRef<string | null>(null);
+  const arrive = () => {
+    if (heard.current === children) return;
+    heard.current = children;
+    const node = findNodeHandle(ref.current);
+    if (node) AccessibilityInfo.setAccessibilityFocus(node);
+  };
+  return (
+    <HumText
+      ref={ref}
+      type="title-page"
+      color={colors.textPrimary}
+      maxScale={maxScale}
+      accessibilityRole="header"
+      onLayout={platform === "android" ? arrive : undefined}
+    >
+      {children}
+    </HumText>
+  );
+}
+
+/**
  * The bar of a screen or a sheet. A `screen` (anything full screen) always
  * shows the sync pill beside its end action; a `sheet` never does.
  */
@@ -606,8 +582,6 @@ type ScreenBarProps = {
   placeholder?: string;
   trailing?: React.ReactNode;
   action?: Parameters<typeof BarButton>[0];
-  /** Bar title by fit (`useBarTitle`): the bar draws `title` only at `bar`. */
-  place?: BarTitle;
 } & (
   | { leading: React.ReactNode; back?: never; dismiss?: never }
   | {
@@ -652,7 +626,6 @@ function Bar({
   dismiss,
   trailing,
   action,
-  place,
   layout,
 }: ScreenBarProps & {
   layout: ReturnType<typeof screenBarPillLayout> | null;
@@ -661,10 +634,7 @@ function Bar({
   const status = useShellStatus();
   const topInset = useTopInset();
   const ios = platform === "ios";
-  // The title the bar could show, and the one it shows: with `place`, only
-  // once the screen has taken the bar's fit (#717).
-  const candidate = title && (!layout || layout.title) ? title : null;
-  const shown = place && !place.bar ? null : candidate;
+  const shown = title && (!layout || layout.title) ? title : null;
   // The sync pill's suffix gives way first, then the back pill steps down,
   // and the title last (#717).
   const sync = layout ? syncPill(status.sync) : null;
@@ -691,20 +661,14 @@ function Bar({
   ) : (
     leading
   );
-  // Android: the title before the pill's suffix (#673), and whether the
-  // whole title fits at all (#717).
+  // Android: the title before the pill's suffix (#673).
   const android = useTitleFirst({
-    title: candidate,
-    inBar: shown !== null,
+    title: shown,
     inset: androidScreenBar.padX * 2,
     sync,
     lead: start,
     trailing: end,
   });
-  const onFit = place?.onFit;
-  useLayoutEffect(() => {
-    onFit?.(android.fits);
-  }, [onFit, android.fits]);
   // A sheet's title is `title-section` on both platforms (#655); a screen's
   // Android title is the top app bar's.
   const sheet = kind === "sheet";

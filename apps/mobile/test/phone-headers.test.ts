@@ -246,23 +246,24 @@ describe("one pushed-screen header on iPhone and Android (#672, #673)", () => {
     );
   });
 
-  it("places the Android title by fit: the screens take the bar's answer for their content title", () => {
+  it("keeps a sync-pill screen's title in the content, with no title fit to measure (#717)", () => {
     assert.equal(
       (layout as Record<string, unknown>).titlePlacement,
       undefined,
-      "no title placement by text size alone (#717)",
+      "no title placement by text size alone",
     );
     const ui = source("sites/ui.tsx");
-    assert.match(ui, /export function useBarTitle\(/);
+    assert.doesNotMatch(ui, /useBarTitle|barSyncStates|\bplace\?: /);
+    assert.match(ui, /export function PageTitle\(/);
+    assert.doesNotMatch(source("shell/sync.ts"), /barSyncStates/);
     for (const file of [
       "work-orders/PlannerWeekScreen.tsx",
       "documents/DocumentsEntry.tsx",
       "documents/WorkOrderDocuments.tsx",
     ]) {
       const s = source(file);
-      assert.match(s, /const place = useBarTitle\(\);/, file);
-      assert.match(s, /place=\{place\}/, file);
-      assert.match(s, /\{place\.content \? \(/, file);
+      assert.doesNotMatch(s, /useBarTitle|\splace=\{/, file);
+      assert.match(s, /<PageTitle/, file);
     }
   });
 });

@@ -29,7 +29,7 @@ import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { MoreControl, ScreenBar, Snackbar, useBarTitle } from "../sites/ui";
+import { MoreControl, PageTitle, ScreenBar, Snackbar } from "../sites/ui";
 import { DraftWeekSheet } from "./DraftWeekSheet";
 import { draftCopy } from "./draft-week.ts";
 import { codeOf, unbroken } from "./model.ts";
@@ -74,10 +74,9 @@ export function PlannerWeekScreen({
   onOpenOrder,
   onMessage,
 }: PlannerWeekScreenProps) {
-  const { colors, platform, fontScale } = useShell();
+  const { colors, fontScale } = useShell();
   const bottomInset = useBottomInset();
   const large = fontScale >= largeTextScale;
-  const place = useBarTitle();
   const canSchedule = data.may("planWorkOrders");
 
   const today = useMemo(
@@ -405,12 +404,7 @@ export function PlannerWeekScreen({
     <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
       <ScreenBar
         kind="screen"
-        title={
-          platform === "ios"
-            ? null
-            : t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.title")
-        }
-        place={place}
+        title={null}
         back={{
           label: t(
             "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.back.label",
@@ -432,13 +426,11 @@ export function PlannerWeekScreen({
         ]}
       >
         <View style={styles.headerBlock}>
-          {/* One title, by fit (#717): in the Android bar only when the
-              whole title fits there, else here; always here on iPhone. */}
-          {place.content ? (
-            <HumText type="title-page" color={colors.textPrimary}>
-              {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen")}
-            </HumText>
-          ) : null}
+          {/* One title, here on both platforms: the Android bar holds
+              Back, the sync pill and More, with no title (#717). */}
+          <PageTitle>
+            {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen")}
+          </PageTitle>
           <View style={styles.metaLine}>
             <HumText type="meta" color={colors.textSecondary}>
               {lockKind === "locked" ? `${data.siteName} ·` : data.siteName}

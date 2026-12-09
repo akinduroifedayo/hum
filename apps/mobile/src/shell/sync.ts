@@ -42,20 +42,6 @@ function agoSpoken(seconds: number): string {
   return `${n} ${unit}${n === 1 ? "" : "s"} ago`;
 }
 
-/**
- * One of each state the sync pill shows, at the counts it shows most: a bar
- * that fits its title beside the widest of their labels keeps the title put
- * while the state changes (#717, bar title by fit).
- */
-export const barSyncStates: readonly SyncState[] = [
-  { kind: "synced", ago: "just-now" },
-  { kind: "saved-on-device" },
-  { kind: "no-connection" },
-  { kind: "uploading", done: 0, total: 2 },
-  { kind: "queued", count: 2 },
-  { kind: "needs-review", count: 1 },
-];
-
 export function syncPill(state: SyncState): SyncPill {
   const pill = (
     label: string,

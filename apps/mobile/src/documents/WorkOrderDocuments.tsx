@@ -23,7 +23,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Banner, ScreenBar, useBarTitle } from "../sites/ui";
+import { Banner, PageTitle, ScreenBar } from "../sites/ui";
 import type { DocumentsApi } from "./api.ts";
 import { UploadDocumentForm } from "./DocumentForms";
 import { useDocumentsAccess } from "./DocumentsEntry";
@@ -105,8 +105,7 @@ export function WorkOrderDocumentsEntry({
   status: string;
 }) {
   const access = useDocumentsAccess();
-  const { colors, platform, reduceMotion } = useShell();
-  const place = useBarTitle();
+  const { colors, reduceMotion } = useShell();
   const saved = useSavedDocuments(workOrderId);
   const [answer, setAnswer] = useState<WorkOrderDocuments | null>(null);
   const [failed, setFailed] = useState(false);
@@ -309,11 +308,11 @@ export function WorkOrderDocumentsEntry({
             style={[styles.screen, { backgroundColor: colors.canvas }]}
           >
             {/* The pushed-screen standard (#672 #673): back to the screen
-                underneath, and one title, placed by fit (#717). */}
+                underneath. The title stays in the content on both
+                platforms; the bar holds Back and the sync pill (#717). */}
             <ScreenBar
               kind="screen"
-              title={platform === "ios" ? null : title()}
-              place={place}
+              title={null}
               back={{
                 label: routes.length > 1 ? title(routes.at(-2)) : code,
                 disabled: busy,
@@ -333,16 +332,7 @@ export function WorkOrderDocumentsEntry({
                 ) : undefined
               }
             >
-              {place.content ? (
-                <HumText
-                  accessibilityRole="header"
-                  type="title-page"
-                  maxScale={2}
-                  color={colors.textPrimary}
-                >
-                  {title()}
-                </HumText>
-              ) : null}
+              <PageTitle maxScale={2}>{title()}</PageTitle>
               {content()}
             </ScrollView>
           </SafeAreaView>
