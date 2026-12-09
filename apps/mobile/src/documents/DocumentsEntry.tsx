@@ -33,12 +33,11 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
 import { HumText, useShell } from "../shell/ui";
-import { PageTitle, ScreenBar } from "../sites/ui";
+import { PageTitle, ScreenBar, useTitleArrival } from "../sites/ui";
 import { documentsApi } from "./api.ts";
 import { DocumentNoteForm, UploadDocumentForm } from "./DocumentForms";
 import { DocumentViewer } from "./DocumentViewer";
 import {
-  alertHeld,
   documentCopy as copy,
   documentEditActions,
   documentList,
@@ -147,8 +146,6 @@ function RecordDocuments({
   const [document, setDocument] = useState<DocumentDetail | null>(null);
   const [documentError, setDocumentError] = useState(false);
   const [busy, setBusy] = useState(false);
-  // The note-saved alert is open over the screen.
-  const [notice, setNotice] = useState(false);
   const listRequest = useRef(0);
   const documentRequest = useRef(0);
   const listScroll = useRef(0);
@@ -179,6 +176,16 @@ function RecordDocuments({
     !current.archived_at &&
     current.powers.note &&
     openedPowers.note;
+  // Focus on the title once per route visit, once a document's real title
+  // is in, or its problem shows instead (#717).
+  const arrival = useTitleArrival(
+    route,
+    route !== undefined &&
+      (route.kind !== "document" ||
+        current !== null ||
+        documentError ||
+        !online),
+  );
   const back = () => {
     if (!busy) setRoutes((old) => old.slice(0, -1));
   };
@@ -485,16 +492,15 @@ function RecordDocuments({
             onBack={back}
             onSaved={(answer) => {
               setDocument(answer);
+              // The route goes back under the alert: not an arrival, so
+              // TalkBack's focus stays in the alert (#717).
+              arrival.settle(routes.at(-2));
               setRoutes((old) => old.slice(0, -1));
               void refresh();
-              // The route changes under the alert: hold the new title's
-              // TalkBack focus until the alert closes (#717).
-              alertHeld(
-                (...a) => Alert.alert(...a),
+              Alert.alert(
                 t(
                   "mobile.documents.DocumentsEntry.RecordDocuments.content.onSaved",
                 ),
-                setNotice,
               );
             }}
           />
@@ -645,7 +651,7 @@ function RecordDocuments({
                 ) : undefined
               }
             >
-              <PageTitle maxScale={2} held={notice}>
+              <PageTitle maxScale={2} ref={arrival.title}>
                 {titleOf(route)}
               </PageTitle>
               {content()}

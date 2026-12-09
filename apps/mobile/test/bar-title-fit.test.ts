@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { t } from "@hum/i18n/mobile";
 import ts from "typescript";
-import * as documents from "../src/documents/model.ts";
+import { documentCopy } from "../src/documents/model.ts";
 import { workOrderDocumentsCopy } from "../src/documents/work-order-documents.ts";
 import type { SyncState } from "../src/shell/sync.ts";
 import { weekCopy } from "../src/work-orders/week-lock.ts";
@@ -81,10 +81,10 @@ const screens: {
     overflow: false,
     back: "Pump P-101",
     titles: [
-      documents.documentCopy.documents,
-      documents.documentCopy.technical,
-      documents.documentCopy.add,
-      documents.documentCopy.replace,
+      documentCopy.documents,
+      documentCopy.technical,
+      documentCopy.add,
+      documentCopy.replace,
       "Pump manual",
     ],
   },
@@ -100,7 +100,7 @@ const screens: {
     titles: [
       workOrderDocumentsCopy.entry,
       workOrderDocumentsCopy.add,
-      documents.documentCopy.replace,
+      documentCopy.replace,
     ],
   },
 ];
@@ -225,15 +225,12 @@ function barFrames(c: Case, spies: Spies) {
   );
 }
 
-/** Every frame of the content title, and where it moved TalkBack's focus. */
+/** Every frame of the content title. TalkBack's focus on it is the
+ * screen's, once per route visit: title-arrival.test.ts. */
 function contentFrames(c: Case) {
-  const focus: unknown[] = [];
-  const frames = mount(
-    { ...world(c), focus },
-    "sites/ui.tsx",
-    "PageTitle",
-  ).show(() => ({ children: c.title }));
-  return { frames, focus };
+  return mount(world(c), "sites/ui.tsx", "PageTitle").show(() => ({
+    children: c.title,
+  }));
 }
 
 const pressOf = (d: Drawn, control: string) =>
@@ -243,13 +240,7 @@ const pressOf = (d: Drawn, control: string) =>
   );
 
 /** Anything wrong with one bar frame beside the settled content title. */
-function wrongs(
-  c: Case,
-  bar: Drawn,
-  content: Drawn,
-  focus: unknown[],
-  spies: Spies,
-) {
+function wrongs(c: Case, bar: Drawn, content: Drawn, spies: Spies) {
   const wrong: string[] = [];
   const titles = (d: Drawn) =>
     d.parts.filter(
@@ -269,9 +260,6 @@ function wrongs(
     wrong.push("no content title with the screen's words");
   else if (heading.props.accessibilityRole !== "header")
     wrong.push("the content title isn't a header");
-  // The pane title: TalkBack lands on it once as the screen arrives.
-  if (focus.length !== 1)
-    wrong.push(`TalkBack's focus moved to the title ${focus.length} times`);
   // TalkBack hears one title: the hidden measuring layer holds none.
   for (const p of bar.parts)
     if (measuring(p) && p.props.accessibilityRole === "header")
@@ -328,7 +316,7 @@ function sweep() {
               out.push(`${at}: no content title (${(error as Error).message})`);
               continue;
             }
-            const settled = content.frames.at(-1) as Drawn;
+            const settled = content.at(-1) as Drawn;
             const spies = { back: 0, more: 0 };
             let bars: Drawn[];
             try {
@@ -338,7 +326,7 @@ function sweep() {
               continue;
             }
             for (const d of bars)
-              for (const w of wrongs(c, d, settled, content.focus, spies))
+              for (const w of wrongs(c, d, settled, spies))
                 out.push(`${at}: ${w}`);
           }
         }
@@ -346,12 +334,11 @@ function sweep() {
   return { out: [...new Set(out)], cases };
 }
 
-const android = (focus: unknown[]): World => ({
+const android = (): World => ({
   platform: "android",
   fontScale: 1,
   width: 412,
   sync: states.Synced as SyncState,
-  focus,
 });
 
 describe("Android pushed screens with a sync pill keep the title in the content (#717)", () => {
@@ -412,7 +399,7 @@ describe("Android pushed screens with a sync pill keep the title in the content 
   it("draws no More on Planner's bar when the week has no options", () => {
     const spies = { back: 0, more: 0 };
     const frames = mount(
-      android([]),
+      android(),
       "work-orders/PlannerWeekScreen.tsx",
       "WeekBar",
       extra,
@@ -420,97 +407,20 @@ describe("Android pushed screens with a sync pill keep the title in the content 
     for (const d of frames) assert.equal(pressOf(d, "MoreControl"), undefined);
   });
 
-  it("moves TalkBack to a new title at once, even when its bounds don't change, and not on a relayout", () => {
-    const focus: unknown[] = [];
-    const w = android(focus);
-    const title = mount(w, "sites/ui.tsx", "PageTitle");
-    const box = (d: Drawn[]) =>
-      JSON.stringify((d.at(-1) as Drawn).root.getComputedLayout());
-    // Work order documents shows its fallback title until the list has the
-    // row, then the row's title, in the same scroll view.
-    const first = title.show(() => ({ children: "Documents" }));
-    assert.equal(focus.length, 1);
-    const second = title.show(() => ({ children: "Pump P-1" }));
-    assert.equal(
-      box(first),
-      box(second),
-      "equal bounds: Fabric sends no onLayout",
-    );
-    assert.equal(focus.length, 2, "the new title takes focus");
-    // A later resize is a relayout, not a new title.
-    w.width = 360;
-    title.show(() => ({ children: "Pump P-1" }));
-    w.fontScale = 1.3;
-    title.show(() => ({ children: "Pump P-1" }));
-    assert.equal(focus.length, 2);
-  });
-
-  it("holds TalkBack's focus while a held title is under an alert, and moves it once when the alert closes", () => {
-    const focus: unknown[] = [];
-    const title = mount(android(focus), "sites/ui.tsx", "PageTitle");
-    title.show(() => ({ children: "Pump manual", held: true }));
-    assert.deepEqual(focus, []);
-    title.show(() => ({ children: "Pump manual", held: false }));
-    assert.equal(focus.length, 1);
-    title.show(() => ({ children: "Pump manual", held: false }));
-    assert.equal(focus.length, 1);
-  });
-
-  it("holds the Documents title while the note-saved alert is open", () => {
-    // The helper the note save calls: hold, then alert, release on close.
-    const log: string[] = [];
-    const buttons: { text?: string; onPress?: () => void }[] = [];
-    let options: { cancelable?: boolean; onDismiss?: () => void } = {};
-    documents.alertHeld(
-      (message, _body, given, opts) => {
-        log.push(`alert ${message}`);
-        buttons.push(...(given ?? []));
-        options = opts ?? {};
-      },
-      "Note sent",
-      (held) => log.push(`held ${held}`),
-    );
-    assert.deepEqual(log, ["held true", "alert Note sent"]);
-    assert.equal(buttons.length, 1);
-    assert.equal(buttons[0]?.text, documents.documentCopy.ok);
-    buttons[0]?.onPress?.();
-    assert.equal(log.at(-1), "held false");
-    assert.equal(options.cancelable, true);
-    options.onDismiss?.();
-    assert.equal(log.at(-1), "held false");
-    // The note save uses it, and the content title follows the hold.
-    const file = "documents/DocumentsEntry.tsx";
-    const [title] = jsx(file, "PageTitle");
-    const held = title && attribute(title, "held")?.initializer?.getText();
-    assert.equal(held, "{notice}");
-    const text = source(file);
-    assert.match(
-      text,
-      /alertHeld\(\s*\(\.\.\.a\) => Alert\.alert\(\.\.\.a\),[^;]*setNotice/s,
-    );
-    const [form] = jsx(file, "DocumentNoteForm");
-    const saved = form && attribute(form, "onSaved")?.initializer?.getText();
-    assert.match(saved ?? "", /alertHeld/);
-    assert.doesNotMatch(saved ?? "", /Alert\.alert\(\s*t\(/);
-  });
-
-  it("leaves iPhone's content title a heading that doesn't take VoiceOver's focus", () => {
-    const focus: unknown[] = [];
+  it("leaves iPhone's content title a heading", () => {
     const [d] = mount(
       {
         platform: "ios",
         fontScale: 1,
         width: 390,
         sync: states.Synced as SyncState,
-        focus,
       },
       "sites/ui.tsx",
       "PageTitle",
     )
-      .show(() => ({ children: documents.documentCopy.documents }))
+      .show(() => ({ children: documentCopy.documents }))
       .slice(-1) as Drawn[];
     const heading = d?.parts.find((p) => p.type === "HumText");
     assert.equal(heading?.props.accessibilityRole, "header");
-    assert.deepEqual(focus, []);
   });
 });

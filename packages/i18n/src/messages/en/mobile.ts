@@ -1311,7 +1311,6 @@ export const mobile = {
   "mobile.documents.WorkOrderDocuments.RowScreen.accessibilityLabel":
     "Loading document",
   "mobile.documents.model.documentCopy.documents": "Documents",
-  "mobile.documents.model.documentCopy.ok": "OK",
   "mobile.documents.model.documentCopy.technical": "Technical documents",
   "mobile.documents.model.documentCopy.add": "Add technical document",
   "mobile.documents.model.documentCopy.empty": "No technical documents yet",

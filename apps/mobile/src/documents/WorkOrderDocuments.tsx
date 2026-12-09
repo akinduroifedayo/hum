@@ -23,7 +23,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
 import { Icon } from "../shell/icons";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Banner, PageTitle } from "../sites/ui";
+import { Banner, PageTitle, useTitleArrival } from "../sites/ui";
 import type { DocumentsApi } from "./api.ts";
 import { UploadDocumentForm } from "./DocumentForms";
 import { DocumentsBar, useDocumentsAccess } from "./DocumentsEntry";
@@ -140,9 +140,17 @@ export function WorkOrderDocumentsEntry({
     };
   }, [refresh]);
 
-  if (!access || !api) return null;
-
   const list = listToRead({ online, failed, answer, saved });
+  const row = list && route && "id" in route ? findRow(list, route.id) : null;
+  // Focus on the title once per route visit, once a document's row is in,
+  // or there's nothing more to wait for (#717).
+  const arrival = useTitleArrival(
+    route,
+    route !== undefined &&
+      (route.kind !== "document" || row !== null || !loading),
+  );
+
+  if (!access || !api) return null;
 
   const back = () => {
     if (!busy) {
@@ -154,8 +162,6 @@ export function WorkOrderDocumentsEntry({
     setRefusal(null);
     setRoutes((old) => [...old, next]);
   };
-  const row = list && route && "id" in route ? findRow(list, route.id) : null;
-
   function onSaved(id: string) {
     setBusy(false);
     setRoutes([{ kind: "list" }, { kind: "document", id }]);
@@ -330,7 +336,9 @@ export function WorkOrderDocumentsEntry({
                 ) : undefined
               }
             >
-              <PageTitle maxScale={2}>{title()}</PageTitle>
+              <PageTitle maxScale={2} ref={arrival.title}>
+                {title()}
+              </PageTitle>
               {content()}
             </ScrollView>
           </SafeAreaView>

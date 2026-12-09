@@ -128,7 +128,7 @@ function pick<T>(table: Record<string, T>, value: unknown, key: string): T {
 
 function apply(node: Node, style: Style) {
   for (const [key, value] of Object.entries(style)) {
-    if (paint.has(key)) continue;
+    if (paint.has(key) || /Color$|Radius$/.test(key)) continue;
     const spaced =
       /^(padding|margin)(Left|Right|Top|Bottom|Horizontal|Vertical|)$/.exec(
         key,
@@ -163,7 +163,17 @@ function apply(node: Node, style: Style) {
       else if (key === "flexShrink") node.setFlexShrink(n);
       else if (key === "left") node.setPosition(Edge.Left, n);
       else if (key === "top") node.setPosition(Edge.Top, n);
-      else if (key === "borderWidth") node.setBorder(Edge.All, n);
+      else if (key === "right") node.setPosition(Edge.Right, n);
+      else if (key === "bottom") node.setPosition(Edge.Bottom, n);
+      else if (key === "maxWidth") node.setMaxWidth(n);
+      else if (key === "maxHeight") node.setMaxHeight(n);
+      else if (key === "rowGap") node.setGap(Gutter.Row, n);
+      else if (key === "columnGap") node.setGap(Gutter.Column, n);
+      else if (/^border(Left|Right|Top|Bottom|)Width$/.test(key))
+        node.setBorder(
+          pick(edges, /^border(\w*)Width$/.exec(key)?.[1], key),
+          n,
+        );
       else assert.fail(`yoga-style: no Yoga mapping for ${key}`);
     }
   }

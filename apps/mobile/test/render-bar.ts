@@ -96,10 +96,16 @@ export interface World {
   focus?: unknown[];
 }
 
-/** One render's hooks: state kept across renders, in call order. */
+/** One component instance's hooks: state kept across renders, in call order. */
 class Hooks {
   states: unknown[] = [];
   at = 0;
+  /** Cleanups of this instance's effects, by hook slot. */
+  cleanups: (() => void)[] = [];
+  tree: Tree;
+  constructor(tree: Tree) {
+    this.tree = tree;
+  }
   useState = (init: unknown) => {
     const k = this.at++;
     if (!(k in this.states))
@@ -109,20 +115,86 @@ class Hooks {
     };
     return [this.states[k], set];
   };
-  /** Effects due after this render, run as it commits. */
-  due: (() => void)[] = [];
-  useEffect = (run: () => void, deps: unknown[]) => {
+  useEffect = (run: () => (() => void) | undefined, deps?: unknown[]) => {
     const k = this.at++;
     const was = this.states[k] as unknown[] | undefined;
-    if (was && deps.every((d, i) => Object.is(d, was[i]))) return;
-    this.states[k] = deps;
-    this.due.push(run);
+    if (deps && was && deps.every((d, i) => Object.is(d, was[i]))) return;
+    this.states[k] = deps ?? [Symbol()];
+    this.tree.due.push(() => {
+      this.cleanups[k]?.();
+      const cleanup = run();
+      if (typeof cleanup === "function") this.cleanups[k] = cleanup;
+      else delete this.cleanups[k];
+    });
   };
   useRef = (init: unknown) => {
     const k = this.at++;
     if (!(k in this.states)) this.states[k] = { current: init };
     return this.states[k];
   };
+  useMemo = (make: () => unknown, deps?: unknown[]) => {
+    const k = this.at++;
+    const was = this.states[k] as
+      | { deps: unknown[]; value: unknown }
+      | undefined;
+    if (deps && was && deps.every((d, i) => Object.is(d, was.deps[i])))
+      return was.value;
+    const value = make();
+    this.states[k] = { deps: deps ?? [], value };
+    return value;
+  };
+  useCallback = (fn: unknown, deps?: unknown[]) => this.useMemo(() => fn, deps);
+}
+
+/**
+ * Every mounted component instance, by its path: as in React, a component
+ * keeps its state while its path (types and keys) stays the same, and loses
+ * it, running its effects' cleanups, when the path goes.
+ */
+class Tree {
+  instances = new Map<string, Hooks>();
+  current: Hooks | null = null;
+  seen = new Set<string>();
+  /** Effects due after this render, run as it commits. */
+  due: (() => void)[] = [];
+  enter(path: string) {
+    const was = this.current;
+    let hooks = this.instances.get(path);
+    if (!hooks) {
+      hooks = new Hooks(this);
+      this.instances.set(path, hooks);
+    }
+    hooks.at = 0;
+    this.seen.add(path);
+    this.current = hooks;
+    return () => {
+      this.current = was;
+    };
+  }
+  /** Unmounts every instance this render didn't draw. */
+  sweep() {
+    for (const [path, hooks] of this.instances)
+      if (!this.seen.has(path)) {
+        for (const cleanup of hooks.cleanups) cleanup?.();
+        this.instances.delete(path);
+      }
+    this.seen.clear();
+  }
+  snapshot() {
+    return JSON.stringify([...this.instances].map(([p, h]) => [p, h.states]));
+  }
+  private hooks() {
+    assert.ok(this.current, "render-bar: a hook outside a component");
+    return this.current;
+  }
+  useState = (init: unknown) => this.hooks().useState(init);
+  useEffect = (run: () => (() => void) | undefined, deps?: unknown[]) =>
+    this.hooks().useEffect(run, deps);
+  useRef = (init: unknown) => this.hooks().useRef(init);
+  useCallback = (fn: unknown, deps?: unknown[]) =>
+    this.hooks().useCallback(fn, deps);
+  useMemo = (make: () => unknown, deps?: unknown[]) =>
+    this.hooks().useMemo(make, deps);
 }
 
 const files = [
@@ -134,7 +206,7 @@ const files = [
 
 function compiler(
   world: World,
-  hooks: Hooks,
+  hooks: Tree,
   extra: Record<string, unknown> = {},
 ) {
   const compiled = new Map<string, unknown>();
@@ -162,12 +234,18 @@ function compiler(
     useState: hooks.useState,
     useRef: hooks.useRef,
     useEffect: hooks.useEffect,
+    useCallback: hooks.useCallback,
+    useMemo: hooks.useMemo,
     findNodeHandle: (host: unknown) => host ?? null,
     AccessibilityInfo: {
       setAccessibilityFocus: (node: unknown) => world.focus?.push(node),
     },
-    // Read live, so a mounted bar sees the text size change.
-    useShell: () => ({ ...shell, fontScale: world.fontScale }),
+    // Read live, so a mounted bar sees the text size or platform change.
+    useShell: () => ({
+      ...shell,
+      platform: world.platform,
+      fontScale: world.fontScale,
+    }),
     useShellStatus: () => ({ sync: world.sync }),
     useSafeWidth: () => world.width,
     useWindowDimensions: () => ({ width: world.width, height: 800 }),
@@ -205,7 +283,20 @@ function compiler(
               type: unknown,
               props: object | null,
               ...children: unknown[]
-            ) => ({ [element]: true, type, props: { ...props, children } }),
+            ) => ({
+              [element]: true,
+              type,
+              // As React passes them: one child as itself, not in an array.
+              props: {
+                ...props,
+                ...(children.length === 0
+                  ? {}
+                  : {
+                      children: children.length === 1 ? children[0] : children,
+                    }),
+              },
+            }),
+            Fragment: "Fragment",
           };
         if (k === "styles") return styles;
         if (k in target) return target[k];
@@ -256,6 +347,9 @@ const words = (children: unknown): string =>
 const typeName = (type: unknown) =>
   typeof type === "function" ? type.name : String(type);
 
+/** The mount being drawn, whose instances the components' hooks use. */
+let drawing: Tree | null = null;
+
 function draw(
   world: World,
   el: unknown,
@@ -287,10 +381,22 @@ function draw(
   if (type === "Inert") return kids();
   let node: Node;
   if (typeof type === "function") {
-    const out = draw(world, type(props), parts, `${path}>`);
+    const leave = drawing?.enter(path);
+    let drawn: unknown;
+    try {
+      drawn = type(props);
+    } finally {
+      leave?.();
+    }
+    const out = draw(world, drawn, parts, `${path}>`);
     assert.equal(out.length, 1, "a component draws one root");
     node = out[0] as Node;
-  } else if (type === "View" || type === "Press" || type === "Pressable")
+  } else if (
+    type === "View" ||
+    type === "Press" ||
+    type === "Pressable" ||
+    type === "Fragment"
+  )
     node = box(flat(...flatStyle(props.style)), kids());
   else if (type === "Icon") {
     const size = (props.size as number | undefined) ?? 24;
@@ -330,7 +436,7 @@ export function mount(
   name: string,
   extra: Record<string, unknown> = {},
 ) {
-  const hooks = new Hooks();
+  const hooks = new Tree();
   const get = compiler(world, hooks, extra);
   const named = (n: string) =>
     get(files.find((f) => functionsOf(f).has(n)) ?? file, n);
@@ -341,13 +447,19 @@ export function mount(
     ): Drawn[] {
       const frames: Drawn[] = [];
       for (let pass = 0; pass < 8; pass++) {
-        hooks.at = 0;
         const parts: Drawn["parts"] = [];
-        const [top] = draw(world, h(get(file, name), props(named)), parts);
+        drawing = hooks;
+        let top: Node | undefined;
+        try {
+          [top] = draw(world, h(get(file, name), props(named)), parts);
+        } finally {
+          drawing = null;
+        }
+        hooks.sweep();
         const root = box({ width: world.width }, [top as Node]);
         root.calculateLayout(world.width, undefined);
         frames.push({ root, parts });
-        const before = JSON.stringify(hooks.states);
+        const before = hooks.snapshot();
         for (const run of hooks.due.splice(0)) run();
         for (const part of parts) {
           const onLayout = part.props.onLayout;
@@ -364,7 +476,7 @@ export function mount(
           sent.set(part.path, said);
           onLayout({ nativeEvent: { layout } });
         }
-        if (JSON.stringify(hooks.states) === before) return frames;
+        if (hooks.snapshot() === before) return frames;
       }
       assert.fail(`${name}: onLayout never settled`);
     },

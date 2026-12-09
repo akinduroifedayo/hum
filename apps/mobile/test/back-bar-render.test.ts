@@ -66,7 +66,7 @@ function shownBack(d: Drawn) {
   const label = d.parts.find(
     (p) => p.type === "HumText" && press?.kids.includes(p.node),
   );
-  return label ? String((label.props.children as unknown[]).join("")) : null;
+  return label ? String([label.props.children].flat().join("")) : null;
 }
 
 /** Controls drawn past the bar's padding, by name. */
@@ -162,7 +162,7 @@ function title(d: Drawn) {
     (p) => p.type === "HumText" && p.props.accessibilityRole === "header",
   );
   if (!part) return null;
-  const said = (part.props.children as unknown[]).join("");
+  const said = [part.props.children].flat().join("");
   const ems = [...said].reduce((sum, g) => sum + advance(g), 0);
   return {
     width: frame(part.node).width,
