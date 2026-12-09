@@ -27,6 +27,7 @@ import {
   type AddStatus,
   addFormReducer,
   addRequest,
+  linkStep,
   openAddForm,
   requesterClearedBy,
   rolesSummary,
@@ -38,6 +39,7 @@ import { Icon } from "../shell/Icon.tsx";
 import { CopyButton, copyText, LinkField } from "./CopyLink.tsx";
 import { AccessPill, Avatar } from "./PersonPage.tsx";
 import { RolePicker, SitePicker } from "./RolePicker.tsx";
+import { useMailOn } from "./useMailOn.ts";
 
 export type AddOutcome = Extract<
   AddStatus,
@@ -161,6 +163,7 @@ export function AddPerson({
   const problem = editing?.problem ?? null;
   const taken = editing?.taken ?? null;
   const busy = status.kind === "adding" || status.kind === "restoring";
+  const mailOn = useMailOn(api, site.id);
 
   useEffect(() => {
     if (
@@ -185,12 +188,12 @@ export function AddPerson({
     if (!call || sending.current) return;
     sending.current = true;
     if (call === "add")
-      api.add(addRequest(next.values)).then((result) => {
+      api.add(addRequest(next.values), site.id).then((result) => {
         sending.current = false;
         dispatch({ type: "answered", result });
       });
     else if (next.status.kind === "restoring")
-      api.restore(next.status.person.id).then((result) => {
+      api.restore(next.status.person.id, site.id).then((result) => {
         sending.current = false;
         dispatch({ type: "restore_answered", result });
       });
@@ -266,7 +269,7 @@ export function AddPerson({
         <h1 id={titleId} className="hum-type-title-page">
           {peopleCopy.addPerson}
         </h1>
-        <p className="hum-type-body add-intro">{peopleCopy.addIntro}</p>
+        <p className="hum-type-body add-intro">{peopleCopy.addIntro(mailOn)}</p>
       </header>
       {editing?.note === "no_connection" ? (
         <SheetNote
@@ -442,13 +445,20 @@ export function AddPerson({
           <span className="add-foot-help">
             {peopleCopy.sameRoles(firstName(holder.name))}
           </span>
-        ) : null}
+        ) : holder ? null : (
+          <span className="add-foot-help">
+            {peopleCopy.addHelper(firstName(values.name), mailOn)}
+          </span>
+        )}
       </div>
     </form>
   );
 }
 
-/** 51-03: the new person and their invite link to copy. */
+/**
+ * 51-03: the new person and their invite link to copy. With the site's mail
+ * on (#413), Hum is emailing it: Done first, copying second.
+ */
 export function PersonAdded({
   answer,
   onAddAnother,
@@ -462,6 +472,14 @@ export function PersonAdded({
   const first = firstName(person.name);
   const url = linkUrl(window.location.origin, link);
   const summary = rolesSummary(person);
+  const step = linkStep(link, answer.emailing, first);
+  const copy = (
+    <CopyButton
+      primary={step.primary === "copy"}
+      label={step.copy}
+      onCopy={() => copyText(Promise.resolve(url))}
+    />
+  );
   return (
     <div className="person-added">
       <header className="person-head">
@@ -476,31 +494,56 @@ export function PersonAdded({
         </div>
         <AccessPill access={person.access} />
       </header>
-      <section className="link-card">
-        <h2 className="link-card-title">{peopleCopy.sendInvite(first)}</h2>
-        <p className="link-card-body">{peopleCopy.sendInviteBody(first)}</p>
-        <div className="link-card-copy">
-          <LinkField url={url} />
-          <CopyButton
-            primary
-            label={peopleCopy.copyInviteLink}
-            onCopy={() => copyText(Promise.resolve(url))}
-          />
-        </div>
-        <p className="link-card-help">{peopleCopy.inviteHelp}</p>
-      </section>
-      <div className="person-added-actions">
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={onAddAnother}
-        >
-          {peopleCopy.addAnother}
-        </button>
-        <button type="button" className="text-button" onClick={onOpen}>
-          {peopleCopy.openPage(first)}
-        </button>
-      </div>
+      {step.primary === "done" ? (
+        <>
+          <section className="link-card">
+            <p className="link-card-body">{step.emailing}</p>
+            <LinkField url={url} />
+            <p className="link-card-help">{step.help}</p>
+          </section>
+          <div className="person-added-actions">
+            <button
+              type="button"
+              className="hum-btn hum-btn--primary"
+              onClick={onOpen}
+            >
+              {peopleCopy.done}
+            </button>
+            {copy}
+            <button
+              type="button"
+              className="text-button"
+              onClick={onAddAnother}
+            >
+              {peopleCopy.addAnother}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <section className="link-card">
+            <h2 className="link-card-title">{step.title}</h2>
+            <p className="link-card-body">{step.body}</p>
+            <div className="link-card-copy">
+              <LinkField url={url} />
+              {copy}
+            </div>
+            <p className="link-card-help">{step.help}</p>
+          </section>
+          <div className="person-added-actions">
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={onAddAnother}
+            >
+              {peopleCopy.addAnother}
+            </button>
+            <button type="button" className="text-button" onClick={onOpen}>
+              {peopleCopy.openPage(first)}
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

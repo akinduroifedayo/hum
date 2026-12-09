@@ -13,6 +13,7 @@ import { enqueueMail, type MailMessage } from "./mail-delivery.ts";
 import type { DueMail } from "./mail-dispatch.ts";
 import { notificationEmail } from "./mail-templates.ts";
 import {
+  DUE_ROW_GONE,
   type NotificationView,
   notificationView,
 } from "./notification-inbox.ts";
@@ -84,6 +85,19 @@ export function notificationMessage(
   publicUrl: string,
 ): Required<MailMessage> {
   const wake = wakeText(view);
+  // Due work (#748 ruling): the one email at a shift start says what its
+  // push says, the push title as the subject and the push body as the line.
+  if (view.kind === "work_due")
+    return notificationEmail({
+      organisationName: place.organisation_name,
+      siteName: place.site_name,
+      heading: wake.title,
+      summary: "",
+      whatLine: wake.body,
+      reason: reasonFor(view, place.site_name),
+      recordUrl: webUrl(publicUrl, { notification: view.id }),
+      settingsUrl: webUrl(publicUrl, { page: "notification-settings" }),
+    });
   const what = notificationWhat(view.what.kind, view.what.params);
   const time = localClock(new Date(view.at), place.time_zone).clock;
   const actor = view.actor;
@@ -172,13 +186,16 @@ function webUrl(publicUrl: string, query: Record<string, string>): string {
 /**
  * Asked again just before each send: the person may still read the record
  * (access ended or a role taken away means no, rule 7) and open it on web, still has email on
- * for the event and still signs in with the address it was queued for.
+ * for the event and still signs in with the address it was queued for. A
+ * due-work reminder also needs its row still in the inbox (not done, not
+ * superseded by a later shift's) and its shift not yet over (#748).
  * Invites and password resets have no record: they send while the link
  * they carry still works (`accountLinkLive`).
  */
 export async function mayEmail(
   mail: DueMail,
   db: PoolClient,
+  now: Date = new Date(),
 ): Promise<boolean> {
   if (mail.event === "invite" || mail.event === "password_reset")
     return accountLinkLive(db, mail);
@@ -195,6 +212,17 @@ export async function mayEmail(
     !(await opensOnWeb(db, person, mail.record_table, mail.site_id))
   )
     return false;
+  if (mail.event === "work_due") {
+    const live = await db.query(
+      `SELECT 1 FROM notification n
+       WHERE n.id = $1 AND n.person_id = $2 AND NOT ${DUE_ROW_GONE}
+         AND EXISTS (SELECT 1 FROM notification_item i JOIN hum_event e ON e.id = i.event_id
+                     WHERE i.notification_id = n.id
+                       AND (e.payload->>'shift_end')::timestamptz > $3)`,
+      [mail.id, person, now],
+    );
+    if ((live.rowCount ?? 0) === 0) return false;
+  }
   const to = await emailRecipients(db, mail.event, mail.site_id, [person]);
   return to.get(person) === mail.recipient_address;
 }

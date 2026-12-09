@@ -126,6 +126,8 @@ function parseParams(v: unknown): NotificationWhatParams {
     params.status = v.status as NotificationWhatParams["status"];
   if (typeof v.day === "string") params.day = v.day;
   if (typeof v.shift === "string") params.shift = v.shift;
+  if (v.due === "today" || v.due === "overdue") params.due = v.due;
+  if (typeof v.more === "number") params.more = v.more;
   return params;
 }
 

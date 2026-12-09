@@ -4,6 +4,7 @@ import {
   addPersonProblem,
   COMPANY_ROLES,
   can,
+  type Emailing,
   type IssuedLink,
   level,
   mayEditRoles,
@@ -236,6 +237,8 @@ export type PersonPage =
       person: PersonDetail;
       /** A link issued on this page, shown once to copy. */
       link: IssuedLink | null;
+      /** Who Hum is emailing that link to, when the site has mail (#413). */
+      emailing: Emailing | null;
       busy: PersonAction | null;
       confirming: boolean;
       editing: RoleEdit | null;
@@ -263,6 +266,7 @@ export function openPersonPage(
         kind: "ready",
         person: issued.person,
         link: issued.link,
+        emailing: issued.emailing,
         busy: null,
         confirming: false,
         editing: null,
@@ -299,10 +303,12 @@ export function personPageReducer(
           : { kind: "failed", id, failure: event.result.error };
       const person = event.result.value;
       const editing = page.kind === "ready" ? page.editing : null;
+      const keeps = page.kind === "ready" && person.may_act;
       return {
         kind: "ready",
         person,
-        link: page.kind === "ready" && person.may_act ? page.link : null,
+        link: keeps ? page.link : null,
+        emailing: keeps ? page.emailing : null,
         busy: null,
         confirming: false,
         editing: editing && mayMakeRoleEdit(person, editing) ? editing : null,
@@ -343,7 +349,12 @@ export function personPageReducer(
           : { ...done, editing: null };
       const value = event.result.value;
       if ("link" in value && "person" in value)
-        return { ...done, person: value.person, link: value.link };
+        return {
+          ...done,
+          person: value.person,
+          link: value.link,
+          emailing: value.emailing,
+        };
       // A role change; with no person they left the Admin's sight, and the
       // page closes.
       if ("person" in value)
@@ -352,13 +363,78 @@ export function personPageReducer(
           person: value.person ?? page.person,
           editing: null,
         };
+      const unlock = page.busy === "unlock";
       return {
         ...done,
         person: value,
-        link: page.busy === "unlock" ? page.link : null,
+        link: unlock ? page.link : null,
+        emailing: unlock ? page.emailing : null,
       };
     }
   }
+}
+
+/**
+ * The words and buttons of the step that hands over a new link. With mail
+ * on (#413), Hum is emailing it: no "Send it yourself", Done comes first and
+ * copying is second. With mail off, the copy-only step as before.
+ */
+export interface LinkStep {
+  title: string | null;
+  body: string | null;
+  emailing: string | null;
+  copy: string;
+  help: string;
+  primary: "done" | "copy";
+}
+
+export function linkStep(
+  link: IssuedLink,
+  emailing: Emailing | null,
+  first: string,
+): LinkStep {
+  const invite = link.kind === "invite";
+  if (emailing)
+    return {
+      title: null,
+      body: null,
+      emailing: invite
+        ? peopleCopy.emailingInvite(emailing.to)
+        : peopleCopy.emailingReset(emailing.to),
+      copy: invite
+        ? peopleCopy.copyInviteLink
+        : peopleCopy.copyPasswordResetLink,
+      help: invite ? peopleCopy.inviteHelpMailOn : peopleCopy.resetHelp,
+      primary: "done",
+    };
+  return invite
+    ? {
+        title: peopleCopy.sendInvite(first),
+        body: peopleCopy.sendInviteBody(first),
+        emailing: null,
+        copy: peopleCopy.copyInviteLink,
+        help: peopleCopy.inviteHelp,
+        primary: "copy",
+      }
+    : {
+        title: peopleCopy.sendReset(first),
+        body: peopleCopy.sendResetBody(first),
+        emailing: null,
+        copy: peopleCopy.copyResetLink,
+        help: peopleCopy.resetHelp,
+        primary: "copy",
+      };
+}
+
+/**
+ * Whether the person page keeps showing a new link: one that didn't copy
+ * stays to copy by hand, and one Hum is emailing stays until Done.
+ */
+export function showsLinkStep(
+  copied: boolean,
+  emailing: Emailing | null,
+): boolean {
+  return !copied || emailing !== null;
 }
 
 /* The add form. */

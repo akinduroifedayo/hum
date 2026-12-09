@@ -74,7 +74,10 @@ describe("people copy", () => {
       plain(peopleCopy.restoreThem("<first name>")),
       plain(peopleCopy.openPage("<first name>")),
       plain(peopleCopy.changeAfterRestoring("<first name>")),
-      plain(peopleCopy.restoreHelp("<First name>")),
+      plain(peopleCopy.restoreHelp("<First name>", false)),
+      plain(peopleCopy.restoreHelp("<First name>", true)),
+      plain(peopleCopy.addHelper("<first name>", false)),
+      plain(peopleCopy.addHelper("<first name>", true)),
       plain(peopleCopy.sameRoles("<First name>")),
       plain(peopleCopy.inviteExpiredTitle("<First name>", "<date>")),
     ];
