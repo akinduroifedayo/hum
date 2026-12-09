@@ -166,6 +166,14 @@ async function recipientsOf(
       );
       return res.rows.map((r) => r.created_by);
     }
+    case "lead": {
+      // The lead the sweep named, while they still lead it and it isn't done.
+      const plan = await readWorkPlan(db, event.record_id);
+      const lead = event.payload.lead_id;
+      if (!plan || typeof lead !== "string" || plan.lead_id !== lead) return [];
+      if (plan.site_id !== siteId || DONE.has(plan.status)) return [];
+      return [lead];
+    }
     // Requesters and conflict authors are told elsewhere (status page,
     // Waiting for you), never by an inbox row.
     case "none":
@@ -174,6 +182,9 @@ async function recipientsOf(
       return [];
   }
 }
+
+/** Work that is done: never due or overdue. */
+const DONE: ReadonlySet<string> = new Set(["complete", "closed", "cancelled"]);
 
 const RECORD_TABLES: Record<NotificationRecord, string> = {
   pm: "pm",
@@ -290,7 +301,12 @@ export async function canRead(
   }
 }
 
-/** Puts one person's notice of one event in their inbox: a new row, or into their group on the record. */
+/**
+ * Puts one person's notice of one event in their inbox: a new row, or into
+ * their group on the record. Due work never groups (#748 ruling): each
+ * shift start's reminder is its own row, and the order's earlier one drops
+ * out of the list when read (`notification-inbox.ts`).
+ */
 async function deliver(
   client: PoolClient,
   event: EventRow,
@@ -308,9 +324,41 @@ async function deliver(
     [event.id, personId],
   );
   if ((told.rowCount ?? 0) > 0) return null;
+  // Due work turning overdue in the same stretch (#748 round 4): the
+  // stretch's row takes the event, so its line reads Overdue. It keeps its
+  // place, read mark and count, and pushes nothing.
+  if (kind === "work_due") {
+    const same = await client.query<{ id: string }>(
+      `SELECT n.id FROM notification n
+       JOIN notification_item i ON i.notification_id = n.id
+       JOIN hum_event e ON e.id = i.event_id
+       WHERE n.person_id = $1 AND n.kind = 'work_due'
+         AND n.record_table = $2 AND n.record_id = $3
+         AND e.payload->>'shift_start' = $4
+       ORDER BY n.first_event_at DESC, n.id DESC LIMIT 1`,
+      [
+        personId,
+        event.record_table,
+        event.record_id,
+        String(event.payload.shift_start ?? ""),
+      ],
+    );
+    const row = same.rows[0];
+    if (row) {
+      await client.query(
+        `INSERT INTO notification_item (notification_id, event_id, person_id)
+         VALUES ($1, $2, $3) ON CONFLICT (event_id, person_id) DO NOTHING`,
+        [row.id, event.id, personId],
+      );
+      return { id: row.id, created: false };
+    }
+  }
+  // A reminder neither joins another row nor takes others in: it keeps its
+  // own push and email, and leaves alone when the order is done.
   const group = await client.query<{ id: string }>(
     `SELECT id FROM notification
      WHERE person_id = $1 AND record_table = $2 AND record_id = $3
+       AND $6::text <> 'work_due' AND kind <> 'work_due'
        AND last_event_at BETWEEN $4::timestamptz - ($5 * interval '1 millisecond')
                              AND $4::timestamptz + ($5 * interval '1 millisecond')
      ORDER BY last_event_at DESC, id DESC LIMIT 1`,
@@ -320,6 +368,7 @@ async function deliver(
       event.record_id,
       event.created_at,
       NOTIFICATION_GROUP_MS,
+      kind,
     ],
   );
   const joined = group.rows[0];
@@ -403,12 +452,20 @@ async function dispatchOne(
     }
   }
   // Rules 4 and 5: the person's choice, else the site default, else rule 3;
-  // then off shift or quiet hours hold it in the inbox.
+  // then off shift or quiet hours hold it in the inbox. An event that says
+  // `push: false` is inbox only, with no push or email: another event of the
+  // same batch carries its one push and email (work_due, rule 6).
+  // Due work whose shift has ended by the time it is dispatched is inbox
+  // only too (#748 round 4).
+  const inboxOnly =
+    event.payload.push === false ||
+    (typeof event.payload.shift_end === "string" &&
+      now.getTime() >= Date.parse(event.payload.shift_end));
   const decisions = await pushDecisions(
     client,
     kind,
     event.site_id,
-    created,
+    inboxOnly ? [] : created,
     now,
   );
   const candidates: PushCandidate[] = [];
@@ -435,7 +492,7 @@ async function dispatchOne(
   // Rule 8: email whoever chose it at a site with a mail service, when the
   // link can open the record for them. A row with no site has no mail
   // service to send it.
-  if (mailer && event.site_id) {
+  if (mailer && event.site_id && !inboxOnly) {
     const emails = await emailRecipients(client, kind, event.site_id, created);
     for (const [person, address] of emails) {
       if (

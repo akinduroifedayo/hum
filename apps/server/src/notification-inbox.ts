@@ -194,9 +194,26 @@ async function whatOf(
       typeof p.shift_id === "string"
         ? (names.shifts.get(p.shift_id) ?? null)
         : null;
+  } else if (kind === "work_due") {
+    params.due = p.due === "overdue" ? "overdue" : "today";
+    if (typeof p.more === "number" && p.more > 0) params.more = p.more;
   }
   return { kind, key: NOTIFICATION_EVENTS[kind].what, params };
 }
+
+/**
+ * When a due-work row `n` is out of the inbox (#748 ruling): its order is
+ * complete, closed or cancelled, or a later shift start gave the order a
+ * newer reminder. Rows are never deleted (the app login can't), so they
+ * leave at read time; a reopened order's latest reminder comes back.
+ */
+export const DUE_ROW_GONE = `(
+  EXISTS (SELECT 1 FROM work_order done WHERE done.id = n.record_id
+            AND done.status IN ('complete', 'closed', 'cancelled'))
+  OR EXISTS (SELECT 1 FROM notification later
+             WHERE later.person_id = n.person_id AND later.kind = 'work_due'
+               AND later.record_table = n.record_table AND later.record_id = n.record_id
+               AND (later.first_event_at, later.id) > (n.first_event_at, n.id)))`;
 
 async function load(
   db: Db,
@@ -248,6 +265,9 @@ async function load(
        ))
        AND ($8::uuid IS NULL OR n.id = $8::uuid)
        AND ($9::uuid IS NULL OR n.site_id = $9::uuid OR n.site_id IS NULL)
+       -- Due work (#748 ruling): one row per order, the latest shift
+       -- start's, and none once the order is done.
+       AND NOT (n.kind = 'work_due' AND ${DUE_ROW_GONE})
      ORDER BY n.last_event_at DESC, n.id DESC
      LIMIT $6`,
     [
