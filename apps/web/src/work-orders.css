@@ -2044,13 +2044,6 @@ td.wo-muted {
   gap: var(--space-sm);
 }
 
-.wo-hold-note-label,
-.wo-time-field > label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-primary);
-}
-
 .wo-hold-note-input {
   width: 100%;
   height: auto;

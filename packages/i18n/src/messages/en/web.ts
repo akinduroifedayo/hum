@@ -20,6 +20,7 @@ export const web = {
   "web.comments.reachStatusOnly": "Shown on the status page only.",
   "web.comments.reachWithoutEmail":
     "Shown on the status page. No email: the requester didn’t give one.",
+  "web.comments.label": "Comment",
   "web.comments.write": "Write a comment…",
   "web.comments.canReadRequest": "Can read this request",
   "web.comments.canRead": "Can read {record}",
@@ -1348,6 +1349,7 @@ export const web = {
   "web.checklist-copy.checklistCopy.maximum": "Maximum",
   "web.checklist-copy.checklistCopy.unit": "Unit",
   "web.checklist-copy.checklistCopy.optional": "optional",
+  "web.checklist-copy.checklistCopy.optionalLabel": "{label} (optional)",
   "web.checklist-copy.checklistCopy.saveStep": "Save step",
   "web.checklist-copy.checklistCopy.saving": "Saving…",
   "web.checklist-copy.checklistCopy.cancel": "Cancel",
@@ -1450,6 +1452,7 @@ export const web = {
   "web.close-out-copy.closeOutCopy.needs.2": "{type} needs {listOf}",
   "web.close-out-copy.closeOutCopy.required": "Required",
   "web.close-out-copy.closeOutCopy.optional": "optional",
+  "web.close-out-copy.closeOutCopy.optionalLabel": "{label} (optional)",
   "web.close-out-copy.closeOutCopy.pickCount": "{filled} of {of} required",
   "web.close-out-copy.closeOutCopy.choose": "Choose…",
   "web.close-out-copy.closeOutCopy.otherLabel": "{field} in your own words",
@@ -3905,6 +3908,8 @@ export const web = {
   "web.week-copy.weekCopy.confirmFailed":
     "Couldn’t confirm the Draft week. Nothing was scheduled.",
   "web.week-copy.weekCopy.discardTitle": "Discard your edits to this draft?",
+  "web.week-copy.weekCopy.discardBody":
+    "Your edits to the Draft week haven’t been confirmed yet.",
   "web.week-copy.weekCopy.keepEditing": "Keep editing",
   "web.week-copy.weekCopy.discard": "Discard",
   "web.week-copy.weekCopy.confirmedToast": "order",
@@ -4209,6 +4214,8 @@ export const web = {
   "web.work-orders-copy.workOrdersCopy.shiftsThatDay": "Working that day",
   "web.work-orders-copy.workOrdersCopy.otherShifts": "Off that day",
   "web.work-orders-copy.workOrdersCopy.startTime": "Start time",
+  "web.work-orders-copy.workOrdersCopy.startTimeOptional":
+    "Start time (optional)",
   "web.work-orders-copy.workOrdersCopy.optional": "Optional",
   "web.work-orders-copy.workOrdersCopy.clearSchedule": "Clear day and shift",
   "web.work-orders-copy.workOrdersCopy.offShift": "{shift} is off on {day}.",

@@ -857,9 +857,6 @@ button.at-crumb {
   display: grid;
   gap: 6px;
 }
-.at-label {
-  font-weight: 600;
-}
 .at-input {
   width: 100%;
 }

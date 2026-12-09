@@ -6,6 +6,7 @@ import {
   weekDaysOf,
 } from "@hum/session";
 import { useEffect, useReducer, useRef } from "react";
+import { Modal } from "../asset-types/TypeDialogs.tsx";
 import { plannerWeekCopy } from "../planner-week-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { WeekApi } from "../week-api.ts";
@@ -212,7 +213,7 @@ function PlacementEditor({
   return (
     <div className="wk-editor">
       <label className="hum-field">
-        <span className="hum-field-label">{words.dayLabel}</span>
+        <span className="hum-label">{words.dayLabel}</span>
         <select
           className="hum-input"
           value={editor.day}
@@ -226,7 +227,7 @@ function PlacementEditor({
         </select>
       </label>
       <label className="hum-field">
-        <span className="hum-field-label">{words.shiftAndCrew}</span>
+        <span className="hum-label">{words.shiftAndCrew}</span>
         <select
           className="hum-input"
           value={`${editor.shiftId}|${editor.crewId ?? ""}`}
@@ -246,7 +247,7 @@ function PlacementEditor({
         </select>
       </label>
       <label className="hum-field">
-        <span className="hum-field-label">{plannerWeekCopy.leadLabel}</span>
+        <span className="hum-label">{plannerWeekCopy.leadLabel}</span>
         <select
           className="hum-input"
           value={editor.leadId ?? ""}
@@ -264,9 +265,7 @@ function PlacementEditor({
         </select>
       </label>
       <label className="hum-field">
-        <span className="hum-field-label">
-          {plannerWeekCopy.startTimeLabel}
-        </span>
+        <span className="hum-label">{plannerWeekCopy.startTimeLabel}</span>
         <input
           type="time"
           className="hum-input"
@@ -456,33 +455,38 @@ export function DraftWeekSheet({
   useEffect(() => {
     if (sheet.flagged > 0) summary.current?.focus();
   }, [sheet.flagged, state.flags]);
-  const footer = state.askingDiscard ? (
-    <div
-      className="wk-discard"
-      role="alertdialog"
-      aria-labelledby="wk-discard-title"
-    >
-      <p id="wk-discard-title" className="wk-discard-title">
-        {words.discardTitle}
-      </p>
-      <div className="wk-row-actions">
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={() => dispatch({ type: "keepEditing" })}
-        >
-          {words.keepEditing}
-        </button>
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={() => dispatch({ type: "close" })}
-        >
-          {words.discard}
-        </button>
-      </div>
-    </div>
-  ) : (
+  const discard = state.askingDiscard ? (
+    <Modal
+      width={480}
+      title={words.discardTitle}
+      intro={words.discardBody}
+      busy={false}
+      onClose={() => dispatch({ type: "keepEditing" })}
+      onSubmit={(e) => {
+        e.preventDefault();
+        dispatch({ type: "close" });
+      }}
+      body={null}
+      note={null}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            // biome-ignore lint/a11y/noAutofocus: the dialog opens on the safe choice
+            autoFocus
+            onClick={() => dispatch({ type: "keepEditing" })}
+          >
+            {words.keepEditing}
+          </button>
+          <button type="submit" className="hum-btn is-destructive">
+            {words.discard}
+          </button>
+        </>
+      }
+    />
+  ) : null;
+  const footer = (
     <div className="wk-row-actions">
       <button
         type="button"
@@ -514,6 +518,7 @@ export function DraftWeekSheet({
       onClose={() => dispatch({ type: "cancel" })}
       footer={footer}
     >
+      {discard}
       {sheet.flagged > 0 ? (
         <p ref={summary} tabIndex={-1} className="wk-flag wk-invalid-summary">
           <Icon id="alert" size={16} />

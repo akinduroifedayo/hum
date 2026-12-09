@@ -34,7 +34,8 @@ describe("one field label style (#653)", () => {
   });
 
   it("uses hum-label instead of the four local label styles", () => {
-    const local = /className=(?:"|\{`)[^"`]*\b(at-label|co-label|hum-field-label|wo-hold-note-label)\b/;
+    const local =
+      /className=(?:"|\{`)[^"`]*\b(at-label|co-label|hum-field-label|wo-hold-note-label)\b/;
     const offenders = tsx
       .filter((path) => local.test(readFileSync(path, "utf8")))
       .map(relative);
@@ -55,7 +56,10 @@ describe("one field label style (#653)", () => {
   });
 
   it("keeps the help line when an error shows, as Row does", () => {
-    for (const path of ["documents/DocumentDialog.tsx", "labels/CodeDialog.tsx"]) {
+    for (const path of [
+      "documents/DocumentDialog.tsx",
+      "labels/CodeDialog.tsx",
+    ]) {
       const source = read(path);
       assert.doesNotMatch(
         source,
@@ -93,11 +97,17 @@ describe("confirmations use the shared dialog (#654)", () => {
 
 describe("dialog titles use title-section (#656)", () => {
   const titles: [string, RegExp][] = [
-    ["planner/WeekSheet.tsx", /<h2 id=\{labelledBy\}[^>]*>/],
-    ["planner/WeekLockDialogs.tsx", /<h2 id="wk-lock-title"[^>]*>/],
-    ["planner/WeekLockDialogs.tsx", /<h2 id="wk-unlock-title"[^>]*>/],
-    ["labels/PrintLabels.tsx", /<h2 id=\{titleId\}>\{words\.title\}|<h2 id=\{titleId\} className="[^"]*">\s*\{words\.title\}/],
-    ["notifications/PushModeSection.tsx", /<h2 id="notif-push-off-title"[^>]*>/],
+    ["planner/WeekSheet.tsx", /<h2\s+id=\{labelledBy\}[^>]*>/],
+    ["planner/WeekLockDialogs.tsx", /<h2\s+id="wk-lock-title"[^>]*>/],
+    ["planner/WeekLockDialogs.tsx", /<h2\s+id="wk-unlock-title"[^>]*>/],
+    [
+      "labels/PrintLabels.tsx",
+      /<h2\s+id=\{titleId\}>\{words\.title\}|<h2\s+id=\{titleId\}\s+className="[^"]*">\s*\{words\.title\}/,
+    ],
+    [
+      "notifications/PushModeSection.tsx",
+      /<h2\s+id="notif-push-off-title"[^>]*>/,
+    ],
   ];
   for (const [path, title] of titles) {
     it(`${path} ${title.source.slice(0, 30)}`, () => {
@@ -142,7 +152,7 @@ describe("comment composer follows Core Primitives › Inputs (#657)", () => {
       /<button[^>]*className="([^"]*)"[^>]*onClick=\{closeEdit\}/,
     );
     assert.ok(cancel);
-    assert.match(cancel[1], /hum-btn hum-btn--secondary/);
+    assert.match(cancel[1] ?? "", /hum-btn hum-btn--secondary/);
   });
 });
 
@@ -162,8 +172,14 @@ describe("optional fields read <Label> (optional) (#658)", () => {
 
   it("the phone close-out names its note and reason as optional labels", () => {
     const sheet = mobile("work-orders/CloseOutSheet.tsx");
-    assert.doesNotMatch(sheet, /title=\{words\.note\} trail=\{words\.optional\}/);
-    assert.doesNotMatch(sheet, /reason === "other" \? words\.required : words\.optional/);
+    assert.doesNotMatch(
+      sheet,
+      /title=\{words\.note\} trail=\{words\.optional\}/,
+    );
+    assert.doesNotMatch(
+      sheet,
+      /reason === "other" \? words\.required : words\.optional/,
+    );
   });
 });
 

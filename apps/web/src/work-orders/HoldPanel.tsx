@@ -331,7 +331,7 @@ export function PutOnHoldDialog({
           </fieldset>
 
           <div className="wo-hold-note-field">
-            <label htmlFor={noteId} className="wo-hold-note-label">
+            <label htmlFor={noteId} className="hum-label">
               {words.noteLabel}
             </label>
             <textarea
@@ -537,7 +537,9 @@ export function TimeEntryDialog({
             <>
               <div className="wo-time-inputs">
                 <div className="wo-time-field">
-                  <label htmlFor={hoursId}>{words.hoursLabel}</label>
+                  <label htmlFor={hoursId} className="hum-label">
+                    {words.hoursLabel}
+                  </label>
                   <input
                     id={hoursId}
                     ref={hoursInput}
@@ -565,7 +567,9 @@ export function TimeEntryDialog({
                   ) : null}
                 </div>
                 <div className="wo-time-field">
-                  <label htmlFor={minutesId}>{words.minutesLabel}</label>
+                  <label htmlFor={minutesId} className="hum-label">
+                    {words.minutesLabel}
+                  </label>
                   <input
                     id={minutesId}
                     ref={minutesInput}

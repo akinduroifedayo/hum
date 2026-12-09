@@ -876,7 +876,7 @@ function FlagForm({
             </Row>
           ) : null}
           <div className="at-row-field">
-            <span className="at-label">{words.photo}</span>
+            <span className="hum-label">{words.photo}</span>
             {preview ? (
               <div className="flg-photo-pick">
                 <img className="flg-thumb is-large" src={preview} alt="" />

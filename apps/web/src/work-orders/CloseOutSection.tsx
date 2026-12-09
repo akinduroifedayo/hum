@@ -394,7 +394,10 @@ export function CloseOutEditor({
     const id = fieldId(which);
     return (
       <div key={which} className="co-field">
-        <label htmlFor={id} className={`co-label${error ? " is-invalid" : ""}`}>
+        <label
+          htmlFor={id}
+          className={`hum-label${error ? " is-invalid" : ""}`}
+        >
           {label}
         </label>
         {lists ? (
@@ -586,7 +589,7 @@ export function CloseOutEditor({
             className="co-parts"
             aria-describedby={partsError ? errorId("parts") : undefined}
           >
-            <legend className={`co-label${partsError ? " is-invalid" : ""}`}>
+            <legend className={`hum-label${partsError ? " is-invalid" : ""}`}>
               {closeOutFieldLabels.parts}
               <span className="co-help">{words.partsHelp(siteCode)}</span>
             </legend>
@@ -696,9 +699,8 @@ export function CloseOutEditor({
       />
 
       <div className="co-field">
-        <label htmlFor={fieldId("note")} className="co-label">
-          {words.note}
-          <span className="co-help-inline"> · {words.optional}</span>
+        <label htmlFor={fieldId("note")} className="hum-label">
+          {words.optionalLabel(words.note)}
         </label>
         <textarea
           id={fieldId("note")}
@@ -1118,7 +1120,7 @@ export function CloseOutSummary({
           <p className="co-muted">{words.panelIntro(first)}</p>
           {candidates.length > 1 ? (
             <div className="co-field">
-              <label htmlFor={`${base}-for`} className="co-label">
+              <label htmlFor={`${base}-for`} className="hum-label">
                 {words.confirmingFor}
               </label>
               <div className="auth-input-wrap auth-chevron">
@@ -1140,7 +1142,7 @@ export function CloseOutSummary({
             </div>
           ) : null}
           <fieldset className="co-reasons">
-            <legend className="co-label">{words.why(first)}</legend>
+            <legend className="hum-label">{words.why(first)}</legend>
             {confirmReasons.map((r) => (
               <label key={r} className="co-reason">
                 <input
@@ -1155,12 +1157,14 @@ export function CloseOutSummary({
             ))}
           </fieldset>
           <div className="co-field">
-            <label htmlFor={`${base}-note`} className="co-label">
-              {words.reason}
+            <label htmlFor={`${base}-note`} className="hum-label">
               {reason === "other" ? (
-                <span className="co-required"> · {words.required}</span>
+                <>
+                  {words.reason}
+                  <span className="co-required"> · {words.required}</span>
+                </>
               ) : (
-                <span className="co-help-inline"> · {words.optional}</span>
+                words.optionalLabel(words.reason)
               )}
             </label>
             <textarea

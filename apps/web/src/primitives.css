@@ -223,6 +223,23 @@ body {
 .hum-field-error {
   color: var(--signal-redline);
 }
+/* One field label for every form: the Row title role (DESIGN.md › Type). */
+.hum-label {
+  padding: 0;
+  color: var(--text-primary);
+  font-family: var(--type-row-title-family);
+  font-size: var(--type-row-title-size);
+  font-weight: var(--type-row-title-weight);
+  line-height: var(--type-row-title-line-height);
+  letter-spacing: var(--type-row-title-tracking);
+  overflow-wrap: anywhere;
+}
+.hum-field-help {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--helper-size);
+  line-height: var(--helper-line-height);
+}
 
 /* Segmented control: recessed tray track, elevated thumb. */
 .hum-segmented {

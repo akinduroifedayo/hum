@@ -16,9 +16,11 @@ import {
   useState,
 } from "react";
 import { humFetch } from "../api-call.ts";
+import { Modal } from "../asset-types/TypeDialogs.tsx";
 import type { DocumentsApi, DocumentsFailure } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
 import { contentPath, showsNewestTag, showsSend } from "../documents-model.ts";
+import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 import {
   type Approval,
@@ -98,15 +100,7 @@ export function DocumentDialog({
     else setFailed(true);
   }, [api, documentId]);
 
-  useEffect(() => {
-    const dialog = ref.current;
-    const returnTo =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    if (dialog && !dialog.open) dialog.showModal();
-    return () => returnTo?.focus();
-  }, []);
+  useModalDialog(ref);
 
   useEffect(() => {
     void load();
@@ -369,20 +363,7 @@ export function DocumentDialog({
               />
             ) : null}
             {online && powers?.edit && !archived ? (
-              panel === "archive" ? (
-                <ArchiveConfirm
-                  title={detail.title}
-                  onCancel={() => setPanel(null)}
-                  onArchive={async () => {
-                    const result = await api.archive(documentId);
-                    if (!result.ok) return words.archiveFailed;
-                    changed.current = true;
-                    notify(words.archivedToast(detail.title), true);
-                    onClose(true);
-                    return null;
-                  }}
-                />
-              ) : (
+              <>
                 <button
                   type="button"
                   className="doc-text-action doc-archive"
@@ -391,7 +372,21 @@ export function DocumentDialog({
                   <Icon id="archive" size={16} />
                   {words.archive}
                 </button>
-              )
+                {panel === "archive" ? (
+                  <ArchiveConfirm
+                    title={detail.title}
+                    onCancel={() => setPanel(null)}
+                    onArchive={async () => {
+                      const result = await api.archive(documentId);
+                      if (!result.ok) return words.archiveFailed;
+                      changed.current = true;
+                      notify(words.archivedToast(detail.title), true);
+                      onClose(true);
+                      return null;
+                    }}
+                  />
+                ) : null}
+              </>
             ) : null}
           </aside>
         ) : null}
@@ -746,17 +741,21 @@ function NoteForm({
         // biome-ignore lint/a11y/noAutofocus: the person just asked to write a note
         autoFocus
         aria-invalid={problem !== null}
-        aria-describedby={`${fieldId}-help`}
+        aria-describedby={
+          problem ? `${fieldId}-error ${fieldId}-help` : `${fieldId}-help`
+        }
         onChange={(e) => {
           setNote(e.target.value);
           setProblem(null);
         }}
       />
-      <p
-        id={`${fieldId}-help`}
-        className={problem ? "hum-field-error" : "doc-muted"}
-      >
-        {problem ?? words.noteHelp}
+      {problem ? (
+        <p id={`${fieldId}-error`} className="hum-field-error">
+          {problem}
+        </p>
+      ) : null}
+      <p id={`${fieldId}-help`} className="doc-muted">
+        {words.noteHelp}
       </p>
       {showsSend(online, sending) ? null : (
         <p className="doc-muted doc-offline" role="status">
@@ -794,36 +793,48 @@ function ArchiveConfirm({
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
-    <section
-      className="doc-confirm"
-      role="alertdialog"
-      aria-label={words.archiveTitle}
-    >
-      <p className="doc-title">{words.archiveTitle}</p>
-      <p className="doc-muted">{words.archiveBody(title)}</p>
-      {problem ? <p className="hum-field-error">{problem}</p> : null}
-      <div className="doc-dialog-actions">
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={onCancel}
-        >
-          {words.cancel}
-        </button>
-        <button
-          type="button"
-          className="hum-btn"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setProblem(await onArchive());
-            setBusy(false);
-          }}
-        >
-          {words.archive}
-        </button>
-      </div>
-    </section>
+    <Modal
+      width={480}
+      title={words.archiveTitle}
+      intro={words.archiveBody(title)}
+      busy={busy}
+      onClose={onCancel}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (busy) return;
+        setBusy(true);
+        setProblem(await onArchive());
+        setBusy(false);
+      }}
+      body={
+        problem ? (
+          <p className="hum-field-error" role="alert">
+            {problem}
+          </p>
+        ) : null
+      }
+      note={null}
+      actions={
+        <>
+          <button
+            type="button"
+            className="hum-btn hum-btn--secondary"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            {words.cancel}
+          </button>
+          <button
+            type="submit"
+            className="hum-btn hum-btn--primary"
+            aria-busy={busy}
+            disabled={busy}
+          >
+            {words.archive}
+          </button>
+        </>
+      }
+    />
   );
 }
 
@@ -880,7 +891,7 @@ function KeepOnPhones({
           role="switch"
           className="ai-switch"
           aria-checked={keep}
-          aria-describedby={helpId}
+          aria-describedby={problem ? `${helpId}-error ${helpId}` : helpId}
           aria-busy={busy}
           checked={keep}
           disabled={busy}
@@ -891,8 +902,13 @@ function KeepOnPhones({
           }}
         />
       </label>
-      <p id={helpId} className={problem ? "hum-field-error" : "doc-muted"}>
-        {problem ?? words.keepHelp}
+      {problem ? (
+        <p id={`${helpId}-error`} className="hum-field-error">
+          {problem}
+        </p>
+      ) : null}
+      <p id={helpId} className="doc-muted">
+        {words.keepHelp}
       </p>
     </div>
   );

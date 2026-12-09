@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useRef } from "react";
+import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { weekCopy as words } from "../week-copy.ts";
 
@@ -22,10 +23,7 @@ export function WeekSheet({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useModalDialog(ref);
   return (
     <dialog
       ref={ref}
@@ -38,7 +36,7 @@ export function WeekSheet({
     >
       <header className="wk-sheet-head">
         <div className="wk-sheet-titles">
-          <h2 id={labelledBy} className="wk-sheet-title">
+          <h2 id={labelledBy} className="hum-type-title-section wk-sheet-title">
             {title}
           </h2>
           {subtitle ? <p className="wk-sheet-subtitle">{subtitle}</p> : null}
