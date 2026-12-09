@@ -19,6 +19,16 @@ export function guestEmailingLine(invited: GuestInvited): string | null {
 }
 
 /**
+ * The note after a contractor guest is invited (#413): with the site's mail
+ * on Hum emails the link, so the note doesn't ask the admin to send it.
+ */
+export function guestInvitedNote(invited: GuestInvited): string {
+  return invited.emailing
+    ? workOrdersCopy.guestInvitedMailOn(invited.guest.name)
+    : workOrdersCopy.guestInvited(invited.guest.name);
+}
+
+/**
  * A contractor guest's web (#176): Today is the work orders assigned to
  * them, and only those. Working first, then up next, then Complete waiting
  * to be closed; Closed and Cancelled work isn't theirs to do.

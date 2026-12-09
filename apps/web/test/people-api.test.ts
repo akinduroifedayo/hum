@@ -124,14 +124,17 @@ describe("people API client", () => {
       link,
       emailing: { to: "owen.clarke@northfieldfoods.example" },
     });
-    assert.deepEqual(await createPeopleApi(mailed.fetchImpl).add(request, SITE), {
-      ok: true,
-      value: {
-        person: owen,
-        link,
-        emailing: { to: "owen.clarke@northfieldfoods.example" },
+    assert.deepEqual(
+      await createPeopleApi(mailed.fetchImpl).add(request, SITE),
+      {
+        ok: true,
+        value: {
+          person: owen,
+          link,
+          emailing: { to: "owen.clarke@northfieldfoods.example" },
+        },
       },
-    });
+    );
   });
 
   it("posts each person action to its own path", async () => {

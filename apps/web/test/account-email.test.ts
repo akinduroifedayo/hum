@@ -308,3 +308,54 @@ describe("the helpers read the site's mail service before the add (#413)", () =>
       assert.ok(designMd.includes(text), `"${text}" is not in DESIGN.md`);
   });
 });
+
+describe("the Add person intro says who sends the invite (#413, Ink round 2)", () => {
+  it("with mail on, says Hum emails them an invite link", () => {
+    assert.equal(
+      peopleCopy.addIntro(true),
+      "Hum emails them an invite link. They set their own password.",
+    );
+  });
+
+  it("with mail off, keeps the copy-and-send line", () => {
+    assert.equal(
+      peopleCopy.addIntro(false),
+      "You’ll get an invite link to copy and send. They set their own password.",
+    );
+  });
+});
+
+describe("the guest success note with mail on doesn't ask the admin to send the link (#413, verifier r1)", () => {
+  const invited = (mail: Emailing | null): GuestInvited => ({
+    guest: {
+      id: "00000000-0000-4000-8000-00000000ca10",
+      name: "Kai Brandt",
+      access: "invited",
+      ends_on: "2026-12-31",
+      ended: null,
+    },
+    link: invite,
+    emailing: mail,
+  });
+
+  it("with mail on, says only that the guest is invited and ticked", () => {
+    assert.equal(
+      guestModel.guestInvitedNote(invited({ to: "kai@northside.example" })),
+      "Kai Brandt is invited and ticked below.",
+    );
+  });
+
+  it("with mail off, keeps asking the admin to send the link", () => {
+    assert.equal(
+      guestModel.guestInvitedNote(invited(null)),
+      "Kai Brandt is invited and ticked below. Send them the link to set a password.",
+    );
+  });
+});
+
+describe("the mail-off reset link button uses DESIGN.md's label (#413, verifier r1)", () => {
+  it("reads Copy password reset link, as DESIGN.md's Restore access says", () => {
+    assert.equal(peopleCopy.copyResetLink, "Copy password reset link");
+    assert.ok(designMd.includes("`Copy password reset link`"));
+  });
+});

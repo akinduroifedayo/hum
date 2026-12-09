@@ -136,6 +136,8 @@ export const workOrdersCopy = {
     t("web.work-orders-copy.workOrdersCopy.guestEmailing", { email }),
   guestInvited: (name: string) =>
     t("web.work-orders-copy.workOrdersCopy.guestInvited", { name }),
+  guestInvitedMailOn: (name: string) =>
+    t("web.work-orders-copy.workOrdersCopy.guestInvitedMailOn", { name }),
   guestAlready: (name: string) =>
     t("web.work-orders-copy.workOrdersCopy.guestAlready", { name }),
   guestEmailTaken: t("web.work-orders-copy.workOrdersCopy.guestEmailTaken"),

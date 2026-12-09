@@ -297,7 +297,7 @@ export function linkStepOf(
       body: null,
       emailing: words.emailing(emailing.to),
       help: link.kind === "invite" ? linkStep.invite.helpMailOn : words.help,
-      share: words.share,
+      share: words.copy,
       primary: "done",
     };
   return {

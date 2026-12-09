@@ -269,7 +269,7 @@ export function AddPerson({
         <h1 id={titleId} className="hum-type-title-page">
           {peopleCopy.addPerson}
         </h1>
-        <p className="hum-type-body add-intro">{peopleCopy.addIntro}</p>
+        <p className="hum-type-body add-intro">{peopleCopy.addIntro(mailOn)}</p>
       </header>
       {editing?.note === "no_connection" ? (
         <SheetNote

@@ -96,24 +96,24 @@ describe("the site the Admin is acting in, from the phone (#413)", () => {
 });
 
 describe("the phone's link step, mail on and off (#413)", () => {
-  it("with mail on, says Hum is emailing the invite, Done on top and sharing second", () => {
+  it("with mail on, says Hum is emailing the invite, Done on top and Copy invite link second", () => {
     assert.deepEqual(model.linkStepOf(invite, emailing, "Grace"), {
       card: null,
       body: null,
       emailing: `Hum is emailing the invite to ${EMAIL}.`,
       help: "The link works once, for 7 days.",
-      share: copy.linkStep.invite.share,
+      share: "Copy invite link",
       primary: "done",
     });
   });
 
-  it("with mail on, says Hum is emailing a reset link", () => {
+  it("with mail on, says Hum is emailing a reset link, with Copy password reset link second", () => {
     assert.deepEqual(model.linkStepOf(reset, emailing, "Grace"), {
       card: null,
       body: null,
       emailing: `Hum is emailing a reset link to ${EMAIL}.`,
       help: "The link works once, for 24 hours.",
-      share: copy.linkStep.reset.share,
+      share: "Copy password reset link",
       primary: "done",
     });
   });
@@ -136,8 +136,10 @@ describe("the phone's link step, mail on and off (#413)", () => {
     for (const text of [
       step(invite).emailing,
       step(invite).help,
+      step(invite).share,
       step(reset).emailing,
       step(reset).help,
+      step(reset).share,
     ])
       assert.ok(
         text && designMd.includes(text),

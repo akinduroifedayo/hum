@@ -90,9 +90,10 @@ export function PersonAdded({
               onPress={onDone}
               below={
                 <>
+                  {/* DESIGN.md L470, L523: the label stays Copy and never swaps; the Share sheet confirms. */}
                   <OutlineButton
-                    label={shared ? linkStep.shared : step.share}
-                    icon={shared ? "check" : "share"}
+                    label={step.share}
+                    icon="share"
                     onPress={share}
                   />
                   {addAnother}

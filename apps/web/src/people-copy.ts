@@ -154,7 +154,11 @@ export const peopleCopy = {
         ? t("web.people-copy.peopleCopy.addHelper", { first })
         : t("web.people-copy.peopleCopy.addHelper.2"),
 
-  addIntro: t("web.people-copy.peopleCopy.addIntro"),
+  /** With mail on, Hum emails the invite itself (#413, Ink round 2). */
+  addIntro: (mailOn: boolean) =>
+    mailOn
+      ? t("web.people-copy.peopleCopy.addIntroMailOn")
+      : t("web.people-copy.peopleCopy.addIntro"),
   fullName: t("web.people-copy.peopleCopy.fullName"),
   email: t("web.people-copy.peopleCopy.email"),
   site: t("web.people-copy.peopleCopy.site"),

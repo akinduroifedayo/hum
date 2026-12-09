@@ -2157,6 +2157,7 @@ export const mobile = {
   "mobile.people.copy.linkStep.invite.help":
     "The link works once, for 7 days. Hum emails invites itself once this site has a mail service set up.",
   "mobile.people.copy.linkStep.invite.share": "Share invite link",
+  "mobile.people.copy.linkStep.invite.copy": "Copy invite link",
   "mobile.people.copy.linkStep.invite.emailing":
     "Hum is emailing the invite to {email}.",
   "mobile.people.copy.linkStep.invite.helpMailOn":
@@ -2167,6 +2168,7 @@ export const mobile = {
   "mobile.people.copy.linkStep.reset.help":
     "The link works once, for 24 hours.",
   "mobile.people.copy.linkStep.reset.share": "Share reset link",
+  "mobile.people.copy.linkStep.reset.copy": "Copy password reset link",
   "mobile.people.copy.linkStep.reset.emailing":
     "Hum is emailing a reset link to {email}.",
   "mobile.people.copy.linkStep.shared": "Shared",

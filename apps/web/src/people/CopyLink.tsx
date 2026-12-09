@@ -27,7 +27,7 @@ export async function copyText(text: Promise<string>): Promise<boolean> {
 }
 
 /**
- * `Copy invite link` / `Copy reset link`: swaps to `Copied` with a check for
+ * `Copy invite link` / `Copy password reset link`: swaps to `Copied` with a check for
  * about two seconds (DESIGN.md "Copy link confirmation").
  */
 export function CopyButton({

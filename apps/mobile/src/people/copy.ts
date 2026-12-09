@@ -232,6 +232,8 @@ export const linkStep = {
       t("mobile.people.copy.linkStep.invite.body", { first }),
     help: t("mobile.people.copy.linkStep.invite.help"),
     share: t("mobile.people.copy.linkStep.invite.share"),
+    /** Mail on (#413, DESIGN.md L470): the secondary keeps the Copy label; it opens the Share sheet. */
+    copy: t("mobile.people.copy.linkStep.invite.copy"),
     /** Mail on (#413): Hum emails the invite itself. */
     emailing: (email: string) =>
       t("mobile.people.copy.linkStep.invite.emailing", { email }),
@@ -244,6 +246,7 @@ export const linkStep = {
       t("mobile.people.copy.linkStep.reset.body", { first }),
     help: t("mobile.people.copy.linkStep.reset.help"),
     share: t("mobile.people.copy.linkStep.reset.share"),
+    copy: t("mobile.people.copy.linkStep.reset.copy"),
     emailing: (email: string) =>
       t("mobile.people.copy.linkStep.reset.emailing", { email }),
   },

@@ -11,7 +11,7 @@ import { iconSize } from "@hum/tokens";
 import { useState } from "react";
 import type { Result } from "../api-call.ts";
 import { Row } from "../asset-types/TypeDialogs.tsx";
-import { guestEmailingLine } from "../guest-model.ts";
+import { guestEmailingLine, guestInvitedNote } from "../guest-model.ts";
 import { linkUrl } from "../links.ts";
 import { CopyButton, copyText, LinkField } from "../people/CopyLink.tsx";
 import { Icon } from "../shell/Icon.tsx";
@@ -74,7 +74,7 @@ export function GuestInvite({
     if (got.ok) {
       setLink(linkUrl(window.location.origin, got.value.link));
       setEmailing(guestEmailingLine(got.value));
-      setNote(words.guestInvited(got.value.guest.name));
+      setNote(guestInvitedNote(got.value));
       onInvited(got.value.guest);
       return;
     }
