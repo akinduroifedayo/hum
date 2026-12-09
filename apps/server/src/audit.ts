@@ -586,6 +586,7 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
   const c: Conditions = {};
   if (filter.record) {
     const record = sql.add(filter.record);
+    const readingDecisions = `(e.table_name = 'meter_decision' AND e.after_value ->> 'reading_id' = ${record})`;
     if (filter.table) {
       const table = sql.add(filter.table);
       c.record = `(e.table_name NOT IN ('comment', 'comment_version')
@@ -597,6 +598,12 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
             : filter.table === "work_order"
               ? `OR (e.table_name = 'asset_downtime' AND ${record} = e.after_value ->> 'work_order_id')`
               : ""
+        }
+        ${
+          filter.table === "meter_reading"
+            ? `OR (e.table_name = 'meter_reading' AND e.record_id::text = ${record})
+               OR ${readingDecisions}`
+            : ""
         }
         ${
           filter.table === "location"
@@ -619,7 +626,7 @@ function conditions(sql: Sql, viewer: Viewer, filter: AuditFilter): Conditions {
             : ""
         }))`;
     } else
-      c.record = `(e.subject_id = ${record} OR e.record_id::text = ${record})`;
+      c.record = `(e.subject_id = ${record} OR e.record_id::text = ${record} OR ${readingDecisions})`;
   }
   if (filter.q) {
     const q = sql.add(likePattern(filter.q));
@@ -2301,6 +2308,13 @@ async function recordProblem(
         id,
         viewer.siteId,
       ]);
+    case "meter_reading":
+      return one(
+        `SELECT 1 FROM meter_reading r
+         JOIN meter m ON m.site_id = r.site_id AND m.id = r.meter_id
+         WHERE r.id = $1 AND r.site_id = $2 AND m.deleted_at IS NULL`,
+        [id, viewer.siteId],
+      );
     case "site":
       return id === viewer.siteId ? null : NOT_FOUND;
     case "organisation":

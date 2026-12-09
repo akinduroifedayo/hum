@@ -1,0 +1,145 @@
+import { t } from "@hum/i18n/web";
+import type { LateReason } from "@hum/session";
+import type {
+  Flag,
+  Meter,
+  Point,
+  Reading,
+  ReadingSource,
+} from "./meters-model.ts";
+import { elapsedDays, forecastValue } from "./meters-model.ts";
+import type { IconId } from "./shell-model.ts";
+
+export function numberText(value: number) {
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 12 }).format(
+    value,
+  );
+}
+
+export function rateText(value: number) {
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(
+    value,
+  );
+}
+
+export function forecastText(average: number | null, unit: string) {
+  const forecast = forecastValue(average);
+  return forecast.kind === "none"
+    ? t("web.meters.noForecast")
+    : t("web.meters.rate", {
+        reading: t("web.meters.numberUnit", {
+          value: rateText(forecast.average),
+          unit,
+        }),
+      });
+}
+
+export function readingText(value: number, unit: string) {
+  return t("web.meters.numberUnit", { value: numberText(value), unit });
+}
+
+export function deltaText(value: number, unit: string) {
+  return t("web.meters.numberUnit", {
+    value: `${value >= 0 ? "+" : ""}${numberText(value)}`,
+    unit,
+  });
+}
+
+export function meterDate(at: string, timeZone: string, withTime = true) {
+  const date = new Date(at);
+  const day = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone,
+  }).format(date);
+  if (!withTime) return day;
+  const time = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone,
+  }).format(date);
+  return `${day} ${time}`;
+}
+
+export function kindText(kind: Meter["kind"]) {
+  return t(kind === "hours" ? "web.meters.hours" : "web.meters.counter");
+}
+
+export function meterIcon(kind: Meter["kind"]): IconId {
+  // i18n-ignore: these are Hum icon IDs
+  return kind === "hours" ? "timer" : "reading";
+}
+
+// i18n-ignore: each pair is a catalog key and a Hum icon ID
+const sources = {
+  typed: ["web.meters.typed", "pencil"],
+  scanned: ["web.meters.scanned", "reading"],
+  route_checkpoint: ["web.meters.route", "checklist"],
+  sensor: ["web.meters.sensor", "source-sensor"],
+} as const;
+
+export const sourceText = (source: ReadingSource) => t(sources[source][0]);
+export const sourceIcon = (source: ReadingSource): IconId => sources[source][1];
+
+// i18n-ignore: catalog keys looked up by the server's reason code
+const lateReasons = {
+  retired: "web.meters.lateRetired",
+  access_ended: "web.meters.lateAccess",
+  closed: "web.meters.lateClosed",
+  cancelled: "web.meters.lateCancelled",
+  completed: "web.meters.lateCompleted",
+  signed_off: "web.meters.lateSignedOff",
+} as const satisfies Record<LateReason, string>;
+
+export const lateText = (reason: LateReason) =>
+  t("web.meters.lateEntry", { reason: t(lateReasons[reason]) });
+
+export function flagText(
+  flag: Flag,
+  meter: Meter,
+  last: Point | null | undefined,
+  average: number | null,
+  value: number,
+  at: string,
+) {
+  if (flag === "lower") {
+    return last
+      ? t("web.meters.lower", { last: readingText(last.value, meter.unit) })
+      : t("web.meters.lowerShort");
+  }
+  const days = last ? elapsedDays(last.at, at) : 0;
+  const multiple = numberText(meter.flag_multiple);
+  if (!last || days <= 0 || (flag === "high_use" && average === null))
+    return flag === "high_use"
+      ? t("web.meters.highUseShort", { multiple })
+      : t("web.meters.hoursLimitShort");
+  const interval = {
+    change: readingText(value - last.value, meter.unit),
+    days:
+      days < 0.1
+        ? t("web.meters.lessThanDay")
+        : t("web.meters.days", { count: days, value: rateText(days) }),
+  };
+  return flag === "high_use" && average !== null
+    ? t("web.meters.highUse", {
+        ...interval,
+        multiple,
+        average: rateText(average),
+      })
+    : t("web.meters.hoursLimit", interval);
+}
+
+export function flagSentence(
+  reading: Reading,
+  meter: Meter,
+  last: Point | undefined,
+) {
+  if (reading.flag === "lower")
+    return last
+      ? t("web.meters.lowerBody", { last: numberText(last.value) })
+      : t("web.meters.lowerBodyShort");
+  return reading.flag === "high_use"
+    ? t("web.meters.highUseBody", { multiple: numberText(meter.flag_multiple) })
+    : t("web.meters.hoursLimitBody");
+}

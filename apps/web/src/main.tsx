@@ -8,6 +8,7 @@ import "./people.css";
 import "./locations.css";
 import "./asset-types.css";
 import "./assets.css";
+import "./meters.css";
 import "./audit.css";
 import "./labels.css";
 import "./conflicts.css";

@@ -39,6 +39,7 @@ export type AuditSource = (typeof auditSources)[number];
 /** The records an Activity tab can open on. */
 export const auditTables = [
   "asset",
+  "meter_reading",
   "location",
   "asset_type",
   "site",
@@ -66,6 +67,7 @@ export const auditActivityKinds = {
     "Documents",
     "Conflicts",
   ],
+  meter_reading: ["Readings"],
   location: [
     "Field edits",
     "State and moves",

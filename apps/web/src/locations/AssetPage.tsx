@@ -30,6 +30,8 @@ import {
   SelectAllLabels,
 } from "../labels/LabelChoice.tsx";
 import { locationsCopy } from "../locations-copy.ts";
+import { MeterTabs } from "../meters/MeterScreens.tsx";
+import type { Meters } from "../meters/useMeters.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { Toast, type ToastMessage } from "../shell/Toast.tsx";
 import { StoppedSignal } from "../work-orders/AssetDowntime.tsx";
@@ -226,6 +228,7 @@ export function AssetPage({
   documents,
   work,
   cost,
+  meters,
   mainPhoto,
 }: {
   asset: AssetRow;
@@ -234,6 +237,7 @@ export function AssetPage({
   documents?: ReactNode;
   work?: ReactNode;
   cost?: ReactNode;
+  meters?: ReactNode;
   mainPhoto?: MainPhotoAccess;
 }) {
   const [page, setPage] = useState(0);
@@ -515,6 +519,7 @@ export function AssetPage({
           <p className="asset-empty">{words.noChildAssets}</p>
         )}
       </section>
+      {meters}
       {documents}
       {work}
       {cost}
@@ -568,6 +573,8 @@ export function AssetRail({
   assets,
   qrCard,
   flags,
+  meters,
+  compactView,
 }: {
   siteName: string;
   asset: AssetRow;
@@ -575,6 +582,8 @@ export function AssetRail({
   qrCard?: ReactNode;
   /** The flags added as or attached to this asset (#98), below the QR card. */
   flags?: ReactNode;
+  meters?: ReactNode;
+  compactView?: { tab: Meters["tab"]; setTab: Meters["setTab"] };
 }) {
   const detail = assets.activeDetail?.ok ? assets.activeDetail.value : null;
   const parents = assets.tree.parents(asset.id);
@@ -602,141 +611,148 @@ export function AssetRail({
   return (
     <aside className="shell-rail asset-rail" aria-label={words.detailsLabel}>
       <div className="rail-head">
-        <RailTabs
-          assets={assets}
-          count={
-            record
-              ? record.total
-              : assets.activity?.ok
-                ? assets.activity.value.events.length
-                : null
-          }
-        />
-      </div>
-      <div className="rail-body">
-        {assets.railTab === "activity" ? (
-          <OpenClashes table="asset" id={asset.id} />
-        ) : null}
-        {assets.railTab === "activity" && record ? (
-          <RecordActivity activity={record} />
-        ) : assets.railTab === "activity" ? (
-          <ActivityList
-            activity={assets.activity}
-            place={{ kind: "asset", id: asset.id }}
-            timeZone={assets.timeZone}
-            onRetry={assets.reloadActivity}
-          />
+        {compactView ? (
+          <MeterTabs {...compactView} count={record?.total ?? null} compact />
         ) : (
-          <dl className="asset-rail-items">
-            <Value
-              label={words.state}
-              action={
-                assets.mayMove
-                  ? {
-                      label: lifecycleCopy.change,
-                      run: () => assets.openDialog("state"),
-                    }
-                  : undefined
-              }
-            >
-              <AssetStatePill state={detail?.state ?? asset.state} />
-            </Value>
-            <Value
-              label={criticalityCopy.criticality}
-              action={
-                assets.mayScore
-                  ? {
-                      label: criticalityCopy.score,
-                      run: () => assets.openDialog("score"),
-                    }
-                  : undefined
-              }
-              sub={
-                detail
-                  ? (sourcesText(detail, assets.timeZone) ?? undefined)
-                  : undefined
-              }
-            >
-              <span className="asset-rail-criticality">
-                <CritChip answers={answers} />
-                {setBy ? <span>{setBy}</span> : null}
-              </span>
-            </Value>
-            <Value
-              label={words.type}
-              mark={
-                <FieldMark
-                  table="asset"
-                  id={asset.id}
-                  field="asset_type_id"
-                  onOpen={() => assets.setRailTab("activity")}
-                />
-              }
-            >
-              {type?.name ?? (asset.asset_type_id ? "—" : words.noType)}
-            </Value>
-            <Value
-              label={words.locationPath}
-              action={
-                assets.mayMove
-                  ? {
-                      label: lifecycleCopy.move,
-                      run: () => assets.openDialog("move"),
-                    }
-                  : undefined
-              }
-              sub={arrival}
-            >
-              <ol className="asset-rail-path">
-                <li>
-                  <button
-                    type="button"
-                    className="loc-crumb"
-                    onClick={() => assets.openLocation(null)}
-                  >
-                    {siteName}
-                  </button>
-                </li>
-                {path.map((location) => (
-                  <li key={location.id}>
-                    <button
-                      type="button"
-                      className="loc-crumb"
-                      onClick={() => assets.openLocation(location.id)}
-                    >
-                      {location.name}
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            </Value>
-            <Value label={words.assetPath}>
-              <ol className="asset-rail-path">
-                {parents.map((parent) => (
-                  <li key={parent.id}>
-                    <button
-                      type="button"
-                      className="loc-crumb"
-                      onClick={() => assets.openAsset(parent)}
-                    >
-                      {parent.name}
-                    </button>
-                  </li>
-                ))}
-                <li aria-current="page">{asset.name}</li>
-              </ol>
-            </Value>
-            {detail ? (
-              <Value label={words.added}>
-                {dateText(detail.created_at, assets.timeZone)} ·{" "}
-                {detail.created_by}
-              </Value>
-            ) : null}
-          </dl>
+          <RailTabs
+            assets={assets}
+            count={
+              record
+                ? record.total
+                : assets.activity?.ok
+                  ? assets.activity.value.events.length
+                  : null
+            }
+          />
         )}
-        {assets.railTab === "activity" ? null : qrCard}
-        {assets.railTab === "activity" ? null : flags}
       </div>
+      {compactView?.tab !== "overview" ? (
+        <div className="rail-body">
+          {assets.railTab === "activity" ? (
+            <OpenClashes table="asset" id={asset.id} />
+          ) : null}
+          {assets.railTab === "activity" && record ? (
+            <RecordActivity activity={record} />
+          ) : assets.railTab === "activity" ? (
+            <ActivityList
+              activity={assets.activity}
+              place={{ kind: "asset", id: asset.id }}
+              timeZone={assets.timeZone}
+              onRetry={assets.reloadActivity}
+            />
+          ) : (
+            <dl className="asset-rail-items">
+              <Value
+                label={words.state}
+                action={
+                  assets.mayMove
+                    ? {
+                        label: lifecycleCopy.change,
+                        run: () => assets.openDialog("state"),
+                      }
+                    : undefined
+                }
+              >
+                <AssetStatePill state={detail?.state ?? asset.state} />
+              </Value>
+              <Value
+                label={criticalityCopy.criticality}
+                action={
+                  assets.mayScore
+                    ? {
+                        label: criticalityCopy.score,
+                        run: () => assets.openDialog("score"),
+                      }
+                    : undefined
+                }
+                sub={
+                  detail
+                    ? (sourcesText(detail, assets.timeZone) ?? undefined)
+                    : undefined
+                }
+              >
+                <span className="asset-rail-criticality">
+                  <CritChip answers={answers} />
+                  {setBy ? <span>{setBy}</span> : null}
+                </span>
+              </Value>
+              <Value
+                label={words.type}
+                mark={
+                  <FieldMark
+                    table="asset"
+                    id={asset.id}
+                    field="asset_type_id"
+                    onOpen={() => assets.setRailTab("activity")}
+                  />
+                }
+              >
+                {type?.name ?? (asset.asset_type_id ? "—" : words.noType)}
+              </Value>
+              <Value
+                label={words.locationPath}
+                action={
+                  assets.mayMove
+                    ? {
+                        label: lifecycleCopy.move,
+                        run: () => assets.openDialog("move"),
+                      }
+                    : undefined
+                }
+                sub={arrival}
+              >
+                <ol className="asset-rail-path">
+                  <li>
+                    <button
+                      type="button"
+                      className="loc-crumb"
+                      onClick={() => assets.openLocation(null)}
+                    >
+                      {siteName}
+                    </button>
+                  </li>
+                  {path.map((location) => (
+                    <li key={location.id}>
+                      <button
+                        type="button"
+                        className="loc-crumb"
+                        onClick={() => assets.openLocation(location.id)}
+                      >
+                        {location.name}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </Value>
+              <Value label={words.assetPath}>
+                <ol className="asset-rail-path">
+                  {parents.map((parent) => (
+                    <li key={parent.id}>
+                      <button
+                        type="button"
+                        className="loc-crumb"
+                        onClick={() => assets.openAsset(parent)}
+                      >
+                        {parent.name}
+                      </button>
+                    </li>
+                  ))}
+                  <li aria-current="page">{asset.name}</li>
+                </ol>
+              </Value>
+              {detail ? (
+                <Value label={words.added}>
+                  {dateText(detail.created_at, assets.timeZone)} ·{" "}
+                  {detail.created_by}
+                </Value>
+              ) : null}
+            </dl>
+          )}
+          {assets.railTab === "activity" ? null : meters}
+          {assets.railTab === "activity" ? null : qrCard}
+          {assets.railTab === "activity" ? null : flags}
+        </div>
+      ) : null}
     </aside>
   );
 }
