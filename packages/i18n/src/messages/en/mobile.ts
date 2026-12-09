@@ -2609,7 +2609,7 @@ export const mobile = {
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.6":
     "{codeOf}, {title}, {formatHours} hours{value}{value2}",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.5":
-    "▲ Not ready · {join}",
+    "Not ready · {join}",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.6": "Off shift",
   "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.label.7":
     "Backlog, {length} work orders, {formatHours} hours",

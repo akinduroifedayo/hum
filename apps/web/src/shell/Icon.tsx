@@ -125,6 +125,12 @@ const paths: Record<IconId, ReactNode> = {
       <path d="M12 9.5v4.5M12 17v.01" />
     </>
   ),
+  "not-scored": (
+    <>
+      <path d="M10.3 4.4 2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.7 4.4a2 2 0 0 0-3.4 0Z" />
+      <path d="M10 10.25a2 2 0 1 1 2.75 1.85c-.5.2-.75.6-.75 1.15v.5M12 17v.01" />
+    </>
+  ),
   lock: (
     <>
       <rect x="5" y="10.5" width="14" height="10" rx="2" />
@@ -522,7 +528,13 @@ const paths: Record<IconId, ReactNode> = {
 };
 
 /** Kit icons drawn at the heavier stroke (DESIGN.md, Notifications #409; brand/icons). */
-const heavy = new Set<IconId>(["bell", "notifications", "downtime", "at"]);
+const heavy = new Set<IconId>([
+  "bell",
+  "notifications",
+  "downtime",
+  "at",
+  "not-scored",
+]);
 
 /** Every navigation icon, on the dock and the phone tab bar, draws at 1.75 (#678). */
 export const NAV_STROKE = 1.75;

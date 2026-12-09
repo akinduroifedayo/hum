@@ -20,7 +20,7 @@ import {
   weekStartOf,
   workOrderStatusLabels,
 } from "@hum/session";
-import { radius, spacing } from "@hum/tokens";
+import { iconSize, radius, spacing } from "@hum/tokens";
 import { useEffect, useMemo, useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { PrimaryButton, TextButton } from "../auth/ui";
@@ -575,9 +575,16 @@ export function PlannerWeekScreen({
               )}
             </HumText>
             {agenda.day.overloaded ? (
-              <HumText type="meta" mono color={colors.redlineText}>
-                {`▲ ${overCapacityText(agenda.day.excessHours)}`}
-              </HumText>
+              <View style={styles.overLine}>
+                <Icon
+                  name="warning"
+                  size={iconSize.compact}
+                  color={colors.redlineText}
+                />
+                <HumText type="meta" mono color={colors.redlineText}>
+                  {overCapacityText(agenda.day.excessHours)}
+                </HumText>
+              </View>
             ) : null}
           </View>
         </View>
@@ -613,9 +620,16 @@ export function PlannerWeekScreen({
                   {capacityRatioText(crew.plannedHours, crew.availableHours)}
                 </HumText>
                 {crew.overloaded ? (
-                  <HumText type="meta" mono color={colors.redlineText}>
-                    {`▲ ${excessDeltaText(crew.excessHours)}`}
-                  </HumText>
+                  <View style={styles.overLine}>
+                    <Icon
+                      name="warning"
+                      size={iconSize.compact}
+                      color={colors.redlineText}
+                    />
+                    <HumText type="meta" mono color={colors.redlineText}>
+                      {excessDeltaText(crew.excessHours)}
+                    </HumText>
+                  </View>
                 ) : null}
               </View>
             </View>
@@ -713,12 +727,7 @@ export function PlannerWeekScreen({
                     <BreakInMarker />
                   ) : null}
                   {!tile.ready ? (
-                    <HumText type="meta" color={colors.amberText}>
-                      {t(
-                        "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.5",
-                        { join: tile.unmetLabels.join(", ") },
-                      )}
-                    </HumText>
+                    <NotReadyLine labels={tile.unmetLabels} />
                   ) : null}
                 </Press>
               ),
@@ -969,12 +978,7 @@ export function PlannerWeekScreen({
                       {`${capacityRatioText(preview.beforePlanned, preview.availableHours)} → ${capacityRatioText(preview.afterPlanned, preview.availableHours)}${preview.overloadedAfter ? ` · ${excessDeltaText(preview.excessAfter)}` : ""}`}
                     </HumText>
                     {!preview.ready ? (
-                      <HumText type="meta" color={colors.amberText}>
-                        {t(
-                          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.5",
-                          { join: preview.unmetLabels.join(", ") },
-                        )}
-                      </HumText>
+                      <NotReadyLine labels={preview.unmetLabels} />
                     ) : null}
                   </View>
                 ) : (
@@ -1103,12 +1107,7 @@ export function PlannerWeekScreen({
                       {workOrderStatusLabels[card.order.status]}
                     </HumText>
                     {!card.ready ? (
-                      <HumText type="meta" color={colors.amberText}>
-                        {t(
-                          "mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.5",
-                          { join: card.unmetLabels.join(", ") },
-                        )}
-                      </HumText>
+                      <NotReadyLine labels={card.unmetLabels} />
                     ) : null}
                     <View style={styles.modalActions}>
                       <TextButton
@@ -1350,6 +1349,7 @@ const styles = StyleSheet.create({
     gap: spacing.unit,
   },
   rightAlign: { alignItems: "flex-end" },
+  overLine: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
   crewCard: {
     borderWidth: 1,
     borderRadius: radius.md,
@@ -1419,3 +1419,21 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 });
+
+/**
+ * The amber not-ready line: the Hum warning icon, then the unmet checks.
+ * DESIGN.md › Icons for every status and reason: never a text glyph.
+ */
+function NotReadyLine({ labels }: { labels: readonly string[] }) {
+  const { colors } = useShell();
+  return (
+    <View style={styles.overLine}>
+      <Icon name="warning" size={iconSize.compact} color={colors.amberText} />
+      <HumText type="meta" color={colors.amberText}>
+        {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.5", {
+          join: labels.join(", "),
+        })}
+      </HumText>
+    </View>
+  );
+}

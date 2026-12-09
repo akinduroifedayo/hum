@@ -615,6 +615,7 @@ export function LeaveDialog({
   return (
     <Modal
       width={480}
+      className="at-confirm-sheet"
       title={words.leaveTitle}
       intro={intro}
       busy={false}
@@ -634,7 +635,7 @@ export function LeaveDialog({
           >
             {words.keepEditing}
           </button>
-          <button type="submit" className="hum-btn hum-btn--primary">
+          <button type="submit" className="hum-btn is-destructive">
             {words.leave}
           </button>
         </>
