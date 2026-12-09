@@ -311,6 +311,10 @@ test("a comment's mentions reach each person and crew member once, never its aut
     (await s.inbox("lena")).notifications[0]?.kind,
     "work_commented",
   );
+  // A mention row names its comment for a link to land on (#706); a
+  // comment on work someone is on doesn't mention them, so names none.
+  assert.equal(owens.notifications[0]?.comment_id, comment);
+  assert.equal((await s.inbox("lena")).notifications[0]?.comment_id, null);
 
   // Ids only: never the comment's words (rule 8).
   const [mention] = await s.events("mentioned");

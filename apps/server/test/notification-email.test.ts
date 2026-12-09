@@ -5,7 +5,6 @@ import {
   createRecord,
   type RecordFields,
   removeRecord,
-  updateRecord,
   withActor,
 } from "@hum/db";
 import type { NotificationChoices, Role, WorkOrder } from "@hum/session";
@@ -161,8 +160,9 @@ async function setUp(t: { after: (fn: () => unknown) => void }) {
     people: Who[],
     { table = "work_order", by = "planner" }: { table?: string; by?: Who } = {},
   ) => {
+    const commentId = randomUUID();
     const res = await call(by, "POST", "/api/comments", {
-      id: randomUUID(),
+      id: commentId,
       table,
       record,
       body,
@@ -177,6 +177,7 @@ async function setUp(t: { after: (fn: () => unknown) => void }) {
       }),
     });
     assert.equal(res.status, 201, JSON.stringify(res.body));
+    return commentId;
   };
   /** What a person chose, as the settings screen would save it (#684 turns it on there). */
   const choose = (who: Who, choices: NotificationChoices) =>
@@ -285,7 +286,7 @@ async function setUp(t: { after: (fn: () => unknown) => void }) {
   };
 }
 
-test("a request mention emails only people web opens requests for, and asks again before sending", async (t) => {
+test("a request mention emails each site reader who chose it, with a link that says it is a request and names the comment, and asks again before sending", async (t) => {
   const s = await setUp(t);
   for (const who of ["dana", "planner"] as const)
     await s.choose(who, { mentioned: { email: true } });
@@ -293,32 +294,56 @@ test("a request mention emails only people web opens requests for, and asks agai
   await s.dispatch();
 
   const body = "@Dana Reyes @Priya Nair the coupling guard is loose";
-  await s.mention(request, body, ["dana", "planner"], {
+  const comment = await s.mention(request, body, ["dana", "planner"], {
     table: "request",
     by: "owen",
   });
   await s.dispatch();
 
-  // Dana, a Technician, reads the request but web shows requests only to
-  // people who triage them: her inbox row stays, with no email to a dead end.
-  assert.ok(await s.notificationOf("dana", request));
+  // Dana, a Technician, reads the site and so opens the read-only request
+  // page (#706); Priya triages it. Both get the email.
   const rows = await s.queued();
   assert.deepEqual(
-    rows.map((r) => [r.recipient_person_id, r.record_table, r.record_id]),
-    [[s.id("planner"), "request", request]],
+    rows
+      .map((r) => [r.recipient_person_id, r.record_table, r.record_id])
+      .sort(),
+    [
+      [s.id("dana"), "request", request],
+      [s.id("planner"), "request", request],
+    ].sort(),
   );
 
-  // Priya stops triaging before the send: nothing goes out.
+  // Priya leaves the site before the send: only Dana's goes out.
   await withActor(s.h.pool, s.h.admin, (tx) =>
-    updateRecord(
+    removeRecord(
       tx,
       "site_member",
       s.members.get(`${s.site.id}:planner`) as string,
-      { roles: ["Technician"] },
+      { roles: [] },
     ),
   );
   await s.sender.dispatch();
-  assert.equal(s.smtp.messages.length, 0);
+  assert.equal(s.smtp.messages.length, 1);
+  const [received] = s.smtp.messages;
+  assert.match(received?.recipient ?? "", /dana\.reyes@example\.test/);
+  const mail = readMessage(received?.raw ?? "");
+  const notification = await s.notificationOf("dana", request);
+  const recordUrl = `${PUBLIC_URL}/?notification=${notification}&record=request&comment=${comment}`;
+  assert.ok(
+    mail.text.split("\n").includes(`Open in Hum: ${recordUrl}`),
+    mail.text,
+  );
+  assert.ok(mail.html.includes(`href="${recordUrl.replaceAll("&", "&amp;")}"`));
+  assert.doesNotMatch(mail.text, /coupling guard/);
+
+  // The inbox row names the mention's comment too, for the page to land on.
+  const opened = await s.call(
+    "dana",
+    "GET",
+    `/api/notifications/${notification}`,
+  );
+  assert.equal(opened.status, 200, JSON.stringify(opened.body));
+  assert.equal(opened.body.comment_id, comment);
 });
 
 test("a save at a site without mail keeps email chosen at a site with it, and refuses turning email on", async (t) => {

@@ -362,6 +362,7 @@ test("the longest sealed text still fits the relay's bound", () => {
     first_at: "2026-12-08T09:00:00Z",
     unread: true,
     update_count: 1,
+    comment_id: null,
     items: [],
   };
   const scope = "a".repeat(64);
