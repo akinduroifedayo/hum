@@ -87,6 +87,7 @@ export type IconId =
   | "site"
   | "crew"
   | "work-order"
+  | "not-scored"
   | "planner-week"
   | "eye-off"
   | "receipt"

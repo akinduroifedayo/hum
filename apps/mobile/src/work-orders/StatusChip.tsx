@@ -1,8 +1,40 @@
+import { t } from "@hum/i18n/mobile";
 import { type WorkOrderStatus, workOrderStatusLabels } from "@hum/session";
 import { iconSize, radius, spacing, workOrderStatusIcon } from "@hum/tokens";
 import { StyleSheet, View } from "react-native";
-import { Icon } from "../shell/icons";
+import { Icon, type IconName } from "../shell/icons";
 import { HumText, useShell } from "../shell/ui";
+
+/** The status chip's shape: a 14px icon before the word, 6pt radius. */
+function Chip({
+  icon,
+  label,
+  color,
+  amber = false,
+}: {
+  icon: IconName;
+  label: string;
+  color: string;
+  amber?: boolean;
+}) {
+  const { colors } = useShell();
+  return (
+    <View
+      style={[
+        styles.pill,
+        {
+          backgroundColor: amber ? colors.amberBg : undefined,
+          borderColor: amber ? "transparent" : colors.hairline,
+        },
+      ]}
+    >
+      <Icon name={icon} size={iconSize.compact} color={color} />
+      <HumText type="meta" color={color} style={styles.label}>
+        {label}
+      </HumText>
+    </View>
+  );
+}
 
 export function StatusChip({ status }: { status: WorkOrderStatus }) {
   const { colors } = useShell();
@@ -15,24 +47,24 @@ export function StatusChip({ status }: { status: WorkOrderStatus }) {
         ? colors.textMuted
         : colors.textSecondary;
   return (
-    <View
-      style={[
-        styles.pill,
-        {
-          backgroundColor: amber ? colors.amberBg : undefined,
-          borderColor: amber ? "transparent" : colors.hairline,
-        },
-      ]}
-    >
-      <Icon
-        name={workOrderStatusIcon[status]}
-        size={iconSize.compact}
-        color={color}
-      />
-      <HumText type="meta" color={color} style={styles.label}>
-        {workOrderStatusLabels[status]}
-      </HumText>
-    </View>
+    <Chip
+      icon={workOrderStatusIcon[status]}
+      label={workOrderStatusLabels[status]}
+      color={color}
+      amber={amber}
+    />
+  );
+}
+
+/** A running timer: the `timer` icon marks it (DESIGN.md Icons, Time). */
+export function TimerRunningChip() {
+  const { colors } = useShell();
+  return (
+    <Chip
+      icon="timer"
+      label={t("mobile.work-orders.HoldSection.PhoneTimeStrip.7")}
+      color={colors.textPrimary}
+    />
   );
 }
 

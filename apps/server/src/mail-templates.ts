@@ -1,4 +1,5 @@
 import { t } from "@hum/i18n/server";
+import type { LinkKind } from "@hum/session";
 import { fontFamilies, radius, resolveColor } from "@hum/tokens";
 import type { MailMessage } from "./mail-delivery.ts";
 
@@ -93,6 +94,87 @@ ${heading ? `<tr><td style="padding:28px 28px 0;font:600 22px/28px ${fontFamilie
   return { subject, text, html };
 }
 
+/**
+ * An account email (#413, Foundation rule 1): the invite or reset link an
+ * Admin would otherwise copy, sent through the site's mail service. It says
+ * who sent it, where, the link and how long the link works, nothing else.
+ */
+export interface AccountEmail {
+  kind: LinkKind;
+  organisationName: string;
+  siteName: string;
+  /** Who added the person or asked for the link. */
+  actorName: string;
+  linkUrl: string;
+}
+
+const ACCOUNT_WORDS = {
+  invite: {
+    subject: "server.mail.account.invite.subject",
+    line: "server.mail.account.invite.line",
+    action: "server.mail.account.invite.action",
+    lifetime: "server.mail.account.invite.lifetime",
+  },
+  reset: {
+    subject: "server.mail.account.reset.subject",
+    line: "server.mail.account.reset.line",
+    action: "server.mail.account.reset.action",
+    lifetime: "server.mail.account.reset.lifetime",
+  },
+} as const;
+
+export function accountEmail(mail: AccountEmail): Required<MailMessage> {
+  const words = ACCOUNT_WORDS[mail.kind];
+  const organisation = oneLine(mail.organisationName);
+  const site = oneLine(mail.siteName);
+  const subject = clip(t(words.subject, { organisation }), SUBJECT_MAX);
+  const place = t("server.mail.notification.place", { site, organisation });
+  const line = t(words.line, { who: oneLine(mail.actorName), site });
+  const action = t(words.action);
+  const lifetime = t(words.lifetime);
+  const ignore = t("server.mail.account.ignore");
+  const linkUrl = webLink(mail.linkUrl);
+
+  const text = [
+    place,
+    "",
+    subject,
+    line,
+    "",
+    `${action}: ${linkUrl}`,
+    "",
+    lifetime,
+    ignore,
+    "",
+  ].join("\n");
+
+  const sans = fontFamilies.sans;
+  const hairline = color("border-hairline");
+  // i18n-ignore: email markup and inline styles; every word comes from the catalog above
+  const html = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escapeHtml(subject)}</title></head>
+<body style="margin:0;padding:0;background:${color("bg-ground")}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${color("bg-ground")}">
+<tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:${color("bg-sheet")};border:1px solid ${hairline};border-radius:${radius.sheet}px">
+<tr><td style="padding:20px 28px;border-bottom:1px solid ${hairline};font:600 13px/18px ${sans};color:${color("text-secondary")}">${escapeHtml(place)}</td></tr>
+<tr><td style="padding:28px 28px 0;font:600 22px/28px ${fontFamilies.display};color:${color("text-primary")}">${escapeHtml(subject)}</td></tr>
+<tr><td style="padding:8px 28px 0;font:400 15px/22px ${sans};color:${color("text-secondary")}">${escapeHtml(line)}</td></tr>
+<tr><td style="padding:24px 28px 28px"><a href="${escapeHtml(linkUrl)}" style="display:inline-block;padding:12px 20px;border-radius:${radius.action}px;background:${color("btn-primary-bg")};color:${color("btn-primary-fg")};font:600 15px/20px ${sans};text-decoration:none">${escapeHtml(action)}</a></td></tr>
+<tr><td style="padding:16px 28px 20px;border-top:1px solid ${hairline};font:400 13px/18px ${sans};color:${color("text-muted")}">
+<p style="margin:0 0 8px">${escapeHtml(lifetime)}</p>
+<p style="margin:0">${escapeHtml(ignore)}</p>
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>
+`;
+  return { subject, text, html };
+}
+
 // i18n-ignore: HTML character references, not words
 const HTML_ESCAPES: Record<string, string> = {
   "&": "&amp;",
@@ -121,6 +203,6 @@ function clip(value: string, max: number): string {
 function webLink(url: string): string {
   const parsed = new URL(url);
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:")
-    throw new Error("A notification email links only to Hum's web address");
+    throw new Error("An email links only to Hum's web address");
   return parsed.href;
 }

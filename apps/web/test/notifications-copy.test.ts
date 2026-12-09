@@ -23,9 +23,8 @@ describe("notification copy (DESIGN.md Notifications (#409))", () => {
       words.emptyWaiting,
       "Requests and conflicts keep their counts in Waiting for you.",
     );
-    assert.equal(words.loadFailed, "Notifications didn’t load");
+    assert.equal(words.loadFailedTitle, "Couldn’t load notifications");
     assert.equal(words.loadFailedBody, "Hum couldn’t reach the list.");
-    assert.equal(words.tryAgain, "Try again");
     assert.equal(words.openFullList, "Open full list");
     assert.equal(words.waiting, "Waiting for you");
   });

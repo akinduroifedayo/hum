@@ -9,6 +9,7 @@ import {
   type TimeEntryInput,
   type WorkOrder,
 } from "@hum/session";
+import { iconSize } from "@hum/tokens";
 import {
   type FormEvent,
   type ReactNode,
@@ -131,7 +132,7 @@ export function TimeWorkedStrip({
               <button
                 ref={startButtonRef}
                 type="button"
-                className="hum-btn hum-btn--primary"
+                className="hum-btn hum-btn--secondary"
                 disabled={!online || busy || Boolean(startGuarded)}
                 onClick={onStartTimer}
               >
@@ -189,7 +190,10 @@ export function TimeWorkedStrip({
                   ) : null}
                 </span>
                 {person.running ? (
-                  <span className="wo-pill is-cobalt">{words.running}</span>
+                  <span className="wo-pill is-active">
+                    <Icon id="timer" size={iconSize.compact} />
+                    {words.running}
+                  </span>
                 ) : (
                   <span className="wo-time-state">{words.stopped}</span>
                 )}

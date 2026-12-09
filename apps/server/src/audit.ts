@@ -519,6 +519,8 @@ function visibleEntries(sql: Sql, viewer: Viewer): string {
               OR (e.table_name = 'login' AND (
                 (e.after_value ->> 'link_kind' IS NOT NULL
                  AND e.before_value ->> 'link_expires_at' IS DISTINCT FROM e.after_value ->> 'link_expires_at')
+                OR (e.after_value ->> 'link_emailed_at' IS NOT NULL
+                    AND e.before_value ->> 'link_emailed_at' IS DISTINCT FROM e.after_value ->> 'link_emailed_at')
                 OR (e.before_value ->> 'link_kind' = 'reset'
                     AND e.after_value ->> 'link_kind' IS NULL
                     AND e.created_by = e.after_value ->> 'person_id')
@@ -1849,6 +1851,16 @@ function loginActionKey(row: Row) {
     row.changed.includes("failures_cleared_at")
   )
     return "server.audit.loginAction.unlocked";
+  // Hum queued the link to email (#413), after writing it.
+  if (
+    after.link_kind &&
+    after.link_emailed_at &&
+    row.changed.includes("link_emailed_at") &&
+    !row.changed.includes("link_expires_at")
+  )
+    return after.link_kind === "invite"
+      ? "server.audit.loginAction.inviteEmailed"
+      : "server.audit.loginAction.resetEmailed";
   if (after.link_kind && row.changed.includes("link_expires_at"))
     return after.link_kind === "invite"
       ? "server.audit.loginAction.invited"

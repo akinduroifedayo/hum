@@ -2,10 +2,20 @@ import { isIP } from "node:net";
 import { checkServerIdentity } from "node:tls";
 import { t } from "@hum/i18n/server";
 import nodemailer from "nodemailer";
-import type { MailSendFailure, MailTestSender } from "./mail-setup.ts";
+import type {
+  MailAttemptFailure,
+  MailSendFailure,
+  MailTestSender,
+} from "./mail-setup.ts";
 import type { MailSecurity, MailSettings } from "./mail-setup-input.ts";
 
 const TIMEOUT_MS = 30_000;
+/**
+ * The longest one send may take, connection to last reply. The socket
+ * timeouts above only measure silence, so a server that trickles bytes could
+ * hold a send open far longer without this.
+ */
+export const MAIL_SEND_DEADLINE_MS = 2 * 60_000;
 const CERTIFICATE_ERRORS = new Set([
   "CERT_HAS_EXPIRED",
   "CERT_NOT_YET_VALID",
@@ -44,7 +54,11 @@ function failureOf(error: unknown, security: MailSecurity): MailSendFailure {
       ? response
       : null;
   if (CERTIFICATE_ERRORS.has(original)) return { reason: "certificate" };
-  if (protocol === "ETIMEOUT" || original === "ETIMEDOUT")
+  if (
+    protocol === "ETIMEOUT" ||
+    protocol === "EABORT" ||
+    original === "ETIMEDOUT"
+  )
     return { reason: "timeout" };
   if (protocol === "EAUTH" || command.startsWith("AUTH"))
     return { reason: "sign_in", code };
@@ -62,6 +76,27 @@ function failureOf(error: unknown, security: MailSecurity): MailSendFailure {
   return { reason: "send", code: null };
 }
 
+/**
+ * After the stream, the only proof the server didn't take the message is a
+ * complete 4xx or 5xx reply to the final dot (RFC 5321). Nodemailer raises
+ * EMESSAGE for any complete non-2xx reply, a nonstandard 3xx included, and
+ * ECONNECTION for a dropped connection, even one ending in an unterminated
+ * "421 …"; neither of those proves anything.
+ */
+function refusedMessage(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const { code, responseCode } = error as {
+    code?: unknown;
+    responseCode?: unknown;
+  };
+  return (
+    code === "EMESSAGE" &&
+    typeof responseCode === "number" &&
+    responseCode >= 400 &&
+    responseCode < 600
+  );
+}
+
 export type MailSmtpSender = (message: {
   settings: MailSettings;
   password: string | null;
@@ -70,7 +105,9 @@ export type MailSmtpSender = (message: {
   text: string;
   /** The same message as HTML; the text part stays for clients that show only text. */
   html?: string;
-}) => Promise<MailSendFailure | null>;
+  /** Ends the whole send, connection included, when it aborts. */
+  signal: AbortSignal;
+}) => Promise<MailAttemptFailure | null>;
 
 /**
  * The caller owns the installation's outbound network policy. Connect only to
@@ -79,11 +116,37 @@ export type MailSmtpSender = (message: {
 export function createSmtpSender(
   resolveTarget: (host: string, port: number) => Promise<string | null>,
 ): MailSmtpSender {
-  return async ({ settings, password, recipient, subject, text, html }) => {
-    const target = await resolveTarget(settings.host, settings.port).catch(
-      () => null,
-    );
-    if (!target || !isIP(target)) return { reason: "connect" };
+  return async ({
+    settings,
+    password,
+    recipient,
+    subject,
+    text,
+    html,
+    signal,
+  }) => {
+    const target = await Promise.race([
+      resolveTarget(settings.host, settings.port),
+      new Promise<never>((_, reject) => {
+        signal.throwIfAborted();
+        signal.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        });
+      }),
+    ]).catch(() => null);
+    if (signal.aborted) return { reason: "timeout", mayHaveLeft: false };
+    if (!target || !isIP(target))
+      return { reason: "connect", mayHaveLeft: false };
+
+    // The server can queue the message only once the whole stream, its
+    // final dot included, is on the wire; Nodemailer logs that at the
+    // stream's end. Reads only that marker; never keeps or prints a line,
+    // which can hold the sign-in.
+    let streamed = false;
+    const watch = (entry: { tnx?: unknown }) => {
+      streamed ||= entry.tnx === "message";
+    };
+    const ignore = () => {};
 
     const transport = nodemailer.createTransport({
       host: target,
@@ -101,6 +164,16 @@ export function createSmtpSender(
       connectionTimeout: TIMEOUT_MS,
       greetingTimeout: TIMEOUT_MS,
       socketTimeout: TIMEOUT_MS,
+      socketCloseTimeout: 0,
+      transactionLog: true,
+      logger: {
+        trace: ignore,
+        debug: ignore,
+        info: watch,
+        warn: ignore,
+        error: ignore,
+        fatal: ignore,
+      },
       disableFileAccess: true,
       disableUrlAccess: true,
       ...(settings.username && password
@@ -115,12 +188,16 @@ export function createSmtpSender(
         subject,
         text,
         ...(html === undefined ? {} : { html }),
+        signal,
       });
       return result.accepted.length === 1
         ? null
-        : { reason: "send", code: null };
+        : { reason: "send", code: null, mayHaveLeft: streamed };
     } catch (error) {
-      return failureOf(error, settings.security);
+      return {
+        ...failureOf(error, settings.security),
+        mayHaveLeft: streamed && !refusedMessage(error),
+      };
     } finally {
       transport.close();
     }
@@ -136,5 +213,6 @@ export function createSmtpTestSender(
       ...message,
       subject: t("server.mailService.testSubject"),
       text: t("server.mailService.testBody"),
+      signal: AbortSignal.timeout(MAIL_SEND_DEADLINE_MS),
     });
 }

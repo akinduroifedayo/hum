@@ -6,7 +6,7 @@ import { View } from "react-native";
 import { Section, Tabs } from "../asset-types/ui";
 import { TextButton } from "../auth/ui";
 import { Icon } from "../shell/icons";
-import { HumText, Press, useShell } from "../shell/ui";
+import { HumText, Press, RecordTag, useShell } from "../shell/ui";
 import type { CostApi, RollupState } from "./api.ts";
 import { CostReadout } from "./CostReadout";
 import { type CostLine, scopeKey } from "./model.ts";
@@ -208,6 +208,7 @@ export function AssetCostRollup({
       </HumText>
       {/* The shared readout; its tiles stay static here (no `lines`). */}
       <CostReadout
+        online={online}
         state={
           state?.status === "ready"
             ? {
@@ -385,9 +386,30 @@ function GroupRow({
         <HumText type="row-title" color={colors.textPrimary}>
           {title}
         </HumText>
-        <HumText type="meta" color={colors.textSecondary}>
-          {meta}
-        </HumText>
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: 6,
+          }}
+        >
+          {detail ? (
+            <HumText type="meta" color={colors.textSecondary}>
+              {detail}
+            </HumText>
+          ) : null}
+          {group.workOrder.code ? (
+            <RecordTag code={group.workOrder.code} />
+          ) : (
+            <HumText type="meta" color={colors.textSecondary}>
+              {code}
+            </HumText>
+          )}
+          <HumText type="meta" color={colors.textSecondary}>
+            {assetName}
+          </HumText>
+        </View>
       </View>
       <HumText type="body" mono color={colors.textPrimary}>
         {amount}

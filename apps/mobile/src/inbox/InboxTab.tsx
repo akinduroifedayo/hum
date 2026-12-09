@@ -488,13 +488,18 @@ function DecidedRow({
         { paddingHorizontal: platform === "ios" ? spacing.lg : screenMargin },
       ]}
     >
-      <HumText
-        type="meta"
-        color={colors.textSecondary}
-        lines={{ normal: 1, large: "wrap" }}
-      >
-        {[item.record?.code, lateName(item)].filter(Boolean).join(" · ")}
-      </HumText>
+      <View style={styles.recordName}>
+        {item.record?.code ? (
+          <RowCode code={item.record.code} table={item.record.table ?? null} />
+        ) : null}
+        <HumText
+          type="meta"
+          color={colors.textSecondary}
+          lines={{ normal: 1, large: "wrap" }}
+        >
+          {lateName(item)}
+        </HumText>
+      </View>
       <DecisionBar
         item={item}
         decision={decision}
@@ -1040,6 +1045,11 @@ function RowCode({
 }) {
   const { colors } = useShell();
   if (!code && table !== "asset" && table !== "location") return null;
+  // A work order or asset code is the tag chip (as on web, recordCodeClass);
+  // any other code stays plain mono.
+  if (code && (table === "work_order" || table === "asset")) {
+    return <RecordTag code={code} />;
+  }
   return (
     <HumText
       type="meta"

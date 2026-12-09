@@ -101,8 +101,11 @@ import {
   TriagePage,
 } from "../requests/TriagePage.tsx";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed, LoadFailedPill, TryAgain } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
 import type { Layout } from "../shell-model.ts";
+import { statesCopy } from "../states-copy.ts";
+import { loadFailureBody } from "../states-model.ts";
 import type { TriageApi } from "../triage-api.ts";
 import { holdCopy } from "../work-order-hold-copy.ts";
 import {
@@ -1862,18 +1865,17 @@ function WorkOrderList({
         ) : null}
       </div>
       {list.kind === "failed" && list.view === null ? (
-        <div className="wo-empty" role="alert">
-          <Icon id="wifi-off" size={20} />
-          <h2 className="hum-type-title-section">{words.loadFailedTitle}</h2>
-          <p className="hum-type-body">{words.loadFailedBody}</p>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={onRetry}
-          >
-            {words.tryAgain}
-          </button>
-        </div>
+        <LoadFailed
+          className="wo-empty is-centred"
+          title={words.loadFailedTitle}
+          body={
+            loadFailureBody(online) === "server"
+              ? statesCopy.serverBody
+              : statesCopy.connectWorkOrders
+          }
+          offline={!online}
+          onRetry={onRetry}
+        />
       ) : list.kind === "loading" ? (
         <div className="wo-table-skeleton" role="status" aria-busy="true">
           <span className="sr-only">{words.loading}</span>
@@ -1883,7 +1885,7 @@ function WorkOrderList({
         </div>
       ) : rows.length === 0 ? (
         <div className="wo-empty">
-          <Icon id="check-circle" size={24} />
+          {filtered ? null : <Icon id="check-circle" size={24} />}
           <h2 className="hum-type-title-section">
             {searched
               ? words.noMatches(query.trim())
@@ -1928,13 +1930,7 @@ function WorkOrderList({
             <div className="wo-note" role="status">
               <Icon id="alert" size={16} />
               <p>{words.loadFailedTitle}</p>
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={onRetry}
-              >
-                {words.tryAgain}
-              </button>
+              <TryAgain onClick={onRetry} />
             </div>
           ) : null}
           <table className="wo-table">
@@ -2150,9 +2146,20 @@ function Queue({
         ))}
         {rows.length === 0 ? (
           <li className="tray-empty-hint">
-            {query.trim()
-              ? words.noMatches(query.trim())
-              : words.emptyOpenTitle}
+            {query.trim() ? (
+              <>
+                {words.noMatches(query.trim())}{" "}
+                <button
+                  type="button"
+                  className="audit-link"
+                  onClick={() => onQuery("")}
+                >
+                  {words.clearSearch}
+                </button>
+              </>
+            ) : (
+              words.emptyOpenTitle
+            )}
           </li>
         ) : null}
       </ul>
@@ -2957,7 +2964,7 @@ function OpenFailed({
 }) {
   return (
     <div className="wo-empty" role="alert">
-      <Icon id="wifi-off" size={20} />
+      {notHere ? null : <LoadFailedPill />}
       <h2 className="hum-type-title-section">
         {notHere ? words.gone : words.openFailedTitle(words.thisWorkOrder)}
       </h2>
@@ -2977,15 +2984,7 @@ function OpenFailed({
         >
           {words.backToList}
         </button>
-        {notHere ? null : (
-          <button
-            type="button"
-            className="hum-btn hum-btn--primary"
-            onClick={onRetry}
-          >
-            {words.tryAgain}
-          </button>
-        )}
+        {notHere ? null : <TryAgain onClick={onRetry} />}
       </div>
     </div>
   );

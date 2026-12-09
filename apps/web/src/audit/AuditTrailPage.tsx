@@ -39,6 +39,7 @@ import {
   NO_FILTERS,
   type RecordRef,
   recordChoices,
+  recordCodeClass,
   recordIcon,
   roleText,
   searchTerm,
@@ -886,7 +887,9 @@ export function AuditTrailPage({
                               >
                                 <Icon id={recordIcon(entry.table)} size={14} />
                                 {entry.code ? (
-                                  <span className="is-mono">{entry.code}</span>
+                                  <span className={recordCodeClass(entry)}>
+                                    {entry.code}
+                                  </span>
                                 ) : null}
                                 <span className="audit-record-name">
                                   {entry.name}
@@ -979,7 +982,9 @@ export function AuditTrailPage({
                               >
                                 <Icon id={recordIcon(entry.table)} size={14} />
                                 {entry.code ? (
-                                  <span className="is-mono">{entry.code}</span>
+                                  <span className={recordCodeClass(entry)}>
+                                    {entry.code}
+                                  </span>
                                 ) : null}
                                 <span className="audit-record-name">
                                   {entry.name}

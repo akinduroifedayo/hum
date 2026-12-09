@@ -67,6 +67,7 @@ export function CritChip({
       role="img"
       aria-label={chip.label}
     >
+      {chip.level ? null : <Icon id="not-scored" size={14} />}
       {chip.text}
     </span>
   );

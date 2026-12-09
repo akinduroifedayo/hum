@@ -12,6 +12,7 @@ import {
   shownDetail,
 } from "../asset-types-model.ts";
 import { RecordActivity, useRecordActivity } from "../audit/RecordActivity.tsx";
+import { Icon } from "../shell/Icon.tsx";
 import { Drawing } from "./Drawing.tsx";
 
 /** Details | Activity · N beside the type page (wide) or under it (compact). */
@@ -145,7 +146,10 @@ export function TypeRail({
               </>
             ) : (
               <>
-                <span className="at-chip is-amber">{words.notScored}</span>
+                <span className="at-chip is-amber">
+                  <Icon id="not-scored" size={14} />
+                  {words.notScored}
+                </span>
                 <span className="at-rail-sub">{words.treatedAsC}</span>
               </>
             )}

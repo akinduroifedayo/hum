@@ -56,6 +56,7 @@ export const emailFailureReasons = [
   "certificate",
   "sender",
   "refused",
+  "interrupted",
   "unknown",
 ] as const;
 export type EmailFailureReason = (typeof emailFailureReasons)[number];
