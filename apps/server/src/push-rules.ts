@@ -230,6 +230,15 @@ export async function pushDecisions(
   return out;
 }
 
+/** Whether a site has a mail service set up (#684, Notifications rule 1). */
+export async function siteHasMail(db: Db, siteId: string): Promise<boolean> {
+  const mail = await db.query(
+    "SELECT 1 FROM site_mail_setting WHERE site_id = $1 AND deleted_at IS NULL",
+    [siteId],
+  );
+  return (mail.rowCount ?? 0) > 0;
+}
+
 /**
  * Who of the people newly told of one event at one site gets an email
  * (#413, Notifications rules 4 and 8), with the address to send to: the
@@ -245,11 +254,7 @@ export async function emailRecipients(
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (personIds.length === 0) return out;
-  const mail = await db.query(
-    "SELECT 1 FROM site_mail_setting WHERE site_id = $1 AND deleted_at IS NULL",
-    [siteId],
-  );
-  if (mail.rowCount === 0) return out;
+  if (!(await siteHasMail(db, siteId))) return out;
   const settings = await personSettings(db, personIds);
   const site = await siteDefaults(db, siteId);
   const logins = await db.query<{ person_id: string; email: string }>(

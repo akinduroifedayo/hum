@@ -103,10 +103,7 @@ export function notificationMessage(
     summary: wake.body,
     whatLine,
     reason: reasonFor(view, place.site_name),
-    recordUrl: webUrl(publicUrl, {
-      record: view.record_table,
-      id: view.record_id,
-    }),
+    recordUrl: webUrl(publicUrl, { notification: view.id }),
     settingsUrl: webUrl(publicUrl, { page: "notification-settings" }),
   });
 }
@@ -136,13 +133,32 @@ function reasonFor(view: NotificationView, siteName: string): string {
 }
 
 /**
- * A link into the web app. It has no record or settings paths yet (records
- * open from state, DESIGN.md "Copy link stays hidden until work orders have
- * deep links"), so these ride as a query on its root: today they open Hum
- * after sign-in, and the web can read them once it routes by address.
+ * Hum's web address for email links, from `HUM_PUBLIC_URL`: an absolute
+ * http(s) address, without trailing slashes. Null when unset or unusable,
+ * so the server starts without notification email instead of failing
+ * while it writes one.
+ */
+export function webAddress(raw: string | undefined): string | null {
+  if (!raw) return null;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  url.search = "";
+  url.hash = "";
+  return url.href.replace(/\/+$/, "");
+}
+
+/**
+ * A link into the web app, which reads it after sign-in: `notification`
+ * opens that notification's record the way the inbox row does, and
+ * `page=notification-settings` opens the person's notification settings.
  */
 function webUrl(publicUrl: string, query: Record<string, string>): string {
-  const url = new URL(`${publicUrl.replace(/\/+$/, "")}/`);
+  const url = new URL(`${publicUrl}/`);
   for (const [key, value] of Object.entries(query))
     url.searchParams.set(key, value);
   return url.href;

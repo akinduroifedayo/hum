@@ -418,15 +418,29 @@ async function dispatchOne(
   // no site has no mail service to send it.
   if (mailer && event.site_id) {
     const emails = await emailRecipients(client, kind, event.site_id, created);
-    for (const [person, address] of emails)
-      await mailer.enqueue(client, {
-        notificationId: notificationOf.get(person) as string,
-        personId: person,
-        address,
-        siteId: event.site_id,
-        kind,
-        record: { table: event.record_table, id: event.record_id },
-      });
+    for (const [person, address] of emails) {
+      const notificationId = notificationOf.get(person) as string;
+      // An email that fails to write never costs the inbox row: only the
+      // email's own work rolls back.
+      await client.query("SAVEPOINT notification_mail");
+      try {
+        await mailer.enqueue(client, {
+          notificationId,
+          personId: person,
+          address,
+          siteId: event.site_id,
+          kind,
+          record: { table: event.record_table, id: event.record_id },
+        });
+        await client.query("RELEASE SAVEPOINT notification_mail");
+      } catch (err) {
+        await client.query("ROLLBACK TO SAVEPOINT notification_mail");
+        console.error(
+          `notification ${notificationId}: email not queued:`,
+          err instanceof Error ? err.message : err,
+        );
+      }
+    }
   }
   return candidates;
 }

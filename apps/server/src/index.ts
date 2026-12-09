@@ -36,12 +36,17 @@ import {
   processNameplateProofs,
 } from "./nameplate.ts";
 import { createNotificationsService } from "./notification-inbox.ts";
-import { createNotificationMailer, mayEmail } from "./notification-mail.ts";
+import {
+  createNotificationMailer,
+  mayEmail,
+  webAddress,
+} from "./notification-mail.ts";
 import { createNotificationSettingsService } from "./notification-settings.ts";
 import { dispatchEvents, pruneNotifications } from "./notifications.ts";
 import { createPeopleService } from "./people.ts";
 import { createPmsService, runPmSweep } from "./pms.ts";
 import { createHttpRelayClient, createPushService } from "./push.ts";
+import { siteHasMail } from "./push-rules.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSitesService } from "./sites.ts";
@@ -164,14 +169,27 @@ if (process.env.HUM_MAIL_SECRET_KEY) {
     process.exit(1);
   }
 }
+const mailLinkBase = webAddress(publicUrl);
 const notificationMailer =
-  mailSecretKey && publicUrl
-    ? createNotificationMailer({ secretKey: mailSecretKey, publicUrl })
+  mailSecretKey && mailLinkBase
+    ? createNotificationMailer({
+        secretKey: mailSecretKey,
+        publicUrl: mailLinkBase,
+      })
     : null;
 if (mailSecretKey && !publicUrl)
   console.error(
     "HUM_MAIL_SECRET_KEY is set without HUM_PUBLIC_URL: no notification emails.",
   );
+else if (mailSecretKey && !mailLinkBase)
+  console.error(
+    "HUM_PUBLIC_URL is not an http(s) address: no notification emails.",
+  );
+// Email can be chosen only where Hum can send it: a site with a mail
+// service, on a server that queues notification email.
+const siteMail = notificationMailer
+  ? (siteId: string) => siteHasMail(pool, siteId)
+  : undefined;
 // The SMTP sender connects only to the address resolved here, once.
 const mailTarget = async (host: string) => (await lookup(host)).address;
 const push =
@@ -230,6 +248,7 @@ const services = databaseUrl
       deliveryLog: createDeliveryLogService({ pool }),
       notificationSettings: createNotificationSettingsService({
         pool,
+        mail: siteMail,
         pushMode: push?.modeForPerson,
       }),
       push,

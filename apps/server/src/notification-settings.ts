@@ -29,7 +29,7 @@ import {
  * Notification settings (#413, Notifications rules 4 and 5): a person's
  * choices per event, their own quiet hours and the any-hour opt-in, and a
  * site's defaults, which its Admin sets. The inbox is always on. Email
- * stays off until Hum has a mail service (rule 1): until then a save that
+ * stays off at a site without a mail service (rule 1): there a save that
  * turns email on is refused.
  */
 
@@ -86,13 +86,16 @@ function isUniqueViolation(err: unknown, constraint: string): boolean {
 export function createNotificationSettingsService({
   pool,
   now = () => new Date(),
-  mail = () => false,
+  mail = async () => false,
   pushMode,
 }: {
   pool: Pool;
   now?: () => Date;
-  /** Whether Hum has a mail service (Foundation rule 1). None yet. */
-  mail?: () => boolean;
+  /**
+   * Whether this site has a mail service Hum can send through (Foundation
+   * rule 1). Without one, email stays off.
+   */
+  mail?: (siteId: string) => Promise<boolean>;
   pushMode?: (personId: string) => Promise<PushMode | null>;
 }): NotificationSettingsService {
   /** The site the view uses: the one asked for if visible, else their first. */
@@ -124,7 +127,7 @@ export function createNotificationSettingsService({
     ) as PersonNotificationSetting;
     const site = await siteDefaults(pool, siteId);
     const crews = siteId ? await crewsAt(pool, siteId, [personId]) : null;
-    const hasMail = mail();
+    const hasMail = siteId !== null && (await mail(siteId));
     const events = NOTIFICATION_SETTING_KINDS.map((kind) => {
       const base = siteChannels(kind, site.defaults);
       const mine = effectiveChannels(
@@ -183,7 +186,7 @@ export function createNotificationSettingsService({
     siteId: string,
   ): Promise<SiteNotificationDefaultsView> {
     const site = await siteDefaults(pool, siteId);
-    const hasMail = mail();
+    const hasMail = await mail(siteId);
     return {
       site_id: siteId,
       version: site.version,
@@ -219,7 +222,11 @@ export function createNotificationSettingsService({
       if (!(await inboxOwner(personId))) return { error: "no_inbox" };
       const site = await siteFor(personId, siteId);
       if (!site) return { error: "not_found" };
-      if (!mail() && choosesEmail(input.choices)) return { error: "no_mail" };
+      if (
+        choosesEmail(input.choices) &&
+        (site.id === null || !(await mail(site.id)))
+      )
+        return { error: "no_mail" };
       try {
         const saved = await withActor(pool, personId, async (tx) => {
           const row = await tx.client.query<{ id: string; version: number }>(
@@ -280,7 +287,8 @@ export function createNotificationSettingsService({
         return { error: "not_found" };
       if (!mayDo(found.held, "setNotificationDefaults"))
         return { error: "role_refused" };
-      if (!mail() && choosesEmail(input.defaults)) return { error: "no_mail" };
+      if (choosesEmail(input.defaults) && !(await mail(siteId)))
+        return { error: "no_mail" };
       try {
         const saved = await withActor(pool, personId, async (tx) => {
           const row = await tx.client.query<{ id: string; version: number }>(

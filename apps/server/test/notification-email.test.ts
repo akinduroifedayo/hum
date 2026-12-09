@@ -16,8 +16,12 @@ import { createMailSetup } from "../src/mail-setup.ts";
 import {
   createNotificationMailer,
   mayEmail,
+  webAddress,
 } from "../src/notification-mail.ts";
-import { dispatchEvents } from "../src/notifications.ts";
+import {
+  dispatchEvents,
+  type NotificationMailer,
+} from "../src/notifications.ts";
 import { createSmtpSender, createSmtpTestSender } from "../src/smtp-test.ts";
 import { startSyncHarness } from "./sync-harness.ts";
 
@@ -378,6 +382,8 @@ async function setUp(t: { after: (fn: () => unknown) => void }) {
 
   return {
     h,
+    call,
+    mailer,
     smtp,
     site,
     quietSite,
@@ -399,8 +405,29 @@ async function setUp(t: { after: (fn: () => unknown) => void }) {
 
 test("a mention emails each person who chose email once, never the writer, with the record, what happened and both links, and never the comment's words", async (t) => {
   const s = await setUp(t);
-  await s.choose("dana", { mentioned: { email: true } });
-  await s.choose("planner", { mentioned: { email: true } });
+  // Email can be chosen only at a site with a mail service.
+  const choice = {
+    version: 0,
+    choices: { mentioned: { email: true } },
+    quiet: null,
+    any_hour_urgent: false,
+  };
+  const refused = await s.call(
+    "dana",
+    "PUT",
+    `/api/notification-settings?site=${s.quietSite.id}`,
+    choice,
+  );
+  assert.deepEqual([refused.status, refused.body], [400, { error: "no_mail" }]);
+  for (const who of ["dana", "planner"] as const) {
+    const chosen = await s.call(
+      who,
+      "PUT",
+      `/api/notification-settings?site=${s.site.id}`,
+      choice,
+    );
+    assert.equal(chosen.status, 200, JSON.stringify(chosen.body));
+  }
   const order = await s.createOrder("Replace bearing on M-304");
   await s.dispatch();
 
@@ -447,7 +474,8 @@ test("a mention emails each person who chose email once, never the writer, with 
   assert.doesNotMatch(received?.raw ?? "", /weeping/);
   const mail = readMessage(received?.raw ?? "");
   const heading = `${order.code} Replace bearing on M-304`;
-  const recordUrl = `${PUBLIC_URL}/?record=work_order&id=${order.id}`;
+  const notification = rows[0]?.id as string;
+  const recordUrl = `${PUBLIC_URL}/?notification=${notification}`;
   const settingsUrl = `${PUBLIC_URL}/?page=notification-settings`;
   assert.equal(mail.subject, `${heading} · Priya Nair mentioned you`);
   const text = mail.text.split("\n");
@@ -465,13 +493,30 @@ test("a mention emails each person who chose email once, never the writer, with 
   for (const words of [
     heading,
     "Mentioned you by Priya Nair, Planner, at",
-    `href="${recordUrl.replace("&", "&amp;")}"`,
+    `href="${recordUrl}"`,
     `href="${settingsUrl}"`,
     ">Open in Hum</a>",
   ])
     assert.ok(mail.html.includes(words), words);
   for (const part of [mail.subject, mail.text, mail.html])
     assert.doesNotMatch(part, /weeping|drive end/);
+
+  // The button's notification opens, after sign-in, as its inbox row: only
+  // for the person it was for.
+  const opened = await s.call(
+    "dana",
+    "GET",
+    `/api/notifications/${notification}`,
+  );
+  assert.equal(opened.status, 200, JSON.stringify(opened.body));
+  assert.deepEqual(
+    [opened.body.id, opened.body.record_table, opened.body.record_id],
+    [notification, "work_order", order.id],
+  );
+  assert.equal(
+    (await s.call("marco", "GET", `/api/notifications/${notification}`)).status,
+    404,
+  );
 });
 
 test("no mail service, email left off or turned off, or a grouped second event queue nothing", async (t) => {
@@ -599,4 +644,39 @@ test("the sender skips someone who lost read access, keeps a failed send for ret
       "&lt;img src=x onerror=&quot;alert(1)&quot;&gt; &amp; &#39;Pump&#39; &lt;script&gt;alert(2)&lt;/script&gt;",
     ),
   );
+});
+
+test("an email that fails to write never costs the inbox row, and Hum's address must be an http(s) one", async (t) => {
+  const s = await setUp(t);
+  await s.choose("dana", { work_assigned: { email: true } });
+  const order = await s.createOrder("Replace bearing on M-304");
+  await s.plan(order.id, { lead_id: s.id("dana") });
+  const failing: NotificationMailer = {
+    enqueue: async (db, mail) => {
+      await s.mailer.enqueue(db, mail);
+      throw new Error("template failed");
+    },
+  };
+  const errors = t.mock.method(console, "error", () => {});
+  await dispatchEvents(s.h.appPool, { mailer: failing });
+  assert.ok(await s.notificationOf("dana", order.id));
+  assert.deepEqual(await s.queued(), []);
+  assert.equal(errors.mock.callCount(), 1);
+
+  assert.equal(
+    webAddress("https://hum.example.test/"),
+    "https://hum.example.test",
+  );
+  assert.equal(
+    webAddress("https://hum.example.test/plant/?x=1#top"),
+    "https://hum.example.test/plant",
+  );
+  for (const bad of [
+    undefined,
+    "",
+    "hum.example.test",
+    "ftp://hum.example.test",
+    "javascript:alert(1)",
+  ])
+    assert.equal(webAddress(bad), null, String(bad));
 });

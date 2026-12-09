@@ -73,6 +73,7 @@ import { HoldReasonsPage } from "../hold-reasons/HoldReasonsPage.tsx";
 import { QrCard } from "../labels/QrCard.tsx";
 import { type ShellLabels, useLabels } from "../labels/useLabels.tsx";
 import { LabourSettingsPage } from "../labour/LabourSettingsPage.tsx";
+import { emailLink } from "../links.ts";
 import { AssetRail } from "../locations/AssetPage.tsx";
 import type { MainPhotoAccess } from "../locations/MainPhotoDialog.tsx";
 import { MoveDialog } from "../locations/MoveDialog.tsx";
@@ -700,6 +701,35 @@ export function Shell({
       }),
     );
   };
+  // An email's link (#413, rule 8) opens its notification or the settings
+  // once, after sign-in; then the address is plain again.
+  const emailLinkRef = useRef(emailLink(window.location.search));
+  const openNotificationRef = useRef(openNotification);
+  openNotificationRef.current = openNotification;
+  const openNotificationsPageRef = useRef(openNotificationsPage);
+  openNotificationsPageRef.current = openNotificationsPage;
+  const openNotificationSettingsRef = useRef(
+    mayNotificationSettings ? openNotificationSettings : null,
+  );
+  openNotificationSettingsRef.current = mayNotificationSettings
+    ? openNotificationSettings
+    : null;
+  const notificationsApi = notificationsProp?.api;
+  useEffect(() => {
+    const link = emailLinkRef.current;
+    if (!link) return;
+    emailLinkRef.current = null;
+    window.history.replaceState(null, "", "/");
+    if (link.kind === "notification-settings") {
+      openNotificationSettingsRef.current?.();
+      return;
+    }
+    notificationsApi?.get(link.id).then((result) => {
+      if (result.ok) openNotificationRef.current(result.value);
+      else if (result.error.error === "not_found")
+        openNotificationsPageRef.current();
+    });
+  }, [notificationsApi]);
   const pressBell = () => {
     if (nav === "bar" || page === "notifications") openNotificationsPage();
     else setPanelOpen((open) => !open);
