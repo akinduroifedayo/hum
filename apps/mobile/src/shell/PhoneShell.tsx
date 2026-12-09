@@ -52,7 +52,6 @@ import {
   unreadCount,
 } from "../inbox/notifications.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
-import { BackButton } from "../people/ui";
 import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
 import { tapPlan } from "../push/tap.ts";
@@ -62,6 +61,7 @@ import {
   type PhoneMyRequests,
 } from "../requests/MyRequests";
 import { type PhoneRequests, requestItemId } from "../requests/RequestsSection";
+import { BackControl } from "../sites/ui";
 import { workOrderCopy } from "../work-orders/copy.ts";
 import { cancelReasonOf, noWorkOrdersOf } from "../work-orders/model.ts";
 import { assetWorkOf } from "../work-orders/store.ts";
@@ -185,15 +185,21 @@ function InboxBar({
   });
   return (
     <View style={[styles.inboxNavigation, { backgroundColor: background }]}>
-      <BackButton label={inboxCopy.backTo(back)} onPress={onBack} />
-      <HumText
-        type="body-large"
-        color={colors.textPrimary}
-        style={styles.fill}
-        accessibilityRole="header"
-      >
-        {back}
-      </HumText>
+      <BackControl label={back} onPress={onBack} />
+      {/* iOS names the list in the back pill; Android's arrow carries no
+          words, so the Material 3 bar names it inline (#672 #673). */}
+      {platform === "ios" ? (
+        <View style={styles.fill} />
+      ) : (
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          style={styles.fill}
+          accessibilityRole="header"
+        >
+          {back}
+        </HumText>
+      )}
       <BarPill fit={layout.pill} pill={pill} />
     </View>
   );

@@ -39,7 +39,7 @@ import { SheetInsets, useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, ShellProvider, useShell } from "../shell/ui";
-import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
+import { Banner, ScreenBar } from "../sites/ui";
 import {
   addRequest,
   newAddForm,
@@ -227,13 +227,11 @@ export function AddPersonSheet({
       <ScreenBar
         kind="sheet"
         title={addPerson.title}
-        leading={
-          ios ? (
-            <BarButton label={addPerson.cancel} onPress={onClose} />
-          ) : (
-            <BarIcon label={addPerson.close} icon="close" onPress={onClose} />
-          )
-        }
+        dismiss={{
+          cancel: addPerson.cancel,
+          close: addPerson.close,
+          onPress: onClose,
+        }}
       />
       {live ? null : (
         <Banner

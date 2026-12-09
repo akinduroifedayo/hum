@@ -17,7 +17,7 @@ import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { barShowsTitle, largeTextScale } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Banner, BarButton, BarIcon, ScreenBar } from "../sites/ui";
+import { Banner, ScreenBar } from "../sites/ui";
 import { type AwayExport, JOB_POLL_MS } from "./away.ts";
 import {
   exporting,
@@ -377,17 +377,7 @@ export function AuditTrailScreen({
       <ScreenBar
         kind="screen"
         title={ios ? null : words.title}
-        leading={
-          ios ? (
-            <BarButton
-              label={words.back}
-              icon="chevron-left"
-              onPress={onClose}
-            />
-          ) : (
-            <BarIcon label={words.back} icon="arrow-left" onPress={onClose} />
-          )
-        }
+        back={{ label: words.back, onPress: onClose }}
         action={
           showExport
             ? {
@@ -585,6 +575,7 @@ export function AuditTrailScreen({
           siteName={access.siteName}
           timeZone={zone}
           onOpen={access.openRecord?.(open)}
+          backLabel={words.title}
           onBack={() => setOpen(null)}
         />
       ) : null}

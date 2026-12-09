@@ -6,7 +6,7 @@ import { Icon } from "../shell/icons";
 import { screenMargin, touchTarget } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
-import { BarButton, BarIcon, ScreenBar } from "../sites/ui";
+import { ScreenBar } from "../sites/ui";
 import { movePicker, refusalText } from "./copy.ts";
 import type { EditResult } from "./store.ts";
 import {
@@ -86,17 +86,11 @@ export function MovePicker({
         <ScreenBar
           kind="sheet"
           title={movePicker.title(name)}
-          leading={
-            ios ? (
-              <BarButton label={movePicker.cancel} onPress={onCancel} />
-            ) : (
-              <BarIcon
-                label={movePicker.close}
-                icon="close"
-                onPress={onCancel}
-              />
-            )
-          }
+          dismiss={{
+            cancel: movePicker.cancel,
+            close: movePicker.close,
+            onPress: onCancel,
+          }}
         />
         <View style={styles.nowIn}>
           <HumText type="meta" color={colors.textSecondary}>

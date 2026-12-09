@@ -27,9 +27,9 @@ import { PrimaryButton, TextButton } from "../auth/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
-import { largeTextScale } from "../shell/layout.ts";
+import { largeTextScale, titlePlacement } from "../shell/layout.ts";
 import { HumText, Press, useShell } from "../shell/ui";
-import { BarIcon, ScreenBar, Snackbar } from "../sites/ui";
+import { MoreControl, ScreenBar, Snackbar } from "../sites/ui";
 import { DraftWeekSheet } from "./DraftWeekSheet";
 import { draftCopy } from "./draft-week.ts";
 import { codeOf, unbroken } from "./model.ts";
@@ -76,8 +76,8 @@ export function PlannerWeekScreen({
 }: PlannerWeekScreenProps) {
   const { colors, platform, fontScale } = useShell();
   const bottomInset = useBottomInset();
-  const ios = platform === "ios";
   const large = fontScale >= largeTextScale;
+  const place = titlePlacement(platform, fontScale);
   const canSchedule = data.may("planWorkOrders");
 
   const today = useMemo(
@@ -406,9 +406,9 @@ export function PlannerWeekScreen({
       <ScreenBar
         kind="screen"
         title={
-          ios
-            ? null
-            : t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.title")
+          place.bar
+            ? t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen.title")
+            : null
         }
         back={{
           label: t(
@@ -418,11 +418,7 @@ export function PlannerWeekScreen({
         }}
         trailing={
           options.length > 0 || optionsNote ? (
-            <BarIcon
-              label={weekCopy.options}
-              icon={ios ? "more-horizontal" : "more-vertical"}
-              onPress={openOptions}
-            />
+            <MoreControl label={weekCopy.options} onPress={openOptions} />
           ) : undefined
         }
       />
@@ -435,9 +431,13 @@ export function PlannerWeekScreen({
         ]}
       >
         <View style={styles.headerBlock}>
-          <HumText type="title-page" color={colors.textPrimary}>
-            {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen")}
-          </HumText>
+          {/* One title (#673): in the Android bar to 1.3x, in the content
+              from 1.5x and always on iPhone. */}
+          {place.content ? (
+            <HumText type="title-page" color={colors.textPrimary}>
+              {t("mobile.work-orders.PlannerWeekScreen.PlannerWeekScreen")}
+            </HumText>
+          ) : null}
           <View style={styles.metaLine}>
             <HumText type="meta" color={colors.textSecondary}>
               {lockKind === "locked" ? `${data.siteName} ·` : data.siteName}

@@ -99,7 +99,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { showMenu } from "../asset-types/menu";
-import { LevelBanner, MoreButton } from "../asset-types/TypeScreen";
+import { LevelBanner } from "../asset-types/TypeScreen";
 import { OptionSheet, Section, Segments } from "../asset-types/ui";
 import {
   AssetDowntimePanel,
@@ -141,7 +141,7 @@ import {
   useShell,
   useShellStatus,
 } from "../shell/ui";
-import { BarButton, ScreenBar } from "../sites/ui";
+import { BarButton, MoreControl, ScreenBar } from "../sites/ui";
 import { AddOtherCostSheet, type PhoneOtherCost } from "./AddOtherCostSheet";
 import { Attachments, type PhoneMedia } from "./Attachments";
 import { ChecklistSection, type PhoneChecklist } from "./ChecklistSection";
@@ -1438,7 +1438,10 @@ function WorkOrderPage({
           }
           trailing={
             actions.length > 0 && step.kind !== "activity" ? (
-              <MoreButton onPress={openMore} />
+              <MoreControl
+                label={t("mobile.work-orders.WorkOrdersScreen.more")}
+                onPress={openMore}
+              />
             ) : undefined
           }
         />

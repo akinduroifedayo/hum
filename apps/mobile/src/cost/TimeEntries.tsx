@@ -20,7 +20,8 @@ import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, useShell } from "../shell/ui";
-import { SheetHeader, TimeCategoryField } from "../work-orders/HoldSection";
+import { SheetHeader } from "../sites/ui";
+import { TimeCategoryField } from "../work-orders/HoldSection";
 import { Input } from "../work-orders/WorkOrdersScreen";
 import type { TimeApi, TimeRead, TimeRefusal } from "./time-api.ts";
 import {

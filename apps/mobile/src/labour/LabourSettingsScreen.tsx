@@ -27,13 +27,7 @@ import { barShowsTitle } from "../shell/layout.ts";
 import { Radio, SheetButton, SheetSection } from "../shell/SiteSheet";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, useShell } from "../shell/ui";
-import {
-  Banner,
-  BarButton,
-  BarIcon,
-  NoConnectionBanner,
-  ScreenBar,
-} from "../sites/ui";
+import { Banner, NoConnectionBanner, ScreenBar } from "../sites/ui";
 import {
   currentDefault,
   type LabourAnswer,
@@ -507,21 +501,7 @@ export function LabourSettingsScreen({
       <ScreenBar
         kind="screen"
         title={ios ? null : t("mobile.labour.title")}
-        leading={
-          ios ? (
-            <BarButton
-              label={t("mobile.labour.manage")}
-              icon="chevron-left"
-              onPress={leaveScreen}
-            />
-          ) : (
-            <BarIcon
-              label={t("mobile.labour.back")}
-              icon="arrow-left"
-              onPress={leaveScreen}
-            />
-          )
-        }
+        back={{ label: t("mobile.labour.manage"), onPress: leaveScreen }}
       />
       <ScrollView
         keyboardShouldPersistTaps="handled"

@@ -32,8 +32,9 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
+import { titlePlacement } from "../shell/layout.ts";
 import { HumText, useShell } from "../shell/ui";
-import { BarButton, ScreenBar } from "../sites/ui";
+import { ScreenBar } from "../sites/ui";
 import { documentsApi } from "./api.ts";
 import { DocumentNoteForm, UploadDocumentForm } from "./DocumentForms";
 import { DocumentViewer } from "./DocumentViewer";
@@ -125,7 +126,8 @@ function RecordDocuments({
   owner: DocumentOwner<TechnicalOwnerKind>;
   access: DocumentsContext;
 }) {
-  const { colors, platform, reduceMotion } = useShell();
+  const { colors, platform, fontScale, reduceMotion } = useShell();
+  const place = titlePlacement(platform, fontScale);
   const [list, setList] = useState<List | null>(null);
   const [listError, setListError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -261,8 +263,8 @@ function RecordDocuments({
     );
   }
 
-  function titleForRoute() {
-    switch (route?.kind) {
+  function titleOf(at: Route | undefined) {
+    switch (at?.kind) {
       case "add":
         return copy.add;
       case "replace":
@@ -590,19 +592,16 @@ function RecordDocuments({
             edges={["bottom", "left", "right"]}
             style={[styles.screen, { backgroundColor: colors.canvas }]}
           >
+            {/* The pushed-screen standard (#672 #673): back to the screen
+                underneath, and one title placed for the platform. */}
             <ScreenBar
               kind="screen"
-              title={null}
-              leading={
-                <BarButton
-                  label={t(
-                    "mobile.documents.DocumentsEntry.RecordDocuments.leading.label",
-                  )}
-                  icon={platform === "ios" ? "chevron-left" : "arrow-left"}
-                  disabled={busy}
-                  onPress={back}
-                />
-              }
+              title={place.bar ? titleOf(route) : null}
+              back={{
+                label: routes.length > 1 ? titleOf(routes.at(-2)) : owner.name,
+                disabled: busy,
+                onPress: back,
+              }}
             />
             <ScrollView
               key={`${route.kind}:${documentId ?? ""}:${file?.id ?? ""}`}
@@ -629,14 +628,16 @@ function RecordDocuments({
                 ) : undefined
               }
             >
-              <HumText
-                accessibilityRole="header"
-                type="title-page"
-                maxScale={2}
-                color={colors.textPrimary}
-              >
-                {titleForRoute()}
-              </HumText>
+              {place.content ? (
+                <HumText
+                  accessibilityRole="header"
+                  type="title-page"
+                  maxScale={2}
+                  color={colors.textPrimary}
+                >
+                  {titleOf(route)}
+                </HumText>
+              ) : null}
               {content()}
             </ScrollView>
           </SafeAreaView>

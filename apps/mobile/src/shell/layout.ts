@@ -126,6 +126,20 @@ export function barShowsTitle(platform: NativePlatform, fontScale: number) {
 }
 
 /**
+ * Where a pushed screen's title goes. iOS keeps it as the large title in the
+ * content. Android puts it inline in the top app bar and moves it into the
+ * content from `1.5×`, when the bar hides it (Phone shells › Android, #673).
+ */
+export function titlePlacement(
+  platform: NativePlatform,
+  fontScale: number,
+): { bar: boolean; content: boolean } {
+  if (platform === "ios") return { bar: false, content: true };
+  const bar = barShowsTitle(platform, fontScale);
+  return { bar, content: !bar };
+}
+
+/**
  * A bottom sheet of choices. It never grows past the safe area, and its rows
  * scroll. At accessibility sizes it opens at the large detent, and on iOS
  * its Cancel moves to the top bar so it stays in reach.
@@ -269,7 +283,8 @@ export const barText = { maxScale: { ios: 1, android: androidBarMaxScale } };
 
 /**
  * The iOS frosted back pill (WO-1039): chevron and the parent's name, 40pt
- * tall with a 48pt hit area. Its label stays at every text size.
+ * tall with a 48pt hit area. From AX1 it shows the chevron alone, a 40pt
+ * round control like More (#263). The round More uses the same size.
  */
 export const frostedBack = {
   height: 40,
@@ -313,13 +328,20 @@ export function screenBarPillLayout({
   trailing: boolean;
   pillLabel: string;
   pillWord?: string;
-  /** The frosted back pill's label, which keeps its room on iOS. */
+  /** The frosted back pill's label, which keeps its room on iOS below AX1. */
   back?: string;
 }): { pill: PillFit; title: boolean; action: number; titleRoom: number } {
   const ios = platform === "ios";
   const type = nativeType[platform];
   const leading = ios
-    ? Math.max(72, back ? frostedBackWidth(back) : 0) + headerGap
+    ? Math.max(
+        72,
+        back
+          ? chevronOnly(platform, fontScale)
+            ? frostedBack.height
+            : frostedBackWidth(back)
+          : 0,
+      ) + headerGap
     : touchTarget.android.size;
   const margins = ios ? screenMargin * 2 : screenMargin + headerGap * 2;
   const actionWidth = action

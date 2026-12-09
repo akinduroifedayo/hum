@@ -6,13 +6,15 @@ import {
   shadows,
   spacing,
 } from "@hum/tokens";
-import { StyleSheet, View } from "react-native";
+import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import { TextButton } from "../auth/ui";
 import { useSafeWidth, useTopInset } from "../shell/frame";
 import { Icon, type IconName } from "../shell/icons";
 import {
   barText,
   chevronOnly,
   frostedBack,
+  largeTextScale,
   screenBarPillLayout,
   touchTarget,
 } from "../shell/layout.ts";
@@ -27,7 +29,6 @@ export function BarButton({
   strong = false,
   disabled = false,
   align = "start",
-  frosted = false,
   onPress,
 }: {
   label: string;
@@ -35,46 +36,9 @@ export function BarButton({
   strong?: boolean;
   disabled?: boolean;
   align?: "start" | "end";
-  /**
-   * The iOS back pill (WO-1039): chevron and the parent's name in ink on the
-   * frosted fill of the round More control. The name shows at every size.
-   */
-  frosted?: boolean;
   onPress: () => void;
 }) {
-  const { colors, platform, fontScale, scheme } = useShell();
-  if (frosted)
-    return (
-      <Press
-        label={bar.backTo(label)}
-        onPress={onPress}
-        hitSlop={(frostedBack.hit - frostedBack.height) / 2}
-        largeContentTitle={label}
-        style={[
-          styles.frosted,
-          {
-            backgroundColor:
-              scheme === "dark" ? colors.surfaceElevated : colors.surface,
-          },
-        ]}
-      >
-        <Icon
-          name="chevron-left"
-          size={frostedBack.chevron}
-          color={colors.textPrimary}
-        />
-        {/* A bar item: one line at its 1× cap; a long press shows it whole. */}
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          maxScale={barText.maxScale.ios}
-          lines={{ normal: 1, large: 1 }}
-          style={styles.shrink}
-        >
-          {label}
-        </HumText>
-      </Press>
-    );
+  const { colors, platform, fontScale } = useShell();
   const back = icon === "chevron-left" && chevronOnly(platform, fontScale);
   return (
     <Press
@@ -105,18 +69,148 @@ export function BarButton({
   );
 }
 
+/**
+ * A pushed screen's way back (WO-1039, #672, #673). iOS: the frosted pill,
+ * chevron and the parent's name in ink on the fill of the round More; from
+ * AX1 the chevron alone, still read as Back to the parent. Android: the
+ * Material 3 top app bar's back arrow.
+ */
+export function BackControl({
+  label,
+  disabled = false,
+  onPress,
+}: {
+  /** The parent screen's name. */
+  label: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const { colors, platform, fontScale, scheme } = useShell();
+  if (platform !== "ios")
+    return (
+      <BarIcon
+        label={bar.backTo(label)}
+        icon="arrow-left"
+        disabled={disabled}
+        onPress={onPress}
+      />
+    );
+  const alone = chevronOnly(platform, fontScale);
+  return (
+    <Press
+      label={bar.backTo(label)}
+      state={{ disabled }}
+      onPress={disabled ? undefined : onPress}
+      hitSlop={(frostedBack.hit - frostedBack.height) / 2}
+      largeContentTitle={label}
+      style={[
+        alone ? styles.round : styles.frosted,
+        {
+          backgroundColor:
+            scheme === "dark" ? colors.surfaceElevated : colors.surface,
+          opacity: disabled ? disabledOpacity : 1,
+        },
+      ]}
+    >
+      <Icon
+        name="chevron-left"
+        size={frostedBack.chevron}
+        color={colors.textPrimary}
+      />
+      {alone ? null : (
+        // A bar item: one line at its 1× cap; a long press shows it whole.
+        <HumText
+          type="body-large"
+          color={colors.textPrimary}
+          maxScale={barText.maxScale.ios}
+          lines={{ normal: 1, large: 1 }}
+          style={styles.shrink}
+        >
+          {label}
+        </HumText>
+      )}
+    </Press>
+  );
+}
+
+/**
+ * A pushed screen's More (WO-1039): the frosted round control on iOS, 40pt
+ * with a 48pt hit area; the overflow icon on Android.
+ */
+export function MoreControl({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  const { colors, platform, scheme } = useShell();
+  if (platform !== "ios")
+    return <BarIcon label={label} icon="more-vertical" onPress={onPress} />;
+  return (
+    <Press
+      label={label}
+      onPress={onPress}
+      hitSlop={(frostedBack.hit - frostedBack.height) / 2}
+      style={[
+        styles.round,
+        {
+          backgroundColor:
+            scheme === "dark" ? colors.surfaceElevated : colors.surface,
+        },
+      ]}
+    >
+      <Icon
+        name="more-horizontal"
+        size={frostedBack.chevron}
+        color={colors.textPrimary}
+      />
+    </Press>
+  );
+}
+
+/**
+ * A sheet's way out (Core Primitives › Phone sheet headers, #655): the
+ * `Cancel` label on iOS, the leading `×` of an Android full-screen dialog.
+ */
+export function SheetDismiss({
+  cancel,
+  close,
+  disabled = false,
+  onPress,
+}: {
+  cancel: string;
+  close: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const { platform } = useShell();
+  return platform === "ios" ? (
+    <BarButton label={cancel} disabled={disabled} onPress={onPress} />
+  ) : (
+    <BarIcon label={close} icon="close" disabled={disabled} onPress={onPress} />
+  );
+}
+
 export function BarIcon({
   label,
   icon,
+  disabled = false,
   onPress,
 }: {
   label: string;
   icon: IconName;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   const { colors } = useShell();
   return (
-    <Press label={label} onPress={onPress} style={styles.barIcon}>
+    <Press
+      label={label}
+      state={{ disabled }}
+      onPress={disabled ? undefined : onPress}
+      style={[styles.barIcon, disabled && { opacity: disabledOpacity }]}
+    >
       <Icon name={icon} color={colors.textPrimary} />
     </Press>
   );
@@ -141,11 +235,18 @@ type ScreenBarProps = {
   trailing?: React.ReactNode;
   action?: Parameters<typeof BarButton>[0];
 } & (
-  | { leading: React.ReactNode; back?: never }
+  | { leading: React.ReactNode; back?: never; dismiss?: never }
   | {
       /** Back to `label`: the frosted pill on iOS, the arrow on Android. */
-      back: { label: string; onPress: () => void };
+      back: { label: string; disabled?: boolean; onPress: () => void };
       leading?: never;
+      dismiss?: never;
+    }
+  | {
+      /** A sheet's way out: `Cancel` on iOS, `×` on Android. */
+      dismiss: Parameters<typeof SheetDismiss>[0];
+      leading?: never;
+      back?: never;
     }
 );
 
@@ -168,10 +269,12 @@ function PillBar(props: ScreenBarProps) {
 }
 
 function Bar({
+  kind,
   title,
   placeholder,
   leading,
   back,
+  dismiss,
   trailing,
   action,
   layout,
@@ -182,18 +285,15 @@ function Bar({
   const topInset = useTopInset();
   const ios = platform === "ios";
   const start = back ? (
-    ios ? (
-      <BarButton frosted label={back.label} onPress={back.onPress} />
-    ) : (
-      <BarIcon
-        label={bar.backTo(back.label)}
-        icon="arrow-left"
-        onPress={back.onPress}
-      />
-    )
+    <BackControl {...back} />
+  ) : dismiss ? (
+    <SheetDismiss {...dismiss} />
   ) : (
     leading
   );
+  // A sheet's title is `title-section` on both platforms (#655); a screen's
+  // Android title is the top app bar's.
+  const sheet = kind === "sheet";
   const end = action ? (
     <View style={[styles.actionSlot, layout && { minWidth: layout.action }]}>
       <BarButton {...action} />
@@ -211,13 +311,20 @@ function Bar({
       <View style={ios ? styles.iosSide : null}>{start}</View>
       {title && (!layout || layout.title) ? (
         <HumText
-          type={ios ? "title-section" : "title-page"}
+          type={ios || sheet ? "title-section" : "title-page"}
           color={placeholder ? colors.textMuted : colors.textPrimary}
           accessibilityRole="header"
           accessibilityLabel={spokenText(placeholder)}
           lines={{ normal: 1, large: 1 }}
           maxScale={ios ? 1 : undefined}
-          style={[styles.fill, ios ? styles.centre : styles.androidTitle]}
+          style={[
+            styles.fill,
+            ios
+              ? styles.centre
+              : sheet
+                ? styles.sheetTitle
+                : styles.androidTitle,
+          ]}
         >
           {title}
         </HumText>
@@ -233,6 +340,63 @@ function Bar({
         {layout ? <BarPill fit={layout.pill} /> : null}
         {end}
       </View>
+    </View>
+  );
+}
+
+/**
+ * The header of a sheet whose primary is pinned at the bottom (Core
+ * Primitives › Phone sheet headers, #631, #655): the `title-section` title
+ * leading and `Cancel` trailing. At large text `Cancel` sits on its own line
+ * above the title, still trailing, so it stays on screen (#502); the title
+ * still comes first to the screen reader. A `fullScreen` sheet on Android is
+ * a full-screen dialog: its leading `×`, then the title.
+ */
+export function SheetHeader({
+  title,
+  cancel,
+  close = cancel,
+  fullScreen = false,
+  style,
+  onClose,
+}: {
+  title: string;
+  cancel: string;
+  /** The Android `×`'s spoken label. */
+  close?: string;
+  fullScreen?: boolean;
+  style?: StyleProp<ViewStyle>;
+  onClose: () => void;
+}) {
+  const { colors, platform, fontScale } = useShell();
+  const heading = (
+    <HumText
+      type="title-section"
+      accessibilityRole="header"
+      color={colors.textPrimary}
+      style={styles.sheetHeaderTitle}
+    >
+      {title}
+    </HumText>
+  );
+  if (fullScreen && platform !== "ios")
+    return (
+      <View style={[styles.sheetHeader, styles.sheetHeaderAndroid, style]}>
+        <SheetDismiss cancel={cancel} close={close} onPress={onClose} />
+        {heading}
+      </View>
+    );
+  const large = fontScale >= largeTextScale;
+  return (
+    <View
+      style={[styles.sheetHeader, large && styles.sheetHeaderStacked, style]}
+    >
+      {heading}
+      <TextButton
+        label={cancel}
+        onPress={onClose}
+        align={large ? "end" : "center"}
+      />
     </View>
   );
 }
@@ -412,6 +576,13 @@ const styles = StyleSheet.create({
     paddingRight: frostedBack.padEnd,
     borderRadius: radius.pill,
   },
+  round: {
+    width: frostedBack.height,
+    height: frostedBack.height,
+    borderRadius: frostedBack.height / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   barIcon: {
     width: 48,
     height: 48,
@@ -435,6 +606,21 @@ const styles = StyleSheet.create({
     minHeight: 64,
   },
   androidTitle: { paddingHorizontal: spacing.sm, fontWeight: "400" },
+  sheetTitle: { paddingHorizontal: spacing.sm },
+  sheetHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  sheetHeaderStacked: {
+    flexDirection: "column-reverse",
+    alignItems: "flex-end",
+    gap: 0,
+  },
+  sheetHeaderAndroid: { justifyContent: "flex-start" },
+  sheetHeaderTitle: { flexShrink: 1, alignSelf: "stretch" },
   row: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   top: { alignItems: "flex-start" },
   banner: {

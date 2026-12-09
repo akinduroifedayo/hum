@@ -74,7 +74,6 @@ import {
 import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import {
-  chevronOnly,
   iconBarLayout,
   largeTextScale,
   screenMargin,
@@ -83,7 +82,7 @@ import {
 import { BarPill, EmptyState } from "../shell/parts";
 import { syncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
-import { bar } from "../sites/copy.ts";
+import { BackControl, MoreControl } from "../sites/ui";
 import { emptySite, locations, rowPill, search as searchCopy } from "./copy.ts";
 import { LocationForm, RenameDialog } from "./LocationForm";
 import { LocationRow, RowPill } from "./LocationRow";
@@ -1218,11 +1217,9 @@ function LevelBar({
   onBack: () => void;
   onActions?: () => void;
 }) {
-  const { colors, platform, fontScale } = useShell();
+  const { platform, fontScale } = useShell();
   const status = useShellStatus();
   const { width } = useWindowDimensions();
-  const ios = platform === "ios";
-  const target = touchTarget[platform].size;
   const layout = iconBarLayout({
     platform,
     fontScale,
@@ -1233,49 +1230,12 @@ function LevelBar({
   return (
     <View style={styles.header}>
       <View style={styles.topRow}>
-        {ios ? (
-          <Press
-            label={bar.backTo(back)}
-            onPress={onBack}
-            style={[styles.iosBack, { minHeight: target, minWidth: target }]}
-          >
-            <Icon name="chevron-left" size={22} color={colors.textPrimary} />
-            {chevronOnly(platform, fontScale) ? null : (
-              <HumText
-                type="body-large"
-                color={colors.textPrimary}
-                // A bar item keeps its line; at AX1 and up only the chevron shows.
-                lines={{ normal: 1, large: 1 }}
-                style={styles.shrink}
-              >
-                {back}
-              </HumText>
-            )}
-          </Press>
-        ) : (
-          <Press
-            label={bar.backTo(back)}
-            onPress={onBack}
-            style={[styles.androidBack, { width: target, height: target }]}
-          >
-            <Icon name="arrow-left" color={colors.textPrimary} />
-          </Press>
-        )}
+        <BackControl label={back} onPress={onBack} />
         <View style={styles.topRowEnd}>
           <BarPill fit={layout.pill} />
         </View>
         {onActions ? (
-          <Press
-            label={assetCopy.actions}
-            onPress={onActions}
-            style={[styles.square, { width: target, height: target }]}
-          >
-            <Icon
-              name={ios ? "more-horizontal" : "more-vertical"}
-              size={22}
-              color={colors.textPrimary}
-            />
-          </Press>
+          <MoreControl label={assetCopy.actions} onPress={onActions} />
         ) : null}
       </View>
     </View>
@@ -1774,18 +1734,6 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexDirection: "row",
     justifyContent: "flex-end",
-  },
-  iosBack: {
-    flexShrink: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    marginLeft: -spacing.sm,
-  },
-  androidBack: {
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: -spacing.md,
   },
   metaRow: {
     flexDirection: "row",

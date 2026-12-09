@@ -28,6 +28,7 @@ import { Icon, type IconName } from "../shell/icons";
 import { largeTextScale } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
+import { SheetHeader } from "../sites/ui";
 import {
   type PhoneHoldPanelView,
   type PhoneTimeStripView,
@@ -311,41 +312,6 @@ export function PhoneTimeStrip({
           </Press>
         </View>
       ) : null}
-    </View>
-  );
-}
-
-/**
- * A hold sheet's title and Cancel. At accessibility sizes Cancel sits on its
- * own line above the title, so it stays on screen (#502); the title still
- * comes first to the screen reader.
- */
-export function SheetHeader({
-  title,
-  cancel,
-  onClose,
-}: {
-  title: string;
-  cancel: string;
-  onClose: () => void;
-}) {
-  const { colors, fontScale } = useShell();
-  const large = fontScale >= largeTextScale;
-  return (
-    <View style={[styles.sheetHeader, large && styles.sheetHeaderStacked]}>
-      <HumText
-        type="title-section"
-        accessibilityRole="header"
-        color={colors.textPrimary}
-        style={styles.sheetTitle}
-      >
-        {title}
-      </HumText>
-      <TextButton
-        label={cancel}
-        onPress={onClose}
-        align={large ? "end" : "center"}
-      />
     </View>
   );
 }
@@ -1107,22 +1073,6 @@ const styles = StyleSheet.create({
     maxHeight: "88%",
     paddingHorizontal: spacing.md,
     paddingTop: spacing.md,
-  },
-  sheetHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  sheetHeaderStacked: {
-    flexDirection: "column-reverse",
-    alignItems: "flex-end",
-    gap: 0,
-  },
-  sheetTitle: {
-    flexShrink: 1,
-    alignSelf: "stretch",
   },
   sheetScroll: {
     flexGrow: 0,
