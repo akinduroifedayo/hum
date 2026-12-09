@@ -82,7 +82,12 @@ describe("work order IDs use RecordTag (#647)", () => {
   it("chips the code in the Inbox's decided row and row code", () => {
     const inbox = read("../src/inbox/InboxTab.tsx");
     const decided = fn(inbox, "DecidedRow");
-    assert.match(decided, /<RecordTag code=\{item\.record\.code\} \/>/);
+    // The decided row goes through RowCode so a location code stays mono.
+    assert.doesNotMatch(decided, /<RecordTag /);
+    assert.match(
+      decided,
+      /<RowCode\s+code=\{item\.record\.code\}\s+table=\{item\.record\.table/,
+    );
     assert.doesNotMatch(decided, /item\.record\?\.code, lateName/);
     assert.match(fn(inbox, "RowCode"), /<RecordTag code=\{code\} \/>/);
     assert.match(

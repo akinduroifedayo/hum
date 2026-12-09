@@ -136,4 +136,14 @@ describe("work order IDs use the Asset-tag ID chip (#647)", () => {
       );
     }
   });
+
+  it("keeps the 14px warning box when a not-ready label wraps", () => {
+    const css = read("planner-week.css");
+    assert.match(css, /\.pw-not-ready > \.shell-icon \{[^}]*flex-shrink: 0;/);
+  });
+
+  it("keeps the tag ID chip at its 500 weight on a matched audit row", () => {
+    const css = read("audit.css");
+    assert.doesNotMatch(css, /\.audit-record\.is-match \.hum-tag-id/);
+  });
 });

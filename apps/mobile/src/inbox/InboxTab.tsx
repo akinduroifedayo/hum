@@ -489,7 +489,9 @@ function DecidedRow({
       ]}
     >
       <View style={styles.recordName}>
-        {item.record?.code ? <RecordTag code={item.record.code} /> : null}
+        {item.record?.code ? (
+          <RowCode code={item.record.code} table={item.record.table ?? null} />
+        ) : null}
         <HumText
           type="meta"
           color={colors.textSecondary}
