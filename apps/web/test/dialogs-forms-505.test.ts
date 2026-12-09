@@ -58,6 +58,20 @@ describe("one field label style (#653)", () => {
     assert.match(rule[0], /line-height: 17px/);
   });
 
+  it("the shared auth Field uses hum-label and puts the error before help", () => {
+    for (const path of ["auth/Field.tsx", "auth/FirstRunSheet.tsx"]) {
+      const source = read(path);
+      assert.match(source, /className="hum-label auth-label"/, path);
+      const error = source.indexOf("<FieldError id=");
+      const help = source.indexOf('className="auth-help-text"');
+      assert.ok(
+        error > 0 && help > error,
+        `${path}: help sits above the error`,
+      );
+    }
+    assert.doesNotMatch(read("auth.css"), /\.auth-label[\s,{]/);
+  });
+
   it("labels the hold panel's time fields with hum-label", () => {
     const hold = read("work-orders/HoldPanel.tsx");
     assert.doesNotMatch(hold, /<label htmlFor=\{(hours|minutes)Id\}>/);

@@ -101,10 +101,7 @@
   justify-content: space-between;
   gap: var(--space-md);
 }
-.auth-label {
-  font-weight: 500;
-}
-.auth-label,
+/* The label is the shared hum-label (Row title, 13px / 600). */
 .auth-error,
 .auth-foot {
   font-size: 12px;
