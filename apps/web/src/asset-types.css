@@ -1391,6 +1391,7 @@ button.at-crumb {
     max-width: 100vw;
     height: auto;
     max-height: calc(100dvh - 32px);
+    inset: auto 0 0;
     margin: auto 0 0;
     border-width: 1px 0 0;
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
