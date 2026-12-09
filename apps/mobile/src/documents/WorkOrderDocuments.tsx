@@ -866,9 +866,11 @@ function RowScreen({
             disabled={working}
             onValueChange={changeKeep}
             trackColor={{
-              true: colors.ctaPrimaryBg,
+              true: colors.textPrimary,
               false: colors.hairlineStrong,
             }}
+            thumbColor={colors.surface}
+            ios_backgroundColor={colors.hairlineStrong}
           />
         </View>
       ) : null}

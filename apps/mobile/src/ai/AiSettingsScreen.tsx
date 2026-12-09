@@ -600,7 +600,9 @@ function SwitchRow({
         disabled={disabled}
         onValueChange={onChange}
         style={stacked ? styles.leadingSwitch : undefined}
-        trackColor={{ true: colors.ctaPrimaryBg, false: colors.hairlineStrong }}
+        trackColor={{ true: colors.textPrimary, false: colors.hairlineStrong }}
+        thumbColor={colors.surface}
+        ios_backgroundColor={colors.hairlineStrong}
       />
     </View>
   );

@@ -214,6 +214,12 @@ export function OnTheSpotSheet({
                   disabled={alreadyStopped}
                   value={alreadyStopped || stopped}
                   onValueChange={setStopped}
+                  trackColor={{
+                    true: colors.textPrimary,
+                    false: colors.hairlineStrong,
+                  }}
+                  thumbColor={colors.surface}
+                  ios_backgroundColor={colors.hairlineStrong}
                 />
               </View>
               <Choice
