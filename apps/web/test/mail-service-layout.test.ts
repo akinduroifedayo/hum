@@ -44,3 +44,42 @@ test("the mail form lines up with the page title in the compact layout", () => {
     leftPadding(sites, ".is-compact .sites-title"),
   );
 });
+
+/** Every declaration any rule gives `selector`, later rules winning. */
+const declarations = (css: string, selector: string) => {
+  const found: Record<string, string> = {};
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const [, selectors = "", body = ""] of bare.matchAll(
+    /([^{}]+)\{([^}]*)\}/g,
+  )) {
+    if (
+      !selectors
+        .split(",")
+        .map((s) => s.trim())
+        .includes(selector)
+    )
+      continue;
+    for (const [, name = "", value = ""] of body.matchAll(
+      /([a-z-]+):\s*([^;]+);/g,
+    ))
+      found[name] = value.trim();
+  }
+  return found;
+};
+
+// DESIGN.md Settings › Mail service, narrow web: "buttons full width with
+// Save first", so Cancel never wraps onto a short line of its own.
+test("the form's buttons stack full width, Save first, in the compact layout", () => {
+  const row = declarations(mail, ".is-compact .mail-buttons");
+  assert.equal(row["flex-direction"], "column");
+  assert.equal(row["align-items"], "stretch");
+  const page = readFileSync(
+    new URL("../src/mail-service/MailServicePage.tsx", import.meta.url),
+    "utf8",
+  );
+  const buttons = page.slice(page.indexOf('className="mail-buttons"'));
+  assert.ok(
+    buttons.indexOf("hum-btn--primary") < buttons.indexOf("hum-btn--secondary"),
+    "Save comes first",
+  );
+});

@@ -172,6 +172,11 @@
 .is-compact .mail-form {
   padding: 0 var(--space-2xl) var(--space-2xl);
 }
+/* Narrow web and 200%: the buttons go full width, Save first (DESIGN.md). */
+.is-compact .mail-buttons {
+  flex-direction: column;
+  align-items: stretch;
+}
 @media (max-width: 720px) {
   .mail-row {
     grid-template-columns: minmax(0, 1fr);
