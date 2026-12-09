@@ -189,6 +189,66 @@ describe("one pushed-screen header on iPhone and Android (#672, #673)", () => {
 });
 
 describe("one phone sheet header (#655)", () => {
+  it("draws no sheet dismiss by hand beside a sheet title: SheetDismiss owns it", () => {
+    // A Press holding the close icon, or a Cancel BarButton, next to a header.
+    const dismiss = (el: Jsx) =>
+      (tag(el) === "Press" &&
+        ts.isJsxElement(el) &&
+        el.children
+          .filter(isJsx)
+          .some((k) => tag(k) === "Icon" && attr(k, "name") === "close")) ||
+      (tag(el) === "BarButton" && /cancel/i.test(attr(el, "label") ?? ""));
+    // Left as they are, and why. Each count is per file.
+    const known: Record<string, number> = {
+      "auth/Picker.tsx": 1, // the shared picker sheet; not in #655's list
+      "shell/SiteSheet.tsx": 1, // the site sheet; not in #655's list
+      // Change status: the bottom sheet's Cancel moves above the title at
+      // large text (sheetLayout, #502); the rows are its confirms.
+      "work-orders/WorkOrdersScreen.tsx": 1,
+    };
+    const found: Record<string, number> = {};
+    const problems: string[] = [];
+    for (const file of screens()) {
+      const tree = parse(file);
+      for (const el of jsxIn(tree)) {
+        if (!ts.isJsxElement(el)) continue;
+        const kids = el.children.flatMap((k) =>
+          isJsx(k)
+            ? [k]
+            : ts.isJsxExpression(k) && k.expression
+              ? jsxIn(k.expression)
+              : [],
+        );
+        if (
+          kids.some(dismiss) &&
+          el.children
+            .filter(isJsx)
+            .some(
+              (k) =>
+                tag(k) === "HumText" &&
+                attr(k, "accessibilityRole") === "header",
+            )
+        ) {
+          found[file] = (found[file] ?? 0) + 1;
+          if (found[file] > (known[file] ?? 0))
+            problems.push(
+              `${line(file, tree, el)} draws its own sheet dismiss`,
+            );
+        }
+      }
+    }
+    assert.deepEqual(
+      problems,
+      [],
+      "use SheetDismiss or SheetHeader from src/sites/ui.tsx",
+    );
+    assert.deepEqual(
+      found,
+      known,
+      "a known exception moved to the standard: drop it",
+    );
+  });
+
   it("dismisses the asset-type forms and drawing picker with the shared controls", () => {
     const forms = source("asset-types/ui.tsx");
     const sheet = forms.slice(forms.indexOf("function SheetBar("));

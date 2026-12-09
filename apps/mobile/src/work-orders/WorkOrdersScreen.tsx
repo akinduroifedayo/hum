@@ -141,7 +141,13 @@ import {
   useShell,
   useShellStatus,
 } from "../shell/ui";
-import { BarButton, MoreControl, ScreenBar } from "../sites/ui";
+import {
+  BarButton,
+  MoreControl,
+  ScreenBar,
+  SheetDismiss,
+  SheetHeader,
+} from "../sites/ui";
 import { AddOtherCostSheet, type PhoneOtherCost } from "./AddOtherCostSheet";
 import { Attachments, type PhoneMedia } from "./Attachments";
 import { ChecklistSection, type PhoneChecklist } from "./ChecklistSection";
@@ -2804,19 +2810,16 @@ function ReasonFrame({
         },
       ]}
     >
-      <View style={styles.nav}>
-        <Press label={keep} onPress={onCancel} style={styles.navButton}>
-          <Icon name="close" size={22} color={colors.textPrimary} />
-        </Press>
-        <HumText
-          type="body-large"
-          color={colors.textPrimary}
-          accessibilityRole="header"
-          style={[styles.fill, styles.strong]}
-        >
-          {title}
-        </HumText>
-      </View>
+      {/* A pinned primary (Phone sheet headers, #655): title and Cancel on
+          iOS; the Android full-screen dialog's leading × (144-29). */}
+      <SheetHeader
+        title={title}
+        cancel={words.cancel}
+        close={keep}
+        fullScreen
+        style={styles.sheetHead}
+        onClose={onCancel}
+      />
       <PinnedBarScope
         bar={
           <PinnedActionBar>
@@ -3523,22 +3526,16 @@ function WorkOrderForm({
         ]}
       >
         <View style={styles.nav}>
-          {ios ? (
-            <BarButton label={words.cancel} onPress={onCancel} />
-          ) : (
-            <Press
-              label={words.close}
-              onPress={onCancel}
-              style={styles.navButton}
-            >
-              <Icon name="close" size={22} color={colors.textPrimary} />
-            </Press>
-          )}
+          <SheetDismiss
+            cancel={words.cancel}
+            close={words.close}
+            onPress={onCancel}
+          />
           <HumText
-            type="body-large"
+            type="title-section"
             color={colors.textPrimary}
             accessibilityRole="header"
-            style={[styles.fill, styles.strong, ios && styles.centred]}
+            style={[styles.fill, ios && styles.centred]}
           >
             {title}
           </HumText>
@@ -4380,13 +4377,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: screenMargin,
     paddingBottom: spacing.sm,
   },
-  navButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.unit,
-    minWidth: 44,
-    minHeight: 44,
-  },
+  sheetHead: { paddingHorizontal: screenMargin },
   body: { padding: screenMargin, gap: spacing.lg },
   titleBlock: { gap: spacing.unit },
   title: { fontWeight: "700" },
