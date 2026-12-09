@@ -487,9 +487,9 @@ SELECT set_config('hum.actor', 'system:migration', true);
 SELECT hum_pm_record_version(p.id) FROM pm p;
 
 ALTER TABLE work_order DISABLE TRIGGER USER;
+ALTER TABLE work_order ENABLE TRIGGER hum_record_stamp;
 UPDATE work_order w
-SET pm_version = v.number, pm_version_id = v.id,
-    sync_seq = nextval('hum_sync_seq'), sync_txid = pg_current_xact_id()
+SET pm_version = v.number, pm_version_id = v.id
 FROM pm_version v
 WHERE v.pm_id = w.pm_id AND v.number = 1;
 ALTER TABLE work_order ENABLE TRIGGER USER;

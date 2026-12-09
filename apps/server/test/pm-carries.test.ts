@@ -360,6 +360,13 @@ it("copies the checklist, instructions and planned parts into the work order it 
   assert.equal(made.pm_version, 2);
   assert.equal(made.pm_version_id, latest.id);
   assert.deepEqual(made.planned_parts, parts);
+  const { work_order: issued } = await api(
+    "Planner",
+    "GET",
+    `/api/work-orders/${id}`,
+  );
+  assert.equal(issued.pm_version_id, latest.id);
+  assert.deepEqual(issued.planned_parts, parts);
   const copied = await orderSteps(id);
   assert.deepEqual(
     copied.map((s) => s.title),
@@ -529,6 +536,13 @@ it("applies the latest version to the open work order that hasn't started", asyn
   assert.equal(now.pm_version, latest);
   assert.equal(now.pm_version_id, changed.version.id);
   assert.deepEqual(now.planned_parts, [{ name: "Seal kit", quantity: 2 }]);
+  const { work_order: updated } = await api(
+    "Planner",
+    "GET",
+    `/api/work-orders/${id}`,
+  );
+  assert.equal(updated.pm_version_id, changed.version.id);
+  assert.deepEqual(updated.planned_parts, now.planned_parts);
   assert.equal(now.pm_due_on, before.pm_due_on);
   assert.deepEqual(
     (await orderSteps(id)).map((s) => s.title),

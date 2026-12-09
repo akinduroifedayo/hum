@@ -1349,12 +1349,7 @@ export function createDocumentsService({
     async useVersion(personId, workOrderId, documentId, input) {
       return refusing(() =>
         withActor(pool, personId, async (tx) => {
-          const found = await opened(
-            tx.client,
-            personId,
-            documentId,
-            "FOR UPDATE OF d",
-          );
+          const found = await opened(tx.client, personId, documentId);
           if (
             found?.row.owner_kind !== "work_order" ||
             found.row.owner_id !== workOrderId
@@ -1362,16 +1357,22 @@ export function createDocumentsService({
             return { error: "not_found" } as const;
           if (!found.access.powers.use_version)
             return { error: "not_allowed" } as const;
-          // The trigger takes the same lock, so work can't start in between.
+          // PM apply also locks the work order before its instructions.
           await tx.client.query(
             "SELECT 1 FROM work_order WHERE id = $1 FOR SHARE",
             [workOrderId],
           );
           const order = await workOrderRow(tx.client, workOrderId);
           if (!order) return { error: "not_found" } as const;
+          const document = await documentRow(
+            tx.client,
+            documentId,
+            "FOR UPDATE OF d",
+          );
+          if (!document) return { error: "not_found" } as const;
           const answer = () =>
             workOrderAnswer(tx.client, personId, order, found.access);
-          const issued = found.row.issued_version_id;
+          const issued = document.issued_version_id;
           if (issued === input.version_id) return answer();
           if (issued !== input.seen)
             return { error: "work_order_changed" } as const;
