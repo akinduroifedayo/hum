@@ -153,4 +153,22 @@ describe("open phone forms keep their place on signal loss (#702)", () => {
     assert.match(note.slice(0, 300), /icon="no-connection"/);
     assert.match(note.slice(0, 300), /saveError\.noConnection/);
   });
+
+  // Ported from #716, the duplicate #702 PR.
+  it("hides Add work instruction on the list while offline", () => {
+    const screen = read("../src/documents/WorkOrderDocuments.tsx");
+    assert.match(
+      screen,
+      /canAdd=\{mayAddInstruction\(list, online, status\)\}/,
+    );
+  });
+
+  it("keeps Upload disabled on the open form while offline", () => {
+    const forms = read("../src/documents/DocumentForms.tsx");
+    assert.match(
+      forms,
+      /hasTitle && !sending && !picking && !tooLarge && online/,
+    );
+    assert.match(forms, /disabled=\{!canUpload\}/);
+  });
 });
