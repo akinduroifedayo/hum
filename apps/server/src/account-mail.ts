@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { IssuedLink } from "@hum/session";
 import type { Pool, PoolClient } from "pg";
+import { hashToken } from "./auth.ts";
 import { enqueueMail } from "./mail-delivery.ts";
 import type { DueMail } from "./mail-dispatch.ts";
 import { accountEmail } from "./mail-templates.ts";
@@ -67,6 +68,7 @@ export async function queueAccountEmail(
     event: to.link.kind === "invite" ? "invite" : "password_reset",
     recipientPersonId: to.personId,
     recipientAddress: to.address,
+    linkHash: hashToken(to.link.token),
     message: accountEmail({
       kind: to.link.kind,
       organisationName: place.organisation_name,
@@ -100,9 +102,11 @@ export async function dropAccountMail(
 
 /**
  * Asked just before an account email is sent: the person's access hasn't
- * ended (a guest's end date included), and they still hold an unexpired
- * link of this kind at the address it was queued for. A link used, cleared
- * or replaced since then sends nothing.
+ * ended (a guest's end date included), and the link the email carries is
+ * still their unexpired link, at the address it was queued for. The queue
+ * keeps that link's hash, never the link. A link used, cleared or replaced
+ * since then sends nothing, even an email that was mid-send when a newer
+ * link was issued and now comes back to retry.
  */
 export async function accountLinkLive(
   db: Pool | PoolClient,
@@ -112,13 +116,14 @@ export async function accountLinkLive(
   const kind = mail.event === "invite" ? "invite" : "reset";
   const live = await db.query(
     `SELECT 1 FROM login l JOIN person p ON p.id = l.person_id
+     JOIN mail_queue q ON q.delivery_id = $4 AND q.link_hash = l.link_hash
      WHERE l.person_id = $1 AND l.email = $2 AND l.link_kind = $3
        AND l.link_expires_at > clock_timestamp()
        AND l.deleted_at IS NULL AND p.deleted_at IS NULL AND p.access_ended_at IS NULL
        AND NOT EXISTS (
          SELECT 1 FROM site_guest g WHERE g.person_id = p.id
            AND (g.ended_reason IS NOT NULL OR clock_timestamp() >= hum_guest_ends_at(g)))`,
-    [mail.recipient_person_id, mail.recipient_address, kind],
+    [mail.recipient_person_id, mail.recipient_address, kind, mail.id],
   );
   return (live.rowCount ?? 0) > 0;
 }

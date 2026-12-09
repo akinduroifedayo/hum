@@ -18,8 +18,13 @@ type NewMail = {
   recipientPersonId?: string;
   message: MailMessage;
 } & (
-  | { event: "invite" | "password_reset"; record?: never }
-  | { event: NotificationKind; record: MailRecord }
+  | {
+      event: "invite" | "password_reset";
+      record?: never;
+      /** `login.link_hash` of the link the message carries; without it, it never sends. */
+      linkHash?: string;
+    }
+  | { event: NotificationKind; record: MailRecord; linkHash?: never }
 );
 
 export function lockSiteMail(db: PoolClient, siteId: string) {
@@ -45,8 +50,8 @@ export async function enqueueMail(
        ON CONFLICT (id) DO NOTHING
        RETURNING id
      )
-     INSERT INTO mail_queue (delivery_id, setting_id, payload_ciphertext, next_attempt_at)
-     SELECT queued.id, s.id, $8, now() FROM queued
+     INSERT INTO mail_queue (delivery_id, setting_id, payload_ciphertext, next_attempt_at, link_hash)
+     SELECT queued.id, s.id, $8, now(), $9 FROM queued
      JOIN site_mail_setting s ON s.site_id = $2 AND s.deleted_at IS NULL`,
     [
       mail.id,
@@ -62,6 +67,7 @@ export async function enqueueMail(
         mail.id,
         JSON.stringify(mail.message),
       ),
+      mail.linkHash ?? null,
     ],
   );
   return result.rowCount === 1;
