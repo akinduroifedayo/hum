@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { mobile } from "../../../packages/i18n/src/messages/en/mobile.ts";
+
+// Follow-ups to the states bundle (#722): the phone callers it left on their
+// own states. DESIGN.md "Empty, Loading, Error and Offline": a static
+// skeleton on first online load, `Couldn’t load <thing>` as the shared load
+// error, and the Plate scene only on a whole-view empty (a search empty is
+// text only).
+
+const read = (path: string) =>
+  readFileSync(new URL(path, import.meta.url), "utf8");
+const words = mobile as unknown as Record<string, string>;
+
+describe("Phone AI settings skeleton (#730)", () => {
+  const source = read("../src/ai/AiSettingsScreen.tsx");
+
+  it("uses the shared SkeletonBars in the settings shape", () => {
+    assert.match(source, /<SkeletonBars[\s\S]*?shape="settings"/);
+    assert.match(source, /from "\.\.\/shell\/states"/);
+  });
+
+  it("keeps no skeleton of its own", () => {
+    assert.doesNotMatch(source, /function SettingsSkeleton/);
+    assert.doesNotMatch(source, /skeletonBar:/);
+  });
+});
+
+describe("Phone comments load error (#731)", () => {
+  // Phone comments are read from the device's synced store
+  // (`usePhoneComments` in comments/Thread.tsx), never fetched, so there is
+  // no load to fail. The unused `Comments didn’t load.` key goes.
+  it("reads comments from the synced store, with no fetch", () => {
+    const thread = read("../src/comments/Thread.tsx");
+    assert.match(thread, /store\s*\.confirmedRecords\(table\)/);
+    assert.doesNotMatch(thread, /\bfetch\(/);
+  });
+
+  it("drops the unused load-failed key", () => {
+    assert.equal(words["mobile.comments.loadFailed"], undefined);
+  });
+});
+
+describe("Phone empties: Plate on whole views only (#733)", () => {
+  const assets = read("../src/locations/AssetsTab.tsx");
+
+  it("puts the Plate on the site's whole-view empty", () => {
+    assert.match(
+      assets,
+      /<EmptyState[\s\S]{0,80}art="plate"[\s\S]{0,80}title=\{emptySite\.title\}/,
+    );
+  });
+
+  it("keeps the asset search empty text only, with no icon tile", () => {
+    const search =
+      assets.match(
+        /<EmptyState[^>]*?title=\{searchCopy\.noResults[\s\S]*?\/>/,
+      )?.[0] ?? "";
+    assert.ok(search, "AssetsTab has a search empty");
+    assert.doesNotMatch(search, /\bicon=/);
+    assert.doesNotMatch(search, /art="plate"/);
+  });
+});
+
+describe("Phone Time entries load error (#734)", () => {
+  const time = read("../src/cost/TimeEntries.tsx");
+
+  it("shows the shared LoadFailedNote with Try again", () => {
+    assert.match(
+      time,
+      /<LoadFailedNote[\s\S]*?title=\{t\("mobile\.cost\.time\.loadFailedTitle"\)\}[\s\S]*?onPress: reload/,
+    );
+    assert.match(time, /from "\.\.\/shell\/states"/);
+  });
+
+  it("keeps no meta-text error with a loose TextButton", () => {
+    assert.doesNotMatch(
+      time,
+      /<HumText[^>]*>\s*\{t\("mobile\.cost\.time\.loadFailedTitle"\)\}/,
+    );
+  });
+});
