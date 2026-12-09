@@ -5,6 +5,7 @@ import {
   PLACEHOLDER_ID,
   type Posting,
   type Presented,
+  type PushRequest,
 } from "../src/push/receive.ts";
 import { receiveWake, type WakeIo, wakeOfTask } from "../src/push/wake.ts";
 
@@ -36,18 +37,22 @@ function sealedText(): string {
 const after = <T>(ms: number, value: T) =>
   new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
 
-/** A phone whose tray keeps what was posted; `opened` and `fetched` answer as given. */
+/**
+ * A phone whose tray keeps what was posted, a post with an identifier already
+ * there replacing it in place; `opened` and `fetched` answer as given. The
+ * tray takes a moment to read, as the platform's does.
+ */
 function phone(given: Partial<Pick<WakeIo, "open" | "fetch">> = {}): WakeIo & {
-  shown: Posting[];
+  posted: PushRequest[];
   tray: Presented[];
   fetches: number;
   /** The saved sign-in's token; null once signed out. */
   account: string | null;
 } {
   const tray: Presented[] = [];
-  const shown: Posting[] = [];
+  const posted: PushRequest[] = [];
   const io = {
-    shown,
+    posted,
     tray,
     fetches: 0,
     account: "session-a" as string | null,
@@ -57,17 +62,23 @@ function phone(given: Partial<Pick<WakeIo, "open" | "fetch">> = {}): WakeIo & {
       io.fetches += 1;
       return given.fetch ? given.fetch(wakeId) : null;
     },
-    presented: async () => [...tray],
-    show: async (p: Posting) => {
-      shown.push(p);
-      if (p.dismiss) {
-        const at = tray.findIndex((n) => n.identifier === p.dismiss);
-        if (at >= 0) tray.splice(at, 1);
-      }
-      if (p.post) {
-        const at = tray.findIndex((n) => n.identifier === p.post?.identifier);
-        if (at >= 0) tray.splice(at, 1);
-        tray.push({ identifier: p.post.identifier, data: p.post.content.data });
+    presented: () =>
+      after(
+        2,
+        tray.map((n) => ({ ...n })),
+      ),
+    show: async (posting: Posting) => {
+      for (const post of posting) {
+        posted.push(post);
+        const row = {
+          identifier: post.identifier,
+          title: post.content.title,
+          body: post.content.body,
+          data: post.content.data,
+        };
+        const at = tray.findIndex((n) => n.identifier === post.identifier);
+        if (at >= 0) tray[at] = row;
+        else tray.push(row);
       }
     },
   };
@@ -108,20 +119,20 @@ describe("receiveWake", () => {
   it("shows fetched text with sound when it comes in time", async () => {
     const io = phone({ fetch: async () => answer() });
     await receiveWake(fetchWake, io, WAIT);
-    assert.equal(io.shown.length, 1);
-    assert.equal(io.shown[0]?.post?.identifier, WAKE);
+    assert.equal(io.posted.length, 1);
+    assert.equal(io.posted[0]?.identifier, WAKE);
     assert.equal(
-      io.shown[0]?.post?.content.title,
+      io.posted[0]?.content.title,
       "WO-0042 Conveyor 3 belt slipping",
     );
-    assert.equal(io.shown[0]?.post?.content.sound, "default");
+    assert.equal(io.posted[0]?.content.sound, "default");
   });
 
   it("opens sealed text without asking the server", async () => {
     const io = phone({ open: async () => sealedText() });
     await receiveWake({ wakeId: WAKE, sealed: "c2VhbGVk" }, io, WAIT);
     assert.equal(io.fetches, 0);
-    assert.equal(io.shown[0]?.post?.content.body, "Assigned to you");
+    assert.equal(io.posted[0]?.content.body, "Assigned to you");
   });
 
   it("fetches when the sealed text doesn't open", async () => {
@@ -133,7 +144,7 @@ describe("receiveWake", () => {
     });
     await receiveWake({ wakeId: WAKE, sealed: "c2VhbGVk" }, io, WAIT);
     assert.equal(io.fetches, 1);
-    assert.equal(io.shown[0]?.post?.content.body, "Moved to Ready");
+    assert.equal(io.posted[0]?.content.body, "Moved to Ready");
   });
 
   it("posts the placeholder at once when there is no text to get", async () => {
@@ -145,20 +156,76 @@ describe("receiveWake", () => {
       io.tray.map((n) => n.identifier),
       [PLACEHOLDER_ID],
     );
-    assert.equal(io.shown[0]?.post?.content.title, "Hum");
-    assert.equal(io.shown[0]?.post?.content.body, "New activity in Hum");
+    assert.equal(io.posted[0]?.content.title, "Hum");
+    assert.equal(io.posted[0]?.content.body, "New activity in Hum");
   });
 
-  it("replaces the placeholder silently with late text", async () => {
+  it("replaces the placeholder in place with late text, silently", async () => {
     const io = phone({ fetch: () => after(45, answer()) });
     await receiveWake(fetchWake, io, WAIT);
-    assert.equal(io.shown.length, 2);
-    assert.equal(io.shown[0]?.post?.identifier, PLACEHOLDER_ID);
-    assert.equal(io.shown[1]?.dismiss, PLACEHOLDER_ID);
-    assert.equal(io.shown[1]?.post?.content.sound, false);
+    assert.deepEqual(
+      io.posted.map((p) => [p.identifier, p.content.sound]),
+      [
+        [PLACEHOLDER_ID, "default"],
+        [PLACEHOLDER_ID, false],
+      ],
+    );
+    assert.equal("vibrate" in (io.posted[1]?.content ?? {}), false);
+    assert.deepEqual(io.tray, [
+      {
+        identifier: PLACEHOLDER_ID,
+        title: "WO-0042 Conveyor 3 belt slipping",
+        body: "Moved to Ready",
+        data: {
+          hum_wake: WAKE,
+          hum_notification: ROW,
+          hum_record_table: "work_order",
+          hum_record_id: ORDER,
+        },
+      },
+    ]);
+  });
+
+  it("moves late text out of the placeholder's place before the next placeholder", async () => {
+    const io = phone({ fetch: () => after(45, answer()) });
+    await receiveWake(fetchWake, io, WAIT);
+    const next = phone();
+    next.tray.push(...io.tray);
+    await receiveWake({ wakeId: OTHER, sealed: null }, next, WAIT);
+    assert.deepEqual(
+      next.posted.map((p) => [p.identifier, p.content.sound]),
+      [
+        [WAKE, false],
+        [PLACEHOLDER_ID, "default"],
+      ],
+    );
+    const byId = (tray: Presented[]) =>
+      Object.fromEntries(tray.map((n) => [n.identifier, n]));
+    assert.deepEqual(byId(next.tray), {
+      [WAKE]: { ...io.tray[0], identifier: WAKE },
+      [PLACEHOLDER_ID]: {
+        identifier: PLACEHOLDER_ID,
+        title: "Hum",
+        body: "New activity in Hum",
+        data: { hum_wake: OTHER },
+      },
+    });
+  });
+
+  it("alerts once for wakes that fall back together", async () => {
+    const io = phone();
+    await Promise.all([
+      receiveWake(fetchWake, io, WAIT),
+      receiveWake({ wakeId: OTHER, sealed: null }, io, WAIT),
+    ]);
+    assert.equal(io.posted.length, 2);
+    assert.equal(
+      io.posted.filter((p) => p.content.sound === "default").length,
+      1,
+    );
     assert.deepEqual(
       io.tray.map((n) => n.identifier),
-      [WAKE],
+      [PLACEHOLDER_ID],
     );
   });
 
@@ -175,8 +242,8 @@ describe("receiveWake", () => {
     });
     await receiveWake(fetchWake, io, WAIT);
     arrive(answer());
-    await after(0, null);
-    assert.equal(io.shown.length, 1);
+    await after(5, null);
+    assert.equal(io.posted.length, 1);
     assert.deepEqual(
       io.tray.map((n) => n.identifier),
       [PLACEHOLDER_ID],
@@ -184,8 +251,8 @@ describe("receiveWake", () => {
   });
 
   describe("signed out while the text is on its way", () => {
-    const record = (p: Posting) =>
-      Object.keys(p.post?.content.data ?? {}).some((k) => k !== "hum_wake");
+    const record = (p: PushRequest) =>
+      Object.keys(p.content.data).some((k) => k !== "hum_wake");
 
     it("posts the placeholder instead of text that arrives in time", async () => {
       const io = phone({
@@ -195,13 +262,13 @@ describe("receiveWake", () => {
         },
       });
       await receiveWake(fetchWake, io, WAIT);
-      assert.equal(io.shown.filter(record).length, 0);
+      assert.equal(io.posted.filter(record).length, 0);
       assert.deepEqual(
         io.tray.map((n) => n.identifier),
         [PLACEHOLDER_ID],
       );
-      assert.equal(io.shown[0]?.post?.content.body, "New activity in Hum");
-      assert.equal(io.shown[0]?.post?.content.sound, "default");
+      assert.equal(io.posted[0]?.content.body, "New activity in Hum");
+      assert.equal(io.posted[0]?.content.sound, "default");
     });
 
     it("leaves a placeholder already showing as it is", async () => {
@@ -211,12 +278,16 @@ describe("receiveWake", () => {
           return sealedText();
         },
       });
-      io.tray.push({ identifier: PLACEHOLDER_ID, data: { hum_wake: OTHER } });
+      const placeholder = {
+        identifier: PLACEHOLDER_ID,
+        title: "Hum",
+        body: "New activity in Hum",
+        data: { hum_wake: OTHER },
+      };
+      io.tray.push(placeholder);
       await receiveWake({ wakeId: WAKE, sealed: "c2VhbGVk" }, io, WAIT);
-      assert.equal(io.shown.filter((p) => p.post || p.dismiss).length, 0);
-      assert.deepEqual(io.tray, [
-        { identifier: PLACEHOLDER_ID, data: { hum_wake: OTHER } },
-      ]);
+      assert.equal(io.posted.length, 0);
+      assert.deepEqual(io.tray, [placeholder]);
     });
 
     it("keeps the placeholder when late text arrives after sign-out", async () => {
@@ -228,7 +299,7 @@ describe("receiveWake", () => {
         },
       });
       await receiveWake(fetchWake, io, WAIT);
-      assert.equal(io.shown.filter(record).length, 0);
+      assert.equal(io.posted.filter(record).length, 0);
       assert.deepEqual(
         io.tray.map((n) => n.identifier),
         [PLACEHOLDER_ID],
@@ -243,7 +314,7 @@ describe("receiveWake", () => {
         },
       });
       await receiveWake({ wakeId: WAKE, sealed: "c2VhbGVk" }, io, WAIT);
-      assert.equal(io.shown.filter(record).length, 0);
+      assert.equal(io.posted.filter(record).length, 0);
       assert.deepEqual(
         io.tray.map((n) => n.identifier),
         [PLACEHOLDER_ID],

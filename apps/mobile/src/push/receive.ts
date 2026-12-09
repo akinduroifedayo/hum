@@ -136,8 +136,12 @@ export function decide(
 /** One placeholder at a time: a newer one replaces it in place. */
 export const PLACEHOLDER_ID = "hum-placeholder";
 
-/** The data a text push carries for its tap (`tapTarget`). */
+/**
+ * The data a text push carries: its wake and notification row, and the
+ * record its tap opens (`tapTarget`). A placeholder carries only the wake.
+ */
 export const TAP_DATA_KEYS = {
+  notification: "hum_notification",
   table: "hum_record_table",
   id: "hum_record_id",
 } as const;
@@ -155,6 +159,20 @@ export interface PushRequest {
   content: PushContent;
 }
 
+type Text = Extract<Shown, { kind: "text" }>;
+
+function textData(shown: Text, wakeId: string): Record<string, string> {
+  return {
+    [PUSH_DATA_KEYS.wake]: wakeId,
+    [TAP_DATA_KEYS.notification]: shown.notificationId,
+    ...(shown.record && {
+      [TAP_DATA_KEYS.table]: shown.record.table,
+      [TAP_DATA_KEYS.id]: shown.record.id,
+    }),
+  };
+}
+
+/** Text goes up as its own row; a placeholder in the one placeholder place. */
 export function notificationRequest(
   shown: Shown,
   wakeId: string,
@@ -175,12 +193,7 @@ export function notificationRequest(
     content: {
       title: shown.title,
       body: shown.body,
-      data: shown.record
-        ? {
-            [TAP_DATA_KEYS.table]: shown.record.table,
-            [TAP_DATA_KEYS.id]: shown.record.id,
-          }
-        : {},
+      data: textData(shown, wakeId),
       sound,
     },
   };
@@ -189,6 +202,8 @@ export function notificationRequest(
 /** A notification already in the tray. */
 export interface Presented {
   identifier: string;
+  title: string | null;
+  body: string | null;
   data: unknown;
 }
 
@@ -198,61 +213,84 @@ export interface Presented {
  */
 export type Moment = "in_time" | "late";
 
-export interface Posting {
-  /** A tray notification to take down first. */
-  dismiss: string | null;
-  post: PushRequest | null;
-}
+/** What goes in the tray, in order. A post with an identifier already there replaces it in place. */
+export type Posting = readonly PushRequest[];
 
-function placeholderUp(presented: readonly Presented[]): boolean {
-  return presented.some((p) => p.identifier === PLACEHOLDER_ID);
-}
+const NOTHING: Posting = [];
 
-/** This wake's placeholder is the one in the tray (a newer wake's replaces it). */
-function ownPlaceholderUp(
-  presented: readonly Presented[],
-  wakeId: string,
-): boolean {
-  return presented.some(
-    (p) =>
-      p.identifier === PLACEHOLDER_ID &&
-      typeof p.data === "object" &&
-      p.data !== null &&
-      (p.data as Record<string, unknown>)[PUSH_DATA_KEYS.wake] === wakeId,
+function strings(data: unknown): Record<string, string> {
+  if (typeof data !== "object" || data === null) return {};
+  return Object.fromEntries(
+    Object.entries(data).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
   );
 }
 
-const NOTHING: Posting = { dismiss: null, post: null };
+/**
+ * What holds the placeholder's place: nothing, a placeholder (and its wake),
+ * or late text that replaced its placeholder there, which goes back to its
+ * own wake's row before a new placeholder takes the place.
+ */
+type Place =
+  | { kind: "empty" }
+  | { kind: "placeholder"; wakeId: string | undefined }
+  | { kind: "text"; moved: PushRequest };
 
-type Plan = (
-  shown: Shown,
-  wakeId: string,
-  presented: readonly Presented[],
-) => Posting;
+function place(presented: readonly Presented[]): Place {
+  const row = presented.find((p) => p.identifier === PLACEHOLDER_ID);
+  if (!row) return { kind: "empty" };
+  const data = strings(row.data);
+  const wakeId = data[PUSH_DATA_KEYS.wake];
+  if (wakeId === undefined || data[TAP_DATA_KEYS.notification] === undefined)
+    return { kind: "placeholder", wakeId };
+  return {
+    kind: "text",
+    moved: {
+      identifier: wakeId,
+      content: {
+        title: row.title ?? "",
+        body: row.body ?? "",
+        data,
+        sound: false,
+      },
+    },
+  };
+}
 
 /**
- * DESIGN.md "Push notifications": a placeholder already showing makes the
- * next one silent; late text replaces this wake's placeholder silently while
- * it still shows, and otherwise posts nothing.
+ * A new placeholder: silent over one already showing; over late text, after
+ * moving that text to its own row, with sound, since no placeholder showed.
+ */
+function placeholderPosting(wakeId: string, now: Place): Posting {
+  const placeholder = { kind: "placeholder" } as const;
+  if (now.kind === "placeholder")
+    return [notificationRequest(placeholder, wakeId, true)];
+  const post = notificationRequest(placeholder, wakeId, false);
+  return now.kind === "text" ? [now.moved, post] : [post];
+}
+
+type Plan = (shown: Shown, wakeId: string, now: Place) => Posting;
+
+/**
+ * DESIGN.md "Push from a self-hosted Hum": a placeholder already showing
+ * makes the next one silent; late text replaces this wake's placeholder in
+ * place, silently, while it still shows, and otherwise posts nothing.
  */
 const PLANS: Record<Moment, Record<Shown["kind"], Plan>> = {
   in_time: {
-    text: (shown, wakeId) => ({
-      dismiss: null,
-      post: notificationRequest(shown, wakeId, false),
-    }),
-    placeholder: (shown, wakeId, presented) => ({
-      dismiss: null,
-      post: notificationRequest(shown, wakeId, placeholderUp(presented)),
-    }),
+    text: (shown, wakeId) => [notificationRequest(shown, wakeId, false)],
+    placeholder: (_shown, wakeId, now) => placeholderPosting(wakeId, now),
   },
   late: {
-    text: (shown, wakeId, presented) =>
-      ownPlaceholderUp(presented, wakeId)
-        ? {
-            dismiss: PLACEHOLDER_ID,
-            post: notificationRequest(shown, wakeId, true),
-          }
+    text: (shown, wakeId, now) =>
+      now.kind === "placeholder" && now.wakeId === wakeId
+        ? [
+            {
+              ...notificationRequest(shown, wakeId, true),
+              identifier: PLACEHOLDER_ID,
+            },
+          ]
         : NOTHING,
     placeholder: () => NOTHING,
   },
@@ -264,7 +302,7 @@ export function posting(
   moment: Moment,
   presented: readonly Presented[],
 ): Posting {
-  return PLANS[moment][shown.kind](shown, wakeId, presented);
+  return PLANS[moment][shown.kind](shown, wakeId, place(presented));
 }
 
 /**
@@ -277,11 +315,9 @@ export function signedOutPosting(
   moment: Moment,
   presented: readonly Presented[],
 ): Posting {
-  return moment === "in_time" && !placeholderUp(presented)
-    ? {
-        dismiss: null,
-        post: notificationRequest({ kind: "placeholder" }, wakeId, false),
-      }
+  const now = place(presented);
+  return moment === "in_time" && now.kind !== "placeholder"
+    ? placeholderPosting(wakeId, now)
     : NOTHING;
 }
 

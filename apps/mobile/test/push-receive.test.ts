@@ -8,6 +8,7 @@ import {
   type Presented,
   posting,
   type Shown,
+  signedOutPosting,
   tapTarget,
 } from "../src/push/receive.ts";
 
@@ -173,17 +174,22 @@ describe("notificationRequest", () => {
       content: {
         title: "WO-0042 Conveyor 3 belt slipping",
         body: "Moved to Ready",
-        data: { hum_record_table: "work_order", hum_record_id: ORDER },
+        data: {
+          hum_wake: WAKE,
+          hum_notification: ROW,
+          hum_record_table: "work_order",
+          hum_record_id: ORDER,
+        },
         sound: "default",
       },
     });
   });
 
   it("carries no record when the phone opens no page for it", () => {
-    assert.deepEqual(
-      notificationRequest(docText, WAKE, false).content.data,
-      {},
-    );
+    assert.deepEqual(notificationRequest(docText, WAKE, false).content.data, {
+      hum_wake: WAKE,
+      hum_notification: ROW,
+    });
   });
 
   it("is silent when asked", () => {
@@ -195,61 +201,111 @@ describe("notificationRequest", () => {
   });
 });
 
-const ownPlaceholder: Presented = {
+const placeholderRow = (wakeId: string): Presented => ({
   identifier: PLACEHOLDER_ID,
-  data: { hum_wake: WAKE },
+  title: "Hum",
+  body: "New activity in Hum",
+  data: { hum_wake: wakeId },
+});
+const ownPlaceholder = placeholderRow(WAKE);
+const newerPlaceholder = placeholderRow(OTHER_WAKE);
+const otherText: Presented = {
+  identifier: OTHER_WAKE,
+  title: "WO-0007 Dock door 2 sensor",
+  body: "Moved to Ready",
+  data: { hum_wake: OTHER_WAKE, hum_notification: ROW },
 };
-const newerPlaceholder: Presented = {
+/** Late text for the other wake, holding the placeholder's place. */
+const lateTextInPlace: Presented = {
+  ...otherText,
   identifier: PLACEHOLDER_ID,
-  data: { hum_wake: OTHER_WAKE },
 };
-const otherText: Presented = { identifier: OTHER_WAKE, data: {} };
+const silentText = notificationRequest(text, WAKE, true);
 
 describe("posting", () => {
   it("posts text in time with sound", () => {
-    assert.deepEqual(posting(text, WAKE, "in_time", [ownPlaceholder]), {
-      dismiss: null,
-      post: notificationRequest(text, WAKE, false),
-    });
+    assert.deepEqual(posting(text, WAKE, "in_time", [ownPlaceholder]), [
+      notificationRequest(text, WAKE, false),
+    ]);
   });
 
   it("posts a placeholder with sound when none is showing", () => {
-    const plan = posting(placeholder, WAKE, "in_time", [otherText]);
-    assert.equal(plan.dismiss, null);
-    assert.equal(plan.post?.identifier, PLACEHOLDER_ID);
-    assert.equal(plan.post?.content.sound, "default");
+    assert.deepEqual(posting(placeholder, WAKE, "in_time", [otherText]), [
+      notificationRequest(placeholder, WAKE, false),
+    ]);
   });
 
   it("posts a placeholder silently when one is already showing", () => {
-    const plan = posting(placeholder, WAKE, "in_time", [newerPlaceholder]);
-    assert.equal(plan.post?.identifier, PLACEHOLDER_ID);
-    assert.equal(plan.post?.content.sound, false);
-    assert.deepEqual(plan.post?.content.data, { hum_wake: WAKE });
+    const [post, ...rest] = posting(placeholder, WAKE, "in_time", [
+      newerPlaceholder,
+    ]);
+    assert.deepEqual(rest, []);
+    assert.equal(post?.identifier, PLACEHOLDER_ID);
+    assert.equal(post?.content.sound, false);
+    assert.deepEqual(post?.content.data, { hum_wake: WAKE });
   });
 
-  it("replaces this wake's placeholder with late text, silently", () => {
-    assert.deepEqual(posting(text, WAKE, "late", [otherText, ownPlaceholder]), {
-      dismiss: PLACEHOLDER_ID,
-      post: notificationRequest(text, WAKE, true),
-    });
+  it("moves late text in the placeholder's place to its own row, then posts the placeholder with sound", () => {
+    assert.deepEqual(posting(placeholder, WAKE, "in_time", [lateTextInPlace]), [
+      {
+        identifier: OTHER_WAKE,
+        content: {
+          title: "WO-0007 Dock door 2 sensor",
+          body: "Moved to Ready",
+          data: { hum_wake: OTHER_WAKE, hum_notification: ROW },
+          sound: false,
+        },
+      },
+      notificationRequest(placeholder, WAKE, false),
+    ]);
+  });
+
+  it("replaces this wake's placeholder in place with late text, silently", () => {
+    assert.deepEqual(posting(text, WAKE, "late", [otherText, ownPlaceholder]), [
+      { ...silentText, identifier: PLACEHOLDER_ID },
+    ]);
+    assert.equal(silentText.content.sound, false);
   });
 
   it("posts nothing for late text once its placeholder is gone", () => {
-    const nothing = { dismiss: null, post: null };
-    assert.deepEqual(posting(text, WAKE, "late", []), nothing);
-    assert.deepEqual(posting(text, WAKE, "late", [otherText]), nothing);
-    assert.deepEqual(posting(text, WAKE, "late", [newerPlaceholder]), nothing);
-    assert.deepEqual(
-      posting(text, WAKE, "late", [{ identifier: PLACEHOLDER_ID, data: null }]),
-      nothing,
-    );
+    for (const tray of [
+      [],
+      [otherText],
+      [newerPlaceholder],
+      [lateTextInPlace],
+      [{ identifier: PLACEHOLDER_ID, title: null, body: null, data: null }],
+    ])
+      assert.deepEqual(posting(text, WAKE, "late", tray), []);
   });
 
   it("posts nothing more for a late placeholder", () => {
-    assert.deepEqual(posting(placeholder, WAKE, "late", [ownPlaceholder]), {
-      dismiss: null,
-      post: null,
-    });
+    assert.deepEqual(posting(placeholder, WAKE, "late", [ownPlaceholder]), []);
+  });
+});
+
+describe("signedOutPosting", () => {
+  it("posts the placeholder in time when none is showing", () => {
+    assert.deepEqual(signedOutPosting(WAKE, "in_time", [otherText]), [
+      notificationRequest(placeholder, WAKE, false),
+    ]);
+  });
+
+  it("leaves a placeholder already showing", () => {
+    assert.deepEqual(signedOutPosting(WAKE, "in_time", [newerPlaceholder]), []);
+  });
+
+  it("still moves late text out of the placeholder's place", () => {
+    assert.deepEqual(
+      signedOutPosting(WAKE, "in_time", [lateTextInPlace]).map(
+        (p) => p.identifier,
+      ),
+      [OTHER_WAKE, PLACEHOLDER_ID],
+    );
+  });
+
+  it("posts nothing late", () => {
+    assert.deepEqual(signedOutPosting(WAKE, "late", [ownPlaceholder]), []);
+    assert.deepEqual(signedOutPosting(WAKE, "late", []), []);
   });
 });
 

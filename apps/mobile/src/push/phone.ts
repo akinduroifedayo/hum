@@ -89,17 +89,19 @@ const androidWake: WakeIo = {
   presented: async () =>
     (await Notifications.getPresentedNotificationsAsync()).map((n) => ({
       identifier: n.request.identifier,
+      title: n.request.content.title,
+      body: n.request.content.body,
       data: n.request.content.data,
     })),
-  show: async ({ dismiss, post }) => {
-    if (dismiss) await Notifications.dismissNotificationAsync(dismiss);
-    if (!post) return;
+  show: async (posting) => {
+    if (posting.length === 0) return;
     await ensureChannel();
-    await Notifications.scheduleNotificationAsync({
-      identifier: post.identifier,
-      content: post.content,
-      trigger: { channelId: CHANNEL },
-    });
+    for (const post of posting)
+      await Notifications.scheduleNotificationAsync({
+        identifier: post.identifier,
+        content: post.content,
+        trigger: { channelId: CHANNEL },
+      });
   },
 };
 

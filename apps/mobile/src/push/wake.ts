@@ -87,26 +87,35 @@ async function within(text: Promise<Shown>, ms: number): Promise<Shown | null> {
   }
 }
 
+/** The last tray step queued; the next one starts once it has finished. */
+let trayQueue: Promise<void> = Promise.resolve();
+
 /**
- * Reads the tray, then shows what it allows. A sign-out that came while the
- * text was on its way wins: no record text goes up after it, nor after a
+ * Reads the tray, then shows what it allows, one wake at a time, so two
+ * wakes never judge the same tray and both alert. A sign-out that came while
+ * the text was on its way wins: no record text goes up after it, nor after a
  * sign-in as anyone since the wake came (`session` is the sign-in it came to).
  */
-async function deliver(
+function deliver(
   shown: Shown,
   wakeId: string,
   moment: Moment,
   session: string | null,
   io: WakeIo,
 ): Promise<void> {
-  const presented = await io.presented();
-  const stillSignedIn =
-    session !== null && (await io.session().catch(() => null)) === session;
-  await io.show(
-    shown.kind === "text" && !stillSignedIn
-      ? signedOutPosting(wakeId, moment, presented)
-      : posting(shown, wakeId, moment, presented),
-  );
+  const step = async () => {
+    const presented = await io.presented();
+    const stillSignedIn =
+      session !== null && (await io.session().catch(() => null)) === session;
+    await io.show(
+      shown.kind === "text" && !stillSignedIn
+        ? signedOutPosting(wakeId, moment, presented)
+        : posting(shown, wakeId, moment, presented),
+    );
+  };
+  const done = trayQueue.then(step);
+  trayQueue = done.catch(() => {});
+  return done;
 }
 
 export async function receiveWake(
