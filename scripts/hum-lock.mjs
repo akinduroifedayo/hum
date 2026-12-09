@@ -15,13 +15,16 @@
 //   non-recursive mkdir. A directory with no holder file is held by an unknown
 //   holder (a bare `mkdir <root>/merge`); its age is the directory's mtime.
 // - <root>/<name>/holder.json is { holder, pid, host, acquiredAt (ISO 8601) },
-//   plus fixRed: { failedSha, pr } for a fix-for-red merge.
+//   plus fixRed: { failedSha, pr, head } for a fix-for-red merge, head being
+//   the PR head that holds the PASSes (merge with --match-head-commit it).
 // - The merge lock is granted on a gated main: origin/main has a Post-merge
 //   main gate PASS receipt (or --main-gated names it). With --fix-red <sha>
 //   --pr <N> it is granted on a red main instead: <sha> is origin/main with a
 //   FAIL receipt, PR <N> has a Gate PASS and an independent PASS on its head,
 //   and <root>/fix-red-<sha>.json ({ pr, holder, claimedAt }) names no other
 //   PR. Either way this script's own checkout must be origin/main.
+// - The claim is written last, after every check and re-check passed, and
+//   stands for a merge: releasing while origin/main is still <sha> removes it.
 // - A lock is stale as soon as its holder pid is gone (checked only on this
 //   host), at any age, or when it has no holder file and is older than staleMin.
 //   A live pid, or a holder on another host, keeps the lock at any age.
@@ -115,7 +118,7 @@ function heldBy(info) {
 
 const fixRedNote = (fixRed) =>
   fixRed
-    ? ` (fix-for-red of ${fixRed.failedSha.slice(0, 7)}, PR #${fixRed.pr})`
+    ? ` (fix-for-red of ${fixRed.failedSha.slice(0, 7)}, PR #${fixRed.pr} at ${fixRed.head.slice(0, 7)})`
     : "";
 
 const describe = (info) =>
@@ -258,7 +261,7 @@ function hasMainGateReceipt(sha, verdict = "PASS") {
 }
 
 // The PR that fixes a red main: open against main, with a Gate PASS and an
-// independent PASS (its latest verdict) on its head.
+// independent PASS (its latest verdict) on its head. Returns that head.
 function checkFixReady(pr) {
   const { state, base, head } = github(`pulls/${pr}`, false);
   if (state !== "open" || base?.ref !== "main")
@@ -277,12 +280,16 @@ function checkFixReady(pr) {
     throw new Error(
       `no independent PASS for PR #${pr}'s head ${sha}${latest ? " (its latest verdict is FAIL)" : ""}`,
     );
+  return sha;
 }
 
+const claimPath = (failedSha) => path.join(root, `fix-red-${failedSha}.json`);
+
 // Takes the one fix-for-red merge of failedSha for pr. True when this call
-// made the claim; a claim by the same PR is a retry.
+// made the claim; a claim by the same PR is a retry. Only the merge lock's
+// holder calls it, so claims never race each other.
 function claimFixRed({ failedSha, pr }, holder) {
-  const file = path.join(root, `fix-red-${failedSha}.json`);
+  const file = claimPath(failedSha);
   const claim = { pr, holder, claimedAt: new Date().toISOString() };
   try {
     fs.writeFileSync(file, `${JSON.stringify(claim, null, 2)}\n`, {
@@ -319,11 +326,12 @@ function checkCheckout(main) {
 }
 
 // permit is { mainGated } (a gated main) or { fixRed: { failedSha, pr } }.
-function verifyMainGate({ mainGated, fixRed }, holder) {
+// Only verifies; for fix-red returns the PR head that holds the PASSes.
+function verifyMainGate({ mainGated, fixRed }) {
   checkGateSlots();
   const sha = remoteMain();
   checkCheckout(sha);
-  let claimed = false;
+  let head;
   if (fixRed) {
     if (fixRed.failedSha !== sha)
       throw new Error(
@@ -333,23 +341,21 @@ function verifyMainGate({ mainGated, fixRed }, holder) {
       throw new Error(
         `no Post-merge main gate FAIL receipt for origin/main ${sha}`,
       );
-    checkFixReady(fixRed.pr);
-    claimed = claimFixRed(fixRed, holder);
+    head = checkFixReady(fixRed.pr);
   } else if (mainGated !== sha && !hasMainGateReceipt(sha)) {
     throw new Error(
       `no Post-merge main gate PASS receipt for origin/main ${sha}`,
     );
   }
-  try {
-    checkGateSlots();
-    // Re-read the head after the slot lookup, which can race an outside merge.
-    if (remoteMain() !== sha)
-      throw new Error("origin/main changed during verification");
-  } catch (error) {
-    if (claimed)
-      fs.rmSync(path.join(root, `fix-red-${sha}.json`), { force: true });
-    throw error;
-  }
+  checkGateSlots();
+  // Re-read everything checked after the slot lookup, which can race an
+  // outside merge, a checkout switch or a push to the PR.
+  if (remoteMain() !== sha)
+    throw new Error("origin/main changed during verification");
+  checkCheckout(sha);
+  if (fixRed && github(`pulls/${fixRed.pr}`, false).head?.sha !== head)
+    throw new Error(`PR #${fixRed.pr}'s head changed during verification`);
+  return head;
 }
 
 // One attempt. Returns true when this holder now holds the lock.
@@ -358,11 +364,13 @@ function acquire(name, holder, pid, permit, quiet = false) {
     const reserved = tryMkdir(lockDir(name));
     const info = reserved ? null : inspect(name);
     if (reserved || info.holder === holder) {
+      let fixRed;
+      let claimed = false;
       try {
         if (name === "merge") {
           // Protect the reservation from stale cleanup while verifying.
           if (reserved) writeHolder(name, null, process.pid);
-          verifyMainGate(permit, holder);
+          const head = verifyMainGate(permit);
           if (!reserved) {
             const current = inspect(name);
             if (
@@ -371,14 +379,20 @@ function acquire(name, holder, pid, permit, quiet = false) {
             )
               throw new Error("lock changed during verification");
           }
+          // Claim last: no refusal path ever leaves a claim behind.
+          if (permit.fixRed) {
+            fixRed = { ...permit.fixRed, head };
+            claimed = claimFixRed(fixRed, holder);
+          }
         }
-        writeHolder(name, holder, pid, permit.fixRed);
+        writeHolder(name, holder, pid, fixRed);
       } catch (error) {
+        if (claimed) fs.rmSync(claimPath(fixRed.failedSha), { force: true });
         if (reserved)
           fs.rmSync(lockDir(name), { recursive: true, force: true });
         throw error;
       }
-      const note = fixRedNote(permit.fixRed);
+      const note = fixRedNote(fixRed);
       console.log(
         reserved
           ? `${name}: acquired by ${holder}${note}`
@@ -420,6 +434,31 @@ async function wait(name, holder, pid, timeoutMin, permit) {
   }
 }
 
+// A claim means a merge: while origin/main is still the failed SHA, none
+// landed, so another PR may use it. Unsure means kept.
+function freeUnusedClaim({ failedSha, pr }) {
+  const short = failedSha.slice(0, 7);
+  let main;
+  try {
+    main = remoteMain();
+  } catch (error) {
+    console.log(
+      `merge: kept the fix-for-red claim of ${short}: ${error.message}`,
+    );
+    return;
+  }
+  if (main !== failedSha) return;
+  let claim;
+  try {
+    claim = JSON.parse(fs.readFileSync(claimPath(failedSha), "utf8"));
+  } catch {}
+  if (claim?.pr !== pr) return;
+  fs.rmSync(claimPath(failedSha), { force: true });
+  console.log(
+    `merge: freed the fix-for-red of ${short}: origin/main is still that SHA`,
+  );
+}
+
 function release(name, holder) {
   const info = inspect(name);
   if (info.state === "free") {
@@ -430,6 +469,8 @@ function release(name, holder) {
     console.log(`${name}: not released, ${heldBy(info)}`);
     return 2;
   }
+  // Freed while still held, so no other holder can be refused by it meanwhile.
+  if (info.fixRed) freeUnusedClaim(info.fixRed);
   fs.rmSync(path.join(lockDir(name), "holder.json"), { force: true });
   fs.rmdirSync(lockDir(name));
   console.log(`${name}: released by ${holder}`);
