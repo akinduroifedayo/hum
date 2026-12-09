@@ -39,6 +39,7 @@ import {
   useForReading,
 } from "../meters-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed } from "../shell/States.tsx";
 import {
   EditMeterDialog,
   PointReadout,
@@ -73,17 +74,28 @@ function LoadingState({
   savedAt?: string;
   timeZone: string;
 }) {
+  // Nothing on this device and no connection: the Error anatomy with no
+  // Try again; LoadFailed reloads by itself on reconnect.
+  if (!online && !loaded && !savedAt)
+    return (
+      <LoadFailed
+        offline
+        title={t("web.meters.offlineTitle")}
+        body={t("web.meters.offlineBody")}
+        onRetry={retry}
+      />
+    );
   if (!online)
     return (
       <div className="loc-offline meter-load-note" role="status">
         <Icon id="wifi-off" size={16} />
         <p>
-          {t("web.meters.noConnection")} ·{" "}
+          {t("web.meters.noConnection")}
           {savedAt
-            ? t("web.meters.offlineSaved", {
+            ? ` · ${t("web.meters.offlineSaved", {
                 when: meterDate(savedAt, timeZone),
-              })
-            : t("web.meters.offlineNoCache")}
+              })}`
+            : null}
         </p>
       </div>
     );
