@@ -168,10 +168,11 @@
   width: 50%;
 }
 
+/* Compact: the same left edge as the page title above. */
+.is-compact .mail-form {
+  padding: 0 var(--space-2xl) var(--space-2xl);
+}
 @media (max-width: 720px) {
-  .mail-form {
-    padding: 0 var(--space-lg) var(--space-2xl);
-  }
   .mail-row {
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;
