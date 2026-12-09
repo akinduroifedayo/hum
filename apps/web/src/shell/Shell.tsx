@@ -1305,6 +1305,7 @@ export function Shell({
                   ? openDeliveryLog
                   : undefined
               }
+              onNotice={(text) => notify(text, true)}
               onSessionChanged={sites.onSitesChanged}
             />
           ) : settings === "audit" && audit ? (
