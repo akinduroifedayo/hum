@@ -150,7 +150,22 @@
   margin-top: 0;
 }
 
+.notif-delivery-log {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.notif-delivery-log h2 {
+  margin: 0;
+}
+
 /* Ledger: When 64 | Channel 92 | Event 240 | Recipient 200 | Record 220 | Outcome. */
+.dlog-ledger {
+  table-layout: fixed;
+}
 .dlog-col-when {
   width: 64px;
 }

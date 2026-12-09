@@ -279,15 +279,18 @@ export function NotificationSettingsPage({
             <h2>{words.siteDefaults}</h2>
             <p>{siteName}</p>
             <p>{words.defaultsHelp}</p>
-            {onOpenDeliveryLog ? (
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary"
-                onClick={() => onOpenDeliveryLog(editor?.view.mail ?? false)}
-              >
-                {t("web.deliveryLog.openLog")}
-              </button>
-            ) : null}
+          </section>
+        ) : null}
+        {mode === "site" && onOpenDeliveryLog ? (
+          <section className="notif-delivery-log">
+            <h2>{t("web.deliveryLog.title")}</h2>
+            <button
+              type="button"
+              className="hum-btn hum-btn--secondary"
+              onClick={() => onOpenDeliveryLog(editor?.view.mail ?? false)}
+            >
+              {t("web.deliveryLog.openLog")}
+            </button>
           </section>
         ) : null}
         {!online ? <p role="status">{words.offline}</p> : null}
