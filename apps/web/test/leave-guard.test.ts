@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import {
+  asksBeforeLeaving,
+  type DirtyPages,
+  LEAVE_GUARDED_PAGES,
+  leaveIntro,
+  markDirty,
+} from "../src/leave-guard.ts";
+
+describe("leaving a settings page with unsaved edits (#669)", () => {
+  it("guards every settings page that saves an edit", () => {
+    assert.deepEqual([...LEAVE_GUARDED_PAGES].sort(), [
+      "ai",
+      "close-out",
+      "hold-reasons",
+      "labour",
+      "notification-defaults",
+      "notification-settings",
+      "priority",
+    ]);
+  });
+
+  it("asks only on the open page, and only when it reported edits", () => {
+    for (const page of LEAVE_GUARDED_PAGES) {
+      assert.equal(asksBeforeLeaving(page, {}), false, `${page} clean`);
+      assert.equal(asksBeforeLeaving(page, { [page]: false }), false);
+      assert.equal(asksBeforeLeaving(page, { [page]: true }), true, page);
+    }
+    assert.equal(asksBeforeLeaving("ai", { labour: true }), false);
+    assert.equal(asksBeforeLeaving("assets", { ai: true }), false);
+  });
+
+  it("is clean again once the page reports saved, discarded or reloaded", () => {
+    let dirty: DirtyPages = {};
+    dirty = markDirty(dirty, "notification-settings", true);
+    assert.equal(asksBeforeLeaving("notification-settings", dirty), true);
+    dirty = markDirty(dirty, "notification-settings", false);
+    assert.equal(asksBeforeLeaving("notification-settings", dirty), false);
+  });
+
+  it("keeps the same object when nothing changes, so a report never loops", () => {
+    const dirty = markDirty({}, "ai", true);
+    assert.equal(markDirty(dirty, "ai", true), dirty);
+    const clean: DirtyPages = {};
+    assert.equal(markDirty(clean, "labour", false), clean);
+  });
+});
+
+describe("the leave dialog names the page being left (#669)", () => {
+  it("says which settings hold the unsaved changes, at which site", () => {
+    const said = Object.fromEntries(
+      LEAVE_GUARDED_PAGES.map((p) => [p, leaveIntro(p, "Dallas Plant 02")]),
+    );
+    assert.deepEqual(said, {
+      priority:
+        "Your changes to priority at Dallas Plant 02 aren’t saved. Leaving discards them.",
+      "hold-reasons":
+        "Your changes to hold reasons at Dallas Plant 02 aren’t saved. Leaving discards them.",
+      "close-out":
+        "Your changes to close-out at Dallas Plant 02 aren’t saved. Leaving discards them.",
+      "notification-settings":
+        "Your changes to your notifications at Dallas Plant 02 aren’t saved. Leaving discards them.",
+      "notification-defaults":
+        "Your changes to notification defaults at Dallas Plant 02 aren’t saved. Leaving discards them.",
+      ai: "Your changes to AI settings at Dallas Plant 02 aren’t saved. Leaving discards them.",
+      labour:
+        "Your changes to labour and cost at Dallas Plant 02 aren’t saved. Leaving discards them.",
+    });
+  });
+
+  it("the Shell gives the dialog the open page's words", () => {
+    const shell = readFileSync(
+      new URL("../src/shell/Shell.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(shell, /<LeaveDialog\s+intro=\{leaveIntro\(/);
+  });
+
+  it("every way out of a page goes through the guard", () => {
+    const shell = readFileSync(
+      new URL("../src/shell/Shell.tsx", import.meta.url),
+      "utf8",
+    );
+    // A bare `() => leavePage(` handler skips the dialog (the status-bar
+    // Review pill did). Each one must be wrapped: `guard(() => leavePage(`.
+    const unguarded = shell.match(/(?<!guard\()\(\) => leavePage\(/g) ?? [];
+    assert.deepEqual(unguarded, []);
+  });
+});

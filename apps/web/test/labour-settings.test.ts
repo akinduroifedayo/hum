@@ -16,6 +16,7 @@ import {
 } from "../src/labour-api.ts";
 import {
   calendarWeekEnding,
+  draftChanged,
   exportAction,
   labourInput,
   labourPermissions,
@@ -390,4 +391,46 @@ test("local site roles and the server permission both gate editing and No rate, 
     edit: false,
     export: false,
   });
+});
+
+test("a labour edit is unsaved only once it differs from what opened (#669)", () => {
+  const rate = {
+    kind: "rate",
+    target: { kind: "person", person_id: person },
+    name: "Sample Person",
+    rate: "30.00",
+    from: "2026-12-09",
+    clear: false,
+  };
+  assert.equal(draftChanged(rate, { ...rate }), false);
+  assert.equal(draftChanged(rate, { ...rate, rate: "31.00" }), true);
+  assert.equal(draftChanged(rate, { ...rate, clear: true }), true);
+  const category = {
+    kind: "time",
+    category: { key: null, name: "", multiplier: "1", retired: false },
+  };
+  assert.equal(
+    draftChanged(category, {
+      ...category,
+      category: { ...category.category, name: "" },
+    }),
+    false,
+  );
+  assert.equal(
+    draftChanged(category, {
+      ...category,
+      category: { ...category.category, name: "Weekend" },
+    }),
+    true,
+  );
+  const scope = { from: "2026-12-01", to: "2026-12-07", people: "everyone" };
+  assert.equal(draftChanged(scope, { ...scope }), false);
+  assert.equal(draftChanged(scope, { ...scope, people: [person] }), true);
+  assert.equal(
+    draftChanged(
+      { ...scope, people: [person] },
+      { ...scope, people: [person] },
+    ),
+    false,
+  );
 });
