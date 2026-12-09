@@ -577,7 +577,7 @@ export function WorkOrdersList({
       </View>
       {rows.length === 0 ? (
         <NoWorkOrders
-          icon="check"
+          icon={query.trim() ? undefined : "check"}
           title={
             query.trim()
               ? words.noMatches(query.trim())
@@ -591,6 +591,14 @@ export function WorkOrdersList({
               : view === "open"
                 ? words.noOpenBody(data.siteName)
                 : words.noClosedBody
+          }
+          action={
+            query.trim()
+              ? {
+                  label: t("mobile.work-orders.WorkOrdersScreen.clearSearch"),
+                  onPress: () => setQuery(""),
+                }
+              : undefined
           }
         />
       ) : (
@@ -670,15 +678,18 @@ export function NoWorkOrders({
   icon,
   title,
   body,
+  action,
 }: {
-  icon: IconName;
+  /** Left out on a search with no hits, which is text only. */
+  icon?: IconName;
   title: string;
   body: string | null;
+  action?: { label: string; onPress: () => void };
 }) {
   const { colors } = useShell();
   return (
     <View style={styles.empty}>
-      <Icon name={icon} size={24} color={colors.textMuted} />
+      {icon ? <Icon name={icon} size={24} color={colors.textMuted} /> : null}
       <HumText type="body-large" color={colors.textPrimary}>
         {title}
       </HumText>
@@ -686,6 +697,13 @@ export function NoWorkOrders({
         <HumText type="body" color={colors.textSecondary}>
           {body}
         </HumText>
+      ) : null}
+      {action ? (
+        <TextButton
+          label={action.label}
+          onPress={action.onPress}
+          align="start"
+        />
       ) : null}
     </View>
   );
