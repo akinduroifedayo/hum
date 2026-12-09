@@ -309,7 +309,7 @@ describe("work-order-hold-model", () => {
     );
     assert.equal(warn.count, 2);
     assert.equal(warn.includesViewer, true);
-    assert.equal(warn.text, "Your timer and Marco Vélez's stop at 13:12.");
+    assert.equal(warn.text, "Your timer and Marco Vélez’s stop at 13:12.");
   });
 
   it("validates manual time input and maps failures", () => {

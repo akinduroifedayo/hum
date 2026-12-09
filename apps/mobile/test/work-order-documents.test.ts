@@ -288,7 +288,7 @@ describe("availability", () => {
     );
     assert.equal(
       availabilityOf({ kind: "failed" }, true)?.text,
-      "Couldn't save to this phone. Try again.",
+      "Couldn’t save to this phone. Try again.",
     );
     assert.equal(
       availabilityOf({ kind: "device_full" }, true)?.text,
@@ -637,7 +637,7 @@ describe("actions by role and connection", () => {
           assert.deepEqual(
             approveProblem({ kind: "refused", error: { error } }),
             {
-              text: "You can't approve this version now. Hum's answer changed; ask an admin if that's wrong.",
+              text: "You can’t approve this version now. Hum’s answer changed; ask an admin if that’s wrong.",
               invalidate: true,
             },
             error,
@@ -650,7 +650,7 @@ describe("actions by role and connection", () => {
           { text: copy.approveNeedsPdf, invalidate: true },
         );
         assert.deepEqual(approveProblem({ kind: "unreachable" }), {
-          text: "Couldn't approve this version. Try again.",
+          text: "Couldn’t approve this version. Try again.",
           invalidate: false,
         });
         assert.deepEqual(
@@ -659,7 +659,7 @@ describe("actions by role and connection", () => {
             error: { error: "document_version_unverified" },
           }),
           {
-            text: "Couldn't approve this version. Try again.",
+            text: "Couldn’t approve this version. Try again.",
             invalidate: false,
           },
         );
@@ -783,7 +783,7 @@ describe("actions by role and connection", () => {
       ]);
       const refusal = approveProblem(answer);
       assert.deepEqual(refusal, {
-        text: "What's on screen doesn't match Hum's file. Open it again, then approve.",
+        text: "What’s on screen doesn’t match Hum’s file. Open it again, then approve.",
         invalidate: true,
       });
       const rejected = {

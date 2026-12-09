@@ -99,18 +99,18 @@ export const mobile = {
   "mobile.asset-types.copy.emptyTypes.browseStarter":
     "Browse {n} starter types",
   "mobile.asset-types.copy.emptyTypes.noMatchTitle":
-    'No asset types match "{query}"',
+    "No asset types match “{query}”",
   "mobile.asset-types.copy.emptyTypes.noMatchBody":
     "Check the spelling, or reset the search.",
   "mobile.asset-types.copy.emptyTypes.resetSearch": "Reset search",
-  "mobile.asset-types.copy.emptyTypes.newNamed": 'New type "{query}"',
+  "mobile.asset-types.copy.emptyTypes.newNamed": "New type “{query}”",
   "mobile.asset-types.copy.emptyTypes.archivedTitle": "No archived types",
   "mobile.asset-types.copy.emptyTypes.archivedBody":
     "A custom type with no assets can be archived from its page.",
   "mobile.asset-types.copy.emptyTypes.firstTitle":
-    "Asset types haven't loaded yet",
+    "Asset types haven’t loaded yet",
   "mobile.asset-types.copy.emptyTypes.firstBody":
-    "Connect to the internet once to see your organisation's asset types on this phone.",
+    "Connect to the internet once to see your organisation’s asset types on this phone.",
   "mobile.asset-types.copy.loadError.title": "Couldn’t refresh.",
   "mobile.asset-types.copy.loadError.body": "Showing what this phone saved.",
   "mobile.asset-types.copy.loadError.action": "Try again",
@@ -159,7 +159,7 @@ export const mobile = {
   "mobile.asset-types.copy.typePage.criticalityGroup": "Default criticality",
   "mobile.asset-types.copy.typePage.criticalityRow": "Default criticality",
   "mobile.asset-types.copy.typePage.criticalityFoot":
-    "Used for new {type} assets with no parent asset. Child assets start from their parent's answers.",
+    "Used for new {type} assets with no parent asset. Child assets start from their parent’s answers.",
   "mobile.asset-types.copy.typePage.notScoredTitle":
     "No default criticality answers",
   "mobile.asset-types.copy.typePage.notScoredBody":
@@ -223,7 +223,7 @@ export const mobile = {
     "Answer all four questions to set a default level.",
   "mobile.asset-types.copy.criticality.info": "{type} asset",
   "mobile.asset-types.copy.criticality.info.2":
-    "Default answers apply only to new {type} assets that have no parent asset. Child assets start from their parent's answers. Existing {plural} keep the answers they already have.",
+    "Default answers apply only to new {type} assets that have no parent asset. Child assets start from their parent’s answers. Existing {plural} keep the answers they already have.",
   "mobile.asset-types.copy.criticality.incomplete":
     "Answer all four questions.",
   "mobile.asset-types.copy.criticality.questions.safety":
@@ -242,7 +242,7 @@ export const mobile = {
   "mobile.asset-types.copy.fieldForm.name": "Field name",
   "mobile.asset-types.copy.fieldForm.nameHelp":
     "Shown on {type} assets, forms and exports.",
-  "mobile.asset-types.copy.fieldForm.was": 'Was "{old}"',
+  "mobile.asset-types.copy.fieldForm.was": "Was “{old}”",
   "mobile.asset-types.copy.fieldForm.kind": "Field type",
   "mobile.asset-types.copy.fieldForm.unit": "Unit",
   "mobile.asset-types.copy.fieldForm.unitHelp":
@@ -285,7 +285,7 @@ export const mobile = {
   "mobile.asset-types.copy.fieldForm.pickKind": "Field type",
   "mobile.asset-types.copy.removeField.title": "Remove field",
   "mobile.asset-types.copy.removeField.heading":
-    'Remove "{field}" from {type}?',
+    "Remove “{field}” from {type}?",
   "mobile.asset-types.copy.removeField.sub":
     "Changes apply across {org} and go in the audit trail.",
   "mobile.asset-types.copy.removeField.impact": "{type} asset",
@@ -315,7 +315,7 @@ export const mobile = {
     "{type} has no assets across {org}. Archiving hides {type2} from asset type lists and pickers. Its fields and audit trail stay in Hum, and a company-level Manager or Admin can bring it back any time. Nothing is deleted.",
   "mobile.asset-types.copy.archiveType.keep": "Keep active",
   "mobile.asset-types.copy.archiveType.confirm": "Archive type",
-  "mobile.asset-types.copy.archiveType.blockedTitle": 'Can\'t archive "{type}"',
+  "mobile.asset-types.copy.archiveType.blockedTitle": "Can’t archive “{type}”",
   "mobile.asset-types.copy.archiveType.blockedBody": "asset",
   "mobile.asset-types.copy.archiveType.blockedBody.2":
     "{plural} at {org} still use {type}. Only a custom type with no assets can be archived. Change those assets to another type first.",
@@ -346,22 +346,22 @@ export const mobile = {
   "mobile.asset-types.copy.saveError.tryAgain": "Try again",
   "mobile.asset-types.copy.activity.created": "extra field",
   "mobile.asset-types.copy.activity.created.2": "Started with {plural}",
-  "mobile.asset-types.copy.activity.added": 'Added field "{field}"',
+  "mobile.asset-types.copy.activity.added": "Added field “{field}”",
   "mobile.asset-types.copy.activity.removed":
-    'Removed field "{field}" · Saved values kept',
-  "mobile.asset-types.copy.activity.renamed": 'Renamed field "{from}" → "{to}"',
+    "Removed field “{field}” · Saved values kept",
+  "mobile.asset-types.copy.activity.renamed": "Renamed field “{from}” → “{to}”",
   "mobile.asset-types.copy.activity.required": "required",
   "mobile.asset-types.copy.activity.required.2": "optional",
   "mobile.asset-types.copy.activity.required.3":
-    '"{field}" is now {value} on new assets',
+    "“{field}” is now {value} on new assets",
   "mobile.asset-types.copy.activity.unit": "none",
   "mobile.asset-types.copy.activity.unit.2":
-    '"{field}" unit: {value} → {value2}',
-  "mobile.asset-types.copy.activity.kind": '"{field}" type: {from} → {to}',
+    "“{field}” unit: {value} → {value2}",
+  "mobile.asset-types.copy.activity.kind": "“{field}” type: {from} → {to}",
   "mobile.asset-types.copy.activity.choices":
-    'Changed the choices on "{field}"',
+    "Changed the choices on “{field}”",
   "mobile.asset-types.copy.activity.order": "New order: {join}",
-  "mobile.asset-types.copy.activity.name": 'Name: "{from}" → "{to}"',
+  "mobile.asset-types.copy.activity.name": "Name: “{from}” → “{to}”",
   "mobile.asset-types.copy.activity.drawing": "Icon: {from} → {to}",
   "mobile.asset-types.copy.activity.defaults":
     "Default criticality: {from} → {to}",
@@ -1352,7 +1352,7 @@ export const mobile = {
   "mobile.documents.work-order-documents.workOrderDocumentsCopy.saving":
     "Saving · {percent}%",
   "mobile.documents.work-order-documents.workOrderDocumentsCopy.failed":
-    "Couldn't save to this phone. Try again.",
+    "Couldn’t save to this phone. Try again.",
   "mobile.documents.work-order-documents.workOrderDocumentsCopy.deviceFull":
     "Not enough space on this phone to keep this file.",
   "mobile.documents.work-order-documents.workOrderDocumentsCopy.connection":
@@ -1378,7 +1378,7 @@ export const mobile = {
   "mobile.documents.work-order-documents.workOrderDocumentsCopy.offlineLead":
     "No connection.",
   "mobile.documents.work-order-documents.workOrderDocumentsCopy.offlineBody":
-    "Showing what this phone saved. You can approve, switch versions, keep files on phones and add instructions when you're back online.",
+    "Showing what this phone saved. You can approve, switch versions, keep files on phones and add instructions when you’re back online.",
   "mobile.documents.work-order-documents.workOrderDocumentsCopy.loadError":
     "Couldn’t load documents. Check your connection and try again.",
   "mobile.documents.work-order-documents.workOrderDocumentsCopy.refreshError":
@@ -1549,11 +1549,11 @@ export const mobile = {
   "mobile.flags.copy.flagProblemText": "They",
   "mobile.flags.copy.flagProblemText.2":
     "Write what it is, in your own words, so someone can find it.",
-  "mobile.flags.copy.flagProblemText.3": "Keep it to 200 characters.",
-  "mobile.flags.copy.flagProblemText.4": "Keep the note to 2,000 characters.",
+  "mobile.flags.copy.flagProblemText.3": "Use 200 characters or fewer.",
+  "mobile.flags.copy.flagProblemText.4": "Use 2,000 characters or fewer.",
   "mobile.flags.copy.flagProblemText.5":
     "Write a reason. {raiser} sees it on the flag.",
-  "mobile.flags.copy.flagProblemText.6": "Keep the reason to 500 characters.",
+  "mobile.flags.copy.flagProblemText.6": "Use 500 characters or fewer.",
   "mobile.flags.copy.flagProblemText.7":
     "That place is no longer on this phone. Pick another.",
   "mobile.flags.copy.flagProblemText.8":
@@ -1725,8 +1725,7 @@ export const mobile = {
   "mobile.inbox.copy.inboxCopy.rejectEntry": "Reject entry",
   "mobile.inbox.copy.inboxCopy.rejectProblem":
     "Enter a reason to reject this entry.",
-  "mobile.inbox.copy.inboxCopy.rejectTooLong":
-    "Keep the reason to 500 characters.",
+  "mobile.inbox.copy.inboxCopy.rejectTooLong": "Use 500 characters or fewer.",
   "mobile.inbox.copy.inboxCopy.decidedWaiting":
     "Decided · sends when this phone syncs",
   "mobile.inbox.copy.inboxCopy.decidedSending": "Decided · sending to Hum",
@@ -2204,7 +2203,7 @@ export const mobile = {
   "mobile.requests.copy.requestsCopy.titleBlank":
     "Give the work order a title.",
   "mobile.requests.copy.requestsCopy.titleTooLong":
-    "Keep the title to 200 characters.",
+    "Use 200 characters or fewer.",
   "mobile.requests.copy.requestsCopy.workType": "Work type",
   "mobile.requests.copy.requestsCopy.urgencyRequired":
     "Pick an urgency to approve.",
@@ -2238,7 +2237,7 @@ export const mobile = {
   "mobile.requests.copy.requestsCopy.reasonBlank":
     "Write a reason to reject. The requester sees it on their link.",
   "mobile.requests.copy.requestsCopy.reasonTooLong":
-    "Keep the reason to 500 characters.",
+    "Use 500 characters or fewer.",
   "mobile.requests.copy.requestsCopy.rejectRequest": "Reject request",
   "mobile.requests.copy.requestsCopy.queued.approve":
     "Approving · sends when this phone syncs",
@@ -2529,7 +2528,7 @@ export const mobile = {
   "mobile.work-orders.HoldSection.PhoneTimeStrip.2": "Timers stopped",
   "mobile.work-orders.HoldSection.PhoneTimeStrip.3": "On hold",
   "mobile.work-orders.HoldSection.PhoneTimeStrip.4": "· counted separately",
-  "mobile.work-orders.HoldSection.PhoneTimeStrip.5": "No time logged yet.",
+  "mobile.work-orders.HoldSection.PhoneTimeStrip.5": "No time logged yet",
   "mobile.work-orders.HoldSection.PhoneTimeStrip.6": " (you)",
   "mobile.work-orders.HoldSection.PhoneTimeStrip.7": "Running",
   "mobile.work-orders.HoldSection.PhoneTimeStrip.8": "Stopped",
@@ -2543,7 +2542,7 @@ export const mobile = {
   "mobile.work-orders.HoldSection.PutOnHoldSheet.confirm":
     "Choose a reason before putting this work order on hold.",
   "mobile.work-orders.HoldSection.PutOnHoldSheet.confirm.2":
-    "Keep the note under 1,000 characters.",
+    "Use 1,000 characters or fewer.",
   "mobile.work-orders.HoldSection.PutOnHoldSheet": "Put {codeOf} on hold",
   "mobile.work-orders.HoldSection.PutOnHoldSheet.label": "Cancel",
   "mobile.work-orders.HoldSection.PutOnHoldSheet.2":
@@ -2658,9 +2657,9 @@ export const mobile = {
   "mobile.work-orders.TodayScreen.TodayScreen": "Today",
   "mobile.work-orders.TodayScreen.TodayScreen.2": " at {savedAt}",
   "mobile.work-orders.TodayScreen.TodayScreen.3":
-    "Couldn't refresh. Showing what this phone saved{value}. Starting work and logging time still work.",
+    "Couldn’t refresh. Showing what this phone saved{value}. Starting work and logging time still work.",
   "mobile.work-orders.TodayScreen.TodayScreen.4":
-    "Couldn't refresh. Showing what this phone saved.",
+    "Couldn’t refresh. Showing what this phone saved.",
   "mobile.work-orders.TodayScreen.TodayScreen.label": "Try again",
   "mobile.work-orders.TodayScreen.TodayScreen.title": "In progress",
   "mobile.work-orders.TodayScreen.TodayScreen.title.2": "Next",
@@ -2699,7 +2698,7 @@ export const mobile = {
   "mobile.work-orders.TodayScreen.TodayCard.label.4": "More",
   "mobile.work-orders.TodayScreen.TodayCard.2": "Put on hold…",
   "mobile.work-orders.TodayStart.todayStartChanged":
-    "Couldn't start this work order. Check its current status and readiness.",
+    "Couldn’t start this work order. Check its current status and readiness.",
   "mobile.work-orders.TodayStart.promptTodayStart.apply":
     "Your previous timer paused. Your timer is running here.",
   "mobile.work-orders.TodayStart.promptTodayStart.apply.2":
@@ -2735,7 +2734,7 @@ export const mobile = {
   "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleResume.2":
     "{code} resumed · back to {workOrderStatusLabels}.",
   "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleUndoHold":
-    "Hold couldn't be undone because something changed since. Use Resume work instead.",
+    "Hold couldn’t be undone because something changed since. Use Resume work instead.",
   "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleUndoHold.2":
     "{code} hold undone. Timers restored.",
   "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.handleTimer":
@@ -2907,7 +2906,7 @@ export const mobile = {
   "mobile.work-orders.copy.workOrderCopy.noteHelp":
     "Say why, so the next person knows.",
   "mobile.work-orders.copy.workOrderCopy.noteLong":
-    "Keep the note to 500 characters.",
+    "Use 500 characters or fewer.",
   "mobile.work-orders.copy.workOrderCopy.markedMet": "{check} marked met.",
   "mobile.work-orders.copy.workOrderCopy.setBackDone":
     "{check} set back to not met.",
@@ -2984,7 +2983,7 @@ export const mobile = {
   "mobile.work-orders.copy.workOrderCopy.reasonBlank":
     "Give a reason. It stays in Activity.",
   "mobile.work-orders.copy.workOrderCopy.reasonLong":
-    "Keep the reason to 500 characters.",
+    "Use 500 characters or fewer.",
   "mobile.work-orders.copy.workOrderCopy.newTitle": "New work order",
   "mobile.work-orders.copy.workOrderCopy.editTitle": "Edit {code}",
   "mobile.work-orders.copy.workOrderCopy.create": "Create",
@@ -3044,15 +3043,15 @@ export const mobile = {
   "mobile.work-orders.copy.workOrderCopy.problems.title_blank":
     "Give the work order a title so people can find it.",
   "mobile.work-orders.copy.workOrderCopy.problems.title_too_long":
-    "Keep the title to 200 characters.",
+    "Use 200 characters or fewer.",
   "mobile.work-orders.copy.workOrderCopy.problems.description_too_long":
-    "Keep the problem to 4,000 characters.",
+    "Use 4,000 characters or fewer.",
   "mobile.work-orders.copy.workOrderCopy.problems.estimated_hours_not_hours":
     "Give the hours as a number above 0, like 2.5.",
   "mobile.work-orders.copy.workOrderCopy.problems.reason_blank":
     "Give a reason. It stays in Activity.",
   "mobile.work-orders.copy.workOrderCopy.problems.reason_too_long":
-    "Keep the reason to 500 characters.",
+    "Use 500 characters or fewer.",
   "mobile.work-orders.copy.workOrderCopy.dayAndShift": "Day and shift",
   "mobile.work-orders.copy.workOrderCopy.notScheduled": "Not scheduled yet",
   "mobile.work-orders.copy.workOrderCopy.daySpokenUnset":
@@ -3334,7 +3333,7 @@ export const mobile = {
   "mobile.work-orders.copy.closeOutCopy.otherBlank":
     "Say it in your own words, or pick from the list.",
   "mobile.work-orders.copy.closeOutCopy.tooLong":
-    "Keep it under {toLocaleString} characters.",
+    "Use {toLocaleString} characters or fewer.",
   "mobile.work-orders.copy.closeOutCopy.entryUnknown":
     "That choice is no longer on the site’s list. Pick again.",
   "mobile.work-orders.copy.closeOutCopy.partNameBlank": "Name the part.",
@@ -3540,11 +3539,11 @@ export const mobile = {
   "mobile.work-orders.hold-model.phoneTimersWarning.text":
     "Your timer stops at {at}.",
   "mobile.work-orders.hold-model.phoneTimersWarning.text.2":
-    "Your timer and {otherName}'s stop at {at}.",
+    "Your timer and {otherName}’s stop at {at}.",
   "mobile.work-orders.hold-model.phoneTimersWarning.text.3":
     "Your timer and {length} other timers stop at {at}.",
   "mobile.work-orders.hold-model.phoneTimersWarning.text.4":
-    "{otherName}'s timer stops at {at}.",
+    "{otherName}’s timer stops at {at}.",
   "mobile.work-orders.hold-model.phoneTimersWarning.text.5":
     "{length} running timers stop at {at}.",
   "mobile.work-orders.hold-model.phoneHoldToastText": "On hold · {reason}.",
@@ -3662,9 +3661,9 @@ export const mobile = {
   "mobile.work-orders.week-lock.unlockBody":
     "{from} and its history stay. Hum keeps reporting against it until you lock again.",
   "mobile.work-orders.week-lock.unlockReason.message":
-    "Keep the reason under {MAX_UNLOCK_REASON_LENGTH} characters.",
+    "Use {MAX_UNLOCK_REASON_LENGTH} characters or fewer.",
   "mobile.work-orders.week-lock.moveReasonMessage":
-    "Keep the reason under {MAX_WORK_ORDER_REASON_LENGTH} characters.",
+    "Use {MAX_WORK_ORDER_REASON_LENGTH} characters or fewer.",
   "mobile.work-orders.week-options.ios.showWeekOptions.options": "Cancel",
   "mobile.inbox.copy.lockedStatus.closed": "Closed",
   "mobile.inbox.copy.lockedStatus.cancelled": "Cancelled",
@@ -3759,14 +3758,14 @@ export const mobile = {
   "mobile.work-orders.copy.closeOutCopy.ai.drafting.2":
     "Drafting from your note…",
   "mobile.work-orders.copy.closeOutCopy.ai.failed":
-    "Hum couldn't draft from your note. Type the fields, or try again.",
+    "Hum couldn’t draft from your note. Type the fields, or try again.",
   "mobile.work-orders.copy.closeOutCopy.ai.retry": "Try again",
   "mobile.work-orders.copy.closeOutCopy.ai.retryFailed":
     "Couldn’t restart drafting. Try again.",
   "mobile.work-orders.copy.closeOutCopy.ai.titleBlank":
     "Enter a follow-up title.",
   "mobile.work-orders.copy.closeOutCopy.ai.titleLong":
-    "Keep the follow-up title to 200 characters.",
+    "Use 200 characters or fewer.",
   "mobile.work-orders.copy.closeOutCopy.ai.leaveOut": "Leave out",
   "mobile.work-orders.copy.closeOutCopy.ai.leaveOutFollowUp":
     "Leave out follow-up",
@@ -3817,12 +3816,12 @@ export const mobile = {
   "mobile.work-orders.copy.closeOutCopy.ai.refusalOff":
     "AI drafting is off at this site.",
   "mobile.documents.approveRefused":
-    "You can't approve this version now. Hum's answer changed; ask an admin if that's wrong.",
+    "You can’t approve this version now. Hum’s answer changed; ask an admin if that’s wrong.",
   "mobile.documents.approveMismatch":
-    "What's on screen doesn't match Hum's file. Open it again, then approve.",
+    "What’s on screen doesn’t match Hum’s file. Open it again, then approve.",
   "mobile.documents.approveNeedsPdf":
     "Upload this procedure as a PDF or image to approve it.",
-  "mobile.documents.approveFailed": "Couldn't approve this version. Try again.",
+  "mobile.documents.approveFailed": "Couldn’t approve this version. Try again.",
   "mobile.documents.WorkOrderDocuments.RowScreen.status.text":
     "v{number} waiting for approval",
   "mobile.documents.reviewVersion": "Review v{number}",
@@ -3857,8 +3856,8 @@ export const mobile = {
   "mobile.requests.mine.labelRefused":
     "Hum couldn’t take this request from this label. Your words and photos are still here until you discard them.",
   "mobile.requests.mine.linkedStatus": "Work order status: {status}",
-  "mobile.requests.mine.edit": "Edit what's wrong",
-  "mobile.requests.mine.description": "What's wrong?",
+  "mobile.requests.mine.edit": "Edit what’s wrong",
+  "mobile.requests.mine.description": "What’s wrong?",
   "mobile.requests.mine.entered": "You entered",
   "mobile.requests.mine.current": "Still on the request",
   "mobile.requests.mine.badText":

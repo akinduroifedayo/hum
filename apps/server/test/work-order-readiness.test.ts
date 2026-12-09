@@ -284,7 +284,7 @@ test("each check is marked only by its roles, set back with a note, and every ch
   const chosen = entries.filter((e) => e.action === "Readiness checks changed");
   assert.equal(chosen.length, 4);
   assert.deepEqual(chosen.at(-1)?.fields, [
-    { name: "Parts kitted", before: "Doesn't apply", after: "Not met" },
+    { name: "Parts kitted", before: "Doesn’t apply", after: "Not met" },
   ]);
 });
 
