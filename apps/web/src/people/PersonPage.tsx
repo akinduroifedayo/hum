@@ -43,15 +43,19 @@ import {
 import {
   abilities,
   editAtSite,
+  type LinkStep,
+  linkStep,
   openPersonPage,
   type PersonAction,
   personPageReducer,
   rolesThatEnd,
   shortDay,
+  showsLinkStep,
 } from "../people-model.ts";
 import { Icon } from "../shell/Icon.tsx";
 import { CopyButton, copyText, LinkField } from "./CopyLink.tsx";
 import { RolePicker, SitePicker } from "./RolePicker.tsx";
+import { useMailOn } from "./useMailOn.ts";
 
 export function Avatar({
   initials,
@@ -643,6 +647,7 @@ export function PersonPage({
   const [page, dispatch] = useReducer(personPageReducer, null, () =>
     openPersonPage(id, issued),
   );
+  const mailOn = useMailOn(api, site.id);
   const [linkShown, setLinkShown] = useState(issued !== null);
   const sending = useRef(false);
   const detailRequest = useRef(0);
@@ -723,12 +728,16 @@ export function PersonPage({
     dispatch({ type: "started", action });
     const call: Promise<PeopleResult<PersonDetail | PersonWithLink>> =
       action === "link"
-        ? api.issueLink(id)
+        ? api.issueLink(id, site.id)
         : action === "end"
           ? api.endAccess(id)
           : action === "unlock"
             ? api.unlock(id)
-            : api.restore(id, page.person.guest ? guestEndsOn : undefined);
+            : api.restore(
+                id,
+                site.id,
+                page.person.guest ? guestEndsOn : undefined,
+              );
     return call.then((result) => {
       answered(result, action);
       return result;
@@ -751,7 +760,7 @@ export function PersonPage({
   if (page.kind === "loading") return <PersonSkeleton />;
   if (page.kind === "failed") return null;
 
-  const { person, link, busy } = page;
+  const { person, link, emailing, busy } = page;
   const first = firstName(person.name);
   const now = new Date();
   const mayAct = online && person.may_act;
@@ -769,7 +778,11 @@ export function PersonPage({
       ),
     );
     const result = await call;
-    setLinkShown(result.ok && !copied);
+    setLinkShown(
+      result.ok &&
+        "person" in result.value &&
+        showsLinkStep(copied, result.value.emailing),
+    );
     return copied;
   };
 
@@ -822,35 +835,11 @@ export function PersonPage({
       ) : null}
 
       {url && linkShown && link && mayAct ? (
-        <section className="link-card">
-          <h2 className="link-card-title">
-            {link.kind === "invite"
-              ? peopleCopy.sendInvite(first)
-              : peopleCopy.sendReset(first)}
-          </h2>
-          <p className="link-card-body">
-            {link.kind === "invite"
-              ? peopleCopy.sendInviteBody(first)
-              : peopleCopy.sendResetBody(first)}
-          </p>
-          <div className="link-card-copy">
-            <LinkField url={url} />
-            <CopyButton
-              primary
-              label={
-                link.kind === "invite"
-                  ? peopleCopy.copyInviteLink
-                  : peopleCopy.copyResetLink
-              }
-              onCopy={() => copyText(Promise.resolve(url))}
-            />
-          </div>
-          <p className="link-card-help">
-            {link.kind === "invite"
-              ? peopleCopy.inviteHelp
-              : peopleCopy.resetHelp}
-          </p>
-        </section>
+        <LinkCard
+          step={linkStep(link, emailing, first)}
+          url={url}
+          onDone={() => setLinkShown(false)}
+        />
       ) : null}
 
       {person.access === "invited" && person.link && mayAct && !linkShown ? (
@@ -960,7 +949,7 @@ export function PersonPage({
                   help={
                     person.guest
                       ? peopleCopy.guestNewEndDateHelp
-                      : peopleCopy.restoreHelp(first)
+                      : peopleCopy.restoreHelp(first, mailOn)
                   }
                 >
                   {person.guest ? (
@@ -1067,5 +1056,57 @@ export function PersonSkeleton() {
         ))}
       </div>
     </div>
+  );
+}
+
+/**
+ * A link made on the person page. Mail off: copy it and send it yourself.
+ * Mail on (#413): Hum is emailing it, so Done comes first and copying is the
+ * secondary.
+ */
+function LinkCard({
+  step,
+  url,
+  onDone,
+}: {
+  step: LinkStep;
+  url: string;
+  onDone: () => void;
+}) {
+  const copy = (
+    <CopyButton
+      primary={step.primary === "copy"}
+      label={step.copy}
+      onCopy={() => copyText(Promise.resolve(url))}
+    />
+  );
+  if (step.primary === "copy")
+    return (
+      <section className="link-card">
+        <h2 className="link-card-title">{step.title}</h2>
+        <p className="link-card-body">{step.body}</p>
+        <div className="link-card-copy">
+          <LinkField url={url} />
+          {copy}
+        </div>
+        <p className="link-card-help">{step.help}</p>
+      </section>
+    );
+  return (
+    <section className="link-card">
+      <p className="link-card-body">{step.emailing}</p>
+      <LinkField url={url} />
+      <p className="link-card-help">{step.help}</p>
+      <div className="link-card-actions">
+        <button
+          type="button"
+          className="hum-btn hum-btn--primary"
+          onClick={onDone}
+        >
+          {peopleCopy.done}
+        </button>
+        {copy}
+      </div>
+    </section>
   );
 }

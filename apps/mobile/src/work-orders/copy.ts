@@ -425,6 +425,8 @@ export const workOrderCopy = {
   guestEmail: t("mobile.work-orders.copy.workOrderCopy.guestEmail"),
   sendGuestInvite: t("mobile.work-orders.copy.workOrderCopy.sendGuestInvite"),
   shareGuestInvite: t("mobile.work-orders.copy.workOrderCopy.shareGuestInvite"),
+  guestEmailing: (email: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.guestEmailing", { email }),
   guestInviteShared: t(
     "mobile.work-orders.copy.workOrderCopy.guestInviteShared",
   ),

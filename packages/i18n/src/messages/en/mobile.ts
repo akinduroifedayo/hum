@@ -2073,6 +2073,8 @@ export const mobile = {
   "mobile.people.copy.personScreen.ended.restore": "Restore access",
   "mobile.people.copy.personScreen.ended.restoreHelp":
     "{first} sets a new password from a reset link you share next",
+  "mobile.people.copy.personScreen.ended.restoreHelpMailOn":
+    "{first} sets a new password from a reset link Hum emails next",
   "mobile.people.copy.endAccess.title": "End {name}’s access?",
   "mobile.people.copy.endAccess.body":
     "{first} is signed out everywhere: at once on devices that are online, the next time the others connect. Unsynced work stays on the phone. {first2}’s work and history stay.",
@@ -2102,6 +2104,10 @@ export const mobile = {
   "mobile.people.copy.addPerson.helper":
     "You share an invite link with {first} next",
   "mobile.people.copy.addPerson.helper.2": "You share an invite link next",
+  "mobile.people.copy.addPerson.helperMailOn":
+    "Hum emails {first} an invite link next",
+  "mobile.people.copy.addPerson.helperMailOn.2":
+    "Hum emails an invite link next",
   "mobile.people.copy.addPerson.problems.nameBlank": "Enter their full name.",
   "mobile.people.copy.addPerson.problems.emailBlank": "Enter their email.",
   "mobile.people.copy.addPerson.problems.noRole": "Pick at least one role.",
@@ -2151,12 +2157,18 @@ export const mobile = {
   "mobile.people.copy.linkStep.invite.help":
     "The link works once, for 7 days. Hum emails invites itself once this site has a mail service set up.",
   "mobile.people.copy.linkStep.invite.share": "Share invite link",
+  "mobile.people.copy.linkStep.invite.emailing":
+    "Hum is emailing the invite to {email}.",
+  "mobile.people.copy.linkStep.invite.helpMailOn":
+    "The link works once, for 7 days.",
   "mobile.people.copy.linkStep.reset.card": "Send {first} this reset link",
   "mobile.people.copy.linkStep.reset.body":
     "Send it yourself by message or email. {first} opens it, sets a new password and signs in.",
   "mobile.people.copy.linkStep.reset.help":
     "The link works once, for 24 hours.",
   "mobile.people.copy.linkStep.reset.share": "Share reset link",
+  "mobile.people.copy.linkStep.reset.emailing":
+    "Hum is emailing a reset link to {email}.",
   "mobile.people.copy.linkStep.shared": "Shared",
   "mobile.people.copy.linkStep.addAnother": "Add another person",
   "mobile.people.copy.linkStep.shareTitle": "Join {organisation} on Hum",
@@ -3116,6 +3128,8 @@ export const mobile = {
     "Or when their last assigned work order is closed, whichever comes first.",
   "mobile.work-orders.copy.workOrderCopy.sendGuestInvite": "Invite guest",
   "mobile.work-orders.copy.workOrderCopy.shareGuestInvite": "Share invite link",
+  "mobile.work-orders.copy.workOrderCopy.guestEmailing":
+    "Hum is emailing the invite to {email}.",
   "mobile.work-orders.copy.workOrderCopy.guestInviteShared":
     "Invite link shared",
   "mobile.work-orders.copy.workOrderCopy.guestInvited":

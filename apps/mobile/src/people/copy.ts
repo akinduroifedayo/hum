@@ -108,8 +108,13 @@ export const personScreen = {
       t("mobile.people.copy.personScreen.ended.rolesHad", { first }),
     restoredWith: t("mobile.people.copy.personScreen.ended.restoredWith"),
     restore: t("mobile.people.copy.personScreen.ended.restore"),
-    restoreHelp: (first: string) =>
-      t("mobile.people.copy.personScreen.ended.restoreHelp", { first }),
+    /** With mail on, Hum emails the reset link itself (#413). */
+    restoreHelp: (first: string, mailOn: boolean) =>
+      mailOn
+        ? t("mobile.people.copy.personScreen.ended.restoreHelpMailOn", {
+            first,
+          })
+        : t("mobile.people.copy.personScreen.ended.restoreHelp", { first }),
   },
 };
 
@@ -147,10 +152,15 @@ export const addPerson = {
   companyRole: t("mobile.people.copy.addPerson.companyRole"),
   companyApplies: t("mobile.people.copy.addPerson.companyApplies"),
   removeCompanyRole: t("mobile.people.copy.addPerson.removeCompanyRole"),
-  helper: (first: string) =>
-    first
-      ? t("mobile.people.copy.addPerson.helper", { first })
-      : t("mobile.people.copy.addPerson.helper.2"),
+  /** Who sends the invite link next: Hum, with mail on (#413). */
+  helper: (first: string, mailOn: boolean) =>
+    mailOn
+      ? first
+        ? t("mobile.people.copy.addPerson.helperMailOn", { first })
+        : t("mobile.people.copy.addPerson.helperMailOn.2")
+      : first
+        ? t("mobile.people.copy.addPerson.helper", { first })
+        : t("mobile.people.copy.addPerson.helper.2"),
   problems: {
     nameBlank: t("mobile.people.copy.addPerson.problems.nameBlank"),
     emailBlank: t("mobile.people.copy.addPerson.problems.emailBlank"),
@@ -222,6 +232,10 @@ export const linkStep = {
       t("mobile.people.copy.linkStep.invite.body", { first }),
     help: t("mobile.people.copy.linkStep.invite.help"),
     share: t("mobile.people.copy.linkStep.invite.share"),
+    /** Mail on (#413): Hum emails the invite itself. */
+    emailing: (email: string) =>
+      t("mobile.people.copy.linkStep.invite.emailing", { email }),
+    helpMailOn: t("mobile.people.copy.linkStep.invite.helpMailOn"),
   },
   reset: {
     card: (first: string) =>
@@ -230,6 +244,8 @@ export const linkStep = {
       t("mobile.people.copy.linkStep.reset.body", { first }),
     help: t("mobile.people.copy.linkStep.reset.help"),
     share: t("mobile.people.copy.linkStep.reset.share"),
+    emailing: (email: string) =>
+      t("mobile.people.copy.linkStep.reset.emailing", { email }),
   },
   shared: t("mobile.people.copy.linkStep.shared"),
   addAnother: t("mobile.people.copy.linkStep.addAnother"),

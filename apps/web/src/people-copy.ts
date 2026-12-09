@@ -139,8 +139,20 @@ export const peopleCopy = {
   changeAfterRestoring: (first: string) =>
     t("web.people-copy.peopleCopy.changeAfterRestoring", { first }),
   restoreAccess: t("web.people-copy.peopleCopy.restoreAccess"),
-  restoreHelp: (first: string) =>
-    t("web.people-copy.peopleCopy.restoreHelp", { first }),
+  /** With mail on, Hum emails the reset link itself (#413). */
+  restoreHelp: (first: string, mailOn: boolean) =>
+    mailOn
+      ? t("web.people-copy.peopleCopy.restoreHelpMailOn", { first })
+      : t("web.people-copy.peopleCopy.restoreHelp", { first }),
+  /** The Add person helper: who sends the invite link next (#413). */
+  addHelper: (first: string, mailOn: boolean) =>
+    mailOn
+      ? first
+        ? t("web.people-copy.peopleCopy.addHelperMailOn", { first })
+        : t("web.people-copy.peopleCopy.addHelperMailOn.2")
+      : first
+        ? t("web.people-copy.peopleCopy.addHelper", { first })
+        : t("web.people-copy.peopleCopy.addHelper.2"),
 
   addIntro: t("web.people-copy.peopleCopy.addIntro"),
   fullName: t("web.people-copy.peopleCopy.fullName"),
@@ -205,6 +217,14 @@ export const peopleCopy = {
     t("web.people-copy.peopleCopy.sendResetBody", { first }),
   resetHelp: t("web.people-copy.peopleCopy.resetHelp"),
   addAnother: t("web.people-copy.peopleCopy.addAnother"),
+  /** The mail-on link step (#413): Hum emails the link itself. */
+  emailingInvite: (email: string) =>
+    t("web.people-copy.peopleCopy.emailingInvite", { email }),
+  emailingReset: (email: string) =>
+    t("web.people-copy.peopleCopy.emailingReset", { email }),
+  inviteHelpMailOn: t("web.people-copy.peopleCopy.inviteHelpMailOn"),
+  copyPasswordResetLink: t("web.people-copy.peopleCopy.copyPasswordResetLink"),
+  done: t("web.people-copy.peopleCopy.done"),
 
   onlyYouTitle: t("web.people-copy.peopleCopy.onlyYouTitle"),
   onlyYouBody: (site: string) =>

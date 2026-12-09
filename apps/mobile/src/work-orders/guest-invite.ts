@@ -18,7 +18,14 @@ import { workOrderCopy as words } from "./copy.ts";
  * share sheet.
  */
 export type GuestInviteOutcome =
-  | { kind: "invited"; guest: SiteGuest; url: string; note: string }
+  | {
+      kind: "invited";
+      guest: SiteGuest;
+      url: string;
+      note: string;
+      /** With the site's mail on (#413), the line saying Hum is emailing it. */
+      emailing: string | null;
+    }
   /** The email is a guest of this site already: tick them instead. */
   | { kind: "existing"; guest: SiteGuest; note: string }
   | { kind: "problem"; note: string };
@@ -66,6 +73,9 @@ export function guestInviteOutcome(
       guest: answer.value.guest,
       url: linkUrl(server, answer.value.link),
       note: words.guestInvited(answer.value.guest.name),
+      emailing: answer.value.emailing
+        ? words.guestEmailing(answer.value.emailing.to)
+        : null,
     };
   if (answer.kind === "unreachable")
     return { kind: "problem", note: words.guestInviteOffline };

@@ -533,6 +533,14 @@
   gap: var(--compact-gutter);
   margin-top: var(--space-sm);
 }
+/* Mail on (#413): primary Done, then the outline copy button. */
+.link-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--compact-gutter);
+  margin-top: var(--space-sm);
+}
 .link-field {
   display: flex;
   align-items: center;

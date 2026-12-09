@@ -133,6 +133,8 @@ export const workOrdersCopy = {
   sendGuestInvite: t("web.work-orders-copy.workOrdersCopy.sendGuestInvite"),
   cancelGuestInvite: t("web.work-orders-copy.workOrdersCopy.cancelGuestInvite"),
   copyInviteLink: t("web.work-orders-copy.workOrdersCopy.copyInviteLink"),
+  guestEmailing: (email: string) =>
+    t("web.work-orders-copy.workOrdersCopy.guestEmailing", { email }),
   guestInvited: (name: string) =>
     t("web.work-orders-copy.workOrdersCopy.guestInvited", { name }),
   guestAlready: (name: string) =>

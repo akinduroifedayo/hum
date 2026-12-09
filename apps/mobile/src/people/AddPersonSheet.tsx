@@ -59,6 +59,7 @@ import {
   PinnedPrimary,
   SectionTitle,
 } from "./ui";
+import { useMailOn } from "./useMailOn.ts";
 
 export function AddPersonSheet({
   organisation,
@@ -104,6 +105,7 @@ export function AddPersonSheet({
       signInSites,
     ),
   );
+  const mailOn = useMailOn(api, openSiteId);
   const [picking, setPicking] = useState<number | null>(null);
   // The one line under a site's roles saying what the last pick cleared
   // (#287); it goes at the next change, save or cancel.
@@ -152,13 +154,13 @@ export function AddPersonSheet({
     if (status.kind !== "saving" && status.kind !== "restoring") return;
     const send =
       status.kind === "saving"
-        ? api.add(addRequest(state))
-        : api.restore(status.person.id);
+        ? api.add(addRequest(state), openSiteId)
+        : api.restore(status.person.id, openSiteId);
     send.then((answer) => {
       if (answer.kind === "unreachable") callbacks.current.onUnreachable();
       dispatch({ type: "answered", answer });
     });
-  }, [status, api, state]);
+  }, [status, api, state, openSiteId]);
 
   useEffect(() => {
     const on = callbacks.current;
@@ -202,7 +204,7 @@ export function AddPersonSheet({
     )
   ) : (
     <PinnedPrimary
-      helper={addPerson.helper(first)}
+      helper={addPerson.helper(first, mailOn)}
       label={addPerson.title}
       busy={status.kind === "saving"}
       background={background}

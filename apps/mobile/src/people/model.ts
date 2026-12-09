@@ -1,6 +1,7 @@
 import { t } from "@hum/i18n/mobile";
 import {
   can,
+  type Emailing,
   type IssuedLink,
   type LinkKind,
   type PeopleError,
@@ -268,6 +269,45 @@ export function expiredInvite(detail: PersonDetail): string | null {
     detail.link.expired
     ? detail.link.expires_at
     : null;
+}
+
+/**
+ * The words and order of the step that hands over a new link. Mail on
+ * (#413): Hum is emailing it, so no "Send it yourself", Done on top and
+ * sharing second. Mail off: the share-only step as before.
+ */
+export interface LinkStepWords {
+  card: string | null;
+  body: string | null;
+  emailing: string | null;
+  help: string;
+  share: string;
+  primary: "done" | "share";
+}
+
+export function linkStepOf(
+  link: Pick<IssuedLink, "kind">,
+  emailing: Emailing | null,
+  first: string,
+): LinkStepWords {
+  const words = link.kind === "invite" ? linkStep.invite : linkStep.reset;
+  if (emailing)
+    return {
+      card: null,
+      body: null,
+      emailing: words.emailing(emailing.to),
+      help: link.kind === "invite" ? linkStep.invite.helpMailOn : words.help,
+      share: words.share,
+      primary: "done",
+    };
+  return {
+    card: words.card(first),
+    body: words.body(first),
+    emailing: null,
+    help: words.help,
+    share: words.share,
+    primary: "share",
+  };
 }
 
 /** `<server>/invite/<token>` or `<server>/reset/<token>`, opened on the web. */
