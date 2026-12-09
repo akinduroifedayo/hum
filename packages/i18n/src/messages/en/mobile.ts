@@ -393,7 +393,7 @@ export const mobile = {
   "mobile.cost.CostReadout.loading": "Loading cost…",
   "mobile.cost.CostReadout.offline": "Cost needs a connection.",
   "mobile.cost.CostReadout.denied": "Cost isn’t available to you here.",
-  "mobile.cost.CostReadout.failed": "Cost couldn’t load.",
+  "mobile.cost.CostReadout.loadFailedTitle": "Couldn’t load cost",
   "mobile.cost.CostReadout.retry": "Try again",
   "mobile.cost.CostReadout.corrected":
     "Corrected by {name}: was {was}. {reason}",
@@ -404,7 +404,7 @@ export const mobile = {
   "mobile.cost.time.loading": "Loading time entries…",
   "mobile.cost.time.offline":
     "Time entries and category corrections need a connection.",
-  "mobile.cost.time.failed": "Time entries couldn’t load.",
+  "mobile.cost.time.loadFailedTitle": "Couldn’t load time entries",
   "mobile.cost.time.duration": "{hours} h {minutes} min",
   "mobile.cost.time.history": "Corrected by {name}. {time}. {reason}",
   "mobile.cost.time.currentOption": "{category} (Current)",
@@ -2318,6 +2318,8 @@ export const mobile = {
     "Costs already recorded never change. Pick today or a later date in the site’s time zone.",
   "mobile.labour.offline":
     "No connection. Connect to Hum to load settings, save changes or export.",
+  "mobile.labour.offlineBody":
+    "Connect to Hum to load settings, save changes or export.",
   "mobile.labour.refused":
     "Labour and cost is unavailable with your current access at this site.",
   "mobile.labour.backdated":
@@ -2476,7 +2478,7 @@ export const mobile = {
   "mobile.sites.copy.loadError.title": "Couldn’t refresh.",
   "mobile.sites.copy.loadError.body": "Showing what this phone saved.",
   "mobile.sites.copy.loadError.action": "Try again",
-  "mobile.sites.copy.noConnection.title": "No connection.",
+  "mobile.states.noConnection": "No connection",
   "mobile.sites.copy.noConnection.body": "Sites need a connection to change.",
   "mobile.sites.copy.siteForm.newTitle": "New site",
   "mobile.sites.copy.siteForm.editTitle": "Edit site",
@@ -2720,6 +2722,7 @@ export const mobile = {
   "mobile.work-orders.WeekParts.WeekOptionsSheet.label": "Close week options",
   "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label": "Planner’s week",
   "mobile.work-orders.WorkOrdersScreen.WorkOrdersList": "Planner’s week",
+  "mobile.work-orders.WorkOrdersScreen.clearSearch": "Clear search",
   "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label.2": "Asset stopped",
   "mobile.work-orders.WorkOrdersScreen.WorkOrdersList.label.3": "Break-in work",
   "mobile.work-orders.WorkOrdersScreen.WorkOrderPage.submitHold":
@@ -3950,7 +3953,7 @@ export const mobile = {
     "Showing what this phone had at {time}. New notifications come when it reconnects.",
   "mobile.inbox.notifications.offlineNothingSaved":
     "New notifications come when it reconnects.",
-  "mobile.inbox.notifications.errorTitle": "Notifications didn’t load",
+  "mobile.inbox.notifications.loadFailedTitle": "Couldn’t load notifications",
   "mobile.inbox.notifications.errorBody": "Showing the ones this phone saved.",
   "mobile.inbox.notifications.tryAgain": "Try again",
   "mobile.inbox.notifications.snackbar":

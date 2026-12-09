@@ -26,6 +26,7 @@ import "./schedule.css";
 import "./close-out.css";
 import "./checklist.css";
 import "./guest.css";
+import "./states.css";
 import { t } from "@hum/i18n/web";
 import { can, type Role, sampleSession, withRole } from "@hum/session";
 import { StrictMode, useMemo, useState, useSyncExternalStore } from "react";

@@ -1,0 +1,391 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { t } from "@hum/i18n/web";
+import { reconnectWatch } from "../src/shell/reconnect.ts";
+
+// DESIGN.md Empty, Loading, Error and Offline (with Plate illustrations), on
+// the web pages #659, #661, #662, #664, #668 and #677 name. The blocks live in
+// shell/States.tsx; these checks read the pages' source, since tests can't
+// import .tsx.
+
+const read = (path: string) =>
+  readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
+
+/** Every `Try again` button on these pages goes through the shared block. */
+const retryButton =
+  /<button[^>]*>\s*(?:<Icon[^>]*\/>\s*)?\{[^}]*\.(?:tryAgain|retry)\}\s*<\/button>/;
+
+describe("Error: pill, title, body and Try again with the sync icon (#662, #664, #677)", () => {
+  const states = read("shell/States.tsx");
+
+  it("draws the pill, the sync icon and the offline glyph in one place", () => {
+    assert.match(states, /export function LoadFailed\(/);
+    assert.match(states, /export function TryAgain\(/);
+    assert.match(states, /hum-pill is-redline/);
+    assert.match(states, /<Icon id="refresh" size=\{14\} \/>/);
+    // The no-connection glyph only when offline (#677).
+    assert.match(states, /offline \? \(?\s*<Icon id="wifi-off"/);
+  });
+
+  for (const page of [
+    "ai/AiSettingsPage.tsx",
+    "priority/PrioritySettingsPage.tsx",
+    "cost/CostSection.tsx",
+    "conflicts/ConflictInboxPage.tsx",
+    "notifications/NotificationList.tsx",
+    "shell/WorkSheet.tsx",
+    "work-orders/WorkOrdersPage.tsx",
+    "asset-types/AssetTypesPage.tsx",
+    "labour/LabourSettingsPage.tsx",
+  ]) {
+    it(`${page} shows its load error through LoadFailed`, () => {
+      const source = read(page);
+      assert.match(source, /<LoadFailed\b/);
+      assert.doesNotMatch(source, retryButton);
+    });
+  }
+
+  for (const page of [
+    "close-out/CloseOutSettingsPage.tsx",
+    "hold-reasons/HoldReasonsPage.tsx",
+    "guest/GuestShell.tsx",
+    "notifications/NotificationSettingsPage.tsx",
+  ]) {
+    it(`${page} uses the shared Try again`, () => {
+      const source = read(page);
+      assert.match(source, /<(?:TryAgain|LoadFailed)\b/);
+      assert.doesNotMatch(source, retryButton);
+    });
+  }
+
+  it("AI and Priority no longer say a save failed, or show the offline icon online", () => {
+    for (const page of [
+      "ai/AiSettingsPage.tsx",
+      "priority/PrioritySettingsPage.tsx",
+    ]) {
+      const source = read(page);
+      assert.doesNotMatch(
+        source,
+        /icon="wifi-off"\s+title=\{\w+\.loadFailed\}/,
+      );
+      assert.match(source, /loadFailureBody\(online\)/);
+    }
+  });
+
+  it("Notifications drops the inline link", () => {
+    assert.doesNotMatch(
+      read("notifications/NotificationList.tsx"),
+      /notif-link/,
+    );
+  });
+});
+
+describe("Loading: static skeleton on the first online load (#661)", () => {
+  for (const page of [
+    "close-out/CloseOutSettingsPage.tsx",
+    "hold-reasons/HoldReasonsPage.tsx",
+    "labour/LabourSettingsPage.tsx",
+    "notifications/NotificationSettingsPage.tsx",
+  ]) {
+    it(`${page} shows a skeleton, not Loading… text`, () => {
+      const source = read(page);
+      assert.match(source, /<SkeletonLines\b/);
+      assert.doesNotMatch(
+        source,
+        /web\.labour\.loading"\)|words\.loading\}|CloseOutSettingsPage\.CloseOutSettingsPage"\)|HoldReasonsPage\.HoldReasonsPage"\)/,
+      );
+    });
+  }
+
+  it("draws 12px bars on the tray colour, radius 6", () => {
+    const css = read("states.css");
+    const rule = css.slice(css.indexOf(".hum-skeleton {"));
+    assert.match(rule, /height: 12px;/);
+    assert.match(rule, /border-radius: var\(--radius-status\);/);
+    assert.match(rule, /background: var\(--bg-tray\);/);
+    assert.match(read("main.tsx"), /import "\.\/states\.css";/);
+  });
+});
+
+describe("Offline: the neutral note with the glyph and No connection (#668)", () => {
+  for (const page of [
+    "notifications/NotificationSettingsPage.tsx",
+    "labour/LabourSettingsPage.tsx",
+    "guest/GuestShell.tsx",
+  ]) {
+    it(`${page} uses OfflineNote`, () => {
+      assert.match(read(page), /<OfflineNote\b/);
+    });
+  }
+
+  it("the glyph is amber in light and secondary in dark", () => {
+    const css = read("states.css");
+    assert.match(
+      css,
+      /\.state-offline > \.shell-icon \{[^}]*color: var\(--signal-amber\);/,
+    );
+    assert.match(
+      css,
+      /\[data-theme="dark"\] \.state-offline > \.shell-icon \{[^}]*color: var\(--text-secondary\);/,
+    );
+    assert.match(
+      css,
+      /:root:not\(\[data-theme="light"\]\) \.state-offline > \.shell-icon \{[^}]*color: var\(--text-secondary\);/,
+    );
+  });
+
+  it("titles say No connection, with no full stop", () => {
+    assert.equal(t("web.states.noConnection"), "No connection");
+  });
+});
+
+describe("Empty (whole view) (#659)", () => {
+  it("a new site's Assets view shows the Plate scene, light only", () => {
+    const sheet = read("shell/WorkSheet.tsx");
+    assert.match(sheet, /<EmptyView\s+art="plate"/);
+    const css = read("states.css");
+    assert.match(
+      css,
+      /\[data-theme="dark"\] \.state-plate \{\s*display: none;/,
+    );
+    assert.match(
+      css,
+      /:root:not\(\[data-theme="light"\]\) \.state-plate \{\s*display: none;/,
+    );
+    assert.match(read("shell/States.tsx"), /plateScenes\.emptyLight/);
+  });
+
+  it("the Conflict Inbox empty is the emerald check tile, with no 0 chip", () => {
+    const inbox = read("conflicts/ConflictInboxPage.tsx");
+    assert.doesNotMatch(inbox, /inbox-zero/);
+    assert.match(inbox, /art=\{\{ icon: "check-circle", tone: "clear" \}\}/);
+  });
+
+  it("a work order search with no match is text only, with Clear search", () => {
+    const page = read("work-orders/WorkOrdersPage.tsx");
+    const tray = page.slice(page.indexOf('className="tray-empty-hint"'));
+    assert.match(tray.slice(0, 600), /words\.clearSearch/);
+    const list = page.slice(page.indexOf("rows.length === 0 ? ("));
+    assert.match(
+      list.slice(0, 300),
+      /filtered \? null : \(?\s*<Icon id="check-circle"/,
+    );
+  });
+});
+
+describe("copy (#664, #677, #668)", () => {
+  it("names what didn’t load as Couldn’t load …, with no full stop", () => {
+    assert.equal(t("web.cost.loadFailedTitle"), "Couldn’t load cost");
+    assert.equal(
+      t("web.notifications.loadFailedTitle"),
+      "Couldn’t load notifications",
+    );
+    assert.equal(
+      t("web.assets-copy.assetsCopy.listFailedTitle"),
+      "Couldn’t load assets",
+    );
+    assert.equal(
+      t("web.locations-copy.locationsCopy.loadFailedTitleV2"),
+      "Couldn’t load locations",
+    );
+    assert.equal(
+      t("web.triage-copy.triageCopy.loadFailedTitleV2"),
+      "Couldn’t load requests",
+    );
+    assert.equal(
+      t("web.labour.loadFailedTitle"),
+      "Couldn’t load labour and cost",
+    );
+    assert.equal(t("web.states.loadFailed"), "Load failed");
+  });
+
+  it("an online settings load error says the server failed, not a save", () => {
+    const server = "Hum couldn’t reach the server. Nothing was changed.";
+    assert.equal(t("web.states.serverBody"), server);
+    assert.equal(
+      t("web.ai-copy.aiCopy.loadOfflineBody"),
+      "Connect to Hum to load AI settings.",
+    );
+    assert.equal(
+      t("web.priority-copy.priorityCopy.loadOfflineBody"),
+      "Connect to Hum to load priority settings.",
+    );
+  });
+
+  it("offline notes don't repeat No connection in the body", () => {
+    assert.equal(
+      t("web.labour.offlineBody"),
+      "Connect to Hum to load settings, save changes or export.",
+    );
+    assert.equal(
+      t("web.states.connectWorkOrders"),
+      "Connect to Hum to load work orders.",
+    );
+    assert.equal(
+      t("web.states.connectGuestWork"),
+      "Connect to Hum to load your work.",
+    );
+  });
+
+  it("notifications: Connect to Hum offline, the list body online", () => {
+    assert.equal(
+      t("web.notifications.loadOfflineBody"),
+      "Connect to Hum to load notifications.",
+    );
+    assert.match(
+      read("notifications/NotificationList.tsx"),
+      /online \? words\.loadFailedBody : words\.loadOfflineBody/,
+    );
+  });
+
+  it("work orders: the server body online, Connect to Hum offline", () => {
+    const page = read("work-orders/WorkOrdersPage.tsx");
+    assert.match(
+      page,
+      /=== "server"\s*\?\s*statesCopy\.serverBody\s*:\s*statesCopy\.connectWorkOrders/,
+    );
+    const guest = read("guest/GuestShell.tsx");
+    assert.match(
+      guest,
+      /offline \? statesCopy\.connectGuestWork : statesCopy\.serverBody/,
+    );
+  });
+});
+
+describe("offline with nothing loaded: no Try again, reload on reconnect (#662)", () => {
+  const states = read("shell/States.tsx");
+
+  it("Try again only shows online", () => {
+    assert.match(states, /\{onRetry && !offline \? \(/);
+  });
+
+  it("an offline load error reloads when its offline flag turns false, not on a window listener", () => {
+    assert.match(
+      states,
+      /const reconnected = useRef\(reconnectWatch\(offline\)\);/,
+    );
+    assert.match(
+      states,
+      /useEffect\(\(\) => \{\s*if \(reconnected\.current\(offline\)\) retry\.current\?\.\(\);\s*\}, \[offline\]\);/,
+    );
+    assert.doesNotMatch(states, /addEventListener\("online"|onReconnect\(/);
+  });
+
+  it("reconnectWatch fires once per offline-to-online change, never on mount", () => {
+    const online = reconnectWatch(false);
+    assert.equal(online(false), false);
+    const watch = reconnectWatch(true);
+    assert.equal(watch(true), false);
+    assert.equal(watch(false), true);
+    assert.equal(watch(false), false);
+    assert.equal(watch(true), false);
+    assert.equal(watch(false), true);
+  });
+
+  it("reloads on reconnect even when the app's connection store hears `online` first", () => {
+    // The real order: the store subscribes at start-up, so its listener runs
+    // first, and React re-renders (and runs effects) before the next listener.
+    // A listener the view adds would be removed in that re-render and skipped.
+    const target = new EventTarget();
+    let offline = true;
+    let reloads = 0;
+    const watch = reconnectWatch(offline);
+    const render = () => {
+      if (watch(offline)) reloads += 1;
+    };
+    target.addEventListener("online", () => {
+      offline = false;
+      render();
+    });
+    target.dispatchEvent(new Event("online"));
+    assert.equal(reloads, 1);
+  });
+
+  for (const page of [
+    "ai/AiSettingsPage.tsx",
+    "priority/PrioritySettingsPage.tsx",
+    "close-out/CloseOutSettingsPage.tsx",
+    "hold-reasons/HoldReasonsPage.tsx",
+    "cost/CostSection.tsx",
+    "shell/WorkSheet.tsx",
+    "work-orders/WorkOrdersPage.tsx",
+    "guest/GuestShell.tsx",
+    "notifications/NotificationList.tsx",
+  ]) {
+    it(`${page} hands its load error the offline flag and its reload`, () => {
+      const source = read(page);
+      for (const block of source.match(/<LoadFailed\b[\s\S]*?\/>/g) ?? []) {
+        assert.match(block, /\boffline=/, `${page}: ${block}`);
+        assert.match(block, /\bonRetry=/, `${page}: ${block}`);
+      }
+      assert.match(source, /<LoadFailed\b/);
+    });
+  }
+
+  for (const page of [
+    "guest/GuestShell.tsx",
+    "work-orders/WorkOrdersPage.tsx",
+    "asset-types/AssetTypesPage.tsx",
+    "shell/WorkSheet.tsx",
+    "labour/LabourSettingsPage.tsx",
+  ]) {
+    it(`${page} decides offline from the connection, not the last failure`, () => {
+      const source = read(page);
+      assert.doesNotMatch(source, /loadFailureBody\([^)]*,/);
+      assert.doesNotMatch(
+        source,
+        /offline: got\.error\.error === "no_connection"/,
+      );
+      for (const block of source.match(/<(?:LoadFailed|Retry)\b[\s\S]*?\/>/g) ??
+        []) {
+        if (/\boffline=/.test(block))
+          assert.match(
+            block,
+            /\boffline=\{(?:!(?:\w+\.)?online|offline)\}/,
+            `${page}: ${block}`,
+          );
+      }
+    });
+  }
+
+  it("Meters with no cache offline: the Error anatomy, no Try again (DESIGN Meters › Loading)", () => {
+    const meters = read("meters/MeterScreens.tsx");
+    assert.match(
+      meters,
+      /if \(!online && !loaded && !savedAt\)\s*return \(\s*<LoadFailed\s+offline\s+title=\{t\("web\.meters\.offlineTitle"\)\}\s+body=\{t\("web\.meters\.offlineBody"\)\}\s+onRetry=\{retry\}/,
+    );
+    assert.equal(t("web.meters.offlineTitle"), "Couldn’t load readings");
+    assert.equal(
+      t("web.meters.offlineBody"),
+      "Connect to Hum to load readings.",
+    );
+    assert.doesNotMatch(meters, /web\.meters\.offlineNoCache/);
+  });
+
+  it("Labour keeps its own reload on reconnect and no Try again offline", () => {
+    const labour = read("labour/LabourSettingsPage.tsx");
+    assert.match(labour, /onRetry=\{online \? /);
+    assert.match(labour, /if \(online && canRead\) void reload\(\);/);
+  });
+});
+
+describe("layout found in the before/after shots (#662, #677)", () => {
+  it("a centred load error centres the Load failed pill too", () => {
+    assert.match(
+      read("states.css"),
+      /\.state-failed\.is-centred > \.hum-pill \{\s*justify-self: center;/,
+    );
+  });
+
+  it("AI and Priority load errors keep the page's side inset", () => {
+    assert.match(
+      read("ai/AiSettingsPage.tsx"),
+      /<div className="sites-failed ai-failed">\s*<LoadFailed/,
+    );
+    assert.match(
+      read("priority/PrioritySettingsPage.tsx"),
+      /<div className="ai-section">\s*<LoadFailed/,
+    );
+  });
+});

@@ -25,6 +25,7 @@ import { useBack } from "../shell/back-handler.ts";
 import { useBottomInset } from "../shell/frame";
 import { barShowsTitle } from "../shell/layout.ts";
 import { Radio, SheetButton, SheetSection } from "../shell/SiteSheet";
+import { SkeletonBars } from "../shell/states";
 import type { Connection } from "../shell/sync.ts";
 import { HumText, useShell } from "../shell/ui";
 import {
@@ -543,8 +544,14 @@ export function LabourSettingsScreen({
         {offline || problem === "offline" ? (
           <NoConnectionBanner
             inset={ios}
-            body={t("mobile.labour.offline")}
-            action={{ label: t("mobile.labour.retry"), onPress: load }}
+            body={t("mobile.labour.offlineBody")}
+            // Offline it reloads on reconnect; Try again is for a server
+            // that didn't answer while the phone has a connection.
+            action={
+              offline
+                ? undefined
+                : { label: t("mobile.labour.retry"), onPress: load }
+            }
           />
         ) : null}
         {problem === "refused" ? (
@@ -565,14 +572,10 @@ export function LabourSettingsScreen({
             action={{ label: t("mobile.labour.retry"), onPress: load }}
           />
         ) : null}
-        {problem === "loading" && !labour ? (
-          <HumText
-            type="body"
-            color={colors.textSecondary}
-            style={styles.padded}
-          >
-            {t("mobile.labour.loading")}
-          </HumText>
+        {problem === "loading" && !labour && !offline ? (
+          <View style={styles.padded}>
+            <SkeletonBars shape="settings" label={t("mobile.labour.loading")} />
+          </View>
         ) : null}
         {labour && draft ? (
           <View style={styles.editor}>
