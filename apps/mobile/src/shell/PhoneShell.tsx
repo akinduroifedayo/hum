@@ -21,6 +21,7 @@ import {
   Easing,
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -48,13 +49,13 @@ import {
 import {
   inboxBadge,
   type RowTarget,
-  recordTarget,
   unreadCount,
 } from "../inbox/notifications.ts";
 import { type AssetsData, AssetsTab, useAssets } from "../locations/AssetsTab";
 import { BackButton } from "../people/ui";
 import { buttonLook } from "../primitives.ts";
 import type { TapTarget } from "../push/receive.ts";
+import { tapPlan } from "../push/tap.ts";
 import {
   MyRequests,
   MyRequestsEntry,
@@ -1227,29 +1228,50 @@ function Frame({
       feed?.fetchRecord();
     }
   };
-  // A tapped push (#414) opens its record as its feed row would, the rule 9
-  // fetching state included; a placeholder, or a record the phone opens no
-  // page for, opens the Inbox at the top.
+  // A tapped push (#414) carries out `tapPlan`: the record's site opens
+  // first, then the record as its feed row would, the rule 9 fetching state
+  // included; a placeholder, or a record the phone opens no page for, opens
+  // the Inbox at the top of the feed.
+  const bodyScroll = useRef<ScrollViewInstance>(null);
+  const [scrollTopAsked, setScrollTopAsked] = useState(0);
+  useEffect(() => {
+    if (scrollTopAsked > 0)
+      bodyScroll.current?.scrollTo({ y: 0, animated: false });
+  }, [scrollTopAsked]);
+  /** The tap whose site is opening; it carries on once `site.id` moves. */
+  const tapSwitching = useRef<TapTarget | null>(null);
   useEffect(() => {
     if (!pushTap) return;
+    const here = {
+      siteId: site.id,
+      sites: session.sites,
+      rows: feed?.state.saved?.rows ?? [],
+      onPhone: feed?.recordOnPhone ?? (() => false),
+    };
+    let plan = tapPlan(pushTap, here);
+    if (plan.switchSite !== null) {
+      if (tapSwitching.current === pushTap) return;
+      if (onSiteChange(plan.switchSite)) {
+        tapSwitching.current = pushTap;
+        return;
+      }
+      // The site can't open on this phone now: the Inbox here, at the top.
+      plan = tapPlan({ kind: "inbox" }, here);
+    }
+    tapSwitching.current = null;
     onPushTapOpened?.();
     if (!inboxShown) return;
     setSheetOpen(false);
     setWorkOrderOpen(null);
     setFlagsOpen(null);
     setInboxNav(null);
-    setTab("inbox");
-    const target =
-      pushTap.kind === "record"
-        ? recordTarget(
-            pushTap,
-            feed?.state.saved?.rows ?? [],
-            feed?.recordOnPhone ?? (() => false),
-          )
-        : null;
-    if (target && target.kind !== "none") openTarget(target);
-    else if (feed?.online) feed.refresh();
-  }, [pushTap]);
+    setTab(plan.tab);
+    if (plan.open) openTarget(plan.open);
+    else {
+      if (plan.scrollToTop) setScrollTopAsked((n) => n + 1);
+      if (feed?.online) feed.refresh();
+    }
+  }, [pushTap, site.id]);
   // The record a feed row waits for opens by itself when it lands (rule 9).
   const arrived =
     fetching !== null &&
@@ -1467,6 +1489,7 @@ function Frame({
               )}
             </View>
             <ScrollView
+              ref={bodyScroll}
               key={
                 inboxDetail
                   ? inboxId

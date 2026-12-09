@@ -100,6 +100,19 @@ export function wakeText(view: NotificationView): WakeText {
   };
 }
 
+/** What a sealed wake carries: its two lines and what a tap opens. */
+export function sealedPlaintext(view: NotificationView): string {
+  return JSON.stringify({
+    ...wakeText(view),
+    notification_id: view.id,
+    record_table: view.record_table,
+    record_id: view.record_id,
+    // A tap opens the record at its own site and names it while it loads.
+    site_id: view.site_id,
+    code: view.code,
+  });
+}
+
 interface DeviceRow {
   id: string;
   platform: PushPlatform;
@@ -170,14 +183,7 @@ export function createPushService({
       if (!view || "error" in view) break;
 
       const sealed = mode === "sealed" && device.sealed_key !== null;
-      const text = sealed
-        ? JSON.stringify({
-            ...wakeText(view),
-            notification_id: view.id,
-            record_table: view.record_table,
-            record_id: view.record_id,
-          })
-        : null;
+      const text = sealed ? sealedPlaintext(view) : null;
       const made = await pool.query<{ id: string }>(
         `INSERT INTO push_wake (notification_id, push_device_id, person_id, sealed)
          VALUES ($1, $2, $3, $4) RETURNING id`,

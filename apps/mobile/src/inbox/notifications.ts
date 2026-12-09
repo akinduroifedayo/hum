@@ -546,10 +546,11 @@ export function rowTarget(
 
 /**
  * A tapped push's record (#414), opened as its feed row would be: the
- * saved row's code and title when the feed has one, else the record's noun.
+ * saved row's code and title when the feed has one, else the code the push
+ * carried, else the record's noun.
  */
 export function recordTarget(
-  record: { table: string; id: string },
+  record: { table: string; id: string; code?: string | null },
   rows: readonly NotificationView[],
   onPhone: (table: string, id: string) => boolean,
 ): RowTarget {
@@ -557,11 +558,11 @@ export function recordTarget(
     (r) => r.record_table === record.table && r.record_id === record.id,
   );
   return rowTarget(
-    row ?? {
+    {
       record_table: record.table,
       record_id: record.id,
-      code: null,
-      title: null,
+      title: row?.title ?? null,
+      code: row?.code ?? record.code ?? null,
     },
     onPhone,
   );

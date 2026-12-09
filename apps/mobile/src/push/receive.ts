@@ -12,6 +12,10 @@ import { OPENS_BY_ID } from "../inbox/notifications.ts";
 export interface PushRecord {
   table: string;
   id: string;
+  /** The record's site, which a tap switches to first; null when Hum sent none. */
+  siteId: string | null;
+  /** Its code, named while it loads; null when it has none or Hum sent none. */
+  code: string | null;
 }
 
 export type Shown =
@@ -32,6 +36,8 @@ interface WakeText {
   notificationId: string;
   table: string;
   id: string;
+  siteId: string | null;
+  code: string | null;
 }
 
 class BadText extends Error {}
@@ -53,10 +59,16 @@ function filled(value: unknown): string {
   return v;
 }
 
+/** A field an older Hum leaves out: anything but filled text reads as none. */
+function optional(value: unknown): string | null {
+  return typeof value === "string" && value.trim() !== "" ? value : null;
+}
+
 /**
  * The sealed plaintext the server wrote for this wake (`push.ts`):
- * `{ title, body, notification_id, record_table, record_id }` as JSON. The
- * seal binds the wake ID, so nothing here repeats it.
+ * `{ title, body, notification_id, record_table, record_id, site_id, code }`
+ * as JSON, the last two null or missing. The seal binds the wake ID, so
+ * nothing here repeats it.
  */
 function parseOpened(plaintext: unknown): WakeText {
   const v = object(JSON.parse(text(plaintext)));
@@ -66,6 +78,8 @@ function parseOpened(plaintext: unknown): WakeText {
     notificationId: filled(v.notification_id),
     table: filled(v.record_table),
     id: filled(v.record_id),
+    siteId: optional(v.site_id),
+    code: optional(v.code),
   };
 }
 
@@ -81,6 +95,8 @@ function parseFetched(answer: unknown, wake: PushWake): WakeText {
     notificationId: filled(row.id),
     table: filled(row.record_table),
     id: filled(row.record_id),
+    siteId: optional(row.site_id),
+    code: optional(row.code),
   };
 }
 
@@ -100,7 +116,12 @@ function shownOf(words: WakeText): Shown {
     title: words.title.trim() === "" ? pushPlaceholder().title : words.title,
     body: words.body,
     record: OPENS_BY_ID.includes(words.table)
-      ? { table: words.table, id: words.id }
+      ? {
+          table: words.table,
+          id: words.id,
+          siteId: words.siteId,
+          code: words.code,
+        }
       : null,
     notificationId: words.notificationId,
   };
@@ -138,12 +159,16 @@ export const PLACEHOLDER_ID = "hum-placeholder";
 
 /**
  * The data a text push carries: its wake and notification row, and the
- * record its tap opens (`tapTarget`). A placeholder carries only the wake.
+ * record its tap opens (`tapTarget`) with its site and code when Hum sent
+ * them. A placeholder carries only the wake. iOS's extension writes the
+ * record keys under `body` (`NotificationService.swift`).
  */
 export const TAP_DATA_KEYS = {
   notification: "hum_notification",
   table: "hum_record_table",
   id: "hum_record_id",
+  site: "hum_site_id",
+  code: "hum_record_code",
 } as const;
 
 export interface PushContent {
@@ -168,6 +193,12 @@ function textData(shown: Text, wakeId: string): Record<string, string> {
     ...(shown.record && {
       [TAP_DATA_KEYS.table]: shown.record.table,
       [TAP_DATA_KEYS.id]: shown.record.id,
+      ...(shown.record.siteId !== null && {
+        [TAP_DATA_KEYS.site]: shown.record.siteId,
+      }),
+      ...(shown.record.code !== null && {
+        [TAP_DATA_KEYS.code]: shown.record.code,
+      }),
     }),
   };
 }
@@ -324,11 +355,7 @@ export function signedOutPosting(
 // ---------------------------------------------------------------------------
 // Tapping it
 
-export type TapTarget =
-  | { kind: "record"; table: string; id: string }
-  | {
-      kind: "inbox";
-    };
+export type TapTarget = ({ kind: "record" } & PushRecord) | { kind: "inbox" };
 
 function recordIn(value: unknown): PushRecord | null {
   if (typeof value !== "object" || value === null || Array.isArray(value))
@@ -340,7 +367,12 @@ function recordIn(value: unknown): PushRecord | null {
     table !== "" &&
     typeof id === "string" &&
     id !== ""
-    ? { table, id }
+    ? {
+        table,
+        id,
+        siteId: optional(v[TAP_DATA_KEYS.site]),
+        code: optional(v[TAP_DATA_KEYS.code]),
+      }
     : null;
 }
 

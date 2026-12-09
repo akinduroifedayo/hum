@@ -7,10 +7,11 @@ import {
 } from "node:crypto";
 import { test } from "node:test";
 import { createRecord, removeRecord, withActor } from "@hum/db";
-import type { WorkOrder } from "@hum/session";
+import { SEALED_TEXT, type WorkOrder } from "@hum/session";
+import type { NotificationView } from "../src/notification-inbox.ts";
 import { dispatchEvents, pruneNotifications } from "../src/notifications.ts";
-import { createHttpRelayClient } from "../src/push.ts";
-import { sealedInfo } from "../src/push-sealed.ts";
+import { createHttpRelayClient, sealedPlaintext } from "../src/push.ts";
+import { sealedInfo, sealText } from "../src/push-sealed.ts";
 import {
   noCloseOutRequired,
   PASSWORD,
@@ -310,6 +311,9 @@ test("sealed text opens only with the phone's key and that wake; a phone with no
   assert.match(text.title, /Grease conveyor C-12 bearings/);
   assert.equal(text.record_table, "work_order");
   assert.equal(text.record_id, order.id);
+  // The tap switches to the record's site and names it while it loads (DESIGN.md 2187, 2222).
+  assert.equal(text.site_id, s.site.id);
+  assert.equal(text.code, order.code);
   assert.throws(
     () => open(phoneKey.getPrivateKey(), plain.wake_id, ciphertext),
     "a sealed body opens only for the wake it came with",
@@ -319,6 +323,41 @@ test("sealed text opens only with the phone's key and that wake; a phone with no
   assert.throws(() =>
     open(stranger.getPrivateKey(), sealed.wake_id, ciphertext),
   );
+});
+
+test("the longest sealed text still fits the relay's bound", () => {
+  // Three UTF-8 bytes for every UTF-16 unit is the most a name or title
+  // without control characters can take.
+  const wide = "設".repeat(1000);
+  const view: NotificationView = {
+    id: randomUUID(),
+    site_id: randomUUID(),
+    kind: "work_assigned",
+    record_table: "work_order",
+    record_id: randomUUID(),
+    code: "ABCDEFGHIJKL",
+    title: wide,
+    what: { kind: "work_assigned", key: "", params: { crew: wide } },
+    actor: { name: wide, role: null },
+    at: "2026-12-08T09:00:00Z",
+    first_at: "2026-12-08T09:00:00Z",
+    unread: true,
+    update_count: 1,
+    items: [],
+  };
+  const plaintext = sealedPlaintext(view);
+  const phone = createECDH("prime256v1");
+  phone.generateKeys();
+  const wakeId = randomUUID();
+  const sealed = sealText(
+    phone.getPublicKey().toString("base64url"),
+    wakeId,
+    plaintext,
+  );
+  assert.match(sealed, SEALED_TEXT, `${sealed.length} characters`);
+  const text = JSON.parse(open(phone.getPrivateKey(), wakeId, sealed));
+  assert.equal(text.site_id, view.site_id);
+  assert.equal(text.code, "ABCDEFGHIJKL");
 });
 
 test("only a company Admin sees and sets the mode, the change is audited, and off sends nothing", async (t) => {

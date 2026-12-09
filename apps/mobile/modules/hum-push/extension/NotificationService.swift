@@ -65,8 +65,12 @@ final class NotificationService: UNNotificationServiceExtension {
     // A record with no code or title keeps the relay's heading, as Android does.
     if !text.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { content.title = text.title }
     content.body = text.body
-    // expo-notifications hands a remote push's userInfo["body"] to JS as its data.
-    content.userInfo["body"] = ["hum_record_table": text.recordTable, "hum_record_id": text.recordId]
+    // expo-notifications hands a remote push's userInfo["body"] to JS as its
+    // data; `tapTarget` in src/push/receive.ts reads these keys.
+    var tap = ["hum_record_table": text.recordTable, "hum_record_id": text.recordId]
+    if let siteId = text.siteId { tap["hum_site_id"] = siteId }
+    if let code = text.code { tap["hum_record_code"] = code }
+    content.userInfo["body"] = tap
     handler(content)
   }
 
@@ -126,20 +130,23 @@ private struct Wake {
   }
 }
 
-/// What the push shows: the server's text and the record it opens.
+/// What the push shows: the server's text and the record it opens, with the
+/// record's site (a tap switches there first) and code when Hum sent them.
 private struct WakeText {
   let title: String
   let body: String
   let recordTable: String
   let recordId: String
+  let siteId: String?
+  let code: String?
 
-  /// Sealed: `{ title, body, notification_id, record_table, record_id }`.
+  /// Sealed: `{ title, body, notification_id, record_table, record_id, site_id, code }`.
   init?(sealed data: Data) {
     guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
     self.init(text: json, record: json)
   }
 
-  /// `GET /api/push/wakes/:wakeId`: `{ wake_id, text: { title, body }, notification: { record_table, record_id, … } }`,
+  /// `GET /api/push/wakes/:wakeId`: `{ wake_id, text: { title, body }, notification: { record_table, record_id, site_id, code, … } }`,
   /// only when it is for this wake.
   init?(fetched data: Data, wakeId: String) {
     guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -150,7 +157,8 @@ private struct WakeText {
     self.init(text: text, record: record)
   }
 
-  /// A blank body or record is no text, as `decide` in src/push/receive.ts reads it.
+  /// A blank body or record is no text, as `decide` in src/push/receive.ts
+  /// reads it; a missing or blank site or code is none.
   private init?(text: [String: Any], record: [String: Any]) {
     guard let title = text["title"] as? String, let body = text["body"] as? String,
       let recordTable = record["record_table"] as? String, let recordId = record["record_id"] as? String,
@@ -160,7 +168,14 @@ private struct WakeText {
     self.body = body
     self.recordTable = recordTable
     self.recordId = recordId
+    siteId = filled(record["site_id"])
+    code = filled(record["code"])
   }
+}
+
+private func filled(_ value: Any?) -> String? {
+  guard let text = value as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+  return text
 }
 
 extension String {

@@ -16,6 +16,7 @@ const WAKE = "0b6f4c1e-3a52-4d7e-9c11-5e2a7b8d9f01";
 const OTHER_WAKE = "7d2e9a40-18c3-4b6f-a5d2-c3e4f5061728";
 const ORDER = "a1b2c3d4-0000-4000-8000-000000000001";
 const ROW = "a1b2c3d4-0000-4000-8000-0000000000aa";
+const SITE = "5e1f2a3b-4c5d-4e6f-8a7b-9c0d1e2f3a4b";
 
 const fetchWake: PushWake = { wakeId: WAKE, sealed: null };
 const sealedWake: PushWake = { wakeId: WAKE, sealed: "c2VhbGVk" };
@@ -27,6 +28,8 @@ function sealedText(fields: Record<string, unknown> = {}): string {
     notification_id: ROW,
     record_table: "work_order",
     record_id: ORDER,
+    site_id: SITE,
+    code: "WO-0042",
     ...fields,
   });
 }
@@ -39,6 +42,7 @@ function wakeAnswer(fields: Record<string, unknown> = {}) {
       id: ROW,
       record_table: "work_order",
       record_id: ORDER,
+      site_id: SITE,
       code: "WO-0042",
     },
     ...fields,
@@ -53,7 +57,7 @@ describe("decide", () => {
       kind: "text",
       title: "WO-0042 Conveyor 3 belt slipping",
       body: "Assigned to you",
-      record: { table: "work_order", id: ORDER },
+      record: { table: "work_order", id: ORDER, siteId: SITE, code: "WO-0042" },
       notificationId: ROW,
     });
   });
@@ -68,7 +72,7 @@ describe("decide", () => {
       kind: "text",
       title: "WO-0042 Conveyor 3 belt slipping",
       body: "Moved to Ready",
-      record: { table: "work_order", id: ORDER },
+      record: { table: "work_order", id: ORDER, siteId: SITE, code: "WO-0042" },
       notificationId: ROW,
     });
   });
@@ -85,6 +89,35 @@ describe("decide", () => {
       const shown = decide(sealedWake, bad, wakeAnswer());
       assert.equal(shown.kind === "text" && shown.body, "Moved to Ready", bad);
     }
+  });
+
+  it("reads a missing site or code as none, from either source", () => {
+    const none = { siteId: null, code: null };
+    for (const shown of [
+      decide(
+        sealedWake,
+        sealedText({ site_id: undefined, code: undefined }),
+        null,
+      ),
+      decide(sealedWake, sealedText({ site_id: null, code: null }), null),
+      decide(sealedWake, sealedText({ site_id: 7, code: "" }), null),
+      decide(
+        fetchWake,
+        null,
+        wakeAnswer({
+          notification: {
+            id: ROW,
+            record_table: "work_order",
+            record_id: ORDER,
+          },
+        }),
+      ),
+    ])
+      assert.deepEqual(shown.kind === "text" && shown.record, {
+        table: "work_order",
+        id: ORDER,
+        ...none,
+      });
   });
 
   it("shows the placeholder when the sealed text is malformed and nothing was fetched", () => {
@@ -130,12 +163,18 @@ describe("decide", () => {
   it("opens an equipment flag", () => {
     const shown = decide(
       sealedWake,
-      sealedText({ record_table: "equipment_flag", record_id: "flag-9" }),
+      sealedText({
+        record_table: "equipment_flag",
+        record_id: "flag-9",
+        code: null,
+      }),
       null,
     );
     assert.deepEqual(shown.kind === "text" && shown.record, {
       table: "equipment_flag",
       id: "flag-9",
+      siteId: SITE,
+      code: null,
     });
   });
 
@@ -179,9 +218,25 @@ describe("notificationRequest", () => {
           hum_notification: ROW,
           hum_record_table: "work_order",
           hum_record_id: ORDER,
+          hum_site_id: SITE,
+          hum_record_code: "WO-0042",
         },
         sound: "default",
       },
+    });
+  });
+
+  it("leaves out a site or code Hum didn't send", () => {
+    const bare = decide(
+      sealedWake,
+      sealedText({ site_id: null, code: null }),
+      null,
+    );
+    assert.deepEqual(notificationRequest(bare, WAKE, false).content.data, {
+      hum_wake: WAKE,
+      hum_notification: ROW,
+      hum_record_table: "work_order",
+      hum_record_id: ORDER,
     });
   });
 
@@ -312,8 +367,32 @@ describe("signedOutPosting", () => {
 describe("tapTarget", () => {
   it("opens the record from Android's local notification data", () => {
     assert.deepEqual(
+      tapTarget({
+        hum_record_table: "work_order",
+        hum_record_id: ORDER,
+        hum_site_id: SITE,
+        hum_record_code: "WO-0042",
+      }),
+      {
+        kind: "record",
+        table: "work_order",
+        id: ORDER,
+        siteId: SITE,
+        code: "WO-0042",
+      },
+    );
+  });
+
+  it("opens the record with no site or code from an older push", () => {
+    assert.deepEqual(
       tapTarget({ hum_record_table: "work_order", hum_record_id: ORDER }),
-      { kind: "record", table: "work_order", id: ORDER },
+      {
+        kind: "record",
+        table: "work_order",
+        id: ORDER,
+        siteId: null,
+        code: null,
+      },
     );
   });
 
@@ -321,9 +400,19 @@ describe("tapTarget", () => {
     assert.deepEqual(
       tapTarget({
         hum_wake: WAKE,
-        body: { hum_record_table: "equipment_flag", hum_record_id: "flag-9" },
+        body: {
+          hum_record_table: "equipment_flag",
+          hum_record_id: "flag-9",
+          hum_site_id: SITE,
+        },
       }),
-      { kind: "record", table: "equipment_flag", id: "flag-9" },
+      {
+        kind: "record",
+        table: "equipment_flag",
+        id: "flag-9",
+        siteId: SITE,
+        code: null,
+      },
     );
   });
 
