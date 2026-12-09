@@ -599,7 +599,7 @@ export function LabourSettingsScreen({
             </FieldGroup>
             <View style={styles.padded}>
               <HumText type="body" color={colors.textPrimary}>
-                {t("mobile.labour.from")}
+                {t("mobile.labour.appliesFrom")}
               </HumText>
               {picking ? (
                 <>
