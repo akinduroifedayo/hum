@@ -1,3 +1,4 @@
+import { lookup } from "node:dns/promises";
 import { serve } from "@hono/node-server";
 import { nodeLabelFonts } from "@hum/labels/node-fonts";
 import pg from "pg";
@@ -26,6 +27,7 @@ import { createFlagsService } from "./flags.ts";
 import { createLabelsService } from "./labels.ts";
 import { createLabourService } from "./labour.ts";
 import { createLocationsService } from "./locations.ts";
+import { createMailDispatcher } from "./mail-dispatch.ts";
 import { createMediaService } from "./media.ts";
 import { createMetersService } from "./meters.ts";
 import {
@@ -34,6 +36,7 @@ import {
   processNameplateProofs,
 } from "./nameplate.ts";
 import { createNotificationsService } from "./notification-inbox.ts";
+import { createNotificationMailer, mayEmail } from "./notification-mail.ts";
 import { createNotificationSettingsService } from "./notification-settings.ts";
 import { dispatchEvents, pruneNotifications } from "./notifications.ts";
 import { createPeopleService } from "./people.ts";
@@ -42,6 +45,7 @@ import { createHttpRelayClient, createPushService } from "./push.ts";
 import { createRequestSuggestions } from "./request-suggestions.ts";
 import { createRequestsService } from "./requests.ts";
 import { createSitesService } from "./sites.ts";
+import { createSmtpSender } from "./smtp-test.ts";
 import { createSyncService } from "./sync.ts";
 import { createTimeSheetExports } from "./time-sheet-exports.ts";
 import { createWeekDrafts } from "./week-draft.ts";
@@ -144,6 +148,32 @@ if (relayUrl && !relayKey)
     "HUM_PUSH_RELAY_URL is set without HUM_PUSH_RELAY_KEY: no pushes.",
   );
 const notifications = createNotificationsService({ pool });
+
+// Email (#413, Notifications rule 8) goes through each site's own mail
+// service (#684), whose password and queued messages are sealed with
+// `HUM_MAIL_SECRET_KEY` (32 bytes in base64). Without the key nothing is
+// queued or sent. Without `HUM_PUBLIC_URL` no notification email is queued
+// either: its one job is the Open in Hum button, and Hum has no address to
+// give it.
+let mailSecretKey: Buffer | null = null;
+if (process.env.HUM_MAIL_SECRET_KEY) {
+  mailSecretKey = Buffer.from(process.env.HUM_MAIL_SECRET_KEY, "base64");
+  if (mailSecretKey.length !== 32) {
+    console.error("HUM_MAIL_SECRET_KEY must be 32 bytes in base64");
+    await pool.end();
+    process.exit(1);
+  }
+}
+const notificationMailer =
+  mailSecretKey && publicUrl
+    ? createNotificationMailer({ secretKey: mailSecretKey, publicUrl })
+    : null;
+if (mailSecretKey && !publicUrl)
+  console.error(
+    "HUM_MAIL_SECRET_KEY is set without HUM_PUBLIC_URL: no notification emails.",
+  );
+// The SMTP sender connects only to the address resolved here, once.
+const mailTarget = async (host: string) => (await lookup(host)).address;
 const push =
   aiConfig.install === "self_host"
     ? createPushService({ pool, notifications, relay })
@@ -287,7 +317,9 @@ const dispatchNotifications = async () => {
   if (!services || dispatching) return;
   dispatching = true;
   try {
-    const candidates = await dispatchEvents(pool);
+    const candidates = await dispatchEvents(pool, {
+      mailer: notificationMailer,
+    });
     // Off the dispatch loop, so a slow relay never holds up the inbox. A
     // push lost to a crash here is still in the inbox (at most once).
     if (push && candidates.length > 0)
@@ -312,6 +344,35 @@ const notificationPrune = services
   ? setInterval(pruneOld, 24 * 60 * 60 * 1000).unref()
   : undefined;
 void pruneOld();
+
+// Queued mail goes out every few seconds; each send asks again whether the
+// person may still read the record and still wants the email (`mayEmail`).
+// Failures stay on their delivery row for retry. Log no message or payload.
+const mail =
+  services && mailSecretKey
+    ? createMailDispatcher({
+        pool,
+        secretKey: mailSecretKey,
+        maySend: mayEmail,
+        send: createSmtpSender(mailTarget),
+      })
+    : null;
+let sendingMail = false;
+const sendMail = async () => {
+  if (!mail || sendingMail) return;
+  sendingMail = true;
+  try {
+    await mail.dispatch();
+  } catch (err) {
+    console.error(
+      "could not send queued mail:",
+      err instanceof Error ? err.message : err,
+    );
+  } finally {
+    sendingMail = false;
+  }
+};
+const mailDispatch = mail ? setInterval(sendMail, 5000).unref() : undefined;
 
 const server = serve(
   {
@@ -340,6 +401,7 @@ function shutdown() {
   clearInterval(pmSweep);
   clearInterval(notificationDispatch);
   clearInterval(notificationPrune);
+  clearInterval(mailDispatch);
   server.close(() => {
     pool.end().finally(() => process.exit(0));
   });
