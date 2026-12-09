@@ -217,7 +217,7 @@ export function TimeWorkedStrip({
               <li key={entry.reviewId} className="wo-time-late-row">
                 <span>{words.lateTimeRow(entry.name, entry.detail)}</span>
                 <span className="wo-pill is-amber">
-                  <Icon id="timer" size={14} />
+                  <Icon id="warning" size={14} />
                   {entry.statusText}
                 </span>
               </li>

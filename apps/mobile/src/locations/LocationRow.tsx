@@ -10,19 +10,18 @@ import {
 } from "react-native";
 import { assetCopy } from "../assets/copy.ts";
 import { Icon, type IconName } from "../shell/icons";
-import { screenMargin } from "../shell/layout.ts";
+import { pill as barPill, screenMargin } from "../shell/layout.ts";
 import { toneColors } from "../shell/parts";
 import { HumText, Press, useShell } from "../shell/ui";
 import { locations, rowPill } from "./copy.ts";
 import type { Pill, Row } from "./view.ts";
 
-const rowPillIcons = {
-  amber: "clock",
-  focus: "upload",
+// Amber and focus show the bar pill's dot (DESIGN.md: dot = sync and
+// progress); a neutral pill names its own icon.
+const rowPillIcons: Partial<Record<Pill["tone"], IconName>> = {
   redline: "alert",
   clear: "check",
-  slate: "info",
-} satisfies Record<Pill["tone"], IconName>;
+};
 
 export function RowPill({
   pill,
@@ -37,9 +36,14 @@ export function RowPill({
 }) {
   const { colors } = useShell();
   const c = toneColors(colors, pill.tone);
+  const name = icon ?? rowPillIcons[pill.tone];
   const label = (
     <View style={[styles.rowPill, { backgroundColor: c.bg }, style]}>
-      <Icon name={icon ?? rowPillIcons[pill.tone]} size={14} color={c.text} />
+      {name ? (
+        <Icon name={name} size={14} color={c.text} />
+      ) : (
+        <View style={[styles.rowPillDot, { backgroundColor: c.dot }]} />
+      )}
       <HumText type="meta" color={c.text} style={styles.strong}>
         {pill.label}
       </HumText>
@@ -221,5 +225,10 @@ const styles = StyleSheet.create({
     minHeight: 22,
     paddingHorizontal: spacing.sm,
     borderRadius: radius.status,
+  },
+  rowPillDot: {
+    width: barPill.dot,
+    height: barPill.dot,
+    borderRadius: radius.pill,
   },
 });
