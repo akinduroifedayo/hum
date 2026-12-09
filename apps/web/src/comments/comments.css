@@ -103,15 +103,10 @@
 }
 .comment-compose textarea {
   width: 100%;
-  box-sizing: border-box;
+  height: auto;
   min-height: 72px;
+  padding-block: var(--space-sm);
   resize: vertical;
-  background: var(--bg-sheet);
-  color: var(--text-primary);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  padding: var(--space-sm);
-  font: inherit;
 }
 .comment-compose-message textarea {
   border-color: var(--text-primary);

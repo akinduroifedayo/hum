@@ -391,7 +391,7 @@ function RetireDialog(props: DialogProps) {
           {plan.children.length > 0 ? (
             <>
               <section className="asset-retire-children">
-                <h3 className="at-label">
+                <h3 className="hum-label">
                   {words.itsChildren(plan.children.length)}
                 </h3>
                 <ul>
@@ -404,7 +404,7 @@ function RetireDialog(props: DialogProps) {
                 </ul>
               </section>
               <fieldset className="asset-choices" disabled={busy}>
-                <legend className="at-label">{words.childrenChoice}</legend>
+                <legend className="hum-label">{words.childrenChoice}</legend>
                 <label
                   className={`asset-choice${children === "move_up" ? " is-chosen" : ""}`}
                 >

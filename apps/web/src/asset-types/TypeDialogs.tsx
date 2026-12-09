@@ -15,14 +15,7 @@ import {
   fieldKindLabels,
   fieldKinds,
 } from "@hum/session";
-import {
-  type FormEvent,
-  type ReactNode,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { assetTypesCopy as words } from "../asset-types-copy.ts";
 import {
   completeAnswers,
@@ -38,6 +31,7 @@ import {
   serverDraftProblem,
   sortTypes,
 } from "../asset-types-model.ts";
+import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 import type { IconId } from "../shell-model.ts";
 import { Drawing } from "./Drawing.tsx";
@@ -152,10 +146,7 @@ export function Modal({
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const introId = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useModalDialog(ref);
   return (
     <dialog
       ref={ref}
@@ -163,6 +154,8 @@ export function Modal({
       aria-labelledby={titleId}
       aria-describedby={introId}
       onCancel={(e) => {
+        // A Modal opened over another dialog closes alone.
+        e.stopPropagation();
         e.preventDefault();
         if (!busy) onClose();
       }}
@@ -292,7 +285,7 @@ export function Row({
     .join(" ");
   return (
     <div className="at-row-field">
-      <label className={hideLabel ? "sr-only" : "at-label"} htmlFor={id}>
+      <label className={hideLabel ? "sr-only" : "hum-label"} htmlFor={id}>
         {label}
       </label>
       {children({
@@ -371,7 +364,7 @@ function DrawingPicker({
   const name = useId();
   return (
     <fieldset className="at-drawings" disabled={disabled}>
-      <legend className="at-label at-drawings-legend">
+      <legend className="hum-label at-drawings-legend">
         {words.drawing}
         <span className="at-help">
           {words.drawingsAvailable(assetTypeDrawings.length)}
@@ -809,7 +802,7 @@ function FieldDialog({
             </Row>
           ) : (
             <fieldset className="at-kinds" disabled={busy}>
-              <legend className="at-label">{words.fieldType}</legend>
+              <legend className="hum-label">{words.fieldType}</legend>
               <div className="at-kind-options">
                 {fieldKinds.map((k) => (
                   <label
@@ -853,7 +846,7 @@ function FieldDialog({
           ) : null}
           {draft.kind === "choice" && optionRows ? (
             <fieldset className="at-options" disabled={busy}>
-              <legend className="at-label">{words.choicesEdit}</legend>
+              <legend className="hum-label">{words.choicesEdit}</legend>
               <ol id={ids.choices} tabIndex={-1}>
                 {draft.options.map((o, i) => (
                   <li key={o.key}>
@@ -1096,7 +1089,7 @@ export function CriticalityInstrument({
     return (
       <fieldset key={q} className="at-question" disabled={busy}>
         <legend className="at-question-legend">
-          <span className="at-label">{criticalityLabels[q]}</span>
+          <span className="hum-label">{criticalityLabels[q]}</span>
           {summary?.setBy === q ? (
             <span className="at-tag">{words.levelSetsTag}</span>
           ) : null}

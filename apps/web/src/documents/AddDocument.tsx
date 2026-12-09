@@ -3,7 +3,7 @@ import {
   MAX_DOCUMENT_TITLE,
   titleFromFileName,
 } from "@hum/session";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { DocumentsFailure } from "../documents-api.ts";
 import { words } from "../documents-copy.ts";
 import {
@@ -15,6 +15,7 @@ import {
   type UploadPorts,
   uploadFile,
 } from "../documents-model.ts";
+import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
 
 type Phase =
@@ -65,15 +66,7 @@ export function AddDocument({
     value: PreparedFile;
   } | null>(null);
 
-  useEffect(() => {
-    const dialog = ref.current;
-    const returnTo =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    if (dialog && !dialog.open) dialog.showModal();
-    return () => returnTo?.focus();
-  }, []);
+  useModalDialog(ref);
 
   const sending = phase.kind === "sending";
   const tooLarge = file !== null && isTooLarge(file.size, cap);

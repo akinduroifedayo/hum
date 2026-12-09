@@ -603,11 +603,12 @@ function TargetsPage({
 
 /** Asked before leaving Priority with unsaved changes. */
 export function LeaveDialog({
-  siteName,
+  intro,
   onStay,
   onLeave,
 }: {
-  siteName: string;
+  /** Names the page being left and its site (leave-guard.ts `leaveIntro`). */
+  intro: string;
   onStay: () => void;
   onLeave: () => void;
 }) {
@@ -615,7 +616,7 @@ export function LeaveDialog({
     <Modal
       width={480}
       title={words.leaveTitle}
-      intro={words.leaveIntro(siteName)}
+      intro={intro}
       busy={false}
       onClose={onStay}
       onSubmit={(e) => {

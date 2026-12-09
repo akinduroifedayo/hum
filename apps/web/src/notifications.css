@@ -697,8 +697,6 @@
 }
 .notif-settings .notif-push-dialog-title {
   margin: 0;
-  font-size: var(--dialog-title-size);
-  font-weight: 600;
 }
 .notif-push-dialog-body {
   margin: var(--space-md) 0 0;
