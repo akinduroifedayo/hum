@@ -101,7 +101,7 @@ import {
   TriagePage,
 } from "../requests/TriagePage.tsx";
 import { Icon } from "../shell/Icon.tsx";
-import { LoadFailed, TryAgain } from "../shell/States.tsx";
+import { LoadFailed, OfflineNote, TryAgain } from "../shell/States.tsx";
 import type { ToastAction } from "../shell/Toast.tsx";
 import type { Layout } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
@@ -1927,7 +1927,9 @@ function WorkOrderList({
         </div>
       ) : (
         <div className="wo-table-wrap">
-          {list.kind === "failed" ? (
+          {list.kind === "failed" && !online ? (
+            <OfflineNote body={words.listOfflineBody} />
+          ) : list.kind === "failed" ? (
             <div className="wo-note" role="status">
               <Icon id="alert" size={16} />
               <p>{words.loadFailedTitle}</p>

@@ -231,6 +231,7 @@ export const workOrdersCopy = {
     t("web.work-orders-copy.workOrdersCopy.openFailedBody", { code }),
   openOfflineBody: (code: string) =>
     t("web.work-orders-copy.workOrdersCopy.openOfflineBody", { code }),
+  listOfflineBody: t("web.work-orders-copy.workOrdersCopy.listOfflineBody"),
   lastTried: (time: string) =>
     t("web.work-orders-copy.workOrdersCopy.lastTried", { time }),
   thisWorkOrder: t("web.work-orders-copy.workOrdersCopy.thisWorkOrder"),

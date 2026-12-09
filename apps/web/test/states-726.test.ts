@@ -182,6 +182,17 @@ describe("Error: every listed site shows its load error through LoadFailed (#726
     const call = page.slice(page.indexOf("<OpenFailed"));
     assert.match(call.slice(0, call.indexOf("/>")), /offline=\{!online\}/);
   });
+
+  it("Work orders: a list refresh that failed offline keeps the rows under the offline note, no Try again", () => {
+    const page = read("work-orders/WorkOrdersPage.tsx");
+    const at = page.indexOf('<div className="wo-table-wrap">');
+    const note = page.slice(at, page.indexOf("<table", at));
+    assert.match(
+      note,
+      /list\.kind === "failed" && !online \? \(\s*<OfflineNote body=\{words\.listOfflineBody\} \/>/,
+    );
+    assert.equal(note.match(/<TryAgain\b/g)?.length, 1);
+  });
 });
 
 describe("Other blocks (#726 #732)", () => {

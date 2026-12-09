@@ -4285,6 +4285,8 @@ export const web = {
     "Hum didn’t answer, and this computer has nothing saved for {code} yet. Work orders you’ve opened before still open.",
   "web.work-orders-copy.workOrdersCopy.openOfflineBody":
     "Connect to Hum to load {code}.",
+  "web.work-orders-copy.workOrdersCopy.listOfflineBody":
+    "This is the list as Hum last sent it. It updates when you reconnect.",
   "web.work-orders-copy.workOrdersCopy.lastTried": "Last tried {time}",
   "web.work-orders-copy.workOrdersCopy.thisWorkOrder": "this work order",
   "web.work-orders-copy.workOrdersCopy.noConnectionBanner":
