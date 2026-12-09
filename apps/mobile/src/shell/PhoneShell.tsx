@@ -191,7 +191,7 @@ function InboxBar({
     title: null,
     inset: screenMargin * 2,
     sync,
-    trailing: 0,
+    trailing: false,
   });
   return (
     <View

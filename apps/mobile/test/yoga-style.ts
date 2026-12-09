@@ -163,6 +163,7 @@ function apply(node: Node, style: Style) {
       else if (key === "flexShrink") node.setFlexShrink(n);
       else if (key === "left") node.setPosition(Edge.Left, n);
       else if (key === "top") node.setPosition(Edge.Top, n);
+      else if (key === "borderWidth") node.setBorder(Edge.All, n);
       else assert.fail(`yoga-style: no Yoga mapping for ${key}`);
     }
   }
@@ -183,6 +184,33 @@ export function box(style: Style = {}, children: Node[] = []): Node {
 const GLYPH = 0.5;
 const LEADING = 1.2;
 
+/**
+ * Glyph advances in em that aren't uniform, near Geist's and Geist Mono's:
+ * W and M about 0.9em, i and l about a quarter. Wide (CJK) glyphs are 1em
+ * in either face. A width estimate at a flat ratio falls short of words
+ * like `MWM-WMW-MWM` or a translated sync word; measured text doesn't.
+ */
+const proportional: Record<string, number> = {
+  W: 0.95,
+  M: 0.85,
+  m: 0.8,
+  w: 0.75,
+  " ": 0.28,
+  "-": 0.4,
+  ".": 0.27,
+  "·": 0.27,
+};
+for (const glyph of "iljI|'!,:;") proportional[glyph] = 0.25;
+for (const glyph of "frt") proportional[glyph] = 0.36;
+export function advance(glyph: string, mono = false): number {
+  if ((glyph.codePointAt(0) ?? 0) > 0x2e7f) return 1;
+  if (mono) return 0.6;
+  return (
+    proportional[glyph] ??
+    (/[A-Z]/.test(glyph) ? 0.66 : /[0-9]/.test(glyph) ? 0.56 : 0.52)
+  );
+}
+
 export interface Text {
   node: Node;
   /** One line's height: where the glyphs sit from the box's top. */
@@ -201,13 +229,27 @@ export function text(
   style: Style,
   {
     chars,
+    said,
+    mono = false,
     size,
     scale,
     lines,
-  }: { chars: number; size: number; scale: number; lines?: 1 },
+  }: {
+    size: number;
+    scale: number;
+    lines?: 1;
+    mono?: boolean;
+  } & (
+    | { chars: number; said?: undefined }
+    | { chars?: undefined; said: string }
+  ),
 ): Text {
   const node = box(style);
-  const natural = chars * size * GLYPH * scale;
+  const ems =
+    said === undefined
+      ? (chars ?? 0) * GLYPH
+      : [...said].reduce((sum, glyph) => sum + advance(glyph, mono), 0);
+  const natural = ems * size * scale;
   const line = size * LEADING * scale;
   node.setMeasureFunc((width, mode) => {
     const fits = mode === MeasureMode.Undefined || natural <= width;

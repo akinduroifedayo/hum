@@ -9,12 +9,6 @@ import { bar } from "./copy.ts";
  */
 export type BackStep = "parent" | "back" | "chevron";
 
-/**
- * Words not yet measured are budgeted this much wider than their estimate,
- * so the frame drawn before onLayout never pushes the bar's end off it.
- */
-export const unmeasured = 1.25;
-
 /** The frosted pill around a label `label` wide; the round chevron for null. */
 export function backPillWidth(label: number | null) {
   return label === null

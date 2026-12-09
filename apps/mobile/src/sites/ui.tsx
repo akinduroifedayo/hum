@@ -20,26 +20,18 @@ import { Icon, type IconName } from "../shell/icons";
 import {
   androidTopBar,
   backBar,
-  backLabelWidth,
   barText,
-  barTitleWidth,
   chevronOnly,
   frostedBack,
   largeTextScale,
   screenBarPillLayout,
-  screenMargin,
-  syncPillWidth,
+  syncPillChrome,
   touchTarget,
 } from "../shell/layout.ts";
-import { BarPill } from "../shell/parts";
+import { BarPill, BarText } from "../shell/parts";
 import { syncPill } from "../shell/sync.ts";
 import { HumText, Press, useShell, useShellStatus } from "../shell/ui";
-import {
-  type BackStep,
-  backBarFit,
-  backFace,
-  unmeasured,
-} from "./back-step.ts";
+import { type BackStep, backBarFit, backFace } from "./back-step.ts";
 import { bar, noConnection } from "./copy.ts";
 
 export function BarButton({
@@ -158,19 +150,23 @@ export function BackControl({
   );
 }
 
-type Measured = "bar" | "trailing" | "parent" | "back" | "title";
-
 /**
  * The iOS back pill's step and the sync pill's fit for one bar (#717), from
  * what the bar measures (`backBarFit`): put `onBar` on the bar row (whose
  * horizontal padding is `inset`), `onTrailing` on a view around the control
- * after the sync pill (More, an action), and `measure` anywhere in the row;
- * hand `step` to `BackControl` and `pill` to `BarPill`. The bar must be laid
- * out as back, title (or a fill), then an end slot of the sync pill and the
- * trailing control. `title` is the title as the bar shows it, or null; `lead`
- * and `endMin` are the leading and end slots' minimum widths; `trailing` is
- * the trailing control's width until it is measured (0 for none). Before
- * onLayout it budgets every word wide, so the first frame stays on the bar.
+ * after the sync pill (More, an action; `trailing` says whether there is
+ * one), and `measure` anywhere in the row; hand `step` to `BackControl` and
+ * `pill` to `BarPill`. The bar must be laid out as back, title (or a fill),
+ * then an end slot of the sync pill and the trailing control. `title` is the
+ * title as the bar shows it, or null; `lead` and `endMin` are the leading and
+ * end slots' minimum widths.
+ *
+ * No step is chosen from a guess. Every word the fit reads (the parent's
+ * name, `Back`, the title, the pill with and without its suffix) is measured
+ * in hidden text, keyed by the words and the text size, so a new parent or a
+ * translated pill measures afresh. Until all of them are measured for the
+ * current words, the bar draws its always-safe form: the chevron alone and
+ * the pill's state word. VoiceOver says Back to the parent on every frame.
  * `pill` is null on Android, whose bars keep their own fit.
  */
 export function useBackStep({
@@ -187,19 +183,12 @@ export function useBackStep({
   inset: number;
   /** The sync pill's words, with and without the suffix; null for none. */
   sync: { label: string; word: string } | null;
-  trailing: number;
+  trailing: boolean;
   lead?: number;
   endMin?: number;
 }) {
   const { colors, platform, fontScale } = useShell();
-  const safeWidth = useSafeWidth();
-  const [seen, setSeen] = useState<Partial<Record<Measured, number>>>({});
-  const on =
-    (key: Measured, less = 0) =>
-    (event: LayoutChangeEvent) => {
-      const width = event.nativeEvent.layout.width - less;
-      setSeen((old) => (old[key] === width ? old : { ...old, [key]: width }));
-    };
+  const [seen, setSeen] = useState<Readonly<Record<string, number>>>({});
   if (platform !== "ios" || parent === undefined)
     return {
       step: "parent" as BackStep,
@@ -208,25 +197,69 @@ export function useBackStep({
       onTrailing: undefined,
       measure: null,
     };
-  const fit = backBarFit({
-    bar: seen.bar ?? safeWidth - screenMargin * 2,
-    title:
-      title === null ? 0 : (seen.title ?? barTitleWidth(title) * unmeasured),
-    parent: seen.parent ?? backLabelWidth(parent) * unmeasured,
-    back: seen.back ?? backLabelWidth(bar.back) * unmeasured,
-    pill: sync
-      ? {
-          full: syncPillWidth(platform, fontScale, sync.label),
-          word: syncPillWidth(platform, fontScale, sync.word),
-        }
-      : { full: 0, word: 0 },
-    trailing: seen.trailing ?? trailing,
-    endMin,
-    lead,
-    alone: chevronOnly(platform, fontScale),
-  });
-  // The words at their natural width, unseen and unread: what each step
-  // would draw, so the step can go back up when room returns.
+  const on =
+    (key: string, less = 0) =>
+    (event: LayoutChangeEvent) => {
+      const width = event.nativeEvent.layout.width - less;
+      setSeen((old) => (old[key] === width ? old : { ...old, [key]: width }));
+    };
+  // Words are keyed by what they say and the size they're drawn at.
+  const words = (slot: string, said: string) =>
+    `${slot}\u0000${fontScale}\u0000${said}`;
+  const keys = {
+    parent: words("parent", parent),
+    back: words("back", bar.back),
+    title: title === null ? null : words("title", title),
+    full: sync ? words("pill", sync.label) : null,
+    word: sync ? words("pill", sync.word) : null,
+  };
+  const width = (key: string | null) =>
+    key === null ? 0 : (seen[key] ?? Number.NaN);
+  const chrome = syncPillChrome(platform, fontScale);
+  const measured = {
+    bar: seen.bar ?? Number.NaN,
+    trailing: trailing ? (seen.trailing ?? Number.NaN) : 0,
+    parent: width(keys.parent),
+    back: width(keys.back),
+    title: width(keys.title),
+    full: sync ? chrome + width(keys.full) : 0,
+    word: sync ? chrome + width(keys.word) : 0,
+  };
+  const fit = Object.values(measured).some(Number.isNaN)
+    ? { step: "chevron" as const, pill: "word" as const }
+    : backBarFit({
+        bar: measured.bar,
+        title: measured.title,
+        parent: measured.parent,
+        back: measured.back,
+        pill: { full: measured.full, word: measured.word },
+        trailing: measured.trailing,
+        endMin,
+        lead,
+        alone: chevronOnly(platform, fontScale),
+      });
+  // The words at their natural width, unseen and unread. Each is keyed by
+  // its words, so a change mounts it afresh and it reports its width.
+  const label = (key: string, said: string) => (
+    <HumText
+      key={key}
+      type="body-large"
+      color={colors.textPrimary}
+      maxScale={barText.maxScale.ios}
+      onLayout={on(key)}
+    >
+      {said}
+    </HumText>
+  );
+  const pillWords = (key: string | null, said: string | undefined) =>
+    key === null || said === undefined ? null : (
+      <View key={key} onLayout={on(key)}>
+        {/* i18n-ignore: "pill" names a bar label style, not words */}
+        <BarText label="pill" color={colors.textPrimary}>
+          {said}
+        </BarText>
+      </View>
+    );
   const measure = (
     <View
       style={styles.measure}
@@ -234,32 +267,21 @@ export function useBackStep({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <HumText
-        type="body-large"
-        color={colors.textPrimary}
-        maxScale={barText.maxScale.ios}
-        onLayout={on("parent")}
-      >
-        {parent}
-      </HumText>
-      <HumText
-        type="body-large"
-        color={colors.textPrimary}
-        maxScale={barText.maxScale.ios}
-        onLayout={on("back")}
-      >
-        {bar.back}
-      </HumText>
-      {title === null ? null : (
+      {label(keys.parent, parent)}
+      {label(keys.back, bar.back)}
+      {keys.title === null || title === null ? null : (
         <HumText
+          key={keys.title}
           type="title-section"
           color={colors.textPrimary}
           maxScale={1}
-          onLayout={on("title")}
+          onLayout={on(keys.title)}
         >
           {title}
         </HumText>
       )}
+      {pillWords(keys.full, sync?.label)}
+      {keys.word === keys.full ? null : pillWords(keys.word, sync?.word)}
     </View>
   );
   return {
@@ -432,11 +454,7 @@ function Bar({
     title: shown,
     inset: spacing.lg * 2, // styles.iosBar's padding
     sync: layout ? syncPill(status.sync) : null,
-    trailing: action
-      ? (layout?.action ?? touchTarget.ios.size)
-      : trailing
-        ? touchTarget.ios.size
-        : 0,
+    trailing: Boolean(action ?? trailing),
     lead: backBar.lead.minWidth,
     endMin: backBar.side.minWidth,
   });

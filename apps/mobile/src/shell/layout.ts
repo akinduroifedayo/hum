@@ -176,6 +176,14 @@ const monoWidth = (chars: number, size: number, scale: number) =>
 /** `word` shows the pill's state word alone: `Uploading` for `Uploading · 0 of 2`. */
 export type PillFit = "full" | "word";
 
+/** The sync pill around its words: padding, the dot and the gap after it. */
+export function syncPillChrome(platform: NativePlatform, fontScale: number) {
+  return (
+    pill.padX * 2 + pill.dot + pill.gap * barScale(platform, "pill", fontScale)
+  );
+}
+
+/** The sync pill's width before its words are measured: an estimate. */
 export function syncPillWidth(
   platform: NativePlatform,
   fontScale: number,
@@ -183,9 +191,7 @@ export function syncPillWidth(
 ) {
   const scale = barScale(platform, "pill", fontScale);
   return (
-    pill.padX * 2 +
-    pill.dot +
-    pill.gap * scale +
+    syncPillChrome(platform, fontScale) +
     monoWidth(label.length, nativeType[platform].meta.size, scale)
   );
 }

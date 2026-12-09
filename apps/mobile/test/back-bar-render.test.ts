@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { nativeType } from "@hum/tokens";
 import type { SyncState } from "../src/shell/sync.ts";
+import { syncPill } from "../src/shell/sync.ts";
 import { bar } from "../src/sites/copy.ts";
-import { type Drawn, h, render, type World } from "./render-bar.ts";
-import { frame } from "./yoga-style.ts";
+import { type Drawn, h, mount, render, type World } from "./render-bar.ts";
+import { advance, frame } from "./yoga-style.ts";
 
 // #717 round 3: the iPhone back pill in the bars as they render, hooks and
 // all (render-bar.ts), laid out by Yoga with the shipped stylesheets.
@@ -20,12 +22,13 @@ const world: World = {
 const EDGE = { start: 16, end: 375 - 16 };
 const noop = () => {};
 
+const levelProps = (back: string) => () => ({
+  back,
+  onBack: noop,
+  onActions: noop,
+});
 const levelBar = (back: string, w = world) =>
-  render(w, "locations/AssetsTab.tsx", "LevelBar", () => ({
-    back,
-    onBack: noop,
-    onActions: noop,
-  }));
+  render(w, "locations/AssetsTab.tsx", "LevelBar", levelProps(back));
 const inboxBar = (back: string, w = world) =>
   render(w, "shell/PhoneShell.tsx", "InboxBar", () => ({
     back,
@@ -130,6 +133,100 @@ describe("the iPhone back pill as the bars render (#717 round 3)", () => {
     assert.notEqual(shownBack(first), "Mechanical Services Area");
     const back = one(first, "BackControl").node;
     const press = first.parts.find(
+      (p) => p.type === "Press" && p.node === back,
+    );
+    assert.equal(press?.props.label, bar.backTo("Mechanical Services Area"));
+  });
+});
+
+// #717 round 4: no step from a guess. Text here is as wide as its glyphs
+// (`advance`), so a flat-ratio estimate falls short of wide words, and a
+// bar kept mounted across levels must not reuse the last parent's width.
+
+/** A sync pill in another language, its word twice `Uploading`'s width. */
+const translated = (() => {
+  const word = "アップロードしています";
+  const label = `${word} · 0 / 2`;
+  return { ...syncPill(UPLOADING), word, label, spokenLabel: label };
+})();
+
+/** The bar's title as drawn, and the width its words want. */
+function title(d: Drawn) {
+  const part = d.parts.find(
+    (p) => p.type === "HumText" && p.props.accessibilityRole === "header",
+  );
+  if (!part) return null;
+  const said = (part.props.children as unknown[]).join("");
+  const ems = [...said].reduce((sum, g) => sum + advance(g), 0);
+  return {
+    width: frame(part.node).width,
+    natural: ems * nativeType.ios["title-section"].size,
+  };
+}
+
+/** Every frame's controls past the bar, and titles cut beside a label. */
+function everyFrame(label: string, frames: Drawn[]) {
+  const out: string[] = [];
+  for (const [i, d] of frames.entries()) {
+    for (const o of outside(d)) out.push(`${label}, frame ${i}: ${o}`);
+    const t = title(d);
+    if (t && t.width < t.natural - 0.5 && shownBack(d) !== null)
+      out.push(
+        `${label}, frame ${i}: title cut to ${t.width} of ${t.natural} beside ${shownBack(d)}`,
+      );
+  }
+  return out;
+}
+
+describe("the iPhone back pill never steps from a guess (#717 round 4)", () => {
+  it("keeps a wide-glyph parent's bar inside on every frame", () => {
+    const out: string[] = [];
+    for (const [name, draw] of Object.entries(bars))
+      out.push(...everyFrame(name, draw("MWM-WMW-MWM")));
+    assert.deepEqual(out, []);
+    const settled = levelBar("MWM-WMW-MWM").at(-1) as Drawn;
+    assert.notEqual(shownBack(settled), null, "steps back up once measured");
+  });
+
+  it("never cuts a wide title while the back label shows", () => {
+    const frames = screenBar("Shop", "WWWWWWW");
+    assert.deepEqual(everyFrame("Shop beside WWWWWWW", frames), []);
+    // Seven Ws want more than the bar has even beside the chevron, so the
+    // pill settles there and the title, last to give way, is cut.
+    assert.equal(shownBack(frames.at(-1) as Drawn), null);
+  });
+
+  it("measures a long translated sync word rather than guessing it", () => {
+    const w: World = { ...world, pill: translated };
+    const out: string[] = [];
+    for (const back of ["Main Pump Bay", "Plant", "Mechanical Services Area"]) {
+      out.push(...everyFrame(`asset level bar, ${back}`, levelBar(back, w)));
+      out.push(
+        ...everyFrame(
+          `inbox bar, ${back}`,
+          render(w, "shell/PhoneShell.tsx", "InboxBar", () => ({
+            back,
+            background: "#fff",
+            onBack: noop,
+            pill: translated,
+          })),
+        ),
+      );
+      out.push(
+        ...everyFrame(`screen bar, ${back}`, screenBar(back, "Alerts", w)),
+      );
+    }
+    assert.deepEqual(out, []);
+  });
+
+  it("re-measures when the same bar moves to another level", () => {
+    const kept = mount(world, "locations/AssetsTab.tsx", "LevelBar");
+    const plant = kept.show(levelProps("Plant"));
+    assert.equal(shownBack(plant.at(-1) as Drawn), "Plant");
+    const next = kept.show(levelProps("Mechanical Services Area"));
+    assert.deepEqual(everyFrame("Plant → Mechanical Services Area", next), []);
+    const back = one(next[0] as Drawn, "BackControl").node;
+    const press = (next[0] as Drawn).parts.find(
       (p) => p.type === "Press" && p.node === back,
     );
     assert.equal(press?.props.label, bar.backTo("Mechanical Services Area"));

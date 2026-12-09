@@ -75,7 +75,6 @@ import { useBack } from "../shell/back-handler.ts";
 import { Icon } from "../shell/icons";
 import {
   backBar,
-  frostedBack,
   iconBarLayout,
   largeTextScale,
   screenMargin,
@@ -1237,7 +1236,7 @@ function LevelBar({
     title: null,
     inset: 0,
     sync,
-    trailing: onActions ? frostedBack.height : 0,
+    trailing: onActions !== undefined,
   });
   return (
     <View style={styles.header}>

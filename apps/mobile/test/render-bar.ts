@@ -4,7 +4,7 @@ import * as tokens from "@hum/tokens";
 import ts from "typescript";
 import type { Node } from "yoga-layout";
 import * as layout from "../src/shell/layout.ts";
-import { type SyncState, syncPill } from "../src/shell/sync.ts";
+import { type SyncPill, type SyncState, syncPill } from "../src/shell/sync.ts";
 import * as backStep from "../src/sites/back-step.ts";
 import { bar } from "../src/sites/copy.ts";
 import { box, flat, type Style, stylesOf, text } from "./yoga-style.ts";
@@ -16,8 +16,9 @@ import { box, flat, type Style, stylesOf, text } from "./yoga-style.ts";
 // renders again with the state they set: frame 0 is what the phone draws
 // before any onLayout, the last frame what it settles on.
 //
-// Leaves it can't draw: `Icon` is a square, `BarPill` is `syncPillWidth`
-// wide (the width the layout code budgets for it), text is 0.5em a glyph.
+// Leaves it can't draw: `Icon` is a square, and text is as wide as
+// `advance` in yoga-style.ts makes it: glyph by glyph, not uniform, so a
+// guess at a flat ratio can fall short where measured text can't.
 
 const element = Symbol("element");
 interface Element {
@@ -57,6 +58,8 @@ export interface World {
   fontScale: number;
   width: number;
   sync: SyncState;
+  /** The pill's words in another language, in place of `sync`'s. */
+  pill?: SyncPill;
 }
 
 /** One render's hooks: state kept across renders, in call order. */
@@ -78,6 +81,7 @@ const files = [
   "sites/ui.tsx",
   "locations/AssetsTab.tsx",
   "shell/PhoneShell.tsx",
+  "shell/parts.tsx",
 ];
 
 function compiler(world: World, hooks: Hooks) {
@@ -100,7 +104,8 @@ function compiler(world: World, hooks: Hooks) {
     ...layout,
     ...backStep,
     bar,
-    syncPill,
+    syncPill: (state: SyncState) => world.pill ?? syncPill(state),
+    showFullLabel: undefined,
     spokenText: (s: unknown) => s,
     useState: hooks.useState,
     useShell: () => shell,
@@ -114,8 +119,10 @@ function compiler(world: World, hooks: Hooks) {
     Pressable: "Pressable",
     HumText: "HumText",
     Icon: "Icon",
-    BarPill: "BarPill",
-    StyleSheet: { absoluteFill: {}, hairlineWidth: 0.5 },
+    StyleSheet: {
+      absoluteFill: { position: "absolute", left: 0, top: 0 },
+      hairlineWidth: 0.5,
+    },
   };
   const get = (file: string, name: string): unknown => {
     const key = `${file}#${name}`;
@@ -209,64 +216,63 @@ function draw(world: World, el: unknown, parts: Drawn["parts"]): Node[] {
     const role = props.type as keyof (typeof tokens.nativeType)["ios"];
     const max = (props.maxScale as number | undefined) ?? world.fontScale;
     node = text(flat(...flatStyle(props.style)), {
-      chars: words(props.children).length,
+      said: words(props.children),
+      mono: Boolean(props.mono),
       size: tokens.nativeType[world.platform][role].size,
       scale: Math.min(world.fontScale, max),
       ...(props.lines ? { lines: 1 as const } : {}),
     }).node;
-  } else if (type === "BarPill") {
-    const p =
-      (props.pill as ReturnType<typeof syncPill> | undefined) ??
-      syncPill(world.sync);
-    node = box({
-      width: layout.syncPillWidth(
-        world.platform,
-        world.fontScale,
-        props.fit === "full" ? p.label : p.word,
-      ),
-      height: layout.pill.height,
-      flexShrink: 0,
-    });
   } else assert.fail(`render-bar: no drawing for ${String(type)}`);
   parts.push({ type, props, node, kids: inside });
   return [node];
 }
 
 /**
- * Draws `name` from `file` with `props` in a `world.width` wide screen, then
- * hands its onLayout handlers Yoga's widths and draws again, until the state
- * stops changing. Returns every frame: [0] before any onLayout.
+ * Mounts `name` from `file` in a `world.width` wide screen. Each `show`
+ * draws it with `props`, hands its onLayout handlers Yoga's widths and draws
+ * again until the state stops changing, and returns every frame: [0] before
+ * any onLayout. The mount keeps its state across shows, as a component kept
+ * on screen while its props change does.
  */
-export function render(
+export function mount(world: World, file: string, name: string) {
+  const hooks = new Hooks();
+  const get = compiler(world, hooks);
+  const named = (n: string) =>
+    get(files.find((f) => functionsOf(f).has(n)) ?? file, n);
+  return {
+    show(
+      props: (component: (name: string) => unknown) => Record<string, unknown>,
+    ): Drawn[] {
+      const frames: Drawn[] = [];
+      for (let pass = 0; pass < 8; pass++) {
+        hooks.at = 0;
+        const parts: Drawn["parts"] = [];
+        const [top] = draw(world, h(get(file, name), props(named)), parts);
+        const root = box({ width: world.width }, [top as Node]);
+        root.calculateLayout(world.width, undefined);
+        frames.push({ root, parts });
+        const before = JSON.stringify(hooks.states);
+        for (const part of parts) {
+          const onLayout = part.props.onLayout;
+          if (typeof onLayout !== "function") continue;
+          const l = part.node.getComputedLayout();
+          onLayout({
+            nativeEvent: {
+              layout: { x: l.left, y: l.top, width: l.width, height: l.height },
+            },
+          });
+        }
+        if (JSON.stringify(hooks.states) === before) return frames;
+      }
+      assert.fail(`${name}: onLayout never settled`);
+    },
+  };
+}
+
+/** `mount` and one `show`. */
+export const render = (
   world: World,
   file: string,
   name: string,
   props: (component: (name: string) => unknown) => Record<string, unknown>,
-): Drawn[] {
-  const hooks = new Hooks();
-  const get = compiler(world, hooks);
-  const frames: Drawn[] = [];
-  for (let pass = 0; pass < 6; pass++) {
-    hooks.at = 0;
-    const parts: Drawn["parts"] = [];
-    const named = (n: string) =>
-      get(files.find((f) => functionsOf(f).has(n)) ?? file, n);
-    const [top] = draw(world, h(get(file, name), props(named)), parts);
-    const root = box({ width: world.width }, [top as Node]);
-    root.calculateLayout(world.width, undefined);
-    frames.push({ root, parts });
-    const before = JSON.stringify(hooks.states);
-    for (const part of parts) {
-      const onLayout = part.props.onLayout;
-      if (typeof onLayout !== "function") continue;
-      const l = part.node.getComputedLayout();
-      onLayout({
-        nativeEvent: {
-          layout: { x: l.left, y: l.top, width: l.width, height: l.height },
-        },
-      });
-    }
-    if (JSON.stringify(hooks.states) === before) return frames;
-  }
-  assert.fail(`${name}: onLayout never settled`);
-}
+): Drawn[] => mount(world, file, name).show(props);
