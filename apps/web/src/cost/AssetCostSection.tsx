@@ -29,6 +29,8 @@ import {
 } from "../cost-model.ts";
 import type { Assets } from "../locations/useAssets.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed } from "../shell/States.tsx";
+import { statesCopy } from "../states-copy.ts";
 import {
   CostFilter,
   CostLedgerSkeleton,
@@ -68,12 +70,14 @@ export function AssetCostSection({
   asset,
   assets,
   timeZone,
+  online,
   onOpenWorkOrder,
 }: {
   costApi: CostApi;
   asset: AssetRow;
   assets: Assets;
   timeZone: string;
+  online: boolean;
   onOpenWorkOrder: (id: string) => void;
 }) {
   const headingId = useId();
@@ -270,20 +274,16 @@ export function AssetCostSection({
         </fieldset>
       </div>
       {failed ? (
-        <div className="cost-failed" role="alert">
-          <p>{words.loadFailed}</p>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={() => {
-              setCost({ kind: "loading" });
-              setLedger({ kind: "loading" });
-              setTries((n) => n + 1);
-            }}
-          >
-            {words.tryAgain}
-          </button>
-        </div>
+        <LoadFailed
+          title={words.loadFailedTitle}
+          body={online ? statesCopy.serverBody : words.loadOfflineBody}
+          offline={!online}
+          onRetry={() => {
+            setCost({ kind: "loading" });
+            setLedger({ kind: "loading" });
+            setTries((n) => n + 1);
+          }}
+        />
       ) : (
         <>
           {loading ? (
