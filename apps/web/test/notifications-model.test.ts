@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { notificationWhat, sampleSession, withRole } from "@hum/session";
+import {
+  makesNotification,
+  NOTIFICATION_EVENTS,
+  type NotificationEvent,
+  type NotificationKind,
+  notificationWhat,
+  sampleSession,
+  withRole,
+} from "@hum/session";
 import type {
   NotificationPage,
   NotificationView,
@@ -278,7 +286,7 @@ describe("Waiting for you", () => {
 });
 
 describe("opening the record", () => {
-  it("opens work orders, documents and the right flag list", () => {
+  it("opens work orders, documents, assets, flags and requests", () => {
     assert.deepEqual(recordTarget(row()), { kind: "work_order", id: "wo-1" });
     assert.deepEqual(
       recordTarget(row({ record_table: "document", record_id: "d1" })),
@@ -286,15 +294,23 @@ describe("opening the record", () => {
     );
     assert.deepEqual(
       recordTarget(
-        row({ record_table: "equipment_flag", kind: "equipment_flagged" }),
+        row({
+          record_table: "equipment_flag",
+          record_id: "f1",
+          kind: "equipment_flagged",
+        }),
       ),
-      { kind: "flags", list: "handle" },
+      { kind: "equipment_flag", id: "f1", list: "handle" },
     );
     assert.deepEqual(
       recordTarget(
-        row({ record_table: "equipment_flag", kind: "flag_handled" }),
+        row({
+          record_table: "equipment_flag",
+          record_id: "f1",
+          kind: "flag_handled",
+        }),
       ),
-      { kind: "flags", list: "yours" },
+      { kind: "equipment_flag", id: "f1", list: "yours" },
     );
     assert.deepEqual(
       recordTarget(
@@ -302,7 +318,38 @@ describe("opening the record", () => {
       ),
       { kind: "asset", id: "a1" },
     );
-    assert.equal(recordTarget(row({ record_table: "request" })), null);
+    assert.deepEqual(
+      recordTarget(
+        row({ record_table: "request", record_id: "r1", kind: "mentioned" }),
+      ),
+      { kind: "request", id: "r1" },
+    );
+  });
+
+  it("sends conflicts to the inbox and records without a screen to the list", () => {
+    assert.deepEqual(recordTarget(row({ record_table: "sync_conflict" })), {
+      kind: "conflicts",
+    });
+    for (const table of ["pm", "meter_reading", "not_a_table"]) {
+      assert.deepEqual(recordTarget(row({ record_table: table })), {
+        kind: "notifications",
+      });
+    }
+  });
+
+  it("gives every kind that makes a notification a target", () => {
+    for (const kind of Object.keys(NOTIFICATION_EVENTS) as NotificationKind[]) {
+      if (!makesNotification(kind)) continue;
+      const event: NotificationEvent = NOTIFICATION_EVENTS[kind];
+      const tables =
+        typeof event.record === "string" ? [event.record] : event.record;
+      for (const table of tables) {
+        const target = recordTarget(
+          row({ kind, record_table: table, record_id: "x1" }),
+        );
+        assert.notEqual(target.kind, "notifications", `${kind} on ${table}`);
+      }
+    }
   });
 });
 

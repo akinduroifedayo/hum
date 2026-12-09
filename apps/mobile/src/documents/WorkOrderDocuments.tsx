@@ -527,7 +527,7 @@ function ReadingRowView({
   );
 }
 
-/** `Couldn't save to this phone. Try again.`: runs the keeper again. */
+/** `Couldn’t save to this phone. Try again.`: runs the keeper again. */
 function RetryLine({ text }: { text: string }) {
   const { colors } = useShell();
   return (

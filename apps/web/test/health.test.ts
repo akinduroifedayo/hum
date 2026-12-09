@@ -41,7 +41,7 @@ describe("health state", () => {
 
     assert.equal(summary.server, "Reachable");
     assert.equal(summary.database, "Unreachable");
-    assert.match(summary.message, /can't reach the database/);
+    assert.match(summary.message, /can’t reach the database/);
     assert.match(summary.message, /ECONNREFUSED/);
   });
 

@@ -622,16 +622,46 @@ export function Shell({
   useEffect(() => {
     if (nav === "bar") setPanelOpen(false);
   }, [nav]);
+  // Which page and site an open started on, so a late flag lookup can tell
+  // the person has moved on.
+  const placeNow = useRef("");
+  placeNow.current = `${page}:${site.id}`;
+  const showNotifications = () => {
+    if (page === "notifications") return;
+    if (page !== "notification-settings") setNotificationsBack(page);
+    setPage("notifications");
+  };
   const openTarget = (target: RecordTarget) => {
-    if (target.kind === "work_order") openWorkOrder(target.id);
-    else if (target.kind === "document") setOpenDocument(target.id);
-    else if (target.kind === "asset") {
-      setPage("assets");
-      const row = assets.tree.get(target.id);
-      if (row) assets.openAsset(row);
-    } else {
-      setPage("assets");
-      openFlagList(target.list);
+    switch (target.kind) {
+      case "work_order":
+        openWorkOrder(target.id);
+        return;
+      case "document":
+        setOpenDocument(target.id);
+        return;
+      case "asset": {
+        setPage("assets");
+        const row = assets.tree.get(target.id);
+        if (row) assets.openAsset(row);
+        return;
+      }
+      case "equipment_flag":
+        openFlagById(target.id, target.list);
+        return;
+      case "request":
+        if (!workOrders?.triage || !mayHere(session, "triageRequests")) {
+          showNotifications();
+          return;
+        }
+        setRequestsOpening(target.id);
+        setPage("work-orders");
+        return;
+      case "conflicts":
+        openInbox(null);
+        return;
+      case "notifications":
+        showNotifications();
+        return;
     }
   };
   const openTargetRef = useRef(openTarget);
@@ -650,7 +680,6 @@ export function Shell({
     notifications.markRead(row);
     setPanelOpen(false);
     const target = recordTarget(row);
-    if (!target) return;
     const elsewhere =
       row.site_id !== null &&
       row.site_id !== site.id &&
@@ -793,33 +822,39 @@ export function Shell({
       },
     });
   const flagsApi = flagsProp?.api;
-  const deliveryLogSite = useRef<string | null>(null);
-  deliveryLogSite.current = settings === "delivery-log" ? site.id : null;
-  const openDeliveryLogRecord = (target: DeliveryRecordTarget) => {
-    if (target.kind === "request") {
-      if (!workOrders?.triage || !mayHere(session, "triageRequests")) return;
-      setRequestsOpening(target.id);
-      setPage("work-orders");
-    } else if (target.kind === "equipment_flag") {
-      const flag =
-        flags.state.load.kind === "loaded" && flags.state.key === flags.scope
-          ? flags.state.load.view.flags.find((row) => row.id === target.id)
+  /** One flag by id; its list when Hum can't find it, if a list is given. */
+  const openFlagById = (id: string, list: "handle" | "yours" | null) => {
+    const flag =
+      flags.state.load.kind === "loaded" && flags.state.key === flags.scope
+        ? flags.state.load.view.flags.find((row) => row.id === id)
+        : undefined;
+    const show = (found: Flag) => {
+      setPage("assets");
+      openFlag(found);
+    };
+    const showList = () => {
+      if (list === null) return;
+      setPage("assets");
+      openFlagList(list);
+    };
+    if (flag) show(flag);
+    else if (flagsApi && sites.online) {
+      const startedAt = placeNow.current;
+      void flagsApi.list(site.id).then((result) => {
+        if (placeNow.current !== startedAt) return;
+        const found = result.ok
+          ? result.value.flags.find((row) => row.id === id)
           : undefined;
-      const show = (found: Flag) => {
-        setPage("assets");
-        openFlag(found);
-      };
-      if (flag) show(flag);
-      else if (flagsApi && sites.online) {
-        void flagsApi.list(site.id).then((result) => {
-          if (!result.ok || deliveryLogSite.current !== site.id) return;
-          const found = result.value.flags.find((row) => row.id === target.id);
-          if (found) show(found);
-        });
-      }
-    } else {
-      openTarget({ kind: target.kind, id: target.id });
-    }
+        if (found) show(found);
+        else showList();
+      });
+    } else showList();
+  };
+  const openDeliveryLogRecord = ({ kind, id }: DeliveryRecordTarget) => {
+    if (kind === "equipment_flag") openFlagById(id, null);
+    else if (kind !== "request") openTarget({ kind, id });
+    else if (workOrders?.triage && mayHere(session, "triageRequests"))
+      openTarget({ kind, id });
   };
   const flagPersonId = assetTypes.identity.personId;
   // One loader per asset and flags scope, so a re-render doesn't ask again

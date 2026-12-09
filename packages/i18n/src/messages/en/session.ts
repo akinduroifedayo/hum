@@ -191,17 +191,17 @@ export const session = {
   "session.asset-types.assetTypeProblemMessages.option_unknown":
     "A choice changed while you were editing. Reload and try again.",
   "session.asset-types.assetTypeErrorMessages.bad_request":
-    "Hum couldn't read that change. Reload and try again.",
+    "Hum couldn’t read that change. Reload and try again.",
   "session.asset-types.assetTypeErrorMessages.role_refused":
     "Only a company-level Manager or Admin can change asset types. The page now shows what you can do.",
   "session.asset-types.assetTypeErrorMessages.not_found":
-    "This asset type isn't available. It may be at a site you left.",
+    "This asset type isn’t available. It may be at a site you left.",
   "session.asset-types.assetTypeErrorMessages.field_not_found":
     "This field changed while you were editing. Reload and try again.",
   "session.asset-types.assetTypeErrorMessages.version_conflict":
     "Someone else changed this type while you were editing. Check the latest version and try again.",
   "session.asset-types.assetTypeErrorMessages.starter_locked":
-    "Starter types can't be archived.",
+    "Starter types can’t be archived.",
   "session.asset-types.assetTypeErrorMessages.type_in_use":
     "Only a custom type with no assets can be archived. Change those assets to another type first.",
   "session.asset-types.assetTypeErrorMessages.archived":
@@ -488,7 +488,7 @@ export const session = {
   "session.role-matrix.roleMatrixQualifier.2":
     "Creating a site requires company-level Admin",
   "session.roles.permissions.readSiteRecords.specLabel":
-    "Read the site's records",
+    "Read the site’s records",
   "session.roles.permissions.editAssetsAndLocations.specLabel":
     "Add and edit assets and locations",
   "session.roles.permissions.moveAsset.specLabel":
@@ -511,24 +511,24 @@ export const session = {
   "session.roles.permissions.editDocuments.specLabel":
     "Add, replace and archive documents and work instructions",
   "session.roles.permissions.markDocumentNeedsUpdate.specLabel":
-    'Mark a document "Needs update"',
+    "Mark a document “Needs update”",
   "session.roles.permissions.approveSafetyProcedure.specLabel":
     "Approve a safety procedure",
   "session.roles.permissions.settleAnyConflict.specLabel":
-    "Settle anyone's conflict; work the review queue",
+    "Settle anyone’s conflict; work the review queue",
   "session.roles.permissions.managePeople.specLabel":
     "Add people and give roles",
   "session.roles.permissions.inviteContractorGuest.specLabel":
     "Invite a contractor guest",
   "session.roles.permissions.editSites.specLabel": "Create and edit sites",
   "session.roles.permissions.setNotificationDefaults.specLabel":
-    "Set the site's notification defaults",
+    "Set the site’s notification defaults",
   "session.roles.permissions.planWorkOrders.specLabel":
     "Create, assign and schedule work orders",
   "session.roles.permissions.lockWeek.specLabel":
     "Lock or unlock the week, with a reason to unlock",
   "session.roles.permissions.editWorkOrders.specLabel":
-    "Edit a work order's title, work type, sub-type, description and estimate",
+    "Edit a work order’s title, work type, sub-type, description and estimate",
   "session.roles.permissions.startAndCompleteWork.specLabel":
     "Start a work order and mark it Complete: on assigned work only its lead, other technicians and crew members, plus Supervisors",
   "session.roles.permissions.editCrewsAndShifts.specLabel":
@@ -538,7 +538,7 @@ export const session = {
   "session.roles.permissions.moveBackOrCancelWorkOrders.specLabel":
     "Move a work order back one status, or cancel it, with a reason",
   "session.roles.permissions.overridePriority.specLabel":
-    "Override a work order's priority with a reason",
+    "Override a work order’s priority with a reason",
   "session.roles.permissions.recordAssetDowntime.specLabel":
     "Record an asset stop and restart on assigned work",
   "session.roles.permissions.correctAssetDowntime.specLabel":
@@ -562,7 +562,7 @@ export const session = {
   "session.roles.permissions.setLabourRates.specLabel":
     "Set labour rates, guest rates and time categories",
   "session.roles.permissions.correctTimeCategory.specLabel":
-    "Correct a time entry's category, with a reason",
+    "Correct a time entry’s category, with a reason",
   "session.roles.permissions.commentOnRecords.specLabel":
     "Comment on a record and mention people",
   "session.roles.permissions.messageRequester.specLabel":
@@ -625,7 +625,7 @@ export const session = {
   "session.triage.rejectStarters.2": "Not maintenance work",
   "session.triage.rejectStarters.3": "Not enough detail to act on",
   "session.week-draft.placementProblem": "Pick a crew on this shift",
-  "session.week-draft.placementProblem.2": "{name} isn't on {name2}",
+  "session.week-draft.placementProblem.2": "{name} isn’t on {name2}",
   "session.week-draft.placementProblem.3": "Plan it first",
   "session.week-draft.placementProblem.4": "No longer Planned",
   "session.week-lock.NO_WORK_IN_PLAN": "No work in the plan",
@@ -676,7 +676,7 @@ export const session = {
     other: "{unmet} of {count} checks not met",
   },
   "session.work-order-readiness.readinessCount.2": "All {total} met",
-  "session.work-order-readiness.readinessStateWords": "Doesn't apply",
+  "session.work-order-readiness.readinessStateWords": "Doesn’t apply",
   "session.work-order-readiness.readinessStateWords.2": "Met",
   "session.work-order-readiness.readinessStateWords.3": "Not met",
   "session.labour-cost.DEFAULT_TIME_CATEGORIES.normal": "Normal",
@@ -717,7 +717,7 @@ export const session = {
   "session.ai.AI_FEATURES.structured_close_out.sends.label.5":
     "problem, cause and remedy lists",
   "session.ai.AI_FEATURES.structured_close_out.sends.label.6":
-    "the site's language",
+    "the site’s language",
   "session.ai.AI_FEATURES.structured_close_out.sends.label.7":
     "close-out fields already typed",
   "session.close-out-draft.draftProvenance.who": "Unknown person",
