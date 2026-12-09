@@ -413,13 +413,7 @@ const glyphs = {
       { d: "M12 13.5V9.75M10 2.75h4M18.25 6.75l1.25-1.25" },
     ],
   },
-  part: {
-    strokeWidth: 1.75,
-    shapes: [
-      { d: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9Z" },
-      { circle: [12, 12, 3] },
-    ],
-  },
+  // `part` comes from brand-icons.ts, checked against brand/icons/part.svg.
   "machine-access": {
     strokeWidth: 1.75,
     shapes: [
