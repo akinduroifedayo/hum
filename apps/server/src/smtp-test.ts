@@ -77,16 +77,23 @@ function failureOf(error: unknown, security: MailSecurity): MailSendFailure {
 }
 
 /**
- * Nodemailer raises EMESSAGE after the stream only from a complete final
- * reply that refuses the message; a dropped connection, even one ending in
- * an unterminated "421 …", is ECONNECTION and proves nothing.
+ * After the stream, the only proof the server didn't take the message is a
+ * complete 4xx or 5xx reply to the final dot (RFC 5321). Nodemailer raises
+ * EMESSAGE for any complete non-2xx reply, a nonstandard 3xx included, and
+ * ECONNECTION for a dropped connection, even one ending in an unterminated
+ * "421 …"; neither of those proves anything.
  */
 function refusedMessage(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const { code, responseCode } = error as {
+    code?: unknown;
+    responseCode?: unknown;
+  };
   return (
-    !!error &&
-    typeof error === "object" &&
-    "code" in error &&
-    error.code === "EMESSAGE"
+    code === "EMESSAGE" &&
+    typeof responseCode === "number" &&
+    responseCode >= 400 &&
+    responseCode < 600
   );
 }
 

@@ -556,7 +556,12 @@ for (const { name, failure, mayHaveLeft } of [
 async function brokenSmtps(
   t: { after: (fn: () => void | Promise<void>) => void },
   breakAt: "rcpt" | "end_of_data",
-  endOfData: "break" | "refuse" | "unterminated_421" = "break",
+  endOfData:
+    | "break"
+    | "refuse"
+    | "refuse_451"
+    | "reply_334"
+    | "unterminated_421" = "break",
   dataReply = "354 end data with dot",
 ) {
   const dir = mkdtempSync(join(tmpdir(), "hum-smtps-"));
@@ -608,6 +613,10 @@ async function brokenSmtps(
         queued.push(data.join("\n"));
         data = null;
         if (endOfData === "refuse") socket.write("550 refused locally\r\n");
+        else if (endOfData === "refuse_451")
+          socket.write("451 try again later\r\n");
+        else if (endOfData === "reply_334")
+          socket.write("334 nonstandard reply to the dot\r\n");
         else if (endOfData === "unterminated_421")
           socket.end("421 service shutting down");
         else raw.write(brokenRecord);
@@ -668,6 +677,22 @@ for (const { name, breakAt, endOfData, dataReply, queued, mayHaveLeft } of [
     dataReply: undefined,
     endOfData: "break",
     queued: 0,
+    mayHaveLeft: false,
+  },
+  {
+    name: "a complete nonstandard 334 reply to the dot",
+    breakAt: "end_of_data",
+    dataReply: undefined,
+    endOfData: "reply_334",
+    queued: 1,
+    mayHaveLeft: true,
+  },
+  {
+    name: "a 451 refusal of the message",
+    breakAt: "end_of_data",
+    dataReply: undefined,
+    endOfData: "refuse_451",
+    queued: 1,
     mayHaveLeft: false,
   },
   {
