@@ -443,12 +443,13 @@ export function PlannerWeekScreen({
               {lockKind === "locked" ? `${data.siteName} ·` : data.siteName}
             </HumText>
             {lockKind === "locked" ? (
-              <>
+              // The lock and its word wrap together, never off the edge (#175).
+              <View style={styles.lockedTag}>
                 <Icon name="lock" size={14} color={colors.textSecondary} />
                 <HumText type="meta" color={colors.textSecondary}>
                   {weekCopy.locked}
                 </HumText>
-              </>
+              </View>
             ) : null}
           </View>
         </View>
@@ -1296,7 +1297,13 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   headerBlock: { gap: 2 },
-  metaLine: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
+  metaLine: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.unit,
+  },
+  lockedTag: { flexDirection: "row", alignItems: "center", gap: spacing.unit },
   stepper: {
     flexDirection: "row",
     alignItems: "center",
