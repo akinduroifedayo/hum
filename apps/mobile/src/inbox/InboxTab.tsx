@@ -593,12 +593,12 @@ function LateSheet({
   const decider = entry.resolved_name ?? "";
   const outcome =
     entry.pending || entry.status === "open" ? null : entry.resolution;
-  const resultLabel =
+  const result =
     outcome === "rejected"
-      ? copy.rejected
+      ? { label: copy.rejected, icon: "ban" as const }
       : outcome === "noted"
-        ? copy.keptAsNote
-        : copy.accepted;
+        ? { label: copy.keptAsNote, icon: "note" as const }
+        : { label: copy.accepted, icon: "check" as const };
   const rows = wasNowOf(entry);
   const picked = entry.op === "choice" ? rows[0] : undefined;
   const field = Object.keys(entry.fields)[0];
@@ -633,13 +633,11 @@ function LateSheet({
           ]}
         >
           <View style={styles.lateOutcomeHeading}>
-            <View
-              style={[styles.neutralPill, { backgroundColor: colors.surface }]}
-            >
-              <HumText type="meta" color={colors.textPrimary}>
-                {resultLabel}
-              </HumText>
-            </View>
+            <RowPill
+              icon={result.icon}
+              pill={{ label: result.label, tone: "slate", reason: null }}
+              style={{ backgroundColor: colors.surface }}
+            />
             <HumText type="meta" color={colors.textSecondary}>
               {[decider, at(entry.resolved_at)].filter(Boolean).join(" · ")}
             </HumText>
@@ -1068,23 +1066,14 @@ function Heading({
   const { colors } = useShell();
   return (
     <View style={styles.heading}>
-      {neutral ? (
-        <View
-          style={[
-            styles.neutralPill,
-            { backgroundColor: colors.surfaceSubtle },
-          ]}
-        >
-          <HumText type="meta" color={colors.textSecondary}>
-            {pill}
-          </HumText>
-        </View>
-      ) : (
-        <RowPill
-          icon="alert"
-          pill={{ label: pill, tone: "redline", reason: null }}
-        />
-      )}
+      <RowPill
+        icon={neutral ? "history" : "alert"}
+        pill={{
+          label: pill,
+          tone: neutral ? "slate" : "redline",
+          reason: null,
+        }}
+      />
       <HumText
         type="title-section"
         color={colors.textPrimary}
@@ -1871,11 +1860,6 @@ const styles = StyleSheet.create({
   },
   dot: { width: 7, height: 7, borderRadius: 4 },
   heading: { gap: spacing.sm, alignItems: "flex-start" },
-  neutralPill: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.unit / 2,
-    borderRadius: radius.sm,
-  },
   card: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.lg,

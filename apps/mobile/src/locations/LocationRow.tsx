@@ -16,6 +16,14 @@ import { HumText, Press, useShell } from "../shell/ui";
 import { locations, rowPill } from "./copy.ts";
 import type { Pill, Row } from "./view.ts";
 
+const rowPillIcons = {
+  amber: "clock",
+  focus: "upload",
+  redline: "alert",
+  clear: "check",
+  slate: "info",
+} satisfies Record<Pill["tone"], IconName>;
+
 export function RowPill({
   pill,
   icon,
@@ -27,21 +35,11 @@ export function RowPill({
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { colors, platform } = useShell();
+  const { colors } = useShell();
   const c = toneColors(colors, pill.tone);
   const label = (
-    <View
-      style={[
-        styles.rowPill,
-        icon ? styles.rowPillIcon : null,
-        {
-          backgroundColor: c.bg,
-          borderRadius: platform === "ios" ? radius.sm : radius.pill,
-        },
-        style,
-      ]}
-    >
-      {icon ? <Icon name={icon} size={14} color={c.text} /> : null}
+    <View style={[styles.rowPill, { backgroundColor: c.bg }, style]}>
+      <Icon name={icon ?? rowPillIcons[pill.tone]} size={14} color={c.text} />
       <HumText type="meta" color={c.text} style={styles.strong}>
         {pill.label}
       </HumText>
@@ -216,11 +214,12 @@ const styles = StyleSheet.create({
     columnGap: spacing.sm,
     rowGap: spacing.unit,
   },
-  rowPill: { paddingHorizontal: spacing.sm, paddingVertical: 2 },
-  rowPillIcon: {
+  rowPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.unit,
-    paddingLeft: 6,
+    minHeight: 22,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.status,
   },
 });

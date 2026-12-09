@@ -34,13 +34,10 @@ import { MetaLine } from "./MetaLine";
 import { workOrderPill } from "./media.ts";
 import { codeOf, metaLine, placeParts, unbroken } from "./model.ts";
 import { OnTheSpotSheet } from "./OnTheSpotSheet";
+import { StatusChip } from "./StatusChip";
 import { promptTodayStart, todayStartChanged } from "./TodayStart";
 import { type TodayRow, todaySummaryParts } from "./today.ts";
-import {
-  type PhoneWorkOrders,
-  StatusChip,
-  UnplannedPill,
-} from "./WorkOrdersScreen";
+import { type PhoneWorkOrders, UnplannedPill } from "./WorkOrdersScreen";
 
 export function TodayScreen({
   data,
