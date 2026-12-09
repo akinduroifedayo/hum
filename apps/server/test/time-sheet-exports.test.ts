@@ -198,15 +198,20 @@ async function setRoles(who: string, site: string, roles: Role[]) {
 }
 
 /** Adds `count` thirty-second stretches for Dana, a minute apart, ten days back. */
+// One anchor for every bulk row. Anchoring each insert to its own now()
+// let a call that crossed a minute boundary write row g at the same times
+// as row g-1 from an earlier call, so two rows read the same in the CSV.
+const bulkAnchor = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+
 async function addBulkTime(first: number, count: number) {
   await withActor(h.pool, id("Dana"), async (tx) => {
     await tx.client.query(
       `INSERT INTO work_order_time (site_id, work_order_id, person_id, kind, started_at, ended_at)
        SELECT $1, $2, $3, 'manual',
-              date_trunc('minute', now()) - interval '10 days' - g * interval '1 minute',
-              date_trunc('minute', now()) - interval '10 days' - g * interval '1 minute' + interval '30 seconds'
+              $6::timestamptz - interval '10 days' - g * interval '1 minute',
+              $6::timestamptz - interval '10 days' - g * interval '1 minute' + interval '30 seconds'
        FROM generate_series($4::int, $4::int + $5::int - 1) g`,
-      [site1, wo, id("Dana"), first, count],
+      [site1, wo, id("Dana"), first, count, bulkAnchor],
     );
   });
 }
