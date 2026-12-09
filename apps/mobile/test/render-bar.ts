@@ -205,6 +205,7 @@ const files = [
   "locations/AssetsTab.tsx",
   "shell/PhoneShell.tsx",
   "shell/parts.tsx",
+  "shell/ui.tsx",
 ];
 
 function compiler(

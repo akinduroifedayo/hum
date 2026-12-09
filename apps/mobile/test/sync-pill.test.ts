@@ -416,7 +416,7 @@ describe("every full screen shows the sync pill in its bar (#241, #263)", () => 
       shell.indexOf("function HeaderTitle("),
       shell.indexOf("function TabItems("),
     );
-    assert.match(title, /type="large-title"/);
+    assert.match(title, /<LargeTitle /);
     assert.match(title, /subtitle/);
     assert.doesNotMatch(title, /BarPill/);
   });
