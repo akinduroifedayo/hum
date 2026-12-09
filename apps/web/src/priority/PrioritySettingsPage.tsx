@@ -24,7 +24,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Modal, Row } from "../asset-types/TypeDialogs.tsx";
-import { SheetNote } from "../auth/Field.tsx";
 import { priorityCopy as words } from "../priority-copy.ts";
 import {
   draftOfSetting,
@@ -39,9 +38,12 @@ import {
   withTarget,
 } from "../priority-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
 import { SettingsTray } from "../sites/SitesPage.tsx";
 import { sitesCopy } from "../sites-copy.ts";
+import { statesCopy } from "../states-copy.ts";
+import { loadFailureBody } from "../states-model.ts";
 import type { WorkOrdersApi } from "../work-orders-api.ts";
 
 export interface PrioritySettingsPageProps {
@@ -361,22 +363,19 @@ export function PrioritySettingsPage({
           </div>
           {refused ? null : load.kind === "failed" ? (
             <div className="ai-section">
-              <SheetNote
-                tone="neutral"
-                icon="wifi-off"
+              <LoadFailed
                 title={words.loadFailed}
-                body={online ? words.serverError : words.offlineBody}
-              />
-              <button
-                type="button"
-                className="hum-btn hum-btn--secondary ai-retry"
-                onClick={() => {
+                body={
+                  loadFailureBody(online) === "server"
+                    ? statesCopy.serverBody
+                    : words.loadOfflineBody
+                }
+                offline={!online}
+                onRetry={() => {
                   setLoad({ kind: "loading" });
                   fetchSetting();
                 }}
-              >
-                {words.tryAgain}
-              </button>
+              />
             </div>
           ) : !loaded ? (
             <div
