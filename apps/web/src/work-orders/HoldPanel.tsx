@@ -298,7 +298,9 @@ export function PutOnHoldDialog({
           ) : null}
 
           <fieldset className="wo-hold-reasons-fieldset">
-            <legend className="hum-label wo-field-label">{words.reasonLegend}</legend>
+            <legend className="hum-label wo-field-label">
+              {words.reasonLegend}
+            </legend>
             <div className="wo-hold-reason-options" role="radiogroup">
               {reasons.map((r) => {
                 const checked = reasonKey === r.key;
