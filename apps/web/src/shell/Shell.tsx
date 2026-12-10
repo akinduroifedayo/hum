@@ -1472,7 +1472,7 @@ export function Shell({
     <AuditContext.Provider value={auditContext}>
       <ShellContexts review={reviewContext} mailTray={mailTrayRow}>
         <div
-          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "crews" || settings === "labour" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
+          className={`shell is-${layout}${nav === "bar" ? " is-narrow" : ""}${sheet ? " has-touch-targets" : ""}${entering ? " is-entering" : ""}${settings === "people" || settings === "audit" || settings === "ai" || settings === "priority" || settings === "hold-reasons" || settings === "close-out" || settings === "request-links" || settings === "mail-service" || settings === "crews" || settings === "labour" ? " has-no-rail" : ""}${settings === "assets" && railless ? " is-railless" : ""}`}
         >
           <Dock
             session={session}
