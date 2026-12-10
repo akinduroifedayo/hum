@@ -463,7 +463,12 @@ describe("Android pushed screens with a sync pill keep the title in the content 
           useBottomInset: () => 0,
           useBack: () => {},
           Platform: { OS: platform },
-          AccessibilityInfo: { announceForAccessibility: () => {} },
+          // The week's title takes TalkBack's focus on arrival (#754): counted
+          // in title-arrival.test.ts.
+          AccessibilityInfo: {
+            announceForAccessibility: () => {},
+            setAccessibilityFocus: () => {},
+          },
           // iOS draws the native pull-down (week-options.ios.tsx); Metro
           // resolves it to null elsewhere, and More opens Android's sheet.
           WeekOptionsMenu: platform === "ios" ? stub("WeekOptionsMenu") : null,

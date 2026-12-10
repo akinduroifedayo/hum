@@ -16,6 +16,7 @@ import {
   Fragment,
   type ReactElement,
   type ReactNode,
+  type Ref,
   useCallback,
   useEffect,
   useMemo,
@@ -26,6 +27,7 @@ import {
   AccessibilityInfo,
   Animated,
   FlatList,
+  type HostInstance,
   StyleSheet,
   TextInput,
   useWindowDimensions,
@@ -89,7 +91,12 @@ import {
   useShell,
   useShellStatus,
 } from "../shell/ui";
-import { BackControl, MoreControl, useBackStep } from "../sites/ui";
+import {
+  BackControl,
+  MoreControl,
+  useArrivalFocus,
+  useBackStep,
+} from "../sites/ui";
 import { emptySite, locations, rowPill, search as searchCopy } from "./copy.ts";
 import { LocationForm, RenameDialog } from "./LocationForm";
 import { LocationRow, RowPill } from "./LocationRow";
@@ -263,6 +270,19 @@ type ListRow =
   | { kind: "section"; title: string; count: number }
   | (ContentRow & { first: boolean; last: boolean });
 
+/**
+ * TalkBack's focus on a level's title once per visit (#754): an asset or a
+ * location, by id, its name final at arrival. Pushed from the tree, or the
+ * tab opened straight onto it (Inbox, Audit), it is an arrival either way.
+ */
+export function useLevelArrival(placeRef: PlaceRef | null) {
+  return useArrivalFocus(
+    placeRef ? `${placeRef.kind}:${placeRef.id}` : undefined,
+    false,
+    null,
+  );
+}
+
 export function AssetsTab({
   assets,
   data,
@@ -351,6 +371,7 @@ export function AssetsTab({
     : level.location
       ? { kind: "location", id: level.location.id }
       : null;
+  const arrival = useLevelArrival(placeRef);
   const activity = useRecordActivity(
     data.audit,
     placeRef?.kind ?? "asset",
@@ -705,6 +726,7 @@ export function AssetsTab({
                 <>
                   <LevelTitle
                     key={asset.id}
+                    titleRef={arrival.title}
                     title={asset.name}
                     back={back}
                     picture={{
@@ -863,6 +885,7 @@ export function AssetsTab({
                   {level.location ? (
                     <LevelTitle
                       key={level.location.id}
+                      titleRef={arrival.title}
                       title={level.location.name}
                       back={level.back}
                       code={level.location.code}
@@ -1274,8 +1297,10 @@ function LevelTitle({
   pill,
   picture,
   onMessage,
+  titleRef,
 }: {
   title: string;
+  titleRef?: Ref<HostInstance>;
   back: string;
   code: string | null;
   meta: string;
@@ -1289,7 +1314,11 @@ function LevelTitle({
   const [photo, setPhoto] = useState<PhotoStatus>("loading");
   const [attempt, setAttempt] = useState(0);
   const heading = (
-    <LargeTitle text={title} style={picture ? styles.shrink : undefined} />
+    <LargeTitle
+      ref={titleRef}
+      text={title}
+      style={picture ? styles.shrink : undefined}
+    />
   );
   return (
     <View style={[styles.header, styles.titleBlock]}>

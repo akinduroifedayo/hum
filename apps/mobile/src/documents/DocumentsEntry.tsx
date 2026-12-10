@@ -33,7 +33,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Section } from "../asset-types/ui";
 import { SkeletonBars } from "../shell/states";
 import { HumText, useShell } from "../shell/ui";
-import { PageTitle, ScreenBar } from "../sites/ui";
+import { PageTitle, ScreenBar, useArrivalFocus } from "../sites/ui";
 import { documentsApi } from "./api.ts";
 import { DocumentNoteForm, UploadDocumentForm } from "./DocumentForms";
 import { DocumentViewer } from "./DocumentViewer";
@@ -144,14 +144,28 @@ function RecordDocuments({
   const [loading, setLoading] = useState(false);
   const [routes, setRoutes] = useState<Route[]>([]);
   const [document, setDocument] = useState<DocumentDetail | null>(null);
-  const [documentError, setDocumentError] = useState(false);
+  // The record and visit whose load last failed: only that record's visit
+  // shows it, so A's error never shows on B's first commit (#754).
+  const [failedFor, setFailedFor] = useState<{
+    id: string;
+    visit: Route | null;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
+  // The route visit whose document load last settled, tagged when the load
+  // started (#754).
+  const [settledFor, setSettledFor] = useState<Route | null>(null);
   const listRequest = useRef(0);
   const documentRequest = useRef(0);
   const listScroll = useRef(0);
   const route = routes.at(-1);
+  const routeNow = useRef(route);
+  routeNow.current = route;
   const documentId = route && "id" in route ? route.id : null;
   const current = document?.id === documentId ? document : null;
+  const documentError =
+    failedFor !== null &&
+    failedFor.id === documentId &&
+    (failedFor.visit === route || route?.kind !== "document");
   const localPowers = documentPowersIn(session, owner.kind);
   const openedPowers = documentPowersIn(
     session,
@@ -180,9 +194,25 @@ function RecordDocuments({
     if (!busy) setRoutes((old) => old.slice(0, -1));
   };
   const push = (next: Route) => setRoutes((old) => [...old, next]);
+  // TalkBack's focus on the title once per route visit (#754): at once when
+  // the heading is final, or once this visit's own load settles. The list
+  // waits for its first answer; a record waits for its own.
+  const arrival = useArrivalFocus(
+    route,
+    online &&
+      ((route?.kind === "document" && current === null) ||
+        (route?.kind === "list" && list === null && !listError)),
+    settledFor,
+  );
 
   const refresh = useCallback(async () => {
-    if (!online) return;
+    if (!online) {
+      // No connection is an outcome too: a list visit waiting on a load the
+      // drop cut off settles on its offline heading.
+      const top = routeNow.current;
+      if (top?.kind === "list") setSettledFor(top);
+      return;
+    }
     const sequence = ++listRequest.current;
     setLoading(true);
     setListError(false);
@@ -197,17 +227,27 @@ function RecordDocuments({
       setListError(true);
     } else setListError(true);
     setLoading(false);
+    // The list is the owner's, not a visit's: it settles the list visit on
+    // top as it lands, never a document's own load.
+    const top = routeNow.current;
+    if (top?.kind === "list") setSettledFor(top);
   }, [api, online, owner.id, owner.kind]);
 
   const load = useCallback(
     async (id: string) => {
-      if (!online) return;
+      // The visit this load is for: the route on top as it starts.
+      const visit = routeNow.current ?? null;
+      if (!online) {
+        setSettledFor(visit);
+        return;
+      }
       const sequence = ++documentRequest.current;
-      setDocumentError(false);
+      setFailedFor(null);
       const answer = await api.detail(id);
       if (sequence !== documentRequest.current) return;
       if (answer.kind === "ok") setDocument(answer.value);
-      else setDocumentError(true);
+      else setFailedFor({ id, visit });
+      setSettledFor(visit);
     },
     [api, online],
   );
@@ -285,9 +325,22 @@ function RecordDocuments({
       case "note":
         return copy.needsUpdate;
       case "document":
-        return current?.title ?? copy.technical;
+        return (
+          current?.title ??
+          // The visit's state title once its load settled without a record,
+          // or offline with nothing loaded; the fallback while it waits.
+          (at !== route || (arrival.pending && online)
+            ? copy.technical
+            : copy.loadFailed)
+        );
       default:
-        return owner.kind === "asset" ? copy.documents : copy.technical;
+        // The list's state title once its visit ends with nothing loaded:
+        // offline, or its load failed (#754, #722).
+        return at === route && !list && (!online || listError)
+          ? copy.listFailed
+          : owner.kind === "asset"
+            ? copy.documents
+            : copy.technical;
     }
   }
 
@@ -480,6 +533,9 @@ function RecordDocuments({
             onBack={back}
             onSaved={(answer) => {
               setDocument(answer);
+              // The route goes back under the alert: TalkBack's focus stays
+              // in the alert (#754).
+              arrival.skip();
               setRoutes((old) => old.slice(0, -1));
               void refresh();
               Alert.alert(
@@ -636,7 +692,9 @@ function RecordDocuments({
                 ) : undefined
               }
             >
-              <PageTitle maxScale={2}>{titleOf(route)}</PageTitle>
+              <PageTitle maxScale={2} ref={arrival.title}>
+                {titleOf(route)}
+              </PageTitle>
               {content()}
             </ScrollView>
           </SafeAreaView>
