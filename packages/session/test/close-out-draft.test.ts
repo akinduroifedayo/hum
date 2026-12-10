@@ -342,6 +342,31 @@ describe("offering and confirming a draft", () => {
     assert.equal(done.followUp, null);
   });
 
+  it("saves Parts used left out as No parts used, so a required Parts used is answered (#837)", () => {
+    const done = draftConfirmation(
+      proposal,
+      empty,
+      { parts_used: null },
+      lists,
+    );
+    if ("field" in done) throw new Error("refused");
+    assert.deepEqual(done.values.parts_used, []);
+    assert.deepEqual(
+      done.ledger.find((e) => e.field === "parts_used"),
+      {
+        field: "parts_used",
+        decision: "dismissed",
+        ai_value: proposal.parts_used,
+        saved_value: null,
+      },
+      "the ledger still says Hum's parts were left out",
+    );
+    // A pick left out stays empty: Leave out answers only Parts used.
+    const pick = draftConfirmation(proposal, empty, { cause: null }, lists);
+    if ("field" in pick) throw new Error("refused");
+    assert.equal("cause" in pick.values, false);
+  });
+
   it("refuses an edit on a field Hum didn't offer, and a bad value", () => {
     assert.deepEqual(
       draftConfirmation(
