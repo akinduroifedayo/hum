@@ -37,20 +37,16 @@ export function forecastText(average: number | null, unit: string) {
 
 /** The sub line under `No forecast` on the meter page. */
 export function noForecastHint(reason: NoForecast | null) {
-  return t(
-    reason === "short_span"
-      ? "web.meters.noForecastShortSpan"
-      : "web.meters.noForecastHint",
-  );
+  return reason === "short_span"
+    ? t("web.meters.noForecastShortSpan")
+    : t("web.meters.noForecastHint");
 }
 
 /** The full reason, as a tooltip on `No forecast`. */
 export function noForecastHelp(reason: NoForecast | null) {
-  return t(
-    reason === "short_span"
-      ? "web.meters.noForecastShortSpan"
-      : "web.meters.noForecastHelp",
-  );
+  return reason === "short_span"
+    ? t("web.meters.noForecastShortSpan")
+    : t("web.meters.noForecastHelp");
 }
 
 export function readingText(value: number, unit: string) {
