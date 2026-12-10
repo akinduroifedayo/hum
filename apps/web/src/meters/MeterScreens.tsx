@@ -36,6 +36,7 @@ import {
   type ReadingFilter,
   readingCounts,
   usageBars,
+  usageScale,
   useForReading,
 } from "../meters-model.ts";
 import { Icon } from "../shell/Icon.tsx";
@@ -451,14 +452,9 @@ function DailyUse({
   const bars = usageBars(history, Date.now(), timeZone);
   const average = history.average_per_day;
   if (bars.length === 0 || average === null) return null;
-  const max = Math.max(
-    1,
-    Math.abs(average),
-    ...bars.map((bar) => Math.abs(bar.rate)),
-  );
-  const negative = bars.some((bar) => bar.rate < 0);
-  const baseline = negative ? 76 : 100;
-  const scale = (rate: number) => (rate * (negative ? 72 : 96)) / max;
+  const max = usageScale(bars, average);
+  const baseline = 100;
+  const scale = (rate: number) => (Math.max(0, rate) * 96) / max;
   const averageText = t("web.meters.chartAverage", {
     value: rateText(average),
   });
@@ -495,9 +491,9 @@ function DailyUse({
               <rect
                 key={bar.id}
                 x={bar.day * 15 + 2}
-                y={baseline - Math.max(0, height)}
+                y={baseline - Math.max(1, height)}
                 width="11"
-                height={Math.max(1, Math.abs(height))}
+                height={Math.max(1, height)}
                 className={
                   bar.flagged ? "meter-bar-flagged" : "meter-bar-confirmed"
                 }
