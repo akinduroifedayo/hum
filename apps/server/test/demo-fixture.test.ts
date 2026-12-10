@@ -156,6 +156,35 @@ describe("the work check demo", () => {
     ]);
   });
 
+  it("gives the contractor guest their own job: Scheduled on a weekday Day shift for Crew A, led by Dana", async () => {
+    const job = (
+      await db.pool.query<{
+        status: string;
+        crew: string | null;
+        shift: string | null;
+        day: string | null;
+        dow: number;
+        lead: string | null;
+      }>(
+        `SELECT w.status, c.name AS crew, sh.name AS shift,
+                w.scheduled_day::text AS day,
+                extract(isodow FROM w.scheduled_day)::int AS dow,
+                (SELECT l.email FROM login l WHERE l.person_id = w.lead_id) AS lead
+         FROM work_order w
+         LEFT JOIN site_crew c ON c.id = w.crew_id
+         LEFT JOIN site_shift sh ON sh.id = w.scheduled_shift_id
+         WHERE w.site_id = $1 AND w.asset_id = $2 AND w.title = 'M-304 coupling guard refit'`,
+        [site, motor],
+      )
+    ).rows;
+    assert.equal(job.length, 1);
+    assert.equal(job[0]?.status, "scheduled");
+    assert.equal(job[0]?.crew, "Crew A");
+    assert.equal(job[0]?.shift, "Day");
+    assert.ok((job[0]?.dow ?? 7) <= 5, `weekday, got ${job[0]?.day}`);
+    assert.equal(job[0]?.lead, "dana.reyes@example.test");
+  });
+
   it("can run again without adding anything twice", async () => {
     await fixture();
     assert.equal(
@@ -169,6 +198,13 @@ describe("the work check demo", () => {
       await count(
         "SELECT count(*)::int AS n FROM document WHERE asset_id = $1 AND title = 'M-304 bearing replacement'",
         [motor],
+      ),
+      1,
+    );
+    assert.equal(
+      await count(
+        "SELECT count(*)::int AS n FROM work_order WHERE site_id = $1 AND title = 'M-304 coupling guard refit'",
+        [site],
       ),
       1,
     );
