@@ -119,7 +119,7 @@
 .wk-skeleton {
   display: block;
   border-radius: var(--radius-sm);
-  background: var(--bg-tray);
+  background: var(--bg-skeleton);
 }
 .wk-skeleton-label {
   width: 120px;

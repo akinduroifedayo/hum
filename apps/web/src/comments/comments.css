@@ -92,7 +92,12 @@
   height: 56px;
   object-fit: cover;
   border-radius: var(--radius-sm);
+}
+.comment-photos img {
   background: var(--bg-tray);
+}
+.comment-photo-placeholder {
+  background: var(--bg-skeleton);
 }
 .comment-compose {
   display: grid;
@@ -141,7 +146,7 @@
 }
 .comment-skeleton .comment-avatar {
   height: 28px;
-  background: var(--sites-skeleton);
+  background: var(--bg-skeleton);
 }
 .comment-skeleton-lines {
   display: grid;

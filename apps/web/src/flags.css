@@ -43,7 +43,12 @@
   width: 16px;
   height: 10px;
   border-radius: var(--radius-xs);
-  background: var(--border-hairline);
+  background: var(--bg-skeleton);
+}
+/* A selected entry is --bg-elevated in dark, where the bar would vanish
+   (1.00:1): it sits on a --bg-sheet halo (#796). */
+.flg-entry.is-selected .flg-count.is-skeleton {
+  box-shadow: 0 0 0 var(--space-unit) var(--bg-sheet);
 }
 
 .flg-pill {
@@ -195,7 +200,7 @@
 .flg-skeleton {
   height: 160px;
   border-radius: var(--radius-md);
-  background: var(--bg-tray);
+  background: var(--bg-skeleton);
 }
 
 .flg-rail-body {

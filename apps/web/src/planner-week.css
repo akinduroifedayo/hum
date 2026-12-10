@@ -782,7 +782,7 @@
 .pw-skeleton {
   height: 18px;
   border-radius: var(--radius-sm);
-  background: var(--bg-tray);
+  background: var(--bg-skeleton);
 }
 
 @media (prefers-reduced-motion: no-preference) {

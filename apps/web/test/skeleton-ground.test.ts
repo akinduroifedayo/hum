@@ -1,0 +1,537 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { contrastRatio } from "../../../packages/tokens/src/contrast.ts";
+import {
+  type ColorTokenName,
+  resolveColor,
+  type Scheme,
+} from "../../../packages/tokens/src/tokens.ts";
+
+// #796 (#661 follow-up): web skeletons were drawn in --bg-tray, which is the
+// page ground in dark (1.00:1) and ~1.00:1 on the light ground. Every
+// placeholder fill reads --bg-skeleton, and every ground it sits on must keep
+// at least 1.10:1 against it, unrounded, in both themes. DESIGN.md: never
+// directly on dark --bg-elevated.
+
+const src = new URL("../src/", import.meta.url);
+const read = (file: string) => readFileSync(new URL(file, src), "utf8");
+
+const schemes: Scheme[] = ["light", "dark"];
+
+function listFiles(dir: URL, ext: string, at = ""): string[] {
+  return readdirSync(dir).flatMap((entry) => {
+    const rel = at ? join(at, entry) : entry;
+    const isDir = statSync(new URL(entry, dir)).isDirectory();
+    const url = new URL(`${entry}${isDir ? "/" : ""}`, dir);
+    return isDir ? listFiles(url, ext, rel) : rel.endsWith(ext) ? [rel] : [];
+  });
+}
+
+type Rule = { selectors: string[]; body: string };
+
+function rulesOf(css: string): Rule[] {
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules: Rule[] = [];
+  for (const m of plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    rules.push({
+      selectors: (m[1] ?? "")
+        .split(",")
+        .map((s) => s.trim().replace(/\s+/g, " ")),
+      body: m[2] ?? "",
+    });
+  }
+  return rules;
+}
+
+const fillOf = (body: string) =>
+  body.match(/(?:^|[;\s])background(?:-color)?:\s*([^;]+?)\s*(?:;|$)/)?.[1];
+
+/** The token a placeholder rule paints, read from the CSS rule itself. */
+function fillToken(file: string, selector: string): ColorTokenName {
+  const rule = rulesOf(read(file)).find(
+    (r) => r.selectors.includes(selector) && fillOf(r.body),
+  );
+  assert.ok(rule, `${file}: a rule for ${selector} sets a background`);
+  const token = fillOf(rule.body)?.match(/^var\(--([a-z0-9-]+)\)$/)?.[1];
+  assert.ok(token, `${file}: ${selector} paints a single var(--token)`);
+  return token as ColorTokenName;
+}
+
+type FillRef = { css: string; selector: string; scheme?: Scheme };
+const HUM: FillRef = { css: "states.css", selector: ".hum-skeleton" };
+const fill = (css: string, selector: string, scheme?: Scheme): FillRef => ({
+  css,
+  selector,
+  scheme,
+});
+
+type Ground = ColorTokenName;
+type Host = {
+  name: string;
+  fills?: FillRef[];
+  /** Each proof is a source file and the pattern that must match in it. */
+  proofs: [file: string, pattern: RegExp][];
+  grounds: Ground[];
+};
+
+const paint = (selector: string, token: string): [string, RegExp] => [
+  "shell.css",
+  new RegExp(
+    `${selector.replace(/\./g, "\\.")}\\s*\\{[^}]*?background:\\s*var\\(--${token}\\)`,
+  ),
+];
+const SHEET_PAINT = paint(".shell-sheet", "bg-sheet");
+const TRAY_PAINT = paint(".shell-tray", "bg-tray");
+const RAIL_PAINT = paint(".shell-rail", "bg-sheet");
+const COMPACT_RAIL_PAINT = paint(".is-compact .shell-rail", "bg-tray");
+
+const sheet = (name: string, tsx: [string, RegExp]): Host => ({
+  name,
+  proofs: [SHEET_PAINT, tsx],
+  grounds: ["bg-sheet"],
+});
+const tray = (name: string, tsx: [string, RegExp]): Host => ({
+  name,
+  proofs: [TRAY_PAINT, tsx],
+  grounds: ["bg-tray"],
+});
+const rails = (name: string, tsx: [string, RegExp]): Host => ({
+  name,
+  proofs: [RAIL_PAINT, COMPACT_RAIL_PAINT, tsx],
+  grounds: ["bg-sheet", "bg-tray"],
+});
+const own = (
+  name: string,
+  proofs: [string, RegExp][],
+  grounds: Ground[],
+  fills?: FillRef[],
+): Host => ({ name, proofs, grounds, fills });
+
+const cssPaint = (
+  css: string,
+  selector: string,
+  token: string,
+): [string, RegExp] => [
+  css,
+  new RegExp(
+    `${selector.replace(/[.-]/g, "\\$&")}\\s*\\{[^}]*?background:\\s*var\\(--${token}\\)`,
+  ),
+];
+
+/**
+ * Every web file that draws a placeholder, with each host it sits on and the
+ * ground token that host paints (`proofs` are the lines that paint it, so a
+ * changed ground goes red).
+ */
+const hosts: Record<string, Host[]> = {
+  "ai/AiSettingsPage.tsx": [
+    sheet("AI settings", [
+      "ai/AiSettingsPage.tsx",
+      /shell-sheet sites-sheet ai-sheet/,
+    ]),
+  ],
+  "asset-types/AssetTypesPage.tsx": [
+    tray("Asset types tray", [
+      "asset-types/AssetTypesPage.tsx",
+      /shell-tray at-tray/,
+    ]),
+    sheet("Asset type sheet", [
+      "asset-types/AssetTypesPage.tsx",
+      /shell-sheet at-sheet/,
+    ]),
+  ],
+  "asset-types/TypeRail.tsx": [
+    rails("Type rail", [
+      "asset-types/TypeRail.tsx",
+      /shell-rail|at-rail-inner/,
+    ]),
+  ],
+  "audit/AuditTrailPage.tsx": [
+    sheet("Audit trail", [
+      "audit/AuditTrailPage.tsx",
+      /shell-sheet audit-sheet/,
+    ]),
+  ],
+  "audit/RecordActivity.tsx": [
+    rails("Record activity", ["audit/RecordActivity.tsx", /RecordActivity/]),
+  ],
+  "close-out/CloseOutSettingsPage.tsx": [
+    sheet("Close-out settings", [
+      "close-out/CloseOutSettingsPage.tsx",
+      /shell-sheet/,
+    ]),
+  ],
+  "comments/Thread.tsx": [
+    {
+      name: "Comment thread (sheet or tray)",
+      fills: [
+        HUM,
+        fill("comments/comments.css", ".comment-skeleton .comment-avatar"),
+        fill("comments/comments.css", ".comment-photo-placeholder"),
+      ],
+      proofs: [SHEET_PAINT, TRAY_PAINT],
+      grounds: ["bg-sheet", "bg-tray"],
+    },
+  ],
+  "conflicts/ConflictInboxPage.tsx": [
+    {
+      name: "Inbox rows on the tray",
+      fills: [fill("conflicts.css", ".inbox-row.is-skeleton")],
+      proofs: [
+        TRAY_PAINT,
+        ["conflicts/ConflictInboxPage.tsx", /shell-tray inbox-tray-plane/],
+      ],
+      grounds: ["bg-tray"],
+    },
+    {
+      name: "Inbox sheet",
+      fills: [
+        fill("conflicts.css", ".inbox-skel"),
+        fill("conflicts.css", ".inbox-card.is-skeleton"),
+      ],
+      proofs: [
+        SHEET_PAINT,
+        ["conflicts/ConflictInboxPage.tsx", /shell-sheet inbox-sheet/],
+      ],
+      grounds: ["bg-sheet"],
+    },
+  ],
+  "cost/CostLedger.tsx": [
+    sheet("Cost ledger", ["cost/CostLedger.tsx", /CostLedgerSkeleton/]),
+  ],
+  "cost/CostReadout.tsx": [
+    own(
+      "Cost tile",
+      [cssPaint("cost.css", ".cost-tile", "bg-sheet")],
+      ["bg-sheet"],
+    ),
+  ],
+  "delivery-log/DeliveryLogPage.tsx": [
+    own(
+      "Delivery log",
+      [
+        cssPaint("delivery-log.css", ".dlog-page", "bg-sheet"),
+        ["delivery-log/DeliveryLogPage.tsx", /dlog-page/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
+  "documents/DocumentDialog.tsx": [
+    own(
+      "Document viewer lane (always dark)",
+      [
+        ["documents/DocumentDialog.tsx", /doc-viewer-lane" data-theme="dark"/],
+        cssPaint("documents.css", ".doc-viewer-lane", "bg-dock"),
+      ],
+      ["bg-dock"],
+      [fill("documents.css", ".doc-viewer-skeleton", "dark")],
+    ),
+  ],
+  "documents/DocumentsSection.tsx": [
+    own(
+      "Documents rows",
+      [cssPaint("documents.css", ".doc-dialog", "bg-sheet"), SHEET_PAINT],
+      ["bg-sheet"],
+      [
+        fill("documents.css", ".doc-bar"),
+        fill("documents.css", ".doc-row--skeleton .doc-icon"),
+      ],
+    ),
+  ],
+  "flags/FlagsUI.tsx": [
+    own(
+      "Flags sheet",
+      [SHEET_PAINT, ["flags/FlagsUI.tsx", /shell-sheet flg-sheet/]],
+      ["bg-sheet"],
+      [fill("flags.css", ".flg-skeleton")],
+    ),
+    own(
+      "Flags count in the tray",
+      [TRAY_PAINT],
+      ["bg-tray"],
+      [fill("flags.css", ".flg-count.is-skeleton")],
+    ),
+    own(
+      "Flags count in the selected entry (elevated in dark)",
+      [
+        [
+          "flags.css",
+          /\.flg-entry\.is-selected \.flg-count\.is-skeleton\s*\{[^}]*?box-shadow:\s*0 0 0 var\(--space-unit\) var\(--bg-sheet\)/,
+        ],
+      ],
+      ["bg-sheet"],
+      [fill("flags.css", ".flg-count.is-skeleton")],
+    ),
+  ],
+  "guest/GuestShell.tsx": [
+    own(
+      "Guest list",
+      [SHEET_PAINT, ["guest/GuestShell.tsx", /shell-sheet guest-sheet/]],
+      ["bg-sheet"],
+      [fill("guest.css", ".guest-row.is-skeleton")],
+    ),
+  ],
+  "hold-reasons/HoldReasonsPage.tsx": [
+    sheet("Hold reasons", ["hold-reasons/HoldReasonsPage.tsx", /shell-sheet/]),
+  ],
+  "labour/LabourSettingsPage.tsx": [
+    sheet("Labour settings", [
+      "labour/LabourSettingsPage.tsx",
+      /shell-sheet labour-sheet/,
+    ]),
+  ],
+  "labour/TimeSheetExportDialog.tsx": [
+    own(
+      "Time sheet export",
+      [cssPaint("labour/labour-settings.css", ".tsp-view", "bg-sheet")],
+      ["bg-sheet"],
+    ),
+  ],
+  "locations/AssetActivity.tsx": [
+    rails("Asset activity", [
+      "locations/AssetActivity.tsx",
+      /loc-rail-skeleton/,
+    ]),
+  ],
+  "locations/AssetPage.tsx": [
+    sheet("Asset page", ["locations/AssetPage.tsx", /asset-detail-skeleton/]),
+  ],
+  "locations/LocationTree.tsx": [
+    tray("Location tree", [
+      "locations/LocationTree.tsx",
+      /shell-tray|loc-tree/,
+    ]),
+  ],
+  "mail-service/MailServicePage.tsx": [
+    sheet("Mail service", ["mail-service/MailServicePage.tsx", /shell-sheet/]),
+  ],
+  "meters/MeterScreens.tsx": [
+    sheet("Meters", ["meters/MeterScreens.tsx", /meter-skeleton/]),
+  ],
+  "notifications/NotificationList.tsx": [
+    own(
+      "Notifications page",
+      [cssPaint("notifications.css", ".notif-page", "bg-sheet")],
+      ["bg-sheet"],
+    ),
+    own(
+      "Notifications panel (elevated in dark, so the skeleton has an inset sheet)",
+      [
+        cssPaint(
+          "notifications.css",
+          ".notif-panel .notif-loading",
+          "bg-sheet",
+        ),
+      ],
+      ["bg-sheet"],
+    ),
+  ],
+  "notifications/NotificationSettingsPage.tsx": [
+    own(
+      "Notification settings",
+      [cssPaint("notifications.css", ".notif-page", "bg-sheet")],
+      ["bg-sheet"],
+    ),
+  ],
+  "people/PeoplePage.tsx": [
+    tray("People tray", [
+      "people/PeoplePage.tsx",
+      /shell-tray settings-tray people-tray/,
+    ]),
+  ],
+  "people/PersonPage.tsx": [
+    sheet("Person", ["people/PersonPage.tsx", /PersonSkeleton/]),
+  ],
+  "planner/PlannerWeekPage.tsx": [
+    own(
+      "Planner week",
+      [cssPaint("planner-week.css", ".pw-sheet", "bg-sheet")],
+      ["bg-sheet"],
+      [fill("planner-week.css", ".pw-skeleton")],
+    ),
+  ],
+  "planner/ScheduleChangesSheet.tsx": [
+    own(
+      "Schedule changes sheet",
+      [cssPaint("week.css", ".wk-sheet", "bg-sheet")],
+      ["bg-sheet"],
+      [fill("week.css", ".wk-skeleton")],
+    ),
+  ],
+  "planner/WeekBand.tsx": [
+    own(
+      "Week band",
+      [cssPaint("planner-week.css", ".pw-sheet", "bg-sheet")],
+      ["bg-sheet"],
+      [fill("week.css", ".wk-skeleton")],
+    ),
+  ],
+  "priority/PrioritySettingsPage.tsx": [
+    sheet("Priority settings", [
+      "priority/PrioritySettingsPage.tsx",
+      /shell-sheet/,
+    ]),
+  ],
+  "requests/PublicApp.tsx": [
+    own(
+      "Public request page",
+      [cssPaint("requests.css", ".req-page", "bg-ground")],
+      ["bg-ground"],
+    ),
+  ],
+  "requests/StatusPage.tsx": [
+    own(
+      "Request status page",
+      [cssPaint("requests.css", ".req-page", "bg-ground")],
+      ["bg-ground"],
+    ),
+  ],
+  "requests/RequestLinksPage.tsx": [
+    sheet("Request links", ["requests/RequestLinksPage.tsx", /shell-sheet/]),
+  ],
+  "requests/RequestViewPage.tsx": [
+    own(
+      "Request view",
+      [
+        cssPaint("request-view.css", ".rv-page", "bg-sheet"),
+        ["requests/RequestViewPage.tsx", /<div className="rv-page">/],
+      ],
+      ["bg-sheet"],
+    ),
+  ],
+  "requests/TriagePage.tsx": [
+    sheet("Triage", ["requests/TriagePage.tsx", /shell-sheet|wo-sheet/]),
+  ],
+  "schedule/CrewsShiftsPage.tsx": [
+    sheet("Crews and shifts", ["schedule/CrewsShiftsPage.tsx", /shell-sheet/]),
+  ],
+  "shell/Rail.tsx": [
+    rails("Location rail", ["shell/Rail.tsx", /loc-rail-skeleton/]),
+  ],
+  "shell/States.tsx": [
+    {
+      name: "Loading state (any ground)",
+      proofs: [
+        SHEET_PAINT,
+        TRAY_PAINT,
+        ["shell/States.tsx", /export function SkeletonLines/],
+      ],
+      grounds: ["bg-sheet", "bg-tray", "bg-ground"],
+    },
+  ],
+  "shell/WorkSheet.tsx": [
+    sheet("Work sheet", ["shell/WorkSheet.tsx", /shell-sheet|loc-sheet/]),
+  ],
+  "sites/SitesPage.tsx": [
+    own("Sites", [RAIL_PAINT, SHEET_PAINT], ["bg-sheet"]),
+  ],
+  "work-orders/AssetWork.tsx": [
+    sheet("Asset work", ["work-orders/AssetWork.tsx", /wo-skel-row/]),
+  ],
+  "work-orders/ChecklistSection.tsx": [
+    sheet("Checklist", ["work-orders/ChecklistSection.tsx", /cl-skeleton/]),
+  ],
+  "work-orders/CloseOutProposal.tsx": [
+    own(
+      "Close-out proposal (elevated card, so the rows have an inset sheet)",
+      [
+        cssPaint("close-out.css", ".co-proposal", "bg-elevated"),
+        cssPaint("close-out.css", ".co-proposal-row.is-skeleton", "bg-sheet"),
+      ],
+      ["bg-sheet"],
+    ),
+  ],
+  "work-orders/CloseOutSection.tsx": [
+    sheet("Close-out section", [
+      "work-orders/CloseOutSection.tsx",
+      /co-skeleton/,
+    ]),
+  ],
+  "work-orders/HoldPanel.tsx": [
+    own(
+      "Time entry dialog",
+      [cssPaint("asset-types.css", ".at-dialog", "bg-sheet")],
+      ["bg-sheet"],
+    ),
+  ],
+  "work-orders/WorkOrdersPage.tsx": [
+    sheet("Work orders", ["work-orders/WorkOrdersPage.tsx", /shell-sheet/]),
+  ],
+};
+
+const scheme_ = (scheme: Scheme, ref: FillRef) => ref.scheme ?? scheme;
+
+describe("Web skeleton fills read --bg-skeleton (#796)", () => {
+  it("states.css .hum-skeleton reads --bg-skeleton", () => {
+    assert.equal(fillToken("states.css", ".hum-skeleton"), "bg-skeleton");
+  });
+
+  it("no placeholder or skeleton rule reads --bg-tray", () => {
+    const bad: string[] = [];
+    for (const file of listFiles(src, ".css")) {
+      for (const rule of rulesOf(read(file))) {
+        const placeholder = rule.selectors.filter((s) =>
+          /skel|placeholder|\.doc-bar/i.test(s),
+        );
+        if (
+          placeholder.length &&
+          /background(?:-color)?:\s*var\(--bg-tray\)/.test(rule.body)
+        )
+          bad.push(`${file}: ${rule.selectors.join(", ")}`);
+      }
+    }
+    assert.deepEqual(bad, []);
+  });
+
+  it("--sites-skeleton is gone", () => {
+    const left = listFiles(src, ".css").filter((f) =>
+      read(f).includes("--sites-skeleton"),
+    );
+    assert.deepEqual(left, []);
+  });
+});
+
+describe("Every web skeleton host is in the table (#796)", () => {
+  it("lists every file that draws a placeholder", () => {
+    const used = listFiles(src, ".tsx")
+      .filter((f) =>
+        /SkeletonLines|hum-skeleton|is-skeleton|doc-bar|flg-skeleton|wk-skeleton|pw-skeleton|inbox-skel|doc-viewer-skeleton|comment-photo-placeholder|doc-row--skeleton/.test(
+          read(f),
+        ),
+      )
+      .sort();
+    assert.deepEqual(used, Object.keys(hosts).sort());
+  });
+});
+
+describe("Web skeletons stand out from their host ground (#796)", () => {
+  for (const [file, list] of Object.entries(hosts)) {
+    for (const host of list) {
+      it(`${file}: ${host.name}: the ground in the test is the one drawn`, () => {
+        for (const [proofFile, pattern] of host.proofs)
+          assert.match(read(proofFile), pattern, `${host.name}: ${proofFile}`);
+      });
+
+      for (const scheme of schemes) {
+        it(`${file}: ${host.name} (${scheme}): at least 1.10:1`, () => {
+          for (const ref of host.fills ?? [HUM]) {
+            const token = fillToken(ref.css, ref.selector);
+            const bar = resolveColor(scheme_(scheme, ref), token);
+            for (const ground of host.grounds) {
+              const ratio = contrastRatio(
+                bar,
+                resolveColor(scheme_(scheme, ref), ground),
+              );
+              assert.ok(
+                ratio >= 1.1,
+                `${ref.selector} (${token} ${bar}) on ${ground} is ${ratio}:1`,
+              );
+            }
+          }
+        });
+      }
+    }
+  }
+});

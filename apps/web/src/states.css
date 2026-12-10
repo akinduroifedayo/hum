@@ -30,7 +30,7 @@
   display: block;
   height: 12px;
   border-radius: var(--radius-status);
-  background: var(--bg-tray);
+  background: var(--bg-skeleton);
 }
 
 /* Long wait (over 2s): fades in 200ms over the still skeleton, then one

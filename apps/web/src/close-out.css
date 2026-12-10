@@ -465,6 +465,10 @@
 .co-proposal-row.is-skeleton {
   grid-template-columns: 7rem minmax(0, 1fr);
   align-items: center;
+  /* The card is --bg-elevated, where a skeleton bar is invisible in dark
+     (1.00:1): the bars sit on an inset --bg-sheet ground (#796). */
+  padding-inline: var(--space-md);
+  background: var(--bg-sheet);
 }
 .co-proposal-row.is-button {
   cursor: pointer;

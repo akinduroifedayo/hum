@@ -402,6 +402,13 @@
 .notif-loading {
   min-height: 120px;
 }
+/* The panel is --bg-elevated in dark, where a skeleton bar is invisible
+   (1.00:1): the bars sit on an inset --bg-sheet ground (#796). */
+.notif-panel .notif-loading {
+  margin: 0 var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--bg-sheet);
+}
 .notif-skeleton-row {
   display: flex;
   align-items: flex-start;
