@@ -54,6 +54,8 @@ interface Point {
   at: Date;
   // Due points shift by new_start - old_final. Usage removes that shift.
   adjustment: number;
+  // A rollover or replacement, not a reading: never a forecast endpoint (#840).
+  reset: boolean;
 }
 
 /** The confirmed readings a meter summary carries for `meterForecast` and
@@ -100,6 +102,7 @@ function confirmedPoints(
         at: d.effective_at,
         value: d.new_start,
         adjustment: d.new_start - d.old_final,
+        reset: true,
       });
       if (reading && +reading.recorded_at === +d.effective_at)
         afterReset.set(reading.id, d.sync_seq);
@@ -113,6 +116,7 @@ function confirmedPoints(
         at: r.recorded_at,
         value: r.value,
         adjustment: 0,
+        reset: false,
       });
   }
   // At equal device times use insertion order, with the checked new-dial reading just after its reset.

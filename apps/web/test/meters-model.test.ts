@@ -411,3 +411,39 @@ it("a same-time confirmed step draws no bar and leaves the day interval before i
     [["d2", 100]],
   );
 });
+
+it("a rollover is never a chart endpoint: no chart under a day of readings, and use carries across it (#840)", () => {
+  const day = (n: number) => `2026-12-0${n}T12:00:00.000Z`;
+  const base = {
+    meter,
+    pm_plans: [],
+    readings: [],
+    decisions: [],
+    last_confirmed: null,
+  };
+  const minuteThenRollover: MeterHistory = {
+    ...base,
+    confirmed: [
+      { id: "a", value: 100, at: "2026-12-01T12:00:00.000Z", adjustment: 0 },
+      { id: "b", value: 101, at: "2026-12-01T12:01:00.000Z", adjustment: 0 },
+      { id: "r", value: 0, at: day(3), adjustment: -110, reset: true },
+    ],
+  };
+  const now = Date.parse(day(4));
+  assert.equal(usageChart(minuteThenRollover, now, "America/Chicago"), null);
+  assert.deepEqual(usageBars(minuteThenRollover, now, "America/Chicago"), []);
+  const across: MeterHistory = {
+    ...base,
+    confirmed: [
+      { id: "a", value: 1000, at: day(1), adjustment: 0 },
+      { id: "r", value: 0, at: day(2), adjustment: -1200, reset: true },
+      { id: "b", value: 30, at: day(3), adjustment: -1200 },
+    ],
+  };
+  const chart = usageChart(across, now, "America/Chicago");
+  assert.equal(chart?.average, 115);
+  assert.deepEqual(
+    chart?.bars.map(({ id, rate }) => [id, rate]),
+    [["b", 115]],
+  );
+});

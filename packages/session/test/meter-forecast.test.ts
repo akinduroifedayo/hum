@@ -13,6 +13,16 @@ const point = (iso: string, value: number, adjustment = 0): ForecastPoint => ({
   value,
   adjustment,
 });
+const reset = (iso: string, value: number, adjustment: number) => ({
+  ...point(iso, value, adjustment),
+  reset: true,
+});
+// Verifier case: two readings a minute apart, then a 110 → 0 rollover two days later.
+const minuteThenRollover = [
+  point("2026-12-07T15:17:00.000Z", 100),
+  point("2026-12-07T15:18:00.000Z", 101),
+  reset("2026-12-09T15:18:00.000Z", 0, -110),
+];
 const minuteApart = [
   point("2026-12-10T15:17:00.000Z", 8100),
   point("2026-12-10T15:18:00.000Z", 8412),
@@ -49,6 +59,25 @@ describe("meterForecast (#840)", () => {
       "over 1 day, carrying a rollover",
       [point("2026-12-08T15:18:00.000Z", 1000), point(at, 30, -1000)],
       { average: 15, none: null, flagCheck: true },
+    ],
+    [
+      "a rollover is never an endpoint: readings a minute apart stay under a day",
+      minuteThenRollover,
+      { average: null, none: "short_span", flagCheck: false },
+    ],
+    [
+      "a rollover between readings over a day apart carries across",
+      [
+        point("2026-12-08T15:18:00.000Z", 1000),
+        reset("2026-12-09T15:18:00.000Z", 0, -1200),
+        point(at, 30, -1200),
+      ],
+      { average: 115, none: null, flagCheck: true },
+    ],
+    [
+      "a lone rollover after one reading is still too few readings",
+      [point("2026-12-08T15:18:00.000Z", 1000), reset(at, 0, -1200)],
+      { average: null, none: "few_readings", flagCheck: false },
     ],
     [
       "over 1 day with zero use: a rate, no 3× check",
@@ -92,6 +121,8 @@ describe("meterFlag (#840)", () => {
     assert.equal(meterFlag(counter, minuteApart, 28412, tomorrow), null);
     // Over 3 × the old minute-pair rate of 449,280 a day: flagged before #840.
     assert.equal(meterFlag(counter, minuteApart, 1_408_412, tomorrow), null);
+    // A rollover two days on doesn't make the span: 5 a day before the fix.
+    assert.equal(meterFlag(counter, minuteThenRollover, 100, at), null);
   });
 
   it("flags over 3 × the average once readings are a day apart", () => {

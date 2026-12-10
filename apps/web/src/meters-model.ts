@@ -26,6 +26,8 @@ export interface Point {
   value: number;
   at: string;
   adjustment: number;
+  /** A rollover or replacement, not a reading (#840). */
+  reset?: boolean;
 }
 
 export interface MeterSummary extends Meter {
@@ -183,10 +185,11 @@ export function useForReading(points: readonly Point[], reading: Reading) {
 function chartPoints(history: MeterHistory, now: number) {
   if (forecastAt(history.confirmed, now).average === null) return null;
   const start = now - forecastWindow;
-  // Every adjacent pair stays: a same-time step is under a day, so it draws
-  // no bar and never folds its use into the interval before it.
+  // Readings only: a reset carries across in `adjustment`. Every adjacent
+  // pair stays: a same-time step is under a day, so it draws no bar and never
+  // folds its use into the interval before it.
   return history.confirmed.filter(
-    (p) => Date.parse(p.at) >= start && Date.parse(p.at) <= now,
+    (p) => !p.reset && Date.parse(p.at) >= start && Date.parse(p.at) <= now,
   );
 }
 

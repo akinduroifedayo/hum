@@ -5,11 +5,13 @@
 const DAY = 86_400_000;
 const WINDOW = 30 * DAY;
 
-/** A confirmed reading. `adjustment` is the running rollover/replacement total. */
+/** A confirmed reading, or a rollover/replacement (`reset`). `adjustment` is
+ * the running rollover/replacement total. */
 export interface ForecastPoint {
   at: string | Date;
   value: number;
   adjustment: number;
+  reset?: boolean;
 }
 
 export type NoForecast = "few_readings" | "short_span";
@@ -23,15 +25,16 @@ export type MeterFlag = "lower" | "hours_per_day" | "high_use";
 const time = (at: string | Date) => new Date(at).getTime();
 
 /** Average daily use over the confirmed readings in the 30 days up to `at`.
- * No forecast with fewer than two, or while they span less than a day. The
- * 3× check runs only on a forecast above zero. */
+ * No forecast with fewer than two, or while they span less than a day. Resets
+ * are never endpoints; they carry across in `adjustment`. The 3× check runs
+ * only on a forecast above zero. */
 export function meterForecast(
   points: readonly ForecastPoint[],
   at: string | Date,
 ): MeterForecast {
   const end = time(at);
   const window = points.filter(
-    (p) => time(p.at) >= end - WINDOW && time(p.at) <= end,
+    (p) => !p.reset && time(p.at) >= end - WINDOW && time(p.at) <= end,
   );
   const first = window[0];
   const last = window.at(-1);

@@ -328,6 +328,31 @@ it("keeps what a flag was checked against when a reading is confirmed later (#84
   assert.equal(h.readings[0].flag_basis, undefined);
 });
 
+it("never lets a rollover make the one-day span, and carries it across readings a day apart (#840)", async () => {
+  const minute = 1 / 1440;
+  const m = await add("counter");
+  await take(m, 100, 0);
+  await take(m, 101, minute);
+  await decide(m, {
+    kind: "rollover",
+    old_final: 110,
+    new_start: 0,
+    effective_at: day(2),
+  });
+  let h = await api("Viewer", "GET", path(m));
+  assert.equal(h.average_per_day, null);
+  assert.equal(h.no_forecast, "short_span");
+  // Before the fix this forecast 5 a day and ran the 3× check on it.
+  const after = await take(m, 100, 3);
+  h = await api("Viewer", "GET", path(m));
+  assert.equal(
+    h.readings.find((r: { id: string }) => r.id === after).flag,
+    null,
+  );
+  // Now readings span 3 days: (100 - 100 + 110) over 3 days, across the rollover.
+  assert.ok(Math.abs(h.average_per_day - 110 / 3) < 1e-9);
+});
+
 it("sends the confirmed readings from the last 30 days, and always the last one (#840)", () => {
   const at = new Date("2026-12-10T12:00:00Z");
   const point = (day: string) => ({ at: new Date(`2026-${day}T12:00:00Z`) });
