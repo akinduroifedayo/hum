@@ -448,10 +448,7 @@ function ReadingListScreen({
           {[0, 1, 2].map((key) => (
             <View
               key={key}
-              style={[
-                styles.skeleton,
-                { backgroundColor: colors.surfaceSubtle },
-              ]}
+              style={[styles.skeleton, { backgroundColor: colors.skeleton }]}
             />
           ))}
         </View>

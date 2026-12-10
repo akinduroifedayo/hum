@@ -315,7 +315,7 @@ export function TodayScreen({
                 styles.group,
                 {
                   height,
-                  backgroundColor: colors.surfaceSubtle,
+                  backgroundColor: colors.skeleton,
                   borderColor: colors.hairline,
                 },
               ]}

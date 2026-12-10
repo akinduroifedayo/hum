@@ -25,7 +25,6 @@ import {
 } from "react";
 import {
   AccessibilityInfo,
-  Animated,
   FlatList,
   type HostInstance,
   StyleSheet,
@@ -1662,30 +1661,10 @@ function EmptyLevel({ text }: { text: string }) {
   );
 }
 
-/** First download: geometry-matched rows, pulsing unless Reduce Motion is on. */
+/** First download: geometry-matched rows, static (DESIGN.md: skeletons never pulse). */
 function Skeleton() {
-  const { colors, scheme, platform, reduceMotion } = useShell();
-  const pulse = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (reduceMotion) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, {
-          toValue: 0.5,
-          duration: 700,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulse, {
-          toValue: 1,
-          duration: 700,
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulse, reduceMotion]);
-  const fill = scheme === "dark" ? colors.surfaceElevated : colors.hairline;
+  const { colors, platform } = useShell();
+  const fill = colors.skeleton;
   const bar = (width: number | `${number}%`, height = 12) => (
     <View
       style={{ width, height, borderRadius: radius.sm, backgroundColor: fill }}
@@ -1693,10 +1672,10 @@ function Skeleton() {
   );
   const widths = ["40%", "52%", "60%", "46%"] as const;
   return (
-    <Animated.View
+    <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ opacity: pulse, gap: spacing.md }}
+      style={{ gap: spacing.md }}
     >
       <View style={styles.iosSection}>{bar(72, 10)}</View>
       <RowGroup>
@@ -1720,7 +1699,7 @@ function Skeleton() {
           </View>
         ))}
       </RowGroup>
-    </Animated.View>
+    </View>
   );
 }
 
