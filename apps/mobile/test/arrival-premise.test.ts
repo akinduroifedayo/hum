@@ -391,11 +391,9 @@ describe("#754 premise on main: Documents", () => {
     d.back();
     await d.settle();
     const v = await visit(d, "Wiring diagram");
-    assert.equal(
-      v.contentAtArrival,
-      "error",
-      "round 11's FAIL: documentError from A, read at B's arrival",
-    );
+    // On main (807ec0dd) this was "error": round 11's FAIL, documentError
+    // from A read at B's arrival. The fix tags the error with A's visit.
+    assert.equal(v.contentAtArrival, null, "B's skeleton, not A's error");
     assert.deepEqual(
       v.own.map((c) => [c.what, c.settled]),
       [["detail:wiring", "ok"]],
@@ -480,6 +478,7 @@ function workOrderDocuments() {
         "UploadDocumentForm",
         "ReadingListScreen",
         "RowScreen",
+        "SkeletonBars",
       ),
     },
     () => ({ workOrderId: "wo-2", code: "WO-0002", status: "in_progress" }),
@@ -525,11 +524,10 @@ describe("#754 premise on main: Work order documents", () => {
     w.call("UploadDocumentForm", "onSaved", "wiring");
     const show = w.show();
     assert.equal(w.title(w.first), workOrderDocumentsCopy.entry, "fallback");
-    assert.equal(
-      w.problem(w.first),
-      "offline",
-      "the content claims offline while online: content can't stand in for the visit's state either",
-    );
+    // On main this was "offline": the content claimed offline while online,
+    // so content can't stand in for the visit's state either. The fix shows
+    // the skeleton while the visit's own list load runs.
+    assert.equal(w.problem(w.first), null, "a skeleton while online");
     assert.deepEqual(
       w.log.during(show).map((c) => c.what),
       [],

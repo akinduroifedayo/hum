@@ -118,15 +118,21 @@ function screen(
 ) {
   const world = android();
   const mounted = mount(world, file, name, extra);
-  let frame: Drawn = mounted.show(props).at(-1) as Drawn;
+  let frames: Drawn[] = mounted.show(props);
+  let frame: Drawn = frames.at(-1) as Drawn;
   const s = {
     world,
     get frame() {
       return frame;
     },
+    /** The first commit of the last draw, before its effects ran. */
+    get first(): Drawn {
+      return frames[0] as Drawn;
+    },
     /** Draws again, as after a state change, until it settles. */
     show() {
-      frame = mounted.show(props).at(-1) as Drawn;
+      frames = mounted.show(props);
+      frame = frames.at(-1) as Drawn;
     },
     /** Lets every pending answer arrive, drawing after each. */
     async settle() {
@@ -194,9 +200,11 @@ const detail = (id: string, title: string, versions = [version("v1", 1)]) => ({
   notes: [],
 });
 
-function documents() {
+function documents({ online = true } = {}) {
   const a = alerts();
   const slow = gate();
+  const listSlow = gate();
+  let listFails = false;
   const rows = [
     row("manual", "Pump manual"),
     row("wiring", "Wiring diagram"),
@@ -207,18 +215,25 @@ function documents() {
     ["wiring", detail("wiring", "Wiring diagram")],
   ]);
   const access = {
-    online: true,
+    online,
     session: {},
     api: {
-      asset: async () => ({
-        kind: "ok",
-        value: {
-          count: rows.length,
-          groups: [{ source: "asset", documents: rows }],
-          powers: { edit: true },
-          max_file_bytes: 100,
-        },
-      }),
+      asset: async () => {
+        // A tick first, so a test can hold the load the mount starts.
+        await Promise.resolve();
+        await listSlow.pass();
+        return listFails
+          ? { kind: "failed" }
+          : {
+              kind: "ok",
+              value: {
+                count: rows.length,
+                groups: [{ source: "asset", documents: rows }],
+                powers: { edit: true },
+                max_file_bytes: 100,
+              },
+            };
+      },
       owner: async () => ({ kind: "ok", value: null }),
       detail: async (id: string) => {
         await slow.pass();
@@ -270,6 +285,10 @@ function documents() {
   return Object.assign(s, {
     a,
     slow,
+    listSlow,
+    failList: (next: boolean) => {
+      listFails = next;
+    },
     access,
     rows,
     details,
@@ -305,6 +324,64 @@ async function documentsDetail() {
 }
 
 describe("Documents: one focus per arrival, none otherwise (#754)", () => {
+  it("A failed, then B with its answer held: B's first commit shows B's skeleton, not A's error (round 1 blocker)", async () => {
+    const d = await documentsList();
+    d.tap("DocumentRow", "Seal kit");
+    await d.settle();
+    assert.equal(d.title(), model.documentCopy.loadFailed);
+    d.back();
+    await d.settle();
+    d.since();
+    d.slow.closed = true;
+    d.tap("DocumentRow", "Wiring diagram");
+    d.show();
+    const drawn = (frame: Drawn, type: string) =>
+      frame.parts.filter((p) => nameOf(p.type) === type).length;
+    assert.equal(
+      drawn(d.first, "DocumentProblem"),
+      0,
+      "no A error at B's arrival",
+    );
+    assert.equal(drawn(d.first, "SkeletonBars"), 1, "B's skeleton");
+    assert.equal(d.since(), 0);
+    d.slow.open();
+    await d.settle();
+    assert.equal(d.title(), "Wiring diagram");
+    assert.equal(d.since(), 1);
+  });
+
+  it("cold list: no focus while its skeleton shows; one request once it answers (round 1 blocker)", async () => {
+    const d = documents();
+    d.listSlow.closed = true;
+    await d.settle();
+    d.tap("DocumentRow", model.documentCopy.documents);
+    await d.settle();
+    assert.equal(d.since(), 0, "the skeleton is not the heading's moment");
+    d.listSlow.open();
+    await d.settle();
+    assert.equal(d.title(), model.documentCopy.documents);
+    assert.equal(d.since(), 1);
+  });
+
+  it("cold list fails: one request, on `Couldn’t load documents` (round 1 blocker)", async () => {
+    const d = documents();
+    d.failList(true);
+    await d.settle();
+    d.tap("DocumentRow", model.documentCopy.documents);
+    await d.settle();
+    assert.equal(d.title(), model.documentCopy.listFailed);
+    assert.equal(d.since(), 1);
+  });
+
+  it("offline with no list: one request at once, on `Couldn’t load documents` (round 1 blocker)", async () => {
+    const d = documents({ online: false });
+    await d.settle();
+    d.tap("DocumentRow", model.documentCopy.documents);
+    d.show();
+    assert.equal(d.title(), model.documentCopy.listFailed);
+    assert.equal(d.since(), 1);
+  });
+
   it("arrival, push list: one request, on the list's title", async () => {
     const d = documents();
     await d.settle();
@@ -545,7 +622,7 @@ const reading = (id: string, title: string) => ({
   owner: null,
 });
 
-function workOrderDocuments() {
+function workOrderDocuments({ online = true } = {}) {
   const a = alerts();
   const rows = [reading("lockout", "Lockout steps")];
   const answer = () => ({
@@ -556,7 +633,7 @@ function workOrderDocuments() {
   type List = ReturnType<typeof answer>;
   type Answer = { kind: "ok"; value: List } | { kind: "failed" };
   const access = {
-    online: true,
+    online,
     session: {},
     api: {
       workOrder: async (): Promise<Answer> => ({ kind: "ok", value: answer() }),
@@ -565,6 +642,8 @@ function workOrderDocuments() {
   const slow = gate();
   let fails = false;
   access.api.workOrder = async () => {
+    // A tick first, so a test can hold the load the mount starts.
+    await Promise.resolve();
     await slow.pass();
     return fails ? { kind: "failed" } : { kind: "ok", value: answer() };
   };
@@ -599,6 +678,7 @@ function workOrderDocuments() {
         "UploadDocumentForm",
         "ReadingListScreen",
         "RowScreen",
+        "SkeletonBars",
       ),
     },
     () => ({ workOrderId: "wo-2", code: "WO-0002", status: "in_progress" }),
@@ -640,6 +720,69 @@ async function workOrderRow() {
 }
 
 describe("Work order documents: one focus per arrival, none otherwise (#754)", () => {
+  it("cold list: no focus while it loads; one request once it answers (round 1 blocker)", async () => {
+    const w = workOrderDocuments();
+    w.slow.closed = true;
+    await w.settle();
+    w.call("DocumentRow", "onPress");
+    await w.settle();
+    assert.equal(w.since(), 0);
+    w.slow.open();
+    await w.settle();
+    assert.equal(w.title(), workOrderDocumentsCopy.entry);
+    assert.equal(w.since(), 1);
+  });
+
+  it("cold list fails: one request, on `Couldn’t load documents` (round 1 blocker)", async () => {
+    const w = workOrderDocuments();
+    w.fail(true);
+    await w.settle();
+    w.call("DocumentRow", "onPress");
+    await w.settle();
+    assert.equal(w.title(), model.documentCopy.listFailed);
+    assert.equal(w.since(), 1);
+  });
+
+  it("offline with nothing saved: one request at once, on `Couldn’t load documents` (round 1 blocker)", async () => {
+    const w = workOrderDocuments({ online: false });
+    await w.settle();
+    w.call("DocumentRow", "onPress");
+    w.show();
+    assert.equal(w.title(), model.documentCopy.listFailed);
+    assert.equal(w.since(), 1);
+  });
+
+  it("add saved online, the list held then failing: a skeleton, then `Couldn’t load document` with Try again, never the offline state (round 1 blocker)", async () => {
+    const w = await workOrderList();
+    w.call("ReadingListScreen", "onAdd");
+    await w.settle();
+    w.since();
+    w.slow.closed = true;
+    w.fail(true);
+    w.call("UploadDocumentForm", "onSaved", "wiring");
+    await w.settle();
+    assert.equal(
+      w.parts("DocumentProblem").length,
+      0,
+      "not `Connection needed`",
+    );
+    assert.equal(w.parts("SkeletonBars").length, 1);
+    assert.equal(w.since(), 0);
+    w.slow.open();
+    await w.settle();
+    assert.equal(w.title(), model.documentCopy.loadFailed);
+    const problem = w.part("DocumentProblem");
+    assert.ok(!problem.offline, "online: not the offline state");
+    assert.equal(typeof problem.retry, "function", "Try again");
+    assert.equal(w.since(), 1);
+    w.fail(false);
+    w.rows.push(reading("wiring", "Wiring diagram"));
+    (problem.retry as () => void)();
+    await w.settle();
+    assert.equal(w.title(), "Wiring diagram");
+    assert.equal(w.since(), 0, "a retry is not a visit");
+  });
+
   it("arrival, push list: one request", async () => {
     const w = workOrderDocuments();
     await w.settle();
