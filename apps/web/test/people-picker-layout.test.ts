@@ -147,7 +147,10 @@ test("in dark the long-wait loader shows the still tag only, until the dark Plat
   // sheet's; DESIGN.md says they must be re-exported before they ship. Same
   // stopgap as the dark empty state: no machine in dark, either way of asking.
   const css = source("states.css");
-  assert.match(css, /\[data-theme="dark"\] \.state-machine\s*\{\s*display: none;/);
+  assert.match(
+    css,
+    /\[data-theme="dark"\] \.state-machine\s*\{\s*display: none;/,
+  );
   const scheme =
     /@media \(prefers-color-scheme: dark\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ??
     "";
