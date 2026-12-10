@@ -772,12 +772,12 @@ Commercial targets are deferred with distribution.
 
 ## Pre-launch gates
 
-Nothing below blocks private development. Each must be cleared before anything goes public: a public repo, an app store listing, a domain, or a launch.
+Nothing below blocks private development. Each must be cleared before anything goes public: a public repo, an app store listing, a domain, or a launch. Invite-only TestFlight external testing and Google Play closed testing for the hosted pilot are not an app store listing (Ife, 2026-12-09, `specs/hum-cloud.md`).
 
 1. **Trademark attorney's clearance and coexistence review of the name Hum.** The name screen of 2026-12-02 rated it high risk. Main conflicts: Hum Industrial (predictive-maintenance software for rail) and the live HUM trademark, registration 5147228 (vehicle diagnostics and maintenance records). Set by Ife on 2026-12-02.
 2. **Licence review** of the AGPL licence and the contributor agreement.
 3. **The owner's own pre-public checks**, tracked outside this repo.
-4. **Privacy review** of keeping people's names and actions in the audit trail for good (Foundation rule 13) against deletion and access requests under data laws in the markets Hum is sold in, before the first customer outside private testing.
+4. **Privacy review** of keeping people's names and actions in the audit trail for good (Foundation rule 13) against deletion and access requests under data laws in the markets Hum is sold in, finished before the first hosted pilot site joins (Ife, 2026-12-09). It also covers Hum Cloud's email fingerprints, workspace deletion and erasure from backups (`specs/hum-cloud.md`).
 
 ## Open Questions
 

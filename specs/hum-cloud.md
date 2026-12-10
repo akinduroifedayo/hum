@@ -1,6 +1,6 @@
 # Hum Cloud: how we host Hum for customers
 
-**Status:** Draft, 2026-12-09. Not locked: Ife has not read this version yet. It folds in his eight picks on the first draft (same day, "Build it earlier") and his answers to the 25 grill questions, and it follows `main` after PR #777 (30-day no-card trial, $59 per site a month, 14 read-only days, a written warning, then deletion). Written by the product lead. No tickets until M3 PM closes.
+**Status:** Draft, 2026-12-09. Not locked: Ife has not read this version yet. It folds in his eight picks on the first draft (same day, "Build it earlier") and his answers to the 25 grill questions and his follow-up answers the same evening, and it follows `main` after PR #777 (30-day no-card trial, $59 per site a month, 14 read-only days, a written warning, then deletion). Written by the product lead. No tickets until M3 PM closes.
 **Parent spec:** `specs/hum-v1.md` in `akinduroifedayo/hum` (decisions 2, 9, 12, 13 and 14; "Free and paid" and its hosted-pilot checks; Notifications rule 10; the Self-host row; Foundation rule 13; build order steps 4b and 8).
 **Code facts** were checked on `main` at `5852822` and `10ab8a7d` (2026-12-09). Each names its file. They were not re-checked after this branch moved onto `3711bc3`.
 **Review:** two pstack interrogate rounds on 2026-12-09 (13 findings, then 18 findings plus 21 conflicts with `main` after PR #777). Every finding and conflict is either fixed here or listed under Open Questions.
@@ -8,18 +8,18 @@
 
 ## What this changes in other docs
 
-- **`hum-v1.md`** (in this branch): decision 14 added; step 4b added with the Self-host acceptance row; step 8 says self-host packaging moved to 4b; Foundation rule 13 now reads "kept for good while the workspace exists".
-- **`DESIGN.md` › *Mail service (#413)*** says "Hum provides no default sender". For cloud copies this spec replaces that (decision 2). The design lead also designs the sign-up form, the read-only banner, the trial date in Admin and the "allowance reached" message. All of this comes before the step 4b screen tickets (design-before-build rule). Self-host is unchanged.
+- **`hum-v1.md`** (in this branch): decision 14 added; step 4b added with the Self-host acceptance row; step 8 says self-host packaging moved to 4b; Foundation rule 13 now reads "kept for good while the workspace exists"; the pre-launch gates say invite-only TestFlight and Google Play testing for the pilot is not an app store listing, and the privacy review (gate 4) is finished before the first hosted pilot site joins.
+- **`DESIGN.md` › *Mail service (#413)*** says "Hum provides no default sender". For cloud copies this spec replaces that (decision 2). The design lead also designs the sign-up form, the read-only banner, the trial date in Admin, the "allowance reached" message and the work-by-site screen (scope item 27). All of this comes before the step 4b screen tickets (design-before-build rule). Self-host is unchanged.
 - **`DESIGN.md` › *Push from a self-hosted Hum (#414)***: cloud copies never show the push mode cards or the placeholder. That stays true (scope item 8).
-- **`AGENTS.md`**: the no-deployment and invented-data rules need the pilot exceptions below (Open Question 1).
+- **`AGENTS.md`**: the no-deployment and invented-data rules need the exceptions below (Open Question 1).
 
-## Exceptions for the pilot only (Ife, 2026-12-09, Q1 and Q14)
+## Exceptions to `AGENTS.md` (Ife, 2026-12-09, Q1 and Q14)
 
-These hold for the Hum Cloud hosted pilot only. They end at public opening unless Ife renews them.
+1. **Deployment, for Hum Cloud** (standing, not pilot-only). CI builds, tests and publishes one public image per release tag. Self-hosters pull the same image. The control service's wave tool rolls it out: staging first, then one customer copy at a time. CI stays the only build pipeline.
+2. **Real hosting and paid services, for the pilot.** Hum Cloud may run on paid hosting and paid services (Fly.io, Postmark, Stripe, the AI vendor, the Apple and Google developer accounts), even though `AGENTS.md` bans paid services.
+3. **Real company data, for the pilot.** Pilot companies enter their own real data under a one-page pilot agreement: what we keep, for how long, where (United States), and that it is a test. Staging and every test still use invented data only.
 
-1. **Real hosting and paid services.** Hum Cloud may run on paid hosting and paid services (Fly.io, Postmark, Stripe, the AI vendor), even though `AGENTS.md` bans deployment and paid services.
-2. **Deployment.** CI builds, tests and publishes one public image per release tag. Self-hosters pull the same image. The control service's wave tool rolls it out: staging first, then one customer copy at a time. CI stays the only build pipeline.
-3. **Real company data.** Pilot companies enter their own real data under a one-page pilot agreement: what we keep, for how long, where (United States), and that it is a test. Staging and every test still use invented data only.
+Exceptions 2 and 3 are pilot exceptions until public opening, when they become normal Hum Cloud operation.
 
 ## Problem Statement
 
@@ -29,11 +29,11 @@ Nobody had written down what Hum Cloud is: how a company signs up and pays, wher
 
 ## Solution
 
-From a customer's side: a maintenance manager with a pilot code fills in a short sign-up form at `humcmms.com`, sees "$59 per site a month after 30 days, no card" first, confirms their email, and minutes later has their own Hum at `<company>.humcmms.com`, with email, AI and backups already working. Nothing to install. During the pilot the team uses Hum on the web; the phone app joins once Hum is in the App Store and Google Play.
+From a customer's side: a maintenance manager with a pilot code fills in a short sign-up form at `humcmms.com`, sees "$59 per site a month after 30 days, no card" first, confirms their email, and minutes later has their own Hum at `<company>.humcmms.com`, with email, AI and backups already working. Nothing to install. Their team uses Hum on the web and on the phone; during the pilot the phone app comes through invite-only TestFlight and Google Play testing.
 
 If they don't pay by day 30, their Hum turns read-only: everyone can still read and export everything. They get a written warning on day 37, and the workspace is deleted on day 44 unless they pay first. Paying at any point before deletion brings back the same workspace.
 
-From the team's side: Hum Cloud runs the same open-source server self-hosters run, with a few services around it: a control service (sign-up, setup, billing state, upgrades), a sending service for email, managed AI, backups and monitoring. Later, the push relay and the phone's front door.
+From the team's side: Hum Cloud runs the same open-source server self-hosters run, with a few services around it: a control service (sign-up, setup, billing state, upgrades), a sending service for email, the push relay, the phone's front door, managed AI, backups and monitoring.
 
 ## Evidence
 
@@ -76,7 +76,7 @@ From the team's side: Hum Cloud runs the same open-source server self-hosters ru
 8. As a cloud owner, I want to export everything at any time, including after the trial ends, so that I can leave for self-host or anywhere else.
 9. As a cloud owner who hasn't paid by day 30, I want my Hum to stay readable and exportable, a clear written warning before anything is deleted, and the same workspace back if I pay.
 10. As a cloud customer, I want my data kept apart from every other company's and kept in the United States.
-11. As a technician on a cloud customer's team, once Hum is in the stores, I want the phone app to find my company from my invite link or my email, and to get pushes with no setup.
+11. As a technician on a cloud customer's team, I want the phone app to find my company from my invite link or my email, and to get pushes with no setup.
 12. As a self-hoster, I want pushes through Hum's relay with no record content leaving my server (Notifications rule 10).
 13. As the Hum team, I want to know within 15 minutes when a customer's Hum is down, and to see bounced email and failed pushes.
 14. As the Hum team, I want to upgrade every copy in safe waves, with a way back if a release fails.
@@ -85,11 +85,10 @@ From the team's side: Hum Cloud runs the same open-source server self-hosters ru
 
 ## Scope
 
-Built with the self-host install package in build order step 4b, straight after M3 PM (decision 8). Three stages:
+Built with the self-host install package in build order step 4b, straight after M3 PM (decision 8). Two stages:
 
-- **Pilot** (end of 4b): everything below unless marked otherwise. Checked against the acceptance criteria and `main`'s hosted-pilot checks before any site enrolls. Web only.
-- **When store listings exist:** the phone parts (items 7, 8 and 13, and the phone halves of items 9 and 17). Store listings are a pre-launch gate item Ife handles.
-- **Public opening:** waits for Launch 1 (approvals and the rest of step 8), its release testing, and the pre-launch gates (Q7). Adds the open public sign-up page, the full restore rules and the full export from step 7.
+- **Pilot** (end of 4b): everything below unless marked otherwise, on web and phone. Checked against the acceptance criteria and all seven of `main`'s hosted-pilot checks before any site enrolls.
+- **Public opening:** waits for Launch 1 (approvals and the rest of step 8), its release testing, and the pre-launch gates (Q7). Adds the open public sign-up page, public store listings, the full restore rules and the full export from step 7.
 
 1. **Hosting model:** one copy per customer (decision 1), on Fly.io in Chicago (Q3).
 2. **Sign-up (Q24):** a sign-up form at `humcmms.com` that needs a pilot code. It shows "$59 per site a month after 30 days, no card" before anything else. The email is confirmed before a copy is made; setup then starts by itself, with no team step. Only the person who confirmed may complete first run on their copy, and the first Admin's email is the confirmed one. The confirmation email comes from the control service, because no copy exists yet. The open public page (no code) waits for public opening.
@@ -97,8 +96,8 @@ Built with the self-host install package in build order step 4b, straight after 
 4. **Web address and domain (Q12, Q16):** the company types its short name on the sign-up form. Its copy lives at `<short name>.humcmms.com`. A clash gets a number added (`acme-2`). Reserved names (`www`, `mail`, `status` and the rest of the list in the domain notes) are refused. Changing the address later goes through the address-move path, so old links and printed QR labels keep working (Foundation rule 3). `humcmms.com` is the main domain, `hum-cmms.com` redirects to it; both are at Cloudflare with auto-renew. Marketing lives at `humcmms.com` and `www.`, hosted apart from the copies, and is indexed by search engines; copies are not, and use host-only cookies. Staging has its own separate domain. Trademark is Ife's to handle; this plan doesn't cover it.
 5. **Cloud email (decision 2, Q17):** a Hum-run sending service (Postmark) is the default on the cloud, so invites, resets and notifications work with no setup. Mail is sent from `mail.humcmms.com` as "<Site name> via Hum", with SPF, DKIM and a custom Return-Path. Marketing mail goes on its own subdomain and stream. DMARC starts report-only and tightens after about 2 weeks. A site can set up its own mail server, which then wins and keeps its own domain; turning it off returns to Hum Cloud mail. An Admin can switch Hum Cloud mail off, which falls back to copied links as today. Mail already queued goes by the route in force when it is sent. Bounces and complaints stop further Hum Cloud mail to that address (a site's own mail server gives no bounce feedback, so this covers Hum Cloud mail only).
 6. **AI included (decision 9, Q11):** cloud copies use the Hum-managed provider, ready from the copy's settings alone. About 200 AI close-out drafts per company per month are included in the trial and the $59 plan; then a clear "allowance reached" message, and AI keeps working on the customer's own key or own agent (`main` rule 8). The 200 is a placeholder until map test P2 measures real cost. The vendor is the one that wins P2, with its no-training terms recorded before the first pilot (AI rule 8). Off, own key and own agent work as on any install.
-7. **Finding your company from the phone (when store listings exist; Q2, Q6):** the phone's built-in cloud address points to a small front door. The phone opens Hum links (universal links on iPhone, app links on Android) for `humcmms.com`. An invite link carries the company's address. Without one, the person types their email; the phone sends only the email to the front door, which emails a sign-in link per company that email belongs to. The screen always says the same thing, so it never reveals whether an email or company exists. The front door keeps a scrambled fingerprint of each email, never the email, with the key held only by the front door. Copies tell it when a sign-in is added, ended or restored. The privacy review checks it before public opening.
-8. **Push relay (when store listings exist; decision 4):** Hum Cloud runs the relay #414 defines, for self-hosted installs and cloud copies alike. It holds Hum's Apple and Google push keys. Cloud copies send the normal push text through the relay with no sealed path and no placeholder, and their Admins see no push mode cards; the relay accepts plain-text pushes only from authenticated cloud copies. A self-hoster gets a relay key from a form on the relay: one key per install, revocable. The relay limits each install's rate. A push in flight when a copy restarts is retried and delivered once. The relay's code and tests stay in #414 (M2); running it for real waits for store listings, as #747 is parked.
+7. **Finding your company from the phone (Q6):** the phone's built-in cloud address points to a small front door. The phone opens Hum links (universal links on iPhone, app links on Android) for `humcmms.com`. An invite link carries the company's address. Without one, the person types their email; the phone sends only the email to the front door, which emails a sign-in link per company that email belongs to. The screen always says the same thing, so it never reveals whether an email or company exists. The front door keeps a scrambled fingerprint of each email, never the email, with the key held only by the front door. Copies tell it when a sign-in is added, ended or restored. The privacy review checks it before the first pilot site joins.
+8. **Push relay (decision 4):** Hum Cloud runs the relay #414 defines, for self-hosted installs and cloud copies alike. It holds Hum's Apple and Google push keys. Cloud copies send the normal push text through the relay with no sealed path and no placeholder, and their Admins see no push mode cards; the relay accepts plain-text pushes only from authenticated cloud copies. A self-hoster gets a relay key from a form on the relay: one key per install, revocable. The relay limits each install's rate. A push in flight when a copy restarts is retried and delivered once. The relay's code and tests stay in #414 (M2); running it for real, with Hum's Apple and Google keys (#747), comes with 4b.
 9. **Backups and restore (Q4, Q18):** each copy's database is backed up automatically with point-in-time recovery, which covers every file because files live in the database. Each copy's secret keys are backed up separately; the master key that unlocks them is a secret on the control service with one copy in Ife's password manager, and nobody else holds it. Restoring one copy never rewinds another copy on the same database server. Every restore:
    - gives the copy a new sync identity, so phones re-download, and phones hold their unsent changes until they have;
    - keeps people removed after the restore point removed;
@@ -117,26 +116,28 @@ Built with the self-host install package in build order step 4b, straight after 
     - day 44: deletion.
 
     Deletion waits if the day-37 warning bounced, and the team is told. Deletion removes the copy, its database, its logins and its front-door fingerprints. Audit entries go with the workspace (Foundation rule 13, "kept for good while the workspace exists"). The control service keeps only a no-content record: company, dates, who asked, deletion done. Backups are erased within 30 days after deletion, and the terms say so. A closed pilot copy follows the same path; none is kept indefinitely.
-13. **Phone work at expiry (when store listings exist; `main` "Free and paid"):** during the read-only days, the copy still accepts phone changes made before the trial ended. Phone clocks can't be trusted, so the server's rule is proposed as "changes the device queued before the copy first told it read-only". Map test R6 proves it against the real sync code before it is built.
+13. **Phone work at expiry (`main` "Free and paid", check 5):** during the read-only days, the copy still accepts phone changes made before the trial ended. Phone clocks can't be trusted, so the server's rule is proposed as "changes the device queued before the copy first told it read-only". Map test R6 proves it against the real sync code before it is built.
 14. **Working users (`main` rule 7):** each copy counts, per site, the people who do the work (technicians, team leads, planners, storekeepers) in a daily usage snapshot. The 11th is never blocked or charged: the control service flags it to the team, who agree terms case by case. The count shows only to the team, never on Foundation screens. (Product lead's call.)
 15. **Export (`main` checks 4 and 6):** before any site enrolls, an owner can export the whole workspace, also while read-only, and restore it on a self-hosted Hum. If step 7's export isn't ready, the pilot uses a whole-copy database export downloaded from Admin that a self-hosted Hum loads (map T27). An export carries no stored credentials; the Admin re-enters mail and AI keys. The full in-app export comes with step 7.
 16. **Self-host test (Q8):** step 4b includes the parent's Self-host row: a clean install from the docs in under 30 minutes, with backup, upgrade and restore proven. `hum-v1.md` step 8 points at 4b.
-17. **Address move:** after a company's address changes, old QR labels and links still open the right record on the web; once phones join, an old label scans on the phone and unsent changes and photos made before the move still send (the phone keys its store by copy, not address).
+17. **Address move:** after a company's address changes, old QR labels and links still open the right record on the web; an old label also scans on the phone and unsent changes and photos made before the move still send (the phone keys its store by copy, not address).
 18. **Monitoring and alerts (decision 6, Q10):** each copy's health and working check is watched from outside. When a copy goes down, Ife gets a phone push or text and a triage agent is alerted, within 15 minutes. Error reports, mail bounces and relay delivery results are watched. Logs never contain record content or secrets. No promised fix time or uptime percentage during the pilot.
 19. **Support (Q25):** best effort during the pilot, with no written support terms and no uptime percentage. The terms and the sign-up form promise no more.
 20. **Pause (Q21):** for abuse and emergencies only. A paused copy has nothing in or out: no web, phone or API traffic, no email, no push, no background jobs. The control service always emails the company's Admin when its copy is paused.
 21. **Abuse limits:** email confirmation before a copy exists, the pilot code, rate limits on sign-up, and one trial per confirmed email and per short name (product lead's call; revisited before public opening).
 22. **Data region (decision 7, Q9):** the promise is "United States" for app servers, databases and backups. Everything runs in Chicago. The pilot agreement makes the same promise. If Cloudflare ever sits in the traffic path (the edge wildcard, map R5), the promise and the privacy review must name it.
-23. **Staging and budget (Q3, Q15):** a separate staging setup with invented data only, on its own domain; every release passes there, and QA tests it, before any customer copy. Hosting during the pilot, staging included, stays under $150 a month on Ife's card; that fits about 7 to 8 company copies. Needing more comes back to Ife first.
+23. **Staging and budget (Q3, Q15):** a separate staging setup with invented data only, on its own domain; every release passes there, and QA tests it, before any customer copy. Hosting during the pilot, staging included, stays under $150 a month on Ife's card; that fits about 7 to 8 company copies. The product lead counts company copies and asks Ife before a new company would take the bill past $150.
 24. **Control code (Q13):** the control service, front door and wave tool are open source, in this repo, under the same licence. Secrets live in settings, not code.
 25. **Pilot size and length (Q20):** 8 to 10 sites, as `main` sets. About 3 months from the first enrolment (the 30-day trial plus two paid months per site). Public pricing is then set from what was paid, kept and asked for.
+26. **Phone app for the pilot (Q2, reversed in the follow-up):** pilot companies get the iPhone app through TestFlight external testing and the Android app through Google Play closed testing, both invite-only and not searchable. Neither is a public app store listing. Needs Ife's Apple Developer account ($99 a year) and Google Play account ($25 once), plus the Google push file.
+27. **Work by site (`main` check 7):** today work orders are listed one site at a time (`GET /api/sites/:siteId/work-orders`, `WorkOrdersPage.tsx`), and "overdue" exists only as a lead's inbox alert (`due-work.ts`). So 4b adds one small screen: for a person with access to two or more sites, one row per site with its open and overdue work order counts, each opening that site's work order list. Overdue uses the existing ruling: scheduled before today and not complete, closed or cancelled. No charts, roll-up reports or site groups (those stay Enterprise). It shows on self-host too, since every feature is free there. The design lead designs it first. (Product lead's call.)
 
 ## Out of Scope
 
 - Band sizes and prices beyond the one $59 pilot band, and the Enterprise plan on the cloud.
 - A seller-of-record payment provider during the pilot (looked at again before public opening).
 - Uptime percentages, promised fix times, written support terms and paid support tiers during the pilot.
-- TestFlight, Google Play testing or hand-installed phone builds for pilot companies (Q2).
+- Public app store listings during the pilot (they wait for public opening and the pre-launch gates), and hand-installed phone builds.
 - A shared multi-company Hum (option 2).
 - Moving files out of Postgres (see "File storage later").
 - Hosting outside the United States.
@@ -149,12 +150,13 @@ Files stay in Postgres for Launch 1. If databases grow too large or slow to back
 
 ## Acceptance criteria
 
-**Pilot (end of step 4b):** criteria 1 to 19, checked by the product lead together with `main`'s hosted-pilot checks before any site enrolls. **When store listings exist:** 20 to 23. **Public opening** (after Launch 1, its release testing and the pre-launch gates): 24 to 27.
+**Pilot (end of step 4b):** criteria 1 to 26, checked by the product lead together with all seven of `main`'s hosted-pilot checks before the first site enrolls. **Public opening** (after Launch 1, its release testing and the pre-launch gates): 27 to 30.
 
 ### Pilot
 
+
 1. With a valid pilot code, a person sees the price first, signs up, confirms their email and reaches first run of their own Hum at `<short name>.humcmms.com` with no team member stepping in. The first Admin has the confirmed email. Anyone else who reaches that copy before first run is done cannot complete it. A confirmed email without a valid code gets no copy. The trial end date shows in Admin and is 30 days after the ready email.
-2. Two sign-ups never share a database, server process or secrets. A test company's records, files, notifications and exports never show up in another's, through the web, API, email, AI or agents.
+2. Two sign-ups never share a database, server process or secrets. A test company's records, files, notifications and exports never show up in another's, through the web, phone, push, API, email, AI or agents.
 3. The same sign-up repeated makes one working copy. Two companies asking for the same short name get `acme` and `acme-2`. A reserved name is refused.
 4. A new copy with no site mail settings sends an invite, a password reset and a notification as "<Site name> via Hum" from `mail.humcmms.com`. A site with its own mail server sends through it; turning that off returns to Hum Cloud mail. A site whose Admin switched Hum Cloud mail off uses copied links. An address that bounced or complained on Hum Cloud mail gets no more until cleared.
 5. A new copy drafts a close-out with AI with no key entered. At the allowance it shows "allowance reached" and stops managed AI. An Admin can switch AI off, or to their own key or own agent, and the next request works through it. The vendor's no-training terms are on record.
@@ -172,20 +174,20 @@ Files stay in Postgres for Launch 1. If databases grow too large or slow to back
 17. Each site's working-user count reaches the team in the daily snapshot; an 11th working user is flagged to the team, never blocked or charged, and no count shows on Foundation screens.
 18. In Stripe test mode, end to end: a no-card trial, billing stopped at day 30, resumed when a card is added, quantity per paid site, and tax on the invoice. The terms of service, privacy policy and billing page are live before the first charge, and nothing promises more than best-effort support.
 19. The hosting bill for production and staging stays under $150 for a pilot month, from the provider's invoice. Staging holds invented data only, and every pilot release passed staging and QA first.
-
-### When store listings exist
-
-20. A phone that installs Hum fresh reaches its company with no server address typed: from an invite link, or by typing an email and opening the link sent to that inbox. A member's and a non-member's email see the same screen. One email at two companies gets two links. A person whose access ended gets none. The front door holds fingerprints only, and no copy holds its key.
-21. A cloud copy and a self-hosted install both deliver an assignment push to a real iPhone and a real Android phone through the relay; for the self-hosted install the relay sees no readable content. A cloud phone shows every push with its real text, never the placeholder. The relay refuses plain text from anything but an authenticated cloud copy, and refuses an install over its rate. A self-hoster gets a key from the relay's form. A push in flight when a copy restarts is delivered once.
-22. After a restore, a phone holds its unsent changes until it has re-downloaded. After an address move, an old label scans on the phone, and unsent changes and photos from before the move still send.
-23. During the read-only days, a phone that closed a work order offline before expiry syncs it, and the close-out appears on the web (`main` check 5).
+20. A pilot company's people install the iPhone app from a TestFlight external testing invite and the Android app from a Google Play closed testing invite. Neither app can be found by searching either store, and someone without an invite can't install it.
+21. A phone that installs Hum fresh reaches its company with no server address typed: from an invite link, or by typing an email and opening the link sent to that inbox. A member's and a non-member's email see the same screen. One email at two companies gets two links. A person whose access ended gets none. The front door holds fingerprints only, and no copy holds its key.
+22. A cloud copy and a self-hosted install both deliver an assignment push to a real iPhone and a real Android phone through the relay; for the self-hosted install the relay sees no readable content. A cloud phone shows every push with its real text, never the placeholder. The relay refuses plain text from anything but an authenticated cloud copy, and refuses an install over its rate. A self-hoster gets a key from the relay's form. A push in flight when a copy restarts is delivered once.
+23. After a restore, a phone holds its unsent changes until it has re-downloaded. After an address move, an old label scans on the phone, and unsent changes and photos from before the move still send.
+24. During the read-only days, a phone that closed a work order offline before expiry syncs it, and the close-out appears on the web (`main` check 5).
+25. With two paid sites, one screen shows open and overdue work orders by site, one row per site, and each count opens that site's list (`main` check 7). Overdue means scheduled before today and not complete, closed or cancelled. Someone who belongs to one site sees only that site's row.
+26. Before the first pilot site joins, the privacy review (pre-launch gate 4) has passed, covering the front door's email fingerprints, deletion on day 44 and erasure from backups, and Cloudflare if it sits in the traffic path; the region promise names whatever does.
 
 ### Public opening
 
-24. The open public sign-up page (no pilot code) works as criterion 1 does.
-25. A restore passes the three cases in Import, export and restore rule 8: a change the phone never got confirmed is sent again and applied once; an offline edit that differs from the restored value becomes a conflict for a person; a change confirmed after the restore point is not recovered.
-26. The full in-app export from step 7 restores into a clean self-hosted install with every record matching (the Import and export acceptance row).
-27. The privacy review has passed, covering the front door's fingerprints, deletion, and Cloudflare if it sits in the traffic path; the region promise names whatever does.
+27. The open public sign-up page (no pilot code) works as criterion 1 does.
+28. A restore passes the three cases in Import, export and restore rule 8: a change the phone never got confirmed is sent again and applied once; an offline edit that differs from the restored value becomes a conflict for a person; a change confirmed after the restore point is not recovered.
+29. The full in-app export from step 7 restores into a clean self-hosted install with every record matching (the Import and export acceptance row).
+30. The public App Store and Google Play listings go live only after the pre-launch gates, and the privacy review is checked again for anything added to the traffic path or the data held since the pilot.
 
 ## Decisions (Ife, 2026-12-09)
 
@@ -205,12 +207,12 @@ He accepted recommendations 1 to 7 and picked (b) for 8 ("Build it earlier"). De
 ### Grill answers
 
 - **Domain:** `humcmms.com`, with `hum-cmms.com` redirecting; both at Cloudflare with auto-renew. Trademark is Ife's.
-- **Q1:** pilot-only exceptions for real paid hosting and real company data under a one-page pilot agreement.
-- **Q2:** the pilot is web-only until Hum is in the App Store and Google Play; no TestFlight or Play testing. Cloud push and phone sign-in are tested once store listings exist.
+- **Q1:** exceptions for real paid hosting and real company data under a one-page pilot agreement, for the pilot; they become normal Hum Cloud operation at public opening (follow-up).
+- **Q2 (reversed in the follow-up):** first answer was a web-only pilot until store listings. Now phones are in the pilot through TestFlight external testing and Google Play closed testing (scope item 26).
 - **Q3:** Fly.io in Chicago, on Ife's card (cap later set by Q15).
 - **Q4:** during a restore phones pause unsent changes until re-downloaded; changes after the restore point are lost with a warning first; removed people stay removed; sent mail isn't resent; an audit entry is written.
 - **Q5:** rollback may mean restoring the copy to just before the upgrade; database changes must keep working with the previous version.
-- **Q6:** the front door keeps scrambled email fingerprints only, key held only by the front door; copies report sign-ins added, ended or restored; privacy review before public opening.
+- **Q6:** the front door keeps scrambled email fingerprints only, key held only by the front door; copies report sign-ins added, ended or restored; privacy review before public opening (moved to before the first pilot site in the follow-up).
 - **Q7:** public opening waits for Launch 1; private testing starts after 4b.
 - **Q8:** 4b includes the clean self-host install test; `hum-v1.md` step 8 points at 4b.
 - **Q9:** promise "United States" for app servers, databases and backups; everything in Chicago; same promise in the pilot agreement.
@@ -218,7 +220,7 @@ He accepted recommendations 1 to 7 and picked (b) for 8 ("Build it earlier"). De
 - **Q11:** about 200 AI close-out drafts per company per month in the trial and $59 plan, then "allowance reached"; own key and agent allowed; placeholder until P2; vendor = P2 winner with no-training terms recorded first.
 - **Q12:** the company types its short name at sign-up; clashes get a number; changes go through the address-move path.
 - **Q13:** control code open source, same repo and licence; secrets in settings.
-- **Q14:** deployment allowed: CI publishes one public image per release tag; the wave tool rolls out staging first, then one copy at a time.
+- **Q14:** deployment allowed for Hum Cloud, standing (corrected in the follow-up; not pilot-only): CI publishes one public image per release tag; the wave tool rolls out staging first, then one copy at a time.
 - **Q15:** separate staging with invented data only; pilot hosting cap $150 a month including staging (replaces Q3's $100).
 - **Q16:** marketing at `humcmms.com` and `www.`, hosted apart; reserved names refused; staging on its own domain (Ife buys it at the staging ticket, about $10 to $15 a year); copies use host-only cookies and are not indexed.
 - **Q17:** mail from `mail.humcmms.com` as "<Site name> via Hum" through Postmark with SPF, DKIM and a custom Return-Path; marketing mail on its own subdomain and stream; DMARC report-only, tightened after about 2 weeks; own mail servers keep their domain.
@@ -237,17 +239,24 @@ He accepted recommendations 1 to 7 and picked (b) for 8 ("Build it earlier"). De
 - Working users are counted per site in the daily snapshot and flagged to the team (scope item 14).
 - One trial per confirmed email and per short name (scope item 21).
 - Export moves into 4b, because `main`'s checks 4 and 6 need it before any site enrolls (scope item 15).
+- `main` check 7 is not met by any existing M1 or M2 screen (work orders are listed one site at a time, and "overdue" exists only as a lead's inbox alert), so a small work-by-site screen joins 4b, design lead first (scope item 27).
+
+### Follow-up answers
+
+- **Phones are in the pilot.** TestFlight external testing and Google Play closed testing, invite-only, are not a public listing. Phone sign-in, cloud push and the front door are pilot scope; `main` check 5 stays as written. Ife opens the Apple Developer ($99 a year) and Google Play ($25 once) accounts. Two stages again: pilot and public opening.
+- **Privacy review before the first pilot site joins.** Pre-launch gate 4 in `hum-v1.md` is reworded to match (criterion 26).
+- **Budget.** The product lead counts company copies and asks Ife before a new company would take the bill past $150 (scope item 23).
+- **Q14 corrected.** The deployment exception is for Hum Cloud, standing. Hosting and real data stay pilot exceptions until public opening, then become normal Hum Cloud operation.
 
 ## Timing
 
 - **Now:** this draft. No tickets and no build until M3 PM closes; the proposed tickets live in the map notes.
 - **Now, at no extra cost:** the guardrails below, applied to work in flight.
 - **Build:** step 4b, straight after M3 PM, ahead of parts, reports and integrations (decision 8).
-- **Before any site enrolls:** pilot criteria 1 to 19 and `main`'s hosted-pilot checks (check 5 is Open Question 2), the pilot agreement, and the `AGENTS.md` exceptions.
+- **Before any site enrolls:** pilot criteria 1 to 26, all seven of `main`'s hosted-pilot checks, the privacy review (gate 4), the pilot agreement, and the `AGENTS.md` exceptions.
 - **Before the first charge (day 31 of the first trial):** Stripe live, the tax adviser's answer, and the terms of service, privacy policy and billing page.
-- **When store listings exist:** criteria 20 to 23.
-- **Public opening:** after Launch 1, its release testing and the pre-launch gates; criteria 24 to 27.
-- **Ife's accounts, each opened only at the ticket that needs it, each with his yes:** Fly.io (his card, $150 a month cap), Postmark, Stripe (test mode first; he picks the bank account that gets paid and names who reviews the terms), the staging domain, a tax adviser, and at store listing an Apple Developer account and a Google Play account with Google push credentials.
+- **Public opening:** after Launch 1, its release testing and the pre-launch gates; criteria 27 to 30.
+- **Ife's accounts, each opened only at the ticket that needs it, each with his yes:** Fly.io (his card, $150 a month cap), Postmark, Stripe (test mode first; he picks the bank account that gets paid and names who reviews the terms), the staging domain, a tax adviser, and for the pilot phone app an Apple Developer account ($99 a year) and a Google Play account ($25 once) with Google push credentials.
 
 ## Plug-and-play guardrails for work now
 
@@ -268,15 +277,9 @@ What to keep true in today's code so Hum Cloud is a packaging job, not a rewrite
 ## Open Questions
 
 For Ife:
-1. **`AGENTS.md` exceptions.** The pilot exceptions above contradict `AGENTS.md`'s no-deployment and invented-data rules. Recommend: add them to `AGENTS.md` in this PR once he locks the spec, worded as pilot-only.
-2. **`main`'s hosted-pilot check 5 vs a web-only pilot.** Check 5 (a phone's offline close-out syncs during read-only) must pass before any site enrolls, but the pilot has no phones (Q2). Recommend: change check 5 in `hum-v1.md` to apply once store listings exist (criterion 23). This changes `main`'s acceptance criteria, so it's his call.
-3. **When the privacy review (gate 4) runs.** Gate 4 says "before the first customer outside private testing"; Q6 says before public opening. But the pilot holds real data, charges money and can delete a workspace on day 44 of the first trial. Recommend: finish gate 4 before the first site enrolls, or at the latest before the first possible deletion.
-4. **Budget at 10 sites.** $150 fits about 7 to 8 company copies with staging. If the 8 to 10 pilot sites come from more than 7 or 8 companies, the cap is short. Recommend: enroll by company count, watch the real bill, and come back to Ife before a new copy would take it past $150.
-
-For the product lead, before enrolment:
-5. **Cross-site view (`main` check 7).** Two paid sites must see open and overdue work by site on one screen. Not yet checked whether an existing M1 or M2 list filtered across sites meets it, or a small screen joins 4b.
+1. **`AGENTS.md` exceptions.** The exceptions above contradict `AGENTS.md`'s no-deployment and invented-data rules. Recommend: add them to `AGENTS.md` in this PR once he locks the spec: deployment as a standing rule for Hum Cloud; real hosting and real company data as pilot exceptions that become normal Hum Cloud operation at public opening.
 
 For the team, at build time:
-6. Real cost per copy on Fly.io, and whether small copies share a database server (separate databases).
-7. The real AI allowance, from map test P2.
-8. The phone-work-at-expiry rule, proven by map test R6.
+2. Real cost per copy on Fly.io, and whether small copies share a database server (separate databases).
+3. The real AI allowance, from map test P2.
+4. The phone-work-at-expiry rule, proven by map test R6.
