@@ -164,7 +164,7 @@
 .inbox-row.is-skeleton {
   height: 72px;
   margin: var(--space-sm);
-  background: var(--bg-sheet);
+  background: var(--bg-skeleton);
   opacity: 0;
   animation: inbox-skeleton-in 0ms linear 300ms forwards;
 }
@@ -431,7 +431,7 @@
 .inbox-card.is-skeleton {
   min-height: 168px;
   box-shadow: none;
-  background: var(--bg-tray);
+  background: var(--bg-skeleton);
 }
 .inbox-card .hum-btn {
   justify-self: start;
@@ -548,7 +548,7 @@ kbd {
   width: 60%;
   height: 12px;
   border-radius: 6px;
-  background: var(--bg-tray);
+  background: var(--bg-skeleton);
 }
 .inbox-skel.is-pill {
   width: 96px;

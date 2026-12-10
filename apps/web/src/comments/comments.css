@@ -92,7 +92,30 @@
   height: 56px;
   object-fit: cover;
   border-radius: var(--radius-sm);
+}
+.comment-photos img {
   background: var(--bg-tray);
+}
+.comment-photo-placeholder {
+  background: var(--bg-skeleton);
+}
+/* A landed mention is tinted --bg-elevated in dark, where the placeholder
+   would vanish (1.00:1): in dark it sits on a --bg-sheet halo (#796). On the
+   request view the tint fades out over --duration-fade, so the halo stays on
+   every row there (invisible on the sheet) instead of dropping mid-fade. */
+[data-theme="dark"] .comment-row.is-landed .comment-photo-placeholder,
+[data-theme="dark"] .rv-page .comment-photo-placeholder,
+[data-theme="dark"] .rv-side .comment-photo-placeholder {
+  box-shadow: 0 0 0 var(--space-unit) var(--bg-sheet);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])
+    .comment-row.is-landed
+    .comment-photo-placeholder,
+  :root:not([data-theme="light"]) .rv-page .comment-photo-placeholder,
+  :root:not([data-theme="light"]) .rv-side .comment-photo-placeholder {
+    box-shadow: 0 0 0 var(--space-unit) var(--bg-sheet);
+  }
 }
 .comment-compose {
   display: grid;
@@ -141,7 +164,7 @@
 }
 .comment-skeleton .comment-avatar {
   height: 28px;
-  background: var(--sites-skeleton);
+  background: var(--bg-skeleton);
 }
 .comment-skeleton-lines {
   display: grid;

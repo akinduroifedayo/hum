@@ -30,12 +30,13 @@
   display: block;
   height: 12px;
   border-radius: var(--radius-status);
-  background: var(--bg-tray);
+  background: var(--bg-skeleton);
 }
 
 /* Long wait (over 2s): fades in 200ms over the still skeleton, then one
    Plate machine at a time, crossfading 200ms every 1.2s, under the still
-   Hum tag. Reduce Motion: one machine, still. */
+   Hum tag. Reduce Motion: one machine, still. The plate has its host's
+   ground, so no bar shows through it (#795); its host must be as tall. */
 .state-long-wait {
   position: absolute;
   inset: 0;
@@ -43,6 +44,10 @@
   place-content: center;
   place-items: center;
   gap: 8px;
+  box-sizing: border-box;
+  min-height: calc(24px + 8px + 52px + 2 * var(--space-md));
+  padding-block: var(--space-md);
+  background: var(--bg-sheet);
   pointer-events: none;
   animation: state-long-wait-in 200ms var(--ease-out) both;
 }
@@ -67,19 +72,17 @@
 .state-machine img {
   display: block;
 }
-.state-machine .is-dark,
-[data-theme="dark"] .state-machine .is-light {
+/* Dark shows the still tag only until the -dark Plate art is re-exported for
+   the #151921 sheet: its seam is the old Enamel plate's (#795, DESIGN.md). */
+.state-machine .is-dark {
   display: none;
 }
-[data-theme="dark"] .state-machine .is-dark {
-  display: block;
+[data-theme="dark"] .state-machine {
+  display: none;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .state-machine .is-light {
+  :root:not([data-theme="light"]) .state-machine {
     display: none;
-  }
-  :root:not([data-theme="light"]) .state-machine .is-dark {
-    display: block;
   }
 }
 @keyframes state-long-wait-in {

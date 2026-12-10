@@ -34,7 +34,7 @@
 }
 .guest-row.is-skeleton {
   min-height: 72px;
-  background: var(--bg-tray);
+  background: var(--bg-skeleton);
 }
 .guest-main {
   display: grid;

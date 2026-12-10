@@ -588,9 +588,6 @@ button.at-crumb {
 }
 
 /* Loading geometry */
-.at-skeleton .hum-skeleton {
-  animation: at-pulse 1.4s ease-in-out infinite;
-}
 .hum-skeleton.at-skeleton-plate {
   width: 48px;
   height: 48px;
@@ -621,11 +618,6 @@ button.at-crumb {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-sm);
-}
-@keyframes at-pulse {
-  50% {
-    opacity: 0.55;
-  }
 }
 @keyframes at-fade {
   from {
@@ -1247,9 +1239,6 @@ button.at-crumb {
 @media (prefers-reduced-motion: reduce) {
   .at-dialog {
     animation-name: at-fade;
-  }
-  .at-skeleton .hum-skeleton {
-    animation: none;
   }
   .at-kind-options label:active,
   .at-scale label:active {
