@@ -711,7 +711,9 @@ export const web = {
   "web.assets-copy.assetsCopy.listFailedTitle": "Couldn’t load assets",
   "web.assets-copy.assetsCopy.listOfflineBody":
     "Connect to Hum to load assets.",
-  "web.assets-copy.assetsCopy.detailFailed": "Asset details didn’t load",
+  "web.assets-copy.assetsCopy.detailFailedTitle": "Couldn’t load asset details",
+  "web.assets-copy.assetsCopy.detailOfflineBody":
+    "Connect to Hum to load asset details.",
   "web.assets-copy.assetsCopy.problems": "Check these fields before saving",
   "web.assets-copy.assetsCopy.prev": "Previous",
   "web.assets-copy.assetsCopy.next": "Next",
@@ -2930,6 +2932,7 @@ export const web = {
   "web.people-copy.peopleCopy.onlyYouSteps.3":
     "Copy the invite link and send it to them yourself",
   "web.people-copy.peopleCopy.offlineTitle": "No connection",
+  "web.people-copy.peopleCopy.loadFailedTitle": "Couldn’t load people",
   "web.people-copy.peopleCopy.offlineSaved":
     "People and roles change only with a connection. This is what was saved on this computer at {time}.",
   "web.people-copy.peopleCopy.offlineChange":

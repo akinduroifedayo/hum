@@ -33,7 +33,9 @@ import { locationsCopy } from "../locations-copy.ts";
 import { MeterTabs } from "../meters/MeterScreens.tsx";
 import type { Meters } from "../meters/useMeters.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { SectionLoadFailed, TryAgain } from "../shell/States.tsx";
 import { Toast, type ToastMessage } from "../shell/Toast.tsx";
+import { statesCopy } from "../states-copy.ts";
 import { StoppedSignal } from "../work-orders/AssetDowntime.tsx";
 import {
   ActivityList,
@@ -463,21 +465,19 @@ export function AssetPage({
             </section>
           ) : null}
         </section>
-      ) : (
+      ) : detail.error.error === "not_found" ? (
         <div className="loc-failed" role="alert">
-          <p>
-            {detail.error.error === "not_found"
-              ? words.assetGone
-              : words.detailFailed}
-          </p>
-          <button
-            type="button"
-            className="hum-btn hum-btn--secondary"
-            onClick={assets.reloadDetail}
-          >
-            {words.retry}
-          </button>
+          <p>{words.assetGone}</p>
+          <TryAgain onClick={assets.reloadDetail} label={words.retry} />
         </div>
+      ) : (
+        <SectionLoadFailed
+          title={words.detailFailedTitle}
+          body={statesCopy.serverBody}
+          offlineBody={words.detailOfflineBody}
+          offline={!assets.online}
+          onRetry={assets.reloadDetail}
+        />
       )}
       <section className="asset-section asset-children">
         <div className="asset-section-title">
