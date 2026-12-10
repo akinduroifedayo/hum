@@ -259,33 +259,35 @@ The YAML front matter, the verified contrast matrix and the CSS and Expo definit
 
 Ratios are WCAG 2.x, computed from the token values below; `packages/tokens/test/contrast.test.ts` checks every one. Text pairs meet AA (4.5:1); non-text pairs (lines, rings, status graphics) meet 3:1.
 
+Each ratio is followed by its APCA Lc (APCA 0.0.98G-4g, text over ground; negative means light text on a dark ground). WCAG AA stays the accessibility bar. Lc is the readability bar added by Pass 2 (#816): body ink ≥ 90, secondary text ≥ 75, muted text, nav labels and signal text ≥ 60, lines, rings and status graphics ≥ 30, skeletons none. The values in this table are today's tokens, and these dark pairs miss their Lc floor: `--text-muted` on sheet, tray and elevated; `--border-control` on elevated (`#7E7790` on `#1C222D`, not a row today, Lc −29.8); `--signal-redline` text on sheet (not a row today, Lc −47.9) and on its tint; `--signal-focus` text on sheet and on its tint; `--nav-fg` on the dock. The *Pass 2 token set* below fixes all of them, and the token PR swaps it into this table.
+
 | Semantic CSS Var | Expo `theme` Key | Light Value (Contrast) | Dark Value (Contrast) | Role |
 |---|---|---|---|---|
-| `--bg-ground` | `canvas` | `#F2F2F7` (`16.66:1` w/ ink) | `#0B0D11` (`17.67:1` w/ ink) | Phone grouped canvas and the web page behind the shell |
-| `--bg-dock` | `dock` | `#111317` (`18.59:1` w/ white) | `#0B0D11` (`19.45:1` w/ white) | Obsidian chrome: the `76px` sidebar, the `30px` status bar, toasts, tooltips |
-| `--bg-tray` | `surfaceSubtle` | `#F2F3F6` (`16.76:1` w/ ink) | `#0B0D11` (`17.67:1` w/ ink) | Alabaster queue tray, inputs' recess, chips, segmented tracks |
-| `--bg-sheet` | `surface` | `#FFFFFF` (`18.59:1` w/ ink) | `#151921` (`16.00:1` w/ ink) | Ceramic work sheet and phone inset groups: every record, list and form |
-| `--bg-skeleton` | `skeleton` | `#E5E7EB` (`1.11:1` on ground; `1.24:1` on sheet) | `#1C222D` (`1.22:1` on ground; `1.10:1` on sheet) | Skeleton bars and placeholder tiles on first online load. Decorative; the label speaks the state. In dark, never place skeletons directly on `--bg-elevated` (1.00:1). Every host ground must pass ≥ 1.10:1 in both themes. |
-| `--bg-elevated` | `surfaceElevated` | `#F8F9FB` (`17.65:1` w/ ink) | `#1C222D` (`14.50:1` w/ ink) | Equipment icon tiles, the status block, the AI diff panel, segmented thumb (dark), secondary button (dark) |
-| `--hold-panel-bg` | `holdPanelBg` | `#F4F2ED` (`16.62:1` w/ ink) | `#1C222D` (`14.50:1` w/ ink) | The hold panel only. Its amber reason icon is checked in the `--signal-amber` row |
+| `--bg-ground` | `canvas` | `#F2F2F7` (`16.66:1` · Lc +97.6 w/ ink) | `#0B0D11` (`17.67:1` · Lc −100.3 w/ ink) | Phone grouped canvas and the web page behind the shell |
+| `--bg-dock` | `dock` | `#111317` (`18.59:1` · Lc −107.2 w/ white) | `#0B0D11` (`19.45:1` · Lc −107.6 w/ white) | Obsidian chrome: the `76px` sidebar, the `30px` status bar, toasts, tooltips |
+| `--bg-tray` | `surfaceSubtle` | `#F2F3F6` (`16.76:1` · Lc +98.0 w/ ink) | `#0B0D11` (`17.67:1` · Lc −100.3 w/ ink) | Alabaster queue tray, inputs' recess, chips, segmented tracks |
+| `--bg-sheet` | `surface` | `#FFFFFF` (`18.59:1` · Lc +105.2 w/ ink) | `#151921` (`16.00:1` · Lc −99.4 w/ ink) | Ceramic work sheet and phone inset groups: every record, list and form |
+| `--bg-skeleton` | `skeleton` | `#E5E7EB` (`1.11:1` · Lc 0 on ground; `1.24:1` · Lc +11.8 on sheet) | `#1C222D` (`1.22:1` · Lc 0 on ground; `1.10:1` · Lc 0 on sheet) | Skeleton bars and placeholder tiles on first online load. Decorative; the label speaks the state. In dark, never place skeletons directly on `--bg-elevated` (1.00:1). Every host ground must pass ≥ 1.10:1 in both themes. |
+| `--bg-elevated` | `surfaceElevated` | `#F8F9FB` (`17.65:1` · Lc +101.5 w/ ink) | `#1C222D` (`14.50:1` · Lc −98.2 w/ ink) | Equipment icon tiles, the status block, the AI diff panel, segmented thumb (dark), secondary button (dark) |
+| `--hold-panel-bg` | `holdPanelBg` | `#F4F2ED` (`16.62:1` · Lc +97.5 w/ ink) | `#1C222D` (`14.50:1` · Lc −98.2 w/ ink) | The hold panel only. Its amber reason icon is checked in the `--signal-amber` row |
 | `--text-primary` | `textPrimary` | `#111317` | `#F3F4F6` | Titles, body, telemetry, the tag chip |
-| `--text-secondary` | `textSecondary` | `#4B5563` (`7.56:1` on sheet; `6.81:1` on tray) | `#D1D5DB` (`11.95:1` on sheet; `13.20:1` on tray) | Phone meta and second lines, sub-lines, equipment icons |
-| `--text-muted` | `textMuted` | `#5B626D` (`6.15:1` on sheet; `5.55:1` on tray; `5.84:1` on elevated) | `#9CA3AF` (`6.93:1` on sheet; `7.66:1` on tray; `6.28:1` on elevated) | Compact meta, timestamps, helper text (AA at `11px`) |
+| `--text-secondary` | `textSecondary` | `#4B5563` (`7.56:1` · Lc +86.3 on sheet; `6.81:1` · Lc +79.1 on tray) | `#D1D5DB` (`11.95:1` · Lc −79.6 on sheet; `13.20:1` · Lc −80.6 on tray) | Phone meta and second lines, sub-lines, equipment icons |
+| `--text-muted` | `textMuted` | `#5B626D` (`6.15:1` · Lc +80.7 on sheet; `5.55:1` · Lc +73.6 on tray; `5.84:1` · Lc +77.1 on elevated) | `#9CA3AF` (`6.93:1` · Lc −51.0 on sheet; `7.66:1` · Lc −51.9 on tray; `6.28:1` · Lc −49.8 on elevated) | Compact meta, timestamps, helper text (AA at `11px`) |
 | `--text-on-fill` | `textOnFill` | `#FFFFFF` | `#FFFFFF` | Labels on a filled colour: the selected sidebar item, dock toasts, badges |
 | `--border-hairline` | `hairline` | `rgba(17,19,23,0.08)` | `rgba(255,255,255,0.08)` | Row dividers. Decorative, never a control edge |
 | `--border-strong` | `hairlineStrong` | `rgba(17,19,23,0.16)` | `rgba(255,255,255,0.16)` | Secondary button and chip outlines, the tag chip inset, neutral pills |
-| `--border-control` (R9 carry-over) | `controlLine` | `#857D90` (`3.94:1` on sheet; `3.55:1` on tray) | `#7E7790` (`4.13:1` on sheet; `4.56:1` on tray) | Input, checkbox, detent and tile boundaries (WCAG 1.4.11) |
-| `--focus-ring` / `--focus-ring-gap` | `focusRing` | Ink `#17161B` (`17.99:1` on sheet; `16.08:1` on its Porcelain gap) | `#60A5FA` (`6.92:1` on sheet); gap `var(--bg-sheet)` | Keyboard focus on work surfaces. Never a status |
-| `--focus-ring-on-dock` | — | `#60A5FA` (`7.31:1` on dock) | `#60A5FA` (`7.65:1` on dock) | Focus on the dark sidebar and status bar, both themes |
+| `--border-control` (R9 carry-over) | `controlLine` | `#857D90` (`3.94:1` · Lc +66.8 on sheet; `3.55:1` · Lc +59.6 on tray) | `#7E7790` (`4.13:1` · Lc −31.0 on sheet; `4.56:1` · Lc −31.9 on tray) | Input, checkbox, detent and tile boundaries (WCAG 1.4.11) |
+| `--focus-ring` / `--focus-ring-gap` | `focusRing` | Ink `#17161B` (`17.99:1` · Lc +104.7 on sheet; `16.08:1` · Lc +97.0 on its Porcelain gap) | `#60A5FA` (`6.92:1` · Lc −51.1 on sheet); gap `var(--bg-sheet)` | Keyboard focus on work surfaces. Never a status |
+| `--focus-ring-on-dock` | — | `#60A5FA` (`7.31:1` · Lc −51.7 on dock) | `#60A5FA` (`7.65:1` · Lc −52.1 on dock) | Focus on the dark sidebar and status bar, both themes |
 | `--brand-violet` | `brandViolet` | `#3D2594` | `#4A30AE` | The Hum mark tile and the selected sidebar item. Nothing else |
-| `--nav-fg` | — | `#A3AAB5` (`7.95:1` on dock) | `#A3AAB5` (`8.31:1` on dock) | Unselected sidebar icon and label |
-| `--nav-current-bg` / `-fg` | — | `var(--brand-violet)` / white (`11.11:1`) | `var(--brand-violet)` / white (`9.03:1`) | Selected sidebar item; also white `600` and `aria-current`, never colour alone |
-| `--tab-current-bg` / `-fg` | `tabCurrentBg` / `tabCurrentFg` | Violet `12%` / `#3D2594` (`8.05:1` over the canvas) | Lilac `12%` / `#C9B8FF` (`8.86:1` over the canvas) | Selected phone tab |
-| `--signal-focus` | `focus` | `#1D4ED8` (`6.70:1` on sheet) | `#60A5FA` (`6.92:1` on sheet; `5.78:1` on its tint) | Functional cobalt only (`Uploading`, `Early`, the Android dialog accent). Never the focus ring, never a routine work order status |
-| `--btn-primary-bg` / `-fg` | `ctaPrimaryBg` / `ctaPrimaryFg` | Marigold `#F5BD54` / `#1A1033` (`10.54:1`) | Porcelain `#F7F3EC` / `#1A1033` (`16.29:1`) | The one primary action per view |
-| `--signal-clear` | `clear` / `clearText` / `clearBg` | `#0F8A5F` UI (`4.36:1` on sheet) / `#0B6E4B` on `#ECFDF5` (`5.96:1`) | `#34D399` on `#0E2A20` (`7.97:1`) | `Ready`, `Met`, `Pass`, `Synced`, `On time`, `Normal` |
-| `--signal-amber` | `amber` / `amberText` / `amberBg` | `#C26D00` UI (`3.83:1` on sheet; `3.42:1` on hold panel) / `#9A5600` on `#FEF7EC` (`5.32:1`) | `#FBBF24` on `#33240A` (`9.00:1`; `9.56:1` on hold panel) | `Not ready`, `Saved on device`, `Queued`, `On hold`, `Shortage`, `No cost`, `Late entry`, `Late`, `Warning` |
-| `--signal-redline` | `redline` / `redlineText` / `redlineBg` | `#D92D20` UI (`4.83:1` on sheet) / `#B42318` on `#FEF2F2` (`6.01:1`) | `#F87171` on `#3A1518` (`5.84:1`) | `Stopped`, `Break-in work`, `Fail`, `Overdue`, `>100%`, `Needs review`, `Load failed` |
+| `--nav-fg` | — | `#A3AAB5` (`7.95:1` · Lc −55.3 on dock) | `#A3AAB5` (`8.31:1` · Lc −55.6 on dock) | Unselected sidebar icon and label |
+| `--nav-current-bg` / `-fg` | — | `var(--brand-violet)` / white (`11.11:1` · Lc −98.8) | `var(--brand-violet)` / white (`9.03:1` · Lc −94.5) | Selected sidebar item; also white `600` and `aria-current`, never colour alone |
+| `--tab-current-bg` / `-fg` | `tabCurrentBg` / `tabCurrentFg` | Violet `12%` / `#3D2594` (`8.05:1` · Lc +73.8 over the canvas) | Lilac `12%` / `#C9B8FF` (`8.86:1` · Lc −67.2 over the canvas) | Selected phone tab |
+| `--signal-focus` | `focus` | `#1D4ED8` (`6.70:1` · Lc +82.2 on sheet) | `#60A5FA` (`6.92:1` · Lc −51.1 on sheet; `5.78:1` · Lc −48.7 on its tint) | Functional cobalt only (`Uploading`, `Early`, the Android dialog accent). Never the focus ring, never a routine work order status |
+| `--btn-primary-bg` / `-fg` | `ctaPrimaryBg` / `ctaPrimaryFg` | Marigold `#F5BD54` / `#1A1033` (`10.54:1` · Lc +71.9) | Porcelain `#F7F3EC` / `#1A1033` (`16.29:1` · Lc +97.7) | The one primary action per view |
+| `--signal-clear` | `clear` / `clearText` / `clearBg` | `#0F8A5F` UI (`4.36:1` · Lc +69.7 on sheet) / `#0B6E4B` on `#ECFDF5` (`5.96:1` · Lc +77.2) | `#34D399` on `#0E2A20` (`7.97:1` · Lc −63.2) | `Ready`, `Met`, `Pass`, `Synced`, `On time`, `Normal` |
+| `--signal-amber` | `amber` / `amberText` / `amberBg` | `#C26D00` UI (`3.83:1` · Lc +65.3 on sheet; `3.42:1` · Lc +57.6 on hold panel) / `#9A5600` on `#FEF7EC` (`5.32:1` · Lc +73.6) | `#FBBF24` on `#33240A` (`9.00:1` · Lc −70.4; `9.56:1` · Lc −71.3 on hold panel) | `Not ready`, `Saved on device`, `Queued`, `On hold`, `Shortage`, `No cost`, `Late entry`, `Late`, `Warning` |
+| `--signal-redline` | `redline` / `redlineText` / `redlineBg` | `#D92D20` UI (`4.83:1` · Lc +71.8 on sheet) / `#B42318` on `#FEF2F2` (`6.01:1` · Lc +74.7) | `#F87171` on `#3A1518` (`5.84:1` · Lc −46.6) | `Stopped`, `Break-in work`, `Fail`, `Overdue`, `>100%`, `Needs review`, `Load failed` |
 
 Dark status tints are opaque (`#0E2A20`, `#33240A`, `#3A1518`, `#172554`) so a pill reads the same on the sheet, on the elevated status block and on a raised menu.
 
@@ -385,6 +387,107 @@ New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFi
 **The Deutan Rule (R9 carry-over).** Under deuteranopia Redline and Amber converge to olive in both themes. The icon and the word always carry status: never drop the icon, never show an icon-only or colour-only status, and keep the four status icon shapes distinct (check = clear, triangle = amber, circle-bang = redline, dot = sync and progress).
 **The Night Parity Rule.** Dark is role-mapped, never an invert. Layers step up in tone (`#0B0D11` → `#151921` → `#1C222D`) and use a `1px` light edge instead of a shadow.
 
+
+### Pass 2 token set: graphite and signals (#816)
+
+Adopted on 2026-12-10 (#505 Pass 2, direction B, [gate post](https://github.com/akinduroifedayo/hum/issues/505#issuecomment-7580138652)). **This set replaces the neutral and signal values above, but the swap happens in one token PR**, because the front matter, the matrix and the CSS and Expo blocks above are generated by `packages/tokens` and its tests fail on drift. Until that PR merges, the blocks above are what ships. Screens use semantic tokens, so no screen changes its spec for the swap. Paper: [Hum — Foundation sharpen](https://app.paper.design/file/01M9FGHQDDW6R6WJGB127FM15X), board `00 · Brief and shared foundation`.
+
+**Graphite ramp.** One cool neutral ramp, OKLCH hue 268, replaces seven families (obsidian, alabaster, ios-gray, slate, gray, mist, night). Chroma rises to 0.016 in the middle and falls toward white and black, so the ends never look tinted. Ink `#17161B` (the light focus ring), Porcelain, Violet and Marigold are brand values and stay as they are.
+
+| Step | OKLCH L / C | Hex | Light role | Dark role |
+|---|---|---|---|---|
+| `graphite-0` | 1.000 / 0.000 | `#FFFFFF` | `--bg-sheet` | — |
+| `graphite-25` | 0.985 / 0.003 | `#F9FAFC` | `--bg-elevated` | — |
+| `graphite-50` | 0.968 / 0.005 | `#F3F4F8` | `--bg-ground` | `--text-primary` |
+| `graphite-100` | 0.948 / 0.006 | `#ECEEF2` | `--bg-tray` (sunken) | — |
+| `graphite-200` | 0.905 / 0.008 | `#DDDFE5` | `--bg-skeleton` | — |
+| `graphite-250` | 0.870 / 0.009 | `#D2D4DA` | — | `--text-secondary` |
+| `graphite-300` | 0.820 / 0.010 | `#C1C4CB` | `--nav-fg` (on the dock) | `--nav-fg` |
+| `graphite-350` | 0.780 / 0.011 | `#B4B7BF` | — | `--text-muted` |
+| `graphite-400` | 0.700 / 0.012 | `#9B9EA6` | — | — |
+| `graphite-500` | 0.600 / 0.014 | `#7C8089` | `--border-control` | `--border-control` |
+| `graphite-600` | 0.520 / 0.016 | `#656972` | `--text-muted` | — |
+| `graphite-700` | 0.430 / 0.016 | `#4C5059` | `--text-secondary` | — |
+| `graphite-800` | 0.300 / 0.014 | `#2B2E35` | — | `--bg-skeleton` |
+| `graphite-850` | 0.235 / 0.013 | `#1B1E24` | — | `--bg-elevated`, `--hold-panel-bg` |
+| `graphite-900` | 0.200 / 0.012 | `#14161C` | `--text-primary`, `--bg-dock` | `--bg-sheet` |
+| `graphite-925` | 0.180 / 0.011 | `#0F1117` | — | `--bg-tray` (sunken) |
+| `graphite-950` | 0.150 / 0.010 | `#090B0F` | — | `--bg-ground`, `--bg-dock` |
+| `graphite-975` | 0.125 / 0.008 | `#050609` | — | — |
+
+Dark layers now step up `#090B0F` → `#14161C` → `#1B1E24`, and the dark tray (`#0F1117`) is its own step instead of reusing the ground. One control-edge value (`graphite-500`) serves both themes.
+
+**Signal set.** Each signal has a fill, a text value per theme and a tint per theme. Hue and meaning are unchanged (*The Functional Signal Rule*).
+
+| Signal | Fill (both themes) | Text, light | Text, dark | Tint, light | Tint, dark |
+|---|---|---|---|---|---|
+| clear | `#067D51` | `#03734A` | `#5ED99E` | `#E6F9EE` | `#0D2B1C` |
+| amber | `#FEA247` | `#985704` | `#FEB674` | `#FEF3E9` | `#36210D` |
+| redline | `#D73431` | `#B32322` | `#FEA69C` | `#FFEDEB` | `#391A17` |
+| focus | `#2154D8` | `#1F4FCC` | `#A2C1FE` | `#EEF4FF` | `#152341` |
+
+- **Semantic mapping.** `--signal-<name>-text` is the text value and `--signal-<name>-bg` the tint. `--signal-<name>` (icons, rings, status graphics) is the fill in light for clear and redline, the light text value for amber and focus, and the dark text value in dark. `--signal-focus` keeps one value per theme, as today.
+- **Amber fill never carries a white label.** `#FEA247` is 2.01 on white, so light amber graphics use the text value `#985704`. Where a screen already calls for a solid amber fill, its label is `--text-primary` light ink `#14161C` (9.02, Lc +64.1).
+- **Fills carry white labels** for clear (5.17), redline (4.75) and focus (6.32). *Destructive* buttons use the redline fill `#D73431` in both themes, hover `#C52C2A`, press `#B32322`.
+- **Marigold stays distinct.** The new dark amber `#FEB674` is 9.9 ΔE00 from Marigold `#F5BD54` (today's `#FBBF24` is 4.7), and the amber fill is 11.4.
+- **The interlock border** follows amber: light `rgba(152, 87, 4, 0.35)`, dark `rgba(254, 182, 116, 0.42)`.
+- **Capacity hatching** keeps its crimson primitives (`#FBD5D0`, `#FDECEA`, `#4A1A1D`, `#3A1518`). They are pattern fills, not text or state colour.
+
+**Checked pairs.** Every pair in today's matrix, mirrored for the new set, plus three pairs today's matrix misses (`--border-control` and `--bg-skeleton` on elevated, the destructive label). Computed by `matrix.py` in the design lead's scratch (WCAG 2.x and APCA 0.0.98G-4g). Every row meets its floor in both themes. The tab tint is composited over the canvas.
+
+| Pair | Light: values · WCAG · APCA Lc | Dark: values · WCAG · APCA Lc | Floor (WCAG · Lc) |
+|---|---|---|---|
+| `--bg-ground` w/ ink | `#14161C` on `#F3F4F8` · 16.45 · +98.3 | `#F3F4F8` on `#090B0F` · 17.92 · −100.5 | 4.5 · 90 |
+| `--bg-dock` w/ white | `#FFFFFF` on `#14161C` · 18.08 · −107.0 | `#FFFFFF` on `#090B0F` · 19.69 · −107.7 | 4.5 · 90 |
+| `--bg-tray` w/ ink | `#14161C` on `#ECEEF2` · 15.57 · +94.6 | `#F3F4F8` on `#0F1117` · 17.17 · −100.2 | 4.5 · 90 |
+| `--bg-sheet` w/ ink | `#14161C` on `#FFFFFF` · 18.08 · +104.8 | `#F3F4F8` on `#14161C` · 16.45 · −99.8 | 4.5 · 90 |
+| `--bg-skeleton` on ground | `#DDDFE5` on `#F3F4F8` · 1.21 · +9.9 | `#2B2E35` on `#090B0F` · 1.45 · +0.0 | 1.1 · n/a |
+| `--bg-skeleton` on sheet | `#DDDFE5` on `#FFFFFF` · 1.33 · +16.4 | `#2B2E35` on `#14161C` · 1.33 · +0.0 | 1.1 · n/a |
+| `--bg-skeleton` on elevated | `#DDDFE5` on `#F9FAFC` · 1.28 · +13.4 | `#2B2E35` on `#1B1E24` · 1.23 · +0.0 | 1.1 · n/a |
+| `--bg-elevated` w/ ink | `#14161C` on `#F9FAFC` · 17.32 · +101.8 | `#F3F4F8` on `#1B1E24` · 15.19 · −98.9 | 4.5 · 90 |
+| `--hold-panel-bg` w/ ink | `#14161C` on `#F4F2ED` · 16.16 · +97.1 | `#F3F4F8` on `#1B1E24` · 15.19 · −98.9 | 4.5 · 90 |
+| `--text-secondary` on sheet | `#4C5059` on `#FFFFFF` · 8.08 · +88.0 | `#D2D4DA` on `#14161C` · 12.20 · −79.6 | 4.5 · 75 |
+| `--text-secondary` on tray | `#4C5059` on `#ECEEF2` · 6.96 · +77.8 | `#D2D4DA` on `#0F1117` · 12.73 · −80.0 | 4.5 · 75 |
+| `--text-muted` on sheet | `#656972` on `#FFFFFF` · 5.50 · +77.5 | `#B4B7BF` on `#14161C` · 9.01 · −62.5 | 4.5 · 60 |
+| `--text-muted` on tray | `#656972` on `#ECEEF2` · 4.74 · +67.3 | `#B4B7BF` on `#0F1117` · 9.40 · −62.9 | 4.5 · 60 |
+| `--text-muted` on elevated | `#656972` on `#F9FAFC` · 5.27 · +74.5 | `#B4B7BF` on `#1B1E24` · 8.32 · −61.6 | 4.5 · 60 |
+| `--border-control` on sheet | `#7C8089` on `#FFFFFF` · 3.96 · +67.0 | `#7C8089` on `#14161C` · 4.57 · −33.8 | 3 · 30 |
+| `--border-control` on tray | `#7C8089` on `#ECEEF2` · 3.41 · +56.8 | `#7C8089` on `#0F1117` · 4.77 · −34.2 | 3 · 30 |
+| `--border-control` on elevated | `#7C8089` on `#F9FAFC` · 3.79 · +63.9 | `#7C8089` on `#1B1E24` · 4.22 · −32.9 | 3 · 30 |
+| `--focus-ring` on sheet | `#17161B` on `#FFFFFF` · 17.99 · +104.7 | `#60A5FA` on `#14161C` · 7.11 · −51.4 | 3 · 30 |
+| `--focus-ring` on its gap | `#17161B` on `#F4F2ED` · 16.08 · +97.0 | — | 3 · 30 |
+| `--focus-ring-on-dock` | `#60A5FA` on `#14161C` · 7.11 · −51.4 | `#60A5FA` on `#090B0F` · 7.75 · −52.2 | 3 · 30 |
+| `--nav-fg` on dock | `#C1C4CB` on `#14161C` · 10.36 · −70.0 | `#C1C4CB` on `#090B0F` · 11.28 · −70.7 | 4.5 · 60 |
+| `--nav-current` fg on bg | `#FFFFFF` on `#3D2594` · 11.11 · −98.8 | `#FFFFFF` on `#4A30AE` · 9.03 · −94.5 | 4.5 · 60 |
+| `--tab-current` fg on bg | `#3D2594` on `#DDDBEC` · 8.15 · +74.8 | `#C9B8FF` on `#20202C` · 9.03 · −67.5 | 4.5 · 60 |
+| `--signal-focus` on sheet | `#1F4FCC` on `#FFFFFF` · 6.89 · +83.0 | `#A2C1FE` on `#14161C` · 9.99 · −68.0 | 4.5 · 60 |
+| `--signal-focus` on focus tint | `#1F4FCC` on `#EEF4FF` · 6.24 · +76.2 | `#A2C1FE` on `#152341` · 8.60 · −66.1 | 4.5 · 60 |
+| `--btn-primary` fg on bg | `#1A1033` on `#F5BD54` · 10.54 · +71.9 | `#1A1033` on `#F7F3EC` · 16.29 · +97.7 | 4.5 · 60 |
+| `--signal-clear` UI on sheet | `#067D51` on `#FFFFFF` · 5.17 · +75.1 | — | 3 · 30 |
+| `--signal-clear-text` on sheet | `#03734A` on `#FFFFFF` · 5.91 · +79.0 | `#5ED99E` on `#14161C` · 10.24 · −69.7 | 4.5 · 60 |
+| `--signal-clear-text` on tint | `#03734A` on `#E6F9EE` · 5.39 · +72.6 | `#5ED99E` on `#0D2B1C` · 8.62 · −67.5 | 4.5 · 60 |
+| `--signal-amber` UI on sheet | `#985704` on `#FFFFFF` · 5.68 · +78.0 | — | 3 · 30 |
+| `--signal-amber` UI on hold panel | `#985704` on `#F4F2ED` · 5.07 · +70.3 | `#FEB674` on `#1B1E24` · 9.67 · −69.8 | 3 · 30 |
+| `--signal-amber-text` on sheet | `#985704` on `#FFFFFF` · 5.68 · +78.0 | `#FEB674` on `#14161C` · 10.47 · −70.7 | 4.5 · 60 |
+| `--signal-amber-text` on tint | `#985704` on `#FEF3E9` · 5.19 · +71.8 | `#FEB674` on `#36210D` · 8.81 · −68.6 | 4.5 · 60 |
+| `--signal-redline` UI on sheet | `#D73431` on `#FFFFFF` · 4.75 · +71.4 | — | 3 · 30 |
+| `--signal-redline-text` on sheet | `#B32322` on `#FFFFFF` · 6.60 · +81.0 | `#FEA69C` on `#14161C` · 9.60 · −66.0 | 4.5 · 60 |
+| `--signal-redline-text` on tint | `#B32322` on `#FFEDEB` · 5.84 · +72.6 | `#FEA69C` on `#391A17` · 8.36 · −64.2 | 4.5 · 60 |
+| white on `--hum-redline-fill` (*Destructive*, both themes; the fill is 3.81 on the dark sheet) | `#FFFFFF` on `#D73431` · 4.75 · −76.9 | `#FFFFFF` on `#D73431` · 4.75 · −76.9 | 4.5 · 60 |
+
+Dark skeletons use `graphite-800`, which also reads on elevated (1.23), so the rule against skeletons on dark elevated surfaces ends with the swap.
+
+**Token PR swap list.** One PR swaps all of this in at once, with `packages/tokens`, so tests stay green at every commit:
+
+1. `packages/tokens/src/tokens.ts` and the generated `tokens.css`: add `--hum-graphite-*` and the signal primitives (`--hum-<signal>-fill`, `-text`, `-text-dark`, `-tint`, `-tint-dark`); remap every semantic token as in the ramp and signal tables; drop the obsidian, alabaster, ios-gray, slate, gray, mist and night primitives and the cobalt, emerald, amber and crimson primitives no token uses. Keep `--hum-cobalt-400` (`#60A5FA`, the dark focus ring and the ring on the dock), `--hum-cobalt-600` and the four capacity crimsons.
+2. The YAML front matter, the CSS block and the `humTheme` block above: regenerate from the package (same 22 Expo keys; `surfaceSubtle` takes the sunken step).
+3. *Verified WCAG Contrast Matrix*: replace each value and ratio with the checked-pairs table above, keep the Lc beside each ratio, and update `packages/tokens/test/contrast.test.ts` pairs to match, adding the three new pairs.
+4. Hex sweep of the rest of this file, old → new: `#111317` → `#14161C`, `#F2F2F7` → `#F3F4F8`, `#F2F3F6` → `#ECEEF2`, `#F8F9FB` → `#F9FAFC`, `#E5E7EB` → `#DDDFE5`, `#4B5563` → `#4C5059`, `#5B626D` → `#656972`, `#857D90` and `#7E7790` → `#7C8089`, `#A3AAB5` → `#C1C4CB`; dark `#0B0D11` → `#090B0F` (ground and dock; the dark tray becomes `#0F1117`), `#151921` → `#14161C`, `#1C222D` → `#1B1E24` (skeleton → `#2B2E35`), `#F3F4F6` → `#F3F4F8`, `#D1D5DB` → `#D2D4DA`, `#9CA3AF` → `#B4B7BF`; signals by the table above (`#1D4ED8` → `#1F4FCC`, `#EFF6FF` → `#EEF4FF`, `#172554` → `#152341`, `#0F8A5F` → `#067D51`, `#0B6E4B` → `#03734A`, `#ECFDF5` → `#E6F9EE`, `#34D399` → `#5ED99E`, `#0E2A20` → `#0D2B1C`, `#C26D00` → `#985704`, `#9A5600` → `#985704`, `#FEF7EC` → `#FEF3E9`, `#FBBF24` → `#FEB674`, `#33240A` → `#36210D`, `#D92D20` → `#D73431`, `#C4251A` → `#C52C2A`, `#B42318` → `#B32322`, `#FEF2F2` → `#FFEDEB`; dark `#F87171` and dark `#60A5FA` used as `--signal-focus` → `#FEA69C` and `#A2C1FE`). `rgba(17, 19, 23, …)` hairlines, shadows and scrims become `rgba(20, 22, 28, …)`. Leave `#60A5FA` where it is a focus ring, `#3A1518` where it is capacity hatching, and this section's *before* values.
+5. Rules that quote values: *The Night Parity Rule* layer hexes, *The Marigold Rule* (4.7 → 9.9 ΔE00), the skeleton note in the matrix, the hold panel hex under *Approved work-order reference colours*, the Android dialog accent, the dark status tint list and *Destructive*.
+6. Motion and type (#817, #818), in the same package: `motion.easeInOut` → `cubic-bezier(0.77, 0, 0.175, 1)`; `--duration-popover` `200` → `160`; `--duration-segment` → `--duration-morph` (`200`); `--duration-drawer-edge` (`350`) → `--duration-drawer` (`320`, exit `240`); `--duration-drawer-float` folds into `--duration-morph`. Add the exit durations at `exitRatio` `0.75`. Tabular figures and the title cap ship in the components, per *Typography*.
+
+Before/after captures of web and both phones, light and dark, go to the design lead for approval (#816 done-when).
+
 ---
 
 ## Typography
@@ -407,6 +510,12 @@ New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFi
 | **Telemetry mono** | `12–16px / 500–600 / 1.25 / -0.01em` | Scaled `JetBrains Mono` | Scaled `JetBrains Mono` | `00:42:18`, `68.4 °C`, `WO-1042`, `14 / 12 h` |
 
 **The Tabular Telemetry Rule.** Every live clock, temperature, meter reading, capacity ratio, stock count and record ID renders in `JetBrains Mono` with `tabular-nums` so ticking digits never jitter.
+**The Tabular Figures Rule (#817).** Every other number that is read or compared (table cells, totals, costs, `Queued · 3`, tab badges, durations in rows, dates and times in columns) uses tabular figures in its own face: `font-variant-numeric: tabular-nums` on web, `fontVariant: ['tabular-nums']` on phones. Both bundled faces ship the `tnum` feature. Without it Geist's digits differ by up to `4.17px` at `15px` and Barlow's by `3.38px`, so a running count shifts its neighbours and a column of costs stops lining up. Numbers inside running sentences (`3 parts are short`) keep proportional figures. Number columns are right-aligned so places line up.
+**The Display Title Cap (#817).** Barlow titles (the phone root title and the page and record title) stop growing at `40px` when the person raises their text size; every other role keeps scaling under *200% text / AX sizes*. This is the scale limit that rule refers to for title roles:
+- **iOS Dynamic Type:** `maxFontSizeMultiplier` = 40 ÷ the role's base size (root title `38pt` → `1.05`; record title `28pt` → `1.43`).
+- **Android font scale:** the same from the `sp` base (root `36sp` → `1.11`; record `26sp` → `1.54`).
+- **Web:** `min(<size>rem, 40px)`, so a larger browser font size grows the title only to `40px`. Page zoom scales everything, the cap included, and is never blocked (no `user-scalable=no`, no `maximum-scale`).
+- A capped title still wraps at spaces and existing hyphens first (*Long text*); `Kältemittelleckage-Überprüfung` breaks at its hyphen in a `288px` column even at `40px`. A single word wider than the line uses the record title's shrink-to-fit fallback before it breaks.
 **The Field Text Floor.** Phone body never goes below `15pt` and phone meta never below `12pt`; phone row titles are `16pt`. One exception: tab-bar labels are `11pt / 600` (the platform's own tab-bar size), always under their icon. Sidebar labels on web are `11px`: `500` unselected, `600` on the selected item (*The selected nav item is never colour alone*). Web keeps Quiet Flow's dense `13px` body because it is read at a desk.
 
 ---
@@ -509,23 +618,43 @@ New theme keys after the 22 listed (map them in `themeKeyToCssToken`): `textOnFi
 - **Modal / Scrim (`--shadow-modal`):** `0 20px 48px rgba(17, 19, 23, 0.22)` over `rgba(17, 19, 23, 0.36)` scrim.
 
 ### Motion, Spring Physics & Haptics
-- **0ms Frequency Gate (No Animation):** High-frequency actions (`⌘K`/`Ctrl+K`, `J/K` queue navigation, `1/2` Pass/Fail hotkeys, mobile tab switches `animation: 'none'`).
-- **Web CSS (`transform` & `opacity` only; never `ease-in`, `scale(0)`, or `transition: all`):**
-  - `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` (`120–180ms` popovers, gate expand, AI diff reveal)
-  - `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` (`180–220ms` segmented indicator glides)
-  - `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)` (`350ms` edge drawers; `200ms` floating drawers)
+**Settle motion tokens (#818).** Four durations cover every UI transition. Each is named for what moves, and each reaches 90% of its travel early so the screen feels settled before the motion ends. Exits run at 75% of the entrance.
+
+| Token | Enter | Exit | Curve | 90% reached at | Used for |
+|---|---|---|---|---|---|
+| `--duration-press` | `120ms` | — | `--ease-out` | `50ms` | `scale(0.97)` on pointer-down; release returns on the same token |
+| `--duration-popover` | `160ms` | `120ms` | `--ease-out` | `58ms` | Popovers, menus, tooltips, the command menu, gate expand, AI diff reveal; origin at the trigger |
+| `--duration-morph` | `200ms` | `150ms` | `--ease-out` for a change of state (new row, floating drawer, crossfading block); `--ease-in-out` for a glide across the screen (segmented indicator) | `75ms` (ease-out), `132ms` (ease-in-out) | Something on screen changes shape, place or content |
+| `--duration-drawer` | `320ms` | `240ms` | `--ease-drawer` | `125ms` | Edge drawers on web and sheets on phones |
+
+- **Curves:** `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)`; `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)`; `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)`. Never `ease-in` for UI (it starts slow, so it feels late). The doc's `--ease-in-out` is the canonical one: `packages/tokens` ships `cubic-bezier(0.65, 0, 0.35, 1)` today (90% at `175ms` over `240ms` versus `158ms`), and the token PR changes the code to match.
+- **Labels and status words** keep their `150ms` opacity crossfade (no movement). These are colour and opacity changes, not one of the four moves above.
+- **Springs and gestures** (sheet drag release, slide-to-complete snap-back, the bounce-free default spring) stay as listed below until #824 retunes them.
+
+**Frequency budget (#818).** How often a person does something decides how much it moves. This replaces the old *0ms Frequency Gate*.
+
+| How often | Examples | Motion |
+|---|---|---|
+| 100+ a day | Row taps, `Pass`/`Fail`, checkboxes, tab switches, `⌘K`/`Ctrl+K`, `J`/`K` queue moves, `1`/`2` hotkeys | Press scale only on pointer or touch; keyboard actions move nothing; phone tab bars keep their platform behaviour (`animation: 'none'` in Expo tabs) |
+| Tens a day | Opening a menu or popover, filters, segmented controls, a new Activity row | `--duration-popover` or `--duration-morph` |
+| A few a day | Sheets and edge drawers; centred dialogs | `--duration-drawer`; dialogs use `--duration-morph` (`scale(0.95)` + opacity, no travel) |
+| Rare | First run, a finished milestone | Room for delight, designed under #824 |
+| Never | Status, the hold panel, counts, timers, sync state, readings | `0ms`; the value changes in place |
+
+- **Web CSS (`transform` & `opacity` only; never `ease-in`, `scale(0)`, or `transition: all`):** name the properties in every transition. Use CSS transitions (or the Web Animations API) rather than keyframes for anything a person can interrupt, so a reversed menu turns around from where it is. Leave CSS and WAAPI motion on the compositor while the page is busy loading data. Add `will-change` only to an element that has been seen to shift or flicker, and remove it after. Budget `8ms` a frame so 120Hz screens stay smooth; check new motion on a mid-range Android phone, not only a fast laptop.
+- **Touch (mobile web and phones):** press feedback starts on pointer-down (`:active`, `onPressIn`), never on click; buttons and rows set `touch-action: manipulation`; hover styles stay behind `@media (hover: hover) and (pointer: fine)`; inputs are at least `16px` so iOS does not zoom on focus; zoom is never disabled.
   - Entrances start from `scale(0.95) + opacity: 0` with `transform-origin` at trigger (modals exempt); hover animations strictly gated behind `@media (hover: hover) and (pointer: fine)`.
 - **Concrete Springs & UI-Thread Mobile Gestures (`react-native-reanimated` 4 + `Gesture.Pan()`, `.get()`/`.set()`, never `setState` in `onUpdate`, never `@keyframes` on gesture targets):**
-  - *Snappy Detent Press:* `scale(0.97)` on pointer-down in `100–120ms` (web spring `stiffness: 500, damping: 32, mass: 1`).
-  - *Default UI Settle (no bounce):* Web `{ type: 'spring', duration: 0.35, bounce: 0 }` / Expo `{ duration: 400, dampingRatio: 1 }`.
+  - *Snappy Detent Press:* `scale(0.97)` on pointer-down over `--duration-press` (`120ms`; web spring `stiffness: 500, damping: 32, mass: 1` where a spring drives it).
+  - *Default UI spring (no bounce):* Web `{ type: 'spring', duration: 0.35, bounce: 0 }` / Expo `{ duration: 400, dampingRatio: 1 }`.
   - *Sheet / Drawer Reveal (interruptible, velocity handoff):* 1:1 tracking while finger is down (`transition: none`, rubber-band `dragElastic: 0.2`); dismiss on `offset > 45%` OR `velocity > 500px/s`; release `{ duration: 300, dampingRatio: 0.8, velocity, overshootClamping: true }`.
   - *Slide-to-Complete Track:* 1:1 horizontal `Gesture.Pan()`, commits past `≥82%` track width (zero bounce lock), snaps back `{ duration: 300, dampingRatio: 0.85 }` if released short.
 - **Haptics (`expo-haptics`, fired same frame via `scheduleOnRN`, never the only feedback):** `selectionAsync()` (`Pass/Fail`, segment switches), `impactAsync(Light)` (interlock expand, sheet snap, AI confirm), `impactAsync(Medium)` (`82%` Slide-to-Complete commit / destructive confirm), `notificationAsync(Success | Warning | Error)` (save committed / meter flag / validation error).
 - **Code arrives after upload (#68, phones only):** when a record added with no signal uploads, its real code replaces `No code yet` / `Code given when it uploads` with a `150ms` opacity fade in mono (no movement, no highlight; reduced motion: instant), and the `Queued` pill leaves with the same fade (`52-26`). The web has no such moment: it never holds a record without a code (Foundation rule 6).
 - **Copy link confirmation (#51):** on web, `Copy invite link` / `Copy password reset link` swap label and icon to `Copied` + check with a `150ms` ease-out opacity crossfade (no movement) and revert after `~2s`. Announce `Copied` to screen readers. The swap is the same when the copy button is the secondary in the mail-on variant (*People & roles › Account emails, mail-on variant*). Phones open the system Share sheet instead (#66), which brings its own motion and confirmation, so the phone button never swaps to `Copied`. Unlock (#191): the lock card leaves with a `150ms` opacity fade (no height animation; the content below moves up at once), then the toast/Snackbar enters with its platform motion. Role checkboxes and chips change instantly (no animation).
-- **Reduced Motion & Transparency:** Under `prefers-reduced-motion: reduce` / `useReducedMotion()` (`ReduceMotion.System`), retain 1:1 direct drag tracking and `150ms` opacity/color fades, drop translations/springs/overshoot, and set native stacks to `animation: 'fade'`. Under `prefers-reduced-transparency: reduce`, solidify translucent bars to opaque surface fills + `1px` hairline.
+- **Reduced Motion & Transparency:** Under `prefers-reduced-motion: reduce` / `useReducedMotion()` (`ReduceMotion.System`, which follows iOS Reduce Motion and Android Remove animations), retain 1:1 direct drag tracking and `150ms` opacity/color fades, drop translations/springs/overshoot, and set native stacks to `animation: 'fade'`. Every moving transition swaps its movement for an opacity crossfade between the same two states, so nothing is skipped and nothing new appears; fewer and gentler, not none. The durations stay at `150ms` (`200ms` for sheets) rather than the shorter `120ms` once proposed, because a crossfade shorter than that reads as a flash. Under `prefers-reduced-transparency: reduce`, solidify translucent bars to opaque surface fills + `1px` hairline.
 
-**The Interruptibility Rule.** Every sheet, drawer, toast, and swipeable control must retarget seamlessly from its live presentation value if grabbed or clicked mid-flight.
+**The Interruptibility Rule.** Every transition, including every sheet, drawer, popover, toast and swipeable control, must retarget seamlessly from its live presentation value if grabbed, clicked or reversed mid-flight (#818).
 
 ### Interaction and motion rules carried from the redraw (Emil review)
 
@@ -533,15 +662,15 @@ These hold on every platform and win over older wording below.
 
 | Moment | Rule | Why |
 |---|---|---|
-| Sheet enter | Render closed, then slide in on `--ease-drawer` (`cubic-bezier(0.32, 0.72, 0, 1)`), `300ms`; scrim fades `200ms` | A sheet comes from where it lives, never appears at full height |
-| Sheet exit, Cancel, Back | `225ms` (75% of the entrance), scrim `150ms`; the content re-render waits for the exit to finish | Matched enter and exit; no clipped animation |
+| Sheet enter | Render closed, then slide in on `--ease-drawer` (`cubic-bezier(0.32, 0.72, 0, 1)`), `320ms` (`--duration-drawer`); scrim fades `200ms` | A sheet comes from where it lives, never appears at full height |
+| Sheet exit, Cancel, Back | `240ms` (75% of the entrance), scrim `150ms`; the content re-render waits for the exit to finish | Matched enter and exit; no clipped animation |
 | Pinned action that changes meaning (`Resume work` → `Start timer`) | The pinned action ignores taps for `500ms` after a state change (`760ms` after `Put on hold`); its label crossfades `150ms` | A double tap must not start a timer: timers stay stopped until each person starts their own |
 | State change on a record | Scroll position stays; focus moves to the new pinned action (or the status block when there is none); a polite live region announces the outcome (`Resumed. In progress. Timers stay stopped until each person starts their own.`, `On hold. Your timer stopped.`, `Your timer is running.`, `Complete. Waiting for review.`) | Screen-reader and keyboard users get the outcome |
 | Slide to complete | Commits at `82%`; `Space`, `→` and `End` also commit from the keyboard (`Enter` already did); a released or cancelled drag springs back over `300ms`; Medium haptic at commit; `Complete with a button` stays under it | Keyboard parity and gloves |
-| New activity row (`Hold ended`, `Complete · waiting for review`) | `200ms` fade + `8px` rise on `--ease-out`; reduced motion: `200ms` fade only | Says what just changed without moving the list |
+| New activity row (`Hold ended`, `Complete · waiting for review`) | `200ms` (`--duration-morph`) fade + `8px` rise on `--ease-out`; reduced motion: `200ms` fade only | Says what just changed without moving the list |
 | Content under a pinned bar | Scrolls under a `36px` fade into the canvas, not a hard rule | The bar floats over the work |
 | Status, the hold panel, counts, timers | Change at `0ms`; timers tick with tabular figures | Status never animates |
-| Press | `scale(0.97)`, `120ms`; dropped under Reduced Motion | Detent feel |
+| Press | `scale(0.97)`, `120ms` (`--duration-press`); dropped under Reduced Motion | Detent feel |
 | Reduced Motion | Sheets: `200ms` opacity only, no translate; new rows: fade only; press scale off | DESIGN.md Reduced Motion |
 | Never | Box-shadow or ring pulses, `transition: all`, looping attention, ungated hover on touch | Non-GPU properties and noise |
 
@@ -775,6 +904,7 @@ Feature sections below were written for Quiet Flow and touched by #299. Read the
 - “Geist Mono” anywhere → JetBrains Mono. Hum uses one mono face (*Tabular Telemetry Rule*).
 - “Signed-out shell: the `56px` obsidian dock, empty except the mark” (#49) → the labelled sidebar with only the Hum mark: no items, site code or avatar.
 - “Primary buttons in #151 and #152: obsidian / cobalt-600”, and any other filled primary written as obsidian (dark: cobalt) → the Hum accents primary (Marigold light, Porcelain dark, `#1A1033` label), like every other filled primary.
+- A motion duration in a feature section → the Settle token for that move (*Settle motion tokens*, #818): press `120ms`; popovers and menus `160ms` in, `120ms` out; dialogs, new rows and blocks that change shape `200ms` in, `150ms` out; sheets and edge drawers `320ms` in, `240ms` out. A `0ms` change stays `0ms`, opacity-only label and status crossfades keep `150ms`, and Reduced Motion fades keep the duration written there.
 - “Destructive” → `#D92D20` fill with a white label in light and dark; hover `#C4251A`, press `#B42318`.
 - A cobalt text button, link-style action or iOS inset action row (`Edit flag` / `Withdraw flag`, the iOS `Unlock now` and `Restore to In storage` rows, `Copy what you entered`, `Show <N> more from this run`) → an ink text button (`--text-primary`, `600`). Cobalt stays on functional signals and on the native alert and Android dialog accent (token table).
 - A `2px #1D4ED8` outline as a focus state → the focus ring in *Cobalt is limited to functional signals* (ink `#17161B` with a Porcelain gap on light, `#60A5FA` on dark).
