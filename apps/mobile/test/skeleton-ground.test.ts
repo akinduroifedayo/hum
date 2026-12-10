@@ -43,8 +43,9 @@ function barColour(scheme: Scheme, platform: World["platform"]): string {
  * `groundAt` (the page that draws it; the host itself when unset). `chain`
  * shows how a section host reaches that page.
  */
+// Declaration, then the paint that uses it: changing either goes red.
 const pageGround =
-  /ios \|\| scheme === "dark" \? colors\.canvas : colors\.surfaceElevated/;
+  /const background =\s*ios \|\| scheme === "dark" \? colors\.canvas : colors\.surfaceElevated;[\s\S]*\{ backgroundColor: background \}/;
 const androidLightElevated = (s: Scheme, p: World["platform"]): ThemeKey[] =>
   p === "ios" || s === "dark" ? ["canvas"] : ["surfaceElevated"];
 const workOrderPage = /styles\.fill, \{ backgroundColor: colors\.canvas \}/;
@@ -104,10 +105,16 @@ const screens: {
     name: "Cost on an asset",
     groundAt: "shell/PhoneShell.tsx",
     proof:
-      /const pageColor = ios \|\| dark \? colors\.canvas : colors\.surfaceElevated;/,
+      // The shell declares pageColor, paints it on its root, and draws
+      // AssetsTab (with the asset cost slot) inside that root.
+      /const pageColor = ios \|\| dark \? colors\.canvas : colors\.surfaceElevated;[\s\S]*styles\.fill,\s*\{\s*backgroundColor: pageColor,\s*\},?\s*\][\s\S]*?<AssetsTab\b[\s\S]*?assetCost=\{\s*assetCost\b/,
     chain: [
       ["cost/AssetCostRollup.tsx", /<CostReadout\b/],
-      ["SignedIn.tsx", /<AssetCostRollup\b/],
+      ["SignedIn.tsx", /assetCost=\{[\s\S]*?<AssetCostRollup\b/],
+      [
+        "locations/AssetsTab.tsx",
+        /<AssetDetails\b[\s\S]*?cost=\{assetCost\?\.\(asset\.id\)\}/,
+      ],
       ["assets/AssetDetails.tsx", /\{cost \?\? null\}/],
     ],
     ground: androidLightElevated,
