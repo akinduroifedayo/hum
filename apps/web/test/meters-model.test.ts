@@ -246,6 +246,44 @@ it("charts adjusted confirmed use and keeps calculable flagged intervals separat
   );
 });
 
+it("draws no bar for a confirmed interval under a day inside a longer series (#840)", () => {
+  const history: MeterHistory = {
+    meter,
+    pm_plans: [],
+    readings: [],
+    decisions: [],
+    last_confirmed: null,
+    average_per_day: 156,
+    no_forecast: null,
+    confirmed: [
+      {
+        id: "dec6",
+        value: 7800,
+        at: "2026-12-06T15:17:00.000Z",
+        adjustment: 0,
+      },
+      {
+        id: "0917",
+        value: 8100,
+        at: "2026-12-08T15:17:00.000Z",
+        adjustment: 0,
+      },
+      {
+        id: "0918",
+        value: 8412,
+        at: "2026-12-08T15:18:00.000Z",
+        adjustment: 0,
+      },
+    ],
+  };
+  assert.deepEqual(
+    usageBars(history, Date.parse(now), "America/Chicago").map(
+      ({ id, rate }) => [id, rate],
+    ),
+    [["0917", 150]],
+  );
+});
+
 it("#826: a flagged reading below the last confirmed one draws no bar and leaves the scale to real use", () => {
   const history: MeterHistory = {
     meter,

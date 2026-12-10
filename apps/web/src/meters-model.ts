@@ -197,7 +197,8 @@ export function usageBars(
     const before = points[i - 1];
     if (!before) continue;
     const days = elapsedDays(before.at, point.at);
-    if (days > 0)
+    // #840: confirmed readings under a day apart give no usable rate.
+    if (days >= 1)
       bars.push(
         bar(point.at, useBetween(before, point) / days, point.id, false),
       );
