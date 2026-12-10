@@ -968,6 +968,8 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   const statusOf = new Map([...pulled].map(([id, r]) => [id, r.status]));
   const dayOf = new Map([...pulled].map(([id, r]) => [id, r.scheduled_day]));
   const outcomeOf = new Map<string, string>();
+  /** For each change that should clash: the value Hum held then. */
+  const heldAtClash = new Map<string, unknown>();
   const wrong: string[] = [];
   for (const row of [...stored.rows].sort(
     (x, y) => Number(x.sync_seq) - Number(y.sync_seq),
@@ -990,7 +992,8 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       assert.ok(now, k);
       const stale = now.by !== "seed" && now.by !== e.phone.person;
       expected = stale ? "conflict" : "applied";
-      if (!stale) held_.set(k, { value, by: e.phone.person });
+      if (stale) heldAtClash.set(row.change_id, now.value);
+      else held_.set(k, { value, by: e.phone.person });
     } else {
       const from = e.fields.from as WorkOrderStatus;
       const kind = e.fields.kind as WorkOrderMoveKind;
@@ -1225,6 +1228,24 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     assert.ok(row.verified, `${row.id} verified`);
     assert.equal(Number(row.parts), row.part_count, `${row.id} whole`);
   }
+  // Filed bytes are the bytes the phone was given.
+  for (const [, e] of filedFiles) {
+    const parts = await h.pool.query<{ data: Buffer }>(
+      `SELECT data FROM media_part WHERE media_id = $1 AND data IS NOT NULL
+       ORDER BY part_index`,
+      [e.record_id],
+    );
+    const bytes = Buffer.concat(parts.rows.map((r) => r.data));
+    const hashes: Uint8Array[] = [];
+    for (let at = 0; at < bytes.length; at += PART)
+      hashes.push(sha256(bytes.subarray(at, at + PART)));
+    assert.equal(bytes.length, e.fields.byte_size, `${e.record_id} bytes`);
+    assert.equal(
+      mediaDigest(hashes),
+      e.fields.digest,
+      `${e.record_id} same file`,
+    );
+  }
   for (const [, e] of lateFiles) {
     const item = e.phone.device.store
       .mediaOn("work_order", e.work_order_id)
@@ -1327,9 +1348,20 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       same(c.client_value, e.fields[c.field]),
       `${c.id} keeps the phone's ${c.field}`,
     );
-    assert.ok(
-      !same(c.server_value, e.fields[c.field]),
+    assert.ok(heldAtClash.has(row.change_id), `${c.id} was a forced clash`);
+    const competing = heldAtClash.get(row.change_id);
+    assert.equal(
+      asText(c.server_value),
+      asText(competing),
       `${c.id} shows Hum's competing ${c.field}`,
+    );
+    // What a choice compares against: the field as Hum holds it now.
+    const record = item.record as { value: unknown; field_version: number };
+    assert.ok(record.field_version > 0, `${c.id} field version`);
+    assert.equal(
+      asText(record.value),
+      asText(held_.get(`${e.record_id} ${c.field}`)?.value),
+      `${c.id} shows the ${c.field} Hum holds now`,
     );
   }
   // On the author's phone, through the phone's own Inbox.
@@ -1350,7 +1382,11 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     assert.equal(item.conflict.record_id, e.record_id);
     assert.equal(item.conflict.field, row.field);
     assert.ok(same(item.conflict.client_value, e.fields[row.field]));
-    assert.ok(!same(item.conflict.server_value, e.fields[row.field]));
+    assert.equal(
+      asText(item.conflict.server_value),
+      asText(heldAtClash.get(row.change_id)),
+      `${e.phone.name} sees Hum's competing ${row.field} for ${row.id}`,
+    );
   }
   for (const p of phones) {
     const refusedHere = new Set(
@@ -1365,6 +1401,17 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       refusedHere,
       `${p.name} shows every refused change as Needs review`,
     );
+    for (const i of phoneInbox(p).items)
+      if (i.kind === "not_applied") {
+        const e = ledger.get(i.id);
+        assert.ok(e, i.id);
+        assert.equal(i.refusal.change.record_id, e.record_id, `${i.id} record`);
+        assert.deepEqual(
+          i.refusal.change.fields,
+          e.fields,
+          `${p.name} keeps what ${i.id} tried`,
+        );
+      }
     for (const w of shown(p))
       if (w.refusal) assert.equal(w.sync, "needs_review", `${p.name} ${w.id}`);
   }
@@ -1389,13 +1436,39 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       e.work_order_id === cancelledOrder ? "cancelled" : "signed_off",
       `${e.kind} ${id}`,
     );
-    assert.ok(
-      phoneInbox(e.phone).sent.some(
-        (i) => i.id === row.id && i.entry.change_id === id,
-      ),
+    const mine = phoneInbox(e.phone).sent.filter((i) => i.id === row.id);
+    assert.equal(
+      mine.length,
+      1,
       `${e.phone.name} shows its late entry ${row.id}`,
     );
+    const shownEntry = mine[0]?.entry;
+    assert.ok(shownEntry);
+    assert.equal(shownEntry.change_id, id);
+    assert.equal(shownEntry.op, "create", `${row.id} op`);
+    assert.deepEqual(
+      Object.keys(shownEntry.fields).sort(),
+      Object.keys(e.fields).sort(),
+    );
+    for (const [field, value] of Object.entries(e.fields))
+      assert.ok(
+        same(shownEntry.fields[field], value),
+        `${e.phone.name} late ${row.id} ${field}`,
+      );
   }
+  // Late entries are all creates: time, checklist results and files.
+  assert.ok(
+    lateIds.every((id) => CREATES.includes(ledger.get(id)?.kind as ActionKind)),
+  );
+  const supervisorPhone = phones.find((p) => p.role === "Supervisor");
+  assert.ok(supervisorPhone);
+  assert.deepEqual(
+    new Map(
+      phoneInbox(supervisorPhone).review.map((i) => [i.id, i.entry.change_id]),
+    ),
+    new Map(reviewRows.rows.map((r) => [r.id, r.change_id])),
+    "the Supervisor's phone shows the whole review queue",
+  );
   assert.equal(inbox.sees_all, true, "the Supervisor sees the review queue");
   const reviewShown = inbox.review
     .map((r) => parseReviewRow(r.row))
@@ -1410,6 +1483,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     assert.ok(entry?.detail);
     const e = ledger.get(entry.change_id);
     assert.ok(e, `${entry.id} names its change`);
+    assert.equal(entry.op, "create", `${entry.id} op`);
     assert.ok(Object.keys(e.fields).length > 0);
     assert.deepEqual(
       Object.keys(entry.fields).sort(),
@@ -1511,12 +1585,18 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         `${p.name} holds ${r.id}'s day`,
       );
     }
+  // Strict: a number may come back as numeric text and a time in another
+  // zone, nothing else (no arrays or objects that print alike).
   const sameValue = (held: unknown, sent: unknown) =>
-    asText(held) === asText(sent) ||
-    (typeof held === "string" &&
-      typeof sent === "string" &&
-      !Number.isNaN(Date.parse(sent)) &&
-      Date.parse(held) === Date.parse(sent));
+    typeof sent === "number"
+      ? (typeof held === "number" ||
+          (typeof held === "string" && /^-?\d+(\.\d+)?$/.test(held))) &&
+        Number(held) === sent
+      : typeof sent === "string" &&
+          /^\d{4}-\d{2}-\d{2}T/.test(sent) &&
+          typeof held === "string"
+        ? Date.parse(held) === Date.parse(sent)
+        : JSON.stringify(held) === JSON.stringify(sent);
   const filedEntries = entries.filter(
     ([id, e]) =>
       CREATES.includes(e.kind) &&
@@ -1525,8 +1605,23 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   assert.ok(filedEntries.length > 0);
   for (const p of phones)
     for (const [, e] of filedEntries) {
-      const local = p.device.store.record(e.table, e.record_id);
+      // The pulled copy, not the phone's own outbox.
+      const local = p.device.store
+        .confirmedRecords(e.table)
+        .find((r) => r.id === e.record_id);
       assert.ok(local, `${p.name} holds ${e.kind} ${e.record_id}`);
+      assert.equal(
+        local.data.created_by,
+        e.phone.person,
+        `${p.name} ${e.record_id} author`,
+      );
+      for (const gone of ["deleted_at", "purged_at"])
+        if (gone in local.data)
+          assert.equal(
+            local.data[gone],
+            null,
+            `${p.name} ${e.record_id} ${gone}`,
+          );
       for (const [field, value] of Object.entries(e.fields))
         assert.ok(
           sameValue(local.data[field], value),
