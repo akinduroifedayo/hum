@@ -546,6 +546,35 @@ describe("Web skeleton fills read --bg-skeleton (#796)", () => {
     );
   });
 
+  it("the flag count halo outlasts the deselect fade of its entry", () => {
+    const css = read("flags.css");
+    const fade = css.match(
+      /\.flg-entry,\s*\.flg-row-name\s*\{\s*transition:\s*background\s+(var\(--[a-z-]+\))/,
+    )?.[1];
+    assert.ok(fade, "flags.css: the entry background fade");
+    const hold = rulesOf(css).find(
+      (r) =>
+        r.selectors.includes(".flg-count.is-skeleton") &&
+        /transition:/.test(r.body),
+    );
+    assert.ok(hold, "flags.css: the count holds its halo");
+    assert.match(
+      hold.body,
+      new RegExp(
+        `transition:\\s*box-shadow\\s+0s\\s+linear\\s+${escapeRe(fade)}`,
+      ),
+    );
+    assert.ok(
+      rulesOf(css).some(
+        (r) =>
+          r.selectors.includes(
+            ".flg-entry.is-selected .flg-count.is-skeleton",
+          ) && /transition-delay:\s*0s/.test(r.body),
+      ),
+      "flags.css: selecting shows the halo at once",
+    );
+  });
+
   it("skeletons are static: no rule animates a placeholder", () => {
     // DESIGN.md: static skeletons, no shimmer loop. An opacity pulse also
     // drops the dark bar on the sheet below 1.10:1 (0.6 gives ~1.05:1).

@@ -421,6 +421,15 @@
   .flg-row-name {
     transition: background var(--duration-press) var(--ease-out);
   }
+  /* Deselecting fades the dark --bg-elevated ground out over the same
+     duration: the count keeps its sheet halo until the fade ends (#796).
+     Selecting shows the halo at once. */
+  .flg-count.is-skeleton {
+    transition: box-shadow 0s linear var(--duration-press);
+  }
+  .flg-entry.is-selected .flg-count.is-skeleton {
+    transition-delay: 0s;
+  }
 }
 .flg-form-fields {
   min-width: 0;
