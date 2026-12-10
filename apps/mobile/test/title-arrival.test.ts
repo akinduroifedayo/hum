@@ -1400,10 +1400,10 @@ function probe(
 }
 
 describe("Asset and location records: one focus per push, none otherwise (#754)", () => {
-  it("the level showing when the tab opens: no request", async () => {
+  it("the tab opened straight onto an asset (Inbox, Audit): one request (round 2 blocker)", async () => {
     const p = probe("LevelProbe", { placeRef: { kind: "asset", id: "p101" } });
     await p.show();
-    assert.equal(p.since(), 0);
+    assert.equal(p.since(), 1);
   });
 
   it("an asset or location pushed from the tree: one request each", async () => {
@@ -1479,5 +1479,68 @@ describe("Work order record: one focus per opening, none otherwise (#754)", () =
     p.props.orderId = "wo2";
     await p.show();
     assert.equal(p.since(), 1);
+  });
+});
+
+// --- Round 2 blockers (#786 issuecomment-7574523938) -------------------------
+
+const scheduleFailed = "Couldn’t load schedule changes";
+
+describe("Round 2 blockers: every exit settles its visit, never late, a sheet on top waits (#754)", () => {
+  it("Documents: cold list, answer held, connection drops within 2 s: one request, on the offline heading", async () => {
+    const d = documents();
+    d.listSlow.closed = true;
+    await d.settle();
+    d.tap("DocumentRow", model.documentCopy.documents);
+    await d.settle();
+    assert.equal(d.since(), 0);
+    d.access.online = false;
+    await d.settle();
+    assert.equal(d.title(), model.documentCopy.listFailed);
+    assert.equal(d.since(), 1);
+  });
+
+  it("Schedule changes: no baseline, the load fails within 2 s: the heading names the failure, one request", async () => {
+    const c = scheduleChanges({ baseline: false });
+    await c.settle();
+    assert.equal(c.since(), 0);
+    c.props.failed = true;
+    await c.settle();
+    const heading = c.part("HumText", (p) => p.accessibilityRole === "header");
+    assert.equal(said(heading.children), scheduleFailed);
+    assert.equal(c.since(), 1);
+  });
+
+  it("Asset type: no type, unreachable, then the list's row after 2 s: no request", async () => {
+    const s = typeScreen({ from: null });
+    await s.settle();
+    s.answer(null);
+    await s.settle();
+    assert.equal(s.since(), 0);
+    s.props.from = assetType("Pump");
+    await later(2500, () => s.settle());
+    assert.equal(s.since(), 0, "a heading drawn after 2 s never takes focus");
+  });
+
+  it("Work order opened straight into Put on hold: no request behind the sheet", async () => {
+    const p = probe("RecordProbe", { orderId: "wo1", step: { kind: "hold" } });
+    await p.show();
+    assert.equal(p.since(), 0);
+  });
+
+  it("Work order opened into Put on hold, the sheet closed within 2 s: one request", async () => {
+    const p = probe("RecordProbe", { orderId: "wo1", step: { kind: "hold" } });
+    await p.show();
+    p.props.step = { kind: "page" };
+    await p.show();
+    assert.equal(p.since(), 1);
+  });
+
+  it("Work order opened into Put on hold, the sheet closed after 2 s: no request", async () => {
+    const p = probe("RecordProbe", { orderId: "wo1", step: { kind: "hold" } });
+    await p.show();
+    p.props.step = { kind: "page" };
+    await later(2500, () => p.show());
+    assert.equal(p.since(), 0);
   });
 });
