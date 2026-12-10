@@ -12,6 +12,7 @@ import {
 import {
   createContext,
   type ReactNode,
+  type Ref,
   useContext,
   useRef,
   useState,
@@ -20,6 +21,7 @@ import {
   type AccessibilityRole,
   type AccessibilityState,
   Animated,
+  type HostInstance,
   Pressable,
   type StyleProp,
   StyleSheet,
@@ -250,17 +252,21 @@ export function LargeTitle({
   maxScale = recordTextMaxScale,
   margin = screenMargin,
   style,
+  ref,
 }: {
   text: string;
   maxScale?: number;
   margin?: number;
   style?: StyleProp<TextStyle>;
+  /** The heading, for TalkBack's arrival focus (useArrivalFocus, #754). */
+  ref?: Ref<HostInstance>;
 }) {
   const { colors, fontScale } = useShell();
   const width = useSafeWidth() - margin * 2;
   if (fontScale < largeTextScale)
     return (
       <HumText
+        ref={ref}
         type="large-title"
         color={colors.textPrimary}
         accessibilityRole="header"
@@ -272,6 +278,7 @@ export function LargeTitle({
     );
   return (
     <View
+      ref={ref}
       accessible
       accessibilityRole="header"
       accessibilityLabel={spokenText(text)}

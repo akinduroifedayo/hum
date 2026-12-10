@@ -32,7 +32,7 @@ import { Icon } from "../shell/icons";
 import { largeTextScale, screenMargin } from "../shell/layout.ts";
 import { PinnedActionBar, PinnedBarScope } from "../shell/pinned-bar";
 import { HumText, Press, useShell } from "../shell/ui";
-import { Banner, MoreControl, ScreenBar } from "../sites/ui";
+import { Banner, MoreControl, ScreenBar, useArrivalFocus } from "../sites/ui";
 import type { TypesSite } from "./AssetTypesScreen";
 import type { AssetTypesApi } from "./api.ts";
 import { CriticalitySheet } from "./CriticalitySheet";
@@ -196,6 +196,16 @@ export function TypeScreen({
 
   const detail = saved?.value ?? null;
   const type = detail?.type ?? from;
+  // TalkBack's focus on the type's name once per opening (#754): at once
+  // when the list or this phone has the type, else once the page answers.
+  // With nothing to name (offline, no saved type) the offline note speaks
+  // for itself and focus stays where Android puts it.
+  const [visit] = useState(() => ({}));
+  const arrival = useArrivalFocus(
+    visit,
+    !type,
+    type || load !== "asking" ? visit : null,
+  );
   const mayEdit = load === "answered" && detail ? detail.mayEdit : listMayEdit;
   const archived = type?.archivedAt != null;
   const online = connected && load !== "unreachable";
@@ -392,6 +402,7 @@ export function TypeScreen({
             {archived ? <Tag label={typePage.archivedTag} /> : null}
           </View>
           <HumText
+            ref={arrival.title}
             type="large-title"
             color={archived ? colors.textSecondary : colors.textPrimary}
             accessibilityRole="header"
@@ -414,6 +425,7 @@ export function TypeScreen({
           <View style={styles.fill}>
             <View style={styles.nameLine}>
               <HumText
+                ref={arrival.title}
                 type={ios ? "large-title" : "title-page"}
                 color={archived ? colors.textSecondary : colors.textPrimary}
                 accessibilityRole="header"

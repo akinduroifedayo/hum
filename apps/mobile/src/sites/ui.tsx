@@ -614,7 +614,11 @@ export function useArrivalFocus(
     }
     if (now.done || platform !== "android") return;
     const node = findNodeHandle(title.current);
-    if (!node) return;
+    // No heading drawn: try again on the next commit, but never late.
+    if (!node) {
+      if (Date.now() - now.since > 2000) now.done = true;
+      return;
+    }
     now.done = true;
     AccessibilityInfo.setAccessibilityFocus(node);
   });

@@ -7,7 +7,7 @@ import { useBottomInset } from "../shell/frame";
 import { Icon } from "../shell/icons";
 import { toneColors } from "../shell/parts";
 import { HumText, Press, RecordTag, useShell } from "../shell/ui";
-import { ScreenBar } from "../sites/ui";
+import { ScreenBar, useArrivalFocus } from "../sites/ui";
 import { BreakInPill, DialogFailure } from "./WeekParts";
 import {
   type ChangeRow,
@@ -43,6 +43,11 @@ export function ScheduleChangesScreen({
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const loading = view.state.kind !== "never" && !view.state.baseline;
   const number = view.state.kind === "never" ? 1 : view.state.number;
+  // TalkBack's focus on the heading once per opening (#754): the count is
+  // read from synced rows, so it waits only while the baselines load.
+  const [visit] = useState(() => ({}));
+  const waiting = loading && !failed;
+  const arrival = useArrivalFocus(visit, waiting, waiting ? null : visit);
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.canvas }]}>
@@ -65,6 +70,7 @@ export function ScheduleChangesScreen({
       >
         <View style={styles.head}>
           <HumText
+            ref={arrival.title}
             type="title-page"
             color={colors.textPrimary}
             accessibilityRole="header"
