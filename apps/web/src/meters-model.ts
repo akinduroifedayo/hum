@@ -172,6 +172,23 @@ export function useForReading(points: readonly Point[], reading: Reading) {
   return point ? useBetween(before, point) : reading.value - before.value;
 }
 
+/** Confirmed readings in the chart's window, or null when PM rule 10 gives
+ * no forecast for them: no rate from the server, fewer than two, or under a
+ * day apart now (cached history can age past the window's start). */
+function chartPoints(history: MeterHistory, now: number) {
+  const start = now - forecastWindow;
+  const points = history.confirmed.filter(
+    (p, index) =>
+      Date.parse(p.at) >= start &&
+      Date.parse(p.at) <= now &&
+      p.at !== history.confirmed[index + 1]?.at,
+  );
+  const first = points[0];
+  const last = points.at(-1);
+  if (history.average_per_day === null || !first || !last) return null;
+  return elapsedDays(first.at, last.at) >= 1 ? points : null;
+}
+
 export function usageBars(
   history: MeterHistory,
   now: number,
@@ -186,13 +203,8 @@ export function usageBars(
     return { id, at, rate, flagged, day };
   }
   const bars = [];
-  const points = history.confirmed.filter(
-    (p, index) =>
-      Date.parse(p.at) >= start &&
-      Date.parse(p.at) <= now &&
-      p.at !== history.confirmed[index + 1]?.at,
-  );
-  if (points.length < 2 || history.average_per_day === null) return [];
+  const points = chartPoints(history, now);
+  if (!points) return [];
   for (const [i, point] of points.entries()) {
     const before = points[i - 1];
     if (!before) continue;
@@ -226,7 +238,7 @@ export function usageChart(
   timeZone: string,
 ) {
   const average = history.average_per_day;
-  if (average === null) return null;
+  if (average === null || !chartPoints(history, now)) return null;
   return { bars: usageBars(history, now, timeZone), average };
 }
 

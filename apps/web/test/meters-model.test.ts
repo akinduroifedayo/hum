@@ -312,6 +312,17 @@ it("keeps the chart and its average with a forecast even when every interval is 
     ),
     null,
   );
+  // Cached history: the oldest reading has left the 30-day window since the
+  // server worked out the average, and the rest are a minute apart.
+  const aged: MeterHistory = {
+    ...history,
+    confirmed: [
+      { id: "old", value: 0, at: "2026-11-01T09:00:00.000Z", adjustment: 0 },
+      { id: "m0", value: 30, at: "2026-12-08T15:00:00.000Z", adjustment: 0 },
+      { id: "m1", value: 31, at: "2026-12-08T15:01:00.000Z", adjustment: 0 },
+    ],
+  };
+  assert.equal(usageChart(aged, Date.parse(now), "America/Chicago"), null);
 });
 
 it("#826: a flagged reading below the last confirmed one draws no bar and leaves the scale to real use", () => {
