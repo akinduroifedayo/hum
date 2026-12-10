@@ -121,6 +121,32 @@ describe("work order IDs use the Asset-tag ID chip (#647)", () => {
     assert.equal(recordCodeClass({ table: "site", code: "PH" }), "is-mono");
   });
 
+  it("chips a timer or other child row by the record its code belongs to (#647)", async () => {
+    const { recordCodeClass } = await import("../src/audit-model.ts");
+    // A timer row is work_order_time carrying its work order's code.
+    assert.equal(
+      recordCodeClass({
+        table: "work_order_time",
+        code: "WO-1042",
+        codeTable: "work_order",
+      }),
+      "hum-tag-id",
+    );
+    assert.equal(
+      recordCodeClass({
+        table: "meter_reading",
+        code: "AST-0187",
+        codeTable: "asset",
+      }),
+      "hum-tag-id",
+    );
+    // A document on a location keeps the location code mono.
+    assert.equal(
+      recordCodeClass({ table: "document", code: "L3", codeTable: "location" }),
+      "is-mono",
+    );
+  });
+
   it("renders audit codes through recordCodeClass, never a bare mono span", () => {
     for (const file of ["audit/AuditTrailPage.tsx", "audit/EntryRail.tsx"]) {
       const source = read(file);

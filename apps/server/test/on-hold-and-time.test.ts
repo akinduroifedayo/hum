@@ -665,6 +665,24 @@ test("a timer stop keeps why it stopped: by the person, or switching work orders
     actions.includes("Timer paused for another work order"),
     actions.join(", "),
   );
+  // A timer row is work_order_time but shows its work order's code, so it
+  // says whose code that is: the web draws it as the tag ID chip (#647).
+  const timers = (
+    (
+      trail.body as unknown as {
+        entries?: Array<{
+          table: string;
+          code: string | null;
+          codeTable?: string;
+        }>;
+      }
+    ).entries ?? []
+  ).filter((e) => e.table === "work_order_time");
+  assert.ok(timers.length > 0, "no timer entries on the trail");
+  for (const e of timers) {
+    assert.match(e.code ?? "", /^WO-/);
+    assert.equal(e.codeTable, "work_order");
+  }
 });
 
 test("Complete stops every running timer, as the person completing, with reason completed; nothing more on a repeat, a Close or work with no timer (#383)", async (t) => {

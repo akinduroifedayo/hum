@@ -2329,6 +2329,8 @@ function toView(
     table: subjectTable,
     recordId: row.subject_id ?? row.record_id,
     code: row.code,
+    // The code comes from the subject_table join, so that is whose code it is.
+    ...(row.code !== null ? { codeTable: row.subject_table } : {}),
     name:
       row.label ??
       (typeof row.after_value.name === "string"
