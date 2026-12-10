@@ -22,9 +22,13 @@ export interface Point {
   adjustment: number;
 }
 
+/** Why there's no forecast (PM rule 10); null when `average_per_day` is set. */
+export type NoForecast = "few_readings" | "short_span";
+
 export interface MeterSummary extends Meter {
   last_confirmed: Point | null;
   average_per_day: number | null;
+  no_forecast: NoForecast | null;
   flagged: number;
 }
 
@@ -62,6 +66,7 @@ export interface MeterHistory {
   confirmed: Point[];
   last_confirmed: Point | null;
   average_per_day: number | null;
+  no_forecast: NoForecast | null;
 }
 
 export function meterActions(

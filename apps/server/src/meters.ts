@@ -345,6 +345,7 @@ export function createMetersService(pool: Pool) {
             ...meter,
             last_confirmed: h.last_confirmed,
             average_per_day: h.average_per_day,
+            no_forecast: h.no_forecast,
             flagged: h.readings.filter((r) => r.status === "flagged").length,
           });
         }

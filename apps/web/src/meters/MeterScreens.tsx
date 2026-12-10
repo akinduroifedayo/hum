@@ -20,6 +20,8 @@ import {
   lateText,
   meterDate,
   meterIcon,
+  noForecastHelp,
+  noForecastHint,
   numberText,
   rateText,
   readingText,
@@ -31,6 +33,7 @@ import {
   type Meter,
   type MeterHistory,
   type MeterSummary,
+  type NoForecast,
   previousPoint,
   type Reading,
   type ReadingFilter,
@@ -130,11 +133,19 @@ function LoadingState({
   );
 }
 
-function Forecast({ average, unit }: { average: number | null; unit: string }) {
+function Forecast({
+  average,
+  reason,
+  unit,
+}: {
+  average: number | null;
+  reason: NoForecast | null;
+  unit: string;
+}) {
   return (
     <span
       className={average === null ? "meter-meta" : "meter-mono"}
-      title={average === null ? t("web.meters.noForecastHelp") : undefined}
+      title={average === null ? noForecastHelp(reason) : undefined}
     >
       {forecastText(average, unit)}
     </span>
@@ -253,7 +264,11 @@ export function AssetMeters({ meters, timeZone }: PageProps) {
                   )}
                 </td>
                 <td className="meter-cell-forecast">
-                  <Forecast average={meter.average_per_day} unit={meter.unit} />
+                  <Forecast
+                    average={meter.average_per_day}
+                    reason={meter.no_forecast}
+                    unit={meter.unit}
+                  />
                 </td>
                 <td className="meter-cell-status">
                   {meter.flagged ? (
@@ -866,7 +881,7 @@ export function MeterPage({ asset, meters, timeZone }: PageProps) {
   if (!selected) return null;
   const history = detail.saved?.value;
   const meter = history?.meter ?? selected;
-  const average = history ? history.average_per_day : selected.average_per_day;
+  const { average_per_day: average, no_forecast: reason } = history ?? selected;
   const last = history ? history.last_confirmed : selected.last_confirmed;
   return (
     <div className="asset-page meter-page">
@@ -891,14 +906,12 @@ export function MeterPage({ asset, meters, timeZone }: PageProps) {
         <div>
           <dt>{t("web.meters.forecast")}</dt>
           <dd>
-            <Forecast average={average} unit={meter.unit} />
+            <Forecast average={average} reason={reason} unit={meter.unit} />
           </dd>
           <dd className="meter-meta">
-            {t(
-              average === null
-                ? "web.meters.noForecastHint"
-                : "web.meters.averageLabel",
-            )}
+            {average === null
+              ? noForecastHint(reason)
+              : t("web.meters.averageLabel")}
           </dd>
           {history?.pm_plans.length === 0 ? (
             <dd className="meter-meta">{t("web.meters.noPM")}</dd>
@@ -1108,6 +1121,7 @@ export function MeterTasks(props: PageProps) {
             ...history.meter,
             last_confirmed: history.last_confirmed,
             average_per_day: history.average_per_day,
+            no_forecast: history.no_forecast,
             flagged: readingCounts(history.readings).flagged,
           },
         ]

@@ -48,16 +48,30 @@ interface Point {
 }
 
 const DAY = 86_400_000;
-export function averageUse(points: Point[], at: Date) {
+export type NoForecast = "few_readings" | "short_span";
+/** PM rule 10: average daily use over the confirmed readings in the last 30 days. */
+export function forecast(
+  points: Point[],
+  at: Date,
+): { average: number } | { none: NoForecast } {
   const end = at.getTime();
   const window = points.filter((p) => +p.at >= end - 30 * DAY && +p.at <= end);
   const first = window[0];
   const last = window.at(-1);
-  if (!first || !last || +last.at === +first.at) return null;
-  return (
-    ((last.value - first.value - (last.adjustment - first.adjustment)) * DAY) /
-    (+last.at - +first.at)
-  );
+  if (!first || !last || first === last) return { none: "few_readings" };
+  const span = +last.at - +first.at;
+  if (span < DAY) return { none: "short_span" };
+  return {
+    average:
+      ((last.value - first.value - (last.adjustment - first.adjustment)) *
+        DAY) /
+      span,
+  };
+}
+
+export function averageUse(points: Point[], at: Date) {
+  const f = forecast(points, at);
+  return "average" in f ? f.average : null;
 }
 
 export function flagReading(
@@ -139,13 +153,15 @@ export async function readMeterHistory(db: PoolClient, meter: Meter, at: Date) {
     adjustment += p.adjustment;
     p.adjustment = adjustment;
   }
+  const rate = forecast(points, at);
   return {
     meter,
     readings,
     decisions,
     confirmed: points,
     last_confirmed: points.at(-1) ?? null,
-    average_per_day: averageUse(points, at),
+    average_per_day: "average" in rate ? rate.average : null,
+    no_forecast: "none" in rate ? rate.none : null,
     rollover_adjustment: adjustment,
   };
 }

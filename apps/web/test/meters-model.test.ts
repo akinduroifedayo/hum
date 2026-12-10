@@ -35,6 +35,7 @@ const meter: MeterSummary = {
   created_at: before,
   flag_multiple: 3,
   average_per_day: 41,
+  no_forecast: null,
   last_confirmed: last,
   flagged: 0,
 };
@@ -220,6 +221,7 @@ it("charts adjusted confirmed use and keeps calculable flagged intervals separat
     decisions: [],
     last_confirmed: last,
     average_per_day: 50,
+    no_forecast: null,
     confirmed: [
       { id: "old", value: 8360, at: "2026-12-06T15:41:00.000Z", adjustment: 0 },
       { ...last, value: 10, adjustment: -8400 },
@@ -256,6 +258,7 @@ it("#826: a flagged reading below the last confirmed one draws no bar and leaves
     decisions: [],
     last_confirmed: last,
     average_per_day: 39,
+    no_forecast: null,
     confirmed: [
       { id: "old", value: 8250, at: "2026-12-06T15:41:00.000Z", adjustment: 0 },
       last,
