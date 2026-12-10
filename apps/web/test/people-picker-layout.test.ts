@@ -45,3 +45,31 @@ test("the closing People popover leaves the tab order as soon as it starts closi
   assert.ok(menu, "the menu element");
   assert.match(menu, /inert=\{menu === "closing"\}/);
 });
+
+test("a People load past two seconds hands the still skeleton over to the long-wait loader", () => {
+  // DESIGN.md › Menu states › Loading people: a skeleton, then the long-wait
+  // loader after 2s (motion spec: fades in 200ms over the still skeleton,
+  // one Plate machine at a time, crossfading every 1.2s).
+  const tsx = source("labour/TimeSheetExportDialog.tsx");
+  assert.match(tsx, /LONG_WAIT_MS/);
+  const loading =
+    /state === "loading" \? \([\s\S]*?\) : state === "failed"/.exec(tsx)?.[0] ??
+    "";
+  assert.match(loading, /<SkeletonLines/);
+  assert.match(loading, /<LongWaitLoader/);
+  const states = source("shell/States.tsx");
+  assert.match(states, /export function LongWaitLoader/);
+  for (const machine of ["Pump", "Motor", "Conveyor", "Panel"])
+    assert.match(states, new RegExp(`plateScenes\\.machine${machine}`));
+  const css = source("states.css");
+  assert.match(css, /\.state-long-wait\s*\{[^}]*animation:[^}]*200ms/);
+  assert.match(css, /1200ms|4800ms/);
+});
+
+test("the export live region speaks the first Counting entries… when the dialog opens", () => {
+  // The region starts empty, so its first row must be compared with nothing
+  // said yet, not with the row it is about to say.
+  const tsx = source("labour/TimeSheetExportDialog.tsx");
+  assert.doesNotMatch(tsx, /lastSpoken = useRef\(state\.spoken\)/);
+  assert.match(tsx, /lastSpoken = useRef\(""\)/);
+});
