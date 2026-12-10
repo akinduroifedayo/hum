@@ -73,7 +73,7 @@
   gap: var(--space-sm);
   padding: var(--space-lg) 0;
 }
-.state-failed h2,
+.state-failed :is(h1, h2),
 .state-failed p {
   margin: 0;
 }

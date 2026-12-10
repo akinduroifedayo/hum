@@ -481,7 +481,10 @@ describe("the place line", () => {
   });
 
   it("cuts a deep path in the middle and keeps the top", () => {
-    assert.equal(placeLine("l9", places), "Filler 2 · Packing · … · North Plant");
+    assert.equal(
+      placeLine("l9", places),
+      "Filler 2 · Packing · … · North Plant",
+    );
   });
 
   it("shows a dash for a place Hum doesn't know", () => {
