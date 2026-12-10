@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
-import { shutdownRelay } from "../src/relay-shutdown.ts";
+import { relayShutdown } from "../src/relay-shutdown.ts";
 
 /** A server whose one route waits for `release` before it touches the pool. */
 async function relayStandIn() {
@@ -53,13 +53,13 @@ describe("relay shutdown", () => {
     const answer = get(s.port);
     while (!s.events.includes("request")) await tick(5);
     const exits: number[] = [];
-    shutdownRelay({
+    relayShutdown({
       server: s.server,
       http2: s.http2,
       pool: s.pool,
       deadlineMs: 5_000,
       exit: (code) => exits.push(code),
-    });
+    })();
     await tick(20);
     s.release();
     assert.equal(await answer, "sent");
@@ -79,13 +79,13 @@ describe("relay shutdown", () => {
     const answer = get(s.port).catch(() => "dropped");
     while (!s.events.includes("request")) await tick(5);
     const exits: number[] = [];
-    shutdownRelay({
+    relayShutdown({
       server: s.server,
       http2: s.http2,
       pool: s.pool,
       deadlineMs: 100,
       exit: (code) => exits.push(code),
-    });
+    })();
     await tick(40);
     assert.deepEqual(exits, []);
     while (exits.length === 0) await tick(10);
@@ -93,5 +93,42 @@ describe("relay shutdown", () => {
     s.release();
     s.server.closeAllConnections();
     await answer;
+  });
+
+  it("shuts down once when a second signal arrives mid-drain", async () => {
+    const s = await relayStandIn();
+    let ends = 0;
+    let finishEnd = () => {};
+    const pool = {
+      end() {
+        ends += 1;
+        if (ends > 1)
+          return Promise.reject(new Error("Called end on pool more than once"));
+        return new Promise<void>((resolve) => {
+          finishEnd = resolve;
+        });
+      },
+    };
+    const answer = get(s.port);
+    while (!s.events.includes("request")) await tick(5);
+    const exits: number[] = [];
+    const stop = relayShutdown({
+      server: s.server,
+      http2: s.http2,
+      pool,
+      deadlineMs: 5_000,
+      exit: (code) => exits.push(code),
+    });
+    stop(); // SIGTERM
+    stop(); // then SIGINT
+    s.release();
+    assert.equal(await answer, "sent");
+    await tick(50);
+    // The pool is still closing: nothing may exit yet.
+    assert.equal(ends, 1);
+    assert.deepEqual(exits, []);
+    finishEnd();
+    while (exits.length === 0) await tick(5);
+    assert.deepEqual(exits, [0]);
   });
 });

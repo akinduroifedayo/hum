@@ -11,7 +11,7 @@ export type RelayShutdownParts = {
   exit: (code: number) => void;
 };
 
-export function shutdownRelay({
+function shutdownRelay({
   server,
   http2,
   pool,
@@ -32,4 +32,17 @@ export function shutdownRelay({
   });
   // A client still uploading a body mustn't hold the relay open forever.
   setTimeout(leave, deadlineMs).unref();
+}
+
+/**
+ * The SIGTERM and SIGINT handler. Shutdown starts once: a second signal
+ * mid-drain must not close the pool again or exit before the first finishes.
+ */
+export function relayShutdown(parts: RelayShutdownParts): () => void {
+  let started = false;
+  return () => {
+    if (started) return;
+    started = true;
+    shutdownRelay(parts);
+  };
 }

@@ -14,7 +14,7 @@ import {
   createRateLimiter,
   relayMigrationsDir,
 } from "./relay-installs.ts";
-import { shutdownRelay } from "./relay-shutdown.ts";
+import { relayShutdown } from "./relay-shutdown.ts";
 
 // Starts Hum's push relay (#414). Hum Cloud runs it (step 4b, #747); a Hum
 // install never does. Settings: `loadRelayConfig` in `relay-app.ts`.
@@ -45,14 +45,12 @@ console.log(
   `push relay listening on ${config.port} (iOS ${config.apns ? "on" : "off"}, Android ${config.fcm ? "on" : "off"})`,
 );
 
-function shutdown() {
-  shutdownRelay({
-    server,
-    http2,
-    pool,
-    deadlineMs: 10_000,
-    exit: (code) => process.exit(code),
-  });
-}
+const shutdown = relayShutdown({
+  server,
+  http2,
+  pool,
+  deadlineMs: 10_000,
+  exit: (code) => process.exit(code),
+});
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
