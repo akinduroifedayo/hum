@@ -132,11 +132,16 @@ describe("phone segmented controls never split a word (#803)", () => {
       });
 
   it("keeps People · 7 and Roles side by side at standard size", () => {
-    const drawn = settle(world("ios", 1, 361), "asset-types/ui.tsx", "Segments", {
-      choices: controls[0][1].map((label) => ({ value: label, label })),
-      value: "People · 7",
-      onChange: () => {},
-    });
+    const drawn = settle(
+      world("ios", 1, 361),
+      "asset-types/ui.tsx",
+      "Segments",
+      {
+        choices: controls[0][1].map((label) => ({ value: label, label })),
+        value: "People · 7",
+        onChange: () => {},
+      },
+    );
     const [a, b] = labels(drawn, controls[0][1]);
     assert.ok(a && b);
     assert.ok(Math.abs(a.box.y - b.box.y) < 1, "one row");
