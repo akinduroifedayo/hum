@@ -32,6 +32,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { type HumAppearance, useHumAppearance } from "../appearance";
+import { labelWords } from "../primitives.ts";
 import { useSafeWidth } from "./frame";
 import {
   type Lines,
@@ -291,7 +292,104 @@ export function LargeTitle({
   );
 }
 
+/**
+ * Each word in `words` drawn on one line out of sight, its width reported
+ * once laid out (#803). The widest is what a segment must fit before its
+ * label wraps mid-word. Hidden from screen readers and touches.
+ */
+export function WordWidths({
+  words,
+  type,
+  style,
+  onWidth,
+}: {
+  words: readonly string[];
+  type: NativeTypeRole;
+  style?: StyleProp<TextStyle>;
+  onWidth: (word: string, width: number) => void;
+}) {
+  const { colors } = useShell();
+  return (
+    <View
+      style={styles.wordsMeasure}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {words.map((word) => (
+        <HumText
+          key={word}
+          type={type}
+          color={colors.textPrimary}
+          accessible={false}
+          style={style}
+          onLayout={({ nativeEvent }) =>
+            onWidth(word, nativeEvent.layout.width)
+          }
+        >
+          {word}
+        </HumText>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Whether a row of segments labelled `labels` must stack so no word splits
+ * (#803). Put `onTrackLayout` on the track and draw `measure` inside it.
+ * Until both are measured the row shows as it is.
+ */
+export function useSegmentStack({
+  labels,
+  type,
+  style,
+  stacks,
+}: {
+  labels: readonly string[];
+  type: NativeTypeRole;
+  style?: StyleProp<TextStyle>;
+  stacks: (track: number, widest: number) => boolean;
+}) {
+  const [track, setTrack] = useState(0);
+  const [widths, setWidths] = useState<Readonly<Record<string, number>>>({});
+  const words = [...new Set(labels.flatMap(labelWords))];
+  const measured = words.every((word) => word in widths);
+  const widest = measured
+    ? Math.max(0, ...words.map((word) => widths[word] ?? 0))
+    : 0;
+  return {
+    stacked: measured && stacks(track, widest),
+    onTrackLayout: ({
+      nativeEvent,
+    }: {
+      nativeEvent: { layout: { width: number } };
+    }) => setTrack(nativeEvent.layout.width),
+    measure: (
+      <WordWidths
+        words={words}
+        type={type}
+        style={style}
+        onWidth={(word, width) =>
+          setWidths((had) =>
+            had[word] === width ? had : { ...had, [word]: width },
+          )
+        }
+      />
+    ),
+  };
+}
+
 const styles = StyleSheet.create({
+  wordsMeasure: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    // Wide enough that no measured word wraps.
+    width: 10000,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    opacity: 0,
+    pointerEvents: "none",
+  },
   titleWords: { flexDirection: "row", flexWrap: "wrap", columnGap: spacing.md },
   titleWord: { flexShrink: 1, maxWidth: "100%" },
   titleMeasure: { position: "absolute", opacity: 0, pointerEvents: "none" },
