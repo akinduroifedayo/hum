@@ -443,7 +443,6 @@ describe("Android pushed screens with a sync pill keep the title in the content 
             },
     });
     const planner = (platform: "android" | "ios", kind: "never" | "locked") => {
-      const opened: string[] = [];
       const frames = mount(
         { ...android(), platform },
         "work-orders/PlannerWeekScreen.tsx",
@@ -464,10 +463,9 @@ describe("Android pushed screens with a sync pill keep the title in the content 
           useBack: () => {},
           Platform: { OS: platform },
           AccessibilityInfo: { announceForAccessibility: () => {} },
-          showWeekOptions: () => {
-            opened.push("options");
-            return platform === "ios";
-          },
+          // iOS draws the native pull-down (week-options.ios.tsx); Metro
+          // resolves it to null elsewhere, and More opens Android's sheet.
+          WeekOptionsMenu: platform === "ios" ? stub("WeekOptionsMenu") : null,
           ...Object.fromEntries(
             [
               "ScrollView",
@@ -507,16 +505,26 @@ describe("Android pushed screens with a sync pill keep the title in the content 
       }));
       return frames.at(-1) as Drawn;
     };
+    const menu = (d: Drawn) =>
+      d.parts.some((p) => !measuring(p) && p.path.includes("/WeekOptionsMenu>"));
     for (const platform of ["android", "ios"] as const) {
+      const never = planner(platform, "never");
+      const locked = planner(platform, "locked");
       assert.equal(
-        pressOf(planner(platform, "never"), "MoreControl"),
+        pressOf(never, "MoreControl") ?? (menu(never) || undefined),
         undefined,
         `${platform}: offline, never locked: only the offline note, so no More`,
       );
-      assert.ok(
-        pressOf(planner(platform, "locked"), "MoreControl"),
-        `${platform}: offline, locked: Schedule changes is an action, so More`,
-      );
+      if (platform === "android")
+        assert.ok(
+          pressOf(locked, "MoreControl") && !menu(locked),
+          "android: offline, locked: Schedule changes is an action, so More",
+        );
+      else
+        assert.ok(
+          menu(locked) && !pressOf(locked, "MoreControl"),
+          "ios: offline, locked: the More pull-down, not a tap-to-open More",
+        );
     }
   });
 
