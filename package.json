@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:fixture": "node scripts/dev-fixture.mjs",
+    "dev:fixture:batch": "node scripts/dev-fixture-batch.mjs",
     "dev:mobile": "node scripts/dev-mobile.mjs",
     "dev:mobile:ios": "node scripts/dev-mobile.mjs --ios",
     "dev:mobile:android": "node scripts/dev-mobile.mjs --android",

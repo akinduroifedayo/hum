@@ -8,7 +8,9 @@ import { type AiConfig, parseAiConfig } from "../src/ai.ts";
  * 599px has no plate, anything wider reads a sample motor plate. A
  * close-out draft (#165) proposes the first entry of each list, a part and
  * a follow-up from a sample Spanish note; a recording under 2 KB gets a
- * malformed answer, so the failure state shows. `HUM_DEV_FAKE_AI_DELAY_MS`
+ * malformed answer, so the failure state shows. A draft week (#175) puts
+ * every open work order on the week's first working shift.
+ * `HUM_DEV_FAKE_AI_DELAY_MS`
  * (default 1500) holds each answer so the reading and drafting states show.
  */
 export function createDevNameplateAi(env = process.env): {
@@ -39,6 +41,7 @@ export function createDevNameplateAi(env = process.env): {
     await new Promise((resolve) => setTimeout(resolve, delay));
     if (feature === "structured_close_out")
       return Response.json(draftFor(data));
+    if (feature === "week_drafts") return Response.json(weekDraftFor(data));
     return Response.json(
       answerFor(String(data.photo), data.asset_types as string[]),
     );
@@ -135,3 +138,22 @@ function draftFor(data: Record<string, unknown>): unknown {
 }
 
 const base64Of = (bytes: number) => Math.ceil(bytes / 3) * 4;
+
+/** Every open work order on the first working shift of the week. */
+function weekDraftFor(data: Record<string, unknown>): unknown {
+  const lines = (key: string) =>
+    Array.isArray(data[key])
+      ? (data[key] as unknown[]).map((line) => String(line).split(" | "))
+      : [];
+  const [day, shift_id, , crew] = lines("crew_hours")[0] ?? [];
+  if (!day || !shift_id) return { placements: [] };
+  return {
+    placements: lines("open_work").map(([work_order_id]) => ({
+      work_order_id,
+      day,
+      shift_id,
+      crew_id: crew && crew !== "-" ? crew : null,
+      reason: "Placed by the development fake",
+    })),
+  };
+}
