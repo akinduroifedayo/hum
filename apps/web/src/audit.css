@@ -2,10 +2,9 @@
 
 /* A selected entry, or a person's Activity, takes the rail column back. */
 .shell.has-no-rail:not(.is-compact):has(> .audit-rail, > .audit-record-rail) {
-  grid-template-columns: var(--dock-width) var(--tray-width) minmax(
-      var(--work-sheet-min),
-      1fr
-    ) var(--rail-width);
+  grid-template-columns:
+    var(--dock-width) var(--tray-width) minmax(var(--work-sheet-min), 1fr)
+    var(--rail-width);
 }
 
 .audit-sheet .is-mono,
@@ -1035,11 +1034,19 @@ dl.audit-export-summary > div {
   outline-offset: 2px;
   border-radius: var(--radius-xs);
 }
-/* Below 768 and at 200%: a 44px target; the meta line stays below it. */
+/* Below 768 and at 200%: a 44px target; the meta line stays below it. The em
+   query also catches 200% text-only zoom, where the window stays wide in px. */
 .shell.is-narrow .request-way-in {
   display: inline-flex;
   align-items: center;
   min-height: var(--action-tile);
+}
+@media (max-width: 47.99em) {
+  .request-way-in {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--action-tile);
+  }
 }
 .audit-activity-note {
   margin: 4px 0 0;
