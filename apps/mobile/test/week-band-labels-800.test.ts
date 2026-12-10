@@ -273,6 +273,29 @@ describe("the locked band's labels on phones (#800)", () => {
     });
   });
 
+  // #806 verdict: at large text the stacked value never shows at the row's
+  // edge before the label's inset (after the icon) is measured.
+  it("never shows a stacked value before its label's edge, from the first frame", () => {
+    for (const width of WIDTHS)
+      for (const scale of [largeTextScale, 2]) {
+        const frames = kept(width, scale)(SHORT);
+        frames.forEach((d, i) => {
+          for (const [label, value] of [
+            [COPY.breakIn, "1 · 2 h"],
+            [COPY.baseline, SHORT],
+          ] as const) {
+            if (!shown(d, value)) continue;
+            const l = frame(textOf(d, label).node);
+            const v = frame(textOf(d, value).node);
+            assert.ok(
+              Math.abs(v.x - l.x) < 0.5,
+              `${label} at ${width}pt ×${scale}, frame ${i}: value x=${v.x}, label x=${l.x}`,
+            );
+          }
+        });
+      }
+  });
+
   it("puts every value below its label at large text sizes", () => {
     for (const width of WIDTHS)
       for (const scale of [largeTextScale, 2]) {
