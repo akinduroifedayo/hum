@@ -327,7 +327,7 @@ function RecordDocuments({
                   key={key}
                   style={[
                     styles.skeleton,
-                    { backgroundColor: colors.surfaceSubtle },
+                    { backgroundColor: colors.skeleton },
                   ]}
                 />
               ))}
