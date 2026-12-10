@@ -5518,4 +5518,63 @@ export const web = {
     "Hum couldn’t reach the server. Nothing was changed.",
   "web.states.connectWorkOrders": "Connect to Hum to load work orders.",
   "web.states.connectGuestWork": "Connect to Hum to load your work.",
+
+  "web.requestView.notifications": "Notifications",
+  "web.requestView.request": "Request",
+  "web.requestView.crumb": "Request · {name} · {time}",
+  "web.requestView.readAndComment":
+    "You can read and comment. Planners decide requests.",
+  "web.requestView.readOnly": "You can read this request.",
+  "web.requestView.fromLabelNoAccount":
+    "From the QR label on {place} · no account",
+  "web.requestView.fromLabelSignedIn":
+    "From the QR label on {place} · signed in",
+  "web.requestView.approvedLine": "Approved into {code} by {name} · {time}",
+  "web.requestView.mergedLine": "Merged into {code} by {name} · {time}",
+  "web.requestView.rejectedLine": "Rejected by {name} · {time}",
+  "web.requestView.whereItStands": "Where it stands",
+  "web.requestView.nextStep": "Next step",
+  "web.requestView.nextStepBody":
+    "A planner approves it into a work order, adds it to work already planned, or rejects it.",
+  "web.requestView.plannersHere": "Planners here: {names}.",
+  "web.requestView.openWorkOn": "Open work on {place}",
+  "web.requestView.noOtherOpenWork": "No other open work",
+  "web.requestView.whereItWent": "Where it went",
+  "web.requestView.workOrder": "Work order",
+  "web.requestView.openOrder": "Open {code}",
+  "web.requestView.alsoOpenOn": "Also open on {place}",
+  "web.requestView.carryPhotoAndComments": {
+    one: "The request’s photo and comments are on it too.",
+    other: "The request’s photos and comments are on it too.",
+  },
+  "web.requestView.carryComments": "The request’s comments are on it too.",
+  "web.requestView.carryPhotos": {
+    one: "The request’s photo is on it too.",
+    other: "The request’s photos are on it too.",
+  },
+  "web.requestView.helper":
+    "Everyone who can read this request sees it. The requester doesn’t.",
+  "web.requestView.helperCarried":
+    "Comments here also show on {code}, under From request · {place}. The requester doesn’t see them.",
+  "web.requestView.photoCaption": {
+    one: "1 photo · click to open full size",
+    other: "{count} photos · click to open full size",
+  },
+  "web.requestView.photoCaptionTap": {
+    one: "1 photo · tap to open full size",
+    other: "{count} photos · tap to open full size",
+  },
+  "web.requestView.loading": "Loading request",
+  "web.requestView.failedTitle": "Couldn’t load request",
+  "web.requestView.failedBody":
+    "Hum couldn’t reach this request. Nothing old is shown in its place.",
+  "web.requestView.stillFailingNarrow": "Still not loading. Tell your admin.",
+  "web.requestView.connect": "Connect to Hum to load request.",
+  "web.requestView.offlineShowing":
+    "No connection. Showing this request as it was at {time}.",
+  "web.requestView.offlineDraft":
+    "Your comment stays in the box; send it when Hum is back.",
+  "web.requestView.closeActivity": "Close Activity",
+  "web.requestView.mentionLanded": "Comment by {author}, mentions you",
+  "web.requestView.back": "Back",
 } as const satisfies Catalog;

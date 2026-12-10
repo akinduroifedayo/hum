@@ -1,0 +1,276 @@
+import {
+  type CommentView,
+  isLocked,
+  mayHere,
+  type Session,
+  type SitePerson,
+  type SiteRequest,
+  siteClock,
+  type WorkOrder,
+} from "@hum/session";
+import { requestViewCopy as words } from "./request-view-copy.ts";
+import type { TriageFailure } from "./triage-api.ts";
+import {
+  openWorkOn,
+  placeName,
+  type TriageAsset,
+  type TriagePlace,
+} from "./triage-model.ts";
+import { codeOf } from "./work-orders-model.ts";
+
+/**
+ * The read-only request page (DESIGN.md "Read-only request view (#706)"):
+ * plain logic, no browser. A site reader who doesn't triage reads a request
+ * and its internal thread; Planners keep Request Triage.
+ */
+
+/**
+ * Where a request link opens, judged at the site it opens at: Request Triage
+ * for a Planner the shell gives the workbench, this page for any other site
+ * reader, the refusal (S5) for a Guest, a Requester or anyone who may not
+ * read the site.
+ */
+export function requestRoute(
+  session: Session,
+  hasTriage: boolean,
+): "triage" | "view" | "refused" {
+  if (session.guest || !mayHere(session, "readSiteRecords")) return "refused";
+  if (hasTriage && mayHere(session, "triageRequests")) return "triage";
+  return "view";
+}
+
+/** The head note: a Viewer reads; everyone else who reads may comment. */
+export function headNote(session: Session): string {
+  return mayHere(session, "commentOnRecords")
+    ? words.readAndComment
+    : words.readOnly;
+}
+
+/** `Drive Motor M-304`, or the place's name for a request with no asset. */
+export function subjectName(
+  request: Pick<SiteRequest, "asset_id" | "location_id">,
+  assets: ReadonlyMap<string, TriageAsset>,
+  places: ReadonlyMap<string, TriagePlace>,
+): string {
+  const asset = request.asset_id ? assets.get(request.asset_id) : undefined;
+  return asset?.name ?? places.get(request.location_id)?.name ?? "—";
+}
+
+/** `Request · Drive Motor M-304 · 07:38`: the back link after `Notifications /`. */
+export function crumbLabel(
+  request: SiteRequest,
+  assets: ReadonlyMap<string, TriageAsset>,
+  places: ReadonlyMap<string, TriagePlace>,
+  timeZone: string,
+): string {
+  return words.crumb(
+    subjectName(request, assets, places),
+    siteClock(request.created_at, timeZone),
+  );
+}
+
+/** An anonymous sender is `request:<id>` in Hum and null on the wire. */
+const signedIn = (createdBy: string | null): boolean =>
+  createdBy !== null && !createdBy.startsWith("request:");
+
+/** `From the QR label on M-304 · no account`. */
+export function sourceLine(
+  request: SiteRequest,
+  assets: ReadonlyMap<string, TriageAsset>,
+  places: ReadonlyMap<string, TriagePlace>,
+): string {
+  const place = placeName(request, assets, places);
+  return signedIn(request.created_by)
+    ? words.fromLabelSignedIn(place)
+    : words.fromLabelNoAccount(place);
+}
+
+const orderCode = (
+  orders: readonly WorkOrder[],
+  id: string | null,
+): string | null => {
+  const order = id ? orders.find((w) => w.id === id) : undefined;
+  return order ? codeOf(order) : null;
+};
+
+/** `Approved into WO-1053 by Priya Nair · 07:52`; null while Sent. */
+export function decidedLine(
+  request: SiteRequest,
+  orders: readonly WorkOrder[],
+  timeZone: string,
+): string | null {
+  if (request.state === "sent") return null;
+  const name = request.decided_by_name ?? "—";
+  const time = request.decided_at
+    ? siteClock(request.decided_at, timeZone)
+    : "—";
+  if (request.state === "rejected") return words.rejectedLine(name, time);
+  const code = orderCode(orders, request.work_order_id) ?? "—";
+  return request.state === "approved"
+    ? words.approvedLine(code, name, time)
+    : words.mergedLine(code, name, time);
+}
+
+type Photo = SiteRequest["photos"][number];
+
+/** `2 photos · click to open full size`, only when at least one can open. */
+export function photoCaption(
+  photos: readonly Photo[],
+  narrow: boolean,
+): string | null {
+  if (!photos.some((p) => p.verified_at)) return null;
+  return narrow
+    ? words.photoCaptionTap(photos.length)
+    : words.photoCaption(photos.length);
+}
+
+/** The site's planners by name: live, with the Planner role, never a guest. */
+export function plannersHere(people: readonly SitePerson[]): string[] {
+  return people
+    .filter((p) => p.active && !p.guest && p.roles.includes("Planner"))
+    .map((p) => p.name);
+}
+
+/** A place request's open work: the place's own work orders, not its assets'. */
+function openWorkAt(
+  orders: readonly WorkOrder[],
+  request: Pick<SiteRequest, "asset_id" | "location_id">,
+): WorkOrder[] {
+  if (request.asset_id) return openWorkOn(orders, request.asset_id);
+  return orders
+    .filter(
+      (w) =>
+        w.asset_id === null &&
+        w.location_id === request.location_id &&
+        !isLocked(w.status),
+    )
+    .sort(
+      (a, b) =>
+        a.priority - b.priority || a.created_at.localeCompare(b.created_at),
+    );
+}
+
+export type RequestCard =
+  /** Sent: `Where it stands`. */
+  | { kind: "stands"; place: string; open: WorkOrder[] }
+  /**
+   * Approved or merged: `Where it went`. `order` is null when the reader
+   * can't open it (not in the site's list), and it stays as text.
+   */
+  | {
+      kind: "went";
+      place: string;
+      order: WorkOrder | null;
+      code: string;
+      also: WorkOrder[];
+    }
+  /** Rejected: the read-only `Reason the requester sees`. */
+  | { kind: "rejected"; reason: string };
+
+export function requestCard(
+  request: SiteRequest,
+  orders: readonly WorkOrder[],
+  assets: ReadonlyMap<string, TriageAsset>,
+  places: ReadonlyMap<string, TriagePlace>,
+): RequestCard {
+  if (request.state === "rejected")
+    return { kind: "rejected", reason: request.reject_reason ?? "" };
+  const place = subjectName(request, assets, places);
+  const open = openWorkAt(orders, request);
+  if (request.state === "sent") return { kind: "stands", place, open };
+  const order = orders.find((w) => w.id === request.work_order_id) ?? null;
+  return {
+    kind: "went",
+    place,
+    order,
+    code: order ? codeOf(order) : "—",
+    also: open.filter((w) => w.id !== request.work_order_id),
+  };
+}
+
+/** What the receiving work order shows of the request (#147 Approve, #410 Carry-over). */
+export function carryOver(
+  photos: readonly Photo[],
+  hasComments: boolean,
+): string | null {
+  if (photos.length > 0 && hasComments)
+    return words.carryPhotoAndComments(photos.length);
+  if (photos.length > 0) return words.carryPhotos(photos.length);
+  return hasComments ? words.carryComments : null;
+}
+
+/** The line under the composer: who sees a comment, and where it carries. */
+export function requestHelper(
+  request: Pick<SiteRequest, "state">,
+  code: string | null,
+  place: string,
+): string {
+  return code && (request.state === "approved" || request.state === "merged")
+    ? words.helperCarried(code, place)
+    : words.helper;
+}
+
+/**
+ * The comment a mention lands on: live, and still mentioning the reader or
+ * one of their crews. Anything else opens the page at the top.
+ */
+export function mentionTarget(
+  comments: readonly CommentView[],
+  commentId: string | null,
+  personId: string,
+  crewIds: readonly string[],
+): CommentView | null {
+  if (!commentId) return null;
+  const comment = comments.find((c) => c.id === commentId);
+  if (!comment || comment.withdrawn) return null;
+  const mentionsMe = comment.mentions.some((m) =>
+    m.kind === "person" ? m.id === personId : crewIds.includes(m.id),
+  );
+  return mentionsMe ? comment : null;
+}
+
+export type RequestViewState =
+  | { kind: "loading" }
+  /** S5: unknown, another site's, or a site the person may not read. */
+  | { kind: "refused" }
+  /** S3 with nothing loaded: no `Try again`, loads by itself on reconnect. */
+  | { kind: "offline" }
+  /** S2. */
+  | { kind: "failed" }
+  /** `stale` while the last load failed: the S3 note and `Last updated`. */
+  | { kind: "shown"; request: SiteRequest; at: string; stale: boolean };
+
+export function requestViewState({
+  list,
+  failure,
+  online,
+  requestId,
+}: {
+  list: { requests: readonly SiteRequest[]; at: string } | null;
+  failure: TriageFailure | null;
+  online: boolean;
+  requestId: string | null;
+}): RequestViewState {
+  if (
+    failure &&
+    (failure.error === "not_found" || failure.error === "role_refused")
+  )
+    return { kind: "refused" };
+  if (list) {
+    const request = requestId
+      ? list.requests.find((r) => r.id === requestId)
+      : undefined;
+    if (!request) return { kind: "refused" };
+    return {
+      kind: "shown",
+      request,
+      at: list.at,
+      stale: failure !== null || !online,
+    };
+  }
+  if (failure)
+    return !online || failure.error === "no_connection"
+      ? { kind: "offline" }
+      : { kind: "failed" };
+  return { kind: "loading" };
+}
