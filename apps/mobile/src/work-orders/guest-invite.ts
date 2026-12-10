@@ -72,7 +72,10 @@ export function guestInviteOutcome(
       kind: "invited",
       guest: answer.value.guest,
       url: linkUrl(server, answer.value.link),
-      note: words.guestInvited(answer.value.guest.name),
+      // With mail on Hum emails the link, so the note doesn't ask for it (#759).
+      note: answer.value.emailing
+        ? words.guestInvitedMailOn(answer.value.guest.name)
+        : words.guestInvited(answer.value.guest.name),
       emailing: answer.value.emailing
         ? words.guestEmailing(answer.value.emailing.to)
         : null,

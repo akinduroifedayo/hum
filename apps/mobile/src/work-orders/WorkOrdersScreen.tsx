@@ -121,6 +121,7 @@ import { type LateOnRecord, ReviewBanner } from "../inbox/ReviewBanner";
 import type { PhoneScan } from "../labels/lookup.ts";
 import { RowPill } from "../locations/LocationRow";
 import { GuestEndDate } from "../people/GuestEndDate";
+import { OutlineButton } from "../people/ui";
 import { useBack } from "../shell/back-handler.ts";
 import { tabLabels } from "../shell/copy.ts";
 import { useBottomInset, useSafeWidth, useTopInset } from "../shell/frame";
@@ -4099,7 +4100,7 @@ function Fact({
 
 /**
  * `Invite a contractor as a guest` in Assign people (#152): name, email and
- * a required end date, then Share invite link. Online only; the guest is
+ * a required end date, then Copy invite link (opens the Share sheet). Online only; the guest is
  * ticked as another person on the work at once.
  */
 function GuestInvitePanel({
@@ -4120,6 +4121,8 @@ function GuestInvitePanel({
   const [sending, setSending] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  // With the site's mail on, Hum emails the invite itself (#413, #759).
+  const [emailing, setEmailing] = useState<string | null>(null);
   const [shared, setShared] = useState(false);
   const problem = tried ? guestFormProblem(form, invite.today) : null;
 
@@ -4145,6 +4148,7 @@ function GuestInvitePanel({
     setNote(outcome.note);
     if (outcome.kind === "invited") {
       setUrl(outcome.url);
+      setEmailing(outcome.emailing);
       onGuest(outcome.guest);
     } else if (outcome.kind === "existing") onGuest(outcome.guest);
   };
@@ -4154,11 +4158,28 @@ function GuestInvitePanel({
         {words.inviteGuestHelp}
       </HumText>
       {url ? (
-        <PrimaryButton
-          label={shared ? words.guestInviteShared : words.shareGuestInvite}
-          gloved
-          onPress={() => void invite.share(url).then(setShared)}
-        />
+        <>
+          {emailing ? (
+            <HumText type="body" color={colors.textSecondary}>
+              {emailing}
+            </HumText>
+          ) : null}
+          {/* With mail on Hum sends the invite, so the link is a backup: the
+              outline (Ink, #759). Both open the Share sheet (DESIGN.md L470). */}
+          {emailing ? (
+            <OutlineButton
+              label={shared ? words.guestInviteShared : words.copyGuestInvite}
+              icon="share"
+              onPress={() => void invite.share(url).then(setShared)}
+            />
+          ) : (
+            <PrimaryButton
+              label={shared ? words.guestInviteShared : words.copyGuestInvite}
+              gloved
+              onPress={() => void invite.share(url).then(setShared)}
+            />
+          )}
+        </>
       ) : (
         <>
           <Input

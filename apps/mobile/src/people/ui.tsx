@@ -306,7 +306,7 @@ export function Card({
   );
 }
 
-/** A row in a card that acts: `Share reset link`, `End access`, `Give a role at another site`. */
+/** A row in a card that acts: `Copy password reset link`, `End access`, `Give a role at another site`. */
 export function ActionRow({
   icon,
   label,
@@ -421,7 +421,7 @@ export function PinnedPrimary({
 
 /**
  * A full-width secondary outline under a pinned primary, at the primary's
- * height: `Share invite link` once Hum is emailing the link (#413).
+ * height: `Copy invite link` once Hum is emailing the link (#413).
  */
 export function OutlineButton({
   label,

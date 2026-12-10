@@ -424,7 +424,7 @@ export const workOrderCopy = {
   guestName: t("mobile.work-orders.copy.workOrderCopy.guestName"),
   guestEmail: t("mobile.work-orders.copy.workOrderCopy.guestEmail"),
   sendGuestInvite: t("mobile.work-orders.copy.workOrderCopy.sendGuestInvite"),
-  shareGuestInvite: t("mobile.work-orders.copy.workOrderCopy.shareGuestInvite"),
+  copyGuestInvite: t("mobile.work-orders.copy.workOrderCopy.copyGuestInvite"),
   guestEmailing: (email: string) =>
     t("mobile.work-orders.copy.workOrderCopy.guestEmailing", { email }),
   guestInviteShared: t(
@@ -432,6 +432,8 @@ export const workOrderCopy = {
   ),
   guestInvited: (name: string) =>
     t("mobile.work-orders.copy.workOrderCopy.guestInvited", { name }),
+  guestInvitedMailOn: (name: string) =>
+    t("mobile.work-orders.copy.workOrderCopy.guestInvitedMailOn", { name }),
   guestAlready: (name: string) =>
     t("mobile.work-orders.copy.workOrderCopy.guestAlready", { name }),
   guestEmailTaken: t("mobile.work-orders.copy.workOrderCopy.guestEmailTaken"),
