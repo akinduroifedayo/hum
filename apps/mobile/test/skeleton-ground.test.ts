@@ -227,7 +227,7 @@ const handDrawn: {
     // on the work order page (canvas) or a sheet.
     file: "comments/Thread.tsx",
     name: "Pending comment photo tile",
-    fill: /styles\.photo, \{ backgroundColor: ([^}]+?) \}/,
+    fill: /styles\.photo,\s*\{ backgroundColor: ([^}]+?) \}/,
     ground: () => ["canvas", "surface"],
   },
   {
