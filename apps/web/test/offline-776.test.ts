@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { t } from "@hum/i18n/web";
-import { nextListState } from "../src/documents-model.ts";
+import { nextListState, pendingRead } from "../src/documents-model.ts";
 
 // #776: the work order's "Instructions and documents" is an in-record
 // section, so it follows the Offline rule (DESIGN.md Empty, Loading, Error and
@@ -52,5 +52,50 @@ describe("#776 work order documents offline", () => {
     assert.deepEqual(nextListState(failed, { kind: "refresh" }), {
       kind: "loading",
     });
+  });
+
+  // Verifier round 1: the reconnect came while the first read was pending,
+  // so SectionLoadFailed mounted already online and never retried.
+  it("a read that fails after a reconnect during it is read again", () => {
+    const read = pendingRead(false);
+    read.start();
+    read.online(true);
+    assert.equal(read.failedReadAgain(), true);
+  });
+
+  it("an online drop and return during a retry also reads again", () => {
+    const read = pendingRead(true);
+    read.start();
+    read.online(false);
+    read.online(true);
+    assert.equal(read.failedReadAgain(), true);
+  });
+
+  it("no reconnect, or offline again when it fails: no extra read", () => {
+    const steady = pendingRead(true);
+    steady.start();
+    steady.online(true);
+    assert.equal(steady.failedReadAgain(), false);
+    const dropped = pendingRead(false);
+    dropped.start();
+    dropped.online(true);
+    dropped.online(false);
+    assert.equal(dropped.failedReadAgain(), false);
+    const next = pendingRead(false);
+    next.start();
+    next.online(true);
+    next.start();
+    assert.equal(next.failedReadAgain(), false);
+  });
+
+  it("the component reads again on such a failure", () => {
+    assert.match(
+      page,
+      /while \(!result\.ok && read\.current\.failedReadAgain\(\)\)/,
+    );
+    assert.match(
+      page,
+      /useEffect\(\(\) => read\.current\.online\(online\), \[online\]\)/,
+    );
   });
 });
