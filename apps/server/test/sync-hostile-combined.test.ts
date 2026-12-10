@@ -20,6 +20,7 @@ import {
 import { mediaDigest, sha256 } from "@hum/sync";
 import { FaultInjectingTransport } from "@hum/sync/testing";
 import { assetsOf } from "../../mobile/src/assets/store.ts";
+import { inboxOf } from "../../mobile/src/inbox/model.ts";
 import {
   checklistOf,
   recordResult,
@@ -33,7 +34,6 @@ import {
   workOrdersOf,
 } from "../../mobile/src/work-orders/store.ts";
 import {
-  conflictsHeld,
   count,
   type Device,
   noCloseOutRequired,
@@ -143,6 +143,17 @@ interface Entry {
   work_order_id: string;
   fields: Record<string, unknown>;
 }
+
+/** A field value as text, so "12.00" from Postgres and 12 compare. */
+const asText = (value: unknown): string =>
+  value === null || value === undefined
+    ? "null"
+    : typeof value === "number" ||
+        (typeof value === "string" && /^\d+(\.\d+)?$/.test(value))
+      ? String(Number(value))
+      : String(value);
+
+const NEEDS_REASON: readonly WorkOrderMoveKind[] = ["back", "cancel", "reopen"];
 
 interface Step {
   id: string;
@@ -275,10 +286,14 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   // the work pool), and time, checklists and files only on the work pool,
   // the signed-off one and the one the web cancels. So no phone's move can
   // make another phone's entry late by chance: the late ones are forced.
+  const seedSent = new Map<
+    string,
+    { title: string; hours: unknown; day: string | null }
+  >();
   const make = (title: string, i: number) => {
     const asset = assets[i % assets.length];
     assert.ok(asset);
-    const { made } = handOff(
+    const { sent, made } = handOff(
       {
         siteId: site.id,
         input: {
@@ -295,6 +310,11 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       (c) => createWorkOrder(a.device.store, c.siteId, c.input),
     );
     assert.ok(made.ok);
+    seedSent.set(made.id, {
+      title: sent.input.title,
+      hours: sent.input.estimated_hours,
+      day: null,
+    });
     return made.id;
   };
   const statusPool = Array.from({ length: 10 }, (_, i) =>
@@ -307,13 +327,16 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     make(`Field work ${i + 1}`, i),
   );
   const cancelledOrder = make("Duplicate inspection", 1);
-  for (const id of [...statusPool, ...editPool])
-    assert.ok(
-      handOff(
-        { id, plan: { scheduled_day: day(0), scheduled_shift_id: shift.id } },
-        (c) => planWorkOrder(a.device.store, c.id, c.plan),
-      ).made.ok,
+  for (const id of [...statusPool, ...editPool]) {
+    const { sent, made } = handOff(
+      { id, plan: { scheduled_day: day(0), scheduled_shift_id: shift.id } },
+      (c) => planWorkOrder(a.device.store, c.id, c.plan),
     );
+    assert.ok(made.ok);
+    const seed = seedSent.get(sent.id);
+    assert.ok(seed);
+    seed.day = sent.plan.scheduled_day;
+  }
   await a.device.engine.syncUntilDrained();
   assert.equal(a.device.store.pendingCount(), 0);
   // A checklist is signed off by someone on the work (WO rule 22), so the
@@ -442,6 +465,19 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     ).rows.map((r) => [r.id, r]),
   );
   assert.equal(pulled.size, seeded_.length);
+  // The seed Planner A made online is what Hum holds, before any phone or
+  // the web touches it.
+  for (const [id, seed] of seedSent) {
+    const row = pulled.get(id);
+    assert.ok(row, `seed ${id}`);
+    assert.equal(row.title, seed.title, `seed ${id} title`);
+    assert.equal(
+      asText(row.estimated_hours),
+      asText(seed.hours),
+      `seed ${id} hours`,
+    );
+    assert.equal(asText(row.scheduled_day), asText(seed.day), `seed ${id} day`);
+  }
 
   // Meanwhile on the web: a Planner edits fields the phones will also edit,
   // and cancels a work order the phones keep logging work on.
@@ -599,11 +635,8 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
           onward.length > 0 && random() >= 0.03 ? pick(onward) : pick(moves);
         if (!move) return null;
         const before = p.device.store.pendingCount();
-        const command = moveFrom(
-          order.status,
-          move.kind,
-          `${p.name} step ${n}`,
-        );
+        const reason = `${p.name} step ${n}`;
+        const command = moveFrom(order.status, move.kind, reason);
         const { sent, made } = handOff({ id, command }, (c) =>
           moveWorkOrder(p.device.store, c.id, c.command),
         );
@@ -611,7 +644,13 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
           assert.equal(p.device.store.pendingCount(), before);
           return null;
         }
-        return queued(p, kind, sent.id, sent.id, sent.command);
+        // What the operator chose, not what moveFrom made of it: back,
+        // cancel and reopen carry the reason they typed (parseWorkOrderMove).
+        return queued(p, kind, sent.id, sent.id, {
+          kind: move.kind,
+          from: order.status,
+          ...(NEEDS_REASON.includes(move.kind) ? { reason } : {}),
+        });
       }
       case "time": {
         const id = target ?? pick(entryOrders);
@@ -802,14 +841,6 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   // The script never has two authors (the seed and the web included) put
   // the same value in one field, so a stale edit always differs from what
   // Hum holds: whether it clashes is settled by who wrote first.
-  /** A field value as text, so "12.00" from Postgres and 12 compare. */
-  const asText = (value: unknown): string =>
-    value === null || value === undefined
-      ? "null"
-      : typeof value === "number" ||
-          (typeof value === "string" && /^\d+(\.\d+)?$/.test(value))
-        ? String(Number(value))
-        : String(value);
   const authorsOf = new Map<string, string>();
   const claim = (key: string, value: unknown, author: string) => {
     const k = `${key} ${asText(value)}`;
@@ -1056,13 +1087,18 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         )
       ).rows.map((row) => [row.id, row]),
     );
-    for (const [id, e] of filed)
+    for (const [id, e] of filed) {
+      const row = rows.get(e.record_id);
+      assert.ok(row, `${kind} ${id} filed`);
       for (const [field, value] of Object.entries(e.fields))
-        if (field in (rows.get(e.record_id) ?? {}))
-          assert.ok(
-            same(rows.get(e.record_id)?.[field], value),
-            `${kind} ${id} keeps ${field}`,
-          );
+        assert.ok(
+          field in row && same(row[field], value),
+          `${kind} ${id} keeps ${field}`,
+        );
+      assert.equal(row.created_by, e.phone.person, `${kind} ${id} author`);
+      for (const gone of ["deleted_at", "purged_at"])
+        if (gone in row) assert.equal(row[gone], null, `${kind} ${id} ${gone}`);
+    }
   }
   // Every field the script touched holds the last value the model says
   // applied: the seed's or the web's when every phone edit of it clashed.
@@ -1112,19 +1148,24 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       )
       .sort((x, y) => Number(x.sync_seq) - Number(y.sync_seq))
       .map((r) => {
-        const from = r.fields.from as WorkOrderStatus;
-        const kind = r.fields.kind as WorkOrderMoveKind;
-        return `${from}>${nextStatus(from, kind)?.to}`;
+        const sent = ledger.get(r.change_id)?.fields ?? {};
+        const from = sent.from as WorkOrderStatus;
+        const kind = sent.kind as WorkOrderMoveKind;
+        return `${from}>${nextStatus(from, kind)?.to} ${sent.reason ?? null}`;
       });
     const steps = (
-      await h.pool.query<{ from_status: string; to_status: string }>(
-        `SELECT from_status, to_status FROM work_order_event
+      await h.pool.query<{
+        from_status: string;
+        to_status: string;
+        reason: string | null;
+      }>(
+        `SELECT from_status, to_status, reason FROM work_order_event
          WHERE work_order_id = $1 ORDER BY created_at, id`,
         [id],
       )
     ).rows
       .slice(eventsBefore.get(id) ?? 0)
-      .map((e) => `${e.from_status}>${e.to_status}`);
+      .map((e) => `${e.from_status}>${e.to_status} ${e.reason}`);
     assert.deepEqual(steps, applied, `${id} moved as Hum applied`);
     movesChecked += applied.length;
   }
@@ -1281,26 +1322,46 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     assert.ok(row);
     const e = ledger.get(row.change_id);
     assert.ok(e && c.field in e.fields, `${c.id} ${c.field} was sent`);
+    assert.equal(c.record_id, e.record_id, `${c.id} is on the record sent`);
     assert.ok(
       same(c.client_value, e.fields[c.field]),
       `${c.id} keeps the phone's ${c.field}`,
     );
-  }
-  const phoneOf = (person: string) => phones.find((p) => p.person === person);
-  for (const row of clashes.rows) {
-    const author = phoneOf(row.client_person_id);
-    assert.ok(author, row.id);
     assert.ok(
-      conflictsHeld(author.device.store).detailed.includes(row.id),
-      `${author.name} holds its clash ${row.id}`,
+      !same(c.server_value, e.fields[c.field]),
+      `${c.id} shows Hum's competing ${c.field}`,
     );
+  }
+  // On the author's phone, through the phone's own Inbox.
+  const phoneInbox = (p: Phone) =>
+    inboxOf(p.device.store, site.id, [p.role], new Map(), p.person);
+  for (const row of clashes.rows) {
+    const e = ledger.get(row.change_id);
+    assert.ok(e, row.id);
+    assert.equal(row.record_id, e.record_id, `${row.id} record`);
+    assert.equal(row.client_person_id, e.phone.person, `${row.id} author`);
+    const item = phoneInbox(e.phone).items.find(
+      (i) => i.kind === "clash" && i.id === row.id,
+    );
+    assert.ok(
+      item?.kind === "clash",
+      `${e.phone.name} shows its clash ${row.id}`,
+    );
+    assert.equal(item.conflict.record_id, e.record_id);
+    assert.equal(item.conflict.field, row.field);
+    assert.ok(same(item.conflict.client_value, e.fields[row.field]));
+    assert.ok(!same(item.conflict.server_value, e.fields[row.field]));
   }
   for (const p of phones) {
     const refusedHere = new Set(
       idsWith("refused").filter((id) => ledger.get(id)?.phone === p),
     );
     assert.deepEqual(
-      new Set(p.device.store.notApplied().map((r) => r.change.change_id)),
+      new Set(
+        phoneInbox(p)
+          .items.filter((i) => i.kind === "not_applied")
+          .map((i) => i.id),
+      ),
       refusedHere,
       `${p.name} shows every refused change as Needs review`,
     );
@@ -1329,8 +1390,10 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       `${e.kind} ${id}`,
     );
     assert.ok(
-      conflictsHeld(e.phone.device.store).late.includes(row.id),
-      `${e.phone.name} holds its late entry ${row.id}`,
+      phoneInbox(e.phone).sent.some(
+        (i) => i.id === row.id && i.entry.change_id === id,
+      ),
+      `${e.phone.name} shows its late entry ${row.id}`,
     );
   }
   assert.equal(inbox.sees_all, true, "the Supervisor sees the review queue");
@@ -1338,9 +1401,9 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     .map((r) => parseReviewRow(r.row))
     .filter((e) => e?.detail === true && e.status === "open");
   assert.deepEqual(
-    new Set(reviewShown.map((e) => e?.id)),
-    new Set(reviewRows.rows.map((r) => r.id)),
-    "every late entry is in the review queue",
+    new Map(reviewShown.map((e) => [e?.id, e?.detail ? e.change_id : null])),
+    new Map(reviewRows.rows.map((r) => [r.id, r.change_id])),
+    "every late entry is in the review queue, each for its own change",
   );
   // Each with what its author sent, for the person deciding it.
   for (const entry of reviewShown) {
@@ -1348,6 +1411,11 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     const e = ledger.get(entry.change_id);
     assert.ok(e, `${entry.id} names its change`);
     assert.ok(Object.keys(e.fields).length > 0);
+    assert.deepEqual(
+      Object.keys(entry.fields).sort(),
+      Object.keys(e.fields).sort(),
+      `${entry.id} shows only what was sent`,
+    );
     for (const [field, value] of Object.entries(e.fields))
       assert.ok(
         same(entry.fields[field], value),
@@ -1442,6 +1510,28 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         asText(r.scheduled_day),
         `${p.name} holds ${r.id}'s day`,
       );
+    }
+  const sameValue = (held: unknown, sent: unknown) =>
+    asText(held) === asText(sent) ||
+    (typeof held === "string" &&
+      typeof sent === "string" &&
+      !Number.isNaN(Date.parse(sent)) &&
+      Date.parse(held) === Date.parse(sent));
+  const filedEntries = entries.filter(
+    ([id, e]) =>
+      CREATES.includes(e.kind) &&
+      ["applied", "merged"].includes(outcomeOf.get(id) ?? ""),
+  );
+  assert.ok(filedEntries.length > 0);
+  for (const p of phones)
+    for (const [, e] of filedEntries) {
+      const local = p.device.store.record(e.table, e.record_id);
+      assert.ok(local, `${p.name} holds ${e.kind} ${e.record_id}`);
+      for (const [field, value] of Object.entries(e.fields))
+        assert.ok(
+          sameValue(local.data[field], value),
+          `${p.name} ${e.kind} ${e.record_id} ${field}: ${JSON.stringify(local.data[field])}`,
+        );
     }
 
   // 5. The faults happened.
