@@ -330,6 +330,16 @@ export const nativeType: Readonly<
   },
 };
 
+/**
+ * Barlow titles stop growing at this size (px on web, pt on iOS, sp on
+ * Android) when the person raises their text size; every other role keeps
+ * scaling (DESIGN.md "The Display Title Cap").
+ */
+export const displayTitleCap = 40;
+
+/** px per rem: the browser default the web title's rem size assumes. */
+export const webRootFontSize = 16;
+
 // ------------------------------------------------------- Shapes and spacing
 
 /** px (DESIGN.md front matter `rounded`, "Shapes"). */

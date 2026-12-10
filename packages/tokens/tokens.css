@@ -100,7 +100,7 @@
   --font-sans: Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --type-title-page-family: var(--font-display);
-  --type-title-page-size: 26px;
+  --type-title-page-size: min(1.625rem, 40px);
   --type-title-page-weight: 700;
   --type-title-page-line-height: 1.15;
   --type-title-page-tracking: 0em;

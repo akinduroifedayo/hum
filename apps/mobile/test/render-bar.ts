@@ -424,7 +424,12 @@ function draw(
     node = box({ width: size, height: size });
   } else if (type === "HumText") {
     const role = props.type as keyof (typeof tokens.nativeType)["ios"];
-    const max = (props.maxScale as number | undefined) ?? world.fontScale;
+    // HumText's own cap: the caller's and a Barlow title's, the tighter one.
+    const max =
+      layout.capScale(
+        props.maxScale as number | undefined,
+        tokens.nativeTitleMaxScale(world.platform, role),
+      ) ?? world.fontScale;
     node = text(flat(...flatStyle(props.style)), {
       said: words(props.children),
       mono: Boolean(props.mono),

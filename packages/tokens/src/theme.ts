@@ -1,5 +1,6 @@
 import {
   type ColorTokenName,
+  displayTitleCap,
   type NativeTypeRole,
   nativeFontFamilies,
   nativeType,
@@ -116,4 +117,17 @@ export function nativeTextStyle(
   if (role === "telemetry" || role === "pill")
     style.fontVariant = ["tabular-nums"];
   return style;
+}
+
+/**
+ * The `maxFontSizeMultiplier` that stops a Barlow title at `displayTitleCap`
+ * (DESIGN.md "The Display Title Cap"); `undefined` for every other role, which
+ * keeps scaling.
+ */
+export function nativeTitleMaxScale(
+  platform: NativePlatform,
+  role: NativeTypeRole,
+): number | undefined {
+  const { size } = nativeType[platform][role];
+  return isDisplay(size) ? displayTitleCap / size : undefined;
 }

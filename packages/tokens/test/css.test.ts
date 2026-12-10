@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
+  displayTitleCap,
   generateCss,
   motion,
   motionFor,
   resolvedColors,
   settle,
+  webRootFontSize,
+  webType,
 } from "../src/index.ts";
 import { declarations, designMd, resolveVar } from "./design-md.ts";
 
@@ -49,6 +52,33 @@ describe("tokens.css", () => {
     for (const name of moving) assert.equal(reduced.get(name), "0ms", name);
     assert.equal(reduced.has("--duration-fade"), false);
     assert.equal(declarations(css, ":root").get("--duration-fade"), "200ms");
+  });
+});
+
+describe("Display Title Cap on the web (DESIGN.md, #817)", () => {
+  const root = declarations(generateCss(), ":root");
+  /** The title's px size at a browser root font size of `rootPx`. */
+  function titleAt(rootPx: number): number {
+    const value = root.get("--type-title-page-size") ?? "";
+    const m = /^min\(([\d.]+)rem, (\d+)px\)$/.exec(value);
+    assert.ok(m, `--type-title-page-size is ${value}`);
+    return Math.min(Number(m[1]) * rootPx, Number(m[2]));
+  }
+
+  it("draws the page title at its base size under the default 16px root", () => {
+    assert.equal(titleAt(webRootFontSize), webType["title-page"].size);
+  });
+
+  it("grows the title with a larger browser font size only to the cap", () => {
+    assert.equal(titleAt(20), 32.5);
+    assert.equal(titleAt(32), displayTitleCap);
+    assert.equal(titleAt(48), displayTitleCap);
+  });
+
+  it("keeps every role but the Barlow title in px", () => {
+    for (const [role, style] of Object.entries(webType))
+      if (style.family !== "display")
+        assert.match(root.get(`--type-${role}-size`) ?? "", /^\d+px$/, role);
   });
 });
 

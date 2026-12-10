@@ -5,6 +5,7 @@ import {
   colorTokens,
   controlHeight,
   disabledOpacity,
+  displayTitleCap,
   enamelLayout,
   fontFamilies,
   iconSize,
@@ -17,7 +18,9 @@ import {
   spacing,
   type TokenValue,
   type TypeRole,
+  type WebTypeStyle,
   webDimensions,
+  webRootFontSize,
   webType,
 } from "./tokens.ts";
 
@@ -56,6 +59,15 @@ function darkLines(): string[] {
 
 const typeRoles = Object.keys(webType) as TypeRole[];
 
+/**
+ * A role's font size. Barlow titles follow the browser font size in rem up to
+ * `displayTitleCap`; the dense desk scale stays in px.
+ */
+export function webTypeSize(s: WebTypeStyle): string {
+  if (s.family !== "display") return `${s.size}px`;
+  return `min(${s.size / webRootFontSize}rem, ${displayTitleCap}px)`;
+}
+
 /** `--duration-<name>` and `--duration-<name>-exit`, in ms, from the Settle table. */
 const settleDurations: [name: string, ms: number][] = Object.entries(
   settle,
@@ -89,7 +101,7 @@ export function generateCss(): string {
   for (const role of typeRoles) {
     const s = webType[role];
     root.push(`--type-${role}-family: var(--font-${s.family});`);
-    root.push(`--type-${role}-size: ${s.size}px;`);
+    root.push(`--type-${role}-size: ${webTypeSize(s)};`);
     root.push(`--type-${role}-weight: ${s.weight};`);
     root.push(`--type-${role}-line-height: ${s.lineHeight};`);
     root.push(`--type-${role}-tracking: ${s.letterSpacing}em;`);

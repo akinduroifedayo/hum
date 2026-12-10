@@ -5,6 +5,7 @@ import {
   type NativeTypeRole,
   nativeMonoFallback,
   nativeTextStyle,
+  nativeTitleMaxScale,
   radius,
   type Scheme,
   spacing,
@@ -35,6 +36,7 @@ import { type HumAppearance, useHumAppearance } from "../appearance";
 import { labelWords } from "../primitives.ts";
 import { useSafeWidth } from "./frame";
 import {
+  capScale,
   type Lines,
   largeTextScale,
   linesAt,
@@ -165,12 +167,12 @@ export function HumText({
   const override = useContext(TextScaleOverride);
   const base = nativeTextStyle(platform, type);
   const { accessibilityLabel, ...props } = rest;
-  const scale =
-    override === null ? 1 : Math.min(override, maxScale ?? override);
+  const limit = capScale(maxScale, nativeTitleMaxScale(platform, type));
+  const scale = override === null ? 1 : Math.min(override, limit ?? override);
   return (
     <Text
       allowFontScaling={override === null}
-      maxFontSizeMultiplier={maxScale}
+      maxFontSizeMultiplier={limit}
       style={[
         base,
         mono && {
