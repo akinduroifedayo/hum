@@ -53,6 +53,9 @@ if (emptyCompany && setup.state !== "new")
   throw new Error(
     "--empty-company needs a new database, and this one has had its first run",
   );
+// This run's own device id: the first run stores it on the Admin's session, so
+// it ties the database to this run's POST.
+const deviceId = randomUUID();
 if (setup.state === "new") {
   const res = await fetch(`${server}/api/setup`, {
     method: "POST",
@@ -71,7 +74,7 @@ if (setup.state === "new") {
         currency: "USD",
       },
       client: "phone",
-      device_id: randomUUID(),
+      device_id: deviceId,
     }),
   });
   if (!res.ok) throw new Error(`first run failed: ${await res.text()}`);
@@ -83,10 +86,12 @@ if (emptyCompany) {
   // The first run writes the company, site, Admin and starter asset types to
   // the add-only audit_entry. This throwaway database drops them, so the
   // trail starts with nothing, company-wide entries included.
-  // HUM_URL and DATABASE_URL are set apart, so the API saying "new" doesn't
-  // prove this database is the one that just had its first run. Before
-  // anything is deleted, the database itself must hold that first run and
-  // nothing else: one company with this run's name, only its Admin, no work.
+  // HUM_URL and DATABASE_URL are set apart, so neither the API saying "new" nor
+  // a database that looks like a first run proves DATABASE_URL is the database
+  // this run's POST wrote to. Only this run's device id does: the first run
+  // stores it on the Admin's session. Before anything is deleted, DATABASE_URL
+  // must hold exactly one session with it, and that company must hold the
+  // first run and nothing else: only its Admin, no work.
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -96,19 +101,29 @@ if (emptyCompany) {
       "ALTER TABLE audit_entry DISABLE TRIGGER hum_add_only_no_change",
     );
     const { rows } = await client.query(
-      `SELECT (SELECT count(*) FROM organisation)::int AS companies,
-              (SELECT id FROM organisation WHERE name = 'Northfield Foods') AS company,
+      `WITH mine AS (
+         SELECT organisation_id FROM auth_session WHERE device_id = $1
+       )
+       SELECT (SELECT count(*) FROM mine)::int AS sessions,
+              (SELECT organisation_id FROM mine LIMIT 1) AS company,
+              (SELECT count(*) FROM organisation)::int AS companies,
+              (SELECT count(*) FROM organisation
+                WHERE id IN (SELECT organisation_id FROM mine)
+                  AND name = 'Northfield Foods')::int AS named,
               (SELECT count(*) FROM person)::int AS people,
               (SELECT count(*) FROM login WHERE email = 'ada.admin@example.test')::int AS admins,
               (SELECT count(*) FROM work_order)::int AS orders,
               (SELECT count(*) FROM audit_entry
                 WHERE organisation_id IS DISTINCT FROM
-                  (SELECT id FROM organisation WHERE name = 'Northfield Foods'))::int AS foreign_entries`,
+                  (SELECT organisation_id FROM mine LIMIT 1))::int AS foreign_entries`,
+      [deviceId],
     );
     const db = rows[0];
     if (
-      db.companies !== 1 ||
+      db.sessions !== 1 ||
       !db.company ||
+      db.named !== 1 ||
+      db.companies !== 1 ||
       db.people !== 1 ||
       db.admins !== 1 ||
       db.orders !== 0 ||
