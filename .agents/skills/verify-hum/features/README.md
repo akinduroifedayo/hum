@@ -33,3 +33,4 @@ Start each journey on the named site and check the role before acting. On a phon
 | [AI settings](ai-settings.md) | Inspect site controls and the persisted provider mode |
 | [Work orders](work-orders.md) | Create work on the motor and advance its status |
 | [Batch seeds](batch-seeds.md) | Extra records for device check batches: a checklist that arrives late, an empty Audit trail, a locked person, all four asset states, long names, locked and draft weeks |
+| [Milestone 2 journey](m2-journey.md) | The #179 work check: QR report to guest job to close, on one demo company, with web stage scripts |
