@@ -51,7 +51,7 @@ node "$ROOT/checkout/.agents/skills/verify-hum/scripts/metro-release-proxy.mjs" 
 
 ## Device
 
-Run this whole session, from creating the device to its cleanup, as one script through `SLOT_WHAT="verify-hum <PR> Pixel" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <script>` ([SKILL.md](../SKILL.md#3-drive)). Wait for ready with a blocking command in your own turn, never a background notice that needs a later turn to wake you. Start driving within 5 minutes of ready; if you can't, stop the session (Ctrl+C or the stop file) and report the reason. The session:
+Run this whole session, from creating the device to its cleanup, as one script through `SLOT_WHAT="verify-hum <PR> Pixel" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy --device -- <script>` ([SKILL.md](../SKILL.md#3-drive)). Wait for ready with a blocking command in your own turn, never a background notice that needs a later turn to wake you. Start driving within 5 minutes of ready; if you can't, stop the session (Ctrl+C or the stop file) and report the reason. The session:
 
 ```sh
 adb_run start-server
