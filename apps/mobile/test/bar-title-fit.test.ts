@@ -39,7 +39,8 @@ const source = (file: string) =>
   readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
 
 /** Names the screens' bar components use that the bar files don't hold. */
-const extra = { t, weekCopy };
+// The bars render as on Android, where week-options.tsx is null (#175).
+const extra = { t, weekCopy, WeekOptionsMenu: null };
 
 interface Spies {
   back: number;
@@ -506,7 +507,9 @@ describe("Android pushed screens with a sync pill keep the title in the content 
       return frames.at(-1) as Drawn;
     };
     const menu = (d: Drawn) =>
-      d.parts.some((p) => !measuring(p) && p.path.includes("/WeekOptionsMenu>"));
+      d.parts.some(
+        (p) => !measuring(p) && p.path.includes("/WeekOptionsMenu>"),
+      );
     for (const platform of ["android", "ios"] as const) {
       const never = planner(platform, "never");
       const locked = planner(platform, "locked");

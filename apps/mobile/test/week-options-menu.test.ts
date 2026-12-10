@@ -16,6 +16,9 @@ describe("iOS week options pull-down (#175, #433)", () => {
   it("pins @expo/ui at the SDK 58 line, in apps/mobile only", () => {
     const mobile = JSON.parse(read("../package.json"));
     assert.equal(mobile.dependencies["@expo/ui"], "~58.1.1");
+    // Android never imports it (week-options.tsx is null there), so it isn't
+    // linked into the Android build either.
+    assert.deepEqual(mobile.expo?.autolinking?.android?.exclude, ["@expo/ui"]);
     for (const other of ["../../../package.json", "../../web/package.json"]) {
       const pkg = JSON.parse(read(other));
       assert.equal(
@@ -62,5 +65,14 @@ describe("iOS week options pull-down (#175, #433)", () => {
       ),
       false,
     );
+  });
+
+  it("pairs the iOS file with a .tsx default, so Metro picks the iOS file on iOS", () => {
+    // Metro tries .ios.ts, .native.ts, .ts before any .tsx, so a default
+    // week-options.ts would shadow week-options.ios.tsx on iPhones.
+    const at = (name: string) =>
+      existsSync(new URL(`../src/work-orders/${name}`, import.meta.url));
+    assert.equal(at("week-options.ts"), false, "no week-options.ts");
+    assert.equal(at("week-options.tsx"), true, "week-options.tsx");
   });
 });

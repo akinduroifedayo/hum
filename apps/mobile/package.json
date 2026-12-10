@@ -52,5 +52,14 @@
     "pdfjs-dist": "6.5.438",
     "typescript": "^6.0.3",
     "yoga-layout": "3.2.1"
+  },
+  "expo": {
+    "autolinking": {
+      "android": {
+        "exclude": [
+          "@expo/ui"
+        ]
+      }
+    }
   }
 }
