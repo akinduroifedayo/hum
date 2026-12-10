@@ -22,86 +22,86 @@ const SYNCED: SyncState = { kind: "synced" } as SyncState;
 // stylesheet (it imports `pill as barPill`), so they are drawn with the
 // clear tone's 14pt icon instead: wider than the dot, so a harder fit.
 const PILLS = [
-  { label: "Synced", tone: "clear" },
-  { label: "Queued", tone: "clear" },
-  { label: "Uploading", tone: "clear" },
-  { label: "Needs review", tone: "redline" },
-  { label: "Missing", tone: "slate" },
+	{ label: "Synced", tone: "clear" },
+	{ label: "Queued", tone: "clear" },
+	{ label: "Uploading", tone: "clear" },
+	{ label: "Needs review", tone: "redline" },
+	{ label: "Missing", tone: "slate" },
 ] as const;
 
 /** The waveform's track: a full-width strip, as Waveform draws it. */
 function Waveform() {
-  return h("View", { style: { height: 32, alignSelf: "stretch" } });
+	return h("View", { style: { height: 32, alignSelf: "stretch" } });
 }
 
 function draw(width: number, fontScale: number, pill: (typeof PILLS)[number]) {
-  const world = { platform: "ios" as const, fontScale, width, sync: SYNCED };
-  const drawn = mount(
-    world,
-    "work-orders/Attachments.tsx",
-    "RecordingRow",
-    {
-      Waveform,
-      words: workOrderCopy,
-      playbackText,
-      durationText: (ms: number) => `0:${String(ms / 1000).padStart(2, "0")}`,
-      waveformFailure: () => ({ text: "", retry: "Try again" }),
-      TextButton: () => h("View"),
-      MissingLines: () => h("View"),
-      locations: { reasonHint: "" },
-      rowPillIcons: { redline: "alert", clear: "check" },
-    },
-    ["locations/LocationRow.tsx"],
-  ).show(() => ({
-    row: {
-      id: "a1",
-      kind: "audio",
-      label: "Voice note",
-      mayPlay: true,
-      verified: true,
-      peaks: [1, 2, 3],
-      durationMs: 40_000,
-      length: "0:40",
-      pill: { ...pill },
-    },
-    first: true,
-    media: { peaks: async () => [] },
-    player: {
-      playing: false,
-      currentTime: 39,
-      duration: 40,
-      didJustFinish: false,
-    },
-    loading: false,
-    failed: false,
-    onPlay: () => {},
-    onSeek: () => {},
-  }));
-  return drawn.at(-1) as Drawn;
+	const world = { platform: "ios" as const, fontScale, width, sync: SYNCED };
+	const drawn = mount(
+		world,
+		"work-orders/Attachments.tsx",
+		"RecordingRow",
+		{
+			Waveform,
+			words: workOrderCopy,
+			playbackText,
+			durationText: (ms: number) => `0:${String(ms / 1000).padStart(2, "0")}`,
+			waveformFailure: () => ({ text: "", retry: "Try again" }),
+			TextButton: () => h("View"),
+			MissingLines: () => h("View"),
+			locations: { reasonHint: "" },
+			rowPillIcons: { redline: "alert", clear: "check" },
+		},
+		["locations/LocationRow.tsx"],
+	).show(() => ({
+		row: {
+			id: "a1",
+			kind: "audio",
+			label: "Voice note",
+			mayPlay: true,
+			verified: true,
+			peaks: [1, 2, 3],
+			durationMs: 40_000,
+			length: "0:40",
+			pill: { ...pill },
+		},
+		first: true,
+		media: { peaks: async () => [] },
+		player: {
+			playing: false,
+			currentTime: 39,
+			duration: 40,
+			didJustFinish: false,
+		},
+		loading: false,
+		failed: false,
+		onPlay: () => {},
+		onSeek: () => {},
+	}));
+	return drawn.at(-1) as Drawn;
 }
 
 const named = (d: Drawn, name: string) => {
-  const found = d.parts.filter(
-    (p) => typeof p.type === "function" && p.type.name === name,
-  );
-  assert.equal(found.length, 1, `one ${name}`);
-  return frame((found[0] as Drawn["parts"][number]).node);
+	const found = d.parts.filter(
+		(p) => typeof p.type === "function" && p.type.name === name,
+	);
+	assert.equal(found.length, 1, `one ${name}`);
+	return frame((found[0] as Drawn["parts"][number]).node);
 };
 
 const LABEL = "Voice note";
 const label = (d: Drawn) => {
-  const found = d.parts.filter(
-    (p) => p.type === "HumText" && p.props.children === LABEL,
-  );
-  assert.equal(found.length, 1, "one label");
-  return frame((found[0] as Drawn["parts"][number]).node);
+	const found = d.parts.filter(
+		(p) => p.type === "HumText" && p.props.children === LABEL,
+	);
+	assert.equal(found.length, 1, "one label");
+	return frame((found[0] as Drawn["parts"][number]).node);
 };
 
 /** A run of glyphs' width on one line in the label's type at `scale`. */
 const wide = (said: string, scale: number) =>
-  [...said].reduce((sum, g) => sum + advance(g), 0) *
-  nativeType.ios["body-large"].size *
-  scale;
+	[...said].reduce((sum, g) => sum + advance(g), 0) *
+	nativeType.ios["body-large"].size *
+	scale;
 
 // An iPhone SE, an iPhone 17 and a Pro Max, less the card's 16pt margins.
 const WIDTHS = [375 - 32, 402 - 32, 440 - 32];
@@ -112,61 +112,102 @@ const LARGE = [largeTextScale, 2, 3.1];
 const PAD = 12;
 
 describe("recording row at large text (#802)", () => {
-  const each = (check: (d: Drawn, at: string, scale: number, width: number) => void) => {
-    for (const scale of LARGE)
-      for (const width of WIDTHS)
-        for (const p of PILLS)
-          check(draw(width, scale, p), `${p.label} at ${scale}x, ${width}pt`, scale, width);
-  };
+	const each = (
+		check: (d: Drawn, at: string, scale: number, width: number) => void,
+	) => {
+		for (const scale of LARGE)
+			for (const width of WIDTHS)
+				for (const p of PILLS)
+					check(
+						draw(width, scale, p),
+						`${p.label} at ${scale}x, ${width}pt`,
+						scale,
+						width,
+					);
+	};
 
-  it("keeps the first line to the button and time", () => {
-    each((d, at) => {
-      const track = named(d, "Waveform");
-      const bottom = track.y + track.height - 0.5;
-      assert.ok(named(d, "RowPill").y >= bottom, `${at}: pill under the track`);
-      assert.ok(label(d).y >= bottom, `${at}: label under the track`);
-    });
-  });
+	it("keeps the first line to the button and time", () => {
+		each((d, at) => {
+			const track = named(d, "Waveform");
+			const bottom = track.y + track.height - 0.5;
+			assert.ok(named(d, "RowPill").y >= bottom, `${at}: pill under the track`);
+			assert.ok(label(d).y >= bottom, `${at}: label under the track`);
+		});
+	});
 
-  it("puts the label under the track, at its left edge, broken only between words", () => {
-    each((d, at, scale, width) => {
-      const track = named(d, "Waveform");
-      const words = label(d);
-      assert.ok(Math.abs(words.x - track.x) < 0.5, `${at}: label at ${words.x}, track at ${track.x}`);
-      const longest = Math.max(...LABEL.split(" ").map((w) => wide(w, scale)));
-      assert.ok(words.width >= longest - 0.5, `${at}: label ${words.width}pt, a word needs ${longest}`);
-      assert.ok(words.x + words.width <= width - PAD + 0.5, `${at}: label inside the row`);
-    });
-  });
+	it("puts the label under the track, at its left edge, broken only between words", () => {
+		each((d, at, scale, width) => {
+			const track = named(d, "Waveform");
+			const words = label(d);
+			assert.ok(
+				Math.abs(words.x - track.x) < 0.5,
+				`${at}: label at ${words.x}, track at ${track.x}`,
+			);
+			const longest = Math.max(...LABEL.split(" ").map((w) => wide(w, scale)));
+			assert.ok(
+				words.width >= longest - 0.5,
+				`${at}: label ${words.width}pt, a word needs ${longest}`,
+			);
+			assert.ok(
+				words.x + words.width <= width - PAD + 0.5,
+				`${at}: label inside the row`,
+			);
+		});
+	});
 
-  it("never cuts the pill off, beside the label when both fit, else under it", () => {
-    each((d, at, scale, width) => {
-      const pill = named(d, "RowPill");
-      const track = named(d, "Waveform");
-      const words = label(d);
-      assert.ok(
-        pill.x >= PAD - 0.5 && pill.x + pill.width <= width - PAD + 0.5,
-        `${at}: pill spans ${pill.x}..${pill.x + pill.width}`,
-      );
-      const fits = wide(LABEL, scale) + spacing.sm + pill.width <= track.width + 0.5;
-      if (fits) {
-        assert.ok(pill.x >= words.x + words.width - 0.5, `${at}: pill beside the label`);
-        assert.ok(pill.y < words.y + words.height, `${at}: pill on the label's line`);
-      } else {
-        assert.ok(pill.y >= words.y + words.height - 0.5, `${at}: pill under the label`);
-        assert.ok(Math.abs(pill.x - track.x) < 0.5, `${at}: pill at the track's edge`);
-      }
-    });
-  });
+	it("never cuts the pill off, beside the label when both fit, else under it", () => {
+		const seen = { beside: 0, under: 0 };
+		each((d, at, scale, width) => {
+			const pill = named(d, "RowPill");
+			const track = named(d, "Waveform");
+			const words = label(d);
+			assert.ok(
+				pill.x >= PAD - 0.5 && pill.x + pill.width <= width - PAD + 0.5,
+				`${at}: pill spans ${pill.x}..${pill.x + pill.width}`,
+			);
+			const fits =
+				wide(LABEL, scale) + spacing.sm + pill.width <= track.width + 0.5;
+			seen[fits ? "beside" : "under"]++;
+			if (fits) {
+				assert.ok(
+					pill.x >= words.x + words.width - 0.5,
+					`${at}: pill beside the label`,
+				);
+				assert.ok(
+					pill.y < words.y + words.height,
+					`${at}: pill on the label's line`,
+				);
+			} else {
+				assert.ok(
+					pill.y >= words.y + words.height - 0.5,
+					`${at}: pill under the label`,
+				);
+				assert.ok(
+					Math.abs(pill.x - track.x) < 0.5,
+					`${at}: pill at the track's edge`,
+				);
+			}
+		});
+		assert.ok(
+			seen.beside > 0 && seen.under > 0,
+			`both happen: ${JSON.stringify(seen)}`,
+		);
+	});
 
-  it("leaves standard text as it was", () => {
-    for (const width of WIDTHS)
-      for (const p of PILLS) {
-        const d = draw(width, 1, p);
-        const pill = named(d, "RowPill");
-        const track = named(d, "Waveform");
-        assert.ok(pill.x > track.x + track.width, `${p.label} at 1x: pill beside`);
-        assert.ok(label(d).y + label(d).height <= track.y + 0.5, `${p.label} at 1x: label over the track`);
-      }
-  });
+	it("leaves standard text as it was", () => {
+		for (const width of WIDTHS)
+			for (const p of PILLS) {
+				const d = draw(width, 1, p);
+				const pill = named(d, "RowPill");
+				const track = named(d, "Waveform");
+				assert.ok(
+					pill.x > track.x + track.width,
+					`${p.label} at 1x: pill beside`,
+				);
+				assert.ok(
+					label(d).y + label(d).height <= track.y + 0.5,
+					`${p.label} at 1x: label over the track`,
+				);
+			}
+	});
 });
