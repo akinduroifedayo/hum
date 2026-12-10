@@ -49,6 +49,7 @@ export const primitives = {
   "crimson-950": "#3A1518",
   "crimson-900": "#4A1A1D",
   "crimson-700": "#B42318",
+  "crimson-650": "#C4251A",
   "crimson-600": "#D92D20",
   "crimson-400": "#F87171",
   "crimson-200": "#FBD5D0",

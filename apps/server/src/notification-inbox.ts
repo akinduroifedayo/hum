@@ -277,7 +277,7 @@ async function load(
        ))
        AND ($8::uuid IS NULL OR n.id = $8::uuid)
        AND ($9::uuid IS NULL OR n.site_id = $9::uuid OR n.site_id IS NULL)
-       -- Due work (#748 ruling): one row per order, the latest shift
+       -- Due work (issue 748 ruling): one row per order, the latest shift
        -- start's, and none once the order is done.
        AND NOT (n.kind = 'work_due' AND ${DUE_ROW_GONE})
      ORDER BY n.last_event_at DESC, n.id DESC

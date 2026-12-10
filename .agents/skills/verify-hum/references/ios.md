@@ -1,6 +1,6 @@
 # iPhone 17 Simulator
 
-Headless: `simctl` boots and screenshots the device without Simulator.app, and an accessibility command-line driver reads the tree and taps by label. Never open or click a desktop app. One phone at a time, across every task on this Mac: the device lock covers create to cleanup, and this one is shut down before a Pixel run.
+Headless: `simctl` boots and screenshots the device without Simulator.app, and an accessibility command-line driver reads the tree and taps by label. Never open or click a desktop app. One phone at a time, across every task on this Mac: one heavy slot covers create to cleanup, and this one is shut down before a Pixel run.
 
 ## Prerequisites
 
@@ -49,10 +49,9 @@ APP=$DD/Build/Products/Release-iphonesimulator/Hum.app
 
 ## Device
 
-Run this whole session, from the device lock to its release, as one script through `SLOT_WHAT="verify-hum <PR> iPhone" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <script>` ([SKILL.md](../SKILL.md#3-drive)). Wait for ready with a blocking command in your own turn, never a background notice that needs a later turn to wake you. Start driving within 5 minutes of ready; if you can't, stop the session (Ctrl+C or the stop file) and report the reason. Take the device lock first:
+Run this whole session, from creating the device to its cleanup, as one script through `SLOT_WHAT="verify-hum <PR> iPhone" /Users/ifedayoakinduro/OpenBot/Shared/tools/slot run heavy -- <script>` ([SKILL.md](../SKILL.md#3-drive)). Wait for ready with a blocking command in your own turn, never a background notice that needs a later turn to wake you. Start driving within 5 minutes of ready; if you can't, stop the session (Ctrl+C or the stop file) and report the reason. The session:
 
 ```sh
-node "$REPO/scripts/hum-lock.mjs" wait device "$HOLDER"
 UDID=$(sim create hum-verify-iphone-17 "iPhone 17")
 sim boot "$UDID" && sim bootstatus "$UDID" -b
 sim install "$UDID" "$APP"
@@ -94,7 +93,6 @@ tap()  { ax tap --label "$1" --wait-timeout 4; }
 
 ```sh
 sim shutdown "$UDID"; sim delete "$UDID"
-node "$REPO/scripts/hum-lock.mjs" release device "$HOLDER"
 ```
 
 Delete only the device you created, in the set you created. Leave the set directory and build products if they hold evidence; otherwise remove them with the scratch root.

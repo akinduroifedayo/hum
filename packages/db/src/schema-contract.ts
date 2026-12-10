@@ -68,7 +68,17 @@ const ADD_ONLY_TRIGGERS: Record<string, string> = {
 export interface Violation {
   table: string;
   problem: string;
+  /** Which shape the table was checked against, so the message names its fix. */
+  kind: "record" | "add-only";
 }
+
+/** How to build each kind of table right, ending the contract's message. */
+export const CONTRACT_FIX: Record<Violation["kind"], string> = {
+  record:
+    "For a record table, copy `site_member` in `0002_sync.sql` and end the migration with `SELECT hum_attach_record_table('<table>')`.",
+  "add-only":
+    "For an add-only table, add its `hum_add_only_stamp` trigger as `0004_add_only_actor.sql` does, and copy `sync_change` in `0002_sync.sql`.",
+};
 
 /**
  * Lists every table in the schema that breaks the contract. An empty list
@@ -144,7 +154,8 @@ export async function checkSchemaContract(
     );
     const fks = foreignKeys.rows.filter((f) => f.table_name === table);
     const addOnly = trigs.has("hum_add_only_no_change");
-    const problem = (p: string) => violations.push({ table, problem: p });
+    const kind = addOnly ? "add-only" : "record";
+    const problem = (p: string) => violations.push({ table, problem: p, kind });
 
     for (const [name, want] of Object.entries(
       addOnly ? ADD_ONLY_COLUMNS : RECORD_COLUMNS,
@@ -187,5 +198,11 @@ export async function checkSchemaContract(
 }
 
 export function formatViolations(violations: Violation[]): string {
-  return violations.map((v) => `  ${v.table}: ${v.problem}`).join("\n");
+  const kinds = new Set(violations.map((v) => v.kind));
+  return [
+    ...violations.map((v) => `  ${v.table}: ${v.problem}`),
+    ...(["record", "add-only"] as const)
+      .filter((k) => kinds.has(k))
+      .map((k) => CONTRACT_FIX[k]),
+  ].join("\n");
 }

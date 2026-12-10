@@ -181,11 +181,11 @@ button.hum-tag-id:focus-visible {
   --btn-hover-overlay: transparent;
 }
 .hum-btn.is-destructive.is-hover {
-  --btn-bg: #c4251a;
+  --btn-bg: var(--hum-crimson-650);
 }
 @media (hover: hover) and (pointer: fine) {
   .hum-btn.is-destructive:hover:not(:disabled, [aria-busy="true"]) {
-    --btn-bg: #c4251a;
+    --btn-bg: var(--hum-crimson-650);
   }
 }
 .hum-btn.is-destructive:active:not(:disabled, [aria-busy="true"]),
