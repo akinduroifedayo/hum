@@ -11,17 +11,21 @@ import {
 } from "@hum/session";
 import {
   carryOver,
+  crewsWith,
   crumbLabel,
   decidedLine,
+  emailOpenState,
   headNote,
   mentionTarget,
   photoCaption,
+  placeLine,
   plannersHere,
   requestCard,
   requestHelper,
   requestRoute,
   requestViewState,
   sourceLine,
+  stillFailingLine,
 } from "../src/request-view-model.ts";
 import type { TriageAsset, TriagePlace } from "../src/triage-model.ts";
 
@@ -444,6 +448,72 @@ describe("which state the page shows", () => {
         requestId: "r1",
       }),
       { kind: "failed" },
+    );
+  });
+});
+
+describe("an email link's notification that didn't come back", () => {
+  it("points to nothing, or to what the person may not read: S5", () => {
+    assert.equal(emailOpenState({ error: "not_found" }), "refused");
+    assert.equal(emailOpenState({ error: "no_inbox" }), "refused");
+  });
+
+  it("no connection waits for it; anything else offers Try again", () => {
+    assert.equal(emailOpenState({ error: "no_connection" }), "offline");
+    assert.equal(emailOpenState({ error: "server_error" }), "failed");
+    assert.equal(emailOpenState({ error: "bad_request" }), "failed");
+  });
+});
+
+describe("the place line", () => {
+  const deep: TriagePlace = {
+    id: "l9",
+    name: "Filler 2",
+    path: "North Plant › Packaging Hall › Line 3 › Packing",
+  };
+  const places = new Map([
+    [line3.id, line3],
+    [deep.id, deep],
+  ]);
+
+  it("names the place, then the places it sits in", () => {
+    assert.equal(placeLine("l1", places), "Line 3 · Packaging Hall");
+  });
+
+  it("cuts a deep path in the middle and keeps the top", () => {
+    assert.equal(placeLine("l9", places), "Filler 2 · Packing · … · North Plant");
+  });
+
+  it("shows a dash for a place Hum doesn't know", () => {
+    assert.equal(placeLine("nope", places), "—");
+  });
+});
+
+describe("loads that keep failing", () => {
+  it("adds #147's line from the third failure in a row", () => {
+    assert.equal(stillFailingLine(2, false), null);
+    assert.match(stillFailingLine(3, false) ?? "", /status bar/);
+  });
+
+  it("names no status bar in the narrow layout, which has none", () => {
+    assert.equal(
+      stillFailingLine(4, true),
+      "Still not loading. Tell your admin.",
+    );
+  });
+});
+
+describe("the crews a mention can name", () => {
+  it("lists the crews the reader is in", () => {
+    assert.deepEqual(
+      crewsWith(
+        [
+          { id: "c1", member_ids: ["p1", "p2"] },
+          { id: "c2", member_ids: ["p3"] },
+        ],
+        "p1",
+      ),
+      ["c1"],
     );
   });
 });

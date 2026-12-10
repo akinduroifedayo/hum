@@ -10,6 +10,7 @@ import {
 } from "@hum/session";
 import { requestViewCopy as words } from "./request-view-copy.ts";
 import type { TriageFailure } from "./triage-api.ts";
+import { triageCopy } from "./triage-copy.ts";
 import {
   openWorkOn,
   placeName,
@@ -109,6 +110,24 @@ export function decidedLine(
   return request.state === "approved"
     ? words.approvedLine(code, name, time)
     : words.mergedLine(code, name, time);
+}
+
+/**
+ * `Line 3 · Packaging Hall`: the place, then the places it sits in. A deep
+ * path keeps the place, its parent and the top, cut in the middle (DESIGN.md
+ * *Long text*).
+ */
+export function placeLine(
+  locationId: string,
+  places: ReadonlyMap<string, TriagePlace>,
+  max = 4,
+): string {
+  const place = places.get(locationId);
+  if (!place) return "—";
+  const parents = place.path ? place.path.split(" › ").reverse() : [];
+  const line = [place.name, ...parents];
+  if (line.length <= max) return line.join(" · ");
+  return [...line.slice(0, max - 2), "…", ...line.slice(-1)].join(" · ");
 }
 
 type Photo = SiteRequest["photos"][number];
@@ -227,6 +246,40 @@ export function mentionTarget(
     m.kind === "person" ? m.id === personId : crewIds.includes(m.id),
   );
   return mentionsMe ? comment : null;
+}
+
+/**
+ * An email link's notification that didn't come back: one that points to
+ * nothing, or that the person may no longer read, is S5 like any refusal, so
+ * links can't be probed; no connection is S3's nothing-loaded state; anything
+ * else is S2, whose `Try again` repeats the whole open.
+ */
+export function emailOpenState(failure: {
+  error: string;
+}): "refused" | "offline" | "failed" {
+  if (failure.error === "not_found" || failure.error === "no_inbox")
+    return "refused";
+  return failure.error === "no_connection" ? "offline" : "failed";
+}
+
+/** #147's third-failure line shows from the third load in a row that failed. */
+export const STILL_FAILING_AFTER = 3;
+
+/** The line under S2's body after 3 failures; the narrow layout has no status bar to point to. */
+export function stillFailingLine(
+  failures: number,
+  narrow: boolean,
+): string | null {
+  if (failures < STILL_FAILING_AFTER) return null;
+  return narrow ? words.stillFailingNarrow : triageCopy.stillFailing;
+}
+
+/** The crews a person is in, so a crew mention lands for its members. */
+export function crewsWith(
+  crews: readonly { id: string; member_ids: readonly string[] }[],
+  personId: string,
+): string[] {
+  return crews.filter((c) => c.member_ids.includes(personId)).map((c) => c.id);
 }
 
 export type RequestViewState =
