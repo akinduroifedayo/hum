@@ -400,6 +400,9 @@
 .tsp-no-match p {
   margin: 0;
 }
+.tsp-loading {
+  position: relative;
+}
 .tsp-scroll .state-skeleton {
   display: grid;
   gap: 20px;

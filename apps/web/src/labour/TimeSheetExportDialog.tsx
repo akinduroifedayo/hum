@@ -24,7 +24,7 @@ import {
 } from "../labour-model.ts";
 import { useModalDialog } from "../modal-dialog.ts";
 import { Icon } from "../shell/Icon.tsx";
-import { SkeletonLines } from "../shell/States.tsx";
+import { LongWaitLoader, SkeletonLines } from "../shell/States.tsx";
 import type { TimeSheetSelection } from "../time-sheet-export-api.ts";
 import {
   type AnswerState,
@@ -37,6 +37,7 @@ import {
   heldAnswer,
   type KnownPerson,
   knownNames,
+  LONG_WAIT_MS,
   type MenuState,
   matchesSpoken,
   menuSpoken,
@@ -69,6 +70,18 @@ function useSpoken(): [string, (words: string) => void] {
     [],
   );
   return [said, say];
+}
+
+/** True once `on` has held for `ms` without a break. */
+function useAfter(on: boolean, ms: number): boolean {
+  const [after, setAfter] = useState(false);
+  useEffect(() => {
+    setAfter(false);
+    if (!on) return;
+    const timer = setTimeout(() => setAfter(true), ms);
+    return () => clearTimeout(timer);
+  }, [on, ms]);
+  return after;
 }
 
 /** The longest of `options` that fits the field on one line, never clipped. */
@@ -217,6 +230,7 @@ function PeopleList({
   });
   const state = menuState({ online, answer, query, shown: rows.length });
   const footer = pickerFooter(picks);
+  const longWait = useAfter(state === "loading", LONG_WAIT_MS);
   const [said, say] = useSpoken();
   const lastState = useRef<MenuState | null>(null);
 
@@ -302,7 +316,10 @@ function PeopleList({
           </fieldset>
         ) : null}
         {state === "loading" ? (
-          <SkeletonLines rows={5} label={t("web.labour.pickerLoading")} />
+          <div className="tsp-loading">
+            <SkeletonLines rows={5} label={t("web.labour.pickerLoading")} />
+            {longWait ? <LongWaitLoader /> : null}
+          </div>
         ) : state === "failed" ? (
           <p className="tsp-state">
             {t("web.labour.pickerFailed")}

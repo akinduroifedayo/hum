@@ -207,6 +207,35 @@ export function SectionLoadFailed({
   );
 }
 
+const svg = (markup: string) =>
+  `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
+const machines = (
+  [
+    [plateScenes.machinePumpLight, plateScenes.machinePumpDark],
+    [plateScenes.machineMotorLight, plateScenes.machineMotorDark],
+    [plateScenes.machineConveyorLight, plateScenes.machineConveyorDark],
+    [plateScenes.machinePanelLight, plateScenes.machinePanelDark],
+  ] as const
+).map(([light, dark]) => [svg(light), svg(dark)] as const);
+
+/**
+ * A wait over 2s: over the still skeleton, one Plate machine at a time,
+ * crossfading every 1.2s (BRAND.md › Long-wait loader). The skeleton under
+ * it carries the spoken status, so this is decoration only.
+ */
+export function LongWaitLoader() {
+  return (
+    <div className="state-long-wait" aria-hidden="true">
+      {machines.map(([light, dark]) => (
+        <span key={light} className="state-machine">
+          <img className="is-light" src={light} alt="" width={80} height={52} />
+          <img className="is-dark" src={dark} alt="" width={80} height={52} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
 const defaultWidths = ["72%", "56%", "64%", "40%"];
 
 /** The first online load: static bars, no shimmer, read out as busy. */
