@@ -113,6 +113,31 @@ export function knownNames(
   return known;
 }
 
+// Email search is an Admin's alone: once Admin access ends, the emails go.
+
+function withoutEmail<T extends { email?: string | null }>(person: T): T {
+  const { email: _email, ...rest } = person;
+  return rest as T;
+}
+
+export function forgetEmails(
+  names: ReadonlyMap<string, KnownPerson>,
+): Map<string, KnownPerson> {
+  return new Map([...names].map(([id, person]) => [id, withoutEmail(person)]));
+}
+
+export function answerWithoutEmails(state: AnswerState): AnswerState {
+  return state.kind === "held"
+    ? {
+        kind: "held",
+        answer: {
+          ...state.answer,
+          people: state.answer.people.map(withoutEmail),
+        },
+      }
+    : state;
+}
+
 // Rows.
 
 function roleWords(roles: readonly Role[]): string {

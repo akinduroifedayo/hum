@@ -826,6 +826,7 @@ export function LabourSettingsPage({
           siteId={site.id}
           online={online}
           available={exports.available && exports.pressable}
+          admin={admin}
           locale={locale}
           narrow={narrow}
           onClose={() => closeExport("trigger")}

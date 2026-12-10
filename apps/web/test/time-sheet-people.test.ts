@@ -14,11 +14,11 @@ import {
   matchesSpoken,
   menuState,
   type PickerRow,
+  periodChanged,
   periodKey,
   pickedEntries,
   pickerFooter,
   pickerRows,
-  periodChanged,
   RECOUNT_DELAY_MS,
   rowLabel,
   toggleEveryone,
@@ -175,7 +175,10 @@ test("going back to a Period before the newer one answers recounts it, never reu
       locale: "en-US",
     });
   // A's answer is held and Export is on.
-  let kept: { key: string; state: AnswerState } | null = { key: a, state: held };
+  let kept: { key: string; state: AnswerState } | null = {
+    key: a,
+    state: held,
+  };
   assert.equal(exportFor(answerFor(kept, a)).primary.disabled, false);
   // A → B: disabled at once while B is asked for.
   kept = periodChanged(kept, b);

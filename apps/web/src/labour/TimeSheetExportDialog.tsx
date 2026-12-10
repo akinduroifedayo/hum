@@ -29,9 +29,11 @@ import type { TimeSheetSelection } from "../time-sheet-export-api.ts";
 import {
   type AnswerState,
   answerFor,
+  answerWithoutEmails,
   everyoneLabel,
   exportState,
   fieldSummary,
+  forgetEmails,
   heldAnswer,
   type KnownPerson,
   knownNames,
@@ -178,6 +180,8 @@ interface PickerProps {
   answer: AnswerState;
   names: ReadonlyMap<string, KnownPerson>;
   online: boolean;
+  /** Admin now: only an Admin's search matches email. */
+  admin: boolean;
   site: string;
   labelId: string;
   searchRef: RefObject<HTMLInputElement | null>;
@@ -194,6 +198,7 @@ function PeopleList({
   answer,
   names,
   online,
+  admin,
   site,
   labelId,
   searchRef,
@@ -203,13 +208,12 @@ function PeopleList({
 }: PickerProps) {
   const [query, setQuery] = useState("");
   const held = heldAnswer(answer);
-  const admin = held?.people.some((person) => person.email !== undefined);
   const { everyone, rows } = pickerRows({
     answer: held,
     picks,
     names,
     query,
-    admin: admin === true,
+    admin,
   });
   const state = menuState({ online, answer, query, shown: rows.length });
   const footer = pickerFooter(picks);
@@ -401,6 +405,7 @@ export function TimeSheetExportDialog({
   siteId,
   online,
   available,
+  admin,
   locale,
   narrow,
   onClose,
@@ -414,6 +419,8 @@ export function TimeSheetExportDialog({
   siteId: string;
   online: boolean;
   available: boolean;
+  /** The person is an Admin here now; it follows access changes. */
+  admin: boolean;
   locale: string;
   /** Below 768px and at 200% text: a full-screen sheet with a People view. */
   narrow: boolean;
@@ -487,6 +494,12 @@ export function TimeSheetExportDialog({
     wasOnline.current = online;
   }, [online, kept]);
   const retry = () => keep(null);
+  // Once Admin access ends, the emails held for Admin search go too.
+  useEffect(() => {
+    if (admin) return;
+    setNames(forgetEmails);
+    keep((was) => was && { ...was, state: answerWithoutEmails(was.state) });
+  }, [admin]);
 
   const state = exportState({
     online,
@@ -649,6 +662,7 @@ export function TimeSheetExportDialog({
     answer,
     names,
     online,
+    admin,
     site: siteName,
     labelId: peopleLabelId,
     searchRef,
