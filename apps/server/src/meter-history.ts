@@ -64,11 +64,20 @@ export function recentConfirmed<P extends { at: Date }>(points: P[], at: Date) {
   return points.filter((p, i) => +p.at >= from || i === points.length - 1);
 }
 
+/** A flag stored before 0071 has no multiple. Read the one the meter had when
+ * the flag was written: its last audited state before the fact's sync_seq,
+ * from the same sequence (#842). */
+const checkedMultiple = (fact: string) =>
+  `coalesce(${fact}.flag_multiple, CASE WHEN ${fact}.flag IS NOT NULL THEN (
+     SELECT (a.after_value->>'flag_multiple')::double precision FROM audit_entry a
+     WHERE a.table_name='meter' AND a.record_id=${fact}.meter_id AND a.sync_seq<${fact}.sync_seq
+     ORDER BY a.sync_seq DESC LIMIT 1) END) AS flag_multiple`;
+
 /** Called with a shared or write lock on the meter. The two reads see one history. */
 export async function readMeterHistory(db: PoolClient, meter: Meter, at: Date) {
   const scope = [meter.site_id, meter.id];
   const { rows: readings } = await db.query<Reading>(
-    `SELECT r.sync_seq,r.id,r.value,r.source,r.recorded_at,r.work_order_id,r.created_by,p.name AS actor_name,r.flag,r.flag_multiple,r.flag_rate,
+    `SELECT r.sync_seq,r.id,r.value,r.source,r.recorded_at,r.work_order_id,r.created_by,p.name AS actor_name,r.flag,${checkedMultiple("r")},r.flag_rate,
        CASE WHEN r.held THEN 'held' WHEN r.flag IS NULL THEN 'confirmed' ELSE 'flagged' END AS status
      FROM meter_reading r JOIN person p ON p.id::text=r.created_by
      WHERE r.site_id=$1 AND r.meter_id=$2 ORDER BY r.recorded_at,r.sync_seq`,
@@ -76,7 +85,7 @@ export async function readMeterHistory(db: PoolClient, meter: Meter, at: Date) {
   );
   const { rows: decisions } = await db.query<Decision>(
     `SELECT d.sync_seq,d.id,d.kind,d.reading_id,d.reason,d.created_by,p.name AS actor_name,d.created_at,
-            d.effective_at,d.old_final,d.new_start,d.flag,d.flag_multiple,d.flag_rate
+            d.effective_at,d.old_final,d.new_start,d.flag,${checkedMultiple("d")},d.flag_rate
      FROM meter_decision d JOIN person p ON p.id::text=d.created_by
      WHERE d.site_id=$1 AND d.meter_id=$2 ORDER BY d.sync_seq`,
     scope,

@@ -19,6 +19,7 @@ import {
   meterActions,
   numberInput,
   type Point,
+  previewPoint,
   type Reading,
   readingCounts,
   rolloverPreview,
@@ -227,7 +228,10 @@ it("charts adjusted confirmed use and keeps calculable flagged intervals separat
   const history: MeterHistory = {
     meter,
     pm_plans: [],
-    readings: [reading, { ...reading, id: "void", status: "void" }],
+    readings: [
+      { ...reading, flag: "high_use" },
+      { ...reading, id: "void", status: "void" },
+    ],
     decisions: [],
     last_confirmed: last,
     confirmed: [
@@ -627,7 +631,7 @@ it("at the same time, only a point the server confirmed before it judged the fla
         r,
         { id: "c", value: 500, at: day(4), adjustment: -210, sync_seq: "5" },
       ],
-      [at(4, "f", 400, "4")],
+      [{ ...at(4, "f", 400, "4"), flag: "high_use" }],
     ),
     [["f", 205]],
   );
@@ -640,7 +644,7 @@ it("at the same time, only a point the server confirmed before it judged the fla
         b,
         { id: "six", value: 600, at: day(3), adjustment: 0, sync_seq: "3" },
       ],
-      [at(3, "five", 550, "4")],
+      [{ ...at(3, "five", 550, "4"), flag: "high_use" }],
       [decision("confirm", "six", "5")],
     ),
     [["five", 350]],
@@ -664,6 +668,67 @@ it("at the same time, only a point the server confirmed before it judged the fla
       [at(3, "held", 150, "4")],
       [decision("release", "held", "6")],
     ),
+    [],
+  );
+});
+
+it("the preview explains a lower reading against the point it was checked with, not a later reset (#844)", () => {
+  const day = (n: number) =>
+    new Date(
+      Date.parse("2026-12-07T12:00:00.000Z") + n * 86_400_000,
+    ).toISOString();
+  const confirmed: Point = { id: "b", value: 125, at: day(1), adjustment: 0 };
+  const reset: Point = { id: "r", value: 10, at: day(3), adjustment: -150 };
+  const ahead: MeterSummary = {
+    ...meter,
+    last_confirmed: reset,
+    recent_confirmed: [
+      { id: "a", value: 0, at: day(0), adjustment: 0 },
+      confirmed,
+      reset,
+    ],
+  };
+  assert.equal(flagPreview(ahead, 50, day(2)), "lower");
+  assert.equal(previewPoint(ahead, day(2)), confirmed);
+  assert.equal(
+    flagText("lower", ahead, previewPoint(ahead, day(2)), null, 50, day(2)),
+    "Lower than the last confirmed reading (125 cycles)",
+  );
+  assert.equal(previewPoint(ahead, day(-1)), null);
+});
+
+it("a lower flag draws no bar, even after an earlier reading is confirmed (#842)", () => {
+  const day = (n: number) =>
+    new Date(
+      Date.parse("2026-12-01T12:00:00.000Z") + n * 86_400_000,
+    ).toISOString();
+  const low: Reading = {
+    ...reading,
+    id: "low",
+    value: 90,
+    recorded_at: day(3),
+    flag: "lower",
+    flag_multiple: null,
+    flag_rate: null,
+  };
+  const bars = (confirmed: Point[]) =>
+    usageBars(
+      {
+        meter,
+        pm_plans: [],
+        decisions: [],
+        last_confirmed: null,
+        confirmed,
+        readings: [low],
+      },
+      Date.parse(day(4)),
+      "America/Chicago",
+    ).filter((bar) => bar.id === "low");
+  const a = { id: "a", value: 0, at: day(0), adjustment: 0 };
+  const b = { id: "b", value: 100, at: day(1), adjustment: 0 };
+  assert.deepEqual(bars([a, b]), []);
+  assert.deepEqual(
+    bars([a, b, { id: "c", value: 80, at: day(2), adjustment: 0 }]),
     [],
   );
 });

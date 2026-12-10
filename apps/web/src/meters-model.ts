@@ -1,4 +1,5 @@
 import {
+  comparisonPoint,
   type LateReason,
   type MeterFlag,
   type MeterForecast,
@@ -195,6 +196,14 @@ export function flagPreview(
   return meterFlag(meter, meter.recent_confirmed, value, at);
 }
 
+/** The confirmed point the preview checks and explains against (#844). */
+export function previewPoint(
+  meter: Pick<MeterSummary, "recent_confirmed">,
+  at: string,
+) {
+  return comparisonPoint(meter.recent_confirmed, at) ?? null;
+}
+
 export function forecastValue(average: number | null) {
   return average === null
     ? { kind: "none" as const }
@@ -261,8 +270,9 @@ export function usageBars(
     const at = Date.parse(reading.recorded_at);
     if (reading.status !== "flagged" || at < start || at > now) continue;
     // #842: the rate the flag was checked at, whatever was confirmed since.
-    if (reading.flag_rate != null) {
-      if (reading.flag_rate > 0)
+    // A lower flag has no rate, so it never draws.
+    if (reading.flag === "lower" || reading.flag_rate != null) {
+      if (reading.flag_rate != null && reading.flag_rate > 0)
         bars.push(
           bar(reading.recorded_at, reading.flag_rate, reading.id, true),
         );

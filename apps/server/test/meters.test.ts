@@ -332,6 +332,43 @@ it("keeps the multiple and rate a flag was checked against through later edits (
   );
 });
 
+it("reads a flag stored before its basis column with the multiple the meter had then (#842)", async () => {
+  const m = await add("counter");
+  await take(m, 0, 0);
+  await take(m, 100, 1);
+  const spike = await take(m, 501, 2);
+  // Make the spike look like a flag written before migration 0071.
+  const db = await h.pool.connect();
+  try {
+    await db.query("BEGIN");
+    await db.query(
+      "ALTER TABLE meter_reading DISABLE TRIGGER hum_add_only_no_change",
+    );
+    await db.query(
+      "UPDATE meter_reading SET flag_multiple=NULL, flag_rate=NULL WHERE id=$1",
+      [spike],
+    );
+    await db.query(
+      "ALTER TABLE meter_reading ENABLE TRIGGER hum_add_only_no_change",
+    );
+    await db.query("COMMIT");
+  } finally {
+    db.release();
+  }
+  await api("Admin", "PATCH", path(m), { flag_multiple: 6 });
+  const later = await take(m, 2000, 3);
+  const h2 = await api("Viewer", "GET", path(m));
+  const legacy = h2.readings.find((r: { id: string }) => r.id === spike);
+  assert.deepEqual(
+    [legacy.flag, legacy.flag_multiple, legacy.flag_rate],
+    ["high_use", 3, null],
+  );
+  assert.equal(
+    h2.readings.find((r: { id: string }) => r.id === later).flag_multiple,
+    6,
+  );
+});
+
 it("never lets a rollover make the one-day span, and carries it across readings a day apart (#840)", async () => {
   const minute = 1 / 1440;
   const m = await add("counter");

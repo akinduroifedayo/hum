@@ -34,6 +34,7 @@ import {
   type MeterSummary,
   numberInput,
   type Point,
+  previewPoint,
   previousPoint,
   type Reading,
   rolloverPreview,
@@ -333,7 +334,7 @@ function RecordInput({
                 {flagText(
                   flag,
                   meter,
-                  last,
+                  previewPoint(meter, at),
                   forecastAt(meter.recent_confirmed, at).average,
                   previewValue,
                   at,

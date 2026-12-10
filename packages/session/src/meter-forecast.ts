@@ -71,8 +71,16 @@ export interface MeterCheck {
   rate: number | null;
 }
 
-/** The check a new reading gets against the confirmed points at or before its
- * time: a rollover or replacement effective later isn't compared yet (#844). */
+/** The confirmed point a reading at `at` is checked against: the last one
+ * effective at or before it. A later rollover or replacement isn't (#844). */
+export function comparisonPoint<P extends ForecastPoint>(
+  points: readonly P[],
+  at: string | Date,
+): P | undefined {
+  const end = time(at);
+  return points.findLast((p) => time(p.at) <= end);
+}
+
 export function meterCheck(
   meter: { kind: string; flag_multiple: number },
   points: readonly ForecastPoint[],
@@ -80,7 +88,7 @@ export function meterCheck(
   at: string | Date,
 ): MeterCheck | null {
   const end = time(at);
-  const last = points.findLast((p) => time(p.at) <= end);
+  const last = comparisonPoint(points, at);
   if (value < 0 || (last && value < last.value))
     return { flag: "lower", rate: null };
   if (!last || end <= time(last.at)) return null;
