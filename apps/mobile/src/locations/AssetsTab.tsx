@@ -806,7 +806,7 @@ export function AssetsTab({
                     />
                   )}
                   {maySeeActivity ? (
-                    <Tabs
+                    <AssetPageTabs
                       tabs={[
                         { value: "details", label: lifecycleCopy.details },
                         {
@@ -1701,6 +1701,15 @@ function Skeleton() {
       </RowGroup>
     </View>
   );
+}
+
+/** The asset page's `Details / Activity · N` control. */
+function AssetPageTabs<T extends string>(props: {
+  tabs: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return <Tabs {...props} />;
 }
 
 const styles = StyleSheet.create({
