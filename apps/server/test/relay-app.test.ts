@@ -220,7 +220,7 @@ describe("relay wake", () => {
     assert.deepEqual(r.provider.sent, [packet]);
   });
 
-  it("refuses a missing, malformed or unknown key before reading the packet", async () => {
+  it("refuses a missing, malformed or unknown key before parsing the packet", async () => {
     const r = relay();
     await r.register();
     for (const auth of [
@@ -237,6 +237,40 @@ describe("relay wake", () => {
       assert.equal(res.status, 401, String(auth));
       assert.deepEqual(await res.json(), { error: "unauthorized" });
     }
+    assert.equal(r.provider.sent.length, 0);
+  });
+
+  it("checks the key after the whole body arrives, so a key revoked mid-upload forwards nothing", async () => {
+    const r = relay();
+    const { key, install_id } = await r.register();
+    const text = JSON.stringify(wakePacket());
+    let finish: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(encoder.encode(text.slice(0, 10)));
+        await held;
+        controller.enqueue(encoder.encode(text.slice(10)));
+        controller.close();
+      },
+    });
+    const pending = r.request("/v1/wake", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${key}`,
+      },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(await r.installs.revoke(install_id), true);
+    finish();
+    const res = await pending;
+    assert.equal(res.status, 401);
     assert.equal(r.provider.sent.length, 0);
   });
 

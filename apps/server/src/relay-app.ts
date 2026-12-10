@@ -120,6 +120,9 @@ export function createRelayApp({
       onError: (c) => c.json({ error: "too_large" }, 413),
     }),
     async (c) => {
+      // The whole (capped) body arrives before the key is checked, so a key
+      // revoked while a wake is still uploading forwards nothing.
+      const text = await c.req.text();
       const found = await install(c.req.header("authorization"));
       if (!found) return c.json(unauthorized, 401);
       const allowed = limiter.take(found.id);
@@ -127,7 +130,12 @@ export function createRelayApp({
         c.header("retry-after", String(allowed.retryAfterSeconds));
         return c.json({ error: "rate_limited" }, 429);
       }
-      const raw: unknown = await c.req.json().catch(() => undefined);
+      let raw: unknown;
+      try {
+        raw = JSON.parse(text);
+      } catch {
+        raw = undefined;
+      }
       let result: Awaited<ReturnType<typeof relayWake>>;
       try {
         result = await relayWake(provider, raw);

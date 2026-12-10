@@ -48,6 +48,8 @@ function shutdown() {
   server.close();
   http2.close();
   void pool.end();
+  // A client still uploading a body mustn't hold the relay open forever.
+  setTimeout(() => process.exit(0), 10_000).unref();
 }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

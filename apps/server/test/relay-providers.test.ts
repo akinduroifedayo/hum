@@ -6,7 +6,7 @@ import {
   verify,
 } from "node:crypto";
 import http2 from "node:http2";
-import type { AddressInfo } from "node:net";
+import net, { type AddressInfo } from "node:net";
 import { describe, it } from "node:test";
 import {
   createApnsProvider,
@@ -61,17 +61,27 @@ describe("APNs sender", () => {
     start = 1_700_000_000_000,
   ) {
     let clock = start;
+    let mono = 0;
     const calls: Parameters<Http2Post>[] = [];
     const post: Http2Post = async (...args) => {
       calls.push(args);
       const answer = answers.shift() ?? { status: 200 };
       return { status: answer.status, body: answer.body ?? "" };
     };
-    const provider = createApnsProvider(settings, { post, now: () => clock });
+    const provider = createApnsProvider(settings, {
+      post,
+      now: () => clock,
+      elapsed: () => mono,
+    });
     return {
       provider,
       calls,
       tick: (ms: number) => {
+        clock += ms;
+        mono += ms;
+      },
+      /** Steps only the wall clock, as an NTP correction would. */
+      stepWall: (ms: number) => {
         clock += ms;
       },
     };
@@ -126,6 +136,24 @@ describe("APNs sender", () => {
     const [t1, t2, t3] = a.calls.map(([req]) => bearer(req));
     assert.equal(t1, t2);
     assert.notEqual(t2, t3);
+  });
+
+  it("ages its token by elapsed time, so a wall-clock step neither keeps nor drops it early", async () => {
+    const a = apns();
+    await a.provider.forward(packet());
+    a.stepWall(2 * 60 * 60_000);
+    await a.provider.forward(packet());
+    a.stepWall(-3 * 60 * 60_000);
+    a.tick(41 * 60_000);
+    await a.provider.forward(packet());
+    const [t1, t2, t3] = a.calls.map(([req]) => bearer(req));
+    assert.equal(t1, t2);
+    assert.notEqual(t2, t3);
+    // The new token still carries wall time as its issue time.
+    assert.equal(
+      decodeJwt(t3 ?? "").claims.iat,
+      1_700_000_000 - 60 * 60 + 41 * 60,
+    );
   });
 
   it("maps a dead or foreign device token to invalid_device", async () => {
@@ -252,6 +280,33 @@ describe("HTTP/2 transport", () => {
   });
 });
 
+describe("HTTP/2 transport, stalled connection", () => {
+  it("drops a session whose setup never finishes, so the next push reconnects", async (t) => {
+    // Accepts TCP but never speaks HTTP/2, like a stalled TLS handshake.
+    const sockets: net.Socket[] = [];
+    const server = net.createServer((socket) => {
+      sockets.push(socket);
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const poster = createHttp2Poster({ timeoutMs: 100 });
+    t.after(async () => {
+      poster.close();
+      for (const socket of sockets) socket.destroy();
+      await new Promise((resolve) => server.close(resolve));
+    });
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    for (let i = 0; i < 2; i++) {
+      await assert.rejects(
+        poster.post({ origin, path: "/", headers: {}, body: "" }),
+        /timed out/,
+      );
+    }
+    assert.equal(sockets.length, 2);
+  });
+});
+
 describe("FCM sender", () => {
   const { privateKey, publicKey } = generateKeyPairSync("rsa", {
     modulusLength: 2048,
@@ -296,15 +351,22 @@ describe("FCM sender", () => {
       };
       return Response.json(answer.body ?? {}, { status: answer.status });
     }) as typeof fetch;
+    let mono = 0;
     const provider = createFcmProvider(settings, {
       fetchImpl,
       now: () => clock,
+      elapsed: () => mono,
     });
     return {
       provider,
       tokenRequests,
       sends,
       tick: (ms: number) => {
+        clock += ms;
+        mono += ms;
+      },
+      /** Steps only the wall clock, as an NTP correction would. */
+      stepWall: (ms: number) => {
         clock += ms;
       },
     };
@@ -357,6 +419,19 @@ describe("FCM sender", () => {
       f.sends.map((s) => s.auth),
       ["Bearer ya29.token-1", "Bearer ya29.token-1", "Bearer ya29.token-2"],
     );
+  });
+
+  it("runs the access token out by elapsed time, not the wall clock", async () => {
+    const f = fcm();
+    await f.provider.forward(android());
+    f.stepWall(2 * 60 * 60_000);
+    await f.provider.forward(android());
+    f.stepWall(-3 * 60 * 60_000);
+    f.tick(60 * 60_000);
+    await f.provider.forward(android());
+    assert.equal(f.tokenRequests.length, 2);
+    const claims = decodeJwt(f.tokenRequests[1]?.get("assertion") ?? "").claims;
+    assert.equal(claims.iat, 1_700_000_000 - 60 * 60 + 60 * 60);
   });
 
   it("maps an unregistered or rejected registration token to invalid_device", async () => {

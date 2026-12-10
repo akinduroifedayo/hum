@@ -1,5 +1,6 @@
 import { createPrivateKey, type KeyObject, sign } from "node:crypto";
 import http2 from "node:http2";
+import { performance } from "node:perf_hooks";
 import {
   isPushScope,
   isSealedText,
@@ -296,7 +297,9 @@ export type Http2Post = (
 
 /**
  * POSTs over HTTP/2, keeping one session per origin open as Apple asks, and
- * opening a new one once a session closes, errors or is told to go away.
+ * opening a new one once a session closes, errors or is told to go away, or
+ * when a request times out before the peer ever finished setting it up (a
+ * stalled TCP or TLS handshake would otherwise hold every later push).
  */
 export function createHttp2Poster({
   timeoutMs = 10_000,
@@ -304,6 +307,8 @@ export function createHttp2Poster({
   timeoutMs?: number;
 } = {}): { post: Http2Post; close(): void } {
   const sessions = new Map<string, http2.ClientHttp2Session>();
+  // Sessions whose peer has sent its SETTINGS, i.e. finished connecting.
+  const ready = new WeakSet<http2.ClientHttp2Session>();
   function session(origin: string): http2.ClientHttp2Session {
     const open = sessions.get(origin);
     if (open && !open.closed && !open.destroyed) return open;
@@ -314,17 +319,24 @@ export function createHttp2Poster({
     fresh.on("close", forget);
     fresh.on("goaway", forget);
     fresh.on("error", forget);
+    fresh.once("remoteSettings", () => ready.add(fresh));
     // An idle session must not keep the process alive.
     fresh.unref();
     sessions.set(origin, fresh);
     return fresh;
   }
+  function retire(origin: string, s: http2.ClientHttp2Session) {
+    if (sessions.get(origin) === s) sessions.delete(origin);
+    s.destroy();
+  }
   return {
     post({ origin, path, headers, body }) {
       return new Promise((resolve, reject) => {
         let req: http2.ClientHttp2Stream;
+        let s: http2.ClientHttp2Session;
         try {
-          req = session(origin).request({
+          s = session(origin);
+          req = s.request({
             ":method": "POST",
             ":path": path,
             ...headers,
@@ -337,8 +349,9 @@ export function createHttp2Poster({
         let text = "";
         req.setEncoding("utf8");
         req.setTimeout(timeoutMs, () => {
-          req.close(http2.constants.NGHTTP2_CANCEL);
           reject(new Error(`HTTP/2 request timed out after ${timeoutMs} ms`));
+          if (ready.has(s)) req.close(http2.constants.NGHTTP2_CANCEL);
+          else retire(origin, s);
         });
         req.on("response", (h) => {
           status = Number(h[":status"]);
@@ -396,19 +409,29 @@ function jsonField(text: string, field: string): string {
 /** Sends iOS packets to APNs with a token-based (ES256) connection. */
 export function createApnsProvider(
   settings: ApnsSettings,
-  { post, now = Date.now }: { post: Http2Post; now?: () => number },
+  {
+    post,
+    now = Date.now,
+    elapsed = () => performance.now(),
+  }: {
+    post: Http2Post;
+    /** Wall time, for the token's `iat`. */
+    now?: () => number;
+    /** Monotonic time, for the token's age, so a clock step can't stretch it. */
+    elapsed?: () => number;
+  },
 ): PushProvider {
   const key = createPrivateKey(settings.privateKey);
-  let cached: { jwt: string; at: number } | null = null;
+  let cached: { jwt: string; made: number } | null = null;
   function providerToken(): string {
-    const at = now();
-    if (cached && at - cached.at < APNS_TOKEN_AGE_MS) return cached.jwt;
+    const made = elapsed();
+    if (cached && made - cached.made < APNS_TOKEN_AGE_MS) return cached.jwt;
     const jwt = signedJwt(
       { alg: "ES256", kid: settings.keyId },
-      { iss: settings.teamId, iat: Math.floor(at / 1000) },
+      { iss: settings.teamId, iat: Math.floor(now() / 1000) },
       key,
     );
-    cached = { jwt, at };
+    cached = { jwt, made };
     return jwt;
   }
   return {
@@ -511,8 +534,16 @@ export function createFcmProvider(
   {
     fetchImpl = fetch,
     now = Date.now,
+    elapsed = () => performance.now(),
     timeoutMs = 10_000,
-  }: { fetchImpl?: typeof fetch; now?: () => number; timeoutMs?: number } = {},
+  }: {
+    fetchImpl?: typeof fetch;
+    /** Wall time, for the assertion's `iat` and `exp`. */
+    now?: () => number;
+    /** Monotonic time, for when the access token runs out. */
+    elapsed?: () => number;
+    timeoutMs?: number;
+  } = {},
 ): PushProvider {
   const key = createPrivateKey(settings.privateKey);
   const endpoint = new URL(
@@ -521,9 +552,9 @@ export function createFcmProvider(
   );
   let cached: { token: string; until: number } | null = null;
   async function accessToken(): Promise<string> {
-    const at = now();
-    if (cached && at < cached.until) return cached.token;
-    const iat = Math.floor(at / 1000);
+    const asked = elapsed();
+    if (cached && asked < cached.until) return cached.token;
+    const iat = Math.floor(now() / 1000);
     const assertion = signedJwt(
       { alg: "RS256", typ: "JWT" },
       {
@@ -554,7 +585,7 @@ export function createFcmProvider(
       throw new ProviderError("Google OAuth", res.status, "");
     cached = {
       token: body.access_token,
-      until: at + body.expires_in * 1000 - ACCESS_TOKEN_MARGIN_MS,
+      until: asked + body.expires_in * 1000 - ACCESS_TOKEN_MARGIN_MS,
     };
     return cached.token;
   }
