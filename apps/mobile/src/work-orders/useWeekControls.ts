@@ -20,7 +20,6 @@ import {
   weekBandOf,
   weekCopy,
 } from "./week-lock.ts";
-import { showWeekOptions } from "./week-options";
 
 /**
  * The Planner's week controls for locked weeks and Draft week (#175): the
@@ -229,10 +228,8 @@ export function useWeekControls({
       setDialog(id);
     }
   };
-  const openOptions = () => {
-    if (!showWeekOptions(weekCopy.options, options, optionsNote, pickOption))
-      setOptionsOpen(true);
-  };
+  // Android's More opens the sheet; iOS's More is the pull-down itself.
+  const openOptions = () => setOptionsOpen(true);
 
   return {
     api,
