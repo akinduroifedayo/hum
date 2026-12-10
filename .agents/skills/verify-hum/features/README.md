@@ -10,6 +10,11 @@ Start with [launch, doctor, controls and evidence](../SKILL.md). These journeys 
 | dana.reyes@example.test | Dana Reyes, Technician |
 | luis.ortega@example.test | Luis Ortega, Storekeeper |
 
+Two fixture modes cover states the full fixture can't reach:
+
+- **Checklist not yet on the phone:** the fixture adds `Inspect palletizer PZ-1 guards` (Dana leads) with no checklist. Let the phone sync it, then run the fixture again with `--add-checklist`. Answer the phone's next `POST /api/sync/pull` with HTTP 400 `{"error":"cursor_refused","sites":["<D02 id>"]}` so it downloads D02 again, and fail that pull (HTTP 503, or go offline). The order stays on screen and its checklist is not known yet: online it shows Couldn’t load checklist, offline No connection. Let the pull through and the three steps fill in.
+- **Empty Audit trail:** on a new database, run the fixture with `--empty-company` instead. It does the first run only (Ada Admin, D02) and removes that run's audit entries, so the Audit trail starts empty, company-wide entries included. Don't run the full fixture on that database afterwards.
+
 Start each journey on the named site and check the role before acting. On a phone, "site sheet" means the control labelled `Dallas Plant 02, site and account`. When a web tray is collapsed, open the named tray to reveal its controls. Use a separate signed-in session for a second actor. Read API receipts from the authenticated local installation, substituting IDs returned by Hum. Keep action, result and receipt evidence per platform. If a prerequisite fails, record that failure and the entry point affected.
 
 | Feature | Start here to prove |
