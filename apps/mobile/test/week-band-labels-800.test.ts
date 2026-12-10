@@ -78,7 +78,9 @@ const alignOf = (p: Drawn["parts"][number]) =>
 const shown = (d: Drawn, words: string) => {
   const node = textOf(d, words).node;
   const box = d.parts.find((p) => p.kids.includes(node));
-  return (flat(...([box?.props.style].flat() as Style[])).opacity ?? 1) > 0;
+  return (
+    Number(flat(...([box?.props.style].flat() as Style[])).opacity ?? 1) > 0
+  );
 };
 /** Where `words` sit against the Baseline label in `d`. */
 const placed = (d: Drawn, words: string) => {
