@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   largeTextScale,
   recordTextMaxScale,
+  rootTitleMaxScale,
   titleWordFloor,
   titleWordMinScale,
 } from "../src/shell/layout.ts";
@@ -12,8 +13,8 @@ import { type Drawn, render, type World } from "./render-bar.ts";
 // #676: every phone page title is one `LargeTitle` (shell/ui.tsx), rendered
 // here as shipped (render-bar.ts). Below 1.5× it is one plain header text;
 // from 1.5× each word is its own unit that shrinks to fit before it may wrap
-// mid-word, so `AI settings` never breaks inside `settings`. Every page title
-// stops growing at the record title's 2× cap.
+// mid-word, so `AI settings` never breaks inside `settings`. Each title role
+// keeps its cap (Ink on #783): root large titles 1.5×, record titles 2×.
 //
 // What node can't see, left for the batched iPhone run: real glyph widths,
 // iOS's shrink-to-fit itself, and the onTextLayout line count that picks the
@@ -119,20 +120,33 @@ describe("titleWordFloor (#676)", () => {
   });
 });
 
-// Each page title, the words it shows, as the screen passes them.
-const PAGE_TITLES: Record<string, RegExp> = {
-  "ai/AiSettingsScreen.tsx": /text=\{aiCopy\.title\}/,
-  "work-orders/TodayScreen.tsx":
-    /text=\{t\("mobile\.work-orders\.TodayScreen\.TodayScreen"\)\}/,
-  "shell/PhoneShell.tsx": /text=\{title\}/,
-  "locations/AssetsTab.tsx": /text=\{title\}/,
-  "people/PeopleScreen.tsx": /text=\{peopleScreen\.title\}/,
-  "work-orders/WorkOrdersScreen.tsx": /text=\{unbroken\(order\.title\)\}/,
+// Each page title, the words it shows, as the screen passes them, and its role.
+const PAGE_TITLES: Record<string, { text: RegExp; role: "root" | "record" }> = {
+  "ai/AiSettingsScreen.tsx": { text: /text=\{aiCopy\.title\}/, role: "root" },
+  "work-orders/TodayScreen.tsx": {
+    text: /text=\{t\("mobile\.work-orders\.TodayScreen\.TodayScreen"\)\}/,
+    role: "root",
+  },
+  "shell/PhoneShell.tsx": { text: /text=\{title\}/, role: "root" },
+  "people/PeopleScreen.tsx": {
+    text: /text=\{peopleScreen\.title\}/,
+    role: "root",
+  },
+  "locations/AssetsTab.tsx": { text: /text=\{title\}/, role: "record" },
+  "work-orders/WorkOrdersScreen.tsx": {
+    text: /text=\{unbroken\(order\.title\)\}/,
+    role: "record",
+  },
 };
 
 describe("page titles go through LargeTitle (#676)", () => {
-  for (const [file, text] of Object.entries(PAGE_TITLES))
-    it(`${file}: its title is a LargeTitle at the shared cap`, () => {
+  it("root large titles stop at 1.5×, under the record title's 2×", () => {
+    assert.equal(rootTitleMaxScale, 1.5);
+    assert.ok(rootTitleMaxScale < recordTextMaxScale);
+  });
+
+  for (const [file, { text, role }] of Object.entries(PAGE_TITLES))
+    it(`${file}: its title is a LargeTitle at the ${role} cap`, () => {
       const code = source(file);
       assert.doesNotMatch(code, /type="large-title"/);
       const uses = [...code.matchAll(/<LargeTitle\b[\s\S]*?\/>/g)].map(
@@ -142,8 +156,19 @@ describe("page titles go through LargeTitle (#676)", () => {
         uses.some((use) => text.test(use)),
         `${file}: <LargeTitle ${text} />`,
       );
-      for (const use of uses) assert.doesNotMatch(use, /maxScale/);
+      for (const use of uses)
+        if (role === "root")
+          assert.match(use, /maxScale=\{rootTitleMaxScale\}/);
+        else assert.doesNotMatch(use, /maxScale/);
     });
+
+  it("Android People draws its large title once the bar drops its own (1.5×)", () => {
+    const code = source("people/PeopleScreen.tsx");
+    assert.match(
+      code,
+      /\{ios \|\| !barShowsTitle\(platform, fontScale\) \? \(/,
+    );
+  });
 
   it("PhoneShell has no one-word special case and Work orders no copy of its own", () => {
     assert.doesNotMatch(source("shell/PhoneShell.tsx"), /oneWord/);
