@@ -5,12 +5,13 @@ import { createLabourApi, type PeriodAnswer } from "../src/labour-api.ts";
 import {
   type AnswerState,
   answerFor,
-  answerWithoutEmails,
+  answerToKeep,
   everyoneLabel,
   exportState,
   fieldSummary,
-  forgetEmails,
   knownNames,
+  LONG_WAIT_MS,
+  longWaitLeft,
   matchesSpoken,
   menuState,
   type PickerRow,
@@ -85,10 +86,13 @@ const answer: PeriodAnswer = {
 const label = (row: PickerRow | undefined) => (row ? rowLabel(row) : "");
 const held: AnswerState = { kind: "held", answer };
 const names = knownNames(
-  knownNames(new Map(), [
-    { person_id: gone, name: "Ola Gone", guest: false, roles: ["Technician"] },
-  ]),
+  knownNames(
+    new Map(),
+    [{ person_id: gone, name: "Ola Gone", guest: false, roles: ["Technician"] }],
+    true,
+  ),
   answer.people,
+  true,
 );
 
 test("the Period answer reads people, counts, total and any_entries from the site route, never money", async () => {
@@ -298,18 +302,18 @@ test("email search follows the current role, and an Admin's emails go once Admin
   assert.doesNotMatch(tsx, /email !== undefined/);
   assert.match(page, /<TimeSheetExportDialog[\s\S]*?admin=\{admin\}/);
   // Downgraded to Manager: nothing held still carries an email.
-  const forgotten = forgetEmails(names);
+  const forgotten = knownNames(names, [], false);
   assert.equal(
     [...forgotten.values()].some((person) => "email" in person),
     false,
   );
-  const plain = answerWithoutEmails(held);
+  const plain = answerToKeep(held, false);
   assert.equal(plain.kind, "held");
   assert.equal(
     plain.kind === "held" && plain.answer.people.some((p) => "email" in p),
     false,
   );
-  assert.deepEqual(answerWithoutEmails({ kind: "pending" }), {
+  assert.deepEqual(answerToKeep({ kind: "pending" }, false), {
     kind: "pending",
   });
   // Even a search still flagged Admin finds no email once they're dropped.
@@ -324,6 +328,63 @@ test("email search follows the current role, and an Admin's emails go once Admin
       }).rows,
       [],
     );
+});
+
+test("an Admin's Period answer that lands after a downgrade to Manager brings no email back", () => {
+  // Asked as Admin, answered after the role became Manager: the role when the
+  // answer is stored decides, not the role when it was asked for.
+  const known = knownNames(knownNames(names, [], false), answer.people, false);
+  assert.equal(
+    [...known.values()].some((person) => "email" in person),
+    false,
+    "the known-person map keeps no email",
+  );
+  const late = answerToKeep(held, false);
+  assert.equal(
+    late.kind === "held" && late.answer.people.some((p) => "email" in p),
+    false,
+    "the held answer keeps no email",
+  );
+  const lateAnswer = late.kind === "held" ? late.answer : null;
+  for (const admin of [false, true])
+    assert.deepEqual(
+      pickerRows({
+        answer: lateAnswer,
+        picks: [kai],
+        names: known,
+        query: "northside",
+        admin,
+      }).rows,
+      [],
+    );
+  // Still Admin when it lands: the emails stay for Admin search.
+  assert.deepEqual(answerToKeep(held, true), held);
+  assert.equal(
+    knownNames(new Map(), answer.people, true).get(kai)?.email,
+    "kai@northside.example",
+  );
+  // The dialog stores every answer under the role at write time, read through
+  // a ref, never the role captured when the request was made.
+  const tsx = readFileSync(
+    new URL("../src/labour/TimeSheetExportDialog.tsx", import.meta.url),
+    "utf8",
+  );
+  const stored =
+    /\.timeSheetPeople\([\s\S]*?RECOUNT_DELAY_MS\)/.exec(tsx)?.[0] ?? "";
+  assert.match(stored, /const asAdmin = adminNow\.current/);
+  assert.match(stored, /knownNames\(was, result\.value\.people, asAdmin\)/);
+  assert.match(stored, /answerToKeep\([\s\S]*?asAdmin\)/);
+  assert.match(tsx, /adminNow\.current = admin/);
+});
+
+test("the long-wait loader counts 2s from the count's start, so People opened 2.5s in shows it at once", () => {
+  assert.equal(LONG_WAIT_MS, 2000);
+  const asked = 1_000_000;
+  assert.equal(longWaitLeft(asked, asked), 2000);
+  assert.equal(longWaitLeft(asked, asked + 500), 1500);
+  // People opened 2.5s into an unanswered count: no more skeleton wait.
+  assert.equal(longWaitLeft(asked, asked + 2500), 0);
+  assert.equal(longWaitLeft(asked, asked + 2000), 0);
 });
 
 test("with no answer held, only the picked rows show, A–Z, with count unavailable, and search filters them", () => {

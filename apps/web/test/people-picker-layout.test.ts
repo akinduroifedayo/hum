@@ -51,7 +51,7 @@ test("a People load past two seconds hands the still skeleton over to the long-w
   // loader after 2s (motion spec: fades in 200ms over the still skeleton,
   // one Plate machine at a time, crossfading every 1.2s).
   const tsx = source("labour/TimeSheetExportDialog.tsx");
-  assert.match(tsx, /LONG_WAIT_MS/);
+  assert.match(tsx, /longWaitLeft/);
   const loading =
     /state === "loading" \? \([\s\S]*?\) : state === "failed"/.exec(tsx)?.[0] ??
     "";
@@ -64,6 +64,42 @@ test("a People load past two seconds hands the still skeleton over to the long-w
   const css = source("states.css");
   assert.match(css, /\.state-long-wait\s*\{[^}]*animation:[^}]*200ms/);
   assert.match(css, /1200ms|4800ms/);
+});
+
+test("People's long wait runs from the count's request, not from the picker opening", () => {
+  // Opening People 2.5s into an unanswered count shows the loader at once:
+  // the dialog stamps when its request began and the picker reads that stamp.
+  const tsx = source("labour/TimeSheetExportDialog.tsx");
+  assert.doesNotMatch(tsx, /useAfter\(state === "loading"/);
+  const request =
+    /if \(!asking\) return;[\s\S]*?RECOUNT_DELAY_MS\)/.exec(tsx)?.[0] ?? "";
+  assert.match(request, /setAskedAt\(\{ key, at: Date\.now\(\) \}\)/);
+  assert.match(tsx, /askedAt: askedAt\?\.key === key \? askedAt\.at : null/);
+  assert.match(tsx, /useLongWait\(state === "loading" \? askedAt : null\)/);
+});
+
+test("the long-wait loader shows its machine under the still Hum tag; Reduce Motion keeps one machine, still", () => {
+  // BRAND.md › Signature moments › Long-wait loader, and Reduced motion.
+  const states = source("shell/States.tsx");
+  const loader =
+    /export function LongWaitLoader[\s\S]*?\n}\n/.exec(states)?.[0] ?? "";
+  assert.match(states, /import \{ HumMark \} from "\.\/HumMark\.tsx"/);
+  assert.ok(
+    loader.indexOf("<HumMark") >= 0 &&
+      loader.indexOf("<HumMark") < loader.indexOf("state-machine"),
+    "the tag sits above the machines",
+  );
+  const css = source("states.css");
+  const tag = /\.state-long-wait \.hum-mark\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+  assert.ok(tag, "the tag has its own rule");
+  assert.doesNotMatch(tag, /animation|transition/, "the tag holds still");
+  assert.match(css, /\.state-machine\s*\{[^}]*grid-area:\s*2 \/ 1/);
+  const reduced =
+    /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/.exec(
+      css,
+    )?.[1] ?? "";
+  assert.match(reduced, /\.state-machine\s*\{\s*animation: none;/);
+  assert.match(reduced, /\.state-machine:first-child\s*\{\s*opacity: 1;/);
 });
 
 test("the export live region speaks the first Counting entries… when the dialog opens", () => {
