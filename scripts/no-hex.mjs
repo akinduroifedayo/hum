@@ -4,9 +4,10 @@
 //
 // Scans the strings, templates and JSX text of apps/*/src/**/*.{ts,tsx}, and
 // apps/*/src/**/*.css outside comments, so a hex quoted in a comment (or an
-// issue number like #175) never counts. In code strings a three-digit,
-// all-decimal `#158` is read as a ticket number unless its digits repeat
-// (`#000` is a colour); six digits, or any letter, always count. The bundled
+// issue number like #175) never counts, nor does a URL fragment (`/#abc`).
+// In code strings a three-digit, all-decimal `#158` is read as a ticket
+// number unless its digits repeat (`#000` is a colour); six digits, or any
+// letter, always count. The bundled
 // PDF viewer (apps/mobile/src/documents/pdf-viewer.html) is not app code and,
 // being HTML, is not scanned.
 //
@@ -22,7 +23,7 @@ export const ROOT = path.resolve(
   "..",
 );
 
-const HEX = /(?<![\w&#])#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![\w-])/g;
+const HEX = /(?<![\w&#/])#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![\w-])/g;
 
 /** "#158" in a string is Hum's ticket number, not a colour; "#000" is a colour. */
 const issueNumber = (hex) => /^#(\d)(?!\1\1)\d{2}$/.test(hex);
@@ -36,12 +37,39 @@ function matches(text, lineOf, { issues = false } = {}) {
   return found;
 }
 
+/**
+ * The stylesheet with each comment's characters (newlines kept) turned to
+ * spaces. Walks quoted strings, so a "/*" inside `content: "..."` isn't one.
+ */
+function blankCssComments(css) {
+  let out = "";
+  let i = 0;
+  while (i < css.length) {
+    const char = css[i];
+    if (char === "/" && css[i + 1] === "*") {
+      const close = css.indexOf("*/", i + 2);
+      const end = close === -1 ? css.length : close + 2;
+      out += css.slice(i, end).replace(/[^\n]/g, " ");
+      i = end;
+    } else if (char === '"' || char === "'") {
+      let end = i + 1;
+      while (end < css.length && css[end] !== char && css[end] !== "\n") {
+        end += css[end] === "\\" ? 2 : 1;
+      }
+      end = Math.min(end + 1, css.length);
+      out += css.slice(i, end);
+      i = end;
+    } else {
+      out += char;
+      i += 1;
+    }
+  }
+  return out;
+}
+
 /** Hex colours in a stylesheet outside comments, as { line, hex }. */
 export function cssHexLiterals(css) {
-  const blanked = css.replace(/\/\*[\s\S]*?\*\//g, (c) =>
-    c.replace(/[^\n]/g, " "),
-  );
-  return blanked
+  return blankCssComments(css)
     .split("\n")
     .flatMap((text, index) => matches(text, () => index + 1));
 }

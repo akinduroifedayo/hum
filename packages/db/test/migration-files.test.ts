@@ -6,20 +6,28 @@ import { fileURLToPath } from "node:url";
 const DIR = fileURLToPath(new URL("../migrations/", import.meta.url));
 
 /**
- * Numbers two migrations already share on main. They're applied, so they're
- * never renamed: this list may only shrink. A number here must still be
- * shared, and no number at or after 0062 may ever join it.
+ * The migrations that already share a number on main, by exact filename.
+ * They're applied, so they're never renamed. This list may only shrink: a
+ * new file at one of these numbers still fails, and so does adding a name.
  */
-const FROZEN_DUPLICATES = new Set([
-  "0007",
-  "0013",
-  "0027",
-  "0053",
-  "0054",
-  "0055",
-  "0061",
-]);
-const FROZEN_BEFORE = 62;
+const FROZEN = [
+  "0007_location.sql",
+  "0007_people.sql",
+  "0013_asset_criticality.sql",
+  "0013_conflict_inbox.sql",
+  "0013_site_ai_setting.sql",
+  "0027_asset_nameplate_ai.sql",
+  "0027_crews_shifts_scheduling.sql",
+  "0053_labour_cost.sql",
+  "0053_late_work_order_entries.sql",
+  "0054_labour_audit.sql",
+  "0054_requester_edits.sql",
+  "0055_hold_reason_icon.sql",
+  "0055_hold_reason_names.sql",
+  "0061_asset_meters.sql",
+  "0061_requester_updates.sql",
+];
+const FROZEN_COUNT = 15;
 
 /** Migration files grouped by number, for the numbers more than one uses. */
 function sharedNumbers(files: string[]): Map<string, string[]> {
@@ -32,13 +40,20 @@ function sharedNumbers(files: string[]): Map<string, string[]> {
   return new Map([...byNumber].filter(([, named]) => named.length > 1));
 }
 
-const files = readdirSync(DIR).filter((f) => f.endsWith(".sql"));
+/** Shared numbers whose files aren't exactly a frozen group, as report lines. */
+function numberProblems(files: string[]): string[] {
+  return [...sharedNumbers(files)]
+    .filter(([, named]) => !named.every((file) => FROZEN.includes(file)))
+    .map(([number, named]) => `  ${number}: ${named.join(", ")}`);
+}
+
+const files = readdirSync(DIR)
+  .filter((f) => f.endsWith(".sql"))
+  .sort();
 
 describe("migration files", () => {
   it("each take their own number", () => {
-    const problems = [...sharedNumbers(files)]
-      .filter(([number]) => !FROZEN_DUPLICATES.has(number))
-      .map(([number, named]) => `  ${number}: ${named.join(", ")}`);
+    const problems = numberProblems(files);
     assert.equal(
       problems.length,
       0,
@@ -46,18 +61,26 @@ describe("migration files", () => {
     );
   });
 
-  it("only freeze today's shared numbers, each still shared", () => {
-    const shared = sharedNumbers(files);
-    for (const number of FROZEN_DUPLICATES) {
+  it("only freeze today's shared files, each still present", () => {
+    assert.ok(
+      FROZEN.length <= FROZEN_COUNT,
+      "FROZEN may only shrink: rename the new migration to the next number after main's newest.",
+    );
+    for (const file of FROZEN) {
       assert.ok(
-        Number(number) < FROZEN_BEFORE,
-        `${number} can't be frozen: rename to the next number after main's newest migration.`,
-      );
-      assert.ok(
-        shared.has(number),
-        `${number} is no longer shared: remove it from FROZEN_DUPLICATES.`,
+        files.includes(file),
+        `${file} is gone: remove it from FROZEN and lower FROZEN_COUNT.`,
       );
     }
+  });
+
+  it("catch a new file at a frozen number", () => {
+    assert.deepEqual(numberProblems([...files, "0007_extra.sql"]), [
+      "  0007: 0007_location.sql, 0007_people.sql, 0007_extra.sql",
+    ]);
+    assert.deepEqual(numberProblems([...files, "0008_twin.sql"]), [
+      "  0008: 0008_sign_in_unlock.sql, 0008_twin.sql",
+    ]);
   });
 
   it("are named NNNN_words.sql", () => {

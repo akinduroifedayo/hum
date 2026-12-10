@@ -68,3 +68,22 @@ test("a ticket number in a code string isn't a colour, but #000 is", () => {
     { line: 3, hex: "#333333" },
   ]);
 });
+
+test("a comment marker inside a CSS string doesn't hide a colour", () => {
+  const css = [
+    'a::before { content: "/*"; color: #abc; }',
+    "b::after { content: '*/'; }",
+    "/* #def */ i { color: #fed; }",
+  ].join("\n");
+  assert.deepEqual(cssHexLiterals(css), [
+    { line: 1, hex: "#abc" },
+    { line: 3, hex: "#fed" },
+  ]);
+});
+
+test("a URL fragment isn't a colour", () => {
+  assert.deepEqual(
+    tsHexLiterals('const a = "https://example.test/#abc";', "a.ts"),
+    [],
+  );
+});

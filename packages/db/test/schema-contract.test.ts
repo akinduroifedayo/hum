@@ -8,9 +8,9 @@ import {
 } from "../src/schema-contract.ts";
 import { freshDatabase } from "../src/testing.ts";
 
-// This file is the pull-request check for "every table carries site, sync and
-// audit fields": CI runs it on every PR through `pnpm test`, against the
-// real migrations, so a migration that adds a table without them turns CI red.
+// This file is the check for "every table carries site, sync and audit
+// fields": `pnpm check` runs it through `pnpm test`, against the real
+// migrations, so a migration that adds a table without them fails it.
 
 describe("schema contract", () => {
   let pool: pg.Pool;
