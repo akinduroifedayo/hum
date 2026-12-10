@@ -1984,6 +1984,9 @@ export const web = {
   "web.documents-copy.words.refreshFailed":
     "Couldn’t refresh documents. Showing the last list.",
   "web.documents-copy.words.loadFailed": "Couldn’t load documents.",
+  "web.documents-copy.words.loadFailedTitle": "Couldn’t load documents",
+  "web.documents-copy.words.loadOfflineBody":
+    "Connect to Hum to load documents.",
   "web.documents-copy.words.tryAgain": "Try again",
   "web.documents-copy.words.download": "Download",
   "web.documents-copy.words.open": "Open {title}",

@@ -143,7 +143,8 @@ async function setUp() {
   const later = (minutes: number) =>
     h.pool.query(
       `UPDATE notification SET first_event_at = first_event_at - $1 * interval '1 minute',
-                               last_event_at = last_event_at - $1 * interval '1 minute'`,
+                               last_event_at = last_event_at - $1 * interval '1 minute',
+                               pushed_at = pushed_at - $1 * interval '1 minute'`,
       [minutes],
     );
   const dispatch = () => dispatchEvents(h.appPool);
@@ -367,6 +368,99 @@ test("a late event joins only within two minutes at full timestamp precision", a
       [separate[0]?.notification_id, 1],
     ],
   );
+});
+
+/** Lead Dana on a new order, its assignment event stamped at `at`. */
+async function pushedAt(s: Awaited<ReturnType<typeof setUp>>, at: string) {
+  const order = await s.createOrder("Check the conveyor belt");
+  await s.plan(order.id, { lead_id: s.id("dana") });
+  await s.h.pool.query(
+    "UPDATE hum_event SET created_at = $2 WHERE record_id = $1",
+    [order.id, at],
+  );
+  const [first] = await s.dispatch();
+  assert.ok(first, "the first event pushes at once");
+  const add = async (when: string) =>
+    assert.equal(
+      (
+        await s.h.pool.query(
+          `INSERT INTO hum_event (organisation_id, site_id, kind, record_table, record_id,
+                                 actor, actor_person_id, source, payload, created_at)
+           SELECT organisation_id, site_id, 'work_moved_back', record_table, record_id,
+                  actor, actor_person_id, source, '{"to":"approved"}', $2::timestamptz
+           FROM hum_event WHERE record_id = $1 AND kind = 'work_assigned'`,
+          [order.id, when],
+        )
+      ).rowCount,
+      1,
+    );
+  return { first, add };
+}
+
+test("the 2-minute join window is fixed from the event that pushed, not sliding from the last (rule 6)", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const { first, add } = await pushedAt(s, "2026-12-08T10:00:00Z");
+
+  await add("2026-12-08T10:01:30Z");
+  assert.deepEqual(await s.dispatch(), [], "90 s after the push joins it");
+  await add("2026-12-08T10:02:30Z");
+  const again = await s.dispatch();
+  assert.equal(
+    again.length,
+    1,
+    "150 s after the push pushes again, though only 60 s after the last event",
+  );
+  assert.deepEqual(
+    (await s.inbox("dana")).notifications.map((row) => [
+      row.id,
+      row.update_count,
+    ]),
+    [
+      [again[0]?.notification_id, 1],
+      [first.notification_id, 2],
+    ],
+    "the 150 s event starts a new group",
+  );
+});
+
+test("a late event older than the push does not move the window: 90 s after the push still joins", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const { first, add } = await pushedAt(s, "2026-12-08T10:00:00Z");
+
+  await add("2026-12-08T09:59:00Z");
+  assert.deepEqual(await s.dispatch(), [], "a late event joins the push");
+  await add("2026-12-08T10:01:30Z");
+  assert.deepEqual(
+    await s.dispatch(),
+    [],
+    "90 s after the push joins, though 150 s after the late event",
+  );
+  const [row] = (await s.inbox("dana")).notifications;
+  assert.deepEqual(
+    [row?.id, row?.update_count, row?.first_at],
+    [first.notification_id, 3, "2026-12-08T09:59:00.000Z"],
+    "the row still spans from its earliest event",
+  );
+});
+
+test("a row made before pushed_at keeps its window at its push when a late event joins", async (t) => {
+  const s = await setUp();
+  t.after(() => s.h.close());
+  const { first, add } = await pushedAt(s, "2026-12-08T10:00:00Z");
+  await s.h.pool.query("UPDATE notification SET pushed_at = NULL");
+
+  await add("2026-12-08T09:59:00Z");
+  assert.deepEqual(await s.dispatch(), [], "a late event joins the push");
+  await add("2026-12-08T10:01:30Z");
+  assert.deepEqual(
+    await s.dispatch(),
+    [],
+    "90 s after the push still joins: the late event did not move the window",
+  );
+  const [row] = (await s.inbox("dana")).notifications;
+  assert.deepEqual([row?.id, row?.update_count], [first.notification_id, 3]);
 });
 
 test("a failed dispatch rolls back, leaves room for ready work, and retries once", async (t) => {
