@@ -29,7 +29,11 @@ const minuteApart = [
 ];
 
 describe("meterForecast (#840)", () => {
-  const cases: [string, ForecastPoint[], ReturnType<typeof meterForecast>][] = [
+  const answer = (points: ForecastPoint[], when: string | Date) => {
+    const { readings: _, ...rest } = meterForecast(points, when);
+    return rest;
+  };
+  const cases: [string, ForecastPoint[], ReturnType<typeof answer>][] = [
     [
       "no readings",
       [],
@@ -91,7 +95,21 @@ describe("meterForecast (#840)", () => {
     ],
   ];
   for (const [name, points, expected] of cases)
-    it(name, () => assert.deepEqual(meterForecast(points, at), expected));
+    it(name, () => assert.deepEqual(answer(points, at), expected));
+
+  it("hands back the readings it measured, never a reset, and none without a forecast", () => {
+    const across = [
+      point("2026-12-08T15:18:00.000Z", 1000),
+      reset("2026-12-09T15:18:00.000Z", 0, -1200),
+      point(at, 30, -1200),
+    ];
+    assert.deepEqual(meterForecast(across, at).readings, [
+      across[0],
+      across[2],
+    ]);
+    assert.deepEqual(meterForecast(minuteThenRollover, at).readings, []);
+    assert.deepEqual(meterForecast(minuteApart, at).readings, []);
+  });
 
   it("changes its answer as the window ages past the oldest reading", () => {
     const points = [point("2026-11-12T15:18:00.000Z", 0), ...minuteApart];
@@ -104,10 +122,7 @@ describe("meterForecast (#840)", () => {
 
   it("takes Date and string times alike", () => {
     const dated = minuteApart.map((p) => ({ ...p, at: new Date(p.at) }));
-    assert.deepEqual(
-      meterForecast(dated, new Date(at)),
-      meterForecast(minuteApart, at),
-    );
+    assert.deepEqual(answer(dated, new Date(at)), answer(minuteApart, at));
   });
 });
 

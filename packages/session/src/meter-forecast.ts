@@ -1,6 +1,8 @@
-// PM rule 10 and DESIGN.md Meters › Forecast. The one place that decides
-// whether a meter has a forecast; the server and every web surface call it
-// with the confirmed readings they hold and the current time (#840).
+// PM rule 10 and DESIGN.md Meters › Forecast (#840). The one place that
+// decides whether there is enough span to forecast. The server and every web
+// surface call it with the points they hold and the current time, and render
+// only its result: the forecast, the no-forecast reason, the 3× check, and the
+// readings the chart and average line draw from.
 
 const DAY = 86_400_000;
 const WINDOW = 30 * DAY;
@@ -16,36 +18,50 @@ export interface ForecastPoint {
 
 export type NoForecast = "few_readings" | "short_span";
 
-export type MeterForecast =
-  | { average: number; none: null; flagCheck: boolean }
-  | { average: null; none: NoForecast; flagCheck: false };
+/** `readings`: the confirmed readings it measured, oldest first. With no
+ * forecast it is empty, so nothing draws. */
+export type MeterForecast<P extends ForecastPoint = ForecastPoint> =
+  | { average: number; none: null; flagCheck: boolean; readings: P[] }
+  | { average: null; none: NoForecast; flagCheck: false; readings: [] };
 
 export type MeterFlag = "lower" | "hours_per_day" | "high_use";
 
 const time = (at: string | Date) => new Date(at).getTime();
 
 /** Average daily use over the confirmed readings in the 30 days up to `at`.
- * No forecast with fewer than two, or while they span less than a day. Resets
- * are never endpoints; they carry across in `adjustment`. The 3× check runs
- * only on a forecast above zero. */
-export function meterForecast(
-  points: readonly ForecastPoint[],
+ * The span is measured over confirmed readings only, after the rollover and
+ * replacement adjustment: a reset is never an endpoint, and its adjustment
+ * carries across the readings around it. No forecast with fewer than two
+ * readings, or while they span less than a day. The 3× check runs only on a
+ * forecast above zero. */
+export function meterForecast<P extends ForecastPoint>(
+  points: readonly P[],
   at: string | Date,
-): MeterForecast {
+): MeterForecast<P> {
   const end = time(at);
-  const window = points.filter(
+  const readings = points.filter(
     (p) => !p.reset && time(p.at) >= end - WINDOW && time(p.at) <= end,
   );
-  const first = window[0];
-  const last = window.at(-1);
+  const first = readings[0];
+  const last = readings.at(-1);
   if (!first || !last || first === last)
-    return { average: null, none: "few_readings", flagCheck: false };
+    return {
+      average: null,
+      none: "few_readings",
+      flagCheck: false,
+      readings: [],
+    };
   const span = time(last.at) - time(first.at);
   if (span < DAY)
-    return { average: null, none: "short_span", flagCheck: false };
+    return {
+      average: null,
+      none: "short_span",
+      flagCheck: false,
+      readings: [],
+    };
   const use = last.value - first.value - (last.adjustment - first.adjustment);
   const average = (use * DAY) / span;
-  return { average, none: null, flagCheck: average > 0 };
+  return { average, none: null, flagCheck: average > 0, readings };
 }
 
 /** The flag a new reading gets against the confirmed readings before it. */

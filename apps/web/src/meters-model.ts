@@ -142,7 +142,7 @@ export function numberInput(text: string): number | null {
 export function forecastAt(
   points: readonly Point[],
   at: number | string,
-): MeterForecast {
+): MeterForecast<Point> {
   return meterForecast(points, new Date(at));
 }
 
@@ -180,17 +180,11 @@ export function useForReading(points: readonly Point[], reading: Reading) {
   return point ? useBetween(before, point) : reading.value - before.value;
 }
 
-/** Confirmed readings in the chart's window, or null when `forecastAt` gives
- * no forecast for them now. */
+/** The readings the forecast measured, or null with no forecast. Every
+ * adjacent pair stays: a same-time step is under a day, so it draws no bar. */
 function chartPoints(history: MeterHistory, now: number) {
-  if (forecastAt(history.confirmed, now).average === null) return null;
-  const start = now - forecastWindow;
-  // Readings only: a reset carries across in `adjustment`. Every adjacent
-  // pair stays: a same-time step is under a day, so it draws no bar and never
-  // folds its use into the interval before it.
-  return history.confirmed.filter(
-    (p) => !p.reset && Date.parse(p.at) >= start && Date.parse(p.at) <= now,
-  );
+  const forecast = forecastAt(history.confirmed, now);
+  return forecast.average === null ? null : forecast.readings;
 }
 
 export function usageBars(

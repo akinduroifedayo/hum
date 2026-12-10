@@ -385,6 +385,7 @@ it("every web surface reads the forecast from the readings it holds and now, not
     average: null,
     none: "short_span",
     flagCheck: false,
+    readings: [],
   });
   const summary = { ...meter, recent_confirmed: held };
   assert.equal(flagPreview(summary, 9999, "2026-12-08T15:42:00.000Z"), null);
