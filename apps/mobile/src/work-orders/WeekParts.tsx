@@ -106,7 +106,7 @@ function BandRow({
   // wrapped for these words, this text size, this window and this row
   // width. Measured, so the value lines up with the label whatever the
   // text size.
-  const [indent, setIndent] = useState(0);
+  const [indent, setIndent] = useState<number>();
   const [labelEnd, setLabelEnd] = useState(0);
   const [measured, setMeasured] = useState<{ key: string; x: number }>();
   const [rowWidth, setRowWidth] = useState(0);
@@ -114,7 +114,9 @@ function BandRow({
   // Any change to the key remounts the value, so it lays out beside the
   // label again and reports a fresh onLayout even when its box is the same
   // (#806 verdict). Until then it stays hidden, never flashing at the right.
-  const ready = large || measured?.key === key;
+  // The label's inset is measured too, so a stacked value never shows at
+  // the row's edge before it moves past the icon (#806 verdict).
+  const ready = indent !== undefined && (large || measured?.key === key);
   // Beside the label, the value starts past the label's end; a value that
   // starts before it has wrapped onto its own line.
   const below =
@@ -152,7 +154,7 @@ function BandRow({
         key={key}
         style={[
           below
-            ? [styles.bandValueBelow, { paddingLeft: indent }]
+            ? [styles.bandValueBelow, { paddingLeft: indent ?? 0 }]
             : styles.bandValue,
           !ready && styles.unmeasured,
         ]}
