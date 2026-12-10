@@ -125,6 +125,18 @@ describe("audit page parsing", () => {
     assert.equal(parsed.entries[0]?.actorRole, null);
   });
 
+  it("keeps whose code a timer row carries, so it chips the work order code (#647)", () => {
+    const timer = {
+      ...entry,
+      table: "work_order_time",
+      code: "WO-0001",
+      codeTable: "work_order",
+    };
+    const parsed = parseAuditPage({ ...page, entries: [timer, entry] });
+    assert.equal(parsed.entries[0]?.codeTable, "work_order");
+    assert.equal("codeTable" in (parsed.entries[1] ?? {}), false);
+  });
+
   it("keeps the nameplate AI line, ledger summary and field marks (#178)", () => {
     const parsed = parseAuditPage({
       ...page,
