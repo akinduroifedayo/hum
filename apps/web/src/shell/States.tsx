@@ -6,6 +6,7 @@ import { plateScenes } from "@hum/session";
 import { type ReactNode, useEffect, useRef } from "react";
 import type { IconId } from "../shell-model.ts";
 import { statesCopy } from "../states-copy.ts";
+import { HumMark } from "./HumMark.tsx";
 import { Icon } from "./Icon.tsx";
 import { reconnectWatch } from "./reconnect.ts";
 
@@ -220,12 +221,14 @@ const machines = (
 
 /**
  * A wait over 2s: over the still skeleton, one Plate machine at a time,
- * crossfading every 1.2s (BRAND.md › Long-wait loader). The skeleton under
- * it carries the spoken status, so this is decoration only.
+ * crossfading every 1.2s under the still Hum tag (BRAND.md › Long-wait
+ * loader). The skeleton under it carries the spoken status, so this is
+ * decoration only.
  */
 export function LongWaitLoader() {
   return (
     <div className="state-long-wait" aria-hidden="true">
+      <HumMark height={24} />
       {machines.map(([light, dark]) => (
         <span key={light} className="state-machine">
           <img className="is-light" src={light} alt="" width={80} height={52} />

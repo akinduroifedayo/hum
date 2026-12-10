@@ -88,7 +88,14 @@ const held: AnswerState = { kind: "held", answer };
 const names = knownNames(
   knownNames(
     new Map(),
-    [{ person_id: gone, name: "Ola Gone", guest: false, roles: ["Technician"] }],
+    [
+      {
+        person_id: gone,
+        name: "Ola Gone",
+        guest: false,
+        roles: ["Technician"],
+      },
+    ],
     true,
   ),
   answer.people,
@@ -373,7 +380,7 @@ test("an Admin's Period answer that lands after a downgrade to Manager brings no
     /\.timeSheetPeople\([\s\S]*?RECOUNT_DELAY_MS\)/.exec(tsx)?.[0] ?? "";
   assert.match(stored, /const asAdmin = adminNow\.current/);
   assert.match(stored, /knownNames\(was, result\.value\.people, asAdmin\)/);
-  assert.match(stored, /answerToKeep\([\s\S]*?asAdmin\)/);
+  assert.match(stored, /answerToKeep\([\s\S]*?asAdmin,?\s*\)/);
   assert.match(tsx, /adminNow\.current = admin/);
 });
 

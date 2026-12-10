@@ -14,6 +14,15 @@ export const SEARCH_SETTLE_MS = 250;
 /** A first load longer than this hands the skeleton over to the long-wait loader. */
 export const LONG_WAIT_MS = 2000;
 
+/**
+ * How long the skeleton still has before the long-wait loader, for a count
+ * asked for at `askedAt`: the 2s runs from the request, never from the picker
+ * opening, so People opened 2.5s in shows the loader at once (0).
+ */
+export function longWaitLeft(askedAt: number, now: number): number {
+  return Math.max(0, LONG_WAIT_MS - (now - askedAt));
+}
+
 /** `everyone`, or the people picked by id, in pick order. */
 export type Picks = "everyone" | readonly string[];
 
@@ -103,31 +112,34 @@ export function heldAnswer(state: AnswerState): PeriodAnswer | null {
   return state.kind === "held" ? state.answer : null;
 }
 
-/** Remembers who people are, so picked rows keep a name with no answer held. */
-export function knownNames(
-  kept: ReadonlyMap<string, KnownPerson>,
-  people: readonly KnownPerson[],
-): Map<string, KnownPerson> {
-  const known = new Map(kept);
-  for (const person of people) known.set(person.person_id, person);
-  return known;
-}
-
-// Email search is an Admin's alone: once Admin access ends, the emails go.
+// Email search is an Admin's alone. Everything the dialog keeps passes
+// through the role at the moment it is kept: an answer asked for as Admin
+// that lands after a downgrade keeps no email, and a downgrade drops them.
 
 function withoutEmail<T extends { email?: string | null }>(person: T): T {
   const { email: _email, ...rest } = person;
   return rest as T;
 }
 
-export function forgetEmails(
-  names: ReadonlyMap<string, KnownPerson>,
+/**
+ * Remembers who people are, so picked rows keep a name with no answer held;
+ * with `admin` false (the role now), no one remembered keeps an email.
+ */
+export function knownNames(
+  kept: ReadonlyMap<string, KnownPerson>,
+  people: readonly KnownPerson[],
+  admin: boolean,
 ): Map<string, KnownPerson> {
-  return new Map([...names].map(([id, person]) => [id, withoutEmail(person)]));
+  const known = new Map(kept);
+  for (const person of people) known.set(person.person_id, person);
+  return admin
+    ? known
+    : new Map([...known].map(([id, person]) => [id, withoutEmail(person)]));
 }
 
-export function answerWithoutEmails(state: AnswerState): AnswerState {
-  return state.kind === "held"
+/** The answer as the dialog may keep it under the role now. */
+export function answerToKeep(state: AnswerState, admin: boolean): AnswerState {
+  return state.kind === "held" && !admin
     ? {
         kind: "held",
         answer: {

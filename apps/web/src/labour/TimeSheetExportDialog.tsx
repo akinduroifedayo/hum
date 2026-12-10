@@ -29,15 +29,14 @@ import type { TimeSheetSelection } from "../time-sheet-export-api.ts";
 import {
   type AnswerState,
   answerFor,
-  answerWithoutEmails,
+  answerToKeep,
   everyoneLabel,
   exportState,
   fieldSummary,
-  forgetEmails,
   heldAnswer,
   type KnownPerson,
   knownNames,
-  LONG_WAIT_MS,
+  longWaitLeft,
   type MenuState,
   matchesSpoken,
   menuSpoken,
@@ -72,16 +71,19 @@ function useSpoken(): [string, (words: string) => void] {
   return [said, say];
 }
 
-/** True once `on` has held for `ms` without a break. */
-function useAfter(on: boolean, ms: number): boolean {
-  const [after, setAfter] = useState(false);
+/**
+ * True once the count asked for at `askedAt` has waited past 2s; false with
+ * none. The clock is the request's, so a picker opened late catches up at once.
+ */
+function useLongWait(askedAt: number | null): boolean {
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    setAfter(false);
-    if (!on) return;
-    const timer = setTimeout(() => setAfter(true), ms);
+    if (askedAt === null) return;
+    const left = longWaitLeft(askedAt, Date.now());
+    const timer = setTimeout(() => setNow(Date.now()), left);
     return () => clearTimeout(timer);
-  }, [on, ms]);
-  return after;
+  }, [askedAt]);
+  return askedAt !== null && longWaitLeft(askedAt, now) === 0;
 }
 
 /** The longest of `options` that fits the field on one line, never clipped. */
@@ -195,6 +197,8 @@ interface PickerProps {
   online: boolean;
   /** Admin now: only an Admin's search matches email. */
   admin: boolean;
+  /** When the count now loading was asked for; null with none asked. */
+  askedAt: number | null;
   site: string;
   labelId: string;
   searchRef: RefObject<HTMLInputElement | null>;
@@ -212,6 +216,7 @@ function PeopleList({
   names,
   online,
   admin,
+  askedAt,
   site,
   labelId,
   searchRef,
@@ -230,7 +235,7 @@ function PeopleList({
   });
   const state = menuState({ online, answer, query, shown: rows.length });
   const footer = pickerFooter(picks);
-  const longWait = useAfter(state === "loading", LONG_WAIT_MS);
+  const longWait = useLongWait(state === "loading" ? askedAt : null);
   const [said, say] = useSpoken();
   const lastState = useRef<MenuState | null>(null);
 
@@ -477,10 +482,21 @@ export function TimeSheetExportDialog({
   useEffect(() => keep((was) => periodChanged(was, key)), [key]);
   const answer = answerFor(kept, key);
   const held = heldAnswer(answer);
-  const [names, setNames] = useState(() => knownNames(new Map(), data.people));
+  const [names, setNames] = useState(() =>
+    knownNames(new Map(), data.people, admin),
+  );
+  // The role now, for whatever an answer stores when it lands.
+  const adminNow = useRef(admin);
+  adminNow.current = admin;
+  // When the count now asked for began, keyed by its Period: the long wait
+  // runs from here, however late People opens.
+  const [askedAt, setAskedAt] = useState<{ key: string; at: number } | null>(
+    null,
+  );
   const asking = online && periodValid && answer.kind === "pending";
   useEffect(() => {
     if (!asking) return;
+    setAskedAt({ key, at: Date.now() });
     const controller = new AbortController();
     const wait = setTimeout(() => {
       void api
@@ -492,13 +508,19 @@ export function TimeSheetExportDialog({
             onRefused();
             return;
           }
+          // Kept under the role as it lands, not as it was asked for.
+          const asAdmin = adminNow.current;
           if (result.ok)
-            setNames((was) => knownNames(was, result.value.people));
+            setNames((was) => knownNames(was, result.value.people, asAdmin));
+          setAskedAt(null);
           keep({
             key,
-            state: result.ok
-              ? { kind: "held", answer: result.value }
-              : { kind: "failed" },
+            state: answerToKeep(
+              result.ok
+                ? { kind: "held", answer: result.value }
+                : { kind: "failed" },
+              asAdmin,
+            ),
           });
         });
     }, RECOUNT_DELAY_MS);
@@ -518,8 +540,8 @@ export function TimeSheetExportDialog({
   // Once Admin access ends, the emails held for Admin search go too.
   useEffect(() => {
     if (admin) return;
-    setNames(forgetEmails);
-    keep((was) => was && { ...was, state: answerWithoutEmails(was.state) });
+    setNames((was) => knownNames(was, [], false));
+    keep((was) => was && { ...was, state: answerToKeep(was.state, false) });
   }, [admin]);
 
   const state = exportState({
@@ -685,6 +707,7 @@ export function TimeSheetExportDialog({
     names,
     online,
     admin,
+    askedAt: askedAt?.key === key ? askedAt.at : null,
     site: siteName,
     labelId: peopleLabelId,
     searchRef,
