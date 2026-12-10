@@ -150,24 +150,15 @@ describe("when a gate may start", () => {
   test("#397 after its second FAIL, at 36fbc33 (the superseded gate): refused, a third round isn't allowed", () => {
     const pr = prAt(397, "2026-12-07T15:05:00Z");
     assert.ok(pr.head.startsWith("36fbc33"));
-    assert.equal(
-      startProblem({ kind: "full", head: pr.head, pr }),
-      ROUND_CAP,
-    );
+    assert.equal(startProblem({ kind: "full", head: pr.head, pr }), ROUND_CAP);
     assert.match(ROUND_CAP, /third verifier round isn't allowed/);
     assert.match(ROUND_CAP, /product lead/);
   });
 
   test("#430 after its third FAIL: refused for docs and full gates alike", () => {
     const pr = prAt(430, "2026-12-07T16:22:00Z");
-    assert.equal(
-      startProblem({ kind: "full", head: pr.head, pr }),
-      ROUND_CAP,
-    );
-    assert.equal(
-      startProblem({ kind: "docs", head: pr.head, pr }),
-      ROUND_CAP,
-    );
+    assert.equal(startProblem({ kind: "full", head: pr.head, pr }), ROUND_CAP);
+    assert.equal(startProblem({ kind: "docs", head: pr.head, pr }), ROUND_CAP);
   });
 
   test("a premise note no longer reopens a capped PR", () => {
@@ -201,9 +192,18 @@ describe("when a gate may start", () => {
   test("one FAIL then a PASS at the fixed head starts; a FAIL posted twice for one head counts as one round", () => {
     const fixed = "b".repeat(40);
     const comments = [
-      { createdAt: "2026-12-09T10:00:00Z", body: "FAIL · aaaaaaa · gpt-6.2-sol medium" },
-      { createdAt: "2026-12-09T10:01:00Z", body: "FAIL · aaaaaaa · gpt-6.2-sol medium (reposted)" },
-      { createdAt: "2026-12-09T11:00:00Z", body: `PASS · ${fixed.slice(0, 7)} · gpt-6.2-sol medium` },
+      {
+        createdAt: "2026-12-09T10:00:00Z",
+        body: "FAIL · aaaaaaa · gpt-6.2-sol medium",
+      },
+      {
+        createdAt: "2026-12-09T10:01:00Z",
+        body: "FAIL · aaaaaaa · gpt-6.2-sol medium (reposted)",
+      },
+      {
+        createdAt: "2026-12-09T11:00:00Z",
+        body: `PASS · ${fixed.slice(0, 7)} · gpt-6.2-sol medium`,
+      },
     ];
     const pr = { head: fixed, comments };
     assert.equal(startProblem({ kind: "full", head: fixed, pr }), null);
@@ -211,7 +211,10 @@ describe("when a gate may start", () => {
       head: fixed,
       comments: [
         ...comments.slice(0, 1),
-        { createdAt: "2026-12-09T10:30:00Z", body: "FAIL · ccccccc · gpt-6.2-sol medium" },
+        {
+          createdAt: "2026-12-09T10:30:00Z",
+          body: "FAIL · ccccccc · gpt-6.2-sol medium",
+        },
         comments[2],
       ],
     };

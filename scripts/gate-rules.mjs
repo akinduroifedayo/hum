@@ -6,6 +6,7 @@
 // - markdownTests: the test files that read Markdown, found from the source, so
 //   nobody keeps that list by hand.
 // - startProblem: why a gate must not start on this head yet, or null.
+// - mergeProblem: why scripts/merge.mjs must not merge this head yet, or null.
 
 /** Docs-only files: Markdown (AGENTS.md › Every PR › 2, Ife, 2026-12-06). */
 export function isDocsFile(file) {
@@ -89,53 +90,40 @@ export function parseVerdict(body) {
   return { verdict, sha: sha[0] };
 }
 
-/**
- * A premise note (poteto-mode's Attack the Premise): first line starts with
- * `Premise:`, and the comment has a `Test:` line (how the premise was tested
- * directly) and a `Seat:` line (the builder seat and effort for the next fix).
- */
-export function isPremiseNote(body) {
-  return (
-    /^premise:/i.test(firstLine(body)) &&
-    /^\W*test:/im.test(body) &&
-    /^\W*seat:/im.test(body)
-  );
-}
-
 const sameCommit = (a, b) => a.startsWith(b) || b.startsWith(a);
 
-export const PREMISE_FIX = `Two or more fixes on this PR failed independent verification. poteto-mode's Attack the Premise applies before another fix or gate: write down the premise the failed fixes share and test it directly, then follow the Bug-fix playbook (reproduce, binary-search the cause with evidence, architect across a function boundary, failing test first) with a fresh worker one effort step higher on the model sheet. Record it as a PR comment:
-  Premise: <what every failed fix assumed>
-  Test: <how you tested that assumption directly, and the result>
-  Seat: <builder route, model and effort for the next fix>
-Post a new one after each further FAIL.`;
+/** Most independent FAIL rounds a PR may have (AGENTS.md › Every PR › 3). */
+export const MAX_FAIL_ROUNDS = 2;
 
-/**
- * Why the gate must not start, or null.
- * - pr: { head, comments: [{ body, createdAt }] }, or null for the main gate.
- * - samePatch(sha): true when `sha`'s patch equals this head's (Shipping step 3).
- */
-export function startProblem({ kind, head, pr, samePatch = () => false }) {
-  if (!pr) return null;
-  if (!sameCommit(pr.head, head)) {
-    return `The PR's head is ${pr.head.slice(0, 12)} but this checkout is ${head.slice(0, 12)}. Gate the head that will land: check out the PR's head, or push this commit first.`;
-  }
-  const comments = [...pr.comments].sort((a, b) =>
-    a.createdAt.localeCompare(b.createdAt),
-  );
-  const verdicts = comments
+export const ROUND_CAP = `This PR has had ${MAX_FAIL_ROUNDS} independent FAIL verdicts, so a third verifier round isn't allowed (AGENTS.md › Every PR › 3). Stop fix rounds: hand the PR and its open findings to the product lead, who decides what happens next.`;
+
+const byTime = (comments) =>
+  [...comments].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+function verdictsOf(comments) {
+  return byTime(comments)
     .map((c) => ({ ...c, parsed: parseVerdict(c.body) }))
     .filter((c) => c.parsed);
-  const fails = verdicts.filter((v) => v.parsed.verdict === "FAIL");
-  if (fails.length >= 2) {
-    const lastFail = fails.at(-1).createdAt;
-    const noted = comments.some(
-      (c) => c.createdAt > lastFail && isPremiseNote(c.body),
-    );
-    if (!noted) return PREMISE_FIX;
+}
+
+/** The FAIL rounds: distinct commits with a FAIL verdict (a repost is one round). */
+export function failRounds(comments) {
+  const rounds = [];
+  for (const v of verdictsOf(comments)) {
+    if (v.parsed.verdict !== "FAIL") continue;
+    if (!rounds.some((sha) => sameCommit(sha, v.parsed.sha)))
+      rounds.push(v.parsed.sha);
   }
-  if (kind === "docs") return null;
-  const atHead = verdicts.filter(
+  return rounds;
+}
+
+/**
+ * Why `head` lacks an independent PASS, or null: the latest verdict naming
+ * it (or its patch) is PASS/PASS+NOTES, or the owner marked it wording-only
+ * and no verdict names it.
+ */
+export function verdictProblem({ head, comments, samePatch = () => false }) {
+  const atHead = verdictsOf(comments).filter(
     (v) => sameCommit(v.parsed.sha, head) || samePatch(v.parsed.sha),
   );
   const latest = atHead.at(-1);
@@ -147,8 +135,69 @@ export function startProblem({ kind, head, pr, samePatch = () => false }) {
     return /^wording-only\b/i.test(line) && sha && sameCommit(sha[0], head);
   });
   if (wordingOnly && !latest) return null;
-  if (latest?.parsed.verdict !== "PASS") {
-    return `No independent PASS or PASS+NOTES names ${head.slice(0, 12)}${latest ? " (its latest verdict is FAIL)" : ""}. The full gate runs only on a head that will land: get the verifier's verdict on this head first, posted with the first line \`PASS · ${head.slice(0, 7)}\` (or PASS+NOTES / FAIL), then gate it.`;
+  if (latest?.parsed.verdict === "PASS") return null;
+  return `No independent PASS or PASS+NOTES names ${head.slice(0, 12)}${latest ? " (its latest verdict is FAIL)" : ""}.`;
+}
+
+/**
+ * Why the gate must not start, or null.
+ * - pr: { head, comments: [{ body, createdAt }] }, or null for the main gate.
+ * - samePatch(sha): true when `sha`'s patch equals this head's (Shipping step 3).
+ */
+export function startProblem({ kind, head, pr, samePatch = () => false }) {
+  if (!pr) return null;
+  if (!sameCommit(pr.head, head)) {
+    return `The PR's head is ${pr.head.slice(0, 12)} but this checkout is ${head.slice(0, 12)}. Gate the head that will land: check out the PR's head, or push this commit first.`;
   }
+  if (failRounds(pr.comments).length >= MAX_FAIL_ROUNDS) return ROUND_CAP;
+  if (kind === "docs") return null;
+  const missing = verdictProblem({ head, comments: pr.comments, samePatch });
+  if (missing) {
+    return `${missing} The full gate runs only on a head that will land: get the verifier's verdict on this head first, posted with the first line \`PASS · ${head.slice(0, 7)}\` (or PASS+NOTES / FAIL), then gate it.`;
+  }
+  return null;
+}
+
+/** The latest `**Gate PASS|FAIL** · <sha>` comment naming the full head: "PASS", "FAIL" or null. */
+export function gateAtHead({ head, comments }) {
+  const gate = new RegExp(
+    `^(?:\\*\\*)?Gate (PASS|FAIL)(?:\\*\\*)?[ \\t]+·[ \\t]+\`?${head}\`?(?=\\s|$)`,
+  );
+  return (
+    byTime(comments)
+      .map((c) => c.body.match(gate)?.[1] ?? null)
+      .filter(Boolean)
+      .at(-1) ?? null
+  );
+}
+
+/** A `Fix for red · <sha>` comment naming the red main `sha` (7+ characters). */
+export function marksFixForRed({ sha, comments }) {
+  return comments.some((c) => {
+    const m = firstLine(c.body).match(
+      /^fix for red\s+·\s+`?([0-9a-f]{7,40})`?/i,
+    );
+    return m && sha.startsWith(m[1]);
+  });
+}
+
+/**
+ * Why scripts/merge.mjs must not merge, or null.
+ * - pr: { head, comments }; red: the main-red.json flag ({ sha, culprit }) or null.
+ */
+export function mergeProblem({ pr, red, samePatch = () => false }) {
+  const { head, comments } = pr;
+  if (red && !marksFixForRed({ sha: red.sha, comments })) {
+    const culprit = red.culprit
+      ? `, culprit ${red.culprit.pr ? `#${red.culprit.pr}` : red.culprit.sha.slice(0, 7)}`
+      : "";
+    return `main is red since ${red.sha.slice(0, 12)} (Post-merge main gate FAIL${culprit}). Only the fix for red merges: post \`Fix for red · ${red.sha}\` on that PR, then merge it here.`;
+  }
+  const missing = verdictProblem({ head, comments, samePatch });
+  if (missing)
+    return `${missing} Merging needs a PASS verdict on the PR's head.`;
+  const gate = gateAtHead({ head, comments });
+  if (gate !== "PASS")
+    return `No Gate PASS names ${head}${gate ? " (its latest Gate verdict is FAIL)" : ""}. Run \`node scripts/gate.mjs --post\` on the head first.`;
   return null;
 }

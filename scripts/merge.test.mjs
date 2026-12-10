@@ -17,14 +17,18 @@ const redSha = "c4b0672d52ab06108fa28355d799f6d035332d21";
 const gatePass = `**Gate PASS** · \`${head}\` · full: ran it. Exit 0.`;
 const verdictPass = `PASS · ${head.slice(0, 7)} · gpt-6.2-sol medium (Codex credits)`;
 
-function setup(t, { comments = [gatePass, verdictPass], red = null, mergeFails = false } = {}) {
+function setup(
+  t,
+  { comments = [gatePass, verdictPass], red = null, mergeFails = false } = {},
+) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hum-merge-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const bin = path.join(dir, "bin");
   const locks = path.join(dir, "locks");
   fs.mkdirSync(bin);
   fs.mkdirSync(locks);
-  if (red) fs.writeFileSync(path.join(locks, "main-red.json"), JSON.stringify(red));
+  if (red)
+    fs.writeFileSync(path.join(locks, "main-red.json"), JSON.stringify(red));
   const log = path.join(dir, "log.jsonl");
   const view = {
     number: 801,
@@ -96,7 +100,8 @@ test("a PR with a Gate PASS and a PASS verdict on its head merges at that head a
 });
 
 test("no Gate PASS on the head: refused, nothing merged", (t) => {
-  const old = "**Gate PASS** · `1111111111111111111111111111111111111111` · full: ran it. Exit 0.";
+  const old =
+    "**Gate PASS** · `1111111111111111111111111111111111111111` · full: ran it. Exit 0.";
   for (const comments of [[verdictPass], [old, verdictPass]]) {
     const s = setup(t, { comments });
     const r = s.run();
@@ -148,7 +153,11 @@ test("a red main refuses every merge that isn't marked as its fix", (t) => {
 
   const other = setup(t, {
     red,
-    comments: [gatePass, verdictPass, "Fix for red · 577945103ccbd6ac80cabe8a422c6129dd973e5c"],
+    comments: [
+      gatePass,
+      verdictPass,
+      "Fix for red · 577945103ccbd6ac80cabe8a422c6129dd973e5c",
+    ],
   });
   assert.equal(other.run().status, 1);
   assert.deepEqual(other.merged(), []);
@@ -158,7 +167,11 @@ test("the fix for red merges once it names the red main and has both PASSes", (t
   const red = { sha: redSha, culprit: null };
   const s = setup(t, {
     red,
-    comments: [`Fix for red · ${redSha.slice(0, 7)}: restores the seed`, gatePass, verdictPass],
+    comments: [
+      `Fix for red · ${redSha.slice(0, 7)}: restores the seed`,
+      gatePass,
+      verdictPass,
+    ],
   });
   const r = s.run();
   assert.equal(r.status, 0, r.output);

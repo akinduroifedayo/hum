@@ -40,7 +40,10 @@ const readHolder = (root, name = "device") =>
 
 function writeLock(root, record, name = "device") {
   fs.mkdirSync(path.join(root, name), { recursive: true });
-  fs.writeFileSync(path.join(root, name, "holder.json"), JSON.stringify(record));
+  fs.writeFileSync(
+    path.join(root, name, "holder.json"),
+    JSON.stringify(record),
+  );
 }
 
 function deadPid() {
@@ -225,7 +228,11 @@ test("status shows free locks, holder details and matching JSON", async (t) => {
     staleMin: 60,
     stale: false,
   });
-  assert.deepEqual(json[1], { name: "main-gate", state: "free", staleMin: 180 });
+  assert.deepEqual(json[1], {
+    name: "main-gate",
+    state: "free",
+    staleMin: 180,
+  });
 });
 
 test("the same holder acquiring again succeeds and refreshes acquiredAt", async (t) => {

@@ -147,7 +147,9 @@ function world(t) {
     JSON.parse(fs.readFileSync(path.join(locks, "main-gate.json"), "utf8"));
   const redPath = path.join(locks, "main-red.json");
   const red = () =>
-    fs.existsSync(redPath) ? JSON.parse(fs.readFileSync(redPath, "utf8")) : null;
+    fs.existsSync(redPath)
+      ? JSON.parse(fs.readFileSync(redPath, "utf8"))
+      : null;
   return { dir, locks, repo, merge, first, run, rows, clearLog, state, red };
 }
 
@@ -164,7 +166,9 @@ describe("batched main gates", () => {
     assert.equal(posted.length, 1);
     assert.equal(posted[0].comment, 1);
     assert.ok(
-      posted[0].body.startsWith(`**Post-merge main gate PASS** · \`${w.first}\``),
+      posted[0].body.startsWith(
+        `**Post-merge main gate PASS** · \`${w.first}\``,
+      ),
       posted[0].body,
     );
     assert.equal(w.state().sha, w.first);
@@ -283,7 +287,9 @@ describe("batched main gates", () => {
     );
     assert.match(receipts[0].body, /pnpm test exited 1/);
     assert.match(receipts[0].body, new RegExp(`Fix for red · ${top}`));
-    const culprit = posted.filter((c) => c.body.startsWith("**Red main culprit**"));
+    const culprit = posted.filter((c) =>
+      c.body.startsWith("**Red main culprit**"),
+    );
     assert.equal(culprit.length, 1);
     assert.equal(culprit[0].comment, 3);
     assert.ok(culprit[0].body.includes(bad));
@@ -387,7 +393,10 @@ describe("main gate rules", () => {
         return shas.indexOf(sha) < bad;
       });
       assert.equal(result.culprit, shas[bad], `bad at ${bad}`);
-      assert.ok(!asked.includes(shas.at(-1)), "the batch's head already failed");
+      assert.ok(
+        !asked.includes(shas.at(-1)),
+        "the batch's head already failed",
+      );
       assert.ok(asked.length <= 3, `${asked.length} gates for 6 merges`);
       assert.deepEqual(
         result.gated.map((g) => g.sha),
