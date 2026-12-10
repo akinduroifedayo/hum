@@ -40,7 +40,9 @@ import {
   rowMeta,
 } from "../people-model.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed } from "../shell/States.tsx";
 import { copy, type Layout } from "../shell-model.ts";
+import { statesCopy } from "../states-copy.ts";
 import { type AddOutcome, AddPerson, PersonAdded } from "./AddPerson.tsx";
 import {
   AccessPill,
@@ -569,32 +571,16 @@ export function PeoplePage({
   if (tab === "roles") body = <RolesMatrix />;
   else if (list.kind === "failed")
     body = (
-      <div className="sites-failed">
-        <SheetNote
-          tone="neutral"
-          icon={list.failure.error === "no_connection" ? "wifi-off" : undefined}
-          title={
-            list.failure.error === "no_connection"
-              ? peopleCopy.offlineTitle
-              : authCopy.serverErrorTitle
-          }
-          body={
-            list.failure.error === "no_connection"
-              ? peopleCopy.loadNoConnection
-              : authCopy.serverErrorBody
-          }
-        />
-        <button
-          type="button"
-          className="hum-btn hum-btn--secondary"
-          onClick={() => {
-            setList({ kind: "loading" });
-            load();
-          }}
-        >
-          {peopleCopy.tryAgain}
-        </button>
-      </div>
+      <LoadFailed
+        className="sites-failed"
+        title={online ? peopleCopy.loadFailedTitle : peopleCopy.offlineTitle}
+        body={online ? statesCopy.serverBody : peopleCopy.loadNoConnection}
+        offline={!online}
+        onRetry={() => {
+          setList({ kind: "loading" });
+          load();
+        }}
+      />
     );
   else if (list.kind === "loading") body = <PersonSkeleton />;
   else if (shown?.kind === "add" && online)

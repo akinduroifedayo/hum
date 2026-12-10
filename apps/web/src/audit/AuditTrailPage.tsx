@@ -50,6 +50,7 @@ import {
 import type { KeyValueStore } from "../device.ts";
 import { peopleCopy } from "../people-copy.ts";
 import { Icon } from "../shell/Icon.tsx";
+import { LoadFailed } from "../shell/States.tsx";
 import type { IconId, Layout } from "../shell-model.ts";
 import { sitesCopy } from "../sites-copy.ts";
 import {
@@ -785,23 +786,13 @@ export function AuditTrailPage({
           </fieldset>
 
           {state.status === "failed" ? (
-            <div className="audit-state" role="alert">
-              <p className="audit-state-title">
-                {online ? words.failedLoadTitle : words.offlineTitle}
-              </p>
-              <p className="audit-state-body">
-                {online ? words.failedLoadBody : words.offlineNothing}
-              </p>
-              {online ? (
-                <button
-                  type="button"
-                  className="hum-btn hum-btn--secondary"
-                  onClick={trail.reload}
-                >
-                  {words.tryAgain}
-                </button>
-              ) : null}
-            </div>
+            <LoadFailed
+              className="audit-state"
+              title={online ? words.failedLoadTitle : words.offlineTitle}
+              body={online ? words.failedLoadBody : words.offlineNothing}
+              offline={!online}
+              onRetry={trail.reload}
+            />
           ) : state.status === "loaded" && state.entries.length === 0 ? (
             <div className="audit-state">
               <p className="audit-state-title">{empty.title}</p>
