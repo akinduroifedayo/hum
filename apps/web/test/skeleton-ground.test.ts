@@ -89,11 +89,14 @@ const HALO = "box-shadow:\\s*0 0 0 var\\(--space-unit\\) var\\(--bg-sheet\\)";
 function darkHalo(file: string, selector: string): [string, RegExp][] {
   const sel = escapeRe(selector).replace(/ /g, "\\s+");
   return [
-    [file, new RegExp(`\\[data-theme="dark"\\]\\s+${sel}\\s*\\{[^}]*?${HALO}`)],
+    [
+      file,
+      new RegExp(`\\[data-theme="dark"\\]\\s+${sel}[^{]*\\{[^}]*?${HALO}`),
+    ],
     [
       file,
       new RegExp(
-        `@media \\(prefers-color-scheme: dark\\) \\{\\s*:root:not\\(\\[data-theme="light"\\]\\)\\s+${sel}\\s*\\{[^}]*?${HALO}`,
+        `@media \\(prefers-color-scheme: dark\\) \\{\\s*:root:not\\(\\[data-theme="light"\\]\\)\\s+${sel}[^{]*\\{[^}]*?${HALO}`,
       ),
     ],
   ];
@@ -525,6 +528,22 @@ describe("Web skeleton fills read --bg-skeleton (#796)", () => {
       );
       assert.deepEqual(bare, [], `${file}: ${selector} has an unscoped halo`);
     }
+  });
+
+  it("the landed halo does not drop while the request view tint fades", () => {
+    const css = read("comments/comments.css");
+    for (const host of [".rv-page", ".rv-side"]) {
+      const sel = escapeRe(`${host} .comment-photo-placeholder`);
+      assert.match(css, new RegExp(`\\[data-theme="dark"\\]\\s+${sel}[\\s,]`));
+      assert.match(
+        css,
+        new RegExp(`:root:not\\(\\[data-theme="light"\\]\\)\\s+${sel}[\\s,]`),
+      );
+    }
+    assert.match(
+      read("request-view.css"),
+      /\.rv-side \.comment-row \{\s*transition: background-color/,
+    );
   });
 
   it("skeletons are static: no rule animates a placeholder", () => {
