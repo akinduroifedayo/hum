@@ -115,8 +115,9 @@ export function WorkOrderDocumentsEntry({
   const [refusal, setRefusal] = useState<
     (ApprovalProblem & { route: Route }) | null
   >(null);
-  // The route visit whose list load last settled, tagged when the load
-  // started: a document's title comes from the list (#754).
+  // The route visit a list load settled: every visit here reads the one
+  // list, so a load settles the visit on top as it lands, or the visit it
+  // was started for (#754).
   const [settledFor, setSettledFor] = useState<Route | null>(null);
   const request = useRef(0);
   const online = access?.online ?? false;
@@ -125,12 +126,11 @@ export function WorkOrderDocumentsEntry({
   const routeNow = useRef(route);
   routeNow.current = route;
 
-  /** Loads the list for `visit`, by default the route on top as it starts. */
+  /** Loads the list for `visit`, by default the route on top as it lands. */
   const refresh = useCallback(
     async (visit?: Route) => {
-      const tag = visit ?? routeNow.current ?? null;
       if (!api || !online) {
-        setSettledFor(tag);
+        setSettledFor(visit ?? routeNow.current ?? null);
         return;
       }
       const sequence = ++request.current;
@@ -142,7 +142,7 @@ export function WorkOrderDocumentsEntry({
         setAnswer(result.value);
         setFailed(false);
       } else setFailed(true);
-      setSettledFor(tag);
+      setSettledFor(visit ?? routeNow.current ?? null);
     },
     [api, online, workOrderId],
   );
@@ -157,10 +157,14 @@ export function WorkOrderDocumentsEntry({
   const list = listToRead({ online, failed, answer, saved });
   const row = list && route && "id" in route ? findRow(list, route.id) : null;
   // TalkBack's focus on the title once per route visit (#754): at once when
-  // the heading is final, or once a list load after arrival settles.
+  // the heading is final, or once the list load running at arrival settles.
+  // A visit with no load running has nothing to wait for.
   const arrival = useArrivalFocus(
     route,
-    route?.kind === "document" && row === null && online,
+    online &&
+      loading &&
+      ((route?.kind === "document" && row === null) ||
+        (route?.kind === "list" && list === null)),
     settledFor,
   );
 
@@ -200,7 +204,11 @@ export function WorkOrderDocumentsEntry({
             : documentCopy.loadFailed)
         );
       default:
-        return copy.entry;
+        // The list's state title once its visit ends with nothing to show:
+        // offline with nothing saved, or its load failed (#754, #722).
+        return at === route && !list && !arrival.pending
+          ? documentCopy.listFailed
+          : copy.entry;
     }
   }
 
@@ -261,8 +269,21 @@ export function WorkOrderDocumentsEntry({
     if (!row || !list)
       return problem ? (
         <DocumentProblem text={problem.text} />
-      ) : (
+      ) : !online ? (
         <DocumentProblem text={documentCopy.connection} offline />
+      ) : arrival.pending ? (
+        <SkeletonBars
+          shape="document"
+          label={t(
+            "mobile.documents.WorkOrderDocuments.RowScreen.accessibilityLabel",
+          )}
+        />
+      ) : (
+        // Online and the list settled without this row: a failed load.
+        <DocumentProblem
+          text={t("mobile.documents.WorkOrderDocuments.RowScreen.text")}
+          retry={() => refresh(route)}
+        />
       );
     if (route.kind === "document")
       return (
