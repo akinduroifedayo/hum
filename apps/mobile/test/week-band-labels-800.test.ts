@@ -4,7 +4,7 @@ import { nativeType } from "@hum/tokens";
 import { largeTextScale } from "../src/shell/layout.ts";
 import type { SyncState } from "../src/shell/sync.ts";
 import { type Drawn, mount } from "./render-bar.ts";
-import { advance, frame } from "./yoga-style.ts";
+import { advance, flat, frame, type Style } from "./yoga-style.ts";
 
 // #800: the locked week's band on phones, rendered as shipped and laid out
 // by Yoga with WeekParts' own stylesheet. DESIGN.md Draft week and locked
@@ -22,24 +22,34 @@ const LABELS = [COPY.compliance, COPY.breakIn, COPY.baseline];
 const SYNCED: SyncState = { kind: "synced" } as SyncState;
 
 /** The band from the #505 capture: Priya's locked week. */
-const band = (baseline: string) => ({
+const band = (
+  baseline: string,
+  breakInQualifier = "done outside the baseline",
+) => ({
   compliance: { kind: "ratio", value: "0%", qualifier: "0 of 3 done" },
-  breakIn: {
-    value: "1 · 2 h",
-    qualifier: "done outside the baseline",
-    zero: false,
-  },
+  breakIn: { value: "1 · 2 h", qualifier: breakInQualifier, zero: false },
   baseline,
 });
+/** A break-in caption too long to sit beside its label at standard text. */
+const LONG_BREAK_IN =
+  "done outside the baseline, across Crew A, Crew B and the night shift";
 const LONG = "Baseline 2 · Locked Wed 9 Dec 22:32 by Priya Nair";
 const SHORT = "Baseline 2";
 
-function draw(width: number, fontScale: number, baseline: string): Drawn {
+function draw(
+  width: number,
+  fontScale: number,
+  baseline: string,
+  breakInQualifier?: string,
+): Drawn {
   const world = { platform: "ios" as const, fontScale, width, sync: SYNCED };
   const drawn = mount(world, "work-orders/WeekParts.tsx", "WeekBandGroup", {
     weekCopy: COPY,
     t: (key: string) => key,
-  }).show(() => ({ band: band(baseline), onOpenChanges: () => {} }));
+  }).show(() => ({
+    band: band(baseline, breakInQualifier),
+    onOpenChanges: () => {},
+  }));
   return drawn.at(-1) as Drawn;
 }
 
@@ -96,6 +106,35 @@ describe("the locked band's labels on phones (#800)", () => {
           value.y >= label.y + label.height - 0.5,
           `${width}pt ×${scale}: value at y=${value.y}, label ends ${label.y + label.height}`,
         );
+      }
+  });
+
+  // Ink's #800 call: one reflow at every size. A value that doesn't fit
+  // goes under its label at the label's left edge (after the icon) and
+  // reads left-aligned; it never floats at the right edge.
+  it("starts a wrapped value at its label's left edge, after the icon", () => {
+    const align = (p: Drawn["parts"][number]) =>
+      (flat(...[p.props.style].flat()) as Style).textAlign ?? "auto";
+    for (const width of WIDTHS)
+      for (const scale of [1, 1.18, largeTextScale, 2]) {
+        const d = draw(width, scale, LONG, LONG_BREAK_IN);
+        for (const [label, parts] of [
+          [COPY.baseline, [LONG]],
+          [COPY.breakIn, ["1 · 2 h", LONG_BREAK_IN]],
+        ] as const) {
+          const l = frame(textOf(d, label).node);
+          for (const words of parts) {
+            const part = textOf(d, words);
+            const v = frame(part.node);
+            const at = `${label} / "${words}" at ${width}pt ×${scale}`;
+            assert.ok(v.y >= l.y + l.height - 0.5, `${at}: below the label`);
+            assert.ok(
+              Math.abs(v.x - l.x) < 0.5,
+              `${at}: x=${v.x}, label x=${l.x}`,
+            );
+            assert.notEqual(align(part), "right", `${at}: left-aligned`);
+          }
+        }
       }
   });
 
