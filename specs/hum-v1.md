@@ -372,7 +372,7 @@ Settled on 2026-12-02 while writing the foundation tickets. Items marked "Ife's 
    - **Signing out with changes queued:** the changes stay on the device, tied to the person who made them, and upload the next time that person signs in on that device. Another person who signs in on the same device does not see them and cannot send or discard them. Nothing is discarded by signing out.
    - **Self-host server address:** an invite link carries the server's address and opens the phone app with it filled in. A person without a link types the address once on the first sign-in screen; the cloud address is the default.
    - **First run** (create the organisation, the first admin and the first site) works on web and on the phone.
-   - **Organisation name on the sign-in screen:** shown when the person arrives from an invite link or the device has signed in before. It is never looked up from a typed email; a Hum Cloud front-door link from the person's inbox counts as arriving from a link (`specs/hum-cloud.md` scope item 7).
+   - **Organisation name on the sign-in screen:** shown when the person arrives from an invite link or the device has signed in before. It is never looked up from a typed email. A Hum Cloud front-door link (`specs/hum-cloud.md` scope item 7) is not an invite link, so on a fresh device the title stays generic (`DESIGN.md`, Organisation name in the title).
 9. **Flag equipment that is not in Hum.** (Ife's pick, 2026-12-02: "add the flag".) A Technician or Team lead cannot add assets, so they, and every role above them, can flag equipment they find that has no record. A Requester and a Viewer cannot.
    - **What a flag holds:** a name in the person's own words and the location it is in (both required), plus a photo, a note and the asset it was found on or near (optional; filled in when the flag is raised from an asset's page). When the flag is added as an asset, that asset is offered as its parent. It works with no signal.
    - **A flag is not an asset.** It has no code, no QR label and no history, and work orders, PMs and parts cannot be put on it.
@@ -675,8 +675,8 @@ Decided with Ife on 2026-12-02 (map ticket on AI behaviours and approval rules).
 - **Trial.** 30 days, no card. The price shows before sign-up. The 30 days start when the workspace is ready, not at sign-up.
 - **Standard pilot price.** $59 per site per month for up to 10 working users (rule 7 says who counts). One band; the band sizes in rule 7 are set after the pilot.
 - **An 11th working user.** During the pilot, the site talks to us and we agree terms case by case. No automatic block, no automatic charge.
-- **Day 30 without payment.** The workspace turns read-only for 14 days. Everyone can still read it and export everything. After the 14 days, the workspace and its data are deleted, only after a written warning to the owner. Paying at any point before deletion restores the same workspace as it was.
-- **Phone work at expiry.** During the 14 read-only days, Hum still accepts changes that phones made before the trial ended and had not yet synced, so no closeout is lost. Nobody can start new work.
+- **Day 30 without payment.** The workspace turns read-only for 14 days. Everyone can still read it and export what they could before (site access and the labour-cost rule still apply). After the 14 days, the workspace and its data are deleted, only after a written warning to the owner. Paying at any point before deletion restores the same workspace as it was.
+- **Phone work at expiry.** During the 14 read-only days, Hum still accepts changes that phones made before the trial ended and had not yet synced, so no closeout is lost: changes to existing work, and work orders or requests the phone created before expiry by its own clock. Anything a phone creates after expiry is refused with a clear message. Nobody can start new work (Ife, 2026-12-09, `specs/hum-cloud.md` scope item 13).
 - **Basic view across paid sites.** A Standard account with two or more paid sites sees open and overdue work by site on one screen. Roll-up reports, site groups, scheduled reports and comparisons across sites stay in Enterprise, or in a later add-on if the pilot shows people will pay for them alone.
 
 **Acceptance criteria for the hosted pilot.** Each is checked by the product lead before any site enrolls.
@@ -768,7 +768,7 @@ Commercial targets are deferred with distribution.
 - Desktop apps.
 - Billing customers for service work, floor-plan maps of locations, white-labelling, drawn signatures, and right-to-left interface languages. Atlas has some of these; plant maintenance teams don't need them for V1, and sign-off by name and time covers the signature (WO rule 22). (Decided 2026-12-07.)
 - Outreach, interviews, or anything posted publicly by the team. The one planned exception is Ife's own posts of Launch 1 (see "Launch 1 and Launch 2").
-- Any real employer's systems, data and vendors, entirely.
+- Any real employer's systems, data and vendors, entirely. The one exception: Hum Cloud pilot companies' own data in their own hosted copy (`specs/hum-cloud.md` Exceptions, `AGENTS.md`), never in the repo, tests or staging.
 
 ## Pre-launch gates
 
