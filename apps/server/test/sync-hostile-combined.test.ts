@@ -395,6 +395,23 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
       )
     ).rows.map((r) => [r.work_order_id, Number(r.n)]),
   );
+  // What every phone last pulled: the start of the expected state.
+  const pulled = new Map(
+    (
+      await h.pool.query<{
+        id: string;
+        status: WorkOrderStatus;
+        title: string;
+        estimated_hours: string | null;
+        scheduled_day: string | null;
+      }>(
+        `SELECT id, status, title, estimated_hours::text,
+                scheduled_day::text FROM work_order WHERE id = ANY($1)`,
+        [seeded_],
+      )
+    ).rows.map((r) => [r.id, r]),
+  );
+  assert.equal(pulled.size, seeded_.length);
 
   // Meanwhile on the web: a Planner edits fields the phones will also edit,
   // and cancels a work order the phones keep logging work on.
@@ -495,15 +512,14 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         const field =
           value?.field ?? pick(["title", "estimated_hours"] as const);
         const tag = value?.tag ?? `${n}`;
+        // Each phone writes from its own range, never the seed's 2 or the
+        // web's 9, so two authors never send the same value (checked below).
         const made = editWorkOrder(
           p.device.store,
           id,
           field === "title"
             ? { title: `${order.title.split(" ·")[0]} · ${p.name} ${tag}` }
-            : {
-                estimated_hours:
-                  p.name === "planner-a" ? 1 + (n % 4) : 5 + (n % 3),
-              },
+            : { estimated_hours: 11 + phones.indexOf(p) * 10 + (n % 5) },
         );
         assert.ok(made.ok);
         return queued(p, kind, id, id);
@@ -512,7 +528,9 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         const id = pick(editPool);
         assert.ok(id);
         const made = planWorkOrder(p.device.store, id, {
-          scheduled_day: day(1 + Math.floor(random() * 10)),
+          scheduled_day: day(
+            1 + phones.indexOf(p) * 10 + Math.floor(random() * 10),
+          ),
         });
         if (!made.ok) return null;
         return queued(p, kind, id, id);
@@ -709,6 +727,33 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     ACTIONS,
     "every offline action is kept on its phone",
   );
+  // The script never has two authors (the seed and the web included) put
+  // the same value in one field, so a stale edit always differs from what
+  // Hum holds: whether it clashes is settled by who wrote first.
+  /** A field value as text, so "12.00" from Postgres and 12 compare. */
+  const asText = (value: unknown): string =>
+    value === null || value === undefined
+      ? "null"
+      : typeof value === "number" ||
+          (typeof value === "string" && /^\d+(\.\d+)?$/.test(value))
+        ? String(Number(value))
+        : String(value);
+  const authorsOf = new Map<string, string>();
+  const claim = (key: string, value: unknown, author: string) => {
+    const k = `${key} ${asText(value)}`;
+    const had = authorsOf.get(k);
+    assert.ok(!had || had === author, `${k}: ${had} and ${author}`);
+    authorsOf.set(k, author);
+  };
+  for (const [id, r] of pulled) {
+    claim(`${id} title`, r.title, "seed");
+    claim(`${id} estimated_hours`, r.estimated_hours, "seed");
+    claim(`${id} scheduled_day`, r.scheduled_day, "seed");
+  }
+  for (const id of webEdited) claim(`${id} estimated_hours`, 9, "web");
+  for (const [, e] of byKind(["wo_edit", "wo_plan"]))
+    for (const [field, value] of Object.entries(e.fields))
+      claim(`${e.record_id} ${field}`, value, e.phone.person);
 
   // Signal comes back, badly: every first reply lost, then 503s, lost
   // replies, cut-off parts and restarts.
@@ -770,8 +815,8 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
      FROM sync_change WHERE change_id = ANY($1)`,
     [ids],
   );
-  const outcomeOf = new Map(stored.rows.map((r) => [r.change_id, r.outcome]));
-  const lost = ids.filter((id) => !outcomeOf.has(id));
+  const answered = new Map(stored.rows.map((r) => [r.change_id, r.outcome]));
+  const lost = ids.filter((id) => !answered.has(id));
   assert.deepEqual(lost, [], "no change is lost");
   for (const row of stored.rows) {
     const e = ledger.get(row.change_id);
@@ -782,6 +827,79 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     assert.deepEqual(row.fields, e.fields, `${row.change_id} as sent`);
     assert.equal(row.made_offline, true, `${row.change_id} made offline`);
   }
+  // The expected outcome of every change, worked out from the script and
+  // what the phones last pulled. The one thing taken from Hum is the order
+  // it took the changes in (sync_seq); what it answered is only compared.
+  // - A new work order applies.
+  // - Time, results and files are only ever added: late on the work order
+  //   the web cancelled and for results on the checklist it signed off,
+  //   applied everywhere else.
+  // - An edit or plan (each sends one field) clashes when another author
+  //   wrote that field since the phones pulled, else applies. A phone's own
+  //   earlier write doesn't count: its later edits carry the new version.
+  // - A move whose from-status is no longer the work order's is refused.
+  //   One whose from-status still holds is the only call left to Hum's
+  //   other rules (a needed schedule, the close-out), applied or refused.
+  const lateBy = (e: Entry) =>
+    (ENTRY_KINDS.includes(e.kind) && e.work_order_id === cancelledOrder) ||
+    (e.kind === "checklist" && e.work_order_id === signedOrder);
+  // Fields of the work orders only edits and plans touch (moves, which can
+  // clear a schedule, stay on the status pool).
+  const held_ = new Map<string, { value: unknown; by: string }>();
+  for (const id of [...editPool, ...workPool]) {
+    const r = pulled.get(id);
+    assert.ok(r, id);
+    held_.set(`${id} title`, { value: r.title, by: "seed" });
+    held_.set(`${id} estimated_hours`, {
+      value: r.estimated_hours,
+      by: "seed",
+    });
+    held_.set(`${id} scheduled_day`, { value: r.scheduled_day, by: "seed" });
+  }
+  // The seed is what the phones pulled; the web wrote after that.
+  for (const id of webEdited)
+    held_.set(`${id} estimated_hours`, { value: 9, by: "web" });
+  const statusOf = new Map([...pulled].map(([id, r]) => [id, r.status]));
+  const outcomeOf = new Map<string, string>();
+  const wrong: string[] = [];
+  for (const row of [...stored.rows].sort(
+    (x, y) => Number(x.sync_seq) - Number(y.sync_seq),
+  )) {
+    const e = ledger.get(row.change_id);
+    assert.ok(e);
+    let expected: string;
+    if (e.kind === "wo_create") expected = "applied";
+    else if (ENTRY_KINDS.includes(e.kind))
+      expected = lateBy(e) ? "late" : "applied";
+    else if (e.kind === "wo_edit" || e.kind === "wo_plan") {
+      const [field, value] = Object.entries(e.fields)[0] ?? [];
+      assert.equal(
+        Object.keys(e.fields).length,
+        1,
+        `${row.change_id} one field`,
+      );
+      const k = `${e.record_id} ${field}`;
+      const now = held_.get(k);
+      assert.ok(now, k);
+      const stale = now.by !== "seed" && now.by !== e.phone.person;
+      expected = stale ? "conflict" : "applied";
+      if (!stale) held_.set(k, { value, by: e.phone.person });
+    } else {
+      const from = e.fields.from as WorkOrderStatus;
+      const kind = e.fields.kind as WorkOrderMoveKind;
+      const to = nextStatus(from, kind)?.to;
+      assert.ok(to, `${row.change_id} is a move`);
+      if (statusOf.get(e.record_id) !== from) expected = "refused";
+      else {
+        expected = row.outcome === "refused" ? "refused" : "applied";
+        if (expected === "applied") statusOf.set(e.record_id, to);
+      }
+    }
+    outcomeOf.set(row.change_id, expected);
+    if (row.outcome !== expected)
+      wrong.push(`${e.kind} ${row.change_id}: ${row.outcome}, not ${expected}`);
+  }
+  assert.deepEqual(wrong, [], "Hum answered every change as the script says");
   const outcomes: Record<string, number> = {};
   for (const id of ids) {
     const o = outcomeOf.get(id) ?? "lost";
@@ -789,12 +907,6 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
   }
   const idsWith = (outcome: string) =>
     ids.filter((id) => outcomeOf.get(id) === outcome);
-  // Time, results and files are only ever added: never a clash.
-  for (const [id, e] of byKind(ENTRY_KINDS))
-    assert.ok(
-      ["applied", "late"].includes(outcomeOf.get(id) ?? ""),
-      `${e.kind} ${id} was ${outcomeOf.get(id)}`,
-    );
 
   const reviewRows = await h.pool.query<{
     id: string;
@@ -870,45 +982,33 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
             `${kind} ${id} keeps ${field}`,
           );
   }
-  // A field edit or plan Hum applied is the value it holds, unless a later
-  // applied one of the same field replaced it.
-  const lastEdit = new Map<
-    string,
-    { id: string; field: string; value: unknown }
-  >();
-  for (const row of [...stored.rows].sort(
-    (x, y) => Number(x.sync_seq) - Number(y.sync_seq),
-  )) {
-    const e = ledger.get(row.change_id);
-    if (
-      (e?.kind !== "wo_edit" && e?.kind !== "wo_plan") ||
-      !["applied", "merged"].includes(row.outcome)
-    )
-      continue;
-    for (const [field, value] of Object.entries(e.fields))
-      lastEdit.set(`${e.record_id} ${field}`, {
-        id: e.record_id,
-        field,
-        value,
-      });
-  }
-  assert.ok(lastEdit.size > 0, "edits were applied");
+  // Every field the script touched holds the last value the model says
+  // applied: the seed's or the web's when every phone edit of it clashed.
   const fieldsSeen = new Set<string>();
-  for (const { id, field, value } of lastEdit.values()) {
-    assert.match(field, /^[a-z_]+$/);
-    fieldsSeen.add(field);
-    const held = await h.pool.query<{ v: string | null }>(
-      `SELECT ${field}::text AS v FROM work_order WHERE id = $1`,
-      [id],
-    );
-    const v = held.rows[0]?.v ?? null;
-    assert.ok(
-      typeof value === "number" ? Number(v) === value : v === value,
-      `${id} ${field} is the last edit: ${v} vs ${JSON.stringify(value)}`,
-    );
+  for (const [k, { value, by }] of held_) {
+    const [id, field] = k.split(" ");
+    assert.ok(id && field && /^[a-z_]+$/.test(field), k);
+    if (by !== "seed" && by !== "web") fieldsSeen.add(field);
+    const v = (
+      await h.pool.query<{ v: string | null }>(
+        `SELECT ${field}::text AS v FROM work_order WHERE id = $1`,
+        [id],
+      )
+    ).rows[0]?.v;
+    assert.equal(asText(v), asText(value), `${k} (last written by ${by})`);
   }
   for (const field of ["title", "estimated_hours", "scheduled_day"])
     assert.ok(fieldsSeen.has(field), `${field} edits checked`);
+  // Every work order the phones moved is where the model's moves left it.
+  for (const id of statusPool) {
+    const status = (
+      await h.pool.query<{ status: string }>(
+        "SELECT status FROM work_order WHERE id = $1",
+        [id],
+      )
+    ).rows[0]?.status;
+    assert.equal(status, statusOf.get(id), `${id} status`);
+  }
 
   // Every move Hum applied is a step in its work order's history, in the
   // order Hum took them, and nothing else moved those work orders.
@@ -919,7 +1019,7 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
         (r) =>
           r.record_id === id &&
           ledger.get(r.change_id)?.kind === "wo_move" &&
-          r.outcome === "applied",
+          outcomeOf.get(r.change_id) === "applied",
       )
       .sort((x, y) => Number(x.sync_seq) - Number(y.sync_seq))
       .map((r) => {
@@ -940,31 +1040,6 @@ test("#179 three phones offline on work orders, time, checklists, photos and rec
     movesChecked += applied.length;
   }
   assert.ok(movesChecked > 0, "applied moves checked");
-
-  // Which edits clash, worked out from the order Hum took them in, not from
-  // what Hum answered: an edit applies unless someone else changed one of
-  // its fields after the phones last pulled (the web's hours, or another
-  // phone's edit Hum applied first).
-  const changedBy = new Map<string, string>(
-    webEdited.map((id) => [`${id} estimated_hours`, "web"]),
-  );
-  const mismatched: string[] = [];
-  for (const row of [...stored.rows].sort(
-    (x, y) => Number(x.sync_seq) - Number(y.sync_seq),
-  )) {
-    const e = ledger.get(row.change_id);
-    if (e?.kind !== "wo_edit" && e?.kind !== "wo_plan") continue;
-    const keys = Object.keys(e.fields).map((f) => `${e.record_id} ${f}`);
-    const stale = keys.some(
-      (k) => changedBy.has(k) && changedBy.get(k) !== e.phone.person,
-    );
-    const outcome = row.outcome === "merged" ? "applied" : row.outcome;
-    if (outcome !== (stale ? "conflict" : "applied"))
-      mismatched.push(`${e.kind} ${row.change_id} ${keys} ${row.outcome}`);
-    if (outcome === "applied")
-      for (const k of keys) changedBy.set(k, e.phone.person);
-  }
-  assert.deepEqual(mismatched, [], "every stale edit clashed, no other did");
 
   // Nothing more than was sent: no row Hum made up or wrote twice.
   const filedOf = (kind: ActionKind) =>
