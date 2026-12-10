@@ -16,6 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mergeProblem } from "./gate-rules.mjs";
+import { samePatchAs } from "./patch-id.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const lockRoot =
@@ -62,6 +63,13 @@ try {
     refuse(`could not read the red flag: ${error.message}`);
 }
 
+// A verdict on a patch-equal commit from before a rebase still counts. Patch
+// ids are read in the checkout this runs from; fetching the head is best effort.
+spawnSync("git", ["fetch", "-q", "origin", "main", `pull/${number}/head`], {
+  stdio: "ignore",
+});
+const samePatch = samePatchAs(process.cwd(), head);
+
 const problem = mergeProblem({
   pr: {
     head,
@@ -71,6 +79,7 @@ const problem = mergeProblem({
     })),
   },
   red,
+  samePatch,
 });
 if (problem) refuse(problem);
 

@@ -16,6 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gateKind, markdownTests, startProblem } from "./gate-rules.mjs";
+import { samePatchAs } from "./patch-id.mjs";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const flags = new Set(process.argv.slice(2));
@@ -95,25 +96,7 @@ const changed = git("diff", "--name-only", base, head)
   .filter(Boolean);
 const kind = onMain ? "full" : gateKind(changed);
 
-function patchId(sha) {
-  const r = spawnSync(
-    "sh",
-    [
-      "-c",
-      `git diff "$(git merge-base origin/main ${sha})" ${sha} | git patch-id --stable`,
-    ],
-    { cwd: root, encoding: "utf8" },
-  );
-  return r.status === 0 ? r.stdout.split(" ")[0] : "";
-}
-const headPatch = patchId(head);
-const samePatch = (sha) => {
-  if (!/^[0-9a-f]{7,40}$/.test(sha)) return false;
-  const known = spawnSync("git", ["cat-file", "-e", `${sha}^{commit}`], {
-    cwd: root,
-  });
-  return known.status === 0 && headPatch !== "" && patchId(sha) === headPatch;
-};
+const samePatch = samePatchAs(root, head);
 
 const problem = startProblem({ kind, head, pr, samePatch });
 if (problem) refuse(problem);

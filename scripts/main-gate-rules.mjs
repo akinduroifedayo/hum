@@ -6,8 +6,10 @@
 const short = (sha) => sha.slice(0, 7);
 
 /**
- * The first failing merge of a batch whose last merge failed its gate and
- * whose base passed. shas is oldest first; passes(sha) gates one commit.
+ * The culprit of a batch whose base passed and whose last merge failed: the
+ * merge after which main stayed red (with one breakage, the first failing
+ * merge; if main broke, recovered and broke again inside the batch, the merge
+ * that broke it last). shas is oldest first; passes(sha) gates one commit.
  * Binary search, so a batch of n merges costs about log2(n) extra gates; the
  * last SHA is known bad and never gated again.
  * Returns { culprit, gated: [{ sha, pass }] } in the order gated.

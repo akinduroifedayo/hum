@@ -47,7 +47,14 @@ function world(t) {
     fs.writeFileSync(path.join(pusher, `pr-${pr}.txt`), `${pr}\n`);
     sh(pusher, "add", "-A");
     sh(pusher, "commit", "-q", "-m", `change ${pr} (#${pr})`);
-    sh(pusher, "push", "-q", ...(change.resetTo ? ["-f"] : []), "origin", "HEAD:main");
+    sh(
+      pusher,
+      "push",
+      "-q",
+      ...(change.resetTo ? ["-f"] : []),
+      "origin",
+      "HEAD:main",
+    );
     return sh(pusher, "rev-parse", "HEAD");
   };
   const first = merge(1);
@@ -452,9 +459,7 @@ describe("batched main gates", () => {
     assert.equal(r2.status, 0, r2.output);
     const rows = w.rows();
     const orphanEnd = rows.findIndex((x) => x.gateEnd);
-    const starts = rows
-      .map((x, i) => (x.gate ? i : -1))
-      .filter((i) => i >= 0);
+    const starts = rows.map((x, i) => (x.gate ? i : -1)).filter((i) => i >= 0);
     assert.equal(starts.length, 2, JSON.stringify(rows));
     assert.ok(orphanEnd >= 0, "the orphaned gate finished");
     assert.ok(
@@ -471,7 +476,9 @@ describe("batched main gates", () => {
     w.run();
     assert.ok(w.red());
     w.merge(5, { fixed: true });
-    const killed = w.run({ TEST_GH_KILL_RUNNER: path.join(w.dir, "gh-killed") });
+    const killed = w.run({
+      TEST_GH_KILL_RUNNER: path.join(w.dir, "gh-killed"),
+    });
     assert.notEqual(killed.status, 0);
     w.clearLog();
     const r = w.run();
@@ -498,7 +505,9 @@ describe("batched main gates", () => {
       [1],
     );
     assert.ok(
-      posted[0].body.startsWith(`**Post-merge main gate PASS** · \`${w.first}\``),
+      posted[0].body.startsWith(
+        `**Post-merge main gate PASS** · \`${w.first}\``,
+      ),
     );
   });
 

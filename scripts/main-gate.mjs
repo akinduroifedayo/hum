@@ -20,10 +20,18 @@
 // - main-gate.json      { sha, verdict: "PASS"|"FAIL", gatedAt }: the last gated main.
 // - main-red.json       { sha, since, culprit: { sha, pr } | null, at }: present
 //                       only while main is red; sha is the newest failed main.
+// - main-gate-pending.json  [{ pr, body }]: comments GitHub refused, posted by
+//                       the next run.
+// - main-gate-child.json    { pid, host, sha, dir }: the running gate's slot
+//                       process; a runner that finds it alive from a dead
+//                       runner waits for it before gating.
+// main-gate.json is written last for each batch, so a killed runner gates the
+// batch again rather than skipping its receipts or red-flag change. The first
+// run on a machine (no main-gate.json) gates the newest main as a batch of one.
 // Every gate runs in a fresh detached worktree under HUM_MAIN_GATE_WORKTREES,
 // as `slot run heavy -- <gate>` with CI=1, the gate being
 // HUM_MAIN_GATE_COMMAND or `node scripts/gate.mjs`. Its log stays beside it.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -107,17 +115,64 @@ function prFor(sha) {
   }
 }
 
+const pendingPath = path.join(lockRoot, "main-gate-pending.json");
+const childPath = path.join(lockRoot, "main-gate-child.json");
+
+// Posts on a PR; a receipt GitHub refuses waits in main-gate-pending.json for
+// the next run.
 function comment(pr, body) {
   const r = spawnSync("gh", ["pr", "comment", String(pr), "--body", body], {
     cwd: repo,
     encoding: "utf8",
   });
-  if (r.status !== 0)
-    console.error(`main-gate: could not comment on #${pr}: ${r.stderr}`);
+  if (r.status === 0) return true;
+  console.error(
+    `main-gate: could not comment on #${pr}, kept for the next run: ${r.stderr}`,
+  );
+  writeJson(pendingPath, [...(readJson(pendingPath) ?? []), { pr, body }]);
+  return false;
+}
+
+function flushPending() {
+  const pending = readJson(pendingPath);
+  if (!pending?.length) return;
+  fs.rmSync(pendingPath, { force: true });
+  for (const { pr, body } of pending) comment(pr, body);
+}
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+};
+
+// A gate whose runner died keeps running in its slot. Wait for it before
+// starting another, then remove its worktree.
+async function waitForOrphan() {
+  const child = readJson(childPath);
+  if (!child) return;
+  if (child.host === os.hostname() && Number.isInteger(child.pid)) {
+    let said = false;
+    while (alive(child.pid)) {
+      if (!said) {
+        console.log(
+          `main-gate: waiting for gate pid ${child.pid} (${short(child.sha)}) left by a dead runner`,
+        );
+        said = true;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  }
+  spawnSync("git", ["worktree", "remove", "--force", child.dir], { cwd: repo });
+  fs.rmSync(childPath, { force: true });
 }
 
 // Runs the full gate on sha in a fresh worktree under slot heavy.
-function gate(sha, why) {
+async function gate(sha, why) {
+  await waitForOrphan();
   fs.mkdirSync(worktrees, { recursive: true });
   const dir = path.join(worktrees, `${short(sha)}-${process.pid}`);
   const log = path.join(worktrees, `main-gate-${short(sha)}-${Date.now()}.log`);
@@ -125,7 +180,7 @@ function gate(sha, why) {
   try {
     console.log(`main-gate: gating ${sha} (${why}), log ${log}`);
     const fd = fs.openSync(log, "w");
-    const r = spawnSync(slotCommand, ["run", "heavy", "--", ...gateCommand], {
+    const child = spawn(slotCommand, ["run", "heavy", "--", ...gateCommand], {
       cwd: dir,
       stdio: ["ignore", fd, fd],
       env: {
@@ -134,16 +189,22 @@ function gate(sha, why) {
         SLOT_WHAT: `hum main gate ${short(sha)} (${why})`,
       },
     });
+    writeJson(childPath, { pid: child.pid, host: os.hostname(), sha, dir });
+    const status = await new Promise((resolve) => {
+      child.on("error", () => resolve(127));
+      child.on("exit", (code, signal) => resolve(code ?? signal));
+    });
     fs.closeSync(fd);
+    fs.rmSync(childPath, { force: true });
     const out = fs.readFileSync(log, "utf8");
     const line = out
       .split("\n")
       .filter((l) => /^\*\*Gate (PASS|FAIL)\*\*/.test(l))
       .at(-1);
-    const pass = r.status === 0 && Boolean(line?.startsWith("**Gate PASS**"));
+    const pass = status === 0 && Boolean(line?.startsWith("**Gate PASS**"));
     const failure = pass
       ? null
-      : (line ?? `the gate exited ${r.status ?? r.signal} (log ${log})`);
+      : (line ?? `the gate exited ${status} (log ${log})`);
     console.log(
       `main-gate: ${short(sha)} ${pass ? "PASS" : `FAIL: ${failure}`}`,
     );
@@ -153,28 +214,39 @@ function gate(sha, why) {
   }
 }
 
-// The merges in since..top (first parent, oldest first); just top without since.
+// The merges after since up to top (first parent, oldest first). When main
+// was rewritten past since, they start at the shared base. With no since (the
+// first run on this machine) the batch is top alone.
 function batchOf(since, top) {
-  const known =
+  const base =
     since &&
-    spawnSync("git", ["merge-base", "--is-ancestor", since, top], { cwd: repo })
-      .status === 0;
-  const shas = known
-    ? git("rev-list", "--first-parent", "--reverse", `${since}..${top}`)
+    spawnSync("git", ["merge-base", since, top], {
+      cwd: repo,
+      encoding: "utf8",
+    }).stdout?.trim();
+  const shas = base
+    ? git("rev-list", "--first-parent", "--reverse", `${base}..${top}`)
         .split("\n")
         .filter(Boolean)
     : [top];
-  return shas.map((sha) => ({ sha, pr: prFor(sha) }));
+  return (shas.length ? shas : [top]).map((sha) => ({ sha, pr: prFor(sha) }));
 }
 
-async function gateBatch() {
+const fetchMain = () => {
   git("fetch", "-q", "origin", "main");
-  const top = git("rev-parse", "origin/main");
+  return git("rev-parse", "origin/main");
+};
+
+// Gates the newest main once. Returns its verdict, or null when caught up.
+// The checkpoint (main-gate.json) is written last, so a runner killed midway
+// gates the batch again instead of losing receipts or a red-flag change.
+async function gateBatch() {
+  const top = fetchMain();
   const state = readJson(statePath);
   if (state?.sha === top) return null;
   const since = state?.sha ?? null;
   const batch = batchOf(since, top);
-  const { pass, failure } = gate(top, `batch of ${batch.length}`);
+  const { pass, failure } = await gate(top, `batch of ${batch.length}`);
   const verdict = pass ? "PASS" : "FAIL";
   const wasRed = readJson(redPath);
   if (!pass) {
@@ -186,34 +258,33 @@ async function gateBatch() {
       at: new Date().toISOString(),
     });
   }
-  writeJson(statePath, {
-    sha: top,
-    verdict,
-    gatedAt: new Date().toISOString(),
-  });
   const body = receipt({ verdict, sha: top, since, batch, failure });
   for (const pr of new Set(batch.map((m) => m.pr).filter(Boolean)))
     comment(pr, body);
   if (pass) {
     fs.rmSync(redPath, { force: true });
-    return verdict;
+  } else if (!wasRed?.culprit) {
+    // A batch failing while main is already red keeps the culprit it has.
+    // The bisect finds the merge after which main stayed red.
+    let culprit = batch.at(-1);
+    let gated = [];
+    if (batch.length > 1) {
+      const found = await findCulprit(
+        batch.map((m) => m.sha),
+        async (sha) => (await gate(sha, "bisect")).pass,
+      );
+      culprit = batch.find((m) => m.sha === found.culprit);
+      gated = found.gated;
+    }
+    writeJson(redPath, { ...readJson(redPath), culprit });
+    if (culprit.pr)
+      comment(culprit.pr, culpritNote({ culprit, red: top, gated }));
   }
-  // Already red: the culprit stands; bisecting the fix attempt would only
-  // repeat it.
-  if (wasRed) return verdict;
-  let culprit = batch[0];
-  let gated = [];
-  if (batch.length > 1) {
-    const found = await findCulprit(
-      batch.map((m) => m.sha),
-      async (sha) => gate(sha, "bisect").pass,
-    );
-    culprit = batch.find((m) => m.sha === found.culprit);
-    gated = found.gated;
-  }
-  writeJson(redPath, { ...readJson(redPath), culprit });
-  if (batch.length > 1 && culprit.pr)
-    comment(culprit.pr, culpritNote({ culprit, red: top, gated }));
+  writeJson(statePath, {
+    sha: top,
+    verdict,
+    gatedAt: new Date().toISOString(),
+  });
   return verdict;
 }
 
@@ -231,33 +302,63 @@ const lock = (command) =>
     { encoding: "utf8", env: { ...process.env, HUM_LOCK_DIR: lockRoot } },
   );
 
-const taken = lock("acquire");
-if (taken.status === 1) {
-  console.log(`main gate already running: ${taken.stdout.trim()}`);
-  process.exit(0);
-}
-if (taken.status !== 0) {
-  console.error(`main-gate: could not take the lock: ${taken.stderr}`);
-  process.exit(2);
-}
 let last = null;
 let code = 0;
-try {
-  for (;;) {
-    const verdict = await gateBatch();
-    if (verdict === null) break;
-    last = verdict;
+let first = true;
+// After releasing the lock, look at main once more: a merge that landed after
+// the last look, while another runner saw the lock busy and left, is gated
+// here rather than missed.
+for (;;) {
+  const taken = lock("acquire");
+  if (taken.status === 1) {
+    if (first) {
+      console.log(`main gate already running: ${taken.stdout.trim()}`);
+      process.exit(0);
+    }
+    break;
   }
+  if (taken.status !== 0) {
+    console.error(`main-gate: could not take the lock: ${taken.stderr}`);
+    code = 2;
+    break;
+  }
+  first = false;
+  try {
+    flushPending();
+    for (;;) {
+      const verdict = await gateBatch();
+      if (verdict === null) break;
+      last = verdict;
+    }
+    if (process.env.HUM_MAIN_GATE_TEST_BEFORE_RELEASE) {
+      // Test seam: lands a merge and starts a second runner at the worst moment.
+      spawnSync("sh", ["-c", process.env.HUM_MAIN_GATE_TEST_BEFORE_RELEASE], {
+        stdio: "inherit",
+      });
+    }
+  } catch (error) {
+    console.error(`main-gate: ${error.message}`);
+    code = 2;
+  } finally {
+    lock("release");
+  }
+  if (code === 2) break;
+  let top;
+  try {
+    top = fetchMain();
+  } catch (error) {
+    console.error(`main-gate: ${error.message}`);
+    code = 2;
+    break;
+  }
+  if (readJson(statePath)?.sha === top) break;
+}
+if (code !== 2) {
   console.log(
     last === null
       ? "main-gate: nothing to gate, origin/main is the last gated commit"
       : `main-gate: caught up, last gate ${last}`,
   );
   code = last === "FAIL" ? 1 : 0;
-} catch (error) {
-  console.error(`main-gate: ${error.message}`);
-  code = 2;
-} finally {
-  lock("release");
 }
 process.exit(code);

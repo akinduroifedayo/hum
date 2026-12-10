@@ -82,7 +82,12 @@ export function parseVerdict(body) {
   if (NOT_A_VERDICT.test(line)) return null;
   const word = line.match(VERDICT_WORD);
   if (!word) return null;
-  const leads = line.indexOf(word[0]) === 0 || /^independent\b/i.test(line);
+  // A leading word is a verdict only when a separator or the end follows it,
+  // so prose like "PASS criteria below" isn't one.
+  const leads =
+    (line.indexOf(word[0]) === 0 &&
+      /^\S+(?:\s*$|\s*[·—–:\-(]|\s+at\b|\s+[0-9a-f]{7,40}\b)/.test(line)) ||
+    /^independent\b/i.test(line);
   if (!leads && !/verif/i.test(line)) return null;
   const sha = line.match(SHA) ?? body.match(SHA);
   if (!sha) return null;
@@ -122,7 +127,12 @@ export function failRounds(comments) {
  * it (or its patch) is PASS/PASS+NOTES, or the owner marked it wording-only
  * and no verdict names it.
  */
-export function verdictProblem({ head, comments, samePatch = () => false }) {
+export function verdictProblem({
+  head,
+  comments,
+  samePatch = () => false,
+  wordingOnlyCounts = true,
+}) {
   const atHead = verdictsOf(comments).filter(
     (v) => sameCommit(v.parsed.sha, head) || samePatch(v.parsed.sha),
   );
@@ -134,7 +144,7 @@ export function verdictProblem({ head, comments, samePatch = () => false }) {
     const sha = line.match(SHA);
     return /^wording-only\b/i.test(line) && sha && sameCommit(sha[0], head);
   });
-  if (wordingOnly && !latest) return null;
+  if (wordingOnlyCounts && wordingOnly && !latest) return null;
   if (latest?.parsed.verdict === "PASS") return null;
   return `No independent PASS or PASS+NOTES names ${head.slice(0, 12)}${latest ? " (its latest verdict is FAIL)" : ""}.`;
 }
@@ -193,9 +203,15 @@ export function mergeProblem({ pr, red, samePatch = () => false }) {
       : "";
     return `main is red since ${red.sha.slice(0, 12)} (Post-merge main gate FAIL${culprit}). Only the fix for red merges: post \`Fix for red · ${red.sha}\` on that PR, then merge it here.`;
   }
-  const missing = verdictProblem({ head, comments, samePatch });
+  // The fix for a red main always gets a verifier: wording-only doesn't count.
+  const missing = verdictProblem({
+    head,
+    comments,
+    samePatch,
+    wordingOnlyCounts: !red,
+  });
   if (missing)
-    return `${missing} Merging needs a PASS verdict on the PR's head.`;
+    return `${missing} Merging needs a PASS verdict on the PR's head${red ? " (a fix for red needs one even when its change is wording-only)" : ""}.`;
   const gate = gateAtHead({ head, comments });
   if (gate !== "PASS")
     return `No Gate PASS names ${head}${gate ? " (its latest Gate verdict is FAIL)" : ""}. Run \`node scripts/gate.mjs --post\` on the head first.`;
