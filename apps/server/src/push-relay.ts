@@ -211,11 +211,71 @@ function signedJwt(
   return `${head}.${base64url(signature)}`;
 }
 
+// The error codes Apple and Google document. A provider failure names one of
+// these or `unrecognised`, never a string echoed from the response, which
+// could carry the device token into the relay's log.
+// i18n-ignore: APNs reason codes
+const APNS_REASONS = new Set([
+  "BadCollapseId",
+  "BadDeviceToken",
+  "BadExpirationDate",
+  "BadMessageId",
+  "BadPriority",
+  "BadTopic",
+  "DeviceTokenNotForTopic",
+  "DuplicateHeaders",
+  "IdleTimeout",
+  "InvalidPushType",
+  "MissingDeviceToken",
+  "MissingTopic",
+  "PayloadEmpty",
+  "TopicDisallowed",
+  "BadCertificate",
+  "BadCertificateEnvironment",
+  "ExpiredProviderToken",
+  "Forbidden",
+  "InvalidProviderToken",
+  "MissingProviderToken",
+  "UnrelatedKeyIdInToken",
+  "BadEnvironmentKeyInToken",
+  "BadPath",
+  "MethodNotAllowed",
+  "ExpiredToken",
+  "Unregistered",
+  "PayloadTooLarge",
+  "TooManyProviderTokenUpdates",
+  "TooManyRequests",
+  "InternalServerError",
+  "ServiceUnavailable",
+  "Shutdown",
+]);
+// i18n-ignore: FCM error codes and google.rpc statuses
+const FCM_REASONS = new Set([
+  "UNSPECIFIED_ERROR",
+  "INVALID_ARGUMENT",
+  "UNREGISTERED",
+  "SENDER_ID_MISMATCH",
+  "QUOTA_EXCEEDED",
+  "UNAVAILABLE",
+  "INTERNAL",
+  "THIRD_PARTY_AUTH_ERROR",
+  "UNAUTHENTICATED",
+  "PERMISSION_DENIED",
+  "NOT_FOUND",
+  "RESOURCE_EXHAUSTED",
+]);
+
 /** A provider answered something other than success or a dead token. */
 export class ProviderError extends Error {
   readonly status: number;
   readonly reason: string;
-  constructor(provider: string, status: number, reason: string) {
+  constructor(
+    provider: string,
+    status: number,
+    given: string,
+    known: ReadonlySet<string> = new Set(),
+  ) {
+    const reason = !given ? "" : known.has(given) ? given : "unrecognised";
     super(`${provider} ${status}${reason ? ` ${reason}` : ""}`);
     // i18n-ignore: an error class name for logs
     this.name = "ProviderError";
@@ -376,7 +436,7 @@ export function createApnsProvider(
       )
         return "invalid_device";
       if (APNS_BAD_PROVIDER_TOKEN.has(reason)) cached = null;
-      throw new ProviderError("APNs", res.status, reason);
+      throw new ProviderError("APNs", res.status, reason, APNS_REASONS);
     },
   };
 }
@@ -491,7 +551,7 @@ export function createFcmProvider(
       typeof body.access_token !== "string" ||
       typeof body.expires_in !== "number"
     )
-      throw new ProviderError("Google OAuth", res.status, "no access token");
+      throw new ProviderError("Google OAuth", res.status, "");
     cached = {
       token: body.access_token,
       until: at + body.expires_in * 1000 - ACCESS_TOKEN_MARGIN_MS,
@@ -521,7 +581,13 @@ export function createFcmProvider(
       )
         return "invalid_device";
       if (res.status === 401) cached = null;
-      throw new ProviderError("FCM", res.status, failure.status);
+      const code = failure.codes.find((c) => FCM_REASONS.has(c));
+      throw new ProviderError(
+        "FCM",
+        res.status,
+        code ?? failure.status,
+        FCM_REASONS,
+      );
     },
   };
 }

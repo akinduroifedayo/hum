@@ -162,12 +162,21 @@ export type RelayConfig = {
 
 type Env = Record<string, string | undefined>;
 
-function positive(env: Env, name: string, fallback: number): number {
+function positive(
+  env: Env,
+  name: string,
+  fallback: number,
+  min = Number.MIN_VALUE,
+): number {
   const raw = env[name];
   if (raw === undefined || raw === "") return fallback;
   const value = Number(raw);
-  if (!Number.isFinite(value) || value <= 0)
-    throw new Error(`${name} must be a positive number.`);
+  if (!Number.isFinite(value) || value < min)
+    throw new Error(
+      min > Number.MIN_VALUE
+        ? `${name} must be at least ${min}.`
+        : `${name} must be a positive number.`,
+    );
   return value;
 }
 
@@ -206,7 +215,8 @@ export function loadRelayConfig(
   const adminKey = env.HUM_RELAY_ADMIN_KEY || undefined;
   if (adminKey !== undefined && adminKey.length < 32)
     throw new Error("HUM_RELAY_ADMIN_KEY must be at least 32 characters.");
-  const issuePerHour = positive(env, "HUM_RELAY_ISSUE_PER_HOUR", 30);
+  // Each is also a bucket's size, which must hold at least one token.
+  const issuePerHour = positive(env, "HUM_RELAY_ISSUE_PER_HOUR", 30, 1);
 
   const apnsEnv = group(env, [
     "HUM_RELAY_APNS_URL",
@@ -252,7 +262,7 @@ export function loadRelayConfig(
     ...(adminKey !== undefined && { adminKey }),
     rate: {
       perMinute: positive(env, "HUM_RELAY_RATE_PER_MINUTE", 60),
-      burst: positive(env, "HUM_RELAY_RATE_BURST", 120),
+      burst: positive(env, "HUM_RELAY_RATE_BURST", 120, 1),
     },
     issueRate: { perMinute: issuePerHour / 60, burst: issuePerHour },
     ...(apns && { apns }),

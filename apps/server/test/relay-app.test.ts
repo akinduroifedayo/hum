@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 import { createHttpRelayClient } from "../src/push.ts";
-import type {
-  ForwardOutcome,
-  PushProvider,
-  RelayPacket,
+import {
+  type ForwardOutcome,
+  ProviderError,
+  type PushProvider,
+  type RelayPacket,
 } from "../src/push-relay.ts";
 import {
   createRelayApp,
@@ -331,6 +332,19 @@ describe("relay wake", () => {
     assert.ok(!r.logs.join("\n").includes(TOKEN));
     assert.ok(!r.logs.join("\n").includes(key));
   });
+
+  it("logs a provider's echoed text as unrecognised, never verbatim", async () => {
+    const r = relay({
+      provider: fakeProvider(async () => {
+        throw new ProviderError("APNs", 400, TOKEN, new Set(["BadTopic"]));
+      }),
+    });
+    const { key } = await r.register();
+    const res = await r.request("/v1/wake", wake(key, wakePacket()));
+    assert.equal(res.status, 502);
+    assert.match(r.logs[0] ?? "", /APNs 400 unrecognised$/);
+    assert.ok(!r.logs.join("\n").includes(TOKEN));
+  });
 });
 
 describe("relay and the server's relay client", () => {
@@ -485,6 +499,15 @@ describe("relay settings", () => {
     assert.throws(
       () => loadRelayConfig({ ...base, HUM_RELAY_RATE_BURST: "0" }, readFile),
       /HUM_RELAY_RATE_BURST/,
+    );
+    assert.throws(
+      () => loadRelayConfig({ ...base, HUM_RELAY_RATE_BURST: "0.5" }, readFile),
+      /HUM_RELAY_RATE_BURST must be at least 1/,
+    );
+    assert.throws(
+      () =>
+        loadRelayConfig({ ...base, HUM_RELAY_ISSUE_PER_HOUR: "0.5" }, readFile),
+      /HUM_RELAY_ISSUE_PER_HOUR must be at least 1/,
     );
     assert.throws(
       () => loadRelayConfig({ ...base, HUM_RELAY_PORT: "http" }, readFile),

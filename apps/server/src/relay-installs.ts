@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import type pg from "pg";
 
@@ -74,27 +75,31 @@ export type RateLimiter = {
 
 /**
  * A token bucket per key: `burst` at once, then `perMinute`. Held in this
- * process's memory, so a restart starts every install full.
+ * process's memory, so a restart starts every install full. Time is
+ * monotonic, so a wall-clock step never drains or overfills a bucket.
  */
 export function createRateLimiter({
   perMinute,
   burst,
-  now = Date.now,
+  now = () => performance.now(),
 }: {
   perMinute: number;
   burst: number;
   now?: () => number;
 }): RateLimiter {
+  // A bucket that can't hold one token would refuse forever.
+  if (!(burst >= 1) || !(perMinute > 0))
+    throw new RangeError("A rate limit needs burst >= 1 and perMinute > 0.");
   const perMs = perMinute / 60_000;
   const refillMs = burst / perMs;
   const buckets = new Map<string, { tokens: number; at: number }>();
   let swept = now();
   const level = (b: { tokens: number; at: number }, at: number) =>
-    Math.min(burst, b.tokens + (at - b.at) * perMs);
+    Math.min(burst, b.tokens + Math.max(0, at - b.at) * perMs);
   return {
     take(key) {
       const at = now();
-      if (at - swept >= refillMs) {
+      if (at - swept >= refillMs || at < swept) {
         for (const [k, b] of buckets)
           if (level(b, at) >= burst) buckets.delete(k);
         swept = at;

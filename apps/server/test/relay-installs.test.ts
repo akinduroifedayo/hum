@@ -86,6 +86,31 @@ describe("rate limiter", () => {
     assert.equal(limiter.take("a").ok, false);
   });
 
+  it("refuses a bucket that could never hold one token", () => {
+    assert.throws(() => createRateLimiter({ perMinute: 60, burst: 0.5 }));
+    assert.throws(() => createRateLimiter({ perMinute: 0, burst: 5 }));
+  });
+
+  it("never lengthens a wait when the clock steps back", () => {
+    let clock = 10 * 60 * 60_000;
+    const limiter = createRateLimiter({
+      perMinute: 60,
+      burst: 1,
+      now: () => clock,
+    });
+    assert.deepEqual(limiter.take("a"), { ok: true });
+    clock -= 60 * 60_000;
+    assert.deepEqual(limiter.take("a"), { ok: false, retryAfterSeconds: 1 });
+    clock += 1000;
+    assert.deepEqual(limiter.take("a"), { ok: true });
+  });
+
+  it("uses a monotonic clock by default", () => {
+    const limiter = createRateLimiter({ perMinute: 60, burst: 1 });
+    assert.deepEqual(limiter.take("a"), { ok: true });
+    assert.equal(limiter.take("a").ok, false);
+  });
+
   it("forgets full buckets so idle installs cost nothing", () => {
     let clock = 0;
     const limiter = createRateLimiter({

@@ -154,6 +154,14 @@ describe("APNs sender", () => {
     await assert.rejects(a.provider.forward(packet()), /500/);
   });
 
+  it("names an undocumented reason unrecognised, so an echoed token never reaches a log", async () => {
+    const a = apns([{ status: 400, body: JSON.stringify({ reason: TOKEN }) }]);
+    await assert.rejects(a.provider.forward(packet()), (err: Error) => {
+      assert.equal(err.message, "APNs 400 unrecognised");
+      return true;
+    });
+  });
+
   it("signs a fresh token after Apple refuses the current one", async () => {
     const a = apns([
       { status: 403, body: JSON.stringify({ reason: "ExpiredProviderToken" }) },
@@ -407,12 +415,17 @@ describe("FCM sender", () => {
           },
         },
       },
+      { status: 500, body: { error: { code: 500, status: TOKEN } } },
       {
         status: 401,
         body: { error: { code: 401, status: "UNAUTHENTICATED" } },
       },
     ]);
     await assert.rejects(f.provider.forward(android()), /400 INVALID_ARGUMENT/);
+    await assert.rejects(
+      f.provider.forward(android()),
+      /FCM 500 unrecognised$/,
+    );
     await assert.rejects(f.provider.forward(android()), /401/);
     await f.provider.forward(android());
     assert.equal(f.tokenRequests.length, 2);
