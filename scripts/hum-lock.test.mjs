@@ -505,6 +505,14 @@ test("fix-for-red is refused without a PR gate PASS on the PR's head", async (t)
       ),
       "gate FAIL",
     ],
+    [
+      prComments(
+        gatePass(prHead),
+        `**Gate FAIL** · \`${prHead}\` · full: pnpm test`,
+        verifierPass,
+      ),
+      "latest gate verdict at the head is FAIL",
+    ],
   ]) {
     const result = await run(root, fixRed(790), {
       ...red,
@@ -514,6 +522,17 @@ test("fix-for-red is refused without a PR gate PASS on the PR's head", async (t)
     assert.match(result.stdout, /Gate PASS/, why);
     assert.equal(fs.existsSync(path.join(root, "merge")), false, why);
   }
+  // A FAIL then a PASS at the head: the latest gate verdict is PASS.
+  const rerun = await run(root, fixRed(790), {
+    ...red,
+    TEST_PR_COMMENTS: prComments(
+      `**Gate FAIL** · \`${prHead}\` · full: pnpm test`,
+      gatePass(prHead),
+      verifierPass,
+    ),
+  });
+  assert.equal(rerun.code, 0, rerun.stdout);
+  await run(root, ["release", "merge", "builder-790"]);
   fs.writeFileSync(path.join(root, "pr-closed"), "");
   const closed = await run(root, fixRed(790), red);
   assert.equal(closed.code, 1, closed.stdout);

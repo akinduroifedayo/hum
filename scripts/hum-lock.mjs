@@ -270,13 +270,26 @@ function openHead(pr) {
   return sha;
 }
 
-// The PR that fixes a red main: open against main, with a Gate PASS and an
-// independent PASS (its latest verdict) on its head. Returns that head.
+// The PR that fixes a red main: open against main, and on its head the latest
+// Gate verdict is PASS and the latest independent verdict is PASS. Returns
+// that head.
 function checkFixReady(pr) {
   const sha = openHead(pr);
   const comments = githubPages(`issues/${pr}/comments`);
-  if (!comments.some(({ body }) => namesSha(body, "Gate PASS", sha)))
-    throw new Error(`no Gate PASS for PR #${pr}'s head ${sha}`);
+  const gate = comments
+    .map(({ body }) =>
+      namesSha(body, "Gate PASS", sha)
+        ? "PASS"
+        : namesSha(body, "Gate FAIL", sha)
+          ? "FAIL"
+          : null,
+    )
+    .filter(Boolean)
+    .at(-1);
+  if (gate !== "PASS")
+    throw new Error(
+      `no Gate PASS for PR #${pr}'s head ${sha}${gate ? " (its latest Gate verdict is FAIL)" : ""}`,
+    );
   const latest = comments
     .map(({ body }) => parseVerdict(body ?? ""))
     .filter((parsed) => parsed && sha.startsWith(parsed.sha))
