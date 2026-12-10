@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "node --watch src/index.ts",
     "start": "node dist/index.js",
+    "relay": "node src/relay.ts",
+    "start:relay": "node dist/relay.js",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts"
