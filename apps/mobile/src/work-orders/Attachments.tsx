@@ -649,7 +649,9 @@ type PlayerStatus = {
  * the 44pt play button, its waveform and mono time, and its state pill. A
  * person who may not play sees no button and no waveform; its peaks are
  * never asked for. At large text sizes the waveform takes the full width
- * under the row.
+ * under the row, and a state pill that no longer fits on the first line
+ * goes on its own line under the waveform, left-aligned with the track,
+ * never cut off (#802).
  */
 function RecordingRow({
   row,
@@ -719,6 +721,26 @@ function RecordingRow({
     />
   ) : null;
   const failure = waveformFailure();
+  // #802: at 200% and AX sizes, the pill is first drawn on the first line
+  // and measured there. If its end passes the row's padding, it moves under
+  // the waveform. The measure holds until the row's width or the pill's
+  // words change, when the pill is tried on the first line again.
+  const pillKey = `${row.pill.label}|${row.pill.tone}`;
+  const [rowWidth, setRowWidth] = useState(0);
+  const [pillEnd, setPillEnd] = useState<{ key: string; end: number }>();
+  const pillBelow =
+    large &&
+    wave !== null &&
+    pillEnd?.key === pillKey &&
+    rowWidth > 0 &&
+    pillEnd.end > rowWidth - spacing.md + 0.5;
+  const pill = (
+    <RowPill
+      pill={row.pill}
+      icon={row.pill.tone === "slate" ? "mic-off" : undefined}
+      onPress={showReason}
+    />
+  );
   return (
     <View
       style={[
@@ -729,7 +751,14 @@ function RecordingRow({
         },
       ]}
     >
-      <View style={styles.row}>
+      <View
+        style={styles.row}
+        onLayout={(e) => {
+          const { width } = e.nativeEvent.layout;
+          if (rowWidth && width !== rowWidth) setPillEnd(undefined);
+          setRowWidth(width);
+        }}
+      >
         {row.mayPlay ? (
           <Press
             label={
@@ -801,13 +830,20 @@ function RecordingRow({
           ) : null}
           <MissingLines row={row} />
         </View>
-        <RowPill
-          pill={row.pill}
-          icon={row.pill.tone === "slate" ? "mic-off" : undefined}
-          onPress={showReason}
-        />
+        {pillBelow ? null : (
+          <View
+            style={styles.pillBeside}
+            onLayout={(e) => {
+              const { x, width } = e.nativeEvent.layout;
+              if (large) setPillEnd({ key: pillKey, end: x + width });
+            }}
+          >
+            {pill}
+          </View>
+        )}
       </View>
       {wave && large ? <View style={styles.waveFull}>{wave}</View> : null}
+      {pillBelow ? <View style={styles.pillBelow}>{pill}</View> : null}
       {failed ? (
         <View style={styles.failure}>
           <HumText type="meta" color={colors.textSecondary}>
@@ -1036,6 +1072,14 @@ const styles = StyleSheet.create({
   waveLine: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   waveFull: { paddingHorizontal: spacing.md },
   timeBeside: { flexShrink: 0 },
+  pillBeside: { flexShrink: 0 },
+  // Its own line under the waveform, at the track's left edge (#802).
+  pillBelow: {
+    flexDirection: "row",
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.unit,
+    paddingBottom: spacing.sm,
+  },
   failure: {
     paddingHorizontal: spacing.md,
     flexDirection: "row",
