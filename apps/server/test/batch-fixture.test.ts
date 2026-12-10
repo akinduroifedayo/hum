@@ -40,10 +40,13 @@ describe("batch device check seeds", () => {
   let site = "";
   let env: NodeJS.ProcessEnv = {};
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hum-batch-fixture-"));
+  // The steps run from a checkout path with a space in it, through a link.
+  const checkout = path.join(tmp, "hum checkout");
+  fs.symlinkSync(root, checkout);
 
   const script = (file: string, args: string[] = [], extra = {}) =>
-    run("node", [path.join(root, "scripts", file), ...args], {
-      cwd: root,
+    run("node", [path.join(checkout, "scripts", file), ...args], {
+      cwd: checkout,
       env: { ...env, ...extra },
       timeout: 120_000,
     });
@@ -93,6 +96,8 @@ describe("batch device check seeds", () => {
         DATABASE_URL: appUrl,
         PORT: String(port),
         HOST: "127.0.0.1",
+        HUM_DEV_FAKE_AI: "1",
+        HUM_DEV_FAKE_AI_DELAY_MS: "0",
       },
       stdio: "ignore",
     });
@@ -171,6 +176,35 @@ describe("batch device check seeds", () => {
       "SELECT 1 FROM login WHERE email = 'rosa.lindqvist@example.test'",
     );
     assert.equal(rosa.rowCount, 1);
+  });
+
+  it("an empty or unknown HUM_FIXTURE fails instead of seeding nothing", async () => {
+    for (const mode of ["", "batches"])
+      await assert.rejects(
+        script("dev-fixture.mjs", [], { HUM_FIXTURE: mode }),
+        /use batch or empty-audit/,
+        `HUM_FIXTURE=${JSON.stringify(mode)}`,
+      );
+  });
+
+  it("the draft week offers Draft week to Priya under HUM_DEV_FAKE_AI=1, with a proposal", async () => {
+    const draft = await db.pool.query<{ monday: string }>(
+      `SELECT date_trunc('week', scheduled_day)::date::text AS monday
+       FROM work_order WHERE title = 'Planner draft week sample'`,
+    );
+    const monday = draft.rows[0]?.monday as string;
+    const priya = await signIn("priya.nair@example.test");
+    const route = `/api/sites/${site}/weeks/${monday}/draft`;
+    assert.deepEqual(await get(priya, route), { available: true });
+    const res = await fetch(`${url}${route}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${priya}` },
+    });
+    assert.equal(res.status, 200);
+    const { proposal } = (await res.json()) as {
+      proposal: { rows: unknown[] } | null;
+    };
+    assert.ok(proposal && proposal.rows.length > 0, "the fake places work");
   });
 
   it("late-checklist: a phone shows the order without its checklist until the redownload lands", async () => {
